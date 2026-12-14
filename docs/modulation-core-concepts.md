@@ -15,13 +15,21 @@ Everything else in the library exists to support those two things.
 
 ## Boundaries
 
-The core is deliberately ignorant of what surrounds it.
+The core is an engine with no knowledge of what its numbers mean. It is a modelling layer: something else interprets its results and produces the actual output, in the way a shader interprets the values it is handed.
 
 - **It does not measure input.** It has no knowledge of microphones, touches, or media files. Something outside hands it numbers.
-- **It does not draw.** It has no knowledge of circles, rings, or colour. It hands numbers to something outside.
+- **It does not render.** It has no knowledge of circles, rings, colour, sound, or vibration. A property is a named number; whether that number means a radius or a volume is decided by whatever reads it.
 - **It does not know the vocabulary.** Anticipation, drop, crunch, and sustain are ways of judging the output, not things the core represents.
 
-So the core is a box with numbers going in on one side and numbers coming out on the other, once per frame.
+So the core is a box with numbers going in on one side and numbers coming out on the other, once per step. The set of properties is the contract between the core and a renderer.
+
+Consequences of this boundary:
+
+- **Any renderer can sit on top.** Visuals come first, but sound and haptics are the same kind of consumer.
+- **Spawned elements live outside the core.** The core raises an event carrying a value; the layer above decides that this means "create a ring" and manages the ring's life.
+- **Hierarchy lives outside the core.** The core sees a flat list of properties. A group-level channel is expressed above the core and arrives as contributions to each member's property.
+- **Meaning-dependent mapping lives outside the core.** Turning a number into pixels, a colour, or a perceptual scale is the renderer's job.
+- **Safety limits are generic in the core and assigned from outside.** The core can limit how far and how fast any property changes; the layer above knows which properties affect brightness and need it.
 
 Implementation constraints agreed so far: TypeScript, no dependencies.
 
@@ -113,7 +121,6 @@ A patch is the complete description of a set of signals, properties, and channel
 
 ## Open decisions
 
-1. **Does the core know about spawned elements?** A trigger that emits a ring could be handled entirely outside (the core raises an event with a value, and the rig creates the ring), or the core could manage short-lived instances with their own properties.
-2. **Does the core know about hierarchy?** Groups and components could be a core concept, or the core could see only a flat list of properties while the rig layer handles group channels by fanning them out.
-3. **Are relationships between components (lag, opposition, ratio) just channels?** The research suggested they can be expressed as one channel reaching several properties with different depth, sign, and delay.
-4. **Fixed or variable step?** Springs behave more predictably with a fixed step length; drawing happens at whatever rate the device manages.
+1. **What sits between the core and the renderer?** Something has to own components, groups, and the lives of spawned elements. That could be a separate rig layer, or part of each renderer.
+2. **Are relationships between components (lag, opposition, ratio) just channels?** The research suggested they can be expressed as one channel reaching several properties with different depth, sign, and delay.
+3. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
