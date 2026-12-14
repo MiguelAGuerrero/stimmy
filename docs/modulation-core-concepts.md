@@ -19,7 +19,7 @@ The core is an engine with no knowledge of what its numbers mean. It is a modell
 
 - **It does not measure input.** It has no knowledge of microphones, touches, or media files. Something outside hands it numbers.
 - **It does not render.** It has no knowledge of circles, rings, colour, sound, or vibration. A property is a named number; whether that number means a radius or a volume is decided by whatever reads it.
-- **It does not interpret.** It never decides that a value is significant. It does not raise events, and it does not create or remove anything in response to what its values do. Deciding that a sudden change is a "drop", or that a ring should appear, belongs to an interpreter that reads the core's values over time.
+- **It does not interpret.** It never decides that a value is significant. It does not raise events, and it does not create or remove anything in response to what its values do. Deciding that a sudden change is a "drop", or that a ring should appear, belongs to whatever reads the core's values over time.
 - **It does not know the vocabulary.** Anticipation, drop, crunch, and sustain are ways of judging the output, not things the core represents.
 
 So the core is a box with numbers going in on one side and numbers coming out on the other, once per step. The set of properties is the contract between the core and a renderer.
@@ -27,7 +27,7 @@ So the core is a box with numbers going in on one side and numbers coming out on
 Consequences of this boundary:
 
 - **Any renderer can sit on top.** Visuals come first, but sound and haptics are the same kind of consumer.
-- **Spawned elements live outside the core.** The interpreter notices something in the values, decides that it means "create a ring", and manages the ring's life.
+- **Spawned elements live outside the core.** The events module reports that something happened; a consumer decides that it means "create a ring" and manages the ring's life.
 - **The patch does not change itself.** While running, the core never adds or removes signals, channels, or properties on its own. Only something outside can change the patch.
 - **Hierarchy lives outside the core.** The core sees a flat list of properties. A group-level channel is expressed above the core and arrives as contributions to each member's property.
 - **Meaning-dependent mapping lives outside the core.** Turning a number into pixels, a colour, or a perceptual scale is the renderer's job.
@@ -35,16 +35,35 @@ Consequences of this boundary:
 
 Implementation constraints agreed so far: TypeScript, no dependencies.
 
-## The layers around the core
+## The pieces around the core
 
-| Layer | Role |
+| Piece | Role |
 |---|---|
 | Sources | Measure the world (touch, microphone, media) and hand the core numbers |
 | **Core** | Processes values and their relationships over time |
-| Interpreter | Reads the core's values over time and decides what is significant: raises events, creates and removes elements, changes state |
-| Renderer | Turns the resulting state into output: visuals first, possibly sound and haptics |
+| **Events module** | An optional part of the library that watches the core's state and emits named events when something significant happens |
+| Consumers | React to values and events: draw, create and remove elements, play sound, vibrate |
 
-Raw data stays in the core; interpretation stays out of it.
+Raw data stays in the core; significance is declared in the events module; what to do about it is the consumer's business.
+
+## Events module
+
+Interpretation is not a separate layer of the system. It is a supported module of the library that sits beside the core and reads it.
+
+The division of work is:
+
+- **The core computes the condition.** Whether a value has crossed a level, or is changing fast, is a compare node producing a flag.
+- **The events module declares that a condition matters.** A rule names a flag to watch and the event to emit.
+- **A consumer decides what the event causes.**
+
+A rule consists of:
+
+- **What to watch**: a named value in the graph, usually a flag.
+- **When to fire**: when it turns on, when it turns off, or both.
+- **What to carry**: the values of other named nodes at that moment, captured so the consumer can use them (for example, how much charge had built up).
+- **The event's name.**
+
+The module runs after each step. It holds no opinions of its own: all the arithmetic is in the graph, and the module only notices changes and reports them.
 
 ## Concepts
 
@@ -140,12 +159,14 @@ A patch is the complete description of the nodes and their connections. It is pl
 2. Each node is computed once, after the nodes it reads from.
 3. Each property starts from its rest value (or its set input), adds its offsets, and is clamped or wrapped to its range.
 4. Each property applies its limit and its response (direct or spring, including any pushes) to produce its final value.
-5. The interpreter and renderer read whichever node outputs they need.
+5. The events module checks its rules and emits any events.
+6. Consumers read whichever node outputs they need.
 
 ## Open decisions
 
 1. **Are loops allowed?** A graph can connect back on itself. The usual answer is that a loop is only legal if it passes through a delay, so the node reads last step's value and the order of computation stays well defined.
 2. **Does "channel" stay as a concept?** It is described above as a path, useful for authoring. It could also be dropped in favour of nodes and connections alone.
-3. **May the interpreter feed back into the core?** If the interpreter can write signals, a decision it makes (a drop was detected) can re-enter the core as an impulse on the next step.
-4. **Who computes a spawned element's own motion?** A ring that expands and fades needs values over time. The interpreter could animate it simply, or hand the core a small patch for each element.
-5. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
+3. **Where do event rules live?** They could be part of a rig's data alongside its patch, or registered in code by whoever uses the library.
+4. **May events feed back into the core?** An emitted event could re-enter the graph as an impulse on the next step.
+5. **Who computes a spawned element's own motion?** A ring that expands and fades needs values over time. The consumer could animate it simply, or hand the core a small patch for each element.
+6. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
