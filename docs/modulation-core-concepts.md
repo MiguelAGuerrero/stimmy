@@ -19,6 +19,7 @@ The core is an engine with no knowledge of what its numbers mean. It is a modell
 
 - **It does not measure input.** It has no knowledge of microphones, touches, or media files. Something outside hands it numbers.
 - **It does not render.** It has no knowledge of circles, rings, colour, sound, or vibration. A property is a named number; whether that number means a radius or a volume is decided by whatever reads it.
+- **It does not interpret.** It never decides that a value is significant. It does not raise events, and it does not create or remove anything in response to what its values do. Deciding that a sudden change is a "drop", or that a ring should appear, belongs to an interpreter that reads the core's values over time.
 - **It does not know the vocabulary.** Anticipation, drop, crunch, and sustain are ways of judging the output, not things the core represents.
 
 So the core is a box with numbers going in on one side and numbers coming out on the other, once per step. The set of properties is the contract between the core and a renderer.
@@ -26,12 +27,24 @@ So the core is a box with numbers going in on one side and numbers coming out on
 Consequences of this boundary:
 
 - **Any renderer can sit on top.** Visuals come first, but sound and haptics are the same kind of consumer.
-- **Spawned elements live outside the core.** The core raises an event carrying a value; the layer above decides that this means "create a ring" and manages the ring's life.
+- **Spawned elements live outside the core.** The interpreter notices something in the values, decides that it means "create a ring", and manages the ring's life.
+- **The patch does not change itself.** While running, the core never adds or removes signals, channels, or properties on its own. Only something outside can change the patch.
 - **Hierarchy lives outside the core.** The core sees a flat list of properties. A group-level channel is expressed above the core and arrives as contributions to each member's property.
 - **Meaning-dependent mapping lives outside the core.** Turning a number into pixels, a colour, or a perceptual scale is the renderer's job.
 - **Safety limits are generic in the core and assigned from outside.** The core can limit how far and how fast any property changes; the layer above knows which properties affect brightness and need it.
 
 Implementation constraints agreed so far: TypeScript, no dependencies.
+
+## The layers around the core
+
+| Layer | Role |
+|---|---|
+| Sources | Measure the world (touch, microphone, media) and hand the core numbers |
+| **Core** | Processes values and their relationships over time |
+| Interpreter | Reads the core's values over time and decides what is significant: raises events, creates and removes elements, changes state |
+| Renderer | Turns the resulting state into output: visuals first, possibly sound and haptics |
+
+Raw data stays in the core; interpretation stays out of it.
 
 ## Concepts
 
@@ -48,11 +61,11 @@ Each signal declares its shape so that everything downstream can rely on it:
 - **Range.** Signals arrive normalised.
 - **Polarity.** Either an amount away from zero (0 to 1, such as loudness) or a deviation around a centre (-1 to 1, such as pitch relative to a reference).
 
-### Event
+### Impulse
 
-An event is a signal that happens at an instant instead of holding a value: a tap, the start of a hum. An event can carry a value, such as how hard or how charged the moment was.
+Some inputs happen at an instant instead of holding a value: a tap, the start of a hum. In the core these are still values. An impulse is a signal that is zero except at the moment something happens, when it carries an amount, such as how hard the tap was.
 
-Events come from outside (a tap) or from inside (a continuous value crossing a threshold).
+An impulse is not an event in the sense of "something significant happened". It is a number like any other, and operators treat it as one: accumulating impulses gives a charge that grows with each tap.
 
 ### Operator
 
@@ -67,7 +80,6 @@ The working set:
 | Accumulate | Sums its input over time, with decay and a cap |
 | Rate of change | Outputs how fast its input is moving |
 | Delay | Outputs its input from a moment ago |
-| Threshold | Turns a continuous value into an event, with separate on and off levels |
 
 Operators are the "process over time" half of the library.
 
@@ -110,17 +122,19 @@ A patch is the complete description of a set of signals, properties, and channel
 
 ## One step, start to finish
 
-1. The outside world writes the current signal values and any events.
+1. The sources write the current signal values, including any impulses.
 2. Each channel reads its signal and runs its operators.
 3. Each property returns to its rest value.
 4. Each channel delivers its contribution.
 5. Each property combines what it received, using its rule.
 6. Each property is clamped or wrapped to its range, then limited.
 7. Each property's response (direct or spring) produces the final value.
-8. The outside world reads the property values and any events raised.
+8. The interpreter and renderer read the property values.
 
 ## Open decisions
 
-1. **What sits between the core and the renderer?** Something has to own components, groups, and the lives of spawned elements. That could be a separate rig layer, or part of each renderer.
-2. **Are relationships between components (lag, opposition, ratio) just channels?** The research suggested they can be expressed as one channel reaching several properties with different depth, sign, and delay.
-3. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
+1. **May the core compare values?** A comparison that outputs a number (1 while a value is above a level, 0 otherwise) is arithmetic, not interpretation, and some behaviours need it, such as "decay only while not held". The alternative is to forbid comparisons in the core entirely and have the interpreter supply such gates as signals.
+2. **May the interpreter feed back into the core?** If the interpreter can write signals, a decision it makes (a drop was detected) can re-enter the core as an impulse on the next step.
+3. **Who computes a spawned element's own motion?** A ring that expands and fades needs values over time. The interpreter could animate it simply, or hand the core a small patch for each element.
+4. **Are relationships between components (lag, opposition, ratio) just channels?** The research suggested they can be expressed as one channel reaching several properties with different depth, sign, and delay.
+5. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
