@@ -80,6 +80,9 @@ The working set:
 | Accumulate | Sums its input over time, with decay and a cap |
 | Rate of change | Outputs how fast its input is moving |
 | Delay | Outputs its input from a moment ago |
+| Compare | Outputs a flag (1 or 0) for whether a value is above a level or above another value, optionally with separate on and off levels |
+
+A flag is a computed value like any other. The core offers it; it does not act on it or attach meaning to it. The rule for the whole core is that it computes and never acts.
 
 Operators are the "process over time" half of the library.
 
@@ -133,8 +136,9 @@ A patch is the complete description of a set of signals, properties, and channel
 
 ## Open decisions
 
-1. **May the core compare values?** A comparison that outputs a number (1 while a value is above a level, 0 otherwise) is arithmetic, not interpretation, and some behaviours need it, such as "decay only while not held". The alternative is to forbid comparisons in the core entirely and have the interpreter supply such gates as signals.
-2. **May the interpreter feed back into the core?** If the interpreter can write signals, a decision it makes (a drop was detected) can re-enter the core as an impulse on the next step.
-3. **Who computes a spawned element's own motion?** A ring that expands and fades needs values over time. The interpreter could animate it simply, or hand the core a small patch for each element.
-4. **Are relationships between components (lag, opposition, ratio) just channels?** The research suggested they can be expressed as one channel reaching several properties with different depth, sign, and delay.
-5. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
+1. **What can be read from the core?** If a flag or a rate of change is "read like anything else", then values partway along a channel must be readable, not only final property values.
+2. **Can an operator take a second input?** Comparing two values, or letting one signal set another channel's depth, needs more than one signal per channel. That raises whether the core is a set of straight-line channels or a small graph of connected values in which a channel is one path.
+3. **May the interpreter feed back into the core?** If the interpreter can write signals, a decision it makes (a drop was detected) can re-enter the core as an impulse on the next step.
+4. **Who computes a spawned element's own motion?** A ring that expands and fades needs values over time. The interpreter could animate it simply, or hand the core a small patch for each element.
+5. **Are relationships between components (lag, opposition, ratio) just channels?** The research suggested they can be expressed as one channel reaching several properties with different depth, sign, and delay.
+6. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
