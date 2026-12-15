@@ -67,6 +67,42 @@ A rule consists of:
 
 The module runs after each step. It holds no opinions of its own: all the arithmetic is in the graph, and the module only notices changes and reports them.
 
+## Time and sampling: terms
+
+These terms are borrowed from audio signal processing, where the same problem (turning an ongoing stream into numbers that mean something) is long settled.
+
+| Term | Definition |
+|---|---|
+| **Stream** | The raw, ongoing output of a source, arriving at the source's own pace. A microphone stream, a touch stream, a media curve. |
+| **Sample rate** | How many readings per second a stream has. A microphone gives about 48,000; a touch screen gives a reading whenever a finger changes, at most a few hundred; a media curve can be read at any moment. |
+| **Window** | A span of a stream, with a start time and an end time. |
+| **Feature** | One number extracted from a window by a stated method: the latest reading, the highest, the average, a total, a count, a detected pitch. The method is how meaning is taken from the raw stream. |
+| **Signal** | A stream of features: one value per step, each describing a window. Signals are what enter the core. |
+| **Step** | One advance of the core. The step rate is the core's own sample rate. |
+| **Snapshot** | Everything the core is given for one step: each signal's value for its window. |
+| **Frame** | One drawn image. Used only for rendering, never for the core, because the word means "window" in audio and "image" in graphics. |
+
+Three rates are in play and they differ: the source's rate, the core's step rate, and the renderer's frame rate. Windows are what connect the first to the second.
+
+Rules that follow:
+
+- **A signal's value describes its whole window, not one instant.** Reading a fast stream at single instants loses or misreads anything shorter than the gap between readings. Summarising the window is what prevents that.
+- **Each signal declares its feature.** The same stream can yield several signals: loudness as an average for holding the Oculus open, and loudness as a peak for catching a sharp onset.
+- **A window may be longer than a step.** Pitch needs a window of tens of milliseconds to be measured at all, so its window overlaps several steps. A long window is more reliable and slower to respond; that trade cannot be avoided, only chosen.
+- **The core cannot see timing finer than one step.** Two taps inside one window arrive as "two taps"; their order and spacing are gone.
+- **Each signal declares whether its value is a state or an amount.** A state says how things stand (finger down, hum level). An amount says how much happened in the window (taps, distance moved). An operator that builds up over time scales a state by the time elapsed and adds an amount as it is, so the result is the same at any step rate.
+
+### Continuous and discrete
+
+Continuity and discreteness are not kinds of value. Every signal is one value per step. They describe how a value is used in relation to its neighbours in time, and that is a design choice made in the patch.
+
+- A relationship is **continuous** when it reads a value's size at every step: hum level holding the Oculus open.
+- A relationship is **discrete** when it reads only the steps at which something newly becomes true: the step where a finger lifts, or the step where a timer comes round.
+
+The same signal can be used both ways at once, and a discrete relationship can be built on a continuous one. "While the phone is held, pulse the Oculus every 60 seconds" takes a state (held), runs a clock while it is on, and uses each tick as an occurrence. Nothing about the hold is discrete; the discreteness is authored.
+
+Occurrences are produced inside the graph in three ways: by comparing a value with its value at the previous step, by comparing it with a level, or by a clock.
+
 ## Concepts
 
 The core is a small graph of connected values. Each point in the graph is a function: it reads the values it needs and resolves to a single output. Relationships between values are the connections.
@@ -94,7 +130,7 @@ Each signal declares its shape so that everything downstream can rely on it:
 - **Range.** Signals arrive normalised.
 - **Polarity.** Either an amount away from zero (0 to 1, such as loudness) or a deviation around a centre (-1 to 1, such as pitch relative to a reference).
 
-Some inputs happen at an instant instead of holding a value: a tap, the start of a hum. These are still values. An **impulse** is a signal that is zero except at the moment something happens, when it carries an amount, such as how hard the tap was. It is not an event in the sense of "something significant happened"; it is a number like any other.
+A signal also declares its feature (how its value summarises a window) and whether that value is a state or an amount, as defined under "Time and sampling" above. A tap signal is an amount: the number of taps, or their combined strength, in the window. It is a number like any other.
 
 ### Operator (a node that computes)
 
@@ -104,10 +140,13 @@ An operator reads one or more inputs and computes an output.
 |---|---|
 | Scale and curve | Remaps a value: range, inversion, response curve |
 | Smooth | Follows its input with separate speeds for rising and falling |
-| Accumulate | Sums its input over time, with decay and a cap |
+| Accumulate | Builds up its input, with decay and a cap. A state is built up in proportion to elapsed time; an amount is added as it is |
 | Rate of change | Outputs how fast its input is moving |
 | Delay | Outputs its input from a moment ago |
 | Compare | Outputs a flag (1 or 0) for whether one value is above another, optionally with separate on and off levels |
+| Change | Outputs an amount on the step where its input newly turns on, turns off, or moves by more than a set size, and zero otherwise |
+| Latch | Holds the value its input had on the step when another value last changed |
+| Clock | Outputs an occurrence at a set interval while it is running |
 | Combine | Joins several values into one: sum, multiply, maximum, minimum |
 
 Any setting of an operator (a level, a speed, a cap) is an input. It can be a fixed number or connected to another node's output.
