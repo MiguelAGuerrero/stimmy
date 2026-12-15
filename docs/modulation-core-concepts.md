@@ -27,8 +27,8 @@ So the core is a box with numbers going in on one side and numbers coming out on
 Consequences of this boundary:
 
 - **Any renderer can sit on top.** Visuals come first, but sound and haptics are the same kind of consumer.
-- **Spawned elements live outside the core.** The events module reports that something happened; a consumer decides that it means "create a ring" and manages the ring's life.
-- **The patch does not change itself.** While running, the core never adds or removes signals, channels, or properties on its own. Only something outside can change the patch.
+- **Deciding to spawn lives outside the core.** The events module reports that something happened; a consumer decides that it means "create a ring" and asks the core to run an instance of a patch for it. The core computes the ring's values; it never decides that a ring should exist or stop existing.
+- **The core does not change its own structure.** While running, it never adds or removes nodes, connections, or instances on its own. Only something outside can.
 - **Hierarchy lives outside the core.** The core sees a flat list of properties. A group-level channel is expressed above the core and arrives as contributions to each member's property.
 - **Meaning-dependent mapping lives outside the core.** Turning a number into pixels, a colour, or a perceptual scale is the renderer's job.
 - **Safety limits are generic in the core and assigned from outside.** The core can limit how far and how fast any property changes; the layer above knows which properties affect brightness and need it.
@@ -153,14 +153,26 @@ A channel is a path through the graph from a signal to a property. It is a way o
 
 A patch is the complete description of the nodes and their connections. It is plain data, not code. A rig's behaviour is its patch.
 
+### Instance
+
+A patch is a description; an instance is a running copy of it, with its own memory and its own property values. The same patch can run as many instances at once.
+
+This is how short-lived elements get their motion. A ring that expands and fades is an instance of a small ring patch, in the way a synthesizer gives each note its own copy of the per-note modulation.
+
+- **Created and removed from outside.** A consumer creates an instance, usually in response to an event, and removes it when it is finished. The core never does either on its own.
+- **Given starting values.** Values captured at the moment of creation (for example, how much charge had built up) are handed to the instance as signals that hold steady for its whole life.
+- **Independent.** Instances of the same patch do not affect one another. Overlapping rings never conflict, because each owns its own values.
+- **Able to read shared values.** A rig has one long-lived instance of its main patch. A short-lived instance can connect to that instance's outputs, so a value shared by the whole rig reaches every ring and sums with the ring's own influences.
+- **One-way by default.** Shared values flow down to instances. The reverse (many rings driving one shared value) has no single answer and needs a stated rule, such as the largest or the sum with a cap.
+
 ## One step, start to finish
 
 1. The sources write the current signal values, including any impulses.
-2. Each node is computed once, after the nodes it reads from.
+2. Each node in each running instance is computed once, after the nodes it reads from. The main instance is computed before the short-lived instances that read from it.
 3. Each property starts from its rest value (or its set input), adds its offsets, and is clamped or wrapped to its range.
 4. Each property applies its limit and its response (direct or spring, including any pushes) to produce its final value.
 5. The events module checks its rules and emits any events.
-6. Consumers read whichever node outputs they need.
+6. Consumers read whichever node outputs they need, and create or remove instances for the next step.
 
 ## Open decisions
 
@@ -168,5 +180,7 @@ A patch is the complete description of the nodes and their connections. It is pl
 2. **Does "channel" stay as a concept?** It is described above as a path, useful for authoring. It could also be dropped in favour of nodes and connections alone.
 3. **Where do event rules live?** They could be part of a rig's data alongside its patch, or registered in code by whoever uses the library.
 4. **May events feed back into the core?** An emitted event could re-enter the graph as an impulse on the next step.
-5. **Who computes a spawned element's own motion?** A ring that expands and fades needs values over time. The consumer could animate it simply, or hand the core a small patch for each element.
-6. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
+5. **How does an instance end?** The consumer could remove it after a fixed life, or the instance's own patch could compute a "finished" flag that an event rule reports.
+6. **Is there a ceiling on instances?** Rapid tapping could create them without bound. Either the consumer limits the count, or the core refuses past a limit.
+7. **May instances drive shared values?** If so, each such connection needs a rule for reducing many values to one.
+8. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
