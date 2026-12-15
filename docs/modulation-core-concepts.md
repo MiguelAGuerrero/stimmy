@@ -41,12 +41,23 @@ Implementation constraints agreed so far: TypeScript, no dependencies.
 
 | Piece | Role |
 |---|---|
-| Sources | Measure the world (touch, microphone, media) and hand the core numbers |
+| Sources | Produce raw streams: a microphone, a touch screen, a media file |
+| **Sampling module** | A part of the library that turns streams into signals: for each step it takes a window of each stream and extracts the declared feature |
 | **Core** | Processes values and their relationships over time |
 | **Events module** | An optional part of the library that watches the core's state and emits named events when something significant happens |
 | Consumers | React to values and events: draw, create and remove elements, play sound, vibrate |
 
-Raw data stays in the core; significance is declared in the events module; what to do about it is the consumer's business.
+Streams become signals in the sampling module; values and their relationships stay in the core; significance is declared in the events module; what to do about it is the consumer's business.
+
+## Sampling module
+
+Sampling is a supported module of the library that sits in front of the core, as the events module sits behind it. The windowing rules are the same for every source, so they are defined once here instead of in each source.
+
+- **It receives streams** from sources, each at its own rate.
+- **It holds each signal's declaration**: which stream, which feature, how long a window, and whether the value is a state or an amount.
+- **It produces the snapshot** for each step.
+
+The core still knows nothing about microphones or touches. It receives a snapshot and nothing else.
 
 ## Events module
 
