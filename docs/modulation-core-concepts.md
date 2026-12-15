@@ -2,6 +2,8 @@
 
 Status: draft for discussion. This describes ideas, not an API. Nothing here is implemented.
 
+A diagram of an example rig, with the findings of an independent design review numbered on it, is in [modulation-core-diagram.svg](modulation-core-diagram.svg). The review's findings are not yet folded into the text below.
+
 ## Purpose
 
 The modulation core processes and accumulates values over time.
