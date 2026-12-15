@@ -159,11 +159,27 @@ A patch is a description; an instance is a running copy of it, with its own memo
 
 This is how short-lived elements get their motion. A ring that expands and fades is an instance of a small ring patch, in the way a synthesizer gives each note its own copy of the per-note modulation.
 
-- **Created and removed from outside.** A consumer creates an instance, usually in response to an event, and removes it when it is finished. The core never does either on its own.
+- **Created from outside.** A consumer creates an instance, usually in response to an event. The core never decides that an instance should exist.
 - **Given starting values.** Values captured at the moment of creation (for example, how much charge had built up) are handed to the instance as signals that hold steady for its whole life.
 - **Independent.** Instances of the same patch do not affect one another. Overlapping rings never conflict, because each owns its own values.
 - **Able to read shared values.** A rig has one long-lived instance of its main patch. A short-lived instance can connect to that instance's outputs, so a value shared by the whole rig reaches every ring and sums with the ring's own influences.
 - **One-way by default.** Shared values flow down to instances. The reverse (many rings driving one shared value) has no single answer and needs a stated rule, such as the largest or the sum with a cap.
+
+### Pool
+
+Instances are managed the way a particle system manages particles, because creating and discarding things many times a second is where real-time systems lose smoothness.
+
+- **Fixed capacity, reserved up front.** Each patch that can be instanced has a pool with a set number of slots. All the memory those slots need is reserved once, when the rig loads.
+- **Creating is claiming a slot; ending is releasing it.** Nothing is built or thrown away while the rig runs, so there are no pauses from memory being allocated and reclaimed.
+- **One structure, many rows.** Every instance of a patch has the same nodes and connections, so the structure is worked out once. What differs per instance is only its values, held as rows of plain numbers in a shared table. A step walks the live rows.
+- **Live instances are kept together.** A step touches only slots in use, and its cost grows with the number of live instances, not with the pool's capacity.
+- **Lifetime is known at creation.** Each instance is given a lifetime when it is created, and has two built-in values: its age in seconds and its progress from 0 to 1. A ring's patch shapes its size and fade from its progress. When progress reaches 1 the slot is released.
+- **Capacity is the ceiling.** A pool cannot grow past its slots, so rapid input cannot create instances without bound.
+- **Readable in bulk.** Because values sit in plain tables, a consumer can read all live instances of a patch at once, which suits drawing many similar elements in one pass.
+
+The main patch of a rig is the same mechanism with a pool of one slot that never expires.
+
+Releasing a slot when its lifetime is up is bookkeeping, not interpretation: the lifetime was decided outside the core, in advance. The core still never decides that something should exist.
 
 ## One step, start to finish
 
@@ -172,7 +188,8 @@ This is how short-lived elements get their motion. A ring that expands and fades
 3. Each property starts from its rest value (or its set input), adds its offsets, and is clamped or wrapped to its range.
 4. Each property applies its limit and its response (direct or spring, including any pushes) to produce its final value.
 5. The events module checks its rules and emits any events.
-6. Consumers read whichever node outputs they need, and create or remove instances for the next step.
+6. Slots whose lifetime is up are released.
+7. Consumers read whichever node outputs they need, and request new instances for the next step.
 
 ## Open decisions
 
@@ -180,7 +197,7 @@ This is how short-lived elements get their motion. A ring that expands and fades
 2. **Does "channel" stay as a concept?** It is described above as a path, useful for authoring. It could also be dropped in favour of nodes and connections alone.
 3. **Where do event rules live?** They could be part of a rig's data alongside its patch, or registered in code by whoever uses the library.
 4. **May events feed back into the core?** An emitted event could re-enter the graph as an impulse on the next step.
-5. **How does an instance end?** The consumer could remove it after a fixed life, or the instance's own patch could compute a "finished" flag that an event rule reports.
-6. **Is there a ceiling on instances?** Rapid tapping could create them without bound. Either the consumer limits the count, or the core refuses past a limit.
+5. **What happens when a pool is full?** The new request could be dropped, or the instance nearest the end of its life could be recycled for it.
+6. **Can an instance end early or be extended?** Lifetime fixed at creation is the simplest rule. Ending early on a flag, or stretching a life while input continues, costs more to support.
 7. **May instances drive shared values?** If so, each such connection needs a rule for reducing many values to one.
 8. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
