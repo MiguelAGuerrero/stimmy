@@ -41,23 +41,57 @@ Implementation constraints agreed so far: TypeScript, no dependencies.
 
 | Piece | Role |
 |---|---|
-| Sources | Produce raw streams: a microphone, a touch screen, a media file |
-| **Sampling module** | A part of the library that turns streams into signals: for each step it takes a window of each stream and extracts the declared feature |
+| Sources and adapters | A source is anything that produces data over time. An adapter, outside the library, puts it into the stream shape. The library never knows what the source is |
+| **Sampling module** | A part of the library that reads streams by window: it reduces each window to the declared features, producing signals, and can pass individual readings through to the events module |
 | **Core** | Processes values and their relationships over time |
 | **Events module** | An optional part of the library that watches the core's state and emits named events when something significant happens |
 | Consumers | React to values and events: draw, create and remove elements, play sound, vibrate |
 
 Streams become signals in the sampling module; values and their relationships stay in the core; significance is declared in the events module; what to do about it is the consumer's business.
 
+## Streams
+
+The library is not written for any particular source. Everything that enters it has one shape.
+
+A **stream** is a time-ordered sequence of **readings**. Every reading has the same parts:
+
+| Part | What it is |
+|---|---|
+| **Time** | When the reading applies, in seconds on one clock shared by all streams |
+| **Fields** | One or more named numbers. Numbers that belong together (a position and whether there is contact) travel in one reading so they stay in step |
+| **Key** (optional) | A label that separates parallel strands within one stream, such as one per finger |
+
+A stream makes four declarations about itself. None says what kind of source it is:
+
+| Declaration | The question it answers |
+|---|---|
+| **Fields** | Which named numbers does each reading carry? |
+| **Pacing** | Do readings arrive at a regular rate, or whenever something changes? |
+| **Persistence** | Does a reading stay true until the next one (persistent), or is it true only at its instant (momentary)? |
+| **Foreknowledge** | Can readings be obtained ahead of the present, or only as they happen? |
+
+Persistence answers what an empty window means. For a persistent stream the last reading still stands; for a momentary one, nothing happened.
+
+Examples in this shape:
+
+| | Fields | Pacing | Persistence | Foreknowledge | Key |
+|---|---|---|---|---|---|
+| Microphone | amplitude | Regular, about 48,000 a second | Momentary | No | None |
+| Pointer | x, y, down | On change | Persistent | No | One per finger |
+| Tagged curve of an imported clip | one field per tag | Any time asked | Persistent | Yes | None |
+
 ## Sampling module
 
-Sampling is a supported module of the library that sits in front of the core, as the events module sits behind it. The windowing rules are the same for every source, so they are defined once here instead of in each source.
+Sampling is a supported module of the library that sits in front of the core, as the events module sits behind it.
 
-- **It receives streams** from sources, each at its own rate.
-- **It holds each signal's declaration**: which stream, which feature, how long a window, and whether the value is a state or an amount.
-- **It produces the snapshot** for each step.
+It reads a stream in one way only: it asks for the stream's readings in a window. It then does either or both of two things with them.
 
-The core still knows nothing about microphones or touches. It receives a snapshot and nothing else.
+- **Reduce the window to a feature**, producing a signal for the core. The library supplies reductions that assume nothing about the source: latest, count, sum, average, highest, lowest, and how long a field was on.
+- **Pass individual readings through** to the events module, each with its time, key and fields intact.
+
+A feature is any function from a window of readings to a number. Analyses that are specific to one kind of data, such as detecting pitch in sound, are supplied from outside and plugged in as features. The library contains nothing specific to audio, touch, or images.
+
+The module holds each signal's declaration (which stream and field, which feature, how long a window, state or amount) and produces the snapshot for each step. The core receives a snapshot and nothing else.
 
 ## Events module
 
@@ -69,12 +103,22 @@ The division of work is:
 - **The events module declares that a condition matters.** A rule names a flag to watch and the event to emit.
 - **A consumer decides what the event causes.**
 
+An event has one of two origins, and both have the same shape when they reach a consumer:
+
+| Origin | Triggered by | Example |
+|---|---|---|
+| **Passed through** | A reading from a stream that meets a stated condition on its fields | A pointer reading where contact turns off |
+| **Derived** | A value in the graph newly turning on or off | Charge crossing a level |
+
+A passed-through event fires once per reading, so two that fall in the same window are two events, and each keeps its time, key and fields. This is the route for things that are already occurrences at their source. Derived events are the route for everything that has to be worked out from values.
+
 A rule consists of:
 
-- **What to watch**: a named value in the graph, usually a flag.
-- **When to fire**: when it turns on, when it turns off, or both.
-- **What to carry**: the values of other named nodes at that moment, captured so the consumer can use them (for example, how much charge had built up).
+- **A trigger**: either a stream and a condition on its readings, or a named value in the graph and whether to fire when it turns on, turns off, or both.
+- **What to carry**: the values of named nodes on that step, added to whatever the reading itself carried.
 - **The event's name.**
+
+Events are delivered at the step in which their trigger falls, so every event can carry values from the core.
 
 The module runs after each step. It holds no opinions of its own: all the arithmetic is in the graph, and the module only notices changes and reports them.
 
@@ -84,7 +128,8 @@ These terms are borrowed from audio signal processing, where the same problem (t
 
 | Term | Definition |
 |---|---|
-| **Stream** | The raw, ongoing output of a source, arriving at the source's own pace. A microphone stream, a touch stream, a media curve. |
+| **Stream** | A time-ordered sequence of readings from any source, arriving at the source's own pace. Defined fully under "Streams" below. |
+| **Reading** | One entry in a stream: a time, one or more named numbers, and an optional key. |
 | **Sample rate** | How many readings per second a stream has. A microphone gives about 48,000; a touch screen gives a reading whenever a finger changes, at most a few hundred; a media curve can be read at any moment. |
 | **Window** | A span of a stream, with a start time and an end time. |
 | **Feature** | One number extracted from a window by a stated method: the latest reading, the highest, the average, a total, a count, a detected pitch. The method is how meaning is taken from the raw stream. |
