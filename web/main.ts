@@ -1,7 +1,7 @@
-// Step 2: draw one circle from resolved properties.
+// Draw one circle from resolved properties.
 //
 // This file is a consumer of the modulation library, not part of it. It reads
-// two sliders as inputs, resolves the patch, and copies the resulting property
+// two sliders and one hold button as inputs, resolves the patch, and copies the resulting property
 // values into shader inputs. There is still no time: a picture is drawn only
 // when an input or the window size changes.
 
@@ -11,13 +11,15 @@ import { resolve, type Patch } from "../src/link.ts";
 
 const patch: Patch = {
   properties: {
-    radius: { rest: 1 },
-    glow: { rest: 0 },
+    radius: { rest: 1, range: { min: 0.25, max: 2 } },
+    glow: { rest: 0, range: { min: 0, max: 1 } },
   },
   links: [
     { from: "loudness", to: "radius", scale: 0.5 },
     { from: "loudness", to: "glow", scale: 1 },
     { from: "charge", to: "radius", scale: -0.25 },
+    { from: "press", to: "radius", scale: 0.75 },
+    { from: "press", to: "glow", scale: 0.5 },
   ],
 };
 
@@ -53,6 +55,9 @@ const sliders = {
   loudness: document.querySelector<HTMLInputElement>("#loudness")!,
   charge: document.querySelector<HTMLInputElement>("#charge")!,
 };
+const pressButton = document.querySelector<HTMLButtonElement>("#press")!;
+/** 1 while the button is held down, 0 otherwise. */
+let press = 0;
 const readout = document.querySelector<HTMLElement>("#readout")!;
 
 function draw(): void {
@@ -61,6 +66,7 @@ function draw(): void {
     inputs[name] = slider.valueAsNumber;
     slider.nextElementSibling!.textContent = slider.valueAsNumber.toFixed(2);
   }
+  inputs.press = press;
   const values = resolve(patch, inputs);
   radius.value = values.radius ?? 0;
   glow.value = values.glow ?? 0;
@@ -85,6 +91,23 @@ function resize(): void {
 
 await renderer.init();
 for (const slider of Object.values(sliders)) slider.addEventListener("input", draw);
+function setPress(value: number): void {
+  if (press === value) return;
+  press = value;
+  pressButton.classList.toggle("down", value === 1);
+  draw();
+}
+pressButton.addEventListener("pointerdown", (event) => {
+  pressButton.setPointerCapture(event.pointerId);
+  setPress(1);
+});
+pressButton.addEventListener("pointerup", () => setPress(0));
+pressButton.addEventListener("pointercancel", () => setPress(0));
+pressButton.addEventListener("keydown", (event) => {
+  if (event.key === " " || event.key === "Enter") setPress(1);
+});
+pressButton.addEventListener("keyup", () => setPress(0));
+pressButton.addEventListener("blur", () => setPress(0));
 window.addEventListener("resize", resize);
 resize();
 
