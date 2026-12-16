@@ -3,7 +3,8 @@
 // This file is a consumer of the modulation library, not part of it. The
 // sliders and the hold button only record their current values. A loop reads
 // them once per display frame, steps the patch by the time that has passed,
-// copies the property values into shader inputs, and draws.
+// copies the property values into shader inputs, and draws. When nothing is
+// changing the loop does no stepping and no drawing.
 
 import * as THREE from "three/webgpu";
 import { exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
@@ -74,18 +75,53 @@ const history: { time: number; wanted: number[]; value: number[] }[] = [];
 const propertyNames = Object.keys(patch.properties);
 const graphColors = ["#7fb0ff", "#ffc46b"];
 let lastFrame: number | undefined;
+/** Set when the picture is out of date for a reason other than the patch, such as a resize. */
+let needsDraw = true;
+/** Milliseconds spent in each part of the last active frame, and recent gaps between frames. */
+const timing = { step: 0, draw: 0, panel: 0, gaps: [] as number[], frames: 0, skipped: 0 };
+
+/** True when stepping again with the same inputs would change nothing. */
+function settled(): boolean {
+  for (const linkState of state.links) if (linkState.tasks.length > 0) return false;
+  for (const name of propertyNames) if (state.values[name] !== state.wanted[name]) return false;
+  return true;
+}
 
 function frame(now: number): void {
-  const dt = lastFrame === undefined ? 0 : Math.min((now - lastFrame) / 1000, MAX_STEP);
-  lastFrame = now;
-  for (const [name, slider] of Object.entries(sliders)) inputs[name] = slider.valueAsNumber;
+  requestAnimationFrame(frame);
+  let changed = needsDraw;
+  for (const [name, slider] of Object.entries(sliders)) {
+    if (inputs[name] !== slider.valueAsNumber) changed = true;
+    inputs[name] = slider.valueAsNumber;
+  }
+  if (inputs.press !== press) changed = true;
   inputs.press = press;
+  if (!changed && settled()) {
+    // Idle: forget the last frame time so the pause is not counted as one long step.
+    lastFrame = undefined;
+    timing.skipped++;
+    return;
+  }
+  needsDraw = false;
+  const dt = lastFrame === undefined ? 0 : Math.min((now - lastFrame) / 1000, MAX_STEP);
+  if (lastFrame !== undefined) {
+    timing.gaps.push(now - lastFrame);
+    if (timing.gaps.length > 60) timing.gaps.shift();
+  }
+  lastFrame = now;
+  timing.frames++;
+
+  const t0 = performance.now();
   const values = step(patch, state, inputs, dt);
+  const t1 = performance.now();
   radius.value = values.radius ?? 0;
   glow.value = values.glow ?? 0;
   renderer.render(scene, camera);
+  const t2 = performance.now();
   showData(dt);
-  requestAnimationFrame(frame);
+  timing.step = t1 - t0;
+  timing.draw = t2 - t1;
+  timing.panel = performance.now() - t2;
 }
 
 const f = (n: number): string => (n < 0 ? "" : " ") + n.toFixed(3);
@@ -96,7 +132,20 @@ function showData(dt: number): void {
   }
   readout.textContent = `radius ${radius.value.toFixed(2)}   glow ${glow.value.toFixed(2)}`;
 
-  const lines: string[] = [`time ${state.time.toFixed(2)} s   step ${(dt * 1000).toFixed(1)} ms`, "", "INPUTS"];
+  const gaps = timing.gaps;
+  const average = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
+  const worst = gaps.length ? Math.max(...gaps) : 0;
+  const lines: string[] = [
+    `time ${state.time.toFixed(2)} s   step ${(dt * 1000).toFixed(1)} ms`,
+    "",
+    "TIMING (last 60 active frames)",
+    `  between frames   avg ${average.toFixed(1)} ms  worst ${worst.toFixed(1)} ms`,
+    `  spent in         step ${timing.step.toFixed(2)}  draw ${timing.draw.toFixed(2)}  panel ${timing.panel.toFixed(2)} ms`,
+    `  frames           drawn ${timing.frames}  skipped idle ${timing.skipped}`,
+    `  canvas           ${canvas.width} x ${canvas.height} px  (${document.body.dataset.backend ?? "?"})`,
+    "",
+    "INPUTS",
+  ];
   for (const [name, value] of Object.entries(inputs)) lines.push(`  ${name.padEnd(9)}${f(value)}`);
   lines.push("", "LINKS               target    now");
   patch.links.forEach((link, i) => {
@@ -149,6 +198,7 @@ function resize(): void {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.setSize(width, height, false);
+  needsDraw = true;
 }
 
 await renderer.init();
@@ -168,10 +218,10 @@ pressButton.addEventListener("keydown", (event) => {
 });
 pressButton.addEventListener("keyup", () => setPress(0));
 pressButton.addEventListener("blur", () => setPress(0));
-window.addEventListener("resize", resize);
-resize();
-requestAnimationFrame(frame);
-
 // Which drawing interface was chosen, for checking on real devices.
 const backend = renderer.backend as { isWebGPUBackend?: boolean };
 document.body.dataset.backend = backend.isWebGPUBackend ? "webgpu" : "webgl2";
+
+window.addEventListener("resize", resize);
+resize();
+requestAnimationFrame(frame);
