@@ -9,8 +9,8 @@
       canvas { display: block; width: 100%; height: 100%; }
       #panel { position: fixed; left: 16px; bottom: 16px; padding: 12px 14px; background: rgba(20, 20, 30, 0.8); border-radius: 8px; }
       #panel label { display: grid; grid-template-columns: 5.5em 12em 3em; align-items: center; gap: 8px; margin: 4px 0; }
-      #press { width: 100%; margin: 6px 0 2px; padding: 12px; font: inherit; color: inherit; background: #2a2f4a; border: 1px solid #4a5280; border-radius: 6px; touch-action: none; user-select: none; -webkit-user-select: none; }
-      #press.down { background: #5568d8; }
+      .hold { width: 100%; margin: 6px 0 2px; padding: 12px; font: inherit; color: inherit; background: #2a2f4a; border: 1px solid #4a5280; border-radius: 6px; touch-action: none; user-select: none; -webkit-user-select: none; }
+      .hold.down { background: #5568d8; }
       #debug { position: fixed; right: 16px; top: 16px; width: 340px; padding: 12px 14px; background: rgba(20, 20, 30, 0.8); border-radius: 8px; font: 12px ui-monospace, Menlo, Consolas, monospace; }
       #debug h2 { margin: 0 0 6px; font: 600 12px system-ui, sans-serif; opacity: 0.7; }
       #debug pre { margin: 0 0 8px; white-space: pre; }
@@ -25,7 +25,8 @@
     <div id="panel">
       <label>loudness <input id="loudness" type="range" min="0" max="1" step="0.01" value="0" /><output></output></label>
       <label>charge <input id="charge" type="range" min="0" max="1" step="0.01" value="0" /><output></output></label>
-      <button id="press" type="button">Press and hold</button>
+      <button id="press" class="hold" type="button">Hold to build, release to drop</button>
+      <button id="tap" class="hold" type="button">Tap to pulse</button>
       <div id="readout"></div>
     </div>
     <div id="debug">

@@ -1,7 +1,7 @@
 // Draw one circle from stepped properties.
 //
 // This file is a consumer of the modulation library, not part of it. The
-// sliders and the hold button only record their current values. A loop reads
+// sliders and the buttons only record their current values. A loop reads
 // them once per display frame, steps the patch by the time that has passed,
 // copies the property values into shader inputs, and draws. When nothing is
 // changing the loop does no stepping and no drawing.
@@ -9,7 +9,7 @@
 import * as THREE from "three/webgpu";
 import { exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
 import type { Patch } from "../src/link.ts";
-import { createState, step } from "../src/step.ts";
+import { createState, isSettled, step } from "../src/step.ts";
 
 const patch: Patch = {
   properties: {
@@ -21,8 +21,25 @@ const patch: Patch = {
     { from: "loudness", to: "radius", scale: 0.5 },
     { from: "loudness", to: "glow", scale: 1 },
     { from: "charge", to: "radius", scale: -0.25 },
-    { from: "press", to: "radius", scale: 0.75, transition: { duration: 0.35, curve: "easeOut" } },
-    { from: "press", to: "glow", scale: 0.5, transition: { duration: 0.6, curve: "easeInOut" } },
+    // Anticipation and drop: holding slowly compresses the circle and builds its
+    // glow; releasing cuts the build and springs it back out past rest.
+    {
+      from: "press", to: "radius", scale: -0.5,
+      envelope: { attack: { duration: 2.5, curve: "easeOut" }, sustain: 1, release: { duration: 0.8, curve: "elasticOut" } },
+    },
+    {
+      from: "press", to: "glow", scale: 0.9,
+      envelope: { attack: { duration: 2.5, curve: "easeIn" }, sustain: 1, release: { duration: 0.25, curve: "easeOut" } },
+    },
+    // A pulse: sustain 0, so it rises and returns whether the tap is short or held.
+    {
+      from: "tap", to: "radius", scale: 0.35,
+      envelope: { attack: { duration: 0.06, curve: "easeOut" }, decay: { duration: 0.45, curve: "easeOut" }, sustain: 0, release: { duration: 0.45, curve: "easeOut" } },
+    },
+    {
+      from: "tap", to: "glow", scale: 0.4,
+      envelope: { attack: { duration: 0.06, curve: "easeOut" }, decay: { duration: 0.45, curve: "easeOut" }, sustain: 0, release: { duration: 0.45, curve: "easeOut" } },
+    },
   ],
 };
 
@@ -58,13 +75,21 @@ const sliders = {
   loudness: document.querySelector<HTMLInputElement>("#loudness")!,
   charge: document.querySelector<HTMLInputElement>("#charge")!,
 };
-const pressButton = document.querySelector<HTMLButtonElement>("#press")!;
-/** 1 while the button is held down, 0 otherwise. */
-let press = 0;
+/** Button inputs: 1 while held down, 0 otherwise. */
+const buttons = {
+  press: document.querySelector<HTMLButtonElement>("#press")!,
+  tap: document.querySelector<HTMLButtonElement>("#tap")!,
+};
+const held: Record<string, boolean> = { press: false, tap: false };
+/**
+ * Set when a button goes down, cleared once a frame has read it. A tap that
+ * starts and ends between two frames still counts as on for one step.
+ */
+const pressedSinceLastFrame: Record<string, boolean> = { press: false, tap: false };
 const readout = document.querySelector<HTMLElement>("#readout")!;
 
 const state = createState(patch);
-const inputs: Record<string, number> = { loudness: 0, charge: 0, press: 0 };
+const inputs: Record<string, number> = { loudness: 0, charge: 0, press: 0, tap: 0 };
 const data = document.querySelector<HTMLElement>("#data")!;
 const graph = document.querySelector<HTMLCanvasElement>("#graph")!.getContext("2d")!;
 
@@ -80,13 +105,6 @@ let needsDraw = true;
 /** Milliseconds spent in each part of the last active frame, and recent gaps between frames. */
 const timing = { step: 0, draw: 0, panel: 0, gaps: [] as number[], frames: 0, skipped: 0 };
 
-/** True when stepping again with the same inputs would change nothing. */
-function settled(): boolean {
-  for (const linkState of state.links) if (linkState.tasks.length > 0) return false;
-  for (const name of propertyNames) if (state.values[name] !== state.wanted[name]) return false;
-  return true;
-}
-
 function frame(now: number): void {
   requestAnimationFrame(frame);
   let changed = needsDraw;
@@ -94,11 +112,16 @@ function frame(now: number): void {
     if (inputs[name] !== slider.valueAsNumber) changed = true;
     inputs[name] = slider.valueAsNumber;
   }
-  if (inputs.press !== press) changed = true;
-  inputs.press = press;
-  if (!changed && settled()) {
-    // Idle: forget the last frame time so the pause is not counted as one long step.
-    lastFrame = undefined;
+  for (const name of Object.keys(buttons)) {
+    const value = held[name] || pressedSinceLastFrame[name] ? 1 : 0;
+    pressedSinceLastFrame[name] = false;
+    if (inputs[name] !== value) changed = true;
+    inputs[name] = value;
+  }
+  if (!changed && isSettled(state)) {
+    // Idle: time still passes, so the next active step is one frame long, not
+    // zero (which would swallow a tap) and not the whole pause.
+    lastFrame = now;
     timing.skipped++;
     return;
   }
@@ -151,6 +174,12 @@ function showData(dt: number): void {
   patch.links.forEach((link, i) => {
     const linkState = state.links[i]!;
     lines.push(`  ${(link.from + " > " + link.to).padEnd(18)}${f(linkState.target)} ${f(linkState.contribution)}`);
+    const es = linkState.envelope;
+    if (es !== undefined) {
+      const phase = es.phase === "idle" || es.phase === "sustain" ? undefined : link.envelope![es.phase];
+      const progress = phase ? `${(Math.min(es.age / Math.max(phase.duration, 1e-9), 1) * 100).toFixed(0).padStart(3)}%` : "";
+      lines.push(`    envelope  ${es.phase.padEnd(8)} level${f(es.level)}  ${progress}`);
+    }
     for (const task of linkState.tasks) {
       const progress = Math.min(task.age / link.transition!.duration, 1);
       lines.push(`    task  delta${f(task.delta)}  ${(progress * 100).toFixed(0).padStart(3)}%`);
@@ -202,22 +231,25 @@ function resize(): void {
 }
 
 await renderer.init();
-function setPress(value: number): void {
-  if (press === value) return;
-  press = value;
-  pressButton.classList.toggle("down", value === 1);
+function setHeld(name: string, button: HTMLButtonElement, down: boolean): void {
+  if (held[name] === down) return;
+  held[name] = down;
+  if (down) pressedSinceLastFrame[name] = true;
+  button.classList.toggle("down", down);
 }
-pressButton.addEventListener("pointerdown", (event) => {
-  pressButton.setPointerCapture(event.pointerId);
-  setPress(1);
-});
-pressButton.addEventListener("pointerup", () => setPress(0));
-pressButton.addEventListener("pointercancel", () => setPress(0));
-pressButton.addEventListener("keydown", (event) => {
-  if (event.key === " " || event.key === "Enter") setPress(1);
-});
-pressButton.addEventListener("keyup", () => setPress(0));
-pressButton.addEventListener("blur", () => setPress(0));
+for (const [name, button] of Object.entries(buttons)) {
+  button.addEventListener("pointerdown", (event) => {
+    button.setPointerCapture(event.pointerId);
+    setHeld(name, button, true);
+  });
+  button.addEventListener("pointerup", () => setHeld(name, button, false));
+  button.addEventListener("pointercancel", () => setHeld(name, button, false));
+  button.addEventListener("keydown", (event) => {
+    if (event.key === " " || event.key === "Enter") setHeld(name, button, true);
+  });
+  button.addEventListener("keyup", () => setHeld(name, button, false));
+  button.addEventListener("blur", () => setHeld(name, button, false));
+}
 // Which drawing interface was chosen, for checking on real devices.
 const backend = renderer.backend as { isWebGPUBackend?: boolean };
 document.body.dataset.backend = backend.isWebGPUBackend ? "webgpu" : "webgl2";
