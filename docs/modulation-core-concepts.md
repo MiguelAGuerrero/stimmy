@@ -1,6 +1,8 @@
 # Modulation core: concept draft
 
-Status: draft for discussion. This describes ideas, not an API. Nothing here is implemented.
+Status: reference design, frozen on 2026-12-16. This describes ideas, not an API. Nothing here is implemented.
+
+This document is a guide, not a build plan. The library is developed in small working steps, starting from the least that works. After each step, what was built is compared with this guide: where they agree, where the working version contradicts it, and what the guide failed to anticipate. The guide is then corrected by what was learned. Known gaps at the time of freezing are numbered on the diagram and detailed in [live-events-assessment.md](live-events-assessment.md).
 
 A diagram of an example rig, with the findings of an independent design review numbered on it, is in [modulation-core-diagram.svg](modulation-core-diagram.svg). It marks which findings the time and sampling terms below address and which are still open.
 
