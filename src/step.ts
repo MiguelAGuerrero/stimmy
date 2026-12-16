@@ -1,55 +1,59 @@
-// Step 3 of the modulation core: transitions over time.
+// Stepping the patch over time.
 //
-// `resolve` says where every property should be. `step` moves the properties
-// there over time, under two rules that live in different places:
-//
-//   - A link may declare a transition. Each time its input's influence changes,
-//     the link starts a task that delivers that change over the transition's
-//     duration along its curve. Tasks overlap and add, so a change that arrives
-//     mid-transition does not cause a jump.
-//   - A property may declare a maximum rate. Whatever its links ask for, the
-//     property's value moves toward the wanted value no faster than that.
-//
-//   - A link may instead declare an envelope. Its input then acts as a trigger:
-//     turning on starts an attack, turning off starts a release from wherever
-//     the level got to. See `Envelope` in link.ts.
-//
-// Order inside a property: add link contributions over rest, apply the range,
-// then apply the maximum rate.
+// `resolve` says where every property would settle. `step` moves the patch
+// forward by `dt` seconds: every node is evaluated in order (see graph.ts),
+// then each property adds its links' contributions over rest, applies its
+// range, then applies its maximum rate, which no link can override.
 //
 // All memory is in a `State` value that the caller owns. It is plain data, and
 // it is updated in place so that stepping creates no garbage in the steady case.
 
-import type { Curve, Envelope, Patch, Phase } from "./link.ts";
+import type { Patch } from "./link.ts";
+import { compile, CURVES, findSwitch, settleEnvelope, type EnvelopeNode, type RampPhase } from "./graph.ts";
 
-/** One change in a link's influence, on its way to full effect. */
+/** One change in a transition's input, on its way to full effect. */
 export interface Task {
-  /** How much the link's influence changed by. */
+  /** How much the input changed by. */
   delta: number;
   /** Seconds since the task began. */
   age: number;
 }
 
-export type EnvelopePhase = "idle" | "attack" | "decay" | "sustain" | "release";
-
+/** The state an envelope group keeps; its phases keep none. */
 export interface EnvelopeState {
-  /** Whether the link's input was on at the last step. */
+  /** Whether the group's input was on at the last step. */
   on: boolean;
-  phase: EnvelopePhase;
-  /** Seconds since the current phase began. */
+  /** The active phase. */
+  phase: string;
+  /** Seconds since the active phase began. */
   age: number;
-  /** The level when the current phase began. */
+  /** The value handed to the active phase when it began. */
   from: number;
-  /** The level now, usually 0 to 1; an overshooting curve can briefly leave that. */
+  /** The value now, usually 0 to 1; an overshooting curve can briefly leave that. */
   level: number;
+  /** True while the active phase holds still, so stepping it changes nothing. */
+  holding: boolean;
 }
 
-export interface LinkState {
-  /** The link's influence once all its tasks have finished: input * scale. */
+export interface NodeState {
+  /** The node's value after the last step. */
+  output: number;
+  /** Where the node's value would settle if its inputs stayed as they are. */
   target: number;
-  /** The link's influence right now. */
+  /** Transitions only: the input at the last step, and the changes still arriving, oldest first. */
+  last?: number;
+  tasks?: Task[];
+  /** Envelopes only. */
+  envelope?: EnvelopeState;
+}
+
+/** A view of one link, for reading. It shares its tasks and envelope with the nodes the link expanded into. */
+export interface LinkState {
+  /** Where the link's contribution would settle. */
+  target: number;
+  /** The link's contribution right now. */
   contribution: number;
-  /** Changes still arriving, oldest first. */
+  /** The link's transition tasks; empty if it has no transition. */
   tasks: Task[];
   /** Present only for links with an envelope. */
   envelope?: EnvelopeState;
@@ -58,6 +62,8 @@ export interface LinkState {
 export interface State {
   /** Seconds stepped so far. */
   time: number;
+  /** Every node, by name, including those links expanded into. */
+  nodes: Record<string, NodeState>;
   /** One entry per link, in patch order. */
   links: LinkState[];
   /** Where each property's links want it to be, after the range. */
@@ -66,116 +72,120 @@ export interface State {
   values: Record<string, number>;
 }
 
-/** The most tasks one link keeps. Past this, the task nearest its end is finished early. */
+/** The most tasks one transition keeps. Past this, the task nearest its end is finished early. */
 export const MAX_TASKS_PER_LINK = 16;
-
-const CURVES: Record<Curve, (t: number) => number> = {
-  linear: (t) => t,
-  easeIn: (t) => t * t * t,
-  easeOut: (t) => 1 - (1 - t) ** 3,
-  easeInOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2),
-  // Goes about 10% past the end, then settles.
-  backOut: (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2,
-  // Rings past the end and back a few times, the first swing about 37%.
-  elasticOut: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1),
-};
-
-/** Where `phase` has got to after `age` seconds, from 0 to 1 along its curve; 1 once it is over. */
-function phaseProgress(phase: Phase, age: number): number {
-  if (!(phase.duration > 0) || age >= phase.duration) return 1;
-  return CURVES[phase.curve](age / phase.duration);
-}
-
-/** Advance an envelope by `dt` seconds with its input on or off, and return its level. */
-function stepEnvelope(envelope: Envelope, es: EnvelopeState, on: boolean, dt: number): number {
-  if (on && !es.on) {
-    es.phase = "attack";
-    es.age = 0;
-    es.from = es.level;
-  } else if (!on && es.on) {
-    es.phase = "release";
-    es.age = 0;
-    es.from = es.level;
-  }
-  es.on = on;
-  es.age += dt;
-
-  // A short phase can end part way through a step: carry the time left over
-  // into the next phase, so the result does not depend on the step length.
-  for (;;) {
-    switch (es.phase) {
-      case "attack": {
-        const phase = envelope.attack;
-        if (es.age < phase.duration) {
-          es.level = es.from + (1 - es.from) * phaseProgress(phase, es.age);
-          return es.level;
-        }
-        es.age -= Math.max(phase.duration, 0);
-        es.phase = "decay";
-        es.from = 1;
-        continue;
-      }
-      case "decay": {
-        const phase = envelope.decay;
-        if (phase !== undefined && es.age < phase.duration) {
-          es.level = 1 + (envelope.sustain - 1) * phaseProgress(phase, es.age);
-          return es.level;
-        }
-        es.age -= Math.max(phase?.duration ?? 0, 0);
-        es.phase = "sustain";
-        continue;
-      }
-      case "sustain":
-        es.level = envelope.sustain;
-        return es.level;
-      case "release": {
-        const phase = envelope.release;
-        if (es.age < phase.duration) {
-          es.level = es.from * (1 - phaseProgress(phase, es.age));
-          return es.level;
-        }
-        es.phase = "idle";
-        es.age = 0;
-        es.level = 0;
-        return 0;
-      }
-      case "idle":
-        es.level = 0;
-        return 0;
-    }
-  }
-}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/** Where a ramp has got to after `age` seconds, from 0 to 1 along its curve; 1 once it is over. */
+function rampProgress(phase: RampPhase, age: number): number {
+  if (!(phase.duration > 0) || age >= phase.duration) return 1;
+  return CURVES[phase.curve](age / phase.duration);
+}
+
 /** The starting state for a patch: no input has had any influence yet. */
 export function createState(patch: Patch): State {
-  const state: State = { time: 0, links: [], wanted: {}, values: {} };
+  const program = compile(patch);
+  const state: State = { time: 0, nodes: {}, links: [], wanted: {}, values: {} };
   for (const [name, property] of Object.entries(patch.properties)) {
     const range = property.range;
-    if (range !== undefined && !(range.min <= range.max)) {
-      throw new Error(`Property "${name}" has a range whose min is above its max`);
-    }
     const start = range ? clamp(property.rest, range.min, range.max) : property.rest;
     state.wanted[name] = start;
     state.values[name] = start;
   }
-  for (const link of patch.links) {
-    if (!(link.to in patch.properties)) {
-      throw new Error(`Link from "${link.from}" targets unknown property "${link.to}"`);
+  for (const { id, spec } of program.order) {
+    const node: NodeState = { output: 0, target: 0 };
+    if (spec.kind === "transition") {
+      node.last = 0;
+      node.tasks = [];
+    } else if (spec.kind === "envelope") {
+      const phase = spec.phases[spec.start]!;
+      const level = phase.kind === "hold" ? phase.value : 0;
+      node.envelope = { on: false, phase: spec.start, age: 0, from: level, level, holding: phase.kind === "hold" };
+      node.output = level;
+      node.target = level;
     }
-    if (link.envelope !== undefined && link.transition !== undefined) {
-      throw new Error(`Link from "${link.from}" to "${link.to}" has both a transition and an envelope`);
-    }
-    const linkState: LinkState = { target: 0, contribution: 0, tasks: [] };
-    if (link.envelope !== undefined) {
-      linkState.envelope = { on: false, phase: "idle", age: 0, from: 0, level: 0 };
-    }
-    state.links.push(linkState);
+    state.nodes[id] = node;
+  }
+  for (const { transition, envelope } of program.links) {
+    const link: LinkState = { target: 0, contribution: 0, tasks: transition ? state.nodes[transition]!.tasks! : [] };
+    if (envelope !== undefined) link.envelope = state.nodes[envelope]!.envelope!;
+    state.links.push(link);
   }
   return state;
+}
+
+/** Advance an envelope group by `dt` seconds with its input on or off, and return its value. */
+function stepEnvelope(node: EnvelopeNode, es: EnvelopeState, on: boolean, dt: number): number {
+  const event = on && !es.on ? "on" : !on && es.on ? "off" : undefined;
+  es.on = on;
+  if (event !== undefined) {
+    const next = findSwitch(node, es.phase, event);
+    if (next !== undefined) {
+      es.phase = next.to;
+      es.age = 0;
+      es.from = es.level;
+    }
+  }
+  es.age += dt;
+
+  // A ramp can finish part way through a step: hand the time left over to the
+  // next phase, so the result does not depend on the step length.
+  for (let guard = 0; guard < 64; guard++) {
+    const phase = node.phases[es.phase]!;
+    if (phase.kind === "hold") {
+      es.holding = true;
+      es.level = phase.value;
+      return es.level;
+    }
+    if (es.age < phase.duration) {
+      es.holding = false;
+      es.level = es.from + (phase.to - es.from) * rampProgress(phase, es.age);
+      return es.level;
+    }
+    es.level = phase.to;
+    const done = findSwitch(node, es.phase, "done");
+    if (done === undefined) {
+      // A finished ramp with no way out stays at its end.
+      es.holding = true;
+      return es.level;
+    }
+    es.age -= Math.max(phase.duration, 0);
+    es.phase = done.to;
+    es.from = phase.to;
+  }
+  es.holding = true;
+  return es.level;
+}
+
+/** Advance a transition by `dt` seconds toward `input`, and return its value. */
+function stepTransition(duration: number, curve: (t: number) => number, node: NodeState, input: number, dt: number): number {
+  if (!(duration > 0)) {
+    node.last = input;
+    return input;
+  }
+  const tasks = node.tasks!;
+  // Existing tasks age first, so a task that starts now begins at age zero
+  // and has moved by the end of its first step.
+  for (const task of tasks) task.age += dt;
+  if (input !== node.last) {
+    if (tasks.length >= MAX_TASKS_PER_LINK) tasks.shift();
+    tasks.push({ delta: input - node.last!, age: dt });
+    node.last = input;
+  }
+  let remaining = 0;
+  let live = 0;
+  for (const task of tasks) {
+    const progress = task.age / duration;
+    if (progress >= 1) continue;
+    remaining += task.delta * (1 - curve(progress));
+    tasks[live++] = task;
+  }
+  tasks.length = live;
+  // Measured back from the input, so finished tasks leave no rounding error.
+  return input - remaining;
 }
 
 /**
@@ -188,52 +198,48 @@ export function step(
   inputs: Readonly<Record<string, number>>,
   dt: number,
 ): Record<string, number> {
+  const program = compile(patch);
   state.time += dt;
+
+  for (const { id, spec, fromNode } of program.order) {
+    const node = state.nodes[id]!;
+    const source = fromNode ? state.nodes[spec.from]! : undefined;
+    const input = source ? source.output : (inputs[spec.from] ?? 0);
+    const settledInput = source ? source.target : input;
+    switch (spec.kind) {
+      case "gate": {
+        const threshold = spec.threshold ?? 0;
+        node.output = input > threshold ? 1 : 0;
+        node.target = settledInput > threshold ? 1 : 0;
+        break;
+      }
+      case "scale":
+        node.output = input * spec.by;
+        node.target = settledInput * spec.by;
+        break;
+      case "transition":
+        node.output = stepTransition(spec.duration, CURVES[spec.curve], node, input, dt);
+        node.target = settledInput;
+        break;
+      case "envelope": {
+        const threshold = spec.threshold ?? 0;
+        node.output = stepEnvelope(spec, node.envelope!, input > threshold, dt);
+        node.target = settleEnvelope(spec, settledInput > threshold);
+        break;
+      }
+    }
+  }
 
   for (const name in patch.properties) {
     state.wanted[name] = patch.properties[name]!.rest;
   }
-
-  for (let i = 0; i < patch.links.length; i++) {
-    const link = patch.links[i]!;
-    const linkState = state.links[i]!;
-    const input = inputs[link.from] ?? 0;
-    const target = input * link.scale;
-    const transition = link.transition;
-    const envelope = link.envelope;
-
-    if (envelope !== undefined) {
-      const on = input > (envelope.threshold ?? 0);
-      linkState.target = on ? envelope.sustain * link.scale : 0;
-      linkState.contribution = stepEnvelope(envelope, linkState.envelope!, on, dt) * link.scale;
-    } else if (transition === undefined || !(transition.duration > 0)) {
-      linkState.target = target;
-      linkState.contribution = target;
-    } else {
-      const tasks = linkState.tasks;
-      // Existing tasks age first, so a task that starts now begins at age zero
-      // and has moved by the end of its first step.
-      for (const task of tasks) task.age += dt;
-      if (target !== linkState.target) {
-        if (tasks.length >= MAX_TASKS_PER_LINK) tasks.shift();
-        tasks.push({ delta: target - linkState.target, age: dt });
-        linkState.target = target;
-      }
-      const curve = CURVES[transition.curve];
-      let remaining = 0;
-      let live = 0;
-      for (const task of tasks) {
-        const progress = task.age / transition.duration;
-        if (progress >= 1) continue;
-        remaining += task.delta * (1 - curve(progress));
-        tasks[live++] = task;
-      }
-      tasks.length = live;
-      // Measured back from the target, so finished tasks leave no rounding error.
-      linkState.contribution = target - remaining;
-    }
-    state.wanted[link.to]! += linkState.contribution;
-  }
+  program.links.forEach(({ link, output }, i) => {
+    const node = state.nodes[output]!;
+    const view = state.links[i]!;
+    view.contribution = node.output;
+    view.target = node.target;
+    state.wanted[link.to]! += node.output;
+  });
 
   for (const name in patch.properties) {
     const property = patch.properties[name]!;
@@ -255,15 +261,15 @@ export function step(
 
 /**
  * True when stepping again with the same inputs would change nothing: no task
- * is running, no envelope is attacking, decaying or releasing, and every
- * property has caught up with its wanted value. A consumer can stop stepping
- * and drawing until an input changes.
+ * is running, no envelope is in a moving phase, and every property has caught
+ * up with its wanted value. A consumer can stop stepping and drawing until an
+ * input changes.
  */
 export function isSettled(state: State): boolean {
-  for (const linkState of state.links) {
-    if (linkState.tasks.length > 0) return false;
-    const phase = linkState.envelope?.phase;
-    if (phase === "attack" || phase === "decay" || phase === "release") return false;
+  for (const id in state.nodes) {
+    const node = state.nodes[id]!;
+    if (node.tasks !== undefined && node.tasks.length > 0) return false;
+    if (node.envelope !== undefined && !node.envelope.holding) return false;
   }
   for (const name in state.values) {
     if (state.values[name] !== state.wanted[name]) return false;

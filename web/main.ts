@@ -8,8 +8,17 @@
 
 import * as THREE from "three/webgpu";
 import { exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
-import type { Patch } from "../src/link.ts";
+import type { Envelope, Patch } from "../src/link.ts";
+import { adsr, compile, type NodeSpec } from "../src/graph.ts";
+import type { NodeState } from "../src/step.ts";
 import { createState, isSettled, step } from "../src/step.ts";
+
+const PULSE: Envelope = {
+  attack: { duration: 0.06, curve: "easeOut" },
+  decay: { duration: 0.45, curve: "easeOut" },
+  sustain: 0,
+  release: { duration: 0.45, curve: "easeOut" },
+};
 
 const patch: Patch = {
   properties: {
@@ -17,29 +26,31 @@ const patch: Patch = {
     // The rate limit stands in for a safety rule: no link can make it flash.
     glow: { rest: 0, range: { min: 0, max: 1 }, maxRate: 4 },
   },
+  nodes: {
+    // One gate per button, shared by everything the button drives.
+    pressGate: { kind: "gate", from: "press" },
+    tapGate: { kind: "gate", from: "tap" },
+    // Anticipation and drop: holding slowly compresses the circle and builds its
+    // glow; releasing cuts the build and springs it back out past rest. The two
+    // envelopes differ in shape, so they stay separate.
+    buildAndSpring: adsr("pressGate", {
+      attack: { duration: 2.5, curve: "easeOut" }, sustain: 1, release: { duration: 0.8, curve: "elasticOut" },
+    }),
+    buildAndFade: adsr("pressGate", {
+      attack: { duration: 2.5, curve: "easeIn" }, sustain: 1, release: { duration: 0.25, curve: "easeOut" },
+    }),
+    // A pulse: sustain 0, so it rises and returns whether the tap is short or
+    // held. One envelope, shared by radius and glow.
+    pulse: adsr("tapGate", PULSE),
+  },
   links: [
     { from: "loudness", to: "radius", scale: 0.5 },
     { from: "loudness", to: "glow", scale: 1 },
     { from: "charge", to: "radius", scale: -0.25 },
-    // Anticipation and drop: holding slowly compresses the circle and builds its
-    // glow; releasing cuts the build and springs it back out past rest.
-    {
-      from: "press", to: "radius", scale: -0.5,
-      envelope: { attack: { duration: 2.5, curve: "easeOut" }, sustain: 1, release: { duration: 0.8, curve: "elasticOut" } },
-    },
-    {
-      from: "press", to: "glow", scale: 0.9,
-      envelope: { attack: { duration: 2.5, curve: "easeIn" }, sustain: 1, release: { duration: 0.25, curve: "easeOut" } },
-    },
-    // A pulse: sustain 0, so it rises and returns whether the tap is short or held.
-    {
-      from: "tap", to: "radius", scale: 0.35,
-      envelope: { attack: { duration: 0.06, curve: "easeOut" }, decay: { duration: 0.45, curve: "easeOut" }, sustain: 0, release: { duration: 0.45, curve: "easeOut" } },
-    },
-    {
-      from: "tap", to: "glow", scale: 0.4,
-      envelope: { attack: { duration: 0.06, curve: "easeOut" }, decay: { duration: 0.45, curve: "easeOut" }, sustain: 0, release: { duration: 0.45, curve: "easeOut" } },
-    },
+    { from: "buildAndSpring", to: "radius", scale: -0.5 },
+    { from: "buildAndFade", to: "glow", scale: 0.9 },
+    { from: "pulse", to: "radius", scale: 0.35 },
+    { from: "pulse", to: "glow", scale: 0.4 },
   ],
 };
 
@@ -147,6 +158,29 @@ function frame(now: number): void {
   timing.panel = performance.now() - t2;
 }
 
+const program = compile(patch);
+const nodeSpecs = new Map(program.order.map(({ id, spec }) => [id, spec]));
+
+/** Add a node's lines to the panel: its values, and its phase or tasks. */
+function describeNode(lines: string[], id: string, spec: NodeSpec, node: NodeState, nested = false): void {
+  const indent = nested ? "    " : "  ";
+  if (!nested) lines.push(`${indent}${(id + " (" + spec.kind + ")").padEnd(28)}${f(node.target)} ${f(node.output)}`);
+  const es = node.envelope;
+  if (spec.kind === "envelope" && es !== undefined) {
+    const phase = spec.phases[es.phase]!;
+    const progress = phase.kind === "ramp"
+      ? `${(Math.min(es.age / Math.max(phase.duration, 1e-9), 1) * 100).toFixed(0).padStart(3)}%`
+      : "";
+    lines.push(`${indent}  phase ${es.phase.padEnd(8)} level${f(es.level)}  ${progress}`);
+  }
+  if (spec.kind === "transition") {
+    for (const task of node.tasks ?? []) {
+      const progress = Math.min(task.age / spec.duration, 1);
+      lines.push(`${indent}  task  delta${f(task.delta)}  ${(progress * 100).toFixed(0).padStart(3)}%`);
+    }
+  }
+}
+
 const f = (n: number): string => (n < 0 ? "" : " ") + n.toFixed(3);
 
 function showData(dt: number): void {
@@ -170,24 +204,21 @@ function showData(dt: number): void {
     "INPUTS",
   ];
   for (const [name, value] of Object.entries(inputs)) lines.push(`  ${name.padEnd(9)}${f(value)}`);
-  lines.push("", "LINKS               target    now");
-  patch.links.forEach((link, i) => {
-    const linkState = state.links[i]!;
-    lines.push(`  ${(link.from + " > " + link.to).padEnd(18)}${f(linkState.target)} ${f(linkState.contribution)}`);
-    const es = linkState.envelope;
-    if (es !== undefined) {
-      const phase = es.phase === "idle" || es.phase === "sustain" ? undefined : link.envelope![es.phase];
-      const progress = phase ? `${(Math.min(es.age / Math.max(phase.duration, 1e-9), 1) * 100).toFixed(0).padStart(3)}%` : "";
-      lines.push(`    envelope  ${es.phase.padEnd(8)} level${f(es.level)}  ${progress}`);
-    }
-    for (const task of linkState.tasks) {
-      const progress = Math.min(task.age / link.transition!.duration, 1);
-      lines.push(`    task  delta${f(task.delta)}  ${(progress * 100).toFixed(0).padStart(3)}%`);
+  lines.push("", "NODES                         target    now");
+  for (const { id, spec, explicit } of program.order) {
+    if (explicit) describeNode(lines, id, spec, state.nodes[id]!);
+  }
+  lines.push("", "LINKS                         target    now");
+  program.links.forEach(({ link, envelope, transition }, i) => {
+    const view = state.links[i]!;
+    lines.push(`  ${(link.from + " > " + link.to).padEnd(28)}${f(view.target)} ${f(view.contribution)}`);
+    for (const id of [envelope, transition]) {
+      if (id !== undefined) describeNode(lines, "", nodeSpecs.get(id)!, state.nodes[id]!, true);
     }
   });
-  lines.push("", "PROPERTIES          wanted    value");
+  lines.push("", "PROPERTIES                    wanted    value");
   for (const name of propertyNames) {
-    lines.push(`  ${name.padEnd(18)}${f(state.wanted[name]!)} ${f(state.values[name]!)}`);
+    lines.push(`  ${name.padEnd(28)}${f(state.wanted[name]!)} ${f(state.values[name]!)}`);
   }
   data.textContent = lines.join("\n");
 

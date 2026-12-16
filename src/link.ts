@@ -1,11 +1,11 @@
-// Step 1 of the modulation core: link data to properties.
+// The patch: properties, links into them, and optional nodes (see graph.ts).
 //
-// There is no time, no stream and no state here. `resolve` answers "where should
-// every property be for these inputs?". Getting there over time is in step.ts. Given a patch and the current
-// input values, every property resolves to: rest + sum(input * scale), and the
-// total is then held inside the property's range if it has one. A link with an
-// envelope counts as scale * sustain while its input is on, and 0 otherwise:
-// where it settles, not the path it takes.
+// `resolve` answers "where would every property settle for these inputs?",
+// with no time and no state: each property is rest + the sum of its links'
+// settled contributions, held inside its range. Getting there over time is
+// `step` in step.ts.
+
+import { compile, settleEnvelope, type NodeSpec } from "./graph.ts";
 
 /** A named number that sits at `rest` when nothing is acting on it. */
 export interface Property {
@@ -24,7 +24,10 @@ export interface Range {
   readonly max: number;
 }
 
-/** How strongly, and in which direction, one input moves one property. */
+/**
+ * How strongly, and in which direction, a value moves one property. `from`
+ * names a node of the patch or, if no node has that name, an input.
+ */
 export interface Link {
   readonly from: string;
   readonly to: string;
@@ -89,45 +92,45 @@ export interface Envelope {
 export interface Patch {
   readonly properties: Readonly<Record<string, Property>>;
   readonly links: readonly Link[];
-}
-
-/** Where a link's influence comes to rest for a given input value. */
-export function settledInfluence(link: Link, input: number): number {
-  const envelope = link.envelope;
-  if (envelope === undefined) return input * link.scale;
-  return input > (envelope.threshold ?? 0) ? envelope.sustain * link.scale : 0;
+  /** Named nodes that links and other nodes can read from. */
+  readonly nodes?: Readonly<Record<string, NodeSpec>>;
 }
 
 /**
- * Resolve every property in the patch for the given input values.
- * An input that no value was supplied for counts as zero.
+ * Resolve every property in the patch for the given input values, as it would
+ * settle. An input that no value was supplied for counts as zero.
  */
 export function resolve(
   patch: Patch,
   inputs: Readonly<Record<string, number>>,
 ): Record<string, number> {
+  const program = compile(patch);
+  const outputs: Record<string, number> = {};
+  for (const { id, spec, fromNode } of program.order) {
+    const input = fromNode ? outputs[spec.from]! : (inputs[spec.from] ?? 0);
+    switch (spec.kind) {
+      case "gate":
+        outputs[id] = input > (spec.threshold ?? 0) ? 1 : 0;
+        break;
+      case "scale":
+        outputs[id] = input * spec.by;
+        break;
+      case "transition":
+        outputs[id] = input;
+        break;
+      case "envelope":
+        outputs[id] = settleEnvelope(spec, input > (spec.threshold ?? 0));
+        break;
+    }
+  }
   const values: Record<string, number> = {};
-  for (const [name, property] of Object.entries(patch.properties)) {
-    const range = property.range;
-    if (range !== undefined && !(range.min <= range.max)) {
-      throw new Error(`Property "${name}" has a range whose min is above its max`);
-    }
-    values[name] = property.rest;
-  }
-  for (const link of patch.links) {
-    const current = values[link.to];
-    if (current === undefined) {
-      throw new Error(`Link from "${link.from}" targets unknown property "${link.to}"`);
-    }
-    values[link.to] = current + settledInfluence(link, inputs[link.from] ?? 0);
-  }
+  for (const [name, property] of Object.entries(patch.properties)) values[name] = property.rest;
+  for (const { link, output } of program.links) values[link.to]! += outputs[output]!;
   // The range is applied once, after everything has been added, so inputs that
   // push past a limit and inputs that pull back still cancel each other first.
   for (const [name, property] of Object.entries(patch.properties)) {
     const range = property.range;
-    if (range !== undefined) {
-      values[name] = Math.min(range.max, Math.max(range.min, values[name] ?? property.rest));
-    }
+    if (range !== undefined) values[name] = Math.min(range.max, Math.max(range.min, values[name]!));
   }
   return values;
 }
