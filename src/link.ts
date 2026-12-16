@@ -1,6 +1,7 @@
 // Step 1 of the modulation core: link data to properties.
 //
-// There is no time, no stream and no state here. Given a patch and the current
+// There is no time, no stream and no state here. `resolve` answers "where should
+// every property be for these inputs?". Getting there over time is in step.ts. Given a patch and the current
 // input values, every property resolves to: rest + sum(input * scale), and the
 // total is then held inside the property's range if it has one.
 
@@ -9,6 +10,11 @@ export interface Property {
   readonly rest: number;
   /** The lowest and highest values the property may take. Unlimited if absent. */
   readonly range?: Range;
+  /**
+   * The fastest the property may change, in units per second, whatever its
+   * links ask for. Unlimited if absent. Only `step` uses this.
+   */
+  readonly maxRate?: number;
 }
 
 export interface Range {
@@ -21,6 +27,19 @@ export interface Link {
   readonly from: string;
   readonly to: string;
   readonly scale: number;
+  /**
+   * How a change in this input's influence arrives. Instant if absent.
+   * Only `step` uses this.
+   */
+  readonly transition?: Transition;
+}
+
+export type Curve = "linear" | "easeIn" | "easeOut" | "easeInOut";
+
+export interface Transition {
+  /** Seconds from the change to its full effect. */
+  readonly duration: number;
+  readonly curve: Curve;
 }
 
 /** The full description of what exists and what is connected. Plain data. */
