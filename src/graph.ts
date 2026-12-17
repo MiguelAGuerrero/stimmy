@@ -379,13 +379,13 @@ function refsOf(node: Node): Record<string, Ref> {
     case "add":
     case "multiply":
     case "divide":
+    case "compare":
       return { a: node.a, b: node.b };
     case "clamp":
       return { x: node.x, min: node.min, max: node.max };
-    case "compare":
-      return { a: node.a, b: node.b };
     case "curve":
     case "wave":
+    case "previous":
       return { x: node.x };
     case "mix":
       return { a: node.a, b: node.b, t: node.t };
@@ -393,8 +393,6 @@ function refsOf(node: Node): Record<string, Ref> {
       return { reset: node.reset };
     case "latch":
       return { value: node.value, when: node.when };
-    case "previous":
-      return { x: node.x };
     case "history":
       return { when: node.when };
     case "recall":
