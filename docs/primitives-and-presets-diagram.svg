@@ -1,0 +1,243 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1240" width="1400" height="1240" font-family="Helvetica, Arial, sans-serif">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#374151"/></marker>
+<marker id="l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker>
+</defs>
+<rect width="1400" height="1240" fill="#ffffff"/>
+<text x="30" y="40" font-size="24" font-weight="bold" fill="#111827">Primitives, and how the presets are built from them</text>
+<text x="30" y="64" font-size="14" fill="#4b5563">Every node in a patch is one of the primitives on the left. Gate, scale, transition and adsr are presets: functions that write these nodes for you.</text>
+<rect x="30" y="84" width="360" height="1126" rx="10" fill="#fbfbfd" stroke="#374151" stroke-width="1.5"/>
+<text x="44" y="108" font-size="15" font-weight="bold" fill="#111827">Primitives</text>
+<text x="46" y="130" font-size="13.5" font-weight="bold" fill="#374151">No memory: plain functions of their inputs</text>
+<rect x="46" y="144" width="92" height="30" rx="6" fill="#ffffff" stroke="#4b5563" stroke-width="1.5"/>
+<text x="92" y="163.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">constant</text>
+<text x="150" y="157" font-size="11.5" fill="#374151">a fixed number</text>
+<rect x="46" y="184" width="92" height="30" rx="6" fill="#ffffff" stroke="#4b5563" stroke-width="1.5"/>
+<text x="92" y="203.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">add</text>
+<text x="150" y="197" font-size="11.5" fill="#374151">a + b</text>
+<rect x="46" y="224" width="92" height="30" rx="6" fill="#ffffff" stroke="#4b5563" stroke-width="1.5"/>
+<text x="92" y="243.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">multiply</text>
+<text x="150" y="237" font-size="11.5" fill="#374151">a × b</text>
+<rect x="46" y="264" width="92" height="30" rx="6" fill="#ffffff" stroke="#4b5563" stroke-width="1.5"/>
+<text x="92" y="283.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">divide</text>
+<text x="150" y="277" font-size="11.5" fill="#374151">a ÷ b; dividing by zero gives 0</text>
+<rect x="46" y="304" width="92" height="30" rx="6" fill="#ffffff" stroke="#4b5563" stroke-width="1.5"/>
+<text x="92" y="323.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">clamp</text>
+<text x="150" y="317" font-size="11.5" fill="#374151">x held between min and max</text>
+<rect x="46" y="344" width="92" height="30" rx="6" fill="#ffffff" stroke="#4b5563" stroke-width="1.5"/>
+<text x="92" y="363.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">compare</text>
+<text x="150" y="357" font-size="11.5" fill="#374151">1 if the test holds (&gt;, &lt;, =, ...),</text>
+<text x="150" y="371" font-size="11.5" fill="#374151">otherwise 0</text>
+<rect x="46" y="388" width="92" height="30" rx="6" fill="#ffffff" stroke="#4b5563" stroke-width="1.5"/>
+<text x="92" y="407.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">curve</text>
+<text x="150" y="401" font-size="11.5" fill="#374151">shapes progress from 0 to 1:</text>
+<text x="150" y="415" font-size="11.5" fill="#374151">ease in, ease out, elastic, ...</text>
+<rect x="46" y="432" width="92" height="30" rx="6" fill="#ffffff" stroke="#4b5563" stroke-width="1.5"/>
+<text x="92" y="451.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">mix</text>
+<text x="150" y="445" font-size="11.5" fill="#374151">a when t is 0, b when t is 1</text>
+<text x="46" y="494" font-size="13.5" font-weight="bold" fill="#2b6cb0">Memory: remember between steps</text>
+<rect x="46" y="508" width="92" height="30" rx="6" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="92" y="527.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">age</text>
+<text x="150" y="521" font-size="11.5" fill="#374151">seconds since its reset trigger</text>
+<text x="150" y="535" font-size="11.5" fill="#374151">last fired; can stop at a limit</text>
+<rect x="46" y="552" width="92" height="30" rx="6" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="92" y="571.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">latch</text>
+<text x="150" y="565" font-size="11.5" fill="#374151">captures a value when its</text>
+<text x="150" y="579" font-size="11.5" fill="#374151">trigger fires, and holds it</text>
+<rect x="46" y="596" width="92" height="30" rx="6" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="92" y="615.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">previous</text>
+<text x="150" y="609" font-size="11.5" fill="#374151">a value as it was last step;</text>
+<text x="150" y="623" font-size="11.5" fill="#374151">the only way a loop may close</text>
+<text x="46" y="662" font-size="13.5" font-weight="bold" fill="#7c3aed">Structure</text>
+<rect x="46" y="676" width="92" height="30" rx="6" fill="#f3eefe" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="92" y="695.5" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#111827">group</text>
+<text x="150" y="689" font-size="11.5" fill="#374151">one phase active at a time;</text>
+<text x="150" y="703" font-size="11.5" fill="#374151">switches on a trigger or when</text>
+<text x="150" y="717" font-size="11.5" fill="#374151">a phase is done. Phases are</text>
+<text x="150" y="731" font-size="11.5" fill="#374151">memoryless branches that read</text>
+<text x="150" y="745" font-size="11.5" fill="#374151">@age and @from from the group.</text>
+<text x="46" y="782" font-size="11.5" fill="#4b5563">Inputs to any node: a number, another</text>
+<text x="46" y="797" font-size="11.5" fill="#4b5563">node's name, or an input's name.</text>
+<rect x="410" y="84" width="330" height="170" rx="10" fill="#fbfbfd" stroke="#374151" stroke-width="1.5"/>
+<text x="424" y="108" font-size="15" font-weight="bold" fill="#111827">scale</text>
+<text x="424" y="126" font-size="12" fill="#4b5563">id = input × by</text>
+<rect x="430.0" y="163.0" width="80" height="34" rx="17.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.6"/>
+<text x="470" y="184.5" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">input</text>
+<rect x="540.0" y="156.0" width="100" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="590" y="177" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">multiply</text>
+<text x="590" y="193" font-size="11" text-anchor="middle" fill="#4b5563">× by</text>
+<rect x="660.0" y="163.0" width="60" height="34" rx="17.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.6"/>
+<text x="690" y="184.5" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">id</text>
+<path d="M510,180 L539,180" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M641,180 L659,180" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="760" y="84" width="610" height="170" rx="10" fill="#fbfbfd" stroke="#374151" stroke-width="1.5"/>
+<text x="774" y="108" font-size="15" font-weight="bold" fill="#111827">gate</text>
+<text x="774" y="126" font-size="12" fill="#4b5563">id is 1 while input &gt; threshold; id.on and id.off are 1 on the step it turns on or off</text>
+<rect x="790.0" y="163.0" width="80" height="34" rx="17.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.6"/>
+<text x="830" y="184.5" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">input</text>
+<rect x="910.0" y="156.0" width="120" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="970" y="177" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">compare</text>
+<text x="970" y="193" font-size="11" text-anchor="middle" fill="#4b5563">&gt; threshold</text>
+<text x="1026.0" y="151.0" font-size="11.5" text-anchor="end" fill="#7c3aed" font-style="italic">id</text>
+<rect x="1060.0" y="201.0" width="120" height="48" rx="7" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="1120" y="222" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">previous</text>
+<text x="1120" y="238" font-size="11" text-anchor="middle" fill="#4b5563">of id</text>
+<rect x="1230.0" y="121.0" width="120" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="1290" y="142" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">compare</text>
+<text x="1290" y="158" font-size="11" text-anchor="middle" fill="#4b5563">id &gt; previous</text>
+<text x="1346.0" y="116.0" font-size="11.5" text-anchor="end" fill="#7c3aed" font-style="italic">id.on</text>
+<rect x="1230.0" y="191.0" width="120" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="1290" y="212" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">compare</text>
+<text x="1290" y="228" font-size="11" text-anchor="middle" fill="#4b5563">id &lt; previous</text>
+<text x="1346.0" y="186.0" font-size="11.5" text-anchor="end" fill="#7c3aed" font-style="italic">id.off</text>
+<path d="M870,180 L909,180" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1031,190 L1059,218" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1031,172 L1229,145" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1031,182 L1229,207" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1181,218 L1229,212" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1150,201 L1250,169" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="410" y="274" width="960" height="320" rx="10" fill="#fbfbfd" stroke="#374151" stroke-width="1.5"/>
+<text x="424" y="298" font-size="15" font-weight="bold" fill="#111827">transition (cut)</text>
+<text x="424" y="316" font-size="12" fill="#4b5563">id follows input: each change starts one ramp from where the value is; a new change cuts it and starts again</text>
+<rect x="430.0" y="391.0" width="80" height="34" rx="17.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.6"/>
+<text x="470" y="412.5" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">input</text>
+<rect x="540.0" y="339.0" width="120" height="48" rx="7" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="600" y="360" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">previous</text>
+<text x="600" y="376" font-size="11" text-anchor="middle" fill="#4b5563">of input</text>
+<rect x="680.0" y="339.0" width="130" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="745" y="360" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">compare</text>
+<text x="745" y="376" font-size="11" text-anchor="middle" fill="#4b5563">input ≠ previous</text>
+<text x="806.0" y="334.0" font-size="11.5" text-anchor="end" fill="#7c3aed" font-style="italic">changed</text>
+<rect x="830.0" y="339.0" width="150" height="48" rx="7" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="905" y="360" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">age</text>
+<text x="905" y="376" font-size="11" text-anchor="middle" fill="#4b5563">reset: changed · limit d</text>
+<rect x="1010.0" y="339.0" width="100" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="1060" y="360" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">divide</text>
+<text x="1060" y="376" font-size="11" text-anchor="middle" fill="#4b5563">÷ d</text>
+<rect x="1130.0" y="339.0" width="100" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="1180" y="360" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">curve</text>
+<text x="1180" y="376" font-size="11" text-anchor="middle" fill="#4b5563">ease out, ...</text>
+<rect x="1165.0" y="449.0" width="150" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="1240" y="470" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">mix</text>
+<text x="1240" y="486" font-size="11" text-anchor="middle" fill="#4b5563">a: from · b: input · t</text>
+<text x="1311.0" y="444.0" font-size="11.5" text-anchor="end" fill="#7c3aed" font-style="italic">id</text>
+<rect x="845.0" y="499.0" width="120" height="48" rx="7" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="905" y="520" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">previous</text>
+<text x="905" y="536" font-size="11" text-anchor="middle" fill="#4b5563">of id</text>
+<rect x="1000.0" y="499.0" width="120" height="48" rx="7" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.6"/>
+<text x="1060" y="520" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">latch</text>
+<text x="1060" y="536" font-size="11" text-anchor="middle" fill="#4b5563">when: changed</text>
+<text x="1116.0" y="494.0" font-size="11.5" text-anchor="end" fill="#7c3aed" font-style="italic">from</text>
+<path d="M490,391 L539,370" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M661,363 L679,363" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M811,363 L829,363" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M981,363 L1009,363" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1111,363 L1129,363" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1190,388 L1225,448" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="1210.92" y="409" width="14.16" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="1218" y="420" font-size="11" text-anchor="middle" fill="#1f2937">t</text>
+<path d="M966,523 L999,523" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="963.6" y="505" width="38.800000000000004" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="983" y="516" font-size="11" text-anchor="middle" fill="#1f2937">value</text>
+<path d="M1121,518 L1164,488" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="1142.92" y="485" width="14.16" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="1150" y="496" font-size="11" text-anchor="middle" fill="#1f2937">a</text>
+<path d="M510,415 L560,438 L1150,438 L1166,458" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="634.8199999999999" y="431" width="130.36" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="700" y="442" font-size="11.5" text-anchor="middle" fill="#1f2937">b: the input itself</text>
+<path d="M745,388 L745,488 L1035,488 L1040,498" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="873.68" y="481" width="32.64" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="890" y="492" font-size="11" text-anchor="middle" fill="#1f2937">when</text>
+<path d="M1240,498 L1240,573 L905,573 L905,548" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#l)"/>
+<rect x="921.44" y="566" width="317.12" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="1080" y="577" font-size="11.5" text-anchor="middle" fill="#5b21b6">loop, allowed because it passes through previous</text>
+<rect x="410" y="614" width="960" height="596" rx="10" fill="#fbfbfd" stroke="#374151" stroke-width="1.5"/>
+<text x="424" y="638" font-size="15" font-weight="bold" fill="#111827">adsr</text>
+<text x="424" y="656" font-size="12" fill="#4b5563">id is a group; its triggers come from a gate (shared, or one adsr builds itself)</text>
+<rect x="430.0" y="703.0" width="90" height="34" rx="17.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.6"/>
+<text x="475" y="724.5" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">gate.on</text>
+<rect x="430.0" y="823.0" width="90" height="34" rx="17.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.6"/>
+<text x="475" y="844.5" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">gate.off</text>
+<rect x="545" y="672" width="730" height="306" rx="10" fill="#fcfbff" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="557" y="690" font-size="13" font-weight="bold" fill="#5b21b6">group</text>
+<text x="557" y="705" font-size="11" fill="#5b21b6">holds: active phase, @age, @from</text>
+<rect x="580.0" y="796.0" width="110" height="48" rx="7" fill="#fdf6e3" stroke="#b7791f" stroke-width="1.6"/>
+<text x="635" y="817" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">idle</text>
+<text x="635" y="833" font-size="11" text-anchor="middle" fill="#4b5563">hold 0</text>
+<rect x="740.0" y="701.0" width="120" height="48" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.6"/>
+<text x="800" y="722" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">attack</text>
+<text x="800" y="738" font-size="11" text-anchor="middle" fill="#4b5563">ramp to 1</text>
+<rect x="945.0" y="701.0" width="130" height="48" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.6"/>
+<text x="1010" y="722" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">decay</text>
+<text x="1010" y="738" font-size="11" text-anchor="middle" fill="#4b5563">ramp to sustain</text>
+<rect x="1115.0" y="796.0" width="130" height="48" rx="7" fill="#fdf6e3" stroke="#b7791f" stroke-width="1.6"/>
+<text x="1180" y="817" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">sustain</text>
+<text x="1180" y="833" font-size="11" text-anchor="middle" fill="#4b5563">hold sustain</text>
+<rect x="845.0" y="896.0" width="120" height="48" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.6"/>
+<text x="905" y="917" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">release</text>
+<text x="905" y="933" font-size="11" text-anchor="middle" fill="#4b5563">ramp to 0</text>
+<path d="M520,720 L544,720" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M520,840 L544,840" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M668,796 L752,749" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="685.84" y="751" width="20.32" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="696" y="762" font-size="11" text-anchor="middle" fill="#1f2937">on</text>
+<path d="M861,720 L944,720" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="885.68" y="702" width="32.64" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="902" y="713" font-size="11" text-anchor="middle" fill="#1f2937">done</text>
+<path d="M1045,749 L1150,796" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="1091.68" y="753" width="32.64" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="1108" y="764" font-size="11" text-anchor="middle" fill="#1f2937">done</text>
+<path d="M1120,842 L966,908" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="1036.76" y="855" width="26.48" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="1050" y="866" font-size="11" text-anchor="middle" fill="#1f2937">off</text>
+<path d="M1000,749 L930,895" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="968.76" y="817" width="26.48" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="982" y="828" font-size="11" text-anchor="middle" fill="#1f2937">off</text>
+<path d="M790,749 L880,895" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="808.76" y="817" width="26.48" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="822" y="828" font-size="11" text-anchor="middle" fill="#1f2937">off</text>
+<path d="M915,896 L816,750" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="865.84" y="799" width="20.32" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="876" y="810" font-size="11" text-anchor="middle" fill="#1f2937">on</text>
+<path d="M845,925 L668,844" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="728.68" y="885" width="32.64" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="745" y="896" font-size="11" text-anchor="middle" fill="#1f2937">done</text>
+<rect x="1295.0" y="803.0" width="60" height="34" rx="17.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.6"/>
+<text x="1325" y="824.5" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">id</text>
+<path d="M1276,820 L1294,820" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1270" y="964" font-size="11" text-anchor="end" fill="#5b21b6">output: the active phase's value</text>
+<text x="430" y="1010" font-size="13" font-weight="bold" fill="#2f855a">A ramp phase is a memoryless branch:</text>
+<rect x="435.0" y="1044.0" width="70" height="32" rx="7" fill="#f3eefe" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="470" y="1064.5" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">@age</text>
+<rect x="540.0" y="1036.0" width="100" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="590" y="1057" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">divide</text>
+<text x="590" y="1073" font-size="11" text-anchor="middle" fill="#4b5563">÷ duration</text>
+<rect x="670.0" y="1036.0" width="100" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="720" y="1057" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">clamp</text>
+<text x="720" y="1073" font-size="11" text-anchor="middle" fill="#4b5563">0 to 1</text>
+<rect x="800.0" y="1036.0" width="100" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="850" y="1057" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">curve</text>
+<text x="850" y="1073" font-size="11" text-anchor="middle" fill="#4b5563">its curve</text>
+<rect x="935.0" y="1066.0" width="130" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="1000" y="1087" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">mix</text>
+<text x="1000" y="1103" font-size="11" text-anchor="middle" fill="#4b5563">a: @from · b: to</text>
+<rect x="815.0" y="1114.0" width="70" height="32" rx="7" fill="#f3eefe" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="850" y="1134.5" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">@from</text>
+<rect x="1095.0" y="1074.0" width="70" height="32" rx="16.0" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.6"/>
+<text x="1130" y="1094.5" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">value</text>
+<path d="M505,1060 L539,1060" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M641,1060 L669,1060" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M771,1060 L799,1060" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M901,1065 L934,1080" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="907.92" y="1055" width="14.16" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="915" y="1066" font-size="11" text-anchor="middle" fill="#1f2937">t</text>
+<path d="M886,1125 L934,1105" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="904.92" y="1112" width="14.16" height="15" fill="#ffffff" opacity="0.95"/>
+<text x="912" y="1123" font-size="11" text-anchor="middle" fill="#1f2937">a</text>
+<path d="M1066,1090 L1094,1090" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1180" y="1020" font-size="13" font-weight="bold" fill="#b7791f">A hold phase:</text>
+<rect x="1185.0" y="1036.0" width="110" height="48" rx="7" fill="#ffffff" stroke="#4b5563" stroke-width="1.6"/>
+<text x="1240" y="1057" font-size="13" font-weight="bold" text-anchor="middle" fill="#111827">constant</text>
+<text x="1240" y="1073" font-size="11" text-anchor="middle" fill="#4b5563">its value</text>
+<text x="430" y="1178" font-size="12" fill="#4b5563">The group finishes a ramp phase when @age reaches its duration, and hands the end value to the next phase as @from.</text>
+</svg>
