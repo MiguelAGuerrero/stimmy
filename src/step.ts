@@ -71,9 +71,9 @@ export function createState(patch: Patch): State {
   const state: State = { time: 0, nodes: {}, links: [], wanted: {}, values: {} };
   for (const { id, node } of program.order) {
     const entry: NodeState = { output: 0 };
+    if ((node.op === "age" || node.op === "recall") && node.limit !== undefined) entry.limit = node.limit;
     if (node.op === "age") {
       // As if the last reset was long ago: a transition starts settled.
-      if (node.limit !== undefined) entry.limit = node.limit;
       entry.age = node.limit ?? 0;
       entry.output = entry.age;
     } else if (node.op === "latch" || node.op === "previous") {
@@ -84,7 +84,6 @@ export function createState(patch: Patch): State {
     } else if (node.op === "history") {
       entry.events = [];
     } else if (node.op === "recall") {
-      if (node.limit !== undefined) entry.limit = node.limit;
       entry.output = node.limit ?? NEVER;
     }
     state.nodes[id] = entry;
