@@ -7,7 +7,9 @@
 // before.
 //
 // All memory is in a `State` value that the caller owns. It is plain data, and
-// it is updated in place.
+// it is updated in place. Stepping reads nothing else: no clock, no globals, no
+// randomness. A state saved as JSON and loaded again continues exactly as the
+// original would.
 
 import type { Patch } from "./link.ts";
 import { compile, evaluate, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
@@ -32,7 +34,7 @@ export type EnvelopeState = GroupState;
 export interface NodeState {
   /** The node's value after the last step. */
   output: number;
-  /** Age nodes: seconds counted so far, and where counting stops (Infinity if never). */
+  /** Age nodes: seconds counted so far, and where counting stops (absent if never). */
   age?: number;
   limit?: number;
   /** Age nodes: whether the reset fired at the last step. */
@@ -76,7 +78,7 @@ export function createState(patch: Patch): State {
     const entry: NodeState = { output: 0 };
     if (node.op === "age") {
       // As if the last reset was long ago: a transition starts settled.
-      entry.limit = node.limit ?? Infinity;
+      if (node.limit !== undefined) entry.limit = node.limit;
       entry.age = node.limit ?? 0;
       entry.output = entry.age;
     } else if (node.op === "latch" || node.op === "previous") {
@@ -247,7 +249,7 @@ export function isSettled(state: State): boolean {
     if (node.group !== undefined && !node.group.holding) return false;
     // An age reset at the last step reads the step's length. If nothing else
     // moves, the reset fires again, so it reads the same: it is not counting.
-    if (node.age !== undefined && !node.reset && node.age < node.limit!) return false;
+    if (node.age !== undefined && !node.reset && node.age < (node.limit ?? Infinity)) return false;
   }
   for (const name in state.values) {
     if (state.values[name] !== state.wanted[name]) return false;
