@@ -1,6 +1,6 @@
 # Build log: each step compared with the reference design
 
-Status: current as of 2026-12-17 (commit after `26b3596`). Update this file at the end of every step.
+Status: current as of 2026-12-17, through step 12 (event history). Update this file at the end of every step.
 
 This is the record of how the modulation core was actually built, one small step at a time, and how each step compared with the reference design in [modulation-core-concepts.md](modulation-core-concepts.md). The reference describes intent. This file describes what exists, what was learned, and why it differs. Where the two disagree about what the code does, this file and the code win.
 
@@ -37,16 +37,16 @@ This is the record of how the modulation core was actually built, one small step
 | Kind | Nodes |
 |---|---|
 | No memory | `constant`, `add`, `multiply`, `divide` (by zero gives 0), `clamp`, `compare` (1 or 0), `curve`, `mix`, `wave` |
-| Memory | `age` (seconds since a reset; optional limit), `latch`, `previous` (one-step delay; the only legal way to close a loop) |
+| Memory | `age` (seconds since a reset; optional limit), `latch`, `previous` (one-step delay; the only legal way to close a loop), `history` (when the last N events happened), `recall` (seconds since one of them) |
 | Structure | `group`: one phase active at a time; phases are branches of memoryless nodes reading `@age` and `@from`; switches fire on a trigger or when a phase is done |
 
 A reference (`Ref`) is a number, a node's name, or else an input's name. Properties are nodes, so they share the namespace.
 
-**Presets** (functions that write primitives): `gate`, `scale`, `transition` (cut), `limitRate`, `oscillator`, `adsr`; phase helpers `hold`, `ramp`, `wobble`.
+**Presets** (functions that write primitives): `gate`, `scale`, `transition` (cut), `limitRate`, `oscillator`, `countWithin`, `adsr`; phase helpers `hold`, `ramp`, `wobble`.
 
 **The page** (`web/`, three.js with WebGPU or WebGL2, built with Vite): one circle drawn as a signed distance field in CSS pixels; properties `radius`, `glow`, `fill.l`, `fill.c`, `fill.h` (OKLCH, converted to linear RGB in `web/colour.ts`); inputs from two sliders and two buttons; a debug panel. Live at https://miguelaguerrero.github.io/stimmy/, deployed by `.github/workflows/pages.yml` on every push to `main`.
 
-**Commands.** `npm test` (node's own test runner, 75 tests), `npm run typecheck`, `npm run dev`, `npm run build` (relative paths, so `dist/` can be hosted anywhere).
+**Commands.** `npm test` (node's own test runner, 83 tests), `npm run typecheck`, `npm run dev`, `npm run build` (relative paths, so `dist/` can be hosted anywhere).
 
 ## Decisions
 
@@ -63,6 +63,7 @@ A reference (`Ref`) is a number, a node's name, or else an input's name. Propert
 | Colour | OKLCH channels (`l`, `c`, `h`) plus alpha when needed; named colours converted from CSS hex | RGB channels | Colour and units |
 | Units | CSS pixels | Device pixels, normalised 0 to 1 | Colour and units |
 | Memory | Kept explicit, minimal and inside `State`; never in the environment | Replay from an input log | Self-contained state |
+| History | Of **events** first: the last N event times; a payload per event later. A time series of states would be the same primitive triggered by a clock | Storing state over time first | Step 12 |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -155,6 +156,15 @@ Built: a test that stepping depends only on its arguments, and that a state save
 - **Agrees:** the reference's patch as plain data; instances own their memory.
 - **Correction:** the reference now states that all memory lives in `State`, which is plain data owned by the caller, and that the environment enters only as inputs and `dt`.
 
+### Step 12: event history (this step)
+
+Built: `history`, a memory node that keeps the times of the last `size` events (steps on which its trigger is non-zero), newest first, on the patch's own clock; its value is how many it holds. `recall` reads the seconds since one of them, counted like `age`, with an optional limit; an event that has not happened reads as the limit, or `NEVER` (a large finite number, so state still saves as JSON). `countWithin(id, history, size, seconds)` is a preset: how many recent events fall inside a span. On the page, taps less than 1.2 s apart build on each other: each recent tap beyond the first makes the pulse bigger, so a flurry turns the circle red.
+
+- **Agrees:** the independent review ([live-events-assessment.md](live-events-assessment.md)) found that patterns over occurrences, such as tap rhythm, were not expressible in the core. They now are, as compositions: intervals are differences of recalls, a rate is a count within a span.
+- **Contradicts:** the reference keeps the core to fixed per-node memory. History is a list, but a bounded one: its size is fixed in the patch, so memory stays explicit and finite.
+- **Unanticipated:** the distinction between a history of **events** (causes, sparse) and a history of **states** (effects, a time series). Events come first because, when an effect follows reliably from its cause, the cause's history implies the effect's. A time series is needed when outcomes depend on many interacting influences. It would be the same primitive with a clock as its trigger.
+- **Limits:** an event is stamped with its step's start time, so timing is quantised to the step (about 16 ms at 60 frames a second). Events carry no payload yet.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -168,5 +178,8 @@ Built: a test that stepping depends only on its arguments, and that a state save
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |
 | A property schema derived from the renderer's shape tree | Proposed: shapes expose properties; a patch is checked against them. Not built |
 | Compound shapes (smooth union of several shapes) | Deferred by the owner until needed |
+| Event payloads: a value captured with each event, such as tap strength or built-up charge | Next for history, when a use needs it |
+| Time series of states: history triggered by a clock | Proposed; same primitive |
+| Event times finer than a step | Needs inputs to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | Usable but covers the controls |

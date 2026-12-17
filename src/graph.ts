@@ -8,6 +8,8 @@
 //   Memory:     age       seconds since a trigger last fired
 //               latch     a value captured when a trigger fired
 //               previous  a value as it was one step ago
+//               history   when the last few triggers fired
+//               recall    seconds since one of a history's events
 //   Structure:  group     one active phase at a time, switched by triggers
 //
 // Loops are allowed only through `previous`, which reads the last step.
@@ -22,7 +24,7 @@
 // in a node with the property's name. Other nodes can read it by that name.
 //
 // Familiar kinds are presets that expand into primitives: gate, scale,
-// transition, limitRate, oscillator and adsr. Links' transitions and envelopes are shorthand for them.
+// transition, limitRate, oscillator, countWithin and adsr. Links' transitions and envelopes are shorthand for them.
 
 import type { Curve, Envelope, Patch, Phase as EnvelopePhase } from "./link.ts";
 
@@ -63,7 +65,23 @@ export type Node =
   | { readonly op: "latch"; readonly value: Ref; readonly when: Ref; readonly initial?: number }
   /** `x` as it was at the end of the last step. */
   | { readonly op: "previous"; readonly x: Ref; readonly initial?: number }
+  /**
+   * Remembers when its last `size` events happened: the steps on which `when`
+   * was non-zero, newest first, on the patch's own clock. Its value is how many
+   * it holds, from 0 up to `size`. Older events are forgotten.
+   */
+  | { readonly op: "history"; readonly when: Ref; readonly size: number }
+  /**
+   * Seconds since an event in the history node named `from`: `index` 0 is the
+   * latest, 1 the one before. Counted like `age`, and stops at `limit`. An event
+   * that has not happened, or has been forgotten, reads as `limit`, or as NEVER
+   * if there is none.
+   */
+  | { readonly op: "recall"; readonly from: string; readonly index: number; readonly limit?: number }
   | GroupNode;
+
+/** The age `recall` gives an event that never happened: long ago, but a finite number, so state still saves as JSON. */
+export const NEVER = 1e9;
 
 /** One phase of a group: a branch of memoryless nodes, and how long it lasts if it ends by itself. */
 export interface GroupPhase {
@@ -164,6 +182,23 @@ export function limitRate(id: string, x: Ref, rate: number, initial = 0): Record
     [`${id}.move`]: { op: "clamp", x: `${id}.gap`, min: `${id}.fewest`, max: `${id}.most` },
     [id]: { op: "add", a: `${id}.last`, b: `${id}.move` },
   };
+}
+
+/**
+ * `id`: how many of the latest `size` events in the history node `from`
+ * happened less than `seconds` ago. `size` should be the history's own size.
+ */
+export function countWithin(id: string, from: string, size: number, seconds: number): Record<string, Node> {
+  const nodes: Record<string, Node> = {};
+  let sum: Ref = 0;
+  for (let k = 0; k < size; k++) {
+    nodes[`${id}.age ${k}`] = { op: "recall", from, index: k, limit: seconds };
+    nodes[`${id}.within ${k}`] = { op: "compare", a: `${id}.age ${k}`, test: "<", b: seconds };
+    const next = k === size - 1 ? id : `${id}.sum ${k}`;
+    nodes[next] = { op: "add", a: sum, b: `${id}.within ${k}` };
+    sum = next;
+  }
+  return nodes;
 }
 
 /**
@@ -361,6 +396,11 @@ function refsOf(node: Node): Record<string, Ref> {
       return { value: node.value, when: node.when };
     case "previous":
       return { x: node.x };
+    case "history":
+      return { when: node.when };
+    case "recall":
+      // Read for ordering only: a recall runs after the history it reads.
+      return { from: node.from };
   }
 }
 
@@ -507,6 +547,20 @@ export function compile(patch: Patch): Compiled {
     }
     return { start: group.start, phases, triggers, done, scratch: new Float64Array(largest) };
   };
+
+  for (const [id, node] of nodes) {
+    if (node.op === "history" && !(Number.isInteger(node.size) && node.size >= 1)) {
+      throw new Error(`History "${id}" needs a size of 1 or more, not ${node.size}`);
+    }
+    if (node.op === "recall") {
+      const history = nodes.get(node.from);
+      if (history?.op !== "history") throw new Error(`Recall "${id}" reads "${node.from}", which is not a history node`);
+      if (!(Number.isInteger(node.index) && node.index >= 0 && node.index < history.size)) {
+        throw new Error(`Recall "${id}" asks for event ${node.index}, but "${node.from}" keeps ${history.size}`);
+      }
+      if (node.limit !== undefined && !(node.limit > 0)) throw new Error(`Recall "${id}" needs a limit above 0`);
+    }
+  }
 
   // What each node must wait for: every node it reads, except through `previous`.
   const compiledNodes = new Map<string, CompiledNode>();

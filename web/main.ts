@@ -9,7 +9,7 @@
 import * as THREE from "three/webgpu";
 import { exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
 import type { Envelope, Patch } from "../src/link.ts";
-import { adsr, compile, gate, oscillator, transition, wobble } from "../src/graph.ts";
+import { adsr, compile, countWithin, gate, oscillator, transition, wobble } from "../src/graph.ts";
 import { resolve } from "../src/link.ts";
 import { createState, isSettled, step } from "../src/step.ts";
 import { colourChange, hexToOklch, oklchToLinear } from "./colour.ts";
@@ -62,6 +62,13 @@ const patch: Patch = {
     // A pulse: sustain 0, so it rises and returns whether the tap is short or
     // held. One envelope, shared by radius and glow.
     ...adsr("pulse", TAP, PULSE),
+    // History: the last four taps. Taps less than 1.2 seconds apart build on
+    // each other: every recent tap beyond the first makes the pulse bigger.
+    taps: { op: "history", when: "tapGate.on", size: 4 },
+    ...countWithin("flurry", "taps", 4, 1.2),
+    "flurry.extra": { op: "add", a: "flurry", b: -1 },
+    "flurry.clamped": { op: "clamp", x: "flurry.extra", min: 0, max: 3 },
+    burst: { op: "multiply", a: "pulse", b: "flurry.clamped" },
     // Breathing: one slow cycle every 4.5 seconds on the circle's own clock,
     // whatever the inputs are doing.
     ...oscillator("breath", { low: 0, high: 1, period: 4.5 }),
@@ -81,6 +88,8 @@ const patch: Patch = {
     { from: "buildAndFade", to: "glow", scale: 0.9 },
     { from: "pulse", to: "radius", scale: 28 },
     { from: "pulse", to: "glow", scale: 0.4 },
+    { from: "burst", to: "radius", scale: 14 },
+    { from: "burst", to: "glow", scale: 0.1 },
     { from: "redness", to: "fill.l", scale: TO_RED.l },
     { from: "redness", to: "fill.c", scale: TO_RED.c },
     { from: "redness", to: "fill.h", scale: TO_RED.h },
@@ -209,6 +218,10 @@ const shownNodes = program.order.filter(({ id }) => !id.includes(".") && !id.sta
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {
   const node = state.nodes[entry.id]!;
   lines.push(`  ${(entry.id + " (" + entry.node.op + ")").padEnd(28)}${f(node.output)}`);
+  if (node.events !== undefined) {
+    const ages = node.events.map((time) => (state.time - time).toFixed(2));
+    lines.push(`    ages ${ages.join("  ") || "none yet"}`);
+  }
   const gs = node.group;
   if (entry.group !== undefined && gs !== undefined) {
     const duration = entry.group.phases.get(gs.phase)!.duration;

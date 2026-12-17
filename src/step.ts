@@ -12,7 +12,7 @@
 // original would.
 
 import type { Patch } from "./link.ts";
-import { compile, evaluate, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
+import { compile, evaluate, NEVER, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
 
 /** The state a group keeps; its phases keep none. */
 export interface GroupState {
@@ -41,6 +41,8 @@ export interface NodeState {
   reset?: boolean;
   /** Previous nodes: whether the value changed at the last step. */
   changed?: boolean;
+  /** History nodes: when each remembered event happened, newest first, in seconds on `time`'s clock. */
+  events?: number[];
   /** Groups only. */
   group?: GroupState;
 }
@@ -86,6 +88,11 @@ export function createState(patch: Patch): State {
       entry.changed = false;
     } else if (node.op === "group") {
       entry.group = { phase: node.start, age: 0, from: 0, level: 0, holding: true };
+    } else if (node.op === "history") {
+      entry.events = [];
+    } else if (node.op === "recall") {
+      if (node.limit !== undefined) entry.limit = node.limit;
+      entry.output = node.limit ?? NEVER;
     }
     state.nodes[id] = entry;
   }
@@ -199,6 +206,28 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
     case "group":
       ns.output = stepGroup(entry.group!, ns.group!, state, inputs, dt);
       break;
+    case "history":
+      if (get("when") !== 0) {
+        // At the start of the step, as `age` counts, so its age now is dt.
+        ns.events!.unshift(state.time - dt);
+        if (ns.events!.length > node.size) ns.events!.pop();
+      }
+      ns.output = ns.events!.length;
+      break;
+    case "recall": {
+      const time = state.nodes[node.from]!.events![node.index];
+      const age = time === undefined ? NaN : state.time - time;
+      if (Number.isFinite(age)) {
+        // Like an age node: it changes until it reaches its limit.
+        ns.age = node.limit === undefined ? age : Math.min(age, node.limit);
+        ns.output = ns.age;
+      } else {
+        // Never happened, or infinitely long ago (resolve): it no longer changes.
+        delete ns.age;
+        ns.output = node.limit ?? NEVER;
+      }
+      break;
+    }
     default:
       ns.output = evaluate(node, get);
   }

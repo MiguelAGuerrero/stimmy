@@ -187,15 +187,15 @@ A node is one function in the graph. It has:
 
 Every node's output has a name and can be read from outside, in the same way as any other value. There are three kinds of node.
 
-> **As built:** the three kinds below collapsed into one vocabulary of primitive nodes. Inputs are not nodes but names that a reference falls back to. Properties compile into nodes. Memory is confined to `age`, `latch`, `previous` and `group`:
+> **As built:** the three kinds below collapsed into one vocabulary of primitive nodes. Inputs are not nodes but names that a reference falls back to. Properties compile into nodes. Memory is confined to `age`, `latch`, `previous`, `history` and `group`:
 >
 > | Kind | Primitives |
 > |---|---|
 > | No memory | `constant`, `add`, `multiply`, `divide`, `clamp`, `compare`, `curve`, `mix`, `wave` |
-> | Memory | `age`, `latch`, `previous` |
+> | Memory | `age`, `latch`, `previous`, `history` (the last N event times), `recall` (seconds since one of them) |
 > | Structure | `group`: one phase at a time; phases are memoryless branches reading `@age` and `@from`; switches on a trigger or when a phase is done |
 >
-> Familiar behaviours are presets that write primitives: `gate`, `scale`, `transition`, `limitRate`, `oscillator`, `adsr`, and the phase helpers `hold`, `ramp`, `wobble`.
+> Familiar behaviours are presets that write primitives: `gate`, `scale`, `transition`, `limitRate`, `oscillator`, `countWithin`, `adsr`, and the phase helpers `hold`, `ramp`, `wobble`.
 
 ### Signal (a node with no inputs)
 
@@ -238,6 +238,7 @@ Any setting of an operator (a level, a speed, a cap) is an input. It can be a fi
 > | Accumulate | Not built |
 > | Rate of change | Not built (expressible with `previous`, `add` and `divide`) |
 > | Delay | `previous`, one step only |
+> | History of occurrences (not in the original list) | `history` keeps the last N event times; `recall` reads seconds since one; `countWithin` counts events in a recent span. Intervals and rates are compositions of these |
 > | Compare | `compare`. No separate on and off levels yet |
 > | Change | `gate`: `.on` and `.off` are 1 on the step it turns on or off |
 > | Latch | `latch` |

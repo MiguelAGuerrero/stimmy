@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Patch } from "../src/link.ts";
-import { adsr, gate, oscillator, transition, wobble } from "../src/graph.ts";
+import { adsr, countWithin, gate, oscillator, transition, wobble } from "../src/graph.ts";
 import { createState, isSettled, step, type State } from "../src/step.ts";
 
 // Every kind of memory: ages with and without limits, latches, previous loops,
-// groups, a property's rate limit, and a derived state that reads a property.
+// groups, a property's rate limit, a derived state that reads a property, and
+// a history of events.
 const patch: Patch = {
   properties: {
     radius: { rest: 80, range: { min: 20, max: 160 }, maxRate: 200 },
@@ -19,12 +20,16 @@ const patch: Patch = {
     ...oscillator("breath", { low: 0, high: 1, period: 4 }),
     big: { op: "compare", a: "radius", test: ">", b: 110 },
     ...transition("redness", "big", 0.3, "easeInOut"),
+    presses: { op: "history", when: "pressGate.on", size: 3 },
+    ...countWithin("recent", "presses", 3, 2),
+    lastPress: { op: "recall", from: "presses", index: 0 },
   },
   links: [
     { from: "breath", to: "radius", scale: 6 },
     { from: "loudness", to: "radius", scale: 40, transition: { duration: 0.2, curve: "linear" } },
     { from: "build", to: "radius", scale: -40 },
     { from: "redness", to: "glow", scale: 1 },
+    { from: "recent", to: "glow", scale: 0.1 },
   ],
 };
 
@@ -32,7 +37,7 @@ const patch: Patch = {
 const script: { inputs: Record<string, number>; dt: number }[] = [];
 for (let i = 0; i < 120; i++) {
   script.push({
-    inputs: { loudness: i > 10 && i < 40 ? 1 : 0, press: i > 50 && i < 90 ? 1 : 0 },
+    inputs: { loudness: i > 10 && i < 40 ? 1 : 0, press: (i > 50 && i < 90) || i % 23 === 0 ? 1 : 0 },
     dt: [0.016, 0.017, 0.033, 0.008][i % 4]!,
   });
 }
