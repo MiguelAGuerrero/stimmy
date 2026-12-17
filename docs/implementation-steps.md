@@ -1,6 +1,6 @@
 # Build log: each step compared with the reference design
 
-Status: current as of 2026-12-17, through step 12 (event history). Update this file at the end of every step.
+Status: current as of 2026-12-17, through step 14 (an excited state from rhythm). Update this file at the end of every step.
 
 This is the record of how the modulation core was actually built, one small step at a time, and how each step compared with the reference design in [modulation-core-concepts.md](modulation-core-concepts.md). The reference describes intent. This file describes what exists, what was learned, and why it differs. Where the two disagree about what the code does, this file and the code win.
 
@@ -44,9 +44,9 @@ A reference (`Ref`) is a number, a node's name, or else an input's name. Propert
 
 **Presets** (functions that write primitives): `gate`, `scale`, `transition` (cut), `limitRate`, `oscillator`, `countWithin`, `adsr`; phase helpers `hold`, `ramp`, `wobble`.
 
-**The page** (`web/`, three.js with WebGPU or WebGL2, built with Vite): one circle drawn as a signed distance field in CSS pixels; properties `radius`, `glow`, `fill.l`, `fill.c`, `fill.h` (OKLCH, converted to linear RGB in `web/colour.ts`); inputs from two sliders and two buttons; a debug panel. Live at https://miguelaguerrero.github.io/stimmy/, deployed by `.github/workflows/pages.yml` on every push to `main`.
+**The page** (`web/`, three.js with WebGPU or WebGL2, built with Vite): one circle drawn as a signed distance field in CSS pixels; properties `radius`, `glow`, `fill.l`, `fill.c`, `fill.h` (OKLCH, converted to linear RGB in `web/colour.ts`); inputs from two sliders and two buttons; a component state (`mood`: calm, excited, settle) driven by tap rhythm (`web/rhythm.ts`); a debug panel whose first section is the component's state. Live at https://miguelaguerrero.github.io/stimmy/, deployed by `.github/workflows/pages.yml` on every push to `main`.
 
-**Commands.** `npm test` (node's own test runner, 83 tests), `npm run typecheck`, `npm run dev`, `npm run build` (relative paths, so `dist/` can be hosted anywhere).
+**Commands.** `npm test` (node's own test runner, 89 tests), `npm run typecheck`, `npm run dev`, `npm run build` (relative paths, so `dist/` can be hosted anywhere).
 
 ## Decisions
 
@@ -165,6 +165,18 @@ Built: `history`, a memory node that keeps the times of the last `size` events (
 - **Unanticipated:** the distinction between a history of **events** (causes, sparse) and a history of **states** (effects, a time series). Events come first because, when an effect follows reliably from its cause, the cause's history implies the effect's. A time series is needed when outcomes depend on many interacting influences. It would be the same primitive with a clock as its trigger.
 - **Limits:** an event is stamped with its step's start time, so timing is quantised to the step (about 16 ms at 60 frames a second). Events carry no payload yet.
 
+### Step 13: a simpler core (`f86e15a`)
+
+An independent review aimed at fewer code lines from real operations, with every test passing unchanged. `src/` went from 738 to 728 code lines: one dependency sort shared by the patch's nodes and a phase's local nodes, shared helpers for repeated loops, dead code removed (an unused `clamp`, an unused alias, a group field never read). The core was already lean; the remaining readability cost is `compile` being one long function with group compilation nested in it.
+
+### Step 14: an excited state from rhythm
+
+Built, as a proof that event history can derive a state from a pattern: `steadyBeat` (in `web/rhythm.ts`, built only from primitives) is 1 while the last four taps are evenly spaced (each gap within 20% of their average, the beat between 0.2 and 1.5 s), and gives the average beat. `excitedState` is a group with phases calm, excited and settle. A **detection** is a tap that completes a steady bar of four; it enters `excited`, whose hue swings 60 degrees either way, one swing every two beats of the detected tempo. Excited ends **3 seconds after the last detection** (the owner's rule), and settle eases the hue back over 0.4 s. A tap that breaks the pattern does not extend it. `wobble`'s period may now be a reference, so a phase can oscillate at a tempo found at run time. The debug panel shows the component's state first: phase, whether the last four taps are steady, the beat, and seconds since the last detection.
+
+- **Agrees:** the reference's division of work: the core computes the condition (a flag from compares over recalled ages); nothing in the core interprets it.
+- **Unanticipated:** the first real **component state** (proposed earlier as "resting and engaged") arrived as a group whose switches are driven by a pattern over event history, with an absence timeout made from `age`. Rhythm stays out of the core: it is a page-level composition, so the core's vocabulary did not grow.
+- **Limits:** taps are timed to the frame (about 16 ms at 60 frames a second), which is well inside the 20% tolerance at normal tempos. "4/4" here means four evenly spaced taps; accents and meter are not detected.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -174,7 +186,7 @@ Built: `history`, a memory node that keeps the times of the last `size` events (
 | Instances and pools | Not built. One patch, one state |
 | Property *set* and *push* inputs; spring response; wrapping ranges | Not built. Only the summed offset exists |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
-| Component states (resting and engaged; returning to resting after absence) | Proposed: expose a group's phase as flags. Not built |
+| Component states | First one built (`mood`: calm, excited, settle). A group's phase is still not readable as a flag by other nodes; the page reads it from `State` |
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |
 | A property schema derived from the renderer's shape tree | Proposed: shapes expose properties; a patch is checked against them. Not built |
 | Compound shapes (smooth union of several shapes) | Deferred by the owner until needed |

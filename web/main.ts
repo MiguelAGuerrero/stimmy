@@ -13,6 +13,7 @@ import { adsr, compile, countWithin, gate, oscillator, transition, wobble } from
 import { resolve } from "../src/link.ts";
 import { createState, isSettled, step } from "../src/step.ts";
 import { colourChange, hexToOklch, oklchToLinear } from "./colour.ts";
+import { excitedState } from "./rhythm.ts";
 
 const PULSE: Envelope = {
   attack: { duration: 0.06, curve: "easeOut" },
@@ -69,6 +70,11 @@ const patch: Patch = {
     "flurry.extra": { op: "add", a: "flurry", b: -1 },
     "flurry.clamped": { op: "clamp", x: "flurry.extra", min: 0, max: 3 },
     burst: { op: "multiply", a: "pulse", b: "flurry.clamped" },
+    // The component's state. A tap that completes four evenly spaced taps (a
+    // bar of 4/4) is a detection: it enters "excited", where the hue swings
+    // 60 degrees either way in time with the beat. Excited ends 3 seconds
+    // after the last detection, then the hue settles back.
+    ...excitedState("mood", { taps: "taps", tapOn: "tapGate.on" }),
     // Breathing: one slow cycle every 4.5 seconds on the circle's own clock,
     // whatever the inputs are doing.
     ...oscillator("breath", { low: 0, high: 1, period: 4.5 }),
@@ -93,6 +99,7 @@ const patch: Patch = {
     { from: "redness", to: "fill.l", scale: TO_RED.l },
     { from: "redness", to: "fill.c", scale: TO_RED.c },
     { from: "redness", to: "fill.h", scale: TO_RED.h },
+    { from: "mood", to: "fill.h", scale: 1 },
   ],
 };
 
@@ -232,6 +239,21 @@ function describeNode(lines: string[], entry: (typeof program.order)[number]): v
   }
 }
 
+/** The component's state: its mood phase, the beat it detected, and how long since. */
+function describeComponent(): string[] {
+  const mood = state.nodes.mood!.group!;
+  const beat = state.nodes["mood.beat"]!.output;
+  const since = state.nodes["mood.since"]!.output;
+  const steady = state.nodes["mood.rhythm"]!.output === 1;
+  const label = mood.phase === "settle" ? "settling" : mood.phase;
+  return [
+    `  state      ${label}`,
+    `  last 4     ${steady ? "steady" : "not steady"}`,
+    `  beat       ${beat.toFixed(2)} s  ${Math.round(60 / beat)} BPM`,
+    `  detected   ${since >= 3 ? "3+ s ago" : since.toFixed(1) + " s ago"}`,
+  ];
+}
+
 const f = (n: number): string => (n < 0 ? "" : " ") + n.toFixed(3);
 
 function showData(dt: number): void {
@@ -254,6 +276,9 @@ function showData(dt: number): void {
     `  spent in         step ${timing.step.toFixed(2)}  draw ${timing.draw.toFixed(2)}  panel ${timing.panel.toFixed(2)} ms`,
     `  frames           drawn ${timing.frames}  skipped idle ${timing.skipped}`,
     `  canvas           ${canvas.width} x ${canvas.height} px  (${document.body.dataset.backend ?? "?"})`,
+    "",
+    "COMPONENT",
+    ...describeComponent(),
     "",
     "INPUTS",
   ];

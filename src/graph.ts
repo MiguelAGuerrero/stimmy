@@ -223,7 +223,7 @@ export function oscillator(
  * every `period` seconds. Its clock is the phase's own age, so it starts
  * afresh each time the phase is entered, from exactly `value`.
  */
-export function wobble(value: Ref, depth: Ref, period: number, shape: Shape = "sine"): GroupPhase {
+export function wobble(value: Ref, depth: Ref, period: Ref, shape: Shape = "sine"): GroupPhase {
   return {
     nodes: {
       cycles: { op: "divide", a: "@age", b: period },
