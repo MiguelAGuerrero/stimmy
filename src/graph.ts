@@ -452,6 +452,14 @@ export function compile(patch: Patch): Compiled {
   }
 
   const nodes = new Map<string, Node>(Object.entries(patch.nodes ?? {}));
+  const add = (fragment: Record<string, Node>) => {
+    for (const [id, node] of Object.entries(fragment)) nodes.set(id, node);
+  };
+  const resolveOuter = (ref: Ref): Source =>
+    typeof ref === "number" ? { kind: "constant", value: ref }
+    : nodes.has(ref) ? { kind: "node", id: ref }
+    : { kind: "input", name: ref };
+
   const links: CompiledLink[] = [];
   patch.links.forEach((link, i) => {
     if (!(link.to in patch.properties)) {
@@ -461,9 +469,6 @@ export function compile(patch: Patch): Compiled {
       throw new Error(`Link from "${link.from}" to "${link.to}" has both a transition and an envelope`);
     }
     // In order: envelope, then scale, then transition.
-    const add = (fragment: Record<string, Node>) => {
-      for (const [id, node] of Object.entries(fragment)) nodes.set(id, node);
-    };
     let source = link.from;
     let envelope: string | undefined;
     if (link.envelope !== undefined) {
@@ -482,7 +487,8 @@ export function compile(patch: Patch): Compiled {
 
   // Each property is a chain of nodes ending in a node with its own name:
   // rest plus each link's output, then its range, then its maximum rate.
-  const propertyWanted: { name: string; start: number; wanted: Ref }[] = [];
+  // `wanted` is rest or a node just added, so it resolves now as it would later.
+  const properties: CompiledProperty[] = [];
   for (const [name, property] of Object.entries(patch.properties)) {
     let sum: Ref = property.rest;
     links.forEach((link, i) => {
@@ -498,15 +504,9 @@ export function compile(patch: Patch): Compiled {
       wanted = `${name}.range`;
       start = Math.min(range.max, Math.max(range.min, start));
     }
-    const value = limitRate(name, wanted, property.maxRate ?? Infinity, start);
-    for (const [id, node] of Object.entries(value)) nodes.set(id, node);
-    propertyWanted.push({ name, start, wanted });
+    add(limitRate(name, wanted, property.maxRate ?? Infinity, start));
+    properties.push({ name, start, wanted: resolveOuter(wanted) });
   }
-
-  const resolveOuter = (ref: Ref): Source =>
-    typeof ref === "number" ? { kind: "constant", value: ref }
-    : nodes.has(ref) ? { kind: "node", id: ref }
-    : { kind: "input", name: ref };
 
   const compileGroup = (id: string, group: GroupNode): CompiledGroup => {
     const known = (name: string) => {
@@ -604,7 +604,6 @@ export function compile(patch: Patch): Compiled {
   const loop = (id: string) => `Node "${id}" is part of a loop; a loop must pass through "previous"`;
   const order = sortByDependency(waitsFor, loop).map((id) => compiledNodes.get(id)!);
 
-  const properties = propertyWanted.map(({ name, start, wanted }) => ({ name, start, wanted: resolveOuter(wanted) }));
   const result: Compiled = { order, links, properties };
   compiled.set(patch, result);
   return result;
