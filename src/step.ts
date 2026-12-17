@@ -35,6 +35,8 @@ export interface NodeState {
   /** Age nodes: seconds counted so far, and where counting stops (Infinity if never). */
   age?: number;
   limit?: number;
+  /** Age nodes: whether the reset fired at the last step. */
+  reset?: boolean;
   /** Previous nodes: whether the value changed at the last step. */
   changed?: boolean;
   /** Groups only. */
@@ -181,7 +183,8 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
   const get = (field: string) => read(entry.sources[field]!, state, inputs);
   switch (node.op) {
     case "age": {
-      const age = get("reset") !== 0 ? dt : ns.age! + dt;
+      ns.reset = get("reset") !== 0;
+      const age = ns.reset ? dt : ns.age! + dt;
       ns.age = node.limit === undefined ? age : Math.min(age, node.limit);
       ns.output = ns.age;
       break;
@@ -251,7 +254,7 @@ export function step(
 
 /**
  * True when stepping again with the same inputs would change nothing: every
- * age has reached its limit, no previous value changed at the last step, every
+ * age has reached its limit or is reset on every step, no previous value changed at the last step, every
  * group is holding still, and every property has caught up with its wanted
  * value. A consumer can stop stepping and drawing until an input changes.
  */
@@ -260,7 +263,9 @@ export function isSettled(state: State): boolean {
     const node = state.nodes[id]!;
     if (node.changed === true) return false;
     if (node.group !== undefined && !node.group.holding) return false;
-    if (node.age !== undefined && node.age < node.limit!) return false;
+    // An age reset at the last step reads the step's length. If nothing else
+    // moves, the reset fires again, so it reads the same: it is not counting.
+    if (node.age !== undefined && !node.reset && node.age < node.limit!) return false;
   }
   for (const name in state.values) {
     if (state.values[name] !== state.wanted[name]) return false;

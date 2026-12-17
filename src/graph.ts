@@ -18,7 +18,7 @@
 // with a duration finishes when its age reaches it.
 //
 // Familiar kinds are presets that expand into primitives: gate, scale,
-// transition and adsr. Links' transitions and envelopes are shorthand for them.
+// transition, limitRate, oscillator and adsr. Links' transitions and envelopes are shorthand for them.
 
 import type { Curve, Envelope, Patch, Phase as EnvelopePhase } from "./link.ts";
 
@@ -136,6 +136,29 @@ export function transition(id: string, input: Ref, duration: number, curve: Curv
     [`${id}.shaped`]: { op: "curve", x: `${id}.progress`, curve },
     // "To" is the input itself: a latch of the input on each change always equals it.
     [id]: { op: "mix", a: `${id}.from`, b: input, t: `${id}.shaped` },
+  };
+}
+
+/**
+ * `id`: follows `x`, but moves at most `rate` units per second, so a jump in
+ * `x` becomes a straight-line slide. It starts at `initial`.
+ *
+ * A loop through `previous`: each step moves from last step's value toward
+ * `x` by at most `rate * dt`. `id.dt` is an age reset on every step, which
+ * reads the step's length.
+ */
+export function limitRate(id: string, x: Ref, rate: number, initial = 0): Record<string, Node> {
+  if (!(rate > 0)) throw new Error(`limitRate "${id}" needs a rate above 0, not ${rate}`);
+  if (rate === Infinity) return { [id]: { op: "multiply", a: x, b: 1 } };
+  return {
+    [`${id}.last`]: { op: "previous", x: id, initial },
+    [`${id}.dt`]: { op: "age", reset: 1 },
+    [`${id}.most`]: { op: "multiply", a: rate, b: `${id}.dt` },
+    [`${id}.fewest`]: { op: "multiply", a: `${id}.most`, b: -1 },
+    [`${id}.back`]: { op: "multiply", a: `${id}.last`, b: -1 },
+    [`${id}.gap`]: { op: "add", a: x, b: `${id}.back` },
+    [`${id}.move`]: { op: "clamp", x: `${id}.gap`, min: `${id}.fewest`, max: `${id}.most` },
+    [id]: { op: "add", a: `${id}.last`, b: `${id}.move` },
   };
 }
 
