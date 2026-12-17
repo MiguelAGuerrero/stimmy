@@ -17,6 +17,10 @@
 // when it began). The group holds that state; its phases hold none. A phase
 // with a duration finishes when its age reaches it.
 //
+// Properties are nodes too: each compiles to a chain that sums rest and its
+// links, applies its range (clamp) and its maximum rate (limitRate), and ends
+// in a node with the property's name. Other nodes can read it by that name.
+//
 // Familiar kinds are presets that expand into primitives: gate, scale,
 // transition, limitRate, oscillator and adsr. Links' transitions and envelopes are shorthand for them.
 
@@ -314,10 +318,20 @@ export interface CompiledLink {
   readonly envelope?: string;
 }
 
+export interface CompiledProperty {
+  readonly name: string;
+  /** Where the property starts: its rest, within its range. */
+  readonly start: number;
+  /** The sum of its links over rest, within its range: where it is heading. */
+  readonly wanted: Source;
+}
+
 export interface Compiled {
   /** Every node, each after the nodes it reads, except through `previous`. */
   readonly order: readonly CompiledNode[];
   readonly links: readonly CompiledLink[];
+  /** Each property is also a node of the same name, whose output is its value. */
+  readonly properties: readonly CompiledProperty[];
 }
 
 const compiled = new WeakMap<Patch, Compiled>();
@@ -364,6 +378,12 @@ export function compile(patch: Patch): Compiled {
     if (range !== undefined && !(range.min <= range.max)) {
       throw new Error(`Property "${name}" has a range whose min is above its max`);
     }
+    if (property.maxRate !== undefined && !(property.maxRate > 0)) {
+      throw new Error(`Property "${name}" needs a maxRate above 0, not ${property.maxRate}`);
+    }
+    if (patch.nodes !== undefined && name in patch.nodes) {
+      throw new Error(`Property "${name}" has the same name as a node`);
+    }
   }
 
   const nodes = new Map<string, Node>(Object.entries(patch.nodes ?? {}));
@@ -394,6 +414,29 @@ export function compile(patch: Patch): Compiled {
     }
     links.push({ to: link.to, from: link.from, output: source, ...(envelope && { envelope }) });
   });
+
+  // Each property is a chain of nodes ending in a node with its own name:
+  // rest plus each link's output, then its range, then its maximum rate.
+  const propertyWanted: { name: string; start: number; wanted: Ref }[] = [];
+  for (const [name, property] of Object.entries(patch.properties)) {
+    let sum: Ref = property.rest;
+    links.forEach((link, i) => {
+      if (link.to !== name) return;
+      nodes.set(`${name}.sum ${i}`, { op: "add", a: sum, b: link.output });
+      sum = `${name}.sum ${i}`;
+    });
+    let wanted: Ref = sum;
+    const range = property.range;
+    let start = property.rest;
+    if (range !== undefined) {
+      nodes.set(`${name}.range`, { op: "clamp", x: sum, min: range.min, max: range.max });
+      wanted = `${name}.range`;
+      start = Math.min(range.max, Math.max(range.min, start));
+    }
+    const value = limitRate(name, wanted, property.maxRate ?? Infinity, start);
+    for (const [id, node] of Object.entries(value)) nodes.set(id, node);
+    propertyWanted.push({ name, start, wanted });
+  }
 
   const resolveOuter = (ref: Ref): Source =>
     typeof ref === "number" ? { kind: "constant", value: ref }
@@ -500,7 +543,8 @@ export function compile(patch: Patch): Compiled {
   };
   for (const id of nodes.keys()) visit(id);
 
-  const result: Compiled = { order, links };
+  const properties = propertyWanted.map(({ name, start, wanted }) => ({ name, start, wanted: resolveOuter(wanted) }));
+  const result: Compiled = { order, links, properties };
   compiled.set(patch, result);
   return result;
 }

@@ -1,10 +1,10 @@
 // Stepping the patch over time.
 //
 // `step` moves the patch forward by `dt` seconds: every node is evaluated in
-// order (see graph.ts), then each property adds its links' contributions over
-// rest, applies its range, then applies its maximum rate, which no link can
-// override. `previous` nodes take their new values last, so during a step they
-// all read the step before.
+// order (see graph.ts), properties included, since each compiles to nodes that
+// sum its links over rest, apply its range, then its maximum rate. `previous`
+// nodes take their new values last, so during a step they all read the step
+// before.
 //
 // All memory is in a `State` value that the caller owns. It is plain data, and
 // it is updated in place.
@@ -72,12 +72,6 @@ function clamp(value: number, min: number, max: number): number {
 export function createState(patch: Patch): State {
   const program = compile(patch);
   const state: State = { time: 0, nodes: {}, links: [], wanted: {}, values: {} };
-  for (const [name, property] of Object.entries(patch.properties)) {
-    const range = property.range;
-    const start = range ? clamp(property.rest, range.min, range.max) : property.rest;
-    state.wanted[name] = start;
-    state.values[name] = start;
-  }
   for (const { id, node } of program.order) {
     const entry: NodeState = { output: 0 };
     if (node.op === "age") {
@@ -92,6 +86,11 @@ export function createState(patch: Patch): State {
       entry.group = { phase: node.start, age: 0, from: 0, level: 0, holding: true };
     }
     state.nodes[id] = entry;
+  }
+  for (const { name, start } of program.properties) {
+    state.wanted[name] = start;
+    state.values[name] = start;
+    state.nodes[name]!.output = start;
   }
   // Groups start at their first phase's value, which may read other nodes.
   for (const { id, group } of program.order) {
@@ -225,29 +224,12 @@ export function step(
     ns.output = value;
   }
 
-  for (const name in patch.properties) {
-    state.wanted[name] = patch.properties[name]!.rest;
-  }
   program.links.forEach((link, i) => {
-    const contribution = state.nodes[link.output]!.output;
-    state.links[i]!.contribution = contribution;
-    state.wanted[link.to]! += contribution;
+    state.links[i]!.contribution = state.nodes[link.output]!.output;
   });
-
-  for (const name in patch.properties) {
-    const property = patch.properties[name]!;
-    let wanted = state.wanted[name]!;
-    if (property.range !== undefined) {
-      wanted = clamp(wanted, property.range.min, property.range.max);
-      state.wanted[name] = wanted;
-    }
-    if (property.maxRate === undefined) {
-      state.values[name] = wanted;
-    } else {
-      const most = property.maxRate * dt;
-      const current = state.values[name]!;
-      state.values[name] = current + clamp(wanted - current, -most, most);
-    }
+  for (const property of program.properties) {
+    state.wanted[property.name] = read(property.wanted, state, inputs);
+    state.values[property.name] = state.nodes[property.name]!.output;
   }
   return state.values;
 }

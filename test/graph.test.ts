@@ -72,12 +72,12 @@ test("compare, clamp, curve and mix", () => {
   const values = (x: number) => resolve({
     properties: { c: { rest: 0 }, k: { rest: 0 }, e: { rest: 0 }, m: { rest: 0 } },
     nodes: {
-      c: { op: "compare", a: "x", test: ">=", b: 0.5 },
-      k: { op: "clamp", x: "x", min: 0, max: 1 },
-      e: { op: "curve", x: "k", curve: "easeIn" },
-      m: { op: "mix", a: 10, b: 20, t: "k" },
+      cNode: { op: "compare", a: "x", test: ">=", b: 0.5 },
+      kNode: { op: "clamp", x: "x", min: 0, max: 1 },
+      eNode: { op: "curve", x: "kNode", curve: "easeIn" },
+      mNode: { op: "mix", a: 10, b: 20, t: "kNode" },
     },
-    links: ["c", "k", "e", "m"].map((name) => ({ from: name, to: name, scale: 1 })),
+    links: ["c", "k", "e", "m"].map((name) => ({ from: `${name}Node`, to: name, scale: 1 })),
   }, { x });
   assert.deepEqual(values(0.5), { c: 1, k: 0.5, e: 0.125, m: 15 });
   assert.deepEqual(values(2), { c: 1, k: 1, e: 1, m: 20 });

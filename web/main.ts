@@ -175,7 +175,7 @@ function frame(now: number): void {
 
 const program = compile(patch);
 /** The nodes worth showing: those named in the patch, not the parts presets and links expand into. */
-const shownNodes = program.order.filter(({ id }) => !id.includes(".") && !id.startsWith("link "));
+const shownNodes = program.order.filter(({ id }) => !id.includes(".") && !id.startsWith("link ") && !(id in patch.properties));
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {
