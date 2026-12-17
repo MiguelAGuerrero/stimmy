@@ -416,9 +416,27 @@ for (const [name, button] of Object.entries(buttons)) {
   button.addEventListener("keydown", (event) => {
     if (event.key === " " || event.key === "Enter") setHeld(name, button, true);
   });
-  button.addEventListener("keyup", () => setHeld(name, button, false));
+  button.addEventListener("keyup", (event) => {
+    if (event.key === " " || event.key === "Enter") setHeld(name, button, false);
+  });
   button.addEventListener("blur", () => setHeld(name, button, false));
 }
+// Keyboard: one key per button, held like the button, so both can be used at
+// once. F holds "build", J taps; a key held down does not repeat.
+const KEYS: Record<string, keyof typeof buttons> = { f: "press", j: "tap" };
+window.addEventListener("keydown", (event) => {
+  const name = KEYS[event.key.toLowerCase()];
+  if (name === undefined || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  setHeld(name, buttons[name], true);
+});
+window.addEventListener("keyup", (event) => {
+  const name = KEYS[event.key.toLowerCase()];
+  if (name !== undefined) setHeld(name, buttons[name], false);
+});
+// A key released while the window is not focused is never reported: let go of everything.
+window.addEventListener("blur", () => {
+  for (const [name, button] of Object.entries(buttons)) setHeld(name, button, false);
+});
 // Which drawing interface was chosen, for checking on real devices.
 const backend = renderer.backend as { isWebGPUBackend?: boolean };
 document.body.dataset.backend = backend.isWebGPUBackend ? "webgpu" : "webgl2";

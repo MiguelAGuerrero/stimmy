@@ -205,13 +205,19 @@ Built: the reference `"group=phase"`, resolved when compiled to a new source kin
 - **Agrees:** the core computes the condition (an AND as `multiply`), the event rule names it, the reaction acts. No logic moved into reactions.
 - **Unanticipated:** reading state needed no new node and no new state, only a way to address what `State` already holds, the way `@age` and `@from` already read a group's state inside its phases. This closes the open item "a group's phase is not readable as a flag".
 
+### Step 18: keyboard keys for the two buttons; diagram brought up to date
+
+Built: on the page only, **F** holds "Hold to build" and **J** is "Tap to pulse". A key acts exactly like holding its button (a press shorter than a frame still counts for one step), key repeat is ignored, and both can be held at once, so simultaneous interactions can be tried on a desktop. Leaving the window lets go of both. The key letters show on the buttons except on touch screens. `docs/core-architecture-diagram.svg` now shows the events and pools layer, `history` and `recall`, `countWithin`, the `"group=phase"` reference, and the page's rhythm, rings and event rules.
+
+- **Agrees:** inputs stay the consumer's business; the core sees the same `press` and `tap` inputs whatever produced them.
+
 ## Not built yet, or open
 
 | Item | Status |
 |---|---|
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built (`src/events.ts`): rules over flags with carried values, reactions that wake pools. Not yet: passed-through events from streams, events feeding back into the core, other kinds of reaction |
-| Instances and pools | Pools built (`src/pool.ts`), used for rings. Not yet: an events module to wake them by rule, positions, instances reading each other's values |
+| Instances and pools | Pools built (`src/pool.ts`), used for rings and woken by event rules. Not yet: positions, instances reading each other's values; the shader draws a fixed 4 ring slots |
 | Property *set* and *push* inputs; spring response; wrapping ranges | Not built. Only the summed offset exists |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (`mood`: calm, excited, settle), readable anywhere as `"mood=excited"` |
