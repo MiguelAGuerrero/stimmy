@@ -28,9 +28,6 @@ export interface GroupState {
   holding: boolean;
 }
 
-/** An envelope is a group. */
-export type EnvelopeState = GroupState;
-
 export interface NodeState {
   /** The node's value after the last step. */
   output: number;
@@ -66,10 +63,6 @@ export interface State {
   wanted: Record<string, number>;
   /** Each property's value: `wanted`, held back by the maximum rate. */
   values: Record<string, number>;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }
 
 /** The starting state for a patch: nothing has happened yet. */

@@ -328,7 +328,6 @@ export interface CompiledPhase {
 }
 
 export interface CompiledGroup {
-  readonly start: string;
   readonly phases: ReadonlyMap<string, CompiledPhase>;
   readonly triggers: readonly { readonly from: ReadonlySet<string>; readonly when: Source; readonly to: string }[];
   /** The phase each phase moves to when done, if any. */
@@ -545,7 +544,7 @@ export function compile(patch: Patch): Compiled {
         triggers.push({ from: new Set(from), when: resolveOuter(s.when), to: s.to });
       }
     }
-    return { start: group.start, phases, triggers, done, scratch: new Float64Array(largest) };
+    return { phases, triggers, done, scratch: new Float64Array(largest) };
   };
 
   for (const [id, node] of nodes) {
