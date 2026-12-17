@@ -9,8 +9,8 @@
 import * as THREE from "three/webgpu";
 import { exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
 import type { Envelope, Patch } from "../src/link.ts";
-import { adsr, compile, type NodeSpec } from "../src/graph.ts";
-import type { NodeState } from "../src/step.ts";
+import { adsr, compile, gate } from "../src/graph.ts";
+import { resolve } from "../src/link.ts";
 import { createState, isSettled, step } from "../src/step.ts";
 
 const PULSE: Envelope = {
@@ -20,28 +20,32 @@ const PULSE: Envelope = {
   release: { duration: 0.45, curve: "easeOut" },
 };
 
+const PRESS = { on: "pressGate.on", off: "pressGate.off" };
+const TAP = { on: "tapGate.on", off: "tapGate.off" };
+
 const patch: Patch = {
   properties: {
     radius: { rest: 1, range: { min: 0.25, max: 2 } },
     // The rate limit stands in for a safety rule: no link can make it flash.
     glow: { rest: 0, range: { min: 0, max: 1 }, maxRate: 4 },
   },
+  // Every node below is a preset that expands into primitives.
   nodes: {
     // One gate per button, shared by everything the button drives.
-    pressGate: { kind: "gate", from: "press" },
-    tapGate: { kind: "gate", from: "tap" },
+    ...gate("pressGate", "press"),
+    ...gate("tapGate", "tap"),
     // Anticipation and drop: holding slowly compresses the circle and builds its
     // glow; releasing cuts the build and springs it back out past rest. The two
     // envelopes differ in shape, so they stay separate.
-    buildAndSpring: adsr("pressGate", {
+    ...adsr("buildAndSpring", PRESS, {
       attack: { duration: 2.5, curve: "easeOut" }, sustain: 1, release: { duration: 0.8, curve: "elasticOut" },
     }),
-    buildAndFade: adsr("pressGate", {
+    ...adsr("buildAndFade", PRESS, {
       attack: { duration: 2.5, curve: "easeIn" }, sustain: 1, release: { duration: 0.25, curve: "easeOut" },
     }),
     // A pulse: sustain 0, so it rises and returns whether the tap is short or
     // held. One envelope, shared by radius and glow.
-    pulse: adsr("tapGate", PULSE),
+    ...adsr("pulse", TAP, PULSE),
   },
   links: [
     { from: "loudness", to: "radius", scale: 0.5 },
@@ -159,25 +163,20 @@ function frame(now: number): void {
 }
 
 const program = compile(patch);
-const nodeSpecs = new Map(program.order.map(({ id, spec }) => [id, spec]));
+/** The nodes worth showing: those named in the patch, not the parts presets and links expand into. */
+const shownNodes = program.order.filter(({ id }) => !id.includes(".") && !id.startsWith("link "));
 
-/** Add a node's lines to the panel: its values, and its phase or tasks. */
-function describeNode(lines: string[], id: string, spec: NodeSpec, node: NodeState, nested = false): void {
-  const indent = nested ? "    " : "  ";
-  if (!nested) lines.push(`${indent}${(id + " (" + spec.kind + ")").padEnd(28)}${f(node.target)} ${f(node.output)}`);
-  const es = node.envelope;
-  if (spec.kind === "envelope" && es !== undefined) {
-    const phase = spec.phases[es.phase]!;
-    const progress = phase.kind === "ramp"
-      ? `${(Math.min(es.age / Math.max(phase.duration, 1e-9), 1) * 100).toFixed(0).padStart(3)}%`
+/** Add a node's lines to the panel: its value, and for a group its phase. */
+function describeNode(lines: string[], entry: (typeof program.order)[number]): void {
+  const node = state.nodes[entry.id]!;
+  lines.push(`  ${(entry.id + " (" + entry.node.op + ")").padEnd(28)}${f(node.output)}`);
+  const gs = node.group;
+  if (entry.group !== undefined && gs !== undefined) {
+    const duration = entry.group.phases.get(gs.phase)!.duration;
+    const progress = duration !== undefined
+      ? `${(Math.min(gs.age / Math.max(duration, 1e-9), 1) * 100).toFixed(0).padStart(3)}%`
       : "";
-    lines.push(`${indent}  phase ${es.phase.padEnd(8)} level${f(es.level)}  ${progress}`);
-  }
-  if (spec.kind === "transition") {
-    for (const task of node.tasks ?? []) {
-      const progress = Math.min(task.age / spec.duration, 1);
-      lines.push(`${indent}  task  delta${f(task.delta)}  ${(progress * 100).toFixed(0).padStart(3)}%`);
-    }
+    lines.push(`    phase ${gs.phase.padEnd(8)} from${f(gs.from)}  ${progress}`);
   }
 }
 
@@ -204,21 +203,17 @@ function showData(dt: number): void {
     "INPUTS",
   ];
   for (const [name, value] of Object.entries(inputs)) lines.push(`  ${name.padEnd(9)}${f(value)}`);
-  lines.push("", "NODES                         target    now");
-  for (const { id, spec, explicit } of program.order) {
-    if (explicit) describeNode(lines, id, spec, state.nodes[id]!);
-  }
-  lines.push("", "LINKS                         target    now");
-  program.links.forEach(({ link, envelope, transition }, i) => {
-    const view = state.links[i]!;
-    lines.push(`  ${(link.from + " > " + link.to).padEnd(28)}${f(view.target)} ${f(view.contribution)}`);
-    for (const id of [envelope, transition]) {
-      if (id !== undefined) describeNode(lines, "", nodeSpecs.get(id)!, state.nodes[id]!, true);
-    }
+  lines.push("", `NODES (${shownNodes.length} shown of ${program.order.length})        now`);
+  for (const entry of shownNodes) describeNode(lines, entry);
+  lines.push("", "LINKS                              now");
+  program.links.forEach((link, i) => {
+    lines.push(`  ${(link.from + " > " + link.to).padEnd(28)}${f(state.links[i]!.contribution)}`);
   });
-  lines.push("", "PROPERTIES                    wanted    value");
+  // Where each property would come to rest if the inputs were held.
+  const settles = resolve(patch, inputs);
+  lines.push("", "PROPERTIES                 settles   wanted    value");
   for (const name of propertyNames) {
-    lines.push(`  ${name.padEnd(28)}${f(state.wanted[name]!)} ${f(state.values[name]!)}`);
+    lines.push(`  ${name.padEnd(25)}${f(settles[name]!)} ${f(state.wanted[name]!)} ${f(state.values[name]!)}`);
   }
   data.textContent = lines.join("\n");
 

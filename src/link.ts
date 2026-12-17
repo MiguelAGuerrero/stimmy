@@ -1,11 +1,10 @@
 // The patch: properties, links into them, and optional nodes (see graph.ts).
 //
-// `resolve` answers "where would every property settle for these inputs?",
-// with no time and no state: each property is rest + the sum of its links'
-// settled contributions, held inside its range. Getting there over time is
-// `step` in step.ts.
+// `resolve` answers "where would every property settle if these inputs were
+// held?". Getting there over time is `step` in step.ts.
 
-import { compile, settleEnvelope, type NodeSpec } from "./graph.ts";
+import type { Node } from "./graph.ts";
+import { createState, isSettled, step } from "./step.ts";
 
 /** A named number that sits at `rest` when nothing is acting on it. */
 export interface Property {
@@ -93,44 +92,30 @@ export interface Patch {
   readonly properties: Readonly<Record<string, Property>>;
   readonly links: readonly Link[];
   /** Named nodes that links and other nodes can read from. */
-  readonly nodes?: Readonly<Record<string, NodeSpec>>;
+  readonly nodes?: Readonly<Record<string, Node>>;
 }
+
+/** The most unlimited steps `resolve` takes before giving up on a patch that never settles. */
+const MAX_SETTLE_STEPS = 64;
 
 /**
  * Resolve every property in the patch for the given input values, as it would
- * settle. An input that no value was supplied for counts as zero.
+ * settle if they were held. An input that no value was supplied for counts as
+ * zero.
+ *
+ * It starts from a fresh state and steps with unlimited time until nothing
+ * changes: every ramp finishes at once, so what is left is where the patch
+ * comes to rest. A patch that never settles, such as a phase that keeps moving
+ * with its age, returns wherever it is after a fixed number of steps.
  */
 export function resolve(
   patch: Patch,
   inputs: Readonly<Record<string, number>>,
 ): Record<string, number> {
-  const program = compile(patch);
-  const outputs: Record<string, number> = {};
-  for (const { id, spec, fromNode } of program.order) {
-    const input = fromNode ? outputs[spec.from]! : (inputs[spec.from] ?? 0);
-    switch (spec.kind) {
-      case "gate":
-        outputs[id] = input > (spec.threshold ?? 0) ? 1 : 0;
-        break;
-      case "scale":
-        outputs[id] = input * spec.by;
-        break;
-      case "transition":
-        outputs[id] = input;
-        break;
-      case "envelope":
-        outputs[id] = settleEnvelope(spec, input > (spec.threshold ?? 0));
-        break;
-    }
+  const state = createState(patch);
+  for (let i = 0; i < MAX_SETTLE_STEPS; i++) {
+    step(patch, state, inputs, Infinity);
+    if (isSettled(state)) break;
   }
-  const values: Record<string, number> = {};
-  for (const [name, property] of Object.entries(patch.properties)) values[name] = property.rest;
-  for (const { link, output } of program.links) values[link.to]! += outputs[output]!;
-  // The range is applied once, after everything has been added, so inputs that
-  // push past a limit and inputs that pull back still cancel each other first.
-  for (const [name, property] of Object.entries(patch.properties)) {
-    const range = property.range;
-    if (range !== undefined) values[name] = Math.min(range.max, Math.max(range.min, values[name]!));
-  }
-  return values;
+  return { ...state.values };
 }

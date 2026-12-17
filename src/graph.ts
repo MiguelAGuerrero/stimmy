@@ -1,109 +1,74 @@
-// The patch as a graph of nodes.
+// The patch as a graph of primitive nodes.
 //
-// A node reads one value, named by `from`: either an input supplied by the
-// caller, or another node's output. Node names take precedence over input
-// names. Links connect a value to a property; a link's optional transition or
-// envelope is shorthand that expands into nodes here, when the patch is
-// compiled.
+// Every node is one of a small set of primitives. Its inputs are references: a
+// number (a constant), the name of another node, or, if no node has that name,
+// the name of an input supplied by the caller.
 //
-// Two kinds of node:
-//   - Plain functions of their input, with no memory: gate, scale.
-//   - Functions over time with phase state: transition, envelope.
+//   No memory:  constant, add, multiply, divide, clamp, compare, curve, mix
+//   Memory:     age       seconds since a trigger last fired
+//               latch     a value captured when a trigger fired
+//               previous  a value as it was one step ago
+//   Structure:  group     one active phase at a time, switched by triggers
 //
-// An envelope is a group of phase nodes. One phase is active at a time. Each
-// phase is a function of the time since it began and the value it started
-// from; the group holds that state. Switches move between phases when the
-// group's input turns on, turns off, or the active phase finishes, and hand
-// the current value to the next phase so it never jumps.
+// Loops are allowed only through `previous`, which reads the last step.
+//
+// A group's phases are branches of memoryless nodes that read the group's
+// "@age" (seconds since the phase began) and "@from" (the value handed over
+// when it began). The group holds that state; its phases hold none. A phase
+// with a duration finishes when its age reaches it.
+//
+// Familiar kinds are presets that expand into primitives: gate, scale,
+// transition and adsr. Links' transitions and envelopes are shorthand for them.
 
-import type { Curve, Envelope, Link, Patch } from "./link.ts";
+import type { Curve, Envelope, Patch, Phase as EnvelopePhase } from "./link.ts";
 
-/** 1 while its input is above `threshold` (default 0), otherwise 0. */
-export interface GateNode {
-  readonly kind: "gate";
-  readonly from: string;
-  readonly threshold?: number;
+/** A constant, a node's name, or an input's name. Inside a phase also "@age" and "@from". */
+export type Ref = number | string;
+
+export type Test = ">" | ">=" | "<" | "<=" | "==" | "!=";
+
+export type Node =
+  | { readonly op: "constant"; readonly value: number }
+  | { readonly op: "add" | "multiply" | "divide"; readonly a: Ref; readonly b: Ref }
+  | { readonly op: "clamp"; readonly x: Ref; readonly min: Ref; readonly max: Ref }
+  /** 1 if `a test b` holds, else 0. */
+  | { readonly op: "compare"; readonly a: Ref; readonly test: Test; readonly b: Ref }
+  /** Shapes a 0 to 1 progress along a curve. */
+  | { readonly op: "curve"; readonly x: Ref; readonly curve: Curve }
+  /** `a` when t is 0, `b` when t is 1. */
+  | { readonly op: "mix"; readonly a: Ref; readonly b: Ref; readonly t: Ref }
+  /** Seconds since `reset` was last non-zero, counted from the start of that step; stops at `limit`. */
+  | { readonly op: "age"; readonly reset: Ref; readonly limit?: number }
+  /** Takes `value` on steps where `when` is non-zero, and holds it otherwise. */
+  | { readonly op: "latch"; readonly value: Ref; readonly when: Ref; readonly initial?: number }
+  /** `x` as it was at the end of the last step. */
+  | { readonly op: "previous"; readonly x: Ref; readonly initial?: number }
+  | GroupNode;
+
+/** One phase of a group: a branch of memoryless nodes, and how long it lasts if it ends by itself. */
+export interface GroupPhase {
+  readonly nodes?: Readonly<Record<string, Node>>;
+  readonly output: Ref;
+  /** Seconds until the phase is done. Absent: it lasts until a trigger leaves it. */
+  readonly duration?: number;
 }
-
-/** Its input multiplied by `by`. */
-export interface ScaleNode {
-  readonly kind: "scale";
-  readonly from: string;
-  readonly by: number;
-}
-
-/** Follows its input; each change arrives over `duration` along `curve`, and overlapping changes add. */
-export interface TransitionNode {
-  readonly kind: "transition";
-  readonly from: string;
-  readonly duration: number;
-  readonly curve: Curve;
-}
-
-/** A phase that holds `value` until a switch leaves it. */
-export interface HoldPhase {
-  readonly kind: "hold";
-  readonly value: number;
-}
-
-/** A phase that moves from the value it was handed to `to` over `duration`, then finishes. */
-export interface RampPhase {
-  readonly kind: "ramp";
-  readonly to: number;
-  readonly duration: number;
-  readonly curve: Curve;
-}
-
-export type GroupPhase = HoldPhase | RampPhase;
 
 /**
- * Leave phase `from` (one name or several) for phase `to` when the group's
- * input turns on, turns off, or the active phase is done. Where several
- * switches match, the first listed wins.
+ * Leave phase `from` (one name or several) for phase `to` on a step where the
+ * trigger `when` is non-zero, or when the phase is "done". The first matching
+ * trigger switch listed wins.
  */
 export interface Switch {
   readonly from: string | readonly string[];
-  readonly when: "on" | "off" | "done";
+  readonly when: Ref | "done";
   readonly to: string;
 }
 
-/** A group of phases. Its input counts as on above `threshold` (default 0). */
-export interface EnvelopeNode {
-  readonly kind: "envelope";
-  readonly from: string;
-  readonly threshold?: number;
-  /** The phase active before anything has happened. */
+export interface GroupNode {
+  readonly op: "group";
   readonly start: string;
   readonly phases: Readonly<Record<string, GroupPhase>>;
   readonly switches: readonly Switch[];
-}
-
-export type NodeSpec = GateNode | ScaleNode | TransitionNode | EnvelopeNode;
-
-/**
- * The attack, decay, sustain, release preset as a group: idle, attack, decay
- * (if given), sustain and release phases, with the usual switches.
- */
-export function adsr(from: string, envelope: Envelope): EnvelopeNode {
-  const phases: Record<string, GroupPhase> = {
-    idle: { kind: "hold", value: 0 },
-    attack: { kind: "ramp", to: 1, duration: envelope.attack.duration, curve: envelope.attack.curve },
-    sustain: { kind: "hold", value: envelope.sustain },
-    release: { kind: "ramp", to: 0, duration: envelope.release.duration, curve: envelope.release.curve },
-  };
-  if (envelope.decay !== undefined) {
-    phases.decay = { kind: "ramp", to: envelope.sustain, duration: envelope.decay.duration, curve: envelope.decay.curve };
-  }
-  const held = envelope.decay !== undefined ? ["attack", "decay", "sustain"] : ["attack", "sustain"];
-  const switches: Switch[] = [
-    { from: Object.keys(phases), when: "on", to: "attack" },
-    { from: held, when: "off", to: "release" },
-    { from: "attack", when: "done", to: envelope.decay !== undefined ? "decay" : "sustain" },
-    { from: "release", when: "done", to: "idle" },
-  ];
-  if (envelope.decay !== undefined) switches.push({ from: "decay", when: "done", to: "sustain" });
-  const node: EnvelopeNode = { kind: "envelope", from, start: "idle", phases, switches };
-  return envelope.threshold === undefined ? node : { ...node, threshold: envelope.threshold };
 }
 
 export const CURVES: Record<Curve, (t: number) => number> = {
@@ -117,64 +82,188 @@ export const CURVES: Record<Curve, (t: number) => number> = {
   elasticOut: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1),
 };
 
-/** The first switch out of `phase` for `when`, if any. */
-export function findSwitch(node: EnvelopeNode, phase: string, when: Switch["when"]): Switch | undefined {
-  for (const s of node.switches) {
-    if (s.when === when && (s.from === phase || (typeof s.from !== "string" && s.from.includes(phase)))) return s;
-  }
-  return undefined;
+// ---------------------------------------------------------------- presets
+
+/**
+ * `id`: 1 while `input` is above `threshold`, else 0. Also `id.on` and `id.off`:
+ * 1 on the step the gate turns on or off.
+ */
+export function gate(id: string, input: Ref, threshold = 0): Record<string, Node> {
+  return {
+    [id]: { op: "compare", a: input, test: ">", b: threshold },
+    [`${id}.previous`]: { op: "previous", x: id },
+    [`${id}.on`]: { op: "compare", a: id, test: ">", b: `${id}.previous` },
+    [`${id}.off`]: { op: "compare", a: id, test: "<", b: `${id}.previous` },
+  };
 }
 
-/** Where an envelope comes to rest with its input held on or off from the start: hold phases give their value, ramps their end. */
-export function settleEnvelope(node: EnvelopeNode, on: boolean): number {
-  let name = findSwitch(node, node.start, on ? "on" : "off")?.to ?? node.start;
-  // Follow "done" switches until a phase that holds; a ring of ramps ends where it started.
-  for (let i = 0; i <= Object.keys(node.phases).length; i++) {
-    const phase = node.phases[name]!;
-    if (phase.kind === "hold") return phase.value;
-    const done = findSwitch(node, name, "done");
-    if (done === undefined) return phase.to;
-    name = done.to;
-  }
-  const phase = node.phases[name]!;
-  return phase.kind === "hold" ? phase.value : phase.to;
+/** `id`: `input` multiplied by `by`. */
+export function scale(id: string, input: Ref, by: Ref): Record<string, Node> {
+  return { [id]: { op: "multiply", a: input, b: by } };
 }
 
-/** One node, ready to evaluate. */
+/**
+ * `id`: follows `input`. Each change starts one ramp from wherever the value
+ * is to the new input, over `duration` along `curve`. A change that arrives
+ * mid-ramp cuts it and starts again from there, so the value never jumps.
+ * Under constant change it behaves like a follower.
+ */
+export function transition(id: string, input: Ref, duration: number, curve: Curve): Record<string, Node> {
+  if (!(duration > 0)) return { [id]: { op: "multiply", a: input, b: 1 } };
+  return {
+    [`${id}.previousInput`]: { op: "previous", x: input },
+    [`${id}.changed`]: { op: "compare", a: input, test: "!=", b: `${id}.previousInput` },
+    [`${id}.previous`]: { op: "previous", x: id },
+    [`${id}.from`]: { op: "latch", value: `${id}.previous`, when: `${id}.changed` },
+    [`${id}.age`]: { op: "age", reset: `${id}.changed`, limit: duration },
+    [`${id}.progress`]: { op: "divide", a: `${id}.age`, b: duration },
+    [`${id}.shaped`]: { op: "curve", x: `${id}.progress`, curve },
+    // "To" is the input itself: a latch of the input on each change always equals it.
+    [id]: { op: "mix", a: `${id}.from`, b: input, t: `${id}.shaped` },
+  };
+}
+
+/** A phase that holds `value` until a trigger leaves it. */
+export function hold(value: Ref): GroupPhase {
+  return { output: value };
+}
+
+/** A phase that moves from the value it was handed to `to` over `phase.duration`, then is done. */
+export function ramp(to: Ref, phase: EnvelopePhase): GroupPhase {
+  if (!(phase.duration > 0)) return { output: to, duration: 0 };
+  return {
+    duration: phase.duration,
+    nodes: {
+      progress: { op: "divide", a: "@age", b: phase.duration },
+      clamped: { op: "clamp", x: "progress", min: 0, max: 1 },
+      shaped: { op: "curve", x: "clamped", curve: phase.curve },
+      value: { op: "mix", a: "@from", b: to, t: "shaped" },
+    },
+    output: "value",
+  };
+}
+
+/**
+ * `id`: an attack, decay, sustain, release envelope as a group, from 0 to 1.
+ * `trigger` is either an input or node to gate (above `envelope.threshold`), or
+ * the names of existing on and off triggers, such as a shared gate's.
+ */
+export function adsr(id: string, trigger: Ref | { readonly on: Ref; readonly off: Ref }, envelope: Envelope): Record<string, Node> {
+  const nodes: Record<string, Node> = {};
+  let edges: { readonly on: Ref; readonly off: Ref };
+  if (typeof trigger === "object") {
+    edges = trigger;
+  } else {
+    Object.assign(nodes, gate(`${id}.gate`, trigger, envelope.threshold ?? 0));
+    edges = { on: `${id}.gate.on`, off: `${id}.gate.off` };
+  }
+  const phases: Record<string, GroupPhase> = {
+    idle: hold(0),
+    attack: ramp(1, envelope.attack),
+    sustain: hold(envelope.sustain),
+    release: ramp(0, envelope.release),
+  };
+  if (envelope.decay !== undefined) phases.decay = ramp(envelope.sustain, envelope.decay);
+  const held = envelope.decay !== undefined ? ["attack", "decay", "sustain"] : ["attack", "sustain"];
+  const switches: Switch[] = [
+    { from: Object.keys(phases), when: edges.on, to: "attack" },
+    { from: held, when: edges.off, to: "release" },
+    { from: "attack", when: "done", to: envelope.decay !== undefined ? "decay" : "sustain" },
+    { from: "release", when: "done", to: "idle" },
+  ];
+  if (envelope.decay !== undefined) switches.push({ from: "decay", when: "done", to: "sustain" });
+  nodes[id] = { op: "group", start: "idle", phases, switches };
+  return nodes;
+}
+
+// ---------------------------------------------------------------- compiling
+
+/** Where a reference reads from, resolved once when the patch is compiled. */
+export type Source =
+  | { readonly kind: "constant"; readonly value: number }
+  | { readonly kind: "node"; readonly id: string }
+  | { readonly kind: "input"; readonly name: string }
+  | { readonly kind: "age" }
+  | { readonly kind: "from" }
+  | { readonly kind: "local"; readonly index: number };
+
+type Memoryless = Extract<Node, { op: "constant" | "add" | "multiply" | "divide" | "clamp" | "compare" | "curve" | "mix" }>;
+const MEMORYLESS = new Set(["constant", "add", "multiply", "divide", "clamp", "compare", "curve", "mix"]);
+
+/** A node with its references resolved. */
+export interface CompiledStep {
+  readonly node: Memoryless;
+  readonly sources: Readonly<Record<string, Source>>;
+  /** Where the node's value is written in the group's scratch space. */
+  readonly slot: number;
+}
+
+export interface CompiledPhase {
+  readonly steps: readonly CompiledStep[];
+  readonly output: Source;
+  readonly duration?: number;
+  /** True if the phase's value changes with its age; then it never counts as settled. */
+  readonly usesAge: boolean;
+}
+
+export interface CompiledGroup {
+  readonly start: string;
+  readonly phases: ReadonlyMap<string, CompiledPhase>;
+  readonly triggers: readonly { readonly from: ReadonlySet<string>; readonly when: Source; readonly to: string }[];
+  /** The phase each phase moves to when done, if any. */
+  readonly done: ReadonlyMap<string, string>;
+  /** Scratch space for evaluating a phase's nodes. */
+  readonly scratch: Float64Array;
+}
+
 export interface CompiledNode {
   readonly id: string;
-  readonly spec: NodeSpec;
-  /** True when `spec.from` names another node, false when it names an input. */
-  readonly fromNode: boolean;
-  /** True for nodes written in the patch, false for nodes a link expanded into. */
-  readonly explicit: boolean;
+  readonly node: Node;
+  readonly sources: Readonly<Record<string, Source>>;
+  readonly group?: CompiledGroup;
 }
 
 export interface CompiledLink {
-  readonly link: Link;
+  readonly to: string;
+  readonly from: string;
   /** The node whose output is the link's contribution. */
   readonly output: string;
-  /** The nodes the link's shorthand expanded into, if any. */
-  readonly transition?: string;
+  /** The group a link's envelope shorthand expanded into, if any. */
   readonly envelope?: string;
 }
 
 export interface Compiled {
-  /** Every node, each after the node it reads from. */
+  /** Every node, each after the nodes it reads, except through `previous`. */
   readonly order: readonly CompiledNode[];
   readonly links: readonly CompiledLink[];
 }
 
 const compiled = new WeakMap<Patch, Compiled>();
 
-function checkEnvelope(id: string, node: EnvelopeNode): void {
-  const known = (name: string) => {
-    if (!(name in node.phases)) throw new Error(`Envelope "${id}" refers to unknown phase "${name}"`);
-  };
-  known(node.start);
-  for (const s of node.switches) {
-    for (const name of typeof s.from === "string" ? [s.from] : s.from) known(name);
-    known(s.to);
+/** The references a node reads, by field name. */
+function refsOf(node: Node): Record<string, Ref> {
+  switch (node.op) {
+    case "constant":
+    case "group":
+      return {};
+    case "add":
+    case "multiply":
+    case "divide":
+      return { a: node.a, b: node.b };
+    case "clamp":
+      return { x: node.x, min: node.min, max: node.max };
+    case "compare":
+      return { a: node.a, b: node.b };
+    case "curve":
+      return { x: node.x };
+    case "mix":
+      return { a: node.a, b: node.b, t: node.t };
+    case "age":
+      return { reset: node.reset };
+    case "latch":
+      return { value: node.value, when: node.when };
+    case "previous":
+      return { x: node.x };
   }
 }
 
@@ -194,12 +283,7 @@ export function compile(patch: Patch): Compiled {
     }
   }
 
-  const specs = new Map<string, { spec: NodeSpec; explicit: boolean }>();
-  for (const [id, spec] of Object.entries(patch.nodes ?? {})) {
-    if (spec.kind === "envelope") checkEnvelope(id, spec);
-    specs.set(id, { spec, explicit: true });
-  }
-
+  const nodes = new Map<string, Node>(Object.entries(patch.nodes ?? {}));
   const links: CompiledLink[] = [];
   patch.links.forEach((link, i) => {
     if (!(link.to in patch.properties)) {
@@ -208,43 +292,171 @@ export function compile(patch: Patch): Compiled {
     if (link.envelope !== undefined && link.transition !== undefined) {
       throw new Error(`Link from "${link.from}" to "${link.to}" has both a transition and an envelope`);
     }
-    // The link's nodes, in order: envelope, then scale, then transition. This
-    // keeps every value exactly as it was before links became nodes.
+    // In order: envelope, then scale, then transition.
+    const add = (fragment: Record<string, Node>) => {
+      for (const [id, node] of Object.entries(fragment)) nodes.set(id, node);
+    };
     let source = link.from;
     let envelope: string | undefined;
-    let transition: string | undefined;
     if (link.envelope !== undefined) {
       envelope = `link ${i} envelope`;
-      specs.set(envelope, { spec: adsr(source, link.envelope), explicit: false });
+      add(adsr(envelope, source, link.envelope));
       source = envelope;
     }
-    const scale = `link ${i} scale`;
-    specs.set(scale, { spec: { kind: "scale", from: source, by: link.scale }, explicit: false });
-    source = scale;
+    add(scale(`link ${i} scale`, source, link.scale));
+    source = `link ${i} scale`;
     if (link.transition !== undefined) {
-      transition = `link ${i} transition`;
-      specs.set(transition, { spec: { kind: "transition", from: source, ...link.transition }, explicit: false });
-      source = transition;
+      add(transition(`link ${i} transition`, source, link.transition.duration, link.transition.curve));
+      source = `link ${i} transition`;
     }
-    links.push({ link, output: source, ...(envelope && { envelope }), ...(transition && { transition }) });
+    links.push({ to: link.to, from: link.from, output: source, ...(envelope && { envelope }) });
   });
+
+  const resolveOuter = (ref: Ref): Source =>
+    typeof ref === "number" ? { kind: "constant", value: ref }
+    : nodes.has(ref) ? { kind: "node", id: ref }
+    : { kind: "input", name: ref };
+
+  const compileGroup = (id: string, group: GroupNode): CompiledGroup => {
+    const known = (name: string) => {
+      if (!(name in group.phases)) throw new Error(`Group "${id}" refers to unknown phase "${name}"`);
+    };
+    known(group.start);
+    let largest = 0;
+    const phases = new Map<string, CompiledPhase>();
+    for (const [name, phase] of Object.entries(group.phases)) {
+      const local = Object.entries(phase.nodes ?? {});
+      const index = new Map(local.map(([localName], i) => [localName, i]));
+      largest = Math.max(largest, local.length);
+      let usesAge = false;
+      const resolve = (ref: Ref): Source => {
+        if (ref === "@age") {
+          usesAge = true;
+          return { kind: "age" };
+        }
+        if (ref === "@from") return { kind: "from" };
+        if (typeof ref === "string" && index.has(ref)) return { kind: "local", index: index.get(ref)! };
+        return resolveOuter(ref);
+      };
+      // Local nodes in dependency order, each written to its own scratch slot.
+      const steps: CompiledStep[] = [];
+      const marks = new Map<string, "visiting" | "done">();
+      const visit = (localName: string): void => {
+        const mark = marks.get(localName);
+        if (mark === "done") return;
+        if (mark === "visiting") throw new Error(`Phase "${name}" of group "${id}" has a loop at "${localName}"`);
+        marks.set(localName, "visiting");
+        const node = phase.nodes![localName]!;
+        if (!MEMORYLESS.has(node.op)) {
+          throw new Error(`Phase "${name}" of group "${id}" can only hold memoryless nodes, not "${node.op}"`);
+        }
+        const sources: Record<string, Source> = {};
+        for (const [field, ref] of Object.entries(refsOf(node))) {
+          if (typeof ref === "string" && index.has(ref)) visit(ref);
+          sources[field] = resolve(ref);
+        }
+        marks.set(localName, "done");
+        steps.push({ node: node as Memoryless, sources, slot: index.get(localName)! });
+      };
+      for (const [localName] of local) visit(localName);
+      const output = resolve(phase.output);
+      phases.set(name, {
+        steps,
+        output,
+        ...(phase.duration !== undefined && { duration: phase.duration }),
+        usesAge,
+      });
+    }
+    const triggers: { from: Set<string>; when: Source; to: string }[] = [];
+    const done = new Map<string, string>();
+    for (const s of group.switches) {
+      const from = typeof s.from === "string" ? [s.from] : [...s.from];
+      for (const name of from) known(name);
+      known(s.to);
+      if (s.when === "done") {
+        for (const name of from) if (!done.has(name)) done.set(name, s.to);
+      } else {
+        triggers.push({ from: new Set(from), when: resolveOuter(s.when), to: s.to });
+      }
+    }
+    return { start: group.start, phases, triggers, done, scratch: new Float64Array(largest) };
+  };
+
+  // What each node must wait for: every node it reads, except through `previous`.
+  const compiledNodes = new Map<string, CompiledNode>();
+  const waitsFor = new Map<string, string[]>();
+  for (const [id, node] of nodes) {
+    const sources: Record<string, Source> = {};
+    for (const [field, ref] of Object.entries(refsOf(node))) sources[field] = resolveOuter(ref);
+    const entry: CompiledNode = node.op === "group" ? { id, node, sources, group: compileGroup(id, node) } : { id, node, sources };
+    compiledNodes.set(id, entry);
+    const deps: string[] = [];
+    if (node.op !== "previous") {
+      for (const source of Object.values(sources)) if (source.kind === "node") deps.push(source.id);
+    }
+    if (entry.group !== undefined) {
+      for (const phase of entry.group.phases.values()) {
+        for (const step of phase.steps) for (const source of Object.values(step.sources)) if (source.kind === "node") deps.push(source.id);
+        if (phase.output.kind === "node") deps.push(phase.output.id);
+      }
+      for (const trigger of entry.group.triggers) if (trigger.when.kind === "node") deps.push(trigger.when.id);
+    }
+    waitsFor.set(id, deps);
+  }
 
   const order: CompiledNode[] = [];
   const marks = new Map<string, "visiting" | "done">();
   const visit = (id: string): void => {
     const mark = marks.get(id);
     if (mark === "done") return;
-    if (mark === "visiting") throw new Error(`Node "${id}" is part of a loop`);
+    if (mark === "visiting") throw new Error(`Node "${id}" is part of a loop; a loop must pass through "previous"`);
     marks.set(id, "visiting");
-    const { spec, explicit } = specs.get(id)!;
-    const fromNode = specs.has(spec.from);
-    if (fromNode) visit(spec.from);
+    for (const dep of waitsFor.get(id)!) visit(dep);
     marks.set(id, "done");
-    order.push({ id, spec, fromNode, explicit });
+    order.push(compiledNodes.get(id)!);
   };
-  for (const id of specs.keys()) visit(id);
+  for (const id of nodes.keys()) visit(id);
 
   const result: Compiled = { order, links };
   compiled.set(patch, result);
   return result;
+}
+
+/** The value of a memoryless node, given a way to read its sources. */
+export function evaluate(node: Memoryless, read: (field: string) => number): number {
+  switch (node.op) {
+    case "constant":
+      return node.value;
+    case "add":
+      return read("a") + read("b");
+    case "multiply":
+      return read("a") * read("b");
+    case "divide": {
+      // Dividing by zero gives zero, so a stray zero cannot spread NaN.
+      const b = read("b");
+      return b === 0 ? 0 : read("a") / b;
+    }
+    case "clamp":
+      return Math.min(read("max"), Math.max(read("min"), read("x")));
+    case "compare": {
+      const a = read("a");
+      const b = read("b");
+      switch (node.test) {
+        case ">": return a > b ? 1 : 0;
+        case ">=": return a >= b ? 1 : 0;
+        case "<": return a < b ? 1 : 0;
+        case "<=": return a <= b ? 1 : 0;
+        case "==": return a === b ? 1 : 0;
+        case "!=": return a !== b ? 1 : 0;
+      }
+    }
+    // falls through: unreachable, every test returns
+    case "curve":
+      return CURVES[node.curve](read("x"));
+    case "mix": {
+      const t = read("t");
+      // Exactly `a` at t = 0 and exactly `b` at t = 1.
+      return read("a") * (1 - t) + read("b") * t;
+    }
+  }
 }

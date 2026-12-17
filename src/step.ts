@@ -1,68 +1,58 @@
 // Stepping the patch over time.
 //
-// `resolve` says where every property would settle. `step` moves the patch
-// forward by `dt` seconds: every node is evaluated in order (see graph.ts),
-// then each property adds its links' contributions over rest, applies its
-// range, then applies its maximum rate, which no link can override.
+// `step` moves the patch forward by `dt` seconds: every node is evaluated in
+// order (see graph.ts), then each property adds its links' contributions over
+// rest, applies its range, then applies its maximum rate, which no link can
+// override. `previous` nodes take their new values last, so during a step they
+// all read the step before.
 //
 // All memory is in a `State` value that the caller owns. It is plain data, and
-// it is updated in place so that stepping creates no garbage in the steady case.
+// it is updated in place.
 
 import type { Patch } from "./link.ts";
-import { compile, CURVES, findSwitch, settleEnvelope, type EnvelopeNode, type RampPhase } from "./graph.ts";
+import { compile, evaluate, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
 
-/** One change in a transition's input, on its way to full effect. */
-export interface Task {
-  /** How much the input changed by. */
-  delta: number;
-  /** Seconds since the task began. */
-  age: number;
-}
-
-/** The state an envelope group keeps; its phases keep none. */
-export interface EnvelopeState {
-  /** Whether the group's input was on at the last step. */
-  on: boolean;
+/** The state a group keeps; its phases keep none. */
+export interface GroupState {
   /** The active phase. */
   phase: string;
   /** Seconds since the active phase began. */
   age: number;
   /** The value handed to the active phase when it began. */
   from: number;
-  /** The value now, usually 0 to 1; an overshooting curve can briefly leave that. */
+  /** The group's value now. */
   level: number;
-  /** True while the active phase holds still, so stepping it changes nothing. */
+  /** True while stepping the group changes nothing. */
   holding: boolean;
 }
+
+/** An envelope is a group. */
+export type EnvelopeState = GroupState;
 
 export interface NodeState {
   /** The node's value after the last step. */
   output: number;
-  /** Where the node's value would settle if its inputs stayed as they are. */
-  target: number;
-  /** Transitions only: the input at the last step, and the changes still arriving, oldest first. */
-  last?: number;
-  tasks?: Task[];
-  /** Envelopes only. */
-  envelope?: EnvelopeState;
+  /** Age nodes: seconds counted so far, and where counting stops (Infinity if never). */
+  age?: number;
+  limit?: number;
+  /** Previous nodes: whether the value changed at the last step. */
+  changed?: boolean;
+  /** Groups only. */
+  group?: GroupState;
 }
 
-/** A view of one link, for reading. It shares its tasks and envelope with the nodes the link expanded into. */
+/** A view of one link, for reading. */
 export interface LinkState {
-  /** Where the link's contribution would settle. */
-  target: number;
   /** The link's contribution right now. */
   contribution: number;
-  /** The link's transition tasks; empty if it has no transition. */
-  tasks: Task[];
-  /** Present only for links with an envelope. */
-  envelope?: EnvelopeState;
+  /** For links with envelope shorthand: the envelope's group state. */
+  envelope?: GroupState;
 }
 
 export interface State {
   /** Seconds stepped so far. */
   time: number;
-  /** Every node, by name, including those links expanded into. */
+  /** Every node, by name, including those that presets and links expanded into. */
   nodes: Record<string, NodeState>;
   /** One entry per link, in patch order. */
   links: LinkState[];
@@ -72,20 +62,11 @@ export interface State {
   values: Record<string, number>;
 }
 
-/** The most tasks one transition keeps. Past this, the task nearest its end is finished early. */
-export const MAX_TASKS_PER_LINK = 16;
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/** Where a ramp has got to after `age` seconds, from 0 to 1 along its curve; 1 once it is over. */
-function rampProgress(phase: RampPhase, age: number): number {
-  if (!(phase.duration > 0) || age >= phase.duration) return 1;
-  return CURVES[phase.curve](age / phase.duration);
-}
-
-/** The starting state for a patch: no input has had any influence yet. */
+/** The starting state for a patch: nothing has happened yet. */
 export function createState(patch: Patch): State {
   const program = compile(patch);
   const state: State = { time: 0, nodes: {}, links: [], wanted: {}, values: {} };
@@ -95,97 +76,128 @@ export function createState(patch: Patch): State {
     state.wanted[name] = start;
     state.values[name] = start;
   }
-  for (const { id, spec } of program.order) {
-    const node: NodeState = { output: 0, target: 0 };
-    if (spec.kind === "transition") {
-      node.last = 0;
-      node.tasks = [];
-    } else if (spec.kind === "envelope") {
-      const phase = spec.phases[spec.start]!;
-      const level = phase.kind === "hold" ? phase.value : 0;
-      node.envelope = { on: false, phase: spec.start, age: 0, from: level, level, holding: phase.kind === "hold" };
-      node.output = level;
-      node.target = level;
+  for (const { id, node } of program.order) {
+    const entry: NodeState = { output: 0 };
+    if (node.op === "age") {
+      // As if the last reset was long ago: a transition starts settled.
+      entry.limit = node.limit ?? Infinity;
+      entry.age = node.limit ?? 0;
+      entry.output = entry.age;
+    } else if (node.op === "latch" || node.op === "previous") {
+      entry.output = node.initial ?? 0;
+      entry.changed = false;
+    } else if (node.op === "group") {
+      entry.group = { phase: node.start, age: 0, from: 0, level: 0, holding: true };
     }
-    state.nodes[id] = node;
+    state.nodes[id] = entry;
   }
-  for (const { transition, envelope } of program.links) {
-    const link: LinkState = { target: 0, contribution: 0, tasks: transition ? state.nodes[transition]!.tasks! : [] };
-    if (envelope !== undefined) link.envelope = state.nodes[envelope]!.envelope!;
-    state.links.push(link);
+  // Groups start at their first phase's value, which may read other nodes.
+  for (const { id, group } of program.order) {
+    if (group === undefined) continue;
+    const gs = state.nodes[id]!.group!;
+    gs.level = phaseValue(group, group.phases.get(gs.phase)!, state, {}, 0, 0);
+    gs.holding = isHolding(group, gs);
+    state.nodes[id]!.output = gs.level;
+  }
+  for (const link of program.links) {
+    const view: LinkState = { contribution: 0 };
+    if (link.envelope !== undefined) view.envelope = state.nodes[link.envelope]!.group!;
+    state.links.push(view);
   }
   return state;
 }
 
-/** Advance an envelope group by `dt` seconds with its input on or off, and return its value. */
-function stepEnvelope(node: EnvelopeNode, es: EnvelopeState, on: boolean, dt: number): number {
-  const event = on && !es.on ? "on" : !on && es.on ? "off" : undefined;
-  es.on = on;
-  if (event !== undefined) {
-    const next = findSwitch(node, es.phase, event);
-    if (next !== undefined) {
-      es.phase = next.to;
-      es.age = 0;
-      es.from = es.level;
-    }
+function read(source: Source, state: State, inputs: Readonly<Record<string, number>>): number {
+  switch (source.kind) {
+    case "constant":
+      return source.value;
+    case "node":
+      return state.nodes[source.id]!.output;
+    case "input":
+      return inputs[source.name] ?? 0;
+    default:
+      throw new Error(`"${source.kind}" can only be read inside a group's phase`);
   }
-  es.age += dt;
-
-  // A ramp can finish part way through a step: hand the time left over to the
-  // next phase, so the result does not depend on the step length.
-  for (let guard = 0; guard < 64; guard++) {
-    const phase = node.phases[es.phase]!;
-    if (phase.kind === "hold") {
-      es.holding = true;
-      es.level = phase.value;
-      return es.level;
-    }
-    if (es.age < phase.duration) {
-      es.holding = false;
-      es.level = es.from + (phase.to - es.from) * rampProgress(phase, es.age);
-      return es.level;
-    }
-    es.level = phase.to;
-    const done = findSwitch(node, es.phase, "done");
-    if (done === undefined) {
-      // A finished ramp with no way out stays at its end.
-      es.holding = true;
-      return es.level;
-    }
-    es.age -= Math.max(phase.duration, 0);
-    es.phase = done.to;
-    es.from = phase.to;
-  }
-  es.holding = true;
-  return es.level;
 }
 
-/** Advance a transition by `dt` seconds toward `input`, and return its value. */
-function stepTransition(duration: number, curve: (t: number) => number, node: NodeState, input: number, dt: number): number {
-  if (!(duration > 0)) {
-    node.last = input;
-    return input;
+/** A phase's value at `age`, starting from `from`. Phases hold no state, so this can be asked any number of times. */
+function phaseValue(
+  group: CompiledGroup,
+  phase: CompiledPhase,
+  state: State,
+  inputs: Readonly<Record<string, number>>,
+  age: number,
+  from: number,
+): number {
+  const scratch = group.scratch;
+  const readHere = (source: Source): number =>
+    source.kind === "age" ? age
+    : source.kind === "from" ? from
+    : source.kind === "local" ? scratch[source.index]!
+    : read(source, state, inputs);
+  for (const step of phase.steps) {
+    scratch[step.slot] = evaluate(step.node, (field) => readHere(step.sources[field]!));
   }
-  const tasks = node.tasks!;
-  // Existing tasks age first, so a task that starts now begins at age zero
-  // and has moved by the end of its first step.
-  for (const task of tasks) task.age += dt;
-  if (input !== node.last) {
-    if (tasks.length >= MAX_TASKS_PER_LINK) tasks.shift();
-    tasks.push({ delta: input - node.last!, age: dt });
-    node.last = input;
+  return readHere(phase.output);
+}
+
+/** True when stepping the group again would change nothing. */
+function isHolding(group: CompiledGroup, gs: GroupState): boolean {
+  const phase = group.phases.get(gs.phase)!;
+  if (phase.duration === undefined) return !phase.usesAge;
+  // A finished phase with no way out stays at its end.
+  return gs.age >= phase.duration && !group.done.has(gs.phase);
+}
+
+function stepGroup(group: CompiledGroup, gs: GroupState, state: State, inputs: Readonly<Record<string, number>>, dt: number): number {
+  for (const trigger of group.triggers) {
+    if (trigger.from.has(gs.phase) && read(trigger.when, state, inputs) !== 0) {
+      gs.phase = trigger.to;
+      gs.age = 0;
+      gs.from = gs.level;
+      break;
+    }
   }
-  let remaining = 0;
-  let live = 0;
-  for (const task of tasks) {
-    const progress = task.age / duration;
-    if (progress >= 1) continue;
-    remaining += task.delta * (1 - curve(progress));
-    tasks[live++] = task;
+  gs.age += dt;
+  // A phase can finish part way through a step: hand its end value and the
+  // time left over to the next phase, so the result does not depend on the
+  // step length.
+  for (let guard = 0; guard < 64; guard++) {
+    const phase = group.phases.get(gs.phase)!;
+    const next = group.done.get(gs.phase);
+    if (phase.duration === undefined || gs.age < phase.duration || next === undefined) break;
+    gs.from = phaseValue(group, phase, state, inputs, phase.duration, gs.from);
+    gs.age -= phase.duration;
+    gs.phase = next;
   }
-  tasks.length = live;
-  // Measured back from the input, so finished tasks leave no rounding error.
-  return input - remaining;
+  gs.level = phaseValue(group, group.phases.get(gs.phase)!, state, inputs, gs.age, gs.from);
+  gs.holding = isHolding(group, gs);
+  return gs.level;
+}
+
+function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<string, number>>, dt: number): void {
+  const node = entry.node;
+  const ns = state.nodes[entry.id]!;
+  const get = (field: string) => read(entry.sources[field]!, state, inputs);
+  switch (node.op) {
+    case "age": {
+      const age = get("reset") !== 0 ? dt : ns.age! + dt;
+      ns.age = node.limit === undefined ? age : Math.min(age, node.limit);
+      ns.output = ns.age;
+      break;
+    }
+    case "latch":
+      if (get("when") !== 0) ns.output = get("value");
+      break;
+    case "previous":
+      // Reads the last step; takes its new value at the end of this one.
+      break;
+    case "group":
+      ns.output = stepGroup(entry.group!, ns.group!, state, inputs, dt);
+      break;
+    default:
+      ns.output = evaluate(node, get);
+  }
 }
 
 /**
@@ -201,44 +213,22 @@ export function step(
   const program = compile(patch);
   state.time += dt;
 
-  for (const { id, spec, fromNode } of program.order) {
-    const node = state.nodes[id]!;
-    const source = fromNode ? state.nodes[spec.from]! : undefined;
-    const input = source ? source.output : (inputs[spec.from] ?? 0);
-    const settledInput = source ? source.target : input;
-    switch (spec.kind) {
-      case "gate": {
-        const threshold = spec.threshold ?? 0;
-        node.output = input > threshold ? 1 : 0;
-        node.target = settledInput > threshold ? 1 : 0;
-        break;
-      }
-      case "scale":
-        node.output = input * spec.by;
-        node.target = settledInput * spec.by;
-        break;
-      case "transition":
-        node.output = stepTransition(spec.duration, CURVES[spec.curve], node, input, dt);
-        node.target = settledInput;
-        break;
-      case "envelope": {
-        const threshold = spec.threshold ?? 0;
-        node.output = stepEnvelope(spec, node.envelope!, input > threshold, dt);
-        node.target = settleEnvelope(spec, settledInput > threshold);
-        break;
-      }
-    }
+  for (const entry of program.order) stepNode(entry, state, inputs, dt);
+  for (const entry of program.order) {
+    if (entry.node.op !== "previous") continue;
+    const ns = state.nodes[entry.id]!;
+    const value = read(entry.sources.x!, state, inputs);
+    ns.changed = value !== ns.output;
+    ns.output = value;
   }
 
   for (const name in patch.properties) {
     state.wanted[name] = patch.properties[name]!.rest;
   }
-  program.links.forEach(({ link, output }, i) => {
-    const node = state.nodes[output]!;
-    const view = state.links[i]!;
-    view.contribution = node.output;
-    view.target = node.target;
-    state.wanted[link.to]! += node.output;
+  program.links.forEach((link, i) => {
+    const contribution = state.nodes[link.output]!.output;
+    state.links[i]!.contribution = contribution;
+    state.wanted[link.to]! += contribution;
   });
 
   for (const name in patch.properties) {
@@ -260,16 +250,17 @@ export function step(
 }
 
 /**
- * True when stepping again with the same inputs would change nothing: no task
- * is running, no envelope is in a moving phase, and every property has caught
- * up with its wanted value. A consumer can stop stepping and drawing until an
- * input changes.
+ * True when stepping again with the same inputs would change nothing: every
+ * age has reached its limit, no previous value changed at the last step, every
+ * group is holding still, and every property has caught up with its wanted
+ * value. A consumer can stop stepping and drawing until an input changes.
  */
 export function isSettled(state: State): boolean {
   for (const id in state.nodes) {
     const node = state.nodes[id]!;
-    if (node.tasks !== undefined && node.tasks.length > 0) return false;
-    if (node.envelope !== undefined && !node.envelope.holding) return false;
+    if (node.changed === true) return false;
+    if (node.group !== undefined && !node.group.holding) return false;
+    if (node.age !== undefined && node.age < node.limit!) return false;
   }
   for (const name in state.values) {
     if (state.values[name] !== state.wanted[name]) return false;
