@@ -7,13 +7,15 @@
 // changing the loop does no stepping and no drawing.
 
 import * as THREE from "three/webgpu";
-import { exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
+import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
 import type { Envelope, Patch } from "../src/link.ts";
 import { adsr, compile, countWithin, gate, oscillator, transition, wobble } from "../src/graph.ts";
 import { resolve } from "../src/link.ts";
 import { createState, isSettled, step } from "../src/step.ts";
 import { colourChange, hexToOklch, oklchToLinear } from "./colour.ts";
 import { excitedState } from "./rhythm.ts";
+import { createPool, isLive, stepPool, wake } from "../src/pool.ts";
+import { RING_LIFE, ringPatch } from "./rings.ts";
 
 const PULSE: Envelope = {
   attack: { duration: 0.06, curve: "easeOut" },
@@ -129,8 +131,27 @@ const halo = exp(max(distance, 0).mul(-1 / 27)).mul(glow);
 const discColor = mix(fill, vec3(1, 1, 1), glow.clamp(0, 1).mul(0.6));
 const haloColor = fill.mul(halo);
 
+// Ring components: a pool of instances of the ring patch, all made up front
+// and resting invisible. Each tap wakes the next one, starting at the
+// circle's radius.
+const RINGS = 4;
+const rings = createPool(ringPatch, RINGS, RING_LIFE);
+const ringRadius = uniform(new THREE.Vector4());
+const ringAlpha = uniform(new THREE.Vector4());
+// Each ring is a distance field too: distance from a circle's outline. A
+// 2 px line plus a soft glow, in the circle's colour, faded by its alpha.
+const centre = length(positionLocal.xy);
+const ringLight = (["x", "y", "z", "w"] as const)
+  .map((slot) => {
+    const away = abs(centre.sub(ringRadius[slot]));
+    const line = smoothstep(float(2), float(0.5), away).add(exp(away.mul(-1 / 10)).mul(0.35));
+    return line.mul(ringAlpha[slot]);
+  })
+  .reduce((sum, ring) => sum.add(ring));
+const ringColor = fill.mul(ringLight);
+
 const material = new THREE.MeshBasicNodeMaterial();
-material.colorNode = mix(haloColor, discColor, disc);
+material.colorNode = mix(haloColor.add(ringColor), discColor, disc);
 scene.add(new THREE.Mesh(new THREE.PlaneGeometry(CANVAS_SPAN, CANVAS_SPAN), material));
 
 const sliders = {
@@ -187,7 +208,7 @@ function frame(now: number): void {
     if (inputs[name] !== value) changed = true;
     inputs[name] = value;
   }
-  if (!changed && isSettled(state)) {
+  if (!changed && isSettled(state) && !rings.instances.some((ring) => isLive(rings, ring))) {
     // Idle: time still passes, so the next active step is one frame long, not
     // zero (which would swallow a tap) and not the whole pause.
     lastFrame = now;
@@ -205,10 +226,16 @@ function frame(now: number): void {
 
   const t0 = performance.now();
   const values = step(patch, state, inputs, dt);
+  // The circle's tap is the event that wakes a ring: the page decides, not the core.
+  if (state.nodes["tapGate.on"]!.output === 1) wake(rings, { from: values.radius! });
+  stepPool(rings, dt);
   const t1 = performance.now();
   radius.value = values.radius ?? 0;
   glow.value = values.glow ?? 0;
   fill.value.setRGB(...oklchToLinear({ l: values["fill.l"]!, c: values["fill.c"]!, h: values["fill.h"]! }));
+  const ringValues = rings.instances.map((ring) => ring.state.values);
+  ringRadius.value.set(...(ringValues.map((v) => v.radius!) as [number, number, number, number]));
+  ringAlpha.value.set(...(ringValues.map((v) => v.alpha!) as [number, number, number, number]));
   renderer.render(scene, camera);
   const t2 = performance.now();
   showData(dt);
@@ -279,6 +306,10 @@ function showData(dt: number): void {
     "",
     "COMPONENT",
     ...describeComponent(),
+    "",
+    `POOL  rings, ${rings.instances.filter((ring) => isLive(rings, ring)).length} of ${RINGS} live`,
+    ...rings.instances.map((ring, i) =>
+      `  ring ${i}   ${isLive(rings, ring) ? "live   " : "resting"}  r ${ring.state.values.radius!.toFixed(0).padStart(3)} px  alpha ${ring.state.values.alpha!.toFixed(2)}`),
     "",
     "INPUTS",
   ];

@@ -1,6 +1,6 @@
 # Build log: each step compared with the reference design
 
-Status: current as of 2026-12-17, through step 14 (an excited state from rhythm). Update this file at the end of every step.
+Status: current as of 2026-12-17, through step 15 (a pool of ring components). Update this file at the end of every step.
 
 This is the record of how the modulation core was actually built, one small step at a time, and how each step compared with the reference design in [modulation-core-concepts.md](modulation-core-concepts.md). The reference describes intent. This file describes what exists, what was learned, and why it differs. Where the two disagree about what the code does, this file and the code win.
 
@@ -29,6 +29,7 @@ This is the record of how the modulation core was actually built, one small step
 | `link.ts` | The patch types (`Patch`, `Property`, `Link`, `Envelope`, `Transition`, `Curve`) and `resolve` |
 | `graph.ts` | The primitive node vocabulary, the presets, and `compile` |
 | `step.ts` | `State`, `createState`, `step`, `isSettled` |
+| `pool.ts` | `createPool`, `wake`, `stepPool`, `isLive`: a fixed set of instances of one patch |
 
 **The model in one paragraph.** A patch is plain data: properties, links and nodes. `compile` turns all of it into one graph of primitive nodes: link shorthand becomes nodes, and each property becomes a chain (rest plus the sum of its links, then a clamp for its range, then a rate limit) ending in a node with the property's own name. Nodes are put in dependency order; a loop is legal only through `previous`. `step(patch, state, inputs, dt)` evaluates every node in that order, then updates the `previous` nodes, then reads link contributions and property values. All memory is in `State`, a plain-data value the caller owns; it saves as JSON and continues exactly. `resolve(patch, inputs)` answers where a patch comes to rest by stepping with unlimited time. `isSettled(state)` says whether stepping again would change anything.
 
@@ -44,9 +45,9 @@ A reference (`Ref`) is a number, a node's name, or else an input's name. Propert
 
 **Presets** (functions that write primitives): `gate`, `scale`, `transition` (cut), `limitRate`, `oscillator`, `countWithin`, `adsr`; phase helpers `hold`, `ramp`, `wobble`.
 
-**The page** (`web/`, three.js with WebGPU or WebGL2, built with Vite): one circle drawn as a signed distance field in CSS pixels; properties `radius`, `glow`, `fill.l`, `fill.c`, `fill.h` (OKLCH, converted to linear RGB in `web/colour.ts`); inputs from two sliders and two buttons; a component state (`mood`: calm, excited, settle) driven by tap rhythm (`web/rhythm.ts`); a debug panel whose first section is the component's state. Live at https://miguelaguerrero.github.io/stimmy/, deployed by `.github/workflows/pages.yml` on every push to `main`.
+**The page** (`web/`, three.js with WebGPU or WebGL2, built with Vite): one circle drawn as a signed distance field in CSS pixels; properties `radius`, `glow`, `fill.l`, `fill.c`, `fill.h` (OKLCH, converted to linear RGB in `web/colour.ts`); inputs from two sliders and two buttons; a component state (`mood`: calm, excited, settle) driven by tap rhythm (`web/rhythm.ts`); a pool of 4 ring components (`web/rings.ts`), each a separate instance of a ring patch, resting invisible until a tap wakes one; a debug panel whose first sections are the component's state and the pool. Live at https://miguelaguerrero.github.io/stimmy/, deployed by `.github/workflows/pages.yml` on every push to `main`.
 
-**Commands.** `npm test` (node's own test runner, 89 tests), `npm run typecheck`, `npm run dev`, `npm run build` (relative paths, so `dist/` can be hosted anywhere).
+**Commands.** `npm test` (node's own test runner, 96 tests), `npm run typecheck`, `npm run dev`, `npm run build` (relative paths, so `dist/` can be hosted anywhere).
 
 ## Decisions
 
@@ -64,6 +65,7 @@ A reference (`Ref`) is a number, a node's name, or else an input's name. Propert
 | Units | CSS pixels | Device pixels, normalised 0 to 1 | Colour and units |
 | Memory | Kept explicit, minimal and inside `State`; never in the environment | Replay from an input log | Self-contained state |
 | History | Of **events** first: the last N event times; a payload per event later. A time series of states would be the same primitive triggered by a clock | Storing state over time first | Step 12 |
+| First step toward spawning | A **pool** of separate, pre-made components (rings), woken by an event | Rings as parts of the circle's patch, which would be a composite component (still deferred) | Step 15 |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -177,13 +179,22 @@ Built, as a proof that event history can derive a state from a pattern: `steadyB
 - **Unanticipated:** the first real **component state** (proposed earlier as "resting and engaged") arrived as a group whose switches are driven by a pattern over event history, with an absence timeout made from `age`. Rhythm stays out of the core: it is a page-level composition, so the core's vocabulary did not grow.
 - **Limits:** taps are timed to the frame (about 16 ms at 60 frames a second), which is well inside the 20% tolerance at normal tempos. "4/4" here means four evenly spaced taps; accents and meter are not detected.
 
+### Step 15: a pool of ring components
+
+Built: `src/pool.ts`, the reference's pool in its simplest form. A pool holds a fixed number of instances of one patch, each its own `State`, made up front. `wake(pool, start)` claims a free instance, or recycles the one woken longest ago; it hands over starting values, which hold steady as inputs for the instance's whole life, and a `wake` input that is 1 on its first step only. Instances live for the pool's fixed lifetime, and only live ones are stepped. Waking reuses the instance's state, so the patch must restart itself on `wake`. `web/rings.ts` is the ring patch: on `wake` it latches its starting radius, then grows 120 px and fades over 1 s, then rests invisible. On the page, every tap (the circle's `tapGate.on`) wakes the next ring with the circle's radius; the shader draws all four ring slots as distance fields in the circle's colour; the debug panel lists the pool.
+
+- **Agrees:** the reference's instances and pools: fixed capacity reserved up front, fixed lifetime set at waking, recycle the oldest when full, starting values that hold steady, stepping only live instances, and the core never deciding that something should appear (the page wakes a ring on an event).
+- **Contradicts:** the reference's pool hands an instance built-in `age` and `progress` values. Here an instance measures its own life with a group's phase age, and the pool only counts lifetime to know when a slot is free.
+- **Unanticipated:** with state reused, waking is an input the patch must respond to, not a reset by the pool. A ring reading the circle's value is done by the consumer passing it as a starting value, not by instances reading each other.
+- **Limits:** the page reads the circle's `tapGate.on` directly; there is no events module yet. Ring slots are fixed at four in the shader. Every component is still centred: no position properties.
+
 ## Not built yet, or open
 
 | Item | Status |
 |---|---|
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Not built. The core produces flags (`compare`, `gate.on`); nothing reports them |
-| Instances and pools | Not built. One patch, one state |
+| Instances and pools | Pools built (`src/pool.ts`), used for rings. Not yet: an events module to wake them by rule, positions, instances reading each other's values |
 | Property *set* and *push* inputs; spring response; wrapping ranges | Not built. Only the summed offset exists |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (`mood`: calm, excited, settle). A group's phase is still not readable as a flag by other nodes; the page reads it from `State` |

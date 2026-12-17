@@ -300,7 +300,7 @@ A patch is the complete description of the nodes and their connections. It is pl
 
 A patch is a description; an instance is a running copy of it, with its own memory and its own property values. The same patch can run as many instances at once.
 
-> **As built:** not built as a feature, but the shape is there: a compiled patch is shared and read-only, and each `State` is one instance's memory. Two states of the same patch never interfere.
+> **As built:** a compiled patch is shared and read-only, and each `State` is one instance's memory, so two instances never interfere. Starting values are handed in as inputs that hold steady for the instance's life (see Pool). Reading a long-lived instance's values is done by the consumer passing them in; instances do not read each other yet.
 
 This is how short-lived elements get their motion. A ring that expands and fades is an instance of a small ring patch, in the way a synthesizer gives each note its own copy of the per-note modulation.
 
@@ -314,7 +314,7 @@ This is how short-lived elements get their motion. A ring that expands and fades
 
 Instances are managed the way a particle system manages particles, because creating and discarding things many times a second is where real-time systems lose smoothness.
 
-> **As built:** not built.
+> **As built:** `src/pool.ts`. Fixed capacity reserved up front; fixed lifetime set at waking; a full pool recycles the instance woken longest ago; only live instances are stepped. Differences: an instance is not given built-in `age` and `progress` values; instead it receives a `wake` input on its first step and measures its own life (the ring uses a group's phase age). Because state is reused, a patch must restart itself on `wake`. First use: four ring components woken by taps.
 
 - **Fixed capacity, reserved up front.** Each patch that can be instanced has a pool with a set number of slots. All the memory those slots need is reserved once, when the rig loads.
 - **Creating is claiming a slot; ending is releasing it.** Nothing is built or thrown away while the rig runs, so there are no pauses from memory being allocated and reclaimed.
