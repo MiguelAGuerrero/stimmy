@@ -206,6 +206,24 @@ test("a phase may not hold memory", () => {
   assert.throws(() => createState(single({ out })), /only hold memoryless nodes/);
 });
 
+test("a loop inside a phase is rejected, and its nodes run in dependency order", () => {
+  const looped: GroupNode = {
+    op: "group",
+    start: "idle",
+    phases: { idle: { nodes: { a: { op: "add", a: "b", b: 1 }, b: { op: "add", a: "a", b: 1 } }, output: "a" } },
+    switches: [],
+  };
+  assert.throws(() => createState(single({ out: looped })), /has a loop at "a"/);
+  // Listed before the node it reads, it still sees that node's value.
+  const ordered: GroupNode = {
+    op: "group",
+    start: "idle",
+    phases: { idle: { nodes: { a: { op: "add", a: "b", b: 1 }, b: { op: "multiply", a: 2, b: 3 } }, output: "a" } },
+    switches: [],
+  };
+  near(resolve(single({ out: ordered }), {}).size, 7);
+});
+
 test("a switch to a phase that does not exist is rejected", () => {
   const out: GroupNode = { ...oneShot, switches: [{ from: "idle", when: 1, to: "missing" }] };
   assert.throws(() => resolve(single({ out }), {}), /unknown phase "missing"/);

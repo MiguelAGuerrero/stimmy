@@ -403,6 +403,32 @@ function refsOf(node: Node): Record<string, Ref> {
   }
 }
 
+/** A node's references resolved to sources, by field name. */
+function sourcesOf(node: Node, resolve: (ref: Ref) => Source): Record<string, Source> {
+  return Object.fromEntries(Object.entries(refsOf(node)).map(([field, ref]) => [field, resolve(ref)]));
+}
+
+/**
+ * The ids of `waitsFor` in an order where each comes after every id it waits
+ * for: a depth-first topological sort. A loop throws the error that `loop`
+ * gives for the id where it closed.
+ */
+function sortByDependency(waitsFor: ReadonlyMap<string, readonly string[]>, loop: (id: string) => string): string[] {
+  const order: string[] = [];
+  const marks = new Map<string, "visiting" | "done">();
+  const visit = (id: string): void => {
+    const mark = marks.get(id);
+    if (mark === "done") return;
+    if (mark === "visiting") throw new Error(loop(id));
+    marks.set(id, "visiting");
+    for (const dep of waitsFor.get(id)!) visit(dep);
+    marks.set(id, "done");
+    order.push(id);
+  };
+  for (const id of waitsFor.keys()) visit(id);
+  return order;
+}
+
 /**
  * Check a patch and put its nodes in evaluation order, expanding link
  * shorthand into nodes. The result is cached per patch object, so a patch must
@@ -490,9 +516,9 @@ export function compile(patch: Patch): Compiled {
     let largest = 0;
     const phases = new Map<string, CompiledPhase>();
     for (const [name, phase] of Object.entries(group.phases)) {
-      const local = Object.entries(phase.nodes ?? {});
-      const index = new Map(local.map(([localName], i) => [localName, i]));
-      largest = Math.max(largest, local.length);
+      const local = phase.nodes ?? {};
+      const index = new Map(Object.keys(local).map((localName, i) => [localName, i]));
+      largest = Math.max(largest, index.size);
       let usesAge = false;
       const resolve = (ref: Ref): Source => {
         if (ref === "@age") {
@@ -504,26 +530,18 @@ export function compile(patch: Patch): Compiled {
         return resolveOuter(ref);
       };
       // Local nodes in dependency order, each written to its own scratch slot.
-      const steps: CompiledStep[] = [];
-      const marks = new Map<string, "visiting" | "done">();
-      const visit = (localName: string): void => {
-        const mark = marks.get(localName);
-        if (mark === "done") return;
-        if (mark === "visiting") throw new Error(`Phase "${name}" of group "${id}" has a loop at "${localName}"`);
-        marks.set(localName, "visiting");
-        const node = phase.nodes![localName]!;
+      const waitsFor = new Map<string, string[]>();
+      for (const [localName, node] of Object.entries(local)) {
         if (!MEMORYLESS.has(node.op)) {
           throw new Error(`Phase "${name}" of group "${id}" can only hold memoryless nodes, not "${node.op}"`);
         }
-        const sources: Record<string, Source> = {};
-        for (const [field, ref] of Object.entries(refsOf(node))) {
-          if (typeof ref === "string" && index.has(ref)) visit(ref);
-          sources[field] = resolve(ref);
-        }
-        marks.set(localName, "done");
-        steps.push({ node: node as Memoryless, sources, slot: index.get(localName)! });
-      };
-      for (const [localName] of local) visit(localName);
+        waitsFor.set(localName, Object.values(refsOf(node)).filter((ref) => typeof ref === "string" && index.has(ref)) as string[]);
+      }
+      const loop = (localName: string) => `Phase "${name}" of group "${id}" has a loop at "${localName}"`;
+      const steps = sortByDependency(waitsFor, loop).map((localName): CompiledStep => {
+        const node = local[localName] as Memoryless;
+        return { node, sources: sourcesOf(node, resolve), slot: index.get(localName)! };
+      });
       const output = resolve(phase.output);
       phases.set(name, {
         steps,
@@ -565,36 +583,26 @@ export function compile(patch: Patch): Compiled {
   const compiledNodes = new Map<string, CompiledNode>();
   const waitsFor = new Map<string, string[]>();
   for (const [id, node] of nodes) {
-    const sources: Record<string, Source> = {};
-    for (const [field, ref] of Object.entries(refsOf(node))) sources[field] = resolveOuter(ref);
+    const sources = sourcesOf(node, resolveOuter);
     const entry: CompiledNode = node.op === "group" ? { id, node, sources, group: compileGroup(id, node) } : { id, node, sources };
     compiledNodes.set(id, entry);
     const deps: string[] = [];
-    if (node.op !== "previous") {
-      for (const source of Object.values(sources)) if (source.kind === "node") deps.push(source.id);
-    }
+    const reads = (source: Source) => {
+      if (source.kind === "node") deps.push(source.id);
+    };
+    if (node.op !== "previous") Object.values(sources).forEach(reads);
     if (entry.group !== undefined) {
       for (const phase of entry.group.phases.values()) {
-        for (const step of phase.steps) for (const source of Object.values(step.sources)) if (source.kind === "node") deps.push(source.id);
-        if (phase.output.kind === "node") deps.push(phase.output.id);
+        for (const step of phase.steps) Object.values(step.sources).forEach(reads);
+        reads(phase.output);
       }
-      for (const trigger of entry.group.triggers) if (trigger.when.kind === "node") deps.push(trigger.when.id);
+      for (const trigger of entry.group.triggers) reads(trigger.when);
     }
     waitsFor.set(id, deps);
   }
 
-  const order: CompiledNode[] = [];
-  const marks = new Map<string, "visiting" | "done">();
-  const visit = (id: string): void => {
-    const mark = marks.get(id);
-    if (mark === "done") return;
-    if (mark === "visiting") throw new Error(`Node "${id}" is part of a loop; a loop must pass through "previous"`);
-    marks.set(id, "visiting");
-    for (const dep of waitsFor.get(id)!) visit(dep);
-    marks.set(id, "done");
-    order.push(compiledNodes.get(id)!);
-  };
-  for (const id of nodes.keys()) visit(id);
+  const loop = (id: string) => `Node "${id}" is part of a loop; a loop must pass through "previous"`;
+  const order = sortByDependency(waitsFor, loop).map((id) => compiledNodes.get(id)!);
 
   const properties = propertyWanted.map(({ name, start, wanted }) => ({ name, start, wanted: resolveOuter(wanted) }));
   const result: Compiled = { order, links, properties };
