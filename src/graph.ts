@@ -4,7 +4,7 @@
 // number (a constant), the name of another node, or, if no node has that name,
 // the name of an input supplied by the caller.
 //
-//   No memory:  constant, add, multiply, divide, clamp, compare, curve, mix
+//   No memory:  constant, add, multiply, divide, clamp, compare, curve, mix, wave
 //   Memory:     age       seconds since a trigger last fired
 //               latch     a value captured when a trigger fired
 //               previous  a value as it was one step ago
@@ -27,6 +27,16 @@ export type Ref = number | string;
 
 export type Test = ">" | ">=" | "<" | "<=" | "==" | "!=";
 
+export type Shape = "sine" | "triangle" | "square" | "saw";
+
+/** Each shape over one cycle; `t` is the fraction of the cycle, from 0 up to 1. */
+export const SHAPES: Record<Shape, (t: number) => number> = {
+  sine: (t) => (1 + Math.sin(2 * Math.PI * t)) / 2,
+  triangle: (t) => 1 - Math.abs(2 * ((t + 0.25) % 1) - 1),
+  square: (t) => (t < 0.5 ? 1 : 0),
+  saw: (t) => (t + 0.5) % 1,
+};
+
 export type Node =
   | { readonly op: "constant"; readonly value: number }
   | { readonly op: "add" | "multiply" | "divide"; readonly a: Ref; readonly b: Ref }
@@ -37,6 +47,12 @@ export type Node =
   | { readonly op: "curve"; readonly x: Ref; readonly curve: Curve }
   /** `a` when t is 0, `b` when t is 1. */
   | { readonly op: "mix"; readonly a: Ref; readonly b: Ref; readonly t: Ref }
+  /**
+   * A repeating shape between 0 and 1, one cycle per unit of `x`. Every shape
+   * except square starts at its midpoint, rising. An `x` that is not finite
+   * gives 0.5, the shape's average: where an oscillation settles on average.
+   */
+  | { readonly op: "wave"; readonly x: Ref; readonly shape: Shape }
   /** Seconds since `reset` was last non-zero, counted from the start of that step; stops at `limit`. */
   | { readonly op: "age"; readonly reset: Ref; readonly limit?: number }
   /** Takes `value` on steps where `when` is non-zero, and holds it otherwise. */
@@ -123,6 +139,43 @@ export function transition(id: string, input: Ref, duration: number, curve: Curv
   };
 }
 
+/**
+ * `id`: moves between `low` and `high` once every `period` seconds, on its own
+ * clock: the component's lifetime, so no input starts, stops or resets it.
+ */
+export function oscillator(
+  id: string,
+  options: { readonly low: Ref; readonly high: Ref; readonly period: number; readonly shape?: Shape },
+): Record<string, Node> {
+  return {
+    // An age that is never reset counts the component's whole lifetime.
+    [`${id}.clock`]: { op: "age", reset: 0 },
+    [`${id}.cycles`]: { op: "divide", a: `${id}.clock`, b: options.period },
+    [`${id}.wave`]: { op: "wave", x: `${id}.cycles`, shape: options.shape ?? "sine" },
+    [id]: { op: "mix", a: options.low, b: options.high, t: `${id}.wave` },
+  };
+}
+
+/**
+ * A phase that holds near `value`, moving `depth` above and below it once
+ * every `period` seconds. Its clock is the phase's own age, so it starts
+ * afresh each time the phase is entered, from exactly `value`.
+ */
+export function wobble(value: Ref, depth: Ref, period: number, shape: Shape = "sine"): GroupPhase {
+  return {
+    nodes: {
+      cycles: { op: "divide", a: "@age", b: period },
+      wave: { op: "wave", x: "cycles", shape },
+      // From 0..1 to -1..1, so the phase starts at its value.
+      swing: { op: "add", a: "wave", b: -0.5 },
+      offset: { op: "multiply", a: "swing", b: depth },
+      both: { op: "multiply", a: "offset", b: 2 },
+      value: { op: "add", a: value, b: "both" },
+    },
+    output: "value",
+  };
+}
+
 /** A phase that holds `value` until a trigger leaves it. */
 export function hold(value: Ref): GroupPhase {
   return { output: value };
@@ -148,7 +201,13 @@ export function ramp(to: Ref, phase: EnvelopePhase): GroupPhase {
  * `trigger` is either an input or node to gate (above `envelope.threshold`), or
  * the names of existing on and off triggers, such as a shared gate's.
  */
-export function adsr(id: string, trigger: Ref | { readonly on: Ref; readonly off: Ref }, envelope: Envelope): Record<string, Node> {
+export function adsr(
+  id: string,
+  trigger: Ref | { readonly on: Ref; readonly off: Ref },
+  envelope: Envelope,
+  /** Replaces the plain hold at the sustain level, for a sustain that moves, such as a `wobble`. */
+  options: { readonly sustain?: GroupPhase } = {},
+): Record<string, Node> {
   const nodes: Record<string, Node> = {};
   let edges: { readonly on: Ref; readonly off: Ref };
   if (typeof trigger === "object") {
@@ -160,7 +219,7 @@ export function adsr(id: string, trigger: Ref | { readonly on: Ref; readonly off
   const phases: Record<string, GroupPhase> = {
     idle: hold(0),
     attack: ramp(1, envelope.attack),
-    sustain: hold(envelope.sustain),
+    sustain: options.sustain ?? hold(envelope.sustain),
     release: ramp(0, envelope.release),
   };
   if (envelope.decay !== undefined) phases.decay = ramp(envelope.sustain, envelope.decay);
@@ -187,8 +246,8 @@ export type Source =
   | { readonly kind: "from" }
   | { readonly kind: "local"; readonly index: number };
 
-type Memoryless = Extract<Node, { op: "constant" | "add" | "multiply" | "divide" | "clamp" | "compare" | "curve" | "mix" }>;
-const MEMORYLESS = new Set(["constant", "add", "multiply", "divide", "clamp", "compare", "curve", "mix"]);
+type Memoryless = Extract<Node, { op: "constant" | "add" | "multiply" | "divide" | "clamp" | "compare" | "curve" | "mix" | "wave" }>;
+const MEMORYLESS = new Set(["constant", "add", "multiply", "divide", "clamp", "compare", "curve", "mix", "wave"]);
 
 /** A node with its references resolved. */
 export interface CompiledStep {
@@ -255,6 +314,7 @@ function refsOf(node: Node): Record<string, Ref> {
     case "compare":
       return { a: node.a, b: node.b };
     case "curve":
+    case "wave":
       return { x: node.x };
     case "mix":
       return { a: node.a, b: node.b, t: node.t };
@@ -453,6 +513,11 @@ export function evaluate(node: Memoryless, read: (field: string) => number): num
     // falls through: unreachable, every test returns
     case "curve":
       return CURVES[node.curve](read("x"));
+    case "wave": {
+      const x = read("x");
+      if (!Number.isFinite(x)) return 0.5;
+      return SHAPES[node.shape](x - Math.floor(x));
+    }
     case "mix": {
       const t = read("t");
       // Exactly `a` at t = 0 and exactly `b` at t = 1.

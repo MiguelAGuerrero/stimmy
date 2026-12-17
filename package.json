@@ -6,7 +6,7 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "dev": "vite web",
-    "build": "vite build web --outDir ../dist --emptyOutDir"
+    "build": "vite build web --outDir ../dist --emptyOutDir --base ./"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -9,7 +9,7 @@
 import * as THREE from "three/webgpu";
 import { exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
 import type { Envelope, Patch } from "../src/link.ts";
-import { adsr, compile, gate } from "../src/graph.ts";
+import { adsr, compile, gate, oscillator, wobble } from "../src/graph.ts";
 import { resolve } from "../src/link.ts";
 import { createState, isSettled, step } from "../src/step.ts";
 
@@ -37,17 +37,23 @@ const patch: Patch = {
     // Anticipation and drop: holding slowly compresses the circle and builds its
     // glow; releasing cuts the build and springs it back out past rest. The two
     // envelopes differ in shape, so they stay separate.
+    // While held at full compression it trembles, to show the tension.
     ...adsr("buildAndSpring", PRESS, {
       attack: { duration: 2.5, curve: "easeOut" }, sustain: 1, release: { duration: 0.8, curve: "elasticOut" },
-    }),
+    }, { sustain: wobble(1, 0.05, 0.16) }),
     ...adsr("buildAndFade", PRESS, {
       attack: { duration: 2.5, curve: "easeIn" }, sustain: 1, release: { duration: 0.25, curve: "easeOut" },
     }),
     // A pulse: sustain 0, so it rises and returns whether the tap is short or
     // held. One envelope, shared by radius and glow.
     ...adsr("pulse", TAP, PULSE),
+    // Breathing: one slow cycle every 4.5 seconds on the circle's own clock,
+    // whatever the inputs are doing.
+    ...oscillator("breath", { low: 0, high: 1, period: 4.5 }),
   },
   links: [
+    { from: "breath", to: "radius", scale: 0.08 },
+    { from: "breath", to: "glow", scale: 0.12 },
     { from: "loudness", to: "radius", scale: 0.5 },
     { from: "loudness", to: "glow", scale: 1 },
     { from: "charge", to: "radius", scale: -0.25 },
@@ -58,7 +64,7 @@ const patch: Patch = {
   ],
 };
 
-/** Height of the visible area in the same units as the radius property. */
+/** Size of the shorter side of the visible area, in the same units as the radius property. */
 const VIEW_HEIGHT = 5;
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
@@ -106,6 +112,11 @@ const readout = document.querySelector<HTMLElement>("#readout")!;
 const state = createState(patch);
 const inputs: Record<string, number> = { loudness: 0, charge: 0, press: 0, tap: 0 };
 const data = document.querySelector<HTMLElement>("#data")!;
+const debugPanel = document.querySelector<HTMLElement>("#debug")!;
+const debugToggle = document.querySelector<HTMLButtonElement>("#debugToggle")!;
+// Hidden by default on narrow screens such as phones, where it would cover the circle.
+if (window.innerWidth < 760) debugPanel.classList.add("hidden");
+debugToggle.addEventListener("click", () => debugPanel.classList.toggle("hidden"));
 const graph = document.querySelector<HTMLCanvasElement>("#graph")!.getContext("2d")!;
 
 /** Longest step the loop will take, so a background tab does not return with one huge step. */
@@ -187,6 +198,8 @@ function showData(dt: number): void {
     slider.nextElementSibling!.textContent = slider.valueAsNumber.toFixed(2);
   }
   readout.textContent = `radius ${radius.value.toFixed(2)}   glow ${glow.value.toFixed(2)}`;
+  // The rest is only worth computing while the panel is showing.
+  if (debugPanel.classList.contains("hidden")) return;
 
   const gaps = timing.gaps;
   const average = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
@@ -244,8 +257,10 @@ function showData(dt: number): void {
 function resize(): void {
   const width = window.innerWidth;
   const height = window.innerHeight;
-  const halfHeight = VIEW_HEIGHT / 2;
-  const halfWidth = halfHeight * (width / height);
+  // VIEW_HEIGHT spans the shorter side, so the circle fits in portrait too.
+  const half = VIEW_HEIGHT / 2;
+  const halfHeight = width >= height ? half : half * (height / width);
+  const halfWidth = width >= height ? half * (width / height) : half;
   camera.left = -halfWidth;
   camera.right = halfWidth;
   camera.top = halfHeight;

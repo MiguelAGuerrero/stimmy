@@ -105,17 +105,25 @@ const MAX_SETTLE_STEPS = 64;
  *
  * It starts from a fresh state and steps with unlimited time until nothing
  * changes: every ramp finishes at once, so what is left is where the patch
- * comes to rest. A patch that never settles, such as a phase that keeps moving
- * with its age, returns wherever it is after a fixed number of steps.
+ * comes to rest. Oscillations count as resting at their average. A patch that
+ * never settles otherwise returns wherever it is after a fixed number of steps.
  */
 export function resolve(
   patch: Patch,
   inputs: Readonly<Record<string, number>>,
 ): Record<string, number> {
   const state = createState(patch);
+  let last = "";
+  let unchanged = 0;
   for (let i = 0; i < MAX_SETTLE_STEPS; i++) {
     step(patch, state, inputs, Infinity);
     if (isSettled(state)) break;
+    // Something that never settles, such as an oscillator, still has a
+    // steady answer here: with unlimited time a wave reads its average.
+    const now = JSON.stringify(state.values);
+    unchanged = now === last ? unchanged + 1 : 0;
+    if (unchanged >= 3) break;
+    last = now;
   }
   return { ...state.values };
 }
