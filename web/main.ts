@@ -1,4 +1,4 @@
-// Draw one circle from stepped properties.
+// Draw one circle from stepped properties, in CSS pixels.
 //
 // This file is a consumer of the modulation library, not part of it. The
 // sliders and the buttons only record their current values. A loop reads
@@ -9,9 +9,10 @@
 import * as THREE from "three/webgpu";
 import { exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
 import type { Envelope, Patch } from "../src/link.ts";
-import { adsr, compile, gate, oscillator, wobble } from "../src/graph.ts";
+import { adsr, compile, gate, oscillator, transition, wobble } from "../src/graph.ts";
 import { resolve } from "../src/link.ts";
 import { createState, isSettled, step } from "../src/step.ts";
+import { colourChange, hexToOklch, oklchToLinear } from "./colour.ts";
 
 const PULSE: Envelope = {
   attack: { duration: 0.06, curve: "easeOut" },
@@ -20,14 +21,28 @@ const PULSE: Envelope = {
   release: { duration: 0.45, curve: "easeOut" },
 };
 
+/** The circle's resting colour, a soft blue, and red, both as OKLCH. */
+const BLUE = { l: 0.812, c: 0.086, h: 258.2 };
+const RED = hexToOklch("#ff0000");
+/** Blue to red: hue turns the short way, through purple, not through green. */
+const TO_RED = colourChange(BLUE, RED);
+/** Red above this radius, in CSS pixels. */
+const BIG = 115;
+
 const PRESS = { on: "pressGate.on", off: "pressGate.off" };
 const TAP = { on: "tapGate.on", off: "tapGate.off" };
 
 const patch: Patch = {
   properties: {
-    radius: { rest: 1, range: { min: 0.25, max: 2 } },
+    // CSS pixels.
+    radius: { rest: 80, range: { min: 20, max: 160 } },
     // The rate limit stands in for a safety rule: no link can make it flash.
     glow: { rest: 0, range: { min: 0, max: 1 }, maxRate: 4 },
+    // The fill colour in OKLCH, one property per channel. Hue has no range: it
+    // goes round a circle, and the renderer reads it that way.
+    "fill.l": { rest: BLUE.l, range: { min: 0, max: 1 } },
+    "fill.c": { rest: BLUE.c, range: { min: 0, max: 0.37 } },
+    "fill.h": { rest: BLUE.h },
   },
   // Every node below is a preset that expands into primitives.
   nodes: {
@@ -50,22 +65,30 @@ const patch: Patch = {
     // Breathing: one slow cycle every 4.5 seconds on the circle's own clock,
     // whatever the inputs are doing.
     ...oscillator("breath", { low: 0, high: 1, period: 4.5 }),
+    // A derived state: big while the radius, as drawn, is above BIG. It reads
+    // the radius property itself, after its range.
+    big: { op: "compare", a: "radius", test: ">", b: BIG },
+    // Fades in and out over 0.3 seconds, and drives every colour channel.
+    ...transition("redness", "big", 0.3, "easeInOut"),
   },
   links: [
-    { from: "breath", to: "radius", scale: 0.08 },
+    { from: "breath", to: "radius", scale: 6.4 },
     { from: "breath", to: "glow", scale: 0.12 },
-    { from: "loudness", to: "radius", scale: 0.5 },
+    { from: "loudness", to: "radius", scale: 40 },
     { from: "loudness", to: "glow", scale: 1 },
-    { from: "charge", to: "radius", scale: -0.25 },
-    { from: "buildAndSpring", to: "radius", scale: -0.5 },
+    { from: "charge", to: "radius", scale: -20 },
+    { from: "buildAndSpring", to: "radius", scale: -40 },
     { from: "buildAndFade", to: "glow", scale: 0.9 },
-    { from: "pulse", to: "radius", scale: 0.35 },
+    { from: "pulse", to: "radius", scale: 28 },
     { from: "pulse", to: "glow", scale: 0.4 },
+    { from: "redness", to: "fill.l", scale: TO_RED.l },
+    { from: "redness", to: "fill.c", scale: TO_RED.c },
+    { from: "redness", to: "fill.h", scale: TO_RED.h },
   ],
 };
 
-/** Size of the shorter side of the visible area, in the same units as the radius property. */
-const VIEW_HEIGHT = 5;
+/** Larger than any screen, in CSS pixels: the square the circle is drawn on. */
+const CANVAS_SPAN = 8000;
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
 
@@ -75,22 +98,24 @@ const scene = new THREE.Scene();
 const camera = new THREE.OrthographicCamera();
 camera.position.z = 1;
 
-// Shader inputs: one per property.
-const radius = uniform(1);
+// Shader inputs. The fill's three OKLCH channels arrive as one linear RGB colour.
+const radius = uniform(80);
 const glow = uniform(0);
+const fill = uniform(new THREE.Color(...oklchToLinear(BLUE)));
 
-// The circle is drawn by distance from the centre of a square, so its edge and
-// its glow stay smooth at any size.
-const distance = length(positionLocal.xy);
-const edge = float(0.01);
-const disc = smoothstep(radius.add(edge), radius.sub(edge), distance);
-const halo = exp(max(distance.sub(radius), 0).mul(-3)).mul(glow);
-const discColor = mix(vec3(0.35, 0.55, 0.95), vec3(1, 1, 1), glow.clamp(0, 1).mul(0.6));
-const haloColor = vec3(0.3, 0.5, 1).mul(halo);
+// A signed distance field: for every pixel, its distance from the circle's
+// edge in CSS pixels, negative inside. The fill, its soft edge and the glow
+// are all drawn from that one number.
+const distance = length(positionLocal.xy).sub(radius);
+const edge = float(1);
+const disc = smoothstep(edge, edge.negate(), distance);
+const halo = exp(max(distance, 0).mul(-1 / 27)).mul(glow);
+const discColor = mix(fill, vec3(1, 1, 1), glow.clamp(0, 1).mul(0.6));
+const haloColor = fill.mul(halo);
 
 const material = new THREE.MeshBasicNodeMaterial();
 material.colorNode = mix(haloColor, discColor, disc);
-scene.add(new THREE.Mesh(new THREE.PlaneGeometry(VIEW_HEIGHT * 4, VIEW_HEIGHT * 4), material));
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(CANVAS_SPAN, CANVAS_SPAN), material));
 
 const sliders = {
   loudness: document.querySelector<HTMLInputElement>("#loudness")!,
@@ -124,6 +149,8 @@ const MAX_STEP = 0.1;
 const HISTORY_SECONDS = 4;
 const history: { time: number; wanted: number[]; value: number[] }[] = [];
 const propertyNames = Object.keys(patch.properties);
+/** The properties drawn in the graph, each scaled to its range. */
+const graphed = ["radius", "glow"];
 const graphColors = ["#7fb0ff", "#ffc46b"];
 let lastFrame: number | undefined;
 /** Set when the picture is out of date for a reason other than the patch, such as a resize. */
@@ -165,6 +192,7 @@ function frame(now: number): void {
   const t1 = performance.now();
   radius.value = values.radius ?? 0;
   glow.value = values.glow ?? 0;
+  fill.value.setRGB(...oklchToLinear({ l: values["fill.l"]!, c: values["fill.c"]!, h: values["fill.h"]! }));
   renderer.render(scene, camera);
   const t2 = performance.now();
   showData(dt);
@@ -197,7 +225,8 @@ function showData(dt: number): void {
   for (const slider of Object.values(sliders)) {
     slider.nextElementSibling!.textContent = slider.valueAsNumber.toFixed(2);
   }
-  readout.textContent = `radius ${radius.value.toFixed(2)}   glow ${glow.value.toFixed(2)}`;
+  readout.textContent =
+    `radius ${radius.value.toFixed(0)} px   glow ${glow.value.toFixed(2)}   hue ${(((state.values["fill.h"]! % 360) + 360) % 360).toFixed(0)}°`;
   // The rest is only worth computing while the panel is showing.
   if (debugPanel.classList.contains("hidden")) return;
 
@@ -232,13 +261,13 @@ function showData(dt: number): void {
 
   history.push({
     time: state.time,
-    wanted: propertyNames.map((name) => state.wanted[name]!),
-    value: propertyNames.map((name) => state.values[name]!),
+    wanted: graphed.map((name) => state.wanted[name]!),
+    value: graphed.map((name) => state.values[name]!),
   });
   while (history[0]!.time < state.time - HISTORY_SECONDS) history.shift();
   const { width, height } = graph.canvas;
   graph.clearRect(0, 0, width, height);
-  propertyNames.forEach((name, p) => {
+  graphed.forEach((name, p) => {
     const range = patch.properties[name]!.range ?? { min: 0, max: 1 };
     for (const [key, lineWidth] of [["wanted", 1], ["value", 3]] as const) {
       graph.beginPath();
@@ -257,14 +286,11 @@ function showData(dt: number): void {
 function resize(): void {
   const width = window.innerWidth;
   const height = window.innerHeight;
-  // VIEW_HEIGHT spans the shorter side, so the circle fits in portrait too.
-  const half = VIEW_HEIGHT / 2;
-  const halfHeight = width >= height ? half : half * (height / width);
-  const halfWidth = width >= height ? half * (width / height) : half;
-  camera.left = -halfWidth;
-  camera.right = halfWidth;
-  camera.top = halfHeight;
-  camera.bottom = -halfHeight;
+  // One unit is one CSS pixel, with the origin at the centre of the screen.
+  camera.left = -width / 2;
+  camera.right = width / 2;
+  camera.top = height / 2;
+  camera.bottom = -height / 2;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.setSize(width, height, false);
