@@ -1,8 +1,9 @@
 // The patch as a graph of primitive nodes.
 //
 // Every node is one of a small set of primitives. Its inputs are references: a
-// number (a constant), the name of another node, or, if no node has that name,
-// the name of an input supplied by the caller.
+// number (a constant), the name of another node, "group=phase" (1 while that
+// group is in that phase, else 0), or, failing those, the name of an input
+// supplied by the caller.
 //
 //   No memory:  constant, add, multiply, divide, clamp, compare, curve, mix, wave
 //   Memory:     age       seconds since a trigger last fired
@@ -28,7 +29,10 @@
 
 import type { Curve, Envelope, Patch, Phase as EnvelopePhase } from "./link.ts";
 
-/** A constant, a node's name, or an input's name. Inside a phase also "@age" and "@from". */
+/**
+ * A constant, a node's name, "group=phase" (1 while the group is in that phase),
+ * or an input's name. Inside a phase also "@age" and "@from".
+ */
 export type Ref = number | string;
 
 export type Test = ">" | ">=" | "<" | "<=" | "==" | "!=";
@@ -306,7 +310,9 @@ export type Source =
   | { readonly kind: "input"; readonly name: string }
   | { readonly kind: "age" }
   | { readonly kind: "from" }
-  | { readonly kind: "local"; readonly index: number };
+  | { readonly kind: "local"; readonly index: number }
+  /** 1 while the group is in the phase, else 0: its state, read as a flag. */
+  | { readonly kind: "phase"; readonly group: string; readonly phase: string };
 
 type Memoryless = Extract<Node, { op: "constant" | "add" | "multiply" | "divide" | "clamp" | "compare" | "curve" | "mix" | "wave" }>;
 const MEMORYLESS = new Set(["constant", "add", "multiply", "divide", "clamp", "compare", "curve", "mix", "wave"]);
@@ -456,7 +462,19 @@ export function compile(patch: Patch): Compiled {
   const resolveOuter = (ref: Ref): Source =>
     typeof ref === "number" ? { kind: "constant", value: ref }
     : nodes.has(ref) ? { kind: "node", id: ref }
-    : { kind: "input", name: ref };
+    : resolvePhase(ref) ?? { kind: "input", name: ref };
+  // "group=phase": the group must exist and have that phase.
+  const resolvePhase = (ref: string): Source | undefined => {
+    const at = ref.indexOf("=");
+    if (at < 0) return undefined;
+    const group = ref.slice(0, at);
+    const phase = ref.slice(at + 1);
+    const node = nodes.get(group);
+    if (node === undefined) return undefined;
+    if (node.op !== "group") throw new Error(`"${ref}" reads the phase of "${group}", which is not a group`);
+    if (!(phase in node.phases)) throw new Error(`"${ref}": group "${group}" has no phase "${phase}"`);
+    return { kind: "phase", group, phase };
+  };
 
   const links: CompiledLink[] = [];
   patch.links.forEach((link, i) => {
@@ -587,6 +605,7 @@ export function compile(patch: Patch): Compiled {
     const deps: string[] = [];
     const reads = (source: Source) => {
       if (source.kind === "node") deps.push(source.id);
+      if (source.kind === "phase") deps.push(source.group);
     };
     if (node.op !== "previous") Object.values(sources).forEach(reads);
     if (entry.group !== undefined) {

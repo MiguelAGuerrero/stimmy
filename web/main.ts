@@ -78,6 +78,9 @@ const patch: Patch = {
     // 60 degrees either way in time with the beat. Excited ends 3 seconds
     // after the last detection, then the hue settles back.
     ...excitedState("mood", { taps: "taps", tapOn: "tapGate.on" }),
+    // A tap gated by the component's state: "mood=excited" reads 1 while the
+    // mood group is in its excited phase. Only these taps wake rings.
+    excitedTap: { op: "multiply", a: "tapGate.on", b: "mood=excited" },
     // Breathing: one slow cycle every 4.5 seconds on the circle's own clock,
     // whatever the inputs are doing.
     ...oscillator("breath", { low: 0, high: 1, period: 4.5 }),
@@ -141,17 +144,19 @@ const pools = { rings };
 
 // Events: which of the circle's flags matter, and what each carries. A tap
 // carries the circle's radius; a beat (a detection of a steady bar of four)
-// carries its tempo. Reactions: a tap wakes a ring starting at that radius.
-// The beat has no reaction yet; it is reported in the debug panel.
+// carries its tempo; an excited tap is a tap while the mood is excited.
+// Reactions: only an excited tap wakes a ring, starting at the circle's
+// radius. Tap and beat have no reaction; they are reported in the debug panel.
 const EVENTS: EventRule[] = [
   { name: "tap", when: "tapGate.on", carry: { from: "radius" } },
   { name: "beat", when: "mood.detected", carry: { tempo: "mood.beat" } },
+  { name: "excited tap", when: "excitedTap", carry: { from: "radius" } },
 ];
-const REACTIONS: Reaction[] = [{ on: "tap", wake: "rings" }];
+const REACTIONS: Reaction[] = [{ on: "excited tap", wake: "rings" }];
 checkEvents(patch, EVENTS, REACTIONS, pools);
 /** The latest events, newest first, with what each woke. */
 const eventLog: { event: Event; woke: string[] }[] = [];
-const EVENT_LOG_SIZE = 6;
+const EVENT_LOG_SIZE = 8;
 const ringRadius = uniform(new THREE.Vector4());
 const ringAlpha = uniform(new THREE.Vector4());
 // Each ring is a distance field too: distance from a circle's outline. A
@@ -336,7 +341,7 @@ function showData(dt: number): void {
     ...(eventLog.length === 0 ? ["  none yet"] : eventLog.map(({ event, woke }) => {
       const carried = Object.entries(event.values).map(([name, v]) => `${name} ${v.toFixed(2)}`).join(" ");
       const ago = `${(state.time - event.time).toFixed(1)} s ago`.padStart(10);
-      return `  ${ago}  ${event.name.padEnd(5)} ${carried.padEnd(13)} ${woke.length ? "→ " + woke.join(", ") : "no reaction"}`;
+      return `  ${ago}  ${event.name.padEnd(11)} ${carried.padEnd(13)} ${woke.length ? "→ " + woke.join(", ") : "-"}`;
     })),
     "",
     "INPUTS",

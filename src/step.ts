@@ -117,6 +117,8 @@ function read(source: Source, state: State, inputs: Readonly<Record<string, numb
       return state.nodes[source.id]!.output;
     case "input":
       return inputs[source.name] ?? 0;
+    case "phase":
+      return state.nodes[source.group]!.group!.phase === source.phase ? 1 : 0;
     default:
       throw new Error(`"${source.kind}" can only be read inside a group's phase`);
   }

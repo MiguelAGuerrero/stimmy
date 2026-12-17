@@ -1,6 +1,6 @@
 # Build log: each step compared with the reference design
 
-Status: current as of 2026-12-17, through step 16 (the events module). Update this file at the end of every step.
+Status: current as of 2026-12-17, through step 17 (a component's state as a reference). Update this file at the end of every step.
 
 This is the record of how the modulation core was actually built, one small step at a time, and how each step compared with the reference design in [modulation-core-concepts.md](modulation-core-concepts.md). The reference describes intent. This file describes what exists, what was learned, and why it differs. Where the two disagree about what the code does, this file and the code win.
 
@@ -42,13 +42,13 @@ This is the record of how the modulation core was actually built, one small step
 | Memory | `age` (seconds since a reset; optional limit), `latch`, `previous` (one-step delay; the only legal way to close a loop), `history` (when the last N events happened), `recall` (seconds since one of them) |
 | Structure | `group`: one phase active at a time; phases are branches of memoryless nodes reading `@age` and `@from`; switches fire on a trigger or when a phase is done |
 
-A reference (`Ref`) is a number, a node's name, or else an input's name. Properties are nodes, so they share the namespace.
+A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that group is in that phase, else 0), or else an input's name. Properties are nodes, so they share the namespace.
 
 **Presets** (functions that write primitives): `gate`, `scale`, `transition` (cut), `limitRate`, `oscillator`, `countWithin`, `adsr`; phase helpers `hold`, `ramp`, `wobble`.
 
-**The page** (`web/`, three.js with WebGPU or WebGL2, built with Vite): one circle drawn as a signed distance field in CSS pixels; properties `radius`, `glow`, `fill.l`, `fill.c`, `fill.h` (OKLCH, converted to linear RGB in `web/colour.ts`); inputs from two sliders and two buttons; a component state (`mood`: calm, excited, settle) driven by tap rhythm (`web/rhythm.ts`); a pool of 4 ring components (`web/rings.ts`), each a separate instance of a ring patch, resting invisible until a tap wakes one; event rules (`tap`, `beat`) and one reaction (a tap wakes a ring); a debug panel whose first sections are the component's state, the pool and the latest events. Live at https://miguelaguerrero.github.io/stimmy/, deployed by `.github/workflows/pages.yml` on every push to `main`.
+**The page** (`web/`, three.js with WebGPU or WebGL2, built with Vite): one circle drawn as a signed distance field in CSS pixels; properties `radius`, `glow`, `fill.l`, `fill.c`, `fill.h` (OKLCH, converted to linear RGB in `web/colour.ts`); inputs from two sliders and two buttons; a component state (`mood`: calm, excited, settle) driven by tap rhythm (`web/rhythm.ts`); a pool of 4 ring components (`web/rings.ts`), each a separate instance of a ring patch, resting invisible until a tap wakes one; event rules (`tap`, `beat`, `excited tap`) and one reaction (an excited tap wakes a ring); a debug panel whose first sections are the component's state, the pool and the latest events. Live at https://miguelaguerrero.github.io/stimmy/, deployed by `.github/workflows/pages.yml` on every push to `main`.
 
-**Commands.** `npm test` (node's own test runner, 101 tests), `npm run typecheck`, `npm run dev`, `npm run build` (relative paths, so `dist/` can be hosted anywhere).
+**Commands.** `npm test` (node's own test runner, 105 tests), `npm run typecheck`, `npm run dev`, `npm run build` (relative paths, so `dist/` can be hosted anywhere).
 
 ## Decisions
 
@@ -67,6 +67,7 @@ A reference (`Ref`) is a number, a node's name, or else an input's name. Propert
 | Memory | Kept explicit, minimal and inside `State`; never in the environment | Replay from an input log | Self-contained state |
 | History | Of **events** first: the last N event times; a payload per event later. A time series of states would be the same primitive triggered by a clock | Storing state over time first | Step 12 |
 | First step toward spawning | A **pool** of separate, pre-made components (rings), woken by an event | Rings as parts of the circle's patch, which would be a composite component (still deferred) | Step 15 |
+| Reading a component's state | A reference form, `"group=phase"`, that reads what `State` already holds | A new `phase` primitive; or copying the group's rule into a `compare` | Step 17 |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -197,6 +198,13 @@ Built: `src/events.ts`. An **event rule** `{ name, when, carry }` names a node o
 - **Contradicts:** the reference's rules fire on a value turning on or off. Here a rule fires on every step its node is non-zero; turning on and off are already flags in the graph (`gate`'s `.on` and `.off`), so the module needs no edge detection of its own. Rules live beside the patch as data, which answers open decision 3 for now.
 - **Not yet:** passed-through events from streams (no sampling module); events feeding back into the core (open decision 4); reactions other than waking a pool.
 
+### Step 17: a component's state as a reference; rings only while excited
+
+Built: the reference `"group=phase"`, resolved when compiled to a new source kind that reads 1 while the group is in that phase, else 0. A misspelled group or phase is a compile error; anything that reads it is ordered after the group, so in the step a phase changes, readers already see the new phase. A name with `=` that names no node is still an input. On the page, `excitedTap = tapGate.on × "mood=excited"` is the event `excited tap`, and only that event wakes a ring. The tap that completes a steady bar wakes one, since the group has entered excited in that same step.
+
+- **Agrees:** the core computes the condition (an AND as `multiply`), the event rule names it, the reaction acts. No logic moved into reactions.
+- **Unanticipated:** reading state needed no new node and no new state, only a way to address what `State` already holds, the way `@age` and `@from` already read a group's state inside its phases. This closes the open item "a group's phase is not readable as a flag".
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -206,7 +214,7 @@ Built: `src/events.ts`. An **event rule** `{ name, when, carry }` names a node o
 | Instances and pools | Pools built (`src/pool.ts`), used for rings. Not yet: an events module to wake them by rule, positions, instances reading each other's values |
 | Property *set* and *push* inputs; spring response; wrapping ranges | Not built. Only the summed offset exists |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
-| Component states | First one built (`mood`: calm, excited, settle). A group's phase is still not readable as a flag by other nodes; the page reads it from `State` |
+| Component states | First one built (`mood`: calm, excited, settle), readable anywhere as `"mood=excited"` |
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |
 | A property schema derived from the renderer's shape tree | Proposed: shapes expose properties; a patch is checked against them. Not built |
 | Compound shapes (smooth union of several shapes) | Deferred by the owner until needed |

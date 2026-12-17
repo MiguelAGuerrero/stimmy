@@ -278,7 +278,7 @@ Properties are the "accumulate across sources" half of the library.
 
 A connection carries one node's output to one input of another node. One output can feed any number of inputs.
 
-> **As built:** two forms. A node's input is a reference: a number, a node's name, or else an input's name. A **link** (`from`, `to`, `scale`) connects anything to a property, with optional `transition` or `envelope` shorthand that compiles into nodes.
+> **As built:** two forms. A node's input is a reference: a number, a node's name, `"group=phase"` (a group's state read as a flag), or else an input's name. A **link** (`from`, `to`, `scale`) connects anything to a property, with optional `transition` or `envelope` shorthand that compiles into nodes.
 
 Connections are how relationships are encoded:
 
