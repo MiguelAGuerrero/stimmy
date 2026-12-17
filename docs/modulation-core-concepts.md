@@ -130,7 +130,7 @@ Events are delivered at the step in which their trigger falls, so every event ca
 
 The module runs after each step. It holds no opinions of its own: all the arithmetic is in the graph, and the module only notices changes and reports them.
 
-> **As built:** not built. The graph already produces the flags it would watch: `compare`, and `gate`'s `.on` and `.off` edges.
+> **As built:** `src/events.ts`. A rule is `{ name, when, carry }`: `when` names a node of the patch, and the rule fires on every step that node is non-zero (edges are already flags in the graph, such as `gate`'s `.on`, so the module does no edge detection). `carry` names nodes whose values travel with the event. A reaction `{ on, wake }` wakes an instance of a pool with the event's values as starting values. Rules and reactions are plain data beside the patch, checked when loaded. Passed-through events from streams are not built.
 
 ## Time and sampling: terms
 
@@ -354,6 +354,7 @@ Releasing a slot when its lifetime is up is bookkeeping, not interpretation: the
 2. **Does "channel" stay as a concept?** It is described above as a path, useful for authoring. It could also be dropped in favour of nodes and connections alone.
    > **As built:** unused so far; links do the authoring work.
 3. **Where do event rules live?** They could be part of a rig's data alongside its patch, or registered in code by whoever uses the library.
+   > **As built:** as plain data beside the patch, checked against it when loaded.
 4. **May events feed back into the core?** An emitted event could re-enter the graph as an impulse on the next step.
 5. **May instances drive shared values?** If so, each such connection needs a rule for reducing many values to one.
 6. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.

@@ -14,7 +14,8 @@ import { resolve } from "../src/link.ts";
 import { createState, isSettled, step } from "../src/step.ts";
 import { colourChange, hexToOklch, oklchToLinear } from "./colour.ts";
 import { excitedState } from "./rhythm.ts";
-import { createPool, isLive, stepPool, wake } from "../src/pool.ts";
+import { createPool, isLive, stepPool } from "../src/pool.ts";
+import { checkEvents, collectEvents, react, type Event, type EventRule, type Reaction } from "../src/events.ts";
 import { RING_LIFE, ringPatch } from "./rings.ts";
 
 const PULSE: Envelope = {
@@ -136,6 +137,21 @@ const haloColor = fill.mul(halo);
 // circle's radius.
 const RINGS = 4;
 const rings = createPool(ringPatch, RINGS, RING_LIFE);
+const pools = { rings };
+
+// Events: which of the circle's flags matter, and what each carries. A tap
+// carries the circle's radius; a beat (a detection of a steady bar of four)
+// carries its tempo. Reactions: a tap wakes a ring starting at that radius.
+// The beat has no reaction yet; it is reported in the debug panel.
+const EVENTS: EventRule[] = [
+  { name: "tap", when: "tapGate.on", carry: { from: "radius" } },
+  { name: "beat", when: "mood.detected", carry: { tempo: "mood.beat" } },
+];
+const REACTIONS: Reaction[] = [{ on: "tap", wake: "rings" }];
+checkEvents(patch, EVENTS, REACTIONS, pools);
+/** The latest events, newest first, with what each woke. */
+const eventLog: { event: Event; woke: string[] }[] = [];
+const EVENT_LOG_SIZE = 6;
 const ringRadius = uniform(new THREE.Vector4());
 const ringAlpha = uniform(new THREE.Vector4());
 // Each ring is a distance field too: distance from a circle's outline. A
@@ -226,8 +242,13 @@ function frame(now: number): void {
 
   const t0 = performance.now();
   const values = step(patch, state, inputs, dt);
-  // The circle's tap is the event that wakes a ring: the page decides, not the core.
-  if (state.nodes["tapGate.on"]!.output === 1) wake(rings, { from: values.radius! });
+  const events = collectEvents(state, EVENTS);
+  const woken = react(events, REACTIONS, pools);
+  for (const event of events) {
+    const woke = woken.filter((w) => w.event === event).map((w) => `${w.pool} ${w.instance}`);
+    eventLog.unshift({ event, woke });
+  }
+  eventLog.length = Math.min(eventLog.length, EVENT_LOG_SIZE);
   stepPool(rings, dt);
   const t1 = performance.now();
   radius.value = values.radius ?? 0;
@@ -310,6 +331,13 @@ function showData(dt: number): void {
     `POOL  rings, ${rings.instances.filter((ring) => isLive(rings, ring)).length} of ${RINGS} live`,
     ...rings.instances.map((ring, i) =>
       `  ring ${i}   ${isLive(rings, ring) ? "live   " : "resting"}  r ${ring.state.values.radius!.toFixed(0).padStart(3)} px  alpha ${ring.state.values.alpha!.toFixed(2)}`),
+    "",
+    "EVENTS (latest first)",
+    ...(eventLog.length === 0 ? ["  none yet"] : eventLog.map(({ event, woke }) => {
+      const carried = Object.entries(event.values).map(([name, v]) => `${name} ${v.toFixed(2)}`).join(" ");
+      const ago = `${(state.time - event.time).toFixed(1)} s ago`.padStart(10);
+      return `  ${ago}  ${event.name.padEnd(5)} ${carried.padEnd(13)} ${woke.length ? "→ " + woke.join(", ") : "no reaction"}`;
+    })),
     "",
     "INPUTS",
   ];
