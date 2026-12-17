@@ -1,0 +1,172 @@
+# Build log: each step compared with the reference design
+
+Status: current as of 2026-12-17 (commit after `26b3596`). Update this file at the end of every step.
+
+This is the record of how the modulation core was actually built, one small step at a time, and how each step compared with the reference design in [modulation-core-concepts.md](modulation-core-concepts.md). The reference describes intent. This file describes what exists, what was learned, and why it differs. Where the two disagree about what the code does, this file and the code win.
+
+## How to use this (for people and agents picking up the work)
+
+1. Read **Where things stand** below, then look at [core-architecture-diagram.svg](core-architecture-diagram.svg).
+2. Skim the **Decisions** table: these were made by the project owner and should not be reopened without asking.
+3. Read the reference design for intent, especially the parts marked *not built*.
+4. Work in the same way the project has so far (see **Working method**).
+
+## Working method
+
+- **The reference design is a guide, not a build plan.** Build the least that works, then the next least.
+- **After each step, compare.** What agrees with the reference, what contradicts it, what it failed to anticipate. Then correct the reference with a short **As built** note, and add the step to this file.
+- **Ask before deciding.** The owner prefers clarifying questions when a request is underspecified, and prefers one recommendation over a survey of options.
+- **The core stays pure.** No dependencies, no clocks, no globals, no randomness, no rendering knowledge in `src/`. The page in `web/` is one consumer among possible others.
+- **Data over functions.** Behaviour is expressed as plain-data nodes built from a small set of primitives. Familiar behaviours are presets that write primitives; the core only ever runs primitives. Opaque function nodes are avoided because they defeat serialisation, inspection, static checks and a future move to shaders.
+- **Every step is verified.** Type check, tests, build, and a check in a headless browser emulating a phone, before committing.
+
+## Where things stand
+
+**The core** (`src/`, TypeScript, no dependencies):
+
+| File | Holds |
+|---|---|
+| `link.ts` | The patch types (`Patch`, `Property`, `Link`, `Envelope`, `Transition`, `Curve`) and `resolve` |
+| `graph.ts` | The primitive node vocabulary, the presets, and `compile` |
+| `step.ts` | `State`, `createState`, `step`, `isSettled` |
+
+**The model in one paragraph.** A patch is plain data: properties, links and nodes. `compile` turns all of it into one graph of primitive nodes: link shorthand becomes nodes, and each property becomes a chain (rest plus the sum of its links, then a clamp for its range, then a rate limit) ending in a node with the property's own name. Nodes are put in dependency order; a loop is legal only through `previous`. `step(patch, state, inputs, dt)` evaluates every node in that order, then updates the `previous` nodes, then reads link contributions and property values. All memory is in `State`, a plain-data value the caller owns; it saves as JSON and continues exactly. `resolve(patch, inputs)` answers where a patch comes to rest by stepping with unlimited time. `isSettled(state)` says whether stepping again would change anything.
+
+**Primitives.**
+
+| Kind | Nodes |
+|---|---|
+| No memory | `constant`, `add`, `multiply`, `divide` (by zero gives 0), `clamp`, `compare` (1 or 0), `curve`, `mix`, `wave` |
+| Memory | `age` (seconds since a reset; optional limit), `latch`, `previous` (one-step delay; the only legal way to close a loop) |
+| Structure | `group`: one phase active at a time; phases are branches of memoryless nodes reading `@age` and `@from`; switches fire on a trigger or when a phase is done |
+
+A reference (`Ref`) is a number, a node's name, or else an input's name. Properties are nodes, so they share the namespace.
+
+**Presets** (functions that write primitives): `gate`, `scale`, `transition` (cut), `limitRate`, `oscillator`, `adsr`; phase helpers `hold`, `ramp`, `wobble`.
+
+**The page** (`web/`, three.js with WebGPU or WebGL2, built with Vite): one circle drawn as a signed distance field in CSS pixels; properties `radius`, `glow`, `fill.l`, `fill.c`, `fill.h` (OKLCH, converted to linear RGB in `web/colour.ts`); inputs from two sliders and two buttons; a debug panel. Live at https://miguelaguerrero.github.io/stimmy/, deployed by `.github/workflows/pages.yml` on every push to `main`.
+
+**Commands.** `npm test` (node's own test runner, 75 tests), `npm run typecheck`, `npm run dev`, `npm run build` (relative paths, so `dist/` can be hosted anywhere).
+
+## Decisions
+
+| Decision | Chosen | Instead of | When |
+|---|---|---|---|
+| Rendering library | three.js (WebGPU, falling back to WebGL2) | Others surveyed | Step 2 |
+| A change that arrives mid-transition | **Cut**: restart one ramp from the current value | Blend overlapping ramps, which needs a pool of tasks | Primitives rebuild |
+| How behaviour is expressed | Plain-data primitive nodes; presets write them | Functions as nodes | Primitives rebuild |
+| Breathing during a press | Keeps going | Fading out | Breathing (owner did not answer; revisit if it feels wrong) |
+| Rate limiting | A node (`limitRate`); a property's `maxRate` compiles to it | A special stage after the graph | limitRate |
+| Properties | Nodes, readable by name | A stage after the graph | Properties as nodes |
+| Shape rendering model | Signed distance fields first; paths converted into distance functions | Paths first | Colour and units |
+| Compound shapes (many shapes acting as one) | Deferred until needed | | Colour and units |
+| Colour | OKLCH channels (`l`, `c`, `h`) plus alpha when needed; named colours converted from CSS hex | RGB channels | Colour and units |
+| Units | CSS pixels | Device pixels, normalised 0 to 1 | Colour and units |
+| Memory | Kept explicit, minimal and inside `State`; never in the environment | Replay from an input log | Self-contained state |
+| Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
+
+## The steps
+
+Each entry lists what was built, then how it compared with the reference: **agrees**, **contradicts**, **unanticipated**, and the **correction** made to the reference.
+
+### Step 1: link inputs to properties (`61be7f8`)
+
+Built: a patch of properties (`rest`) and links (`from`, `to`, `scale`); `resolve` sums each property's links over its rest. No time.
+
+- **Agrees:** properties as named numbers with a rest value; influences summed (the reference's *offset* input); the core has no idea what the numbers mean.
+- **Contradicts:** the reference has signals as nodes with declared range and polarity. Inputs are just names looked up in a plain object, and a missing input counts as 0.
+- **Correction:** signals are noted as plain named inputs; normalisation is not assumed.
+
+### Step 2: draw one circle (`e04883f`, `410bdcd`)
+
+Built: a page outside the library reads sliders, resolves the patch and draws a circle with three.js. Properties gained an optional `range`, clamped once after summing. A hold button feeds a `press` input.
+
+- **Agrees:** the core does not render; the page is a consumer; range is a property's legal limits.
+- **Contradicts:** the reference allows ranges that wrap around. Only clamping exists.
+- **Unanticipated:** a tap was invisible, because without time a press shorter than a resolve shows nothing. This motivated time.
+
+### Step 3: transitions over time, and a debug panel (`64a9ac6`, `3c3a9e4`)
+
+Built: `step(patch, state, inputs, dt)`. A link could declare a transition (duration and curve); each change became a task whose delta arrived over time, overlapping tasks added. Properties gained `maxRate`, which no link can exceed. The page stepped once per frame, showed a debug panel, and later skipped idle frames.
+
+- **Agrees:** steps in seconds, never frames; a generic rate limit assigned from outside (the reference's *limit*).
+- **Contradicts:** the reference has a *smooth* operator as a node. Transitions lived on links as tasks.
+- **Unanticipated:** overlapping tasks needed a pool and a cap per link; the page needed to know when it could stop drawing.
+
+### Step 4: envelopes, anticipation and drop (`07999d1`)
+
+Built: a link could declare an envelope (attack, decay, sustain, release) triggered by its own input; each phase starts from the current level, so a release cuts an attack (the drop). Overshooting curves (`backOut`, `elasticOut`). `isSettled`. The page's hold compresses and springs back; a tap button pulses. Taps shorter than a frame are latched for one step.
+
+- **Agrees:** the reference's *change* operator (turning on and off) and *latch*.
+- **Unanticipated:** the reference had no notion of **phases**, a value that is a function of time between events, with a sustain that holds. Tasks could not express sustain. This led to nodes.
+- **Correction:** the deferred "discrete states or modes" turned out to be needed early, in the form of envelope phases.
+
+### Step 5: the patch as a graph of nodes (`5db7043`)
+
+Built: named nodes that links and other nodes read. An envelope became a **group** of phase nodes with switches (on, off, done); the group holds the state and hands its value to the next phase. `adsr` became a preset. Link shorthand still worked; all earlier tests passed unchanged.
+
+- **Agrees:** the reference's core idea, a small graph of connected values where each node reads what it needs.
+- **Unanticipated:** groups, a structural node whose phases are memoryless and whose state is held once by the group.
+
+### Step 6: every kind rebuilt from primitives; transitions cut (`ed31924`)
+
+Built: the primitive vocabulary (no memory, memory, structure). Gate, scale, transition and adsr became presets that write primitives. Loops became legal through `previous` only. A transition changed from blending overlapping tasks to **cutting**: one ramp, restarted from the current value on each change, which needs fixed memory and behaves like a follower under constant change. `resolve` now steps with unlimited time until settled.
+
+- **Agrees:** open decision 1 (loops only through a delay) is answered the way the reference suggested. *Latch*, *compare*, *delay* (as `previous`) exist.
+- **Contradicts:** the reference's three node kinds (signal, operator, property) collapse into one vocabulary of primitives. Its operator list is replaced: *smooth* is `transition` or `limitRate`; *clock* is `age`; *change* is `gate`.
+- **Correction:** node kinds and operators are annotated with the primitives that replaced them.
+
+### Step 7: breathing (`cfb0810`)
+
+Built: the `wave` primitive (sine, triangle, square, saw); `oscillator`, a free-running cycle on the component's own lifetime clock; `wobble`, a phase that trembles on the phase's own age. The page breathes (radius and glow every 4.5 s) with no input, and trembles while held. `resolve` treats a wave with unlimited time as its average.
+
+- **Agrees:** the reference's *clock* operator.
+- **Unanticipated:** **three clocks** are distinct and all needed: the component's lifetime (free-running, like a synth LFO), a phase's age (restarted each time the phase is entered), and external events. Liveliness inherent to a component needs no input at all.
+
+### Deploy (`b213516`)
+
+Built: `main` branch; GitHub Pages workflow (type check, tests, build, publish) on every push to `main`. The build uses relative paths.
+
+### Step 8: rate limiting as a node (`204496e`)
+
+Built: `limitRate(id, x, rate, initial)`, a `previous` loop that moves at most `rate × dt` per step, reading `dt` from an `age` reset every step. It matches a property's `maxRate` value for value, and can limit a single link. An `age` reset every step now counts as settled. The node version reports settled one step after the property version, never earlier.
+
+- **Unanticipated:** a rate limit needs no special stage; it is a loop of primitives.
+
+### Step 9: properties are nodes (`7050a0b`)
+
+Built: `compile` turns each property into nodes: rest plus each link's output (`add`), its range (`clamp`), its maximum rate (`limitRate`), ending in a node with the property's name. Other nodes and links read a property by name and see its final value in the same step. A property that drives itself must go through `previous`. Properties and nodes share one namespace. `maxRate` must be above 0.
+
+- **Contradicts:** the reference's step order computes properties after all nodes, and its property is "a node that is a destination" that nothing reads. Properties are now ordinary nodes in dependency order, readable by anything.
+- **Agrees:** the reference's guarantee that limits are declared on the property and nothing linked to it can exceed them; the declaration stays on the property, only its execution moved into the graph.
+- **Unanticipated:** **derived states** (a state that depends on a configuration of properties) and **computed values** (one property depending on another) need nothing more than this. A property reading itself is the only loop risk, and it is caught at compile time.
+
+### Step 10: CSS pixels, OKLCH colour, red when big (`84b98d8`)
+
+Built: radius in CSS pixels (rest 80, range 20 to 160); one camera unit per CSS pixel; the shader as an explicit signed distance field. The fill colour is three properties in OKLCH, converted to linear RGB on the page, with chroma reduced when a colour is too vivid for the screen. `big = compare(radius > 115)` and a 0.3 s `transition` drive the three colour channels toward red, hue the short way (through purple).
+
+- **Agrees:** "meaning-dependent mapping lives outside the core": colour conversion is in `web/colour.ts`, and the core sees three numbers.
+- **Unanticipated:** colour is several properties; hue is circular, so a straight mix can go the long way round (solved by computing the short-way change, not by a new primitive); the set of properties a renderer accepts is enforced by nothing. A **schema** derived from the renderer's shape description is proposed, not built.
+
+### Step 11: self-contained state (`b2b59a2`)
+
+Built: a test that stepping depends only on its arguments, and that a state saved as JSON at any point continues exactly. Fixed a flaw: an `age` with no limit stored `Infinity`, which JSON turns into `null`.
+
+- **Agrees:** the reference's patch as plain data; instances own their memory.
+- **Correction:** the reference now states that all memory lives in `State`, which is plain data owned by the caller, and that the environment enters only as inputs and `dt`.
+
+## Not built yet, or open
+
+| Item | Status |
+|---|---|
+| Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
+| Events module | Not built. The core produces flags (`compare`, `gate.on`); nothing reports them |
+| Instances and pools | Not built. One patch, one state |
+| Property *set* and *push* inputs; spring response; wrapping ranges | Not built. Only the summed offset exists |
+| Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
+| Component states (resting and engaged; returning to resting after absence) | Proposed: expose a group's phase as flags. Not built |
+| A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |
+| A property schema derived from the renderer's shape tree | Proposed: shapes expose properties; a patch is checked against them. Not built |
+| Compound shapes (smooth union of several shapes) | Deferred by the owner until needed |
+| Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
+| Debug panel layout on phones | Usable but covers the controls |

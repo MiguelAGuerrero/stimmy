@@ -1,6 +1,6 @@
 # Modulation core: concept draft
 
-Status: reference design, frozen on 2026-12-16. This describes ideas, not an API. Nothing here is implemented.
+Status: reference design, frozen on 2026-12-16, corrected on evidence through 2026-12-17. This describes ideas, not an API. Parts of it are now built; notes marked **As built** say where the implementation settled a point, and what is not built yet. The step-by-step evidence, the decisions and the current state are in [implementation-steps.md](implementation-steps.md), and the architecture as built is drawn in [core-architecture-diagram.svg](core-architecture-diagram.svg). Where this document and the code disagree about what exists, the code and the build log win.
 
 This document is a guide, not a build plan. The library is developed in small working steps, starting from the least that works. After each step, what was built is compared with this guide: where they agree, where the working version contradicts it, and what the guide failed to anticipate. The guide is then corrected by what was learned. Known gaps at the time of freezing are numbered on the diagram and detailed in [live-events-assessment.md](live-events-assessment.md).
 
@@ -28,6 +28,8 @@ The core is an engine with no knowledge of what its numbers mean. It is a modell
 
 So the core is a box with numbers going in on one side and numbers coming out on the other, once per step. The set of properties is the contract between the core and a renderer.
 
+> **As built:** nothing enforces that contract yet. The page reads the property names it knows and ignores the rest. Proposed: the renderer describes its shapes as data (signed distance field primitives first), each shape exposes its parameters as properties, and a patch is checked against that list. Colour is several properties, in OKLCH (`fill.l`, `fill.c`, `fill.h`); lengths are CSS pixels.
+
 Consequences of this boundary:
 
 - **Any renderer can sit on top.** Visuals come first, but sound and haptics are the same kind of consumer.
@@ -38,6 +40,8 @@ Consequences of this boundary:
 - **Safety limits are generic in the core and assigned from outside.** The core can limit how far and how fast any property changes; the layer above knows which properties affect brightness and need it.
 
 Implementation constraints agreed so far: TypeScript, no dependencies.
+
+> **As built:** the core (`src/`) has no dependencies and reads no clock, globals or randomness: a step depends only on its arguments, and all memory is in a plain-data `State` the caller owns, which saves as JSON and continues exactly. The page (`web/`) uses three.js and Vite.
 
 ## The pieces around the core
 
@@ -95,6 +99,8 @@ A feature is any function from a window of readings to a number. Analyses that a
 
 The module holds each signal's declaration (which stream and field, which feature, how long a window, state or amount) and produces the snapshot for each step. The core receives a snapshot and nothing else.
 
+> **As built:** not built. The core receives `inputs`, a plain object of named numbers, plus `dt`. A missing input counts as 0. The page supplies raw slider and button values, and latches a tap shorter than a frame for one step.
+
 ## Events module
 
 Interpretation is not a separate layer of the system. It is a supported module of the library that sits beside the core and reads it.
@@ -123,6 +129,8 @@ A rule consists of:
 Events are delivered at the step in which their trigger falls, so every event can carry values from the core.
 
 The module runs after each step. It holds no opinions of its own: all the arithmetic is in the graph, and the module only notices changes and reports them.
+
+> **As built:** not built. The graph already produces the flags it would watch: `compare`, and `gate`'s `.on` and `.off` edges.
 
 ## Time and sampling: terms
 
@@ -179,6 +187,16 @@ A node is one function in the graph. It has:
 
 Every node's output has a name and can be read from outside, in the same way as any other value. There are three kinds of node.
 
+> **As built:** the three kinds below collapsed into one vocabulary of primitive nodes. Inputs are not nodes but names that a reference falls back to. Properties compile into nodes. Memory is confined to `age`, `latch`, `previous` and `group`:
+>
+> | Kind | Primitives |
+> |---|---|
+> | No memory | `constant`, `add`, `multiply`, `divide`, `clamp`, `compare`, `curve`, `mix`, `wave` |
+> | Memory | `age`, `latch`, `previous` |
+> | Structure | `group`: one phase at a time; phases are memoryless branches reading `@age` and `@from`; switches on a trigger or when a phase is done |
+>
+> Familiar behaviours are presets that write primitives: `gate`, `scale`, `transition`, `limitRate`, `oscillator`, `adsr`, and the phase helpers `hold`, `ramp`, `wobble`.
+
 ### Signal (a node with no inputs)
 
 A signal is a value supplied from outside: loudness, pitch, tap rate, hold duration, or a curve read from tagged media. It is where numbers enter the graph.
@@ -189,6 +207,8 @@ Each signal declares its shape so that everything downstream can rely on it:
 - **Polarity.** Either an amount away from zero (0 to 1, such as loudness) or a deviation around a centre (-1 to 1, such as pitch relative to a reference).
 
 A signal also declares its feature (how its value summarises a window) and whether that value is a state or an amount, as defined under "Time and sampling" above. A tap signal is an amount: the number of taps, or their combined strength, in the window. It is a number like any other.
+
+> **As built:** signals declare nothing. They are named inputs, not normalised; a slider gives 0 to 1 and a button 0 or 1 because the page makes them so.
 
 ### Operator (a node that computes)
 
@@ -208,6 +228,23 @@ An operator reads one or more inputs and computes an output.
 | Combine | Joins several values into one: sum, multiply, maximum, minimum |
 
 Any setting of an operator (a level, a speed, a cap) is an input. It can be a fixed number or connected to another node's output.
+
+> **As built:** how each operator is expressed today.
+>
+> | Operator | As built |
+> |---|---|
+> | Scale and curve | `multiply`, `curve`, `clamp`; inversion is a negative scale |
+> | Smooth | `transition` (one ramp, cut and restarted from the current value on each change) or `limitRate`. No separate rising and falling speeds yet |
+> | Accumulate | Not built |
+> | Rate of change | Not built (expressible with `previous`, `add` and `divide`) |
+> | Delay | `previous`, one step only |
+> | Compare | `compare`. No separate on and off levels yet |
+> | Change | `gate`: `.on` and `.off` are 1 on the step it turns on or off |
+> | Latch | `latch` |
+> | Clock | `age` (seconds since a reset) and `wave`; `oscillator` is a free-running cycle on the component's lifetime |
+> | Combine | `add`, `multiply`, `mix`. No maximum or minimum yet |
+>
+> Not anticipated: **phases**. An envelope is a `group` whose phases (attack, decay, sustain, release) are functions of time between events, each starting from the value the last one handed over. And **three clocks**: the component's lifetime, a phase's age (restarted on entry), and external events.
 
 A flag is a computed value like any other. The core offers it; it does not act on it or attach meaning to it.
 
@@ -230,6 +267,8 @@ It accepts three kinds of input, which are not interchangeable:
 
 A property is rebuilt from its rest value on every step. Nothing carries over unless a node upstream carries it on purpose.
 
+> **As built:** a property declares `rest`, `range` (clamp only; no wrapping) and `maxRate` (units per second; must be above 0). Only the *offset* input exists: the sum of its links. *Set*, *push* and the spring *response* are not built. A property compiles into nodes: rest plus each link (`add`), then range (`clamp`), then maximum rate (`limitRate`), ending in a node named after the property. So a property is not only a destination: any node or link can read it by name and sees its final value in the same step. That is how derived states and computed values work (`big = compare(radius > 115)` turning the fill red). A property that drives itself must go through `previous`. Properties and nodes share one namespace. The rate limit carries the property's last value, so a property with `maxRate` keeps one value of memory.
+
 When influences should combine by a rule other than summing, they are joined by a combine node before they reach the property. The combination rule is visible in the graph as the kind of node where the paths join.
 
 Properties are the "accumulate across sources" half of the library.
@@ -237,6 +276,8 @@ Properties are the "accumulate across sources" half of the library.
 ### Connection
 
 A connection carries one node's output to one input of another node. One output can feed any number of inputs.
+
+> **As built:** two forms. A node's input is a reference: a number, a node's name, or else an input's name. A **link** (`from`, `to`, `scale`) connects anything to a property, with optional `transition` or `envelope` shorthand that compiles into nodes.
 
 Connections are how relationships are encoded:
 
@@ -248,6 +289,8 @@ Connections are how relationships are encoded:
 
 A channel is a path through the graph from a signal to a property. It is a way of talking about and authoring the graph, not a separate thing the core stores.
 
+> **As built:** the term is not used in code. Links play its authoring role.
+
 ### Patch
 
 A patch is the complete description of the nodes and their connections. It is plain data, not code. A rig's behaviour is its patch.
@@ -255,6 +298,8 @@ A patch is the complete description of the nodes and their connections. It is pl
 ### Instance
 
 A patch is a description; an instance is a running copy of it, with its own memory and its own property values. The same patch can run as many instances at once.
+
+> **As built:** not built as a feature, but the shape is there: a compiled patch is shared and read-only, and each `State` is one instance's memory. Two states of the same patch never interfere.
 
 This is how short-lived elements get their motion. A ring that expands and fades is an instance of a small ring patch, in the way a synthesizer gives each note its own copy of the per-note modulation.
 
@@ -267,6 +312,8 @@ This is how short-lived elements get their motion. A ring that expands and fades
 ### Pool
 
 Instances are managed the way a particle system manages particles, because creating and discarding things many times a second is where real-time systems lose smoothness.
+
+> **As built:** not built.
 
 - **Fixed capacity, reserved up front.** Each patch that can be instanced has a pool with a set number of slots. All the memory those slots need is reserved once, when the rig loads.
 - **Creating is claiming a slot; ending is releasing it.** Nothing is built or thrown away while the rig runs, so there are no pauses from memory being allocated and reclaimed.
@@ -291,16 +338,28 @@ Releasing a slot when its lifetime is up is bookkeeping, not interpretation: the
 6. Slots whose lifetime is up are released.
 7. Consumers read whichever node outputs they need, and request new instances for the next step.
 
+> **As built:** one step today, `step(patch, state, inputs, dt)`:
+>
+> 1. Every node is evaluated once, in dependency order, properties included. Memoryless nodes compute from what they read; `age` and `latch` update their memory; a `group` switches phase on a trigger or when its phase is done, carries leftover time into the next phase, and evaluates the active phase.
+> 2. Every `previous` node takes its new value, so during a step all of them read the step before.
+> 3. Link contributions and property values (`wanted` before the rate limit, `values` after) are read into `State`.
+>
+> No events module or pools run. `isSettled(state)` tells a consumer when it can stop stepping; `resolve(patch, inputs)` steps with unlimited time to find where the patch comes to rest.
+
 ## Open decisions
 
 1. **Are loops allowed?** A graph can connect back on itself. The usual answer is that a loop is only legal if it passes through a delay, so the node reads last step's value and the order of computation stays well defined.
+   > **As built: decided.** Only through `previous`; any other loop is rejected when the patch is compiled.
 2. **Does "channel" stay as a concept?** It is described above as a path, useful for authoring. It could also be dropped in favour of nodes and connections alone.
+   > **As built:** unused so far; links do the authoring work.
 3. **Where do event rules live?** They could be part of a rig's data alongside its patch, or registered in code by whoever uses the library.
 4. **May events feed back into the core?** An emitted event could re-enter the graph as an impulse on the next step.
 5. **May instances drive shared values?** If so, each such connection needs a rule for reducing many values to one.
 6. **Fixed or variable step?** Springs behave more predictably with a fixed step length; rendering happens at whatever rate the device manages.
+   > **As built:** variable, one step per drawn frame, capped at 0.1 s. Groups, ramps and `limitRate` give the same result however time is sliced; loops through `previous` depend on the sequence of step lengths. No springs yet.
 
 ## Deferred
 
 - **Ending an instance early, or extending its life.** A ring that lingers while input continues would need this. Fixed lifetimes come first.
 - **Discrete states or modes** layered over continuous values. No rig needs them yet.
+  > **As built:** needed earlier than expected. Envelope phases are discrete states, built as `group`. Component states (resting and engaged, returning to resting after absence) are the next proposed use, by exposing a group's phase as flags.

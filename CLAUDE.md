@@ -1,0 +1,29 @@
+# stimmy
+
+A web-first app that gives a feel-good sensation for emotional regulation: humming, pressing, tapping or a soundboard drive a composable modulation system whose values drive a visual render. The modulation core is a library in `src/`; the page in `web/` is one consumer of it.
+
+## Read first
+
+1. `docs/implementation-steps.md`: where things stand, the owner's decisions, every step so far, and what is not built.
+2. `docs/core-architecture-diagram.svg`: the core as built.
+3. `docs/modulation-core-concepts.md`: the reference design (intent). Notes marked **As built** say where the implementation differs.
+
+## Working method
+
+- Build the least that works, then the next least. After each step, compare it with the reference design, add an **As built** note there, and add the step to `docs/implementation-steps.md`.
+- Ask clarifying questions when a request is underspecified; give one recommendation rather than a survey.
+- Keep the core pure: no dependencies, no clock, no globals, no randomness, no rendering knowledge in `src/`. Memory lives only in `State`.
+- Express behaviour as plain-data primitive nodes. New behaviours are presets that write primitives; add a primitive only when no composition of existing ones will do.
+
+## Commands
+
+- `npm test`: all tests (`node --test`, TypeScript run directly by Node 22)
+- `npm run typecheck`
+- `npm run dev`: the page with Vite
+- `npm run build`: static site in `dist/`, relative paths
+
+Before committing: type check, tests, build, and check the page in a headless browser emulating a phone.
+
+## Branches and deploy
+
+Work on `claude/friendly-heisenberg-c6wyxp` and push to both it and `main`. Every push to `main` runs `.github/workflows/pages.yml`, which tests, builds and publishes to https://miguelaguerrero.github.io/stimmy/.
