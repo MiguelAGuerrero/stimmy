@@ -77,7 +77,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     press("[data-dock]", (value) => value === dock);
     press("[data-drawer]", (value) => value === drawer);
     const toggle = root.querySelector<HTMLButtonElement>("[data-mode-toggle]")!;
-    toggle.textContent = mode === "edit" ? "Play" : "Edit";
+    toggle.textContent = mode === "edit" ? "Play mode" : "Edit";
     toggle.setAttribute("aria-label", mode === "edit" ? "Play: show only the scene" : "Edit: show the editor");
     if (notify) onChange();
   };

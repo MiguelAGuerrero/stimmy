@@ -18,6 +18,7 @@ import { createHand } from "./ui/hand.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { attachShell, type Panel } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
+import { attachTransport, STEP } from "./ui/transport.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { GROUP_COLOURS, modulations, patchGraph } from "./ui/patch-graph.ts";
 import { deviceChain, setAt } from "./ui/devices.ts";
@@ -134,7 +135,20 @@ const timing = { step: 0, draw: 0, panel: 0, gaps: [] as number[], frames: 0, sk
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  let changed = needsDraw;
+  // Paused: nothing steps and the hand is not read, so a touch waits for play;
+  // the picture is still redrawn when it needs to be. A step asked for runs one STEP.
+  const stepping = transport.paused && transport.takeStep();
+  if (transport.paused && !stepping) {
+    lastFrame = now;
+    if (needsDraw) {
+      needsDraw = false;
+      drawing.sync(world, shownInScene);
+      renderer.render(stage, camera);
+      showData(0);
+    }
+    return;
+  }
+  let changed = needsDraw || stepping;
   for (const [name, own] of Object.entries(inputs)) {
     for (const [input, value] of Object.entries(given[name]!)) {
       if (own[input] !== value) changed = true;
@@ -158,7 +172,7 @@ function frame(now: number): void {
     return;
   }
   needsDraw = false;
-  const dt = lastFrame === undefined ? 0 : Math.min((now - lastFrame) / 1000, MAX_STEP);
+  const dt = stepping ? STEP : lastFrame === undefined ? 0 : Math.min((now - lastFrame) / 1000, MAX_STEP);
   if (lastFrame !== undefined) {
     timing.gaps.push(now - lastFrame);
     if (timing.gaps.length > 60) timing.gaps.shift();
@@ -187,8 +201,8 @@ function frame(now: number): void {
   drawing.sync(world, shownInScene);
   renderer.render(stage, camera);
   const t2 = performance.now();
-  showData(dt);
   timing.step = t1 - t0;
+  showData(dt);
   timing.draw = t2 - t1;
   timing.panel = performance.now() - t2;
 }
@@ -290,6 +304,7 @@ function showPanels(): void {
     setGenerator: (generator, on) => switchSource(sources.find((source) => source.name === generator)!, on, name),
     setGeneratorSetting: (generator, key, value) => {
       sources.find((source) => source.name === generator)!.settings[key]!.value = value;
+      transport.showTempo();
     },
     assign: (rack, on) => {
       const offered = Object.keys(live.definition.racks ?? {});
@@ -312,6 +327,7 @@ function showPanels(): void {
     generator: (generator) => sources.find((source) => source.name === generator)!.value,
   });
   needsDraw = true;
+  transport.showTempo();
 }
 
 // The Graph: the selected entity's patch, live (ui/patch-view.ts). A tab beside
@@ -338,12 +354,28 @@ function showPatch(): void {
   });
 }
 
+// The transport, in the top bar (ui/transport.ts).
+const metronome = sources.find((source) => source.name === "metronome")!;
+const transport = attachTransport(document.querySelector("#topbar")!, {
+  tempo: () => ({ period: metronome.settings.period!.value, ...(metronome.state === undefined ? {} : { target: labelOf(metronome.target) }) }),
+  setPeriod: (period) => {
+    const setting = metronome.settings.period!;
+    setting.value = Math.min(Math.max(period, setting.min), setting.max);
+    showPanels();
+  },
+  changed: () => {
+    needsDraw = true;
+  },
+});
+
 // Which panels show: the installed app opens in Play, as someone uses it to
 // feel better; the site opens in Edit.
 const installed = window.matchMedia("(display-mode: standalone)").matches;
 /** The panels showing when they were last looked at, so a change of tab rebuilds only the Graph. */
 let shown = "";
 const shell = attachShell(document.body, installed ? "play" : "edit", () => {
+  // Play is the experience: it never starts paused.
+  if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   const now = (["graph", "console", "inspector"] as Panel[]).filter((panel) => shell.showing(panel)).join(" ");
   if (now !== shown) {
     shown = now;
@@ -406,6 +438,8 @@ const f = (n: number): string => (n < 0 ? "" : " ") + n.toFixed(3);
 function showData(dt: number): void {
   if (shell.showing("inspector")) inspector?.update(world.entities[selected]!);
   if (shell.showing("hierarchy")) hierarchy?.update(world);
+  const between = timing.gaps.length ? timing.gaps.reduce((a, b) => a + b, 0) / timing.gaps.length : 0;
+  transport.update(world.time, { between, step: timing.step }, transport.paused);
   if (shell.showing("devices")) devices?.update();
   patchView?.update();
   // The rest is only worth computing while the Console is showing.

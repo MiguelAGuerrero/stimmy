@@ -24,7 +24,16 @@
         padding: env(safe-area-inset-top) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
         background: var(--panel); border-bottom: 1px solid var(--line); }
       #topbar .brand { font-weight: 600; opacity: 0.85; }
-      #topbar .selected { margin-right: auto; font-size: 13px; opacity: 0.6; }
+      #topbar .selected { margin-right: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; opacity: 0.6; }
+      .transport { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+      .transport button { min-width: 34px; height: 30px; padding: 0 8px; background: #1c1f30; border: 1px solid #343a5c; border-radius: 6px; }
+      .transport button[aria-pressed="true"] { background: #3a4378; border-color: #5568d8; }
+      .transport button:disabled { opacity: 0.35; }
+      .transport .clock { min-width: 4.5em; text-align: right; }
+      .transport .tempo { display: flex; align-items: center; gap: 4px; white-space: nowrap; opacity: 0.85; }
+      .transport .tempo .field { width: 3.6em; padding: 2px 4px; }
+      .transport .frame-time { min-width: 9.5em; white-space: nowrap; opacity: 0.6; }
+      .transport > * { flex: none; }
       #mode { padding: 6px 14px; font-size: 13px; background: #2a2f4a; border: 1px solid #4a5280; border-radius: 6px; }
       #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #sceneView { position: relative; flex: 1; min-height: 0; }
@@ -54,7 +63,7 @@
       @media (max-width: 799px) {
         #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; }
         #centre { position: fixed; top: var(--top); bottom: var(--tabbar); left: 0; right: 0; }
-        #centre > .tabs, .split, #dock > .tabs { display: none; }
+        #centre > .tabs, .split, #dock > .tabs, .transport .tempo, .transport .frame-time { display: none; }
         #hierarchy, #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; height: 50%; border: 0;
           border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); background: var(--panel); }
         .panel .body { padding-left: calc(12px + env(safe-area-inset-left)); padding-right: calc(12px + env(safe-area-inset-right)); }
@@ -197,9 +206,16 @@
   </head>
   <body data-mode="edit">
     <header id="topbar">
-      <button type="button" id="mode" data-mode-toggle>Play</button>
+      <button type="button" id="mode" data-mode-toggle>Play mode</button>
       <span class="brand">stimmy</span>
       <span class="selected" id="selected"></span>
+      <div class="transport" role="group" aria-label="Transport">
+        <button type="button" data-transport="play" aria-pressed="false">❚❚</button>
+        <button type="button" data-transport="step" aria-label="Step once" disabled>▶❘</button>
+        <span class="clock" data-transport="clock" aria-label="Scene time">0:00.0</span>
+        <label class="tempo">♩ <input class="field" type="number" min="30" max="200" step="1" data-transport="bpm" aria-label="Metronome tempo, beats a minute" /> <span data-transport="drives"></span></label>
+        <span class="frame-time" data-transport="meter" title="Time between frames, and time spent stepping the scene"></span>
+      </div>
     </header>
     <aside id="hierarchy" class="panel" data-panel="hierarchy" aria-label="Hierarchy">
       <h2>Hierarchy</h2>

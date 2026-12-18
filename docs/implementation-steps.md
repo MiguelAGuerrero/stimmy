@@ -643,6 +643,22 @@ Checks: typecheck, 162 tests and the build pass. The 4 new tests check the frame
 - **Agrees:** the plan's device chain.
 - **Not yet:** a preset's defaults are not shown, only what the definition writes (steadyBeat's tolerance). Dials are fields with a drag, not knobs. "+ N more" folding. A setting's own limits (a preset says none). Devices cannot be added, removed or rewired. The steps above keep the panels they were written with.
 
+### Step 40: the transport (editor plan, slice 5)
+
+Built: `web/ui/transport.ts`, in the top bar.
+- **Pause and play.** Paused, the scene's time stops: nothing steps, and the hand is not read, so a touch or key waits until play. The picture is still redrawn when something else changes it (a hide, a resize).
+- **Step.** While paused, each press runs one step of a sixtieth of a second (`STEP`), with the inputs as they are.
+- **The clock:** the scene's time, as minutes, seconds and tenths (`clock`).
+- **The tempo:** the metronome's tempo in beats a minute, and what it drives ("→ circle", or "metronome off"). Typing a tempo sets the metronome's period, within its limits; the device chain's period and the tempo follow each other.
+- **The frame-time meter:** the time between frames, and the time spent stepping, written four times a second at most.
+- **Play mode is never paused:** entering it plays. The mode button now reads "Play mode", so it is not taken for the transport's ▶.
+- On a phone the top bar keeps pause, step and the clock; the tempo and the meter are desktop only.
+
+Checks: typecheck, 163 tests and the build pass; the new test checks the clock's format. On a 1280 × 800 desktop: the clock runs; paused, it holds for 0.8 s; six steps move it by a tenth of a second; a tempo of 120 sets the metronome's period to 0.5 in the device chain; switching the metronome on reads "→ circle"; entering Play mode unpauses. On an emulated phone the top bar fits Play mode, the name, pause, step and the clock. No errors.
+
+- **Agrees:** the plan's transport.
+- **Not yet:** keys for pause and step; a tap tempo. The meter does not show the time spent drawing.
+
 ## Not built yet, or open
 
 | Item | Status |

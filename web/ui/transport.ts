@@ -1,0 +1,106 @@
+// The transport, in the top bar: after Unity's Play, Pause and Step, and a
+// DAW's transport, tempo and CPU meter (docs/editor-plan.md).
+//
+//   pause and play   pause stops the scene's time: nothing steps and the hand
+//                    is not read, so a touch waits until play. Drawing goes on
+//   step             while paused, one step of a sixtieth of a second
+//   clock            the scene's time
+//   tempo            the metronome's tempo, in beats a minute, and what it
+//                    drives; editing it sets the metronome's period
+//   meter            the time between frames and the time spent stepping
+//
+// It only shows and reports; the page owns the scene and its sources.
+
+/** The length of one step taken by the Step button: a frame at 60 frames a second. */
+export const STEP = 1 / 60;
+
+export interface TransportHooks {
+  /** The metronome's period, in seconds, and whether it is on and where. */
+  readonly tempo: () => { period: number; target?: string };
+  readonly setPeriod: (period: number) => void;
+  /** Called when play or pause changes, and for each step asked for. */
+  readonly changed: () => void;
+}
+
+export interface Transport {
+  readonly paused: boolean;
+  /** Steps asked for while paused and not yet taken; taking one lowers it. */
+  takeStep(): boolean;
+  setPaused(paused: boolean): void;
+  /** Show the clock and meter. Cheap to call every frame: the page is written a few times a second at most. */
+  update(time: number, frame: { between: number; step: number }, force?: boolean): void;
+  /** Show the tempo again, after the metronome changed. */
+  showTempo(): void;
+}
+
+const pad = (n: number, width: number) => String(n).padStart(width, "0");
+
+/** The scene's time as minutes, seconds and tenths. */
+export function clock(seconds: number): string {
+  const tenths = Math.floor(seconds * 10);
+  return `${Math.floor(tenths / 600)}:${pad(Math.floor(tenths / 10) % 60, 2)}.${tenths % 10}`;
+}
+
+export function attachTransport(bar: HTMLElement, hooks: TransportHooks): Transport {
+  const play = bar.querySelector<HTMLButtonElement>("[data-transport=play]")!;
+  const step = bar.querySelector<HTMLButtonElement>("[data-transport=step]")!;
+  const time = bar.querySelector<HTMLElement>("[data-transport=clock]")!;
+  const bpm = bar.querySelector<HTMLInputElement>("[data-transport=bpm]")!;
+  const drives = bar.querySelector<HTMLElement>("[data-transport=drives]")!;
+  const meter = bar.querySelector<HTMLElement>("[data-transport=meter]")!;
+  let paused = false;
+  let steps = 0;
+  let shownAt = -Infinity;
+
+  const show = () => {
+    play.textContent = paused ? "▶" : "❚❚";
+    play.setAttribute("aria-label", paused ? "Play the scene" : "Pause the scene");
+    play.setAttribute("aria-pressed", String(paused));
+    step.disabled = !paused;
+  };
+  const setPaused = (next: boolean) => {
+    paused = next;
+    steps = 0;
+    show();
+    hooks.changed();
+  };
+  play.addEventListener("click", () => setPaused(!paused));
+  step.addEventListener("click", () => {
+    if (!paused) return;
+    steps++;
+    hooks.changed();
+  });
+  bpm.addEventListener("change", () => {
+    const beats = bpm.valueAsNumber;
+    if (!Number.isFinite(beats) || beats <= 0) return;
+    hooks.setPeriod(60 / beats);
+    showTempo();
+  });
+  const showTempo = () => {
+    const { period, target } = hooks.tempo();
+    if (document.activeElement !== bpm) bpm.value = String(Math.round(60 / period));
+    drives.textContent = target === undefined ? "metronome off" : `→ ${target}`;
+  };
+  show();
+  showTempo();
+
+  return {
+    get paused() {
+      return paused;
+    },
+    takeStep() {
+      if (steps === 0) return false;
+      steps--;
+      return true;
+    },
+    setPaused,
+    update(seconds, frame, force = false) {
+      const now = performance.now();
+      if (!force && now - shownAt < 250) return;
+      shownAt = now;
+      time.textContent = clock(seconds);
+      meter.textContent = `${frame.between.toFixed(1)} ms · step ${frame.step.toFixed(2)}`;
+    },
+    showTempo,
+  };
+}
