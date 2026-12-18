@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compile } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene } from "../src/scene/index.ts";
+import { createScene, type EntityDefinition } from "../src/scene/index.ts";
 import { SCENE } from "../web/scene.ts";
 import { patchGraph } from "../web/ui/patch-graph.ts";
 
@@ -20,10 +20,10 @@ test("every compiled node of the patch is a part of exactly one box", () => {
 test("the groups are the entity, then its assigned racks, and each named node is in its own", () => {
   assert.deepEqual(graph.groups, ["circle", "breathing", "excitement"]);
   assert.equal(box("node:pulse")?.group, "circle");
-  assert.equal(box("node:pulse")?.what, "adsr");
+  assert.equal(box("node:pulse")?.type, "adsr");
   assert.equal(box("node:breath")?.group, "breathing");
   assert.equal(box("node:mood")?.group, "excitement");
-  assert.equal(box("node:mood")?.what, "states");
+  assert.equal(box("node:mood")?.type, "states");
   // A named node inside another's name is its own box.
   assert.ok(box("node:flurry.extra"));
   // With nothing assigned, there is only the entity.
@@ -70,4 +70,35 @@ test("a node box sits just before the nearest box that reads it", () => {
   }
   // Breath drives properties only, so it is beside them.
   assert.equal(box("node:breath")?.column, last - 1);
+});
+
+test("a box read before it is evaluated is still read forward, not as a loop (review finding 34.M1)", () => {
+  // `t` is a transition whose first part, `t.previousInput`, is evaluated
+  // before `late2`, which it reads; `late2` is named after `t`. Evaluation
+  // order differs from the wires' order, and the wire is still forward.
+  const definition = {
+    shape: "disc",
+    properties: { radius: { rest: 10, range: { min: 0, max: 100 } } },
+    nodes: {
+      gate: { preset: "gate", input: "hit" },
+      t: { preset: "transition", input: "late2", duration: 0.3 },
+      late2: { op: "multiply", a: "gate", b: 2 },
+      // A real loop: it reads its own output through `previous`.
+      echo: { op: "add", a: "late2", b: "echo.last" },
+      "echo.last": { op: "previous", x: "echo" },
+    },
+    links: [{ from: "t", to: "radius", scale: 10 }, { from: "echo", to: "radius", scale: 1 }],
+    exposes: { properties: ["radius"], events: {}, inputs: { hit: { min: 0, max: 1 } } },
+  } as const satisfies EntityDefinition;
+  const scene = createScene({ entities: { x: { definition, racks: [], position: { x: 0, y: 0 } } } }, LIBRARY);
+  const g = patchGraph("x", scene.entities.x!, LIBRARY);
+  const find = (from: string, to: string) => g.wires.find((w) => w.from === from && w.to === to);
+  const at = (key: string) => g.boxes.find((b) => b.key === key)!.column;
+  assert.equal(find("node:late2", "node:t")?.back, false);
+  assert.ok(at("node:late2") < at("node:t"));
+  assert.ok(at("node:gate") < at("node:late2"));
+  // `echo.last` is its own box (a named node), and reading it is through `previous`.
+  assert.equal(find("node:echo", "node:echo.last")?.back, true);
+  assert.equal(find("node:echo.last", "node:echo")?.back, false);
+  for (const w of g.wires.filter((w) => !w.back)) assert.ok(at(w.from) < at(w.to), `${w.from} > ${w.to}`);
 });

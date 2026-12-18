@@ -114,15 +114,18 @@
 
       /* The Graph: the patch view, filling the scene view. */
       #patch { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; padding-top: 8px; background: #07070c; }
-      #patch > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px; }
-      #patch .patch-title { flex: 1; margin: 0; font: 600 15px system-ui, sans-serif; }
-      #patch .patch-legend { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
-      #patch .patch-fit { padding: 6px 12px; font-size: 13px; background: rgba(20, 20, 30, 0.8); border: 1px solid #343a5c; border-radius: 6px; }
+      /* One row: the title, the legend (scrolled sideways where it does not fit), Fit and close. */
+      #patch > header { display: flex; align-items: center; gap: 4px 8px; padding: 0 calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); }
+      #patch .patch-title { margin: 0; font: 600 15px system-ui, sans-serif; white-space: nowrap; }
+      #patch .patch-legend { display: flex; flex: 1 1 auto; min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+      #patch .patch-fit { min-height: 44px; padding: 6px 12px; font-size: 13px; background: rgba(20, 20, 30, 0.8); border: 1px solid #343a5c; border-radius: 6px; }
       #patch .patch-fit[aria-pressed="true"] { background: #3a4378; border-color: #5568d8; }
-      #patch .patch-legend span { padding: 2px 8px; font-size: 12px; border: 1px solid; border-radius: 10px; }
-      #patch .patch-close { width: 36px; height: 36px; font-size: 20px; background: none; border: 0; }
-      #patch .patch-hint { margin: 4px 12px 6px; font-size: 12px; opacity: 0.6; }
+      #patch .patch-legend span { flex: none; white-space: nowrap; padding: 2px 8px; font-size: 12px; border: 1px solid; border-radius: 10px; }
+      #patch .patch-close { width: 44px; height: 44px; font-size: 20px; background: none; border: 0; }
+      #patch .patch-hint { margin: 2px calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left)); font-size: 12px; opacity: 0.7; }
       #patch .patch-body { flex: 1; overflow: auto; touch-action: pan-x pan-y; }
+      /* Landscape on a phone: the hint keeps to one line. */
+      @media (max-height: 500px) { #patch .patch-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; } }
       .patch-canvas { position: relative; }
       .patch-canvas svg { position: absolute; inset: 0; pointer-events: none; }
       .patch-canvas path { fill: none; stroke-width: 1.5; opacity: 0.45; }
@@ -130,16 +133,20 @@
       /* A chosen box: its wires stand out, the rest fall back. */
       .patch-canvas svg.focused path { opacity: 0.12; }
       .patch-canvas svg.focused path.near { opacity: 1; stroke-width: 2.5; }
-      .patch-band { position: absolute; box-sizing: border-box; border: 1px dashed; border-radius: 10px; opacity: 0.45;
+      /* A band's border is faint (its colour carries the alpha); its label is not. */
+      .patch-band { position: absolute; box-sizing: border-box; border: 1px dashed; border-radius: 10px;
         padding: 3px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-      .patch-heading { position: absolute; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.5; }
+      .patch-heading { position: absolute; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.75; }
       .patch-box { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 3px 8px; overflow: hidden;
-        text-align: left; background: #12121c; border: 1.5px solid; border-radius: 8px; }
+        text-align: left; background: #12121c; border: 1.5px solid; border-radius: 8px; contain: strict; }
+      /* A pad is held by a finger that drifts: the panel must not take it as a scroll (review finding 42.H1). */
+      .patch-box.holdable { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .patch-box b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .patch-box span { font-size: 11px; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .patch-box i { font-style: normal; font-variant-numeric: tabular-nums; color: #fff; }
       .patch-box.input, .patch-box.source, .patch-box.property { border-style: dotted; border-color: #8a90b0 !important; }
       .patch-box.chosen { background: #2a2f4a; }
+      .patch-box.near { background: #1c2038; }
       .patch-box[aria-pressed="true"] { background: #3a4378; }
       .patch-box.source[aria-pressed="false"] i { opacity: 0.5; }
       .patch-detail { max-height: 38%; overflow: auto; padding: 8px calc(14px + env(safe-area-inset-right)) 12px 14px;
@@ -323,9 +330,9 @@
         <section id="patch" data-panel="graph" aria-label="Graph" hidden>
           <header>
             <h2 class="patch-title"></h2>
+            <div class="patch-legend"></div>
             <button type="button" class="patch-fit" aria-pressed="false">Fit</button>
             <button type="button" class="patch-close" data-close aria-label="Close the graph">×</button>
-            <div class="patch-legend"></div>
           </header>
           <p class="patch-hint"></p>
           <div class="patch-body"></div>

@@ -11,7 +11,8 @@
 // Each node box belongs to a group: the entity itself, or the rack that
 // brought it. A wire goes from the box that holds what is read to the box
 // that reads it. A wire that reads a property, or goes through `previous`,
-// runs backwards: it is a loop, drawn as one.
+// runs backwards: it is a loop, drawn as one. So is a direct read that closes
+// a cycle between boxes (one box's parts read another's and are read by it).
 
 import { compile, type CompiledNode, type Source } from "../../src/core/index.ts";
 import { buildRack, type LiveEntity, type Registry } from "../../src/scene/index.ts";
@@ -28,7 +29,7 @@ export interface Box {
   /** The compiled nodes inside it, in evaluation order. */
   readonly parts: string[];
   /** What the node is: its preset, `states`, or its primitive op. */
-  readonly what: string;
+  readonly type: string;
   column: number;
   row: number;
 }
@@ -38,7 +39,7 @@ export interface Wire {
   readonly to: string;
   /** The group whose node or link does the reading. */
   readonly group?: string;
-  /** Reads a property, or through `previous`: a loop. */
+  /** Reads a property, or through `previous`, or closes a cycle of boxes: a loop. */
   readonly back: boolean;
 }
 
@@ -49,6 +50,8 @@ export interface PatchGraph {
   readonly groups: readonly string[];
   /** The number of columns. */
   readonly columns: number;
+  /** Each compiled node's primitive op, by id, for the parts list. */
+  readonly ops: ReadonlyMap<string, string>;
 }
 
 /** A source wired to the entity: its name and the input it drives. */
@@ -98,10 +101,10 @@ function owners(name: string, live: LiveEntity, registry: Registry) {
   const { definition } = live;
   const groups: string[] = [name];
   const named = new Map<string, string>(); // named node → group
-  const what = new Map<string, string>();
+  const types = new Map<string, string>();
   for (const [id, node] of Object.entries(definition.nodes)) {
     named.set(id, name);
-    what.set(id, "preset" in node ? node.preset : "states" in node ? "states" : node.op);
+    types.set(id, "preset" in node ? node.preset : "states" in node ? "states" : node.op);
   }
   // Each link's group: the entity's links first, then each rack's.
   const linkGroups: string[] = definition.links.map(() => name);
@@ -113,17 +116,17 @@ function owners(name: string, live: LiveEntity, registry: Registry) {
     if (!("rack" in use)) {
       for (const [id, node] of Object.entries(use.nodes)) {
         named.set(id, rack);
-        what.set(id, "preset" in node ? node.preset : "states" in node ? "states" : node.op);
+        types.set(id, "preset" in node ? node.preset : "states" in node ? "states" : node.op);
       }
     } else {
       for (const id of topLevel(Object.keys(built.nodes))) {
         named.set(id, rack);
-        what.set(id, String(use.rack));
+        types.set(id, String(use.rack));
       }
     }
     linkGroups.push(...built.links.map(() => rack));
   }
-  return { groups, named, what, linkGroups };
+  return { groups, named, types, linkGroups };
 }
 
 /** One link into a property: what drives it, and the group that brought it. */
@@ -146,14 +149,14 @@ export function modulations(name: string, live: LiveEntity, registry: Registry):
 export function patchGraph(name: string, live: LiveEntity, registry: Registry, sources: readonly WiredSource[] = []): PatchGraph {
   const patch = live.entity.patch;
   const program = compile(patch);
-  const { groups, named, what, linkGroups } = owners(name, live, registry);
+  const { groups, named, types, linkGroups } = owners(name, live, registry);
 
   const boxes = new Map<string, Box>();
-  const box = (kind: BoxKind, boxName: string, group?: string, kindWhat: string = kind): Box => {
+  const box = (kind: BoxKind, boxName: string, group?: string, type: string = kind): Box => {
     const key = `${kind}:${boxName}`;
     let found = boxes.get(key);
     if (found === undefined) {
-      found = { key, kind, name: boxName, group, parts: [], what: kindWhat, column: 0, row: 0 };
+      found = { key, kind, name: boxName, group, parts: [], type, column: 0, row: 0 };
       boxes.set(key, found);
     }
     return found;
@@ -178,16 +181,22 @@ export function patchGraph(name: string, live: LiveEntity, registry: Registry, s
     let into: Box;
     if (link !== undefined) into = box("property", program.links[link]!.to);
     else if (property !== undefined && (node === undefined || property.length >= node.length)) into = box("property", property);
-    else if (node !== undefined) into = box("node", node, named.get(node), what.get(node));
+    else if (node !== undefined) into = box("node", node, named.get(node), types.get(node));
     else into = box("node", id, name, entry.node.op);
     into.parts.push(id);
     partOf.set(id, into);
   }
 
-  // The wires: from what each node reads to the box it is part of.
-  const order = [...new Set(program.order.map((entry) => partOf.get(entry.id)!.key))];
-  const place = new Map(order.map((key, i) => [key, i]));
-  const wires = new Map<string, Wire>();
+  // The wires: from what each node reads to the box it is part of. A read
+  // through `previous`, or of a property, is one step late: the core lets it
+  // close a loop, so it is drawn as one. Where a box also reads the same box
+  // directly, the direct read wins.
+  const place = new Map<string, number>();
+  for (const entry of program.order) {
+    const key = partOf.get(entry.id)!.key;
+    if (!place.has(key)) place.set(key, place.size);
+  }
+  const wires = new Map<string, { from: string; to: string; group: string | undefined; back: boolean }>();
   const wire = (from: Box, to: Box, group: string | undefined, back: boolean) => {
     if (from === to) return;
     const key = `${from.key}>${to.key}`;
@@ -208,53 +217,92 @@ export function patchGraph(name: string, live: LiveEntity, registry: Registry, s
         : read.kind === "input" ? box("input", read.name)
         : undefined;
       if (from === undefined) continue;
-      const back = entry.node.op === "previous" || from.kind === "property" ||
-        (from.kind === "node" && to.kind === "node" && place.get(from.key)! > place.get(to.key)!);
-      wire(from, to, group, back);
+      wire(from, to, group, entry.node.op === "previous" || from.kind === "property");
     }
   }
 
-  // Columns: sources, inputs, then node boxes, then properties. A node box
-  // goes as late as it can: just before the nearest box that reads it, so
-  // wires stay short (its longest forward path from the inputs sets how many
-  // columns there are, and where a box with no reader goes).
-  const depth = new Map<string, number>();
-  for (const key of order) {
-    const b = boxes.get(key)!;
-    if (b.kind !== "node") continue;
-    let d = 0;
-    for (const w of wires.values()) {
-      if (w.to !== key || w.back) continue;
-      const from = boxes.get(w.from)!;
-      if (from.kind === "node") d = Math.max(d, (depth.get(w.from) ?? 0) + 1);
+  // The box graph of the direct reads can still have cycles: one box's parts
+  // can read another's and be read by it, as the core evaluates part by part.
+  // Find them (strongly connected components, Tarjan's), and inside each one
+  // draw as loops the wires that run against evaluation order.
+  const readers = new Map<string, string[]>([...boxes.keys()].map((key) => [key, []]));
+  for (const w of wires.values()) if (!w.back) readers.get(w.from)!.push(w.to);
+  const component = new Map<string, number>();
+  {
+    const index = new Map<string, number>();
+    const low = new Map<string, number>();
+    const stack: string[] = [];
+    const onStack = new Set<string>();
+    let components = 0;
+    const visit = (key: string): void => {
+      index.set(key, index.size);
+      low.set(key, index.get(key)!);
+      stack.push(key);
+      onStack.add(key);
+      for (const next of readers.get(key)!) {
+        if (!index.has(next)) {
+          visit(next);
+          low.set(key, Math.min(low.get(key)!, low.get(next)!));
+        } else if (onStack.has(next)) low.set(key, Math.min(low.get(key)!, index.get(next)!));
+      }
+      if (low.get(key) === index.get(key)) {
+        for (let top = ""; top !== key; ) {
+          top = stack.pop()!;
+          onStack.delete(top);
+          component.set(top, components);
+        }
+        components++;
+      }
+    };
+    for (const key of boxes.keys()) if (!index.has(key)) visit(key);
+  }
+  for (const w of wires.values()) {
+    if (!w.back && component.get(w.from) === component.get(w.to) && place.get(w.from)! > place.get(w.to)!) w.back = true;
+  }
+  // The direct reads now form no cycle: put the boxes in topological order.
+  const forward = [...wires.values()].filter((w) => !w.back);
+  const into = new Map<string, string[]>([...boxes.keys()].map((key) => [key, []]));
+  const out = new Map<string, string[]>([...boxes.keys()].map((key) => [key, []]));
+  for (const w of forward) {
+    into.get(w.to)!.push(w.from);
+    out.get(w.from)!.push(w.to);
+  }
+  const byPlace = (a: string, b: string) => (place.get(a) ?? -1) - (place.get(b) ?? -1);
+  const waiting = new Map([...boxes.keys()].map((key) => [key, into.get(key)!.length]));
+  const ready = [...boxes.keys()].filter((key) => waiting.get(key) === 0).sort(byPlace);
+  const sorted: string[] = [];
+  while (ready.length > 0) {
+    const key = ready.shift()!;
+    sorted.push(key);
+    for (const next of out.get(key)!) {
+      waiting.set(next, waiting.get(next)! - 1);
+      if (waiting.get(next) === 0) ready.push(next);
     }
-    depth.set(key, d);
+  }
+
+  // Columns: sources, inputs, then node boxes, then properties. A node box's
+  // depth is its longest path of direct reads from the inputs; the deepest
+  // sets how many node columns there are.
+  const isNode = (key: string) => boxes.get(key)!.kind === "node";
+  const depth = new Map<string, number>();
+  for (const key of sorted) {
+    if (!isNode(key)) continue;
+    depth.set(key, Math.max(0, ...into.get(key)!.filter(isNode).map((from) => depth.get(from)! + 1)));
   }
   const deepest = Math.max(0, ...depth.values());
-  const late = new Map<string, number>([...depth.keys()].map((key) => [key, deepest]));
-  // Evaluation order is not always the wires' order, so settle by repeating.
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const key of [...order].reverse()) {
-      if (!late.has(key)) continue;
-      let at = deepest;
-      for (const w of wires.values()) {
-        if (w.from !== key || w.back) continue;
-        const reader = late.get(w.to);
-        if (reader !== undefined) at = Math.min(at, reader - 1);
-      }
-      at = Math.max(at, depth.get(key)!);
-      if (at !== late.get(key)) {
-        late.set(key, at);
-        changed = true;
-      }
-    }
+  // Each node box goes as late as it can: just before its nearest reader, so
+  // wires stay short. In reverse topological order, its readers are placed first.
+  const column = new Map<string, number>();
+  for (const key of [...sorted].reverse()) {
+    if (!isNode(key)) continue;
+    const readBy = out.get(key)!;
+    column.set(key, readBy.length === 0 ? deepest : Math.min(...readBy.map((to) => (isNode(to) ? column.get(to)! : deepest + 1) - 1)));
   }
   const firstNode = sources.length > 0 ? 2 : 1;
   for (const b of boxes.values()) {
     b.column = b.kind === "source" ? 0
       : b.kind === "input" ? firstNode - 1
-      : b.kind === "node" ? firstNode + late.get(b.key)!
+      : b.kind === "node" ? firstNode + column.get(b.key)!
       : firstNode + deepest + 1;
   }
   // Rows: down each column, by group, then in evaluation order.
@@ -264,5 +312,6 @@ export function patchGraph(name: string, live: LiveEntity, registry: Registry, s
     [...boxes.values()].filter((b) => b.column === c).sort((a, b) => rank(a) - rank(b)).forEach((b, i) => (b.row = i));
   }
 
-  return { boxes: [...boxes.values()], wires: [...wires.values()], groups, columns };
+  return { boxes: [...boxes.values()], wires: [...wires.values()].map((w) => ({ ...w })), groups, columns,
+    ops: new Map(program.order.map((entry) => [entry.id, entry.node.op as string])) };
 }
