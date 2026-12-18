@@ -5,6 +5,13 @@ The premise of stimmy is that many kinds of media can stand for the interactions
 1. **A vocabulary:** a small, sharp set of virtual inputs that any means produces and any entity listens to. Fingers, keys, sounds, generators and later a microphone become means that speak it. Because it is shared, anything that produces input fits anything that reads it.
 2. **Sounds that speak it:** an imported sound is a clip, with notes and moments marked on it in the vocabulary's words. One click plays it and drives the entity in step with what is heard.
 
+**Mockup:** [mockups/sound.html](mockups/sound.html). Open it with `#desktop`, `#phone-sounds` or `#phone-play`. Screenshots:
+- [desktop](mockups/sound-desktop.png)
+- [phone, Sounds](mockups/sound-phone-sounds.png)
+- [phone, Play](mockups/sound-phone-play.png)
+
+The mockup is not the app: its waveform and times are invented.
+
 The vocabulary is modelled on a DAW's. A DAW names its controls by what they carry, not by the hand that makes them. A *note* can come from a key, a pad or a sequencer, and a synth cannot tell which.
 
 ## Decisions (the owner, after step 42)
@@ -18,7 +25,8 @@ The vocabulary is modelled on a DAW's. A DAW names its controls by what they car
 | A click on a sound | **Plays it, and drives inputs in step with it** | Driving inputs silently; each region a button of its own |
 | Sounds' marks, at first | **The vocabulary's moments and spans** (the owner's "tap, hold and release", put into the vocabulary's words) | Every word from the start |
 | Where sounds are kept | **On this device** (IndexedDB): they survive a reload and work offline | This session only; an exportable project file |
-| Order | **One plan, the vocabulary first**; a mockup once the vocabulary is agreed | Two plans; building at once |
+| Order | **One plan, the vocabulary first**; a mockup once the vocabulary was agreed | Two plans; building at once |
+| The open questions below | **Approved as recommended** | |
 
 ## The four shapes
 
@@ -126,7 +134,7 @@ On a phone, import a wind-up sound effect. Mark a note over the winding and a hi
 
 ## Open questions
 
-Each has a recommendation, used unless the owner says otherwise.
+**Approved as recommended** by the owner, with the vocabulary.
 
 1. **DAW names or feeling names for the words?** The DAW names (`note`, `mod`) describe the signal and are neutral about the means, which is the point of the vocabulary. Feeling names (`hold`, `tension`) say what they are for, but slide back towards gestures. *Recommended:* the DAW names as the words, with the feeling shown beside each in the editor ("mod: build-up").
 2. **`mod` or `tension`?** "Mod" is the least self-explanatory word in the table. *Recommended:* keep `mod`, as a DAW user would expect, and show "build-up" beside it.

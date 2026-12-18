@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of the interaction plan (docs/interaction-plan.md): the
+  vocabulary in the Inspector, the Sounds panel with its clip editor, and the
+  soundboard in Play mode. Not the app: nothing runs, the waveform and times
+  are invented. Open it with #desktop, #phone-sounds or #phone-play; the
+  screenshots in this folder were taken from it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy sounds: mockup</title>
+<style>
+  :root {
+    --bg: #07070c; --panel: #11121a; --panel2: #161824; --line: #262a3d; --text: #d8d8e0; --dim: #8a8fa8;
+    --accent: #5568d8; --own: #7fb0ff;
+    /* The four shapes. */
+    --moment: #ff8c9a; --span: #7fb0ff; --level: #6bdfb0; --direction: #ffc46b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px system-ui, sans-serif; }
+  body > section { display: none; height: 100%; }
+  body[data-view="desktop"] #desktop, body[data-view^="phone"] #phone { display: grid; }
+  h3 { margin: 0; font: 600 11px system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+  .dim { color: var(--dim); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); color: var(--text); white-space: nowrap; }
+  .btn.on { background: #2a3160; border-color: var(--accent); }
+  .tabs { display: flex; gap: 2px; padding: 0 6px; background: var(--panel2); border-bottom: 1px solid var(--line); }
+  .tabs span { padding: 7px 12px; color: var(--dim); }
+  .tabs span.on { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-bottom-color: var(--panel); margin-bottom: -1px; border-radius: 6px 6px 0 0; }
+  .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel2); border-bottom: 1px solid var(--line); }
+  .topbar .brand { font-weight: 700; }
+  .lcd { font: 12px ui-monospace, Menlo, monospace; padding: 5px 10px; background: #0a0b12; border: 1px solid var(--line); border-radius: 6px; color: #9fe0c0; }
+  .panel { background: var(--panel); border-right: 1px solid var(--line); overflow: hidden; display: flex; flex-direction: column; }
+  .panel .head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .view { position: relative; flex: 1; overflow: hidden; background: #050508; }
+  .disc { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); }
+  .halo { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(140, 170, 255, 0.35), rgba(140, 170, 255, 0) 70%); }
+
+  /* A shape tag: the vocabulary's four shapes, each its own colour. */
+  .shape { display: inline-block; padding: 0 6px; font-size: 10px; border: 1px solid; border-radius: 8px; white-space: nowrap; }
+  .shape.moment { color: var(--moment); } .shape.span { color: var(--span); } .shape.level { color: var(--level); } .shape.direction { color: var(--direction); }
+
+  /* The Inspector's inputs, by word. */
+  .inputs { display: grid; gap: 8px; padding: 10px; }
+  .word { display: grid; grid-template-columns: 86px 1fr 52px; align-items: center; gap: 8px; }
+  .word b { font-weight: 600; }
+  .word small { display: block; color: var(--dim); font-size: 11px; }
+  .slider { height: 6px; background: #0a0b12; border: 1px solid var(--line); border-radius: 3px; position: relative; }
+  .slider i { position: absolute; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: #4a7dff; }
+  .pad { display: inline-flex; align-items: center; justify-content: center; height: 34px; border: 1px solid var(--line); border-radius: 6px; background: #1b1e30; }
+  .pad.on { background: #3a4378; border-color: var(--accent); }
+  .feeds { font-size: 11px; color: var(--level); }
+  .private { font-size: 11px; color: var(--dim); border: 1px dashed #3a3f5a; border-radius: 8px; padding: 0 6px; }
+
+  /* The Sounds panel: the list, then the clip editor. */
+  .sounds { display: grid; grid-template-columns: 250px 1fr; gap: 0; flex: 1; min-height: 0; }
+  .list { border-right: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+  .list .tools { display: flex; gap: 6px; }
+  .sound { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #12121c; }
+  .sound.sel { border-color: var(--accent); background: #1a1e36; }
+  .sound .play { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #23284a; }
+  .sound small { display: block; color: var(--dim); font-size: 11px; }
+  .clip { display: flex; flex-direction: column; min-width: 0; padding: 8px 10px; gap: 6px; }
+  .clip .bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .clip .bar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  .lanes { position: relative; display: grid; grid-template-columns: 82px 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #0b0c14; }
+  .lanes > .label { padding: 0 8px; display: flex; flex-direction: column; justify-content: center; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); font-size: 11px; color: var(--dim); }
+  .lanes > .lane { position: relative; border-bottom: 1px solid var(--line); }
+  .lanes > :nth-last-child(-n + 2) { border-bottom: 0; }
+  .ruler { height: 20px; font: 10px ui-monospace, Menlo, monospace; color: var(--dim); }
+  .ruler span { position: absolute; top: 4px; transform: translateX(-50%); }
+  .wave { height: 76px; }
+  .wave svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .moments { height: 30px; } .spans { height: 34px; } .auto { height: 40px; }
+  .mark { position: absolute; top: 5px; bottom: 5px; border-radius: 5px; border: 1.5px solid; display: flex; align-items: center; padding: 0 6px; font-size: 11px; white-space: nowrap; }
+  .mark.note { background: rgba(127, 176, 255, 0.18); border-color: var(--span); }
+  .mark.sel { box-shadow: 0 0 0 2px #fff inset; }
+  .mark .edge { position: absolute; top: 3px; bottom: 3px; width: 4px; border-radius: 2px; background: var(--span); }
+  .hit { position: absolute; top: 4px; bottom: 4px; width: 2px; background: var(--moment); }
+  .hit::after { content: attr(data-word); position: absolute; left: 5px; top: 0; font-size: 11px; color: var(--moment); }
+  .hit::before { content: ""; position: absolute; left: -5px; top: -1px; border: 6px solid transparent; border-top-color: var(--moment); }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; opacity: 0.85; pointer-events: none; }
+  .ghost { opacity: 0.45; border-style: dashed !important; }
+  .detail { display: grid; grid-template-columns: auto auto auto auto 1fr auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #12121c; }
+  .num { padding: 3px 6px; background: #0a0b12; border: 1px solid var(--line); border-radius: 4px; font-variant-numeric: tabular-nums; }
+  .drives { font-size: 12px; color: var(--dim); }
+  .drives b { color: var(--text); font-weight: 500; }
+
+  /* ---------------------------------------------------------- desktop */
+  #desktop { grid-template-rows: 44px 1fr 330px; grid-template-columns: 200px 1fr 320px; }
+  .tree { padding: 6px 0; }
+  .tree .row { padding: 6px 12px; }
+  .tree .row.sel { background: #222849; }
+  .bottom { grid-column: 1 / 3; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); border-right: 1px solid var(--line); min-height: 0; }
+  .inspector { grid-row: 2 / 4; grid-column: 3; border-right: 0; overflow: auto; }
+  .comp > header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--panel2); border-bottom: 1px solid var(--line); }
+
+  /* ---------------------------------------------------------- phone */
+  #phone { grid-template-rows: 48px 1fr 64px; }
+  .tabbar { display: grid; grid-template-columns: repeat(6, 1fr); background: var(--panel2); border-top: 1px solid var(--line); padding-bottom: 8px; }
+  .tabbar span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--dim); font-size: 10.5px; }
+  .tabbar span b { font-size: 17px; font-weight: 400; }
+  .tabbar span.on { color: #a8b8ff; }
+  .drawer { position: absolute; left: 0; right: 0; bottom: 0; height: 66%; display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5); overflow: hidden; }
+  .grab { width: 38px; height: 5px; margin: 7px auto 0; border-radius: 3px; background: #3a3f5a; flex: none; }
+  .strip { display: flex; gap: 6px; overflow: hidden; flex: none; }
+  .strip .sound { flex: none; width: 150px; }
+  #phone .lanes { grid-template-columns: 58px 1fr; }
+  #phone .wave { height: 52px; }
+  #phone .drawer { height: 70%; }
+  body[data-view="phone-sounds"] .view > .disc, body[data-view="phone-sounds"] .view > .halo { top: 22% !important; }
+  #phone .detail { grid-template-columns: auto auto auto 1fr auto; font-size: 12px; }
+  /* The soundboard: in Play mode, the sounds as pads along the bottom. */
+  .board { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); display: flex; gap: 10px; overflow: hidden; background: linear-gradient(to top, rgba(5, 5, 8, 0.9), rgba(5, 5, 8, 0)); }
+  .board .bpad { flex: none; width: 104px; height: 84px; border-radius: 16px; border: 1px solid rgba(120, 130, 180, 0.35); background: rgba(24, 26, 40, 0.7); display: flex; flex-direction: column; justify-content: flex-end; padding: 10px; position: relative; overflow: hidden; }
+  .board .bpad b { font-weight: 600; }
+  .board .bpad small { color: var(--dim); font-size: 11px; }
+  .board .bpad.playing { border-color: var(--span); background: rgba(40, 52, 96, 0.8); }
+  .board .bpad .prog { position: absolute; left: 0; top: 0; height: 3px; background: var(--span); }
+  .board .bpad .words { position: absolute; top: 9px; left: 10px; display: flex; gap: 4px; }
+  .board .bpad .words i { width: 7px; height: 7px; border-radius: 50%; }
+  .playexit { position: absolute; right: 14px; top: 14px; padding: 6px 12px; border-radius: 16px; background: rgba(30, 32, 48, 0.5); color: rgba(216, 216, 224, 0.6); font-size: 12px; }
+  body[data-view="phone-play"] #phone { grid-template-rows: 1fr; }
+  body[data-view="phone-play"] #phone > .topbar, body[data-view="phone-play"] #phone > .tabbar { display: none; }
+  body:not([data-view="phone-play"]) .playexit, body:not([data-view="phone-play"]) .board { display: none; }
+  body:not([data-view="phone-sounds"]) .drawer { display: none; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ desktop -->
+<section id="desktop">
+  <div class="topbar">
+    <span class="btn">Play mode</span>
+    <span class="brand">stimmy</span><span class="dim">circle</span>
+    <span style="flex:1"></span>
+    <span class="btn">❚❚</span><span class="btn">▶|</span>
+    <span class="lcd">0:12.4</span>
+  </div>
+
+  <aside class="panel">
+    <div class="head"><h3>Hierarchy</h3></div>
+    <div class="tree">
+      <div class="row sel">● circle</div>
+      <div class="row" style="padding-left:28px">○ ring <span class="dim">0 of 4</span></div>
+      <div class="row" style="padding-left:28px">● small circle</div>
+    </div>
+  </aside>
+
+  <main class="panel" style="border-right:1px solid var(--line)">
+    <div class="tabs"><span class="on">Scene</span><span>Graph</span></div>
+    <div class="view">
+      <div class="halo" style="left:50%;top:52%;width:520px;height:520px"></div>
+      <div class="disc" style="left:50%;top:52%;width:220px;height:220px;background:#b9c9f6"></div>
+      <div class="halo" style="left:calc(50% + 140px);top:calc(52% - 110px);width:160px;height:160px"></div>
+      <div class="disc" style="left:calc(50% + 140px);top:calc(52% - 110px);width:60px;height:60px;background:#a3c6f8"></div>
+    </div>
+  </main>
+
+  <!-- Inspector: inputs are words of the vocabulary, with their shape and what they are for. -->
+  <aside class="panel inspector">
+    <div class="head"><h3>Inspector</h3><span class="dim">disc</span></div>
+    <div class="comp"><header><b>circle</b><span class="dim">disc · scene</span></header></div>
+    <div class="comp"><header><b style="flex:1">Inputs</b><span class="dim">the vocabulary</span></header>
+      <div class="inputs">
+        <div class="word"><span><b>hit</b> <span class="shape moment">moment</span><small>a beat</small></span><span class="pad">hit (J)</span><span></span></div>
+        <div class="word"><span><b>note</b> <span class="shape span">span</span><small>contact; ends in release</small></span><span class="pad on">note (F)</span><span class="dim">0.80</span></div>
+        <span class="feeds" style="margin-left:94px">note, hit ← wind-up ▶ 0.74 s</span>
+        <div class="word"><span><b>expression</b> <span class="shape level">level</span><small>how much</small></span><span class="slider"><i style="left:20%"></i></span><span class="dim">0.20</span></div>
+        <div class="word"><span><b>mod</b> <span class="shape level">level</span><small>build-up</small></span><span class="slider"><i style="left:0%"></i></span><span class="dim">0.00</span></div>
+        <div class="word"><span><b>bend</b> <span class="shape direction">direction</span><small>a lean</small></span><span class="slider"><i style="left:46%"></i></span><span class="dim">0.00</span></div>
+        <p class="dim" style="margin:2px 0 0;font-size:11px">An input outside the vocabulary shows as <span class="private">private</span>: no generator or sound offers to drive it.</p>
+      </div>
+    </div>
+    <div class="comp"><header><b style="flex:1">The vocabulary</b><span class="dim">4 shapes</span></header>
+      <div class="inputs" style="font-size:12px">
+        <div><span class="shape moment">moment</span> a strength for one step, like a drum hit</div>
+        <div><span class="shape span">span</span> on with a strength, then off: its end is the release</div>
+        <div><span class="shape level">level</span> 0 to 1, moving</div>
+        <div><span class="shape direction">direction</span> −1 to 1, springs back to 0</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- The bottom dock, with Sounds as its fifth tab. -->
+  <div class="bottom">
+    <div class="tabs"><span>Devices</span><span>Timeline</span><span>Console</span><span>Project</span><span class="on">Sounds</span></div>
+    <div class="sounds">
+      <div class="list">
+        <div class="tools"><span class="btn on">Import…</span><span class="dim" style="font-size:11px;align-self:center">or drop a file here</span></div>
+        <div class="sound sel"><span class="play">❚❚</span><span><b>wind-up</b><small>2.0 s · note, hit</small></span><span class="dim">→ circle</span></div>
+        <div class="sound"><span class="play">▶</span><span><b>rain stick</b><small>4.6 s · note</small></span><span class="dim">→ circle</span></div>
+        <div class="sound"><span class="play">▶</span><span><b>heartbeat</b><small>1.6 s · 2 hits</small></span><span class="dim">→ small circle</span></div>
+      </div>
+      <div class="clip">
+        <div class="bar">
+          <b>wind-up</b><span class="dim">2.0 s</span><span class="sep"></span>
+          <span class="dim">Mark</span>
+          <span class="btn">hit <span class="shape moment" style="margin-left:6px">moment</span></span>
+          <span class="btn on">note <span class="shape span" style="margin-left:6px">span</span></span>
+          <span class="sep"></span><span class="btn">−</span><span class="btn">+</span>
+          <span style="flex:1"></span><span class="dim">drives</span><span class="btn">circle ▾</span>
+        </div>
+        <div class="lanes" data-lanes>
+          <div class="label"></div><div class="lane ruler" data-ruler></div>
+          <div class="label">sound</div><div class="lane wave" data-wave></div>
+          <div class="label">moments</div><div class="lane moments"><span class="hit" data-word="hit" style="left:60%"></span></div>
+          <div class="label">spans</div><div class="lane spans"><span class="mark note sel" style="left:0.5%;width:59.5%">note · 0.80<span class="edge" style="right:2px"></span></span></div>
+          <div class="label">mod<span class="shape level" style="align-self:flex-start">later</span></div><div class="lane auto"><svg class="ghost" style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 100 40" preserveAspectRatio="none"><polyline points="0,36 60,4 63,36 100,36" fill="none" stroke="#6bdfb0" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/></svg></div>
+          <span class="playhead" style="left:calc(82px + (100% - 82px) * 0.37)"></span>
+        </div>
+        <div class="detail">
+          <b>note</b><span class="shape span">span</span>
+          <span>from <span class="num">0.00</span> to <span class="num">1.20</span> s</span>
+          <span>strength <span class="num">0.80</span></span>
+          <span></span><span class="btn">Delete</span>
+        </div>
+        <div class="drives"><b>note</b> 0.00–1.20 s → circle (held, then released) · <b>hit</b> at 1.20 s → circle</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ phone -->
+<section id="phone">
+  <div class="topbar">
+    <span class="btn">Play mode</span>
+    <span class="brand">stimmy</span><span class="dim">circle</span>
+    <span style="flex:1"></span>
+    <span class="btn">❚❚</span><span class="lcd">0:12.4</span>
+  </div>
+  <div class="view">
+    <div class="halo" style="left:50%;top:44%;width:420px;height:420px"></div>
+    <div class="disc" style="left:50%;top:44%;width:200px;height:200px;background:#c4c9f6"></div>
+    <div class="halo" style="left:calc(50% + 100px);top:calc(44% - 140px);width:150px;height:150px"></div>
+    <div class="disc" style="left:calc(50% + 100px);top:calc(44% - 140px);width:58px;height:58px;background:#a3c6f8"></div>
+    <span class="playexit">Edit</span>
+
+    <!-- Sounds tab: a drawer; the sounds scroll sideways, the clip editor below. -->
+    <div class="drawer">
+      <div class="grab"></div>
+      <div class="strip">
+        <span class="btn on" style="height:auto;flex:none">＋ Import</span>
+        <div class="sound sel"><span class="play">❚❚</span><span><b>wind-up</b><small>2.0 s · → circle</small></span><span></span></div>
+        <div class="sound"><span class="play">▶</span><span><b>rain stick</b><small>4.6 s</small></span><span></span></div>
+      </div>
+      <div class="bar" style="display:flex;gap:6px;align-items:center">
+        <span class="dim">Mark</span>
+        <span class="btn">hit</span><span class="btn on">note</span>
+        <span style="flex:1"></span><span class="btn">−</span><span class="btn">+</span>
+      </div>
+      <div class="lanes" data-lanes>
+        <div class="label"></div><div class="lane ruler" data-ruler></div>
+        <div class="label">sound</div><div class="lane wave" data-wave></div>
+        <div class="label">moments</div><div class="lane moments"><span class="hit" data-word="hit" style="left:60%"></span></div>
+        <div class="label">spans</div><div class="lane spans"><span class="mark note sel" style="left:0.5%;width:59.5%">note<span class="edge" style="right:2px"></span></span></div>
+        <span class="playhead" style="left:calc(58px + (100% - 58px) * 0.37)"></span>
+      </div>
+      <div class="detail">
+        <b>note</b><span class="shape span">span</span>
+        <span><span class="num">0.00</span>–<span class="num">1.20</span> s</span><span></span><span class="btn">Delete</span>
+      </div>
+      <div class="drives"><b>note</b> 0.00–1.20 s and <b>hit</b> at 1.20 s → <b>circle ▾</b></div>
+      <p class="dim" style="margin:0;font-size:11.5px">Drag in spans to mark a note; touch moments to drop a hit.</p>
+    </div>
+
+    <!-- Play mode: the soundboard along the bottom; the circle can still be touched. -->
+    <div class="board">
+      <div class="bpad playing"><span class="prog" style="width:37%"></span><span class="words"><i style="background:var(--span)"></i><i style="background:var(--moment)"></i></span><b>wind-up</b><small>2.0 s</small></div>
+      <div class="bpad"><span class="words"><i style="background:var(--span)"></i></span><b>rain stick</b><small>4.6 s</small></div>
+      <div class="bpad"><span class="words"><i style="background:var(--moment)"></i><i style="background:var(--moment)"></i></span><b>heartbeat</b><small>1.6 s</small></div>
+      <div class="bpad" style="opacity:0.6"><b>＋</b><small>import</small></div>
+    </div>
+  </div>
+  <nav class="tabbar">
+    <span><b>☰</b>Hierarchy</span>
+    <span><b>ⓘ</b>Inspector</span>
+    <span><b>▤</b>Devices</span>
+    <span><b>⌘</b>Graph</span>
+    <span><b>〰</b>Timeline</span>
+    <span class="on"><b>♪</b>Sounds</span>
+  </nav>
+</section>
+
+<script>
+  // The waveform: an invented wind-up, rising clicks then a spring and a tail.
+  const amplitude = (t) => t < 0.6 ? 0.25 + 0.55 * (t / 0.6) * (0.6 + 0.4 * Math.abs(Math.sin(t * 90)))
+    : t < 0.64 ? 1 : 0.9 * Math.exp(-(t - 0.64) * 9) * (0.6 + 0.4 * Math.abs(Math.sin(t * 140)));
+  for (const lane of document.querySelectorAll("[data-wave]")) {
+    const bars = 140;
+    let d = "";
+    for (let i = 0; i < bars; i++) {
+      const a = amplitude(i / bars) * 46;
+      d += `M${i + 0.5},${50 - a}V${50 + a}`;
+    }
+    lane.innerHTML = `<svg viewBox="0 0 ${bars} 100" preserveAspectRatio="none"><path d="${d}" stroke="#5d6a9c" stroke-width="0.6"/></svg>`;
+  }
+  for (const ruler of document.querySelectorAll("[data-ruler]")) {
+    ruler.innerHTML = [0, 0.5, 1, 1.5, 2].map((s) => `<span style="left:${Math.min(Math.max(s / 2 * 100, 3), 96)}%">${s.toFixed(1)}</span>`).join("");
+  }
+  const show = () => (document.body.dataset.view = location.hash.slice(1) || "desktop");
+  addEventListener("hashchange", show);
+  show();
+</script>
+</body>
+</html>
