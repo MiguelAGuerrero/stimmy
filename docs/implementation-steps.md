@@ -79,6 +79,8 @@ A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that gr
 | States as data | XState's and SCXML's words (`initial`, `states`, `on`), compiled into `group` | Writing `group` switches by hand; adopting XState (see [library-survey.md](library-survey.md)) | Step 26 |
 | The scene (step 27) | **Plain data**: entities by name with their behaviours; stepped together, each on its own inputs; events tagged with their entity | The page holding one circle's patch and state | Step 27 |
 | The UI (step 27) | A **scene editor**: gestures on the circle (a touch taps at once; held past about 0.25 s it also holds), an inspector for inputs and properties, a top toolbar opening bottom sheets | Buttons and sliders in a fixed panel | Step 27, owner |
+| Sources and the selection (step 33) | **Wired to one entity**: each source drives the entity chosen in its panel, whatever is selected | Sources following the selection (step 32); sources as entities reached by routes, which act a step late | Step 33, owner |
+| The patch view (step 34) | **Read-only and live first**, full screen from the toolbar: one box per named node, grouped under the behaviour that brought it, lines into properties, sources drawn as wires into inputs; a box opens to show its primitives. Editing later | Editing from the start; every primitive at once; a panel in the sheet | Step 33, owner |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -482,6 +484,22 @@ Checks:
 
 - **Agrees:** the plan's test of success: two entities that see each other only through events, and a definition that is data built on another.
 - **Not yet:** no mark on screen shows which entity is selected, except its name in the toolbar. The sources drive the selected entity, so they move with the selection. With a sheet open the scene still centres on its origin, so the small circle can sit under the toolbar (found by the step 30 review).
+
+### Step 33: sources wired to one entity
+
+The owner found that the sources followed the selection: selecting the small circle moved the metronome onto it, with nothing to say so (review finding 32.3). A source is a patch like an entity's, so it should be wired to one, as the patch view (step 34) will draw it.
+
+Built:
+
+- **Each source has a target**, chosen under it in the Sources panel from the entities that read the input it drives. It drives that entity whatever is selected, and the choice can change while it runs: the source keeps its state and the old entity stops receiving.
+- The debug panel names each source's target (`metronome  circle.tap`), and lists a source under INPUTS only for the entity it drives.
+
+Checks:
+- 151 tests pass.
+- On an emulated phone: with the metronome on the circle, selecting the small circle leaves the metronome on the circle, which stays excited. Choosing the small circle as its target moves the taps to it. No errors.
+
+- **Agrees:** a source is a patch beside the entities (step 19), now wired to one entity's input.
+- **Not yet:** sources are not part of the scene's data; their targets live in the page.
 
 ## Not built yet, or open
 

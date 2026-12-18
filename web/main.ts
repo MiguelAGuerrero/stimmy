@@ -80,16 +80,24 @@ interface Source {
   /** The node holding its cycle (see `cycle`), shown in the debug panel. */
   readonly cycle: string;
   readonly toggle: HTMLInputElement;
+  /** The entity it drives, chosen in its panel. It stays with that entity whatever is selected. */
+  readonly target: HTMLSelectElement;
   readonly settings: Readonly<Record<string, HTMLInputElement>>;
   state?: State;
   value: number;
 }
 const field = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
 const sources: Source[] = [
-  { name: "metronome", patch: metronomePatch, drives: "tap", cycle: "beat", toggle: field("metronomeOn"), settings: { period: field("period") }, value: 0 },
-  { name: "holder", patch: holderPatch, drives: "press", cycle: "hand", toggle: field("holderOn"), settings: { hold: field("hold"), release: field("release") }, value: 0 },
+  { name: "metronome", patch: metronomePatch, drives: "tap", cycle: "beat", toggle: field("metronomeOn"), target: document.querySelector<HTMLSelectElement>("#metronomeTarget")!, settings: { period: field("period") }, value: 0 },
+  { name: "holder", patch: holderPatch, drives: "press", cycle: "hand", toggle: field("holderOn"), target: document.querySelector<HTMLSelectElement>("#holderTarget")!, settings: { hold: field("hold"), release: field("release") }, value: 0 },
 ];
 for (const source of sources) {
+  // Offer every entity that reads the input the source drives; the circle first.
+  for (const [name, live] of Object.entries(world.entities)) {
+    if (!(source.drives in (live.entity.exposes.inputs ?? {}))) continue;
+    source.target.add(new Option(name, name));
+  }
+  source.target.addEventListener("change", () => (needsDraw = true));
   source.toggle.addEventListener("change", () => {
     if (source.toggle.checked) source.state = createState(source.patch);
     else delete source.state;
@@ -162,11 +170,11 @@ function frame(now: number): void {
     if (!source.state) continue;
     const settings = Object.fromEntries(Object.entries(source.settings).map(([name, input]) => [name, input.valueAsNumber]));
     source.value = step(source.patch, source.state, settings, dt)[source.drives]!;
-    const own = inputs[selected]!;
+    const own = inputs[source.target.value]!;
     own[source.drives] = Math.max(own[source.drives]!, source.value);
   }
-  // The scene steps every entity on its own inputs; the sources feed the
-  // selected one's.
+  // The scene steps every entity on its own inputs; each source feeds the
+  // entity it is wired to.
   const { events, routed } = stepScene(world, inputs, dt);
   for (const event of events) {
     const did = routed.filter((r) => r.event === event).map((r) => ("instance" in r ? `${r.route.spawn} ${r.instance}` : `${r.route.give.to} ${r.route.give.input} ${r.value}`));
@@ -270,7 +278,7 @@ function describeMood(): string[] {
 
 /** One line per source: on or off, what it gives now, and when it next changes. */
 function describeSource(source: Source): string {
-  const head = `  ${source.name.padEnd(10)} ${source.drives.padEnd(6)}`;
+  const head = `  ${source.name.padEnd(10)} ${(source.target.value + "." + source.drives).padEnd(13)}`;
   if (!source.state) return `${head}off`;
   const node = (suffix: string) => source.state!.nodes[`${source.cycle}.${suffix}`]!.output;
   const period = node("period");
@@ -329,7 +337,7 @@ function showData(dt: number): void {
   ];
   for (const [name, value] of Object.entries(inputs[selected]!)) {
     const parts = name in handNow
-      ? [`hand ${handNow[name]}`, ...sources.filter((s) => s.drives === name && s.state).map((s) => `${s.name} ${s.value}`)]
+      ? [`hand ${handNow[name]}`, ...sources.filter((s) => s.drives === name && s.state && s.target.value === selected).map((s) => `${s.name} ${s.value}`)]
       : [];
     lines.push(`  ${name.padEnd(9)}${f(value)}   ${parts.join("  ")}`);
   }

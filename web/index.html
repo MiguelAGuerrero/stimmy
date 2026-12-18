@@ -47,6 +47,7 @@
       table.properties td { padding: 2px 4px; }
       table.properties td.now { min-width: 3.5em; opacity: 0.8; }
       .field { width: 5em; padding: 4px; color: inherit; background: #0c0c14; border: 1px solid #343a5c; border-radius: 4px; font: inherit; }
+      select.field { width: auto; min-width: 7em; }
       .field:disabled { opacity: 0.35; }
       .field[aria-invalid="true"] { border-color: #d85555; }
       .reset { margin-top: 12px; padding: 6px 10px; background: #2a2f4a; border: 1px solid #4a5280; border-radius: 6px; }
@@ -74,9 +75,12 @@
       <div data-panel="inspector" data-title="Inspector" id="inspector"></div>
       <div data-panel="behaviours" data-title="Behaviours" id="behaviours"></div>
       <div data-panel="sources" data-title="Sources: taps and holds without your hands" id="sources">
+        <p class="hint">Each source drives the entity chosen under it, whichever is selected.</p>
         <label class="check"><input id="metronomeOn" type="checkbox" /> metronome: taps every period</label>
+        <label class="row">taps <select id="metronomeTarget" class="field"></select></label>
         <label class="row">period <input id="period" type="range" min="0.3" max="2" step="0.05" value="1" /><output></output></label>
         <label class="check"><input id="holderOn" type="checkbox" /> holder: holds, then lets go</label>
+        <label class="row">holds <select id="holderTarget" class="field"></select></label>
         <label class="row">hold <input id="hold" type="range" min="0.2" max="5" step="0.1" value="2" /><output></output></label>
         <label class="row">release <input id="release" type="range" min="0.2" max="5" step="0.1" value="3" /><output></output></label>
       </div>
