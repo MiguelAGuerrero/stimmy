@@ -14,6 +14,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 - Ask clarifying questions when a request is underspecified; give one recommendation rather than a survey.
 - Keep the core pure: no dependencies, no clock, no globals, no randomness, no rendering knowledge in `src/`. Memory lives only in `State`.
 - Express behaviour as plain-data primitive nodes. New behaviours are presets that write primitives; add a primitive only when no composition of existing ones will do.
+- Presets live in `src/presets/`, one file per category by how they work: generators (time → value), detectors (values → flag), responses (flag → value over time), states (flags → phase). File a new preset by what it takes in and gives out.
 
 ## Commands
 

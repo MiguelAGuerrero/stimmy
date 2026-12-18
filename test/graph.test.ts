@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve, type Envelope, type Patch } from "../src/link.ts";
-import { adsr, gate, hold, ramp, scale, transition, type GroupNode, type Node } from "../src/graph.ts";
+import type { GroupNode, Node } from "../src/graph.ts";
+import { adsr, gate, hold, ramp, transition } from "../src/presets/index.ts";
 import { createState, isSettled, step } from "../src/step.ts";
 
 const near = (actual: number | undefined, expected: number, tolerance = 1e-9) =>
@@ -41,7 +42,7 @@ test("presets on shared gates give exactly what link shorthand gives", () => {
       ...gate("tapGate", "tap"),
       ...adsr("build", { on: "pressGate.on", off: "pressGate.off" }, build),
       ...adsr("pulse", { on: "tapGate.on", off: "tapGate.off" }, pulse),
-      ...scale("half", "press", 0.5),
+      half: { op: "multiply", a: "press", b: 0.5 },
       ...transition("eased", "half", 0.3, "easeOut"),
     },
     links: [

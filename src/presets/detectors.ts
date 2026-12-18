@@ -1,8 +1,37 @@
-// Rhythm, built only from the core's primitives: a proof that event history
-// can derive a state from a pattern of past events. Page-specific, so it lives
-// here rather than in the core's presets.
+// Detectors: take in values, inputs or history, give out a flag: 1 while (or
+// on the step) something is true, else 0.
 
-import { gate, hold, ramp, wobble, type Node, type Ref } from "../src/graph.ts";
+import type { Node, Ref } from "../graph.ts";
+
+/**
+ * `id`: 1 while `input` is above `threshold`, else 0. Also `id.on` and `id.off`:
+ * 1 on the step the gate turns on or off.
+ */
+export function gate(id: string, input: Ref, threshold = 0): Record<string, Node> {
+  return {
+    [id]: { op: "compare", a: input, test: ">", b: threshold },
+    [`${id}.previous`]: { op: "previous", x: id },
+    [`${id}.on`]: { op: "compare", a: id, test: ">", b: `${id}.previous` },
+    [`${id}.off`]: { op: "compare", a: id, test: "<", b: `${id}.previous` },
+  };
+}
+
+/**
+ * `id`: how many of the latest `size` events in the history node `from`
+ * happened less than `seconds` ago. `size` should be the history's own size.
+ */
+export function countWithin(id: string, from: string, size: number, seconds: number): Record<string, Node> {
+  const nodes: Record<string, Node> = {};
+  let sum: Ref = 0;
+  for (let k = 0; k < size; k++) {
+    nodes[`${id}.age ${k}`] = { op: "recall", from, index: k, limit: seconds };
+    nodes[`${id}.within ${k}`] = { op: "compare", a: `${id}.age ${k}`, test: "<", b: seconds };
+    const next = k === size - 1 ? id : `${id}.sum ${k}`;
+    nodes[next] = { op: "add", a: sum, b: `${id}.within ${k}` };
+    sum = next;
+  }
+  return nodes;
+}
 
 /** How many taps make one bar of 4/4. */
 export const BAR = 4;
@@ -52,45 +81,4 @@ export function steadyBeat(
     product = next;
   });
   return nodes;
-}
-
-/**
- * `id`: a group with phases calm, excited and settle; its value is a hue
- * offset in degrees, 0 while calm.
- *
- * A detection is a tap (`tapOn`) that completes a steady bar in `taps`. It
- * moves calm (or settle) to excited, where the hue swings `depth` degrees
- * either way, one full swing every two beats of the detected tempo. Excited
- * ends `lasts` seconds after the last detection, and settle eases the hue back
- * to 0.
- *
- * Also: `id.detected` (1 on a detecting tap), `id.beat` (seconds, latched at
- * the last detection), `id.since` (seconds since it, up to `lasts`).
- */
-export function excitedState(
-  id: string,
-  { taps, tapOn, depth = 60, lasts = 3 }: { taps: string; tapOn: Ref; depth?: number; lasts?: number },
-): Record<string, Node> {
-  return {
-    ...steadyBeat(`${id}.rhythm`, taps),
-    [`${id}.detected`]: { op: "multiply", a: tapOn, b: `${id}.rhythm` },
-    [`${id}.beat`]: { op: "latch", value: `${id}.rhythm.interval`, when: `${id}.detected`, initial: 0.5 },
-    [`${id}.swing`]: { op: "multiply", a: `${id}.beat`, b: 2 },
-    [`${id}.since`]: { op: "age", reset: `${id}.detected`, limit: lasts },
-    ...gate(`${id}.lapsed`, `${id}.since`, lasts - 1e-9),
-    [id]: {
-      op: "group",
-      start: "calm",
-      phases: {
-        calm: hold(0),
-        excited: wobble(0, depth, `${id}.swing`),
-        settle: ramp(0, { duration: 0.4, curve: "easeOut" }),
-      },
-      switches: [
-        { from: ["calm", "settle"], when: `${id}.detected`, to: "excited" },
-        { from: "excited", when: `${id}.lapsed.on`, to: "settle" },
-        { from: "settle", when: "done", to: "calm" },
-      ],
-    },
-  };
 }

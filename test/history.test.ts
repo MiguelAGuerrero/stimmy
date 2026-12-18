@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve, type Patch } from "../src/link.ts";
-import { compile, countWithin, gate, NEVER, type Node } from "../src/graph.ts";
+import { compile, NEVER, type Node } from "../src/graph.ts";
+import { countWithin, gate } from "../src/presets/index.ts";
 import { createState, isSettled, step, type State } from "../src/step.ts";
 
 const near = (actual: number | undefined, expected: number) =>

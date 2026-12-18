@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Patch } from "../src/link.ts";
-import { gate } from "../src/graph.ts";
+import { gate } from "../src/presets/index.ts";
 import { checkEvents, collectEvents, react, type Event, type EventRule, type Reaction } from "../src/events.ts";
 import { createPool } from "../src/pool.ts";
 import { createState, step } from "../src/step.ts";

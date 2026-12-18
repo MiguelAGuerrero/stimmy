@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve, type Patch } from "../src/link.ts";
-import { limitRate } from "../src/graph.ts";
+import { limitRate } from "../src/presets/index.ts";
 import { createState, isSettled, step } from "../src/step.ts";
 
 const near = (actual: number | undefined, expected: number) =>

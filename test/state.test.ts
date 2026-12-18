@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Patch } from "../src/link.ts";
-import { adsr, countWithin, gate, oscillator, transition, wobble } from "../src/graph.ts";
+import { adsr, countWithin, gate, oscillator, transition, wobble } from "../src/presets/index.ts";
 import { createState, isSettled, step, type State } from "../src/step.ts";
 
 // Every kind of memory: ages with and without limits, latches, previous loops,

@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1490" width="1500" height="1490" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1560" width="1500" height="1560" font-family="Helvetica, Arial, sans-serif">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#374151"/></marker>
 <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b6cb0"/></marker></defs>
-<rect width="1500" height="1490" fill="#ffffff"/>
+<rect width="1500" height="1560" fill="#ffffff"/>
 <text x="30" y="40" font-size="24" font-weight="bold" fill="#111827">stimmy core: how a patch becomes values</text>
 <text x="30" y="64" font-size="14" fill="#4b5563">A patch is plain data. compile turns it into one graph of primitive nodes, properties included. step advances that graph by dt; all memory lives in State, which the caller owns. Pools and events run many small patches beside it.</text>
-<rect x="20" y="84" width="1080" height="1386" rx="10" fill="#ffffff" stroke="#111827" stroke-width="1.5" stroke-dasharray="7 5"/>
+<rect x="20" y="84" width="1080" height="1456" rx="10" fill="#ffffff" stroke="#111827" stroke-width="1.5" stroke-dasharray="7 5"/>
 <text x="34" y="108" font-size="15" font-weight="bold" fill="#111827">Core (src/): no clock, no globals, no randomness. Results depend only on the arguments.</text>
 <rect x="40" y="130" width="300" height="330" rx="10" fill="#fbfbfd" stroke="#374151" stroke-width="1.5"/>
 <text x="54" y="154" font-size="15" font-weight="bold" fill="#111827">Patch</text>
@@ -161,68 +161,71 @@
 <text x="54" y="1196" font-size="11.5" fill="#374151">Each instance is stepped by the same step(); its memory is in its own State. Nothing here reads a clock: event times are State time.</text>
 <path d="M40,812 L30,812 L30,1090 L52,1090" fill="none" stroke="#2b6cb0" stroke-width="1.7" marker-end="url(#m)"/>
 <text x="36" y="1000" font-size="11" fill="#2b6cb0" transform="rotate(-90 36 1000)">State after each step</text>
-<rect x="40" y="1240" width="1040" height="210" rx="10" fill="#fbfbfd" stroke="#374151" stroke-width="1.5"/>
+<rect x="40" y="1240" width="1040" height="280" rx="10" fill="#fbfbfd" stroke="#374151" stroke-width="1.5"/>
 <text x="54" y="1264" font-size="15" font-weight="bold" fill="#111827">Node vocabulary</text>
-<text x="54" y="1290" font-size="12.5" font-weight="bold" fill="#374151">no memory</text>
-<rect x="182" y="1274" width="75.2" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
-<text x="219.6" y="1290" font-size="12" text-anchor="middle" fill="#111827">constant</text>
-<rect x="265.2" y="1274" width="38.2" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
-<text x="284.3" y="1290" font-size="12" text-anchor="middle" fill="#111827">add</text>
-<rect x="311.4" y="1274" width="75.2" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
-<text x="349.0" y="1290" font-size="12" text-anchor="middle" fill="#111827">multiply</text>
-<rect x="394.59999999999997" y="1274" width="60.400000000000006" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
-<text x="424.79999999999995" y="1290" font-size="12" text-anchor="middle" fill="#111827">divide</text>
-<rect x="463.0" y="1274" width="53.0" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
-<text x="489.5" y="1290" font-size="12" text-anchor="middle" fill="#111827">clamp</text>
-<rect x="524.0" y="1274" width="67.80000000000001" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
-<text x="557.9" y="1290" font-size="12" text-anchor="middle" fill="#111827">compare</text>
-<rect x="599.8" y="1274" width="53.0" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
-<text x="626.3" y="1290" font-size="12" text-anchor="middle" fill="#111827">curve</text>
-<rect x="660.8" y="1274" width="38.2" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
-<text x="679.9" y="1290" font-size="12" text-anchor="middle" fill="#111827">mix</text>
-<rect x="707.0" y="1274" width="45.6" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
-<text x="729.8" y="1290" font-size="12" text-anchor="middle" fill="#111827">wave</text>
-<text x="54" y="1324" font-size="12.5" font-weight="bold" fill="#2b6cb0">memory</text>
-<rect x="182" y="1308" width="38.2" height="24" rx="5" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.3"/>
-<text x="201.1" y="1324" font-size="12" text-anchor="middle" fill="#111827">age</text>
-<rect x="228.2" y="1308" width="53.0" height="24" rx="5" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.3"/>
-<text x="254.7" y="1324" font-size="12" text-anchor="middle" fill="#111827">latch</text>
-<rect x="289.2" y="1308" width="75.2" height="24" rx="5" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.3"/>
-<text x="326.8" y="1324" font-size="12" text-anchor="middle" fill="#111827">previous</text>
-<rect x="372.4" y="1308" width="230.60000000000002" height="24" rx="5" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.3"/>
-<text x="487.7" y="1324" font-size="12" text-anchor="middle" fill="#111827">history  (last N event times)</text>
-<rect x="611.0" y="1308" width="215.8" height="24" rx="5" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.3"/>
-<text x="718.9" y="1324" font-size="12" text-anchor="middle" fill="#111827">recall  (seconds since one)</text>
-<text x="54" y="1358" font-size="12.5" font-weight="bold" fill="#7c3aed">structure</text>
-<rect x="182" y="1342" width="252.8" height="24" rx="5" fill="#f3eefe" stroke="#7c3aed" stroke-width="1.3"/>
-<text x="308.4" y="1358" font-size="12" text-anchor="middle" fill="#111827">group  (phases read @age, @from)</text>
-<text x="54" y="1392" font-size="12.5" font-weight="bold" fill="#4b5563">presets</text>
-<rect x="182" y="1376" width="45.6" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="204.8" y="1392" font-size="12" text-anchor="middle" fill="#111827">gate</text>
-<rect x="235.6" y="1376" width="53.0" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="262.1" y="1392" font-size="12" text-anchor="middle" fill="#111827">scale</text>
-<rect x="296.6" y="1376" width="90.0" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="341.6" y="1392" font-size="12" text-anchor="middle" fill="#111827">transition</text>
-<rect x="394.6" y="1376" width="82.60000000000001" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="435.90000000000003" y="1392" font-size="12" text-anchor="middle" fill="#111827">limitRate</text>
-<rect x="485.20000000000005" y="1376" width="90.0" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="530.2" y="1392" font-size="12" text-anchor="middle" fill="#111827">oscillator</text>
-<rect x="583.2" y="1376" width="45.6" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="606.0" y="1392" font-size="12" text-anchor="middle" fill="#111827">adsr</text>
-<rect x="636.8000000000001" y="1376" width="97.4" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="685.5000000000001" y="1392" font-size="12" text-anchor="middle" fill="#111827">countWithin</text>
-<rect x="742.2" y="1376" width="53.0" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="768.7" y="1392" font-size="12" text-anchor="middle" fill="#111827">cycle</text>
-<text x="54" y="1426" font-size="12.5" font-weight="bold" fill="#4b5563">phase helpers</text>
-<rect x="182" y="1410" width="45.6" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="204.8" y="1426" font-size="12" text-anchor="middle" fill="#111827">hold</text>
-<rect x="235.6" y="1410" width="45.6" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="258.4" y="1426" font-size="12" text-anchor="middle" fill="#111827">ramp</text>
-<rect x="289.2" y="1410" width="60.400000000000006" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
-<text x="319.4" y="1426" font-size="12" text-anchor="middle" fill="#111827">wobble</text>
-<text x="830" y="1390" font-size="12" fill="#4b5563">Presets write primitive nodes;</text>
-<text x="830" y="1406" font-size="12" fill="#4b5563">the core only runs primitives.</text>
-<rect x="1120" y="84" width="360" height="1386" rx="10" fill="#f7fbf7" stroke="#2f855a" stroke-width="1.5"/>
+<text x="54" y="1282" font-size="12" fill="#4b5563">primitives run in the core; presets (src/presets/) write primitives, grouped by how they work</text>
+<text x="54" y="1306" font-size="12.5" font-weight="bold" fill="#374151">no memory</text>
+<rect x="182" y="1290" width="75.2" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
+<text x="219.6" y="1306" font-size="12" text-anchor="middle" fill="#111827">constant</text>
+<rect x="265.2" y="1290" width="38.2" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
+<text x="284.3" y="1306" font-size="12" text-anchor="middle" fill="#111827">add</text>
+<rect x="311.4" y="1290" width="75.2" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
+<text x="349.0" y="1306" font-size="12" text-anchor="middle" fill="#111827">multiply</text>
+<rect x="394.59999999999997" y="1290" width="60.400000000000006" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
+<text x="424.79999999999995" y="1306" font-size="12" text-anchor="middle" fill="#111827">divide</text>
+<rect x="463.0" y="1290" width="53.0" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
+<text x="489.5" y="1306" font-size="12" text-anchor="middle" fill="#111827">clamp</text>
+<rect x="524.0" y="1290" width="67.80000000000001" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
+<text x="557.9" y="1306" font-size="12" text-anchor="middle" fill="#111827">compare</text>
+<rect x="599.8" y="1290" width="53.0" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
+<text x="626.3" y="1306" font-size="12" text-anchor="middle" fill="#111827">curve</text>
+<rect x="660.8" y="1290" width="38.2" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
+<text x="679.9" y="1306" font-size="12" text-anchor="middle" fill="#111827">mix</text>
+<rect x="707.0" y="1290" width="45.6" height="24" rx="5" fill="#ffffff" stroke="#4b5563" stroke-width="1.3"/>
+<text x="729.8" y="1306" font-size="12" text-anchor="middle" fill="#111827">wave</text>
+<text x="54" y="1338" font-size="12.5" font-weight="bold" fill="#2b6cb0">memory</text>
+<rect x="182" y="1322" width="38.2" height="24" rx="5" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.3"/>
+<text x="201.1" y="1338" font-size="12" text-anchor="middle" fill="#111827">age</text>
+<rect x="228.2" y="1322" width="53.0" height="24" rx="5" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.3"/>
+<text x="254.7" y="1338" font-size="12" text-anchor="middle" fill="#111827">latch</text>
+<rect x="289.2" y="1322" width="75.2" height="24" rx="5" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.3"/>
+<text x="326.8" y="1338" font-size="12" text-anchor="middle" fill="#111827">previous</text>
+<rect x="372.4" y="1322" width="230.60000000000002" height="24" rx="5" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.3"/>
+<text x="487.7" y="1338" font-size="12" text-anchor="middle" fill="#111827">history  (last N event times)</text>
+<rect x="611.0" y="1322" width="215.8" height="24" rx="5" fill="#e6f0fb" stroke="#2b6cb0" stroke-width="1.3"/>
+<text x="718.9" y="1338" font-size="12" text-anchor="middle" fill="#111827">recall  (seconds since one)</text>
+<text x="54" y="1370" font-size="12.5" font-weight="bold" fill="#7c3aed">structure</text>
+<rect x="182" y="1354" width="252.8" height="24" rx="5" fill="#f3eefe" stroke="#7c3aed" stroke-width="1.3"/>
+<text x="308.4" y="1370" font-size="12" text-anchor="middle" fill="#111827">group  (phases read @age, @from)</text>
+<text x="54" y="1410" font-size="12.5" font-weight="bold" fill="#4b5563">generators</text>
+<rect x="182" y="1394" width="90.0" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="227.0" y="1410" font-size="12" text-anchor="middle" fill="#111827">oscillator</text>
+<rect x="280.0" y="1394" width="53.0" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="306.5" y="1410" font-size="12" text-anchor="middle" fill="#111827">cycle</text>
+<text x="600" y="1410" font-size="11.5" fill="#6b7280">only time → a moving value</text>
+<text x="54" y="1440" font-size="12.5" font-weight="bold" fill="#4b5563">detectors</text>
+<rect x="182" y="1424" width="45.6" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="204.8" y="1440" font-size="12" text-anchor="middle" fill="#111827">gate</text>
+<rect x="235.6" y="1424" width="97.4" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="284.3" y="1440" font-size="12" text-anchor="middle" fill="#111827">countWithin</text>
+<rect x="341.0" y="1424" width="90.0" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="386.0" y="1440" font-size="12" text-anchor="middle" fill="#111827">steadyBeat</text>
+<text x="600" y="1440" font-size="11.5" fill="#6b7280">values, history → a flag (0 or 1)</text>
+<text x="54" y="1470" font-size="12.5" font-weight="bold" fill="#4b5563">responses</text>
+<rect x="182" y="1454" width="90.0" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="227.0" y="1470" font-size="12" text-anchor="middle" fill="#111827">transition</text>
+<rect x="280.0" y="1454" width="82.60000000000001" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="321.3" y="1470" font-size="12" text-anchor="middle" fill="#111827">limitRate</text>
+<rect x="370.6" y="1454" width="45.6" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="393.40000000000003" y="1470" font-size="12" text-anchor="middle" fill="#111827">adsr</text>
+<text x="600" y="1470" font-size="11.5" fill="#6b7280">a flag or level → a value over time</text>
+<text x="54" y="1500" font-size="12.5" font-weight="bold" fill="#4b5563">states</text>
+<rect x="182" y="1484" width="104.80000000000001" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="234.4" y="1500" font-size="12" text-anchor="middle" fill="#111827">excitedState</text>
+<rect x="294.8" y="1484" width="208.4" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="399.0" y="1500" font-size="12" text-anchor="middle" fill="#111827">phases: hold, ramp, wobble</text>
+<text x="600" y="1500" font-size="11.5" fill="#6b7280">flags → a phase, read as "group=phase"</text>
+<rect x="1120" y="84" width="360" height="1456" rx="10" fill="#f7fbf7" stroke="#2f855a" stroke-width="1.5"/>
 <text x="1134" y="108" font-size="15" font-weight="bold" fill="#111827">Consumer: the page (web/)</text>
 <text x="1134" y="126" font-size="12" fill="#4b5563">not part of the core; uses it like any caller</text>
 <rect x="1134" y="140" width="332" height="79" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.5"/>
@@ -231,10 +234,10 @@
 <text x="1146" y="195" font-size="12" fill="#374151">breath, press, tap, big → redness,</text>
 <text x="1146" y="210" font-size="12" fill="#374151">taps (history) → flurry, mood</text>
 <rect x="1134" y="230" width="332" height="79" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.5"/>
-<text x="1146" y="251" font-size="13.5" font-weight="bold" fill="#111827">rhythm.ts</text>
+<text x="1146" y="251" font-size="13.5" font-weight="bold" fill="#111827">mood (preset excitedState)</text>
 <text x="1146" y="270" font-size="12" fill="#374151">steadyBeat: four even taps in a row</text>
-<text x="1146" y="285" font-size="12" fill="#374151">mood group: calm → excited (hue wobbles</text>
-<text x="1146" y="300" font-size="12" fill="#374151">at the beat) → settle, 3 s after the last</text>
+<text x="1146" y="285" font-size="12" fill="#374151">calm → excited (hue wobbles at the</text>
+<text x="1146" y="300" font-size="12" fill="#374151">beat) → settle, 3 s after the last</text>
 <rect x="1134" y="372" width="332" height="94" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.5"/>
 <text x="1146" y="393" font-size="13.5" font-weight="bold" fill="#111827">inputs each frame</text>
 <text x="1146" y="412" font-size="12" fill="#374151">sliders: loudness, charge; buttons or</text>
@@ -269,9 +272,13 @@
 <text x="1146" y="1125" font-size="12" fill="#374151">a pool of 4 ring patches: each grows</text>
 <text x="1146" y="1140" font-size="12" fill="#374151">120 px from the disc and fades in 1 s</text>
 <rect x="1134" y="1196" width="332" height="64" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.5"/>
-<text x="1146" y="1217" font-size="13.5" font-weight="bold" fill="#111827">debug panel</text>
-<text x="1146" y="1236" font-size="12" fill="#374151">component state, pool, last 8 events,</text>
-<text x="1146" y="1251" font-size="12" fill="#374151">named nodes, links, properties</text>
+<text x="1146" y="1217" font-size="13.5" font-weight="bold" fill="#111827">sources.ts</text>
+<text x="1146" y="1236" font-size="12" fill="#374151">metronome and holder: patches built</text>
+<text x="1146" y="1251" font-size="12" fill="#374151">on cycle, driving the tap and press inputs</text>
+<rect x="1134" y="1290" width="332" height="64" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.5"/>
+<text x="1146" y="1311" font-size="13.5" font-weight="bold" fill="#111827">debug panel</text>
+<text x="1146" y="1330" font-size="12" fill="#374151">component state, sources, pool, events,</text>
+<text x="1146" y="1345" font-size="12" fill="#374151">inputs, named nodes, links, properties</text>
 <path d="M1300,467 L1300,482" fill="none" stroke="#374151" stroke-width="1.7" marker-end="url(#a)"/>
 <path d="M1300,550 L1300,564" fill="none" stroke="#374151" stroke-width="1.7" marker-end="url(#a)"/>
 <path d="M1300,647 L1300,698" fill="none" stroke="#374151" stroke-width="1.7" marker-end="url(#a)"/>

@@ -24,10 +24,12 @@
 // links, applies its range (clamp) and its maximum rate (limitRate), and ends
 // in a node with the property's name. Other nodes can read it by that name.
 //
-// Familiar kinds are presets that expand into primitives: gate, scale,
-// transition, limitRate, oscillator, countWithin and adsr. Links' transitions and envelopes are shorthand for them.
+// Familiar kinds are presets that expand into primitives, in src/presets/ by
+// category: generators, detectors, responses and states. Links' envelopes and
+// transitions are shorthand for the responses adsr and transition.
 
-import type { Curve, Envelope, Patch, Phase as EnvelopePhase } from "./link.ts";
+import type { Curve, Patch } from "./link.ts";
+import { adsr, limitRate, transition } from "./presets/responses.ts";
 
 /**
  * A constant, a node's name, "group=phase" (1 while the group is in that phase),
@@ -123,211 +125,6 @@ export const CURVES: Record<Curve, (t: number) => number> = {
   // Rings past the end and back a few times, the first swing about 37%.
   elasticOut: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1),
 };
-
-// ---------------------------------------------------------------- presets
-
-/**
- * `id`: 1 while `input` is above `threshold`, else 0. Also `id.on` and `id.off`:
- * 1 on the step the gate turns on or off.
- */
-export function gate(id: string, input: Ref, threshold = 0): Record<string, Node> {
-  return {
-    [id]: { op: "compare", a: input, test: ">", b: threshold },
-    [`${id}.previous`]: { op: "previous", x: id },
-    [`${id}.on`]: { op: "compare", a: id, test: ">", b: `${id}.previous` },
-    [`${id}.off`]: { op: "compare", a: id, test: "<", b: `${id}.previous` },
-  };
-}
-
-/** `id`: `input` multiplied by `by`. */
-export function scale(id: string, input: Ref, by: Ref): Record<string, Node> {
-  return { [id]: { op: "multiply", a: input, b: by } };
-}
-
-/**
- * `id`: follows `input`. Each change starts one ramp from wherever the value
- * is to the new input, over `duration` along `curve`. A change that arrives
- * mid-ramp cuts it and starts again from there, so the value never jumps.
- * Under constant change it behaves like a follower.
- */
-export function transition(id: string, input: Ref, duration: number, curve: Curve): Record<string, Node> {
-  if (!(duration > 0)) return { [id]: { op: "multiply", a: input, b: 1 } };
-  return {
-    [`${id}.previousInput`]: { op: "previous", x: input },
-    [`${id}.changed`]: { op: "compare", a: input, test: "!=", b: `${id}.previousInput` },
-    [`${id}.previous`]: { op: "previous", x: id },
-    [`${id}.from`]: { op: "latch", value: `${id}.previous`, when: `${id}.changed` },
-    [`${id}.age`]: { op: "age", reset: `${id}.changed`, limit: duration },
-    [`${id}.progress`]: { op: "divide", a: `${id}.age`, b: duration },
-    [`${id}.shaped`]: { op: "curve", x: `${id}.progress`, curve },
-    // "To" is the input itself: a latch of the input on each change always equals it.
-    [id]: { op: "mix", a: `${id}.from`, b: input, t: `${id}.shaped` },
-  };
-}
-
-/**
- * `id`: follows `x`, but moves at most `rate` units per second, so a jump in
- * `x` becomes a straight-line slide. It starts at `initial`.
- *
- * A loop through `previous`: each step moves from last step's value toward
- * `x` by at most `rate * dt`. `id.dt` is an age reset on every step, which
- * reads the step's length.
- */
-export function limitRate(id: string, x: Ref, rate: number, initial = 0): Record<string, Node> {
-  if (!(rate > 0)) throw new Error(`limitRate "${id}" needs a rate above 0, not ${rate}`);
-  if (rate === Infinity) return { [id]: { op: "multiply", a: x, b: 1 } };
-  return {
-    [`${id}.last`]: { op: "previous", x: id, initial },
-    [`${id}.dt`]: { op: "age", reset: 1 },
-    [`${id}.most`]: { op: "multiply", a: rate, b: `${id}.dt` },
-    [`${id}.fewest`]: { op: "multiply", a: `${id}.most`, b: -1 },
-    [`${id}.back`]: { op: "multiply", a: `${id}.last`, b: -1 },
-    [`${id}.gap`]: { op: "add", a: x, b: `${id}.back` },
-    [`${id}.move`]: { op: "clamp", x: `${id}.gap`, min: `${id}.fewest`, max: `${id}.most` },
-    [id]: { op: "add", a: `${id}.last`, b: `${id}.move` },
-  };
-}
-
-/**
- * `id`: how many of the latest `size` events in the history node `from`
- * happened less than `seconds` ago. `size` should be the history's own size.
- */
-export function countWithin(id: string, from: string, size: number, seconds: number): Record<string, Node> {
-  const nodes: Record<string, Node> = {};
-  let sum: Ref = 0;
-  for (let k = 0; k < size; k++) {
-    nodes[`${id}.age ${k}`] = { op: "recall", from, index: k, limit: seconds };
-    nodes[`${id}.within ${k}`] = { op: "compare", a: `${id}.age ${k}`, test: "<", b: seconds };
-    const next = k === size - 1 ? id : `${id}.sum ${k}`;
-    nodes[next] = { op: "add", a: sum, b: `${id}.within ${k}` };
-    sum = next;
-  }
-  return nodes;
-}
-
-/**
- * `id`: moves between `low` and `high` once every `period` seconds, on its own
- * clock: the component's lifetime, so no input starts, stops or resets it.
- */
-export function oscillator(
-  id: string,
-  options: { readonly low: Ref; readonly high: Ref; readonly period: number; readonly shape?: Shape },
-): Record<string, Node> {
-  return {
-    // An age that is never reset counts the component's whole lifetime.
-    [`${id}.clock`]: { op: "age", reset: 0 },
-    [`${id}.cycles`]: { op: "divide", a: `${id}.clock`, b: options.period },
-    [`${id}.wave`]: { op: "wave", x: `${id}.cycles`, shape: options.shape ?? "sine" },
-    [id]: { op: "mix", a: options.low, b: options.high, t: `${id}.wave` },
-  };
-}
-
-/**
- * `id`: a repeating level, 1 for the first `on` seconds of every `on + off`
- * seconds and 0 for the rest, starting at 1. Both lengths can be references,
- * such as inputs, so they can change while it runs. Every cycle is 1 for at
- * least one step even when a step is longer than `on`: `id.wrapped` is 1 on
- * the step a new cycle begins. `id.position` is how far through the cycle it
- * is, from 0 to 1.
- */
-export function cycle(id: string, options: { readonly on: Ref; readonly off: Ref }): Record<string, Node> {
-  return {
-    // An age that is never reset counts the source's whole life.
-    [`${id}.clock`]: { op: "age", reset: 0 },
-    [`${id}.period`]: { op: "add", a: options.on, b: options.off },
-    [`${id}.cycles`]: { op: "divide", a: `${id}.clock`, b: `${id}.period` },
-    // The saw wave starts half way up, so start it half a cycle early.
-    [`${id}.shifted`]: { op: "add", a: `${id}.cycles`, b: -0.5 },
-    [`${id}.position`]: { op: "wave", x: `${id}.shifted`, shape: "saw" },
-    [`${id}.share`]: { op: "divide", a: options.on, b: `${id}.period` },
-    [`${id}.level`]: { op: "compare", a: `${id}.position`, test: "<", b: `${id}.share` },
-    // Starts at the end of a cycle, so the first step counts as a new one.
-    [`${id}.lastPosition`]: { op: "previous", x: `${id}.position`, initial: 1 },
-    [`${id}.wrapped`]: { op: "compare", a: `${id}.position`, test: "<", b: `${id}.lastPosition` },
-    // Either: 1 while in the on part, or on the step a cycle began.
-    [`${id}.either`]: { op: "add", a: `${id}.level`, b: `${id}.wrapped` },
-    [id]: { op: "clamp", x: `${id}.either`, min: 0, max: 1 },
-  };
-}
-
-/**
- * A phase that holds near `value`, moving `depth` above and below it once
- * every `period` seconds. Its clock is the phase's own age, so it starts
- * afresh each time the phase is entered, from exactly `value`.
- */
-export function wobble(value: Ref, depth: Ref, period: Ref, shape: Shape = "sine"): GroupPhase {
-  return {
-    nodes: {
-      cycles: { op: "divide", a: "@age", b: period },
-      wave: { op: "wave", x: "cycles", shape },
-      // From 0..1 to -1..1, so the phase starts at its value.
-      swing: { op: "add", a: "wave", b: -0.5 },
-      offset: { op: "multiply", a: "swing", b: depth },
-      both: { op: "multiply", a: "offset", b: 2 },
-      value: { op: "add", a: value, b: "both" },
-    },
-    output: "value",
-  };
-}
-
-/** A phase that holds `value` until a trigger leaves it. */
-export function hold(value: Ref): GroupPhase {
-  return { output: value };
-}
-
-/** A phase that moves from the value it was handed to `to` over `phase.duration`, then is done. */
-export function ramp(to: Ref, phase: EnvelopePhase): GroupPhase {
-  if (!(phase.duration > 0)) return { output: to, duration: 0 };
-  return {
-    duration: phase.duration,
-    nodes: {
-      progress: { op: "divide", a: "@age", b: phase.duration },
-      clamped: { op: "clamp", x: "progress", min: 0, max: 1 },
-      shaped: { op: "curve", x: "clamped", curve: phase.curve },
-      value: { op: "mix", a: "@from", b: to, t: "shaped" },
-    },
-    output: "value",
-  };
-}
-
-/**
- * `id`: an attack, decay, sustain, release envelope as a group, from 0 to 1.
- * `trigger` is either an input or node to gate (above `envelope.threshold`), or
- * the names of existing on and off triggers, such as a shared gate's.
- */
-export function adsr(
-  id: string,
-  trigger: Ref | { readonly on: Ref; readonly off: Ref },
-  envelope: Envelope,
-  /** Replaces the plain hold at the sustain level, for a sustain that moves, such as a `wobble`. */
-  options: { readonly sustain?: GroupPhase } = {},
-): Record<string, Node> {
-  const nodes: Record<string, Node> = {};
-  let edges: { readonly on: Ref; readonly off: Ref };
-  if (typeof trigger === "object") {
-    edges = trigger;
-  } else {
-    Object.assign(nodes, gate(`${id}.gate`, trigger, envelope.threshold ?? 0));
-    edges = { on: `${id}.gate.on`, off: `${id}.gate.off` };
-  }
-  const phases: Record<string, GroupPhase> = {
-    idle: hold(0),
-    attack: ramp(1, envelope.attack),
-    sustain: options.sustain ?? hold(envelope.sustain),
-    release: ramp(0, envelope.release),
-  };
-  if (envelope.decay !== undefined) phases.decay = ramp(envelope.sustain, envelope.decay);
-  const held = envelope.decay !== undefined ? ["attack", "decay", "sustain"] : ["attack", "sustain"];
-  const switches: Switch[] = [
-    { from: Object.keys(phases), when: edges.on, to: "attack" },
-    { from: held, when: edges.off, to: "release" },
-    { from: "attack", when: "done", to: envelope.decay !== undefined ? "decay" : "sustain" },
-    { from: "release", when: "done", to: "idle" },
-  ];
-  if (envelope.decay !== undefined) switches.push({ from: "decay", when: "done", to: "sustain" });
-  nodes[id] = { op: "group", start: "idle", phases, switches };
-  return nodes;
-}
 
 // ---------------------------------------------------------------- compiling
 
@@ -520,7 +317,7 @@ export function compile(patch: Patch): Compiled {
       add(adsr(envelope, source, link.envelope));
       source = envelope;
     }
-    add(scale(`link ${i} scale`, source, link.scale));
+    add({ [`link ${i} scale`]: { op: "multiply", a: source, b: link.scale } });
     source = `link ${i} scale`;
     if (link.transition !== undefined) {
       add(transition(`link ${i} transition`, source, link.transition.duration, link.transition.curve));

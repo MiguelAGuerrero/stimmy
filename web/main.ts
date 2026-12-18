@@ -9,11 +9,11 @@
 import * as THREE from "three/webgpu";
 import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
 import type { Envelope, Patch } from "../src/link.ts";
-import { adsr, compile, countWithin, gate, oscillator, transition, wobble } from "../src/graph.ts";
+import { compile } from "../src/graph.ts";
+import { adsr, countWithin, excitedState, gate, oscillator, transition, wobble } from "../src/presets/index.ts";
 import { resolve } from "../src/link.ts";
 import { createState, isSettled, step } from "../src/step.ts";
 import { colourChange, hexToOklch, oklchToLinear } from "./colour.ts";
-import { excitedState } from "./rhythm.ts";
 import { createPool, isLive, stepPool } from "../src/pool.ts";
 import { holderPatch, metronomePatch } from "./sources.ts";
 import type { State } from "../src/step.ts";
