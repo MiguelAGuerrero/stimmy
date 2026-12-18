@@ -21,6 +21,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 | 41, the bottom dock | dc03086 | `reviews/step-41-bottom-dock.md` |
 | 42, the Graph | 25ad4a0 | `reviews/step-42-graph.md` |
 | 45, the Sounds panel | 8d18d60 | `reviews/step-45-sounds.md` |
+| 46, the clip editor | bad128a | `reviews/step-46-clip-editor.md` |
 
 ## Already settled by later steps
 
@@ -54,8 +55,19 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 - **45.H1** Decoded audio is kept at full length (a 60 s sound cut from a long file keeps the whole file decoded) and never evicted: a few long sounds can get the tab killed on an iPhone. Fix: trim to the sound's length after decoding, and keep a small cache.
 - **45.H2** A sound deleted while it decodes plays on with no way to stop it. Fix: check that it still exists after the await.
+- **46.H1** Choosing another sound (or deleting it) while recording overflows the stack. Fix: clear the recording before stopping.
+- **46.H2** Stopping the sound from the list leaves a recording open for ever. Fix: end the recording whenever its sound stops.
+- **46.H3** A held N never ends a hold while recording (no keyup). Fix: lift on keyup and blur.
+- **46.H4** Rounding after clamping lets a recording save marks past the clip's end, after which every edit is refused. Fix: clamp after rounding, and check recorded marks.
 
 ## Medium
+
+**The clip editor (step 46)**
+- **46.M1** The detail row is rebuilt on every change, so focus is lost.
+- **46.M2** Clearing a field writes 0.
+- **46.M3** The status line's Undo acts on the sound shown, not the one edited.
+- **46.M4** On a phone the chosen mark's detail is below the fold.
+- **46.M5** The lanes' role does not switch screen readers into focus mode.
 
 **Sounds (step 45)**
 - **45.M1** A second import during the 60 s question loses the first.
@@ -153,6 +165,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 ## Low
 
+- **46.L1 to L8** The cursor and playhead leave a zoomed view; Shift+Tab into the lanes; undo steps past the cap, and editing while recording; a wand race; a second finger on the record pad; no flush on close; full redraws; the lanes blocking the drawer's scroll.
 - **45.L1 to L7** A misleading storage notice; IndexedDB's blocked and version handlers; small touch targets at 320 px; a status line that moves the list; a buffer leak on two deletes; drops outside the panel; no `role="img"`, the silent-switch hint, empty names, and duplicate imports.
 
 - **42.L1 to L6** Long wires from inputs after late placement; Fit only on window resize; Escape closes the Graph past the parts drawer; the chosen state not exposed; pads with one pointer only; small code issues.
