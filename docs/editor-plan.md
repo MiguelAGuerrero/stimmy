@@ -130,7 +130,7 @@ Each slice is the least that works, checked on a phone and a desktop, and review
    - The toolbar chips and the sheet go.
 2. **Done (step 37).** **The Hierarchy.** The tree, two-way selection, show/hide, meters, and template instances under their spawner.
 3. **Done (step 38).** **The Inspector.** Header, Transform, modulation bars, inputs with pads, and events.
-4. **The device chain.**
+4. **Done (step 39).** **The device chain.**
    - Inputs with their generators, racks with their switches, and device cards with their kind, preset, reads, settings and outputs.
    - Then editing numbers: a setting or a link amount changes the definition and rebuilds the entity.
    - The Behaviours and Sources sheets go.
@@ -164,4 +164,4 @@ Many findings in [review-findings.md](review-findings.md) are about code these s
 1. **Labels.** Should entities get a display label ("small circle") separate from their scene name ("small")? Recommended: yes, a `label` on the placement (finding 32.5). **Built as recommended (step 37).**
 2. **Opening mode.** Should the installed app open in Play, and the site in Edit? Recommended: open in Play when installed, and in Edit otherwise. **Built as recommended (step 36).**
 3. **Docking.** Are fixed docks with resizable splits enough, or should tabs be draggable between docks? Recommended: fixed docks first.
-4. **Library racks.** Is a library rack's setting edited on this entity only (the definition's copy), or in the library for every entity that uses it? Recommended: this entity only. The rack's settings live in the entity's definition today, so that is the natural edit.
+4. **Library racks.** Is a library rack's setting edited on this entity only (the definition's copy), or in the library for every entity that uses it? Recommended: this entity only. The rack's settings live in the entity's definition today, so that is the natural edit. **Built as recommended (step 39).**

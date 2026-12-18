@@ -19,8 +19,9 @@ import { attachGestures } from "./ui/gestures.ts";
 import { attachShell, type Panel } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
-import { renderRacks } from "./ui/racks.ts";
-import { modulations, patchGraph } from "./ui/patch-graph.ts";
+import { GROUP_COLOURS, modulations, patchGraph } from "./ui/patch-graph.ts";
+import { deviceChain, setAt } from "./ui/devices.ts";
+import { renderDeviceChain, type DeviceChain } from "./ui/device-chain.ts";
 import { renderPatchView, type PatchView } from "./ui/patch-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
@@ -71,49 +72,39 @@ for (const [name, live] of Object.entries(world.entities)) {
   given[name] = Object.fromEntries(Object.entries(live.entity.exposes.inputs ?? {}).filter(([input]) => !GESTURES.includes(input)).map(([input, range]) => [input, range.min]));
 }
 /**
- * Sources: patches that tap or hold on their own. While one is on, it is
- * stepped every frame with its sliders as its inputs, and the input it drives
- * is the larger of it and the hand. Switching one on starts it afresh.
+ * Sources: patches that tap or hold on their own, shown in the device chain
+ * as generators on the input they drive. While one is on, it is stepped every
+ * frame with its settings as its inputs, and the input it drives is the
+ * larger of it and the hand. Switching one on starts it afresh.
  */
 interface Source {
   readonly name: string;
   readonly patch: Patch;
+  /** What it is, for its card. */
+  readonly what: string;
   /** The input it drives, and the property of its patch with the same name. */
   readonly drives: "tap" | "press";
-  /** The node holding its cycle (see `cycle`), shown in the debug panel. */
+  /** The node holding its cycle (see `cycle`), shown in the Console. */
   readonly cycle: string;
-  readonly toggle: HTMLInputElement;
-  /** The entity it drives, chosen in its panel. It stays with that entity whatever is selected. */
+  /** The entity it drives. It stays with that entity whatever is selected. */
   target: string;
-  readonly choose: HTMLSelectElement;
-  readonly settings: Readonly<Record<string, HTMLInputElement>>;
+  readonly settings: Record<string, { value: number; min: number; max: number; step: number }>;
   state?: State;
   value: number;
 }
-const field = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
 const sources: Source[] = [
-  { name: "metronome", patch: metronomePatch, drives: "tap", cycle: "beat", toggle: field("metronomeOn"), target: "circle", choose: document.querySelector<HTMLSelectElement>("#metronomeTarget")!, settings: { period: field("period") }, value: 0 },
-  { name: "holder", patch: holderPatch, drives: "press", cycle: "hand", toggle: field("holderOn"), target: "circle", choose: document.querySelector<HTMLSelectElement>("#holderTarget")!, settings: { hold: field("hold"), release: field("release") }, value: 0 },
+  { name: "metronome", what: "taps every period", patch: metronomePatch, drives: "tap", cycle: "beat", target: "circle", settings: { period: { value: 1, min: 0.3, max: 2, step: 0.05 } }, value: 0 },
+  { name: "holder", what: "holds, then lets go", patch: holderPatch, drives: "press", cycle: "hand", target: "circle", settings: { hold: { value: 2, min: 0.2, max: 5, step: 0.1 }, release: { value: 3, min: 0.2, max: 5, step: 0.1 } }, value: 0 },
 ];
-for (const source of sources) {
-  // Offer every entity that reads the input the source drives; the circle first.
-  for (const [name, live] of Object.entries(world.entities)) {
-    if (!(source.drives in (live.entity.exposes.inputs ?? {}))) continue;
-    source.choose.add(new Option(name, name));
-  }
-  source.choose.value = source.target;
-  source.choose.addEventListener("change", () => {
-    source.target = source.choose.value;
-    showPanels();
-    showPatch();
-    needsDraw = true;
-  });
-  source.toggle.addEventListener("change", () => {
-    if (source.toggle.checked) source.state = createState(source.patch);
-    else delete source.state;
-    source.value = 0;
-    showPanels();
-  });
+/** Switch a source on, to drive `target`, or off. */
+function switchSource(source: Source, on: boolean, target: string): void {
+  if (on) {
+    source.target = target;
+    source.state = createState(source.patch);
+  } else delete source.state;
+  source.value = 0;
+  showPanels();
+  showPatch();
 }
 
 /** What fingers and keys are holding, per entity. */
@@ -178,7 +169,7 @@ function frame(now: number): void {
   const t0 = performance.now();
   for (const source of sources) {
     if (!source.state) continue;
-    const settings = Object.fromEntries(Object.entries(source.settings).map(([name, input]) => [name, input.valueAsNumber]));
+    const settings = Object.fromEntries(Object.entries(source.settings).map(([name, setting]) => [name, setting.value]));
     source.value = step(source.patch, source.state, settings, dt)[source.drives]!;
     const own = inputs[source.target]!;
     own[source.drives] = Math.max(own[source.drives]!, source.value);
@@ -208,12 +199,16 @@ const named = () => program.order.filter(({ id }) => !id.includes(".") && !id.st
 let shownNodes = named();
 
 /**
- * Rebuild the selected entity while it runs, with new racks or a new definition:
+ * Rebuild the entity `name` while it runs, with new racks or a new definition:
  * the scene carries over the memory of every node that did not change. Then
- * update what depends on it: the events, the debug panel's nodes, the open panel.
+ * update what depends on it. It is named, not taken to be the selected one: an
+ * edit committed as the selection moves still goes to the entity it was made
+ * on (review finding 38.H1).
  */
-function rebuild(change: { definition?: EntityDefinition; racks?: string[] }): void {
-  const live = replaceEntity(world, selected, change);
+function rebuild(name: string, change: { definition?: EntityDefinition; racks?: string[] }): void {
+  const live = replaceEntity(world, name, change);
+  needsDraw = true;
+  if (name !== selected) return;
   entity = live.entity;
   patch = entity.patch;
   state = live.state;
@@ -228,7 +223,8 @@ function rebuild(change: { definition?: EntityDefinition; racks?: string[] }): v
 // show, and kept live only while they do.
 const hierarchyRows = document.querySelector<HTMLElement>("#hierarchyRows")!;
 const inspectorPanel = document.querySelector<HTMLElement>("#inspector")!;
-const racksPanel = document.querySelector<HTMLElement>("#racks")!;
+const devicesPanel = document.querySelector<HTMLElement>("#devices")!;
+let devices: DeviceChain | undefined;
 let inspector: Inspector | undefined;
 let hierarchy: Hierarchy | undefined;
 /** Entities hidden from the scene view while editing, with everything under them. */
@@ -255,28 +251,66 @@ function showPanels(): void {
     },
   });
   const name = selected;
+  const modulation = modulations(name, live, LIBRARY);
   inspector = renderInspector(inspectorPanel, name, live, {
     label: labelOf(name),
     ...(live.parent === undefined ? {} : { parentLabel: labelOf(live.parent) }),
     gestures: GESTURES,
     pad: (input, down) => hand.set(name, input, "pad", down),
     generators: (input) => sources.filter((source) => source.target === name && source.drives === input).map((source) => ({ name: source.name, on: source.state !== undefined })),
-    modulation: modulations(name, live, LIBRARY),
+    modulation,
     routes: world.routes.filter((route) => route.from === name).map((route) =>
       "spawn" in route
         ? `${route.on} → spawn ${world.templates[route.spawn]?.label ?? route.spawn}`
         : `${route.on} → ${labelOf(route.give.to)}.${route.give.input} = ${typeof route.give.value === "number" ? route.give.value : `its ${route.give.value}`}`),
     inputValue: (input) => given[selected]![input]!,
     setInput: (input, value) => (given[selected]![input] = value),
-    setDefinition: (definition) => rebuild({ definition }),
-    original: SCENE.entities[selected as keyof typeof SCENE.entities].definition,
+    setDefinition: (definition) => rebuild(name, { definition }),
+    original: SCENE.entities[name as keyof typeof SCENE.entities].definition,
     setPosition: (position) => {
-      moveEntity(world, selected, position);
+      moveEntity(world, name, position);
       needsDraw = true;
     },
   });
   inspector.update(live);
-  renderRacks(racksPanel, labelOf(selected), live, (racks) => rebuild({ racks }));
+  const state = live.state;
+  devices = renderDeviceChain(devicesPanel, name, deviceChain(name, live.definition, live.racks, LIBRARY), {
+    label: labelOf(name),
+    colour: (frame, assigned) => (assigned ? GROUP_COLOURS[Math.max(modulation.groups.indexOf(frame), 0) % GROUP_COLOURS.length]! : "#4a4f6a"),
+    generators: sources
+      .filter((source) => source.drives in (live.entity.exposes.inputs ?? {}))
+      .map((source) => ({
+        name: source.name,
+        input: source.drives,
+        what: source.what,
+        on: source.state !== undefined && source.target === name,
+        ...(source.state !== undefined && source.target !== name ? { elsewhere: labelOf(source.target) } : {}),
+        settings: Object.entries(source.settings).map(([key, setting]) => ({ key, ...setting })),
+      })),
+    setGenerator: (generator, on) => switchSource(sources.find((source) => source.name === generator)!, on, name),
+    setGeneratorSetting: (generator, key, value) => {
+      sources.find((source) => source.name === generator)!.settings[key]!.value = value;
+    },
+    assign: (rack, on) => {
+      const offered = Object.keys(live.definition.racks ?? {});
+      const chosen = new Set(world.entities[name]!.racks);
+      if (on) chosen.add(rack);
+      else chosen.delete(rack);
+      rebuild(name, { racks: offered.filter((r) => chosen.has(r)) });
+    },
+    setNumber: (path, value) => {
+      try {
+        rebuild(name, { definition: setAt(world.entities[name]!.definition, path, value) });
+        return undefined;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    },
+    node: (id) => state.nodes[id]?.output,
+    phase: (id) => state.nodes[id]?.group?.phase,
+    input: (input) => inputs[name]![input] ?? 0,
+    generator: (generator) => sources.find((source) => source.name === generator)!.value,
+  });
   needsDraw = true;
 }
 
@@ -370,11 +404,9 @@ function describeSource(source: Source): string {
 const f = (n: number): string => (n < 0 ? "" : " ") + n.toFixed(3);
 
 function showData(dt: number): void {
-  for (const slider of sources.flatMap((source) => Object.values(source.settings))) {
-    slider.nextElementSibling!.textContent = slider.valueAsNumber.toFixed(2);
-  }
   if (shell.showing("inspector")) inspector?.update(world.entities[selected]!);
   if (shell.showing("hierarchy")) hierarchy?.update(world);
+  if (shell.showing("devices")) devices?.update();
   patchView?.update();
   // The rest is only worth computing while the Console is showing.
   if (!shell.showing("console")) return;

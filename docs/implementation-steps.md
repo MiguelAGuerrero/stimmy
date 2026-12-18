@@ -616,6 +616,33 @@ Checks: typecheck, 158 tests and the build pass. On a 1280 × 800 desktop: five 
 - **Agrees:** the plan's Inspector, apart from what is below.
 - **Not yet:** the header's enable box (the engine has no way to switch an entity off). The bar's segments are where each link's contribution would put the value before clamping and rate limiting, so they can run past the marker. Events are read-only.
 
+### Step 39: the device chain (editor plan, slice 4)
+
+The owner's point (step 35): breathing and the metronome are presets, not things of their own, and there was no view of how the presets are configured. The Devices tab is now that view.
+
+Built:
+- **The registry says what kind each preset is** (`kind` on a registry entry: generator, detector or response, the folder it is filed in). A library rack built of one preset says the same (breathing is a generator).
+- **`web/ui/devices.ts`, `deviceChain(name, definition, assigned, registry)`:** pure, from the definition (data) alone.
+  - **Frames:** the entity's own devices, then each rack its definition offers, assigned or not, marked its own or the library's.
+  - **A device per node the definition names:** its kind (generator, detector, response, state machine, or a plain primitive such as `history` or `multiply`); its preset, op or `states`; what it reads; every number written in it, as a setting (`attack.duration`, `excited.depth`); its outputs, the links it feeds with their amounts; and the devices that read it. A state machine lists its states. A library rack is one device, with the rack's settings (breathing's period) and its drives as outputs.
+  - **The inputs**, each with what it drives and what reads it.
+  - **Every number carries its path in the definition.** `setAt(definition, path, value)` gives a new definition, sharing the rest.
+- **`web/ui/device-chain.ts`, `renderDeviceChain`:** the Devices tab.
+  - Chips at the top jump to a frame; the frames run left to right and scroll sideways, a frame to the width of a phone.
+  - **The Inputs frame:** each input, its outputs and its value now, with the generators that can drive it: the metronome under tap, the holder under press, each with a switch and its settings. Switching one on wires it to the selected entity. One on elsewhere says so ("on, driving small circle").
+  - **A rack's frame** has a switch that assigns or unassigns it; an unassigned rack's devices are shown dimmed, and can still be edited.
+  - **A card:** the device's name, its kind as a coloured tag, its value now, its preset and what it reads, a field per setting, its outputs with their amounts, and what reads it. A state machine lights its current state.
+  - **Editing:** a number is typed, or dragged sideways on its name. A setting or an amount goes to the page as a path; the page sets it in the definition and rebuilds the entity, as the Inspector's edits do. An edit the entity cannot be built with is refused, and the field says why (a flurry asking 5 taps of a history of 4). A generator's settings apply at once.
+  - Like the Inspector, a rebuild keeps the focused field and the scroll (`web/ui/place.ts`, `keepPlace`).
+- **The Racks and Sources panels are gone** (`web/ui/racks.ts` and the sliders in the page). A source is now plain data in the page: its settings with their limits, its target and its state.
+- **`rebuild(name, change)`** names the entity it rebuilds, and the Inspector moves the entity it was built for. An edit committed as the selection moves goes to the entity it was made on (review finding 38.H1, found in step 38's Inspector, and the same path the chain uses).
+- An edit to a library rack's setting changes this entity's definition only (the plan's open question 4, as recommended).
+
+Checks: typecheck, 162 tests and the build pass. The 4 new tests check the frames, the kinds, reads, settings and states of the circle's devices, their outputs and readers, and that every path sets its number (one edit of all of them is refused when built). On a 1280 × 800 desktop: four frames and 27 cards; the metronome's switch wires it to the circle and the Inspector reads "tap ← metronome on"; pulse's radius amount set to 60 holds, with focus moved on by Tab; flurry's size set to 5 is refused with its reason; breathing's switch dims its frame; dragging breathing's period 40 px sets it to 6.3. Typing a rest for the circle and then choosing the small circle leaves the small circle unchanged. On an emulated phone, the excitement chip brings its frame into view. No errors.
+
+- **Agrees:** the plan's device chain.
+- **Not yet:** a preset's defaults are not shown, only what the definition writes (steadyBeat's tolerance). Dials are fields with a drag, not knobs. "+ N more" folding. A setting's own limits (a preset says none). Devices cannot be added, removed or rewired. The steps above keep the panels they were written with.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -634,5 +661,5 @@ Checks: typecheck, 158 tests and the build pass. On a 1280 × 800 desktop: five 
 | Event times finer than a step | Needs inputs to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | In the Console drawer (step 36); the Timeline and Console proper are editor slice 6 |
-| Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in code |
+| Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in the page; the device chain shows them as generators on an input (step 39) |
 | The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true while breathing is assigned. With breathing unassigned the page rests (step 22) |

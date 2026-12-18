@@ -159,8 +159,32 @@
       ul.routes { margin: 4px 0; padding-left: 18px; font-size: 13px; }
       ul.routes li { margin: 3px 0; }
 
-      #devices { display: flex; flex-wrap: wrap; gap: 0 32px; }
-      #devices > section { flex: 1 1 260px; }
+      /* The device chain (ui/device-chain.ts). */
+      .chain .chips { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; background: var(--panel); scrollbar-width: none; }
+      .chain .chips .chip { flex: none; padding: 3px 10px; font-size: 12px; background: none; border: 1px solid; border-radius: 12px; }
+      .chain .strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; }
+      .chain .frame { flex: none; display: flex; flex-direction: column; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 6px; scroll-snap-align: start;
+        border: 1px solid var(--frame); border-top-width: 3px; border-radius: 8px; }
+      .chain .frame.off .cards { opacity: 0.45; }
+      .chain .frame > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: 6px; font-size: 13px; }
+      .chain .from, .chain .about { font-size: 11px; opacity: 0.6; }
+      .chain .about { flex-basis: 100%; }
+      .chain .cards { display: flex; align-items: flex-start; gap: 6px; overflow-x: auto; }
+      .chain .card { flex: none; width: 168px; box-sizing: border-box; padding: 6px 8px; font-size: 12px; background: #12121c; border: 1px solid #23263a; border-radius: 6px; }
+      .chain .card .name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+      .chain .card .head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
+      .chain .card .now { font-variant-numeric: tabular-nums; opacity: 0.85; }
+      .chain .kind { flex: none; padding: 0 5px; font-size: 10px; border: 1px solid; border-radius: 8px; }
+      .chain .what, .chain .feeds { margin: 3px 0; font-size: 11px; opacity: 0.6; overflow-wrap: anywhere; }
+      .chain .setting { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0; }
+      .chain .scrub { cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; opacity: 0.85; overflow-wrap: anywhere; }
+      .chain .setting .field { width: 4.6em; padding: 2px 4px; font-size: 12px; }
+      .chain .states { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+      .chain .state { padding: 0 6px; font-size: 11px; border: 1px solid #343a5c; border-radius: 8px; opacity: 0.6; }
+      .chain .state.lit { background: #3a2f5a; border-color: #b08cff; opacity: 1; }
+      .chain .generator { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #343a5c; }
+      .chain .switch { margin: 0; }
+      @media (max-width: 799px) { .chain .frame { width: 100%; } }
 
       /* The Console: for now, the debug panel. */
       #data { margin: 0 0 8px; white-space: pre; overflow-x: auto; font: 12px ui-monospace, Menlo, Consolas, monospace; }
@@ -213,20 +237,7 @@
         <button type="button" role="tab" data-dock="console">Console</button>
       </nav>
       <div class="body">
-        <div data-panel="devices" id="devices">
-          <section id="racks"></section>
-          <section id="sources">
-            <h3>Sources</h3>
-            <p class="hint">Taps and holds without your hands. Each drives the entity chosen under it, whichever is selected.</p>
-            <label class="check"><input id="metronomeOn" type="checkbox" /> metronome: taps every period</label>
-            <label class="row">taps <select id="metronomeTarget" class="field"></select></label>
-            <label class="row">period <input id="period" type="range" min="0.3" max="2" step="0.05" value="1" /><output></output></label>
-            <label class="check"><input id="holderOn" type="checkbox" /> holder: holds, then lets go</label>
-            <label class="row">holds <select id="holderTarget" class="field"></select></label>
-            <label class="row">hold <input id="hold" type="range" min="0.2" max="5" step="0.1" value="2" /><output></output></label>
-            <label class="row">release <input id="release" type="range" min="0.2" max="5" step="0.1" value="3" /><output></output></label>
-          </section>
-        </div>
+        <div data-panel="devices" id="devices" class="chain"></div>
         <div data-panel="console" id="debug">
           <p class="hint keys">Keys: <kbd>F</kbd> holds and <kbd>J</kbd> taps the selected entity.</p>
           <pre id="data"></pre>

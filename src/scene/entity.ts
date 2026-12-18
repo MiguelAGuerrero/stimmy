@@ -121,9 +121,14 @@ export interface EntityDefinition {
 // ---------------------------------------------------------------- the registry
 
 /** A named thing: the settings it accepts, and how it is built from them. */
+/** What a preset does, by what it takes in and gives out: the folder it is filed in. */
+export type PresetKind = "generator" | "detector" | "response";
+
 export interface Entry<T> {
   readonly settings: readonly string[];
   readonly build: T;
+  /** For a preset, and for a rack built of one: what kind of device it is. Shown by the editor. */
+  readonly kind?: PresetKind;
 }
 
 /** What names mean. Every build gets the registry too, for settings that are themselves phases. */

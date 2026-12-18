@@ -1,0 +1,238 @@
+// The device chain: the Devices tab, after Ableton's and Bitwig's device
+// view. The selected entity's devices, left to right in the order a signal
+// flows (docs/editor-plan.md):
+//
+//   inputs   each input, what it drives, and the generators that can be wired
+//            to it (the metronome on tap, the holder on press), each with its
+//            switch and settings
+//   frames   the entity's own devices, then each rack it offers, in a frame
+//            with its switch (assign or unassign)
+//   cards    one per device: its kind as a coloured tag, its name, its value
+//            now, its preset, what it reads, a field per setting, its outputs
+//            with their amounts, and the devices that read it. A state
+//            machine lights its current state
+//
+// A number is edited by typing it, or by dragging sideways on its name. Each
+// edit goes to the page as a path in the definition (devices.ts), which
+// rebuilds the entity; a generator's settings apply at once. Chips at the top
+// jump to a frame; on a phone the frames scroll sideways one at a time.
+
+import type { Chain, Device, DeviceKind, Output, Path } from "./devices.ts";
+import { keepPlace } from "./place.ts";
+
+export interface GeneratorView {
+  readonly name: string;
+  /** The input it drives. */
+  readonly input: string;
+  readonly what: string;
+  /** On and driving this entity. */
+  readonly on: boolean;
+  /** The label of another entity it is driving, if it is on there. */
+  readonly elsewhere?: string;
+  readonly settings: readonly { key: string; value: number; min: number; max: number; step: number }[];
+}
+
+export interface ChainHooks {
+  readonly label: string;
+  /** The colour of a frame by its name: its group's, as in the Graph and the Inspector. */
+  readonly colour: (frame: string, assigned: boolean) => string;
+  readonly generators: readonly GeneratorView[];
+  /** Switch a generator on (to drive this entity) or off. */
+  readonly setGenerator: (name: string, on: boolean) => void;
+  readonly setGeneratorSetting: (name: string, key: string, value: number) => void;
+  /** Assign or unassign a rack. */
+  readonly assign: (rack: string, on: boolean) => void;
+  /** Set the number at `path` in the definition. Returns why not, if it cannot be built. */
+  readonly setNumber: (path: Path, value: number) => string | undefined;
+  /** Values now. */
+  readonly node: (id: string) => number | undefined;
+  readonly phase: (id: string) => string | undefined;
+  readonly input: (name: string) => number;
+  readonly generator: (name: string) => number;
+}
+
+export interface DeviceChain {
+  /** Show the values now. Call once a frame while it shows. */
+  update(): void;
+}
+
+export const KIND_COLOURS: Readonly<Record<DeviceKind | "input", string>> = {
+  generator: "#6bdfb0",
+  detector: "#ffc46b",
+  response: "#7fb0ff",
+  "state machine": "#b08cff",
+  primitive: "#6a6f8a",
+  input: "#8a90b0",
+};
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+
+/** Set an element's text, only when it changes. */
+function put(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function format(value: number | undefined): string {
+  if (value === undefined || !Number.isFinite(value)) return "–";
+  const a = Math.abs(value);
+  return a >= 100 ? value.toFixed(0) : a >= 10 ? value.toFixed(1) : value.toFixed(2);
+}
+
+/** A number to edit: a field to type in, and its name to drag sideways. `commit` returns an error, or undefined. */
+function number(name: string, aria: string, value: number, commit: (value: number) => string | undefined, live = false, limits?: { min: number; max: number; step: number }): HTMLElement {
+  const field = el("input", "field");
+  Object.assign(field, { type: "number", step: String(limits?.step ?? "any"), inputMode: "decimal" });
+  if (limits !== undefined) Object.assign(field, { min: String(limits.min), max: String(limits.max) });
+  field.value = String(+value.toFixed(4));
+  field.setAttribute("aria-label", aria);
+  const send = (v: number) => {
+    const error = Number.isFinite(v) ? commit(v) : "not a number";
+    field.setAttribute("aria-invalid", String(error !== undefined));
+    field.title = error ?? "";
+  };
+  // After the change has finished moving focus, so a rebuild keeps it where it went.
+  field.addEventListener("change", () => setTimeout(() => send(field.valueAsNumber)));
+  const handle = el("span", "scrub", name);
+  handle.title = "Drag sideways to change";
+  handle.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    const start = event.clientX;
+    const from = field.valueAsNumber;
+    // Each pixel moves a hundredth of the value, or of the generator's range.
+    const per = limits !== undefined ? (limits.max - limits.min) / 200 : Math.max(Math.abs(from), 0.1) / 100;
+    const move = (e: PointerEvent) => {
+      let v = from + (e.clientX - start) * per;
+      if (limits !== undefined) v = Math.min(Math.max(Math.round(v / limits.step) * limits.step, limits.min), limits.max);
+      field.value = String(+v.toFixed(4));
+      if (live) send(field.valueAsNumber);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      if (!live && field.valueAsNumber !== from) send(field.valueAsNumber);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  });
+  return el("label", "setting", handle, field);
+}
+
+function toggle(aria: string, on: boolean, change: (on: boolean) => void): HTMLInputElement {
+  const box = el("input", "switch");
+  box.type = "checkbox";
+  box.checked = on;
+  box.setAttribute("aria-label", aria);
+  box.addEventListener("change", () => change(box.checked));
+  return box;
+}
+
+/** Fill `container` with the chain. */
+export function renderDeviceChain(container: HTMLElement, name: string, chain: Chain, hooks: ChainHooks): DeviceChain {
+  const restore = keepPlace(container, name, [".strip"]);
+  const updates: (() => void)[] = [];
+  container.replaceChildren();
+
+  const chips = el("nav", "chips");
+  chips.setAttribute("aria-label", "Jump to");
+  const strip = el("div", "strip");
+  container.append(chips, strip);
+  const addFrame = (title: string, colour: string, frame: HTMLElement) => {
+    const chip = el("button", "chip", title);
+    chip.type = "button";
+    chip.style.borderColor = colour;
+    // Sideways only: the panel itself stays where it is.
+    chip.addEventListener("click", () => strip.scrollTo({ left: frame.offsetLeft - strip.offsetLeft, behavior: "smooth" }));
+    chips.append(chip);
+    frame.style.setProperty("--frame", colour);
+    strip.append(frame);
+  };
+
+  const tag = (kind: DeviceKind | "input") => {
+    const t = el("span", "kind", kind);
+    t.style.color = KIND_COLOURS[kind];
+    t.style.borderColor = KIND_COLOURS[kind];
+    return t;
+  };
+  const outputs = (owner: string, list: readonly Output[]) =>
+    list.map((out) => number(`→ ${out.to} ×`, `${owner} to ${out.to} amount`, out.amount, (v) => hooks.setNumber(out.path, v)));
+  const feeds = (list: readonly string[]) => (list.length === 0 ? [] : [el("p", "feeds", `→ ${list.join(", ")}`)]);
+
+  // Inputs, with their generators.
+  const inputsFrame = el("section", "frame");
+  inputsFrame.setAttribute("aria-label", "Inputs");
+  inputsFrame.append(el("header", "", el("b", "", "Inputs"), el("span", "from", `what ${hooks.label} is given`)));
+  const inputCards = el("div", "cards");
+  for (const input of chain.inputs) {
+    const now = el("span", "now");
+    const card = el("article", "card", el("b", "name", input.input), el("div", "head", tag("input"), now), ...outputs(input.input, input.outputs), ...feeds(input.feeds));
+    updates.push(() => put(now, format(hooks.input(input.input))));
+    for (const generator of hooks.generators.filter((g) => g.input === input.input)) {
+      const value = el("span", "now");
+      const block = el("div", "generator");
+      block.append(
+        el("label", "name", toggle(`${generator.name} on ${hooks.label}.${input.input}`, generator.on, (on) => hooks.setGenerator(generator.name, on)), ` ← ${generator.name}`),
+        el("div", "head", tag("generator"), value),
+        el("p", "what", generator.on ? generator.what : generator.elsewhere !== undefined ? `on, driving ${generator.elsewhere}: switch on to drive ${hooks.label}` : `${generator.what}, off`),
+        ...generator.settings.map((s) => number(s.key, `${generator.name} ${s.key}`, s.value, (v) => (hooks.setGeneratorSetting(generator.name, s.key, v), undefined), true, s)),
+      );
+      updates.push(() => put(value, generator.on ? format(hooks.generator(generator.name)) : ""));
+      card.append(block);
+    }
+    inputCards.append(card);
+  }
+  inputsFrame.append(inputCards);
+  addFrame("Inputs", KIND_COLOURS.input, inputsFrame);
+
+  // The entity's own devices, then each rack.
+  for (const frame of chain.frames) {
+    const colour = hooks.colour(frame.name, frame.assigned);
+    const section = el("section", frame.assigned ? "frame" : "frame off");
+    section.setAttribute("aria-label", frame.name);
+    const header = el("header", "");
+    if (frame.from !== "own") header.append(toggle(`${frame.name} assigned`, frame.assigned, (on) => hooks.assign(frame.name, on)));
+    const from = frame.from === "own" ? "its own" : frame.from === "library" ? "library rack" : "rack";
+    header.append(el("b", "", frame.from === "own" ? hooks.label : frame.name), el("span", "from", from));
+    if (frame.about !== undefined) header.append(el("span", "about", frame.about));
+    section.append(header);
+    const cards = el("div", "cards");
+    for (const device of frame.devices) cards.append(card(device, frame.assigned));
+    section.append(cards);
+    addFrame(frame.from === "own" ? hooks.label : frame.name, colour, section);
+  }
+
+  function card(device: Device, running: boolean): HTMLElement {
+    const now = el("span", "now");
+    const article = el("article", "card", el("b", "name", device.id), el("div", "head", tag(device.kind), now));
+    article.append(el("p", "what", device.what + (device.reads.length > 0 ? ` · reads ${device.reads.join(", ")}` : "")));
+    if (device.states !== undefined) {
+      const states = device.states.map((state) => el("span", "state", state));
+      article.append(el("div", "states", ...states));
+      if (running) {
+        let lit: string | undefined;
+        updates.push(() => {
+          const phase = hooks.phase(device.id);
+          if (phase === lit) return;
+          lit = phase;
+          device.states!.forEach((state, i) => states[i]!.classList.toggle("lit", state === phase));
+        });
+      }
+    }
+    for (const setting of device.settings) article.append(number(setting.label, `${device.id} ${setting.label}`, setting.value, (v) => hooks.setNumber(setting.path, v)));
+    article.append(...outputs(device.id, device.outputs), ...feeds(device.feeds));
+    if (running) updates.push(() => put(now, format(hooks.node(device.id))));
+    return article;
+  }
+
+  restore();
+  const chain_ = { update: () => updates.forEach((update) => update()) };
+  chain_.update();
+  return chain_;
+}

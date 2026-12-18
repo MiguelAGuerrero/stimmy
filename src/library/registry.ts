@@ -22,17 +22,20 @@ export const LIBRARY: Registry = {
   presets: {
     // Generators.
     oscillator: {
+      kind: "generator",
       settings: ["low", "high", "period", "shape"],
       build: (id, s) => oscillator(id, { low: ref(s.low), high: ref(s.high), period: number(s.period), shape: optional<Shape>(s.shape) }),
     },
-    cycle: { settings: ["on", "off"], build: (id, s) => cycle(id, { on: ref(s.on), off: ref(s.off) }) },
+    cycle: { kind: "generator", settings: ["on", "off"], build: (id, s) => cycle(id, { on: ref(s.on), off: ref(s.off) }) },
     // Detectors.
-    gate: { settings: ["input", "threshold"], build: (id, s) => gate(id, ref(s.input), optional<number>(s.threshold)) },
+    gate: { kind: "detector", settings: ["input", "threshold"], build: (id, s) => gate(id, ref(s.input), optional<number>(s.threshold)) },
     countWithin: {
+      kind: "detector",
       settings: ["from", "size", "seconds"],
       build: (id, s) => countWithin(id, s.from as string, number(s.size), number(s.seconds)),
     },
     steadyBeat: {
+      kind: "detector",
       settings: ["from", "tolerance", "fastest", "slowest"],
       build: (id, s) =>
         steadyBeat(id, s.from as string, {
@@ -43,14 +46,17 @@ export const LIBRARY: Registry = {
     },
     // Responses.
     transition: {
+      kind: "response",
       settings: ["input", "duration", "curve"],
       build: (id, s) => transition(id, ref(s.input), number(s.duration), s.curve as Curve),
     },
     limitRate: {
+      kind: "response",
       settings: ["x", "rate", "initial"],
       build: (id, s) => limitRate(id, ref(s.x), number(s.rate), optional<number>(s.initial)),
     },
     adsr: {
+      kind: "response",
       // The envelope's own fields, plus `sustainPhase`: a phase that replaces
       // the plain hold at the sustain level, such as a wobble.
       settings: ["trigger", "threshold", "attack", "decay", "sustain", "release", "sustainPhase"],
@@ -71,6 +77,7 @@ export const LIBRARY: Registry = {
   },
   racks: {
     breathing: {
+      kind: "generator",
       settings: ["id", "period", "drives"],
       build: (s) => breathing(s.id as string, { period: optional<number>(s.period), drives: s.drives as Drives }),
     },

@@ -18,6 +18,8 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 - **28.2** and **34.H2**, the toolbar overflowing a phone: step 36 replaced the toolbar with the editor's shell.
 - **30.1** and **32.1**, the selection hidden under a panel: step 36 centres the scene in the part no drawer covers, and moves it so the selection stays in view.
+- **38.H1**, an edit landing on the next selected entity: fixed in step 39, which makes `rebuild` and moves name their entity.
+- **33.M1** and **33.L2 to L5**, about the Sources panel: step 39 replaces it with generators in the device chain, and the Inspector names each beside its input ("tap ← metronome on").
 - **37.L4**, the label shown only in the top bar: step 38 shows it in the Inspector and the Racks panel.
 - **28.1**, partly: step 38's Inspector keeps focus, open rows and scroll across a rebuild. The racks panel and the Hierarchy (36.M3) still lose it.
 - **32.5**, entities need a display label: step 37 adds `label` to placements and templates ("small circle").
@@ -46,6 +48,10 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **36.M4** The tabs have tab roles without tab behaviour; the phone tab bar is a disclosure. Fix: proper tabs on the desktop, `aria-expanded` on the phone, focus into and out of drawers.
 - **36.M5** Switching the dock's tab rebuilds the Graph and loses the chosen box. Fix: rebuild on the Graph's showing alone.
 
+**The Inspector (step 38)**
+- **38.M1** Editing a field and then holding a pad lets go of the pad. Fix: keep pads held across a rebuild of the same entity.
+- **38.M2** After an edit, Tab onto a row's summary loses focus to the page. Fix: restore focus by a stable key.
+
 **The Hierarchy (step 37)**
 - **37.M1** A child hidden through its parent still looks shown in the tree. Fix: dim rows under a hidden entity and say so.
 - **37.M2** A template spawned by another template's route is missing from the tree. Fix: collect spawned templates transitively.
@@ -69,7 +75,6 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **32.6** The small circle copies the circle's link sizes in pixels, so a pulse swells it by 78 % and steady taps hold it flat at its maximum. It also carries the unused `excitement` behaviour. Fix: scale its links, or give it its own.
 
 **Sources (step 33)**
-- **33.M1** Nothing outside the Sources panel shows where a source is wired (the patch view, step 34, now does). A marker in the toolbar or on the entity would.
 - **33.L1 to L5** Stale comments that say sources follow the selection; target options built once; the label "small"; the select is 29 px tall with a 14 px font; the hint reads backwards ("whichever is selected").
 
 **The patch view (step 34)**
@@ -103,6 +108,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 ## Low
 
+- **38.L1 to L4** Chip text rewritten every frame; a rest outside the range breaks the bar; the row's accessible name includes every chip; pads have no `aria-pressed` and let go when one of two fingers lifts.
 - **37.L1 to L3, L5** Per-frame allocations in the Hierarchy; touch targets under 44 px; the hidden eye nearly invisible; the template row's explanation reachable only by mouse.
 - **36.L1 to L5** Moving the selection does not keep it in view; split handles not usable by keyboard; splits measured from the window, not the layout; Play's Edit button too faint and small; `#graph` names the Console's chart.
 

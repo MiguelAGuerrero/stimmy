@@ -81,6 +81,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (modulation shown, step 38):** each link's contribution, which `State` keeps, is drawn per property as a segment of a modulation bar, coloured by the rack that brought the link. The reference design's summed offset is now visible part by part.
 
+> **As built (devices, step 39):** the library's presets now say what kind they are (generator, detector, response), as data in the registry, the same split as the folders they are filed in. The editor shows every node an entity's definition names as a device of that kind, and edits its numbers by their path in the definition; the scene rebuilds the entity as before.
+
 > **As built (behaviours, step 22):** a behaviour is a piece of patch, nodes plus the links that drive a component's properties, assigned to a component with `compose` (`src/behaviour.ts`). Breathing is a library behaviour; excitement is the circle's own, built on its mood. A component's patch can change while it runs: `carryState` keeps the memory of every node whose definition did not change.
 
 > **As built (preset library, step 20):** presets live in `src/presets/`, filed by how they work: generators (only time → a moving value), detectors (values or history → a flag) and responses (a flag or level → a value over time), plus the phases a group is built from. Rhythm detection (`steadyBeat`) is a library detector. A component's own states are not in the library: the circle's mood (calm, excited, settle) is written with the circle, in `web/circle.ts` (step 21).
