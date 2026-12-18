@@ -97,3 +97,25 @@ test("following a sound played from partway: earlier beats are not given, one at
   assert.deepEqual(followClip()(marks, {}, 3.5, 3.5), { hit: 0 });
   assert.deepEqual(followClip()(marks, {}, 4.01, 4), { hit: 1 });
 });
+
+test("following a sound: a beat already heard, dragged ahead of the playhead, is not given again", async () => {
+  const { followClip } = await import("../web/sources/clip.ts");
+  const follow = followClip();
+  const play = {};
+  const marks: Mark[] = [{ word: "hit", at: 0.5, strength: 1 }];
+  assert.deepEqual(follow(marks, play, 0.4), { hit: 0 });
+  assert.deepEqual(follow(marks, play, 0.6), { hit: 1 });
+  // Moved ahead, as a drag does: a new array, the same place.
+  const moved: Mark[] = [{ word: "hit", at: 0.8, strength: 1 }];
+  assert.deepEqual(follow(moved, play, 0.9), { hit: 0 });
+  // A beat added ahead is given, and the heard one is still known after the add.
+  const added: Mark[] = [...moved, { word: "hit", at: 1, strength: 1 }];
+  assert.deepEqual(follow(added, play, 1.05), { hit: 1 });
+  // After a beat before it is removed, the later one (now first) is still known as heard.
+  const removed: Mark[] = [added[1]!];
+  assert.deepEqual(follow(removed, play, 1.1), { hit: 0 });
+  // A new play gives it again, after its one frame of letting go.
+  const again = {};
+  assert.deepEqual(follow(removed, again, 1, 1), { hit: 0 });
+  assert.deepEqual(follow(removed, again, 1.05, 1), { hit: 1 });
+});

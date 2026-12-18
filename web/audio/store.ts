@@ -1,7 +1,8 @@
 // Where imported sounds are kept: IndexedDB, one record per sound, so they
 // survive a reload and work offline in the installed app. The page asks for
 // persistent storage so the browser does not clear them; if it may not, the
-// Sounds panel says they are kept for this visit only.
+// Sounds panel says they may be cleared when space runs low. Where IndexedDB
+// cannot be used, they are kept in memory, for this visit only.
 
 import type { Mark } from "../sources/clip.ts";
 import type { LevelLane } from "../sources/levels.ts";
@@ -32,6 +33,8 @@ export interface SoundStore {
   remove(id: string): Promise<void>;
   /** Whether the browser keeps the store until the person clears it. */
   persistent(): boolean;
+  /** Whether the sounds are kept in memory only, so they go when the page does. */
+  readonly memory: boolean;
 }
 
 const DATABASE = "stimmy";
@@ -52,27 +55,72 @@ const committed = (db: IDBDatabase, write: (store: IDBObjectStore) => void) =>
     transaction.onabort = transaction.onerror = () => reject(transaction.error ?? new Error("not kept"));
   });
 
-/** Open the store. Rejects where IndexedDB cannot be used (some private windows). */
+/** How long opening may take before the sounds are kept in memory instead (45.L2). */
+const OPEN_FOR = 5000;
+
+/** Open the database: rejects where IndexedDB cannot be used (some private windows), is blocked, or is slow. */
+function connect(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open(DATABASE, 1);
+    const timer = window.setTimeout(() => reject(new Error("opening the sounds took too long")), OPEN_FOR);
+    opening.onupgradeneeded = (event) => {
+      // From nothing to version 1: the sounds' store. Later versions add their own steps here.
+      if (event.oldVersion < 1) opening.result.createObjectStore(SOUNDS, { keyPath: "id" });
+    };
+    // Another tab holds an older version open: wait for the timer rather than hang.
+    opening.onblocked = () => undefined;
+    opening.onsuccess = () => {
+      window.clearTimeout(timer);
+      const db = opening.result;
+      // A newer version opened in another tab: let it upgrade; this tab opens again when it next writes.
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    opening.onerror = () => {
+      window.clearTimeout(timer);
+      reject(opening.error);
+    };
+  });
+}
+
+/** Open the store. Rejects where IndexedDB cannot be used, so the page can keep sounds in memory. */
 export async function openSoundStore(): Promise<SoundStore> {
-  const opening = indexedDB.open(DATABASE, 1);
-  opening.onupgradeneeded = () => opening.result.createObjectStore(SOUNDS, { keyPath: "id" });
-  const db = await done(opening);
+  let db = await connect();
+  /** Closed by the browser (storage cleared) or for another tab's upgrade: opened again on next use. */
+  let closed = false;
+  const watch = (opened: IDBDatabase) => {
+    opened.onclose = () => (closed = true);
+    const close = opened.onversionchange;
+    opened.onversionchange = (event) => {
+      closed = true;
+      close?.call(opened, event);
+    };
+  };
+  watch(db);
+  const open = async () => {
+    if (closed) {
+      db = await connect();
+      closed = false;
+      watch(db);
+    }
+    return db;
+  };
   // Asked only once something is kept: Firefox asks the person, and a
   // question on opening the page would come from nowhere.
   let persistent = (await navigator.storage?.persisted?.().catch(() => false)) ?? false;
-  const store = (mode: IDBTransactionMode) => db.transaction(SOUNDS, mode).objectStore(SOUNDS);
   return {
+    memory: false,
     persistent: () => persistent,
     async list() {
-      const all = (await done(store("readonly").getAll())) as SoundRecord[];
+      const all = (await done((await open()).transaction(SOUNDS, "readonly").objectStore(SOUNDS).getAll())) as SoundRecord[];
       return all.sort((a, b) => a.added - b.added);
     },
     async put(record) {
-      await committed(db, (sounds) => sounds.put(record));
+      await committed(await open(), (sounds) => sounds.put(record));
       if (!persistent) persistent = (await navigator.storage?.persist?.().catch(() => false)) ?? false;
     },
     async remove(id) {
-      await committed(db, (sounds) => sounds.delete(id));
+      await committed(await open(), (sounds) => sounds.delete(id));
     },
   };
 }
@@ -81,6 +129,7 @@ export async function openSoundStore(): Promise<SoundStore> {
 export function memorySoundStore(): SoundStore {
   const records = new Map<string, SoundRecord>();
   return {
+    memory: true,
     persistent: () => false,
     list: async () => [...records.values()].sort((a, b) => a.added - b.added),
     put: async (record) => void records.set(record.id, record),

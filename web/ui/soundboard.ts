@@ -14,10 +14,8 @@ import type { Sounds } from "./sounds.ts";
 
 /** Milliseconds untouched before the board fades. */
 const FADE_AFTER = 5000;
-/** The narrowest a pad gets, a pad's height, and the gap between pads, in CSS pixels (as in the page's CSS). */
-const PAD = 84;
-const PAD_HEIGHT = 56;
-const GAP = 8;
+/** How near the board, in CSS pixels, a touch wakes it. */
+const NEAR = 48;
 
 export interface Soundboard {
   /** The sounds, or what plays, changed. */
@@ -33,9 +31,15 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
     window.clearTimeout(timer);
     timer = window.setTimeout(() => board.classList.add("faded"), FADE_AFTER);
   };
-  // A touch near the bottom of the screen (its lowest quarter) brings it back.
+  // A touch near the board brings it back: in the lowest quarter of the
+  // screen, or near the column at the side in landscape (48.L2).
   window.addEventListener("pointerdown", (event) => {
-    if (document.body.dataset.mode === "play" && event.clientY > window.innerHeight * 0.75) wake();
+    if (document.body.dataset.mode !== "play" || board.hidden) return;
+    const rect = board.getBoundingClientRect();
+    const near = board.classList.contains("side")
+      ? event.clientX > rect.left - NEAR && event.clientY > rect.top - NEAR
+      : event.clientY > Math.min(window.innerHeight * 0.75, rect.top - NEAR);
+    if (near) wake();
   }, { capture: true });
 
   const fire = (id: string) => {
@@ -52,7 +56,10 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
     // How many pads fit: across the board's inside, less its padding, with a
     // gap between pads; down the column in landscape. When some do not fit,
     // the last place counts them.
+    // The sizes come from the page's CSS (48.L5): the narrowest pad, a pad's height, the gap.
     const style = getComputedStyle(board);
+    const css = (name: string) => parseFloat(style.getPropertyValue(name));
+    const [PAD, PAD_HEIGHT, GAP] = [css("--pad"), css("--pad-height"), css("--gap")];
     const inside = side
       ? board.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
       : (board.clientWidth || window.innerWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -73,7 +80,8 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
       pad.name = sound.name;
       pad.element.classList.toggle("playing", sound.playing);
       if (pad.play.textContent !== sound.name) pad.play.textContent = sound.name;
-      pad.play.setAttribute("aria-label", `Play ${sound.name}`);
+      // Playing is said, not only shown (48.L1).
+      pad.play.setAttribute("aria-label", sound.playing ? `${sound.name}, playing: play again` : `Play ${sound.name}`);
       pad.stop.hidden = !sound.playing;
       pad.stop.setAttribute("aria-label", `Stop ${sound.name}`);
       const place: Element | null = after === null ? board.firstElementChild : after.nextElementSibling;

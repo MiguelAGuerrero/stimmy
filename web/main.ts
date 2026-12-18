@@ -173,6 +173,8 @@ function frame(now: number): void {
   // Paused: nothing steps and the hand is not read, so a touch waits for play;
   // the picture is still redrawn when it needs to be. A step asked for runs one STEP.
   const stepping = transport.paused && transport.takeStep();
+  // A step moves a playing sound on by a step too (47.L3).
+  if (stepping) player.nudge(STEP);
   if (transport.paused && !stepping) {
     lastFrame = now;
     if (needsDraw) {
@@ -223,7 +225,9 @@ function frame(now: number): void {
     const own = inputs[source.target]!;
     own[source.drives] = Math.max(own[source.drives]!, source.value);
   }
-  // A playing sound gives the words it marks to the entity it drives.
+  // A playing sound gives the words it marks to the entity it drives. Merged
+  // by the largest, so where two sounds drive one entity, one's release (a
+  // frame of 0) is hidden while the other holds that word (47.L6).
   for (const { target, values } of sounds?.frame() ?? []) {
     const own = inputs[target];
     if (own === undefined) continue;
@@ -523,7 +527,7 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   beforePlay: () => {
     if (!transport.paused) return undefined;
     transport.setPaused(false);
-    return "The scene was paused: it plays again.";
+    return { said: "The scene was paused: it plays again.", undo: () => transport.setPaused(true) };
   },
   changed: () => {
     soundboard?.update();

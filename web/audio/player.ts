@@ -26,6 +26,8 @@ export interface Player {
   playing(id: string): Playing | undefined;
   /** Hold every sound where it is (the transport's pause), or let them go on. */
   hold(on: boolean): void;
+  /** While held, let the sounds play on for `seconds` and hold them again: the transport's Step. */
+  nudge(seconds: number): void;
 }
 
 /** The fade on stopping, in seconds. */
@@ -35,6 +37,9 @@ export function createPlayer(): Player {
   let context: AudioContext | undefined;
   /** Whether the transport holds the sound: a page shown again stays quiet. */
   let held = false;
+  /** The transport's Steps: seconds of sound asked for while held and not yet played, and whether one is playing. */
+  let owed = 0;
+  let nudging = false;
   // Created on first use, which is always a touch or a click: browsers start
   // audio only from one. On an iPhone, "playback" plays through the silent switch.
   const audio = () => {
@@ -90,7 +95,36 @@ export function createPlayer(): Player {
     },
     stop,
     playing: (id) => now.get(id)?.playing,
+    nudge(seconds) {
+      if (!held || context === undefined || now.size === 0 || document.hidden) return;
+      const ctx = context;
+      // Resuming and suspending take a moment each, so a nudge overshoots: what
+      // was played beyond what was asked is owed back, and later steps wait it out.
+      owed += seconds;
+      if (nudging) return;
+      const run = () => {
+        if (!held || owed <= 0.002) {
+          nudging = false;
+          return;
+        }
+        nudging = true;
+        const start = ctx.currentTime;
+        void ctx.resume().then(() => window.setTimeout(() => {
+          if (!held) {
+            nudging = false;
+            return;
+          }
+          void ctx.suspend().then(() => {
+            owed -= ctx.currentTime - start;
+            run();
+          });
+        }, owed * 1000));
+      };
+      run();
+    },
     hold(on) {
+      // Let go, nothing is owed; held again (the transport tells on every Step), what is owed stands.
+      if (!on) owed = 0;
       held = on;
       if (context === undefined) return;
       if (on) void context.suspend();
