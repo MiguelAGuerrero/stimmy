@@ -55,6 +55,8 @@ Implementation constraints agreed so far: TypeScript, no dependencies.
 
 Streams become signals in the sampling module; values and their relationships stay in the core; significance is declared in the events module; what to do about it is the consumer's business.
 
+> **As built (sources, step 19):** a source is anything that gives the core a value per input name each frame. Two kinds exist. The **hand** is outside the core: the page reads pointer and key events into flags and samples them once per frame as levels (see `docs/input-lifecycle-diagram.svg`). A **generated source** is a patch, stepped by the same `step()` with its settings as its inputs, whose property is named after the input it drives: a metronome drives `tap`, a holder drives `press`, both built on the `cycle` preset. The page merges hand and sources by taking the larger value per input, so the main patch cannot tell them apart. Sources run open loop: they do not read the main patch. There is no stream shape or sampling module yet; sources produce values directly.
+
 ## Streams
 
 The library is not written for any particular source. Everything that enters it has one shape.

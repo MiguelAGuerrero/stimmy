@@ -21,6 +21,8 @@
       #legend i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin: 0 4px 0 10px; }
       kbd { margin-left: 6px; padding: 1px 5px; font: 11px ui-monospace, Menlo, Consolas, monospace; border: 1px solid #4a5280; border-radius: 4px; opacity: 0.7; }
       @media (hover: none) { kbd { display: none; } }
+      #sources summary { margin: 8px 0 2px; cursor: pointer; opacity: 0.85; }
+      #panel label.source { display: flex; gap: 8px; margin: 8px 0 2px; }
       #readout { margin-top: 8px; opacity: 0.7; font-variant-numeric: tabular-nums; }
     </style>
   </head>
@@ -31,6 +33,14 @@
       <label>charge <input id="charge" type="range" min="0" max="1" step="0.01" value="0" /><output></output></label>
       <button id="press" class="hold" type="button">Hold to build, release to drop <kbd>F</kbd></button>
       <button id="tap" class="hold" type="button">Tap to pulse <kbd>J</kbd></button>
+      <details id="sources">
+        <summary>Sources: taps and holds without your hands</summary>
+        <label class="source"><input id="metronomeOn" type="checkbox" /> metronome: taps every period</label>
+        <label>period <input id="period" type="range" min="0.3" max="2" step="0.05" value="1" /><output></output></label>
+        <label class="source"><input id="holderOn" type="checkbox" /> holder: holds, then lets go</label>
+        <label>hold <input id="hold" type="range" min="0.2" max="5" step="0.1" value="2" /><output></output></label>
+        <label>release <input id="release" type="range" min="0.2" max="5" step="0.1" value="3" /><output></output></label>
+      </details>
       <div id="readout"></div>
     </div>
     <button id="debugToggle" type="button">debug</button>

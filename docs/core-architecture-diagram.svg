@@ -211,6 +211,8 @@
 <text x="606.0" y="1392" font-size="12" text-anchor="middle" fill="#111827">adsr</text>
 <rect x="636.8000000000001" y="1376" width="97.4" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
 <text x="685.5000000000001" y="1392" font-size="12" text-anchor="middle" fill="#111827">countWithin</text>
+<rect x="742.2" y="1376" width="53.0" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
+<text x="768.7" y="1392" font-size="12" text-anchor="middle" fill="#111827">cycle</text>
 <text x="54" y="1426" font-size="12.5" font-weight="bold" fill="#4b5563">phase helpers</text>
 <rect x="182" y="1410" width="45.6" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
 <text x="204.8" y="1426" font-size="12" text-anchor="middle" fill="#111827">hold</text>
@@ -218,8 +220,8 @@
 <text x="258.4" y="1426" font-size="12" text-anchor="middle" fill="#111827">ramp</text>
 <rect x="289.2" y="1410" width="60.400000000000006" height="24" rx="5" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.3"/>
 <text x="319.4" y="1426" font-size="12" text-anchor="middle" fill="#111827">wobble</text>
-<text x="790" y="1390" font-size="12" fill="#4b5563">Presets are functions that write primitive nodes;</text>
-<text x="790" y="1406" font-size="12" fill="#4b5563">the core only ever runs primitives.</text>
+<text x="830" y="1390" font-size="12" fill="#4b5563">Presets write primitive nodes;</text>
+<text x="830" y="1406" font-size="12" fill="#4b5563">the core only runs primitives.</text>
 <rect x="1120" y="84" width="360" height="1386" rx="10" fill="#f7fbf7" stroke="#2f855a" stroke-width="1.5"/>
 <text x="1134" y="108" font-size="15" font-weight="bold" fill="#111827">Consumer: the page (web/)</text>
 <text x="1134" y="126" font-size="12" fill="#4b5563">not part of the core; uses it like any caller</text>
@@ -235,10 +237,10 @@
 <text x="1146" y="300" font-size="12" fill="#374151">at the beat) → settle, 3 s after the last</text>
 <rect x="1134" y="372" width="332" height="94" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.5"/>
 <text x="1146" y="393" font-size="13.5" font-weight="bold" fill="#111827">inputs each frame</text>
-<text x="1146" y="412" font-size="12" fill="#374151">sliders: loudness, charge</text>
-<text x="1146" y="427" font-size="12" fill="#374151">buttons or keys F, J: press, tap (held</text>
-<text x="1146" y="442" font-size="12" fill="#374151">together; a tap shorter than a frame</text>
-<text x="1146" y="457" font-size="12" fill="#374151">still counts for one step)</text>
+<text x="1146" y="412" font-size="12" fill="#374151">sliders: loudness, charge; buttons or</text>
+<text x="1146" y="427" font-size="12" fill="#374151">keys F, J: press, tap. Sources (metronome,</text>
+<text x="1146" y="442" font-size="12" fill="#374151">holder) are patches stepped first;</text>
+<text x="1146" y="457" font-size="12" fill="#374151">for each input the larger value wins</text>
 <rect x="1134" y="484" width="332" height="64" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.5"/>
 <text x="1146" y="505" font-size="13.5" font-weight="bold" fill="#111827">dt each frame</text>
 <text x="1146" y="524" font-size="12" fill="#374151">from the display's frame timing,</text>

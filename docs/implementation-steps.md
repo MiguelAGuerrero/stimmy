@@ -68,6 +68,7 @@ A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that gr
 | History | Of **events** first: the last N event times; a payload per event later. A time series of states would be the same primitive triggered by a clock | Storing state over time first | Step 12 |
 | First step toward spawning | A **pool** of separate, pre-made components (rings), woken by an event | Rings as parts of the circle's patch, which would be a composite component (still deferred) | Step 15 |
 | Reading a component's state | A reference form, `"group=phase"`, that reads what `State` already holds | A new `phase` primitive; or copying the group's rule into a `compare` | Step 17 |
+| Sources of input | A **patch** whose properties are named after the inputs it drives, stepped beside the main patch; merged with the hand by the larger value; open loop (does not read the engine); settings are its inputs, set by sliders | Sources built into the main patch; sources that react to the engine | Step 19 |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -211,6 +212,16 @@ Built: on the page only, **F** holds "Hold to build" and **J** is "Tap to pulse"
 
 - **Agrees:** inputs stay the consumer's business; the core sees the same `press` and `tap` inputs whatever produced them.
 
+### Step 19: sources: a metronome and a holder
+
+Built: the preset `cycle(id, {on, off})` in `src/graph.ts`: a level that is 1 for the first `on` seconds of every `on + off`, starting at 1, from a clock, a saw wave and two compares, so both lengths can be references (inputs) and change while it runs. It is never missed: `id.wrapped` is 1 on the step a new cycle begins, even when a step is longer than `on`, and the first step counts as one. Two source patches in `web/sources.ts`: the **metronome** (input `period`, a 0.08 s tap each period, property `tap`) and the **holder** (inputs `hold` and `release`, property `press`). On the page, a collapsible Sources section switches each on (starting it afresh) and sets its lengths. Each frame the page steps the sources that are on with the same `dt`, then gives the main patch the larger of hand and source for each input. The debug panel's SOURCES section shows each source's state, whether it is down or up and when that changes next; INPUTS shows the hand's and each source's share.
+
+Checked on an emulated phone: the metronome alone at 1 s reached a steady 60 BPM, entered excited and woke rings; the holder held 2 s and let go 3 s, repeating.
+
+- **Agrees:** the reference's sources are outside the core and the core never knows what a source is. A generated source is a patch, so its memory is in its own `State` and it repeats exactly for the same `dt`s.
+- **Contradicts:** the reference puts every source behind streams and a sampling module. Sources here write input values directly; a stream shape is only needed once sources arrive at their own pace (the microphone).
+- **Found:** since breathing was added (an oscillator whose clock never stops), the page never rests: `isSettled` is never true, so frames are never skipped. Not caused by sources; open below.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -229,3 +240,5 @@ Built: on the page only, **F** holds "Hold to build" and **J** is "Tap to pulse"
 | Event times finer than a step | Needs inputs to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | Usable but covers the controls |
+| Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in code |
+| The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true. Either accept it (breathing is always moving) or let the page skip frames when only breathing changes |

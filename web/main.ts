@@ -15,6 +15,8 @@ import { createState, isSettled, step } from "../src/step.ts";
 import { colourChange, hexToOklch, oklchToLinear } from "./colour.ts";
 import { excitedState } from "./rhythm.ts";
 import { createPool, isLive, stepPool } from "../src/pool.ts";
+import { holderPatch, metronomePatch } from "./sources.ts";
+import type { State } from "../src/step.ts";
 import { checkEvents, collectEvents, react, type Event, type EventRule, type Reaction } from "../src/events.ts";
 import { RING_LIFE, ringPatch } from "./rings.ts";
 
@@ -179,6 +181,37 @@ const sliders = {
   loudness: document.querySelector<HTMLInputElement>("#loudness")!,
   charge: document.querySelector<HTMLInputElement>("#charge")!,
 };
+/**
+ * Sources: patches that tap or hold on their own. While one is on, it is
+ * stepped every frame with its sliders as its inputs, and the input it drives
+ * is the larger of it and the hand. Switching one on starts it afresh.
+ */
+interface Source {
+  readonly name: string;
+  readonly patch: Patch;
+  /** The input it drives, and the property of its patch with the same name. */
+  readonly drives: "tap" | "press";
+  /** The node holding its cycle (see `cycle`), shown in the debug panel. */
+  readonly cycle: string;
+  readonly toggle: HTMLInputElement;
+  readonly settings: Readonly<Record<string, HTMLInputElement>>;
+  state?: State;
+  value: number;
+}
+const field = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+const sources: Source[] = [
+  { name: "metronome", patch: metronomePatch, drives: "tap", cycle: "beat", toggle: field("metronomeOn"), settings: { period: field("period") }, value: 0 },
+  { name: "holder", patch: holderPatch, drives: "press", cycle: "hand", toggle: field("holderOn"), settings: { hold: field("hold"), release: field("release") }, value: 0 },
+];
+for (const source of sources) {
+  source.toggle.addEventListener("change", () => {
+    if (source.toggle.checked) source.state = createState(source.patch);
+    else delete source.state;
+    source.value = 0;
+    needsDraw = true;
+  });
+}
+
 /** Button inputs: 1 while held down, 0 otherwise. */
 const buttons = {
   press: document.querySelector<HTMLButtonElement>("#press")!,
@@ -194,6 +227,8 @@ const readout = document.querySelector<HTMLElement>("#readout")!;
 
 const state = createState(patch);
 const inputs: Record<string, number> = { loudness: 0, charge: 0, press: 0, tap: 0 };
+/** What the hand alone gives each button input this frame, before sources. */
+const hand: Record<string, number> = { press: 0, tap: 0 };
 const data = document.querySelector<HTMLElement>("#data")!;
 const debugPanel = document.querySelector<HTMLElement>("#debug")!;
 const debugToggle = document.querySelector<HTMLButtonElement>("#debugToggle")!;
@@ -227,8 +262,11 @@ function frame(now: number): void {
     const value = held[name] || pressedSinceLastFrame[name] ? 1 : 0;
     pressedSinceLastFrame[name] = false;
     if (inputs[name] !== value) changed = true;
+    hand[name] = value;
     inputs[name] = value;
   }
+  // A source that is on changes over time by itself, so never rest while one is.
+  if (sources.some((source) => source.state)) changed = true;
   if (!changed && isSettled(state) && !rings.instances.some((ring) => isLive(rings, ring))) {
     // Idle: time still passes, so the next active step is one frame long, not
     // zero (which would swallow a tap) and not the whole pause.
@@ -246,6 +284,12 @@ function frame(now: number): void {
   timing.frames++;
 
   const t0 = performance.now();
+  for (const source of sources) {
+    if (!source.state) continue;
+    const settings = Object.fromEntries(Object.entries(source.settings).map(([name, input]) => [name, input.valueAsNumber]));
+    source.value = step(source.patch, source.state, settings, dt)[source.drives]!;
+    inputs[source.drives] = Math.max(inputs[source.drives]!, source.value);
+  }
   const values = step(patch, state, inputs, dt);
   const events = collectEvents(state, EVENTS);
   const woken = react(events, REACTIONS, pools);
@@ -307,10 +351,23 @@ function describeComponent(): string[] {
   ];
 }
 
+/** One line per source: on or off, what it gives now, and when it next changes. */
+function describeSource(source: Source): string {
+  const head = `  ${source.name.padEnd(10)} ${source.drives.padEnd(6)}`;
+  if (!source.state) return `${head}off`;
+  const node = (suffix: string) => source.state!.nodes[`${source.cycle}.${suffix}`]!.output;
+  const period = node("period");
+  const elapsed = node("position") * period;
+  const onFor = node("share") * period;
+  const now = source.value === 1 ? "down" : "up  ";
+  const next = elapsed < onFor ? `up in ${(onFor - elapsed).toFixed(2)} s` : `down in ${(period - elapsed).toFixed(2)} s`;
+  return `${head}on   ${now}  ${next}  (every ${period.toFixed(2)} s)`;
+}
+
 const f = (n: number): string => (n < 0 ? "" : " ") + n.toFixed(3);
 
 function showData(dt: number): void {
-  for (const slider of Object.values(sliders)) {
+  for (const slider of [...Object.values(sliders), ...sources.flatMap((source) => Object.values(source.settings))]) {
     slider.nextElementSibling!.textContent = slider.valueAsNumber.toFixed(2);
   }
   readout.textContent =
@@ -344,9 +401,17 @@ function showData(dt: number): void {
       return `  ${ago}  ${event.name.padEnd(11)} ${carried.padEnd(13)} ${woke.length ? "→ " + woke.join(", ") : "-"}`;
     })),
     "",
-    "INPUTS",
+    "SOURCES",
+    ...sources.map(describeSource),
+    "",
+    "INPUTS                 hand and sources: the larger wins",
   ];
-  for (const [name, value] of Object.entries(inputs)) lines.push(`  ${name.padEnd(9)}${f(value)}`);
+  for (const [name, value] of Object.entries(inputs)) {
+    const parts = name in hand
+      ? [`hand ${hand[name]}`, ...sources.filter((s) => s.drives === name && s.state).map((s) => `${s.name} ${s.value}`)]
+      : [];
+    lines.push(`  ${name.padEnd(9)}${f(value)}   ${parts.join("  ")}`);
+  }
   lines.push("", `NODES (${shownNodes.length} shown of ${program.order.length})        now`);
   for (const entry of shownNodes) describeNode(lines, entry);
   lines.push("", "LINKS                              now");
