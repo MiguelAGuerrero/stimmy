@@ -19,6 +19,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 | 39, the device chain | 8628edf | `reviews/step-39-device-chain.md` |
 | 40, the transport | 6a91bdc | `reviews/step-40-transport.md` |
 | 41, the bottom dock | dc03086 | `reviews/step-41-bottom-dock.md` |
+| 42, the Graph | 25ad4a0 | `reviews/step-42-graph.md` |
 
 ## Already settled by later steps
 
@@ -48,6 +49,8 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **31.1** Each shape's square shows as a black box on the page background. The renderer clears to transparent, and additive blending writes opaque black inside each square. This is the "strip at the bottom" step 31 noted, and it shows whenever the halo's square is smaller than the screen (a 660 px box on a desktop). Fix: one line, `alpha: false` on the renderer or an opaque clear colour.
 - **36.H1** Landscape phones get the desktop layout: at 844 × 390 the scene view is 304 × 74 px. Fix: the phone layout also below 500 px high.
 
+- **42.H1** A Graph pad lets go as soon as the finger drifts on a phone: the pads sit in a panning container, so a moving hold becomes a scroll. Fix: the Inspector pad's `touch-action: none` and `user-select: none`.
+
 ## Medium
 
 **The editor's shell (step 36)**
@@ -65,6 +68,12 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **39.M1** An edit to an unassigned rack is never checked, and assigning it afterwards throws uncaught, leaving the switch on. Fix: catch in `assign` and put the switch back, or check against every offered rack.
 - **39.M2** A refusal shows only as a red border and a `title`: invisible on a phone, not announced, and the bad value stays. Fix: a visible status line and the last good value back.
 - **39.M3** An edit resets each frame's inner scroll. Fix: keep `.cards` scroll too.
+
+**The Graph (step 42)**
+- **42.M1** A source box shows and lights a source that drives another entity, and tapping it silently takes it. Fix: show it as elsewhere.
+- **42.M2** Every rebuild scrolls the device chain to the Graph's chosen card. Fix: reveal only on a click.
+- **42.M3** Switching a source from the keyboard loses focus and rebuilds every panel. Fix: update in place.
+- **42.M4** On a phone the pads start off screen, and Fit does not fit. Fix: Fit on, inputs first, a shorter hint.
 
 **The bottom dock (step 41)**
 - **41.M1** The Project panel is drawn once from the scene's data and goes stale after a rack is assigned. Fix: build it from the running scene, and mark the selection.
@@ -132,6 +141,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 ## Low
 
+- **42.L1 to L6** Long wires from inputs after late placement; Fit only on window resize; Escape closes the Graph past the parts drawer; the chosen state not exposed; pads with one pointer only; small code issues.
 - **41.L1 to L8** Per-frame layout reads and allocation in the Timeline; ticks over labels; an unlabelled time axis on scene time; a rack change wipes the history; the Console keeps evicted rows under a filter; dock tabs without tab keys; the J and F hint hidden in Debug; a needless Graph rebuild and five copies of `el()`.
 - **40.L2 to L5** The clock's label is not read; a typed tempo off the period field's step; each spinner click rebuilds the panels; the meter's step figure has no unit.
 - **39.L1 to L6** Typed generator values ignore limits; a hidden rebuild resets the strip; four decimals hide true values; a cancelled scrub commits; tapping a name opens the phone keyboard; an orphaned doc comment on `Entry`.

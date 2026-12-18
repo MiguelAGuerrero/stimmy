@@ -1,0 +1,135 @@
+# The interaction plan: a vocabulary of inputs, and sounds that speak it
+
+The premise of stimmy is that many kinds of media can stand for the interactions that drive the scene: humming, pressing, tapping, a soundboard. Until now the scene's inputs were named after gestures (`tap`, `press`), which makes one means of interaction look like the interaction itself. This plan does two things.
+
+1. **A vocabulary:** a small, sharp set of virtual inputs that any means produces and any entity listens to. Fingers, keys, sounds, generators and later a microphone become means that speak it. Because it is shared, anything that produces input fits anything that reads it.
+2. **Sounds that speak it:** an imported sound is a clip, with notes and moments marked on it in the vocabulary's words. One click plays it and drives the entity in step with what is heard.
+
+The vocabulary is modelled on a DAW's. A DAW names its controls by what they carry, not by the hand that makes them. A *note* can come from a key, a pad or a sequencer, and a synth cannot tell which.
+
+## Decisions (the owner, after step 42)
+
+| Decision | Chosen | Instead of |
+|---|---|---|
+| Inputs | **Virtual inputs in a shared vocabulary**: gestures are only one means of producing them | Gestures as the inputs |
+| Signal shapes | **Four: moment, span, level and direction** | Three, without direction; words with no fixed shape |
+| The words | **After a DAW's controls** | Words chosen by feeling alone |
+| Where the vocabulary lives | **A convention in the app** (`web/`). The engine keeps arbitrary input names; an input outside the vocabulary is allowed, and the editor shows it as private | Enforced by the engine |
+| A click on a sound | **Plays it, and drives inputs in step with it** | Driving inputs silently; each region a button of its own |
+| Sounds' marks, at first | **The vocabulary's moments and spans** (the owner's "tap, hold and release", put into the vocabulary's words) | Every word from the start |
+| Where sounds are kept | **On this device** (IndexedDB): they survive a reload and work offline | This session only; an exportable project file |
+| Order | **One plan, the vocabulary first**; a mockup once the vocabulary is agreed | Two plans; building at once |
+
+## The four shapes
+
+Every word in the vocabulary has one shape. The shape says what values it takes and when, so anything that reads a word knows what it will get.
+
+| Shape | Values | At rest | In a DAW |
+|---|---|---|---|
+| **moment** | its strength (0–1) for one step, else 0 | 0 | a trigger, a drum hit |
+| **span** | its strength (0–1) while on, else 0. It has a start and an end: the end is the *release* | 0 | a note: on with a velocity, then off |
+| **level** | 0 to 1, moving | where it was left, or 0 | a controller, automation |
+| **direction** | −1 to 1 | 0 (a direction springs back to 0 when let go) | pitch bend, pan |
+
+**Release** is not a word of its own: it is the end of a span. A response that wants to act on release reads the span's fall, as the circle's `buildAndSpring` already does with `press`.
+
+## The vocabulary
+
+The starting words. The DAW name is the word, because it describes the signal and not the gesture. The feeling column says what it is for in stimmy.
+
+| Word | Shape | From the DAW | What it carries here | Means that produce it | The circle today |
+|---|---|---|---|---|---|
+| **hit** | moment | a drum hit, a one-shot trigger | a single beat or touch, with its strength | a tap; a marker in a sound; the metronome | `tap` |
+| **note** | span | note on → note off, with velocity | sustained contact or engagement; letting go is its release | holding a finger or key; a span in a sound; the holder | `press` |
+| **pressure** | level | aftertouch | how hard, while a note is on | pointer pressure where the device reports it | — |
+| **expression** | level | the expression pedal, volume (CC 11) | how much: energy, loudness | a slider; later, a sound's or the microphone's volume | `loudness` |
+| **mod** | level | the mod wheel (CC 1) | build-up: tension that can be let go | a slider; a ramp in a sound (the winding of a wind-up) | `charge` |
+| **bend** | direction | pitch bend, which springs back | a lean: toward or away, rising or falling | a sideways drag; later, a sound's pitch | — |
+
+The small circle's `tap` and the routes that give it (`excited → small circle.tap = 1`) become `hit`. An entity may still declare an input outside the vocabulary, and the editor marks it as private. Private inputs are fine for something only that entity needs, but no generator or sound will offer to drive one.
+
+Words left for later, each one more DAW control: **tempo**, a level for pace, from the transport's clock or a rhythm of hits; **pan**, a direction that stays where it is put.
+
+### The wind-up, in these words
+
+The owner's example of a wind-up sound effect, marked in the vocabulary instead of as gestures:
+
+| Part of the sound | Mark | What the circle gets |
+|---|---|---|
+| the winding, 0–1.2 s | a **note** span, and a **mod** ramp from 0 to 1 | `note` held (it grows, as with a press); `mod` rising (tension builds) |
+| the spring, at 1.2 s | the note's end (its **release**), and a **hit** | `note` let go (it springs back); one `hit` (a pulse) |
+| the tail, 1.2–2 s | **mod** falling to 0 | tension let go |
+
+The first version marks notes and hits, which covers the owner's tap, hold and release. Drawn levels and directions, such as the `mod` ramp, come in a later slice (slice 6).
+
+## How it works
+
+- **The vocabulary is data in `web/vocabulary.ts`:**
+  - each word with its shape, its range, its DAW origin and its meaning;
+  - for each shape, how a value is checked and what rest means.
+  - The editor reads it to label inputs, to say which means can drive which input, and to mark private inputs. The engine does not read it.
+- **A sound is a clip:** an audio file, plus marks in the vocabulary.
+  - A **moment mark** is a time and a word: `hit` at 1.2 s, strength 1.
+  - A **span mark** is a start, an end and a word: `note` from 0 to 1.2 s, strength 0.8.
+  - Later, an **automation mark**: a level or direction word drawn as breakpoints over a stretch, like a DAW's clip automation.
+  - Marks of the same word may not overlap.
+- **The mapping is pure:** `clipInputs(marks, from, to)` gives each word's value for the stretch of playback between two frames. A moment counts if its time falls in `(from, to]`, so a short frame never misses one. It lives in `web/sources/clip.ts`, with tests.
+- **Playback** goes through Web Audio, one `AudioBufferSourceNode` per click. Each frame reads the playhead from the audio clock, so the inputs follow the sound, not the frame rate. A sound's inputs merge with the hand's and the generators' by taking the larger (for a direction, the one furthest from 0).
+- **The transport:** pausing the scene pauses the sound (`AudioContext.suspend`). Step plays no sound. A click while a sound plays starts it again.
+- **Storage:** IndexedDB, one record per sound: the file's bytes, its name, type, duration, a waveform summary for drawing, its marks and its target. The page asks for persistent storage. A file is refused above 10 MB or 60 s, with the reason shown.
+- **Phones:**
+  - Audio starts only from a touch, which a click on a sound always is.
+  - On an iPhone, the silent switch mutes Web Audio. The Sounds panel says so once.
+
+## The Sounds panel
+
+A new tab in the bottom dock on a desktop. On a phone it is a sixth tab.
+1. **The list:** each sound with its name, length, ▶, and target. **Import** opens the file picker (`accept="audio/*"`); on a desktop, a file can also be dropped on the panel.
+2. **The clip editor**, after a DAW's clip view:
+   - the waveform, with lanes under it: one for moments, one for spans, and later one per automated level or direction;
+   - a word picker, offering only the words of the lane's shape;
+   - drag in the span lane to make a span; touch the moment lane to drop a marker;
+   - drag edges to move them;
+   - a chosen mark shows its times and strength as numbers to type, and a delete button;
+   - zoom with a pinch or + and −.
+3. **What it drives:** the target entity (only entities that read at least one of the clip's words are offered), and a line per word ("note 0.00–1.20 s → circle").
+
+In Play mode, the sounds are a row of pads along the bottom of the scene: **the soundboard**.
+
+## Build slices
+
+0. **The vocabulary.**
+   - Write `web/vocabulary.ts`.
+   - Rename the circle's and small circle's inputs to its words: `tap` → `hit`, `press` → `note`, `loudness` → `expression`, `charge` → `mod`. The routes, the metronome and holder, the keys, the pads and the tests follow.
+   - The Inspector, device chain and Graph show each input's word and shape, and mark private ones.
+   - Tests: every input in the scene is a word or marked private, and values keep to their shape's range.
+1. **The clip mapping.** `clipInputs`, with tests:
+   - a hit between frames;
+   - a note across frames, and its release;
+   - overlapping marks refused.
+2. **Import, keep, play.** The Sounds tab: the list, Import, decode, the waveform, ▶, delete. Sounds are kept in IndexedDB and come back after a reload.
+3. **The clip editor.** Hits and notes marked, moved, deleted and typed; zoom. Marks are kept with the sound.
+4. **A sound drives an entity:**
+   - a click plays it and drives in step;
+   - its target;
+   - shown as a generator in the device chain and named beside the input in the Inspector ("note ← wind-up");
+   - visible in the Timeline and Console;
+   - pause pauses it.
+5. **The soundboard in Play mode.**
+6. **Automation:** drawn `mod`, `expression` and `bend` over a clip, and `expression` that follows the sound's own volume (a DAW's envelope follower).
+
+After each slice: an **As built** note in `modulation-core-concepts.md`, a step in `implementation-steps.md`, and a review agent.
+
+## Test of success
+
+On a phone, import a wind-up sound effect. Mark a note over the winding and a hit where it springs. In Play mode, touch its pad. The circle grows while it winds and springs with the sound, in time with what is heard. Reload and go offline: the sound and its marks are still there. Then hold a finger on the circle: the same `note`, from another means, does the same thing.
+
+## Open questions
+
+Each has a recommendation, used unless the owner says otherwise.
+
+1. **DAW names or feeling names for the words?** The DAW names (`note`, `mod`) describe the signal and are neutral about the means, which is the point of the vocabulary. Feeling names (`hold`, `tension`) say what they are for, but slide back towards gestures. *Recommended:* the DAW names as the words, with the feeling shown beside each in the editor ("mod: build-up").
+2. **`mod` or `tension`?** "Mod" is the least self-explanatory word in the table. *Recommended:* keep `mod`, as a DAW user would expect, and show "build-up" beside it.
+3. **Strength from the hand:** a tap gives `hit` at strength 1 today. *Recommended:* keep 1, and use pointer pressure for strength where the device reports it, as part of `pressure`'s slice.
+4. **The phone tab bar:** *Recommended:* Sounds as a sixth tab, with shorter labels.
+5. **An example sound:** *Recommended:* a wind-up generated in the page with an `OfflineAudioContext` the first time the Sounds panel opens, already marked, so the feature can be tried without a file or a licence.
