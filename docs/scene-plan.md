@@ -24,7 +24,11 @@ The plan for stimmy's scene system, informed by [engine-architecture-research.md
 
 ## Before building: established libraries
 
-A separate read-only investigation compares established libraries (ECS libraries, scene graphs, data-defined state machines, declarative scene formats) with hand-rolling, and recommends what, if anything, to adopt. Its findings are added here before step 1 is built.
+A read-only survey ([library-survey.md](library-survey.md)) compared established libraries with hand-rolling: ECS libraries, scene graphs, data-defined state machines and declarative scene formats. **Verdict: hand-roll.** No maintained library keeps all memory in one JSON-safe `State` with fixed-order, clock-free steps, and the scale (a few dozen entities) removes the main reason for an ECS. Ideas taken, not code:
+
+- **States as data** use XState's and SCXML's vocabulary (`states`, `initial`, `on`, `after`), compiled into a `group` node.
+- **Hierarchy** stores the parent on the child (the `ChildOf` idea from koota and bitECS); children end with their parent.
+- **Event routes** take glTF KHR_interactivity's JSON node graphs as a reference for naming.
 
 ## Steps
 

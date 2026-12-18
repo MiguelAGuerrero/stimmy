@@ -8,7 +8,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 2. `docs/core-architecture-diagram.svg`: the core as built. `docs/input-lifecycle-diagram.svg`: how a tap and a hold travel from the browser through a step, frame by frame.
 3. `docs/modulation-core-concepts.md`: the reference design (intent). Notes marked **As built** say where the implementation differs.
 4. `docs/engine-architecture-research.md`: how Unity and Unreal organise a scene, and what the scene system should take from them.
-5. `docs/scene-plan.md`: the scene system being built: decisions, steps, and the test of success.
+5. `docs/scene-plan.md`: the scene system being built: decisions, steps, and the test of success. `docs/library-survey.md`: why it is hand-rolled rather than built on an ECS or engine library.
 
 ## Layout
 
