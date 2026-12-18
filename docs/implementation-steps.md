@@ -368,6 +368,38 @@ Checks:
 
 The owner set where the UI is going: a scene editor. Gestures on the circle replace the buttons, an inspector holds the sliders and the circle's properties, and a top toolbar opens bottom sheets. This is now step 3 of the [scene plan](scene-plan.md), decisions 12 to 16.
 
+### Step 28: the editor UI (scene plan step 3)
+
+Built, as the owner chose (decisions 12 to 16 in the [scene plan](scene-plan.md)):
+
+- **Gestures** (`web/ui/gestures.ts`) replace the two buttons. A touch on the circle taps it at once; still down after 0.25 s, the tap ends and a hold begins. Each finger is separate, so one can hold while another taps. The circle can be touched up to 12 px past its edge, and is never smaller than a 44 px target.
+- **The hand** (`web/ui/hand.ts`) records what fingers and keys hold, per entity and input. Each finger or key is an owner, and a hold too short to span a frame still reads once. F and J hold and tap the selected entity, but not while a number field has focus.
+- **The toolbar** (`web/ui/toolbar.ts`) is a slim top bar: the selected entity's name, then Inspector, Behaviours, Sources and Debug. Each opens its panel in one sheet at the bottom; the same button, the close button or Escape closes it.
+- **The scene stays visible.** While a sheet is open, its centre moves to the middle of the space above the sheet, and the sheet is at most half the screen. The touch test moves with it.
+- **The inspector** (`web/ui/inspector.ts`) shows two things:
+  - a slider for every input on the selected entity's surface that is not a gesture, over its declared range;
+  - every property's value now, with its rest value and range as fields. A change edits the definition, which the scene rebuilds while it runs (`replaceEntity`, with `carryState`); a range whose minimum is not below its maximum is refused and marked. A reset button returns to the original definition.
+- **The behaviours panel** (`web/ui/behaviours.ts`) is built from the definition: each behaviour with its `about` line and a switch.
+- **The engine:**
+  - a surface may declare `inputs` (name to range), checked not to clash with a node;
+  - a behaviour may carry `about`, which is not a setting;
+  - `replaceEntity(scene, name, {definition?, behaviours?})`, with `assignBehaviours` now built on it.
+- The circle declares its inputs, `loudness`, `charge`, `tap` and `press`, each 0 to 1.
+
+Checks:
+- 5 new tests (144 in all): the hand's owners and its one-frame latch; a definition edited while running keeps the mood and rests at the new value; declared inputs.
+- On an emulated phone, with real touch events:
+  - a quick touch taps, a long touch holds (press 1, tap 0), and a touch away from the circle does nothing;
+  - setting rest radius to 110 grows the circle, a minimum of 500 is refused, and reset restores 80;
+  - loudness 0.8 swells it; switching off breathing works; the metronome excites it;
+  - Escape closes the sheet; no errors.
+
+- **Agrees:** the plan's decisions 12 to 16, with one judgment of mine. Touching the circle does not open the inspector, because every tap would then cover the scene. A touch selects the entity, and the Inspector button opens the panel for whatever is selected. With one entity, the selection is always the circle.
+- **Not yet:**
+  - edits are lost on reload (nothing is saved);
+  - colour is edited as three OKLCH numbers, not with a colour picker;
+  - the sources still feed the circle alone.
+
 ## Not built yet, or open
 
 | Item | Status |

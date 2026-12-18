@@ -74,15 +74,25 @@ function find(scene: Scene, name: string): LiveEntity {
 }
 
 /**
- * Change which behaviours the entity `name` has while the scene runs. Its
- * patch is rebuilt; every node defined the same before and after keeps its
- * memory (see `carryState`), so the entity carries on where it was.
+ * Replace the entity `name` while the scene runs: a new definition, or new
+ * behaviours, or both. Its patch is rebuilt; every node defined the same
+ * before and after keeps its memory (see `carryState`), so the entity carries
+ * on where it was. An edited property starts afresh from its new rest.
  */
-export function assignBehaviours(scene: Scene, name: string, behaviours: readonly string[]): LiveEntity {
+export function replaceEntity(
+  scene: Scene,
+  name: string,
+  change: { readonly definition?: EntityDefinition; readonly behaviours?: readonly string[] },
+): LiveEntity {
   const before = find(scene, name);
-  const after = live(before.definition, behaviours, scene.registry);
+  const after = live(change.definition ?? before.definition, change.behaviours ?? before.behaviours, scene.registry);
   const state = carryState(before.entity.patch, before.state, after.entity.patch);
   return (scene.entities[name] = { ...after, state });
+}
+
+/** Change which behaviours the entity `name` has while the scene runs (see `replaceEntity`). */
+export function assignBehaviours(scene: Scene, name: string, behaviours: readonly string[]): LiveEntity {
+  return replaceEntity(scene, name, { behaviours });
 }
 
 /**

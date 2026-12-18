@@ -61,6 +61,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (the scene, step 27):** a scene is plain data too (`src/scene/scene.ts`): entities by name, each with its definition and assigned behaviours. `stepScene` steps every entity on its own inputs, then collects their events, tagged with the entity. Entities do not read each other during a step, so the order they step in does not matter.
 
+> **As built (inputs on the surface, step 28):** an entity may declare the inputs it reads, each with its range, so an editor can offer them. Definitions are edited while running: the scene rebuilds the entity and carries over every unchanged node's memory.
+
 > **As built (behaviours, step 22):** a behaviour is a piece of patch, nodes plus the links that drive a component's properties, assigned to a component with `compose` (`src/behaviour.ts`). Breathing is a library behaviour; excitement is the circle's own, built on its mood. A component's patch can change while it runs: `carryState` keeps the memory of every node whose definition did not change.
 
 > **As built (preset library, step 20):** presets live in `src/presets/`, filed by how they work: generators (only time → a moving value), detectors (values or history → a flag) and responses (a flag or level → a value over time), plus the phases a group is built from. Rhythm detection (`steadyBeat`) is a library detector. A component's own states are not in the library: the circle's mood (calm, excited, settle) is written with the circle, in `web/circle.ts` (step 21).

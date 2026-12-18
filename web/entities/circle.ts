@@ -93,12 +93,13 @@ export const CIRCLE = {
   ],
   behaviours: {
     // One slow cycle every 4.5 seconds: the circle swells 6.4 px and glows a little.
-    breathing: { behaviour: "breathing", id: "breath", period: 4.5, drives: { radius: 6.4, glow: 0.12 } },
+    breathing: { behaviour: "breathing", about: "swells and glows every 4.5 s", id: "breath", period: 4.5, drives: { radius: 6.4, glow: 0.12 } },
     // The circle's mood. A detection is a tap that completes four evenly spaced
     // taps (a bar of 4/4). It enters "excited", where the hue swings 60 degrees
     // either way, one full swing every two beats of the detected tempo. Excited
     // ends 3 seconds after the last detection, then the hue settles back.
     excitement: {
+      about: "a steady beat of four taps swings the hue",
       nodes: {
         "mood.rhythm": { preset: "steadyBeat", from: "taps" },
         "mood.detected": { op: "multiply", a: "tapGate.on", b: "mood.rhythm" },
@@ -144,6 +145,14 @@ export const CIRCLE = {
     properties: ["radius", "glow", "fill.l", "fill.c", "fill.h"],
     // A tap landed, carrying the circle's radius at that moment.
     events: { tap: { when: "tapGate.on", carry: { from: "radius" } } },
+    // What it can be given, each from 0 to 1. A page gives tap and press by
+    // gesture, and the others by slider.
+    inputs: {
+      loudness: { min: 0, max: 1 },
+      charge: { min: 0, max: 1 },
+      tap: { min: 0, max: 1 },
+      press: { min: 0, max: 1 },
+    },
   },
 } as const satisfies EntityDefinition;
 

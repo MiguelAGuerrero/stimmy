@@ -19,6 +19,7 @@
 //
 //   properties  the values a renderer reads (radius, glow, colour ...)
 //   events      named moments, each a flag of the patch, carrying values
+//   inputs      what it can be given (loudness, tap ...), each with its range
 //
 // Entities see each other only through events: nothing outside reads an
 // entity's nodes or states. A change of state that matters outside is
@@ -27,7 +28,7 @@
 
 import { compose, type Behaviour } from "./behaviour.ts";
 import { checkEvents, type EventRule } from "./events.ts";
-import type { GroupNode, GroupPhase, Link, Node, Patch, Property, State, Switch } from "../core/index.ts";
+import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
 
 // ---------------------------------------------------------------- the surface
 
@@ -40,6 +41,8 @@ export interface ExposedEvent {
 export interface Surface {
   readonly properties: readonly string[];
   readonly events: Readonly<Record<string, ExposedEvent>>;
+  /** The inputs it reads, with the values each may take. An editor offers these. */
+  readonly inputs?: Readonly<Record<string, Range>>;
 }
 
 /** An entity as it runs: its patch, and the surface it shows the scene. */
@@ -88,12 +91,14 @@ export type NodeDefinition = Node | PresetUse | StatesDefinition;
 
 /** A behaviour written out with its entity: nodes, the links that drive properties, events. */
 export interface OwnBehaviour {
+  /** One line saying what it does, for an editor. */
+  readonly about?: string;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
   readonly links: readonly Link[];
   readonly events?: Readonly<Record<string, ExposedEvent>>;
 }
 
-/** A named behaviour from the registry: `{ behaviour: "breathing", id: "breath", ... }`. */
+/** A named behaviour from the registry: `{ behaviour: "breathing", id: "breath", ... }`; `about` is not a setting. */
 export interface BehaviourUse {
   readonly behaviour: string;
   readonly [setting: string]: Json;
@@ -184,7 +189,7 @@ export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>
 /** A behaviour definition, built. */
 export function buildBehaviour(definition: BehaviourDefinition, registry: Registry): Behaviour {
   if ("behaviour" in definition) {
-    const settings = without(definition, "behaviour");
+    const settings = without(without(definition, "behaviour"), "about");
     return lookup("behaviour", registry.behaviours, definition.behaviour, settings)(settings, registry);
   }
   return { nodes: buildNodes(definition.nodes, registry), links: definition.links, events: definition.events };
@@ -226,7 +231,7 @@ export function assemble(base: Entity, behaviours: readonly Behaviour[]): Entity
   }
   return {
     patch: compose(base.patch, behaviours),
-    exposes: { properties: base.exposes.properties, events },
+    exposes: { ...base.exposes, events },
   };
 }
 
@@ -235,8 +240,14 @@ export function eventRules(entity: Entity): EventRule[] {
   return Object.entries(entity.exposes.events).map(([name, event]) => ({ name, ...event }));
 }
 
-/** Check that every exposed property is a property of the patch and every event reads nodes that exist. */
+/**
+ * Check that every exposed property is a property of the patch, every event
+ * reads nodes that exist, and no input shares a name with a node.
+ */
 export function checkEntity(entity: Entity): void {
+  for (const name of Object.keys(entity.exposes.inputs ?? {})) {
+    if (name in entity.patch.properties || name in (entity.patch.nodes ?? {})) throw new Error(`the input "${name}" is also a node`);
+  }
   for (const name of entity.exposes.properties) {
     if (!(name in entity.patch.properties)) throw new Error(`the exposed property "${name}" is not a property of the patch`);
   }

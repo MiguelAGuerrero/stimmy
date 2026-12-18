@@ -1,21 +1,29 @@
 /// <reference types="vite/client" />
 // Draw one circle from stepped properties, in CSS pixels.
 //
-// This file is a consumer of the modulation library, not part of it. The
-// sliders and the buttons only record their current values. A loop reads
-// them once per display frame, steps the patch by the time that has passed,
-// copies the property values into shader inputs, and draws. When nothing is
-// changing the loop does no stepping and no drawing.
+// This file is a consumer of the modulation library, not part of it. Gestures
+// on the circle, the inspector's sliders and the keys only record what is
+// held and set. A loop reads them once per display frame, steps the scene by
+// the time that has passed, copies the exposed values into shader inputs, and
+// draws. When nothing is changing the loop does no stepping and no drawing.
+//
+// The editor around it is in ui/: a toolbar whose buttons open one panel at a
+// time in a sheet at the bottom (inspector, behaviours, sources, debug).
 
 import * as THREE from "three/webgpu";
 import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
 import type { Patch, State } from "../src/core/index.ts";
 import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { oklchToLinear } from "./render/colour.ts";
-import { CIRCLE, type CircleBehaviour } from "./entities/circle.ts";
+import { CIRCLE } from "./entities/circle.ts";
+import { createHand } from "./ui/hand.ts";
+import { attachGestures } from "./ui/gestures.ts";
+import { attachToolbar } from "./ui/toolbar.ts";
+import { renderInspector, type Inspector } from "./ui/inspector.ts";
+import { renderBehaviours } from "./ui/behaviours.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { createPool, isLive, stepPool, createScene, stepScene, assignBehaviours, isSceneSettled, exposedValues, checkEvents, react, type Event, type EventRule, type Reaction } from "../src/scene/index.ts";
+import { createPool, isLive, stepPool, createScene, stepScene, replaceEntity, isSceneSettled, type EntityDefinition, exposedValues, checkEvents, react, type Event, type EventRule, type Reaction } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
 import { RING_LIFE, ringPatch } from "./entities/ring.ts";
 
@@ -54,11 +62,11 @@ const rings = createPool(ringPatch, RINGS, RING_LIFE);
 const pools = { rings };
 
 // The scene (scene.ts), run by the scene module with the library's names.
-// The circle is its one entity. The checkboxes in the panel change the
-// circle's behaviours while it runs (see `assign`).
+// The circle is its one entity. The editor changes its behaviours and its
+// definition while it runs (see `rebuild`).
 const world = createScene(SCENE, LIBRARY);
-const BEHAVIOURS = Object.keys(CIRCLE.behaviours) as CircleBehaviour[];
-const assigned = new Set<string>(SCENE.entities.circle.behaviours);
+/** The entity the inspector, the behaviours panel and the keys act on. */
+const selected = "circle";
 // The circle as it runs, for the renderer and the debug panel; refreshed when its behaviours change.
 let circle = world.entities.circle!.entity;
 let patch = circle.patch;
@@ -99,10 +107,13 @@ const material = new THREE.MeshBasicNodeMaterial();
 material.colorNode = mix(haloColor.add(ringColor), discColor, disc);
 stage.add(new THREE.Mesh(new THREE.PlaneGeometry(CANVAS_SPAN, CANVAS_SPAN), material));
 
-const sliders = {
-  loudness: document.querySelector<HTMLInputElement>("#loudness")!,
-  charge: document.querySelector<HTMLInputElement>("#charge")!,
-};
+/** Inputs given by gesture (and keys); every other input on an entity's surface gets a slider. */
+const GESTURES = ["tap", "press"];
+/** What the inspector's sliders give each entity, by input. */
+const given: Record<string, Record<string, number>> = {};
+for (const [name, live] of Object.entries(world.entities)) {
+  given[name] = Object.fromEntries(Object.entries(live.entity.exposes.inputs ?? {}).filter(([input]) => !GESTURES.includes(input)).map(([input, range]) => [input, range.min]));
+}
 /**
  * Sources: patches that tap or hold on their own. While one is on, it is
  * stepped every frame with its sliders as its inputs, and the input it drives
@@ -134,28 +145,13 @@ for (const source of sources) {
   });
 }
 
-/** Button inputs: 1 while held down, 0 otherwise. */
-const buttons = {
-  press: document.querySelector<HTMLButtonElement>("#press")!,
-  tap: document.querySelector<HTMLButtonElement>("#tap")!,
-};
-const held: Record<string, boolean> = { press: false, tap: false };
-/**
- * Set when a button goes down, cleared once a frame has read it. A tap that
- * starts and ends between two frames still counts as on for one step.
- */
-const pressedSinceLastFrame: Record<string, boolean> = { press: false, tap: false };
-const readout = document.querySelector<HTMLElement>("#readout")!;
+/** What fingers and keys are holding, per entity. */
+const hand = createHand();
 
 const inputs: Record<string, number> = { loudness: 0, charge: 0, press: 0, tap: 0 };
-/** What the hand alone gives each button input this frame, before sources. */
-const hand: Record<string, number> = { press: 0, tap: 0 };
+/** What the hand alone gives each gesture input this frame, before sources. */
+const handNow: Record<string, number> = { press: 0, tap: 0 };
 const data = document.querySelector<HTMLElement>("#data")!;
-const debugPanel = document.querySelector<HTMLElement>("#debug")!;
-const debugToggle = document.querySelector<HTMLButtonElement>("#debugToggle")!;
-// Hidden by default on narrow screens such as phones, where it would cover the circle.
-if (window.innerWidth < 760) debugPanel.classList.add("hidden");
-debugToggle.addEventListener("click", () => debugPanel.classList.toggle("hidden"));
 const graph = document.querySelector<HTMLCanvasElement>("#graph")!.getContext("2d")!;
 
 /** Longest step the loop will take, so a background tab does not return with one huge step. */
@@ -175,15 +171,14 @@ const timing = { step: 0, draw: 0, panel: 0, gaps: [] as number[], frames: 0, sk
 function frame(now: number): void {
   requestAnimationFrame(frame);
   let changed = needsDraw;
-  for (const [name, slider] of Object.entries(sliders)) {
-    if (inputs[name] !== slider.valueAsNumber) changed = true;
-    inputs[name] = slider.valueAsNumber;
-  }
-  for (const name of Object.keys(buttons)) {
-    const value = held[name] || pressedSinceLastFrame[name] ? 1 : 0;
-    pressedSinceLastFrame[name] = false;
+  for (const [name, value] of Object.entries(given.circle!)) {
     if (inputs[name] !== value) changed = true;
-    hand[name] = value;
+    inputs[name] = value;
+  }
+  for (const name of GESTURES) {
+    const value = hand.read("circle", name);
+    if (inputs[name] !== value) changed = true;
+    handNow[name] = value;
     inputs[name] = value;
   }
   // A source that is on changes over time by itself, so never rest while one is.
@@ -244,28 +239,46 @@ const named = () => program.order.filter(({ id }) => !id.includes(".") && !id.st
 let shownNodes = named();
 
 /**
- * Assign or remove one of the circle's behaviours while it runs: rebuild the
- * patch, carry over the memory of every node that did not change, and update
- * the events that depend on it.
+ * Rebuild the circle while it runs, with new behaviours or a new definition:
+ * the scene carries over the memory of every node that did not change. Then
+ * update what depends on it: the events, the debug panel's nodes, the open panel.
  */
-function assign(name: CircleBehaviour, on: boolean): void {
-  if (on) assigned.add(name);
-  else assigned.delete(name);
-  // The circle keeps the order its definition lists behaviours in, whatever order they are switched.
-  const live = assignBehaviours(world, "circle", [...assigned]);
+function rebuild(change: { definition?: EntityDefinition; behaviours?: string[] }): void {
+  const live = replaceEntity(world, "circle", change);
   circle = live.entity;
   patch = circle.patch;
   state = live.state;
   program = compile(patch);
   shownNodes = named();
   setEvents();
+  showPanel(toolbar.open);
   needsDraw = true;
 }
-for (const name of BEHAVIOURS) {
-  const box = document.querySelector<HTMLInputElement>(`#behaviour-${name}`)!;
-  box.checked = assigned.has(name);
-  box.addEventListener("change", () => assign(name, box.checked));
+
+// The editor: the toolbar, and the panels it opens.
+const inspectorPanel = document.querySelector<HTMLElement>("#inspector")!;
+const behavioursPanel = document.querySelector<HTMLElement>("#behaviours")!;
+let inspector: Inspector | undefined;
+/** Build the open panel for the selected entity; the others are left as they are. */
+function showPanel(open: string | null): void {
+  const live = world.entities[selected]!;
+  inspector = undefined;
+  if (open === "inspector") {
+    inspector = renderInspector(inspectorPanel, selected, live, {
+      gestures: GESTURES,
+      inputValue: (input) => given[selected]![input]!,
+      setInput: (input, value) => (given[selected]![input] = value),
+      setDefinition: (definition) => rebuild({ definition }),
+      original: SCENE.entities.circle.definition,
+    });
+    inspector.update(live);
+  }
+  if (open === "behaviours") renderBehaviours(behavioursPanel, selected, live, (behaviours) => rebuild({ behaviours }));
+  needsDraw = true;
 }
+const sheet = document.querySelector<HTMLElement>("#sheet")!;
+const toolbar = attachToolbar(document.querySelector("#toolbar")!, sheet, showPanel);
+document.querySelector("#selected")!.textContent = selected;
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {
@@ -317,13 +330,12 @@ function describeSource(source: Source): string {
 const f = (n: number): string => (n < 0 ? "" : " ") + n.toFixed(3);
 
 function showData(dt: number): void {
-  for (const slider of [...Object.values(sliders), ...sources.flatMap((source) => Object.values(source.settings))]) {
+  for (const slider of sources.flatMap((source) => Object.values(source.settings))) {
     slider.nextElementSibling!.textContent = slider.valueAsNumber.toFixed(2);
   }
-  readout.textContent =
-    `radius ${radius.value.toFixed(0)} px   glow ${glow.value.toFixed(2)}   hue ${(((state.values["fill.h"]! % 360) + 360) % 360).toFixed(0)}°`;
+  inspector?.update(world.entities[selected]!);
   // The rest is only worth computing while the panel is showing.
-  if (debugPanel.classList.contains("hidden")) return;
+  if (toolbar.open !== "debug") return;
 
   const gaps = timing.gaps;
   const average = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
@@ -361,8 +373,8 @@ function showData(dt: number): void {
     "INPUTS                 hand and sources: the larger wins",
   ];
   for (const [name, value] of Object.entries(inputs)) {
-    const parts = name in hand
-      ? [`hand ${hand[name]}`, ...sources.filter((s) => s.drives === name && s.state).map((s) => `${s.name} ${s.value}`)]
+    const parts = name in handNow
+      ? [`hand ${handNow[name]}`, ...sources.filter((s) => s.drives === name && s.state).map((s) => `${s.name} ${s.value}`)]
       : [];
     lines.push(`  ${name.padEnd(9)}${f(value)}   ${parts.join("  ")}`);
   }
@@ -404,14 +416,25 @@ function showData(dt: number): void {
   });
 }
 
+/**
+ * Where the scene's origin is on screen, in CSS pixels from the top left: the
+ * middle of the screen, or of the part above the sheet while one is open, so
+ * the circle is never hidden behind a panel.
+ */
+function origin(): { x: number; y: number } {
+  const free = window.innerHeight - (sheet.hidden ? 0 : sheet.getBoundingClientRect().height);
+  return { x: window.innerWidth / 2, y: free / 2 };
+}
+
 function resize(): void {
   const width = window.innerWidth;
   const height = window.innerHeight;
-  // One unit is one CSS pixel, with the origin at the centre of the screen.
+  // One unit is one CSS pixel, with the origin at `origin()`.
+  const { y } = origin();
   camera.left = -width / 2;
   camera.right = width / 2;
-  camera.top = height / 2;
-  camera.bottom = -height / 2;
+  camera.top = y;
+  camera.bottom = y - height;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.setSize(width, height, false);
@@ -419,48 +442,37 @@ function resize(): void {
 }
 
 await renderer.init();
-function setHeld(name: string, button: HTMLButtonElement, down: boolean): void {
-  if (held[name] === down) return;
-  held[name] = down;
-  if (down) pressedSinceLastFrame[name] = true;
-  button.classList.toggle("down", down);
-}
-for (const [name, button] of Object.entries(buttons)) {
-  button.addEventListener("pointerdown", (event) => {
-    button.setPointerCapture(event.pointerId);
-    setHeld(name, button, true);
-  });
-  button.addEventListener("pointerup", () => setHeld(name, button, false));
-  button.addEventListener("pointercancel", () => setHeld(name, button, false));
-  button.addEventListener("keydown", (event) => {
-    if (event.key === " " || event.key === "Enter") setHeld(name, button, true);
-  });
-  button.addEventListener("keyup", (event) => {
-    if (event.key === " " || event.key === "Enter") setHeld(name, button, false);
-  });
-  button.addEventListener("blur", () => setHeld(name, button, false));
-}
-// Keyboard: one key per button, held like the button, so both can be used at
-// once. F holds "build", J taps; a key held down does not repeat.
-const KEYS: Record<string, keyof typeof buttons> = { f: "press", j: "tap" };
+// Gestures: a touch on the circle taps it; held, it holds (ui/gestures.ts).
+attachGestures(canvas, hand, {
+  hit: (x, y) => {
+    // The circle is at the centre of the screen. A small circle is still easy to touch.
+    const reach = Math.max((state.values.radius ?? 0) + 12, 44);
+    const centre = origin();
+    return Math.hypot(x - centre.x, y - centre.y) <= reach ? "circle" : undefined;
+  },
+});
+// Keyboard: F holds and J taps the selected entity, so both can be used at
+// once. A key held down does not repeat; keys typed into a field are not gestures.
+const KEYS: Record<string, string> = { f: "press", j: "tap" };
+const typing = (event: KeyboardEvent) => event.target instanceof HTMLInputElement && event.target.type !== "checkbox" && event.target.type !== "range";
 window.addEventListener("keydown", (event) => {
-  const name = KEYS[event.key.toLowerCase()];
-  if (name === undefined || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-  setHeld(name, buttons[name], true);
+  const input = KEYS[event.key.toLowerCase()];
+  if (input === undefined || event.repeat || event.metaKey || event.ctrlKey || event.altKey || typing(event)) return;
+  hand.set(selected, input, `key ${event.key.toLowerCase()}`, true);
 });
 window.addEventListener("keyup", (event) => {
-  const name = KEYS[event.key.toLowerCase()];
-  if (name !== undefined) setHeld(name, buttons[name], false);
+  const input = KEYS[event.key.toLowerCase()];
+  if (input !== undefined) hand.set(selected, input, `key ${event.key.toLowerCase()}`, false);
 });
 // A key released while the window is not focused is never reported: let go of everything.
-window.addEventListener("blur", () => {
-  for (const [name, button] of Object.entries(buttons)) setHeld(name, button, false);
-});
+window.addEventListener("blur", () => hand.releaseAll());
 // Which drawing interface was chosen, for checking on real devices.
 const backend = renderer.backend as { isWebGPUBackend?: boolean };
 document.body.dataset.backend = backend.isWebGPUBackend ? "webgpu" : "webgl2";
 
 window.addEventListener("resize", resize);
+// The sheet opening, closing or changing height moves the scene's centre.
+new ResizeObserver(() => resize()).observe(sheet);
 resize();
 requestAnimationFrame(frame);
 

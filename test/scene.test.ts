@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createState, step } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { assignBehaviours, createScene, instantiate, isSceneSettled, stepScene, type SceneDefinition } from "../src/scene/index.ts";
+import { assignBehaviours, replaceEntity, createScene, instantiate, isSceneSettled, stepScene, type SceneDefinition } from "../src/scene/index.ts";
 import { CIRCLE } from "../web/entities/circle.ts";
 import { SCENE } from "../web/scene.ts";
 
@@ -76,4 +76,25 @@ test("a scene rests when every entity rests", () => {
   assignBehaviours(world, "circle", ["breathing", "excitement"]);
   stepScene(world, {}, 0.01);
   assert.equal(isSceneSettled(world), false, "breathing never rests");
+});
+
+test("editing an entity's definition while it runs keeps its other memory", () => {
+  const world = createScene(SCENE, LIBRARY);
+  for (let i = 0; i < 200; i++) stepScene(world, { circle: BAR(i) }, 0.01);
+  const before = world.entities.circle!;
+  const bigger = { ...before.definition, properties: { ...before.definition.properties, radius: { rest: 100, range: { min: 20, max: 160 } } } };
+  const after = replaceEntity(world, "circle", { definition: bigger });
+  assert.deepEqual(after.behaviours, before.behaviours);
+  assert.equal(after.state.nodes.mood!.group!.phase, "excited", "the mood carries on");
+  for (let i = 0; i < 400; i++) stepScene(world, {}, 0.01);
+  assignBehaviours(world, "circle", []);
+  for (let i = 0; i < 400; i++) stepScene(world, {}, 0.01);
+  assert.equal(world.entities.circle!.state.values.radius, 100, "rests at the new rest");
+});
+
+test("the circle declares its inputs, and an input may not share a node's name", () => {
+  const circle = instantiate(CIRCLE, [], LIBRARY);
+  assert.deepEqual(Object.keys(circle.exposes.inputs ?? {}), ["loudness", "charge", "tap", "press"]);
+  const clash = { ...CIRCLE, exposes: { ...CIRCLE.exposes, inputs: { taps: { min: 0, max: 1 } } } };
+  assert.throws(() => instantiate(clash, [], LIBRARY), /the input "taps" is also a node/);
 });

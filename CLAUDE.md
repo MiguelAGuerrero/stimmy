@@ -23,9 +23,10 @@ web/                     the app: one consumer of the engine
   entities/              the circle and the ring
   sources/               metronome and holder
   render/                colour conversion (the shader is still in main.ts)
+  ui/                    the editor: hand, gestures, toolbar and sheet, inspector, behaviours panel
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data
-  main.ts                the page: runs the scene, frame loop, debug panel
+  main.ts                the page: runs the scene, frame loop, editor wiring, debug panel
 test/                    node --test, TypeScript run directly
 ```
 
