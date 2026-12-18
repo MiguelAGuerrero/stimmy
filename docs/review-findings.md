@@ -16,9 +16,11 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 ## Already settled by later steps
 
+- **28.2** and **34.H2**, the toolbar overflowing a phone: step 36 replaced the toolbar with the editor's shell.
+- **30.1** and **32.1**, the selection hidden under a panel: step 36 centres the scene in the part no drawer covers, and moves it so the selection stays in view.
+- **32.5**, entities need a display label: step 37 adds `label` to placements and templates ("small circle").
 - **34.H1**, wires from nodes with phases always lit: fixed ahead of the sweep, at the owner's request. Wires light from the number; the box shows the phase beside it.
 - **33.M2**, the source's target kept only in its `<select>`: step 34 keeps it as data.
-- **28.2**, partly: the toolbar scrolls sideways (step 34). Icons, or a better layout, are still open.
 - **32.3**, the sources following the selection: step 33 wires each source to an entity chosen in its panel.
 - **31.1**, the black box around each shape: fixed ahead of the sweep, at the owner's request. The renderer is opaque and clears to black, as the old full-screen shader was.
 - **29.9**, the shader's four fixed ring slots: step 31 removed the shader. Each instance has its own mesh.
@@ -28,17 +30,22 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 ## High
 
 - **28.1** Every edit in the inspector or the behaviours panel rebuilds the panel, which loses focus and scroll. Fix: update the panel in place, and rebuild only when its structure changes.
-- **28.2** The toolbar overflows narrow phones. Fix: let it scroll, or use icon buttons.
-- **32.1** With any panel open, the selected small circle sits under the toolbar, where it can't be seen or touched. This is 30.1 on the default layout, the most common path. Fix: as for 30.1, below.
 - **32.2** A held F or J key gets stuck on the old entity when the selection changes: key up releases whatever is selected then. Fix: remember the entity each key went to, or release key holds in `select`.
-- **34.H2** The Patch button is off screen on a 390 px phone: the toolbar scrolls, but nothing shows that it does. Fix: shorter labels or icons, Patch earlier, or a faded edge.
 - **34.H3** You cannot drive the circle while the patch view is open, so you cannot watch a tap travel through it on a phone. Fix: let the `tap` and `press` boxes hold their inputs and a source box switch its source (the patch stays read-only), or split the screen.
 - **31.1** Each shape's square shows as a black box on the page background. The renderer clears to transparent, and additive blending writes opaque black inside each square. This is the "strip at the bottom" step 31 noted, and it shows whenever the halo's square is smaller than the screen (a 660 px box on a desktop). Fix: one line, `alpha: false` on the renderer or an opaque clear colour.
+- **36.H1** Landscape phones get the desktop layout: at 844 × 390 the scene view is 304 × 74 px. Fix: the phone layout also below 500 px high.
 
 ## Medium
 
+**The editor's shell (step 36)**
+- **36.M1** Dragged splits can make the scene zero wide and push the Inspector off screen. Fix: clamp each split against the window and the other split; re-clamp on resize.
+- **36.M2** The scene is rendered every frame while the Graph covers it. Fix: skip drawing while the scene is hidden.
+- **36.M3** Choosing an entity in the Hierarchy drops keyboard focus (28.1 again). Fix: update rows in place.
+- **36.M4** The tabs have tab roles without tab behaviour; the phone tab bar is a disclosure. Fix: proper tabs on the desktop, `aria-expanded` on the phone, focus into and out of drawers.
+- **36.M5** Switching the dock's tab rebuilds the Graph and loses the chosen box. Fix: rebuild on the Graph's showing alone.
+
 **The view and the sheet**
-- **28.11, 28.12, 30.1, 32.1** The scene is centred on its origin, not on what is selected. The circle jumps when the sheet changes height, and it sits under the toolbar in landscape or once it has moved. Fix: one camera rule that keeps the selected entity in the space between the toolbar and the sheet, eased rather than jumping.
+- **28.11, 28.12** The scene jumps when a drawer opens or the selection changes. Step 36 keeps the selection in view (30.1, 32.1 settled); easing the move is still open.
 
 **Editing on a phone**
 - **28.3** Touching the circle does not commit a half-typed field.
@@ -89,6 +96,8 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **31.5** Shapes are never removed, rebuilt or disposed. This is latent while entities never end.
 
 ## Low
+
+- **36.L1 to L5** Moving the selection does not keep it in view; split handles not usable by keyboard; splits measured from the window, not the layout; Play's Edit button too faint and small; `#graph` names the Console's chart.
 
 - **UX:**
   - 28.13 the toolbar's empty strip blocks touches;
