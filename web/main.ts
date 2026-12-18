@@ -32,6 +32,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, type EntityDefinition, exposedValues } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
+import { wordOf } from "./vocabulary.ts";
 import { attachSoundboard, type Soundboard } from "./ui/soundboard.ts";
 import { createPlayer } from "./audio/player.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
@@ -222,7 +223,12 @@ function frame(now: number): void {
   for (const { target, values } of sounds?.frame() ?? []) {
     const own = inputs[target];
     if (own === undefined) continue;
-    for (const [word, value] of Object.entries(values)) if (word in own) own[word] = Math.max(own[word]!, value);
+    for (const [word, value] of Object.entries(values)) {
+      if (!(word in own)) continue;
+      // A direction (bend) leans either way: the larger lean wins, not the larger number.
+      if (wordOf(word)?.shape === "direction") own[word] = Math.abs(value) > Math.abs(own[word]!) ? value : own[word]!;
+      else own[word] = Math.max(own[word]!, value);
+    }
   }
   // The scene steps every entity on its own inputs; each source feeds the
   // entity it is wired to.

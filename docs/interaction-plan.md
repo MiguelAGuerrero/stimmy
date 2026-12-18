@@ -138,7 +138,7 @@ In Play mode, the sounds are a row of pads along the bottom of the scene: **the 
    - visible in the Timeline and Console;
    - pause pauses it.
 5. **Done (step 48).** **The soundboard in Play mode,** shown only when a sound exists, fading when untouched.
-6. **Automation:** drawn `mod`, `expression` and `bend` over a clip, and `expression` that follows the sound's own volume (a DAW's envelope follower).
+6. **Done (step 50).** **Automation:** drawn `mod`, `expression` and `bend` over a clip, and `expression` that follows the sound's own volume (a DAW's envelope follower).
 
 After each slice: an **As built** note in `modulation-core-concepts.md`, a step in `implementation-steps.md`, and a review agent.
 

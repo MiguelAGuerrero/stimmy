@@ -14,6 +14,7 @@ import { monoSamples, peaksOf, trimmed, type Player } from "../audio/player.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { followClip, type Mark } from "../sources/clip.ts";
+import { levelInputs } from "../sources/levels.ts";
 import { plainName } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 
@@ -25,7 +26,7 @@ const UNDO_FOR = 6000;
 /** How many sounds' decoded audio is kept at once. */
 const KEPT_DECODED = 3;
 
-const wordsOf = (record: SoundRecord) => [...new Set(record.marks.map((mark) => mark.word))];
+const wordsOf = (record: SoundRecord) => [...new Set([...record.marks.map((mark) => mark.word), ...(record.levels ?? []).map((lane) => lane.word)])];
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const lengthText = (seconds: number) => (seconds < 10 ? `${seconds.toFixed(1)} s` : minutes(seconds));
 
@@ -305,7 +306,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         });
         const about = document.createElement("span");
         about.className = "about";
-        about.textContent = `${lengthText(record.length)} · ${marksSummary(record.marks)}${record.auto ? " · auto-marked" : ""}`;
+        const levels = (record.levels ?? []).map((lane) => plainName(lane.word));
+        about.textContent = `${lengthText(record.length)} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${record.auto ? " · auto-marked" : ""}`;
         const del = document.createElement("button");
         del.type = "button";
         del.className = "delete";
@@ -378,7 +380,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         let follow = following.get(record.id);
         if (follow === undefined) following.set(record.id, (follow = followClip()));
         const playing = player.playing(record.id);
-        const values = follow(record.marks, playing, playing?.position() ?? 0, playing?.from ?? 0);
+        const marked = follow(record.marks, playing, playing?.position() ?? 0, playing?.from ?? 0);
+        // Its levels: the value under the playhead.
+        const values = marked === undefined ? undefined : { ...marked, ...levelInputs(record.levels ?? [], playing!.position()) };
         if (values === undefined) given.delete(record.id);
         else {
           given.set(record.id, values);

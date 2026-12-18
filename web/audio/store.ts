@@ -4,6 +4,7 @@
 // Sounds panel says they are kept for this visit only.
 
 import type { Mark } from "../sources/clip.ts";
+import type { LevelLane } from "../sources/levels.ts";
 
 export interface SoundRecord {
   readonly id: string;
@@ -15,6 +16,8 @@ export interface SoundRecord {
   /** The waveform, for drawing: the loudest sample of each of `PEAKS` stretches, from 0 to 1. */
   readonly peaks: readonly number[];
   readonly marks: readonly Mark[];
+  /** Automation: levels drawn over the sound, or following its loudness. Missing in sounds kept before step 50. */
+  readonly levels?: readonly LevelLane[];
   /** Whether the marks are the wand's, untouched. */
   readonly auto: boolean;
   /** The entity it drives. */

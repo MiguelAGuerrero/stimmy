@@ -19,6 +19,7 @@ import { monoSamples, type Player } from "../audio/player.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
+import { addPoint, drawStroke, followLoudness, laneOf, movePoint, rangeOfWord, removePoint, withLane, type LevelLane, type LevelPoint } from "../sources/levels.ts";
 import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, VOCABULARY } from "../vocabulary.ts";
 
 export interface ClipHost {
@@ -42,6 +43,8 @@ export interface ClipEditor {
 /** The one word of each shape a lane offers: the vocabulary has one moment and one span. */
 const MOMENT = "hit";
 const SPAN = "note";
+/** The words that can be drawn as levels over a sound (docs/interaction-plan.md, slice 6). */
+const LEVELS = ["expression", "mod", "bend"] as const;
 const ZOOMS = [1, 2, 4, 8];
 /** Pixels: a touch this near a mark picks it; a drag must go this far to count. */
 const NEAR = 14;
@@ -49,6 +52,13 @@ const EDGE = 12;
 const MOVED = 8;
 
 const seconds = (t: number) => `${t.toFixed(2)} s`;
+/** What a sound was before a change, for Undo. */
+interface Before {
+  readonly marks: readonly Mark[];
+  readonly levels: readonly LevelLane[];
+  readonly auto: boolean;
+}
+
 const describe = (mark: Mark) =>
   isSpan(mark) ? `${plainName(mark.word)} ${mark.start.toFixed(2)} to ${mark.end.toFixed(2)} s` : `${plainName(mark.word)} at ${mark.at.toFixed(2)} s`;
 
@@ -59,6 +69,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       <button type="button" class="wand" title="Mark it again from its loudness">✨ Wand</button>
       <button type="button" class="record" aria-pressed="false">● Record</button>
       <button type="button" class="undo" disabled>Undo</button>
+      <button type="button" class="levels-toggle" aria-pressed="false">◢ Levels</button>
+      <button type="button" class="follow" hidden title="Draw amount from the sound's own loudness">✨ Follow loudness</button>
       <label class="drives">Drives <select></select></label>
       <span class="zoom"><button type="button" class="out" aria-label="Zoom out">−</button><button type="button" class="in" aria-label="Zoom in">+</button></span>
     </div>
@@ -70,10 +82,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
           <canvas class="wave-lane" aria-hidden="true"></canvas>
           <canvas class="lane moments" aria-hidden="true"></canvas>
           <canvas class="lane spans" aria-hidden="true"></canvas>
+          ${LEVELS.map((word) => `<canvas class="lane level" data-word="${word}" hidden aria-hidden="true"></canvas>`).join("")}
         </div>
       </div>
       <span class="lane-name" style="grid-row: 2" aria-hidden="true">${glyph(MOMENT)} ${VOCABULARY[MOMENT].label}</span>
       <span class="lane-name" style="grid-row: 3" aria-hidden="true">${glyph(SPAN)} ${VOCABULARY[SPAN].label}</span>
+      ${LEVELS.map((word, i) => `<span class="lane-name level-name" style="grid-row: ${4 + i}" hidden aria-hidden="true">${glyph(word)} ${VOCABULARY[word].label}</span>`).join("")}
     </div>
     <button type="button" class="record-pad" hidden>Touch for a beat, hold for a hold</button>
     <div class="detail" hidden></div>
@@ -98,13 +112,20 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   let record: SoundRecord | undefined;
   let chosen: number | undefined;
+  /** A chosen point of a level lane; never at the same time as a chosen mark. */
+  let chosenPoint: { word: string; index: number } | undefined;
+  /** Whether the level lanes show. */
+  let levelsShown = false;
+  const levelCanvases = [...container.querySelectorAll<HTMLCanvasElement>("canvas.level")];
+  const levelsToggle = $<HTMLButtonElement>(".levels-toggle");
+  const followButton = $<HTMLButtonElement>(".follow");
   let zoom = 0;
   /** Where the keyboard adds marks, in seconds. */
   let cursor = 0;
   /** A hold begun with N, waiting for its end. */
   let opened: number | undefined;
   /** Earlier marks of each sound, for Undo. */
-  const undos = new Map<string, { marks: readonly Mark[]; auto: boolean }[]>();
+  const undos = new Map<string, Before[]>();
   /**
    * A recording: the presses so far, one held now, whether its sound has
    * started, and the last moment of it heard (for a press still held when the
@@ -121,13 +142,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   // ---- Changing the marks ----------------------------------------------
 
+  /** Keep what the sound was, for Undo: 50 steps at most. */
+  const push = (before: Before) => {
+    const stack = undos.get(record!.id) ?? [];
+    stack.push(before);
+    if (stack.length > 50) stack.shift();
+    undos.set(record!.id, stack);
+  };
+  const now_ = (): Before => ({ marks: record!.marks, levels: record!.levels ?? [], auto: record!.auto });
   /** Keep `marks` as the sound's, with the old ones kept for Undo. */
   const change = (marks: readonly Mark[] | undefined, auto = false, quiet = false) => {
     if (record === undefined || marks === undefined) return false;
-    const stack = undos.get(record.id) ?? [];
-    stack.push({ marks: record.marks, auto: record.auto });
-    if (stack.length > 50) stack.shift();
-    undos.set(record.id, stack);
+    push(now_());
     if (!quiet) host.say("");
     host.save({ ...record, marks, auto });
     return true;
@@ -141,7 +167,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const before = record && undos.get(record.id)?.pop();
     if (record === undefined || before === undefined) return;
     chosen = undefined;
-    host.save({ ...record, marks: before.marks, auto: before.auto });
+    chosenPoint = undefined;
+    host.save({ ...record, ...before });
     host.say("Undone.");
   };
   const remove = (index: number) => {
@@ -302,9 +329,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         gesture.moved = true;
         // The old marks are kept for Undo once, as the drag begins.
         if (gesture.found !== undefined && gesture.found.part !== "body") {
-          const stack = undos.get(record.id) ?? [];
-          stack.push({ marks: gesture.start, auto: record.auto });
-          undos.set(record.id, stack);
+          push({ ...now_(), marks: gesture.start });
         }
       }
       const t = timeAt(event.clientX);
@@ -328,9 +353,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       gesture = undefined;
       if (it.found === undefined && span && it.moved && record.marks !== it.start) {
         // The new hold: one Undo takes it away.
-        const stack = undos.get(record.id) ?? [];
-        stack.push({ marks: it.start, auto: record.auto });
-        undos.set(record.id, stack);
+        push({ ...now_(), marks: it.start });
         host.say(`${describe(record.marks[chosen!]!)} added.`);
       } else if (!it.moved && it.found === undefined) {
         if (span) {
@@ -353,6 +376,116 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   };
   attachLane(momentCanvas, false);
   attachLane(spanCanvas, true);
+
+  // ---- The level lanes ------------------------------------------------------
+
+  const levels = () => record?.levels ?? [];
+  const saveLevels = (lanes: readonly LevelLane[]) => host.save({ ...record!, levels: lanes });
+  const showLevels = (on: boolean) => {
+    levelsShown = on;
+    levelsToggle.setAttribute("aria-pressed", String(on));
+    followButton.hidden = !on;
+    for (const el of container.querySelectorAll<HTMLElement>("canvas.level, .level-name")) el.hidden = !on;
+    const rows = `72px 44px 44px${on ? " 56px 56px 56px" : ""}`;
+    $<HTMLElement>(".clip-grid").style.gridTemplateRows = rows;
+    track.style.gridTemplateRows = rows;
+    draw();
+  };
+  levelsToggle.addEventListener("click", () => showLevels(!levelsShown));
+  const describePoint = (word: string, p: LevelPoint) => `${plainName(word)} ${p.value.toFixed(2)} at ${p.at.toFixed(2)} s`;
+
+  // The follower: amount drawn from the sound's own loudness, then edited like any lane.
+  followButton.addEventListener("click", async () => {
+    if (record === undefined) return;
+    const it = record;
+    const buffer = await host.buffer(it);
+    if (record?.id !== it.id) return;
+    const points = followLoudness(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate));
+    push(now_());
+    chosenPoint = undefined;
+    saveLevels(withLane(levels(), "expression", points));
+    host.say(`${plainName("expression")} follows the loudness of ${it.name}: ${points.length} points.`, { label: "Undo", act: undo });
+  });
+
+  /** A value from a height in a lane: the top is the word's most, the bottom its least. */
+  const valueAt = (canvas: HTMLCanvasElement, word: string, clientY: number) => {
+    const rect = canvas.getBoundingClientRect();
+    const { min, max } = rangeOfWord(word);
+    const f = 1 - Math.min(1, Math.max(0, (clientY - rect.top - 4) / Math.max(1, rect.height - 8)));
+    return min + f * (max - min);
+  };
+  const yOf = (word: string, value: number, h: number) => {
+    const { min, max } = rangeOfWord(word);
+    return 4 + (1 - (value - min) / (max - min)) * (h - 8);
+  };
+
+  const attachLevel = (canvas: HTMLCanvasElement, word: string) => {
+    let gesture: { id: number; x: number; y: number; found?: number; moved: boolean; before: Before; stroke: LevelPoint[] } | undefined;
+    canvas.addEventListener("pointerdown", (event) => {
+      if (record === undefined || gesture !== undefined) return;
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      scroller.focus({ preventScroll: true });
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - track.getBoundingClientRect().left;
+      const y = event.clientY - rect.top;
+      const points = laneOf(levels(), word).points;
+      let found: number | undefined;
+      let best = Infinity;
+      points.forEach((p, i) => {
+        const d = Math.abs(xOf(p.at) - x);
+        if (d <= NEAR && Math.abs(yOf(word, p.value, rect.height) - y) <= NEAR * 1.5 && d < best) [found, best] = [i, d];
+      });
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, ...(found === undefined ? {} : { found }), moved: false, before: now_(), stroke: [{ at: timeAt(event.clientX), value: valueAt(canvas, word, event.clientY) }] };
+      if (found !== undefined) {
+        chosen = undefined;
+        chosenPoint = { word, index: found };
+        showDetail();
+        draw();
+      }
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (gesture?.id !== event.pointerId || record === undefined) return;
+      if (!gesture.moved && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < MOVED) return;
+      if (!gesture.moved) {
+        gesture.moved = true;
+        push(gesture.before);
+      }
+      const at = timeAt(event.clientX);
+      const value = valueAt(canvas, word, event.clientY);
+      if (gesture.found !== undefined) {
+        // A point dragged: between its neighbours, to the height of the finger.
+        saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, gesture.found, at, value, record.length)));
+      } else {
+        // A stroke across the lane: it replaces the points under it.
+        gesture.stroke.push({ at, value });
+        const start = laneOf(gesture.before.levels, word).points;
+        saveLevels(withLane(gesture.before.levels, word, drawStroke(start, word, gesture.stroke, record.length)));
+      }
+    });
+    const end = (event: PointerEvent) => {
+      if (gesture?.id !== event.pointerId || record === undefined) return;
+      const it = gesture;
+      gesture = undefined;
+      if (!it.moved && it.found === undefined && event.type === "pointerup") {
+        // A touch on empty space adds a point there.
+        const first = it.stroke[0]!;
+        const points = addPoint(laneOf(levels(), word).points, word, first.at, first.value, record.length);
+        push(it.before);
+        const index = points.findIndex((p) => Math.abs(p.at - Math.min(record!.length, Math.max(0, Math.round(first.at * 100) / 100))) < 0.005);
+        chosen = undefined;
+        chosenPoint = index < 0 ? undefined : { word, index };
+        saveLevels(withLane(levels(), word, points));
+        if (index >= 0) host.say(`${describePoint(word, points[index]!)} added.`);
+      } else if (it.moved && it.found === undefined) {
+        host.say(`${plainName(word)} drawn.`, { label: "Undo", act: undo });
+      }
+      updateUndo();
+    };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
+  };
+  levelCanvases.forEach((canvas) => attachLevel(canvas, canvas.dataset.word!));
 
   // ---- The keyboard -------------------------------------------------------
 
@@ -421,9 +554,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const mark = record.marks[chosen]!;
       cursor = isSpan(mark) ? mark.start : mark.at;
       host.say(describe(mark));
+    } else if ((key === "delete" || key === "backspace") && chosenPoint !== undefined) {
+      removeChosenPoint();
     } else if ((key === "delete" || key === "backspace") && chosen !== undefined) {
       remove(chosen);
     } else if (key === "escape") {
+      chosenPoint = undefined;
       chosen = undefined;
       opened = undefined;
     } else if (key === " ") {
@@ -437,19 +573,64 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   // ---- The chosen mark's detail ------------------------------------------
 
-  const number = (label: string, value: number, max: number, set: (v: number) => void) => {
+  const number = (label: string, value: number, max: number, set: (v: number) => void, min = 0) => {
     const field = document.createElement("label");
     const input = document.createElement("input");
     input.type = "number";
     input.step = "0.01";
-    input.min = "0";
+    input.min = String(min);
     input.max = String(max);
     input.value = value.toFixed(2);
     input.addEventListener("change", () => set(Number(input.value)));
     field.append(label, " ", input);
     return field;
   };
+  const removeChosenPoint = () => {
+    if (record === undefined || chosenPoint === undefined) return;
+    const { word, index } = chosenPoint;
+    const point = laneOf(levels(), word).points[index];
+    if (point === undefined) return;
+    push(now_());
+    chosenPoint = undefined;
+    saveLevels(withLane(levels(), word, removePoint(laneOf(levels(), word).points, index)));
+    host.say(`${describePoint(word, point)} removed.`, { label: "Undo", act: undo });
+  };
+  /** The chosen level point's detail: its time and value to type, and delete. */
+  const showPointDetail = (): boolean => {
+    if (chosen !== undefined) chosenPoint = undefined;
+    const point = record !== undefined && chosenPoint !== undefined ? laneOf(levels(), chosenPoint.word).points[chosenPoint.index] : undefined;
+    if (point === undefined || record === undefined) {
+      chosenPoint = undefined;
+      return false;
+    }
+    const { word, index } = chosenPoint!;
+    const shape = word === "bend" ? "direction" : "level";
+    const name = document.createElement("span");
+    name.className = "which";
+    name.style.color = SHAPE_COLOURS[shape];
+    name.textContent = `${SHAPE_GLYPHS[shape]} ${plainName(word)}`;
+    const { min, max } = rangeOfWord(word);
+    const set = (at: number, value: number) => {
+      if (!Number.isFinite(at) || !Number.isFinite(value)) return showDetail();
+      push(now_());
+      saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, index, at, value, record!.length)));
+    };
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "delete";
+    del.textContent = "Delete";
+    del.addEventListener("click", removeChosenPoint);
+    detail.hidden = false;
+    detail.replaceChildren(
+      name,
+      number("at", point.at, record.length, (at) => set(at, point.value)),
+      number("value", point.value, max, (value) => set(point.at, value), min),
+      del,
+    );
+    return true;
+  };
   const showDetail = () => {
+    if (showPointDetail()) return;
     const mark = record !== undefined && chosen !== undefined ? record.marks[chosen] : undefined;
     detail.hidden = mark === undefined;
     if (mark === undefined || record === undefined) {
@@ -578,6 +759,50 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       }
       lines(g, h);
     }
+    if (!levelsShown) return;
+    for (const canvas of levelCanvases) {
+      const word = canvas.dataset.word!;
+      const { g, w, h } = fit(canvas);
+      const colour = SHAPE_COLOURS[word === "bend" ? "direction" : "level"];
+      const { min } = rangeOfWord(word);
+      // The resting line: 0, at the bottom of a level and the middle of a direction.
+      g.fillStyle = "#ffffff20";
+      g.fillRect(0, yOf(word, 0, h) - 0.5, w, 1);
+      const points = laneOf(levels(), word).points;
+      if (points.length === 0) {
+        g.fillStyle = "#ffffff40";
+        g.font = "11px system-ui, sans-serif";
+        g.fillText("touch to add a point, or drag to draw", 8 + scroller.scrollLeft, h / 2 - 6);
+      } else {
+        g.beginPath();
+        g.moveTo(0, yOf(word, points[0]!.value, h));
+        for (const p of points) g.lineTo(xOf(p.at), yOf(word, p.value, h));
+        g.lineTo(w, yOf(word, points.at(-1)!.value, h));
+        g.strokeStyle = colour;
+        g.lineWidth = 2;
+        g.stroke();
+        // Under a level, filled down to its rest.
+        g.lineTo(w, yOf(word, min < 0 ? 0 : min, h));
+        g.lineTo(0, yOf(word, min < 0 ? 0 : min, h));
+        g.closePath();
+        g.fillStyle = colour + "30";
+        g.fill();
+        g.fillStyle = colour;
+        points.forEach((p, i) => {
+          g.beginPath();
+          g.arc(xOf(p.at), yOf(word, p.value, h), 3.5, 0, Math.PI * 2);
+          g.fill();
+          if (chosenPoint?.word === word && chosenPoint.index === i) {
+            g.strokeStyle = "#fff";
+            g.lineWidth = 2;
+            g.beginPath();
+            g.arc(xOf(p.at), yOf(word, p.value, h), 7, 0, Math.PI * 2);
+            g.stroke();
+          }
+        });
+      }
+      lines(g, h);
+    }
   };
 
   const updateUndo = () => {
@@ -601,6 +826,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       container.hidden = next === undefined;
       if (next === undefined) return;
       if (switched) {
+        chosenPoint = undefined;
+        if ((next.levels ?? []).length > 0 && !levelsShown) showLevels(true);
         chosen = undefined;
         opened = undefined;
         cursor = 0;
@@ -618,6 +845,11 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         ...inOrder(next.marks).map((i) => {
           const item = document.createElement("li");
           item.textContent = describe(next.marks[i]!);
+          return item;
+        }),
+        ...(next.levels ?? []).map((lane) => {
+          const item = document.createElement("li");
+          item.textContent = `${plainName(lane.word)}: ${lane.points.length} point${lane.points.length === 1 ? "" : "s"}, from ${Math.min(...lane.points.map((p) => p.value)).toFixed(2)} to ${Math.max(...lane.points.map((p) => p.value)).toFixed(2)}`;
           return item;
         }),
       );

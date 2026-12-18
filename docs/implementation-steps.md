@@ -911,6 +911,53 @@ In a headless browser:
 - ▶ then ✕ in one task leaves nothing playing, and Undo brings it back silent;
 - ten sounds on the soundboard at 430, 390 and 320 px and in landscape: no pad clipped, the rest counted, and not faded on entering Play.
 
+### Step 50: automation (interaction plan, slice 6)
+
+The owner chose both kinds at once: levels drawn over a sound, and a level that follows its loudness.
+
+Built: `web/sources/levels.ts`, pure, and level lanes in the clip editor.
+- **A lane** holds one word of the level or direction shape as points in time, joined by straight lines. While the sound plays, the word takes the value under the playhead; before the first point it is the first's value, after the last the last's. A sound keeps its lanes in `levels` beside its marks; sounds kept before this step have none.
+- **The lanes offered:**
+  - ◢ amount (`expression`), 0 to 1;
+  - ◢ build-up (`mod`), 0 to 1;
+  - ⇆ lean (`bend`), −1 to 1, resting in the middle.
+  - `pressure` is a level too, but it belongs to a held note, so it is left for later.
+- **◢ Levels** in the bar shows or hides the three lanes (56 px each). They show by themselves for a sound that has levels.
+- **Drawing:**
+  - a touch on empty space adds a point at that time and height;
+  - a touch within reach of a point chooses it, and a drag moves it between its neighbours;
+  - a drag across the lane draws: the stroke, thinned to a point every 0.04 s, replaces the points under it.
+  - A chosen point shows its time and value to type, and Delete; the Delete key removes it too.
+  - A drag or a stroke is one Undo step. Undo now restores marks and levels together.
+- **✨ Follow loudness**, the envelope follower: the sound's volume (the wand's curve), averaged over 0.05 s, from 0 to 1 at its loudest, then thinned where a straight line would do within 0.03. It fills the amount lane, which can then be edited like any other.
+- **Driving:**
+  - each frame, a playing sound gives its lanes' values with its marks;
+  - a level merges with the other means by the larger value, like the rest;
+  - a direction merges by the larger lean, either way.
+  - A sound's level words make it a generator of them in the device chain.
+- **The list** names a sound's levels ("levels: amount (expression), build-up (mod)"), and the hidden list for screen readers gives each lane's points and range.
+
+Checks: typecheck, 193 tests and the build pass. New tests (`test/levels.test.ts`):
+- the value between and beyond points;
+- checks of shape, range, time and order;
+- adding, moving and removing points;
+- a stroke replacing what it covers;
+- the follower rising and falling with a sound's volume, thinned.
+
+In a headless browser with the wind-up:
+- Follow loudness gave 6 amount points (0.02 to 0.89);
+- a drawn rise gave build-up 17 points;
+- a touch added a lean point at −0.50, which was dragged to 0.75, deleted, and brought back with Ctrl+Z;
+- while playing, the circle's radius took `expression` +4 to +13 and `mod` down to −18, both 0 after the sound;
+- the lanes came back after a reload.
+
+On an iPhone 13 the six lanes fit the drawer, scrolled. No errors.
+
+- **Agrees:** the plan's slice 6, with drawn `mod`, `expression` and `bend`, and `expression` following the sound's volume.
+- **Differs:**
+  - The follower draws points rather than following live, so what it gives can be seen and changed. This is the owner-facing difference from a DAW's envelope follower.
+  - The keyboard does not reach level points yet (Tab moves between marks only).
+
 ## Not built yet, or open
 
 | Item | Status |
