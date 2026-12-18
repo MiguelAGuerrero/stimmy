@@ -4,7 +4,7 @@
 import type { Curve, Envelope } from "../link.ts";
 import type { GroupPhase, Node, Ref, Switch } from "../graph.ts";
 import { gate } from "./detectors.ts";
-import { hold, ramp } from "./states.ts";
+import { hold, ramp } from "./phases.ts";
 
 /**
  * `id`: follows `input`. Each change starts one ramp from wherever the value

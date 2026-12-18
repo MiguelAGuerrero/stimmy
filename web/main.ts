@@ -8,108 +8,17 @@
 
 import * as THREE from "three/webgpu";
 import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
-import type { Envelope, Patch } from "../src/link.ts";
+import type { Patch } from "../src/link.ts";
 import { compile } from "../src/graph.ts";
-import { adsr, countWithin, excitedState, gate, oscillator, transition, wobble } from "../src/presets/index.ts";
 import { resolve } from "../src/link.ts";
 import { createState, isSettled, step } from "../src/step.ts";
-import { colourChange, hexToOklch, oklchToLinear } from "./colour.ts";
+import { oklchToLinear } from "./colour.ts";
+import { BLUE, circlePatch as patch } from "./circle.ts";
 import { createPool, isLive, stepPool } from "../src/pool.ts";
 import { holderPatch, metronomePatch } from "./sources.ts";
 import type { State } from "../src/step.ts";
 import { checkEvents, collectEvents, react, type Event, type EventRule, type Reaction } from "../src/events.ts";
 import { RING_LIFE, ringPatch } from "./rings.ts";
-
-const PULSE: Envelope = {
-  attack: { duration: 0.06, curve: "easeOut" },
-  decay: { duration: 0.45, curve: "easeOut" },
-  sustain: 0,
-  release: { duration: 0.45, curve: "easeOut" },
-};
-
-/** The circle's resting colour, a soft blue, and red, both as OKLCH. */
-const BLUE = { l: 0.812, c: 0.086, h: 258.2 };
-const RED = hexToOklch("#ff0000");
-/** Blue to red: hue turns the short way, through purple, not through green. */
-const TO_RED = colourChange(BLUE, RED);
-/** Red above this radius, in CSS pixels. */
-const BIG = 115;
-
-const PRESS = { on: "pressGate.on", off: "pressGate.off" };
-const TAP = { on: "tapGate.on", off: "tapGate.off" };
-
-const patch: Patch = {
-  properties: {
-    // CSS pixels.
-    radius: { rest: 80, range: { min: 20, max: 160 } },
-    // The rate limit stands in for a safety rule: no link can make it flash.
-    glow: { rest: 0, range: { min: 0, max: 1 }, maxRate: 4 },
-    // The fill colour in OKLCH, one property per channel. Hue has no range: it
-    // goes round a circle, and the renderer reads it that way.
-    "fill.l": { rest: BLUE.l, range: { min: 0, max: 1 } },
-    "fill.c": { rest: BLUE.c, range: { min: 0, max: 0.37 } },
-    "fill.h": { rest: BLUE.h },
-  },
-  // Every node below is a preset that expands into primitives.
-  nodes: {
-    // One gate per button, shared by everything the button drives.
-    ...gate("pressGate", "press"),
-    ...gate("tapGate", "tap"),
-    // Anticipation and drop: holding slowly compresses the circle and builds its
-    // glow; releasing cuts the build and springs it back out past rest. The two
-    // envelopes differ in shape, so they stay separate.
-    // While held at full compression it trembles, to show the tension.
-    ...adsr("buildAndSpring", PRESS, {
-      attack: { duration: 2.5, curve: "easeOut" }, sustain: 1, release: { duration: 0.8, curve: "elasticOut" },
-    }, { sustain: wobble(1, 0.05, 0.16) }),
-    ...adsr("buildAndFade", PRESS, {
-      attack: { duration: 2.5, curve: "easeIn" }, sustain: 1, release: { duration: 0.25, curve: "easeOut" },
-    }),
-    // A pulse: sustain 0, so it rises and returns whether the tap is short or
-    // held. One envelope, shared by radius and glow.
-    ...adsr("pulse", TAP, PULSE),
-    // History: the last four taps. Taps less than 1.2 seconds apart build on
-    // each other: every recent tap beyond the first makes the pulse bigger.
-    taps: { op: "history", when: "tapGate.on", size: 4 },
-    ...countWithin("flurry", "taps", 4, 1.2),
-    "flurry.extra": { op: "add", a: "flurry", b: -1 },
-    "flurry.clamped": { op: "clamp", x: "flurry.extra", min: 0, max: 3 },
-    burst: { op: "multiply", a: "pulse", b: "flurry.clamped" },
-    // The component's state. A tap that completes four evenly spaced taps (a
-    // bar of 4/4) is a detection: it enters "excited", where the hue swings
-    // 60 degrees either way in time with the beat. Excited ends 3 seconds
-    // after the last detection, then the hue settles back.
-    ...excitedState("mood", { taps: "taps", tapOn: "tapGate.on" }),
-    // A tap gated by the component's state: "mood=excited" reads 1 while the
-    // mood group is in its excited phase. Only these taps wake rings.
-    excitedTap: { op: "multiply", a: "tapGate.on", b: "mood=excited" },
-    // Breathing: one slow cycle every 4.5 seconds on the circle's own clock,
-    // whatever the inputs are doing.
-    ...oscillator("breath", { low: 0, high: 1, period: 4.5 }),
-    // A derived state: big while the radius, as drawn, is above BIG. It reads
-    // the radius property itself, after its range.
-    big: { op: "compare", a: "radius", test: ">", b: BIG },
-    // Fades in and out over 0.3 seconds, and drives every colour channel.
-    ...transition("redness", "big", 0.3, "easeInOut"),
-  },
-  links: [
-    { from: "breath", to: "radius", scale: 6.4 },
-    { from: "breath", to: "glow", scale: 0.12 },
-    { from: "loudness", to: "radius", scale: 40 },
-    { from: "loudness", to: "glow", scale: 1 },
-    { from: "charge", to: "radius", scale: -20 },
-    { from: "buildAndSpring", to: "radius", scale: -40 },
-    { from: "buildAndFade", to: "glow", scale: 0.9 },
-    { from: "pulse", to: "radius", scale: 28 },
-    { from: "pulse", to: "glow", scale: 0.4 },
-    { from: "burst", to: "radius", scale: 14 },
-    { from: "burst", to: "glow", scale: 0.1 },
-    { from: "redness", to: "fill.l", scale: TO_RED.l },
-    { from: "redness", to: "fill.c", scale: TO_RED.c },
-    { from: "redness", to: "fill.h", scale: TO_RED.h },
-    { from: "mood", to: "fill.h", scale: 1 },
-  ],
-};
 
 /** Larger than any screen, in CSS pixels: the square the circle is drawn on. */
 const CANVAS_SPAN = 8000;

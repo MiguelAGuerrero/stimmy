@@ -69,7 +69,8 @@ A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that gr
 | First step toward spawning | A **pool** of separate, pre-made components (rings), woken by an event | Rings as parts of the circle's patch, which would be a composite component (still deferred) | Step 15 |
 | Reading a component's state | A reference form, `"group=phase"`, that reads what `State` already holds | A new `phase` primitive; or copying the group's rule into a `compare` | Step 17 |
 | Sources of input | A **patch** whose properties are named after the inputs it drives, stepped beside the main patch; merged with the hand by the larger value; open loop (does not read the engine); settings are its inputs, set by sliders | Sources built into the main patch; sources that react to the engine | Step 19 |
-| How presets are organised | A library in `src/presets/`, by **how each works**: generators (time → value), detectors (values → flag), responses (flag → value over time), states (flags → phase) | By purpose (calming, discharge, energising); purpose may come later as tags on behaviours | Step 20 |
+| How presets are organised | A library in `src/presets/`, by **how each works**: generators (time → value), detectors (values → flag), responses (flag → value over time); plus the phases groups are built from | By purpose (calming, discharge, energising); purpose may come later as tags on behaviours | Step 20 |
+| A component's states (moods such as calm, excited) | **Described with the component**, not in the library: they say what this component is, not a general tool | A "states" category in the library | Step 21 |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -239,6 +240,12 @@ No behaviour changed: the same nodes with the same names, and all 111 tests pass
 - **Agrees:** the reference's operators are a small fixed set, and everything familiar is a composition of them.
 - **Unanticipated:** a source is a generator assigned to an input rather than a property. The categories say what a piece can connect to: a detector's flag can trigger a response or switch a state; a state can be read by anything.
 - **Next:** behaviours: presets that return nodes *and* links, so breathing and excitement can be assigned to a component, with targets and amounts, rather than typed into the page's patch.
+
+### Step 21: a component's states belong to the component
+
+The owner's correction to step 20: states describe a component, so they are not part of the library. The circle's description moved out of the page into `web/circle.ts`: its properties, its behaviour nodes, its links and its own states (`excitedState`: calm, excited, settle). `web/main.ts` keeps the drawing and the wiring and imports `circlePatch`. The library keeps three categories (generators, detectors, responses) plus `phases.ts`: `hold`, `ramp` and `wobble`, the pieces any group is built from, which `adsr` uses and a component's states use too. No behaviour changed; all 111 tests pass.
+
+- **Clarifies:** the library holds *how things work*; a component file holds *what this component is*. A detector such as `steadyBeat` is a tool; "excited when the beat is steady" is a fact about the circle.
 
 ## Not built yet, or open
 
