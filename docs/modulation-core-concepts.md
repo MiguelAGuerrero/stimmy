@@ -77,6 +77,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (the editor's shell, step 36):** the page around the scene is now an editor's layout: docked panels on a desktop, tabbed drawers on a phone, and a Play mode that shows only the scene. The core is unchanged.
 
+> **As built (labels, step 37):** a placement and a template can carry a `label`, the name the editor shows ("small circle"). Routes and code still use the scene's name; the label is for people.
+
 > **As built (behaviours, step 22):** a behaviour is a piece of patch, nodes plus the links that drive a component's properties, assigned to a component with `compose` (`src/behaviour.ts`). Breathing is a library behaviour; excitement is the circle's own, built on its mood. A component's patch can change while it runs: `carryState` keeps the memory of every node whose definition did not change.
 
 > **As built (preset library, step 20):** presets live in `src/presets/`, filed by how they work: generators (only time → a moving value), detectors (values or history → a flag) and responses (a flag or level → a value over time), plus the phases a group is built from. Rhythm detection (`steadyBeat`) is a library detector. A component's own states are not in the library: the circle's mood (calm, excited, settle) is written with the circle, in `web/circle.ts` (step 21).

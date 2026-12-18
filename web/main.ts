@@ -17,7 +17,7 @@ import { drawScene } from "./render/draw.ts";
 import { createHand } from "./ui/hand.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { attachShell, type Panel } from "./ui/shell.ts";
-import { renderHierarchy } from "./ui/hierarchy.ts";
+import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { renderRacks } from "./ui/racks.ts";
 import { patchGraph } from "./ui/patch-graph.ts";
@@ -192,7 +192,7 @@ function frame(now: number): void {
   eventLog.length = Math.min(eventLog.length, EVENT_LOG_SIZE);
   const t1 = performance.now();
   // Each shape reads only what its entity exposes, where it is placed.
-  drawing.sync(world);
+  drawing.sync(world, shownInScene);
   renderer.render(stage, camera);
   const t2 = performance.now();
   showData(dt);
@@ -229,10 +229,28 @@ const hierarchyRows = document.querySelector<HTMLElement>("#hierarchyRows")!;
 const inspectorPanel = document.querySelector<HTMLElement>("#inspector")!;
 const racksPanel = document.querySelector<HTMLElement>("#racks")!;
 let inspector: Inspector | undefined;
+let hierarchy: Hierarchy | undefined;
+/** Entities hidden from the scene view while editing, with everything under them. */
+const hidden = new Set<string>();
+/** Whether the scene view draws an entity: in Play every one; in Edit, not one hidden or under one hidden. */
+function shownInScene(name: string): boolean {
+  if (shell.mode === "play") return true;
+  for (let at: string | undefined = name; at !== undefined; at = world.entities[at]!.parent) if (hidden.has(at)) return false;
+  return true;
+}
+/** What the editor calls an entity. */
+const labelOf = (name: string) => world.entities[name]!.label ?? name;
 /** Build the panels for the selected entity. */
 function showPanels(): void {
   const live = world.entities[selected]!;
-  renderHierarchy(hierarchyRows, world, selected, select);
+  hierarchy = renderHierarchy(hierarchyRows, world, selected, hidden, {
+    select,
+    setHidden: (name, hide) => {
+      if (hide) hidden.add(name);
+      else hidden.delete(name);
+      showPanels();
+    },
+  });
   inspector = renderInspector(inspectorPanel, selected, live, {
     gestures: GESTURES,
     inputValue: (input) => given[selected]![input]!,
@@ -287,7 +305,7 @@ const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   needsDraw = true;
   resize();
 });
-document.querySelector("#selected")!.textContent = selected;
+document.querySelector("#selected")!.textContent = labelOf(selected);
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {
@@ -343,6 +361,7 @@ function showData(dt: number): void {
     slider.nextElementSibling!.textContent = slider.valueAsNumber.toFixed(2);
   }
   if (shell.showing("inspector")) inspector?.update(world.entities[selected]!);
+  if (shell.showing("hierarchy")) hierarchy?.update(world);
   patchView?.update();
   // The rest is only worth computing while the Console is showing.
   if (!shell.showing("console")) return;
@@ -483,7 +502,7 @@ function select(name: string): void {
   program = compile(patch);
   shownNodes = named();
   history.length = 0;
-  document.querySelector("#selected")!.textContent = name;
+  document.querySelector("#selected")!.textContent = labelOf(name);
   showPanels();
   showPatch();
   resize();
@@ -499,6 +518,7 @@ attachGestures(canvas, hand, {
     let hit: string | undefined;
     let nearest = Infinity;
     for (const [name, live] of Object.entries(world.entities)) {
+      if (!shownInScene(name)) continue;
       const reach = Math.max((exposedValues(live.entity, live.state).radius ?? 0) + 12, 44);
       const at = world.placed[name]!;
       const distance = Math.hypot(x - centre.x - at.x, y - centre.y - at.y);

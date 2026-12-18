@@ -9,8 +9,11 @@ import { exposedValues, isLive, type Entity, type Scene } from "../../src/scene/
 import { SHAPES, type Shape } from "./shapes.ts";
 
 export interface SceneDrawing {
-  /** Bring every shape up to date with the scene. */
-  sync(scene: Scene): void;
+  /**
+   * Bring every shape up to date with the scene. An entity `shown` says no
+   * to is not drawn, nor are the template instances it spawned.
+   */
+  sync(scene: Scene, shown?: (entity: string) => boolean): void;
 }
 
 /** The shape an entity names, checked against its surface; undefined if it names none. */
@@ -38,16 +41,20 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     return made;
   };
   return {
-    sync(scene) {
+    sync(scene, shown = () => true) {
       for (const [name, live] of Object.entries(scene.entities)) {
         const shape = shapeFor(name, live.entity, live.definition.shape);
-        shape?.update(exposedValues(live.entity, live.state), scene.placed[name]!);
+        if (shape === null) continue;
+        const on = shown(name);
+        shape.show(on);
+        if (on) shape.update(exposedValues(live.entity, live.state), scene.placed[name]!);
       }
       for (const [name, template] of Object.entries(scene.templates)) {
         template.pool.instances.forEach((instance, i) => {
           const shape = shapeFor(`${name} ${i}`, template.entity, template.definition.shape);
           if (shape === null) return;
-          const live = isLive(template.pool, instance);
+          const parent = template.parents[i];
+          const live = isLive(template.pool, instance) && (parent === undefined || shown(parent));
           shape.show(live);
           if (live) shape.update(exposedValues(template.entity, instance.state), template.placed[i]!);
         });

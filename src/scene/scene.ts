@@ -52,6 +52,8 @@ export interface Placement {
   readonly position: Position;
   /** The entity it belongs to and moves with. */
   readonly parent?: string;
+  /** What the editor calls it ("small circle"), if not its name in the scene. */
+  readonly label?: string;
 }
 
 /**
@@ -65,6 +67,8 @@ export interface Template {
   readonly position: Position;
   readonly size: number;
   readonly life: number;
+  /** What the editor calls it, if not its name in the scene. */
+  readonly label?: string;
 }
 
 /** A scene as plain data. */
@@ -80,6 +84,7 @@ export interface LiveEntity {
   readonly racks: readonly string[];
   readonly position: Position;
   readonly parent?: string;
+  readonly label?: string;
   readonly entity: Entity;
   readonly rules: readonly EventRule[];
   readonly state: State;
@@ -88,6 +93,9 @@ export interface LiveEntity {
 /** A template as it runs: its entity, the pool of its instances, and each instance's parent and place. */
 export interface LiveTemplate {
   readonly definition: EntityDefinition;
+  readonly label?: string;
+  /** How many instances it has: the pool's size. */
+  readonly size: number;
   readonly entity: Entity;
   readonly rules: readonly EventRule[];
   readonly pool: Pool;
@@ -125,6 +133,7 @@ function live(placement: Placement, registry: Registry): LiveEntity {
     racks: [...placement.racks],
     position: placement.position,
     ...(placement.parent === undefined ? {} : { parent: placement.parent }),
+    ...(placement.label === undefined ? {} : { label: placement.label }),
     entity,
     rules: eventRules(entity),
     state: createState(entity.patch),
@@ -207,6 +216,8 @@ export function createScene(definition: SceneDefinition, registry: Registry): Sc
     const pool = createPool(entity.patch, template.size, template.life);
     templates[name] = {
       definition: template.definition,
+      ...(template.label === undefined ? {} : { label: template.label }),
+      size: template.size,
       entity,
       rules: eventRules(entity),
       pool,

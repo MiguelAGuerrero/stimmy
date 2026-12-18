@@ -96,6 +96,15 @@ test("editing an entity's definition while it runs keeps its other memory", () =
   assert.equal(world.entities.circle!.state.values.radius, 100, "rests at the new rest");
 });
 
+test("an entity's label is kept through a rebuild and a move", () => {
+  const world = createScene(SCENE, LIBRARY);
+  assert.equal(world.entities.small!.label, "small circle");
+  assert.equal(world.entities.circle!.label, undefined, "no label: the editor uses its name");
+  replaceEntity(world, "small", { racks: [] });
+  moveEntity(world, "small", { x: 0, y: -120 });
+  assert.equal(world.entities.small!.label, "small circle");
+});
+
 test("the circle declares its inputs, and an input may not share a node's name", () => {
   const circle = instantiate(CIRCLE, [], LIBRARY);
   assert.deepEqual(Object.keys(circle.exposes.inputs ?? {}), ["loudness", "charge", "tap", "press"]);

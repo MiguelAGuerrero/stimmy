@@ -576,6 +576,24 @@ Checks: typecheck, 156 tests and the build pass. On an emulated phone: each tab 
 - **Agrees:** the plan's layout, in both forms, and Play as the experience.
 - **Not yet:** the transport, clock, tempo and frame meter in the top bar (slice 5); the Timeline and Project tabs (slice 6); a selection outline and move gizmo in the scene view. Split sizes are not remembered between visits. With the circle selected and a drawer open, the small circle can be above the visible part.
 
+### Step 37: the Hierarchy (editor plan, slice 2)
+
+Built:
+- **`web/ui/hierarchy.ts`, `renderHierarchy`:** the scene's entities as a tree, each child under the entity it belongs to (circle › small circle).
+  - **A row:** the entity's shape as a glyph (● a disc, ○ a ring) in its fill colour now; its label; a **meter** of how far it is from rest; and an **eye**.
+  - **The meter** (`activity`): the largest distance from rest among its ranged exposed properties, each over its range, 0 to 1. Read from its surface and its definition, as the renderer reads it.
+  - **Templates under their spawner:** under an entity, each template its routes spawn has a row, with how many of its instances that entity has live, of how many it can have ("ring 1 of 4"), and a meter of the same. A template row is not selectable.
+  - **Selection both ways:** a touch on a row selects the entity, and selecting one in the scene marks its row.
+  - **The eye** hides an entity, and everything under it, from the scene view while editing. It still runs and still announces events; it cannot be touched in the scene; Play shows it.
+  - Its meters and colours are kept live each frame only while it shows, and only write to the page when a bar would visibly move.
+- **Labels** (the plan's open question 1, finding 32.5): a placement and a template can carry a `label`, what the editor calls them; the small circle's is "small circle". A live entity and a live template keep it, through rebuilds and moves. The Hierarchy and the top bar show it; the scene's names are unchanged.
+- **`drawScene(...).sync(scene, shown)`:** an entity `shown` refuses is not drawn, nor are the template instances it spawned.
+
+Checks: typecheck, 158 tests and the build pass. The 2 new tests check that a label survives a rebuild and a move, and that the meter is 0 at rest and between 0 and 1 after a tap. On a 1280 × 800 desktop, after nine steady taps on J: the circle's row turns pink with it, "ring 1 of 4" under it, and the eye hides the circle and the small circle together. On an emulated phone, selecting the small circle from the Hierarchy names it "small circle" in the top bar. No errors.
+
+- **Agrees:** the plan's Hierarchy, apart from what is below.
+- **Not yet:** rows cannot be dragged to change a parent, and nothing can be added or removed. The Inspector still shows the scene's name, not the label (slice 3).
+
 ## Not built yet, or open
 
 | Item | Status |
