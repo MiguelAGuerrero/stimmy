@@ -85,6 +85,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
   const importButton = $<HTMLButtonElement>(".import");
   const file = $<HTMLInputElement>("input[type=file]");
+  // iOS turns `accept` into file types, and greys out MP3s it doesn't type as
+  // audio (often downloaded ones): there every file can be chosen, and one that
+  // isn't a sound is refused when it is read.
+  const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (iOS) file.removeAttribute("accept");
   const status = $<HTMLElement>(".status");
   const list = $<HTMLUListElement>(".sound-list");
 
