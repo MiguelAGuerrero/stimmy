@@ -20,6 +20,7 @@ import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
+import { el } from "./dom.ts";
 
 export interface InspectorHooks {
   /** What the editor calls the entity, and the entity it belongs to, if any. */
@@ -49,14 +50,6 @@ export interface InspectorHooks {
 export interface Inspector {
   /** Show the values the entity has now. Call once a frame while it shows. */
   update(live: LiveEntity): void;
-}
-
-/** An element with a class (or none) and children. */
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.append(...children);
-  return node;
 }
 
 const decimals = (range: Range | undefined) => (range === undefined || range.max - range.min > 10 ? 1 : 3);
@@ -279,7 +272,11 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     container.append(el("label", "row", wordLabel(input, true), slider, output));
     if (wired.length > 0) container.append(el("p", "hint", ...wired));
   }
-  if (inputs.some(([input]) => hooks.gestures.includes(input))) container.append(el("p", "hint", `Or touch the ${hooks.label} in the scene: a touch is a hit; keep holding for a note.`));
+  if (inputs.some(([input]) => hooks.gestures.includes(input))) {
+    container.append(el("p", "hint", `Or touch the ${hooks.label} in the scene: a touch is a hit; keep holding for a note.`));
+    // Where there are keys: hidden on touch screens by the page's CSS.
+    container.append(el("p", "hint keys", "Keys: ", el("kbd", "", "F"), " holds and ", el("kbd", "", "J"), " taps the selected entity."));
+  }
 
   // Events.
   container.append(el("h4", "", "Events"));

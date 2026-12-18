@@ -52,9 +52,11 @@ export function attachTransport(bar: HTMLElement, hooks: TransportHooks): Transp
   let steps = 0;
   let shownAt = -Infinity;
 
+  // One pattern: a toggle with a fixed name, pressed while paused. Only its glyph changes.
+  play.setAttribute("aria-label", "Pause");
+  play.title = "Pause the scene";
   const show = () => {
     play.textContent = paused ? "▶" : "❚❚";
-    play.setAttribute("aria-label", paused ? "Play the scene" : "Pause the scene");
     play.setAttribute("aria-pressed", String(paused));
     step.disabled = !paused;
   };
@@ -72,13 +74,14 @@ export function attachTransport(bar: HTMLElement, hooks: TransportHooks): Transp
   });
   bpm.addEventListener("change", () => {
     const beats = bpm.valueAsNumber;
-    if (!Number.isFinite(beats) || beats <= 0) return;
-    hooks.setPeriod(60 / beats);
-    showTempo();
+    if (Number.isFinite(beats) && beats > 0) hooks.setPeriod(60 / beats);
+    // Rejected or clamped, the field shows the tempo the metronome has, focused or not.
+    showTempo(true);
   });
-  const showTempo = () => {
+  /** `force`: write the field even while it has the focus. */
+  const showTempo = (force = false) => {
     const { period, target } = hooks.tempo();
-    if (document.activeElement !== bpm) bpm.value = String(Math.round(60 / period));
+    if (force || document.activeElement !== bpm) bpm.value = String(Math.round(60 / period));
     drives.textContent = target === undefined ? "metronome off" : `→ ${target}`;
   };
   show();
@@ -99,8 +102,8 @@ export function attachTransport(bar: HTMLElement, hooks: TransportHooks): Transp
       if (!force && now - shownAt < 250) return;
       shownAt = now;
       time.textContent = clock(seconds);
-      meter.textContent = `${frame.between.toFixed(1)} ms · step ${frame.step.toFixed(2)}`;
+      meter.textContent = `${frame.between.toFixed(1)} ms · step ${frame.step.toFixed(2)} ms`;
     },
-    showTempo,
+    showTempo: () => showTempo(),
   };
 }

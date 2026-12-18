@@ -3,7 +3,10 @@
 // its routes did. A filter keeps one entity's (or template's) events.
 //
 // Events are kept as they come, whether or not it shows; the list is brought
-// up to date only while it shows, a row added per new event.
+// up to date only while it shows, a row added per new event and a row removed
+// per event no longer kept (`createLog`).
+
+import { el } from "./dom.ts";
 
 export interface ConsoleEntry {
   /** The scene's time when it was announced. */
@@ -28,18 +31,57 @@ export interface Console {
 /** The most events kept, and shown. */
 const KEEP = 200;
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.append(...children);
-  return node;
+/**
+ * The Console's bookkeeping, apart from the page: the last `keep` entries,
+ * and since the list was last brought up to date, which were added and which
+ * evicted.
+ */
+export interface Log<T> {
+  add(entry: T): void;
+  /** The entries kept, oldest first. */
+  readonly entries: readonly T[];
+  /** What changed since the last call: entries added (oldest first) and evicted, each once. */
+  take(): { added: T[]; evicted: T[] };
+  clear(): void;
+}
+
+export function createLog<T>(keep: number): Log<T> {
+  const entries: T[] = [];
+  /** How many of `entries`, from the end, were added since the last `take`. */
+  let fresh = 0;
+  let evicted: T[] = [];
+  return {
+    entries,
+    add(entry) {
+      entries.push(entry);
+      fresh++;
+      if (entries.length > keep) {
+        const gone = entries.shift()!;
+        // An entry evicted before it was ever taken was never shown.
+        if (fresh > entries.length) fresh--;
+        else evicted.push(gone);
+      }
+    },
+    take() {
+      const added = fresh === 0 ? [] : entries.slice(entries.length - fresh);
+      const out = { added, evicted };
+      fresh = 0;
+      evicted = [];
+      return out;
+    },
+    clear() {
+      entries.length = 0;
+      fresh = 0;
+      evicted = [];
+    },
+  };
 }
 
 /** `sources`: what the filter offers, as scene names and labels. `time` formats the scene's time. */
 export function createConsole(container: HTMLElement, sources: readonly { name: string; label: string }[], time: (seconds: number) => string): Console {
-  const entries: ConsoleEntry[] = [];
-  /** How many entries the list has seen, whether or not the filter showed them. */
-  let shown = 0;
+  const log = createLog<ConsoleEntry>(KEEP);
+  /** The row showing each entry, if it shows. */
+  const rows = new Map<ConsoleEntry, HTMLElement>();
   let filter = "";
 
   const choose = el("select", "field");
@@ -53,20 +95,31 @@ export function createConsole(container: HTMLElement, sources: readonly { name: 
   const empty = el("p", "hint", "No events yet. Tap a circle.");
   container.replaceChildren(el("div", "console-bar", el("label", "", "Show ", choose), clear), empty, list);
 
-  const row = (entry: ConsoleEntry) =>
-    el(
+  /** A cell, with its whole text as a title in case it is cut short. */
+  const cell = (tag: "span" | "b", className: string, text: string) => {
+    const node = el(tag, className, text);
+    if (text !== "") node.title = text;
+    return node;
+  };
+  const row = (entry: ConsoleEntry) => {
+    const li = el(
       "li",
       "",
-      el("span", "at", time(entry.time)),
-      el("span", "who", entry.who),
-      el("b", "", entry.event),
-      el("span", "carried", entry.carried),
-      el("span", "did", entry.did === "" ? "" : `→ ${entry.did}`),
+      cell("span", "at", time(entry.time)),
+      cell("span", "who", entry.who),
+      cell("b", "", entry.event),
+      cell("span", "carried", entry.carried),
+      cell("span", "did", entry.did === "" ? "" : `→ ${entry.did}`),
     );
+    rows.set(entry, li);
+    return li;
+  };
+  const keeps = (entry: ConsoleEntry) => filter === "" || entry.from === filter;
   const rebuild = () => {
-    const kept = entries.filter((e) => filter === "" || e.from === filter);
+    log.take();
+    rows.clear();
+    const kept = log.entries.filter(keeps);
     list.replaceChildren(...kept.reverse().map(row));
-    shown = entries.length;
     empty.hidden = kept.length > 0;
   };
   choose.addEventListener("change", () => {
@@ -74,23 +127,22 @@ export function createConsole(container: HTMLElement, sources: readonly { name: 
     rebuild();
   });
   clear.addEventListener("click", () => {
-    entries.length = 0;
+    log.clear();
     rebuild();
   });
 
   return {
     add(entry) {
-      entries.push(entry);
-      if (entries.length > KEEP) {
-        entries.shift();
-        shown = Math.max(shown - 1, 0);
-      }
+      log.add(entry);
     },
     update() {
-      if (shown === entries.length) return;
-      for (const entry of entries.slice(shown)) if (filter === "" || entry.from === filter) list.prepend(row(entry));
-      shown = entries.length;
-      while (list.childElementCount > KEEP) list.lastElementChild!.remove();
+      const { added, evicted } = log.take();
+      if (added.length === 0 && evicted.length === 0) return;
+      for (const entry of evicted) {
+        rows.get(entry)?.remove();
+        rows.delete(entry);
+      }
+      for (const entry of added) if (keeps(entry)) list.prepend(row(entry));
       empty.hidden = list.childElementCount > 0;
     },
   };
