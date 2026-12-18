@@ -1,0 +1,70 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkMarks, clipInputs, type Mark } from "../web/sources/clip.ts";
+
+// The owner's wind-up: a note over the winding, a hit where it springs.
+const windUp: Mark[] = [
+  { word: "note", start: 0, end: 1.2, strength: 0.8 },
+  { word: "hit", at: 1.2, strength: 1 },
+];
+
+/** Play `marks` in frames of `dt` seconds up to `length`: each frame's values, by word. */
+function play(marks: readonly Mark[], dt: number, length: number) {
+  const frames: { to: number; values: Record<string, number> }[] = [];
+  let from = -Infinity;
+  for (let to = 0; to <= length + 1e-9; to = +(to + dt).toFixed(9)) {
+    frames.push({ to, values: clipInputs(marks, from, to) });
+    from = to;
+  }
+  return frames;
+}
+
+test("a note is held through its span, then released; a hit is given once at its time", () => {
+  const frames = play(windUp, 0.1, 2);
+  assert.equal(frames.find((f) => f.to === 0)!.values.note, 0.8);
+  assert.equal(frames.find((f) => f.to === 1.1)!.values.note, 0.8);
+  assert.equal(frames.find((f) => f.to === 1.2)!.values.note, 0);
+  assert.equal(frames.filter((f) => f.values.hit === 1).length, 1);
+  assert.equal(frames.find((f) => f.values.hit === 1)!.to, 1.2);
+});
+
+test("no moment is missed or given twice, however long the frames", () => {
+  const beats: Mark[] = [0.25, 0.5, 0.75].map((at) => ({ word: "hit", at, strength: 1 }));
+  for (const dt of [1 / 120, 1 / 60, 0.1, 0.3]) {
+    const given = play(beats, dt, 1).filter((f) => f.values.hit === 1).length;
+    // A frame long enough to hold two beats gives one hit for both.
+    assert.ok(given >= 1 && given <= 3, `${dt}: ${given}`);
+    if (dt < 0.25) assert.equal(given, 3, String(dt));
+  }
+});
+
+test("two notes that touch are two: the first's release is seen", () => {
+  const twice: Mark[] = [
+    { word: "note", start: 0, end: 1, strength: 1 },
+    { word: "note", start: 1, end: 2, strength: 1 },
+  ];
+  const frames = play(twice, 1 / 60, 2.1);
+  const values = frames.map((f) => f.values.note);
+  const falls = values.filter((v, i) => i > 0 && values[i - 1]! > 0 && v === 0).length;
+  assert.equal(falls, 2);
+});
+
+test("starting at a moment's time gives it; a word not marked is not given", () => {
+  assert.equal(clipInputs([{ word: "hit", at: 0, strength: 0.5 }], -Infinity, 0).hit, 0.5);
+  assert.equal(clipInputs(windUp, -Infinity, 0).mod, undefined);
+});
+
+test("marks are checked: words, shapes, times, strengths and overlaps", () => {
+  assert.deepEqual(checkMarks(windUp, 2), []);
+  assert.deepEqual(checkMarks([{ word: "wobble", at: 1, strength: 1 }], 2), ["wobble is not a word of the vocabulary"]);
+  assert.deepEqual(checkMarks([{ word: "note", at: 1, strength: 1 }], 2), ["note is a span, not a moment"]);
+  assert.deepEqual(checkMarks([{ word: "hit", at: 3, strength: 1 }], 2), ["hit at 3–3 s is outside the clip"]);
+  assert.deepEqual(checkMarks([{ word: "hit", at: 1, strength: 2 }], 2), ["hit's strength must be from 0 to 1"]);
+  assert.deepEqual(
+    checkMarks([{ word: "note", start: 0, end: 1.2, strength: 1 }, { word: "note", start: 1, end: 2, strength: 1 }], 2),
+    ["two notes overlap at 1 s"],
+  );
+  assert.deepEqual(checkMarks([{ word: "hit", at: 1, strength: 1 }, { word: "hit", at: 1, strength: 0.5 }], 2), ["two hits at 1 s"]);
+  // A hit inside a note is fine: they are different words.
+  assert.deepEqual(checkMarks([{ word: "note", start: 0, end: 2, strength: 1 }, { word: "hit", at: 1, strength: 1 }], 2), []);
+});

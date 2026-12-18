@@ -111,7 +111,7 @@ In Play mode, the sounds are a row of pads along the bottom of the scene: **the 
    - Rename the circle's and small circle's inputs to its words: `tap` → `hit`, `press` → `note`, `loudness` → `expression`, `charge` → `mod`. The routes, the metronome and holder, the keys, the pads and the tests follow.
    - The Inspector, device chain and Graph show each input's word and shape, and mark private ones.
    - Tests: every input in the scene is a word or marked private, and values keep to their shape's range.
-1. **The clip mapping.** `clipInputs`, with tests:
+1. **Done (step 44).** **The clip mapping.** `clipInputs`, with tests:
    - a hit between frames;
    - a note across frames, and its release;
    - overlapping marks refused.
@@ -127,6 +127,38 @@ In Play mode, the sounds are a row of pads along the bottom of the scene: **the 
 6. **Automation:** drawn `mod`, `expression` and `bend` over a clip, and `expression` that follows the sound's own volume (a DAW's envelope follower).
 
 After each slice: an **As built** note in `modulation-core-concepts.md`, a step in `implementation-steps.md`, and a review agent.
+
+## Amendments after the UI/UX review
+
+A fresh agent reviewed this plan and its mockup for UI and UX ([reviews/interaction-plan-ux.md](reviews/interaction-plan-ux.md)). The plan takes these from it, since they change nothing the owner decided:
+- **A release is always seen** (S.M4): in a frame whose stretch holds a span's end, that word gives 0, so two notes that touch read as two. A restart gives one frame of 0 before playing again. Built in slice 1.
+- **Stop** (S.H1): a click on a pad restarts it. A separate ■, on the playing pad and its row, stops it with a short fade. ■ replaces ❚❚.
+- **A hidden page** (S.M5): the sound and the scene are suspended while the page is hidden, so there is no burst of hits on return.
+- **Auditioning** (S.M6): ▶ while the scene is paused resumes it and says so. Touching the ruler plays from there.
+- **The iPhone silent switch** (S.M7): `navigator.audioSession.type = "playback"` where it exists. A hint "No sound? Check the silent switch" shows on older iOS only.
+- **The clip editor's gestures** (S.H3):
+  - lanes are at least 44 px, and edge zones at least 24 px;
+  - a touch near a mark selects it and never adds one;
+  - a hit is placed on lift, with under 8 px of movement;
+  - a span needs a drag of at least 8 px from empty space;
+  - two fingers pan and zoom;
+  - the drawer closes from its handle only.
+- **The phone drawer** (S.H4, S.L1 to S.L4):
+  - the drawer is 50 %, with a one-line sound picker;
+  - the detail row shows only while a mark is selected, and includes its strength;
+  - "Drives: circle ▾" sits at the end of the Mark bar;
+  - the tab labels are short and checked at 320 px;
+  - the ghost `mod` lane is left out until slice 6.
+- **Pads** (S.M8): no sideways scroll, at most two rows; they fire on pointerdown and capture the pointer. In landscape they form a side column.
+- **Overlaps** (S.L5): a dragged edge stops at its neighbour, rather than being refused.
+- **Keyboard and screen reader** (S.M10):
+  - the lanes are a focusable region: arrows move the playhead, H adds a hit, N starts or ends a note, Tab cycles marks, Delete removes, Space plays or stops;
+  - marks are listed by name and times;
+  - a polite live region announces playing, adding and errors.
+- **Undo** (S.M11): a toast with Undo after any delete, and Ctrl/Cmd+Z in the clip editor.
+- **Errors and empty states** (S.M12): one plain line and one action each. A file over 60 s offers to use its first 60 s.
+
+Left for the owner, since each changes a decision or adds scope: recording marks by playing along (S.H2); leading with feeling labels where people mark and play (S.M1); glyphs in place of shape tags (S.M2); a default mark on import and the example on first run (S.M3); fading the soundboard (S.M9).
 
 ## Test of success
 

@@ -706,6 +706,30 @@ Checks: typecheck, 169 tests and the build pass. The new tests check that the sc
 - **Agrees:** the plan's vocabulary.
 - **Not yet:** `pressure` and `bend` have no means that produce them, and no entity reads them. The earlier steps above, and the diagrams, use the old names.
 
+### Step 44: the clip mapping (interaction plan, slice 1)
+
+Built: `web/sources/clip.ts`, what a sound's marks give as it plays. Pure, like the engine.
+- **A moment mark** (a word at a time, with a strength) is given once, in the frame whose stretch of playback holds its time.
+- **A span mark** (a word from a start to an end) is given while the playhead is inside it.
+- **A release is always seen:** in a frame whose stretch holds a span's end, that word gives 0, even if another span of it starts at that moment. So two notes that touch read as two, and the circle springs for each. This is the UI/UX review's S.M4.
+- **`checkMarks`** refuses:
+  - a word outside the vocabulary, or a mark of the wrong shape;
+  - a time outside the clip, or a span that does not end after it starts;
+  - a strength outside 0 to 1;
+  - spans of one word that overlap, and moments of one word at the same time.
+
+Checks: typecheck, 174 tests and the build pass. The new tests:
+- the wind-up holds its note through 1.2 s, releases it, and hits once at 1.2 s;
+- no hit is missed or given twice at frame lengths from 1/120 to 0.3 s;
+- two notes that touch fall twice;
+- a hit at 0 is given on starting;
+- each refusal.
+
+- **Agrees:** the plan's mapping, with the review's guarantee of the release.
+- **Not yet:** nothing plays a clip; slice 2 imports and plays sounds.
+
+Also filed: the fresh UI/UX review of the interaction plan (`docs/reviews/interaction-plan-ux.md`), and an amendments section in the plan.
+
 ## Not built yet, or open
 
 | Item | Status |

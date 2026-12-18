@@ -1,0 +1,81 @@
+// A clip: a sound's marks, in the vocabulary's words, and what they give at
+// each moment of playback. Pure: the page reads the playhead from the audio
+// clock and asks what the stretch since the last frame gave.
+//
+//   a moment mark   a word at a time, with a strength: given once, in the
+//                   frame whose stretch of playback holds its time
+//   a span mark     a word from a start to an end, with a strength: given
+//                   while the playhead is inside it. Its end is its release
+//
+// A release is always seen: in a frame whose stretch holds a span's end, that
+// word gives 0, even if another span of it starts at the same moment. So two
+// notes that touch read as two, and a response that acts on the release (the
+// circle's spring) sees each one.
+
+import { wordOf } from "../vocabulary.ts";
+
+export interface MomentMark {
+  readonly word: string;
+  readonly at: number;
+  readonly strength: number;
+}
+
+export interface SpanMark {
+  readonly word: string;
+  readonly start: number;
+  readonly end: number;
+  readonly strength: number;
+}
+
+export type Mark = MomentMark | SpanMark;
+
+export const isSpan = (mark: Mark): mark is SpanMark => "start" in mark;
+
+/**
+ * The reasons `marks` cannot be played, or none: each mark's word must be in
+ * the vocabulary with the matching shape, its times inside the clip of
+ * `length` seconds, its strength from 0 to 1; spans of one word may not
+ * overlap, nor moments of one word share a time.
+ */
+export function checkMarks(marks: readonly Mark[], length: number): string[] {
+  const problems: string[] = [];
+  for (const mark of marks) {
+    const word = wordOf(mark.word);
+    const shape = isSpan(mark) ? "span" : "moment";
+    if (word === undefined) problems.push(`${mark.word} is not a word of the vocabulary`);
+    else if (word.shape !== shape) problems.push(`${mark.word} is a ${word.shape}, not a ${shape}`);
+    if (!(mark.strength >= 0 && mark.strength <= 1)) problems.push(`${mark.word}'s strength must be from 0 to 1`);
+    const [from, to] = isSpan(mark) ? [mark.start, mark.end] : [mark.at, mark.at];
+    if (!(from >= 0 && to <= length && from <= to)) problems.push(`${mark.word} at ${from}–${to} s is outside the clip`);
+    if (isSpan(mark) && !(mark.end > mark.start)) problems.push(`${mark.word} must end after it starts`);
+  }
+  const spans = marks.filter(isSpan).sort((a, b) => a.start - b.start);
+  spans.forEach((a, i) => {
+    const b = spans.slice(i + 1).find((s) => s.word === a.word);
+    if (b !== undefined && b.start < a.end) problems.push(`two ${a.word}s overlap at ${b.start} s`);
+  });
+  const moments = marks.filter((m): m is MomentMark => !isSpan(m));
+  moments.forEach((a, i) => {
+    if (moments.slice(i + 1).some((b) => b.word === a.word && b.at === a.at)) problems.push(`two ${a.word}s at ${a.at} s`);
+  });
+  return problems;
+}
+
+/**
+ * What `marks` give for the stretch of playback after `from` up to `to`, in
+ * seconds from the clip's start: each word marked, with its value. Starting
+ * to play, `from` is -Infinity, so a moment at 0 is given.
+ */
+export function clipInputs(marks: readonly Mark[], from: number, to: number): Record<string, number> {
+  const values: Record<string, number> = {};
+  const released = new Set<string>();
+  for (const mark of marks) {
+    values[mark.word] ??= 0;
+    if (isSpan(mark) && mark.end > from && mark.end <= to) released.add(mark.word);
+  }
+  for (const mark of marks) {
+    const on = isSpan(mark) ? mark.start <= to && to < mark.end && !released.has(mark.word) : mark.at > from && mark.at <= to;
+    if (on) values[mark.word] = Math.max(values[mark.word]!, mark.strength);
+  }
+  return values;
+}
