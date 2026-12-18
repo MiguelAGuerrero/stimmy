@@ -103,8 +103,8 @@ function owners(name: string, live: LiveEntity, registry: Registry) {
     named.set(id, name);
     what.set(id, "preset" in node ? node.preset : "states" in node ? "states" : node.op);
   }
-  // Each link's group: the entity's links first, then each rack's.
-  const linkGroups: string[] = definition.links.map(() => name);
+  // Each link's group, as instantiate recorded it (review finding 34.M5).
+  const linkGroups: string[] = (live.entity.linkRacks ?? live.entity.patch.links.map(() => null)).map((rack) => rack ?? name);
   const offered = definition.racks ?? {};
   for (const rack of Object.keys(offered).filter((b) => live.racks.includes(b))) {
     const use = offered[rack]!;
@@ -121,7 +121,6 @@ function owners(name: string, live: LiveEntity, registry: Registry) {
         what.set(id, String(use.rack));
       }
     }
-    linkGroups.push(...built.links.map(() => rack));
   }
   return { groups, named, what, linkGroups };
 }

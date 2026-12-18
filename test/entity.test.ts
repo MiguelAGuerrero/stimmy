@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { assemble, checkEntity, eventRules, exposedValues, instantiate, buildNodes, type Entity, type EntityDefinition, collectEvents } from "../src/scene/index.ts";
-import { createState, step } from "../src/core/index.ts";
+import { compile, createState, step } from "../src/core/index.ts";
 import { gate, LIBRARY } from "../src/library/index.ts";
 import { readFileSync } from "node:fs";
 import { CIRCLE } from "../web/entities/circle.ts";
@@ -20,14 +20,14 @@ const lamp: Entity = {
 
 test("assemble adds a rack's nodes, links and events to the entity", () => {
   const flicker = { nodes: { ...gate("flick", "spark") }, links: [], events: { flicked: { when: "flick.on" } } };
-  const lit = assemble(lamp, [flicker]);
+  const lit = assemble(lamp, { flicker });
   assert.ok("flick" in (lit.patch.nodes ?? {}));
   assert.deepEqual(Object.keys(lit.exposes.events), ["lit", "flicked"]);
   assert.deepEqual(lit.exposes.properties, ["brightness"]);
 });
 
 test("assemble refuses an event announced twice", () => {
-  assert.throws(() => assemble(lamp, [{ nodes: {}, links: [], events: { lit: { when: "switch" } } }]), /"lit" is announced twice/);
+  assert.throws(() => assemble(lamp, { twice: { nodes: {}, links: [], events: { lit: { when: "switch" } } } }), /"lit" is announced twice/);
 });
 
 test("checkEntity refuses an exposed property or event the patch does not have", () => {
@@ -133,4 +133,17 @@ test("states compile into a group: each state's phase, a switch for each of its 
   ]);
   assert.throws(() => buildNodes({ l: { initial: "nowhere", states: {} } }, LIBRARY), /initial state "nowhere"/);
   assert.throws(() => buildNodes({ l: { initial: "a", states: { a: { phase: { phase: "hold", value: 0 }, on: { x: "b" } } } } }, LIBRARY), /"b", which is not a state/);
+});
+
+test("an entity records which rack brought each of its links, in the order compile keeps them (34.M5)", () => {
+  const circle = circleWith(["excitement", "breathing"]);
+  const links = compile(circle.patch).links;
+  assert.equal(circle.linkRacks?.length, links.length);
+  const own = CIRCLE.links.length;
+  assert.ok(circle.linkRacks!.slice(0, own).every((r) => r === null), "the entity's own links first");
+  // Racks are assigned in the definition's order, whatever order they are named in.
+  const order = Object.keys(CIRCLE.racks).filter((r) => r === "excitement" || r === "breathing");
+  assert.deepEqual([...new Set(circle.linkRacks!.slice(own))], order);
+  const flicker = { nodes: { ...gate("flick", "spark") }, links: [{ from: "flick", to: "warmth", scale: 1 }] };
+  assert.deepEqual(assemble(lamp, { flicker }).linkRacks, [null, "flicker"]);
 });

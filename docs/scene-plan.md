@@ -26,6 +26,8 @@ The plan for stimmy's scene system, informed by [engine-architecture-research.md
 | 14 | Gestures | **On the circle itself.** A touch fires a tap at once; still down after about 0.25 s, a hold begins as well. So every hold starts with a tap, which counts toward the rhythm |
 | 15 | Toolbar | A slim **top bar** (behaviours, sources, debug) whose buttons open a **bottom sheet**; tapping an entity opens its inspector in the same sheet. Nothing covers the circle until asked |
 | 16 | When | **After step 2**, as step 3: selecting and inspecting an entity needs the scene to exist |
+| 17 | The scene's own memory | Besides each entity's and instance's `State`, the running scene keeps its clock (`time`), the inputs routes gave for the next step (`pending`), the instances cut short last step (`cut`) and each pool's bookkeeping (age, starting values, wake count). This is a recorded exception to "memory lives only in State" (review finding 29.17): all of it is plain numbers and names, deterministic from the inputs and `dt`, so a scene still replays exactly. Gathering it into one serialisable `SceneState` waits until a scene must be saved or restored mid-run |
+| 18 | Shape names in the engine's types | `EntityDefinition.shape` is an opaque name the engine never reads, and `LiveTemplate.definition` lets a renderer read it (review finding 31.11). Kept, as a decision: a definition is one piece of plain data, and splitting what it looks like into `web/` would make an entity two files. A second renderer (sound, say) would read its own field beside it, which the engine also ignores |
 
 ## Before building: established libraries
 

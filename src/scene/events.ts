@@ -21,7 +21,11 @@ export interface EventRule {
 
 export interface Event {
   readonly name: string;
-  /** When it happened: the state's time at the end of the step. */
+  /**
+   * When it happened: the state's time at the end of the step. In a scene,
+   * `stepScene` restamps it with the scene's clock, since a pooled instance's
+   * state time runs across its lives.
+   */
   readonly time: number;
   readonly values: Readonly<Record<string, number>>;
 }

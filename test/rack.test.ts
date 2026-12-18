@@ -15,7 +15,7 @@ const base: Patch = {
 };
 
 test("compose adds a rack's nodes and links to the entity", () => {
-  const patch = compose(base, [breathing("breath", { period: 2, drives: { radius: 10 } })]);
+  const { patch } = compose(base, [breathing("breath", { period: 2, drives: { radius: 10 } })]);
   assert.ok("clock" in (patch.nodes ?? {}) && "breath" in (patch.nodes ?? {}));
   assert.deepEqual(patch.links, [{ from: "breath", to: "radius", scale: 10 }]);
 });
@@ -26,7 +26,7 @@ test("compose refuses a name already in the entity", () => {
 });
 
 test("breathing moves what it drives between rest and rest plus its amount, once a period", () => {
-  const patch = compose(base, [breathing("breath", { period: 2, drives: { radius: 10 } })]);
+  const { patch } = compose(base, [breathing("breath", { period: 2, drives: { radius: 10 } })]);
   const state = createState(patch);
   let low = Infinity;
   let high = -Infinity;
@@ -39,7 +39,7 @@ test("breathing moves what it drives between rest and rest plus its amount, once
 });
 
 test("carryState keeps the memory of unchanged nodes, starts new ones and drops removed ones", () => {
-  const before = compose(base, [breathing("breath", { period: 2, drives: { radius: 10 } })]);
+  const { patch: before } = compose(base, [breathing("breath", { period: 2, drives: { radius: 10 } })]);
   const state = createState(before);
   for (let i = 0; i < 50; i++) step(before, state, {}, 0.01);
   const after: Patch = { ...base, nodes: { ...base.nodes, fresh: { op: "age", reset: 0 } } };

@@ -23,6 +23,8 @@ export interface Instance {
   age: number;
   /** The inputs it was woken with, held for its whole life. */
   start: Record<string, number>;
+  /** What it steps on: `start` with "wake", made once at waking so a step allocates nothing. */
+  inputs: Record<string, number>;
   /** True until the instance's first step after waking. */
   woken: boolean;
   /** How many times instances of this pool had been woken when this one was: orders them by waking. */
@@ -46,6 +48,7 @@ export function createPool(patch: Patch, size: number, lifetime: number): Pool {
     state: createState(patch),
     age: lifetime,
     start: {},
+    inputs: {},
     woken: false,
     wakeCount: 0,
   }));
@@ -55,10 +58,10 @@ export function createPool(patch: Patch, size: number, lifetime: number): Pool {
 export const isLive = (pool: Pool, instance: Instance): boolean => instance.age < pool.lifetime;
 
 /**
- * Wake an instance with starting values, and return its index: a free one if
- * there is one, otherwise the one woken longest ago, which is cut short.
+ * The instance `wake` would choose next: a free one if there is one,
+ * otherwise the one woken longest ago.
  */
-export function wake(pool: Pool, start: Readonly<Record<string, number>>): number {
+export function nextToWake(pool: Pool): number {
   let chosen = 0;
   for (let i = 0; i < pool.instances.length; i++) {
     const instance = pool.instances[i]!;
@@ -66,21 +69,35 @@ export function wake(pool: Pool, start: Readonly<Record<string, number>>): numbe
     const free = !isLive(pool, instance);
     if (free !== !isLive(pool, best) ? free : instance.wakeCount < best.wakeCount) chosen = i;
   }
+  return chosen;
+}
+
+/**
+ * Wake an instance with starting values, and return its index: a free one if
+ * there is one, otherwise the one woken longest ago, which is cut short.
+ */
+export function wake(pool: Pool, start: Readonly<Record<string, number>>): number {
+  const chosen = nextToWake(pool);
   // The instance keeps its state: the patch restarts itself on "wake".
   const instance = pool.instances[chosen]!;
   instance.age = 0;
   instance.start = { ...start };
+  instance.inputs = { ...start, wake: 1 };
   instance.woken = true;
   instance.wakeCount = ++pool.wakes;
   return chosen;
 }
 
+/** Step one instance by `dt` seconds, if it is live, with its starting values as inputs. */
+export function stepInstance(pool: Pool, instance: Instance, dt: number): void {
+  if (!isLive(pool, instance)) return;
+  step(pool.patch, instance.state, instance.inputs, dt);
+  instance.inputs.wake = 0;
+  instance.woken = false;
+  instance.age += dt;
+}
+
 /** Step every live instance by `dt` seconds, with its starting values as inputs. */
 export function stepPool(pool: Pool, dt: number): void {
-  for (const instance of pool.instances) {
-    if (!isLive(pool, instance)) continue;
-    step(pool.patch, instance.state, { ...instance.start, wake: instance.woken ? 1 : 0 }, dt);
-    instance.woken = false;
-    instance.age += dt;
-  }
+  for (const instance of pool.instances) stepInstance(pool, instance, dt);
 }
