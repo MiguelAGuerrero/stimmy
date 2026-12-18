@@ -78,7 +78,9 @@
       body[data-mode="play"] #centre { position: fixed; inset: 0; }
       body[data-mode="play"] :is(#hierarchy, #inspectorDock, #dock, #tabbar, #centre > .tabs, #topbar > :not(#mode)) { display: none !important; }
       body[data-mode="play"] #topbar { position: fixed; top: 0; left: auto; right: 0; z-index: 3; height: auto; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 0; background: none; border: 0; }
-      body[data-mode="play"] #mode { opacity: 0.35; background: none; }
+      /* Faint so the scene stays the point, but findable and big enough for a thumb (36.L4). */
+      body[data-mode="play"] #mode { opacity: 0.6; background: #1c1f30aa; min-height: 44px; min-width: 64px; }
+      body[data-mode="play"] #mode:hover, body[data-mode="play"] #mode:focus-visible { opacity: 1; }
       /* The soundboard (ui/soundboard.ts): Play mode only. */
       body:not([data-mode="play"]) #soundboard { display: none; }
       #soundboard { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px;

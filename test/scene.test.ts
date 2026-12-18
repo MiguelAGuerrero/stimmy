@@ -236,11 +236,11 @@ test("the small circle pulses when the circle becomes excited, and knows it only
     const { events, routed } = stepScene(world, { circle: BAR(i) }, 0.01);
     if (events.some((e) => e.entity === "circle" && e.name === "excited")) excitedAt = i;
     if (routed.some((r) => "value" in r && r.route.give.to === "small")) assert.equal(excitedAt, i);
-    // Breathing alone moves it by 6.4 px at most; the pulse by 28 more.
+    // Breathing alone moves it by 2.9 px at most; the pulse by up to 12.6 more.
     pulsed = Math.max(pulsed, small() - rest);
   }
   assert.ok(excitedAt !== undefined, "the circle became excited");
-  assert.ok(pulsed > 15, `the small circle pulsed (${pulsed.toFixed(1)} px)`);
+  assert.ok(pulsed > 6, `the small circle pulsed (${pulsed.toFixed(1)} px)`);
   // Without the route, the same hits leave it breathing only.
   const quiet = createScene({ ...SCENE, routes: SCENE.routes.filter((r) => !("give" in r)) }, LIBRARY);
   let most = 0;
@@ -248,7 +248,7 @@ test("the small circle pulses when the circle becomes excited, and knows it only
     stepScene(quiet, { circle: BAR(i) }, 0.01);
     most = Math.max(most, quiet.entities.small!.state.values.radius! - rest);
   }
-  assert.ok(most < 7, `breathing only (${most.toFixed(1)} px)`);
+  assert.ok(most < 3.5, `breathing only (${most.toFixed(1)} px)`);
 });
 
 // ---------------------------------------------------------------- the engine's checks and semantics (review findings 29, 30)

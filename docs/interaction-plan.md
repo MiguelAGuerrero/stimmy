@@ -187,3 +187,40 @@ On a phone, import a wind-up sound effect. Mark a note over the winding and a hi
 3. **Strength from the hand:** a tap gives `hit` at strength 1 today. *Recommended:* keep 1, and use pointer pressure for strength where the device reports it, as part of `pressure`'s slice.
 4. **The phone tab bar:** *Recommended:* Sounds as a sixth tab, with shorter labels.
 5. **An example sound:** *Recommended:* a wind-up generated in the page with an `OfflineAudioContext` the first time the Sounds panel opens, already marked, so the feature can be tried without a file or a licence.
+
+## Open: when one press could mean two things
+
+**Raised by the owner after step 51.** Holding the circle taps it and then holds it: the two meanings of one press are both acted on. A hold should take precedence over a tap. No fix yet; this section sets out what deciding it involves.
+
+### Why it happens
+
+`web/ui/gestures.ts` gives `hit` the moment a finger comes down, and after 0.25 s still down, `note` as well. That was decision 14 of the scene plan: the tap is felt with no delay, and every hold starts with a tap that counts toward the rhythm. So a hold is a hit *and* a note, by design. A live press cannot be judged before it ends: at touch-down, a tap and the start of a hold look the same.
+
+The same doubling appears elsewhere:
+- **Selecting and tapping (finding 32.4):** in Edit, a touch on another entity both selects it and taps it.
+- **Recording marks:** here it is already settled the other way. `recordedMarks` judges each press after it ends: under 0.25 s it is a beat, otherwise a hold, never both. A recording can wait; a live touch can't.
+- **Words to come:** a drag could become `bend` and pressure `pressure`. Each new reading of a press adds a pair that can clash: a hold that drifts, a drag that starts slowly.
+
+### How others settle it
+
+- **Unity's Input System** gives one action several *interactions* (Tap, Hold, SlowTap, MultiTap). A Tap is performed on release if the press was shorter than its time; a Hold is performed once the press lasts that long. One press performs one of them: the tap waits for the release.
+- **iOS gesture recognisers** state precedence directly: a tap recogniser can *require* the long-press recogniser to fail first, at the cost of waiting.
+- **Drum pads and DAWs** never wait: a pad fires on contact, and its length is read only by what listens (a sampler in one-shot or gate mode). The instrument, not the pad, decides whether length matters.
+
+### The choices
+
+1. **Wait (the hold wins; exclusive).** A press is a tap if it lifts before 0.25 s, firing on the lift; it is a hold once it lasts 0.25 s, and then no tap is given. Simple and unambiguous. Cost: every tap arrives as late as the finger is down, typically 80 to 150 ms. The rhythm reads lift times, slightly later and less even than touch-downs.
+2. **Fire at once, and let the hold take over.** The tap fires on contact, as now. If the press becomes a hold, the hold continues from the tap rather than adding to it: the note's attack starts where the hit's left off, and the rhythm drops that hit. No delay, but a hit that is later withdrawn needs the entity's patch to know the two belong together (the hold carries the press it came from), which is new machinery in the engine.
+3. **Decide by what the entity listens to.** An entity that hears only `hit` gets its tap at once; one that hears only `note` gets its hold at once; only an entity that hears both has to settle the doubt, by choice 1 or 2. Most of the time there is then no delay at all. The policy would be plain data on the entity (or the rack), such as `press: "hold wins"`, so it can be changed per entity in the Inspector.
+
+Whichever is chosen, it belongs in one place: a **press recogniser** in `web/` between the means (fingers, pads, keys) and the vocabulary. It turns raw presses into words with a stated precedence (hold over tap; later, drag over hold), the way Unity's interactions do. The engine stays as it is and still receives words. Selecting in Edit (32.4) fits there too: in Edit, a first touch on an entity that isn't selected could only select it.
+
+### Recommendation
+
+Choice 3 with choice 1 for an entity that hears both: hold wins, the tap waits for the lift, and the rhythm counts the touch-down time. For the circle, which hears both, a tap would be felt about a tenth of a second later than today. Decision 14 changes: a hold no longer starts with a tap.
+
+### For the owner
+
+1. For an entity that hears both: should a tap wait for the lift (choice 1), or fire at once and be taken back by a hold (choice 2)?
+2. Should a hold still count toward the rhythm, as decision 14 has it?
+3. In Edit, should the first touch on another entity only select it, not tap it?
