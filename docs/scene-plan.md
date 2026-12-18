@@ -49,4 +49,4 @@ Each step leaves the page working and is checked on an emulated phone.
 4. **Done (step 29).** **Routes.** Event routes as data: spawn from a template, or give an entity an input for one step, delivered on the next step. The rings become a template spawned by the circle's `excited tap`; pooled instances announce `ended`.
 5. **Done (step 30).** **Hierarchy and positions.** `x` and `y` on every entity, children relative to their parent.
 6. **Done (step 31).** **Rendering per entity.** One three.js mesh per entity, with a shape registry in `web/render/`. This removes the fixed 4-ring limit.
-7. **The second circle.** A smaller circle, pulsed by the first one's `excited` event: two entities that see each other only through events.
+7. **Done (step 32).** **The second circle.** A smaller circle, pulsed by the first one's `excited` event: two entities that see each other only through events.

@@ -210,3 +210,29 @@ test("a spawned instance is placed relative to the entity that spawned it, and f
   moveEntity(world, "circle", { x: 0, y: 0 });
   assert.deepEqual(world.templates.ring!.placed[0], { x: 5, y: 0 });
 });
+
+test("the small circle pulses when the circle becomes excited, and knows it only through that route", () => {
+  const world = createScene(SCENE, LIBRARY);
+  const small = () => world.entities.small!.state.values.radius!;
+  const rest = SCENE.entities.small.definition.properties.radius.rest;
+  // Four steady taps on the circle alone: the small one is never touched.
+  let excitedAt: number | undefined;
+  let pulsed = 0;
+  for (let i = 0; i < 300; i++) {
+    const { events, routed } = stepScene(world, { circle: BAR(i) }, 0.01);
+    if (events.some((e) => e.entity === "circle" && e.name === "excited")) excitedAt = i;
+    if (routed.some((r) => "value" in r && r.route.give.to === "small")) assert.equal(excitedAt, i);
+    // Breathing alone moves it by 6.4 px at most; the pulse by 28 more.
+    pulsed = Math.max(pulsed, small() - rest);
+  }
+  assert.ok(excitedAt !== undefined, "the circle became excited");
+  assert.ok(pulsed > 15, `the small circle pulsed (${pulsed.toFixed(1)} px)`);
+  // Without the route, the same taps leave it breathing only.
+  const quiet = createScene({ ...SCENE, routes: SCENE.routes.filter((r) => !("give" in r)) }, LIBRARY);
+  let most = 0;
+  for (let i = 0; i < 300; i++) {
+    stepScene(quiet, { circle: BAR(i) }, 0.01);
+    most = Math.max(most, quiet.entities.small!.state.values.radius! - rest);
+  }
+  assert.ok(most < 7, `breathing only (${most.toFixed(1)} px)`);
+});

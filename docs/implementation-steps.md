@@ -468,6 +468,21 @@ Checks:
 - **Agrees:** the plan's per-entity rendering, and the research's mesh-per-actor model.
 - **Not yet:** shapes are not data (a renderer registry in code); no draw order between entities beyond the three layers.
 
+### Step 32: the second circle (scene plan step 7)
+
+Built:
+
+- **`web/entities/small.ts`, the small circle:** the circle's definition with a radius of 36 px (range 10 to 80). It is plain data: a spread of `CIRCLE` with one property replaced.
+- **In the scene (`web/scene.ts`)** it is a child of the circle, placed at (110, -150) from it, with breathing only. A second route gives it a tap when the circle announces `excited`: `{ from: "circle", on: "excited", give: { to: "small", input: "tap", value: 1 } }`. The two circles see each other only through that route.
+- **The page acts on whichever entity is selected.** A touch selects the entity it lands on (the nearest centre wins where they overlap) and taps it. The inspector, the behaviours panel, the keys, the sources and the debug panel follow the selection, and the toolbar shows its name. Every entity's sliders and gestures are read each frame; `stepScene` gets every entity's inputs.
+
+Checks:
+- 151 tests pass. A new one shows four steady taps on the circle make the small one pulse (more than 15 px), and the same taps without the route leave it breathing only.
+- On an emulated phone: both circles drawn, the small one breathing; the metronome excites the circle; touching the small circle selects it, and its inspector shows its own values (rest 36); touching the circle selects it back; touching empty space changes nothing; no errors.
+
+- **Agrees:** the plan's test of success: two entities that see each other only through events, and a definition that is data built on another.
+- **Not yet:** no mark on screen shows which entity is selected, except its name in the toolbar. The sources drive the selected entity, so they move with the selection. With a sheet open the scene still centres on its origin, so the small circle can sit under the toolbar (found by the step 30 review).
+
 ## Not built yet, or open
 
 | Item | Status |

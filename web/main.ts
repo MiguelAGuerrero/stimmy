@@ -2,7 +2,7 @@
 // Run the scene and draw every entity in it, in CSS pixels.
 //
 // This file is a consumer of the modulation library, not part of it. Gestures
-// on the circle, the inspector's sliders and the keys only record what is
+// on an entity, the inspector's sliders and the keys only record what is
 // held and set. A loop reads them once per display frame, steps the scene by
 // the time that has passed, gives every shape its entity's exposed values, and
 // draws. When nothing is changing the loop does no stepping and no drawing.
@@ -34,15 +34,17 @@ const camera = new THREE.OrthographicCamera();
 camera.position.z = 1;
 
 // The scene (scene.ts), run by the scene module with the library's names.
-// The circle is its one entity. The editor changes its behaviours and its
-// definition while it runs (see `rebuild`).
+// The editor acts on one entity at a time, the selected one: a touch selects
+// what it lands on. It changes its behaviours and its definition while it runs
+// (see `rebuild`).
 const world = createScene(SCENE, LIBRARY);
 /** The entity the inspector, the behaviours panel and the keys act on. */
-const selected = "circle";
-// The circle as it runs, for the renderer and the debug panel; refreshed when its behaviours change.
-let circle = world.entities.circle!.entity;
-let patch = circle.patch;
-let state = world.entities.circle!.state;
+let selected = "circle";
+// The selected entity as it runs, for the debug panel; refreshed when it is
+// rebuilt or another is selected.
+let entity = world.entities[selected]!.entity;
+let patch = entity.patch;
+let state = world.entities[selected]!.state;
 // Rings: the scene's ring template, its instances made up front and resting
 // invisible. A route spawns one on every excited tap (scene.ts).
 const rings = world.templates.ring!.pool;
@@ -95,7 +97,10 @@ for (const source of sources) {
 /** What fingers and keys are holding, per entity. */
 const hand = createHand();
 
-const inputs: Record<string, number> = { loudness: 0, charge: 0, press: 0, tap: 0 };
+/** Every entity's inputs this frame: its sliders, the hand, and for the selected one the sources. */
+const inputs: Record<string, Record<string, number>> = Object.fromEntries(
+  Object.entries(world.entities).map(([name, live]) => [name, Object.fromEntries(Object.entries(live.entity.exposes.inputs ?? {}).map(([input, range]) => [input, range.min]))]),
+);
 /** What the hand alone gives each gesture input this frame, before sources. */
 const handNow: Record<string, number> = { press: 0, tap: 0 };
 const data = document.querySelector<HTMLElement>("#data")!;
@@ -105,7 +110,6 @@ const graph = document.querySelector<HTMLCanvasElement>("#graph")!.getContext("2
 const MAX_STEP = 0.1;
 const HISTORY_SECONDS = 4;
 const history: { time: number; wanted: number[]; value: number[] }[] = [];
-const propertyNames = Object.keys(patch.properties);
 /** The properties drawn in the graph, each scaled to its range. */
 const graphed = ["radius", "glow"];
 const graphColors = ["#7fb0ff", "#ffc46b"];
@@ -118,15 +122,18 @@ const timing = { step: 0, draw: 0, panel: 0, gaps: [] as number[], frames: 0, sk
 function frame(now: number): void {
   requestAnimationFrame(frame);
   let changed = needsDraw;
-  for (const [name, value] of Object.entries(given.circle!)) {
-    if (inputs[name] !== value) changed = true;
-    inputs[name] = value;
-  }
-  for (const name of GESTURES) {
-    const value = hand.read("circle", name);
-    if (inputs[name] !== value) changed = true;
-    handNow[name] = value;
-    inputs[name] = value;
+  for (const [name, own] of Object.entries(inputs)) {
+    for (const [input, value] of Object.entries(given[name]!)) {
+      if (own[input] !== value) changed = true;
+      own[input] = value;
+    }
+    for (const input of GESTURES) {
+      if (!(input in own)) continue;
+      const value = hand.read(name, input);
+      if (own[input] !== value) changed = true;
+      if (name === selected) handNow[input] = value;
+      own[input] = value;
+    }
   }
   // A source that is on changes over time by itself, so never rest while one is.
   if (sources.some((source) => source.state)) changed = true;
@@ -151,11 +158,12 @@ function frame(now: number): void {
     if (!source.state) continue;
     const settings = Object.fromEntries(Object.entries(source.settings).map(([name, input]) => [name, input.valueAsNumber]));
     source.value = step(source.patch, source.state, settings, dt)[source.drives]!;
-    inputs[source.drives] = Math.max(inputs[source.drives]!, source.value);
+    const own = inputs[selected]!;
+    own[source.drives] = Math.max(own[source.drives]!, source.value);
   }
-  // The scene steps every entity on its own inputs; the hand and the sources
-  // feed the circle's.
-  const { events, routed } = stepScene(world, { circle: inputs }, dt);
+  // The scene steps every entity on its own inputs; the sources feed the
+  // selected one's.
+  const { events, routed } = stepScene(world, inputs, dt);
   for (const event of events) {
     const did = routed.filter((r) => r.event === event).map((r) => ("instance" in r ? `${r.route.spawn} ${r.instance}` : `${r.route.give.to} ${r.route.give.input} ${r.value}`));
     eventLog.unshift({ event, did });
@@ -178,14 +186,14 @@ const named = () => program.order.filter(({ id }) => !id.includes(".") && !id.st
 let shownNodes = named();
 
 /**
- * Rebuild the circle while it runs, with new behaviours or a new definition:
+ * Rebuild the selected entity while it runs, with new behaviours or a new definition:
  * the scene carries over the memory of every node that did not change. Then
  * update what depends on it: the events, the debug panel's nodes, the open panel.
  */
 function rebuild(change: { definition?: EntityDefinition; behaviours?: string[] }): void {
-  const live = replaceEntity(world, "circle", change);
-  circle = live.entity;
-  patch = circle.patch;
+  const live = replaceEntity(world, selected, change);
+  entity = live.entity;
+  patch = entity.patch;
   state = live.state;
   program = compile(patch);
   shownNodes = named();
@@ -207,7 +215,7 @@ function showPanel(open: string | null): void {
       inputValue: (input) => given[selected]![input]!,
       setInput: (input, value) => (given[selected]![input] = value),
       setDefinition: (definition) => rebuild({ definition }),
-      original: SCENE.entities.circle.definition,
+      original: SCENE.entities[selected as keyof typeof SCENE.entities].definition,
       setPosition: (position) => {
         moveEntity(world, selected, position);
         needsDraw = true;
@@ -240,7 +248,7 @@ function describeNode(lines: string[], entry: (typeof program.order)[number]): v
   }
 }
 
-/** The circle's insides: its mood phase, the beat it detected, and how long since. */
+/** The selected entity's insides: its mood phase, the beat it detected, and how long since. */
 function describeMood(): string[] {
   if (!state.nodes.mood) return ["  excitement not assigned: no mood"];
   const mood = state.nodes.mood.group!;
@@ -291,11 +299,11 @@ function showData(dt: number): void {
     `  frames           drawn ${timing.frames}  skipped idle ${timing.skipped}`,
     `  canvas           ${canvas.width} x ${canvas.height} px  (${document.body.dataset.backend ?? "?"})`,
     "",
-    "SURFACE (what the circle shows the scene)",
-    `  properties  ${circle.exposes.properties.join(", ")}`,
-    `  events      ${Object.keys(circle.exposes.events).join(", ")}`,
+    `SURFACE (what ${selected} shows the scene)`,
+    `  properties  ${entity.exposes.properties.join(", ")}`,
+    `  events      ${Object.keys(entity.exposes.events).join(", ")}`,
     "",
-    "INSIDE THE CIRCLE (debug only: not readable by the scene)",
+    `INSIDE ${selected.toUpperCase()} (debug only: not readable by the scene)`,
     ...describeMood(),
     "",
     `TEMPLATE  ring, ${rings.instances.filter((ring) => isLive(rings, ring)).length} of ${rings.instances.length} live`,
@@ -315,7 +323,7 @@ function showData(dt: number): void {
     "",
     "INPUTS                 hand and sources: the larger wins",
   ];
-  for (const [name, value] of Object.entries(inputs)) {
+  for (const [name, value] of Object.entries(inputs[selected]!)) {
     const parts = name in handNow
       ? [`hand ${handNow[name]}`, ...sources.filter((s) => s.drives === name && s.state).map((s) => `${s.name} ${s.value}`)]
       : [];
@@ -328,9 +336,9 @@ function showData(dt: number): void {
     lines.push(`  ${(link.from + " > " + link.to).padEnd(28)}${f(state.links[i]!.contribution)}`);
   });
   // Where each property would come to rest if the inputs were held.
-  const settles = resolve(patch, inputs);
+  const settles = resolve(patch, inputs[selected]!);
   lines.push("", "PROPERTIES                 settles   wanted    value");
-  for (const name of propertyNames) {
+  for (const name of Object.keys(patch.properties)) {
     lines.push(`  ${name.padEnd(25)}${f(settles[name]!)} ${f(state.wanted[name]!)} ${f(state.values[name]!)}`);
   }
   data.textContent = lines.join("\n");
@@ -390,16 +398,41 @@ function resize(): void {
 }
 
 await renderer.init();
-// Gestures: a touch on the circle taps it; held, it holds (ui/gestures.ts).
+/**
+ * Select an entity: the inspector, the behaviours panel, the keys, the sources
+ * and the debug panel act on it from now on.
+ */
+function select(name: string): void {
+  if (name === selected) return;
+  selected = name;
+  entity = world.entities[name]!.entity;
+  patch = entity.patch;
+  state = world.entities[name]!.state;
+  program = compile(patch);
+  shownNodes = named();
+  history.length = 0;
+  document.querySelector("#selected")!.textContent = name;
+  showPanel(toolbar.open);
+}
+
+// Gestures: a touch on an entity selects it and taps it; held, it holds
+// (ui/gestures.ts).
 attachGestures(canvas, hand, {
   hit: (x, y) => {
-    // Where the circle is on screen: the scene's origin plus its position. A
-    // small circle is still easy to touch.
-    const reach = Math.max((exposedValues(circle, state).radius ?? 0) + 12, 44);
+    // Where each entity is on screen: the scene's origin plus its position. A
+    // small one is still easy to touch. Where two overlap, the nearer centre wins.
     const centre = origin();
-    const at = world.placed.circle!;
-    return Math.hypot(x - centre.x - at.x, y - centre.y - at.y) <= reach ? "circle" : undefined;
+    let hit: string | undefined;
+    let nearest = Infinity;
+    for (const [name, live] of Object.entries(world.entities)) {
+      const reach = Math.max((exposedValues(live.entity, live.state).radius ?? 0) + 12, 44);
+      const at = world.placed[name]!;
+      const distance = Math.hypot(x - centre.x - at.x, y - centre.y - at.y);
+      if (distance <= reach && distance < nearest) [hit, nearest] = [name, distance];
+    }
+    return hit;
   },
+  onTouch: select,
 });
 // Keyboard: F holds and J taps the selected entity, so both can be used at
 // once. A key held down does not repeat; keys typed into a field are not gestures.
