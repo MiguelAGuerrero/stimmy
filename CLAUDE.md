@@ -23,7 +23,7 @@ web/                     the app: one consumer of the engine
   entities/              the circle, the small circle and the ring, as plain data
   sources/               metronome and holder
   render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
-  ui/                    the editor: hand, gestures, toolbar and sheet, inspector, behaviours panel
+  ui/                    the editor: hand, gestures, toolbar and sheet, inspector, behaviours panel, patch view
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data
   main.ts                the page: runs the scene, frame loop, editor wiring, debug panel

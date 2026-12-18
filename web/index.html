@@ -26,6 +26,44 @@
       #toolbar button { padding: 6px 10px; font-size: 13px; background: rgba(20, 20, 30, 0.8); border: 1px solid #343a5c; border-radius: 6px; }
       #toolbar button[aria-pressed="true"] { background: #3a4378; border-color: #5568d8; }
       #toolbar kbd { margin-left: 6px; }
+      #toolbar { overflow-x: auto; scrollbar-width: none; }
+      #toolbar > * { flex: none; }
+
+      /* The patch view: full screen, under the toolbar. */
+      #patch { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; background: #07070c;
+        padding: calc(52px + env(safe-area-inset-top)) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+      #patch[hidden] { display: none; }
+      #patch > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px; }
+      #patch .patch-title { flex: 1; margin: 0; font: 600 15px system-ui, sans-serif; }
+      #patch .patch-legend { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+      #patch .patch-fit { padding: 6px 12px; font-size: 13px; background: rgba(20, 20, 30, 0.8); border: 1px solid #343a5c; border-radius: 6px; }
+      #patch .patch-fit[aria-pressed="true"] { background: #3a4378; border-color: #5568d8; }
+      #patch .patch-legend span { padding: 2px 8px; font-size: 12px; border: 1px solid; border-radius: 10px; }
+      #patch .patch-close { width: 36px; height: 36px; font-size: 20px; background: none; border: 0; }
+      #patch .patch-hint { margin: 4px 12px 6px; font-size: 12px; opacity: 0.6; }
+      #patch .patch-body { flex: 1; overflow: auto; touch-action: pan-x pan-y; }
+      .patch-canvas { position: relative; }
+      .patch-canvas svg { position: absolute; inset: 0; pointer-events: none; }
+      .patch-canvas path { fill: none; stroke-width: 1.5; opacity: 0.25; }
+      .patch-canvas path.live { opacity: 0.95; stroke-width: 2; }
+      .patch-band { position: absolute; box-sizing: border-box; border: 1px dashed; border-radius: 10px; opacity: 0.45;
+        padding: 3px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+      .patch-heading { position: absolute; top: 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.5; }
+      .patch-box { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 3px 8px; overflow: hidden;
+        text-align: left; background: #12121c; border: 1.5px solid; border-radius: 8px; }
+      .patch-box b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .patch-box span { font-size: 11px; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .patch-box i { font-style: normal; font-variant-numeric: tabular-nums; color: #fff; }
+      .patch-box.input, .patch-box.source, .patch-box.property { border-style: dotted; border-color: #8a90b0 !important; }
+      .patch-box.chosen { background: #2a2f4a; }
+      .patch-detail { max-height: 38vh; overflow: auto; padding: 8px calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) 14px;
+        background: rgba(16, 16, 24, 0.97); border-top: 1px solid #343a5c; }
+      .patch-detail[hidden] { display: none; }
+      .patch-detail h3 { margin: 2px 0; font-size: 15px; }
+      .patch-detail .hint { margin: 2px 0 8px; font-size: 12px; opacity: 0.6; }
+      .patch-detail table { border-collapse: collapse; font: 12px ui-monospace, Menlo, Consolas, monospace; }
+      .patch-detail td { padding: 1px 10px 1px 0; }
+      .patch-detail td.now { text-align: right; font-variant-numeric: tabular-nums; }
 
       /* The sheet: one panel at a time, from the bottom. */
       #sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; max-width: 560px; margin: 0 auto; max-height: 50vh; overflow: auto;
@@ -69,7 +107,19 @@
       <button type="button" data-sheet="behaviours" aria-pressed="false">Behaviours</button>
       <button type="button" data-sheet="sources" aria-pressed="false">Sources</button>
       <button type="button" data-sheet="debug" aria-pressed="false">Debug</button>
+      <button type="button" id="patchOpen" aria-pressed="false">Patch</button>
     </nav>
+    <section id="patch" aria-label="Patch" hidden>
+      <header>
+        <h2 class="patch-title"></h2>
+        <button type="button" class="patch-fit" aria-pressed="false">Fit</button>
+        <button type="button" class="patch-close" aria-label="Close the patch view">×</button>
+        <div class="patch-legend"></div>
+      </header>
+      <p class="patch-hint">Live, left to right: what it reads, to what it draws. A lit wire is carrying a value; dashed is a loop. Touch a box for its parts.</p>
+      <div class="patch-body"></div>
+      <section class="patch-detail" aria-label="Parts" hidden></section>
+    </section>
     <section id="sheet" aria-label="Panel" hidden>
       <header><h2 data-sheet-title></h2><button type="button" data-sheet-close aria-label="Close">×</button></header>
       <div data-panel="inspector" data-title="Inspector" id="inspector"></div>

@@ -11,9 +11,12 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 | 30, positions | c67e863 | `reviews/step-30-positions.md` |
 | 31, rendering per entity | e502c19 | `reviews/step-31-rendering.md` |
 | 32, the second circle | 6d1addf | `reviews/step-32-second-circle.md` |
+| 33, sources wired to one entity | 0a360f0 | `reviews/step-33-sources.md` |
 
 ## Already settled by later steps
 
+- **33.M2**, the source's target kept only in its `<select>`: step 34 keeps it as data.
+- **28.2**, partly: the toolbar scrolls sideways (step 34). Icons, or a better layout, are still open.
 - **32.3**, the sources following the selection: step 33 wires each source to an entity chosen in its panel.
 - **31.1**, the black box around each shape: fixed ahead of the sweep, at the owner's request. The renderer is opaque and clears to black, as the old full-screen shader was.
 - **29.9**, the shader's four fixed ring slots: step 31 removed the shader. Each instance has its own mesh.
@@ -47,6 +50,10 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **32.4** No mark on the canvas shows what is selected, and every touch that selects also taps.
 - **32.5** The hint reads "touch the small": entities need a display label.
 - **32.6** The small circle copies the circle's link sizes in pixels, so a pulse swells it by 78 % and steady taps hold it flat at its maximum. It also carries the unused `excitement` behaviour. Fix: scale its links, or give it its own.
+
+**Sources (step 33)**
+- **33.M1** Nothing outside the Sources panel shows where a source is wired (the patch view, step 34, now does). A marker in the toolbar or on the entity would.
+- **33.L1 to L5** Stale comments that say sources follow the selection; target options built once; the label "small"; the select is 29 px tall with a 14 px font; the hint reads backwards ("whichever is selected").
 
 **Accessibility**
 - **28.8** The canvas cannot be reached by keyboard or screen reader, and the F and J keys are only mentioned in Debug.

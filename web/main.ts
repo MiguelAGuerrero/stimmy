@@ -19,6 +19,8 @@ import { attachGestures } from "./ui/gestures.ts";
 import { attachToolbar } from "./ui/toolbar.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { renderBehaviours } from "./ui/behaviours.ts";
+import { patchGraph } from "./ui/patch-graph.ts";
+import { renderPatchView, type PatchView } from "./ui/patch-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, type EntityDefinition, exposedValues, type SceneEvent } from "../src/scene/index.ts";
@@ -81,23 +83,29 @@ interface Source {
   readonly cycle: string;
   readonly toggle: HTMLInputElement;
   /** The entity it drives, chosen in its panel. It stays with that entity whatever is selected. */
-  readonly target: HTMLSelectElement;
+  target: string;
+  readonly choose: HTMLSelectElement;
   readonly settings: Readonly<Record<string, HTMLInputElement>>;
   state?: State;
   value: number;
 }
 const field = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
 const sources: Source[] = [
-  { name: "metronome", patch: metronomePatch, drives: "tap", cycle: "beat", toggle: field("metronomeOn"), target: document.querySelector<HTMLSelectElement>("#metronomeTarget")!, settings: { period: field("period") }, value: 0 },
-  { name: "holder", patch: holderPatch, drives: "press", cycle: "hand", toggle: field("holderOn"), target: document.querySelector<HTMLSelectElement>("#holderTarget")!, settings: { hold: field("hold"), release: field("release") }, value: 0 },
+  { name: "metronome", patch: metronomePatch, drives: "tap", cycle: "beat", toggle: field("metronomeOn"), target: "circle", choose: document.querySelector<HTMLSelectElement>("#metronomeTarget")!, settings: { period: field("period") }, value: 0 },
+  { name: "holder", patch: holderPatch, drives: "press", cycle: "hand", toggle: field("holderOn"), target: "circle", choose: document.querySelector<HTMLSelectElement>("#holderTarget")!, settings: { hold: field("hold"), release: field("release") }, value: 0 },
 ];
 for (const source of sources) {
   // Offer every entity that reads the input the source drives; the circle first.
   for (const [name, live] of Object.entries(world.entities)) {
     if (!(source.drives in (live.entity.exposes.inputs ?? {}))) continue;
-    source.target.add(new Option(name, name));
+    source.choose.add(new Option(name, name));
   }
-  source.target.addEventListener("change", () => (needsDraw = true));
+  source.choose.value = source.target;
+  source.choose.addEventListener("change", () => {
+    source.target = source.choose.value;
+    showPatch();
+    needsDraw = true;
+  });
   source.toggle.addEventListener("change", () => {
     if (source.toggle.checked) source.state = createState(source.patch);
     else delete source.state;
@@ -170,7 +178,7 @@ function frame(now: number): void {
     if (!source.state) continue;
     const settings = Object.fromEntries(Object.entries(source.settings).map(([name, input]) => [name, input.valueAsNumber]));
     source.value = step(source.patch, source.state, settings, dt)[source.drives]!;
-    const own = inputs[source.target.value]!;
+    const own = inputs[source.target]!;
     own[source.drives] = Math.max(own[source.drives]!, source.value);
   }
   // The scene steps every entity on its own inputs; each source feeds the
@@ -210,6 +218,7 @@ function rebuild(change: { definition?: EntityDefinition; behaviours?: string[] 
   program = compile(patch);
   shownNodes = named();
   showPanel(toolbar.open);
+  showPatch();
   needsDraw = true;
 }
 
@@ -239,7 +248,51 @@ function showPanel(open: string | null): void {
   needsDraw = true;
 }
 const sheet = document.querySelector<HTMLElement>("#sheet")!;
-const toolbar = attachToolbar(document.querySelector("#toolbar")!, sheet, showPanel);
+const toolbar = attachToolbar(document.querySelector("#toolbar")!, sheet, (open) => {
+  if (open !== null) closePatch();
+  showPanel(open);
+});
+
+// The patch view: the selected entity's patch, full screen and live
+// (ui/patch-view.ts). It opens from the toolbar and covers the scene, which
+// keeps running underneath.
+const patchSection = document.querySelector<HTMLElement>("#patch")!;
+const patchButton = document.querySelector<HTMLButtonElement>("#patchOpen")!;
+let patchView: PatchView | undefined;
+/** Draw the patch view afresh for the selected entity, if it is open. */
+function showPatch(): void {
+  if (patchSection.hidden) return;
+  const live = world.entities[selected]!;
+  const wired = sources.filter((source) => source.target === selected).map((source) => ({ name: source.name, input: source.drives }));
+  const graph = patchGraph(selected, live, LIBRARY, wired);
+  const state = live.state;
+  const ops = new Map(compile(live.entity.patch).order.map((entry) => [entry.id, entry.node.op as string]));
+  patchView = renderPatchView(patchSection, selected, graph, {
+    node: (id) => state.nodes[id]?.output ?? (id in state.values ? state.values[id] : undefined),
+    phase: (id) => state.nodes[id]?.group?.phase,
+    property: (name) => state.values[name]!,
+    input: (name) => inputs[selected]![name] ?? 0,
+    source: (name) => sources.find((source) => source.name === name)!.value,
+    op: (id) => ops.get(id) ?? "",
+  });
+}
+function openPatch(): void {
+  toolbar.show(null);
+  patchSection.hidden = false;
+  patchButton.setAttribute("aria-pressed", "true");
+  showPatch();
+}
+function closePatch(): void {
+  if (patchSection.hidden) return;
+  patchSection.hidden = true;
+  patchButton.setAttribute("aria-pressed", "false");
+  patchView = undefined;
+}
+patchButton.addEventListener("click", () => (patchSection.hidden ? openPatch() : closePatch()));
+patchSection.querySelector(".patch-close")!.addEventListener("click", closePatch);
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closePatch();
+});
 document.querySelector("#selected")!.textContent = selected;
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
@@ -278,7 +331,7 @@ function describeMood(): string[] {
 
 /** One line per source: on or off, what it gives now, and when it next changes. */
 function describeSource(source: Source): string {
-  const head = `  ${source.name.padEnd(10)} ${(source.target.value + "." + source.drives).padEnd(13)}`;
+  const head = `  ${source.name.padEnd(10)} ${(source.target + "." + source.drives).padEnd(13)}`;
   if (!source.state) return `${head}off`;
   const node = (suffix: string) => source.state!.nodes[`${source.cycle}.${suffix}`]!.output;
   const period = node("period");
@@ -296,6 +349,7 @@ function showData(dt: number): void {
     slider.nextElementSibling!.textContent = slider.valueAsNumber.toFixed(2);
   }
   inspector?.update(world.entities[selected]!);
+  patchView?.update();
   // The rest is only worth computing while the panel is showing.
   if (toolbar.open !== "debug") return;
 
@@ -337,7 +391,7 @@ function showData(dt: number): void {
   ];
   for (const [name, value] of Object.entries(inputs[selected]!)) {
     const parts = name in handNow
-      ? [`hand ${handNow[name]}`, ...sources.filter((s) => s.drives === name && s.state && s.target.value === selected).map((s) => `${s.name} ${s.value}`)]
+      ? [`hand ${handNow[name]}`, ...sources.filter((s) => s.drives === name && s.state && s.target === selected).map((s) => `${s.name} ${s.value}`)]
       : [];
     lines.push(`  ${name.padEnd(9)}${f(value)}   ${parts.join("  ")}`);
   }
@@ -425,6 +479,7 @@ function select(name: string): void {
   history.length = 0;
   document.querySelector("#selected")!.textContent = name;
   showPanel(toolbar.open);
+  showPatch();
 }
 
 // Gestures: a touch on an entity selects it and taps it; held, it holds

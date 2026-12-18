@@ -501,6 +501,41 @@ Checks:
 - **Agrees:** a source is a patch beside the entities (step 19), now wired to one entity's input.
 - **Not yet:** sources are not part of the scene's data; their targets live in the page.
 
+### Step 34: the patch view
+
+The owner asked for a patch editor view: behaviours and sources are patches, and the editor gave no picture of what feeds what. They chose (step 33's decisions) a read-only, live view first, full screen, with one box per named node grouped by behaviour.
+
+Built:
+
+- **`web/ui/patch-graph.ts`, `patchGraph(name, live, registry, sources)`:** a pure function from a running entity to boxes and wires, laid out in columns.
+  - **Boxes:**
+    - sources wired to the entity;
+    - its inputs;
+    - one box per *named* node: a key of the definition's `nodes`, or of an own behaviour's, or the top-level names a library behaviour builds;
+    - its properties.
+  - **Parts:** every compiled node is a part of exactly one box. The primitives a preset or state machine expands into belong to the node box with the longest matching dotted name. The nodes that sum a property's links, clamp it to its range and limit its rate belong to the property's box, along with the link shorthand's `link N` nodes.
+  - **Groups:** each node box belongs to the entity or to the behaviour that brought it, read from the definition. Each link is grouped the same way, by its position in the composed patch.
+  - **Wires:** a wire runs from what a node reads to the box it is part of, read from the compiled program (each node's sources, and a group's phases and switches). A wire that reads a property, goes through `previous`, or runs against evaluation order is a loop.
+  - **Columns:** sources, then inputs, then node boxes by their longest forward path from the inputs, then properties.
+- **`web/ui/patch-view.ts`, `renderPatchView`:** draws the graph as HTML boxes over an SVG of wires.
+  - Each group is a dashed band in its colour.
+  - Each box shows its name, what it is (its preset, `states`, or its op) and its value now; a state machine shows its phase.
+  - A wire lights while it carries a value that is not zero; a loop is dashed.
+  - Touching a box lists its parts with their ops and live values.
+  - **Fit** scales the picture down to the screen's width, but no smaller than 35%.
+- **In the page:**
+  - A **Patch** button in the toolbar opens the view for the selected entity. It covers the scene, which keeps running underneath; × or Escape closes it.
+  - Opening a sheet closes it. Selecting another entity, rebuilding one, or rewiring a source redraws it.
+  - The toolbar now scrolls sideways, so the fifth button fits on a phone (part of finding 28.2).
+- **Sources keep their target as data** (`target`, review finding 33.M2), not only in their `<select>`; the patch view reads it.
+
+Checks:
+- 156 tests pass. The 5 new ones check that every compiled node is in one box, the groups, the wires and their groups, the loops, the column order, and the small circle's patch.
+- On an emulated phone and a desktop: the circle's patch shows 34 boxes in three bands; with the metronome on, the wires from tap through tapGate, pulse and the mood light up; touching pulse lists its one primitive, an adsr group in its current phase. The small circle's patch shows its own nodes and breathing. No errors.
+
+- **Agrees:** the reference design's patch is a graph of nodes and links; this draws it.
+- **Not yet:** read-only. The fit is a zoom of the whole page, not pan and pinch. Group nodes show their phase, but not the phases' own nodes. Wires do not say how much a link scales. Templates' patches (the ring) cannot be opened.
+
 ## Not built yet, or open
 
 | Item | Status |
