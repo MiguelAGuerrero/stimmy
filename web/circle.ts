@@ -3,11 +3,16 @@
 // how much each moves each property. Two behaviours can be assigned to it:
 // breathing, from the library, and excitement, its own mood. `circleWith`
 // builds the circle with the ones chosen.
+//
+// What the rest of the scene may use is its surface (`exposes`): the
+// properties it is drawn with, and the events it announces. Its mood is not
+// readable from outside; entering and leaving excitement are announced.
 
 import type { Envelope, Patch } from "../src/link.ts";
 import type { Node, Ref } from "../src/graph.ts";
 import { adsr, countWithin, gate, hold, ramp, steadyBeat, transition, wobble } from "../src/presets/index.ts";
-import { breathing, compose, drive, type Behaviour, type Drives } from "../src/behaviour.ts";
+import { breathing, drive, type Behaviour, type Drives } from "../src/behaviour.ts";
+import { assemble, type Component } from "../src/component.ts";
 import { colourChange, hexToOklch } from "./colour.ts";
 
 const PULSE: Envelope = {
@@ -100,17 +105,35 @@ export const CIRCLE_BEHAVIOURS = {
 
 export type CircleBehaviour = keyof typeof CIRCLE_BEHAVIOURS;
 
+/** The circle with no behaviours: its patch, and the surface it shows the scene. */
+const circleAlone: Component = {
+  patch: circleBase,
+  exposes: {
+    // Everything the renderer draws it with.
+    properties: ["radius", "glow", "fill.l", "fill.c", "fill.h"],
+    // A tap landed, carrying the circle's radius at that moment.
+    events: { tap: { when: "tapGate.on", carry: { from: "radius" } } },
+  },
+};
+
 /** The circle with the named behaviours assigned. */
-export function circleWith(names: readonly CircleBehaviour[]): Patch {
-  return compose(circleBase, names.map((name) => CIRCLE_BEHAVIOURS[name]));
+export function circleWith(names: readonly CircleBehaviour[]): Component {
+  return assemble(circleAlone, names.map((name) => CIRCLE_BEHAVIOURS[name]));
 }
 
 // ---------------------------------------------------------------- the circle's states
 
 /**
- * Excitement: the circle's mood (`excitedState`) driving `drives`, plus
- * `excitedTap`: a tap while the mood is excited ("mood=excited" reads 1 while
- * the group is in that phase). Only these taps wake rings.
+ * Excitement: the circle's mood (`excitedState`) driving `drives`. It
+ * announces:
+ *
+ *   beat         a tap that completes a steady bar of four, carrying the tempo
+ *   excited tap  a tap while excited, carrying the radius
+ *   excited      the mood has just become excited, carrying the tempo
+ *   calming      the mood has just begun to settle back
+ *
+ * "id=excited" reads 1 while the group is in that phase; a gate on it gives
+ * the steps it is entered.
  */
 function excitement(
   id: string,
@@ -120,8 +143,16 @@ function excitement(
     nodes: {
       ...excitedState(id, options),
       excitedTap: { op: "multiply", a: options.tapOn, b: `${id}=excited` },
+      ...gate(`${id}.isExcited`, `${id}=excited`),
+      ...gate(`${id}.isSettling`, `${id}=settle`),
     },
     links: drive(id, drives),
+    events: {
+      beat: { when: `${id}.detected`, carry: { tempo: `${id}.beat` } },
+      "excited tap": { when: "excitedTap", carry: { from: "radius" } },
+      excited: { when: `${id}.isExcited.on`, carry: { tempo: `${id}.beat` } },
+      calming: { when: `${id}.isSettling.on` },
+    },
   };
 }
 

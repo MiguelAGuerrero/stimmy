@@ -18,6 +18,7 @@ import { BLUE, CIRCLE_BEHAVIOURS, circleWith, type CircleBehaviour } from "./cir
 import { createPool, isLive, stepPool } from "../src/pool.ts";
 import { holderPatch, metronomePatch } from "./sources.ts";
 import type { State } from "../src/step.ts";
+import { checkComponent, eventRules, exposedValues } from "../src/component.ts";
 import { checkEvents, collectEvents, react, type Event, type EventRule, type Reaction } from "../src/events.ts";
 import { RING_LIFE, ringPatch } from "./rings.ts";
 
@@ -57,26 +58,21 @@ const pools = { rings };
 // Behaviours assigned to the circle: both to start with. The checkboxes in
 // the panel change this list while it runs (see `assign`).
 const assigned = new Set<CircleBehaviour>(["breathing", "excitement"]);
-let patch = circleWith([...assigned]);
+let circle = circleWith([...assigned]);
+let patch = circle.patch;
 
-// Events: which of the circle's flags matter, and what each carries. A tap
-// carries the circle's radius. With excitement assigned: a beat (a detection
-// of a steady bar of four) carries its tempo; an excited tap is a tap while
-// the mood is excited, and is the only event that wakes a ring, starting at
-// the circle's radius. Tap and beat have no reaction; they are reported in the
-// debug panel.
+// Events: the circle announces them (its surface, in circle.ts); the scene
+// says what they cause. An excited tap wakes a ring, starting at the circle's
+// radius. The other events (tap, beat, excited, calming) have no reaction yet;
+// they are reported in the debug panel. A reaction applies while the circle
+// announces its event: excited tap only exists while excitement is assigned.
+const SCENE_REACTIONS: Reaction[] = [{ on: "excited tap", wake: "rings" }];
 let EVENTS: EventRule[] = [];
 let REACTIONS: Reaction[] = [];
 function setEvents(): void {
-  const excited = assigned.has("excitement");
-  EVENTS = [
-    { name: "tap", when: "tapGate.on", carry: { from: "radius" } },
-    ...(excited ? [
-      { name: "beat", when: "mood.detected", carry: { tempo: "mood.beat" } },
-      { name: "excited tap", when: "excitedTap", carry: { from: "radius" } },
-    ] : []),
-  ];
-  REACTIONS = excited ? [{ on: "excited tap", wake: "rings" }] : [];
+  checkComponent(circle);
+  EVENTS = eventRules(circle);
+  REACTIONS = SCENE_REACTIONS.filter((reaction) => reaction.on in circle.exposes.events);
   checkEvents(patch, EVENTS, REACTIONS, pools);
 }
 setEvents();
@@ -214,7 +210,9 @@ function frame(now: number): void {
     source.value = step(source.patch, source.state, settings, dt)[source.drives]!;
     inputs[source.drives] = Math.max(inputs[source.drives]!, source.value);
   }
-  const values = step(patch, state, inputs, dt);
+  step(patch, state, inputs, dt);
+  // The renderer reads only what the circle exposes.
+  const values = exposedValues(circle, state);
   const events = collectEvents(state, EVENTS);
   const woken = react(events, REACTIONS, pools);
   for (const event of events) {
@@ -252,9 +250,9 @@ function assign(name: CircleBehaviour, on: boolean): void {
   if (on) assigned.add(name);
   else assigned.delete(name);
   // Keep the order behaviours are listed in, whatever order they are switched.
-  const next = circleWith((Object.keys(CIRCLE_BEHAVIOURS) as CircleBehaviour[]).filter((n) => assigned.has(n)));
-  state = carryState(patch, state, next);
-  patch = next;
+  circle = circleWith((Object.keys(CIRCLE_BEHAVIOURS) as CircleBehaviour[]).filter((n) => assigned.has(n)));
+  state = carryState(patch, state, circle.patch);
+  patch = circle.patch;
   program = compile(patch);
   shownNodes = named();
   setEvents();
@@ -336,7 +334,11 @@ function showData(dt: number): void {
     `  frames           drawn ${timing.frames}  skipped idle ${timing.skipped}`,
     `  canvas           ${canvas.width} x ${canvas.height} px  (${document.body.dataset.backend ?? "?"})`,
     "",
-    "COMPONENT",
+    "SURFACE (what the circle shows the scene)",
+    `  properties  ${circle.exposes.properties.join(", ")}`,
+    `  events      ${Object.keys(circle.exposes.events).join(", ")}`,
+    "",
+    "INSIDE THE CIRCLE (debug only: not readable by the scene)",
     ...describeComponent(),
     "",
     `POOL  rings, ${rings.instances.filter((ring) => isLive(rings, ring)).length} of ${RINGS} live`,

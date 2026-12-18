@@ -67,7 +67,7 @@ function tapFour(patch: Patch, state: ReturnType<typeof createState>) {
 
 test("the circle runs with any choice of its behaviours", () => {
   for (const names of [[], ["breathing"], ["excitement"], ["breathing", "excitement"]] as const) {
-    const patch = circleWith(names);
+    const patch = circleWith(names).patch;
     const state = createState(patch);
     tapFour(patch, state);
     assert.equal("mood" in state.nodes, names.includes("excitement" as never));
@@ -76,18 +76,18 @@ test("the circle runs with any choice of its behaviours", () => {
 });
 
 test("without breathing, the circle at rest stays still", () => {
-  const patch = circleWith(["excitement"]);
+  const patch = circleWith(["excitement"]).patch;
   const state = createState(patch);
   for (let i = 0; i < 300; i++) step(patch, state, {}, 0.01);
   assert.equal(state.values.radius, 80);
 });
 
 test("removing breathing while excited keeps the circle excited", () => {
-  const both = circleWith(["breathing", "excitement"]);
+  const both = circleWith(["breathing", "excitement"]).patch;
   let state = createState(both);
   tapFour(both, state);
   assert.equal(state.nodes.mood!.group!.phase, "excited");
-  const calmer = circleWith(["excitement"]);
+  const calmer = circleWith(["excitement"]).patch;
   state = carryState(both, state, calmer);
   step(calmer, state, {}, 0.01);
   assert.equal(state.nodes.mood!.group!.phase, "excited");

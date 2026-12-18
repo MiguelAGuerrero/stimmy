@@ -8,11 +8,14 @@
 
 import type { Node } from "./graph.ts";
 import type { Link, Patch } from "./link.ts";
+import type { ExposedEvent } from "./component.ts";
 import { oscillator } from "./presets/index.ts";
 
 export interface Behaviour {
   readonly nodes: Readonly<Record<string, Node>>;
   readonly links: readonly Link[];
+  /** Events it announces when assigned to a component (see `assemble` in component.ts). */
+  readonly events?: Readonly<Record<string, ExposedEvent>>;
 }
 
 /** Which properties a behaviour drives, and how much: property name → scale. */

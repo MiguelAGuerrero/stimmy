@@ -55,6 +55,8 @@ Implementation constraints agreed so far: TypeScript, no dependencies.
 
 Streams become signals in the sampling module; values and their relationships stay in the core; significance is declared in the events module; what to do about it is the consumer's business.
 
+> **As built (surface, step 24):** a component declares what the scene may use (`src/component.ts`): the properties a renderer reads and the events it announces. Behaviours can announce events of their own. Components see each other through events only; the circle's mood is not readable from outside, and entering and leaving excitement are announced as the events `excited` and `calming`.
+
 > **As built (behaviours, step 22):** a behaviour is a piece of patch, nodes plus the links that drive a component's properties, assigned to a component with `compose` (`src/behaviour.ts`). Breathing is a library behaviour; excitement is the circle's own, built on its mood. A component's patch can change while it runs: `carryState` keeps the memory of every node whose definition did not change.
 
 > **As built (preset library, step 20):** presets live in `src/presets/`, filed by how they work: generators (only time → a moving value), detectors (values or history → a flag) and responses (a flag or level → a value over time), plus the phases a group is built from. Rhythm detection (`steadyBeat`) is a library detector. A component's own states are not in the library: the circle's mood (calm, excited, settle) is written with the circle, in `web/circle.ts` (step 21).

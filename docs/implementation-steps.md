@@ -74,6 +74,7 @@ A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that gr
 | Behaviours | A **behaviour** is nodes plus the links that drive a component's properties (`src/behaviour.ts`), assigned with `compose`. Library behaviours (breathing) live in `src/`; a behaviour built on a component's own states (excitement) lives with the component | Typing a behaviour's links into the component's patch by hand | Step 22 |
 | Changing a running component's patch | `carryState`: a node defined exactly the same in both patches keeps its memory; new nodes start fresh; removed ones are dropped | Restarting the component from scratch | Step 22 |
 | Installable, offline app | A **PWA** written by hand: a manifest, icons and a small service worker in `web/public/`; no plugin | A Vite PWA plugin (a dependency and generated code to maintain) | Step 23 |
+| How a component is seen by the scene | A declared **surface** (`exposes`): the properties a renderer reads and the events it announces. Components see each other **through events only**; a state change that matters outside is announced as an event | Other components reading its states and properties directly | Step 24 |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -278,13 +279,27 @@ Checked with the build served under `/stimmy/` as on GitHub Pages: Chromium repo
 
 - **Not yet:** an install prompt or button of our own (browsers offer their own); a notice that a new version has loaded; checked on a real iPhone and Android phone.
 
+### Step 24: a component's surface, events only
+
+Built:
+
+- `src/component.ts`: a `Component` is `{patch, exposes}`, where `exposes` lists the **properties** a renderer reads and the **events** it announces (`{when, carry}`, by name). `assemble(component, behaviours)` composes the patch and adds the events each behaviour announces (a `Behaviour` may now carry `events`); an event announced twice is an error. `checkComponent` checks every exposed property and event against the patch. `eventRules` turns the surface into rules for the events module; `exposedValues` gives only the exposed properties.
+- The circle (`web/circle.ts`) exposes `radius`, `glow`, `fill.l/c/h` and the event `tap`. Excitement announces `beat`, `excited tap`, and two new events for its mood: `excited` (on entering excited, carrying the tempo) and `calming` (on starting to settle), each a gate on `"mood=excited"` / `"mood=settle"`. `circleWith` returns a component.
+- The page reads only the surface: the renderer draws from `exposedValues`, event rules come from `eventRules`, and the scene's reactions (`excited tap` wakes a ring) apply while the circle announces that event. The debug panel shows the surface, and labels its view of the mood as inside the circle, for debugging only.
+
+Checked on an emulated phone, with the metronome: `excited` once, `calming` 3 s after the last steady tap, rings still woken by excited taps; with excitement unassigned the surface is `tap` alone. 7 new tests.
+
+- **Agrees:** the reference's events module ("watches the core's state and emits named events") and its split: the component declares significance, the consumer decides what it causes.
+- **Contradicts:** the reference lets instances read each other's values. Here nothing crosses between components but events and the values they carry, by the owner's choice.
+- **Not yet:** a scene that holds several components and routes one's events to another's inputs; the rings with a surface of their own.
+
 ## Not built yet, or open
 
 | Item | Status |
 |---|---|
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built (`src/events.ts`): rules over flags with carried values, reactions that wake pools. Not yet: passed-through events from streams, events feeding back into the core, other kinds of reaction |
-| Instances and pools | Pools built (`src/pool.ts`), used for rings and woken by event rules. Not yet: positions, instances reading each other's values; the shader draws a fixed 4 ring slots |
+| Instances and pools | Pools built (`src/pool.ts`), used for rings and woken by event rules. Components see each other through events only (step 24). Not yet: positions; the shader draws a fixed 4 ring slots |
 | Property *set* and *push* inputs; spring response; wrapping ranges | Not built. Only the summed offset exists |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (`mood`: calm, excited, settle), readable anywhere as `"mood=excited"` |
