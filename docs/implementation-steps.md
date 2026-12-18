@@ -81,6 +81,7 @@ A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that gr
 | The UI (step 27) | A **scene editor**: gestures on the circle (a touch taps at once; held past about 0.25 s it also holds), an inspector for inputs and properties, a top toolbar opening bottom sheets | Buttons and sliders in a fixed panel | Step 27, owner |
 | Sources and the selection (step 33) | **Wired to one entity**: each source drives the entity chosen in its panel, whatever is selected | Sources following the selection (step 32); sources as entities reached by routes, which act a step late | Step 33, owner |
 | The patch view (step 34) | **Read-only and live first**, full screen from the toolbar: one box per named node, grouped under the behaviour that brought it, lines into properties, sources drawn as wires into inputs; a box opens to show its primitives. Editing later | Editing from the start; every primitive at once; a panel in the sheet | Step 33, owner |
+| The editor's layout (after step 34) | **A conventional scene editor** after Unity and Unreal, with DAW ideas: docked panels on a desktop, tabs on a phone; Edit and Play modes; behaviours, sources and routes as components in the Inspector. Planned in [editor-plan.md](editor-plan.md) | Toolbar chips, a bottom sheet and a full-screen overlay | After step 34, owner |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
