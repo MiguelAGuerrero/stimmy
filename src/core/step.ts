@@ -67,7 +67,7 @@ export interface State {
 
 /**
  * A state for the patch `to`, continuing from `state`, which was stepped with
- * the patch `from`: for changing a running component's patch, such as when a
+ * the patch `from`: for changing a running entity's patch, such as when a
  * behaviour is assigned or removed. A node defined exactly the same way in
  * both keeps its memory; any other node of `to` starts as in `createState`;
  * nodes only in `from` are dropped. Time and property values carry over.

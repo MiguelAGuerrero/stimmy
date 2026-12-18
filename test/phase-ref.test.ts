@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Patch } from "../src/core/index.ts";
 import { compile, type Node, createState, step } from "../src/core/index.ts";
-import { gate } from "../src/library/index.ts";
-import { excitedState } from "../web/entities/circle.ts";
+import { gate, LIBRARY } from "../src/library/index.ts";
+import { buildNodes } from "../src/scene/index.ts";
+import { CIRCLE } from "../web/entities/circle.ts";
 
 const DT = 0.02;
 
@@ -12,10 +13,10 @@ const patch: Patch = {
   nodes: {
     ...gate("tapGate", "tap"),
     taps: { op: "history", when: "tapGate.on", size: 4 },
-    ...excitedState("mood", { taps: "taps", tapOn: "tapGate.on" }),
+    // The circle's mood, as written in its excitement behaviour.
+    ...buildNodes(CIRCLE.behaviours.excitement.nodes, LIBRARY),
     // The component's state as a flag, and a tap gated by it.
     excited: { op: "multiply", a: "mood=excited", b: 1 },
-    excitedTap: { op: "multiply", a: "tapGate.on", b: "mood=excited" },
   },
   links: [{ from: "excited", to: "out", scale: 1 }],
 };

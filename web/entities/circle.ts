@@ -1,38 +1,26 @@
-// The circle: one component, described as plain data. Its properties are what
-// the renderer draws; its nodes are what it does with its inputs; its links say
-// how much each moves each property. Two behaviours can be assigned to it:
-// breathing, from the library, and excitement, its own mood. `circleWith`
-// builds the circle with the ones chosen.
+// The circle: one entity, written as plain data and nothing else. It holds no
+// code: presets, phases and behaviours are named with their settings, and the
+// scene module builds them (`instantiate` in src/scene/entity.ts, with the
+// library's registry, LIBRARY).
 //
-// What the rest of the scene may use is its surface (`exposes`): the
-// properties it is drawn with, and the events it announces. Its mood is not
-// readable from outside; entering and leaving excitement are announced.
+//   properties  what the renderer draws it with
+//   nodes       what it does with its inputs (press, tap, loudness, charge)
+//   links       how much each node moves each property
+//   behaviours  what can be assigned to it: breathing, from the library, and
+//               excitement, its own mood
+//   exposes     its surface: all the rest of the scene may use
+//
+// Its mood is not readable from outside; entering and leaving excitement are
+// announced as events.
+//
+// The colours are numbers in OKLCH. Its rest is a soft blue (l 0.812, c 0.086,
+// h 258.2). The redness links move it to pure red (#ff0000) with the hue
+// turning the short way, through purple: the numbers are
+// colourChange(blue, red) from web/render/colour.ts, checked by a test.
 
-import type { Envelope, Patch, Node, Ref } from "../../src/core/index.ts";
-import { adsr, countWithin, gate, hold, ramp, steadyBeat, transition, wobble, breathing } from "../../src/library/index.ts";
-import { drive, type Behaviour, type Drives, assemble, type Component } from "../../src/scene/index.ts";
-import { colourChange, hexToOklch } from "../render/colour.ts";
+import type { EntityDefinition } from "../../src/scene/index.ts";
 
-const PULSE: Envelope = {
-  attack: { duration: 0.06, curve: "easeOut" },
-  decay: { duration: 0.45, curve: "easeOut" },
-  sustain: 0,
-  release: { duration: 0.45, curve: "easeOut" },
-};
-
-/** The circle's resting colour, a soft blue, and red, both as OKLCH. */
-export const BLUE = { l: 0.812, c: 0.086, h: 258.2 };
-const RED = hexToOklch("#ff0000");
-/** Blue to red: hue turns the short way, through purple, not through green. */
-const TO_RED = colourChange(BLUE, RED);
-/** Red above this radius, in CSS pixels. */
-const BIG = 115;
-
-const PRESS = { on: "pressGate.on", off: "pressGate.off" };
-const TAP = { on: "tapGate.on", off: "tapGate.off" };
-
-/** The circle with no behaviours assigned. */
-export const circleBase: Patch = {
+export const CIRCLE = {
   properties: {
     // CSS pixels.
     radius: { rest: 80, range: { min: 20, max: 160 } },
@@ -40,40 +28,54 @@ export const circleBase: Patch = {
     glow: { rest: 0, range: { min: 0, max: 1 }, maxRate: 4 },
     // The fill colour in OKLCH, one property per channel. Hue has no range: it
     // goes round a circle, and the renderer reads it that way.
-    "fill.l": { rest: BLUE.l, range: { min: 0, max: 1 } },
-    "fill.c": { rest: BLUE.c, range: { min: 0, max: 0.37 } },
-    "fill.h": { rest: BLUE.h },
+    "fill.l": { rest: 0.812, range: { min: 0, max: 1 } },
+    "fill.c": { rest: 0.086, range: { min: 0, max: 0.37 } },
+    "fill.h": { rest: 258.2 },
   },
-  // Every node below is a preset that expands into primitives.
   nodes: {
     // One gate per button, shared by everything the button drives.
-    ...gate("pressGate", "press"),
-    ...gate("tapGate", "tap"),
+    pressGate: { preset: "gate", input: "press" },
+    tapGate: { preset: "gate", input: "tap" },
     // Anticipation and drop: holding slowly compresses the circle and builds its
-    // glow; releasing cuts the build and springs it back out past rest. The two
-    // envelopes differ in shape, so they stay separate.
-    // While held at full compression it trembles, to show the tension.
-    ...adsr("buildAndSpring", PRESS, {
-      attack: { duration: 2.5, curve: "easeOut" }, sustain: 1, release: { duration: 0.8, curve: "elasticOut" },
-    }, { sustain: wobble(1, 0.05, 0.16) }),
-    ...adsr("buildAndFade", PRESS, {
-      attack: { duration: 2.5, curve: "easeIn" }, sustain: 1, release: { duration: 0.25, curve: "easeOut" },
-    }),
+    // glow; releasing cuts the build and springs it back out past rest. While
+    // held at full compression it trembles, to show the tension.
+    buildAndSpring: {
+      preset: "adsr",
+      trigger: { on: "pressGate.on", off: "pressGate.off" },
+      attack: { duration: 2.5, curve: "easeOut" },
+      sustain: 1,
+      release: { duration: 0.8, curve: "elasticOut" },
+      sustainPhase: { phase: "wobble", value: 1, depth: 0.05, period: 0.16 },
+    },
+    buildAndFade: {
+      preset: "adsr",
+      trigger: { on: "pressGate.on", off: "pressGate.off" },
+      attack: { duration: 2.5, curve: "easeIn" },
+      sustain: 1,
+      release: { duration: 0.25, curve: "easeOut" },
+    },
     // A pulse: sustain 0, so it rises and returns whether the tap is short or
     // held. One envelope, shared by radius and glow.
-    ...adsr("pulse", TAP, PULSE),
+    pulse: {
+      preset: "adsr",
+      trigger: { on: "tapGate.on", off: "tapGate.off" },
+      attack: { duration: 0.06, curve: "easeOut" },
+      decay: { duration: 0.45, curve: "easeOut" },
+      sustain: 0,
+      release: { duration: 0.45, curve: "easeOut" },
+    },
     // History: the last four taps. Taps less than 1.2 seconds apart build on
     // each other: every recent tap beyond the first makes the pulse bigger.
     taps: { op: "history", when: "tapGate.on", size: 4 },
-    ...countWithin("flurry", "taps", 4, 1.2),
+    flurry: { preset: "countWithin", from: "taps", size: 4, seconds: 1.2 },
     "flurry.extra": { op: "add", a: "flurry", b: -1 },
     "flurry.clamped": { op: "clamp", x: "flurry.extra", min: 0, max: 3 },
     burst: { op: "multiply", a: "pulse", b: "flurry.clamped" },
-    // A derived state: big while the radius, as drawn, is above BIG. It reads
-    // the radius property itself, after its range.
-    big: { op: "compare", a: "radius", test: ">", b: BIG },
+    // Big while the radius, as drawn, is above 115 px. It reads the radius
+    // property itself, after its range.
+    big: { op: "compare", a: "radius", test: ">", b: 115 },
     // Fades in and out over 0.3 seconds, and drives every colour channel.
-    ...transition("redness", "big", 0.3, "easeInOut"),
+    redness: { preset: "transition", input: "big", duration: 0.3, curve: "easeInOut" },
   },
   links: [
     { from: "loudness", to: "radius", scale: 40 },
@@ -85,112 +87,65 @@ export const circleBase: Patch = {
     { from: "pulse", to: "glow", scale: 0.4 },
     { from: "burst", to: "radius", scale: 14 },
     { from: "burst", to: "glow", scale: 0.1 },
-    { from: "redness", to: "fill.l", scale: TO_RED.l },
-    { from: "redness", to: "fill.c", scale: TO_RED.c },
-    { from: "redness", to: "fill.h", scale: TO_RED.h },
+    { from: "redness", to: "fill.l", scale: -0.18404463938544846 },
+    { from: "redness", to: "fill.c", scale: 0.17168330773615673 },
+    { from: "redness", to: "fill.h", scale: 131.0338851923426 },
   ],
-};
-
-/** The behaviours the circle can have, by name. */
-export const CIRCLE_BEHAVIOURS = {
-  // One slow cycle every 4.5 seconds: the circle swells 6.4 px and glows a little.
-  breathing: breathing("breath", { period: 4.5, drives: { radius: 6.4, glow: 0.12 } }),
-  // A tap that completes four evenly spaced taps (a bar of 4/4) enters
-  // "excited", where the hue swings 60 degrees either way in time with the
-  // beat. Excited ends 3 seconds after the last detection, then settles back.
-  excitement: excitement("mood", { taps: "taps", tapOn: "tapGate.on", drives: { "fill.h": 1 } }),
-} satisfies Record<string, Behaviour>;
-
-export type CircleBehaviour = keyof typeof CIRCLE_BEHAVIOURS;
-
-/** The circle with no behaviours: its patch, and the surface it shows the scene. */
-const circleAlone: Component = {
-  patch: circleBase,
+  behaviours: {
+    // One slow cycle every 4.5 seconds: the circle swells 6.4 px and glows a little.
+    breathing: { behaviour: "breathing", id: "breath", period: 4.5, drives: { radius: 6.4, glow: 0.12 } },
+    // The circle's mood. A detection is a tap that completes four evenly spaced
+    // taps (a bar of 4/4). It enters "excited", where the hue swings 60 degrees
+    // either way, one full swing every two beats of the detected tempo. Excited
+    // ends 3 seconds after the last detection, then the hue settles back.
+    excitement: {
+      nodes: {
+        "mood.rhythm": { preset: "steadyBeat", from: "taps" },
+        "mood.detected": { op: "multiply", a: "tapGate.on", b: "mood.rhythm" },
+        // The beat in seconds, latched at the last detection; two beats a swing.
+        "mood.beat": { op: "latch", value: "mood.rhythm.interval", when: "mood.detected", initial: 0.5 },
+        "mood.swing": { op: "multiply", a: "mood.beat", b: 2 },
+        // Seconds since the last detection, up to 3; lapsed as it reaches 3.
+        "mood.since": { op: "age", reset: "mood.detected", limit: 3 },
+        "mood.lapsed": { preset: "gate", input: "mood.since", threshold: 2.999999999 },
+        // The mood's value is a hue offset in degrees, 0 while calm.
+        mood: {
+          initial: "calm",
+          states: {
+            calm: { phase: { phase: "hold", value: 0 }, on: { "mood.detected": "excited" } },
+            excited: { phase: { phase: "wobble", value: 0, depth: 60, period: "mood.swing" }, on: { "mood.lapsed.on": "settle" } },
+            settle: {
+              phase: { phase: "ramp", to: 0, duration: 0.4, curve: "easeOut" },
+              on: { "mood.detected": "excited", done: "calm" },
+            },
+          },
+        },
+        // "mood=excited" reads 1 while the mood is in that state; a gate on it
+        // gives the steps it is entered.
+        excitedTap: { op: "multiply", a: "tapGate.on", b: "mood=excited" },
+        "mood.isExcited": { preset: "gate", input: "mood=excited" },
+        "mood.isSettling": { preset: "gate", input: "mood=settle" },
+      },
+      links: [{ from: "mood", to: "fill.h", scale: 1 }],
+      events: {
+        // A tap that completes a steady bar of four, carrying the tempo.
+        beat: { when: "mood.detected", carry: { tempo: "mood.beat" } },
+        // A tap while excited, carrying the radius.
+        "excited tap": { when: "excitedTap", carry: { from: "radius" } },
+        // The mood has just become excited, carrying the tempo.
+        excited: { when: "mood.isExcited.on", carry: { tempo: "mood.beat" } },
+        // The mood has just begun to settle back.
+        calming: { when: "mood.isSettling.on" },
+      },
+    },
+  },
   exposes: {
     // Everything the renderer draws it with.
     properties: ["radius", "glow", "fill.l", "fill.c", "fill.h"],
     // A tap landed, carrying the circle's radius at that moment.
     events: { tap: { when: "tapGate.on", carry: { from: "radius" } } },
   },
-};
+} as const satisfies EntityDefinition;
 
-/** The circle with the named behaviours assigned. */
-export function circleWith(names: readonly CircleBehaviour[]): Component {
-  return assemble(circleAlone, names.map((name) => CIRCLE_BEHAVIOURS[name]));
-}
-
-// ---------------------------------------------------------------- the circle's states
-
-/**
- * Excitement: the circle's mood (`excitedState`) driving `drives`. It
- * announces:
- *
- *   beat         a tap that completes a steady bar of four, carrying the tempo
- *   excited tap  a tap while excited, carrying the radius
- *   excited      the mood has just become excited, carrying the tempo
- *   calming      the mood has just begun to settle back
- *
- * "id=excited" reads 1 while the group is in that phase; a gate on it gives
- * the steps it is entered.
- */
-function excitement(
-  id: string,
-  { drives, ...options }: { taps: string; tapOn: Ref; depth?: number; lasts?: number; drives: Drives },
-): Behaviour {
-  return {
-    nodes: {
-      ...excitedState(id, options),
-      excitedTap: { op: "multiply", a: options.tapOn, b: `${id}=excited` },
-      ...gate(`${id}.isExcited`, `${id}=excited`),
-      ...gate(`${id}.isSettling`, `${id}=settle`),
-    },
-    links: drive(id, drives),
-    events: {
-      beat: { when: `${id}.detected`, carry: { tempo: `${id}.beat` } },
-      "excited tap": { when: "excitedTap", carry: { from: "radius" } },
-      excited: { when: `${id}.isExcited.on`, carry: { tempo: `${id}.beat` } },
-      calming: { when: `${id}.isSettling.on` },
-    },
-  };
-}
-
-/**
- * `id`: a group with phases calm, excited and settle; its value is a hue
- * offset in degrees, 0 while calm.
- *
- * A detection is a tap (`tapOn`) that completes a steady bar in `taps`. It
- * moves calm (or settle) to excited, where the hue swings `depth` degrees
- * either way, one full swing every two beats of the detected tempo. Excited
- * ends `lasts` seconds after the last detection, and settle eases the hue back
- * to 0.
- *
- * Also: `id.detected` (1 on a detecting tap), `id.beat` (seconds, latched at
- * the last detection), `id.since` (seconds since it, up to `lasts`).
- */
-export function excitedState(
-  id: string,
-  { taps, tapOn, depth = 60, lasts = 3 }: { taps: string; tapOn: Ref; depth?: number; lasts?: number },
-): Record<string, Node> {
-  return {
-    ...steadyBeat(`${id}.rhythm`, taps),
-    [`${id}.detected`]: { op: "multiply", a: tapOn, b: `${id}.rhythm` },
-    [`${id}.beat`]: { op: "latch", value: `${id}.rhythm.interval`, when: `${id}.detected`, initial: 0.5 },
-    [`${id}.swing`]: { op: "multiply", a: `${id}.beat`, b: 2 },
-    [`${id}.since`]: { op: "age", reset: `${id}.detected`, limit: lasts },
-    ...gate(`${id}.lapsed`, `${id}.since`, lasts - 1e-9),
-    [id]: {
-      op: "group",
-      start: "calm",
-      phases: {
-        calm: hold(0),
-        excited: wobble(0, depth, `${id}.swing`),
-        settle: ramp(0, { duration: 0.4, curve: "easeOut" }),
-      },
-      switches: [
-        { from: ["calm", "settle"], when: `${id}.detected`, to: "excited" },
-        { from: "excited", when: `${id}.lapsed.on`, to: "settle" },
-        { from: "settle", when: "done", to: "calm" },
-      ],
-    },
-  };
-}
+/** The behaviours the circle can have, by name. */
+export type CircleBehaviour = keyof typeof CIRCLE.behaviours;

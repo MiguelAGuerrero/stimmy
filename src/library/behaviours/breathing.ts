@@ -1,11 +1,11 @@
 // Breathing: a library behaviour. A generator (oscillator) and the links that
-// let it move a component's properties.
+// let it move a entity's properties.
 
 import { drive, type Behaviour, type Drives } from "../../scene/index.ts";
 import { oscillator } from "../presets/index.ts";
 
 /**
- * Breathing: one slow, smooth cycle every `period` seconds on the component's
+ * Breathing: one slow, smooth cycle every `period` seconds on the entity's
  * own clock, whatever the inputs are doing. `id` goes from 0 to 1 and back;
  * `drives` says which properties it moves and how far at the top of a breath.
  */

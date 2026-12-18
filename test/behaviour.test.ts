@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compose } from "../src/scene/index.ts";
-import { breathing } from "../src/library/index.ts";
+import { compose, instantiate } from "../src/scene/index.ts";
+import { breathing, LIBRARY } from "../src/library/index.ts";
 import type { Patch } from "../src/core/index.ts";
 import { carryState, createState, step } from "../src/core/index.ts";
-import { circleWith } from "../web/entities/circle.ts";
+import { CIRCLE } from "../web/entities/circle.ts";
+
+const circleWith = (names: readonly string[]) => instantiate(CIRCLE, names, LIBRARY);
 
 const base: Patch = {
   properties: { radius: { rest: 80 } },
@@ -12,13 +14,13 @@ const base: Patch = {
   links: [],
 };
 
-test("compose adds a behaviour's nodes and links to the component", () => {
+test("compose adds a behaviour's nodes and links to the entity", () => {
   const patch = compose(base, [breathing("breath", { period: 2, drives: { radius: 10 } })]);
   assert.ok("clock" in (patch.nodes ?? {}) && "breath" in (patch.nodes ?? {}));
   assert.deepEqual(patch.links, [{ from: "breath", to: "radius", scale: 10 }]);
 });
 
-test("compose refuses a name already in the component", () => {
+test("compose refuses a name already in the entity", () => {
   assert.throws(() => compose(base, [{ nodes: { clock: { op: "constant", value: 1 } }, links: [] }]), /"clock" is already/);
   assert.throws(() => compose(base, [{ nodes: { radius: { op: "constant", value: 1 } }, links: [] }]), /"radius" is already/);
 });

@@ -1,0 +1,249 @@
+// Entities: the things in a scene. An entity is defined as plain data, an
+// `EntityDefinition`, which can be saved as JSON, loaded and edited. Its nodes
+// are written three ways, each one plain data:
+//
+//   { op: ... }                 a primitive node, as the core takes it
+//   { preset: "gate", ... }     a named preset with its settings
+//   { states: {...}, initial }  states, compiled into a group node
+//
+// Its behaviours, the ones that can be assigned to it, are named too: a
+// library behaviour with its settings ({ behaviour: "breathing", ... }), or the
+// entity's own, written out (nodes, links, events).
+//
+// `instantiate` turns a definition into an `Entity`: a patch and its surface,
+// with the chosen behaviours assigned. Names are looked up in a `Registry`,
+// passed in, so this module knows no preset by name; the library's is
+// `LIBRARY` in src/library/registry.ts.
+//
+// The surface, `exposes`, is all the rest of the scene may use:
+//
+//   properties  the values a renderer reads (radius, glow, colour ...)
+//   events      named moments, each a flag of the patch, carrying values
+//
+// Entities see each other only through events: nothing outside reads an
+// entity's nodes or states. A change of state that matters outside is
+// announced as an event ("excited"), so its insides can be renamed or rebuilt
+// without breaking anything that listens.
+
+import { compose, type Behaviour } from "./behaviour.ts";
+import { checkEvents, type EventRule } from "./events.ts";
+import type { GroupNode, GroupPhase, Link, Node, Patch, Property, State, Switch } from "../core/index.ts";
+
+// ---------------------------------------------------------------- the surface
+
+/** An event an entity announces: on steps where `when` is non-zero, carrying the named nodes' values. */
+export interface ExposedEvent {
+  readonly when: string;
+  readonly carry?: Readonly<Record<string, string>>;
+}
+
+export interface Surface {
+  readonly properties: readonly string[];
+  readonly events: Readonly<Record<string, ExposedEvent>>;
+}
+
+/** An entity as it runs: its patch, and the surface it shows the scene. */
+export interface Entity {
+  readonly patch: Patch;
+  readonly exposes: Surface;
+}
+
+// ---------------------------------------------------------------- definitions
+
+/** A value that survives a JSON round trip. */
+export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
+
+/** Settings for a named preset, phase or behaviour. */
+export type Settings = Readonly<Record<string, Json>>;
+
+/** A named preset: `{ preset: "gate", input: "press" }`. Its id is the key it is written under. */
+export interface PresetUse {
+  readonly preset: string;
+  readonly [setting: string]: Json;
+}
+
+/** A named phase: `{ phase: "ramp", to: 0, duration: 0.4, curve: "easeOut" }`. */
+export interface PhaseUse {
+  readonly phase: string;
+  readonly [setting: string]: Json;
+}
+
+/**
+ * One state: the phase it runs, and where it goes. `on` maps a trigger (a
+ * reference, read as a flag) or "done" (the phase has finished) to the next
+ * state. Triggers are tried in the order states and their `on` are written.
+ */
+export interface StateDefinition {
+  readonly phase: PhaseUse;
+  readonly on?: Readonly<Record<string, string>>;
+}
+
+/** States, in the words of XState and SCXML; compiled into a group node. */
+export interface StatesDefinition {
+  readonly initial: string;
+  readonly states: Readonly<Record<string, StateDefinition>>;
+}
+
+export type NodeDefinition = Node | PresetUse | StatesDefinition;
+
+/** A behaviour written out with its entity: nodes, the links that drive properties, events. */
+export interface OwnBehaviour {
+  readonly nodes: Readonly<Record<string, NodeDefinition>>;
+  readonly links: readonly Link[];
+  readonly events?: Readonly<Record<string, ExposedEvent>>;
+}
+
+/** A named behaviour from the registry: `{ behaviour: "breathing", id: "breath", ... }`. */
+export interface BehaviourUse {
+  readonly behaviour: string;
+  readonly [setting: string]: Json;
+}
+
+export type BehaviourDefinition = OwnBehaviour | BehaviourUse;
+
+/** An entity as plain data. */
+export interface EntityDefinition {
+  readonly properties: Readonly<Record<string, Property>>;
+  readonly nodes: Readonly<Record<string, NodeDefinition>>;
+  readonly links: readonly Link[];
+  /** The behaviours that can be assigned to it, by name. */
+  readonly behaviours?: Readonly<Record<string, BehaviourDefinition>>;
+  readonly exposes: Surface;
+}
+
+// ---------------------------------------------------------------- the registry
+
+/** A named thing: the settings it accepts, and how it is built from them. */
+export interface Entry<T> {
+  readonly settings: readonly string[];
+  readonly build: T;
+}
+
+/** What names mean. Every build gets the registry too, for settings that are themselves phases. */
+export interface Registry {
+  readonly presets: Readonly<Record<string, Entry<(id: string, settings: Settings, registry: Registry) => Record<string, Node>>>>;
+  readonly phases: Readonly<Record<string, Entry<(settings: Settings, registry: Registry) => GroupPhase>>>;
+  readonly behaviours: Readonly<Record<string, Entry<(settings: Settings, registry: Registry) => Behaviour>>>;
+}
+
+function lookup<T>(kind: string, entries: Readonly<Record<string, Entry<T>>>, name: string, settings: Settings): T {
+  const entry = Object.hasOwn(entries, name) ? entries[name] : undefined;
+  if (entry === undefined) throw new Error(`no ${kind} is called "${name}"`);
+  for (const key of Object.keys(settings)) {
+    if (!entry.settings.includes(key)) throw new Error(`the ${kind} "${name}" has no setting "${key}"`);
+  }
+  return entry.build;
+}
+
+function without(use: Readonly<Record<string, Json>>, key: string): Settings {
+  const { [key]: _, ...settings } = use;
+  return settings;
+}
+
+/** A named phase, built. */
+export function buildPhase(use: PhaseUse, registry: Registry): GroupPhase {
+  return lookup("phase", registry.phases, use.phase, without(use, "phase"))(without(use, "phase"), registry);
+}
+
+/** States as a group node: each state's phase, and a switch for each of its `on`. */
+export function buildStates(definition: StatesDefinition, registry: Registry): GroupNode {
+  if (!(definition.initial in definition.states)) throw new Error(`the initial state "${definition.initial}" is not a state`);
+  const phases: Record<string, GroupPhase> = {};
+  const switches: Switch[] = [];
+  for (const [name, state] of Object.entries(definition.states)) {
+    phases[name] = buildPhase(state.phase, registry);
+    for (const [when, to] of Object.entries(state.on ?? {})) {
+      if (!(to in definition.states)) throw new Error(`the state "${name}" goes to "${to}", which is not a state`);
+      switches.push({ from: name, when, to });
+    }
+  }
+  return { op: "group", start: definition.initial, phases, switches };
+}
+
+/** Node definitions as the core's nodes: primitives as they are, presets and states built. */
+export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>, registry: Registry): Record<string, Node> {
+  const nodes: Record<string, Node> = {};
+  const add = (id: string, node: Node) => {
+    if (id in nodes) throw new Error(`the node "${id}" is defined twice`);
+    nodes[id] = node;
+  };
+  for (const [id, definition] of Object.entries(definitions)) {
+    if ("preset" in definition) {
+      const settings = without(definition, "preset");
+      const built = lookup("preset", registry.presets, definition.preset, settings)(id, settings, registry);
+      for (const [name, node] of Object.entries(built)) add(name, node);
+    } else if ("states" in definition) {
+      add(id, buildStates(definition, registry));
+    } else {
+      add(id, definition);
+    }
+  }
+  return nodes;
+}
+
+/** A behaviour definition, built. */
+export function buildBehaviour(definition: BehaviourDefinition, registry: Registry): Behaviour {
+  if ("behaviour" in definition) {
+    const settings = without(definition, "behaviour");
+    return lookup("behaviour", registry.behaviours, definition.behaviour, settings)(settings, registry);
+  }
+  return { nodes: buildNodes(definition.nodes, registry), links: definition.links, events: definition.events };
+}
+
+/**
+ * The entity `definition`, running: its nodes built, and the behaviours named
+ * in `assigned` (in the order they are listed in the definition) assigned.
+ */
+export function instantiate(definition: EntityDefinition, assigned: readonly string[], registry: Registry): Entity {
+  const available = definition.behaviours ?? {};
+  for (const name of assigned) {
+    if (!Object.hasOwn(available, name)) throw new Error(`the entity has no behaviour "${name}"`);
+  }
+  const base: Entity = {
+    patch: { properties: definition.properties, nodes: buildNodes(definition.nodes, registry), links: definition.links },
+    exposes: definition.exposes,
+  };
+  const chosen = Object.keys(available).filter((name) => assigned.includes(name));
+  const entity = assemble(base, chosen.map((name) => buildBehaviour(available[name]!, registry)));
+  checkEntity(entity);
+  return entity;
+}
+
+// ---------------------------------------------------------------- entities
+
+/**
+ * The entity `base` with `behaviours` assigned: their nodes and links
+ * composed into its patch (see `compose`), and the events they announce added
+ * to its surface. An event name used twice is an error.
+ */
+export function assemble(base: Entity, behaviours: readonly Behaviour[]): Entity {
+  const events: Record<string, ExposedEvent> = { ...base.exposes.events };
+  for (const behaviour of behaviours) {
+    for (const [name, event] of Object.entries(behaviour.events ?? {})) {
+      if (name in events) throw new Error(`the event "${name}" is announced twice`);
+      events[name] = event;
+    }
+  }
+  return {
+    patch: compose(base.patch, behaviours),
+    exposes: { properties: base.exposes.properties, events },
+  };
+}
+
+/** The entity's events as rules for the events module. */
+export function eventRules(entity: Entity): EventRule[] {
+  return Object.entries(entity.exposes.events).map(([name, event]) => ({ name, ...event }));
+}
+
+/** Check that every exposed property is a property of the patch and every event reads nodes that exist. */
+export function checkEntity(entity: Entity): void {
+  for (const name of entity.exposes.properties) {
+    if (!(name in entity.patch.properties)) throw new Error(`the exposed property "${name}" is not a property of the patch`);
+  }
+  checkEvents(entity.patch, eventRules(entity));
+}
+
+/** The exposed properties' values in `state`: all a renderer should read. */
+export function exposedValues(entity: Entity, state: State): Record<string, number> {
+  return Object.fromEntries(entity.exposes.properties.map((name) => [name, state.values[name]!]));
+}

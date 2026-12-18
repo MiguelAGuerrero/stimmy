@@ -1,6 +1,6 @@
 // Phases: the pieces a group is made of. Not a category of their own: they
 // are building blocks for responses (adsr is a group of them) and for a
-// component's own states, which are described with the component.
+// entity's own states, which are described with the entity.
 
 import type { Phase as EnvelopePhase } from "../../core/index.ts";
 import type { GroupPhase, Ref, Shape } from "../../core/index.ts";

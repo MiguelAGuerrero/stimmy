@@ -1,20 +1,20 @@
-// Behaviours: what a component does, as a piece of patch that can be assigned
+// Behaviours: what an entity does, as a piece of patch that can be assigned
 // to it. A preset writes nodes; a behaviour is nodes *and* the links that let
-// them drive the component's properties, with how much each one moves.
+// them drive the entity's properties, with how much each one moves.
 //
-// `compose` assigns behaviours to a component: it merges their nodes and links
-// into the component's own patch. The library's behaviours, such as breathing,
+// `compose` assigns behaviours to an entity: it merges their nodes and links
+// into the entity's own patch. The library's behaviours, such as breathing,
 // are in src/library/behaviours/. The result is an ordinary patch, so it
 // compiles to the same primitives as one written by hand.
 
 import type { Node } from "../core/index.ts";
 import type { Link, Patch } from "../core/index.ts";
-import type { ExposedEvent } from "./component.ts";
+import type { ExposedEvent } from "./entity.ts";
 
 export interface Behaviour {
   readonly nodes: Readonly<Record<string, Node>>;
   readonly links: readonly Link[];
-  /** Events it announces when assigned to a component (see `assemble` in component.ts). */
+  /** Events it announces when assigned to an entity (see `assemble` in entity.ts). */
   readonly events?: Readonly<Record<string, ExposedEvent>>;
 }
 
@@ -27,9 +27,9 @@ export function drive(from: string, drives: Drives): Link[] {
 }
 
 /**
- * The component `base` with `behaviours` assigned: their nodes added to its
+ * The entity `base` with `behaviours` assigned: their nodes added to its
  * nodes and their links after its links. A name used twice is an error, so a
- * behaviour can never quietly replace a node of the component or of another
+ * behaviour can never quietly replace a node of the entity or of another
  * behaviour.
  */
 export function compose(base: Patch, behaviours: readonly Behaviour[]): Patch {

@@ -34,7 +34,7 @@ A read-only survey ([library-survey.md](library-survey.md)) compared established
 
 Each step leaves the page working and is checked on an emulated phone.
 
-1. **Entity definitions as data.** A registry in the engine that turns named presets, behaviours and states (with settings) into nodes. The circle is rewritten as one plain object; `component` is renamed `entity`. Check: the JSON round trip; the page behaves as before.
+1. **Done (step 26).** **Entity definitions as data.** A registry in the engine that turns named presets, behaviours and states (with settings) into nodes. The circle is rewritten as one plain object; `component` is renamed `entity`. Check: the JSON round trip; the page behaves as before.
 2. **The scene as data, stepping.** `src/scene/`: a scene of entities in a tree, each with its state; fixed phases each frame (sources, step all, route events, resolve transforms, render). The circle is its one entity. Check: no visible change.
 3. **Routes.** Event routes as data: spawn from a template, or give an entity an input for one step, delivered on the next step. The rings become a template spawned by the circle's `excited tap`; pooled instances announce `ended`.
 4. **Hierarchy and positions.** `x` and `y` on every entity, children relative to their parent.

@@ -1,0 +1,78 @@
+// The library's names: what an entity definition can write as `{ preset: ... }`,
+// `{ phase: ... }` or `{ behaviour: ... }`, with the settings each accepts.
+// Each entry passes its settings on to the function of the same name; the
+// settings are named after that function's parameters.
+//
+// Settings are plain data, so they are only as well typed as JSON: a wrong
+// kind of value is caught when the patch compiles, not here. An unknown name
+// or setting is refused by the scene module.
+
+import type { Curve, Envelope, Ref, Shape } from "../core/index.ts";
+import { buildPhase, type Drives, type PhaseUse, type Registry } from "../scene/index.ts";
+import { breathing } from "./behaviours/index.ts";
+import { adsr, countWithin, cycle, gate, hold, limitRate, oscillator, ramp, steadyBeat, transition, wobble } from "./presets/index.ts";
+
+type Edges = { readonly on: Ref; readonly off: Ref };
+
+const ref = (value: unknown) => value as Ref;
+const number = (value: unknown) => value as number;
+const optional = <T>(value: unknown) => value as T | undefined;
+
+export const LIBRARY: Registry = {
+  presets: {
+    // Generators.
+    oscillator: {
+      settings: ["low", "high", "period", "shape"],
+      build: (id, s) => oscillator(id, { low: ref(s.low), high: ref(s.high), period: number(s.period), shape: optional<Shape>(s.shape) }),
+    },
+    cycle: { settings: ["on", "off"], build: (id, s) => cycle(id, { on: ref(s.on), off: ref(s.off) }) },
+    // Detectors.
+    gate: { settings: ["input", "threshold"], build: (id, s) => gate(id, ref(s.input), optional<number>(s.threshold)) },
+    countWithin: {
+      settings: ["from", "size", "seconds"],
+      build: (id, s) => countWithin(id, s.from as string, number(s.size), number(s.seconds)),
+    },
+    steadyBeat: {
+      settings: ["from", "tolerance", "fastest", "slowest"],
+      build: (id, s) =>
+        steadyBeat(id, s.from as string, {
+          tolerance: optional<number>(s.tolerance),
+          fastest: optional<number>(s.fastest),
+          slowest: optional<number>(s.slowest),
+        }),
+    },
+    // Responses.
+    transition: {
+      settings: ["input", "duration", "curve"],
+      build: (id, s) => transition(id, ref(s.input), number(s.duration), s.curve as Curve),
+    },
+    limitRate: {
+      settings: ["x", "rate", "initial"],
+      build: (id, s) => limitRate(id, ref(s.x), number(s.rate), optional<number>(s.initial)),
+    },
+    adsr: {
+      // The envelope's own fields, plus `sustainPhase`: a phase that replaces
+      // the plain hold at the sustain level, such as a wobble.
+      settings: ["trigger", "threshold", "attack", "decay", "sustain", "release", "sustainPhase"],
+      build: (id, s, registry) => {
+        const { trigger, sustainPhase, ...envelope } = s;
+        const sustain = sustainPhase === undefined ? undefined : buildPhase(sustainPhase as PhaseUse, registry);
+        return adsr(id, trigger as Ref | Edges, envelope as unknown as Envelope, { sustain });
+      },
+    },
+  },
+  phases: {
+    hold: { settings: ["value"], build: (s) => hold(ref(s.value)) },
+    ramp: { settings: ["to", "duration", "curve"], build: (s) => ramp(ref(s.to), { duration: number(s.duration), curve: s.curve as Curve }) },
+    wobble: {
+      settings: ["value", "depth", "period", "shape"],
+      build: (s) => wobble(ref(s.value), ref(s.depth), ref(s.period), optional<Shape>(s.shape)),
+    },
+  },
+  behaviours: {
+    breathing: {
+      settings: ["id", "period", "drives"],
+      build: (s) => breathing(s.id as string, { period: optional<number>(s.period), drives: s.drives as Drives }),
+    },
+  },
+};

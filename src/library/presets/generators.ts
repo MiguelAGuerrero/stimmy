@@ -5,14 +5,14 @@ import type { Node, Ref, Shape } from "../../core/index.ts";
 
 /**
  * `id`: moves between `low` and `high` once every `period` seconds, on its own
- * clock: the component's lifetime, so no input starts, stops or resets it.
+ * clock: the entity's lifetime, so no input starts, stops or resets it.
  */
 export function oscillator(
   id: string,
   options: { readonly low: Ref; readonly high: Ref; readonly period: number; readonly shape?: Shape },
 ): Record<string, Node> {
   return {
-    // An age that is never reset counts the component's whole lifetime.
+    // An age that is never reset counts the entity's whole lifetime.
     [`${id}.clock`]: { op: "age", reset: 0 },
     [`${id}.cycles`]: { op: "divide", a: `${id}.clock`, b: options.period },
     [`${id}.wave`]: { op: "wave", x: `${id}.cycles`, shape: options.shape ?? "sine" },

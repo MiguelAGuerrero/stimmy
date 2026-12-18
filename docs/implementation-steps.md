@@ -75,6 +75,8 @@ A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that gr
 | Changing a running component's patch | `carryState`: a node defined exactly the same in both patches keeps its memory; new nodes start fresh; removed ones are dropped | Restarting the component from scratch | Step 22 |
 | Installable, offline app | A **PWA** written by hand: a manifest, icons and a small service worker in `web/public/`; no plugin | A Vite PWA plugin (a dependency and generated code to maintain) | Step 23 |
 | How a component is seen by the scene | A declared **surface** (`exposes`): the properties a renderer reads and the events it announces. Components see each other **through events only**; a state change that matters outside is announced as an event | Other components reading its states and properties directly | Step 24 |
+| Entities (step 26) | **Plain data**: a definition names its presets, phases, states and behaviours with their settings; `instantiate` builds it through a registry passed in (`LIBRARY`); *component* renamed *entity* | Functions that build the patch, as `circleWith` did | Step 26 |
+| States as data | XState's and SCXML's words (`initial`, `states`, `on`), compiled into `group` | Writing `group` switches by hand; adopting XState (see [library-survey.md](library-survey.md)) | Step 26 |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -310,6 +312,36 @@ The owner asked for the engine to follow a standard directory structure before t
 Each folder of `src/` has an `index.ts` as its public entry. Code outside a folder imports only from that entry; `web/` and `test/` import from `src/core`, `src/library` and `src/scene`. One dependency runs against the layering, and is documented: the core's compiler expands link envelopes, transitions and `maxRate` with three library responses, while presets import only the core's types, so there is no loop at run time. Earlier steps name files by their old paths.
 
 The scene system's plan, with the owner's decisions and the test of success, is in [scene-plan.md](scene-plan.md).
+
+### Step 26: entities as plain data (scene plan step 1)
+
+The first step of the [scene plan](scene-plan.md). Its test of success: the circle is an instance of the scene module's model and holds no code of its own.
+
+Built:
+
+- **`src/scene/entity.ts`** (was `component.ts`; *component* is renamed **entity**). An `EntityDefinition` is plain data: properties, nodes, links, the behaviours that can be assigned to it, and its surface. A node is written one of three ways:
+  - a primitive (`{op: ...}`);
+  - a named preset with its settings (`{preset: "gate", input: "press"}`);
+  - states, in XState's words (`{initial, states: {calm: {phase: {phase: "hold", value: 0}, on: {"mood.detected": "excited"}}}}`), compiled into a `group`.
+- **Behaviours** are named with their settings (`{behaviour: "breathing", id: "breath", ...}`) or written out with the entity (nodes, links, events).
+- **`instantiate(definition, assigned, registry)`** builds an `Entity` (patch plus surface) with the chosen behaviours, in the order the definition lists them, and checks it.
+  - An unknown name or setting is an error.
+  - The scene module knows no preset by name; the registry is passed in.
+- **`src/library/registry.ts`**: `LIBRARY`, the library's registry. It gives every preset, phase and behaviour a name, with the settings each accepts. `adsr` takes the envelope's fields, plus `sustainPhase` for a moving sustain.
+- **`web/entities/circle.ts`** exports one object, `CIRCLE`, and a type. It has no functions and no imports beyond a type. `excitedState` and `circleWith` are gone. The red the circle turns is written as three numbers; a test checks that they still equal `colourChange(blue, #ff0000)`.
+- **The page** instantiates `CIRCLE` with `LIBRARY` and rebuilds it the same way when a behaviour is switched.
+
+Checks:
+- 7 new tests (133 in all): the definition survives a JSON round trip, and the circle built from the JSON copy equals the one built from the definition; `circle.ts` has no `function`, `=>` or `class`; the colour numbers; names and settings refused; states compiled to a group.
+- The new circle and the old one were stepped side by side for 3000 steps of taps, holds and loudness: every value matched exactly. Only the mood's definition differs: its switches are now written one per state.
+- On an emulated phone: breathing, the metronome reaching excited, behaviours switched on and off while running, rings and events as before, no errors.
+
+- **Agrees:** the reference design's "behaviour as plain data", now true of a whole entity and not only its patch.
+- **Contradicts:** nothing. States add a vocabulary over `group`; the core is unchanged.
+- **Not yet:**
+  - the ring and the sources are still patches written in code (the ring becomes a template in plan step 3);
+  - XState's `after` (a timed switch) is not supported: the mood still measures its own lapse with an `age` and a gate;
+  - settings are checked by name, not by type; a wrong kind of value is caught when the patch compiles.
 
 ## Not built yet, or open
 

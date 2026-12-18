@@ -4,9 +4,9 @@
 //   detectors   values, history  → a flag (0 or 1)     gate, countWithin, steadyBeat
 //   responses   a flag or level  → a value over time   transition, limitRate, adsr
 //
-// Plus the phases a group is built from: hold, ramp, wobble. A component's own
+// Plus the phases a group is built from: hold, ramp, wobble. An entity's own
 // states (such as the circle's mood) are not here: they describe the
-// component, so they are written with it.
+// entity, so they are written with it.
 //
 // Every preset is a function that writes primitive nodes; the core only ever
 // runs primitives.

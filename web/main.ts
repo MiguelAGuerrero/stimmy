@@ -12,8 +12,9 @@ import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, 
 import type { Patch, State } from "../src/core/index.ts";
 import { compile, resolve, carryState, createState, isSettled, step } from "../src/core/index.ts";
 import { oklchToLinear } from "./render/colour.ts";
-import { BLUE, CIRCLE_BEHAVIOURS, circleWith, type CircleBehaviour } from "./entities/circle.ts";
-import { createPool, isLive, stepPool, checkComponent, eventRules, exposedValues, checkEvents, collectEvents, react, type Event, type EventRule, type Reaction } from "../src/scene/index.ts";
+import { CIRCLE, type CircleBehaviour } from "./entities/circle.ts";
+import { LIBRARY } from "../src/library/index.ts";
+import { createPool, isLive, stepPool, instantiate, eventRules, exposedValues, checkEvents, collectEvents, react, type Event, type EventRule, type Reaction } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
 import { RING_LIFE, ringPatch } from "./entities/ring.ts";
 
@@ -31,7 +32,8 @@ camera.position.z = 1;
 // Shader inputs. The fill's three OKLCH channels arrive as one linear RGB colour.
 const radius = uniform(80);
 const glow = uniform(0);
-const fill = uniform(new THREE.Color(...oklchToLinear(BLUE)));
+const REST = CIRCLE.properties;
+const fill = uniform(new THREE.Color(...oklchToLinear({ l: REST["fill.l"].rest, c: REST["fill.c"].rest, h: REST["fill.h"].rest })));
 
 // A signed distance field: for every pixel, its distance from the circle's
 // edge in CSS pixels, negative inside. The fill, its soft edge and the glow
@@ -43,7 +45,7 @@ const halo = exp(max(distance, 0).mul(-1 / 27)).mul(glow);
 const discColor = mix(fill, vec3(1, 1, 1), glow.clamp(0, 1).mul(0.6));
 const haloColor = fill.mul(halo);
 
-// Ring components: a pool of instances of the ring patch, all made up front
+// Rings: a pool of instances of the ring patch, all made up front
 // and resting invisible. Each tap wakes the next one, starting at the
 // circle's radius.
 const RINGS = 4;
@@ -52,8 +54,11 @@ const pools = { rings };
 
 // Behaviours assigned to the circle: both to start with. The checkboxes in
 // the panel change this list while it runs (see `assign`).
+// The circle is an instance of its definition (circle.ts), built by the
+// scene module with the library's names.
+const BEHAVIOURS = Object.keys(CIRCLE.behaviours) as CircleBehaviour[];
 const assigned = new Set<CircleBehaviour>(["breathing", "excitement"]);
-let circle = circleWith([...assigned]);
+let circle = instantiate(CIRCLE, [...assigned], LIBRARY);
 let patch = circle.patch;
 
 // Events: the circle announces them (its surface, in circle.ts); the scene
@@ -65,7 +70,6 @@ const SCENE_REACTIONS: Reaction[] = [{ on: "excited tap", wake: "rings" }];
 let EVENTS: EventRule[] = [];
 let REACTIONS: Reaction[] = [];
 function setEvents(): void {
-  checkComponent(circle);
   EVENTS = eventRules(circle);
   REACTIONS = SCENE_REACTIONS.filter((reaction) => reaction.on in circle.exposes.events);
   checkEvents(patch, EVENTS, REACTIONS, pools);
@@ -244,8 +248,8 @@ let shownNodes = named();
 function assign(name: CircleBehaviour, on: boolean): void {
   if (on) assigned.add(name);
   else assigned.delete(name);
-  // Keep the order behaviours are listed in, whatever order they are switched.
-  circle = circleWith((Object.keys(CIRCLE_BEHAVIOURS) as CircleBehaviour[]).filter((n) => assigned.has(n)));
+  // instantiate keeps the order behaviours are listed in, whatever order they are switched.
+  circle = instantiate(CIRCLE, [...assigned], LIBRARY);
   state = carryState(patch, state, circle.patch);
   patch = circle.patch;
   program = compile(patch);
@@ -253,7 +257,7 @@ function assign(name: CircleBehaviour, on: boolean): void {
   setEvents();
   needsDraw = true;
 }
-for (const name of Object.keys(CIRCLE_BEHAVIOURS) as CircleBehaviour[]) {
+for (const name of BEHAVIOURS) {
   const box = document.querySelector<HTMLInputElement>(`#behaviour-${name}`)!;
   box.checked = assigned.has(name);
   box.addEventListener("change", () => assign(name, box.checked));
@@ -277,8 +281,8 @@ function describeNode(lines: string[], entry: (typeof program.order)[number]): v
   }
 }
 
-/** The component's state: its mood phase, the beat it detected, and how long since. */
-function describeComponent(): string[] {
+/** The circle's insides: its mood phase, the beat it detected, and how long since. */
+function describeMood(): string[] {
   if (!state.nodes.mood) return ["  excitement not assigned: no mood"];
   const mood = state.nodes.mood.group!;
   const beat = state.nodes["mood.beat"]!.output;
@@ -334,7 +338,7 @@ function showData(dt: number): void {
     `  events      ${Object.keys(circle.exposes.events).join(", ")}`,
     "",
     "INSIDE THE CIRCLE (debug only: not readable by the scene)",
-    ...describeComponent(),
+    ...describeMood(),
     "",
     `POOL  rings, ${rings.instances.filter((ring) => isLive(rings, ring)).length} of ${RINGS} live`,
     ...rings.instances.map((ring, i) =>
