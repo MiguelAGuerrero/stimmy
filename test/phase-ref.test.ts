@@ -13,8 +13,8 @@ const patch: Patch = {
   nodes: {
     ...gate("tapGate", "tap"),
     taps: { op: "history", when: "tapGate.on", size: 4 },
-    // The circle's mood, as written in its excitement behaviour.
-    ...buildNodes(CIRCLE.behaviours.excitement.nodes, LIBRARY),
+    // The circle's mood, as written in its excitement rack.
+    ...buildNodes(CIRCLE.racks.excitement.nodes, LIBRARY),
     // The component's state as a flag, and a tap gated by it.
     excited: { op: "multiply", a: "mood=excited", b: 1 },
   },

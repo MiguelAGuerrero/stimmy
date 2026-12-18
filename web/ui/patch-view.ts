@@ -1,7 +1,7 @@
 // The patch view: a full-screen picture of the selected entity's patch, live.
 // Read-only. Columns run left to right: sources, inputs, the named nodes by how
 // far they are from the inputs, then the properties the renderer draws. Node
-// boxes sit in a band per group (the entity, then each assigned behaviour), in
+// boxes sit in a band per group (the entity, then each assigned rack), in
 // that group's colour. A wire lights while what it carries is not zero; a
 // dashed wire is a loop (it reads a property, or goes through `previous`).
 // Touching a box lists its parts, the primitives it is made of, with their
@@ -209,7 +209,7 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
     title.textContent = b.name;
     const about = document.createElement("p");
     about.className = "hint";
-    const by = b.group === undefined ? "" : b.group === graph.groups[0] ? `, ${b.group}'s own` : `, from the behaviour ${b.group}`;
+    const by = b.group === undefined ? "" : b.group === graph.groups[0] ? `, ${b.group}'s own` : `, from the rack ${b.group}`;
     about.textContent = b.kind === "node" ? `${b.what}${by}: ${b.parts.length} primitive${b.parts.length === 1 ? "" : "s"}`
       : b.kind === "property" ? `a property, with the ${b.parts.length} nodes that sum its links and keep it in range`
       : b.kind === "input" ? "an input: what the entity reads from outside"

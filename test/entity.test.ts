@@ -18,7 +18,7 @@ const lamp: Entity = {
   exposes: { properties: ["brightness"], events: { lit: { when: "switch.on", carry: { level: "brightness" } } } },
 };
 
-test("assemble adds a behaviour's nodes, links and events to the entity", () => {
+test("assemble adds a rack's nodes, links and events to the entity", () => {
   const flicker = { nodes: { ...gate("flick", "spark") }, links: [], events: { flicked: { when: "flick.on" } } };
   const lit = assemble(lamp, [flicker]);
   assert.ok("flick" in (lit.patch.nodes ?? {}));
@@ -103,14 +103,14 @@ test("a preset is expanded under the key it is written with", () => {
   assert.deepEqual(buildNodes({ g: { preset: "gate", input: "press" } }, LIBRARY), gate("g", "press"));
 });
 
-test("an unknown preset, phase, behaviour or setting is refused", () => {
+test("an unknown preset, phase, rack or setting is refused", () => {
   assert.throws(() => buildNodes({ g: { preset: "gait", input: "press" } }, LIBRARY), /no preset is called "gait"/);
   assert.throws(() => buildNodes({ g: { preset: "gate", inptu: "press" } }, LIBRARY), /"gate" has no setting "inptu"/);
   const states = (phase: string) => ({ s: { initial: "a", states: { a: { phase: { phase } } } } });
   assert.throws(() => buildNodes(states("hodl"), LIBRARY), /no phase is called "hodl"/);
   const bare: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
-  assert.throws(() => instantiate({ ...bare, behaviours: { x: { behaviour: "sleeping" } } }, ["x"], LIBRARY), /no behaviour is called "sleeping"/);
-  assert.throws(() => instantiate(bare, ["breathing"], LIBRARY), /no behaviour "breathing"/);
+  assert.throws(() => instantiate({ ...bare, racks: { x: { rack: "sleeping" } } }, ["x"], LIBRARY), /no rack is called "sleeping"/);
+  assert.throws(() => instantiate(bare, ["breathing"], LIBRARY), /no rack "breathing"/);
 });
 
 test("states compile into a group: each state's phase, a switch for each of its on", () => {

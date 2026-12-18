@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createState, step } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { assignBehaviours, replaceEntity, moveEntity, createScene, instantiate, isSceneSettled, stepScene, type SceneDefinition } from "../src/scene/index.ts";
+import { assignRacks, replaceEntity, moveEntity, createScene, instantiate, isSceneSettled, stepScene, type SceneDefinition } from "../src/scene/index.ts";
 import { CIRCLE } from "../web/entities/circle.ts";
 import { SCENE } from "../web/scene.ts";
 import { RING } from "../web/entities/ring.ts";
@@ -20,7 +20,7 @@ test("the page's scene is plain data: it survives a JSON round trip unchanged", 
 
 test("an entity stepped in a scene runs exactly as it does alone", () => {
   const world = createScene(SCENE, LIBRARY);
-  const alone = instantiate(CIRCLE, SCENE.entities.circle.behaviours, LIBRARY);
+  const alone = instantiate(CIRCLE, SCENE.entities.circle.racks, LIBRARY);
   const state = createState(alone.patch);
   for (let i = 0; i < 400; i++) {
     stepScene(world, { circle: BAR(i) }, 0.01);
@@ -32,8 +32,8 @@ test("an entity stepped in a scene runs exactly as it does alone", () => {
 test("each entity steps on its own inputs, and events say which entity announced them", () => {
   const two: SceneDefinition = {
     entities: {
-      left: { definition: CIRCLE, behaviours: ["excitement"], position: O },
-      right: { definition: CIRCLE, behaviours: ["excitement"], position: O },
+      left: { definition: CIRCLE, racks: ["excitement"], position: O },
+      right: { definition: CIRCLE, racks: ["excitement"], position: O },
     },
   };
   const world = createScene(two, LIBRARY);
@@ -48,8 +48,8 @@ test("each entity steps on its own inputs, and events say which entity announced
 });
 
 test("the order entities are listed in does not change what they do", () => {
-  const a = createScene({ entities: { x: { definition: CIRCLE, behaviours: [], position: O }, y: { definition: CIRCLE, behaviours: ["excitement"], position: O } } }, LIBRARY);
-  const b = createScene({ entities: { y: { definition: CIRCLE, behaviours: ["excitement"], position: O }, x: { definition: CIRCLE, behaviours: [], position: O } } }, LIBRARY);
+  const a = createScene({ entities: { x: { definition: CIRCLE, racks: [], position: O }, y: { definition: CIRCLE, racks: ["excitement"], position: O } } }, LIBRARY);
+  const b = createScene({ entities: { y: { definition: CIRCLE, racks: ["excitement"], position: O }, x: { definition: CIRCLE, racks: [], position: O } } }, LIBRARY);
   for (let i = 0; i < 200; i++) {
     stepScene(a, { x: BAR(i), y: BAR(i) }, 0.01);
     stepScene(b, { x: BAR(i), y: BAR(i) }, 0.01);
@@ -58,26 +58,26 @@ test("the order entities are listed in does not change what they do", () => {
   assert.deepEqual(a.entities.y!.state, b.entities.y!.state);
 });
 
-test("changing an entity's behaviours while it runs keeps what did not change", () => {
+test("changing an entity's racks while it runs keeps what did not change", () => {
   const world = createScene(SCENE, LIBRARY);
   for (let i = 0; i < 200; i++) stepScene(world, { circle: BAR(i) }, 0.01);
   assert.equal(world.entities.circle!.state.nodes.mood!.group!.phase, "excited");
-  const live = assignBehaviours(world, "circle", ["excitement"]);
+  const live = assignRacks(world, "circle", ["excitement"]);
   assert.equal(world.entities.circle, live);
   assert.ok(!("breath" in live.state.nodes));
   stepScene(world, {}, 0.01);
   assert.equal(live.state.nodes.mood!.group!.phase, "excited");
-  assert.throws(() => assignBehaviours(world, "square", []), /no entity "square"/);
+  assert.throws(() => assignRacks(world, "square", []), /no entity "square"/);
 });
 
 test("a scene rests when every entity rests", () => {
-  const world = createScene({ entities: { circle: { definition: CIRCLE, behaviours: ["excitement"], position: O } } }, LIBRARY);
+  const world = createScene({ entities: { circle: { definition: CIRCLE, racks: ["excitement"], position: O } } }, LIBRARY);
   stepScene(world, { circle: { tap: 1 } }, 0.01);
   assert.equal(isSceneSettled(world), false);
   // A tap's age is counted for up to 10 s (the rhythm reads the last four), so rest comes after that.
   for (let i = 0; i < 1200; i++) stepScene(world, {}, 0.01);
   assert.equal(isSceneSettled(world), true);
-  assignBehaviours(world, "circle", ["breathing", "excitement"]);
+  assignRacks(world, "circle", ["breathing", "excitement"]);
   stepScene(world, {}, 0.01);
   assert.equal(isSceneSettled(world), false, "breathing never rests");
 });
@@ -88,10 +88,10 @@ test("editing an entity's definition while it runs keeps its other memory", () =
   const before = world.entities.circle!;
   const bigger = { ...before.definition, properties: { ...before.definition.properties, radius: { rest: 100, range: { min: 20, max: 160 } } } };
   const after = replaceEntity(world, "circle", { definition: bigger });
-  assert.deepEqual(after.behaviours, before.behaviours);
+  assert.deepEqual(after.racks, before.racks);
   assert.equal(after.state.nodes.mood!.group!.phase, "excited", "the mood carries on");
   for (let i = 0; i < 400; i++) stepScene(world, {}, 0.01);
-  assignBehaviours(world, "circle", []);
+  assignRacks(world, "circle", []);
   for (let i = 0; i < 400; i++) stepScene(world, {}, 0.01);
   assert.equal(world.entities.circle!.state.values.radius, 100, "rests at the new rest");
 });
@@ -106,8 +106,8 @@ test("the circle declares its inputs, and an input may not share a node's name",
 // ---------------------------------------------------------------- routes
 
 const ringed = (routes: SceneDefinition["routes"], extra: Partial<SceneDefinition> = {}): SceneDefinition => ({
-  entities: { circle: { definition: CIRCLE, behaviours: ["excitement"], position: O }, ...extra.entities },
-  templates: { ring: { definition: RING, behaviours: [], position: O, size: 2, life: 1 } },
+  entities: { circle: { definition: CIRCLE, racks: ["excitement"], position: O }, ...extra.entities },
+  templates: { ring: { definition: RING, racks: [], position: O, size: 2, life: 1 } },
   routes,
 });
 
@@ -146,7 +146,7 @@ test("a template instance announces ended when its life is up, and routes can li
 
 test("a give route gives an input for one step, the next, with a carried value", () => {
   const world = createScene(ringed([{ from: "circle", on: "tap", give: { to: "other", input: "loudness", value: "from" } }], {
-    entities: { other: { definition: CIRCLE, behaviours: [], position: O } },
+    entities: { other: { definition: CIRCLE, racks: [], position: O } },
   }), LIBRARY);
   const first = stepScene(world, { circle: { tap: 1 } }, 0.01);
   assert.deepEqual(first.routed.map((r) => ("value" in r ? r.value : -1)), [world.entities.circle!.state.values.radius]);
@@ -166,8 +166,8 @@ test("routes are checked against the scene when it is made", () => {
   bad({ from: "circle", on: "tap", spawn: "spark" }, /"spark", which is not a template/);
   bad({ from: "circle", on: "tap", give: { to: "nobody", input: "tap", value: 1 } }, /"nobody", which is not an entity/);
   bad({ from: "circle", on: "tap", give: { to: "circle", input: "volume", value: 1 } }, /gives "volume", which "circle" does not take/);
-  // An event a behaviour announces is allowed even while that behaviour is not assigned.
-  createScene({ ...ringed([{ from: "circle", on: "excited tap", spawn: "ring" }]), entities: { circle: { definition: CIRCLE, behaviours: [], position: O } } }, LIBRARY);
+  // An event a rack announces is allowed even while that rack is not assigned.
+  createScene({ ...ringed([{ from: "circle", on: "excited tap", spawn: "ring" }]), entities: { circle: { definition: CIRCLE, racks: [], position: O } } }, LIBRARY);
 });
 
 test("a scene with a live instance is not at rest", () => {
@@ -182,9 +182,9 @@ test("a scene with a live instance is not at rest", () => {
 test("an entity is placed relative to its parent, and its children move with it", () => {
   const world = createScene({
     entities: {
-      big: { definition: CIRCLE, behaviours: [], position: { x: 100, y: -50 } },
-      small: { definition: CIRCLE, behaviours: [], position: { x: 30, y: 0 }, parent: "big" },
-      smaller: { definition: CIRCLE, behaviours: [], position: { x: 0, y: 10 }, parent: "small" },
+      big: { definition: CIRCLE, racks: [], position: { x: 100, y: -50 } },
+      small: { definition: CIRCLE, racks: [], position: { x: 30, y: 0 }, parent: "big" },
+      smaller: { definition: CIRCLE, racks: [], position: { x: 0, y: 10 }, parent: "small" },
     },
   }, LIBRARY);
   assert.deepEqual(world.placed, { big: { x: 100, y: -50 }, small: { x: 130, y: -50 }, smaller: { x: 130, y: -40 } });
@@ -193,15 +193,15 @@ test("an entity is placed relative to its parent, and its children move with it"
 });
 
 test("a parent must be an entity, and no entity may be its own ancestor", () => {
-  const at = (parent?: string) => ({ definition: CIRCLE, behaviours: [], position: O, ...(parent ? { parent } : {}) });
+  const at = (parent?: string) => ({ definition: CIRCLE, racks: [], position: O, ...(parent ? { parent } : {}) });
   assert.throws(() => createScene({ entities: { a: at("nobody") } }, LIBRARY), /"a" belongs to "nobody", which is not an entity/);
   assert.throws(() => createScene({ entities: { a: at("b"), b: at("a") } }, LIBRARY), /its own ancestor/);
 });
 
 test("a spawned instance is placed relative to the entity that spawned it, and follows it", () => {
   const world = createScene({
-    entities: { circle: { definition: CIRCLE, behaviours: [], position: { x: -40, y: 20 } } },
-    templates: { ring: { definition: RING, behaviours: [], position: { x: 5, y: 0 }, size: 1, life: 1 } },
+    entities: { circle: { definition: CIRCLE, racks: [], position: { x: -40, y: 20 } } },
+    templates: { ring: { definition: RING, racks: [], position: { x: 5, y: 0 }, size: 1, life: 1 } },
     routes: [{ from: "circle", on: "tap", spawn: "ring" }],
   }, LIBRARY);
   stepScene(world, { circle: { tap: 1 } }, 0.01);

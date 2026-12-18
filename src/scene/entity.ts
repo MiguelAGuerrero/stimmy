@@ -6,12 +6,12 @@
 //   { preset: "gate", ... }     a named preset with its settings
 //   { states: {...}, initial }  states, compiled into a group node
 //
-// Its behaviours, the ones that can be assigned to it, are named too: a
-// library behaviour with its settings ({ behaviour: "breathing", ... }), or the
+// Its racks, the ones that can be assigned to it, are named too: a
+// library rack with its settings ({ rack: "breathing", ... }), or the
 // entity's own, written out (nodes, links, events).
 //
 // `instantiate` turns a definition into an `Entity`: a patch and its surface,
-// with the chosen behaviours assigned. Names are looked up in a `Registry`,
+// with the chosen racks assigned. Names are looked up in a `Registry`,
 // passed in, so this module knows no preset by name; the library's is
 // `LIBRARY` in src/library/registry.ts.
 //
@@ -26,7 +26,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
-import { compose, type Behaviour } from "./behaviour.ts";
+import { compose, type Rack } from "./rack.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
 
@@ -56,7 +56,7 @@ export interface Entity {
 /** A value that survives a JSON round trip. */
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 
-/** Settings for a named preset, phase or behaviour. */
+/** Settings for a named preset, phase or rack. */
 export type Settings = Readonly<Record<string, Json>>;
 
 /** A named preset: `{ preset: "gate", input: "press" }`. Its id is the key it is written under. */
@@ -89,8 +89,8 @@ export interface StatesDefinition {
 
 export type NodeDefinition = Node | PresetUse | StatesDefinition;
 
-/** A behaviour written out with its entity: nodes, the links that drive properties, events. */
-export interface OwnBehaviour {
+/** A rack written out with its entity: nodes, the links that drive properties, events. */
+export interface OwnRack {
   /** One line saying what it does, for an editor. */
   readonly about?: string;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
@@ -98,13 +98,13 @@ export interface OwnBehaviour {
   readonly events?: Readonly<Record<string, ExposedEvent>>;
 }
 
-/** A named behaviour from the registry: `{ behaviour: "breathing", id: "breath", ... }`; `about` is not a setting. */
-export interface BehaviourUse {
-  readonly behaviour: string;
+/** A named rack from the registry: `{ rack: "breathing", id: "breath", ... }`; `about` is not a setting. */
+export interface RackUse {
+  readonly rack: string;
   readonly [setting: string]: Json;
 }
 
-export type BehaviourDefinition = OwnBehaviour | BehaviourUse;
+export type RackDefinition = OwnRack | RackUse;
 
 /** An entity as plain data. */
 export interface EntityDefinition {
@@ -113,8 +113,8 @@ export interface EntityDefinition {
   readonly links: readonly Link[];
   /** The name of the shape a renderer draws it as. The engine does not read it. */
   readonly shape?: string;
-  /** The behaviours that can be assigned to it, by name. */
-  readonly behaviours?: Readonly<Record<string, BehaviourDefinition>>;
+  /** The racks that can be assigned to it, by name. */
+  readonly racks?: Readonly<Record<string, RackDefinition>>;
   readonly exposes: Surface;
 }
 
@@ -130,7 +130,7 @@ export interface Entry<T> {
 export interface Registry {
   readonly presets: Readonly<Record<string, Entry<(id: string, settings: Settings, registry: Registry) => Record<string, Node>>>>;
   readonly phases: Readonly<Record<string, Entry<(settings: Settings, registry: Registry) => GroupPhase>>>;
-  readonly behaviours: Readonly<Record<string, Entry<(settings: Settings, registry: Registry) => Behaviour>>>;
+  readonly racks: Readonly<Record<string, Entry<(settings: Settings, registry: Registry) => Rack>>>;
 }
 
 function lookup<T>(kind: string, entries: Readonly<Record<string, Entry<T>>>, name: string, settings: Settings): T {
@@ -188,30 +188,30 @@ export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>
   return nodes;
 }
 
-/** A behaviour definition, built. */
-export function buildBehaviour(definition: BehaviourDefinition, registry: Registry): Behaviour {
-  if ("behaviour" in definition) {
-    const settings = without(without(definition, "behaviour"), "about");
-    return lookup("behaviour", registry.behaviours, definition.behaviour, settings)(settings, registry);
+/** A rack definition, built. */
+export function buildRack(definition: RackDefinition, registry: Registry): Rack {
+  if ("rack" in definition) {
+    const settings = without(without(definition, "rack"), "about");
+    return lookup("rack", registry.racks, definition.rack, settings)(settings, registry);
   }
   return { nodes: buildNodes(definition.nodes, registry), links: definition.links, events: definition.events };
 }
 
 /**
- * The entity `definition`, running: its nodes built, and the behaviours named
+ * The entity `definition`, running: its nodes built, and the racks named
  * in `assigned` (in the order they are listed in the definition) assigned.
  */
 export function instantiate(definition: EntityDefinition, assigned: readonly string[], registry: Registry): Entity {
-  const available = definition.behaviours ?? {};
+  const available = definition.racks ?? {};
   for (const name of assigned) {
-    if (!Object.hasOwn(available, name)) throw new Error(`the entity has no behaviour "${name}"`);
+    if (!Object.hasOwn(available, name)) throw new Error(`the entity has no rack "${name}"`);
   }
   const base: Entity = {
     patch: { properties: definition.properties, nodes: buildNodes(definition.nodes, registry), links: definition.links },
     exposes: definition.exposes,
   };
   const chosen = Object.keys(available).filter((name) => assigned.includes(name));
-  const entity = assemble(base, chosen.map((name) => buildBehaviour(available[name]!, registry)));
+  const entity = assemble(base, chosen.map((name) => buildRack(available[name]!, registry)));
   checkEntity(entity);
   return entity;
 }
@@ -219,20 +219,20 @@ export function instantiate(definition: EntityDefinition, assigned: readonly str
 // ---------------------------------------------------------------- entities
 
 /**
- * The entity `base` with `behaviours` assigned: their nodes and links
+ * The entity `base` with `racks` assigned: their nodes and links
  * composed into its patch (see `compose`), and the events they announce added
  * to its surface. An event name used twice is an error.
  */
-export function assemble(base: Entity, behaviours: readonly Behaviour[]): Entity {
+export function assemble(base: Entity, racks: readonly Rack[]): Entity {
   const events: Record<string, ExposedEvent> = { ...base.exposes.events };
-  for (const behaviour of behaviours) {
-    for (const [name, event] of Object.entries(behaviour.events ?? {})) {
+  for (const rack of racks) {
+    for (const [name, event] of Object.entries(rack.events ?? {})) {
       if (name in events) throw new Error(`the event "${name}" is announced twice`);
       events[name] = event;
     }
   }
   return {
-    patch: compose(base.patch, behaviours),
+    patch: compose(base.patch, racks),
     exposes: { ...base.exposes, events },
   };
 }

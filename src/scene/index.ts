@@ -1,6 +1,6 @@
 // The scene layer: what turns patches into things in a scene.
 //
-//   behaviour.ts  behaviours (nodes + links) and compose
+//   rack.ts  racks (nodes + links) and compose
 //   entity.ts     entities: definitions as plain data, the registry of names,
 //                 instantiate, and the surface (exposed properties and events)
 //   events.ts     event rules and collecting events
@@ -8,7 +8,7 @@
 //   routes.ts     routes: what events cause (spawn, give)
 //   scene.ts      the scene as data: entities, templates, routes; one step of it all
 
-export * from "./behaviour.ts";
+export * from "./rack.ts";
 export * from "./entity.ts";
 export * from "./events.ts";
 export * from "./pool.ts";

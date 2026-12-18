@@ -120,7 +120,7 @@ The Graph and the device chain show the same devices. Touching a node in the Gra
 
 Each slice is the least that works, checked on a phone and a desktop, and reviewed as before.
 
-0. **Rename behaviour to rack in the code.**
+0. **Done (step 35).** **Rename behaviour to rack in the code.**
    - Covers `src/scene/behaviour.ts`, the registry's `behaviours`, the `behaviours` key of entity definitions and placements, `assignBehaviours`, the docs and CLAUDE.md.
    - A rename only: no change in what anything does. Tests pass unchanged apart from names.
 1. **The shell.**

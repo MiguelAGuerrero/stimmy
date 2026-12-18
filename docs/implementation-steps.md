@@ -538,6 +538,20 @@ Checks:
 - **Agrees:** the reference design's patch is a graph of nodes and links; this draws it.
 - **Not yet:** read-only. The fit is a zoom of the whole page, not pan and pinch. Group nodes show their phase, but not the phases' own nodes. Wires do not say how much a link scales. Templates' patches (the ring) cannot be opened.
 
+### Step 35: behaviours renamed racks (editor plan, slice 0)
+
+The owner found the editor treated breathing, excitement and the metronome as things of their own, when each is presets plus links (see [editor-plan.md](editor-plan.md), "What things are"). A behaviour is now called a **rack**, a bundle of devices and links assigned and removed as one, in the code as in the editor.
+
+Built: a rename only.
+- `src/scene/behaviour.ts` is `rack.ts`; `Behaviour`, `BehaviourUse` and `BehaviourDefinition` are `Rack`, `RackUse` and `RackDefinition`.
+- `src/library/behaviours/` is `racks/`, and the registry's `behaviours` is `racks`.
+- An entity definition's `behaviours` is `racks`, and a library rack is used as `{ rack: "breathing", ... }`.
+- A placement's and a live entity's `behaviours` are `racks`; `assignBehaviours` is `assignRacks`.
+- The page's Behaviours panel is the Racks panel (`web/ui/racks.ts`), until the device chain replaces it.
+- The steps above keep the word they were written with.
+
+Checks: 156 tests pass unchanged apart from names; typecheck and build pass; on an emulated phone the Racks panel switches breathing off and on. No errors.
+
 ## Not built yet, or open
 
 | Item | Status |

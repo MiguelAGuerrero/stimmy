@@ -17,14 +17,14 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 src/                     the engine: pure TypeScript, no rendering, no dependencies
   core/                  primitive nodes, patches, compile, step, State
   library/presets/       presets by how they work: generators, detectors, responses, phases
-  library/behaviours/    library behaviours (breathing)
+  library/racks/         library racks (breathing)
   library/registry.ts    LIBRARY: the names entity definitions use
-  scene/                 entities (definitions as data, instantiate, surface), the scene and its step, routes, behaviours, events, pools
+  scene/                 entities (definitions as data, instantiate, surface), the scene and its step, routes, racks, events, pools
 web/                     the app: one consumer of the engine
   entities/              the circle, the small circle and the ring, as plain data
   sources/               metronome and holder
   render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
-  ui/                    the editor: hand, gestures, toolbar and sheet, inspector, behaviours panel, patch view
+  ui/                    the editor: hand, gestures, toolbar and sheet, inspector, racks panel, patch view
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data
   main.ts                the page: runs the scene, frame loop, editor wiring, debug panel
@@ -38,11 +38,11 @@ Each folder of `src/` has an `index.ts`, its public entry. Code outside a folder
 - Build the least that works, then the next least. After each step, compare it with the reference design, add an **As built** note there, and add the step to `docs/implementation-steps.md`.
 - Ask clarifying questions when a request is underspecified; give one recommendation rather than a survey.
 - Keep the core pure: no dependencies, no clock, no globals, no randomness, no rendering knowledge in `src/`. Memory lives only in `State`.
-- Express behaviour as plain-data primitive nodes. New behaviours are presets that write primitives; add a primitive only when no composition of existing ones will do.
+- Express what entities do as plain-data primitive nodes. New ones are presets that write primitives; add a primitive only when no composition of existing ones will do.
 - Presets live in `src/library/presets/`, one file per category by how they work: generators (time → value), detectors (values → flag), responses (flag → value over time), plus the phases groups are built from. File a new preset by what it takes in and gives out.
-- An entity is defined as plain data (`EntityDefinition` in `src/scene/entity.ts`): presets, phases, states and behaviours are named with their settings, never called. `instantiate` builds it through a registry (`LIBRARY`). An entity file holds no functions; the circle, `web/entities/circle.ts`, is the model. A preset an entity needs gets a name in `src/library/registry.ts`.
+- An entity is defined as plain data (`EntityDefinition` in `src/scene/entity.ts`): presets, phases, states and racks are named with their settings, never called. `instantiate` builds it through a registry (`LIBRARY`). An entity file holds no functions; the circle, `web/entities/circle.ts`, is the model. A preset an entity needs gets a name in `src/library/registry.ts`.
 - An entity's own states (its moods) describe the entity, not the library: write them with the entity, as `{initial, states}`.
-- A behaviour is nodes plus the links that drive an entity's properties (`src/scene/behaviour.ts`). Library behaviours are in `src/library/behaviours/` and named in the registry. Generic behaviours go in the library; one built on an entity's own states is written out in the entity's definition.
+- A rack (called a behaviour before step 35) is a bundle of nodes plus the links that drive an entity's properties (`src/scene/rack.ts`), assigned and removed as one. Library racks are in `src/library/racks/` and named in the registry. Generic racks go in the library; one built on an entity's own states is written out in the entity's definition. In the editor, a preset instance is a device, of a kind: generator, detector, response or state machine.
 - A running entity is a patch plus its surface, `exposes`: the properties a renderer reads and the events it announces. Entities see each other through events only. Code outside an entity reads only its surface; the debug panel is the one exception, and says so.
 
 ## Commands

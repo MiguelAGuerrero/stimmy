@@ -1,7 +1,7 @@
 // The scene: what runs together, as plain data, and one step of it all. A
 // `SceneDefinition` names
 //
-//   entities   each with its definition and the behaviours assigned to it
+//   entities   each with its definition and the racks assigned to it
 //   templates  entities made many times: a pool of instances, woken by routes
 //   routes     what events cause (see routes.ts)
 //
@@ -44,10 +44,10 @@ export interface Position {
   readonly y: number;
 }
 
-/** One entity in a scene: what it is, which of its behaviours are assigned, and where it is. */
+/** One entity in a scene: what it is, which of its racks are assigned, and where it is. */
 export interface Placement {
   readonly definition: EntityDefinition;
-  readonly behaviours: readonly string[];
+  readonly racks: readonly string[];
   /** Relative to its parent, or to the scene's origin if it has none. */
   readonly position: Position;
   /** The entity it belongs to and moves with. */
@@ -61,7 +61,7 @@ export interface Placement {
  */
 export interface Template {
   readonly definition: EntityDefinition;
-  readonly behaviours: readonly string[];
+  readonly racks: readonly string[];
   readonly position: Position;
   readonly size: number;
   readonly life: number;
@@ -74,10 +74,10 @@ export interface SceneDefinition {
   readonly routes?: readonly Route[];
 }
 
-/** An entity as it runs in a scene. Replaced, not changed, when its behaviours change. */
+/** An entity as it runs in a scene. Replaced, not changed, when its racks change. */
 export interface LiveEntity {
   readonly definition: EntityDefinition;
-  readonly behaviours: readonly string[];
+  readonly racks: readonly string[];
   readonly position: Position;
   readonly parent?: string;
   readonly entity: Entity;
@@ -119,10 +119,10 @@ export interface SceneStep {
 }
 
 function live(placement: Placement, registry: Registry): LiveEntity {
-  const entity = instantiate(placement.definition, placement.behaviours, registry);
+  const entity = instantiate(placement.definition, placement.racks, registry);
   return {
     definition: placement.definition,
-    behaviours: [...placement.behaviours],
+    racks: [...placement.racks],
     position: placement.position,
     ...(placement.parent === undefined ? {} : { parent: placement.parent }),
     entity,
@@ -163,14 +163,14 @@ function place(scene: Scene): void {
   }
 }
 
-/** The events `definition` could ever announce: with every behaviour it offers assigned. */
+/** The events `definition` could ever announce: with every rack it offers assigned. */
 function possibleEvents(definition: EntityDefinition, registry: Registry): ReadonlySet<string> {
-  return new Set(Object.keys(instantiate(definition, Object.keys(definition.behaviours ?? {}), registry).exposes.events));
+  return new Set(Object.keys(instantiate(definition, Object.keys(definition.racks ?? {}), registry).exposes.events));
 }
 
 /**
  * Check that every route names things that exist: who it listens to, an event
- * they could announce (with any of their behaviours), the template it spawns,
+ * they could announce (with any of their racks), the template it spawns,
  * or the entity and declared input it gives, and a carried value.
  */
 function checkRoutes(definition: SceneDefinition, registry: Registry): void {
@@ -203,7 +203,7 @@ export function createScene(definition: SceneDefinition, registry: Registry): Sc
   const templates: Record<string, LiveTemplate> = {};
   for (const [name, template] of Object.entries(definition.templates ?? {})) {
     if (Object.hasOwn(entities, name)) throw new Error(`"${name}" is both an entity and a template`);
-    const entity = instantiate(template.definition, template.behaviours, registry);
+    const entity = instantiate(template.definition, template.racks, registry);
     const pool = createPool(entity.patch, template.size, template.life);
     templates[name] = {
       definition: template.definition,
@@ -228,17 +228,17 @@ function find(scene: Scene, name: string): LiveEntity {
 
 /**
  * Replace the entity `name` while the scene runs: a new definition, or new
- * behaviours, or both. Its patch is rebuilt; every node defined the same
+ * racks, or both. Its patch is rebuilt; every node defined the same
  * before and after keeps its memory (see `carryState`), so the entity carries
  * on where it was. An edited property starts afresh from its new rest.
  */
 export function replaceEntity(
   scene: Scene,
   name: string,
-  change: { readonly definition?: EntityDefinition; readonly behaviours?: readonly string[] },
+  change: { readonly definition?: EntityDefinition; readonly racks?: readonly string[] },
 ): LiveEntity {
   const before = find(scene, name);
-  const after = live({ ...before, definition: change.definition ?? before.definition, behaviours: change.behaviours ?? before.behaviours }, scene.registry);
+  const after = live({ ...before, definition: change.definition ?? before.definition, racks: change.racks ?? before.racks }, scene.registry);
   const state = carryState(before.entity.patch, before.state, after.entity.patch);
   return (scene.entities[name] = { ...after, state });
 }
@@ -250,9 +250,9 @@ export function moveEntity(scene: Scene, name: string, position: Position): Live
   return moved;
 }
 
-/** Change which behaviours the entity `name` has while the scene runs (see `replaceEntity`). */
-export function assignBehaviours(scene: Scene, name: string, behaviours: readonly string[]): LiveEntity {
-  return replaceEntity(scene, name, { behaviours });
+/** Change which racks the entity `name` has while the scene runs (see `replaceEntity`). */
+export function assignRacks(scene: Scene, name: string, racks: readonly string[]): LiveEntity {
+  return replaceEntity(scene, name, { racks });
 }
 
 /**

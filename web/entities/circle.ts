@@ -1,12 +1,12 @@
 // The circle: one entity, written as plain data and nothing else. It holds no
-// code: presets, phases and behaviours are named with their settings, and the
+// code: presets, phases and racks are named with their settings, and the
 // scene module builds them (`instantiate` in src/scene/entity.ts, with the
 // library's registry, LIBRARY).
 //
 //   properties  what the renderer draws it with
 //   nodes       what it does with its inputs (press, tap, loudness, charge)
 //   links       how much each node moves each property
-//   behaviours  what can be assigned to it: breathing, from the library, and
+//   racks  what can be assigned to it: breathing, from the library, and
 //               excitement, its own mood
 //   exposes     its surface: all the rest of the scene may use
 //
@@ -93,9 +93,9 @@ export const CIRCLE = {
     { from: "redness", to: "fill.c", scale: 0.17168330773615673 },
     { from: "redness", to: "fill.h", scale: 131.0338851923426 },
   ],
-  behaviours: {
+  racks: {
     // One slow cycle every 4.5 seconds: the circle swells 6.4 px and glows a little.
-    breathing: { behaviour: "breathing", about: "swells and glows every 4.5 s", id: "breath", period: 4.5, drives: { radius: 6.4, glow: 0.12 } },
+    breathing: { rack: "breathing", about: "swells and glows every 4.5 s", id: "breath", period: 4.5, drives: { radius: 6.4, glow: 0.12 } },
     // The circle's mood. A detection is a tap that completes four evenly spaced
     // taps (a bar of 4/4). It enters "excited", where the hue swings 60 degrees
     // either way, one full swing every two beats of the detected tempo. Excited
@@ -158,5 +158,5 @@ export const CIRCLE = {
   },
 } as const satisfies EntityDefinition;
 
-/** The behaviours the circle can have, by name. */
-export type CircleBehaviour = keyof typeof CIRCLE.behaviours;
+/** The racks the circle can have, by name. */
+export type CircleRack = keyof typeof CIRCLE.racks;

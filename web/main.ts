@@ -8,7 +8,7 @@
 // draws. When nothing is changing the loop does no stepping and no drawing.
 //
 // The editor around it is in ui/: a toolbar whose buttons open one panel at a
-// time in a sheet at the bottom (inspector, behaviours, sources, debug).
+// time in a sheet at the bottom (inspector, racks, sources, debug).
 
 import * as THREE from "three/webgpu";
 import type { Patch, State } from "../src/core/index.ts";
@@ -18,7 +18,7 @@ import { createHand } from "./ui/hand.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { attachToolbar } from "./ui/toolbar.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
-import { renderBehaviours } from "./ui/behaviours.ts";
+import { renderRacks } from "./ui/racks.ts";
 import { patchGraph } from "./ui/patch-graph.ts";
 import { renderPatchView, type PatchView } from "./ui/patch-view.ts";
 import { SCENE } from "./scene.ts";
@@ -41,10 +41,10 @@ camera.position.z = 1;
 
 // The scene (scene.ts), run by the scene module with the library's names.
 // The editor acts on one entity at a time, the selected one: a touch selects
-// what it lands on. It changes its behaviours and its definition while it runs
+// what it lands on. It changes its racks and its definition while it runs
 // (see `rebuild`).
 const world = createScene(SCENE, LIBRARY);
-/** The entity the inspector, the behaviours panel and the keys act on. */
+/** The entity the inspector, the racks panel and the keys act on. */
 let selected = "circle";
 // The selected entity as it runs, for the debug panel; refreshed when it is
 // rebuilt or another is selected.
@@ -206,11 +206,11 @@ const named = () => program.order.filter(({ id }) => !id.includes(".") && !id.st
 let shownNodes = named();
 
 /**
- * Rebuild the selected entity while it runs, with new behaviours or a new definition:
+ * Rebuild the selected entity while it runs, with new racks or a new definition:
  * the scene carries over the memory of every node that did not change. Then
  * update what depends on it: the events, the debug panel's nodes, the open panel.
  */
-function rebuild(change: { definition?: EntityDefinition; behaviours?: string[] }): void {
+function rebuild(change: { definition?: EntityDefinition; racks?: string[] }): void {
   const live = replaceEntity(world, selected, change);
   entity = live.entity;
   patch = entity.patch;
@@ -224,7 +224,7 @@ function rebuild(change: { definition?: EntityDefinition; behaviours?: string[] 
 
 // The editor: the toolbar, and the panels it opens.
 const inspectorPanel = document.querySelector<HTMLElement>("#inspector")!;
-const behavioursPanel = document.querySelector<HTMLElement>("#behaviours")!;
+const racksPanel = document.querySelector<HTMLElement>("#racks")!;
 let inspector: Inspector | undefined;
 /** Build the open panel for the selected entity; the others are left as they are. */
 function showPanel(open: string | null): void {
@@ -244,7 +244,7 @@ function showPanel(open: string | null): void {
     });
     inspector.update(live);
   }
-  if (open === "behaviours") renderBehaviours(behavioursPanel, selected, live, (behaviours) => rebuild({ behaviours }));
+  if (open === "racks") renderRacks(racksPanel, selected, live, (racks) => rebuild({ racks }));
   needsDraw = true;
 }
 const sheet = document.querySelector<HTMLElement>("#sheet")!;
@@ -465,7 +465,7 @@ function resize(): void {
 
 await renderer.init();
 /**
- * Select an entity: the inspector, the behaviours panel, the keys, the sources
+ * Select an entity: the inspector, the racks panel, the keys, the sources
  * and the debug panel act on it from now on.
  */
 function select(name: string): void {

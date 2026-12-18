@@ -14,8 +14,8 @@ const patch: Patch = {
     ...gate("tapGate", "tap"),
     taps: { op: "history", when: "tapGate.on", size: 4 },
     ...steadyBeat("plain", "taps"),
-    // The circle's mood, as written in its excitement behaviour.
-    ...buildNodes(CIRCLE.behaviours.excitement.nodes, LIBRARY),
+    // The circle's mood, as written in its excitement rack.
+    ...buildNodes(CIRCLE.racks.excitement.nodes, LIBRARY),
   },
   links: [{ from: "mood", to: "hue", scale: 1 }],
 };

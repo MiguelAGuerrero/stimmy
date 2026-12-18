@@ -4,17 +4,17 @@
 //   sources     the patches beside the entity that drive one of its inputs
 //   inputs      what the entity reads from outside
 //   nodes       one box per named node: a name its definition (or a library
-//               behaviour) gives. The primitives a preset or a state machine
+//               rack) gives. The primitives a preset or a state machine
 //               expands into are the box's parts.
 //   properties  what the renderer draws, with the link nodes that drive each
 //
-// Each node box belongs to a group: the entity itself, or the behaviour that
+// Each node box belongs to a group: the entity itself, or the rack that
 // brought it. A wire goes from the box that holds what is read to the box
 // that reads it. A wire that reads a property, or goes through `previous`,
 // runs backwards: it is a loop, drawn as one.
 
 import { compile, type CompiledNode, type Source } from "../../src/core/index.ts";
-import { buildBehaviour, type LiveEntity, type Registry } from "../../src/scene/index.ts";
+import { buildRack, type LiveEntity, type Registry } from "../../src/scene/index.ts";
 
 export type BoxKind = "source" | "input" | "node" | "property";
 
@@ -23,7 +23,7 @@ export interface Box {
   readonly key: string;
   readonly kind: BoxKind;
   readonly name: string;
-  /** The entity's name, or the behaviour that brought it. Sources, inputs and properties have none. */
+  /** The entity's name, or the rack that brought it. Sources, inputs and properties have none. */
   readonly group?: string;
   /** The compiled nodes inside it, in evaluation order. */
   readonly parts: string[];
@@ -45,7 +45,7 @@ export interface Wire {
 export interface PatchGraph {
   readonly boxes: readonly Box[];
   readonly wires: readonly Wire[];
-  /** The groups in order: the entity, then its assigned behaviours. */
+  /** The groups in order: the entity, then its assigned racks. */
   readonly groups: readonly string[];
   /** The number of columns. */
   readonly columns: number;
@@ -104,25 +104,25 @@ export function patchGraph(name: string, live: LiveEntity, registry: Registry, s
     named.set(id, name);
     what.set(id, "preset" in node ? node.preset : "states" in node ? "states" : node.op);
   }
-  // Each link's group: the entity's links first, then each behaviour's.
+  // Each link's group: the entity's links first, then each rack's.
   const linkGroups: string[] = definition.links.map(() => name);
-  const offered = definition.behaviours ?? {};
-  for (const behaviour of Object.keys(offered).filter((b) => live.behaviours.includes(b))) {
-    const use = offered[behaviour]!;
-    const built = buildBehaviour(use, registry);
-    groups.push(behaviour);
-    if (!("behaviour" in use)) {
+  const offered = definition.racks ?? {};
+  for (const rack of Object.keys(offered).filter((b) => live.racks.includes(b))) {
+    const use = offered[rack]!;
+    const built = buildRack(use, registry);
+    groups.push(rack);
+    if (!("rack" in use)) {
       for (const [id, node] of Object.entries(use.nodes)) {
-        named.set(id, behaviour);
+        named.set(id, rack);
         what.set(id, "preset" in node ? node.preset : "states" in node ? "states" : node.op);
       }
     } else {
       for (const id of topLevel(Object.keys(built.nodes))) {
-        named.set(id, behaviour);
-        what.set(id, String(use.behaviour));
+        named.set(id, rack);
+        what.set(id, String(use.rack));
       }
     }
-    linkGroups.push(...built.links.map(() => behaviour));
+    linkGroups.push(...built.links.map(() => rack));
   }
 
   const boxes = new Map<string, Box>();

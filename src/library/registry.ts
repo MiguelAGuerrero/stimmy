@@ -1,5 +1,5 @@
 // The library's names: what an entity definition can write as `{ preset: ... }`,
-// `{ phase: ... }` or `{ behaviour: ... }`, with the settings each accepts.
+// `{ phase: ... }` or `{ rack: ... }`, with the settings each accepts.
 // Each entry passes its settings on to the function of the same name; the
 // settings are named after that function's parameters.
 //
@@ -9,7 +9,7 @@
 
 import type { Curve, Envelope, Ref, Shape } from "../core/index.ts";
 import { buildPhase, type Drives, type PhaseUse, type Registry } from "../scene/index.ts";
-import { breathing } from "./behaviours/index.ts";
+import { breathing } from "./racks/index.ts";
 import { adsr, countWithin, cycle, gate, hold, limitRate, oscillator, ramp, steadyBeat, transition, wobble } from "./presets/index.ts";
 
 type Edges = { readonly on: Ref; readonly off: Ref };
@@ -69,7 +69,7 @@ export const LIBRARY: Registry = {
       build: (s) => wobble(ref(s.value), ref(s.depth), ref(s.period), optional<Shape>(s.shape)),
     },
   },
-  behaviours: {
+  racks: {
     breathing: {
       settings: ["id", "period", "drives"],
       build: (s) => breathing(s.id as string, { period: optional<number>(s.period), drives: s.drives as Drives }),

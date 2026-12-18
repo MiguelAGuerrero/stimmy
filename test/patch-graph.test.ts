@@ -17,7 +17,7 @@ test("every compiled node of the patch is a part of exactly one box", () => {
   assert.deepEqual([...parts].sort(), compile(circle.entity.patch).order.map((n) => n.id).sort());
 });
 
-test("the groups are the entity, then its assigned behaviours, and each named node is in its own", () => {
+test("the groups are the entity, then its assigned racks, and each named node is in its own", () => {
   assert.deepEqual(graph.groups, ["circle", "breathing", "excitement"]);
   assert.equal(box("node:pulse")?.group, "circle");
   assert.equal(box("node:pulse")?.what, "adsr");
@@ -27,7 +27,7 @@ test("the groups are the entity, then its assigned behaviours, and each named no
   // A named node inside another's name is its own box.
   assert.ok(box("node:flurry.extra"));
   // With nothing assigned, there is only the entity.
-  const bare = createScene({ entities: { circle: { ...SCENE.entities.circle, behaviours: [] } } }, LIBRARY);
+  const bare = createScene({ entities: { circle: { ...SCENE.entities.circle, racks: [] } } }, LIBRARY);
   assert.deepEqual(patchGraph("circle", bare.entities.circle!, LIBRARY).groups, ["circle"]);
 });
 

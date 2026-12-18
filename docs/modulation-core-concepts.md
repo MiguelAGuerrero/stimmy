@@ -73,6 +73,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (the patch view, step 34):** the patch is drawn as the reference design describes it, nodes and links, from the compiled program. It is drawn at the level of the definition's names (a preset is one box, its primitives are its parts), grouped by the behaviour that brought each node. Sources are wired to one entity's input (step 33) and drawn as wires into it.
 
+> **As built (racks, step 35):** what the notes above call a behaviour is now a **rack**: a bundle of nodes and links, assigned and removed as one. The editor shows each preset instance as a device of a kind (generator, detector, response, state machine), and a rack as a frame around its devices.
+
 > **As built (behaviours, step 22):** a behaviour is a piece of patch, nodes plus the links that drive a component's properties, assigned to a component with `compose` (`src/behaviour.ts`). Breathing is a library behaviour; excitement is the circle's own, built on its mood. A component's patch can change while it runs: `carryState` keeps the memory of every node whose definition did not change.
 
 > **As built (preset library, step 20):** presets live in `src/presets/`, filed by how they work: generators (only time → a moving value), detectors (values or history → a flag) and responses (a flag or level → a value over time), plus the phases a group is built from. Rhythm detection (`steadyBeat`) is a library detector. A component's own states are not in the library: the circle's mood (calm, excited, settle) is written with the circle, in `web/circle.ts` (step 21).

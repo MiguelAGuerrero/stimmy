@@ -14,7 +14,7 @@ const base: Patch = {
   links: [],
 };
 
-test("compose adds a behaviour's nodes and links to the entity", () => {
+test("compose adds a rack's nodes and links to the entity", () => {
   const patch = compose(base, [breathing("breath", { period: 2, drives: { radius: 10 } })]);
   assert.ok("clock" in (patch.nodes ?? {}) && "breath" in (patch.nodes ?? {}));
   assert.deepEqual(patch.links, [{ from: "breath", to: "radius", scale: 10 }]);
@@ -68,7 +68,7 @@ function tapFour(patch: Patch, state: ReturnType<typeof createState>) {
   }
 }
 
-test("the circle runs with any choice of its behaviours", () => {
+test("the circle runs with any choice of its racks", () => {
   for (const names of [[], ["breathing"], ["excitement"], ["breathing", "excitement"]] as const) {
     const patch = circleWith(names).patch;
     const state = createState(patch);
