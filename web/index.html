@@ -170,9 +170,16 @@
       .legend .chip.quiet { opacity: 0.4; }
       details.modulation .edit { flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 12px; }
       .pad-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+      /* An input's word: its name, its shape in the shape's colour, and what it is for. */
+      #inspector .row { grid-template-columns: 8.5em 1fr 3em; }
+      .word { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+      .word small { flex-basis: 100%; font-size: 11px; opacity: 0.6; }
+      .pad-row .word small { flex-basis: auto; }
+      .shape { padding: 0 6px; font-size: 10px; line-height: 15px; border: 1px solid; border-radius: 8px; white-space: nowrap; }
+      .shape.private { color: #8a90b0; border-style: dashed; }
       .pad { min-width: 88px; min-height: 44px; padding: 0 14px; background: #1c1f30; border: 1px solid #4a5280; border-radius: 8px; touch-action: none; user-select: none; -webkit-user-select: none; }
       .pad.down { background: #3a4378; border-color: #8a9aff; }
-      .wired { font-size: 12px; opacity: 0.7; }
+      .wired { font-size: 12px; opacity: 0.7; white-space: nowrap; }
       ul.routes { margin: 4px 0; padding-left: 18px; font-size: 13px; }
       ul.routes li { margin: 3px 0; }
 

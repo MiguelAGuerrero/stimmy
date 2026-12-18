@@ -66,7 +66,7 @@ const drawing = drawScene(stage);
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
 /** Inputs given by gesture (and keys); every other input on an entity's surface gets a slider. */
-const GESTURES = ["tap", "press"];
+const GESTURES = ["hit", "note"];
 /** What the inspector's sliders give each entity, by input. */
 const given: Record<string, Record<string, number>> = {};
 for (const [name, live] of Object.entries(world.entities)) {
@@ -84,7 +84,7 @@ interface Source {
   /** What it is, for its card. */
   readonly what: string;
   /** The input it drives, and the property of its patch with the same name. */
-  readonly drives: "tap" | "press";
+  readonly drives: "hit" | "note";
   /** The node holding its cycle (see `cycle`), shown in the Console. */
   readonly cycle: string;
   /** The entity it drives. It stays with that entity whatever is selected. */
@@ -94,8 +94,8 @@ interface Source {
   value: number;
 }
 const sources: Source[] = [
-  { name: "metronome", what: "taps every period", patch: metronomePatch, drives: "tap", cycle: "beat", target: "circle", settings: { period: { value: 1, min: 0.3, max: 2, step: 0.05 } }, value: 0 },
-  { name: "holder", what: "holds, then lets go", patch: holderPatch, drives: "press", cycle: "hand", target: "circle", settings: { hold: { value: 2, min: 0.2, max: 5, step: 0.1 }, release: { value: 3, min: 0.2, max: 5, step: 0.1 } }, value: 0 },
+  { name: "metronome", what: "taps every period", patch: metronomePatch, drives: "hit", cycle: "beat", target: "circle", settings: { period: { value: 1, min: 0.3, max: 2, step: 0.05 } }, value: 0 },
+  { name: "holder", what: "holds, then lets go", patch: holderPatch, drives: "note", cycle: "hand", target: "circle", settings: { hold: { value: 2, min: 0.2, max: 5, step: 0.1 }, release: { value: 3, min: 0.2, max: 5, step: 0.1 } }, value: 0 },
 ];
 /** Switch a source on, to drive `target`, or off. */
 function switchSource(source: Source, on: boolean, target: string): void {
@@ -116,7 +116,7 @@ const inputs: Record<string, Record<string, number>> = Object.fromEntries(
   Object.entries(world.entities).map(([name, live]) => [name, Object.fromEntries(Object.entries(live.entity.exposes.inputs ?? {}).map(([input, range]) => [input, range.min]))]),
 );
 /** What the hand alone gives each gesture input this frame, before sources. */
-const handNow: Record<string, number> = { press: 0, tap: 0 };
+const handNow: Record<string, number> = { note: 0, hit: 0 };
 const data = document.querySelector<HTMLElement>("#data")!;
 const debugFold = document.querySelector<HTMLDetailsElement>("#debugFold")!;
 debugFold.addEventListener("toggle", () => (needsDraw = true));
@@ -636,7 +636,7 @@ attachGestures(canvas, hand, {
 });
 // Keyboard: F holds and J taps the selected entity, so both can be used at
 // once. A key held down does not repeat; keys typed into a field are not gestures.
-const KEYS: Record<string, string> = { f: "press", j: "tap" };
+const KEYS: Record<string, string> = { f: "note", j: "hit" };
 const typing = (event: KeyboardEvent) => event.target instanceof HTMLInputElement && event.target.type !== "checkbox" && event.target.type !== "range";
 window.addEventListener("keydown", (event) => {
   const input = KEYS[event.key.toLowerCase()];

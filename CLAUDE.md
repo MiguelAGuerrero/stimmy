@@ -10,6 +10,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 4. `docs/engine-architecture-research.md`: how Unity and Unreal organise a scene, and what the scene system should take from them.
 5. `docs/scene-plan.md`: the scene system being built: decisions, steps, and the test of success. `docs/library-survey.md`: why it is hand-rolled rather than built on an ECS or engine library.
 6. `docs/editor-plan.md`: the scene editor, after Unity, Unreal and DAWs (built in steps 35 to 42): panels, modes, slices, and a mockup in `docs/mockups/`.
+7. `docs/interaction-plan.md`: the vocabulary of virtual inputs, and imported sounds that speak it (being built), with a mockup in `docs/mockups/sound.html`.
 
 ## Layout
 
@@ -22,6 +23,7 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   scene/                 entities (definitions as data, instantiate, surface), the scene and its step, routes, racks, events, pools
 web/                     the app: one consumer of the engine
   entities/              the circle, the small circle and the ring, as plain data
+  vocabulary.ts          the virtual inputs every means speaks: hit, note, expression, mod, ... (docs/interaction-plan.md)
   sources/               metronome and holder
   render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
   ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, device chain, transport, timeline, console, project, graph

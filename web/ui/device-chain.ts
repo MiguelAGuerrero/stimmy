@@ -17,6 +17,7 @@
 // rebuilds the entity; a generator's settings apply at once. Chips at the top
 // jump to a frame; on a phone the frames scroll sideways one at a time.
 
+import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import type { Chain, Device, DeviceKind, Output, Path } from "./devices.ts";
 import { keepPlace } from "./place.ts";
 
@@ -163,6 +164,14 @@ export function renderDeviceChain(container: HTMLElement, name: string, chain: C
     t.style.borderColor = KIND_COLOURS[kind];
     return t;
   };
+  // An input's tag is its word's shape, or "private" outside the vocabulary.
+  const shapeTag = (input: string) => {
+    const word = wordOf(input);
+    const t = el("span", "kind", word?.shape ?? "private");
+    t.style.color = t.style.borderColor = word === undefined ? KIND_COLOURS.input : SHAPE_COLOURS[word.shape];
+    if (word !== undefined) t.title = `${input}: ${word.meaning}`;
+    return t;
+  };
   const outputs = (owner: string, list: readonly Output[]) =>
     list.map((out) => number(`→ ${out.to} ×`, `${owner} to ${out.to} amount`, out.amount, (v) => hooks.setNumber(out.path, v)));
   const feeds = (list: readonly string[]) => (list.length === 0 ? [] : [el("p", "feeds", `→ ${list.join(", ")}`)]);
@@ -174,7 +183,7 @@ export function renderDeviceChain(container: HTMLElement, name: string, chain: C
   const inputCards = el("div", "cards");
   for (const input of chain.inputs) {
     const now = el("span", "now");
-    const card = el("article", "card", el("b", "name", input.input), el("div", "head", tag("input"), now), ...outputs(input.input, input.outputs), ...feeds(input.feeds));
+    const card = el("article", "card", el("b", "name", input.input), el("div", "head", shapeTag(input.input), now), ...outputs(input.input, input.outputs), ...feeds(input.feeds));
     updates.push(() => put(now, format(hooks.input(input.input))));
     for (const generator of hooks.generators.filter((g) => g.input === input.input)) {
       const value = el("span", "now");

@@ -21,11 +21,11 @@ export const SCENE = {
     ring: { definition: RING, racks: [], position: { x: 0, y: 0 }, size: 4, life: 1 },
   },
   routes: [
-    // A tap while excited sends a ring out from the circle's edge. The event
+    // A hit while excited sends a ring out from the circle's edge. The event
     // carries the circle's radius as "from", the ring's starting radius.
-    { from: "circle", on: "excited tap", spawn: "ring" },
-    // When the circle becomes excited, the small circle pulses once: a tap,
+    { from: "circle", on: "excited hit", spawn: "ring" },
+    // When the circle becomes excited, the small circle pulses once: a hit,
     // given on the next step.
-    { from: "circle", on: "excited", give: { to: "small", input: "tap", value: 1 } },
+    { from: "circle", on: "excited", give: { to: "small", input: "hit", value: 1 } },
   ],
 } as const satisfies SceneDefinition;

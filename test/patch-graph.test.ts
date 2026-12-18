@@ -8,7 +8,7 @@ import { patchGraph } from "../web/ui/patch-graph.ts";
 
 const world = createScene(SCENE, LIBRARY);
 const circle = world.entities.circle!;
-const graph = patchGraph("circle", circle, LIBRARY, [{ name: "metronome", input: "tap" }]);
+const graph = patchGraph("circle", circle, LIBRARY, [{ name: "metronome", input: "hit" }]);
 const box = (key: string) => graph.boxes.find((b) => b.key === key);
 const wire = (from: string, to: string) => graph.wires.find((w) => w.from === from && w.to === to);
 
@@ -32,20 +32,20 @@ test("the groups are the entity, then its assigned racks, and each named node is
 });
 
 test("wires follow what each node reads, in the colour of the group that reads it", () => {
-  assert.equal(wire("input:tap", "node:tapGate")?.group, "circle");
+  assert.equal(wire("input:hit", "node:hitGate")?.group, "circle");
   assert.equal(wire("node:breath", "property:radius")?.group, "breathing");
   assert.equal(wire("node:breath", "property:glow")?.group, "breathing");
   assert.equal(wire("node:mood", "property:fill.h")?.group, "excitement");
-  assert.equal(wire("node:taps", "node:mood.rhythm")?.group, "excitement");
+  assert.equal(wire("node:hits", "node:mood.rhythm")?.group, "excitement");
   // Reading a property is a loop.
   assert.equal(wire("property:radius", "node:big")?.back, true);
-  assert.equal(wire("input:tap", "node:tapGate")?.back, false);
+  assert.equal(wire("input:hit", "node:hitGate")?.back, false);
 });
 
 test("a wired source drives its input; columns run from sources to properties", () => {
-  assert.ok(wire("source:metronome", "input:tap"));
+  assert.ok(wire("source:metronome", "input:hit"));
   assert.equal(box("source:metronome")?.column, 0);
-  assert.equal(box("input:tap")?.column, 1);
+  assert.equal(box("input:hit")?.column, 1);
   const last = graph.columns - 1;
   for (const b of graph.boxes) {
     if (b.kind === "property") assert.equal(b.column, last);

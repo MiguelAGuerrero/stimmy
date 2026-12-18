@@ -687,6 +687,25 @@ Checks: typecheck, 166 tests and the build pass; the new test checks that every 
 - **Agrees:** the plan's Graph.
 - **Not yet:** folding chains such as flurry into one box (34.M2); on a phone the picture is about three screens wide and is panned. Loops are still found by evaluation order (34.M1).
 
+### Step 43: the vocabulary (interaction plan, slice 0)
+
+Built: `web/vocabulary.ts`, the virtual inputs that every means of interaction speaks: `hit` (moment), `note` (span), `pressure`, `expression` and `mod` (levels) and `bend` (direction), each with its shape, the DAW control it is modelled on, and what it is for. A convention of the app: the engine still takes any input name.
+- **Renamed to the vocabulary:**
+  - The circle's and small circle's inputs: `tap` → `hit`, `press` → `note`, `loudness` → `expression`, `charge` → `mod`.
+  - Their nodes and events: `hitGate`, `noteGate`, `hits`, `excitedHit`, and the events `hit` and `excited hit`.
+  - The route that gives the small circle a `hit`, and the generators: the metronome drives `hit`, the holder `note`.
+  - The gestures: a tap gives `hit`, and a hold a `note`. The keys follow: J gives `hit`, F holds a `note`.
+- **The editor shows each input's word:**
+  - The Inspector shows its name, its shape tagged in the shape's colour, and its meaning ("mod: level, build-up").
+  - The device chain tags input cards by shape, and the Graph's input boxes name their shape.
+  - An input outside the vocabulary shows as "private".
+- The ring's `from`, the radius its spawn route gives, stays private: a template's settings are its own.
+
+Checks: typecheck, 169 tests and the build pass. The new tests check that the scene's entities' inputs are words with their shape's range, that the generators drive words, and that a name outside the vocabulary is private. In the tests that use the scene, the old names were changed to the new ones. On a 1280 × 800 desktop: the Inspector reads expression (level, how much), mod (level, build-up), hit (moment, a beat) and note (span, contact; its end is the release). Five J presses log "excited hit → ring 1" in the Console. Holding F pulls the radius down by 30 through buildAndSpring. The chain's input cards read level, level, moment and span. On an emulated phone the Inspector's inputs fit. No errors.
+
+- **Agrees:** the plan's vocabulary.
+- **Not yet:** `pressure` and `bend` have no means that produce them, and no entity reads them. The earlier steps above, and the diagrams, use the old names.
+
 ## Not built yet, or open
 
 | Item | Status |

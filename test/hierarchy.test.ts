@@ -7,13 +7,13 @@ import { LIBRARY } from "../src/library/index.ts";
 import { SCENE } from "../web/scene.ts";
 import { activity } from "../web/ui/hierarchy.ts";
 
-test("an entity at rest shows no activity, and a tap shows some, never more than 1", () => {
+test("an entity at rest shows no activity, and a hit shows some, never more than 1", () => {
   const world = createScene(SCENE, LIBRARY);
   replaceEntity(world, "circle", { racks: [] });
   stepScene(world, {}, 0.01);
   assert.equal(activity(world.entities.circle!), 0);
-  stepScene(world, { circle: { tap: 1 } }, 0.05);
-  stepScene(world, { circle: { tap: 0 } }, 0.05);
+  stepScene(world, { circle: { hit: 1 } }, 0.05);
+  stepScene(world, { circle: { hit: 0 } }, 0.05);
   const level = activity(world.entities.circle!);
   assert.ok(level > 0 && level <= 1, `activity ${level}`);
 });

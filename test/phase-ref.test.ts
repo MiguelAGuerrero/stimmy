@@ -11,26 +11,26 @@ const DT = 0.02;
 const patch: Patch = {
   properties: { out: { rest: 0 } },
   nodes: {
-    ...gate("tapGate", "tap"),
-    taps: { op: "history", when: "tapGate.on", size: 4 },
+    ...gate("hitGate", "hit"),
+    hits: { op: "history", when: "hitGate.on", size: 4 },
     // The circle's mood, as written in its excitement rack.
     ...buildNodes(CIRCLE.racks.excitement.nodes, LIBRARY),
-    // The component's state as a flag, and a tap gated by it.
+    // The component's state as a flag, and a hit gated by it.
     excited: { op: "multiply", a: "mood=excited", b: 1 },
   },
   links: [{ from: "excited", to: "out", scale: 1 }],
 };
 
-/** Tap at the listed seconds; record each step's excited flag and excited taps. */
+/** Hit at the listed seconds; record each step's excited flag and excited hits. */
 function play(tapTimes: number[], until: number) {
   const state = createState(patch);
   const tapSteps = new Set(tapTimes.map((t) => Math.round(t / DT)));
   const flags: number[] = [];
   const excitedTaps: number[] = [];
   for (let i = 0; i < Math.round(until / DT); i++) {
-    step(patch, state, { tap: tapSteps.has(i) ? 1 : 0 }, DT);
+    step(patch, state, { hit: tapSteps.has(i) ? 1 : 0 }, DT);
     flags.push(state.nodes.excited!.output);
-    if (state.nodes.excitedTap!.output === 1) excitedTaps.push(Math.round(i * DT * 100) / 100);
+    if (state.nodes.excitedHit!.output === 1) excitedTaps.push(Math.round(i * DT * 100) / 100);
   }
   return { flags, excitedTaps, state };
 }
@@ -38,13 +38,13 @@ function play(tapTimes: number[], until: number) {
 test("group=phase reads 1 while the group is in that phase, else 0", () => {
   const { flags } = play([0, 0.5, 1, 1.5], 6);
   assert.equal(flags[Math.round(1.4 / DT)], 0, "calm before the bar completes");
-  assert.equal(flags[Math.round(1.5 / DT)], 1, "excited from the detecting tap's own step");
+  assert.equal(flags[Math.round(1.5 / DT)], 1, "excited from the detecting hit's own step");
   assert.equal(flags[Math.round(4.4 / DT)], 1);
   assert.equal(flags[Math.round(4.6 / DT)], 0, "settling 3 s after the last detection");
 });
 
-test("a tap gated by the state: only taps while excited get through, the detecting tap included", () => {
-  // The last detection is at 2.5 s, so excited lasts until 5.5 s: the tap at 6 s is calm.
+test("a hit gated by the state: only hits while excited get through, the detecting hit included", () => {
+  // The last detection is at 2.5 s, so excited lasts until 5.5 s: the hit at 6 s is calm.
   const { excitedTaps } = play([0, 0.5, 1, 1.5, 2, 2.5, 3.5, 6], 7);
   assert.deepEqual(excitedTaps, [1.5, 2, 2.5, 3.5]);
 });

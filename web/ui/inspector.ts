@@ -16,6 +16,7 @@
 // rebuild keeps the focused field, the open rows and the scroll position, so
 // an edit does not lose the editor's place (finding 28.1).
 
+import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
@@ -63,6 +64,20 @@ const decimals = (range: Range | undefined) => (range === undefined || range.max
 function format(value: number): string {
   const a = Math.abs(value);
   return a >= 100 ? value.toFixed(0) : a >= 10 ? value.toFixed(1) : value.toFixed(2);
+}
+
+/**
+ * An input's word: its name (if `named`), its shape tagged in the shape's
+ * colour, and what it is for; or "private" for an input outside the vocabulary.
+ */
+function wordLabel(input: string, named: boolean): HTMLElement {
+  const word = wordOf(input);
+  const tag = el("span", "shape", word?.shape ?? "private");
+  if (word !== undefined) tag.style.color = tag.style.borderColor = SHAPE_COLOURS[word.shape];
+  else tag.classList.add("private");
+  const label = el("span", "word", ...(named ? [el("b", "", input), " "] : []), tag);
+  label.append(el("small", "", word?.meaning ?? "only this entity's"));
+  return label;
 }
 
 /** What a link reads, shortened to the device or input it comes from. */
@@ -219,8 +234,9 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const wired = generators.length === 0 ? [] : [el("span", "wired", `← ${generators.map((g) => `${g.name} ${g.on ? "on" : "off"}`).join(", ")}`)];
     if (hooks.gestures.includes(input)) {
       const pad = el("button", "pad", input);
+      const about = wordLabel(input, false);
       pad.type = "button";
-      pad.setAttribute("aria-label", `${input} pad: hold to ${input === "press" ? "hold" : "tap"}`);
+      pad.setAttribute("aria-label", `${input} pad: hold to ${input === "note" ? "hold a note" : "hit"}`);
       const let_go = () => {
         pad.classList.remove("down");
         hooks.pad(input, false);
@@ -242,7 +258,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
         if (event.key === " " || event.key === "Enter") let_go();
       });
       pad.addEventListener("blur", let_go);
-      container.append(el("div", "pad-row", pad, ...wired));
+      container.append(el("div", "pad-row", pad, about, ...wired));
       continue;
     }
     const output = el("output", "", hooks.inputValue(input).toFixed(2));
@@ -254,10 +270,10 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       hooks.setInput(input, slider.valueAsNumber);
       output.textContent = slider.valueAsNumber.toFixed(2);
     });
-    container.append(el("label", "row", el("span", "", input), slider, output));
+    container.append(el("label", "row", wordLabel(input, true), slider, output));
     if (wired.length > 0) container.append(el("p", "hint", ...wired));
   }
-  if (inputs.some(([input]) => hooks.gestures.includes(input))) container.append(el("p", "hint", `Or touch the ${hooks.label} in the scene: a touch taps; keep holding to hold.`));
+  if (inputs.some(([input]) => hooks.gestures.includes(input))) container.append(el("p", "hint", `Or touch the ${hooks.label} in the scene: a touch is a hit; keep holding for a note.`));
 
   // Events.
   container.append(el("h4", "", "Events"));

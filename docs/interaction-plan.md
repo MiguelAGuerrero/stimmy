@@ -106,7 +106,7 @@ In Play mode, the sounds are a row of pads along the bottom of the scene: **the 
 
 ## Build slices
 
-0. **The vocabulary.**
+0. **Done (step 43).** **The vocabulary.**
    - Write `web/vocabulary.ts`.
    - Rename the circle's and small circle's inputs to its words: `tap` → `hit`, `press` → `note`, `loudness` → `expression`, `charge` → `mod`. The routes, the metronome and holder, the keys, the pads and the tests follow.
    - The Inspector, device chain and Graph show each input's word and shape, and mark private ones.

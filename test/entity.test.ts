@@ -53,23 +53,23 @@ test("the circle announces excitement: excited on a steady bar, calming 3 s afte
   const rules = eventRules(circle);
   const state = createState(circle.patch);
   const heard: { name: string; time: number }[] = [];
-  const run = (tap: number) => {
-    step(circle.patch, state, { tap }, 0.01);
+  const run = (hit: number) => {
+    step(circle.patch, state, { hit }, 0.01);
     for (const e of collectEvents(state, rules)) heard.push({ name: e.name, time: e.time });
   };
   for (let t = 0; t < 4; t++) { run(1); for (let i = 0; i < 49; i++) run(0); }
   for (let i = 0; i < 500; i++) run(0);
   const names = (n: string) => heard.filter((e) => e.name === n);
-  assert.equal(names("tap").length, 4);
+  assert.equal(names("hit").length, 4);
   assert.equal(names("beat").length, 1);
   assert.equal(names("excited").length, 1);
-  assert.equal(names("excited tap").length, 1, "the tap that excites it is already an excited tap");
+  assert.equal(names("excited hit").length, 1, "the hit that excites it is already an excited hit");
   assert.equal(names("calming").length, 1);
   assert.ok(Math.abs(names("calming")[0]!.time - names("excited")[0]!.time - 3) < 0.02);
 });
 
-test("without excitement the circle announces only taps", () => {
-  assert.deepEqual(Object.keys(circleWith(["breathing"]).exposes.events), ["tap"]);
+test("without excitement the circle announces only hits", () => {
+  assert.deepEqual(Object.keys(circleWith(["breathing"]).exposes.events), ["hit"]);
 });
 
 // ---------------------------------------------------------------- definitions as data
@@ -100,12 +100,12 @@ test("the circle's red is blue turned the short way to #ff0000", () => {
 });
 
 test("a preset is expanded under the key it is written with", () => {
-  assert.deepEqual(buildNodes({ g: { preset: "gate", input: "press" } }, LIBRARY), gate("g", "press"));
+  assert.deepEqual(buildNodes({ g: { preset: "gate", input: "note" } }, LIBRARY), gate("g", "note"));
 });
 
 test("an unknown preset, phase, rack or setting is refused", () => {
-  assert.throws(() => buildNodes({ g: { preset: "gait", input: "press" } }, LIBRARY), /no preset is called "gait"/);
-  assert.throws(() => buildNodes({ g: { preset: "gate", inptu: "press" } }, LIBRARY), /"gate" has no setting "inptu"/);
+  assert.throws(() => buildNodes({ g: { preset: "gait", input: "note" } }, LIBRARY), /no preset is called "gait"/);
+  assert.throws(() => buildNodes({ g: { preset: "gate", inptu: "note" } }, LIBRARY), /"gate" has no setting "inptu"/);
   const states = (phase: string) => ({ s: { initial: "a", states: { a: { phase: { phase } } } } });
   assert.throws(() => buildNodes(states("hodl"), LIBRARY), /no phase is called "hodl"/);
   const bare: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };

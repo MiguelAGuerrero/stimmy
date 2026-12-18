@@ -16,22 +16,22 @@ function rises(patch: typeof metronomePatch, name: string, inputs: Record<string
   return times;
 }
 
-test("the metronome taps at once, then every period", () => {
-  const times = rises(metronomePatch, "tap", { period: 1 }, 3.5, 0.01);
+test("the metronome hits at once, then every period", () => {
+  const times = rises(metronomePatch, "hit", { period: 1 }, 3.5, 0.01);
   assert.equal(times.length, 4);
-  times.forEach((t, i) => assert.ok(Math.abs(t - (i + 0.01)) < 0.02, `tap ${i} at ${t}`));
+  times.forEach((t, i) => assert.ok(Math.abs(t - (i + 0.01)) < 0.02, `hit ${i} at ${t}`));
 });
 
-test("each metronome tap stays down for about its tap length", () => {
+test("each metronome hit stays down for about its hit length", () => {
   const state = createState(metronomePatch);
   let down = 0;
-  for (let i = 0; i < 100; i++) if (step(metronomePatch, state, { period: 1 }, 0.01).tap === 1) down++;
+  for (let i = 0; i < 100; i++) if (step(metronomePatch, state, { period: 1 }, 0.01).hit === 1) down++;
   assert.ok(Math.abs(down * 0.01 - TAP_LENGTH) <= 0.011, `down for ${down * 0.01} s`);
 });
 
-test("no tap is lost when a step is longer than a tap", () => {
-  // Steps of 0.1 s, longer than the 0.08 s tap: still one rise per period.
-  const times = rises(metronomePatch, "tap", { period: 0.5 }, 5, 0.1);
+test("no hit is lost when a step is longer than a hit", () => {
+  // Steps of 0.1 s, longer than the 0.08 s hit: still one rise per period.
+  const times = rises(metronomePatch, "hit", { period: 0.5 }, 5, 0.1);
   assert.equal(times.length, 10);
 });
 
@@ -39,7 +39,7 @@ test("the holder holds, then lets go, repeating", () => {
   const state = createState(holderPatch);
   const at = (t: number) => {
     while (state.time < t - 1e-9) step(holderPatch, state, { hold: 2, release: 3 }, 0.01);
-    return state.values.press;
+    return state.values.note;
   };
   assert.equal(at(0.5), 1);
   assert.equal(at(1.9), 1);
@@ -49,7 +49,7 @@ test("the holder holds, then lets go, repeating", () => {
 });
 
 test("a source's lengths follow its inputs while it runs", () => {
-  const fast = rises(metronomePatch, "tap", { period: 0.25 }, 0.95, 0.01);
+  const fast = rises(metronomePatch, "hit", { period: 0.25 }, 0.95, 0.01);
   assert.equal(fast.length, 4);
 });
 

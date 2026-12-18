@@ -14,6 +14,7 @@
 // device chain. Touching a source switches it; holding tap or press holds
 // that input, as the Inspector's pads do.
 
+import { wordOf } from "../vocabulary.ts";
 import { KIND_COLOURS } from "./device-chain.ts";
 import type { DeviceKind } from "./devices.ts";
 import { GROUP_COLOURS, type Box, type PatchGraph } from "./patch-graph.ts";
@@ -150,7 +151,7 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
   const detail = container.querySelector<HTMLElement>(".patch-detail")!;
   container.querySelector<HTMLElement>(".patch-title")!.textContent = `Patch: ${entity}`;
   container.querySelector<HTMLElement>(".patch-hint")!.textContent =
-    `Live, ${down ? "top to bottom" : "left to right"}: what it reads, to what it draws. A band is who brought a node; a border is its kind. A lit wire carries a value; dashed is a loop. Touch a node for its parts, a source to switch it; hold tap or press.`;
+    `Live, ${down ? "top to bottom" : "left to right"}: what it reads, to what it draws. A band is who brought a node; a border is its kind. A lit wire carries a value; dashed is a loop. Touch a node for its parts, a source to switch it; hold hit or note.`;
   const legend = container.querySelector<HTMLElement>(".patch-legend")!;
   legend.replaceChildren(...graph.groups.map((group, i) => {
     const chip = document.createElement("span");
@@ -220,7 +221,7 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
     const line = document.createElement("span");
     const value = document.createElement("i");
     const isPad = b.kind === "input" && read.pads.includes(b.name);
-    line.append(b.kind === "node" ? `${kindOf(b) === "primitive" ? b.what : kindOf(b)} ` : isPad ? "hold " : "", value);
+    line.append(b.kind === "node" ? `${kindOf(b) === "primitive" ? b.what : kindOf(b)} ` : b.kind === "input" ? `${wordOf(b.name)?.shape ?? "private"} ` : "", value);
     button.append(name, line);
     if (isPad) {
       // A pad: held while pressed, as the Inspector's.

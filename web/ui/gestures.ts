@@ -6,6 +6,9 @@
 // with a tap, which counts toward the rhythm (the owner's choice, decision 14
 // in docs/scene-plan.md). Each finger is separate: one can hold while another
 // taps.
+//
+// Gestures are one means of speaking the vocabulary (web/vocabulary.ts): a
+// tap gives `hit`, and a hold gives a `note` that lasts until the finger lifts.
 
 import type { Hand } from "./hand.ts";
 
@@ -31,10 +34,10 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     event.preventDefault();
     element.setPointerCapture(event.pointerId);
     options.onTouch?.(entity);
-    hand.set(entity, "tap", owner(event.pointerId), true);
+    hand.set(entity, "hit", owner(event.pointerId), true);
     const timer = setTimeout(() => {
-      hand.set(entity, "tap", owner(event.pointerId), false);
-      hand.set(entity, "press", owner(event.pointerId), true);
+      hand.set(entity, "hit", owner(event.pointerId), false);
+      hand.set(entity, "note", owner(event.pointerId), true);
     }, HOLD_AFTER * 1000);
     fingers.set(event.pointerId, { entity, timer });
   });
@@ -43,8 +46,8 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     const finger = fingers.get(event.pointerId);
     if (finger === undefined) return;
     clearTimeout(finger.timer);
-    hand.set(finger.entity, "tap", owner(event.pointerId), false);
-    hand.set(finger.entity, "press", owner(event.pointerId), false);
+    hand.set(finger.entity, "hit", owner(event.pointerId), false);
+    hand.set(finger.entity, "note", owner(event.pointerId), false);
     fingers.delete(event.pointerId);
   };
   element.addEventListener("pointerup", lift);
