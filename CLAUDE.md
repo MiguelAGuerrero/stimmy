@@ -30,3 +30,5 @@ Before committing: type check, tests, build, and check the page in a headless br
 ## Branches and deploy
 
 Work on `claude/friendly-heisenberg-c6wyxp` and push to both it and `main`. Every push to `main` runs `.github/workflows/pages.yml`, which tests, builds and publishes to https://miguelaguerrero.github.io/stimmy/.
+
+The site is an installable app (PWA): `web/public/` holds the manifest, icons and service worker (`sw.js`), copied as they are into `dist/`. The worker reads `dist/asset-manifest.json`, which `npm run build` writes; keep that flag in the build script. It registers only in the built site, so test offline behaviour with `npm run build` and a static server, not `npm run dev`.

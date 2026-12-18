@@ -1,0 +1,81 @@
+// stimmy's service worker: lets the page open without a network once it has
+// been visited, and lets it be installed as an app.
+//
+// - The page itself: from the network first, so a new version arrives whenever
+//   there is a connection; the stored copy when there is none.
+// - Built files (assets/…): their names change with their content, so a stored
+//   copy is always right: stored copy first.
+// - After each page load from the network, built files no longer in the build
+//   are removed, so old versions do not pile up.
+
+const CACHE = "stimmy";
+const SHELL = [
+  "./",
+  "./manifest.webmanifest",
+  "./icons/icon.svg",
+  "./icons/icon-180.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+];
+
+/** Every file the build produced, from Vite's build manifest. */
+async function builtFiles() {
+  const response = await fetch("./asset-manifest.json", { cache: "no-store" });
+  const files = new Set();
+  for (const entry of Object.values(await response.json())) {
+    files.add(new URL(entry.file, self.registration.scope).href);
+    for (const file of [...(entry.css ?? []), ...(entry.assets ?? [])]) files.add(new URL(file, self.registration.scope).href);
+  }
+  return files;
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(SHELL);
+    await cache.addAll([...(await builtFiles())]);
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+async function prune() {
+  const keep = await builtFiles();
+  const cache = await caches.open(CACHE);
+  for (const request of await cache.keys()) {
+    if (request.url.includes("/assets/") && !keep.has(request.url)) await cache.delete(request);
+  }
+}
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response.ok) {
+          const cache = await caches.open(CACHE);
+          await cache.put("./", response.clone());
+          event.waitUntil(prune().catch(() => {}));
+        }
+        return response;
+      } catch {
+        return (await caches.match("./")) ?? Response.error();
+      }
+    })());
+    return;
+  }
+
+  event.respondWith((async () => {
+    const stored = await caches.match(request);
+    if (stored) return stored;
+    const response = await fetch(request);
+    if (response.ok && request.url.includes("/assets/")) (await caches.open(CACHE)).put(request, response.clone());
+    return response;
+  })());
+});

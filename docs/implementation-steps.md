@@ -73,6 +73,7 @@ A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that gr
 | A component's states (moods such as calm, excited) | **Described with the component**, not in the library: they say what this component is, not a general tool | A "states" category in the library | Step 21 |
 | Behaviours | A **behaviour** is nodes plus the links that drive a component's properties (`src/behaviour.ts`), assigned with `compose`. Library behaviours (breathing) live in `src/`; a behaviour built on a component's own states (excitement) lives with the component | Typing a behaviour's links into the component's patch by hand | Step 22 |
 | Changing a running component's patch | `carryState`: a node defined exactly the same in both patches keeps its memory; new nodes start fresh; removed ones are dropped | Restarting the component from scratch | Step 22 |
+| Installable, offline app | A **PWA** written by hand: a manifest, icons and a small service worker in `web/public/`; no plugin | A Vite PWA plugin (a dependency and generated code to maintain) | Step 23 |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -263,6 +264,19 @@ Checked on an emulated phone: with breathing off the radius holds at 80 and the 
 - **Agrees:** the reference's patch is "a set of nodes and connections"; a behaviour is a smaller one, and composing them gives an ordinary patch.
 - **Unanticipated:** a running component's patch can change. Memory is matched by node name and definition, which follows from memory living only in `State`, by name.
 - **Not yet:** a behaviour's settings (breathing's period, excitement's depth) on the page; behaviours for press and tap; purpose tags on behaviours.
+
+### Step 23: a progressive web app
+
+Built, on the page only (the core is untouched):
+
+- `web/public/manifest.webmanifest`: name, standalone display, portrait, dark theme, icons. `web/public/icons/`: the glowing blue disc on the dark background as SVG and 180, 192 and 512 px PNGs (the 512 also as the maskable icon; the disc sits well inside the safe zone).
+- `web/public/sw.js`: on install it stores the page, the icons and every built file, read from Vite's build manifest (`npm run build` now writes `dist/asset-manifest.json`). The page comes from the network first, so a new deploy arrives whenever there is a connection, and from the store offline. Built files come from the store first: their names change with their content. After each page load from the network, built files that are no longer in the build are removed.
+- `web/index.html`: the manifest, icons, theme colour and Apple's home-screen tags; `viewport-fit=cover`, with the panel and debug button kept clear of the notch and home bar by the safe-area insets.
+- `web/main.ts` registers the worker in the built site only, not under `npm run dev`.
+
+Checked with the build served under `/stimmy/` as on GitHub Pages: Chromium reports no installability errors and parses the manifest cleanly; the first visit stores all seven files; with the network off a reload renders and runs. A simulated new deploy (the bundle renamed) arrived on the next online visit, the old bundle was removed from the store, and the new one then ran offline.
+
+- **Not yet:** an install prompt or button of our own (browsers offer their own); a notice that a new version has loaded; checked on a real iPhone and Android phone.
 
 ## Not built yet, or open
 

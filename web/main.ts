@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // Draw one circle from stepped properties, in CSS pixels.
 //
 // This file is a consumer of the modulation library, not part of it. The
@@ -457,3 +458,10 @@ document.body.dataset.backend = backend.isWebGPUBackend ? "webgpu" : "webgl2";
 window.addEventListener("resize", resize);
 resize();
 requestAnimationFrame(frame);
+
+// Offline and installable: the service worker (public/sw.js) stores the page
+// and its files. Only in the built site: in development it would serve stale
+// files.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("no offline support:", error));
+}
