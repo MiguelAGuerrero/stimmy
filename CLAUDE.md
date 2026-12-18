@@ -5,7 +5,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 ## Read first
 
 1. `docs/implementation-steps.md`: where things stand, the owner's decisions, every step so far, and what is not built.
-2. `docs/core-architecture-diagram.svg`: the core as built.
+2. `docs/core-architecture-diagram.svg`: the core as built. `docs/input-lifecycle-diagram.svg`: how a tap and a hold travel from the browser through a step, frame by frame.
 3. `docs/modulation-core-concepts.md`: the reference design (intent). Notes marked **As built** say where the implementation differs.
 
 ## Working method
