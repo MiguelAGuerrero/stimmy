@@ -463,7 +463,7 @@ Built:
 Checks:
 - 150 tests pass.
 - On an emulated phone: the circle at rest, moved, excited by the metronome with rings spreading from it in its colour; gestures, the inspector, Escape; no errors.
-- One screenshot taken just after a sheet closed showed a strip in the page's background colour along the bottom, and it did not recur. It may be a frame drawn between the sheet closing and the redraw; it is listed for the fix pass.
+- One screenshot taken just after a sheet closed showed a strip in the page's background colour along the bottom, and it did not recur. It may be a frame drawn between the sheet closing and the redraw; it is listed for the fix pass. *Later:* the step 31 review found the cause. The canvas was transparent outside each shape's square, and black inside it, so the squares showed against the page's background. Fixed after step 32: the renderer is opaque and clears to black.
 
 - **Agrees:** the plan's per-entity rendering, and the research's mesh-per-actor model.
 - **Not yet:** shapes are not data (a renderer registry in code); no draw order between entities beyond the three layers.

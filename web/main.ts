@@ -28,7 +28,11 @@ import { holderPatch, metronomePatch } from "./sources/index.ts";
 const MAX_PIXEL_RATIO = 2;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
+// Opaque, cleared to black: shapes are drawn on squares just large enough for
+// them, and a transparent canvas would show each square as a box against the
+// page's own background.
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: false });
+renderer.setClearColor(0x000000, 1);
 const stage = new THREE.Scene();
 const camera = new THREE.OrthographicCamera();
 camera.position.z = 1;

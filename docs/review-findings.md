@@ -14,6 +14,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 ## Already settled by later steps
 
+- **31.1**, the black box around each shape: fixed ahead of the sweep, at the owner's request. The renderer is opaque and clears to black, as the old full-screen shader was.
 - **29.9**, the shader's four fixed ring slots: step 31 removed the shader. Each instance has its own mesh.
 - **28.20**, "circle" hard-coded next to `selected`: step 32 made the page act on the selected entity.
 - **28.22**, partly: `onTouch` is now used, to select. The doc mismatch it names still stands.
