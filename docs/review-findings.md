@@ -12,6 +12,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 | 31, rendering per entity | e502c19 | `reviews/step-31-rendering.md` |
 | 32, the second circle | 6d1addf | `reviews/step-32-second-circle.md` |
 | 33, sources wired to one entity | 0a360f0 | `reviews/step-33-sources.md` |
+| 34, the patch view | 1d2c30f | `reviews/step-34-patch-view.md` |
 
 ## Already settled by later steps
 
@@ -29,6 +30,9 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **28.2** The toolbar overflows narrow phones. Fix: let it scroll, or use icon buttons.
 - **32.1** With any panel open, the selected small circle sits under the toolbar, where it can't be seen or touched. This is 30.1 on the default layout, the most common path. Fix: as for 30.1, below.
 - **32.2** A held F or J key gets stuck on the old entity when the selection changes: key up releases whatever is selected then. Fix: remember the entity each key went to, or release key holds in `select`.
+- **34.H1** In the patch view, wires from envelopes and moods are always lit: a node with phases reports its phase name, and any name counts as lit. Its box shows the phase in place of the number its wire carries. Fix: light wires from the number, and show the phase beside it.
+- **34.H2** The Patch button is off screen on a 390 px phone: the toolbar scrolls, but nothing shows that it does. Fix: shorter labels or icons, Patch earlier, or a faded edge.
+- **34.H3** You cannot drive the circle while the patch view is open, so you cannot watch a tap travel through it on a phone. Fix: let the `tap` and `press` boxes hold their inputs and a source box switch its source (the patch stays read-only), or split the screen.
 - **31.1** Each shape's square shows as a black box on the page background. The renderer clears to transparent, and additive blending writes opaque black inside each square. This is the "strip at the bottom" step 31 noted, and it shows whenever the halo's square is smaller than the screen (a 660 px box on a desktop). Fix: one line, `alpha: false` on the renderer or an opaque clear colour.
 
 ## Medium
@@ -54,6 +58,14 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 **Sources (step 33)**
 - **33.M1** Nothing outside the Sources panel shows where a source is wired (the patch view, step 34, now does). A marker in the toolbar or on the entity would.
 - **33.L1 to L5** Stale comments that say sources follow the selection; target options built once; the label "small"; the select is 29 px tall with a 14 px font; the hint reads backwards ("whichever is selected").
+
+**The patch view (step 34)**
+- **34.M1** Loops are found by comparing each box's first part in evaluation order, so some ordinary wires are drawn as loops (reproduced with a transition). Fix: a proper loop search over the box graph, with the reproduction as a test.
+- **34.M2** On a phone the picture is a fifth visible at 100 %, and unreadable at the 35 % Fit. Fix: place each box just left of its nearest reader, fold chains such as flurry into one box, open scrolled to the nodes, a Fit floor near 0.6, refit on rotation.
+- **34.M3** Long wires cannot be followed. Fix: touching a box highlights its wires and dims the rest; unlit wires brighter.
+- **34.M4** The parts drawer has no close button, repeats the box's name on every row, lists `link 3 scale` where "from pulse × 28" would say more, and closes on a rebuild.
+- **34.M5** Wire colours rely on copying the order `instantiate` and `compose` give links. Fix: `compose` records where each link came from.
+- **34.M6** The header takes too much room in landscape, and the canvas has no bottom safe-area padding.
 
 **Accessibility**
 - **28.8** The canvas cannot be reached by keyboard or screen reader, and the F and J keys are only mentioned in Debug.
@@ -121,7 +133,8 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
   - 30.12 `position` is declared after its use;
   - 31.10 a doc comment is on the wrong declaration;
   - 32.7 `select` and `rebuild` each reassign the same five variables;
-  - 32.12 the debug panel shows nothing about the entities that aren't selected.
+  - 32.12 the debug panel shows nothing about the entities that aren't selected;
+  - 34.L the patch view's small touch targets and faint band labels; a source that is off looks like one at 0; "lit" means not zero rather than changing; redraw hooks that cannot fire while it is open; two compiles per redraw; every value rewritten every frame; layout split between graph and view; `Box.what`; main.ts at 534 lines.
 - **Tests:** 29.18, 30.13 and 32.13 list the gaps.
 
 ## Suggested order for the fix
