@@ -13,8 +13,8 @@
 //     the patch must restart itself on it, since its state is reused.
 //   - Only live instances are stepped. A resting one keeps its last values.
 
-import type { Patch } from "./link.ts";
-import { createState, step, type State } from "./step.ts";
+import type { Patch } from "../core/index.ts";
+import { createState, step, type State } from "../core/index.ts";
 
 export interface Instance {
   /** The instance's memory: a state of the pool's patch. */

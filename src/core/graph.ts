@@ -29,7 +29,7 @@
 // transitions are shorthand for the responses adsr and transition.
 
 import type { Curve, Patch } from "./link.ts";
-import { adsr, limitRate, transition } from "./presets/responses.ts";
+import { adsr, limitRate, transition } from "../library/presets/index.ts";
 
 /**
  * A constant, a node's name, "group=phase" (1 while the group is in that phase),

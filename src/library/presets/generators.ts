@@ -1,7 +1,7 @@
 // Generators: take in only time, give out a moving value. Each runs on its own
 // clock, an age that is never reset, so no input starts, stops or resets it.
 
-import type { Node, Ref, Shape } from "../graph.ts";
+import type { Node, Ref, Shape } from "../../core/index.ts";
 
 /**
  * `id`: moves between `low` and `high` once every `period` seconds, on its own

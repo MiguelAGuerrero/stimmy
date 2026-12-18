@@ -9,18 +9,13 @@
 
 import * as THREE from "three/webgpu";
 import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
-import type { Patch } from "../src/link.ts";
-import { compile } from "../src/graph.ts";
-import { resolve } from "../src/link.ts";
-import { carryState, createState, isSettled, step } from "../src/step.ts";
-import { oklchToLinear } from "./colour.ts";
-import { BLUE, CIRCLE_BEHAVIOURS, circleWith, type CircleBehaviour } from "./circle.ts";
-import { createPool, isLive, stepPool } from "../src/pool.ts";
-import { holderPatch, metronomePatch } from "./sources.ts";
-import type { State } from "../src/step.ts";
-import { checkComponent, eventRules, exposedValues } from "../src/component.ts";
-import { checkEvents, collectEvents, react, type Event, type EventRule, type Reaction } from "../src/events.ts";
-import { RING_LIFE, ringPatch } from "./rings.ts";
+import type { Patch, State } from "../src/core/index.ts";
+import { compile, resolve, carryState, createState, isSettled, step } from "../src/core/index.ts";
+import { oklchToLinear } from "./render/colour.ts";
+import { BLUE, CIRCLE_BEHAVIOURS, circleWith, type CircleBehaviour } from "./entities/circle.ts";
+import { createPool, isLive, stepPool, checkComponent, eventRules, exposedValues, checkEvents, collectEvents, react, type Event, type EventRule, type Reaction } from "../src/scene/index.ts";
+import { holderPatch, metronomePatch } from "./sources/index.ts";
+import { RING_LIFE, ringPatch } from "./entities/ring.ts";
 
 /** Larger than any screen, in CSS pixels: the square the circle is drawn on. */
 const CANVAS_SPAN = 8000;

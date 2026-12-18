@@ -1,0 +1,14 @@
+// The core: primitive nodes, patches and stepping. Pure: no dependencies, no
+// clock, no globals, no randomness; all memory is in State.
+//
+//   graph.ts  node types, references and the compiler
+//   link.ts   patches (properties, links, nodes) and resolve
+//   step.ts   State, createState, step, carryState, isSettled
+//
+// The compiler expands link envelopes, transitions and maxRate with three
+// library responses (adsr, transition, limitRate); presets import only the
+// core's types, so there is no loop at run time.
+
+export * from "./graph.ts";
+export * from "./link.ts";
+export * from "./step.ts";

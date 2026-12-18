@@ -1,8 +1,8 @@
 // Responses: take in a flag or a level, give out a value that unfolds over time
 // in answer to it.
 
-import type { Curve, Envelope } from "../link.ts";
-import type { GroupPhase, Node, Ref, Switch } from "../graph.ts";
+import type { Curve, Envelope } from "../../core/index.ts";
+import type { GroupPhase, Node, Ref, Switch } from "../../core/index.ts";
 import { gate } from "./detectors.ts";
 import { hold, ramp } from "./phases.ts";
 

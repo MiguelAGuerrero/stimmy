@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolve, type Patch } from "../src/link.ts";
+import { resolve, type Patch } from "../src/core/index.ts";
 
 const oculus: Patch = {
   properties: { radius: { rest: 1 }, glow: { rest: 0 } },

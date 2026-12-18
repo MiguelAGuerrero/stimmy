@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Patch } from "../src/link.ts";
-import { compile, type Node } from "../src/graph.ts";
-import { createState, step } from "../src/step.ts";
-import { gate } from "../src/presets/index.ts";
-import { excitedState } from "../web/circle.ts";
+import type { Patch } from "../src/core/index.ts";
+import { compile, type Node, createState, step } from "../src/core/index.ts";
+import { gate } from "../src/library/index.ts";
+import { excitedState } from "../web/entities/circle.ts";
 
 const DT = 0.02;
 

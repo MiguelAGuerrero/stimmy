@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assemble, checkComponent, eventRules, exposedValues, type Component } from "../src/component.ts";
-import { collectEvents } from "../src/events.ts";
-import { createState, step } from "../src/step.ts";
-import { gate } from "../src/presets/index.ts";
-import { circleWith } from "../web/circle.ts";
+import { assemble, checkComponent, eventRules, exposedValues, type Component, collectEvents } from "../src/scene/index.ts";
+import { createState, step } from "../src/core/index.ts";
+import { gate } from "../src/library/index.ts";
+import { circleWith } from "../web/entities/circle.ts";
 
 const lamp: Component = {
   patch: {

@@ -2,8 +2,8 @@
 // are building blocks for responses (adsr is a group of them) and for a
 // component's own states, which are described with the component.
 
-import type { Phase as EnvelopePhase } from "../link.ts";
-import type { GroupPhase, Ref, Shape } from "../graph.ts";
+import type { Phase as EnvelopePhase } from "../../core/index.ts";
+import type { GroupPhase, Ref, Shape } from "../../core/index.ts";
 
 /** A phase that holds `value` until a trigger leaves it. */
 export function hold(value: Ref): GroupPhase {

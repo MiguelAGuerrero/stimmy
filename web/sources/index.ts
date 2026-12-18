@@ -4,8 +4,8 @@
 // source with the hand by taking the larger value, so the main patch cannot
 // tell a source from a finger.
 
-import { cycle } from "../src/presets/index.ts";
-import type { Patch } from "../src/link.ts";
+import { cycle } from "../../src/library/index.ts";
+import type { Patch } from "../../src/core/index.ts";
 
 /** How long a metronome's tap stays down, in seconds: a short, real tap. */
 export const TAP_LENGTH = 0.08;

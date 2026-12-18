@@ -8,6 +8,26 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 2. `docs/core-architecture-diagram.svg`: the core as built. `docs/input-lifecycle-diagram.svg`: how a tap and a hold travel from the browser through a step, frame by frame.
 3. `docs/modulation-core-concepts.md`: the reference design (intent). Notes marked **As built** say where the implementation differs.
 4. `docs/engine-architecture-research.md`: how Unity and Unreal organise a scene, and what the scene system should take from them.
+5. `docs/scene-plan.md`: the scene system being built: decisions, steps, and the test of success.
+
+## Layout
+
+```
+src/                     the engine: pure TypeScript, no rendering, no dependencies
+  core/                  primitive nodes, patches, compile, step, State
+  library/presets/       presets by how they work: generators, detectors, responses, phases
+  library/behaviours/    library behaviours (breathing)
+  scene/                 behaviours and compose, components and their surface, events, pools
+web/                     the app: one consumer of the engine
+  entities/              the circle and the ring
+  sources/               metronome and holder
+  render/                colour conversion (the shader is still in main.ts)
+  public/                PWA manifest, icons, service worker
+  main.ts                the page: scene wiring, frame loop, debug panel
+test/                    node --test, TypeScript run directly
+```
+
+Each folder of `src/` has an `index.ts`, its public entry. Code outside a folder imports from that `index.ts`, never from a file inside it. `web/` and `test/` import from `src/core`, `src/library` and `src/scene`. The core's compiler uses three library responses (`adsr`, `transition`, `limitRate`) for link shorthand; presets import only the core's types.
 
 ## Working method
 
@@ -15,10 +35,10 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 - Ask clarifying questions when a request is underspecified; give one recommendation rather than a survey.
 - Keep the core pure: no dependencies, no clock, no globals, no randomness, no rendering knowledge in `src/`. Memory lives only in `State`.
 - Express behaviour as plain-data primitive nodes. New behaviours are presets that write primitives; add a primitive only when no composition of existing ones will do.
-- Presets live in `src/presets/`, one file per category by how they work: generators (time → value), detectors (values → flag), responses (flag → value over time), plus the phases groups are built from. File a new preset by what it takes in and gives out.
-- A component's own states (its moods) describe the component, not the library: write them with the component (the circle is `web/circle.ts`).
-- A behaviour is nodes plus the links that drive a component's properties (`src/behaviour.ts`), assigned with `compose`. Generic behaviours go in the library; one built on a component's own states goes with the component.
-- A component (`src/component.ts`) is a patch plus its surface, `exposes`: the properties a renderer reads and the events it announces. Components see each other through events only. Code outside a component reads only its surface; the debug panel is the one exception, and says so.
+- Presets live in `src/library/presets/`, one file per category by how they work: generators (time → value), detectors (values → flag), responses (flag → value over time), plus the phases groups are built from. File a new preset by what it takes in and gives out.
+- A component's own states (its moods) describe the component, not the library: write them with the component (the circle is `web/entities/circle.ts`).
+- A behaviour is nodes plus the links that drive a component's properties (`src/scene/behaviour.ts`), assigned with `compose`. Library behaviours are in `src/library/behaviours/`. Generic behaviours go in the library; one built on a component's own states goes with the component.
+- A component (`src/scene/component.ts`) is a patch plus its surface, `exposes`: the properties a renderer reads and the events it announces. Components see each other through events only. Code outside a component reads only its surface; the debug panel is the one exception, and says so.
 
 ## Commands
 

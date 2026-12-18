@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createPool, isLive, stepPool, wake } from "../src/pool.ts";
-import { RING_LIFE, ringPatch } from "../web/rings.ts";
+import { createPool, isLive, stepPool, wake } from "../src/scene/index.ts";
+import { RING_LIFE, ringPatch } from "../web/entities/ring.ts";
 
 const near = (actual: number | undefined, expected: number, tolerance = 1e-9) =>
   assert.ok(actual !== undefined && Math.abs(actual - expected) < tolerance, `${actual} is not ${expected}`);

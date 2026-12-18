@@ -11,8 +11,8 @@
 
 import { compose, type Behaviour } from "./behaviour.ts";
 import { checkEvents, type EventRule } from "./events.ts";
-import type { Patch } from "./link.ts";
-import type { State } from "./step.ts";
+import type { Patch } from "../core/index.ts";
+import type { State } from "../core/index.ts";
 
 /** An event a component announces: on steps where `when` is non-zero, carrying the named nodes' values. */
 export interface ExposedEvent {

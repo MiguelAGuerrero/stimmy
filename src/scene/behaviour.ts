@@ -3,13 +3,13 @@
 // them drive the component's properties, with how much each one moves.
 //
 // `compose` assigns behaviours to a component: it merges their nodes and links
-// into the component's own patch. The result is an ordinary patch, so it
+// into the component's own patch. The library's behaviours, such as breathing,
+// are in src/library/behaviours/. The result is an ordinary patch, so it
 // compiles to the same primitives as one written by hand.
 
-import type { Node } from "./graph.ts";
-import type { Link, Patch } from "./link.ts";
+import type { Node } from "../core/index.ts";
+import type { Link, Patch } from "../core/index.ts";
 import type { ExposedEvent } from "./component.ts";
-import { oscillator } from "./presets/index.ts";
 
 export interface Behaviour {
   readonly nodes: Readonly<Record<string, Node>>;
@@ -43,15 +43,4 @@ export function compose(base: Patch, behaviours: readonly Behaviour[]): Patch {
     links.push(...behaviour.links);
   }
   return { properties: base.properties, nodes, links };
-}
-
-// ---------------------------------------------------------------- the library's behaviours
-
-/**
- * Breathing: one slow, smooth cycle every `period` seconds on the component's
- * own clock, whatever the inputs are doing. `id` goes from 0 to 1 and back;
- * `drives` says which properties it moves and how far at the top of a breath.
- */
-export function breathing(id: string, { period = 4.5, drives }: { period?: number; drives: Drives }): Behaviour {
-  return { nodes: oscillator(id, { low: 0, high: 1, period }), links: drive(id, drives) };
 }

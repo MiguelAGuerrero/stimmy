@@ -293,6 +293,24 @@ Checked on an emulated phone, with the metronome: `excited` once, `calming` 3 s 
 - **Contradicts:** the reference lets instances read each other's values. Here nothing crosses between components but events and the values they carry, by the owner's choice.
 - **Not yet:** a scene that holds several components and routes one's events to another's inputs; the rings with a surface of their own.
 
+### Step 25: a standard directory structure
+
+The owner asked for the engine to follow a standard directory structure before the scene system is built. Moves only; no behaviour changed and all 126 tests pass.
+
+| Was | Now |
+|---|---|
+| `src/graph.ts`, `src/step.ts`, `src/link.ts` | `src/core/` |
+| `src/presets/` | `src/library/presets/` |
+| `breathing` in `src/behaviour.ts` | `src/library/behaviours/breathing.ts` |
+| `src/behaviour.ts`, `src/component.ts`, `src/events.ts`, `src/pool.ts` | `src/scene/` |
+| `web/circle.ts`, `web/rings.ts` | `web/entities/circle.ts`, `web/entities/ring.ts` |
+| `web/sources.ts` | `web/sources/index.ts` |
+| `web/colour.ts` | `web/render/colour.ts` |
+
+Each folder of `src/` has an `index.ts` as its public entry. Code outside a folder imports only from that entry; `web/` and `test/` import from `src/core`, `src/library` and `src/scene`. One dependency runs against the layering, and is documented: the core's compiler expands link envelopes, transitions and `maxRate` with three library responses, while presets import only the core's types, so there is no loop at run time. Earlier steps name files by their old paths.
+
+The scene system's plan, with the owner's decisions and the test of success, is in [scene-plan.md](scene-plan.md).
+
 ## Not built yet, or open
 
 | Item | Status |

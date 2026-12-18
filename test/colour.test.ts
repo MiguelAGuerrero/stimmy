@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { colourChange, hexToOklch, hueTowards, oklchToLinear } from "../web/colour.ts";
+import { colourChange, hexToOklch, hueTowards, oklchToLinear } from "../web/render/colour.ts";
 
 const close = (actual: number[], expected: number[], tolerance = 1e-3) =>
   actual.forEach((v, i) => assert.ok(Math.abs(v - expected[i]!) < tolerance, `${actual} is not ${expected}`));

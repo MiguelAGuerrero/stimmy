@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createState, step } from "../src/step.ts";
-import { holderPatch, metronomePatch, TAP_LENGTH } from "../web/sources.ts";
+import { createState, step } from "../src/core/index.ts";
+import { holderPatch, metronomePatch, TAP_LENGTH } from "../web/sources/index.ts";
 
 /** Step a patch for `seconds` in steps of `dt` and return the times its `name` property rose. */
 function rises(patch: typeof metronomePatch, name: string, inputs: Record<string, number>, seconds: number, dt: number) {

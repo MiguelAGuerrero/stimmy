@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Patch } from "../src/link.ts";
-import { adsr, countWithin, gate, oscillator, transition, wobble } from "../src/presets/index.ts";
-import { createState, isSettled, step, type State } from "../src/step.ts";
+import type { Patch } from "../src/core/index.ts";
+import { adsr, countWithin, gate, oscillator, transition, wobble } from "../src/library/index.ts";
+import { createState, isSettled, step, type State } from "../src/core/index.ts";
 
 // Every kind of memory: ages with and without limits, latches, previous loops,
 // groups, a property's rate limit, a derived state that reads a property, and

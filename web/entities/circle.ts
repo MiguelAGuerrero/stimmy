@@ -8,12 +8,10 @@
 // properties it is drawn with, and the events it announces. Its mood is not
 // readable from outside; entering and leaving excitement are announced.
 
-import type { Envelope, Patch } from "../src/link.ts";
-import type { Node, Ref } from "../src/graph.ts";
-import { adsr, countWithin, gate, hold, ramp, steadyBeat, transition, wobble } from "../src/presets/index.ts";
-import { breathing, drive, type Behaviour, type Drives } from "../src/behaviour.ts";
-import { assemble, type Component } from "../src/component.ts";
-import { colourChange, hexToOklch } from "./colour.ts";
+import type { Envelope, Patch, Node, Ref } from "../../src/core/index.ts";
+import { adsr, countWithin, gate, hold, ramp, steadyBeat, transition, wobble, breathing } from "../../src/library/index.ts";
+import { drive, type Behaviour, type Drives, assemble, type Component } from "../../src/scene/index.ts";
+import { colourChange, hexToOklch } from "../render/colour.ts";
 
 const PULSE: Envelope = {
   attack: { duration: 0.06, curve: "easeOut" },

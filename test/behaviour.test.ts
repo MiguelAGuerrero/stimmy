@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { breathing, compose } from "../src/behaviour.ts";
-import type { Patch } from "../src/link.ts";
-import { carryState, createState, step } from "../src/step.ts";
-import { circleWith } from "../web/circle.ts";
+import { compose } from "../src/scene/index.ts";
+import { breathing } from "../src/library/index.ts";
+import type { Patch } from "../src/core/index.ts";
+import { carryState, createState, step } from "../src/core/index.ts";
+import { circleWith } from "../web/entities/circle.ts";
 
 const base: Patch = {
   properties: { radius: { rest: 80 } },

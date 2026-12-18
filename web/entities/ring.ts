@@ -2,7 +2,7 @@
 // is invisible. When woken it starts at the radius it was woken with, grows
 // and fades out over its life, then rests invisible again.
 
-import type { Patch } from "../src/link.ts";
+import type { Patch } from "../../src/core/index.ts";
 
 /** Seconds a ring takes to grow and fade: also the pool's lifetime. */
 export const RING_LIFE = 1;

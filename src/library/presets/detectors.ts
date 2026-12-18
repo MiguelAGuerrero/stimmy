@@ -1,7 +1,7 @@
 // Detectors: take in values, inputs or history, give out a flag: 1 while (or
 // on the step) something is true, else 0.
 
-import type { Node, Ref } from "../graph.ts";
+import type { Node, Ref } from "../../core/index.ts";
 
 /**
  * `id`: 1 while `input` is above `threshold`, else 0. Also `id.on` and `id.off`:

@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolve, type Envelope, type Patch } from "../src/link.ts";
-import { createState, isSettled, step } from "../src/step.ts";
+import { resolve, type Envelope, type Patch, createState, isSettled, step } from "../src/core/index.ts";
 
 const near = (actual: number | undefined, expected: number, tolerance = 1e-9) =>
   assert.ok(actual !== undefined && Math.abs(actual - expected) < tolerance, `${actual} is not ${expected}`);

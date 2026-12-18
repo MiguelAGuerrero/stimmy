@@ -11,10 +11,10 @@
 // wakes an instance of the named pool, with the event's values as its
 // starting values. An event may have any number of reactions, or none.
 
-import type { Patch } from "./link.ts";
-import { compile } from "./graph.ts";
+import type { Patch } from "../core/index.ts";
+import { compile } from "../core/index.ts";
 import { wake, type Pool } from "./pool.ts";
-import type { State } from "./step.ts";
+import type { State } from "../core/index.ts";
 
 export interface EventRule {
   readonly name: string;
