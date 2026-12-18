@@ -1,0 +1,126 @@
+// Editing a sound's marks: the clip editor's operations, pure, so they can be
+// tested without a page. Each takes the marks and gives new ones, or
+// undefined when the edit would make marks that `checkMarks` refuses. Edits
+// keep marks apart rather than refusing where they can: a dragged edge stops
+// at its neighbour (the review's S.L5).
+//
+// Times are kept to a hundredth of a second, the wand's step.
+
+import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "./clip.ts";
+
+/** The shortest span the editor makes, in seconds. */
+export const SHORTEST = 0.05;
+/** A press held at least this long while recording is a span; shorter is a moment (as a touch is, live). */
+export const RECORD_HOLD = 0.25;
+
+const round = (seconds: number) => Math.round(seconds * 100) / 100;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const valid = (marks: Mark[], length: number) => (checkMarks(marks, length).length === 0 ? marks : undefined);
+
+/** Where a new span of `word` may lie around `at`: between its neighbours, or undefined if `at` is inside one. */
+function room(marks: readonly Mark[], word: string, at: number, length: number, skip = -1): { lo: number; hi: number } | undefined {
+  let lo = 0;
+  let hi = length;
+  for (const [i, mark] of marks.entries()) {
+    if (i === skip || !isSpan(mark) || mark.word !== word) continue;
+    if (mark.start <= at && at < mark.end) return undefined;
+    if (mark.end <= at) lo = Math.max(lo, mark.end);
+    if (mark.start > at) hi = Math.min(hi, mark.start);
+  }
+  return { lo, hi };
+}
+
+/** Add a moment of `word` at `at`. Refused where one of that word already is. */
+export function addMoment(marks: readonly Mark[], word: string, at: number, length: number, strength = 1): Mark[] | undefined {
+  const mark: MomentMark = { word, at: round(clamp(at, 0, length)), strength };
+  return valid([...marks, mark], length);
+}
+
+/** Add a span of `word` from `a` to `b` (either way round), shortened to the free room around `a`. */
+export function addSpan(marks: readonly Mark[], word: string, a: number, b: number, length: number, strength = 1): Mark[] | undefined {
+  const free = room(marks, word, a, length);
+  if (free === undefined) return undefined;
+  const start = round(clamp(Math.min(a, b), free.lo, free.hi));
+  const end = round(clamp(Math.max(a, b), free.lo, free.hi));
+  if (end - start < SHORTEST - 1e-9) return undefined;
+  return valid([...marks, { word, start, end, strength }], length);
+}
+
+/** Move moment `index` to `at`; refused onto another moment of its word. */
+export function moveMoment(marks: readonly Mark[], index: number, at: number, length: number): Mark[] | undefined {
+  const mark = marks[index];
+  if (mark === undefined || isSpan(mark)) return undefined;
+  return valid(marks.map((m, i) => (i === index ? { ...mark, at: round(clamp(at, 0, length)) } : m)), length);
+}
+
+/** Move one edge of span `index` to `to`, stopping at its neighbours and keeping it at least SHORTEST long. */
+export function moveEdge(marks: readonly Mark[], index: number, edge: "start" | "end", to: number, length: number): Mark[] | undefined {
+  const mark = marks[index];
+  if (mark === undefined || !isSpan(mark)) return undefined;
+  const free = room(marks, mark.word, (mark.start + mark.end) / 2, length, index)!;
+  const moved: SpanMark =
+    edge === "start"
+      ? { ...mark, start: round(clamp(to, free.lo, mark.end - SHORTEST)) }
+      : { ...mark, end: round(clamp(to, mark.start + SHORTEST, free.hi)) };
+  return valid(marks.map((m, i) => (i === index ? moved : m)), length);
+}
+
+/** Change mark `index`'s times or strength, as typed. */
+export function setMark(marks: readonly Mark[], index: number, changes: Partial<{ at: number; start: number; end: number; strength: number }>, length: number): Mark[] | undefined {
+  const mark = marks[index];
+  if (mark === undefined) return undefined;
+  const rounded = Object.fromEntries(Object.entries(changes).map(([key, v]) => [key, key === "strength" ? Math.round(v * 100) / 100 : round(v)]));
+  const changed = isSpan(mark)
+    ? { word: mark.word, start: rounded.start ?? mark.start, end: rounded.end ?? mark.end, strength: rounded.strength ?? mark.strength }
+    : { word: mark.word, at: rounded.at ?? mark.at, strength: rounded.strength ?? mark.strength };
+  return valid(marks.map((m, i) => (i === index ? changed : m)), length);
+}
+
+export function removeMark(marks: readonly Mark[], index: number): Mark[] {
+  return marks.filter((_, i) => i !== index);
+}
+
+/** The marks in time order, for the list a screen reader reads and for Tab. */
+export function inOrder(marks: readonly Mark[]): number[] {
+  const time = (m: Mark) => (isSpan(m) ? m.start : m.at);
+  return marks.map((_, i) => i).sort((a, b) => time(marks[a]!) - time(marks[b]!));
+}
+
+/**
+ * A press made while recording: on the pad (its length says what it is), or
+ * with a key that names its word.
+ */
+export interface Press {
+  readonly down: number;
+  readonly up: number;
+  readonly by: "pad" | "hit" | "note";
+}
+
+/**
+ * The marks a recording made. A pad press shorter than RECORD_HOLD is a hit,
+ * longer a note: the recording knows how long it was, so a note does not also
+ * begin with a hit, as a live touch must. Notes that overlap join; hits at the
+ * same hundredth are one.
+ */
+export function recordedMarks(presses: readonly Press[], length: number): Mark[] {
+  const hits = new Set<number>();
+  const notes: { start: number; end: number }[] = [];
+  for (const press of presses) {
+    const down = round(clamp(press.down, 0, length));
+    const up = round(clamp(press.up, 0, length));
+    const note = press.by === "note" || (press.by === "pad" && up - down >= RECORD_HOLD);
+    if (!note) hits.add(down);
+    else if (up - down >= SHORTEST - 1e-9) notes.push({ start: down, end: up });
+  }
+  notes.sort((a, b) => a.start - b.start);
+  const joined: { start: number; end: number }[] = [];
+  for (const note of notes) {
+    const last = joined.at(-1);
+    if (last !== undefined && note.start <= last.end) last.end = Math.max(last.end, note.end);
+    else joined.push({ ...note });
+  }
+  return [
+    ...joined.map((n): SpanMark => ({ word: "note", start: n.start, end: n.end, strength: 1 })),
+    ...[...hits].sort((a, b) => a - b).map((at): MomentMark => ({ word: "hit", at, strength: 1 })),
+  ];
+}

@@ -768,6 +768,62 @@ No errors.
 - **Agrees:** the plan's slice 2, and the review's amendments for it: the empty state, the 60 s question, Undo on delete, and feeling-first names with glyphs.
 - **Not yet:** marks cannot be edited, and the ✨ button to run the wand again comes with the clip editor (slice 3). A sound does not drive the circle yet (slice 4).
 
+### Step 46: the clip editor, and recording marks (interaction plan, slice 3)
+
+Built: the chosen sound in the Sounds panel is now a clip editor (`web/ui/clip-editor.ts`).
+- **The wave**, with a ruler in seconds. A touch plays from there; a drag scrolls (the browser's own pan, `touch-action: pan-x`).
+- **Two lanes**, each 44 px, named with their feeling and glyph: ▲ beat (hit) and ▬ hold (note). The vocabulary has one word of each shape, so there is no word picker yet.
+  - **The beat lane:** a touch on empty space adds a beat when the finger lifts, so a touch that became a scroll adds none. A touch within 14 px of a beat chooses it, and a drag moves it.
+  - **The hold lane:** a drag of at least 8 px across empty space draws a hold. It stops at its neighbours, so holds never overlap. A touch within 12 px of an edge takes the edge, which stops at its neighbour and keeps the hold at least 0.05 s. A touch inside a hold chooses it. A drag elsewhere scrolls.
+- **The bar:** ✨ Wand marks the sound again from its loudness; ● Record; Undo; zoom − and + (1×, 2×, 4×, 8×, keeping the middle).
+- **Recording by playing along:** ● Record plays the sound from the start and shows a large pad, scrolled into view.
+  - A press on the pad shorter than 0.25 s is a beat; a longer one is a hold, without a beat at its start. The recording knows how long a press was, which a live touch cannot.
+  - H adds a beat and N, held, a hold.
+  - When the sound ends or ■ Stop recording is pressed, what was played replaces the marks. Holds that overlap join. If nothing was played, the marks stay.
+- **The detail row**, shown only while a mark is chosen: its glyph and name, its times and strength as numbers to type, and Delete. A typed value that breaks a rule is refused with the reason.
+- **The keyboard:** the lanes are one focusable region with a dashed cursor.
+  - ← → move the cursor (Shift: by a tenth of a second);
+  - H adds a beat; N starts and then ends a hold;
+  - Tab and Shift+Tab move between marks in time order, leaving at either end;
+  - Delete removes; Space plays from the cursor or stops; Escape lets go; Ctrl/Cmd+Z undoes.
+  - The marks are listed, hidden, for a screen reader, and every change is announced in the status line.
+- **Undo:** 50 steps per sound. A drag is one step, and a delete, the wand and a recording each offer Undo in the status line.
+- **Keeping:** each change is saved, written at most every 0.3 s while a mark is dragged. The sound's "auto-marked" goes once the marks are changed, and comes back with the wand.
+- `Player.play` takes a time to start from.
+
+Pure editing (`web/sources/marks.ts`), each edit checked by `checkMarks`: add a moment or span, move a moment, move an edge (stopping at its neighbour), set times or strength, remove, order in time, and the marks a recording made.
+
+Checks: typecheck, 185 tests and the build pass. The new tests:
+- adding moments and spans, with refusals;
+- edges stopping at neighbours and at the shortest length;
+- typed values out of range refused;
+- a recording's short and long presses, joined holds, and merged beats.
+
+In a headless browser on a desktop and an iPhone 13, with the wind-up:
+- a beat added at 0.5 s and dragged to 0.8 s;
+- a hold drawn back from 1.8 s over the note, stopping at 1.2 s;
+- the note's end dragged to 0.9 s;
+- strength typed;
+- a typed end over the next hold refused;
+- Undo;
+- H at the cursor, then Tab, Delete and Ctrl+Z;
+- the wand marking the sound again;
+- a recording of one long press and one short one giving 1 hold and 1 beat;
+- zoom 4× widening the track;
+- the marks kept after a reload;
+- a tap on a phone adding a beat.
+
+No errors.
+
+- **Agrees:** the plan's slice 3 and the review's gesture grammar (S.H3): 44 px lanes, at least 24 px edge zones, a touch near a mark never adds one, a beat placed on lift, a hold needing 8 px. Also the keyboard (S.M10) and Undo (S.M11).
+- **Differs:**
+  - Two fingers scroll the wave, but there is no pinch zoom: zoom is − and +.
+  - The phone drawer is not yet resized to 50%.
+  - Tab cycles marks only while the lanes have focus.
+- **Not yet:** a sound driving the circle (slice 4).
+
+Also filed: the step 45 review (`docs/reviews/step-45-sounds.md`): two Highs (the memory held by decoded audio, a race when deleting while decoding), six Mediums, seven Lows, collected in `docs/review-findings.md` for the sweep.
+
 ## Not built yet, or open
 
 | Item | Status |

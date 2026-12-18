@@ -3,18 +3,18 @@
 //
 //   the list      one row per sound: ▶ or ■, its name and length, what its
 //                 marks say, and delete (with Undo for a few seconds)
-//   the wave      the chosen sound: its waveform, notes as bands, hits as
-//                 lines, and the playhead while it plays
+//   the clip      the chosen sound in the clip editor (clip-editor.ts): its
+//                 waveform and marks, to change, record or ask the wand for
 //
-// Marks are not edited here yet (slice 3), and a sound does not yet drive the
-// circle (slice 4): it plays.
+// A sound does not yet drive the circle (slice 4): it plays.
 
 import type { SoundRecord, SoundStore } from "../audio/store.ts";
 import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
-import { isSpan, type Mark } from "../sources/clip.ts";
-import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
+import type { Mark } from "../sources/clip.ts";
+import { plainName } from "../vocabulary.ts";
+import { createClipEditor } from "./clip-editor.ts";
 
 /** The largest file taken, and the most of a sound used. */
 const LARGEST = 10 * 1024 * 1024;
@@ -46,15 +46,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       <button type="button" class="example">Try the wind-up</button>
     </div>
     <ul class="sound-list"></ul>
-    <canvas class="wave" hidden aria-label="The chosen sound's waveform and marks"></canvas>
-    <p class="legend" hidden></p>`;
+    <div class="clip" hidden></div>`;
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
   const importButton = $<HTMLButtonElement>(".import");
   const file = $<HTMLInputElement>("input[type=file]");
   const status = $<HTMLElement>(".status");
   const list = $<HTMLUListElement>(".sound-list");
-  const wave = $<HTMLCanvasElement>(".wave");
-  const legend = $<HTMLElement>(".legend");
 
   let store: SoundStore | undefined;
   let sounds: SoundRecord[] = [];
@@ -161,15 +158,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   // ---- Playing and deleting --------------------------------------------
 
-  const toggle = async (record: SoundRecord) => {
-    if (player.playing(record.id)) {
-      player.stop(record.id);
-      show();
-      return;
-    }
+  const play = async (record: SoundRecord, from = 0, ended?: () => void) => {
     chosen = record.id;
     try {
-      player.play(record.id, await bufferOf(record), record.length, () => show());
+      player.play(record.id, await bufferOf(record), record.length, () => {
+        ended?.();
+        show();
+      }, from);
     } catch {
       buffers.delete(record.id);
       say(`Couldn't play ${record.name}.`);
@@ -177,12 +172,31 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     show();
     animate();
   };
+  const toggle = (record: SoundRecord) => {
+    if (!player.playing(record.id)) return play(record);
+    player.stop(record.id);
+    show();
+  };
+
+  /** Marks change many times a second while dragged: each sound is written at most every 0.3 s. */
+  const writing = new Map<string, number>();
+  const save = (record: SoundRecord) => {
+    sounds = sounds.map((sound) => (sound.id === record.id ? record : sound));
+    window.clearTimeout(writing.get(record.id));
+    writing.set(record.id, window.setTimeout(() => {
+      writing.delete(record.id);
+      // Not if it was deleted meanwhile.
+      if (sounds.some((sound) => sound.id === record.id)) void store!.put(sounds.find((sound) => sound.id === record.id)!);
+    }, 300));
+    show();
+  };
 
   const remove = async (record: SoundRecord) => {
     player.stop(record.id);
     if (removed !== undefined) window.clearTimeout(removed.timer);
     await store!.remove(record.id);
-    sounds = sounds.filter((sound) => sound !== record);
+    window.clearTimeout(writing.get(record.id));
+    sounds = sounds.filter((sound) => sound.id !== record.id);
     if (chosen === record.id) chosen = sounds.at(-1)?.id;
     removed = { record, timer: window.setTimeout(() => {
       buffers.delete(record.id);
@@ -246,73 +260,20 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         return row;
       }),
     );
-    const record = sounds.find((sound) => sound.id === chosen);
-    wave.hidden = legend.hidden = record === undefined;
-    if (record !== undefined) {
-      const words = [...new Set(record.marks.map((mark) => mark.word))];
-      legend.replaceChildren(
-        ...words.map((word) => {
-          const shape = wordOf(word)?.shape;
-          const span = document.createElement("span");
-          span.style.color = shape ? SHAPE_COLOURS[shape] : "";
-          span.textContent = `${shape ? SHAPE_GLYPHS[shape] : "·"} ${plainName(word)}`;
-          return span;
-        }),
-      );
-    }
-    draw();
+    editor.show(sounds.find((sound) => sound.id === chosen));
   };
 
-  /** The chosen sound's waveform, its marks, and its playhead. */
-  const draw = () => {
-    const record = sounds.find((sound) => sound.id === chosen);
-    if (record === undefined || wave.hidden) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    const width = wave.clientWidth;
-    const height = wave.clientHeight;
-    if (width === 0) return;
-    if (wave.width !== Math.round(width * ratio) || wave.height !== Math.round(height * ratio)) {
-      wave.width = Math.round(width * ratio);
-      wave.height = Math.round(height * ratio);
-    }
-    const g = wave.getContext("2d")!;
-    g.setTransform(ratio, 0, 0, ratio, 0, 0);
-    g.clearRect(0, 0, width, height);
-    const x = (seconds: number) => (seconds / record.length) * width;
-    // Spans as bands behind the wave, one lane per word, so notes of different words do not hide each other.
-    const spanWords = [...new Set(record.marks.filter(isSpan).map((mark) => mark.word))];
-    for (const mark of record.marks) {
-      if (!isSpan(mark)) continue;
-      const lane = spanWords.indexOf(mark.word);
-      const top = (lane * height) / spanWords.length;
-      g.fillStyle = SHAPE_COLOURS.span + "40";
-      g.fillRect(x(mark.start), top, x(mark.end) - x(mark.start), height / spanWords.length);
-      g.fillStyle = SHAPE_COLOURS.span;
-      g.fillRect(x(mark.end) - 1, top, 2, height / spanWords.length);
-    }
-    g.fillStyle = "#9aa3d6";
-    const middle = height / 2;
-    const bar = width / record.peaks.length;
-    record.peaks.forEach((peak, i) => {
-      const h = Math.max(1, peak * (height / 2 - 4));
-      g.fillRect(i * bar, middle - h, Math.max(1, bar - 0.5), h * 2);
-    });
-    g.fillStyle = SHAPE_COLOURS.moment;
-    for (const mark of record.marks) {
-      if (isSpan(mark)) continue;
-      g.fillRect(x(mark.at) - 1, 0, 2, height);
-      g.beginPath();
-      g.moveTo(x(mark.at) - 5, 0);
-      g.lineTo(x(mark.at) + 5, 0);
-      g.lineTo(x(mark.at), 7);
-      g.fill();
-    }
-    const playing = player.playing(record.id);
-    if (playing !== undefined) {
-      g.fillStyle = "#fff";
-      g.fillRect(x(playing.position()) - 1, 0, 2, height);
-    }
-  };
+  const draw = () => editor.draw();
+  const editor = createClipEditor($<HTMLElement>(".clip"), player, {
+    buffer: bufferOf,
+    play,
+    stop: (record) => {
+      player.stop(record.id);
+      show();
+    },
+    save,
+    say,
+  });
 
   /** The playhead moves on its own frames while a sound plays and the panel shows. */
   let animating = false;
@@ -331,7 +292,6 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     };
     requestAnimationFrame(tick);
   };
-  new ResizeObserver(() => draw()).observe(wave);
 
   // ---- Opening the store -----------------------------------------------
 

@@ -20,6 +20,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 | 40, the transport | 6a91bdc | `reviews/step-40-transport.md` |
 | 41, the bottom dock | dc03086 | `reviews/step-41-bottom-dock.md` |
 | 42, the Graph | 25ad4a0 | `reviews/step-42-graph.md` |
+| 45, the Sounds panel | 8d18d60 | `reviews/step-45-sounds.md` |
 
 ## Already settled by later steps
 
@@ -51,7 +52,18 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 - **42.H1** A Graph pad lets go as soon as the finger drifts on a phone: the pads sit in a panning container, so a moving hold becomes a scroll. Fix: the Inspector pad's `touch-action: none` and `user-select: none`.
 
+- **45.H1** Decoded audio is kept at full length (a 60 s sound cut from a long file keeps the whole file decoded) and never evicted: a few long sounds can get the tab killed on an iPhone. Fix: trim to the sound's length after decoding, and keep a small cache.
+- **45.H2** A sound deleted while it decodes plays on with no way to stop it. Fix: check that it still exists after the await.
+
 ## Medium
+
+**Sounds (step 45)**
+- **45.M1** A second import during the 60 s question loses the first.
+- **45.M2** The playhead freezes after choosing the playing sound again, or returning to the tab.
+- **45.M3** Rows are rebuilt on every change, so keyboard focus is lost. Undo after a delete is several Tabs away.
+- **45.M4** Storage writes resolve before they commit. A failed write leaves the status at "Reading…".
+- **45.M5** On iOS the audio context is created and resumed outside the tap's handler, and the `"interrupted"` state is not handled.
+- **45.M6** The wand can miss a hit at the very start (the average before the start isn't taken as silence).
 
 **The editor's shell (step 36)**
 - **36.M1** Dragged splits can make the scene zero wide and push the Inspector off screen. Fix: clamp each split against the window and the other split; re-clamp on resize.
@@ -140,6 +152,8 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **31.5** Shapes are never removed, rebuilt or disposed. This is latent while entities never end.
 
 ## Low
+
+- **45.L1 to L7** A misleading storage notice; IndexedDB's blocked and version handlers; small touch targets at 320 px; a status line that moves the list; a buffer leak on two deletes; drops outside the panel; no `role="img"`, the silent-switch hint, empty names, and duplicate imports.
 
 - **42.L1 to L6** Long wires from inputs after late placement; Fit only on window resize; Escape closes the Graph past the parts drawer; the chosen state not exposed; pads with one pointer only; small code issues.
 - **41.L1 to L8** Per-frame layout reads and allocation in the Timeline; ticks over labels; an unlabelled time axis on scene time; a rack change wipes the history; the Console keeps evicted rows under a filter; dock tabs without tab keys; the J and F hint hidden in Debug; a needless Graph rebuild and five copies of `el()`.

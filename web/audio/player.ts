@@ -13,8 +13,8 @@ export interface Playing {
 export interface Player {
   /** Decode a file into audio, refusing what the browser cannot read. */
   decode(bytes: Blob): Promise<AudioBuffer>;
-  /** Play `buffer` from the start for `length` seconds as `id`, stopping that id if it was playing. */
-  play(id: string, buffer: AudioBuffer, length: number, ended: () => void): Playing;
+  /** Play `buffer` as `id` from `from` seconds to `length`, stopping that id if it was playing. */
+  play(id: string, buffer: AudioBuffer, length: number, ended: () => void, from?: number): Playing;
   stop(id: string): void;
   playing(id: string): Playing | undefined;
 }
@@ -58,7 +58,7 @@ export function createPlayer(): Player {
     async decode(bytes) {
       return audio().decodeAudioData(await bytes.arrayBuffer());
     },
-    play(id, buffer, length, ended) {
+    play(id, buffer, length, ended, from = 0) {
       stop(id);
       const ctx = audio();
       const node = ctx.createBufferSource();
@@ -66,8 +66,8 @@ export function createPlayer(): Player {
       const gain = ctx.createGain();
       node.connect(gain).connect(ctx.destination);
       const start = ctx.currentTime;
-      node.start(start, 0, length);
-      const playing: Playing = { id, length, position: () => Math.min(ctx.currentTime - start, length) };
+      node.start(start, from, Math.max(0, length - from));
+      const playing: Playing = { id, length, position: () => Math.min(from + ctx.currentTime - start, length) };
       node.onended = () => {
         if (now.get(id)?.node !== node) return;
         now.delete(id);

@@ -1,0 +1,59 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, SHORTEST } from "../web/sources/marks.ts";
+import { checkMarks, type Mark } from "../web/sources/clip.ts";
+
+const wind: Mark[] = [
+  { word: "note", start: 0, end: 1.2, strength: 1 },
+  { word: "hit", at: 1.2, strength: 1 },
+];
+
+test("a moment is added, but not onto another of its word", () => {
+  assert.deepEqual(addMoment(wind, "hit", 0.5, 2)?.at(-1), { word: "hit", at: 0.5, strength: 1 });
+  assert.equal(addMoment(wind, "hit", 1.2, 2), undefined);
+  assert.equal(addMoment(wind, "note", 0.5, 2), undefined, "a span word is not a moment");
+});
+
+test("a span is added in the free room around where it starts", () => {
+  // Dragged back over the note: it stops at the note's end.
+  assert.deepEqual(addSpan(wind, "note", 1.8, 1.0, 2)?.at(-1), { word: "note", start: 1.2, end: 1.8, strength: 1 });
+  // Started inside a note: refused.
+  assert.equal(addSpan(wind, "note", 0.5, 1.5, 2), undefined);
+  // Too short.
+  assert.equal(addSpan(wind, "note", 1.5, 1.5 + SHORTEST / 2, 2), undefined);
+});
+
+test("an edge stops at its neighbour and keeps the span long enough", () => {
+  const two = addSpan(wind, "note", 1.5, 1.9, 2)!;
+  assert.deepEqual(moveEdge(two, 0, "end", 1.7, 2)![0], { word: "note", start: 0, end: 1.5, strength: 1 });
+  assert.deepEqual(moveEdge(two, 2, "start", -1, 2)![2], { word: "note", start: 1.2, end: 1.9, strength: 1 });
+  assert.deepEqual(moveEdge(two, 0, "end", -1, 2)![0], { word: "note", start: 0, end: SHORTEST, strength: 1 });
+});
+
+test("moving, typing and removing keep the marks valid", () => {
+  assert.deepEqual(moveMoment(wind, 1, 1.5, 2)![1], { word: "hit", at: 1.5, strength: 1 });
+  assert.deepEqual(setMark(wind, 1, { strength: 0.5 }, 2)![1], { word: "hit", at: 1.2, strength: 0.5 });
+  assert.equal(setMark(wind, 0, { end: 3 }, 2), undefined, "past the sound's end");
+  assert.equal(setMark(wind, 1, { strength: 2 }, 2), undefined);
+  assert.deepEqual(removeMark(wind, 0), [wind[1]]);
+  assert.deepEqual(inOrder([wind[1]!, wind[0]!]), [1, 0]);
+});
+
+test("a recording: short pad presses are hits, long ones notes; notes that overlap join", () => {
+  const marks = recordedMarks(
+    [
+      { down: 0.1, up: 0.15, by: "pad" },
+      { down: 0.5, up: 1.0, by: "pad" },
+      { down: 0.9, up: 1.3, by: "note" },
+      { down: 1.3, up: 1.3, by: "hit" },
+      { down: 1.301, up: 1.4, by: "hit" },
+    ],
+    2,
+  );
+  assert.deepEqual(marks, [
+    { word: "note", start: 0.5, end: 1.3, strength: 1 },
+    { word: "hit", at: 0.1, strength: 1 },
+    { word: "hit", at: 1.3, strength: 1 },
+  ]);
+  assert.deepEqual(checkMarks(marks, 2), []);
+});

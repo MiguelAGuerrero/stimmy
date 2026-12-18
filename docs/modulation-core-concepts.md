@@ -91,6 +91,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (imported sounds, step 45):** a sound is a new means. It is imported, kept on the device, and marked with words of the vocabulary, which the app suggests by finding volume onsets (hits) and loud stretches (notes) in it. Finding them is analysis in the app (`web/sources/analyse.ts`), not the core: it is pure, but it reads audio, which the core never sees. Marks do not drive an entity yet.
 
+> **As built (editing marks, step 46):** marks are changed in a clip editor, by recording them while the sound plays, or by asking the wand again. The edits are pure functions over plain data (`web/sources/marks.ts`), checked by the same `checkMarks` as an import, so a sound's marks are always ones the mapping can play.
+
 > **As built (behaviours, step 22):** a behaviour is a piece of patch, nodes plus the links that drive a component's properties, assigned to a component with `compose` (`src/behaviour.ts`). Breathing is a library behaviour; excitement is the circle's own, built on its mood. A component's patch can change while it runs: `carryState` keeps the memory of every node whose definition did not change.
 
 > **As built (preset library, step 20):** presets live in `src/presets/`, filed by how they work: generators (only time → a moving value), detectors (values or history → a flag) and responses (a flag or level → a value over time), plus the phases a group is built from. Rhythm detection (`steadyBeat`) is a library detector. A component's own states are not in the library: the circle's mood (calm, excited, settle) is written with the circle, in `web/circle.ts` (step 21).
