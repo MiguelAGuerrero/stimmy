@@ -214,8 +214,10 @@ export function patchGraph(name: string, live: LiveEntity, registry: Registry, s
     }
   }
 
-  // Columns: sources, inputs, then node boxes by their longest forward path
-  // from the inputs, then properties.
+  // Columns: sources, inputs, then node boxes, then properties. A node box
+  // goes as late as it can: just before the nearest box that reads it, so
+  // wires stay short (its longest forward path from the inputs sets how many
+  // columns there are, and where a box with no reader goes).
   const depth = new Map<string, number>();
   for (const key of order) {
     const b = boxes.get(key)!;
@@ -229,11 +231,30 @@ export function patchGraph(name: string, live: LiveEntity, registry: Registry, s
     depth.set(key, d);
   }
   const deepest = Math.max(0, ...depth.values());
+  const late = new Map<string, number>([...depth.keys()].map((key) => [key, deepest]));
+  // Evaluation order is not always the wires' order, so settle by repeating.
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const key of [...order].reverse()) {
+      if (!late.has(key)) continue;
+      let at = deepest;
+      for (const w of wires.values()) {
+        if (w.from !== key || w.back) continue;
+        const reader = late.get(w.to);
+        if (reader !== undefined) at = Math.min(at, reader - 1);
+      }
+      at = Math.max(at, depth.get(key)!);
+      if (at !== late.get(key)) {
+        late.set(key, at);
+        changed = true;
+      }
+    }
+  }
   const firstNode = sources.length > 0 ? 2 : 1;
   for (const b of boxes.values()) {
     b.column = b.kind === "source" ? 0
       : b.kind === "input" ? firstNode - 1
-      : b.kind === "node" ? firstNode + depth.get(b.key)!
+      : b.kind === "node" ? firstNode + late.get(b.key)!
       : firstNode + deepest + 1;
   }
   // Rows: down each column, by group, then in evaluation order.

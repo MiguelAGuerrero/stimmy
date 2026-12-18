@@ -60,3 +60,14 @@ test("the small circle's patch is its own nodes and breathing", () => {
   assert.deepEqual(small.groups, ["small", "breathing"]);
   assert.equal(small.boxes.filter((b) => b.kind === "source").length, 0);
 });
+
+test("a node box sits just before the nearest box that reads it", () => {
+  const last = graph.columns - 1;
+  for (const b of graph.boxes.filter((b) => b.kind === "node")) {
+    const readers = graph.wires.filter((w) => w.from === b.key && !w.back).map((w) => box(w.to)!);
+    const nearest = Math.min(last, ...readers.filter((r) => r.kind === "node" || r.kind === "property").map((r) => r.column));
+    if (readers.length > 0) assert.equal(b.column, nearest - 1, b.key);
+  }
+  // Breath drives properties only, so it is beside them.
+  assert.equal(box("node:breath")?.column, last - 1);
+});

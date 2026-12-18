@@ -108,11 +108,14 @@
       #patch .patch-body { flex: 1; overflow: auto; touch-action: pan-x pan-y; }
       .patch-canvas { position: relative; }
       .patch-canvas svg { position: absolute; inset: 0; pointer-events: none; }
-      .patch-canvas path { fill: none; stroke-width: 1.5; opacity: 0.25; }
+      .patch-canvas path { fill: none; stroke-width: 1.5; opacity: 0.45; }
       .patch-canvas path.live { opacity: 0.95; stroke-width: 2; }
+      /* A chosen box: its wires stand out, the rest fall back. */
+      .patch-canvas svg.focused path { opacity: 0.12; }
+      .patch-canvas svg.focused path.near { opacity: 1; stroke-width: 2.5; }
       .patch-band { position: absolute; box-sizing: border-box; border: 1px dashed; border-radius: 10px; opacity: 0.45;
         padding: 3px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-      .patch-heading { position: absolute; top: 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.5; }
+      .patch-heading { position: absolute; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.5; }
       .patch-box { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 3px 8px; overflow: hidden;
         text-align: left; background: #12121c; border: 1.5px solid; border-radius: 8px; }
       .patch-box b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -120,9 +123,14 @@
       .patch-box i { font-style: normal; font-variant-numeric: tabular-nums; color: #fff; }
       .patch-box.input, .patch-box.source, .patch-box.property { border-style: dotted; border-color: #8a90b0 !important; }
       .patch-box.chosen { background: #2a2f4a; }
+      .patch-box[aria-pressed="true"] { background: #3a4378; }
+      .patch-box.source[aria-pressed="false"] i { opacity: 0.5; }
       .patch-detail { max-height: 38%; overflow: auto; padding: 8px calc(14px + env(safe-area-inset-right)) 12px 14px;
         background: rgba(16, 16, 24, 0.97); border-top: 1px solid #343a5c; }
-      .patch-detail h3 { margin: 2px 0; font-size: 15px; }
+      .patch-detail header { display: flex; align-items: center; gap: 8px; }
+      .patch-detail h3 { flex: 1; margin: 2px 0; font-size: 15px; }
+      .patch-detail .patch-open { padding: 6px 12px; font-size: 13px; background: #1c2038; border: 1px solid #5568d8; border-radius: 6px; }
+      .patch-detail .patch-detail-close { width: 44px; height: 36px; font-size: 20px; background: none; border: 0; }
       .patch-detail .hint { margin: 2px 0 8px; font-size: 12px; opacity: 0.6; }
       .patch-detail table { border-collapse: collapse; font: 12px ui-monospace, Menlo, Consolas, monospace; }
       .patch-detail td { padding: 1px 10px 1px 0; }
@@ -180,6 +188,8 @@
       .chain .about { flex-basis: 100%; }
       .chain .cards { display: flex; align-items: flex-start; gap: 6px; overflow-x: auto; }
       .chain .card { flex: none; width: 168px; box-sizing: border-box; padding: 6px 8px; font-size: 12px; background: #12121c; border: 1px solid #23263a; border-radius: 6px; }
+      .chain .card.found { animation: found 1.2s ease-out; }
+      @keyframes found { from { border-color: #fff; box-shadow: 0 0 0 2px #5568d8; } }
       .chain .card .name { display: block; font-weight: 600; overflow-wrap: anywhere; }
       .chain .card .head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
       .chain .card .now { font-variant-numeric: tabular-nums; opacity: 0.85; }
@@ -252,7 +262,7 @@
             <button type="button" class="patch-close" data-close aria-label="Close the graph">×</button>
             <div class="patch-legend"></div>
           </header>
-          <p class="patch-hint">Live, left to right: what it reads, to what it draws. A lit wire is carrying a value; dashed is a loop. Touch a box for its parts.</p>
+          <p class="patch-hint"></p>
           <div class="patch-body"></div>
           <section class="patch-detail" aria-label="Parts" hidden></section>
         </section>

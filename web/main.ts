@@ -16,7 +16,7 @@ import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { drawScene } from "./render/draw.ts";
 import { createHand } from "./ui/hand.ts";
 import { attachGestures } from "./ui/gestures.ts";
-import { attachShell, type Panel } from "./ui/shell.ts";
+import { attachShell, PHONE, type Panel } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { attachTransport, clock, STEP } from "./ui/transport.ts";
 import { createTimeline } from "./ui/timeline.ts";
@@ -368,20 +368,45 @@ let patchView: PatchView | undefined;
 /** Draw the Graph afresh for the selected entity, if it shows. */
 function showPatch(): void {
   patchView = undefined;
+  // A pad held from the Graph is about to be replaced, and would never be let go.
+  for (const name of Object.keys(world.entities)) for (const input of GESTURES) hand.set(name, input, "graph", false);
   if (!shell.showing("graph")) return;
-  const live = world.entities[selected]!;
-  const wired = sources.filter((source) => source.target === selected).map((source) => ({ name: source.name, input: source.drives }));
-  const graph = patchGraph(selected, live, LIBRARY, wired);
+  const name = selected;
+  const live = world.entities[name]!;
+  const offered = sources.filter((source) => source.drives in (live.entity.exposes.inputs ?? {}));
+  const isOn = (source: Source) => source.state !== undefined && source.target === name;
+  const graph = patchGraph(name, live, LIBRARY, offered.map((source) => ({ name: source.name, input: source.drives })));
   const state = live.state;
-  const ops = new Map(compile(live.entity.patch).order.map((entry) => [entry.id, entry.node.op as string]));
-  patchView = renderPatchView(patchSection, selected, graph, {
+  const program_ = compile(live.entity.patch);
+  const ops = new Map(program_.order.map((entry) => [entry.id, entry.node.op as string]));
+  const kinds = new Map(deviceChain(name, live.definition, live.racks, LIBRARY).frames.flatMap((frame) => frame.devices.map((d) => [d.id, d.kind] as const)));
+  patchView = renderPatchView(patchSection, labelOf(name), graph, {
     node: (id) => state.nodes[id]?.output ?? (id in state.values ? state.values[id] : undefined),
     phase: (id) => state.nodes[id]?.group?.phase,
-    property: (name) => state.values[name]!,
-    input: (name) => inputs[selected]![name] ?? 0,
-    source: (name) => sources.find((source) => source.name === name)!.value,
+    property: (property) => state.values[property]!,
+    input: (input) => inputs[name]![input] ?? 0,
+    source: (source) => sources.find((s) => s.name === source)!.value,
     op: (id) => ops.get(id) ?? "",
-  });
+    link: (index) => {
+      const link = live.entity.patch.links[index];
+      return link === undefined ? undefined : { from: link.from, scale: link.scale ?? 1 };
+    },
+    kind: (node) => kinds.get(node),
+    pads: GESTURES,
+    pad: (input, down) => hand.set(name, input, "graph", down),
+    sourceOn: (source) => isOn(sources.find((s) => s.name === source)!),
+    switchSource: (source) => {
+      const found = sources.find((s) => s.name === source)!;
+      switchSource(found, !isOn(found), name);
+    },
+    openDevice: (node) => {
+      shell.open("devices");
+      devices?.reveal(node);
+    },
+    chose: (node) => {
+      if (shell.showing("devices")) devices?.reveal(node, false);
+    },
+  }, window.matchMedia(PHONE).matches);
 }
 
 // The transport, in the top bar (ui/transport.ts).
@@ -406,7 +431,7 @@ let shown = "";
 const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
-  const now = (["graph", "console", "inspector"] as Panel[]).filter((panel) => shell.showing(panel)).join(" ");
+  const now = (["graph", "console", "inspector"] as Panel[]).filter((panel) => shell.showing(panel)).join(" ") + (window.matchMedia(PHONE).matches ? " phone" : "");
   if (now !== shown) {
     shown = now;
     showPatch();
@@ -546,6 +571,8 @@ function origin(): { x: number; y: number } {
     size < 2 * margin ? centre : Math.min(Math.max(centre, margin - offset), size - margin - offset);
   return { x: keep(box.width / 2, at.x, box.width), y: keep(height / 2, at.y, height) };
 }
+
+window.addEventListener("resize", () => patchView?.fit());
 
 /** The size and centre last laid out, so a resize that changes neither does nothing. */
 let laidOut = "";

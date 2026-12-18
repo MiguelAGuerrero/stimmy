@@ -672,6 +672,21 @@ Checks: typecheck, 165 tests and the build pass; the new tests check phase spans
 - **Agrees:** the plan's bottom dock.
 - **Not yet:** scrubbing the timeline, zoom, lanes for other entities, recording to a file; the Console's events cannot be replayed.
 
+### Step 42: the Graph in its tab (editor plan, slice 7)
+
+Built: the step 34 patch view, finished as the Graph tab (`web/ui/patch-view.ts`).
+- **Top to bottom on a phone**, left to right on a desktop: the same columns, turned. Turning the phone redraws it.
+- **Each node beside what reads it** (`patchGraph`): a node box goes in the column just before its nearest reader, not at its longest distance from the inputs, so wires are short. Breath now sits beside the properties it drives.
+- **Kinds as in the chain:** a node box's border is its device kind's colour (generator, detector, response, state machine, primitive), and its line names the kind; the bands still show which rack brought it.
+- **Nodes that open their device:** choosing a node box shows its parts, with "Open its device", which brings the Devices panel to the front (on a phone, its drawer) and focuses the card, marked for a moment. On a desktop, where both show, choosing a node also scrolls the chain to its card.
+- **Driving it from the Graph** (34.H3): tap and press are held from their boxes, as the Inspector's pads; a source box switches its source.
+- **The step 34 review's fixes:** a chosen box lights its wires and dims the rest, and unlit wires are brighter (34.M3); the parts drawer has a close button and "Open its device", names parts without the box's name, names a link's parts by what the link reads and its scale ("from loudness × 40"), and stays open across a rebuild (34.M4); Fit shrinks no further than 0.6 and refits on resize (34.M2).
+
+Checks: typecheck, 166 tests and the build pass; the new test checks that every node box sits just before its nearest reader. On a 1280 × 800 desktop: choosing pulse lights its 4 wires and marks its card in the chain; holding tap from its box gives tap 1, and letting go releases it; the metronome's box switches it on; radius's parts read "from loudness × 40.0: scale"; "Open its device" focuses mood.rhythm's card; the close button closes the parts. On an emulated phone the Graph runs top to bottom, 1202 × 1014 px; "Open its device" on pulse opens the Devices drawer with pulse's card focused. No errors.
+
+- **Agrees:** the plan's Graph.
+- **Not yet:** folding chains such as flurry into one box (34.M2); on a phone the picture is about three screens wide and is panned. Loops are still found by evaluation order (34.M1).
+
 ## Not built yet, or open
 
 | Item | Status |

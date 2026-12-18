@@ -9,7 +9,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 3. `docs/modulation-core-concepts.md`: the reference design (intent). Notes marked **As built** say where the implementation differs.
 4. `docs/engine-architecture-research.md`: how Unity and Unreal organise a scene, and what the scene system should take from them.
 5. `docs/scene-plan.md`: the scene system being built: decisions, steps, and the test of success. `docs/library-survey.md`: why it is hand-rolled rather than built on an ECS or engine library.
-6. `docs/editor-plan.md`: the scene editor being built, after Unity, Unreal and DAWs: panels, modes, slices, and a mockup in `docs/mockups/`.
+6. `docs/editor-plan.md`: the scene editor, after Unity, Unreal and DAWs (built in steps 35 to 42): panels, modes, slices, and a mockup in `docs/mockups/`.
 
 ## Layout
 
@@ -24,7 +24,7 @@ web/                     the app: one consumer of the engine
   entities/              the circle, the small circle and the ring, as plain data
   sources/               metronome and holder
   render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
-  ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, device chain, patch view
+  ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, device chain, transport, timeline, console, project, graph
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data
   main.ts                the page: runs the scene, frame loop, editor wiring, debug panel

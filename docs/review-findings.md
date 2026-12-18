@@ -18,6 +18,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 | 38, the Inspector | 8c0e2dc | `reviews/step-38-inspector.md` |
 | 39, the device chain | 8628edf | `reviews/step-39-device-chain.md` |
 | 40, the transport | 6a91bdc | `reviews/step-40-transport.md` |
+| 41, the bottom dock | dc03086 | `reviews/step-41-bottom-dock.md` |
 
 ## Already settled by later steps
 
@@ -36,6 +37,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **28.20**, "circle" hard-coded next to `selected`: step 32 made the page act on the selected entity.
 - **28.22**, partly: `onTouch` is now used, to select. The doc mismatch it names still stands.
 
+- **34.H3**, **34.M3** and **34.M4**, the Graph: step 42 lets tap and press be held from their boxes and a source box switch its source; a chosen box lights its wires and dims the rest, unlit wires are brighter; the parts drawer has a close button, short part names, links named "from pulse × 28", and stays open across a rebuild.
 - **40.L1**, screenshots committed to the repo root: removed in step 41, and `/*.png` ignored.
 - **36.L5**, `#graph` naming the Console's chart: step 41 removed that chart; the Timeline replaces it.
 
@@ -43,7 +45,6 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 - **28.1** Every edit in the inspector or the behaviours panel rebuilds the panel, which loses focus and scroll. Fix: update the panel in place, and rebuild only when its structure changes.
 - **32.2** A held F or J key gets stuck on the old entity when the selection changes: key up releases whatever is selected then. Fix: remember the entity each key went to, or release key holds in `select`.
-- **34.H3** You cannot drive the circle while the patch view is open, so you cannot watch a tap travel through it on a phone. Fix: let the `tap` and `press` boxes hold their inputs and a source box switch its source (the patch stays read-only), or split the screen.
 - **31.1** Each shape's square shows as a black box on the page background. The renderer clears to transparent, and additive blending writes opaque black inside each square. This is the "strip at the bottom" step 31 noted, and it shows whenever the halo's square is smaller than the screen (a 660 px box on a desktop). Fix: one line, `alpha: false` on the renderer or an opaque clear colour.
 - **36.H1** Landscape phones get the desktop layout: at 844 × 390 the scene view is 304 × 74 px. Fix: the phone layout also below 500 px high.
 
@@ -64,6 +65,13 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **39.M1** An edit to an unassigned rack is never checked, and assigning it afterwards throws uncaught, leaving the switch on. Fix: catch in `assign` and put the switch back, or check against every offered rack.
 - **39.M2** A refusal shows only as a red border and a `title`: invisible on a phone, not announced, and the bad value stays. Fix: a visible status line and the last good value back.
 - **39.M3** An edit resets each frame's inner scroll. Fix: keep `.cards` scroll too.
+
+**The bottom dock (step 41)**
+- **41.M1** The Project panel is drawn once from the scene's data and goes stale after a rack is assigned. Fix: build it from the running scene, and mark the selection.
+- **41.M2** The Timeline canvas is missing from the accessibility tree. Fix: `role="img"` and a text summary.
+- **41.M3** A phase's colour changes as the window scrolls. Fix: keep colours from first sight.
+- **41.M4** On a phone the Timeline and Console share one cramped scroller. Fix: the Console as its own scroller, or a switch.
+- **41.M5** The Timeline is clipped when the dock is small. Fix: let the lanes shrink.
 
 **The transport (step 40)**
 - **40.M1** The tempo field keeps a value the metronome was clamped away from. Fix: always rewrite it after a change.
@@ -97,9 +105,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 **The patch view (step 34)**
 - **34.M1** Loops are found by comparing each box's first part in evaluation order, so some ordinary wires are drawn as loops (reproduced with a transition). Fix: a proper loop search over the box graph, with the reproduction as a test.
-- **34.M2** On a phone the picture is a fifth visible at 100 %, and unreadable at the 35 % Fit. Fix: place each box just left of its nearest reader, fold chains such as flurry into one box, open scrolled to the nodes, a Fit floor near 0.6, refit on rotation.
-- **34.M3** Long wires cannot be followed. Fix: touching a box highlights its wires and dims the rest; unlit wires brighter.
-- **34.M4** The parts drawer has no close button, repeats the box's name on every row, lists `link 3 scale` where "from pulse × 28" would say more, and closes on a rebuild.
+- **34.M2**, partly: step 42 places each box beside its nearest reader, turns the picture top to bottom on a phone, raises Fit's floor to 0.6 and refits on resize. Still open: fold chains such as flurry into one box; the phone picture is still about three screens wide (1202 px), to pan.
 - **34.M5** Wire colours rely on copying the order `instantiate` and `compose` give links. Fix: `compose` records where each link came from.
 - **34.M6** The header takes too much room in landscape, and the canvas has no bottom safe-area padding.
 
@@ -126,6 +132,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 ## Low
 
+- **41.L1 to L8** Per-frame layout reads and allocation in the Timeline; ticks over labels; an unlabelled time axis on scene time; a rack change wipes the history; the Console keeps evicted rows under a filter; dock tabs without tab keys; the J and F hint hidden in Debug; a needless Graph rebuild and five copies of `el()`.
 - **40.L2 to L5** The clock's label is not read; a typed tempo off the period field's step; each spinner click rebuilds the panels; the meter's step figure has no unit.
 - **39.L1 to L6** Typed generator values ignore limits; a hidden rebuild resets the strip; four decimals hide true values; a cancelled scrub commits; tapping a name opens the phone keyboard; an orphaned doc comment on `Entry`.
 - **38.L1 to L4** Chip text rewritten every frame; a rest outside the range breaks the bar; the row's accessible name includes every chip; pads have no `aria-pressed` and let go when one of two fingers lifts.

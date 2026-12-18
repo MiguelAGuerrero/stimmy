@@ -136,7 +136,7 @@ Each slice is the least that works, checked on a phone and a desktop, and review
    - The Behaviours and Sources sheets go.
 5. **Done (step 40).** **The transport.** Play, pause and step; the clock and tempo.
 6. **Done (step 41).** **The rest of the bottom dock.** Timeline lanes with event markers, the Console with filters, and the Project panel.
-7. **The Graph in its tab.**
+7. **Done (step 42).** **The Graph in its tab.**
    - Top to bottom on phones.
    - Nodes that open their device.
    - Kinds as in the chain.

@@ -54,6 +54,8 @@ export interface ChainHooks {
 export interface DeviceChain {
   /** Show the values now. Call once a frame while it shows. */
   update(): void;
+  /** Bring a device's card into view, marked for a moment, and focus it unless `focus` is false. */
+  reveal(id: string, focus?: boolean): void;
 }
 
 export const KIND_COLOURS: Readonly<Record<DeviceKind | "input", string>> = {
@@ -211,6 +213,8 @@ export function renderDeviceChain(container: HTMLElement, name: string, chain: C
   function card(device: Device, running: boolean): HTMLElement {
     const now = el("span", "now");
     const article = el("article", "card", el("b", "name", device.id), el("div", "head", tag(device.kind), now));
+    article.dataset.device = device.id;
+    article.tabIndex = -1;
     article.append(el("p", "what", device.what + (device.reads.length > 0 ? ` · reads ${device.reads.join(", ")}` : "")));
     if (device.states !== undefined) {
       const states = device.states.map((state) => el("span", "state", state));
@@ -232,7 +236,21 @@ export function renderDeviceChain(container: HTMLElement, name: string, chain: C
   }
 
   restore();
-  const chain_ = { update: () => updates.forEach((update) => update()) };
+  const chain_ = {
+    update: () => updates.forEach((update) => update()),
+    reveal(id: string, focus = true) {
+      const card = [...strip.querySelectorAll<HTMLElement>("[data-device]")].find((c) => c.dataset.device === id);
+      if (card === undefined) return;
+      const frame = card.closest<HTMLElement>(".frame")!;
+      strip.scrollTo({ left: frame.offsetLeft - strip.offsetLeft });
+      const cards = card.parentElement!;
+      cards.scrollTo({ left: card.offsetLeft - cards.offsetLeft });
+      if (focus) card.focus({ preventScroll: true });
+      card.classList.remove("found");
+      void card.offsetWidth;
+      card.classList.add("found");
+    },
+  };
   chain_.update();
   return chain_;
 }

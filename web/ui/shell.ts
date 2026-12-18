@@ -37,6 +37,8 @@ export interface Shell {
   /** The part of the screen a drawer covers over the scene, if one is open (phones only). */
   covering(): DOMRect | undefined;
   setMode(mode: Mode): void;
+  /** Bring a dock panel to the front: its dock tab, or on a phone its drawer. */
+  open(panel: "devices" | "timeline"): void;
 }
 
 /** Below this width the page is laid out for a phone. */
@@ -156,6 +158,14 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     },
     setMode(next) {
       mode = next;
+      apply();
+    },
+    open(name) {
+      dock = name;
+      if (phone.matches) {
+        drawer = name;
+        centre = "scene";
+      }
       apply();
     },
   };
