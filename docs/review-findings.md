@@ -1,0 +1,125 @@
+# Review findings: the deferred fix
+
+One review agent read each scene-plan step after it was built, for UI, UX, performance, coding practice and code quality. The full reports are in `reviews/`. This page collects their findings for one sweeping fix. **Nothing here is fixed yet:** the fix waits until the owner has tried the app.
+
+References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-28-editor-ui.md`. File and line numbers are as of the reviewed commit.
+
+| Step | Commit | Report |
+|---|---|---|
+| 28, the editor UI | fd8e387 | `reviews/step-28-editor-ui.md` |
+| 29, routes | 5e7d935 | `reviews/step-29-routes.md` |
+| 30, positions | c67e863 | `reviews/step-30-positions.md` |
+| 31, rendering per entity | e502c19 | `reviews/step-31-rendering.md` |
+| 32, the second circle | 6d1addf | `reviews/step-32-second-circle.md` |
+
+## Already settled by later steps
+
+- **29.9**, the shader's four fixed ring slots: step 31 removed the shader. Each instance has its own mesh.
+- **28.20**, "circle" hard-coded next to `selected`: step 32 made the page act on the selected entity.
+- **28.22**, partly: `onTouch` is now used, to select. The doc mismatch it names still stands.
+
+## High
+
+- **28.1** Every edit in the inspector or the behaviours panel rebuilds the panel, which loses focus and scroll. Fix: update the panel in place, and rebuild only when its structure changes.
+- **28.2** The toolbar overflows narrow phones. Fix: let it scroll, or use icon buttons.
+- **32.1** With any panel open, the selected small circle sits under the toolbar, where it can't be seen or touched. This is 30.1 on the default layout, the most common path. Fix: as for 30.1, below.
+- **32.2** A held F or J key gets stuck on the old entity when the selection changes: key up releases whatever is selected then. Fix: remember the entity each key went to, or release key holds in `select`.
+- **31.1** Each shape's square shows as a black box on the page background. The renderer clears to transparent, and additive blending writes opaque black inside each square. This is the "strip at the bottom" step 31 noted, and it shows whenever the halo's square is smaller than the screen (a 660 px box on a desktop). Fix: one line, `alpha: false` on the renderer or an opaque clear colour.
+
+## Medium
+
+**The view and the sheet**
+- **28.11, 28.12, 30.1, 32.1** The scene is centred on its origin, not on what is selected. The circle jumps when the sheet changes height, and it sits under the toolbar in landscape or once it has moved. Fix: one camera rule that keeps the selected entity in the space between the toolbar and the sheet, eased rather than jumping.
+
+**Editing on a phone**
+- **28.3** Touching the circle does not commit a half-typed field.
+- **28.4** An invalid edit is shown only by a red border.
+- **28.5** A rest outside its range is accepted silently.
+- **28.6** Touch targets are below 44 px.
+- **28.7** iOS zooms in on fields under 16 px.
+- **30.2** The iOS decimal keypad has no minus key, so a position cannot be made negative.
+- **30.3** A position has no bounds and no reset: an entity can be lost off screen.
+
+**Selection and the second circle**
+- **32.3** The sources follow the selection: selecting the small circle moves the metronome onto it, so the circle calms and the route stops. Fix: give each source its own target.
+- **32.4** No mark on the canvas shows what is selected, and every touch that selects also taps.
+- **32.5** The hint reads "touch the small": entities need a display label.
+- **32.6** The small circle copies the circle's link sizes in pixels, so a pulse swells it by 78 % and steady taps hold it flat at its maximum. It also carries the unused `excitement` behaviour. Fix: scale its links, or give it its own.
+
+**Accessibility**
+- **28.8** The canvas cannot be reached by keyboard or screen reader, and the F and J keys are only mentioned in Debug.
+
+**The engine's checks and semantics**
+- **29.1** An instance's events on its last step are dropped.
+- **29.2** A recycled instance never announces `ended`.
+- **29.3** Negative given values are floored at 0.
+- **29.4** A route's carried value is not checked, though the comment says it is.
+- **29.5** A route that is neither spawn nor give crashes.
+- **29.6** `replaceEntity` does not re-check routes.
+- **29.7** Given values ignore the input's declared range.
+- **30.4** Positions are never checked: a missing position gives a TypeError, and NaN hides the entity.
+
+**Code quality and performance**
+- **28.9** The inspector and the hit test read an entity's state, not its surface.
+- **28.10** The DOM is written every active frame, even when nothing shows it.
+- **29.8** The ring's life is written in five places.
+- **31.2** Overdraw: from one full-screen pass to five or six blended ones with four rings live. Fix: annulus geometry, or one instanced mesh for rings.
+- **31.4** A bad shape name or a missing property throws in every frame. Fix: check shapes once, when the scene is set up.
+- **31.5** Shapes are never removed, rebuilt or disposed. This is latent while entities never end.
+
+## Low
+
+- **UX:**
+  - 28.13 the toolbar's empty strip blocks touches;
+  - 28.16 Escape applies a pending edit;
+  - 28.18 the inspector can leave the circle red for good;
+  - 28.19 the properties table is too wide;
+  - 29.10 `ended` events crowd the debug log;
+  - 29.20 rings start a frame late;
+  - 31.3 the ring's glow is cut off at radius + 60, a faint square on OLED once 31.1 is fixed.
+- **Practice:**
+  - 28.14 the right and middle mouse buttons tap;
+  - 28.15 `releaseAll` does not know about the gesture timers;
+  - 28.17 the toolbar's toggle semantics;
+  - 28.24 `replaceEntity` builds a State only to throw it away;
+  - 29.14 `Routed` has no tag;
+  - 29.15 `ended` can clash with an entity's own event;
+  - 29.17 `pending` and `time` are memory outside State;
+  - 29.19 the check order gives a misleading clash error;
+  - 30.5 an instance spawned by an instance is placed at its parent;
+  - 30.6 a cycle is reported against the wrong entity;
+  - 31.6 entity and instance keys share one map;
+  - 31.9 the ring's hue input range (0 to 360) is narrower than the hues it is given (up to about 449);
+  - 32.8 the cast on `SCENE.entities[selected]`: keep a map of original definitions;
+  - 32.9 the hit test picks the nearest centre, not the disc drawn on top;
+  - 32.11 `inputs` and `given` go stale if a rebuild changes an entity's inputs;
+  - 31.11 `shape` and `LiveTemplate.definition` put a renderer concern in the engine's types: record it as a decision, or move it to `web/`.
+- **Performance:**
+  - 28.23, 29.11, 29.12 and 30.7 allocations every step, and on idle frames;
+  - 29.13 `possibleEvents` instantiates once per route;
+  - 30.7 `place` runs every step even when nothing moved;
+  - 31.7 the renderer allocates every frame and converts each colour every frame;
+  - 32.10 the frame loop allocates per entity every frame, idle frames included;
+  - 31.8 one material per mesh: a small hitch on each of the first rings.
+- **Code quality:**
+  - 28.21 main.ts is too large and mixes concerns;
+  - 28.22 docs that disagree with gestures;
+  - 29.16 stale docs about event times;
+  - 30.8 placement state is split, and partly stale;
+  - 30.9 `Template` repeats `Placement`;
+  - 30.10 a stale doc on `stepScene`;
+  - 30.11 a misplaced doc comment in the tests;
+  - 30.12 `position` is declared after its use;
+  - 31.10 a doc comment is on the wrong declaration;
+  - 32.7 `select` and `rebuild` each reassign the same five variables;
+  - 32.12 the debug panel shows nothing about the entities that aren't selected.
+- **Tests:** 29.18, 30.13 and 32.13 list the gaps.
+
+## Suggested order for the fix
+
+0. The black box (31.1): one line, and the most visible fault.
+1. The engine's semantics and checks (29.1 to 29.7, 30.4): small, tested, and nothing visible depends on how they are fixed.
+2. The view and the sheet (28.11, 28.12, 30.1, 32.1), the stuck key (32.2) and the sources' target (32.3), then the panels' focus (28.1) and the toolbar (28.2): these are what the owner will notice first.
+3. Editing on a phone (28.3 to 28.7, 30.2, 30.3) and accessibility (28.8).
+4. Split main.ts (28.21) while fixing the per-frame DOM writes and allocations.
+5. The lows, then the test gaps.

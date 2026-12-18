@@ -37,7 +37,7 @@ A read-only survey ([library-survey.md](library-survey.md)) compared established
 
 ## Reviews
 
-After each step a read-only review agent checks UI, UX, performance, best practices and code quality. Its reports are in [reviews/](reviews/). The owner chose one sweeping fix at the end, after trying the app, so findings are recorded, not fixed, as the steps go.
+After each step a read-only review agent checks UI, UX, performance, best practices and code quality. Its reports are in [reviews/](reviews/). The owner chose one sweeping fix at the end, after trying the app, so findings are recorded, not fixed, as the steps go. [review-findings.md](review-findings.md) collects them all, by severity, with a suggested order for the fix.
 
 ## Steps
 
