@@ -71,6 +71,8 @@ A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that gr
 | Sources of input | A **patch** whose properties are named after the inputs it drives, stepped beside the main patch; merged with the hand by the larger value; open loop (does not read the engine); settings are its inputs, set by sliders | Sources built into the main patch; sources that react to the engine | Step 19 |
 | How presets are organised | A library in `src/presets/`, by **how each works**: generators (time → value), detectors (values → flag), responses (flag → value over time); plus the phases groups are built from | By purpose (calming, discharge, energising); purpose may come later as tags on behaviours | Step 20 |
 | A component's states (moods such as calm, excited) | **Described with the component**, not in the library: they say what this component is, not a general tool | A "states" category in the library | Step 21 |
+| Behaviours | A **behaviour** is nodes plus the links that drive a component's properties (`src/behaviour.ts`), assigned with `compose`. Library behaviours (breathing) live in `src/`; a behaviour built on a component's own states (excitement) lives with the component | Typing a behaviour's links into the component's patch by hand | Step 22 |
+| Changing a running component's patch | `carryState`: a node defined exactly the same in both patches keeps its memory; new nodes start fresh; removed ones are dropped | Restarting the component from scratch | Step 22 |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -247,6 +249,21 @@ The owner's correction to step 20: states describe a component, so they are not 
 
 - **Clarifies:** the library holds *how things work*; a component file holds *what this component is*. A detector such as `steadyBeat` is a tool; "excited when the beat is steady" is a fact about the circle.
 
+### Step 22: behaviours: breathing and excitement, assignable
+
+Built:
+
+- `src/behaviour.ts`: a `Behaviour` is `{nodes, links}`; `drive(from, {property: amount})` writes its links; `compose(component, behaviours)` assigns them, and refuses a name used twice. The library's first behaviour, `breathing(id, {period, drives})`, is an oscillator plus its links.
+- `carryState(from, state, to)` in `src/step.ts`: the state for a changed patch, continuing from the old one. A node whose definition is identical in both keeps its memory (compared as JSON); any other starts as in `createState`; time and property values carry over; the old state is untouched.
+- `web/circle.ts`: `circleBase` (the circle with no behaviours), `CIRCLE_BEHAVIOURS` (`breathing`: radius 6.4, glow 0.12, every 4.5 s; `excitement`: the circle's mood driving `fill.h`, plus `excitedTap`), and `circleWith(names)`. Excitement stays with the circle because it is built on the circle's own states (step 21).
+- The page assigns both at start. Checkboxes under "Behaviours assigned to the circle" switch each while it runs: the patch is rebuilt, state carried over, the events that depend on excitement (`beat`, `excited tap` and the rings' reaction) added or removed. The debug panel says when excitement is not assigned.
+
+Checked on an emulated phone: with breathing off the radius holds at 80 and the page rests (no frames drawn); breathing back on while excited keeps the circle excited; with excitement off, taps still arrive but no ring wakes; on again, the metronome re-excites it within 5 s. 8 new tests.
+
+- **Agrees:** the reference's patch is "a set of nodes and connections"; a behaviour is a smaller one, and composing them gives an ordinary patch.
+- **Unanticipated:** a running component's patch can change. Memory is matched by node name and definition, which follows from memory living only in `State`, by name.
+- **Not yet:** a behaviour's settings (breathing's period, excitement's depth) on the page; behaviours for press and tap; purpose tags on behaviours.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -266,4 +283,4 @@ The owner's correction to step 20: states describe a component, so they are not 
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | Usable but covers the controls |
 | Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in code |
-| The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true. Either accept it (breathing is always moving) or let the page skip frames when only breathing changes |
+| The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true while breathing is assigned. With breathing unassigned the page rests (step 22) |

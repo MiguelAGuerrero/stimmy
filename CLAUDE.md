@@ -16,6 +16,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 - Express behaviour as plain-data primitive nodes. New behaviours are presets that write primitives; add a primitive only when no composition of existing ones will do.
 - Presets live in `src/presets/`, one file per category by how they work: generators (time → value), detectors (values → flag), responses (flag → value over time), plus the phases groups are built from. File a new preset by what it takes in and gives out.
 - A component's own states (its moods) describe the component, not the library: write them with the component (the circle is `web/circle.ts`).
+- A behaviour is nodes plus the links that drive a component's properties (`src/behaviour.ts`), assigned with `compose`. Generic behaviours go in the library; one built on a component's own states goes with the component.
 
 ## Commands
 

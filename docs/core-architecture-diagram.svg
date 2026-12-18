@@ -22,8 +22,8 @@
 <rect x="54" y="368" width="272" height="79" rx="7" fill="#f3f4f6" stroke="#6b7280" stroke-width="1.5"/>
 <text x="66" y="389" font-size="13.5" font-weight="bold" fill="#111827">nodes</text>
 <text x="66" y="408" font-size="12" fill="#374151">name → primitive node</text>
-<text x="66" y="423" font-size="12" fill="#374151">usually written by presets:</text>
-<text x="66" y="438" font-size="12" fill="#374151">gate, adsr, countWithin, limitRate ...</text>
+<text x="66" y="423" font-size="12" fill="#374151">usually written by presets;</text>
+<text x="66" y="438" font-size="12" fill="#374151">behaviours add nodes and links (compose)</text>
 <rect x="370" y="130" width="710" height="330" rx="10" fill="#fbfbfd" stroke="#374151" stroke-width="1.5"/>
 <text x="384" y="154" font-size="15" font-weight="bold" fill="#111827">compile(patch)  graph.ts</text>
 <text x="384" y="172" font-size="12" fill="#4b5563">once per patch, cached; throws on anything invalid</text>
@@ -116,6 +116,7 @@
 <text x="636" y="732" font-size="11" fill="#2b6cb0">updates in place</text>
 <text x="684" y="790" font-size="11.5" fill="#374151">the step itself is pure: (state, inputs, dt) → state'</text>
 <text x="684" y="807" font-size="11.5" fill="#374151">same inputs and dts give the same values, every time</text>
+<text x="684" y="824" font-size="11.5" fill="#374151">carryState(from, state, to): memory kept across a patch change</text>
 <path d="M730,462 L730,486" fill="none" stroke="#374151" stroke-width="1.7" marker-end="url(#a)"/>
 <rect x="744.4" y="467" width="91.2" height="15" fill="#ffffff" opacity="0.95"/>
 <text x="790" y="478" font-size="11.5" text-anchor="middle" fill="#1f2937">uses Compiled</text>
@@ -232,9 +233,9 @@
 <text x="1134" y="126" font-size="12" fill="#4b5563">not part of the core; uses it like any caller</text>
 <rect x="1134" y="140" width="332" height="79" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.5"/>
 <text x="1146" y="161" font-size="13.5" font-weight="bold" fill="#111827">circle.ts: the component</text>
-<text x="1146" y="180" font-size="12" fill="#374151">radius (CSS px), glow, fill.l/c/h (OKLCH)</text>
-<text x="1146" y="195" font-size="12" fill="#374151">breath, press, tap, big → redness,</text>
-<text x="1146" y="210" font-size="12" fill="#374151">taps (history) → flurry, mood</text>
+<text x="1146" y="180" font-size="12" fill="#374151">radius (CSS px), glow, fill.l/c/h (OKLCH);</text>
+<text x="1146" y="195" font-size="12" fill="#374151">behaviours assigned: breathing, excitement</text>
+<text x="1146" y="210" font-size="12" fill="#374151">(switched live; carryState keeps memory)</text>
 <rect x="1134" y="230" width="332" height="79" rx="7" fill="#eef7ee" stroke="#2f855a" stroke-width="1.5"/>
 <text x="1146" y="251" font-size="13.5" font-weight="bold" fill="#111827">circle.ts: its own states (mood)</text>
 <text x="1146" y="270" font-size="12" fill="#374151">steadyBeat: four even taps in a row</text>

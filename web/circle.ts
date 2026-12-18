@@ -1,11 +1,13 @@
 // The circle: one component, described as plain data. Its properties are what
-// the renderer draws; its nodes are what it does with its inputs, including
-// its own states (its mood); its links say how much each moves each property.
-// Behaviours come from the preset library; the states are the circle's own.
+// the renderer draws; its nodes are what it does with its inputs; its links say
+// how much each moves each property. Two behaviours can be assigned to it:
+// breathing, from the library, and excitement, its own mood. `circleWith`
+// builds the circle with the ones chosen.
 
 import type { Envelope, Patch } from "../src/link.ts";
 import type { Node, Ref } from "../src/graph.ts";
-import { adsr, countWithin, gate, hold, oscillator, ramp, steadyBeat, transition, wobble } from "../src/presets/index.ts";
+import { adsr, countWithin, gate, hold, ramp, steadyBeat, transition, wobble } from "../src/presets/index.ts";
+import { breathing, compose, drive, type Behaviour, type Drives } from "../src/behaviour.ts";
 import { colourChange, hexToOklch } from "./colour.ts";
 
 const PULSE: Envelope = {
@@ -26,7 +28,8 @@ const BIG = 115;
 const PRESS = { on: "pressGate.on", off: "pressGate.off" };
 const TAP = { on: "tapGate.on", off: "tapGate.off" };
 
-export const circlePatch: Patch = {
+/** The circle with no behaviours assigned. */
+export const circleBase: Patch = {
   properties: {
     // CSS pixels.
     radius: { rest: 80, range: { min: 20, max: 160 } },
@@ -63,17 +66,6 @@ export const circlePatch: Patch = {
     "flurry.extra": { op: "add", a: "flurry", b: -1 },
     "flurry.clamped": { op: "clamp", x: "flurry.extra", min: 0, max: 3 },
     burst: { op: "multiply", a: "pulse", b: "flurry.clamped" },
-    // The component's state. A tap that completes four evenly spaced taps (a
-    // bar of 4/4) is a detection: it enters "excited", where the hue swings
-    // 60 degrees either way in time with the beat. Excited ends 3 seconds
-    // after the last detection, then the hue settles back.
-    ...excitedState("mood", { taps: "taps", tapOn: "tapGate.on" }),
-    // A tap gated by the component's state: "mood=excited" reads 1 while the
-    // mood group is in its excited phase. Only these taps wake rings.
-    excitedTap: { op: "multiply", a: "tapGate.on", b: "mood=excited" },
-    // Breathing: one slow cycle every 4.5 seconds on the circle's own clock,
-    // whatever the inputs are doing.
-    ...oscillator("breath", { low: 0, high: 1, period: 4.5 }),
     // A derived state: big while the radius, as drawn, is above BIG. It reads
     // the radius property itself, after its range.
     big: { op: "compare", a: "radius", test: ">", b: BIG },
@@ -81,8 +73,6 @@ export const circlePatch: Patch = {
     ...transition("redness", "big", 0.3, "easeInOut"),
   },
   links: [
-    { from: "breath", to: "radius", scale: 6.4 },
-    { from: "breath", to: "glow", scale: 0.12 },
     { from: "loudness", to: "radius", scale: 40 },
     { from: "loudness", to: "glow", scale: 1 },
     { from: "charge", to: "radius", scale: -20 },
@@ -95,11 +85,45 @@ export const circlePatch: Patch = {
     { from: "redness", to: "fill.l", scale: TO_RED.l },
     { from: "redness", to: "fill.c", scale: TO_RED.c },
     { from: "redness", to: "fill.h", scale: TO_RED.h },
-    { from: "mood", to: "fill.h", scale: 1 },
   ],
 };
 
+/** The behaviours the circle can have, by name. */
+export const CIRCLE_BEHAVIOURS = {
+  // One slow cycle every 4.5 seconds: the circle swells 6.4 px and glows a little.
+  breathing: breathing("breath", { period: 4.5, drives: { radius: 6.4, glow: 0.12 } }),
+  // A tap that completes four evenly spaced taps (a bar of 4/4) enters
+  // "excited", where the hue swings 60 degrees either way in time with the
+  // beat. Excited ends 3 seconds after the last detection, then settles back.
+  excitement: excitement("mood", { taps: "taps", tapOn: "tapGate.on", drives: { "fill.h": 1 } }),
+} satisfies Record<string, Behaviour>;
+
+export type CircleBehaviour = keyof typeof CIRCLE_BEHAVIOURS;
+
+/** The circle with the named behaviours assigned. */
+export function circleWith(names: readonly CircleBehaviour[]): Patch {
+  return compose(circleBase, names.map((name) => CIRCLE_BEHAVIOURS[name]));
+}
+
 // ---------------------------------------------------------------- the circle's states
+
+/**
+ * Excitement: the circle's mood (`excitedState`) driving `drives`, plus
+ * `excitedTap`: a tap while the mood is excited ("mood=excited" reads 1 while
+ * the group is in that phase). Only these taps wake rings.
+ */
+function excitement(
+  id: string,
+  { drives, ...options }: { taps: string; tapOn: Ref; depth?: number; lasts?: number; drives: Drives },
+): Behaviour {
+  return {
+    nodes: {
+      ...excitedState(id, options),
+      excitedTap: { op: "multiply", a: options.tapOn, b: `${id}=excited` },
+    },
+    links: drive(id, drives),
+  };
+}
 
 /**
  * `id`: a group with phases calm, excited and settle; its value is a hue

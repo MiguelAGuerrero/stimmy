@@ -11,9 +11,9 @@ import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, 
 import type { Patch } from "../src/link.ts";
 import { compile } from "../src/graph.ts";
 import { resolve } from "../src/link.ts";
-import { createState, isSettled, step } from "../src/step.ts";
+import { carryState, createState, isSettled, step } from "../src/step.ts";
 import { oklchToLinear } from "./colour.ts";
-import { BLUE, circlePatch as patch } from "./circle.ts";
+import { BLUE, CIRCLE_BEHAVIOURS, circleWith, type CircleBehaviour } from "./circle.ts";
 import { createPool, isLive, stepPool } from "../src/pool.ts";
 import { holderPatch, metronomePatch } from "./sources.ts";
 import type { State } from "../src/step.ts";
@@ -53,18 +53,32 @@ const RINGS = 4;
 const rings = createPool(ringPatch, RINGS, RING_LIFE);
 const pools = { rings };
 
+// Behaviours assigned to the circle: both to start with. The checkboxes in
+// the panel change this list while it runs (see `assign`).
+const assigned = new Set<CircleBehaviour>(["breathing", "excitement"]);
+let patch = circleWith([...assigned]);
+
 // Events: which of the circle's flags matter, and what each carries. A tap
-// carries the circle's radius; a beat (a detection of a steady bar of four)
-// carries its tempo; an excited tap is a tap while the mood is excited.
-// Reactions: only an excited tap wakes a ring, starting at the circle's
-// radius. Tap and beat have no reaction; they are reported in the debug panel.
-const EVENTS: EventRule[] = [
-  { name: "tap", when: "tapGate.on", carry: { from: "radius" } },
-  { name: "beat", when: "mood.detected", carry: { tempo: "mood.beat" } },
-  { name: "excited tap", when: "excitedTap", carry: { from: "radius" } },
-];
-const REACTIONS: Reaction[] = [{ on: "excited tap", wake: "rings" }];
-checkEvents(patch, EVENTS, REACTIONS, pools);
+// carries the circle's radius. With excitement assigned: a beat (a detection
+// of a steady bar of four) carries its tempo; an excited tap is a tap while
+// the mood is excited, and is the only event that wakes a ring, starting at
+// the circle's radius. Tap and beat have no reaction; they are reported in the
+// debug panel.
+let EVENTS: EventRule[] = [];
+let REACTIONS: Reaction[] = [];
+function setEvents(): void {
+  const excited = assigned.has("excitement");
+  EVENTS = [
+    { name: "tap", when: "tapGate.on", carry: { from: "radius" } },
+    ...(excited ? [
+      { name: "beat", when: "mood.detected", carry: { tempo: "mood.beat" } },
+      { name: "excited tap", when: "excitedTap", carry: { from: "radius" } },
+    ] : []),
+  ];
+  REACTIONS = excited ? [{ on: "excited tap", wake: "rings" }] : [];
+  checkEvents(patch, EVENTS, REACTIONS, pools);
+}
+setEvents();
 /** The latest events, newest first, with what each woke. */
 const eventLog: { event: Event; woke: string[] }[] = [];
 const EVENT_LOG_SIZE = 8;
@@ -134,7 +148,7 @@ const held: Record<string, boolean> = { press: false, tap: false };
 const pressedSinceLastFrame: Record<string, boolean> = { press: false, tap: false };
 const readout = document.querySelector<HTMLElement>("#readout")!;
 
-const state = createState(patch);
+let state = createState(patch);
 const inputs: Record<string, number> = { loudness: 0, charge: 0, press: 0, tap: 0 };
 /** What the hand alone gives each button input this frame, before sources. */
 const hand: Record<string, number> = { press: 0, tap: 0 };
@@ -223,9 +237,33 @@ function frame(now: number): void {
   timing.panel = performance.now() - t2;
 }
 
-const program = compile(patch);
+let program = compile(patch);
 /** The nodes worth showing: those named in the patch, not the parts presets and links expand into. */
-const shownNodes = program.order.filter(({ id }) => !id.includes(".") && !id.startsWith("link ") && !(id in patch.properties));
+const named = () => program.order.filter(({ id }) => !id.includes(".") && !id.startsWith("link ") && !(id in patch.properties));
+let shownNodes = named();
+
+/**
+ * Assign or remove one of the circle's behaviours while it runs: rebuild the
+ * patch, carry over the memory of every node that did not change, and update
+ * the events that depend on it.
+ */
+function assign(name: CircleBehaviour, on: boolean): void {
+  if (on) assigned.add(name);
+  else assigned.delete(name);
+  // Keep the order behaviours are listed in, whatever order they are switched.
+  const next = circleWith((Object.keys(CIRCLE_BEHAVIOURS) as CircleBehaviour[]).filter((n) => assigned.has(n)));
+  state = carryState(patch, state, next);
+  patch = next;
+  program = compile(patch);
+  shownNodes = named();
+  setEvents();
+  needsDraw = true;
+}
+for (const name of Object.keys(CIRCLE_BEHAVIOURS) as CircleBehaviour[]) {
+  const box = document.querySelector<HTMLInputElement>(`#behaviour-${name}`)!;
+  box.checked = assigned.has(name);
+  box.addEventListener("change", () => assign(name, box.checked));
+}
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {
@@ -247,7 +285,8 @@ function describeNode(lines: string[], entry: (typeof program.order)[number]): v
 
 /** The component's state: its mood phase, the beat it detected, and how long since. */
 function describeComponent(): string[] {
-  const mood = state.nodes.mood!.group!;
+  if (!state.nodes.mood) return ["  excitement not assigned: no mood"];
+  const mood = state.nodes.mood.group!;
   const beat = state.nodes["mood.beat"]!.output;
   const since = state.nodes["mood.since"]!.output;
   const steady = state.nodes["mood.rhythm"]!.output === 1;

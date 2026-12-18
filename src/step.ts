@@ -65,6 +65,30 @@ export interface State {
   values: Record<string, number>;
 }
 
+/**
+ * A state for the patch `to`, continuing from `state`, which was stepped with
+ * the patch `from`: for changing a running component's patch, such as when a
+ * behaviour is assigned or removed. A node defined exactly the same way in
+ * both keeps its memory; any other node of `to` starts as in `createState`;
+ * nodes only in `from` are dropped. Time and property values carry over.
+ * `state` itself is not changed.
+ */
+export function carryState(from: Patch, state: State, to: Patch): State {
+  const before = new Map(compile(from).order.map(({ id, node }) => [id, JSON.stringify(node)]));
+  const next = createState(to);
+  next.time = state.time;
+  for (const { id, node } of compile(to).order) {
+    if (before.get(id) === JSON.stringify(node) && state.nodes[id]) next.nodes[id] = structuredClone(state.nodes[id]);
+  }
+  for (const name of Object.keys(next.values)) {
+    if (name in state.values) {
+      next.values[name] = state.values[name]!;
+      next.wanted[name] = state.wanted[name]!;
+    }
+  }
+  return next;
+}
+
 /** The starting state for a patch: nothing has happened yet. */
 export function createState(patch: Patch): State {
   const program = compile(patch);
