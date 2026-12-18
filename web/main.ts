@@ -20,7 +20,7 @@ import { attachShell, type Panel } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { renderRacks } from "./ui/racks.ts";
-import { patchGraph } from "./ui/patch-graph.ts";
+import { modulations, patchGraph } from "./ui/patch-graph.ts";
 import { renderPatchView, type PatchView } from "./ui/patch-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
@@ -104,6 +104,7 @@ for (const source of sources) {
   source.choose.value = source.target;
   source.choose.addEventListener("change", () => {
     source.target = source.choose.value;
+    showPanels();
     showPatch();
     needsDraw = true;
   });
@@ -111,7 +112,7 @@ for (const source of sources) {
     if (source.toggle.checked) source.state = createState(source.patch);
     else delete source.state;
     source.value = 0;
-    needsDraw = true;
+    showPanels();
   });
 }
 
@@ -243,6 +244,8 @@ const labelOf = (name: string) => world.entities[name]!.label ?? name;
 /** Build the panels for the selected entity. */
 function showPanels(): void {
   const live = world.entities[selected]!;
+  // A pad held down is about to be replaced, and would never be let go.
+  for (const name of Object.keys(world.entities)) for (const input of GESTURES) hand.set(name, input, "pad", false);
   hierarchy = renderHierarchy(hierarchyRows, world, selected, hidden, {
     select,
     setHidden: (name, hide) => {
@@ -251,8 +254,18 @@ function showPanels(): void {
       showPanels();
     },
   });
-  inspector = renderInspector(inspectorPanel, selected, live, {
+  const name = selected;
+  inspector = renderInspector(inspectorPanel, name, live, {
+    label: labelOf(name),
+    ...(live.parent === undefined ? {} : { parentLabel: labelOf(live.parent) }),
     gestures: GESTURES,
+    pad: (input, down) => hand.set(name, input, "pad", down),
+    generators: (input) => sources.filter((source) => source.target === name && source.drives === input).map((source) => ({ name: source.name, on: source.state !== undefined })),
+    modulation: modulations(name, live, LIBRARY),
+    routes: world.routes.filter((route) => route.from === name).map((route) =>
+      "spawn" in route
+        ? `${route.on} → spawn ${world.templates[route.spawn]?.label ?? route.spawn}`
+        : `${route.on} → ${labelOf(route.give.to)}.${route.give.input} = ${typeof route.give.value === "number" ? route.give.value : `its ${route.give.value}`}`),
     inputValue: (input) => given[selected]![input]!,
     setInput: (input, value) => (given[selected]![input] = value),
     setDefinition: (definition) => rebuild({ definition }),
@@ -263,7 +276,7 @@ function showPanels(): void {
     },
   });
   inspector.update(live);
-  renderRacks(racksPanel, selected, live, (racks) => rebuild({ racks }));
+  renderRacks(racksPanel, labelOf(selected), live, (racks) => rebuild({ racks }));
   needsDraw = true;
 }
 

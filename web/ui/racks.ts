@@ -4,11 +4,11 @@
 
 import type { LiveEntity } from "../../src/scene/index.ts";
 
-export function renderRacks(container: HTMLElement, name: string, live: LiveEntity, assign: (racks: string[]) => void): void {
+export function renderRacks(container: HTMLElement, label: string, live: LiveEntity, assign: (racks: string[]) => void): void {
   container.replaceChildren();
   const heading = document.createElement("h3");
   heading.className = "entity-name";
-  heading.textContent = `Racks: ${name}`;
+  heading.textContent = `Racks: ${label}`;
   container.append(heading);
   const offered = Object.entries(live.definition.racks ?? {});
   if (offered.length === 0) {

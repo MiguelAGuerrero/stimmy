@@ -594,6 +594,28 @@ Checks: typecheck, 158 tests and the build pass. The 2 new tests check that a la
 - **Agrees:** the plan's Hierarchy, apart from what is below.
 - **Not yet:** rows cannot be dragged to change a parent, and nothing can be added or removed. The Inspector still shows the scene's name, not the label (slice 3).
 
+### Step 38: the Inspector (editor plan, slice 3)
+
+Built: `web/ui/inspector.ts`, rewritten.
+- **Header:** the entity's label, its shape, its name in the scene when that differs, and what it belongs to ("disc · “small” in the scene · in circle").
+- **Transform:** the position fields, as before.
+- **Properties as modulation bars** (after Bitwig). One row per property:
+  - the property's range as a track, a mark at rest, and the value as a white marker;
+  - a coloured segment for what each link adds now, in its group's colour (the entity's own, or a rack's, the same colours as the Graph). Positive contributions stack rightwards from rest, negative ones leftwards;
+  - a legend: a chip per link naming what drives it and its contribution now ("pulse +12.0", "breath +2.75"), faint while it adds nothing;
+  - a property with no range (hue) gets the legend but no bar.
+  - Opening a row shows its rest, min and max as fields; an edit rebuilds the entity from its definition, as before.
+  - The contributions come from `State.links`. **`modulations(name, live, registry)`** in `web/ui/patch-graph.ts` says which group brought each link; the Graph and the Inspector share it, and the group colours (`GROUP_COLOURS`).
+- **Inputs:** a slider for each input not given by gesture, and a **pad** for tap and press. Holding a pad holds the input, by pointer or by Space or Enter, so an entity can be driven from the Inspector while its bars are watched. A generator on an input is named beside it ("tap ← metronome on").
+- **Events:** the routes this entity starts, read-only: "excited tap → spawn ring", "excited → small circle.tap = 1".
+- **The editor keeps its place** (part of finding 28.1). A rebuild of the same entity keeps the focused field, the open rows and the scroll position, and an edit rebuilds only after Tab has moved focus. Selecting another entity starts at the top.
+- The Inspector and the Racks panel use the entity's label (finding 37.L4). Switching a source or its target refreshes the panels, so the generator beside an input stays true. A pad held while the panels rebuild is let go.
+
+Checks: typecheck, 158 tests and the build pass. On a 1280 × 800 desktop: five taps on the tap pad excite the circle; the radius legend lists loudness, charge, buildAndSpring, pulse, burst and breath, with breath lit; the hue lists redness and mood; editing radius's rest and pressing Tab leaves focus on its min field with the row still open; the events list both routes; turning the metronome on reads "tap ← metronome on". On an emulated phone, holding the press pad of the small circle shrinks it. No errors.
+
+- **Agrees:** the plan's Inspector, apart from what is below.
+- **Not yet:** the header's enable box (the engine has no way to switch an entity off). The bar's segments are where each link's contribution would put the value before clamping and rate limiting, so they can run past the marker. Events are read-only.
+
 ## Not built yet, or open
 
 | Item | Status |

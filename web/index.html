@@ -127,16 +127,38 @@
       .panel .check { display: flex; gap: 8px; align-items: baseline; margin: 10px 0; }
       .panel .hint { margin: 6px 0; font-size: 12px; opacity: 0.6; }
       .panel output { font-variant-numeric: tabular-nums; text-align: right; }
-      table.properties { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-      table.properties th { padding: 2px 4px; font-weight: 400; text-align: left; opacity: 0.7; }
-      table.properties td { padding: 2px 4px; }
-      table.properties td.now { min-width: 3.5em; opacity: 0.8; }
-      table.properties .field { width: 100%; min-width: 3em; box-sizing: border-box; }
       .field { width: 5em; padding: 4px; color: inherit; background: #0c0c14; border: 1px solid #343a5c; border-radius: 4px; font: inherit; }
       select.field { width: auto; min-width: 7em; }
       .field:disabled { opacity: 0.35; }
       .field[aria-invalid="true"] { border-color: #d85555; }
       .reset { margin-top: 12px; padding: 6px 10px; background: #2a2f4a; border: 1px solid #4a5280; border-radius: 6px; }
+      /* The Inspector. */
+      .inspector-head h3 { margin: 8px 0 0; }
+      .inspector-head .hint { margin-top: 2px; }
+      details.modulation { margin: 2px -6px; padding: 4px 6px 6px; border-radius: 6px; }
+      details.modulation[open] { background: #141726; }
+      details.modulation summary { display: block; cursor: pointer; list-style: none; font-size: 13px; }
+      details.modulation .line { display: flex; justify-content: space-between; gap: 8px; }
+      details.modulation summary::-webkit-details-marker { display: none; }
+      details.modulation .line::before { content: "▸"; opacity: 0.5; }
+      details.modulation[open] .line::before { content: "▾"; }
+      details.modulation .name { flex: 1; }
+      details.modulation .value { font-variant-numeric: tabular-nums; }
+      .bar { position: relative; height: 10px; margin: 5px 0 4px; background: #1c1f30; border-radius: 3px; overflow: hidden; }
+      .bar .segment { position: absolute; top: 2px; bottom: 2px; opacity: 0.85; }
+      .bar .rest { position: absolute; top: 0; bottom: 0; width: 1px; background: #8a90b0; }
+      .bar .marker { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; }
+      .legend { display: flex; flex-wrap: wrap; gap: 4px; }
+      .legend .chip { padding: 0 6px; font-size: 11px; font-variant-numeric: tabular-nums; border: 1px solid; border-radius: 9px; }
+      .legend .chip.quiet { opacity: 0.4; }
+      details.modulation .edit { flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 12px; }
+      .pad-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+      .pad { min-width: 88px; min-height: 44px; padding: 0 14px; background: #1c1f30; border: 1px solid #4a5280; border-radius: 8px; touch-action: none; user-select: none; -webkit-user-select: none; }
+      .pad.down { background: #3a4378; border-color: #8a9aff; }
+      .wired { font-size: 12px; opacity: 0.7; }
+      ul.routes { margin: 4px 0; padding-left: 18px; font-size: 13px; }
+      ul.routes li { margin: 3px 0; }
+
       #devices { display: flex; flex-wrap: wrap; gap: 0 32px; }
       #devices > section { flex: 1 1 260px; }
 

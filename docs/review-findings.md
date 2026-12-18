@@ -18,6 +18,8 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 - **28.2** and **34.H2**, the toolbar overflowing a phone: step 36 replaced the toolbar with the editor's shell.
 - **30.1** and **32.1**, the selection hidden under a panel: step 36 centres the scene in the part no drawer covers, and moves it so the selection stays in view.
+- **37.L4**, the label shown only in the top bar: step 38 shows it in the Inspector and the Racks panel.
+- **28.1**, partly: step 38's Inspector keeps focus, open rows and scroll across a rebuild. The racks panel and the Hierarchy (36.M3) still lose it.
 - **32.5**, entities need a display label: step 37 adds `label` to placements and templates ("small circle").
 - **34.H1**, wires from nodes with phases always lit: fixed ahead of the sweep, at the owner's request. Wires light from the number; the box shows the phase beside it.
 - **33.M2**, the source's target kept only in its `<select>`: step 34 keeps it as data.
@@ -43,6 +45,10 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **36.M3** Choosing an entity in the Hierarchy drops keyboard focus (28.1 again). Fix: update rows in place.
 - **36.M4** The tabs have tab roles without tab behaviour; the phone tab bar is a disclosure. Fix: proper tabs on the desktop, `aria-expanded` on the phone, focus into and out of drawers.
 - **36.M5** Switching the dock's tab rebuilds the Graph and loses the chosen box. Fix: rebuild on the Graph's showing alone.
+
+**The Hierarchy (step 37)**
+- **37.M1** A child hidden through its parent still looks shown in the tree. Fix: dim rows under a hidden entity and say so.
+- **37.M2** A template spawned by another template's route is missing from the tree. Fix: collect spawned templates transitively.
 
 **The view and the sheet**
 - **28.11, 28.12** The scene jumps when a drawer opens or the selection changes. Step 36 keeps the selection in view (30.1, 32.1 settled); easing the move is still open.
@@ -97,6 +103,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 ## Low
 
+- **37.L1 to L3, L5** Per-frame allocations in the Hierarchy; touch targets under 44 px; the hidden eye nearly invisible; the template row's explanation reachable only by mouse.
 - **36.L1 to L5** Moving the selection does not keep it in view; split handles not usable by keyboard; splits measured from the window, not the layout; Play's Edit button too faint and small; `#graph` names the Console's chart.
 
 - **UX:**

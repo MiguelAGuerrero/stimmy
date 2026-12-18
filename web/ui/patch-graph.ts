@@ -90,13 +90,12 @@ function readsOf(entry: CompiledNode): Source[] {
   return reads;
 }
 
-/** The patch of `live`, named `name`, as a graph of boxes and wires, laid out. */
-export function patchGraph(name: string, live: LiveEntity, registry: Registry, sources: readonly WiredSource[] = []): PatchGraph {
-  const { definition } = live;
-  const patch = live.entity.patch;
-  const program = compile(patch);
+/** The colour of each group, in the order of `PatchGraph.groups`: the entity's own, then each rack's. */
+export const GROUP_COLOURS = ["#7fb0ff", "#ffc46b", "#b08cff", "#6bdfb0", "#ff8c9a"];
 
-  // The groups, and the named nodes of each, from the definition.
+/** Who brought each named node and each link: the entity itself, or one of its assigned racks. */
+function owners(name: string, live: LiveEntity, registry: Registry) {
+  const { definition } = live;
   const groups: string[] = [name];
   const named = new Map<string, string>(); // named node → group
   const what = new Map<string, string>();
@@ -124,6 +123,30 @@ export function patchGraph(name: string, live: LiveEntity, registry: Registry, s
     }
     linkGroups.push(...built.links.map(() => rack));
   }
+  return { groups, named, what, linkGroups };
+}
+
+/** One link into a property: what drives it, and the group that brought it. */
+export interface Modulation {
+  /** The link's index in the compiled patch, and in `State.links`. */
+  readonly link: number;
+  readonly from: string;
+  readonly to: string;
+  readonly group: string;
+}
+
+/** Every link into the properties of `live`, with its group, and the groups in order. */
+export function modulations(name: string, live: LiveEntity, registry: Registry): { groups: readonly string[]; links: readonly Modulation[] } {
+  const { groups, linkGroups } = owners(name, live, registry);
+  const links = compile(live.entity.patch).links.map((link, i) => ({ link: i, from: link.from, to: link.to, group: linkGroups[i] ?? name }));
+  return { groups, links };
+}
+
+/** The patch of `live`, named `name`, as a graph of boxes and wires, laid out. */
+export function patchGraph(name: string, live: LiveEntity, registry: Registry, sources: readonly WiredSource[] = []): PatchGraph {
+  const patch = live.entity.patch;
+  const program = compile(patch);
+  const { groups, named, what, linkGroups } = owners(name, live, registry);
 
   const boxes = new Map<string, Box>();
   const box = (kind: BoxKind, boxName: string, group?: string, kindWhat: string = kind): Box => {

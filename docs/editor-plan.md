@@ -129,7 +129,7 @@ Each slice is the least that works, checked on a phone and a desktop, and review
    - The existing Inspector moves to the right, Debug to the Console tab, and the patch view to the Graph tab.
    - The toolbar chips and the sheet go.
 2. **Done (step 37).** **The Hierarchy.** The tree, two-way selection, show/hide, meters, and template instances under their spawner.
-3. **The Inspector.** Header, Transform, modulation bars, inputs with pads, and events.
+3. **Done (step 38).** **The Inspector.** Header, Transform, modulation bars, inputs with pads, and events.
 4. **The device chain.**
    - Inputs with their generators, racks with their switches, and device cards with their kind, preset, reads, settings and outputs.
    - Then editing numbers: a setting or a link amount changes the definition and rebuilds the entity.

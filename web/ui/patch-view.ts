@@ -7,7 +7,7 @@
 // Touching a box lists its parts, the primitives it is made of, with their
 // values.
 
-import type { Box, PatchGraph } from "./patch-graph.ts";
+import { GROUP_COLOURS, type Box, type PatchGraph } from "./patch-graph.ts";
 
 /** How the view reads the running values. */
 export interface PatchReader {
@@ -27,7 +27,6 @@ export interface PatchView {
   update(): void;
 }
 
-const COLOURS = ["#7fb0ff", "#ffc46b", "#b08cff", "#6bdfb0", "#ff8c9a"];
 const GREY = "#6a6f8a";
 const W = 128;
 const H = 44;
@@ -90,7 +89,7 @@ function layout(graph: PatchGraph): { at: Map<string, { x: number; y: number }>;
  * entity's name, reading live values through `read`.
  */
 export function renderPatchView(container: HTMLElement, entity: string, graph: PatchGraph, read: PatchReader): PatchView {
-  const colour = (group: string | undefined) => (group === undefined ? GREY : COLOURS[graph.groups.indexOf(group) % COLOURS.length]!);
+  const colour = (group: string | undefined) => (group === undefined ? GREY : GROUP_COLOURS[graph.groups.indexOf(group) % GROUP_COLOURS.length]!);
   const { at, bands, width, height } = layout(graph);
   const boxes = new Map(graph.boxes.map((b) => [b.key, b]));
 
