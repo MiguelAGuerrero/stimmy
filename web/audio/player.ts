@@ -17,6 +17,8 @@ export interface Player {
   play(id: string, buffer: AudioBuffer, length: number, ended: () => void, from?: number): Playing;
   stop(id: string): void;
   playing(id: string): Playing | undefined;
+  /** Hold every sound where it is (the transport's pause), or let them go on. */
+  hold(on: boolean): void;
 }
 
 /** The fade on stopping, in seconds. */
@@ -24,6 +26,8 @@ const FADE = 0.02;
 
 export function createPlayer(): Player {
   let context: AudioContext | undefined;
+  /** Whether the transport holds the sound: a page shown again stays quiet. */
+  let held = false;
   // Created on first use, which is always a touch or a click: browsers start
   // audio only from one. On an iPhone, "playback" plays through the silent switch.
   const audio = () => {
@@ -35,10 +39,10 @@ export function createPlayer(): Player {
       // return: the sound waits with the page.
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) void context!.suspend();
-        else void context!.resume();
+        else if (!held) void context!.resume();
       });
     }
-    if (context.state === "suspended" && !document.hidden) void context.resume();
+    if (context.state !== "running" && !document.hidden && !held) void context.resume();
     return context;
   };
   const now = new Map<string, { node: AudioBufferSourceNode; gain: GainNode; playing: Playing }>();
@@ -78,6 +82,12 @@ export function createPlayer(): Player {
     },
     stop,
     playing: (id) => now.get(id)?.playing,
+    hold(on) {
+      held = on;
+      if (context === undefined) return;
+      if (on) void context.suspend();
+      else if (!document.hidden) void context.resume();
+    },
   };
 }
 

@@ -25,13 +25,13 @@ import { renderProject } from "./ui/project.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { GROUP_COLOURS, modulations, patchGraph } from "./ui/patch-graph.ts";
 import { deviceChain, setAt } from "./ui/devices.ts";
-import { renderDeviceChain, type DeviceChain } from "./ui/device-chain.ts";
+import { renderDeviceChain, type DeviceChain, type GeneratorView } from "./ui/device-chain.ts";
 import { renderPatchView, type PatchView } from "./ui/patch-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, type EntityDefinition, exposedValues } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
-import { attachSounds } from "./ui/sounds.ts";
+import { attachSounds, type Sounds } from "./ui/sounds.ts";
 import { createPlayer } from "./audio/player.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
 
@@ -111,6 +111,22 @@ function switchSource(source: Source, on: boolean, target: string): void {
   showPatch();
 }
 
+/**
+ * Imported sounds (ui/sounds.ts): while one plays, its marks drive the entity
+ * it targets, like a source, and it shows as a generator on each word it marks.
+ * Attached below, once the transport exists.
+ */
+let sounds: Sounds | undefined;
+/** The sounds as generators, named uniquely ("knock", "knock 2"). */
+function soundGenerators(): { label: string; id: string; target: string; words: readonly string[]; playing: boolean }[] {
+  const seen = new Map<string, number>();
+  return (sounds?.list() ?? []).map((sound) => {
+    const count = (seen.get(sound.name) ?? 0) + 1;
+    seen.set(sound.name, count);
+    return { ...sound, label: count === 1 ? sound.name : `${sound.name} ${count}` };
+  });
+}
+
 /** What fingers and keys are holding, per entity. */
 const hand = createHand();
 
@@ -176,7 +192,7 @@ function frame(now: number): void {
     }
   }
   // A source that is on changes over time by itself, so never rest while one is.
-  if (sources.some((source) => source.state)) changed = true;
+  if (sources.some((source) => source.state) || sounds?.active()) changed = true;
   if (!changed && isSceneSettled(world)) {
     // Idle: time still passes, so the next active step is one frame long, not
     // zero (which would swallow a tap) and not the whole pause.
@@ -200,6 +216,12 @@ function frame(now: number): void {
     source.value = step(source.patch, source.state, settings, dt)[source.drives]!;
     const own = inputs[source.target]!;
     own[source.drives] = Math.max(own[source.drives]!, source.value);
+  }
+  // A playing sound gives the words it marks to the entity it drives.
+  for (const { target, values } of sounds?.frame() ?? []) {
+    const own = inputs[target];
+    if (own === undefined) continue;
+    for (const [word, value] of Object.entries(values)) if (word in own) own[word] = Math.max(own[word]!, value);
   }
   // The scene steps every entity on its own inputs; each source feeds the
   // entity it is wired to.
@@ -293,7 +315,10 @@ function showPanels(): void {
     ...(live.parent === undefined ? {} : { parentLabel: labelOf(live.parent) }),
     gestures: GESTURES,
     pad: (input, down) => hand.set(name, input, "pad", down),
-    generators: (input) => sources.filter((source) => source.target === name && source.drives === input).map((source) => ({ name: source.name, on: source.state !== undefined })),
+    generators: (input) => [
+      ...sources.filter((source) => source.target === name && source.drives === input).map((source) => ({ name: source.name, on: source.state !== undefined })),
+      ...soundGenerators().filter((sound) => sound.target === name && sound.words.includes(input)).map((sound) => ({ name: sound.label, on: sound.playing })),
+    ],
     modulation,
     routes: world.routes.filter((route) => route.from === name).map((route) =>
       "spawn" in route
@@ -326,15 +351,27 @@ function showPanels(): void {
     colour: (frame, assigned) => (assigned ? GROUP_COLOURS[Math.max(modulation.groups.indexOf(frame), 0) % GROUP_COLOURS.length]! : "#4a4f6a"),
     generators: sources
       .filter((source) => source.drives in (live.entity.exposes.inputs ?? {}))
-      .map((source) => ({
+      .map((source): GeneratorView => ({
         name: source.name,
         input: source.drives,
         what: source.what,
         on: source.state !== undefined && source.target === name,
         ...(source.state !== undefined && source.target !== name ? { elsewhere: labelOf(source.target) } : {}),
         settings: Object.entries(source.settings).map(([key, setting]) => ({ key, ...setting })),
-      })),
-    setGenerator: (generator, on) => switchSource(sources.find((source) => source.name === generator)!, on, name),
+      }))
+      .concat(
+        soundGenerators()
+          .filter((sound) => sound.target === name)
+          .flatMap((sound) =>
+            sound.words.filter((word) => word in (live.entity.exposes.inputs ?? {})).map((word) => ({ name: sound.label, input: word, what: "a sound: its marks, while it plays", on: sound.playing, settings: [] })),
+          ),
+      ),
+    setGenerator: (generator, on) => {
+      const source = sources.find((s) => s.name === generator);
+      if (source !== undefined) return switchSource(source, on, name);
+      const sound = soundGenerators().find((s) => s.label === generator);
+      if (sound !== undefined && sound.playing !== on) sounds?.toggle(sound.id);
+    },
     setGeneratorSetting: (generator, key, value) => {
       sources.find((source) => source.name === generator)!.settings[key]!.value = value;
       transport.showTempo();
@@ -357,7 +394,12 @@ function showPanels(): void {
     node: (id) => state.nodes[id]?.output,
     phase: (id) => state.nodes[id]?.group?.phase,
     input: (input) => inputs[name]![input] ?? 0,
-    generator: (generator) => sources.find((source) => source.name === generator)!.value,
+    generator: (generator) => {
+      const source = sources.find((s) => s.name === generator);
+      if (source !== undefined) return source.value;
+      const sound = soundGenerators().find((s) => s.label === generator);
+      return sound === undefined ? 0 : Math.max(0, ...sound.words.map((word) => sounds!.value(sound.id, word)));
+    },
   });
   needsDraw = true;
   transport.showTempo();
@@ -412,6 +454,8 @@ function showPatch(): void {
   }, window.matchMedia(PHONE).matches);
 }
 
+const player = createPlayer();
+
 // The transport, in the top bar (ui/transport.ts).
 const metronome = sources.find((source) => source.name === "metronome")!;
 const transport = attachTransport(document.querySelector("#topbar")!, {
@@ -423,6 +467,8 @@ const transport = attachTransport(document.querySelector("#topbar")!, {
   },
   changed: () => {
     needsDraw = true;
+    // Pausing the scene pauses the sounds, so their marks stay in step with it.
+    player.hold(transport.paused);
   },
 });
 
@@ -445,7 +491,25 @@ const shell = attachShell(document.body, installed ? "play" : "edit", () => {
 document.querySelector("#selected")!.textContent = labelOf(selected);
 
 // Imported sounds, kept on this device; where IndexedDB cannot be used, for this visit.
-attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), createPlayer());
+/** The sounds as last shown in the panels, so a change rebuilds them only when it shows there. */
+let soundsShown = "";
+sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), player, {
+  targets: (words) =>
+    Object.entries(world.entities)
+      .filter(([, live]) => words.some((word) => word in (live.entity.exposes.inputs ?? {})))
+      .map(([name]) => ({ name, label: labelOf(name) })),
+  beforePlay: () => {
+    if (!transport.paused) return undefined;
+    transport.setPaused(false);
+    return "The scene was paused: it plays again.";
+  },
+  changed: () => {
+    const now = JSON.stringify(soundGenerators());
+    if (now === soundsShown) return;
+    soundsShown = now;
+    showPanels();
+  },
+});
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {

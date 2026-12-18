@@ -131,7 +131,7 @@ In Play mode, the sounds are a row of pads along the bottom of the scene: **the 
    - overlapping marks refused.
 2. **Done (step 45).** **Import, keep, play, and the wand.** `analyse.ts`, with tests. The Sounds tab: the list, Import, decode, the waveform, ▶ and ■, delete. The wand marks a sound when it is imported. Sounds are kept in IndexedDB and come back after a reload.
 3. **Done (step 46).** **The clip editor, and recording marks.** Record marks by playing along; ✨ runs the wand again; hits and notes marked, moved, deleted and typed; zoom; feeling-first labels with shape glyphs. Marks are kept with the sound.
-4. **A sound drives an entity:**
+4. **Done (step 47).** **A sound drives an entity:**
    - a click plays it and drives in step;
    - its target;
    - shown as a generator in the device chain and named beside the input in the Inspector ("note ← wind-up");

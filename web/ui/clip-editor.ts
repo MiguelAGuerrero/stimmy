@@ -6,7 +6,8 @@
 //                  it, drag it to move it
 //   hold lane      drag across empty space to make a hold (note); drag an
 //                  edge to move it, stopping at its neighbour; touch one to choose it
-//   the bar        ✨ the wand, ● record by playing along, undo, zoom − +
+//   the bar        ✨ the wand, ● record by playing along, undo, what it
+//                  drives, zoom − +
 //   the detail     the chosen mark's times and strength, to type, and delete
 //
 // The lanes are one focusable region: ← → move the cursor (Shift: by a
@@ -28,6 +29,8 @@ export interface ClipHost {
   /** Keep the changed record, and show it. */
   save(record: SoundRecord): void;
   say(text: string, ...actions: { label: string; act: () => void }[]): void;
+  /** The entities a sound can drive: those that read at least one of its words. */
+  targets(record: SoundRecord): readonly { name: string; label: string }[];
 }
 
 export interface ClipEditor {
@@ -56,6 +59,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       <button type="button" class="wand" title="Mark it again from its loudness">✨ Wand</button>
       <button type="button" class="record" aria-pressed="false">● Record</button>
       <button type="button" class="undo" disabled>Undo</button>
+      <label class="drives">Drives <select></select></label>
       <span class="zoom"><button type="button" class="out" aria-label="Zoom out">−</button><button type="button" class="in" aria-label="Zoom in">+</button></span>
     </div>
     <div class="clip-grid">
@@ -85,6 +89,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const undoButton = $<HTMLButtonElement>(".undo");
   const recordButton = $<HTMLButtonElement>(".record");
   const pad = $<HTMLButtonElement>(".record-pad");
+  const drives = $<HTMLSelectElement>(".drives select");
+  drives.addEventListener("change", () => {
+    if (record === undefined || drives.value === "") return;
+    host.save({ ...record, target: drives.value });
+    host.say(`${record.name} drives ${drives.selectedOptions[0]!.text}.`);
+  });
 
   let record: SoundRecord | undefined;
   let chosen: number | undefined;
@@ -568,6 +578,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       }
       if (chosen !== undefined && chosen >= next.marks.length) chosen = undefined;
       $<HTMLElement>(".wave-name").textContent = next.name;
+      const targets = host.targets(next);
+      drives.replaceChildren(
+        ...targets.map(({ name, label }) => new Option(label, name, false, name === next.target)),
+        ...(targets.length === 0 ? [new Option("nothing reads its marks", "", true, true)] : []),
+      );
+      drives.disabled = targets.length === 0;
       list.replaceChildren(
         ...inOrder(next.marks).map((i) => {
           const item = document.createElement("li");

@@ -68,3 +68,21 @@ test("marks are checked: words, shapes, times, strengths and overlaps", () => {
   // A hit inside a note is fine: they are different words.
   assert.deepEqual(checkMarks([{ word: "note", start: 0, end: 2, strength: 1 }, { word: "hit", at: 1, strength: 1 }], 2), []);
 });
+
+test("following a sound: a restart gives one frame of 0, then plays from the start", async () => {
+  const { followClip } = await import("../web/sources/clip.ts");
+  const marks = [
+    { word: "note", start: 0, end: 1.2, strength: 1 },
+    { word: "hit", at: 0, strength: 1 },
+  ];
+  const follow = followClip();
+  const first = {};
+  assert.deepEqual(follow(marks, first, 0.01), { note: 1, hit: 1 });
+  assert.deepEqual(follow(marks, first, 0.5), { note: 1, hit: 0 });
+  const again = {};
+  assert.deepEqual(follow(marks, again, 0.01), { note: 0, hit: 0 });
+  assert.deepEqual(follow(marks, again, 0.03), { note: 1, hit: 1 });
+  assert.equal(follow(marks, undefined, 0), undefined);
+  // Started again after stopping: no zero frame is needed, nothing was held.
+  assert.deepEqual(follow(marks, {}, 0.01), { note: 1, hit: 1 });
+});

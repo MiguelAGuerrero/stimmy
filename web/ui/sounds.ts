@@ -6,13 +6,14 @@
 //   the clip      the chosen sound in the clip editor (clip-editor.ts): its
 //                 waveform and marks, to change, record or ask the wand for
 //
-// A sound does not yet drive the circle (slice 4): it plays.
+// While a sound plays, its marks drive the entity it targets (`frame`), and
+// the page shows it as a generator on each word it marks.
 
 import type { SoundRecord, SoundStore } from "../audio/store.ts";
 import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
-import type { Mark } from "../sources/clip.ts";
+import { followClip, type Mark } from "../sources/clip.ts";
 import { plainName } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 
@@ -22,6 +23,7 @@ const LONGEST = 60;
 /** How long a deleted sound can be brought back. */
 const UNDO_FOR = 6000;
 
+const wordsOf = (record: SoundRecord) => [...new Set(record.marks.map((mark) => mark.word))];
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const lengthText = (seconds: number) => (seconds < 10 ? `${seconds.toFixed(1)} s` : minutes(seconds));
 
@@ -33,7 +35,30 @@ export function marksSummary(marks: readonly Mark[]): string {
   return [...counts].map(([word, count]) => `${count} ${count === 1 ? plainName(word) : plainName(word).replace(/^([^ ]+)/, "$1s")}`).join(", ");
 }
 
-export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player): void {
+export interface SoundsHooks {
+  /** The entities a sound can drive: those that read at least one of `words`. */
+  targets(words: readonly string[]): readonly { name: string; label: string }[];
+  /** Called before a sound plays: resumes a paused scene, and says so if it did. */
+  beforePlay(): string | undefined;
+  /** The list, or what plays, changed: the panels that show sounds as generators redraw. */
+  changed(): void;
+}
+
+/** The page's view of the sounds: what they give this frame, and each one as a generator. */
+export interface Sounds {
+  /** Each playing sound's inputs for this frame, by the entity it drives. Call once per stepped frame. */
+  frame(): { target: string; values: Record<string, number> }[];
+  /** Whether any sound plays, so the page does not rest. */
+  active(): boolean;
+  /** The sounds, with the words they mark, for the Inspector and the device chain. */
+  list(): readonly { id: string; name: string; target: string; words: readonly string[]; playing: boolean }[];
+  /** What a sound gave `word` on the last frame. */
+  value(id: string, word: string): number;
+  /** Play a sound from the start, or stop it. */
+  toggle(id: string): void;
+}
+
+export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
   container.innerHTML = `
     <div class="sounds-bar">
       <button type="button" class="import">Import a sound</button>
@@ -125,6 +150,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     chosen = record.id;
     say(`${name} kept${record.auto ? ", marked by the wand" : ""}.`);
     show();
+    hooks.changed();
   };
 
   importButton.addEventListener("click", () => file.click());
@@ -160,11 +186,15 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   const play = async (record: SoundRecord, from = 0, ended?: () => void) => {
     chosen = record.id;
+    const resumed = hooks.beforePlay();
+    if (resumed !== undefined) say(resumed);
     try {
       player.play(record.id, await bufferOf(record), record.length, () => {
         ended?.();
         show();
+        hooks.changed();
       }, from);
+      hooks.changed();
     } catch {
       buffers.delete(record.id);
       say(`Couldn't play ${record.name}.`);
@@ -176,11 +206,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     if (!player.playing(record.id)) return play(record);
     player.stop(record.id);
     show();
+    hooks.changed();
   };
 
   /** Marks change many times a second while dragged: each sound is written at most every 0.3 s. */
   const writing = new Map<string, number>();
   const save = (record: SoundRecord) => {
+    const previous = sounds.find((sound) => sound.id === record.id);
     sounds = sounds.map((sound) => (sound.id === record.id ? record : sound));
     window.clearTimeout(writing.get(record.id));
     writing.set(record.id, window.setTimeout(() => {
@@ -189,6 +221,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       if (sounds.some((sound) => sound.id === record.id)) void store!.put(sounds.find((sound) => sound.id === record.id)!);
     }, 300));
     show();
+    if (record.target !== previous?.target || record.marks !== previous.marks) hooks.changed();
   };
 
   const remove = async (record: SoundRecord) => {
@@ -203,6 +236,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       removed = undefined;
       say("");
     }, UNDO_FOR) };
+    hooks.changed();
     say(`${record.name} deleted.`, {
       label: "Undo",
       act: async () => {
@@ -214,6 +248,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         chosen = record.id;
         say(`${record.name} is back.`);
         show();
+        hooks.changed();
       },
     });
     show();
@@ -270,9 +305,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     stop: (record) => {
       player.stop(record.id);
       show();
+      hooks.changed();
     },
     save,
     say,
+    targets: (record) => hooks.targets(wordsOf(record)),
   });
 
   /** The playhead moves on its own frames while a sound plays and the panel shows. */
@@ -304,7 +341,37 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       kept();
       importButton.disabled = false;
       show();
+      hooks.changed();
     },
     () => say("Sounds can't be kept in this browser."),
   );
+
+  // ---- What the page reads -------------------------------------------------
+
+  const following = new Map<string, ReturnType<typeof followClip>>();
+  const given = new Map<string, Record<string, number>>();
+  return {
+    frame() {
+      const out: { target: string; values: Record<string, number> }[] = [];
+      for (const record of sounds) {
+        let follow = following.get(record.id);
+        if (follow === undefined) following.set(record.id, (follow = followClip()));
+        const playing = player.playing(record.id);
+        const values = follow(record.marks, playing, playing?.position() ?? 0);
+        if (values === undefined) given.delete(record.id);
+        else {
+          given.set(record.id, values);
+          out.push({ target: record.target, values });
+        }
+      }
+      return out;
+    },
+    active: () => sounds.some((record) => player.playing(record.id) !== undefined),
+    list: () => sounds.map((record) => ({ id: record.id, name: record.name, target: record.target, words: wordsOf(record), playing: player.playing(record.id) !== undefined })),
+    value: (id, word) => given.get(id)?.[word] ?? 0,
+    toggle(id) {
+      const record = sounds.find((sound) => sound.id === id);
+      if (record !== undefined) void toggle(record);
+    },
+  };
 }

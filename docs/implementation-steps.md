@@ -824,6 +824,42 @@ No errors.
 
 Also filed: the step 45 review (`docs/reviews/step-45-sounds.md`): two Highs (the memory held by decoded audio, a race when deleting while decoding), six Mediums, seven Lows, collected in `docs/review-findings.md` for the sweep.
 
+### Step 47: a sound drives an entity (interaction plan, slice 4)
+
+Built: while a sound plays, its marks drive the entity it targets.
+- **Each frame** (`main.ts`), each playing sound gives what its marks say for the stretch of the sound since the last frame, read from the audio clock. A word the target reads takes the larger of that and its hand, keys and sources, as a source does.
+- **Following a play** (`followClip` in `web/sources/clip.ts`):
+  - a new play starts from before 0, so a beat at 0 is given;
+  - a play that restarts one still going gives one frame of 0 for every word first, so a held note is seen to let go;
+  - a sound that stops gives nothing, and its words fall back to the other means.
+- **The target:** "Drives ▾" in the clip editor's bar offers the entities that read at least one of the sound's words. It is kept with the sound.
+- **As a generator:**
+  - the Inspector's inputs show it beside the others ("← metronome off, wind-up on");
+  - the device chain lists it on each word it marks, with a switch that plays or stops it and its value as it plays.
+  - Sounds with the same name are numbered ("knock 2"). The panels rebuild only when the sounds' names, targets, words or playing change.
+- **The transport:**
+  - pausing the scene suspends the audio, so a sound's marks stay in step with the scene;
+  - a hidden page shown again stays quiet while the scene is paused;
+  - ▶ on a sound while the scene is paused resumes the scene and says so.
+
+Checks: typecheck, 186 tests and the build pass. The new test: following a sound, with its zero frame on restart.
+
+In a headless browser on a desktop, with the wind-up driving the circle:
+- the circle's build (`buildAndSpring`) goes −14, −22, −29, −34 through the hold, then springs back after the beat;
+- the Inspector reads "wind-up on" while it plays;
+- the chain lists wind-up on note and hit;
+- ▶ while paused resumes the scene with its message;
+- a pause during the sound holds it, and it ends after play resumes;
+- Drives offers circle and small circle.
+
+On an iPhone 13 the bar wraps Drives onto its own line. No errors.
+
+- **Agrees:** the plan's slice 4, and the review's amendments on pausing and auditioning (S.M6) and on the release (S.M4).
+- **Differs:**
+  - The chain's switch for a sound plays it for the entity it targets. A sound is listed only on that entity, not on others as "elsewhere".
+  - The plan's line per word ("note 0.00–1.20 s → circle") is the hidden list of marks, not shown.
+- **Not yet:** the soundboard in Play mode (slice 5).
+
 ## Not built yet, or open
 
 | Item | Status |
