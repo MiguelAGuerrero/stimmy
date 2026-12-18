@@ -43,6 +43,15 @@ const done = <T>(request: IDBRequest<T>) =>
     request.onerror = () => reject(request.error);
   });
 
+/** A write, settled when its transaction commits (or fails, as when storage is full), not when it is queued. */
+const committed = (db: IDBDatabase, write: (store: IDBObjectStore) => void) =>
+  new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(SOUNDS, "readwrite");
+    write(transaction.objectStore(SOUNDS));
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = transaction.onerror = () => reject(transaction.error ?? new Error("not kept"));
+  });
+
 /** Open the store. Rejects where IndexedDB cannot be used (some private windows). */
 export async function openSoundStore(): Promise<SoundStore> {
   const opening = indexedDB.open(DATABASE, 1);
@@ -59,11 +68,11 @@ export async function openSoundStore(): Promise<SoundStore> {
       return all.sort((a, b) => a.added - b.added);
     },
     async put(record) {
-      await done(store("readwrite").put(record));
+      await committed(db, (sounds) => sounds.put(record));
       if (!persistent) persistent = (await navigator.storage?.persist?.().catch(() => false)) ?? false;
     },
     async remove(id) {
-      await done(store("readwrite").delete(id));
+      await committed(db, (sounds) => sounds.delete(id));
     },
   };
 }

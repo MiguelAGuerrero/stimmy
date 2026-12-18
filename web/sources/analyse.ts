@@ -49,7 +49,8 @@ const round = (seconds: number) => Math.round(seconds * 100) / 100;
 
 /** The marks the wand suggests for a sound whose volume curve is `curve`. */
 export function suggestMarks(curve: readonly number[], settings: WandSettings = WAND): Mark[] {
-  const peak = Math.max(0, ...curve);
+  let peak = 0;
+  for (const v of curve) if (v > peak) peak = v;
   if (peak === 0) return [];
   const length = curve.length * HOP;
   const back = Math.max(1, Math.round(settings.window / HOP));
@@ -62,7 +63,8 @@ export function suggestMarks(curve: readonly number[], settings: WandSettings = 
     let sum = 0;
     const from = Math.max(0, i - back);
     for (let j = from; j < i; j++) sum += curve[j]!;
-    const rise = (curve[i]! - (i > from ? sum / (i - from) : 0)) / peak;
+    // The hops before the start count as silence, so the average is over a full window.
+    const rise = (curve[i]! - sum / back) / peak;
     const top = i + 1 >= curve.length || curve[i + 1]! <= curve[i]!;
     // A hit at 0 would never be heard (a moment fires after the frame's start): it goes at the first hop.
     const at = Math.max(i, 1) * HOP;

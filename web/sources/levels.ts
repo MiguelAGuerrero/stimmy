@@ -137,8 +137,10 @@ export function drawStroke(points: readonly LevelPoint[], word: string, stroke: 
  * Averaged over `every` seconds, then thinned: a point is dropped where the
  * line between its neighbours passes within `tolerance` of it.
  */
-export function followLoudness(curve: readonly number[], every = 0.05, tolerance = 0.03): LevelPoint[] {
-  const peak = Math.max(0, ...curve);
+export function followLoudness(curve: readonly number[], length: number, every = 0.05, tolerance = 0.03): LevelPoint[] {
+  // A loop, not a spread: a long sound's curve is too many arguments.
+  let peak = 0;
+  for (const v of curve) if (v > peak) peak = v;
   if (peak === 0 || curve.length === 0) return [];
   const per = Math.max(1, Math.round(every / HOP));
   const raw: LevelPoint[] = [];
@@ -146,9 +148,11 @@ export function followLoudness(curve: readonly number[], every = 0.05, tolerance
     const slice = curve.slice(i, i + per);
     raw.push({ at: round((i + slice.length / 2) * HOP), value: round(slice.reduce((a, b) => a + b, 0) / slice.length / peak) });
   }
-  // Start and end on the sound's own ends.
+  // Start and end on the sound's own ends, never past its length.
+  const last = Math.min(length, round(curve.length * HOP));
+  if (raw.length === 1) raw.push({ ...raw[0]! });
   raw[0] = { ...raw[0]!, at: 0 };
-  raw[raw.length - 1] = { ...raw.at(-1)!, at: round(curve.length * HOP) };
+  raw[raw.length - 1] = { ...raw.at(-1)!, at: Math.max(APART, last) };
   const kept: LevelPoint[] = [raw[0]!];
   for (let i = 1; i < raw.length - 1; i++) {
     const [a, p, b] = [kept.at(-1)!, raw[i]!, raw[i + 1]!];

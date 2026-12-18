@@ -1,6 +1,8 @@
 # Review findings: the deferred fix
 
-One review agent read each scene-plan step after it was built, for UI, UX, performance, coding practice and code quality. The full reports are in `reviews/`. This page collects their findings for one sweeping fix. **Nothing here is fixed yet:** the fix waits until the owner has tried the app.
+One review agent read each scene-plan step after it was built, for UI, UX, performance, coding practice and code quality. The full reports are in `reviews/`. This page collects their findings for one sweeping fix, which waits until the owner has tried the app.
+
+**From step 50 on, the owner's rule:** each new review's Highs and Mediums are fixed as it lands, then the deferred Highs and Mediums of the sounds (steps 45 to 48). The Lows, and the older editor backlog (steps 28 to 42), stay listed here for the sweeping fix. What has been fixed moves to "Already settled".
 
 References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-28-editor-ui.md`. File and line numbers are as of the reviewed commit.
 
@@ -24,6 +26,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 | 46, the clip editor | bad128a | `reviews/step-46-clip-editor.md` |
 | 47, a sound drives an entity | 0ce3653 | `reviews/step-47-sound-drives.md` |
 | 48, the soundboard | 387d480 | `reviews/step-48-soundboard.md` |
+| 50, automation | d757348 | `reviews/step-50-automation.md` |
 
 ## Already settled by later steps
 
@@ -37,6 +40,28 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
   - **47.H1:** a play from partway gives nothing marked before its start;
   - **48.H1:** the soundboard counts its room from its content width with gaps, and keeps a place for "+N";
   - **48.M1**, with it: the board is measured and woken on entering Play.
+- **The Mediums of steps 45 to 48 and 50**, fixed as the owner's rule asks (step 51):
+  - **45.M1:** Import and the example wait while an import asks its question;
+  - **45.M2:** the playhead runs again after choosing the playing sound or returning to the tab;
+  - **45.M3:** rows are kept by sound and changed in place; Undo after a delete takes focus, and stays while it has it;
+  - **45.M4:** writes settle when their transaction commits; a failed one says the device's storage may be full;
+  - **45.M5:** the audio context is made and resumed inside the tap (Import, ▶), which also wakes an `"interrupted"` one;
+  - **45.M6:** the wand counts the time before the start as silence;
+  - **46.M1:** the detail is refreshed in place while its mark or point stays chosen; Delete gives focus back to the lanes;
+  - **46.M2:** an emptied or unreadable field changes nothing and shows the value again;
+  - **46.M3:** the status line's Undo is bound to its sound, and says so if another is shown;
+  - **46.M4:** a newly chosen mark's or point's detail is scrolled into view;
+  - **46.M5:** the lanes are `role="application"`, described as a clip editor;
+  - **47.M1:** a sound starting or ending changes the on/off in place; panels are rebuilt only when names, targets or words change;
+  - **47.M2:** a sound's generators are keyed by its id, not its name;
+  - **48.M2:** pads are kept by sound and changed in place; ■ gives focus back to its pad; a resize that keeps the size does nothing;
+  - **48.M3:** repeated names are numbered ("knocks 2"), and a pad's name shrinks to fit;
+  - **50.M1:** the follower's last point is at the sound's end, not a hop past it;
+  - **50.M2:** the follower and the wand find the peak with a loop, so a long sound doesn't overflow the stack;
+  - **50.M3:** a stroke lets go of the chosen point;
+  - **50.M4:** a change of levels refreshes the chain and the Inspector;
+  - **50.M5:** a point is picked up only within 9 px of its dot, and a sideways drag from a point in a crowded line redraws it;
+  - **50.M6:** the lane names are a scroll gutter (`touch-action: pan-y`) beside the lanes.
 
 - **28.2** and **34.H2**, the toolbar overflowing a phone: step 36 replaced the toolbar with the editor's shell.
 - **30.1** and **32.1**, the selection hidden under a panel: step 36 centres the scene in the part no drawer covers, and moves it so the selection stays in view.
@@ -68,27 +93,6 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 
 ## Medium
-
-**Sounds as generators (step 47) and the soundboard (step 48)**
-- **47.M1** A sound starting or ending rebuilds every panel, which lets go of a held pad.
-- **47.M2** A sound named like a source takes over that source's switch: key generators by id.
-- **48.M2** Rebuilding the pads loses keyboard focus and drops the pointer capture.
-- **48.M3** Repeated names make identical pads.
-
-**The clip editor (step 46)**
-- **46.M1** The detail row is rebuilt on every change, so focus is lost.
-- **46.M2** Clearing a field writes 0.
-- **46.M3** The status line's Undo acts on the sound shown, not the one edited.
-- **46.M4** On a phone the chosen mark's detail is below the fold.
-- **46.M5** The lanes' role does not switch screen readers into focus mode.
-
-**Sounds (step 45)**
-- **45.M1** A second import during the 60 s question loses the first.
-- **45.M2** The playhead freezes after choosing the playing sound again, or returning to the tab.
-- **45.M3** Rows are rebuilt on every change, so keyboard focus is lost. Undo after a delete is several Tabs away.
-- **45.M4** Storage writes resolve before they commit. A failed write leaves the status at "Reading…".
-- **45.M5** On iOS the audio context is created and resumed outside the tap's handler, and the `"interrupted"` state is not handled.
-- **45.M6** The wand can miss a hit at the very start (the average before the start isn't taken as silence).
 
 **The editor's shell (step 36)**
 - **36.M1** Dragged splits can make the scene zero wide and push the Inspector off screen. Fix: clamp each split against the window and the other split; re-clamp on resize.
@@ -177,6 +181,13 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **31.5** Shapes are never removed, rebuilt or disposed. This is latent while entities never end.
 
 ## Low
+
+**Automation (step 50)**
+- **50.L1** A one-hop curve gave one point, not at 0 (fixed with 50.M1).
+- **50.L2** Following a silent sound emptied the amount lane (fixed: it now says the sound is too quiet).
+- **50.L3** Six full canvases are redrawn each playing frame; a playhead overlay would do.
+- **50.L4** Level points can't be reached from the keyboard; the hidden list gives counts and ranges, not points; the fields lack units.
+- **50.L5** A level snaps back to rest when its sound stops.
 
 - **47.L1 to L9** Colliding numbered labels; one value per sound in the chain; Step does not move a sound; a missing target; a beat dragged past the playhead fires twice; releases hidden between two sounds; a failed play un-pauses; the list doesn't say what a sound drives; per-frame lookups.
 - **48.L1 to L5** The playing state visual only; the landscape wake zone; double safe-area padding; no reduced motion; small code points.

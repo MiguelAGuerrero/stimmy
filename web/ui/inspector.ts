@@ -231,7 +231,13 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   container.append(el("h4", "", "Inputs"));
   for (const [input, range] of inputs) {
     const generators = hooks.generators(input);
-    const wired = generators.length === 0 ? [] : [el("span", "wired", `← ${generators.map((g) => `${g.name} ${g.on ? "on" : "off"}`).join(", ")}`)];
+    const wiring = () => `← ${hooks.generators(input).map((g) => `${g.name} ${g.on ? "on" : "off"}`).join(", ")}`;
+    const wired = generators.length === 0 ? [] : [el("span", "wired", wiring())];
+    // A sound turns itself on and off: the line follows it in place, without a rebuild.
+    if (wired.length > 0) updates.push(() => {
+      const text = wiring();
+      if (wired[0]!.textContent !== text) wired[0]!.textContent = text;
+    });
     if (hooks.gestures.includes(input)) {
       const pad = el("button", "pad", input);
       const about = wordLabel(input, false);

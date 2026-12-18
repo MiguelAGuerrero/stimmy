@@ -13,6 +13,11 @@ export interface Playing {
 }
 
 export interface Player {
+  /**
+   * Make the audio ready to sound. Call it at once in a touch or click, before
+   * anything is awaited: iOS starts audio only inside the gesture itself.
+   */
+  unlock(): void;
   /** Decode a file into audio, refusing what the browser cannot read. */
   decode(bytes: Blob): Promise<AudioBuffer>;
   /** Play `buffer` as `id` from `from` seconds to `length`, stopping that id if it was playing. */
@@ -61,6 +66,7 @@ export function createPlayer(): Player {
   };
 
   return {
+    unlock: () => void audio(),
     async decode(bytes) {
       return audio().decodeAudioData(await bytes.arrayBuffer());
     },

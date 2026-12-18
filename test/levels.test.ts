@@ -53,11 +53,31 @@ test("the follower: points that rise and fall with the sound's volume, thinned",
     const t = i / rate;
     samples[i] = Math.sin(i * 0.3) * (t >= 0.5 && t < 1 ? 0.8 : t >= 1 ? 0.2 : 0);
   }
-  const points = followLoudness(volumeCurve(samples, rate));
+  const points = followLoudness(volumeCurve(samples, rate), samples.length / rate);
   assert.deepEqual(checkLevels([{ word: "expression", points }], 2), []);
   assert.equal(points[0]!.at, 0);
   assert.ok(levelAt(points, 0.2)! < 0.05);
   assert.ok(levelAt(points, 0.75)! > 0.9);
   assert.ok(Math.abs(levelAt(points, 1.5)! - 0.25) < 0.05);
   assert.ok(points.length < 20, `thinned to ${points.length} points`);
+});
+
+test("the follower ends on the sound's own end, even when its length is not a round number", () => {
+  for (const length of [2.345, 1.003, 3.3333]) {
+    const curve = Array.from({ length: Math.ceil(length / 0.01) }, (_, i) => 0.2 + 0.1 * Math.sin(i / 7));
+    const points = followLoudness(curve, length);
+    assert.equal(points[0]!.at, 0);
+    assert.ok(points.at(-1)!.at <= length, `${points.at(-1)!.at} > ${length}`);
+    assert.deepEqual(checkLevels([{ word: "expression", points }], length), []);
+  }
+});
+
+test("the follower copes with a very long curve", () => {
+  const curve = Array.from({ length: 200_000 }, (_, i) => (i % 100) / 100);
+  assert.ok(followLoudness(curve, 2000).length > 1);
+});
+
+test("a one-hop curve starts at 0", () => {
+  const points = followLoudness([0.5], 0.01);
+  assert.equal(points[0]!.at, 0);
 });

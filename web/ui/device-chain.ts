@@ -22,7 +22,10 @@ import type { Chain, Device, DeviceKind, Output, Path } from "./devices.ts";
 import { keepPlace } from "./place.ts";
 
 export interface GeneratorView {
+  /** Shown beside its switch. */
   readonly name: string;
+  /** What the hooks know it by, if not its name (a sound's id: its name is the file's, and may repeat a source's). */
+  readonly id?: string;
   /** The input it drives. */
   readonly input: string;
   readonly what: string;
@@ -50,6 +53,8 @@ export interface ChainHooks {
   readonly phase: (id: string) => string | undefined;
   readonly input: (name: string) => number;
   readonly generator: (name: string) => number;
+  /** Whether a generator is on now, for one that starts and stops by itself (a sound). Else its view's `on`. */
+  readonly isOn?: (name: string) => boolean;
 }
 
 export interface DeviceChain {
@@ -186,15 +191,27 @@ export function renderDeviceChain(container: HTMLElement, name: string, chain: C
     const card = el("article", "card", el("b", "name", input.input), el("div", "head", shapeTag(input.input), now), ...outputs(input.input, input.outputs), ...feeds(input.feeds));
     updates.push(() => put(now, format(hooks.input(input.input))));
     for (const generator of hooks.generators.filter((g) => g.input === input.input)) {
+      const key = generator.id ?? generator.name;
       const value = el("span", "now");
       const block = el("div", "generator");
+      const what = (on: boolean) => (on ? generator.what : generator.elsewhere !== undefined ? `on, driving ${generator.elsewhere}: switch on to drive ${hooks.label}` : `${generator.what}, off`);
+      const box = toggle(`${generator.name} on ${hooks.label}.${input.input}`, generator.on, (on) => hooks.setGenerator(key, on));
+      const about = el("p", "what", what(generator.on));
       block.append(
-        el("label", "name", toggle(`${generator.name} on ${hooks.label}.${input.input}`, generator.on, (on) => hooks.setGenerator(generator.name, on)), ` ← ${generator.name}`),
+        el("label", "name", box, ` ← ${generator.name}`),
         el("div", "head", tag("generator"), value),
-        el("p", "what", generator.on ? generator.what : generator.elsewhere !== undefined ? `on, driving ${generator.elsewhere}: switch on to drive ${hooks.label}` : `${generator.what}, off`),
-        ...generator.settings.map((s) => number(s.key, `${generator.name} ${s.key}`, s.value, (v) => (hooks.setGeneratorSetting(generator.name, s.key, v), undefined), true, s)),
+        about,
+        ...generator.settings.map((s) => number(s.key, `${generator.name} ${s.key}`, s.value, (v) => (hooks.setGeneratorSetting(key, s.key, v), undefined), true, s)),
       );
-      updates.push(() => put(value, generator.on ? format(hooks.generator(generator.name)) : ""));
+      updates.push(() => {
+        // One that starts and stops by itself is followed in place, so the chain is not rebuilt each time.
+        const on = hooks.isOn?.(key) ?? generator.on;
+        if (box.checked !== on) {
+          box.checked = on;
+          put(about, what(on));
+        }
+        put(value, on ? format(hooks.generator(key)) : "");
+      });
       card.append(block);
     }
     inputCards.append(card);

@@ -119,15 +119,19 @@ function switchSource(source: Source, on: boolean, target: string): void {
  * Attached below, once the transport exists.
  */
 let sounds: Sounds | undefined;
-/** The sounds as generators, named uniquely ("knock", "knock 2"). */
+/** The sounds as generators. Their names are numbered where they repeat ("knock 2") by the Sounds panel. */
 function soundGenerators(): { label: string; id: string; target: string; words: readonly string[]; playing: boolean }[] {
-  const seen = new Map<string, number>();
-  return (sounds?.list() ?? []).map((sound) => {
-    const count = (seen.get(sound.name) ?? 0) + 1;
-    seen.set(sound.name, count);
-    return { ...sound, label: count === 1 ? sound.name : `${sound.name} ${count}` };
-  });
+  return (sounds?.list() ?? []).map((sound) => ({ ...sound, label: sound.name }));
 }
+/**
+ * The device chain knows a sound's row by `sound:<id>:<word>`, never by its
+ * name: a sound named "metronome" is still a sound.
+ */
+const soundKey = (id: string, word: string) => `sound:${id}:${word}`;
+const fromSoundKey = (key: string) => {
+  const match = /^sound:(.+):([^:]+)$/.exec(key);
+  return match === null ? undefined : { id: match[1]!, word: match[2]! };
+};
 
 /** What fingers and keys are holding, per entity. */
 const hand = createHand();
@@ -370,14 +374,23 @@ function showPanels(): void {
         soundGenerators()
           .filter((sound) => sound.target === name)
           .flatMap((sound) =>
-            sound.words.filter((word) => word in (live.entity.exposes.inputs ?? {})).map((word) => ({ name: sound.label, input: word, what: "a sound: its marks, while it plays", on: sound.playing, settings: [] })),
+            sound.words.filter((word) => word in (live.entity.exposes.inputs ?? {})).map((word) => ({ name: sound.label, id: soundKey(sound.id, word), input: word, what: "a sound: its marks, while it plays", on: sound.playing, settings: [] })),
           ),
       ),
     setGenerator: (generator, on) => {
+      const sound = fromSoundKey(generator);
+      if (sound !== undefined) {
+        if (sounds?.playing(sound.id) !== on) sounds?.toggle(sound.id);
+        return;
+      }
       const source = sources.find((s) => s.name === generator);
-      if (source !== undefined) return switchSource(source, on, name);
-      const sound = soundGenerators().find((s) => s.label === generator);
-      if (sound !== undefined && sound.playing !== on) sounds?.toggle(sound.id);
+      if (source !== undefined) switchSource(source, on, name);
+    },
+    isOn: (generator) => {
+      const sound = fromSoundKey(generator);
+      if (sound !== undefined) return sounds?.playing(sound.id) ?? false;
+      const source = sources.find((s) => s.name === generator);
+      return source?.state !== undefined && source.target === name;
     },
     setGeneratorSetting: (generator, key, value) => {
       sources.find((source) => source.name === generator)!.settings[key]!.value = value;
@@ -402,10 +415,10 @@ function showPanels(): void {
     phase: (id) => state.nodes[id]?.group?.phase,
     input: (input) => inputs[name]![input] ?? 0,
     generator: (generator) => {
-      const source = sources.find((s) => s.name === generator);
-      if (source !== undefined) return source.value;
-      const sound = soundGenerators().find((s) => s.label === generator);
-      return sound === undefined ? 0 : Math.max(0, ...sound.words.map((word) => sounds!.value(sound.id, word)));
+      // A sound's row shows what it gives that row's word.
+      const sound = fromSoundKey(generator);
+      if (sound !== undefined) return sounds?.value(sound.id, sound.word) ?? 0;
+      return sources.find((s) => s.name === generator)?.value ?? 0;
     },
   });
   needsDraw = true;
@@ -513,11 +526,13 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     return "The scene was paused: it plays again.";
   },
   changed: () => {
-    const now = JSON.stringify(soundGenerators());
+    soundboard?.update();
+    // Only a change of names, targets or words rebuilds the panels: a sound
+    // starting or stopping is followed in place, so a pad held meanwhile is not let go.
+    const now = JSON.stringify(soundGenerators().map(({ playing: _, ...rest }) => rest));
     if (now === soundsShown) return;
     soundsShown = now;
     showPanels();
-    soundboard?.update();
   },
 });
 // In Play mode, the sounds are pads along the bottom of the scene.

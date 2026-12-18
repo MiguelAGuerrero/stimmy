@@ -54,7 +54,10 @@ export interface Sounds {
   /** Whether any sound plays, so the page does not rest. */
   active(): boolean;
   /** The sounds, with the words they mark, for the Inspector and the device chain. */
+  /** `name` is numbered where names repeat ("knock 2"), so each sound reads as itself. */
   list(): readonly { id: string; name: string; target: string; words: readonly string[]; playing: boolean }[];
+  /** Whether a sound plays now. */
+  playing(id: string): boolean;
   /** What a sound gave `word` on the last frame. */
   value(id: string, word: string): number;
   /** Play a sound from the start, or stop it. */
@@ -91,15 +94,16 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   const buffers = new Map<string, Promise<AudioBuffer>>();
   let removed: { record: SoundRecord; timer: number } | undefined;
 
-  const say = (text: string, ...actions: { label: string; act: () => void }[]) => {
+  const say = (text: string, ...actions: { label: string; act: () => void }[]): HTMLButtonElement[] => {
     status.replaceChildren(text);
-    for (const { label, act } of actions) {
+    return actions.map(({ label, act }) => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = label;
       button.addEventListener("click", act);
       status.append(" ", button);
-    }
+      return button;
+    });
   };
 
   /**
@@ -125,7 +129,22 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   // ---- Importing --------------------------------------------------------
 
+  /** Whether an import is under way: one at a time, so a question is never lost under another. */
+  let importing = false;
   const keep = async (bytes: Blob, name: string, marks?: Mark[]) => {
+    if (importing) return;
+    importing = true;
+    importButton.disabled = true;
+    $<HTMLButtonElement>(".example").disabled = true;
+    try {
+      await keepOne(bytes, name, marks);
+    } finally {
+      importing = false;
+      importButton.disabled = store === undefined;
+      $<HTMLButtonElement>(".example").disabled = false;
+    }
+  };
+  const keepOne = async (bytes: Blob, name: string, marks?: Mark[]) => {
     if (bytes.size > LARGEST) {
       say(`${name} is over 10 MB. Try a shorter sound.`);
       return;
@@ -163,8 +182,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       target: "circle",
       added: Date.now(),
     };
+    try {
+      await store!.put(record);
+    } catch {
+      say(`Couldn't keep ${name}: this device's storage may be full.`);
+      return;
+    }
     buffers.set(record.id, Promise.resolve(buffer));
-    await store!.put(record);
     sounds.push(record);
     chosen = record.id;
     say(`${name} kept${record.auto ? ", marked by the wand" : ""}.`);
@@ -172,11 +196,15 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     hooks.changed();
   };
 
-  importButton.addEventListener("click", () => file.click());
+  importButton.addEventListener("click", () => {
+    // The audio is readied inside the tap, for iOS, before the file is read.
+    player.unlock();
+    file.click();
+  });
   file.addEventListener("change", () => {
     const picked = file.files?.[0];
     file.value = "";
-    if (picked) void keep(picked, picked.name.replace(/\.[^.]+$/, ""));
+    if (picked) void keep(picked, picked.name.replace(/\.[^.]+$/, "") || "sound");
   });
   // On a desktop, a file can be dropped on the panel.
   container.addEventListener("dragover", (event) => {
@@ -189,7 +217,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     event.preventDefault();
     container.classList.remove("dropping");
     const dropped = event.dataTransfer?.files[0];
-    if (dropped) void keep(dropped, dropped.name.replace(/\.[^.]+$/, ""));
+    if (dropped) void keep(dropped, dropped.name.replace(/\.[^.]+$/, "") || "sound");
   });
   // The example comes marked by hand, the way the plan describes it: a note
   // while it winds, and a hit as it springs, where the note ends.
@@ -204,6 +232,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   // ---- Playing and deleting --------------------------------------------
 
   const play = async (record: SoundRecord, from = 0, ended?: () => void) => {
+    // Before anything is awaited, while still inside the touch that asked: iOS starts audio only there.
+    player.unlock();
     chosen = record.id;
     const resumed = hooks.beforePlay();
     if (resumed !== undefined) say(resumed);
@@ -243,37 +273,59 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       if (sounds.some((sound) => sound.id === record.id)) void store!.put(sounds.find((sound) => sound.id === record.id)!);
     }, 300));
     show();
-    if (record.target !== previous?.target || record.marks !== previous.marks) hooks.changed();
+    if (record.target !== previous?.target || record.marks !== previous.marks || record.levels !== previous.levels) hooks.changed();
   };
 
   const remove = async (record: SoundRecord) => {
+    try {
+      await store!.remove(record.id);
+    } catch {
+      say(`Couldn't delete ${record.name}.`);
+      return;
+    }
     player.stop(record.id);
-    if (removed !== undefined) window.clearTimeout(removed.timer);
-    await store!.remove(record.id);
+    if (removed !== undefined) {
+      window.clearTimeout(removed.timer);
+      buffers.delete(removed.record.id);
+    }
     window.clearTimeout(writing.get(record.id));
     sounds = sounds.filter((sound) => sound.id !== record.id);
     if (chosen === record.id) chosen = sounds.at(-1)?.id;
-    removed = { record, timer: window.setTimeout(() => {
+    // Undo stays while it has focus, so a keyboard user is not timed out (WCAG 2.2.1).
+    const expire = (): number => window.setTimeout(() => {
+      if (document.activeElement === undoButton) {
+        removed = { record, timer: expire() };
+        return;
+      }
       buffers.delete(record.id);
       removed = undefined;
       say("");
-    }, UNDO_FOR) };
+    }, UNDO_FOR);
+    removed = { record, timer: expire() };
     hooks.changed();
-    say(`${record.name} deleted.`, {
+    const [undoButton] = say(`${record.name} deleted.`, {
       label: "Undo",
       act: async () => {
         if (removed?.record !== record) return;
         window.clearTimeout(removed.timer);
         removed = undefined;
-        await store!.put(record);
+        try {
+          await store!.put(record);
+        } catch {
+          say(`Couldn't bring ${record.name} back: this device's storage may be full.`);
+          return;
+        }
         sounds = [...sounds, record].sort((a, b) => a.added - b.added);
         chosen = record.id;
         say(`${record.name} is back.`);
         show();
         hooks.changed();
+        list.querySelector<HTMLElement>(`li[data-id="${record.id}"] .name`)?.focus();
       },
     });
     show();
+    // The row and its buttons are gone: focus goes to Undo, not to the page.
+    undoButton!.focus();
   };
 
   // ---- Showing ----------------------------------------------------------
@@ -281,44 +333,83 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   /** The note that sounds may be cleared, once there are sounds to lose. */
   const kept = () => ($<HTMLElement>(".kept").hidden = store === undefined || store.persistent() || sounds.length === 0);
 
+  /** Each sound's row, kept from one showing to the next so focus and touches survive (rows are updated, not rebuilt). */
+  const rows = new Map<string, { row: HTMLLIElement; play: HTMLButtonElement; name: HTMLButtonElement; about: HTMLElement; del: HTMLButtonElement }>();
+  const rowOf = (id: string) => {
+    let found = rows.get(id);
+    if (found !== undefined) return found;
+    const button = (className: string) => Object.assign(document.createElement("button"), { type: "button", className });
+    const row = document.createElement("li");
+    row.dataset.id = id;
+    const play = button("play");
+    const name = button("name");
+    const del = button("delete");
+    del.textContent = "✕";
+    const about = Object.assign(document.createElement("span"), { className: "about" });
+    // Each reads the sound as it is now, not as it was when the row was made.
+    const current = () => sounds.find((sound) => sound.id === id);
+    play.addEventListener("click", () => {
+      const record = current();
+      if (record !== undefined) void toggle(record);
+    });
+    name.addEventListener("click", () => {
+      chosen = id;
+      show();
+    });
+    del.addEventListener("click", () => {
+      const record = current();
+      if (record !== undefined) void remove(record);
+    });
+    row.append(play, name, del, about);
+    found = { row, play, name, about, del };
+    rows.set(id, found);
+    return found;
+  };
+
   const show = () => {
     kept();
     $<HTMLElement>(".empty").hidden = sounds.length > 0;
-    list.replaceChildren(
-      ...sounds.map((record) => {
-        const row = document.createElement("li");
-        row.className = record.id === chosen ? "chosen" : "";
-        const on = player.playing(record.id) !== undefined;
-        const play = document.createElement("button");
-        play.type = "button";
-        play.className = "play";
-        play.textContent = on ? "■" : "▶";
-        play.setAttribute("aria-label", `${on ? "Stop" : "Play"} ${record.name}`);
-        play.addEventListener("click", () => void toggle(record));
-        const name = document.createElement("button");
-        name.type = "button";
-        name.className = "name";
-        name.textContent = record.name;
-        name.setAttribute("aria-pressed", String(record.id === chosen));
-        name.addEventListener("click", () => {
-          chosen = record.id;
-          show();
-        });
-        const about = document.createElement("span");
-        about.className = "about";
-        const levels = (record.levels ?? []).map((lane) => plainName(lane.word));
-        about.textContent = `${lengthText(record.length)} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${record.auto ? " · auto-marked" : ""}`;
-        const del = document.createElement("button");
-        del.type = "button";
-        del.className = "delete";
-        del.textContent = "✕";
-        del.setAttribute("aria-label", `Delete ${record.name}`);
-        del.addEventListener("click", () => void remove(record));
-        row.append(play, name, del, about);
-        return row;
-      }),
-    );
+    for (const id of rows.keys()) if (!sounds.some((sound) => sound.id === id)) {
+      rows.get(id)!.row.remove();
+      rows.delete(id);
+    }
+    const labels = labelled();
+    sounds.forEach((record, i) => {
+      const { row, play, name, about, del } = rowOf(record.id);
+      const label = labels.get(record.id)!;
+      row.className = record.id === chosen ? "chosen" : "";
+      const on = player.playing(record.id) !== undefined;
+      play.textContent = on ? "■" : "▶";
+      play.setAttribute("aria-label", `${on ? "Stop" : "Play"} ${label}`);
+      name.textContent = label;
+      name.setAttribute("aria-pressed", String(record.id === chosen));
+      const levels = (record.levels ?? []).map((lane) => plainName(lane.word));
+      about.textContent = `${lengthText(record.length)} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${record.auto ? " · auto-marked" : ""}`;
+      del.setAttribute("aria-label", `Delete ${label}`);
+      if (list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
+    });
     editor.show(sounds.find((sound) => sound.id === chosen));
+    // A sound may be playing that was chosen again, or the panel shown again: the playhead follows.
+    animate();
+  };
+
+  /** Each sound's name, numbered where names repeat ("knock", "knock 2"), by id. */
+  const labelled = () => {
+    const seen = new Map<string, number>();
+    const taken = new Set(sounds.map((sound) => sound.name));
+    const labels = new Map<string, string>();
+    for (const sound of sounds) {
+      let count = seen.get(sound.name) ?? 1;
+      let label = sound.name;
+      // The first keeps its name; the rest take the next number not already a name.
+      if (labels.size > 0 && [...labels.values()].includes(label)) {
+        do label = `${sound.name} ${++count}`;
+        while (taken.has(label) || [...labels.values()].includes(label));
+      }
+      seen.set(sound.name, count);
+      labels.set(sound.id, label);
+    }
+    return labels;
   };
 
   const draw = () => editor.draw();
@@ -392,8 +483,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       return out;
     },
     active: () => sounds.some((record) => player.playing(record.id) !== undefined),
-    list: () => sounds.map((record) => ({ id: record.id, name: record.name, target: record.target, words: wordsOf(record), playing: player.playing(record.id) !== undefined })),
+    list: () => {
+      const labels = labelled();
+      return sounds.map((record) => ({ id: record.id, name: labels.get(record.id)!, target: record.target, words: wordsOf(record), playing: player.playing(record.id) !== undefined }));
+    },
     value: (id, word) => given.get(id)?.[word] ?? 0,
+    playing: (id) => player.playing(id) !== undefined,
     toggle(id) {
       const record = sounds.find((sound) => sound.id === id);
       if (record !== undefined) void toggle(record);

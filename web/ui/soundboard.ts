@@ -60,47 +60,77 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
     const places = side ? fit : fit * 2;
     const room = list.length > places ? Math.max(1, places - 1) : places;
     const shown = list.slice(0, room);
-    board.replaceChildren(
-      ...shown.map((sound) => {
-        const pad = document.createElement("div");
-        pad.className = "board-pad" + (sound.playing ? " playing" : "");
-        const play = document.createElement("button");
-        play.type = "button";
-        play.className = "fire";
-        play.textContent = sound.name;
-        play.setAttribute("aria-label", `Play ${sound.name}`);
-        play.addEventListener("pointerdown", (event) => {
-          if (event.button !== 0) return;
-          event.preventDefault();
-          play.setPointerCapture(event.pointerId);
-          fire(sound.id);
-        });
-        // A key's Enter or Space arrives as a click with no pointer.
-        play.addEventListener("click", (event) => {
-          if (event.detail === 0) fire(sound.id);
-        });
-        pad.append(play);
-        if (sound.playing) {
-          const stop = document.createElement("button");
-          stop.type = "button";
-          stop.className = "stop";
-          stop.textContent = "■";
-          stop.setAttribute("aria-label", `Stop ${sound.name}`);
-          stop.addEventListener("click", () => {
-            wake();
-            sounds.stop(sound.id);
-          });
-          pad.append(stop);
-        }
-        return pad;
-      }),
-      ...(list.length > shown.length ? [Object.assign(document.createElement("span"), { className: "board-pad more", textContent: `+${list.length - shown.length} in Edit` })] : []),
-    );
+    // Pads are kept by sound and changed in place, so a pad under a finger, or
+    // with focus, survives a sound starting or stopping.
+    const wanted = new Set(shown.map((sound) => sound.id));
+    for (const [id, pad] of pads) if (!wanted.has(id)) {
+      pad.element.remove();
+      pads.delete(id);
+    }
+    let after: Element | null = null;
+    for (const sound of shown) {
+      const pad = pads.get(sound.id) ?? padFor(sound.id);
+      pad.name = sound.name;
+      pad.element.classList.toggle("playing", sound.playing);
+      if (pad.play.textContent !== sound.name) pad.play.textContent = sound.name;
+      pad.play.setAttribute("aria-label", `Play ${sound.name}`);
+      pad.stop.hidden = !sound.playing;
+      pad.stop.setAttribute("aria-label", `Stop ${sound.name}`);
+      const place: Element | null = after === null ? board.firstElementChild : after.nextElementSibling;
+      if (place !== pad.element) board.insertBefore(pad.element, place);
+      after = pad.element;
+    }
+    const rest = list.length - shown.length;
+    more.hidden = rest === 0;
+    more.textContent = `+${rest} in Edit`;
+    board.append(more);
+  };
+
+  interface Pad { element: HTMLDivElement; play: HTMLButtonElement; stop: HTMLButtonElement; name: string }
+  const pads = new Map<string, Pad>();
+  const more = Object.assign(document.createElement("span"), { className: "board-pad more" });
+  const padFor = (id: string): Pad => {
+    const element = document.createElement("div");
+    element.className = "board-pad";
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "fire";
+    play.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      play.setPointerCapture(event.pointerId);
+      fire(id);
+    });
+    // A key's Enter or Space arrives as a click with no pointer.
+    play.addEventListener("click", (event) => {
+      if (event.detail === 0) fire(id);
+    });
+    const stop = document.createElement("button");
+    stop.type = "button";
+    stop.className = "stop";
+    stop.textContent = "■";
+    stop.hidden = true;
+    stop.addEventListener("click", () => {
+      wake();
+      sounds.stop(id);
+      // The ■ hides as the sound stops: keep the keyboard on its pad.
+      play.focus();
+    });
+    element.append(play, stop);
+    const pad = { element, play, stop, name: "" };
+    pads.set(id, pad);
+    return pad;
   };
 
   board.addEventListener("pointerdown", wake);
   board.addEventListener("focusin", wake);
-  window.addEventListener("resize", update);
+  // Only a change of size can change how many pads fit.
+  let size = "";
+  window.addEventListener("resize", () => {
+    const now = `${window.innerWidth}x${window.innerHeight}`;
+    if (now !== size) update();
+    size = now;
+  });
   wake();
   update();
   return {

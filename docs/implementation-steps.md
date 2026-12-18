@@ -958,6 +958,28 @@ On an iPhone 13 the six lanes fit the drawer, scrolled. No errors.
   - The follower draws points rather than following live, so what it gives can be seen and changed. This is the owner-facing difference from a DAW's envelope follower.
   - The keyboard does not reach level points yet (Tab moves between marks only).
 
+### Step 51: the Mediums of the sounds and of automation, fixed
+
+The owner's rule from here on: each review's Highs and Mediums are fixed as it lands, then the deferred Mediums of steps 45 to 48; Lows and the older editor backlog wait (`review-findings.md`). This step fixed all twenty-one; each is listed under "Already settled" there. The ones that change what a person meets:
+
+- **Nothing is rebuilt under a finger or the keyboard.** Sounds' rows, the soundboard's pads and the clip editor's detail are kept and changed in place; a sound starting or stopping changes its on/off text in the Inspector and the chain without rebuilding them. Panels rebuild only when a sound's name, target or words change.
+- **A sound is known by its id.** Its generators are keyed `sound:<id>:<word>`, so a sound named "metronome" no longer switches the metronome; repeated names are numbered ("knocks 2").
+- **Storage tells the truth.** A write settles when its transaction commits; one that fails says the device's storage may be full. A delete is stored first, and its Undo takes focus.
+- **The follower stays inside the sound**, copes with any length, and leaves a silent sound's lane alone ("too quiet to follow").
+- **Drawing over a line works on a phone.** A point is picked up only within 9 px of its dot; a sideways drag from a point in a crowded line redraws it; a stroke lets go of the chosen point. The lane names are a scroll gutter.
+- **Fields:** an emptied field changes nothing; the status line's Undo acts only on its own sound.
+
+Checked: 197 tests (three new for the follower: a length that is not round, a 200,000-hop curve, one hop). In Chromium, on a desktop page and an iPhone-sized one:
+- focus stayed on ▶ after Enter and on a soundboard pad after it fired; ■ gave focus back to its pad;
+- the Inspector read "wind-up on" while it played and "off" after, without a rebuild;
+- Import was disabled during the 60 s question;
+- an emptied field kept 0.50; focus stayed in a field after a change; Delete focused the lanes;
+- Undo pressed for another sound left it alone and said why;
+- a stroke cleared the chosen point; a sideways drag from the amount line's first point redrew it;
+- the soundboard fit at 430, 390, 320 and 844 × 390 with ten numbered sounds.
+
+No errors.
+
 ## Not built yet, or open
 
 | Item | Status |

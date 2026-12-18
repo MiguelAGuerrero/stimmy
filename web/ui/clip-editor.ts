@@ -17,7 +17,7 @@
 import type { SoundRecord } from "../audio/store.ts";
 import { monoSamples, type Player } from "../audio/player.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
-import { checkMarks, isSpan, type Mark } from "../sources/clip.ts";
+import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
 import { addPoint, drawStroke, followLoudness, laneOf, movePoint, rangeOfWord, removePoint, withLane, type LevelLane, type LevelPoint } from "../sources/levels.ts";
 import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, VOCABULARY } from "../vocabulary.ts";
@@ -48,6 +48,8 @@ const LEVELS = ["expression", "mod", "bend"] as const;
 const ZOOMS = [1, 2, 4, 8];
 /** Pixels: a touch this near a mark picks it; a drag must go this far to count. */
 const NEAR = 14;
+/** How near a level point's dot a touch must be to pick it up, in px: a drawn line's points are close together. */
+const GRAB = 9;
 const EDGE = 12;
 const MOVED = 8;
 
@@ -76,7 +78,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     </div>
     <div class="clip-grid">
       <span class="lane-name wave-name" aria-hidden="true"></span>
-      <div class="scroller" tabindex="0" role="group"
+      <div class="scroller" tabindex="0" role="application" aria-roledescription="clip editor"
         aria-label="Marks. Arrows move the cursor, H adds a beat, N starts or ends a hold, Tab moves between marks, Delete removes, Space plays">
         <div class="track">
           <canvas class="wave-lane" aria-hidden="true"></canvas>
@@ -171,11 +173,16 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     host.save({ ...record, ...before });
     host.say("Undone.");
   };
+  /** The status line's Undo, bound to the sound it was said about (46.M3). */
+  const undoAction = () => {
+    const { id, name } = record!;
+    return { label: "Undo", act: () => (record?.id === id ? undo() : host.say(`That Undo was for ${name}: choose it, then press ↶.`)) };
+  };
   const remove = (index: number) => {
     const mark = record!.marks[index]!;
     chosen = undefined;
     change(removeMark(record!.marks, index), false, true);
-    host.say(`${describe(mark)} removed.`, { label: "Undo", act: undo });
+    host.say(`${describe(mark)} removed.`, undoAction());
   };
 
   undoButton.addEventListener("click", undo);
@@ -186,7 +193,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const marks = suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate));
     chosen = undefined;
     change(marks, true, true);
-    host.say(`The wand marked ${it.name}.`, { label: "Undo", act: undo });
+    host.say(`The wand marked ${it.name}.`, undoAction());
   });
   const zoomTo = (level: number) => {
     const middle = (scroller.scrollLeft + scroller.clientWidth / 2) / Math.max(1, track.clientWidth);
@@ -242,7 +249,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     change(marks, false, true);
     const beats = marks.filter((m) => !isSpan(m)).length;
     const holds = marks.length - beats;
-    host.say(`Recorded ${beats} beat${beats === 1 ? "" : "s"} and ${holds} hold${holds === 1 ? "" : "s"}.`, { label: "Undo", act: undo });
+    host.say(`Recorded ${beats} beat${beats === 1 ? "" : "s"} and ${holds} hold${holds === 1 ? "" : "s"}.`, undoAction());
   };
   recordButton.addEventListener("click", async () => {
     if (record === undefined) return;
@@ -400,11 +407,15 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const it = record;
     const buffer = await host.buffer(it);
     if (record?.id !== it.id) return;
-    const points = followLoudness(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate));
+    const points = followLoudness(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), it.length);
+    if (points.length === 0) {
+      host.say(`${it.name} is too quiet to follow.`);
+      return;
+    }
     push(now_());
     chosenPoint = undefined;
     saveLevels(withLane(levels(), "expression", points));
-    host.say(`${plainName("expression")} follows the loudness of ${it.name}: ${points.length} points.`, { label: "Undo", act: undo });
+    host.say(`${plainName("expression")} follows the loudness of ${it.name}: ${points.length} points.`, undoAction());
   });
 
   /** A value from a height in a lane: the top is the word's most, the bottom its least. */
@@ -434,7 +445,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       let best = Infinity;
       points.forEach((p, i) => {
         const d = Math.abs(xOf(p.at) - x);
-        if (d <= NEAR && Math.abs(yOf(word, p.value, rect.height) - y) <= NEAR * 1.5 && d < best) [found, best] = [i, d];
+        if (d <= GRAB && Math.abs(yOf(word, p.value, rect.height) - y) <= GRAB * 1.5 && d < best) [found, best] = [i, d];
       });
       gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, ...(found === undefined ? {} : { found }), moved: false, before: now_(), stroke: [{ at: timeAt(event.clientX), value: valueAt(canvas, word, event.clientY) }] };
       if (found !== undefined) {
@@ -450,6 +461,20 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (!gesture.moved) {
         gesture.moved = true;
         push(gesture.before);
+        const points = laneOf(levels(), word).points;
+        const grabbed = gesture.found === undefined ? undefined : points[gesture.found];
+        const crowded = grabbed !== undefined && [points[gesture.found! - 1], points[gesture.found! + 1]].some((p) => p !== undefined && Math.abs(xOf(p.at) - xOf(grabbed.at)) < NEAR * 2);
+        if (crowded && Math.abs(event.clientX - gesture.x) > Math.abs(event.clientY - gesture.y)) {
+          // A sideways drag from a point in a crowded line redraws it: such a point can hardly move sideways.
+          delete gesture.found;
+        }
+        if (gesture.found === undefined) {
+          // A stroke renumbers the lane's points, so none stays chosen.
+          if (chosenPoint !== undefined) {
+            chosenPoint = undefined;
+            showDetail();
+          }
+        }
       }
       const at = timeAt(event.clientX);
       const value = valueAt(canvas, word, event.clientY);
@@ -478,7 +503,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         saveLevels(withLane(levels(), word, points));
         if (index >= 0) host.say(`${describePoint(word, points[index]!)} added.`);
       } else if (it.moved && it.found === undefined) {
-        host.say(`${plainName(word)} drawn.`, { label: "Undo", act: undo });
+        host.say(`${plainName(word)} drawn.`, undoAction());
       }
       updateUndo();
     };
@@ -573,18 +598,42 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   // ---- The chosen mark's detail ------------------------------------------
 
-  const number = (label: string, value: number, max: number, set: (v: number) => void, min = 0) => {
+  /** The detail's fields, each refreshed in place while its mark or point stays chosen (46.M1). */
+  let shownKey = "";
+  let refreshers: (() => void)[] = [];
+  const number = (label: string, value: () => number, max: number, set: (v: number) => void, min = 0) => {
     const field = document.createElement("label");
     const input = document.createElement("input");
     input.type = "number";
     input.step = "0.01";
     input.min = String(min);
     input.max = String(max);
-    input.value = value.toFixed(2);
-    input.addEventListener("change", () => set(Number(input.value)));
+    const refresh = () => {
+      if (document.activeElement !== input) input.value = value().toFixed(2);
+    };
+    refresh();
+    refreshers.push(refresh);
+    input.addEventListener("change", () => {
+      // An emptied or unreadable field changes nothing: it shows the value again (46.M2).
+      const v = input.value.trim() === "" ? NaN : Number(input.value);
+      if (Number.isFinite(v)) set(v);
+      else input.value = value().toFixed(2);
+    });
     field.append(label, " ", input);
     return field;
   };
+  /** Whether the detail already shows `key`: then its fields are refreshed, not rebuilt. */
+  const same = (key: string) => {
+    if (key === shownKey && !detail.hidden) {
+      refreshers.forEach((refresh) => refresh());
+      return true;
+    }
+    shownKey = key;
+    refreshers = [];
+    return false;
+  };
+  /** A newly chosen mark or point: its detail is brought into view, as a finger may have chosen it below the fold (46.M4). */
+  const reveal = () => detail.scrollIntoView({ block: "nearest" });
   const removeChosenPoint = () => {
     if (record === undefined || chosenPoint === undefined) return;
     const { word, index } = chosenPoint;
@@ -593,7 +642,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     push(now_());
     chosenPoint = undefined;
     saveLevels(withLane(levels(), word, removePoint(laneOf(levels(), word).points, index)));
-    host.say(`${describePoint(word, point)} removed.`, { label: "Undo", act: undo });
+    host.say(`${describePoint(word, point)} removed.`, undoAction());
   };
   /** The chosen level point's detail: its time and value to type, and delete. */
   const showPointDetail = (): boolean => {
@@ -604,6 +653,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       return false;
     }
     const { word, index } = chosenPoint!;
+    if (same(`point:${record.id}:${word}:${index}`)) return true;
+    const current = () => laneOf(levels(), word).points[index] ?? point;
     const shape = word === "bend" ? "direction" : "level";
     const name = document.createElement("span");
     name.className = "which";
@@ -619,14 +670,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     del.type = "button";
     del.className = "delete";
     del.textContent = "Delete";
-    del.addEventListener("click", removeChosenPoint);
+    del.addEventListener("click", () => {
+      removeChosenPoint();
+      scroller.focus({ preventScroll: true });
+    });
     detail.hidden = false;
     detail.replaceChildren(
       name,
-      number("at", point.at, record.length, (at) => set(at, point.value)),
-      number("value", point.value, max, (value) => set(point.at, value), min),
+      number("at", () => current().at, record.length, (at) => set(at, current().value)),
+      number("value", () => current().value, max, (value) => set(current().at, value), min),
       del,
     );
+    reveal();
     return true;
   };
   const showDetail = () => {
@@ -635,10 +690,13 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     detail.hidden = mark === undefined;
     if (mark === undefined || record === undefined) {
       detail.replaceChildren();
+      shownKey = "";
       return;
     }
     const index = chosen!;
     const shape = isSpan(mark) ? "span" : "moment";
+    if (same(`mark:${record.id}:${index}:${shape}:${mark.word}`)) return;
+    const current = () => record!.marks[index] ?? mark;
     const name = document.createElement("span");
     name.className = "which";
     name.style.color = SHAPE_COLOURS[shape];
@@ -646,7 +704,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const apply = (changes: Parameters<typeof setMark>[2]) => {
       const marks = setMark(record!.marks, index, changes, record!.length);
       if (marks === undefined) {
-        const tried = { ...mark, ...changes } as Mark;
+        const tried = { ...current(), ...changes } as Mark;
         host.say(checkMarks([tried], record!.length)[0] ?? "That would overlap another mark.");
         showDetail();
         return;
@@ -654,14 +712,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       change(marks);
     };
     const fields = isSpan(mark)
-      ? [number("from", mark.start, record.length, (start) => apply({ start })), number("to", mark.end, record.length, (end) => apply({ end }))]
-      : [number("at", mark.at, record.length, (at) => apply({ at }))];
+      ? [number("from", () => (current() as SpanMark).start, record.length, (start) => apply({ start })), number("to", () => (current() as SpanMark).end, record.length, (end) => apply({ end }))]
+      : [number("at", () => (current() as MomentMark).at, record.length, (at) => apply({ at }))];
     const del = document.createElement("button");
     del.type = "button";
     del.className = "delete";
     del.textContent = "Delete";
-    del.addEventListener("click", () => remove(index));
-    detail.replaceChildren(name, ...fields, number("strength", mark.strength, 1, (strength) => apply({ strength })), del);
+    del.addEventListener("click", () => {
+      remove(index);
+      scroller.focus({ preventScroll: true });
+    });
+    detail.replaceChildren(name, ...fields, number("strength", () => current().strength, 1, (strength) => apply({ strength })), del);
+    reveal();
   };
 
   // ---- Drawing --------------------------------------------------------------
@@ -849,7 +911,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         }),
         ...(next.levels ?? []).map((lane) => {
           const item = document.createElement("li");
-          item.textContent = `${plainName(lane.word)}: ${lane.points.length} point${lane.points.length === 1 ? "" : "s"}, from ${Math.min(...lane.points.map((p) => p.value)).toFixed(2)} to ${Math.max(...lane.points.map((p) => p.value)).toFixed(2)}`;
+          item.textContent = `${plainName(lane.word)}: ${lane.points.length} point${lane.points.length === 1 ? "" : "s"}, from ${lane.points.reduce((m, p) => Math.min(m, p.value), Infinity).toFixed(2)} to ${lane.points.reduce((m, p) => Math.max(m, p.value), -Infinity).toFixed(2)}`;
           return item;
         }),
       );

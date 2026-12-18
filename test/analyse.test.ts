@@ -72,3 +72,16 @@ test("a sound that starts with a knock starts with a hit, just after 0", () => {
   assert.equal((hits[0] as { at: number }).at, 0.01);
   assert.equal(clipInputs(hits, 0, 0.02).hit, 1);
 });
+
+test("a tone pulsed once a second from the start gets a hit on each pulse, the first too", () => {
+  const rate = 8000;
+  const samples = new Float32Array(rate * 3);
+  // A 220 Hz tone on for 0.3 s of each second, swelling in over its first 20 ms.
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / rate;
+    const into = t % 1;
+    samples[i] = into < 0.3 ? Math.sin(2 * Math.PI * 220 * t) * Math.min(1, into / 0.02) : 0;
+  }
+  const hits = suggestMarks(volumeCurve(samples, rate)).filter((m) => !isSpan(m)) as { at: number }[];
+  assert.deepEqual(hits.map((h) => Math.round(h.at)), [0, 1, 2], JSON.stringify(hits));
+});
