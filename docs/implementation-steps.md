@@ -423,7 +423,7 @@ Checks:
 - **Agrees:** decisions 2 and 9, and the reference design's events module, which watches state and emits events for consumers.
 - **Not yet:** a route that changes an entity's behaviours or definition; routes edited from the editor.
 
-### Step 30: hierarchy and positions (scene plan step 4, numbered 5 since the UI step)
+### Step 30: hierarchy and positions (scene plan step 5)
 
 Built:
 
@@ -446,13 +446,35 @@ Checks:
   - children ending with their parent does not apply yet, because entities never end;
   - the shader still draws one circle and four ring slots (scene plan step 6).
 
+### Step 31: rendering per entity (scene plan step 6)
+
+Built:
+
+- **`web/render/shapes.ts`**, a shape registry. Each shape lists the properties it draws from and makes the three.js meshes for one entity:
+  - `disc`: a filled circle with a soft edge, and a halo of glow;
+  - `ring`: a 2 px glowing outline faded by alpha.
+  Each is a signed distance field on a square just large enough for it, moved to where its entity is placed.
+- **Layers keep the old single shader's look.** Glows and rings add light, and a disc's body is laid over them with its edge's coverage, which is the same sum the old shader computed.
+- **`web/render/draw.ts`, `drawScene(stage)`,** keeps one shape per entity and per template instance, made the first time it is drawn. Each frame it gives every shape its entity's exposed values and placed position, and shows an instance only while it is live. The renderer no longer limits the number of rings: the template's size does.
+- **An entity's definition names its shape** (`shape: "disc"`). The engine does not read it, and the renderer checks the entity exposes every property the shape draws.
+- **A ring's colour now comes from the event that spawns it.** The circle's `excited tap` carries `l`, `c` and `h`, and the ring takes them as inputs that drive its own `fill.*` properties, so a ring keeps the colour the circle had when it was sent out. The old shader drew rings in the circle's live colour.
+- **`main.ts` loses its shader** (the one 8000 px square, the uniforms and the four fixed ring slots) and calls `drawing.sync(world)`.
+
+Checks:
+- 150 tests pass.
+- On an emulated phone: the circle at rest, moved, excited by the metronome with rings spreading from it in its colour; gestures, the inspector, Escape; no errors.
+- One screenshot taken just after a sheet closed showed a strip in the page's background colour along the bottom, and it did not recur. It may be a frame drawn between the sheet closing and the redraw; it is listed for the fix pass.
+
+- **Agrees:** the plan's per-entity rendering, and the research's mesh-per-actor model.
+- **Not yet:** shapes are not data (a renderer registry in code); no draw order between entities beyond the three layers.
+
 ## Not built yet, or open
 
 | Item | Status |
 |---|---|
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
-| Instances and pools | Pools built (`src/pool.ts`), used for rings and woken by event rules. Components see each other through events only (step 24). Not yet: positions; the shader draws a fixed 4 ring slots |
+| Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |
 | Property *set* and *push* inputs; spring response; wrapping ranges | Not built. Only the summed offset exists |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (`mood`: calm, excited, settle), readable anywhere as `"mood=excited"` |

@@ -22,7 +22,7 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
 web/                     the app: one consumer of the engine
   entities/              the circle and the ring, as plain data
   sources/               metronome and holder
-  render/                colour conversion (the shader is still in main.ts)
+  render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
   ui/                    the editor: hand, gestures, toolbar and sheet, inspector, behaviours panel
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data

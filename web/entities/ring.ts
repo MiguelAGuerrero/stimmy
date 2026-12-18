@@ -2,15 +2,22 @@
 // web/scene.ts). At rest it is invisible. When woken it starts at the radius
 // it was woken with (the input "from"), grows 120 px and fades out over one
 // second, then rests invisible again. Its life, 1 s, is also the template's.
+// Its colour is the one it was woken with (inputs l, c and h, in OKLCH).
 // Plain data, like the circle.
 
 import type { EntityDefinition } from "../../src/scene/index.ts";
 
 export const RING = {
+  // Drawn as a ring: a thin glowing outline (web/render/shapes.ts).
+  shape: "ring",
   properties: {
     // CSS pixels, and opacity from 0 (invisible) to 1.
     radius: { rest: 0 },
     alpha: { rest: 0, range: { min: 0, max: 1 } },
+    // Its colour, in OKLCH, from its inputs.
+    "fill.l": { rest: 0 },
+    "fill.c": { rest: 0 },
+    "fill.h": { rest: 0 },
   },
   nodes: {
     // Where it starts: the "from" value it was woken with.
@@ -48,11 +55,21 @@ export const RING = {
   links: [
     { from: "size", to: "radius", scale: 1 },
     { from: "opacity", to: "alpha", scale: 1 },
+    { from: "l", to: "fill.l", scale: 1 },
+    { from: "c", to: "fill.c", scale: 1 },
+    { from: "h", to: "fill.h", scale: 1 },
   ],
   exposes: {
-    properties: ["radius", "alpha"],
+    properties: ["radius", "alpha", "fill.l", "fill.c", "fill.h"],
     events: {},
-    // Given by the pool: "from" when woken, held for its life; "wake" on its first step.
-    inputs: { from: { min: 0, max: 400 }, wake: { min: 0, max: 1 } },
+    // Given by the pool: "from" and the colour when woken, held for its life;
+    // "wake" on its first step.
+    inputs: {
+      from: { min: 0, max: 400 },
+      l: { min: 0, max: 1 },
+      c: { min: 0, max: 0.37 },
+      h: { min: 0, max: 360 },
+      wake: { min: 0, max: 1 },
+    },
   },
 } as const satisfies EntityDefinition;

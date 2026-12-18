@@ -21,6 +21,8 @@
 import type { EntityDefinition } from "../../src/scene/index.ts";
 
 export const CIRCLE = {
+  // Drawn as a disc: a filled circle with a halo of glow (web/render/shapes.ts).
+  shape: "disc",
   properties: {
     // CSS pixels.
     radius: { rest: 80, range: { min: 20, max: 160 } },
@@ -131,8 +133,8 @@ export const CIRCLE = {
       events: {
         // A tap that completes a steady bar of four, carrying the tempo.
         beat: { when: "mood.detected", carry: { tempo: "mood.beat" } },
-        // A tap while excited, carrying the radius.
-        "excited tap": { when: "excitedTap", carry: { from: "radius" } },
+        // A tap while excited, carrying the radius and the colour (l, c, h).
+        "excited tap": { when: "excitedTap", carry: { from: "radius", l: "fill.l", c: "fill.c", h: "fill.h" } },
         // The mood has just become excited, carrying the tempo.
         excited: { when: "mood.isExcited.on", carry: { tempo: "mood.beat" } },
         // The mood has just begun to settle back.

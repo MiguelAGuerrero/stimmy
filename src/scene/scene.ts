@@ -87,6 +87,7 @@ export interface LiveEntity {
 
 /** A template as it runs: its entity, the pool of its instances, and each instance's parent and place. */
 export interface LiveTemplate {
+  readonly definition: EntityDefinition;
   readonly entity: Entity;
   readonly rules: readonly EventRule[];
   readonly pool: Pool;
@@ -205,6 +206,7 @@ export function createScene(definition: SceneDefinition, registry: Registry): Sc
     const entity = instantiate(template.definition, template.behaviours, registry);
     const pool = createPool(entity.patch, template.size, template.life);
     templates[name] = {
+      definition: template.definition,
       entity,
       rules: eventRules(entity),
       pool,

@@ -111,6 +111,8 @@ export interface EntityDefinition {
   readonly properties: Readonly<Record<string, Property>>;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
   readonly links: readonly Link[];
+  /** The name of the shape a renderer draws it as. The engine does not read it. */
+  readonly shape?: string;
   /** The behaviours that can be assigned to it, by name. */
   readonly behaviours?: Readonly<Record<string, BehaviourDefinition>>;
   readonly exposes: Surface;

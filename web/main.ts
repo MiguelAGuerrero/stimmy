@@ -1,21 +1,19 @@
 /// <reference types="vite/client" />
-// Draw one circle from stepped properties, in CSS pixels.
+// Run the scene and draw every entity in it, in CSS pixels.
 //
 // This file is a consumer of the modulation library, not part of it. Gestures
 // on the circle, the inspector's sliders and the keys only record what is
 // held and set. A loop reads them once per display frame, steps the scene by
-// the time that has passed, copies the exposed values into shader inputs, and
+// the time that has passed, gives every shape its entity's exposed values, and
 // draws. When nothing is changing the loop does no stepping and no drawing.
 //
 // The editor around it is in ui/: a toolbar whose buttons open one panel at a
 // time in a sheet at the bottom (inspector, behaviours, sources, debug).
 
 import * as THREE from "three/webgpu";
-import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec2, vec3 } from "three/tsl";
 import type { Patch, State } from "../src/core/index.ts";
 import { compile, resolve, createState, step } from "../src/core/index.ts";
-import { oklchToLinear } from "./render/colour.ts";
-import { CIRCLE } from "./entities/circle.ts";
+import { drawScene } from "./render/draw.ts";
 import { createHand } from "./ui/hand.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { attachToolbar } from "./ui/toolbar.ts";
@@ -26,8 +24,6 @@ import { LIBRARY } from "../src/library/index.ts";
 import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, type EntityDefinition, exposedValues, type SceneEvent } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
 
-/** Larger than any screen, in CSS pixels: the square the circle is drawn on. */
-const CANVAS_SPAN = 8000;
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
 
@@ -36,24 +32,6 @@ const renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
 const stage = new THREE.Scene();
 const camera = new THREE.OrthographicCamera();
 camera.position.z = 1;
-
-// Shader inputs. The fill's three OKLCH channels arrive as one linear RGB colour.
-const radius = uniform(80);
-/** Where the circle is, in the camera's units: CSS pixels from the scene's origin, y up. */
-const circleAt = uniform(new THREE.Vector2());
-const glow = uniform(0);
-const REST = CIRCLE.properties;
-const fill = uniform(new THREE.Color(...oklchToLinear({ l: REST["fill.l"].rest, c: REST["fill.c"].rest, h: REST["fill.h"].rest })));
-
-// A signed distance field: for every pixel, its distance from the circle's
-// edge in CSS pixels, negative inside. The fill, its soft edge and the glow
-// are all drawn from that one number.
-const distance = length(positionLocal.xy.sub(circleAt)).sub(radius);
-const edge = float(1);
-const disc = smoothstep(edge, edge.negate(), distance);
-const halo = exp(max(distance, 0).mul(-1 / 27)).mul(glow);
-const discColor = mix(fill, vec3(1, 1, 1), glow.clamp(0, 1).mul(0.6));
-const haloColor = fill.mul(halo);
 
 // The scene (scene.ts), run by the scene module with the library's names.
 // The circle is its one entity. The editor changes its behaviours and its
@@ -66,37 +44,16 @@ let circle = world.entities.circle!.entity;
 let patch = circle.patch;
 let state = world.entities.circle!.state;
 // Rings: the scene's ring template, its instances made up front and resting
-// invisible. A route spawns one on every excited tap (scene.ts). The shader
-// draws four, the template's size.
-const ringTemplate = world.templates.ring!;
-const rings = ringTemplate.pool;
+// invisible. A route spawns one on every excited tap (scene.ts).
+const rings = world.templates.ring!.pool;
+// Every entity and live instance drawn as the shape it names (render/).
+const drawing = drawScene(stage);
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are reported in the debug panel.
 /** The latest events, newest first, with what each woke. */
 const eventLog: { event: SceneEvent; did: string[] }[] = [];
 const EVENT_LOG_SIZE = 8;
-const ringRadius = uniform(new THREE.Vector4());
-const ringAlpha = uniform(new THREE.Vector4());
-/** Each ring's centre, x and y in four slots each, in the camera's units. */
-const ringX = uniform(new THREE.Vector4());
-const ringY = uniform(new THREE.Vector4());
-// Each ring is a distance field too: distance from a circle's outline. A
-// 2 px line plus a soft glow, in the circle's colour, faded by its alpha.
-const ringLight = (["x", "y", "z", "w"] as const)
-  .map((slot) => {
-    const fromCentre = length(positionLocal.xy.sub(vec2(ringX[slot], ringY[slot])));
-    const away = abs(fromCentre.sub(ringRadius[slot]));
-    const line = smoothstep(float(2), float(0.5), away).add(exp(away.mul(-1 / 10)).mul(0.35));
-    return line.mul(ringAlpha[slot]);
-  })
-  .reduce((sum, ring) => sum.add(ring));
-const ringColor = fill.mul(ringLight);
-
-const material = new THREE.MeshBasicNodeMaterial();
-material.colorNode = mix(haloColor.add(ringColor), discColor, disc);
-stage.add(new THREE.Mesh(new THREE.PlaneGeometry(CANVAS_SPAN, CANVAS_SPAN), material));
-
 /** Inputs given by gesture (and keys); every other input on an entity's surface gets a slider. */
 const GESTURES = ["tap", "press"];
 /** What the inspector's sliders give each entity, by input. */
@@ -199,26 +156,14 @@ function frame(now: number): void {
   // The scene steps every entity on its own inputs; the hand and the sources
   // feed the circle's.
   const { events, routed } = stepScene(world, { circle: inputs }, dt);
-  // The renderer reads only what the circle exposes.
-  const values = exposedValues(circle, state);
   for (const event of events) {
     const did = routed.filter((r) => r.event === event).map((r) => ("instance" in r ? `${r.route.spawn} ${r.instance}` : `${r.route.give.to} ${r.route.give.input} ${r.value}`));
     eventLog.unshift({ event, did });
   }
   eventLog.length = Math.min(eventLog.length, EVENT_LOG_SIZE);
   const t1 = performance.now();
-  radius.value = values.radius ?? 0;
-  glow.value = values.glow ?? 0;
-  fill.value.setRGB(...oklchToLinear({ l: values["fill.l"]!, c: values["fill.c"]!, h: values["fill.h"]! }));
-  // The renderer reads only what a ring exposes.
-  const ringValues = rings.instances.map((ring) => exposedValues(ringTemplate.entity, ring.state));
-  ringRadius.value.set(...(ringValues.map((v) => v.radius!) as [number, number, number, number]));
-  ringAlpha.value.set(...(ringValues.map((v) => v.alpha!) as [number, number, number, number]));
-  // Positions: the scene's y points down, the camera's up.
-  const at = world.placed.circle!;
-  circleAt.value.set(at.x, -at.y);
-  ringX.value.set(...(ringTemplate.placed.map((p) => p.x) as [number, number, number, number]));
-  ringY.value.set(...(ringTemplate.placed.map((p) => -p.y) as [number, number, number, number]));
+  // Each shape reads only what its entity exposes, where it is placed.
+  drawing.sync(world);
   renderer.render(stage, camera);
   const t2 = performance.now();
   showData(dt);
@@ -450,7 +395,7 @@ attachGestures(canvas, hand, {
   hit: (x, y) => {
     // Where the circle is on screen: the scene's origin plus its position. A
     // small circle is still easy to touch.
-    const reach = Math.max((state.values.radius ?? 0) + 12, 44);
+    const reach = Math.max((exposedValues(circle, state).radius ?? 0) + 12, 44);
     const centre = origin();
     const at = world.placed.circle!;
     return Math.hypot(x - centre.x - at.x, y - centre.y - at.y) <= reach ? "circle" : undefined;
