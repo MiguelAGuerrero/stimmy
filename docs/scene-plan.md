@@ -21,6 +21,11 @@ The plan for stimmy's scene system, informed by [engine-architecture-research.md
 | 9 | End of life | A pooled instance announces **`ended`** when its life is up, like Unreal's EndPlay |
 | 10 | Directory structure | Layered folders, each with an `index.ts`: `src/core`, `src/library`, `src/scene`; the app in `web/` by role (done in step 25) |
 | 11 | Strictness of the test of success | **Plain data**: the circle exports a JSON-safe object; presets, behaviours and states are named, not called |
+| 12 | Where the UI is going | A **scene editor**: taps and holds are gestures on the entity, an entity's controls are in its inspector, and behaviours are in a standard toolbar |
+| 13 | Sliders | An **inspector** for the selected entity: its inputs (loudness, charge) as live sliders, and its properties' rest values and ranges as fields that edit its definition |
+| 14 | Gestures | **On the circle itself.** A touch fires a tap at once; still down after about 0.25 s, a hold begins as well. So every hold starts with a tap, which counts toward the rhythm |
+| 15 | Toolbar | A slim **top bar** (behaviours, sources, debug) whose buttons open a **bottom sheet**; tapping an entity opens its inspector in the same sheet. Nothing covers the circle until asked |
+| 16 | When | **After step 2**, as step 3: selecting and inspecting an entity needs the scene to exist |
 
 ## Before building: established libraries
 
@@ -35,8 +40,9 @@ A read-only survey ([library-survey.md](library-survey.md)) compared established
 Each step leaves the page working and is checked on an emulated phone.
 
 1. **Done (step 26).** **Entity definitions as data.** A registry in the engine that turns named presets, behaviours and states (with settings) into nodes. The circle is rewritten as one plain object; `component` is renamed `entity`. Check: the JSON round trip; the page behaves as before.
-2. **The scene as data, stepping.** `src/scene/`: a scene of entities in a tree, each with its state; fixed phases each frame (sources, step all, route events, resolve transforms, render). The circle is its one entity. Check: no visible change.
-3. **Routes.** Event routes as data: spawn from a template, or give an entity an input for one step, delivered on the next step. The rings become a template spawned by the circle's `excited tap`; pooled instances announce `ended`.
-4. **Hierarchy and positions.** `x` and `y` on every entity, children relative to their parent.
-5. **Rendering per entity.** One three.js mesh per entity, with a shape registry in `web/render/`. This removes the fixed 4-ring limit.
-6. **The second circle.** A smaller circle, pulsed by the first one's `excited` event: two entities that see each other only through events.
+2. **Done (step 27).** **The scene as data, stepping.** `src/scene/`: a scene of entities in a tree, each with its state; fixed phases each frame (sources, step all, route events, resolve transforms, render). The circle is its one entity. Check: no visible change.
+3. **The editor UI.** Gestures on the circle in place of the two buttons (a touch taps at once; held past about 0.25 s it also holds). A top toolbar with behaviours, sources and debug, each opening a bottom sheet. Tapping the circle selects it and opens its inspector: inputs as live sliders, properties' rest values and ranges as fields that edit its definition (rebuilt with `carryState`, as behaviours are). The keys F and J stay. Check: every control of today's page is reachable, nothing covers the circle at rest, on an emulated phone.
+4. **Routes.** Event routes as data: spawn from a template, or give an entity an input for one step, delivered on the next step. The rings become a template spawned by the circle's `excited tap`; pooled instances announce `ended`.
+5. **Hierarchy and positions.** `x` and `y` on every entity, children relative to their parent.
+6. **Rendering per entity.** One three.js mesh per entity, with a shape registry in `web/render/`. This removes the fixed 4-ring limit.
+7. **The second circle.** A smaller circle, pulsed by the first one's `excited` event: two entities that see each other only through events.

@@ -18,13 +18,14 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   library/presets/       presets by how they work: generators, detectors, responses, phases
   library/behaviours/    library behaviours (breathing)
   library/registry.ts    LIBRARY: the names entity definitions use
-  scene/                 entities (definitions as data, instantiate, surface), behaviours, events, pools
+  scene/                 entities (definitions as data, instantiate, surface), the scene and its step, behaviours, events, pools
 web/                     the app: one consumer of the engine
   entities/              the circle and the ring
   sources/               metronome and holder
   render/                colour conversion (the shader is still in main.ts)
   public/                PWA manifest, icons, service worker
-  main.ts                the page: scene wiring, frame loop, debug panel
+  scene.ts               the page's scene, as plain data
+  main.ts                the page: runs the scene, frame loop, debug panel
 test/                    node --test, TypeScript run directly
 ```
 

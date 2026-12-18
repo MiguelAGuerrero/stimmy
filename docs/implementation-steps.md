@@ -77,6 +77,8 @@ A reference (`Ref`) is a number, a node's name, `"group=phase"` (1 while that gr
 | How a component is seen by the scene | A declared **surface** (`exposes`): the properties a renderer reads and the events it announces. Components see each other **through events only**; a state change that matters outside is announced as an event | Other components reading its states and properties directly | Step 24 |
 | Entities (step 26) | **Plain data**: a definition names its presets, phases, states and behaviours with their settings; `instantiate` builds it through a registry passed in (`LIBRARY`); *component* renamed *entity* | Functions that build the patch, as `circleWith` did | Step 26 |
 | States as data | XState's and SCXML's words (`initial`, `states`, `on`), compiled into `group` | Writing `group` switches by hand; adopting XState (see [library-survey.md](library-survey.md)) | Step 26 |
+| The scene (step 27) | **Plain data**: entities by name with their behaviours; stepped together, each on its own inputs; events tagged with their entity | The page holding one circle's patch and state | Step 27 |
+| The UI (step 27) | A **scene editor**: gestures on the circle (a touch taps at once; held past about 0.25 s it also holds), an inspector for inputs and properties, a top toolbar opening bottom sheets | Buttons and sliders in a fixed panel | Step 27, owner |
 | Branches | Work on `claude/friendly-heisenberg-c6wyxp`, push to both it and `main`; `main` deploys | | Deploy |
 
 ## The steps
@@ -342,6 +344,29 @@ Checks:
   - the ring and the sources are still patches written in code (the ring becomes a template in plan step 3);
   - XState's `after` (a timed switch) is not supported: the mood still measures its own lapse with an `age` and a gate;
   - settings are checked by name, not by type; a wrong kind of value is caught when the patch compiles.
+
+### Step 27: the scene as data, stepping (scene plan step 2)
+
+Built:
+
+- **`src/scene/scene.ts`.** A `SceneDefinition` is plain data: entities by name, each with its definition and the behaviours it starts with. `createScene(definition, registry)` instantiates each entity with its own state.
+- **`stepScene(scene, inputs, dt)`** steps every entity on its own inputs (`inputs[name]`), in the order listed, then collects every entity's events, each tagged with the entity that announced it. No entity reads another during a step, so the order never changes the result (tested).
+- **`assignBehaviours(scene, name, behaviours)`** rebuilds one entity with `carryState`.
+- **`isSceneSettled`** is true when every entity rests.
+- **A frame's phases are fixed and written down** in scene.ts: sources (the page), step, events, react (the page), render (the page).
+- **`web/scene.ts`** holds the page's scene, with the circle its one entity.
+- **The page runs the scene.** The hand and the sources feed the circle's inputs; the rings' pool and its reaction are still the page's. three.js's own scene object is renamed `stage` in main.ts, to keep the names apart.
+
+Checks:
+- 6 new tests (139 in all): the scene survives a JSON round trip; an entity in a scene runs exactly as it does alone; two circles each step on their own inputs, and events name their entity; listing order changes nothing; behaviours change while running; rest.
+- On an emulated phone the page is unchanged: breathing, the metronome reaching excited, behaviours switched while running, excited taps waking rings, no errors.
+
+- **Agrees:** the plan's decisions 2 and 5. Events are collected after every entity has stepped, and sources stay at the scene's edge.
+- **Not yet:**
+  - routes: an event's reaction acting on another entity's inputs, delivered next step; pools as templates in the scene;
+  - the tree of entities and their positions.
+
+The owner set where the UI is going: a scene editor. Gestures on the circle replace the buttons, an inspector holds the sliders and the circle's properties, and a top toolbar opens bottom sheets. This is now step 3 of the [scene plan](scene-plan.md), decisions 12 to 16.
 
 ## Not built yet, or open
 

@@ -10,11 +10,12 @@
 import * as THREE from "three/webgpu";
 import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
 import type { Patch, State } from "../src/core/index.ts";
-import { compile, resolve, carryState, createState, isSettled, step } from "../src/core/index.ts";
+import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { oklchToLinear } from "./render/colour.ts";
 import { CIRCLE, type CircleBehaviour } from "./entities/circle.ts";
+import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { createPool, isLive, stepPool, instantiate, eventRules, exposedValues, checkEvents, collectEvents, react, type Event, type EventRule, type Reaction } from "../src/scene/index.ts";
+import { createPool, isLive, stepPool, createScene, stepScene, assignBehaviours, isSceneSettled, exposedValues, checkEvents, react, type Event, type EventRule, type Reaction } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
 import { RING_LIFE, ringPatch } from "./entities/ring.ts";
 
@@ -25,7 +26,7 @@ const MAX_PIXEL_RATIO = 2;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 const renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
-const scene = new THREE.Scene();
+const stage = new THREE.Scene();
 const camera = new THREE.OrthographicCamera();
 camera.position.z = 1;
 
@@ -52,14 +53,16 @@ const RINGS = 4;
 const rings = createPool(ringPatch, RINGS, RING_LIFE);
 const pools = { rings };
 
-// Behaviours assigned to the circle: both to start with. The checkboxes in
-// the panel change this list while it runs (see `assign`).
-// The circle is an instance of its definition (circle.ts), built by the
-// scene module with the library's names.
+// The scene (scene.ts), run by the scene module with the library's names.
+// The circle is its one entity. The checkboxes in the panel change the
+// circle's behaviours while it runs (see `assign`).
+const world = createScene(SCENE, LIBRARY);
 const BEHAVIOURS = Object.keys(CIRCLE.behaviours) as CircleBehaviour[];
-const assigned = new Set<CircleBehaviour>(["breathing", "excitement"]);
-let circle = instantiate(CIRCLE, [...assigned], LIBRARY);
+const assigned = new Set<string>(SCENE.entities.circle.behaviours);
+// The circle as it runs, for the renderer and the debug panel; refreshed when its behaviours change.
+let circle = world.entities.circle!.entity;
 let patch = circle.patch;
+let state = world.entities.circle!.state;
 
 // Events: the circle announces them (its surface, in circle.ts); the scene
 // says what they cause. An excited tap wakes a ring, starting at the circle's
@@ -70,7 +73,7 @@ const SCENE_REACTIONS: Reaction[] = [{ on: "excited tap", wake: "rings" }];
 let EVENTS: EventRule[] = [];
 let REACTIONS: Reaction[] = [];
 function setEvents(): void {
-  EVENTS = eventRules(circle);
+  EVENTS = [...world.entities.circle!.rules];
   REACTIONS = SCENE_REACTIONS.filter((reaction) => reaction.on in circle.exposes.events);
   checkEvents(patch, EVENTS, REACTIONS, pools);
 }
@@ -94,7 +97,7 @@ const ringColor = fill.mul(ringLight);
 
 const material = new THREE.MeshBasicNodeMaterial();
 material.colorNode = mix(haloColor.add(ringColor), discColor, disc);
-scene.add(new THREE.Mesh(new THREE.PlaneGeometry(CANVAS_SPAN, CANVAS_SPAN), material));
+stage.add(new THREE.Mesh(new THREE.PlaneGeometry(CANVAS_SPAN, CANVAS_SPAN), material));
 
 const sliders = {
   loudness: document.querySelector<HTMLInputElement>("#loudness")!,
@@ -144,7 +147,6 @@ const held: Record<string, boolean> = { press: false, tap: false };
 const pressedSinceLastFrame: Record<string, boolean> = { press: false, tap: false };
 const readout = document.querySelector<HTMLElement>("#readout")!;
 
-let state = createState(patch);
 const inputs: Record<string, number> = { loudness: 0, charge: 0, press: 0, tap: 0 };
 /** What the hand alone gives each button input this frame, before sources. */
 const hand: Record<string, number> = { press: 0, tap: 0 };
@@ -186,7 +188,7 @@ function frame(now: number): void {
   }
   // A source that is on changes over time by itself, so never rest while one is.
   if (sources.some((source) => source.state)) changed = true;
-  if (!changed && isSettled(state) && !rings.instances.some((ring) => isLive(rings, ring))) {
+  if (!changed && isSceneSettled(world) && !rings.instances.some((ring) => isLive(rings, ring))) {
     // Idle: time still passes, so the next active step is one frame long, not
     // zero (which would swallow a tap) and not the whole pause.
     lastFrame = now;
@@ -209,10 +211,11 @@ function frame(now: number): void {
     source.value = step(source.patch, source.state, settings, dt)[source.drives]!;
     inputs[source.drives] = Math.max(inputs[source.drives]!, source.value);
   }
-  step(patch, state, inputs, dt);
+  // The scene steps every entity on its own inputs; the hand and the sources
+  // feed the circle's.
+  const events = stepScene(world, { circle: inputs }, dt);
   // The renderer reads only what the circle exposes.
   const values = exposedValues(circle, state);
-  const events = collectEvents(state, EVENTS);
   const woken = react(events, REACTIONS, pools);
   for (const event of events) {
     const woke = woken.filter((w) => w.event === event).map((w) => `${w.pool} ${w.instance}`);
@@ -227,7 +230,7 @@ function frame(now: number): void {
   const ringValues = rings.instances.map((ring) => ring.state.values);
   ringRadius.value.set(...(ringValues.map((v) => v.radius!) as [number, number, number, number]));
   ringAlpha.value.set(...(ringValues.map((v) => v.alpha!) as [number, number, number, number]));
-  renderer.render(scene, camera);
+  renderer.render(stage, camera);
   const t2 = performance.now();
   showData(dt);
   timing.step = t1 - t0;
@@ -248,10 +251,11 @@ let shownNodes = named();
 function assign(name: CircleBehaviour, on: boolean): void {
   if (on) assigned.add(name);
   else assigned.delete(name);
-  // instantiate keeps the order behaviours are listed in, whatever order they are switched.
-  circle = instantiate(CIRCLE, [...assigned], LIBRARY);
-  state = carryState(patch, state, circle.patch);
+  // The circle keeps the order its definition lists behaviours in, whatever order they are switched.
+  const live = assignBehaviours(world, "circle", [...assigned]);
+  circle = live.entity;
   patch = circle.patch;
+  state = live.state;
   program = compile(patch);
   shownNodes = named();
   setEvents();
