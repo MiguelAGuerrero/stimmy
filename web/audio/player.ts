@@ -8,6 +8,8 @@ export interface Playing {
   /** Seconds into the sound, from the audio clock. */
   position(): number;
   readonly length: number;
+  /** Where in the sound this play started, in seconds. */
+  readonly from: number;
 }
 
 export interface Player {
@@ -71,7 +73,7 @@ export function createPlayer(): Player {
       node.connect(gain).connect(ctx.destination);
       const start = ctx.currentTime;
       node.start(start, from, Math.max(0, length - from));
-      const playing: Playing = { id, length, position: () => Math.min(from + ctx.currentTime - start, length) };
+      const playing: Playing = { id, length, from, position: () => Math.min(from + ctx.currentTime - start, length) };
       node.onended = () => {
         if (now.get(id)?.node !== node) return;
         now.delete(id);
@@ -114,4 +116,13 @@ export function peaksOf(samples: Float32Array, count = 600): number[] {
     loudest = Math.max(loudest, top);
   }
   return loudest === 0 ? peaks : peaks.map((p) => +(p / loudest).toFixed(3));
+}
+
+/** `buffer`'s first `seconds`, as a buffer of its own, so a long file's rest is not kept. */
+export function trimmed(buffer: AudioBuffer, seconds: number): AudioBuffer {
+  const length = Math.min(buffer.length, Math.round(seconds * buffer.sampleRate));
+  if (length >= buffer.length) return buffer;
+  const out = new AudioBuffer({ length, numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
+  for (let c = 0; c < buffer.numberOfChannels; c++) out.copyToChannel(buffer.getChannelData(c).subarray(0, length), c);
+  return out;
 }

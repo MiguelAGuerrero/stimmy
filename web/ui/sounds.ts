@@ -10,7 +10,7 @@
 // the page shows it as a generator on each word it marks.
 
 import type { SoundRecord, SoundStore } from "../audio/store.ts";
-import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
+import { monoSamples, peaksOf, trimmed, type Player } from "../audio/player.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { followClip, type Mark } from "../sources/clip.ts";
@@ -22,6 +22,8 @@ const LARGEST = 10 * 1024 * 1024;
 const LONGEST = 60;
 /** How long a deleted sound can be brought back. */
 const UNDO_FOR = 6000;
+/** How many sounds' decoded audio is kept at once. */
+const KEPT_DECODED = 3;
 
 const wordsOf = (record: SoundRecord) => [...new Set(record.marks.map((mark) => mark.word))];
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -99,14 +101,26 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     }
   };
 
+  /**
+   * A sound's audio, decoded and cut to its length. Decoded audio is large (a
+   * minute of stereo is about 20 MB), so only the last few used are kept.
+   */
   const bufferOf = (record: SoundRecord) => {
     let buffer = buffers.get(record.id);
-    if (buffer === undefined) {
-      buffer = player.decode(record.bytes);
-      buffers.set(record.id, buffer);
+    if (buffer === undefined) buffer = player.decode(record.bytes).then((decoded) => trimmed(decoded, record.length));
+    // The most recently used last; the oldest that is not playing goes first.
+    buffers.delete(record.id);
+    buffers.set(record.id, buffer);
+    for (const id of buffers.keys()) {
+      if (buffers.size <= KEPT_DECODED) break;
+      if (id !== record.id && player.playing(id) === undefined) buffers.delete(id);
     }
     return buffer;
   };
+  // A page put away lets its decoded audio go.
+  window.addEventListener("pagehide", () => {
+    for (const id of buffers.keys()) if (player.playing(id) === undefined) buffers.delete(id);
+  });
 
   // ---- Importing --------------------------------------------------------
 
@@ -134,6 +148,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       }
       length = LONGEST;
     }
+    buffer = trimmed(buffer, length);
     const samples = monoSamples(buffer, length);
     const record: SoundRecord = {
       id: crypto.randomUUID(),
@@ -192,7 +207,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const resumed = hooks.beforePlay();
     if (resumed !== undefined) say(resumed);
     try {
-      player.play(record.id, await bufferOf(record), record.length, () => {
+      const buffer = await bufferOf(record);
+      // Deleted, or chosen away from, while it was decoding: it does not play.
+      if (!sounds.some((sound) => sound.id === record.id)) return;
+      player.play(record.id, buffer, record.length, () => {
         ended?.();
         show();
         hooks.changed();
@@ -360,7 +378,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         let follow = following.get(record.id);
         if (follow === undefined) following.set(record.id, (follow = followClip()));
         const playing = player.playing(record.id);
-        const values = follow(record.marks, playing, playing?.position() ?? 0);
+        const values = follow(record.marks, playing, playing?.position() ?? 0, playing?.from ?? 0);
         if (values === undefined) given.delete(record.id);
         else {
           given.set(record.id, values);

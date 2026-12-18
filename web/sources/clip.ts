@@ -85,13 +85,16 @@ export function clipInputs(marks: readonly Mark[], from: number, to: number): Re
  * each frame. Pass the play (any object that is new each time the sound
  * starts) and its position, or undefined while it is not playing.
  *
+ * A play that starts partway (`from`, in seconds) gives nothing marked
+ * before that point.
+ *
  * A play that starts while another was going gives one frame of 0 for every
  * word first, so a held note is seen to let go before the sound starts again.
  */
-export function followClip(): (marks: readonly Mark[], play: object | undefined, position: number) => Record<string, number> | undefined {
+export function followClip(): (marks: readonly Mark[], play: object | undefined, position: number, from?: number) => Record<string, number> | undefined {
   let current: object | undefined;
   let last = -Infinity;
-  return (marks, play, position) => {
+  return (marks, play, position, from = 0) => {
     if (play === undefined) {
       current = undefined;
       return undefined;
@@ -99,7 +102,9 @@ export function followClip(): (marks: readonly Mark[], play: object | undefined,
     if (play !== current) {
       const restart = current !== undefined;
       current = play;
-      last = -Infinity;
+      // A play from partway gives only what is heard: what lies before its start
+      // is not given, but a moment right at its start is.
+      last = from > 0 ? from - 1e-6 : -Infinity;
       if (restart) return Object.fromEntries(marks.map((mark) => [mark.word, 0]));
     }
     const values = clipInputs(marks, last, position);

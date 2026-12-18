@@ -889,6 +889,28 @@ No errors.
 - **Differs:** the fade wakes on touches only; a mouse moving near the bottom does not bring it back.
 - **Not yet:** automation (slice 6).
 
+### Step 49: the Highs of steps 45 to 48, fixed
+
+The owner chose to fix the reviews' Highs before slice 6, rather than wait for the sweep (`docs/review-findings.md`, settled). Mediums and Lows still wait.
+- **Decoded audio** (45.H1): cut to the sound's length on import and on decoding, so a minute taken from a long file keeps a minute. Only the three sounds used last stay decoded, and those not playing are let go when the page is put away.
+- **A sound deleted while it decodes** (45.H2) does not play.
+- **Recording** (46.H1 to H3):
+  - the recording ends however its sound stops: from the list, by choosing another sound, by deleting it, or because it could not play. A press still held ends at the last moment heard;
+  - ending it no longer re-enters the panel;
+  - N held while recording ends its hold on key up, or when the lanes lose focus.
+- **The end of a sound** (46.H4): times are clamped after rounding, so a beat or an edge reaches the end of a sound whose length is not a round number, and stays inside it. A recording is checked before it is kept.
+- **Playing from a point** (47.H1): `followClip` takes the play's start (`Playing.from`), so a touch on the wave or Space from the cursor gives only what is heard. A beat right at the start still fires.
+- **The soundboard's room** (48.H1, and 48.M1): counted from the board's content width with its gaps, keeping a place for "+N in Edit". The board is measured and woken on entering Play.
+
+Checks: typecheck, 188 tests and the build pass. New tests: a play from partway; marks at the end of a 2.3456 s sound.
+
+In a headless browser:
+- choosing another sound mid-recording ends it, with no error;
+- ■ in the list mid-recording keeps a hold up to that moment;
+- N held 0.4 s, H, then N held 0.3 s record two holds and a beat;
+- ▶ then ✕ in one task leaves nothing playing, and Undo brings it back silent;
+- ten sounds on the soundboard at 430, 390 and 320 px and in landscape: no pad clipped, the rest counted, and not faded on entering Play.
+
 ## Not built yet, or open
 
 | Item | Status |

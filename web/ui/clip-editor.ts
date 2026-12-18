@@ -105,7 +105,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   let opened: number | undefined;
   /** Earlier marks of each sound, for Undo. */
   const undos = new Map<string, { marks: readonly Mark[]; auto: boolean }[]>();
-  let recording: { presses: Press[]; down?: { at: number; by: Press["by"] } } | undefined;
+  /**
+   * A recording: the presses so far, one held now, whether its sound has
+   * started, and the last moment of it heard (for a press still held when the
+   * sound is stopped from elsewhere).
+   */
+  let recording: { presses: Press[]; down?: { at: number; by: Press["by"] }; started: boolean; heard: number } | undefined;
 
   const width = () => track.clientWidth;
   const timeAt = (clientX: number) => {
@@ -170,7 +175,11 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   // ---- Recording by playing along ----------------------------------------
 
-  const now = () => (record && player.playing(record.id)?.position()) ?? 0;
+  const now = () => {
+    const at = record && player.playing(record.id)?.position();
+    if (at !== undefined && recording !== undefined) recording.heard = at;
+    return at ?? recording?.heard ?? 0;
+  };
   const press = (by: Press["by"]) => {
     if (recording === undefined || recording.down !== undefined) return;
     if (by === "hit") recording.presses.push({ down: now(), up: now(), by });
@@ -181,17 +190,25 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     recording.presses.push({ down: recording.down.at, up: now(), by: recording.down.by });
     recording.down = undefined;
   };
+  /** End the recording, however its sound stopped, and keep what was played. */
   const finish = () => {
     if (recording === undefined || record === undefined) return;
-    if (recording.down !== undefined) recording.presses.push({ down: recording.down.at, up: record.length, by: recording.down.by });
-    const marks = recordedMarks(recording.presses, record.length);
+    const it = recording;
+    // Cleared first: stopping the sound below shows the panel again, which must not finish twice.
     recording = undefined;
+    if (it.down !== undefined) it.presses.push({ down: it.down.at, up: player.playing(record.id) ? now() : it.heard, by: it.down.by });
+    const marks = recordedMarks(it.presses, record.length);
     recordButton.textContent = "● Record";
     recordButton.setAttribute("aria-pressed", "false");
     pad.hidden = true;
     pad.classList.remove("down");
     if (marks.length === 0) {
       host.say("Nothing was marked; the marks are as they were.");
+      return;
+    }
+    const problems = checkMarks(marks, record.length);
+    if (problems.length > 0) {
+      host.say(`The recording couldn't be kept: ${problems[0]}.`);
       return;
     }
     chosen = undefined;
@@ -207,13 +224,17 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       finish();
       return;
     }
-    recording = { presses: [] };
+    recording = { presses: [], started: false, heard: 0 };
     recordButton.textContent = "■ Stop recording";
     recordButton.setAttribute("aria-pressed", "true");
     pad.hidden = false;
     pad.scrollIntoView({ block: "nearest" });
     host.say("Recording: play along on the pad, or with H and N. Your marks replace the old ones.");
+    const it = recording;
     await host.play(record, 0, finish);
+    it.started = true;
+    // It could not play: nothing to record along with.
+    if (recording === it && player.playing(record.id) === undefined) finish();
   });
   pad.addEventListener("pointerdown", (event) => {
     event.preventDefault();
@@ -335,6 +356,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   // ---- The keyboard -------------------------------------------------------
 
+  scroller.addEventListener("keyup", (event) => {
+    if (recording !== undefined && event.key.toLowerCase() === "n") lift();
+  });
+  scroller.addEventListener("blur", () => {
+    if (recording?.down?.by === "note") lift();
+  });
   scroller.addEventListener("keydown", (event) => {
     if (record === undefined) return;
     const key = event.key.toLowerCase();
@@ -473,6 +500,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   };
   const lines = (g: CanvasRenderingContext2D, h: number) => {
     const playing = record && player.playing(record.id);
+    if (playing !== undefined && recording !== undefined) recording.heard = playing.position();
     if (playing !== undefined) {
       g.fillStyle = "#fff";
       g.fillRect(xOf(playing.position()) - 1, 0, 2, h);
@@ -563,9 +591,11 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   return {
     show(next) {
       const switched = next?.id !== record?.id;
-      if (switched && recording !== undefined && record !== undefined) {
-        host.stop(record);
+      if (recording !== undefined && record !== undefined && (switched || (recording.started && player.playing(record.id) === undefined))) {
+        // Another sound chosen, or this one stopped from the list: the recording ends here.
+        const old = record;
         finish();
+        if (switched) host.stop(old);
       }
       record = next;
       container.hidden = next === undefined;

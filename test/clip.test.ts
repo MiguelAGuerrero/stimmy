@@ -86,3 +86,14 @@ test("following a sound: a restart gives one frame of 0, then plays from the sta
   // Started again after stopping: no zero frame is needed, nothing was held.
   assert.deepEqual(follow(marks, {}, 0.01), { note: 1, hit: 1 });
 });
+
+test("following a sound played from partway: earlier beats are not given, one at the start is", async () => {
+  const { followClip } = await import("../web/sources/clip.ts");
+  const marks = [
+    { word: "hit", at: 2, strength: 1 },
+    { word: "hit", at: 3, strength: 1 },
+    { word: "hit", at: 4, strength: 1 },
+  ];
+  assert.deepEqual(followClip()(marks, {}, 3.5, 3.5), { hit: 0 });
+  assert.deepEqual(followClip()(marks, {}, 4.01, 4), { hit: 1 });
+});

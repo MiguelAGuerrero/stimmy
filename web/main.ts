@@ -481,6 +481,7 @@ let shown = "";
 const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
+  if (shell.mode === "play") soundboard?.entered();
   const now = (["graph", "console", "inspector"] as Panel[]).filter((panel) => shell.showing(panel)).join(" ") + (window.matchMedia(PHONE).matches ? " phone" : "");
   if (now !== shown) {
     shown = now;

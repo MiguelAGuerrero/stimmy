@@ -12,14 +12,18 @@
 
 import type { Sounds } from "./sounds.ts";
 
-/** Seconds untouched before the board fades. */
+/** Milliseconds untouched before the board fades. */
 const FADE_AFTER = 5000;
-/** The narrowest a pad gets, in CSS pixels. */
+/** The narrowest a pad gets, a pad's height, and the gap between pads, in CSS pixels (as in the page's CSS). */
 const PAD = 84;
+const PAD_HEIGHT = 56;
+const GAP = 8;
 
 export interface Soundboard {
   /** The sounds, or what plays, changed. */
   update(): void;
+  /** Play mode began: the board is measured, and shows at full strength. */
+  entered(): void;
 }
 
 export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard {
@@ -44,9 +48,18 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
     board.hidden = list.length === 0;
     // Two rows at most (one column in landscape): the rest wait in Edit's list.
     const side = window.matchMedia("(orientation: landscape) and (max-height: 500px)").matches;
-    const room = side ? Math.max(1, Math.floor((window.innerHeight - 84) / 64)) : Math.max(1, Math.floor((board.clientWidth || window.innerWidth) / PAD)) * 2;
-    const shown = list.slice(0, room);
     board.classList.toggle("side", side);
+    // How many pads fit: across the board's inside, less its padding, with a
+    // gap between pads; down the column in landscape. When some do not fit,
+    // the last place counts them.
+    const style = getComputedStyle(board);
+    const inside = side
+      ? board.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+      : (board.clientWidth || window.innerWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const fit = Math.max(1, Math.floor((inside + GAP) / ((side ? PAD_HEIGHT : PAD) + GAP)));
+    const places = side ? fit : fit * 2;
+    const room = list.length > places ? Math.max(1, places - 1) : places;
+    const shown = list.slice(0, room);
     board.replaceChildren(
       ...shown.map((sound) => {
         const pad = document.createElement("div");
@@ -81,7 +94,7 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
         }
         return pad;
       }),
-      ...(list.length > shown.length ? [Object.assign(document.createElement("span"), { className: "more", textContent: `+${list.length - shown.length} in Edit` })] : []),
+      ...(list.length > shown.length ? [Object.assign(document.createElement("span"), { className: "board-pad more", textContent: `+${list.length - shown.length} in Edit` })] : []),
     );
   };
 
@@ -90,5 +103,11 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
   window.addEventListener("resize", update);
   wake();
   update();
-  return { update };
+  return {
+    update,
+    entered() {
+      update();
+      wake();
+    },
+  };
 }

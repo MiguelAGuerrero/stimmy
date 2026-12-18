@@ -22,8 +22,21 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 | 42, the Graph | 25ad4a0 | `reviews/step-42-graph.md` |
 | 45, the Sounds panel | 8d18d60 | `reviews/step-45-sounds.md` |
 | 46, the clip editor | bad128a | `reviews/step-46-clip-editor.md` |
+| 47, a sound drives an entity | 0ce3653 | `reviews/step-47-sound-drives.md` |
+| 48, the soundboard | 387d480 | `reviews/step-48-soundboard.md` |
 
 ## Already settled by later steps
+
+- **The Highs of steps 45 to 48**, fixed in one pass at the owner's request, before slice 6 (step 49):
+  - **45.H1:** decoded audio is cut to the sound's length, and only the 3 sounds used last are kept, none after the page is put away;
+  - **45.H2:** a sound deleted while it decodes does not play;
+  - **46.H1:** choosing another sound while recording ends the recording, without recursion;
+  - **46.H2:** the recording ends however its sound stops, keeping a held press up to the last moment heard;
+  - **46.H3:** N held while recording ends its hold on key up, or when the lanes lose focus;
+  - **46.H4:** times are clamped after rounding, so marks reach a sound's end and stay inside; a recording is checked before it is kept;
+  - **47.H1:** a play from partway gives nothing marked before its start;
+  - **48.H1:** the soundboard counts its room from its content width with gaps, and keeps a place for "+N";
+  - **48.M1**, with it: the board is measured and woken on entering Play.
 
 - **28.2** and **34.H2**, the toolbar overflowing a phone: step 36 replaced the toolbar with the editor's shell.
 - **30.1** and **32.1**, the selection hidden under a panel: step 36 centres the scene in the part no drawer covers, and moves it so the selection stays in view.
@@ -53,14 +66,14 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 - **42.H1** A Graph pad lets go as soon as the finger drifts on a phone: the pads sit in a panning container, so a moving hold becomes a scroll. Fix: the Inspector pad's `touch-action: none` and `user-select: none`.
 
-- **45.H1** Decoded audio is kept at full length (a 60 s sound cut from a long file keeps the whole file decoded) and never evicted: a few long sounds can get the tab killed on an iPhone. Fix: trim to the sound's length after decoding, and keep a small cache.
-- **45.H2** A sound deleted while it decodes plays on with no way to stop it. Fix: check that it still exists after the await.
-- **46.H1** Choosing another sound (or deleting it) while recording overflows the stack. Fix: clear the recording before stopping.
-- **46.H2** Stopping the sound from the list leaves a recording open for ever. Fix: end the recording whenever its sound stops.
-- **46.H3** A held N never ends a hold while recording (no keyup). Fix: lift on keyup and blur.
-- **46.H4** Rounding after clamping lets a recording save marks past the clip's end, after which every edit is refused. Fix: clamp after rounding, and check recorded marks.
 
 ## Medium
+
+**Sounds as generators (step 47) and the soundboard (step 48)**
+- **47.M1** A sound starting or ending rebuilds every panel, which lets go of a held pad.
+- **47.M2** A sound named like a source takes over that source's switch: key generators by id.
+- **48.M2** Rebuilding the pads loses keyboard focus and drops the pointer capture.
+- **48.M3** Repeated names make identical pads.
 
 **The clip editor (step 46)**
 - **46.M1** The detail row is rebuilt on every change, so focus is lost.
@@ -165,6 +178,8 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 ## Low
 
+- **47.L1 to L9** Colliding numbered labels; one value per sound in the chain; Step does not move a sound; a missing target; a beat dragged past the playhead fires twice; releases hidden between two sounds; a failed play un-pauses; the list doesn't say what a sound drives; per-frame lookups.
+- **48.L1 to L5** The playing state visual only; the landscape wake zone; double safe-area padding; no reduced motion; small code points.
 - **46.L1 to L8** The cursor and playhead leave a zoomed view; Shift+Tab into the lanes; undo steps past the cap, and editing while recording; a wand race; a second finger on the record pad; no flush on close; full redraws; the lanes blocking the drawer's scroll.
 - **45.L1 to L7** A misleading storage notice; IndexedDB's blocked and version handlers; small touch targets at 320 px; a status line that moves the list; a buffer leak on two deletes; drops outside the panel; no `role="img"`, the silent-switch hint, empty names, and duplicate imports.
 

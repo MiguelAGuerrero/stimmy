@@ -14,7 +14,8 @@ export const SHORTEST = 0.05;
 export const RECORD_HOLD = 0.25;
 
 const round = (seconds: number) => Math.round(seconds * 100) / 100;
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** `v` kept between `lo` and `hi`, to a hundredth where that stays inside: the end of a sound is rarely a round number. */
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, round(Math.min(hi, Math.max(lo, v)))));
 const valid = (marks: Mark[], length: number) => (checkMarks(marks, length).length === 0 ? marks : undefined);
 
 /** Where a new span of `word` may lie around `at`: between its neighbours, or undefined if `at` is inside one. */
@@ -32,7 +33,7 @@ function room(marks: readonly Mark[], word: string, at: number, length: number, 
 
 /** Add a moment of `word` at `at`. Refused where one of that word already is. */
 export function addMoment(marks: readonly Mark[], word: string, at: number, length: number, strength = 1): Mark[] | undefined {
-  const mark: MomentMark = { word, at: round(clamp(at, 0, length)), strength };
+  const mark: MomentMark = { word, at: clamp(at, 0, length), strength };
   return valid([...marks, mark], length);
 }
 
@@ -40,8 +41,8 @@ export function addMoment(marks: readonly Mark[], word: string, at: number, leng
 export function addSpan(marks: readonly Mark[], word: string, a: number, b: number, length: number, strength = 1): Mark[] | undefined {
   const free = room(marks, word, a, length);
   if (free === undefined) return undefined;
-  const start = round(clamp(Math.min(a, b), free.lo, free.hi));
-  const end = round(clamp(Math.max(a, b), free.lo, free.hi));
+  const start = clamp(Math.min(a, b), free.lo, free.hi);
+  const end = clamp(Math.max(a, b), free.lo, free.hi);
   if (end - start < SHORTEST - 1e-9) return undefined;
   return valid([...marks, { word, start, end, strength }], length);
 }
@@ -50,7 +51,7 @@ export function addSpan(marks: readonly Mark[], word: string, a: number, b: numb
 export function moveMoment(marks: readonly Mark[], index: number, at: number, length: number): Mark[] | undefined {
   const mark = marks[index];
   if (mark === undefined || isSpan(mark)) return undefined;
-  return valid(marks.map((m, i) => (i === index ? { ...mark, at: round(clamp(at, 0, length)) } : m)), length);
+  return valid(marks.map((m, i) => (i === index ? { ...mark, at: clamp(at, 0, length) } : m)), length);
 }
 
 /** Move one edge of span `index` to `to`, stopping at its neighbours and keeping it at least SHORTEST long. */
@@ -60,8 +61,8 @@ export function moveEdge(marks: readonly Mark[], index: number, edge: "start" | 
   const free = room(marks, mark.word, (mark.start + mark.end) / 2, length, index)!;
   const moved: SpanMark =
     edge === "start"
-      ? { ...mark, start: round(clamp(to, free.lo, mark.end - SHORTEST)) }
-      : { ...mark, end: round(clamp(to, mark.start + SHORTEST, free.hi)) };
+      ? { ...mark, start: clamp(to, free.lo, mark.end - SHORTEST) }
+      : { ...mark, end: clamp(to, mark.start + SHORTEST, free.hi) };
   return valid(marks.map((m, i) => (i === index ? moved : m)), length);
 }
 
@@ -106,8 +107,8 @@ export function recordedMarks(presses: readonly Press[], length: number): Mark[]
   const hits = new Set<number>();
   const notes: { start: number; end: number }[] = [];
   for (const press of presses) {
-    const down = round(clamp(press.down, 0, length));
-    const up = round(clamp(press.up, 0, length));
+    const down = clamp(press.down, 0, length);
+    const up = clamp(press.up, 0, length);
     const note = press.by === "note" || (press.by === "pad" && up - down >= RECORD_HOLD);
     if (!note) hits.add(down);
     else if (up - down >= SHORTEST - 1e-9) notes.push({ start: down, end: up });

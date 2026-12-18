@@ -57,3 +57,12 @@ test("a recording: short pad presses are hits, long ones notes; notes that overl
   ]);
   assert.deepEqual(checkMarks(marks, 2), []);
 });
+
+test("at a sound's end that is not a round number, marks reach the end and stay inside", () => {
+  const length = 2.3456;
+  const recorded = recordedMarks([{ down: 1, up: 9, by: "note" }, { down: 9, up: 9, by: "hit" }], length);
+  assert.deepEqual(checkMarks(recorded, length), []);
+  assert.equal((recorded[0] as { end: number }).end, length);
+  assert.equal((addMoment([], "hit", 5, length)!.at(-1) as { at: number }).at, length);
+  assert.equal((moveEdge(addSpan([], "note", 1, 2, length)!, 0, "end", 9, length)![0] as { end: number }).end, length);
+});
