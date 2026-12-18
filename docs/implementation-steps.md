@@ -520,7 +520,7 @@ Built:
 - **`web/ui/patch-view.ts`, `renderPatchView`:** draws the graph as HTML boxes over an SVG of wires.
   - Each group is a dashed band in its colour.
   - Each box shows its name, what it is (its preset, `states`, or its op) and its value now; a state machine shows its phase.
-  - A wire lights while it carries a value that is not zero; a loop is dashed. (Review finding 34.H1: a node with phases, such as an adsr or a mood, reports its phase name, so its wires are always lit.)
+  - A wire lights while it carries a value that is not zero; a loop is dashed. (Review finding 34.H1 found that a node with phases, such as an adsr or a mood, reported its phase name in place of its number, so its wires were always lit. Fixed after step 34: wires light from the number, and the box shows its phase beside it, as in `0.00 idle`.)
   - Touching a box lists its parts with their ops and live values.
   - **Fit** scales the picture down to the screen's width, but no smaller than 35%.
 - **In the page:**

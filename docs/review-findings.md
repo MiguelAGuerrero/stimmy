@@ -16,6 +16,7 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 ## Already settled by later steps
 
+- **34.H1**, wires from nodes with phases always lit: fixed ahead of the sweep, at the owner's request. Wires light from the number; the box shows the phase beside it.
 - **33.M2**, the source's target kept only in its `<select>`: step 34 keeps it as data.
 - **28.2**, partly: the toolbar scrolls sideways (step 34). Icons, or a better layout, are still open.
 - **32.3**, the sources following the selection: step 33 wires each source to an entity chosen in its panel.
@@ -30,7 +31,6 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **28.2** The toolbar overflows narrow phones. Fix: let it scroll, or use icon buttons.
 - **32.1** With any panel open, the selected small circle sits under the toolbar, where it can't be seen or touched. This is 30.1 on the default layout, the most common path. Fix: as for 30.1, below.
 - **32.2** A held F or J key gets stuck on the old entity when the selection changes: key up releases whatever is selected then. Fix: remember the entity each key went to, or release key holds in `select`.
-- **34.H1** In the patch view, wires from envelopes and moods are always lit: a node with phases reports its phase name, and any name counts as lit. Its box shows the phase in place of the number its wire carries. Fix: light wires from the number, and show the phase beside it.
 - **34.H2** The Patch button is off screen on a 390 px phone: the toolbar scrolls, but nothing shows that it does. Fix: shorter labels or icons, Patch earlier, or a faded edge.
 - **34.H3** You cannot drive the circle while the patch view is open, so you cannot watch a tap travel through it on a phone. Fix: let the `tap` and `press` boxes hold their inputs and a source box switch its source (the patch stays read-only), or split the screen.
 - **31.1** Each shape's square shows as a black box on the page background. The renderer clears to transparent, and additive blending writes opaque black inside each square. This is the "strip at the bottom" step 31 noted, and it shows whenever the halo's square is smaller than the screen (a 660 px box on a desktop). Fix: one line, `alpha: false` on the renderer or an opaque clear colour.

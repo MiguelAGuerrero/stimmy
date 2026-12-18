@@ -184,16 +184,20 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
     canvas.style.zoom = String(scale());
   };
 
-  /** A box's value now: a number, or a group's phase. */
-  const valueOf = (b: Box): number | string | undefined => {
+  /** A box's value now: the number its wires carry. */
+  const valueOf = (b: Box): number | undefined => {
     switch (b.kind) {
       case "source": return read.source(b.name);
       case "input": return read.input(b.name);
       case "property": return read.property(b.name);
-      case "node": return read.phase(b.name) ?? read.node(b.name);
+      case "node": return read.node(b.name);
     }
   };
-  const show = (v: number | string | undefined) => (typeof v === "string" ? v : format(v));
+  /** A node's number, and for one with phases (an envelope, a mood) its phase beside it. */
+  const show = (id: string, value: number | undefined) => {
+    const phase = read.phase(id);
+    return phase === undefined ? format(value) : `${format(value)} ${phase}`;
+  };
 
   let partValues: { id: string; out: HTMLElement }[] = [];
   function showDetail(): void {
@@ -223,12 +227,16 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
   }
 
   function update(): void {
-    for (const b of graph.boxes) values.get(b.key)!.textContent = show(valueOf(b));
+    for (const b of graph.boxes) {
+      const value = valueOf(b);
+      values.get(b.key)!.textContent = b.kind === "node" ? show(b.name, value) : format(value);
+    }
+    // Lit only while the wire carries a number that is not zero.
     for (const { path, from } of wires) {
       const v = from.kind === "property" ? 0 : valueOf(from);
-      path.classList.toggle("live", typeof v === "number" ? Math.abs(v) > 1e-3 : v !== undefined);
+      path.classList.toggle("live", v !== undefined && Math.abs(v) > 1e-3);
     }
-    for (const { id, out } of partValues) out.textContent = show(read.phase(id) ?? read.node(id));
+    for (const { id, out } of partValues) out.textContent = show(id, read.node(id));
   }
 
   detail.hidden = true;
