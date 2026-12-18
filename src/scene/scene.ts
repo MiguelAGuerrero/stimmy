@@ -5,6 +5,12 @@
 //   templates  entities made many times: a pool of instances, woken by routes
 //   routes     what events cause (see routes.ts)
 //
+// Every entity has a position, in CSS pixels with y pointing down, relative
+// to its parent if it names one (the parent is written on the child, so the
+// entities form a tree), else to the scene's origin. An instance of a
+// template takes as its parent the entity whose event spawned it, and its
+// template's position is relative to that: rings follow the circle.
+//
 // It survives a JSON round trip. `createScene` makes it run: each entity
 // instantiated with its own state, each template's pool made up front.
 //
@@ -19,11 +25,12 @@
 //                who announced them; an instance whose life is up announces
 //                "ended"
 //   4. route     it applies the routes: their effects wait for the next step
-//   5. render    the page draws each entity from its surface
+//   5. place     it works out every entity's and live instance's position in
+//                the scene, from its own and its parents'
+//   6. render    the page draws each entity from its surface, where it is placed
 //
 // No entity reads another during a step, so the order of phase 2 never
-// changes the result. A tree of entities and their positions are later steps
-// of docs/scene-plan.md.
+// changes the result.
 
 import { carryState, createState, isSettled, step, type State } from "../core/index.ts";
 import { instantiate, eventRules, type Entity, type EntityDefinition, type Registry } from "./entity.ts";
@@ -31,14 +38,31 @@ import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, stepPool, wake, type Pool } from "./pool.ts";
 import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
 
-/** One entity in a scene: what it is, and which of its behaviours are assigned. */
+/** A point in the scene, in CSS pixels; y points down. */
+export interface Position {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** One entity in a scene: what it is, which of its behaviours are assigned, and where it is. */
 export interface Placement {
   readonly definition: EntityDefinition;
   readonly behaviours: readonly string[];
+  /** Relative to its parent, or to the scene's origin if it has none. */
+  readonly position: Position;
+  /** The entity it belongs to and moves with. */
+  readonly parent?: string;
 }
 
-/** An entity made many times: `size` instances, each live for `life` seconds once woken. */
-export interface Template extends Placement {
+/**
+ * An entity made many times: `size` instances, each live for `life` seconds
+ * once woken. Each instance's parent is the entity whose event woke it, and
+ * `position` is relative to that parent.
+ */
+export interface Template {
+  readonly definition: EntityDefinition;
+  readonly behaviours: readonly string[];
+  readonly position: Position;
   readonly size: number;
   readonly life: number;
 }
@@ -54,16 +78,23 @@ export interface SceneDefinition {
 export interface LiveEntity {
   readonly definition: EntityDefinition;
   readonly behaviours: readonly string[];
+  readonly position: Position;
+  readonly parent?: string;
   readonly entity: Entity;
   readonly rules: readonly EventRule[];
   readonly state: State;
 }
 
-/** A template as it runs: its entity, and the pool of its instances. */
+/** A template as it runs: its entity, the pool of its instances, and each instance's parent and place. */
 export interface LiveTemplate {
   readonly entity: Entity;
   readonly rules: readonly EventRule[];
   readonly pool: Pool;
+  readonly position: Position;
+  /** Each instance's parent: the entity whose event last woke it. */
+  readonly parents: (string | undefined)[];
+  /** Each instance's position in the scene, worked out each step. */
+  readonly placed: Position[];
 }
 
 export interface Scene {
@@ -76,6 +107,8 @@ export interface Scene {
   pending: Record<string, Record<string, number>>;
   /** Seconds the scene has run: every event is stamped with it. */
   time: number;
+  /** Every entity's position in the scene, worked out each step and on every move. */
+  readonly placed: Record<string, Position>;
 }
 
 /** What one step produced: every event, and what the routes did with them. */
@@ -84,9 +117,49 @@ export interface SceneStep {
   readonly routed: readonly Routed[];
 }
 
-function live(definition: EntityDefinition, behaviours: readonly string[], registry: Registry): LiveEntity {
-  const entity = instantiate(definition, behaviours, registry);
-  return { definition, behaviours: [...behaviours], entity, rules: eventRules(entity), state: createState(entity.patch) };
+function live(placement: Placement, registry: Registry): LiveEntity {
+  const entity = instantiate(placement.definition, placement.behaviours, registry);
+  return {
+    definition: placement.definition,
+    behaviours: [...placement.behaviours],
+    position: placement.position,
+    ...(placement.parent === undefined ? {} : { parent: placement.parent }),
+    entity,
+    rules: eventRules(entity),
+    state: createState(entity.patch),
+  };
+}
+
+/** Check that every parent is an entity, and that no entity is its own ancestor. */
+function checkTree(entities: Readonly<Record<string, Placement>>): void {
+  for (const [name, placement] of Object.entries(entities)) {
+    const seen = new Set([name]);
+    for (let parent = placement.parent; parent !== undefined; parent = entities[parent]!.parent) {
+      if (!Object.hasOwn(entities, parent)) throw new Error(`"${name}" belongs to "${parent}", which is not an entity`);
+      if (seen.has(parent)) throw new Error(`"${name}" is its own ancestor`);
+      seen.add(parent);
+    }
+  }
+}
+
+/** Phase 5: every entity's and live instance's position in the scene. */
+function place(scene: Scene): void {
+  const placed: Record<string, Position> = {};
+  const at = (name: string): Position => {
+    const known = placed[name];
+    if (known !== undefined) return known;
+    const entity = scene.entities[name]!;
+    const parent = entity.parent === undefined ? { x: 0, y: 0 } : at(entity.parent);
+    return (placed[name] = { x: parent.x + entity.position.x, y: parent.y + entity.position.y });
+  };
+  for (const name of Object.keys(scene.entities)) scene.placed[name] = at(name);
+  for (const template of Object.values(scene.templates)) {
+    template.pool.instances.forEach((instance, i) => {
+      if (!isLive(template.pool, instance)) return;
+      const parent = template.parents[i] === undefined ? { x: 0, y: 0 } : placed[template.parents[i]!]!;
+      template.placed[i] = { x: parent.x + template.position.x, y: parent.y + template.position.y };
+    });
+  }
 }
 
 /** The events `definition` could ever announce: with every behaviour it offers assigned. */
@@ -122,18 +195,27 @@ function checkRoutes(definition: SceneDefinition, registry: Registry): void {
 
 /** The scene `definition`, running: every entity built and given a fresh state, every pool made. */
 export function createScene(definition: SceneDefinition, registry: Registry): Scene {
+  checkTree(definition.entities);
   checkRoutes(definition, registry);
   const entities: Record<string, LiveEntity> = {};
-  for (const [name, placement] of Object.entries(definition.entities)) {
-    entities[name] = live(placement.definition, placement.behaviours, registry);
-  }
+  for (const [name, placement] of Object.entries(definition.entities)) entities[name] = live(placement, registry);
   const templates: Record<string, LiveTemplate> = {};
   for (const [name, template] of Object.entries(definition.templates ?? {})) {
     if (Object.hasOwn(entities, name)) throw new Error(`"${name}" is both an entity and a template`);
     const entity = instantiate(template.definition, template.behaviours, registry);
-    templates[name] = { entity, rules: eventRules(entity), pool: createPool(entity.patch, template.size, template.life) };
+    const pool = createPool(entity.patch, template.size, template.life);
+    templates[name] = {
+      entity,
+      rules: eventRules(entity),
+      pool,
+      position: template.position,
+      parents: pool.instances.map(() => undefined),
+      placed: pool.instances.map(() => template.position),
+    };
   }
-  return { registry, entities, templates, routes: definition.routes ?? [], pending: {}, time: 0 };
+  const scene: Scene = { registry, entities, templates, routes: definition.routes ?? [], pending: {}, time: 0, placed: {} };
+  place(scene);
+  return scene;
 }
 
 function find(scene: Scene, name: string): LiveEntity {
@@ -154,9 +236,16 @@ export function replaceEntity(
   change: { readonly definition?: EntityDefinition; readonly behaviours?: readonly string[] },
 ): LiveEntity {
   const before = find(scene, name);
-  const after = live(change.definition ?? before.definition, change.behaviours ?? before.behaviours, scene.registry);
+  const after = live({ ...before, definition: change.definition ?? before.definition, behaviours: change.behaviours ?? before.behaviours }, scene.registry);
   const state = carryState(before.entity.patch, before.state, after.entity.patch);
   return (scene.entities[name] = { ...after, state });
+}
+
+/** Move the entity `name` to `position`, relative to its parent; its children move with it. */
+export function moveEntity(scene: Scene, name: string, position: Position): LiveEntity {
+  const moved = (scene.entities[name] = { ...find(scene, name), position });
+  place(scene);
+  return moved;
 }
 
 /** Change which behaviours the entity `name` has while the scene runs (see `replaceEntity`). */
@@ -206,7 +295,11 @@ export function stepScene(scene: Scene, inputs: Readonly<Record<string, Readonly
     for (const route of scene.routes) {
       if (route.from !== event.entity || route.on !== event.name) continue;
       if ("spawn" in route) {
-        routed.push({ event, route, instance: wake(scene.templates[route.spawn]!.pool, event.values) });
+        const template = scene.templates[route.spawn]!;
+        const instance = wake(template.pool, event.values);
+        // Its parent is who announced the event; an instance's event makes it a sibling.
+        template.parents[instance] = event.instance === undefined ? event.entity : scene.templates[event.entity]!.parents[event.instance];
+        routed.push({ event, route, instance });
       } else {
         const value = givenValue(route, event);
         if (value === undefined) continue;
@@ -216,6 +309,7 @@ export function stepScene(scene: Scene, inputs: Readonly<Record<string, Readonly
       }
     }
   }
+  place(scene);
   return { events, routed };
 }
 

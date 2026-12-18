@@ -35,6 +35,10 @@ A read-only survey ([library-survey.md](library-survey.md)) compared established
 - **Hierarchy** stores the parent on the child (the `ChildOf` idea from koota and bitECS); children end with their parent.
 - **Event routes** take glTF KHR_interactivity's JSON node graphs as a reference for naming.
 
+## Reviews
+
+After each step a read-only review agent checks UI, UX, performance, best practices and code quality. Its reports are in [reviews/](reviews/). The owner chose one sweeping fix at the end, after trying the app, so findings are recorded, not fixed, as the steps go.
+
 ## Steps
 
 Each step leaves the page working and is checked on an emulated phone.
@@ -43,6 +47,6 @@ Each step leaves the page working and is checked on an emulated phone.
 2. **Done (step 27).** **The scene as data, stepping.** `src/scene/`: a scene of entities in a tree, each with its state; fixed phases each frame (sources, step all, route events, resolve transforms, render). The circle is its one entity. Check: no visible change.
 3. **Done (step 28).** **The editor UI.** Gestures on the circle in place of the two buttons (a touch taps at once; held past about 0.25 s it also holds). A top toolbar with behaviours, sources and debug, each opening a bottom sheet. Tapping the circle selects it and opens its inspector: inputs as live sliders, properties' rest values and ranges as fields that edit its definition (rebuilt with `carryState`, as behaviours are). The keys F and J stay. Check: every control of today's page is reachable, nothing covers the circle at rest, on an emulated phone.
 4. **Done (step 29).** **Routes.** Event routes as data: spawn from a template, or give an entity an input for one step, delivered on the next step. The rings become a template spawned by the circle's `excited tap`; pooled instances announce `ended`.
-5. **Hierarchy and positions.** `x` and `y` on every entity, children relative to their parent.
+5. **Done (step 30).** **Hierarchy and positions.** `x` and `y` on every entity, children relative to their parent.
 6. **Rendering per entity.** One three.js mesh per entity, with a shape registry in `web/render/`. This removes the fixed 4-ring limit.
 7. **The second circle.** A smaller circle, pulsed by the first one's `excited` event: two entities that see each other only through events.

@@ -8,11 +8,13 @@ import { RING } from "./entities/ring.ts";
 
 export const SCENE = {
   entities: {
-    circle: { definition: CIRCLE, behaviours: ["breathing", "excitement"] },
+    // At the centre of the scene.
+    circle: { definition: CIRCLE, behaviours: ["breathing", "excitement"], position: { x: 0, y: 0 } },
   },
   templates: {
-    // Four rings at most at once, each live for a second.
-    ring: { definition: RING, behaviours: [], size: 4, life: 1 },
+    // Four rings at most at once, each live for a second, centred on the
+    // entity that spawned it, and following it.
+    ring: { definition: RING, behaviours: [], position: { x: 0, y: 0 }, size: 4, life: 1 },
   },
   routes: [
     // A tap while excited sends a ring out from the circle's edge. The event

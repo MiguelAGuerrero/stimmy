@@ -11,7 +11,7 @@
 // time in a sheet at the bottom (inspector, behaviours, sources, debug).
 
 import * as THREE from "three/webgpu";
-import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec3 } from "three/tsl";
+import { abs, exp, float, length, max, mix, positionLocal, smoothstep, uniform, vec2, vec3 } from "three/tsl";
 import type { Patch, State } from "../src/core/index.ts";
 import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { oklchToLinear } from "./render/colour.ts";
@@ -23,7 +23,7 @@ import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { renderBehaviours } from "./ui/behaviours.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isLive, createScene, stepScene, replaceEntity, isSceneSettled, type EntityDefinition, exposedValues, type SceneEvent } from "../src/scene/index.ts";
+import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, type EntityDefinition, exposedValues, type SceneEvent } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
 
 /** Larger than any screen, in CSS pixels: the square the circle is drawn on. */
@@ -39,6 +39,8 @@ camera.position.z = 1;
 
 // Shader inputs. The fill's three OKLCH channels arrive as one linear RGB colour.
 const radius = uniform(80);
+/** Where the circle is, in the camera's units: CSS pixels from the scene's origin, y up. */
+const circleAt = uniform(new THREE.Vector2());
 const glow = uniform(0);
 const REST = CIRCLE.properties;
 const fill = uniform(new THREE.Color(...oklchToLinear({ l: REST["fill.l"].rest, c: REST["fill.c"].rest, h: REST["fill.h"].rest })));
@@ -46,7 +48,7 @@ const fill = uniform(new THREE.Color(...oklchToLinear({ l: REST["fill.l"].rest, 
 // A signed distance field: for every pixel, its distance from the circle's
 // edge in CSS pixels, negative inside. The fill, its soft edge and the glow
 // are all drawn from that one number.
-const distance = length(positionLocal.xy).sub(radius);
+const distance = length(positionLocal.xy.sub(circleAt)).sub(radius);
 const edge = float(1);
 const disc = smoothstep(edge, edge.negate(), distance);
 const halo = exp(max(distance, 0).mul(-1 / 27)).mul(glow);
@@ -76,12 +78,15 @@ const eventLog: { event: SceneEvent; did: string[] }[] = [];
 const EVENT_LOG_SIZE = 8;
 const ringRadius = uniform(new THREE.Vector4());
 const ringAlpha = uniform(new THREE.Vector4());
+/** Each ring's centre, x and y in four slots each, in the camera's units. */
+const ringX = uniform(new THREE.Vector4());
+const ringY = uniform(new THREE.Vector4());
 // Each ring is a distance field too: distance from a circle's outline. A
 // 2 px line plus a soft glow, in the circle's colour, faded by its alpha.
-const centre = length(positionLocal.xy);
 const ringLight = (["x", "y", "z", "w"] as const)
   .map((slot) => {
-    const away = abs(centre.sub(ringRadius[slot]));
+    const fromCentre = length(positionLocal.xy.sub(vec2(ringX[slot], ringY[slot])));
+    const away = abs(fromCentre.sub(ringRadius[slot]));
     const line = smoothstep(float(2), float(0.5), away).add(exp(away.mul(-1 / 10)).mul(0.35));
     return line.mul(ringAlpha[slot]);
   })
@@ -209,6 +214,11 @@ function frame(now: number): void {
   const ringValues = rings.instances.map((ring) => exposedValues(ringTemplate.entity, ring.state));
   ringRadius.value.set(...(ringValues.map((v) => v.radius!) as [number, number, number, number]));
   ringAlpha.value.set(...(ringValues.map((v) => v.alpha!) as [number, number, number, number]));
+  // Positions: the scene's y points down, the camera's up.
+  const at = world.placed.circle!;
+  circleAt.value.set(at.x, -at.y);
+  ringX.value.set(...(ringTemplate.placed.map((p) => p.x) as [number, number, number, number]));
+  ringY.value.set(...(ringTemplate.placed.map((p) => -p.y) as [number, number, number, number]));
   renderer.render(stage, camera);
   const t2 = performance.now();
   showData(dt);
@@ -253,6 +263,10 @@ function showPanel(open: string | null): void {
       setInput: (input, value) => (given[selected]![input] = value),
       setDefinition: (definition) => rebuild({ definition }),
       original: SCENE.entities.circle.definition,
+      setPosition: (position) => {
+        moveEntity(world, selected, position);
+        needsDraw = true;
+      },
     });
     inspector.update(live);
   }
@@ -434,10 +448,12 @@ await renderer.init();
 // Gestures: a touch on the circle taps it; held, it holds (ui/gestures.ts).
 attachGestures(canvas, hand, {
   hit: (x, y) => {
-    // The circle is at the centre of the screen. A small circle is still easy to touch.
+    // Where the circle is on screen: the scene's origin plus its position. A
+    // small circle is still easy to touch.
     const reach = Math.max((state.values.radius ?? 0) + 12, 44);
     const centre = origin();
-    return Math.hypot(x - centre.x, y - centre.y) <= reach ? "circle" : undefined;
+    const at = world.placed.circle!;
+    return Math.hypot(x - centre.x - at.x, y - centre.y - at.y) <= reach ? "circle" : undefined;
   },
 });
 // Keyboard: F holds and J taps the selected entity, so both can be used at

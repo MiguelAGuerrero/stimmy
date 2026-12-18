@@ -1,5 +1,6 @@
 // The inspector: the selected entity, as an editor shows it.
 //
+//   position    where it is, relative to its parent (or the scene's origin)
 //   inputs      each input on its surface that is not given by gesture, as a
 //               live slider over its declared range
 //   properties  each property's value now, and its rest value and range as
@@ -9,7 +10,7 @@
 // It only builds the panel and reports changes; the page owns the values.
 
 import type { Property, Range } from "../../src/core/index.ts";
-import type { EntityDefinition, LiveEntity } from "../../src/scene/index.ts";
+import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
 
 export interface InspectorHooks {
   /** The inputs given by gesture, which get no slider. */
@@ -21,6 +22,8 @@ export interface InspectorHooks {
   readonly setDefinition: (definition: EntityDefinition) => void;
   /** The definition the entity started with, for the reset button. */
   readonly original: EntityDefinition;
+  /** The position was edited: move the entity there. */
+  readonly setPosition: (position: Position) => void;
 }
 
 export interface Inspector {
@@ -43,6 +46,26 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const definition = live.definition;
   container.replaceChildren();
   container.append(el("h3", "entity-name", name));
+
+  // Position.
+  container.append(el("h4", "", live.parent === undefined ? "Position (px from the centre)" : `Position (px from ${live.parent})`));
+  const place = el("div", "pair");
+  for (const axis of ["x", "y"] as const) {
+    const input = el("input", "field");
+    Object.assign(input, { type: "number", step: "1", inputMode: "decimal" });
+    input.setAttribute("aria-label", `position ${axis}`);
+    input.value = String(live.position[axis]);
+    input.addEventListener("change", () => {
+      const value = input.valueAsNumber;
+      input.setAttribute("aria-invalid", String(!Number.isFinite(value)));
+      if (!Number.isFinite(value)) return;
+      position = { ...position, [axis]: value };
+      hooks.setPosition(position);
+    });
+    place.append(el("label", "", `${axis} `, input));
+  }
+  let position = live.position;
+  container.append(place);
 
   // Inputs.
   const inputs = Object.entries(live.entity.exposes.inputs ?? {});

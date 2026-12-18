@@ -65,6 +65,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (routes, step 29):** what an event causes is a route, plain data in the scene: spawn an instance of a template, or give an entity an input. Both act on the next step. Template instances announce `ended` when their life is up. Pools are now the mechanism behind templates.
 
+> **As built (positions, step 30):** every entity has a position, relative to an optional parent written on the child; the scene works out positions after each step. Spawned instances are children of their spawner. Positions are not yet properties, so modulation cannot move things.
+
 > **As built (behaviours, step 22):** a behaviour is a piece of patch, nodes plus the links that drive a component's properties, assigned to a component with `compose` (`src/behaviour.ts`). Breathing is a library behaviour; excitement is the circle's own, built on its mood. A component's patch can change while it runs: `carryState` keeps the memory of every node whose definition did not change.
 
 > **As built (preset library, step 20):** presets live in `src/presets/`, filed by how they work: generators (only time → a moving value), detectors (values or history → a flag) and responses (a flag or level → a value over time), plus the phases a group is built from. Rhythm detection (`steadyBeat`) is a library detector. A component's own states are not in the library: the circle's mood (calm, excited, settle) is written with the circle, in `web/circle.ts` (step 21).

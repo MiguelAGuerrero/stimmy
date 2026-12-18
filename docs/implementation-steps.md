@@ -423,6 +423,29 @@ Checks:
 - **Agrees:** decisions 2 and 9, and the reference design's events module, which watches state and emits events for consumers.
 - **Not yet:** a route that changes an entity's behaviours or definition; routes edited from the editor.
 
+### Step 30: hierarchy and positions (scene plan step 4, numbered 5 since the UI step)
+
+Built:
+
+- **Every entity has a `position`** (`x`, `y`, CSS pixels, y down; decision 8) and may name a **`parent`**, written on the child (decision 1). It is placed relative to its parent, or to the scene's origin.
+- **When a scene is made,** every parent is checked to be an entity, and no entity may be its own ancestor.
+- **A template has a position too,** relative to the entity whose event spawned each instance: an instance's parent is its spawner (or, for an event of another instance, that instance's parent). Rings follow the circle.
+- **A new phase, *place*,** runs after routing in every step: `scene.placed` holds every entity's position in the scene, and each template's `placed` holds its instances'. **`moveEntity(scene, name, position)`** moves an entity, and its children with it, at once.
+- **The page:**
+  - the shader draws the circle and each ring at their placed positions (the scene's y down, the camera's up);
+  - the touch test uses the circle's placed position;
+  - the inspector edits x and y.
+
+Checks:
+- 3 new tests (150 in all): parents and grandparents, moving with children; parent errors and cycles; a spawned ring placed and following its spawner.
+- On an emulated phone: the circle moved to (-80, -60) through the inspector draws there, its rings spread from there, a touch on it taps, and a touch on its old place does not; no errors.
+
+- **Agrees:** decisions 1, 3 and 8; the survey's `ChildOf` idea of storing the parent on the child.
+- **Not yet:**
+  - positions are not properties, so links cannot move an entity;
+  - children ending with their parent does not apply yet, because entities never end;
+  - the shader still draws one circle and four ring slots (scene plan step 6).
+
 ## Not built yet, or open
 
 | Item | Status |
