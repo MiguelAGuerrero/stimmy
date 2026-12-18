@@ -31,6 +31,9 @@ import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, type EntityDefinition, exposedValues } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
+import { attachSounds } from "./ui/sounds.ts";
+import { createPlayer } from "./audio/player.ts";
+import { memorySoundStore, openSoundStore } from "./audio/store.ts";
 
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
@@ -440,6 +443,9 @@ const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   resize();
 });
 document.querySelector("#selected")!.textContent = labelOf(selected);
+
+// Imported sounds, kept on this device; where IndexedDB cannot be used, for this visit.
+attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), createPlayer());
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {

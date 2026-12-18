@@ -730,6 +730,44 @@ Checks: typecheck, 174 tests and the build pass. The new tests:
 
 Also filed: the fresh UI/UX review of the interaction plan (`docs/reviews/interaction-plan-ux.md`), and an amendments section in the plan.
 
+### Step 45: import, keep, play, and the wand (interaction plan, slice 2)
+
+Built: the Sounds tab, a sixth tab in the bottom dock and on the phone's tab bar.
+- **Import** (`web/ui/sounds.ts`): a button that opens a file picker for audio, or, on a desktop, a file dropped on the panel.
+  - A file over 10 MB is refused.
+  - A file the browser cannot decode gets "Couldn't read this file. Try an MP3, M4A or WAV."
+  - A sound over 60 s asks "This is m:ss long. Use the first 60 s?", with Use first 60 s and Cancel.
+- **The wand** (`web/sources/analyse.ts`) marks a sound on import:
+  - its volume curve is RMS over 10 ms hops;
+  - a hit goes where the volume jumps by a quarter of its peak over the last 0.1 s, at the jump's top, at least 0.08 s apart. Before the sound is silence, so a sound that starts with a knock starts with a hit, placed at 0.01 s so a frame hears it;
+  - a note covers a stretch above 30% of the peak for at least 0.25 s, ending 0.05 s before the next one, so its release is seen.
+  - The list says "auto-marked" until the marks are changed (slice 3).
+- **The example wind-up** (`web/audio/example.ts`): made in code (a ratchet speeding up over a rising hum, then a spring's twang), encoded as a WAV, so the panel can be tried without a file. The empty panel offers "Try the wind-up". It comes marked as the plan describes it: a hold while it winds, and a beat where it springs. The wand alone finds only the spring, since the winding is quiet.
+- **Keeping** (`web/audio/store.ts`): IndexedDB, one record per sound: the file, its length, a 600-point waveform, its marks, its target (the circle, unused until slice 4). Persistent storage is asked for once a sound is kept, not on opening the page. Until the browser grants it, the panel says sounds are kept for this visit only. Where IndexedDB cannot be opened, the sounds are kept in memory.
+- **Playing** (`web/audio/player.ts`): Web Audio, one source node per play.
+  - The playhead is read from the audio clock.
+  - Stopping fades over 20 ms.
+  - The audio context starts on the first touch, plays through an iPhone's silent switch, and is suspended while the page is hidden.
+- **The list**: ▶ or ■, the name, ✕ delete, and "2.0 s · 1 hold (note), 1 beat (hit)": feeling first, the word after.
+  - Delete says "deleted" with Undo for 6 s.
+- **The wave**: the chosen sound's waveform, notes as blue bands (one lane per word), hits as pink lines with a ▲, and a white playhead while it plays. A legend under it names the marks with their glyphs.
+
+Checks: typecheck, 180 tests and the build pass. The new tests: the volume curve; hits at onsets; notes over sustained stretches, with their gap; a sound that starts with a knock; the example wind-up's spring is found and its WAV has the right size.
+
+In a headless browser, on a desktop and an iPhone 13:
+- the wind-up is kept and plays, its button reading Stop, then Play when it ends;
+- a WAV of three knocks and a tone is marked with 3 beats and 1 hold;
+- a text file named .mp3 is refused with the message;
+- a 2:20 sound asks, and keeps its first minute;
+- delete and Undo work;
+- after a reload all three sounds are back;
+- at 320 px the six tabs fit.
+
+No errors.
+
+- **Agrees:** the plan's slice 2, and the review's amendments for it: the empty state, the 60 s question, Undo on delete, and feeling-first names with glyphs.
+- **Not yet:** marks cannot be edited, and the ✨ button to run the wand again comes with the clip editor (slice 3). A sound does not drive the circle yet (slice 4).
+
 ## Not built yet, or open
 
 | Item | Status |

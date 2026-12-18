@@ -26,8 +26,8 @@
 export type Mode = "edit" | "play";
 /** What can be shown. The Scene view is a panel too: on a desktop the Graph tab hides it. */
 export type Panel = "scene" | "graph" | "hierarchy" | "inspector" | DockPanel;
-type DockPanel = "devices" | "timeline" | "console" | "project";
-const DOCK: readonly string[] = ["devices", "timeline", "console", "project"];
+type DockPanel = "devices" | "timeline" | "console" | "project" | "sounds";
+const DOCK: readonly string[] = ["devices", "timeline", "console", "project", "sounds"];
 const isDock = (name: string): name is DockPanel => DOCK.includes(name);
 
 export interface Shell {
@@ -115,7 +115,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       drawer = drawer === name ? null : name;
       // The desktop's tabs follow, so turning the phone round keeps the same panel in front.
       if (name === "graph") centre = drawer === "graph" ? "graph" : "scene";
-      if (name === "devices" || name === "timeline") dock = name;
+      if (name === "devices" || name === "timeline" || name === "sounds") dock = name;
       apply();
     });
   }

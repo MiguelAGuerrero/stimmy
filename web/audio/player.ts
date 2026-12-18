@@ -1,0 +1,107 @@
+// Playing sounds: Web Audio, one source node per play, so the playhead can be
+// read from the audio clock and marks follow what is heard, not the frame
+// rate. One sound plays at a time per id; playing it again starts it again.
+// Stopping fades out over a few milliseconds, so it does not click.
+
+export interface Playing {
+  readonly id: string;
+  /** Seconds into the sound, from the audio clock. */
+  position(): number;
+  readonly length: number;
+}
+
+export interface Player {
+  /** Decode a file into audio, refusing what the browser cannot read. */
+  decode(bytes: Blob): Promise<AudioBuffer>;
+  /** Play `buffer` from the start for `length` seconds as `id`, stopping that id if it was playing. */
+  play(id: string, buffer: AudioBuffer, length: number, ended: () => void): Playing;
+  stop(id: string): void;
+  playing(id: string): Playing | undefined;
+}
+
+/** The fade on stopping, in seconds. */
+const FADE = 0.02;
+
+export function createPlayer(): Player {
+  let context: AudioContext | undefined;
+  // Created on first use, which is always a touch or a click: browsers start
+  // audio only from one. On an iPhone, "playback" plays through the silent switch.
+  const audio = () => {
+    if (context === undefined) {
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session !== undefined) session.type = "playback";
+      context = new AudioContext();
+      // A hidden page draws no frames, so its marks would all fire at once on
+      // return: the sound waits with the page.
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) void context!.suspend();
+        else void context!.resume();
+      });
+    }
+    if (context.state === "suspended" && !document.hidden) void context.resume();
+    return context;
+  };
+  const now = new Map<string, { node: AudioBufferSourceNode; gain: GainNode; playing: Playing }>();
+
+  const stop = (id: string) => {
+    const found = now.get(id);
+    if (found === undefined) return;
+    now.delete(id);
+    const t = audio().currentTime;
+    found.gain.gain.setValueAtTime(found.gain.gain.value, t);
+    found.gain.gain.linearRampToValueAtTime(0, t + FADE);
+    found.node.onended = null;
+    found.node.stop(t + FADE);
+  };
+
+  return {
+    async decode(bytes) {
+      return audio().decodeAudioData(await bytes.arrayBuffer());
+    },
+    play(id, buffer, length, ended) {
+      stop(id);
+      const ctx = audio();
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      const gain = ctx.createGain();
+      node.connect(gain).connect(ctx.destination);
+      const start = ctx.currentTime;
+      node.start(start, 0, length);
+      const playing: Playing = { id, length, position: () => Math.min(ctx.currentTime - start, length) };
+      node.onended = () => {
+        if (now.get(id)?.node !== node) return;
+        now.delete(id);
+        ended();
+      };
+      now.set(id, { node, gain, playing });
+      return playing;
+    },
+    stop,
+    playing: (id) => now.get(id)?.playing,
+  };
+}
+
+/** The mono mix of `buffer`'s first `length` seconds, for analysis. */
+export function monoSamples(buffer: AudioBuffer, length: number): Float32Array {
+  const count = Math.min(buffer.length, Math.round(length * buffer.sampleRate));
+  const out = new Float32Array(count);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < count; i++) out[i]! += data[i]! / buffer.numberOfChannels;
+  }
+  return out;
+}
+
+/** The waveform summary: the loudest sample of each of `count` stretches, from 0 to 1. */
+export function peaksOf(samples: Float32Array, count = 600): number[] {
+  const peaks: number[] = [];
+  const size = Math.max(1, Math.ceil(samples.length / count));
+  let loudest = 0;
+  for (let at = 0; at < samples.length; at += size) {
+    let top = 0;
+    for (let i = at; i < Math.min(at + size, samples.length); i++) top = Math.max(top, Math.abs(samples[i]!));
+    peaks.push(top);
+    loudest = Math.max(loudest, top);
+  }
+  return loudest === 0 ? peaks : peaks.map((p) => +(p / loudest).toFixed(3));
+}

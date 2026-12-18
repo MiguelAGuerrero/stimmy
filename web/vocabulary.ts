@@ -27,15 +27,21 @@ export interface Word {
   readonly daw: string;
   /** What it is for here, in a few words: shown beside it in the editor. */
   readonly meaning: string;
+  /**
+   * What a person who is not a builder calls it: shown first where people
+   * mark and play sounds ("hold (note)"). The Inspector and devices lead
+   * with the word.
+   */
+  readonly label: string;
 }
 
 export const VOCABULARY = {
-  hit: { shape: "moment", daw: "a drum hit, a one-shot trigger", meaning: "a beat" },
-  note: { shape: "span", daw: "note on, then note off", meaning: "contact; its end is the release" },
-  pressure: { shape: "level", daw: "aftertouch", meaning: "how hard, while a note is on" },
-  expression: { shape: "level", daw: "the expression pedal", meaning: "how much" },
-  mod: { shape: "level", daw: "the mod wheel", meaning: "build-up" },
-  bend: { shape: "direction", daw: "pitch bend", meaning: "a lean" },
+  hit: { shape: "moment", daw: "a drum hit, a one-shot trigger", meaning: "a beat", label: "beat" },
+  note: { shape: "span", daw: "note on, then note off", meaning: "contact; its end is the release", label: "hold" },
+  pressure: { shape: "level", daw: "aftertouch", meaning: "how hard, while a note is on", label: "pressure" },
+  expression: { shape: "level", daw: "the expression pedal", meaning: "how much", label: "amount" },
+  mod: { shape: "level", daw: "the mod wheel", meaning: "build-up", label: "build-up" },
+  bend: { shape: "direction", daw: "pitch bend", meaning: "a lean", label: "lean" },
 } as const satisfies Record<string, Word>;
 
 export type WordName = keyof typeof VOCABULARY;
@@ -47,6 +53,15 @@ export const SHAPE_COLOURS: Readonly<Record<Shape, string>> = {
   level: "#6bdfb0",
   direction: "#ffc46b",
 };
+
+/** Each shape's glyph, so a shape is not told by colour alone. */
+export const SHAPE_GLYPHS: Readonly<Record<Shape, string>> = { moment: "▲", span: "▬", level: "◢", direction: "⇆" };
+
+/** How a word is named where people mark and play: its label first, the word after ("hold (note)"). */
+export function plainName(input: string): string {
+  const word = wordOf(input);
+  return word === undefined || word.label === input ? input : `${word.label} (${input})`;
+}
 
 /** The word `input` names, or undefined if it is private to its entity. */
 export function wordOf(input: string): Word | undefined {

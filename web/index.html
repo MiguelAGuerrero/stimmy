@@ -233,6 +233,24 @@
       details.debug { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 6px; }
       details.debug summary { cursor: pointer; font: 600 12px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
       #data { margin: 6px 0 8px; white-space: pre; overflow-x: auto; font: 11px ui-monospace, Menlo, Consolas, monospace; }
+      /* The Sounds panel (ui/sounds.ts). */
+      .sounds { position: relative; }
+      .sounds.dropping { outline: 2px dashed #8a9aff; outline-offset: -4px; }
+      .sounds button { padding: 6px 12px; background: #1c1f30; border: 1px solid #4a5280; border-radius: 6px; }
+      .sounds-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 0; }
+      .sounds .status { margin: 0; font-size: 12px; opacity: 0.85; }
+      .sounds .status button { padding: 2px 8px; font-size: 12px; }
+      .sounds .kept, .sounds .legend { margin: 2px 0; font-size: 11px; opacity: 0.7; }
+      .sounds .legend { display: flex; gap: 14px; opacity: 1; }
+      .sounds .empty p { margin: 6px 0 10px; font-size: 13px; opacity: 0.8; }
+      ul.sound-list { margin: 4px 0 8px; padding: 0; list-style: none; }
+      ul.sound-list li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 0 8px; padding: 4px; border-radius: 8px; }
+      ul.sound-list li.chosen { background: #1a1d2e; }
+      ul.sound-list .play, ul.sound-list .delete { width: 44px; height: 44px; padding: 0; }
+      ul.sound-list .delete { background: none; border-color: transparent; opacity: 0.6; }
+      ul.sound-list .name { justify-self: start; max-width: 100%; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; background: none; border: 0; text-align: left; }
+      ul.sound-list .about { grid-column: 2 / 3; font-size: 11px; opacity: 0.65; }
+      .sounds .wave { display: block; width: 100%; height: 96px; background: #0e0f18; border: 1px solid #23263a; border-radius: 6px; }
       kbd { padding: 1px 5px; font: 11px ui-monospace, Menlo, Consolas, monospace; border: 1px solid #4a5280; border-radius: 4px; opacity: 0.7; }
       @media (hover: none) { kbd, .keys { display: none; } }
     </style>
@@ -293,12 +311,14 @@
         <button type="button" role="tab" data-dock="timeline">Timeline</button>
         <button type="button" role="tab" data-dock="console">Console</button>
         <button type="button" role="tab" data-dock="project">Project</button>
+        <button type="button" role="tab" data-dock="sounds">Sounds</button>
       </nav>
       <div class="body">
         <div data-panel="devices" id="devices" class="chain"></div>
         <div data-panel="timeline" class="timeline"><canvas id="timeline" aria-label="The selected entity's last 8 seconds: its properties, the scene's events and its states"></canvas></div>
         <div data-panel="console" id="console"></div>
         <div data-panel="project" id="project"></div>
+        <div data-panel="sounds" id="sounds" class="sounds"></div>
       </div>
       <div class="split" data-split="bottom" aria-hidden="true"></div>
     </section>
@@ -308,6 +328,7 @@
       <button type="button" role="tab" data-drawer="devices">Devices</button>
       <button type="button" role="tab" data-drawer="graph">Graph</button>
       <button type="button" role="tab" data-drawer="timeline">Timeline</button>
+      <button type="button" role="tab" data-drawer="sounds">Sounds</button>
     </nav>
     <script type="module" src="./main.ts"></script>
   </body>
