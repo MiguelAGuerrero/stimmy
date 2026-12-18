@@ -2,15 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createState, step } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { assignRacks, replaceEntity, moveEntity, createScene, instantiate, isSceneSettled, stepScene, type SceneDefinition } from "../src/scene/index.ts";
+import { assignRacks, replaceEntity, moveEntity, createScene, instantiate, isSceneSettled, stepScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { CIRCLE } from "../web/entities/circle.ts";
 import { SCENE } from "../web/scene.ts";
 import { RING } from "../web/entities/ring.ts";
 
-/** Hits at the listed steps, 0.01 s each. */
 /** The scene's origin. */
 const O = { x: 0, y: 0 };
 
+/** Hits at the listed steps, 0.01 s each. */
 const tapsAt = (steps: number[]) => (i: number) => ({ hit: steps.includes(i) ? 1 : 0 });
 const BAR = tapsAt([0, 50, 100, 150]);
 
@@ -114,9 +114,12 @@ test("the circle declares its inputs, and an input may not share a node's name",
 
 // ---------------------------------------------------------------- routes
 
+/** A ring that takes only where it starts, so the circle's plain "hit" (carrying "from") can spawn it. */
+const PLAIN_RING: EntityDefinition = { ...RING, exposes: { ...RING.exposes, inputs: { from: RING.exposes.inputs.from, wake: RING.exposes.inputs.wake } } };
+
 const ringed = (routes: SceneDefinition["routes"], extra: Partial<SceneDefinition> = {}): SceneDefinition => ({
   entities: { circle: { definition: CIRCLE, racks: ["excitement"], position: O }, ...extra.entities },
-  templates: { ring: { definition: RING, racks: [], position: O, size: 2, life: 1 } },
+  templates: { ring: { definition: PLAIN_RING, racks: [], position: O, size: 2, life: 1 }, ...extra.templates },
   routes,
 });
 
@@ -158,7 +161,9 @@ test("a give route gives an input for one step, the next, with a carried value",
     entities: { other: { definition: CIRCLE, racks: [], position: O } },
   }), LIBRARY);
   const first = stepScene(world, { circle: { hit: 1 } }, 0.01);
-  assert.deepEqual(first.routed.map((r) => ("value" in r ? r.value : -1)), [world.entities.circle!.state.values.radius]);
+  // The radius it carries (about 90) is held to "expression"'s range, 0 to 1 (review finding 29.7).
+  assert.deepEqual(first.routed.map((r) => (r.kind === "give" ? r.value : -1)), [1]);
+  assert.deepEqual(world.pending, { other: { expression: 1 } });
   assert.equal(world.entities.other!.state.values.radius, 80, "not this step");
   assert.equal(isSceneSettled(world), false, "an input is waiting");
   stepScene(world, { circle: { hit: 1 } }, 0.01);
@@ -210,7 +215,7 @@ test("a parent must be an entity, and no entity may be its own ancestor", () => 
 test("a spawned instance is placed relative to the entity that spawned it, and follows it", () => {
   const world = createScene({
     entities: { circle: { definition: CIRCLE, racks: [], position: { x: -40, y: 20 } } },
-    templates: { ring: { definition: RING, racks: [], position: { x: 5, y: 0 }, size: 1, life: 1 } },
+    templates: { ring: { definition: PLAIN_RING, racks: [], position: { x: 5, y: 0 }, size: 1, life: 1 } },
     routes: [{ from: "circle", on: "hit", spawn: "ring" }],
   }, LIBRARY);
   stepScene(world, { circle: { hit: 1 } }, 0.01);
@@ -244,4 +249,148 @@ test("the small circle pulses when the circle becomes excited, and knows it only
     most = Math.max(most, quiet.entities.small!.state.values.radius! - rest);
   }
   assert.ok(most < 7, `breathing only (${most.toFixed(1)} px)`);
+});
+
+// ---------------------------------------------------------------- the engine's checks and semantics (review findings 29, 30)
+
+/** A ring that announces "tick" on every step it is stepped. */
+const TICKING: EntityDefinition = { ...PLAIN_RING, nodes: { ...PLAIN_RING.nodes, on: { op: "constant", value: 1 } }, exposes: { ...PLAIN_RING.exposes, events: { tick: { when: "on" } } } };
+
+test("an instance's events on its last step are heard (29.1)", () => {
+  const world = createScene(ringed([{ from: "circle", on: "hit", spawn: "ring" }], { templates: { ring: { definition: TICKING, racks: [], position: O, size: 1, life: 1 } } }), LIBRARY);
+  stepScene(world, { circle: { hit: 1 } }, 0.01);
+  let ticks = 0;
+  let stepped = 0;
+  const ring = world.templates.ring!;
+  for (let i = 0; i < 150; i++) {
+    if (ring.pool.instances[0]!.age < ring.pool.lifetime) stepped++;
+    const { events } = stepScene(world, {}, 0.01);
+    ticks += events.filter((e) => e.name === "tick").length;
+    if (events.some((e) => e.name === "ended")) assert.ok(events.some((e) => e.name === "tick"), "it ticks on the step it ends");
+  }
+  assert.ok(stepped >= 100);
+  assert.equal(ticks, stepped, "one tick for every step it was stepped, the last included");
+});
+
+test("an instance cut short by a spawn announces ended on the next step; one that never stepped does not (29.2)", () => {
+  const world = createScene(ringed([{ from: "circle", on: "hit", spawn: "ring" }], { templates: { ring: { definition: PLAIN_RING, racks: [], position: O, size: 1, life: 1 } } }), LIBRARY);
+  const spawnedAt: number[] = [];
+  const endedAt: number[] = [];
+  for (let i = 0; i < 400; i++) {
+    const { events, routed } = stepScene(world, { circle: { hit: i % 30 === 0 && i < 300 ? 1 : 0 } }, 0.01);
+    if (routed.some((r) => r.kind === "spawn")) spawnedAt.push(i);
+    if (events.some((e) => e.name === "ended")) endedAt.push(i);
+  }
+  assert.equal(spawnedAt.length, 10);
+  assert.equal(endedAt.length, 10, "every life ends: nine cut short, and the last when its life is up");
+  assert.deepEqual(endedAt.slice(0, 9), spawnedAt.slice(1).map((i) => i + 1), "a cut life ends on the step after the spawn that cut it");
+  assert.deepEqual(world.cut, []);
+
+  // Two spawns on one step into a pool of one: the first life never steps, so only the second ends.
+  const twice = createScene(ringed([
+    { from: "circle", on: "hit", spawn: "ring" },
+    { from: "circle", on: "hit", spawn: "ring" },
+  ], { templates: { ring: { definition: PLAIN_RING, racks: [], position: O, size: 1, life: 1 } } }), LIBRARY);
+  let ended = 0;
+  for (let i = 0; i < 200; i++) ended += stepScene(twice, { circle: { hit: i === 0 ? 1 : 0 } }, 0.01).events.filter((e) => e.name === "ended").length;
+  assert.equal(ended, 1);
+});
+
+test("a negative given value is given as it is, not floored at 0 (29.3)", () => {
+  const bipolar: EntityDefinition = { ...CIRCLE, exposes: { ...CIRCLE.exposes, inputs: { ...CIRCLE.exposes.inputs, mod: { min: -1, max: 1 } } } };
+  const world = createScene(ringed([{ from: "circle", on: "hit", give: { to: "other", input: "mod", value: -0.5 } }], {
+    entities: { other: { definition: bipolar, racks: [], position: O } },
+  }), LIBRARY);
+  const { routed } = stepScene(world, { circle: { hit: 1 } }, 0.01);
+  assert.deepEqual(routed.map((r) => (r.kind === "give" ? r.value : NaN)), [-0.5]);
+  assert.deepEqual(world.pending, { other: { mod: -0.5 } });
+});
+
+test("a route's action, carried value, spawned inputs and given number are checked (29.4, 29.5, 29.7)", () => {
+  const bad = (route: object, pattern: RegExp) => assert.throws(() => createScene(ringed([route as never]), LIBRARY), pattern);
+  bad({ from: "circle", on: "hit" }, /must either spawn or give/);
+  bad({ from: "circle", on: "hit", spawn: "ring", give: { to: "circle", input: "hit", value: 1 } }, /must either spawn or give/);
+  bad({ from: "circle", on: "hit", give: { to: "circle", input: "mod", value: "frm" } }, /gives "frm", which "hit" does not carry/);
+  bad({ from: "circle", on: "beat", spawn: "ring" }, /spawns "ring", which takes "from", but "beat" does not carry it/);
+  bad({ from: "circle", on: "hit", give: { to: "circle", input: "mod", value: 2 } }, /gives 2, outside "mod"'s range 0 to 1/);
+  // The page's ring takes its colour too: a plain hit does not carry it.
+  assert.throws(() => createScene({ ...ringed([{ from: "circle", on: "hit", spawn: "ring" }]), templates: { ring: { definition: RING, racks: [], position: O, size: 1, life: 1 } } }, LIBRARY), /takes "l"/);
+});
+
+test("a new definition is checked against the routes that name the entity, and refused whole (29.6)", () => {
+  const world = createScene(SCENE, LIBRARY);
+  const small = world.entities.small!;
+  const deaf = { ...small.definition, exposes: { ...small.definition.exposes, inputs: { note: { min: 0, max: 1 } } } };
+  assert.throws(() => replaceEntity(world, "small", { definition: deaf }), /gives "hit", which "small" does not take/);
+  assert.equal(world.entities.small, small, "unchanged");
+  const circle = world.entities.circle!;
+  assert.throws(() => replaceEntity(world, "circle", { definition: { ...circle.definition, racks: {} } }), /never announces "excited hit"/);
+  assert.equal(world.entities.circle, circle);
+  // Changing only which racks are assigned is never refused: routes are checked against every rack offered.
+  assignRacks(world, "circle", []);
+});
+
+test("positions are checked when the scene is made and on every move (30.4)", () => {
+  const at = (position: unknown) => ({ definition: CIRCLE, racks: [], position: position as { x: number; y: number } });
+  assert.throws(() => createScene({ entities: { a: at(undefined) } }, LIBRARY), /"a" has no position/);
+  assert.throws(() => createScene({ entities: { a: at({ x: NaN, y: 0 }) } }, LIBRARY), /"a" is at \(NaN, 0\)/);
+  assert.throws(() => createScene({ ...ringed([]), templates: { ring: { definition: PLAIN_RING, racks: [], position: undefined as never, size: 1, life: 1 } } }, LIBRARY), /"ring" has no position/);
+  const world = createScene({ entities: { a: at(O) } }, LIBRARY);
+  assert.throws(() => moveEntity(world, "a", { x: 0, y: Infinity }), /"a" is at \(0, Infinity\)/);
+  assert.deepEqual(world.placed.a, O, "not moved");
+});
+
+test("a template may not announce ended itself, and a name clash is reported as one (29.15, 29.19)", () => {
+  const ending: EntityDefinition = { ...TICKING, exposes: { ...TICKING.exposes, events: { ended: { when: "on" } } } };
+  assert.throws(() => createScene(ringed([], { templates: { ring: { definition: ending, racks: [], position: O, size: 1, life: 1 } } }), LIBRARY), /the template "ring" announces "ended" itself/);
+  const clash = { ...ringed([{ from: "circle", on: "ended", spawn: "circle" }]), templates: { circle: { definition: PLAIN_RING, racks: [], position: O, size: 1, life: 1 } } };
+  assert.throws(() => createScene(clash, LIBRARY), /"circle" is both an entity and a template/);
+});
+
+test("a cycle is reported against an entity in it (30.6)", () => {
+  const at = (parent: string) => ({ definition: CIRCLE, racks: [], position: O, parent });
+  assert.throws(() => createScene({ entities: { a: at("b"), b: at("c"), c: at("b") } }, LIBRARY), /"b" is its own ancestor \(reached from "a"\)/);
+});
+
+test("an instance spawned by an instance is its sibling: placed at the spawner's parent (30.5)", () => {
+  // A spawn on "ended" needs "from", which ended does not carry; so chain through a template that takes nothing.
+  const bare: EntityDefinition = { ...PLAIN_RING, exposes: { ...PLAIN_RING.exposes, inputs: {} } };
+  const chained = createScene({
+    entities: { circle: { definition: CIRCLE, racks: [], position: { x: 10, y: 0 } } },
+    templates: {
+      ring: { definition: PLAIN_RING, racks: [], position: { x: 0, y: 5 }, size: 1, life: 0.05 },
+      spark: { definition: bare, racks: [], position: { x: 0, y: 7 }, size: 1, life: 1 },
+    },
+    routes: [
+      { from: "circle", on: "hit", spawn: "ring" },
+      { from: "ring", on: "ended", spawn: "spark" },
+    ],
+  }, LIBRARY);
+  stepScene(chained, { circle: { hit: 1 } }, 0.01);
+  for (let i = 0; i < 10; i++) stepScene(chained, {}, 0.01);
+  assert.deepEqual(chained.templates.spark!.parents, ["circle"], "the ring's parent, not the ring");
+  assert.deepEqual(chained.templates.spark!.placed[0], { x: 10, y: 7 });
+});
+
+test("positions are worked out again only when something moves or is spawned (30.7)", () => {
+  const world = createScene(ringed([{ from: "circle", on: "hit", spawn: "ring" }]), LIBRARY);
+  const before = world.placed.circle;
+  for (let i = 0; i < 5; i++) stepScene(world, {}, 0.01);
+  assert.equal(world.placed.circle, before, "not placed again");
+  stepScene(world, { circle: { hit: 1 } }, 0.01);
+  assert.deepEqual(world.templates.ring!.placed[0], O);
+  moveEntity(world, "circle", { x: 3, y: 4 });
+  assert.deepEqual(world.templates.ring!.placed[0], { x: 3, y: 4 }, "the ring follows its moved parent");
+});
+
+test("the page's scene, read back from JSON, steps exactly as it does (29.18)", () => {
+  const a = createScene(SCENE, LIBRARY);
+  const b = createScene(JSON.parse(JSON.stringify(SCENE)) as SceneDefinition, LIBRARY);
+  for (let i = 0; i < 400; i++) {
+    const x = stepScene(a, { circle: BAR(i) }, 0.01);
+    const y = stepScene(b, { circle: BAR(i) }, 0.01);
+    assert.deepEqual(y.events, x.events);
+  }
+  assert.deepEqual(b.entities.circle!.state, a.entities.circle!.state);
+  assert.deepEqual(b.templates.ring!.pool.instances.map((i) => i.state), a.templates.ring!.pool.instances.map((i) => i.state));
 });

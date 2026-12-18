@@ -49,6 +49,12 @@ export interface Surface {
 export interface Entity {
   readonly patch: Patch;
   readonly exposes: Surface;
+  /**
+   * For each link of the patch, in order (as `compile` keeps them): the name of
+   * the assigned rack that brought it, or null for the entity's own. Set by
+   * `assemble`; an entity made by hand without racks may leave it out.
+   */
+  readonly linkRacks?: readonly (string | null)[];
 }
 
 // ---------------------------------------------------------------- definitions
@@ -215,8 +221,9 @@ export function instantiate(definition: EntityDefinition, assigned: readonly str
     patch: { properties: definition.properties, nodes: buildNodes(definition.nodes, registry), links: definition.links },
     exposes: definition.exposes,
   };
-  const chosen = Object.keys(available).filter((name) => assigned.includes(name));
-  const entity = assemble(base, chosen.map((name) => buildRack(available[name]!, registry)));
+  const chosen: Record<string, Rack> = {};
+  for (const name of Object.keys(available)) if (assigned.includes(name)) chosen[name] = buildRack(available[name]!, registry);
+  const entity = assemble(base, chosen);
   checkEntity(entity);
   return entity;
 }
@@ -224,21 +231,27 @@ export function instantiate(definition: EntityDefinition, assigned: readonly str
 // ---------------------------------------------------------------- entities
 
 /**
- * The entity `base` with `racks` assigned: their nodes and links
- * composed into its patch (see `compose`), and the events they announce added
+ * The entity `base` with `racks` assigned, by name, in the order given: their
+ * nodes and links composed into its patch (see `compose`), each link
+ * recorded with the rack that brought it, and the events they announce added
  * to its surface. An event name used twice is an error.
  */
-export function assemble(base: Entity, racks: readonly Rack[]): Entity {
+export function assemble(base: Entity, racks: Readonly<Record<string, Rack>>): Entity {
+  const names = Object.keys(racks);
+  const built = Object.values(racks);
   const events: Record<string, ExposedEvent> = { ...base.exposes.events };
-  for (const rack of racks) {
+  for (const rack of built) {
     for (const [name, event] of Object.entries(rack.events ?? {})) {
       if (name in events) throw new Error(`the event "${name}" is announced twice`);
       events[name] = event;
     }
   }
+  const { patch, linkFrom } = compose(base.patch, built);
+  const own = base.linkRacks ?? base.patch.links.map(() => null);
   return {
-    patch: compose(base.patch, racks),
+    patch,
     exposes: { ...base.exposes, events },
+    linkRacks: linkFrom.map((r, i) => (r < 0 ? own[i] ?? null : names[r]!)),
   };
 }
 

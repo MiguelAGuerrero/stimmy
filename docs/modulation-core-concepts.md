@@ -65,6 +65,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (routes, step 29):** what an event causes is a route, plain data in the scene: spawn an instance of a template, or give an entity an input. Both act on the next step. Template instances announce `ended` when their life is up. Pools are now the mechanism behind templates.
 
+> **As built (the engine's checks and semantics, review fix):** routes and positions are checked as data loaded from JSON would need. A route must either spawn or give; a give's value is a value the event carries, or a number in the input's declared range; a spawn's event carries every input of the template but `wake`. A carried value is held to the input's range as it is given, and a negative one is given as it is (where two set one input, the larger wins). A new definition for a running entity is checked against the routes that name it, and refused whole. A template may not announce `ended` itself. Every life of an instance ends with `ended`: one cut short by a spawn into a full pool announces it on the next step (one woken and cut on the same step never lived, and does not), and an instance's events on its last step are heard. Every entity and template needs a finite position, and a move is checked too. Positions are worked out again only when something moves or is spawned. An entity records which rack brought each of its links (`linkRacks`), so the editor reads rather than rederives it.
+
 > **As built (positions, step 30):** every entity has a position, relative to an optional parent written on the child; the scene works out positions after each step. Spawned instances are children of their spawner. Positions are not yet properties, so modulation cannot move things.
 
 > **As built (shapes, step 31):** the renderer draws each entity as the shape its definition names, from its exposed properties only, one mesh per entity and instance. This is the reference design's renderer contract: a shape declares the properties it reads, and the entity is checked to expose them.
@@ -180,7 +182,7 @@ Events are delivered at the step in which their trigger falls, so every event ca
 
 The module runs after each step. It holds no opinions of its own: all the arithmetic is in the graph, and the module only notices changes and reports them.
 
-> **As built:** `src/events.ts`. A rule is `{ name, when, carry }`: `when` names a node of the patch, and the rule fires on every step that node is non-zero (edges are already flags in the graph, such as `gate`'s `.on`, so the module does no edge detection). `carry` names nodes whose values travel with the event. A reaction `{ on, wake }` wakes an instance of a pool with the event's values as starting values. Rules and reactions are plain data beside the patch, checked when loaded. Passed-through events from streams are not built.
+> **As built:** `src/events.ts`. A rule is `{ name, when, carry }`: `when` names a node of the patch, and the rule fires on every step that node is non-zero (edges are already flags in the graph, such as `gate`'s `.on`, so the module does no edge detection). `carry` names nodes whose values travel with the event. Reactions (`{ on, wake }`) were removed in step 29: what an event causes is now a route in the scene (`src/scene/routes.ts`; see "routes, step 29" above). Rules are plain data beside the patch, checked when loaded. In a scene, an event's `time` is the scene's clock, not the state's. Passed-through events from streams are not built.
 
 ## Time and sampling: terms
 
