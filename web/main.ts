@@ -21,7 +21,7 @@ import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { attachTransport, clock, STEP } from "./ui/transport.ts";
 import { createTimeline } from "./ui/timeline.ts";
 import { createConsole } from "./ui/console.ts";
-import { renderProject } from "./ui/project.ts";
+import { attachProject } from "./ui/project.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { GROUP_COLOURS, modulations, patchGraph } from "./ui/patch-graph.ts";
 import { deviceChain, setAt } from "./ui/devices.ts";
@@ -148,9 +148,10 @@ debugFold.addEventListener("toggle", () => (needsDraw = true));
 /** A number for the Console and the Timeline: as many digits as it needs. */
 const format = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
 // The bottom dock's Timeline, Console and Project panel (ui/).
-const timeline = createTimeline(document.querySelector<HTMLCanvasElement>("#timeline")!);
-/** The lanes the Timeline was last set up with, so a rebuild that keeps them keeps its history. */
-let lanesShown = "";
+const timeline = createTimeline(document.querySelector<HTMLCanvasElement>("#timeline")!, document.querySelector<HTMLElement>("#timelineSummary")!);
+/** The entity and lanes the Timeline was last set up with: a new entity starts it afresh, new lanes keep those that survive. */
+let lanesShown = { name: "", lanes: "" };
+const project = attachProject(document.querySelector<HTMLElement>("#project")!, LIBRARY, (name) => select(name));
 const console_ = createConsole(
   document.querySelector<HTMLElement>("#console")!,
   [
@@ -247,10 +248,11 @@ function frame(now: number): void {
     const carried = Object.entries(event.values).map(([name, v]) => `${name} ${format(v)}`).join(" ");
     console_.add({ time: event.time, from: event.entity, who, event: event.name, carried, did });
     // The Timeline marks the selected entity's own events, and what reached it.
-    if (event.entity === selected || reached) timeline.mark(event.time, event.entity === selected ? event.name + (did ? ` → ${did}` : "") : `${who}: ${event.name}`);
+    if (shell.mode === "edit" && (event.entity === selected || reached)) timeline.mark(event.time, event.entity === selected ? event.name + (did ? ` → ${did}` : "") : `${who}: ${event.name}`);
   }
   const now_ = world.entities[selected]!.state;
-  timeline.record(world.time, (property) => now_.values[property] ?? 0, (machine) => now_.nodes[machine]?.group?.phase);
+  // In Play nothing shows the Timeline, so nothing is recorded.
+  if (shell.mode === "edit") timeline.record(world.time, (property) => now_.values[property] ?? 0, (machine) => now_.nodes[machine]?.group?.phase);
   const t1 = performance.now();
   // Each shape reads only what its entity exposes, where it is placed.
   drawing.sync(world, shownInScene);
@@ -355,11 +357,10 @@ function showPanels(): void {
     properties: Object.entries(live.definition.properties).map(([property, spec]) => ({ name: property, ...(spec.range === undefined ? {} : { range: spec.range }) })),
     machines: chain.frames.filter((frame) => frame.assigned).flatMap((frame) => frame.devices.filter((d) => d.kind === "state machine").map((d) => d.id)),
   };
-  const key = `${name} ${JSON.stringify(lanes)}`;
-  if (key !== lanesShown) {
-    lanesShown = key;
-    timeline.reset(lanes);
-  }
+  const key = JSON.stringify(lanes);
+  if (name !== lanesShown.name) timeline.reset(lanes);
+  else if (key !== lanesShown.lanes) timeline.relane(lanes);
+  lanesShown = { name, lanes: key };
   devices = renderDeviceChain(devicesPanel, name, chain, {
     label: labelOf(name),
     colour: (frame, assigned) => (assigned ? GROUP_COLOURS[Math.max(modulation.groups.indexOf(frame), 0) % GROUP_COLOURS.length]! : "#4a4f6a"),
@@ -489,9 +490,12 @@ const metronome = sources.find((source) => source.name === "metronome")!;
 const transport = attachTransport(document.querySelector("#topbar")!, {
   tempo: () => ({ period: metronome.settings.period!.value, ...(metronome.state === undefined ? {} : { target: labelOf(metronome.target) }) }),
   setPeriod: (period) => {
+    // On the setting's step, so the device chain's field stays valid; only that
+    // field is rewritten, not the panels, so a pad held meanwhile is not let go.
     const setting = metronome.settings.period!;
-    setting.value = Math.min(Math.max(period, setting.min), setting.max);
-    showPanels();
+    setting.value = +Math.min(Math.max(Math.round(period / setting.step) * setting.step, setting.min), setting.max).toFixed(4);
+    const field = devicesPanel.querySelector<HTMLInputElement>('input[aria-label="metronome period"]');
+    if (field !== null) field.value = String(setting.value);
   },
   changed: () => {
     needsDraw = true;
@@ -509,7 +513,8 @@ const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode === "play") soundboard?.entered();
-  const now = (["graph", "console", "inspector"] as Panel[]).filter((panel) => shell.showing(panel)).join(" ") + (window.matchMedia(PHONE).matches ? " phone" : "");
+  // Only the Graph's own showing, and the layout, change what it draws.
+  const now = (["graph"] as Panel[]).filter((panel) => shell.showing(panel)).join(" ") + (window.matchMedia(PHONE).matches ? " phone" : "");
   if (now !== shown) {
     shown = now;
     showPatch();
@@ -604,6 +609,7 @@ function showData(dt: number): void {
   patchView?.update();
   if (shell.showing("timeline")) timeline.draw();
   if (shell.showing("console")) console_.update();
+  if (shell.showing("project")) project.update(world, selected);
   // The rest is only worth computing while the Inspector's Debug section is open.
   if (!shell.showing("inspector") || !debugFold.open) return;
 
@@ -779,7 +785,6 @@ document.body.dataset.backend = backend.isWebGPUBackend ? "webgpu" : "webgl2";
 // The canvas or a drawer changing size moves the scene's centre.
 const resizing = new ResizeObserver(() => resize());
 for (const element of [canvas, ...document.querySelectorAll<HTMLElement>(".panel")]) resizing.observe(element);
-renderProject(document.querySelector<HTMLElement>("#project")!, SCENE, LIBRARY, select);
 showPanels();
 resize();
 requestAnimationFrame(frame);

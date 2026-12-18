@@ -20,6 +20,7 @@
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import type { Chain, Device, DeviceKind, Output, Path } from "./devices.ts";
 import { keepPlace, notePlace } from "./place.ts";
+import { el } from "./dom.ts";
 
 export interface GeneratorView {
   /** Shown beside its switch. */
@@ -72,13 +73,6 @@ export const KIND_COLOURS: Readonly<Record<DeviceKind | "input", string>> = {
   primitive: "#6a6f8a",
   input: "#8a90b0",
 };
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.append(...children);
-  return node;
-}
 
 /** Set an element's text, only when it changes. */
 function put(node: HTMLElement, text: string): void {

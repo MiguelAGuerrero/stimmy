@@ -34,7 +34,9 @@
       .transport .tempo .field { width: 3.6em; padding: 2px 4px; }
       .transport .frame-time { min-width: 9.5em; white-space: nowrap; opacity: 0.6; }
       .transport > * { flex: none; }
-      #mode { padding: 6px 14px; font-size: 13px; background: #2a2f4a; border: 1px solid #4a5280; border-radius: 6px; }
+      #mode { flex: none; padding: 6px 14px; font-size: 13px; white-space: nowrap; background: #2a2f4a; border: 1px solid #4a5280; border-radius: 6px; }
+      /* A narrow phone: the brand gives way, so the transport and the selection fit on one line. */
+      @media (max-width: 359px) { #topbar .brand { display: none; } #topbar { gap: 6px; } #mode { padding: 6px 10px; } }
       #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #sceneView { position: relative; flex: 1; min-height: 0; }
       canvas#view { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -243,21 +245,29 @@
       @media (max-width: 799px), (max-height: 500px) { .chain .frame { width: 100%; } }
 
       /* The Timeline, the Console and the Project panel. */
-      .timeline { height: 100%; min-height: 180px; }
-      .timeline canvas { display: block; width: 100%; height: 100%; min-height: 180px; }
-      @media (max-width: 799px) { .timeline { height: 220px; } }
+      /* The Timeline fills the dock, however small: its lanes shrink (ui/timeline.ts). */
+      .timeline { height: 100%; min-height: 0; }
+      .timeline canvas { display: block; width: 100%; height: 100%; }
+      /* Phone: the drawer holds the Timeline over the Console, each its own part, the Console scrolling alone. */
+      @media (max-width: 799px), (max-height: 500px) {
+        #dock > .body:has(> .timeline:not([hidden])) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+        #dock > .body > .timeline { flex: 0 0 45%; height: auto; }
+        #dock > .body > #console { flex: 1; min-height: 0; overflow: auto; }
+      }
       .console-bar { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 6px 0; background: var(--panel); font-size: 12px; }
       .console-bar .clear { padding: 4px 10px; background: #1c1f30; border: 1px solid #343a5c; border-radius: 6px; }
       ol.log { margin: 0; padding: 0; list-style: none; font: 12px ui-monospace, Menlo, Consolas, monospace; }
       ol.log li { display: grid; grid-template-columns: 4.5em 8em 8em minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 2px 0; border-bottom: 1px solid #16182a; }
       ol.log li > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       ol.log .at, ol.log .carried { opacity: 0.6; }
-      @media (max-width: 799px) { ol.log li { grid-template-columns: 4em 6em minmax(0, 1fr); } ol.log .carried, ol.log .did { grid-column: 2 / -1; } }
+      @media (max-width: 799px), (max-height: 500px) { ol.log li { grid-template-columns: 4em 6em minmax(0, 1fr); } ol.log .carried, ol.log .did { grid-column: 2 / -1; } }
       .project { display: flex; flex-wrap: wrap; gap: 4px 28px; }
       .project section { flex: 1 1 220px; }
       ul.items { margin: 0; padding: 0; list-style: none; font-size: 12px; }
       ul.items li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 3px 0; }
       ul.items button { padding: 0; font-weight: 600; text-decoration: underline; background: none; border: 0; }
+      ul.items li.current { margin: 0 -6px; padding: 3px 6px; background: #2a2f4a; border-radius: 6px; }
+      ul.items button[aria-current="true"] { text-decoration: none; }
       ul.items .kind-of { padding: 0 6px; font-size: 10px; border: 1px solid #343a5c; border-radius: 8px; opacity: 0.8; }
       ul.items .about { flex-basis: 100%; opacity: 0.6; }
       details.debug { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 6px; }
@@ -315,8 +325,8 @@
       <div class="transport" role="group" aria-label="Transport">
         <button type="button" data-transport="play" aria-pressed="false">❚❚</button>
         <button type="button" data-transport="step" aria-label="Step once" disabled>▶❘</button>
-        <span class="clock" data-transport="clock" aria-label="Scene time">0:00.0</span>
-        <label class="tempo">♩ <input class="field" type="number" min="30" max="200" step="1" data-transport="bpm" aria-label="Metronome tempo, beats a minute" /> <span data-transport="drives"></span></label>
+        <span class="clock" role="timer"><span class="visually-hidden">Scene time </span><span data-transport="clock">0:00.0</span></span>
+        <label class="tempo"><span aria-hidden="true">♩</span> <input class="field" type="number" min="30" max="200" step="1" data-transport="bpm" aria-label="Metronome tempo, beats a minute" /> <span data-transport="drives"></span></label>
         <span class="frame-time" data-transport="meter" title="Time between frames, and time spent stepping the scene"></span>
       </div>
     </header>
@@ -352,7 +362,6 @@
         <div id="inspector"></div>
         <details class="debug" id="debugFold">
           <summary>Debug</summary>
-          <p class="hint keys">Keys: <kbd>F</kbd> holds and <kbd>J</kbd> taps the selected entity.</p>
           <pre id="data"></pre>
         </details>
       </div>
@@ -368,7 +377,7 @@
       </nav>
       <div class="body">
         <div data-panel="devices" id="devices" class="chain"></div>
-        <div data-panel="timeline" class="timeline"><canvas id="timeline" aria-label="The selected entity's last 8 seconds: its properties, the scene's events and its states"></canvas></div>
+        <div data-panel="timeline" class="timeline"><canvas id="timeline" role="img" aria-label="Timeline: the selected entity's last 8 seconds of its properties, the scene's events and its states" aria-describedby="timelineSummary"></canvas><p id="timelineSummary" class="visually-hidden"></p></div>
         <div data-panel="console" id="console"></div>
         <div data-panel="project" id="project"></div>
         <div data-panel="sounds" id="sounds" class="sounds"></div>
@@ -380,7 +389,7 @@
       <button type="button" data-drawer="inspector">Inspector</button>
       <button type="button" data-drawer="devices">Devices</button>
       <button type="button" data-drawer="graph">Graph</button>
-      <button type="button" data-drawer="timeline">Timeline</button>
+      <button type="button" data-drawer="timeline" aria-label="Timeline and Console">Timeline</button>
       <button type="button" data-drawer="sounds">Sounds</button>
     </nav>
     <script type="module" src="./main.ts"></script>
