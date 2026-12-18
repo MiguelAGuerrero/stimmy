@@ -180,6 +180,7 @@ function frame(now: number): void {
       needsDraw = false;
       drawing.sync(world, shownInScene);
       renderer.render(stage, camera);
+      markSelection();
       showData(0);
     }
     return;
@@ -257,6 +258,7 @@ function frame(now: number): void {
   // Each shape reads only what its entity exposes, where it is placed.
   drawing.sync(world, shownInScene);
   renderer.render(stage, camera);
+  markSelection();
   const t2 = performance.now();
   timing.step = t1 - t0;
   showData(dt);
@@ -673,6 +675,32 @@ function reach(name: string): number {
  * the middle of the part not under a drawer, moved if need be so the selected
  * entity stays in view (findings 30.1 and 32.1).
  */
+// The selection, marked in Edit: a dashed outline around the selected
+// entity, over the canvas, so a touch shows what it chose (32.4).
+const selectionMark = Object.assign(document.createElement("div"), { className: "selection-mark", hidden: true });
+selectionMark.setAttribute("aria-hidden", "true");
+canvas.after(selectionMark);
+let markShown = "";
+function markSelection(): void {
+  const on = shell.mode === "edit" && shell.showing("scene") && shownInScene(selected) && Object.keys(world.entities).length > 1;
+  if (!on) {
+    selectionMark.hidden = true;
+    markShown = "";
+    return;
+  }
+  const live = world.entities[selected]!;
+  const radius = exposedValues(live.entity, live.state).radius ?? 24;
+  const centre = origin();
+  const at = world.placed[selected]!;
+  const size = Math.round(2 * (radius + 10));
+  const key = `${Math.round(centre.x + at.x)} ${Math.round(centre.y + at.y)} ${size}`;
+  if (key === markShown) return;
+  markShown = key;
+  selectionMark.hidden = false;
+  selectionMark.style.width = selectionMark.style.height = `${size}px`;
+  selectionMark.style.transform = `translate(${centre.x + at.x - size / 2}px, ${centre.y + at.y - size / 2}px)`;
+}
+
 function origin(): { x: number; y: number } {
   const box = canvas.getBoundingClientRect();
   const drawer = shell.covering();
