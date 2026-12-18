@@ -19,7 +19,8 @@ import { plainName } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 
 /** The largest file taken, and the most of a sound used. */
-const LARGEST = 10 * 1024 * 1024;
+/** The largest file read, in bytes: a song as an MP3 is often over 10 MB, and only its first minute is kept. */
+const LARGEST = 40 * 1024 * 1024;
 const LONGEST = 60;
 /** How long a deleted sound can be brought back. */
 const UNDO_FOR = 6000;
@@ -71,7 +72,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   container.innerHTML = `
     <div class="sounds-bar">
       <button type="button" class="import">Import a sound</button>
-      <input type="file" accept="audio/*" hidden>
+      <input type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm" hidden>
       <p class="status" role="status"></p>
     </div>
     <p class="kept" hidden>Kept for this visit only: this browser may clear them.</p>
@@ -146,7 +147,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   };
   const keepOne = async (bytes: Blob, name: string, marks?: Mark[]) => {
     if (bytes.size > LARGEST) {
-      say(`${name} is over 10 MB. Try a shorter sound.`);
+      say(`${name} is over 40 MB. Try a shorter sound.`);
       return;
     }
     say(`Reading ${name}…`);
@@ -168,12 +169,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       }
       length = LONGEST;
     }
+    const cut = length < buffer.duration;
     buffer = trimmed(buffer, length);
     const samples = monoSamples(buffer, length);
     const record: SoundRecord = {
       id: crypto.randomUUID(),
       name,
-      bytes,
+      // A cut sound keeps only what is used, as a WAV, not the whole file.
+      bytes: cut ? new Blob([wavFile(samples, buffer.sampleRate)], { type: "audio/wav" }) : bytes,
       length,
       peaks: peaksOf(samples),
       // The wand marks it, so it does something at once; the marks can be changed.
