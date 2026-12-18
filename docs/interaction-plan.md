@@ -27,6 +27,10 @@ The vocabulary is modelled on a DAW's. A DAW names its controls by what they car
 | Where sounds are kept | **On this device** (IndexedDB): they survive a reload and work offline | This session only; an exportable project file |
 | Order | **One plan, the vocabulary first**; a mockup once the vocabulary was agreed | Two plans; building at once |
 | The open questions below | **Approved as recommended** | |
+| Marking by playing along (after the UI/UX review) | **Record marks** in the clip editor slice: play the sound and hit and hold along with it, on the circle, a pad or J and F; the waveform lanes refine what was recorded | Later; the waveform only |
+| Labels where people mark and play | **Feeling first, with a glyph per shape**: "beat (hit)", "hold (note)", "build-up (mod)", and ▲ ▬ ◢ ⇆ in place of the "moment" and "span" tags. The Inspector and the device chain keep the DAW words | DAW words everywhere |
+| A new sound | **The magic wand:** analysis of the sound suggests marks: hits at sharp rises in its volume, notes over its sustained stretches, and later `mod` drawn from its volume. It marks a sound once when it is imported, so a new sound moves the circle at once, and a ✨ button runs it again (undoable) | A sound that drives nothing until marked; one default note |
+| The soundboard in Play mode | **Shown only when a sound exists, and fading** to about 25 % after 5 s without a touch, back at a touch near the bottom | Always shown |
 
 ## The four shapes
 
@@ -89,6 +93,16 @@ The first version marks notes and hits, which covers the owner's tap, hold and r
   - Audio starts only from a touch, which a click on a sound always is.
   - On an iPhone, the silent switch mutes Web Audio. The Sounds panel says so once.
 
+## The magic wand
+
+`web/sources/analyse.ts`, pure: from a sound's samples to suggested marks.
+1. **A volume curve:** the RMS of every 10 ms of the sound.
+2. **Hits:** where the volume rises sharply, by more than a threshold above its recent average (an energy onset), at most one in any 80 ms. The strength is the size of the rise.
+3. **Notes:** stretches where the volume stays above a fraction of its peak for at least 0.25 s, each ending where it falls away. Notes that would touch keep a gap, so each release is seen.
+4. **Later, with automation (slice 6):** `mod` or `expression` drawn from the smoothed volume curve.
+
+Hand-rolled rather than from a library. Essentia.js is AGPL and 10 MB. Meyda gives frame features, but the peak picking would still be ours. The wand needs only the volume curve, and it can be tested with made-up sounds. A small FFT for spectral flux can come later if percussive sounds are missed.
+
 ## The Sounds panel
 
 A new tab in the bottom dock on a desktop. On a phone it is a sixth tab.
@@ -115,15 +129,15 @@ In Play mode, the sounds are a row of pads along the bottom of the scene: **the 
    - a hit between frames;
    - a note across frames, and its release;
    - overlapping marks refused.
-2. **Import, keep, play.** The Sounds tab: the list, Import, decode, the waveform, ▶, delete. Sounds are kept in IndexedDB and come back after a reload.
-3. **The clip editor.** Hits and notes marked, moved, deleted and typed; zoom. Marks are kept with the sound.
+2. **Import, keep, play, and the wand.** `analyse.ts`, with tests. The Sounds tab: the list, Import, decode, the waveform, ▶ and ■, delete. The wand marks a sound when it is imported. Sounds are kept in IndexedDB and come back after a reload.
+3. **The clip editor, and recording marks.** Record marks by playing along; ✨ runs the wand again; hits and notes marked, moved, deleted and typed; zoom; feeling-first labels with shape glyphs. Marks are kept with the sound.
 4. **A sound drives an entity:**
    - a click plays it and drives in step;
    - its target;
    - shown as a generator in the device chain and named beside the input in the Inspector ("note ← wind-up");
    - visible in the Timeline and Console;
    - pause pauses it.
-5. **The soundboard in Play mode.**
+5. **The soundboard in Play mode,** shown only when a sound exists, fading when untouched.
 6. **Automation:** drawn `mod`, `expression` and `bend` over a clip, and `expression` that follows the sound's own volume (a DAW's envelope follower).
 
 After each slice: an **As built** note in `modulation-core-concepts.md`, a step in `implementation-steps.md`, and a review agent.
@@ -158,7 +172,7 @@ A fresh agent reviewed this plan and its mockup for UI and UX ([reviews/interact
 - **Undo** (S.M11): a toast with Undo after any delete, and Ctrl/Cmd+Z in the clip editor.
 - **Errors and empty states** (S.M12): one plain line and one action each. A file over 60 s offers to use its first 60 s.
 
-Left for the owner, since each changes a decision or adds scope: recording marks by playing along (S.H2); leading with feeling labels where people mark and play (S.M1); glyphs in place of shape tags (S.M2); a default mark on import and the example on first run (S.M3); fading the soundboard (S.M9).
+The owner then decided the rest (in the decisions table above): recording marks by playing along (S.H2), feeling labels with glyphs (S.M1, S.M2), the magic wand for a new sound (S.M3), and the fading soundboard (S.M9).
 
 ## Test of success
 
