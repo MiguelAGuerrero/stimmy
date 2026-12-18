@@ -16,7 +16,7 @@ import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { drawScene } from "./render/draw.ts";
 import { createHand } from "./ui/hand.ts";
 import { attachGestures } from "./ui/gestures.ts";
-import { attachShell, PHONE, type Panel } from "./ui/shell.ts";
+import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { attachTransport, clock, STEP } from "./ui/transport.ts";
 import { createTimeline } from "./ui/timeline.ts";
@@ -110,7 +110,7 @@ function switchSource(source: Source, on: boolean, target: string): void {
   } else delete source.state;
   source.value = 0;
   showPanels();
-  showPatch();
+  // The Graph shows each source's state as it runs: it is not drawn again (review finding 42.M3).
 }
 
 /**
@@ -136,7 +136,7 @@ const fromSoundKey = (key: string) => {
 /** What fingers and keys are holding, per entity. */
 const hand = createHand();
 
-/** Every entity's inputs this frame: its sliders, the hand, and for the selected one the sources. */
+/** Every entity's inputs this frame: its sliders, the hand, and the sources that drive it. */
 const inputs: Record<string, Record<string, number>> = Object.fromEntries(
   Object.entries(world.entities).map(([name, live]) => [name, Object.fromEntries(Object.entries(live.entity.exposes.inputs ?? {}).map(([input, range]) => [input, range.min]))]),
 );
@@ -451,8 +451,6 @@ function showPatch(): void {
   const isOn = (source: Source) => source.state !== undefined && source.target === name;
   const graph = patchGraph(name, live, LIBRARY, offered.map((source) => ({ name: source.name, input: source.drives })));
   const state = live.state;
-  const program_ = compile(live.entity.patch);
-  const ops = new Map(program_.order.map((entry) => [entry.id, entry.node.op as string]));
   const kinds = new Map(deviceChain(name, live.definition, live.racks, LIBRARY).frames.flatMap((frame) => frame.devices.map((d) => [d.id, d.kind] as const)));
   patchView = renderPatchView(patchSection, labelOf(name), graph, {
     node: (id) => state.nodes[id]?.output ?? (id in state.values ? state.values[id] : undefined),
@@ -460,7 +458,6 @@ function showPatch(): void {
     property: (property) => state.values[property]!,
     input: (input) => inputs[name]![input] ?? 0,
     source: (source) => sources.find((s) => s.name === source)!.value,
-    op: (id) => ops.get(id) ?? "",
     link: (index) => {
       const link = live.entity.patch.links[index];
       return link === undefined ? undefined : { from: link.from, scale: link.scale ?? 1 };
@@ -469,6 +466,10 @@ function showPatch(): void {
     pads: GESTURES,
     pad: (input, down) => hand.set(name, input, "graph", down),
     sourceOn: (source) => isOn(sources.find((s) => s.name === source)!),
+    sourceElsewhere: (source) => {
+      const found = sources.find((s) => s.name === source)!;
+      return found.state !== undefined && found.target !== name ? labelOf(found.target) : undefined;
+    },
     switchSource: (source) => {
       const found = sources.find((s) => s.name === source)!;
       switchSource(found, !isOn(found), name);
@@ -507,14 +508,14 @@ const transport = attachTransport(document.querySelector("#topbar")!, {
 // Which panels show: the installed app opens in Play, as someone uses it to
 // feel better; the site opens in Edit.
 const installed = window.matchMedia("(display-mode: standalone)").matches;
-/** The panels showing when they were last looked at, so a change of tab rebuilds only the Graph. */
+/** Whether the Graph showed, and on a phone, when last looked at: only its showing draws it again (review finding 36.M5). */
 let shown = "";
 const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode === "play") soundboard?.entered();
   // Only the Graph's own showing, and the layout, change what it draws.
-  const now = (["graph"] as Panel[]).filter((panel) => shell.showing(panel)).join(" ") + (window.matchMedia(PHONE).matches ? " phone" : "");
+  const now = `${shell.showing("graph")}${window.matchMedia(PHONE).matches ? " phone" : ""}`;
   if (now !== shown) {
     shown = now;
     showPatch();

@@ -6,13 +6,14 @@
 // Node boxes sit in a band per group (the entity, then each assigned rack),
 // framed in that group's colour; a box's own border is the colour of its
 // kind, as in the device chain. A wire lights while what it carries is not
-// zero; a dashed wire is a loop (it reads a property, or goes through
-// `previous`).
+// zero; a dashed wire is a loop (it reads a property, goes through
+// `previous`, or closes a cycle of boxes).
 //
 // Touching a node box chooses it: its wires stand out, and a drawer lists
 // the primitives it is made of, with a button that opens its device in the
-// device chain. Touching a source switches it; holding tap or press holds
-// that input, as the Inspector's pads do.
+// device chain. Touching a source switches it (one driving another entity
+// says so, and touching it moves it here); holding hit or note holds that
+// input, as the Inspector's pads do.
 
 import { wordOf } from "../vocabulary.ts";
 import { KIND_COLOURS } from "./device-chain.ts";
@@ -28,8 +29,6 @@ export interface PatchReader {
   property(name: string): number;
   input(name: string): number;
   source(name: string): number;
-  /** A compiled node's primitive op, for the parts list. */
-  op(id: string): string;
   /** A link of the patch, by its index: what it reads, and its scale. */
   link(index: number): { from: string; scale: number } | undefined;
   /** The device a node box is, if the device chain shows it. */
@@ -37,12 +36,14 @@ export interface PatchReader {
   /** The inputs that can be held from the Graph, as pads. */
   readonly pads: readonly string[];
   pad(input: string, down: boolean): void;
-  /** Whether a source is on, and switching it. */
+  /** Whether a source is on for this entity, and switching it. */
   sourceOn(name: string): boolean;
+  /** The entity a source drives while it is on for another one, by its label. */
+  sourceElsewhere(name: string): string | undefined;
   switchSource(name: string): void;
   /** Open a node's device in the device chain. */
   openDevice(name: string): void;
-  /** A node box was chosen: the device chain, if it shows, can bring its card into view. */
+  /** A node box was chosen by hand: the device chain, if it shows, can bring its card into view. */
   chose(name: string): void;
 }
 
@@ -75,6 +76,11 @@ function format(value: number | undefined): string {
   return a >= 100 ? value.toFixed(0) : a >= 10 ? value.toFixed(1) : value.toFixed(2);
 }
 
+/** A link's scale: its significant figures, without trailing zeros ("× 40", "× -0.184"). */
+function scaleText(value: number): string {
+  return String(Number(value.toPrecision(3)));
+}
+
 interface Rect { x: number; y: number; width: number; height: number }
 interface Band extends Rect { group: string }
 interface Layout { at: Map<string, { x: number; y: number }>; bands: Band[]; headings: { label: string; x: number; y: number }[]; width: number; height: number }
@@ -84,7 +90,7 @@ interface Layout { at: Map<string, { x: number; y: number }>; bands: Band[]; hea
  * bands, are stacked across it. `down` turns the picture so the flow runs
  * top to bottom.
  */
-function layout(graph: PatchGraph, down: boolean): Layout {
+function layout(graph: PatchGraph, down: boolean, pads: readonly string[]): Layout {
   const at = new Map<string, { x: number; y: number }>();
   // A box's size along the flow and across it.
   const long = down ? H : W;
@@ -92,11 +98,8 @@ function layout(graph: PatchGraph, down: boolean): Layout {
   const along = (column: number) => (down ? PAD + HEADINGS : PAD) + column * (long + COLUMN_GAP);
   const place = (column: number, across: number) => (down ? { x: across, y: along(column) } : { x: along(column), y: across });
 
-  // Node boxes: one band per group, as many deep as its fullest column. The
-  // bands span the node columns only, so they do not run under the inputs.
-  const nodeColumns = graph.boxes.filter((b) => b.kind === "node").map((b) => b.column);
-  const first = along(Math.min(...nodeColumns)) - (down ? BAND_HEADER + 6 : 10);
-  const last = along(Math.max(...nodeColumns)) + long + 10;
+  // Node boxes: one band per group, as many deep as its fullest column, and
+  // as long as its members' columns, so a small rack looks small.
   const bands: Band[] = [];
   const top = down ? PAD : PAD + HEADINGS;
   let cursor = top;
@@ -110,6 +113,8 @@ function layout(graph: PatchGraph, down: boolean): Layout {
       perColumn.set(b.column, list);
     }
     const deep = Math.max(...[...perColumn.values()].map((list) => list.length));
+    const first = along(Math.min(...perColumn.keys())) - (down ? BAND_HEADER + 6 : 10);
+    const last = along(Math.max(...perColumn.keys())) + long + 10;
     const inner = down ? cursor + 10 : cursor + BAND_HEADER;
     for (const list of perColumn.values()) list.forEach((b, i) => at.set(b.key, place(b.column, inner + i * (wide + ROW_GAP))));
     const size = (down ? 20 - ROW_GAP : BAND_HEADER) + deep * (wide + ROW_GAP);
@@ -122,7 +127,9 @@ function layout(graph: PatchGraph, down: boolean): Layout {
   const start = down ? top + 10 : top + BAND_HEADER;
   const headings: Layout["headings"] = [];
   for (const [kind, label] of [["source", "sources"], ["input", "inputs"], ["property", "properties"]] as const) {
-    const list = graph.boxes.filter((b) => b.kind === kind).sort((a, c) => a.row - c.row);
+    // The inputs that can be held come first, so a phone shows them without panning.
+    const held = (b: Box) => (kind === "input" && pads.includes(b.name) ? 0 : 1);
+    const list = graph.boxes.filter((b) => b.kind === kind).sort((a, c) => held(a) - held(c) || a.row - c.row);
     list.forEach((b, i) => at.set(b.key, place(b.column, start + i * (wide + ROW_GAP))));
     if (list.length > 0) headings.push(down ? { label, x: start, y: along(list[0]!.column) - 16 } : { label, x: along(list[0]!.column), y: PAD - 4 });
   }
@@ -136,23 +143,35 @@ function short(id: string, box: string): string {
   return id.startsWith(box + ".") ? id.slice(box.length + 1) : id;
 }
 
+/** What the last drawing of each container listens to outside itself, stopped when it is drawn again. */
+const listening = new WeakMap<HTMLElement, AbortController>();
+
 /**
  * Draw `graph` into `container` (replacing what was there), titled with the
  * entity's name, reading live values through `read`. `down` lays it out top
  * to bottom. The chosen box is kept across a redraw of the same entity.
  */
 export function renderPatchView(container: HTMLElement, entity: string, graph: PatchGraph, read: PatchReader, down: boolean): PatchView {
+  listening.get(container)?.abort();
+  const stop = new AbortController();
+  listening.set(container, stop);
+  const { signal } = stop;
+
   const colour = (group: string | undefined) => (group === undefined ? KIND_COLOURS.input : GROUP_COLOURS[graph.groups.indexOf(group) % GROUP_COLOURS.length]!);
   const kindOf = (b: Box): DeviceKind | "input" => (b.kind === "node" ? (read.kind(b.name) ?? "primitive") : "input");
-  const { at, bands, headings, width, height } = layout(graph, down);
+  const { at, bands, headings, width, height } = layout(graph, down, read.pads);
   const boxes = new Map(graph.boxes.map((b) => [b.key, b]));
 
   const body = container.querySelector<HTMLElement>(".patch-body")!;
   const detail = container.querySelector<HTMLElement>(".patch-detail")!;
+  detail.id ||= "patchParts";
   container.querySelector<HTMLElement>(".patch-title")!.textContent = `Patch: ${entity}`;
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  const pads = read.pads.filter((pad) => graph.boxes.some((b) => b.key === `input:${pad}`));
   container.querySelector<HTMLElement>(".patch-hint")!.textContent =
-    `Live, ${down ? "top to bottom" : "left to right"}: what it reads, to what it draws. A band is who brought a node; a border is its kind. A lit wire carries a value; dashed is a loop. Touch a node for its parts, a source to switch it; hold hit or note.`;
+    `A lit wire carries a value; dashed is a loop. ${touch ? "Touch" : "Click"} a node for its parts, a source to switch it${pads.length ? `; hold ${pads.join(" or ")}` : ""}.`;
   const legend = container.querySelector<HTMLElement>(".patch-legend")!;
+  legend.title = "A band is who brought a node: the entity, or a rack. A box's border is its kind, as in the device chain.";
   legend.replaceChildren(...graph.groups.map((group, i) => {
     const chip = document.createElement("span");
     chip.textContent = i === 0 ? `${group} (its own)` : group;
@@ -168,7 +187,8 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
   for (const band of bands) {
     const div = document.createElement("div");
     div.className = "patch-band";
-    Object.assign(div.style, { left: `${band.x}px`, top: `${band.y}px`, width: `${band.width}px`, height: `${band.height}px`, borderColor: colour(band.group) });
+    // The border is faint, the label is not.
+    Object.assign(div.style, { left: `${band.x}px`, top: `${band.y}px`, width: `${band.width}px`, height: `${band.height}px`, borderColor: `${colour(band.group)}73`, color: colour(band.group) });
     div.textContent = band.group;
     canvas.append(div);
   }
@@ -200,17 +220,20 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
     path.setAttribute("stroke", colour(w.group));
     if (w.back) path.setAttribute("stroke-dasharray", "4 4");
     svg.append(path);
-    return { wire: w, path, from: boxes.get(w.from)! };
+    return { wire: w, path, from: boxes.get(w.from)!, lit: false };
   });
   canvas.append(svg);
 
-  // Boxes.
+  // Boxes, in the order they are read: column by column, down each.
   const kept = container.dataset.entity === entity ? container.dataset.chosen : undefined;
   container.dataset.entity = entity;
   let chosen: Box | undefined = kept === undefined ? undefined : boxes.get(kept);
   const buttons = new Map<string, HTMLButtonElement>();
-  const values = new Map<string, HTMLElement>();
-  for (const b of graph.boxes) {
+  const values = new Map<string, { out: HTMLElement; shown: string }>();
+  /** Let go of every pad held from here: on a window blur, and before the next drawing. */
+  const letGo: (() => void)[] = [];
+  const position = (b: Box) => { const p = at.get(b.key)!; return down ? [p.y, p.x] : [p.x, p.y]; };
+  for (const b of [...graph.boxes].sort((a, c) => { const [a1, a2] = position(a), [c1, c2] = position(c); return a1! - c1! || a2! - c2!; })) {
     const p = at.get(b.key)!;
     const button = document.createElement("button");
     button.type = "button";
@@ -221,59 +244,117 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
     const line = document.createElement("span");
     const value = document.createElement("i");
     const isPad = b.kind === "input" && read.pads.includes(b.name);
-    line.append(b.kind === "node" ? `${kindOf(b) === "primitive" ? b.what : kindOf(b)} ` : b.kind === "input" ? `${wordOf(b.name)?.shape ?? "private"} ` : "", value);
+    const type = b.kind === "node" ? (kindOf(b) === "primitive" ? b.type : kindOf(b)) : b.kind === "input" ? (wordOf(b.name)?.shape ?? "private") : b.kind;
+    line.append(b.kind === "node" || b.kind === "input" ? `${type} ` : "", value);
     button.append(name, line);
+    // Its name is what it is; the value changing every frame is not read out with it.
+    button.setAttribute("aria-label", `${b.name}, ${type}`);
     if (isPad) {
-      // A pad: held while pressed, as the Inspector's.
+      // A pad: held while any finger, or the key, is on it, as the Inspector's.
+      button.classList.add("holdable");
+      button.setAttribute("aria-label", `${b.name}: hold to ${b.name === "note" ? "hold a note" : b.name}`);
       button.setAttribute("aria-pressed", "false");
-      const hold = (down: boolean) => {
+      const pointers = new Set<number>();
+      let key = false;
+      const hold = () => {
+        const down = pointers.size > 0 || key;
         if ((button.getAttribute("aria-pressed") === "true") === down) return;
         button.setAttribute("aria-pressed", String(down));
         read.pad(b.name, down);
       };
       button.addEventListener("pointerdown", (event) => {
         button.setPointerCapture(event.pointerId);
-        hold(true);
+        pointers.add(event.pointerId);
+        hold();
       });
-      for (const type of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) button.addEventListener(type, () => hold(false));
+      for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
+        button.addEventListener(type, (event) => {
+          pointers.delete(event.pointerId);
+          hold();
+        });
+      }
+      const release = () => {
+        pointers.clear();
+        key = false;
+        hold();
+      };
+      button.addEventListener("blur", release);
+      letGo.push(release);
       button.addEventListener("keydown", (event) => {
         if ((event.key === " " || event.key === "Enter") && !event.repeat) {
           event.preventDefault();
-          hold(true);
+          key = true;
+          hold();
         }
       });
       button.addEventListener("keyup", (event) => {
-        if (event.key === " " || event.key === "Enter") hold(false);
+        if (event.key === " " || event.key === "Enter") {
+          key = false;
+          hold();
+        }
       });
     } else if (b.kind === "source") {
       button.setAttribute("aria-pressed", String(read.sourceOn(b.name)));
-      button.addEventListener("click", () => read.switchSource(b.name));
+      // Switched in place: the box keeps focus, and nothing else is drawn again.
+      button.addEventListener("click", () => {
+        read.switchSource(b.name);
+        update();
+      });
     } else {
-      button.addEventListener("click", () => choose(chosen === b ? undefined : b));
+      button.setAttribute("aria-expanded", "false");
+      button.setAttribute("aria-controls", detail.id);
+      button.addEventListener("click", () => {
+        choose(chosen === b ? undefined : b);
+        if (chosen?.kind === "node") read.chose(chosen.name);
+      });
     }
     buttons.set(b.key, button);
-    values.set(b.key, value);
+    values.set(b.key, { out: value, shown: "" });
     canvas.append(button);
   }
   body.replaceChildren(canvas);
+  window.addEventListener("blur", () => letGo.forEach((release) => release()), { signal });
+  signal.addEventListener("abort", () => letGo.forEach((release) => release()));
 
-  // Fit: the whole picture in the panel, no smaller than SMALLEST.
+  // Fit: the whole picture in the panel, no smaller than SMALLEST. On a phone
+  // it is on until it is switched off; it refits whenever the panel changes
+  // size (a drawer, a split, the dock).
   const fitButton = container.querySelector<HTMLButtonElement>(".patch-fit")!;
+  if (fitButton.dataset.chosen === undefined) fitButton.setAttribute("aria-pressed", String(down));
   const fit = () => {
+    if (body.clientWidth === 0) return;
     const on = fitButton.getAttribute("aria-pressed") === "true";
     const scale = on ? Math.min(1, Math.max(SMALLEST, Math.min(body.clientWidth / width, body.clientHeight / height))) : 1;
     canvas.style.zoom = String(scale);
   };
   fit();
   fitButton.onclick = () => {
+    fitButton.dataset.chosen = "";
     fitButton.setAttribute("aria-pressed", String(fitButton.getAttribute("aria-pressed") !== "true"));
     fit();
   };
+  const resized = new ResizeObserver(() => fit());
+  resized.observe(body);
+  signal.addEventListener("abort", () => resized.disconnect());
 
-  /** A box's value now: the number its wires carry. */
+  // Escape closes the parts first, and only then the Graph.
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || chosen === undefined || container.getClientRects().length === 0) return;
+    event.stopImmediatePropagation();
+    const was = chosen;
+    choose(undefined);
+    buttons.get(was.key)?.focus();
+  }, { capture: true, signal });
+
+  /** A source's state for this entity: on, off, or driving another entity. */
+  const sourceNow = (name: string): { on: boolean; elsewhere?: string } => {
+    const elsewhere = read.sourceElsewhere(name);
+    return { on: read.sourceOn(name), ...(elsewhere === undefined ? {} : { elsewhere }) };
+  };
+  /** A box's value now: the number its wires carry, or none (a source that is off here). */
   const valueOf = (b: Box): number | undefined => {
     switch (b.kind) {
-      case "source": return read.source(b.name);
+      case "source": return read.sourceOn(b.name) ? read.source(b.name) : undefined;
       case "input": return read.input(b.name);
       case "property": return read.property(b.name);
       case "node": return read.node(b.name);
@@ -284,21 +365,37 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
     const phase = read.phase(id);
     return phase === undefined ? format(value) : `${format(value)} ${phase}`;
   };
+  /** What a box shows now. */
+  const text = (b: Box): string => {
+    if (b.kind === "source") {
+      const now = sourceNow(b.name);
+      return now.elsewhere !== undefined ? `→ ${now.elsewhere}` : now.on ? format(read.source(b.name)) : "off";
+    }
+    return b.kind === "node" ? show(b.name, valueOf(b)) : format(valueOf(b));
+  };
 
-  /** Choose a box, or none: its wires stand out, and its parts show. */
+  /** Choose a box, or none: its wires and the boxes at their ends stand out, and its parts show. */
   function choose(b: Box | undefined): void {
     chosen = b;
     if (b === undefined) delete container.dataset.chosen;
     else container.dataset.chosen = b.key;
-    for (const [key, button] of buttons) button.classList.toggle("chosen", key === b?.key);
+    const ends = new Set<string>();
+    for (const { wire, path } of wires) {
+      const near = b !== undefined && (wire.from === b.key || wire.to === b.key);
+      path.classList.toggle("near", near);
+      if (near) ends.add(wire.from === b.key ? wire.to : wire.from);
+    }
+    for (const [key, button] of buttons) {
+      button.classList.toggle("chosen", key === b?.key);
+      button.classList.toggle("near", ends.has(key));
+      if (button.hasAttribute("aria-expanded")) button.setAttribute("aria-expanded", String(key === b?.key));
+    }
     svg.classList.toggle("focused", b !== undefined);
-    for (const { wire, path } of wires) path.classList.toggle("near", b !== undefined && (wire.from === b.key || wire.to === b.key));
     showDetail();
     update();
-    if (b?.kind === "node") read.chose(b.name);
   }
 
-  let partValues: { id: string; out: HTMLElement }[] = [];
+  let partValues: { id: string; out: HTMLElement; shown: string }[] = [];
   function showDetail(): void {
     detail.hidden = chosen === undefined;
     partValues = [];
@@ -329,7 +426,7 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
     const about = document.createElement("p");
     about.className = "hint";
     const by = b.group === undefined ? "" : b.group === graph.groups[0] ? `, ${b.group}'s own` : `, from the rack ${b.group}`;
-    about.textContent = b.kind === "node" ? `${b.what}${by}: ${b.parts.length} primitive${b.parts.length === 1 ? "" : "s"}`
+    about.textContent = b.kind === "node" ? `${b.type}${by}: ${b.parts.length} primitive${b.parts.length === 1 ? "" : "s"}`
       : b.kind === "property" ? `a property, with the ${b.parts.length} nodes that sum its links and keep it in range`
       : "an input: what the entity reads from outside";
     const list = document.createElement("table");
@@ -338,26 +435,40 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
       // A link's parts are named by what the link reads and its scale.
       const link = /^link (\d+) (.*)$/.exec(id);
       const which = link === null ? undefined : read.link(Number(link[1]));
-      row.insertCell().textContent = which === undefined ? short(id, b.name) : `from ${which.from} × ${format(which.scale)}: ${link![2]}`;
-      row.insertCell().textContent = read.op(id);
+      row.insertCell().textContent = which === undefined ? short(id, b.name) : `from ${which.from} × ${scaleText(which.scale)}: ${link![2]}`;
+      row.insertCell().textContent = graph.ops.get(id) ?? "";
       const out = row.insertCell();
       out.className = "now";
-      partValues.push({ id, out });
+      partValues.push({ id, out, shown: "" });
     }
     detail.replaceChildren(head, about, ...(b.parts.length ? [list] : []));
   }
 
+  /** Write only what changed: most values rest, frame after frame. */
   function update(): void {
     for (const b of graph.boxes) {
-      const value = valueOf(b);
-      values.get(b.key)!.textContent = b.kind === "node" ? show(b.name, value) : format(value);
+      const value = values.get(b.key)!;
+      const now = text(b);
+      if (now !== value.shown) value.out.textContent = value.shown = now;
+      if (b.kind === "source") {
+        const button = buttons.get(b.key)!;
+        const on = String(read.sourceOn(b.name));
+        if (button.getAttribute("aria-pressed") !== on) button.setAttribute("aria-pressed", on);
+        const elsewhere = read.sourceElsewhere(b.name);
+        const label = `${b.name}, source: ${elsewhere !== undefined ? `drives ${elsewhere}; switching it moves it here` : on === "true" ? "on" : "off"}`;
+        if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+      }
     }
     // Lit only while the wire carries a number that is not zero.
-    for (const { path, from } of wires) {
-      const v = from.kind === "property" ? 0 : valueOf(from);
-      path.classList.toggle("live", v !== undefined && Math.abs(v) > 1e-3);
+    for (const wire of wires) {
+      const v = wire.from.kind === "property" ? 0 : valueOf(wire.from);
+      const lit = v !== undefined && Math.abs(v) > 1e-3;
+      if (lit !== wire.lit) wire.path.classList.toggle("live", (wire.lit = lit));
     }
-    for (const { id, out } of partValues) out.textContent = show(id, read.node(id));
+    for (const part of partValues) {
+      const now = show(part.id, read.node(part.id));
+      if (now !== part.shown) part.out.textContent = part.shown = now;
+    }
   }
 
   choose(chosen);
