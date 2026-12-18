@@ -90,10 +90,18 @@ export function clipInputs(marks: readonly Mark[], from: number, to: number): Re
  *
  * A play that starts while another was going gives one frame of 0 for every
  * word first, so a held note is seen to let go before the sound starts again.
+ *
+ * Each moment is given at most once a play: a beat already heard and then
+ * dragged ahead of the playhead is not given again (47.L5). Moments are known
+ * by their place in `marks`, which a move keeps; where marks are added or
+ * removed, by the mark itself.
  */
 export function followClip(): (marks: readonly Mark[], play: object | undefined, position: number, from?: number) => Record<string, number> | undefined {
   let current: object | undefined;
   let last = -Infinity;
+  /** The moments given in this play, by index into `seen`. */
+  let given = new Set<number>();
+  let seen: readonly Mark[] = [];
   return (marks, play, position, from = 0) => {
     if (play === undefined) {
       current = undefined;
@@ -102,12 +110,21 @@ export function followClip(): (marks: readonly Mark[], play: object | undefined,
     if (play !== current) {
       const restart = current !== undefined;
       current = play;
+      given = new Set();
       // A play from partway gives only what is heard: what lies before its start
       // is not given, but a moment right at its start is.
       last = from > 0 ? from - 1e-6 : -Infinity;
       if (restart) return Object.fromEntries(marks.map((mark) => [mark.word, 0]));
     }
-    const values = clipInputs(marks, last, position);
+    if (marks !== seen && marks.length !== seen.length) {
+      const old = new Set([...given].map((i) => seen[i]));
+      given = new Set(marks.flatMap((mark, i) => (old.has(mark) ? [i] : [])));
+    }
+    seen = marks;
+    const values = clipInputs(marks.map((mark, i) => (given.has(i) ? { ...mark, strength: 0 } : mark)), last, position);
+    marks.forEach((mark, i) => {
+      if (!isSpan(mark) && mark.at > last && mark.at <= position) given.add(i);
+    });
     last = position;
     return values;
   };

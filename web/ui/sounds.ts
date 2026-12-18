@@ -36,6 +36,8 @@ const ACCEPT = [
 const UNDO_FOR = 6000;
 /** How many sounds' decoded audio is kept at once. */
 const KEPT_DECODED = 3;
+/** Seconds a sound's levels take to ease back to rest when it stops (50.L5). */
+const EASE = 0.3;
 
 const wordsOf = (record: SoundRecord) => [...new Set([...record.marks.map((mark) => mark.word), ...(record.levels ?? []).map((lane) => lane.word)])];
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -49,11 +51,48 @@ export function marksSummary(marks: readonly Mark[]): string {
   return [...counts].map(([word, count]) => `${count} ${count === 1 ? plainName(word) : plainName(word).replace(/^([^ ]+)/, "$1s")}`).join(", ");
 }
 
+/**
+ * Each sound's name, numbered where names repeat ("knock", "knock 2"), by id.
+ * The first keeps its name; the rest take the next number not already a name,
+ * so "knock", "knock" and "knock 2" read "knock", "knock 3" and "knock 2".
+ */
+export function numberedNames(sounds: readonly { id: string; name: string }[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  const taken = new Set(sounds.map((sound) => sound.name));
+  const labels = new Map<string, string>();
+  const used = new Set<string>();
+  for (const sound of sounds) {
+    let count = seen.get(sound.name) ?? 1;
+    let label = sound.name;
+    if (used.has(label)) {
+      do label = `${sound.name} ${++count}`;
+      while (taken.has(label) || used.has(label));
+    }
+    seen.set(sound.name, count);
+    labels.set(sound.id, label);
+    used.add(label);
+  }
+  return labels;
+}
+
+/** A file's name without its extension: "knock.mp3" is "knock"; ".mp3" is "sound". */
+export const soundName = (file: string) => file.replace(/\.[^.]+$/, "").trim() || "sound";
+
+/** The values a stopped sound's levels give `since` seconds after it stopped: back to rest (0) over EASE seconds. */
+export function easedLevels(last: Readonly<Record<string, number>>, since: number): Record<string, number> | undefined {
+  const left = 1 - since / EASE;
+  if (!(left > 0)) return undefined;
+  return Object.fromEntries(Object.entries(last).map(([word, value]) => [word, value * left]));
+}
+
 export interface SoundsHooks {
   /** The entities a sound can drive: those that read at least one of `words`. */
   targets(words: readonly string[]): readonly { name: string; label: string }[];
-  /** Called before a sound plays: resumes a paused scene, and says so if it did. */
-  beforePlay(): string | undefined;
+  /**
+   * Called before a sound plays: resumes a paused scene, and says so if it
+   * did, with a way to pause it again should the sound fail to play.
+   */
+  beforePlay(): { said: string; undo(): void } | undefined;
   /** The list, or what plays, changed: the panels that show sounds as generators redraw. */
   changed(): void;
 }
@@ -85,7 +124,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       <input type="file" accept="${ACCEPT}" hidden>
       <p class="status" role="status"></p>
     </div>
-    <p class="kept" hidden>Kept for this visit only: this browser may clear them.</p>
+    <p class="kept" hidden></p>
+    <p class="hint" hidden>No sound? Check the silent switch.</p>
     <div class="empty" hidden>
       <p>Sounds can move the circle. Import one, or try the wind-up.</p>
       <button type="button" class="example">Try the wind-up</button>
@@ -117,6 +157,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     });
   };
 
+  /** On an iPhone too old to play through the silent switch, the panel says so once, at the first play. */
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const hintSilent = () => {
+    if (ios && !("audioSession" in navigator)) $<HTMLElement>(".hint").hidden = false;
+  };
+
   /**
    * A sound's audio, decoded and cut to its length. Decoded audio is large (a
    * minute of stereo is about 20 MB), so only the last few used are kept.
@@ -142,8 +188,17 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   /** Whether an import is under way: one at a time, so a question is never lost under another. */
   let importing = false;
-  const keep = async (bytes: Blob, name: string, marks?: Mark[]) => {
+  const keep = async (bytes: Blob, name: string, marks?: Mark[], again = false) => {
     if (importing) return;
+    // The same file twice: the one kept is chosen, unless a copy is asked for.
+    const same = again ? undefined : sounds.find((sound) => sound.name === name && sound.bytes.size === bytes.size);
+    if (same !== undefined) {
+      chosen = same.id;
+      show();
+      reveal();
+      say(`${name} is kept already.`, { label: "Keep a copy", act: () => void keep(bytes, name, marks, true) });
+      return;
+    }
     importing = true;
     importButton.disabled = true;
     $<HTMLButtonElement>(".example").disabled = true;
@@ -206,6 +261,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     chosen = record.id;
     say(`${name} kept${record.auto ? ", marked by the wand" : ""}.`);
     show();
+    reveal();
     hooks.changed();
   };
 
@@ -217,21 +273,41 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   file.addEventListener("change", () => {
     const picked = file.files?.[0];
     file.value = "";
-    if (picked) void keep(picked, picked.name.replace(/\.[^.]+$/, "") || "sound");
+    if (picked) void keep(picked, soundName(picked.name));
   });
-  // On a desktop, a file can be dropped on the panel.
-  container.addEventListener("dragover", (event) => {
-    if (!event.dataTransfer?.types.includes("Files")) return;
-    event.preventDefault();
+  // On a desktop, a file can be dropped on the panel. Entering and leaving
+  // are counted, as each child the file passes over enters and leaves too (45.L6).
+  const files = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
+  let over = 0;
+  container.addEventListener("dragenter", (event) => {
+    if (!files(event)) return;
+    over++;
     container.classList.add("dropping");
   });
-  container.addEventListener("dragleave", () => container.classList.remove("dropping"));
+  container.addEventListener("dragleave", (event) => {
+    if (!files(event)) return;
+    over = Math.max(0, over - 1);
+    if (over === 0) container.classList.remove("dropping");
+  });
+  container.addEventListener("dragover", (event) => {
+    if (files(event)) event.preventDefault();
+  });
   container.addEventListener("drop", (event) => {
     event.preventDefault();
+    over = 0;
     container.classList.remove("dropping");
     const dropped = event.dataTransfer?.files[0];
-    if (dropped) void keep(dropped, dropped.name.replace(/\.[^.]+$/, "") || "sound");
+    if (dropped) void keep(dropped, soundName(dropped.name));
   });
+  // A file dropped anywhere else is refused, rather than opened by the browser in place of the app.
+  for (const type of ["dragover", "drop"] as const) {
+    window.addEventListener(type, (event) => {
+      if (files(event) && !container.contains(event.target as Node)) {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+      }
+    });
+  }
   // The example comes marked by hand, the way the plan describes it: a note
   // while it winds, and a hit as it springs, where the note ends.
   $<HTMLButtonElement>(".example").addEventListener("click", () => {
@@ -244,47 +320,70 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   // ---- Playing and deleting --------------------------------------------
 
-  const play = async (record: SoundRecord, from = 0, ended?: () => void) => {
+  /** Play `record` from `from`; `choose` makes it the panel's chosen sound (a pad on the soundboard does not, 48.L5). */
+  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true) => {
     // Before anything is awaited, while still inside the touch that asked: iOS starts audio only there.
     player.unlock();
-    chosen = record.id;
+    if (choose) chosen = record.id;
+    // A paused scene plays again with the sound, and pauses again if the sound can't play (47.L7).
     const resumed = hooks.beforePlay();
-    if (resumed !== undefined) say(resumed);
+    if (resumed !== undefined) say(resumed.said);
     try {
       const buffer = await bufferOf(record);
       // Deleted, or chosen away from, while it was decoding: it does not play.
-      if (!sounds.some((sound) => sound.id === record.id)) return;
+      if (!sounds.some((sound) => sound.id === record.id)) {
+        resumed?.undo();
+        return;
+      }
       player.play(record.id, buffer, record.length, () => {
         ended?.();
         show();
         hooks.changed();
       }, from);
+      hintSilent();
+      // A sound whose entity is gone, or no longer reads its words, plays but moves nothing: say so (47.L4).
+      const words = wordsOf(record);
+      if (words.length > 0 && !hooks.targets(words).some((target) => target.name === record.target)) {
+        say(`${record.name} drives nothing: choose what it drives under Drives.`);
+      }
       hooks.changed();
     } catch {
       buffers.delete(record.id);
+      resumed?.undo();
       say(`Couldn't play ${record.name}.`);
     }
     show();
     animate();
   };
-  const toggle = (record: SoundRecord) => {
-    if (!player.playing(record.id)) return play(record);
+  const toggle = (record: SoundRecord, choose = true) => {
+    if (!player.playing(record.id)) return play(record, 0, undefined, choose);
     player.stop(record.id);
     show();
     hooks.changed();
   };
 
-  /** Marks change many times a second while dragged: each sound is written at most every 0.3 s. */
+  /**
+   * Marks change many times a second while dragged: a sound is written once
+   * its changes pause for 0.3 s, and at once when the page is put away (46.L6).
+   */
   const writing = new Map<string, number>();
+  const write = (id: string) => {
+    window.clearTimeout(writing.get(id));
+    writing.delete(id);
+    // Not if it was deleted meanwhile.
+    const record = sounds.find((sound) => sound.id === id);
+    if (record !== undefined) store!.put(record).catch(() => say(`Couldn't keep the changes to ${record.name}: this device's storage may be full.`));
+  };
+  const flush = () => [...writing.keys()].forEach(write);
+  window.addEventListener("pagehide", flush);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) flush();
+  });
   const save = (record: SoundRecord) => {
     const previous = sounds.find((sound) => sound.id === record.id);
     sounds = sounds.map((sound) => (sound.id === record.id ? record : sound));
     window.clearTimeout(writing.get(record.id));
-    writing.set(record.id, window.setTimeout(() => {
-      writing.delete(record.id);
-      // Not if it was deleted meanwhile.
-      if (sounds.some((sound) => sound.id === record.id)) void store!.put(sounds.find((sound) => sound.id === record.id)!);
-    }, 300));
+    writing.set(record.id, window.setTimeout(() => write(record.id), 300));
     show();
     if (record.target !== previous?.target || record.marks !== previous.marks || record.levels !== previous.levels) hooks.changed();
   };
@@ -302,6 +401,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       buffers.delete(removed.record.id);
     }
     window.clearTimeout(writing.get(record.id));
+    writing.delete(record.id);
     sounds = sounds.filter((sound) => sound.id !== record.id);
     if (chosen === record.id) chosen = sounds.at(-1)?.id;
     // Undo stays while it has focus, so a keyboard user is not timed out (WCAG 2.2.1).
@@ -344,7 +444,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   // ---- Showing ----------------------------------------------------------
 
   /** The note that sounds may be cleared, once there are sounds to lose. */
-  const kept = () => ($<HTMLElement>(".kept").hidden = store === undefined || store.persistent() || sounds.length === 0);
+  const kept = () => {
+    const note = $<HTMLElement>(".kept");
+    note.hidden = store === undefined || store.persistent() || sounds.length === 0;
+    // Most browsers keep a site's storage between visits without promising to (45.L1).
+    note.textContent = store?.memory ? "Kept for this visit only: this browser can't store sounds." : "This browser may clear them if space runs low.";
+  };
+  /** The chosen sound's clip, brought into view: on a phone it is below the drawer's fold (45.L4). */
+  const reveal = () => $<HTMLElement>(".clip").scrollIntoView({ block: "nearest" });
 
   /** Each sound's row, kept from one showing to the next so focus and touches survive (rows are updated, not rebuilt). */
   const rows = new Map<string, { row: HTMLLIElement; play: HTMLButtonElement; name: HTMLButtonElement; about: HTMLElement; del: HTMLButtonElement }>();
@@ -368,6 +475,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     name.addEventListener("click", () => {
       chosen = id;
       show();
+      reveal();
     });
     del.addEventListener("click", () => {
       const record = current();
@@ -397,7 +505,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       name.textContent = label;
       name.setAttribute("aria-pressed", String(record.id === chosen));
       const levels = (record.levels ?? []).map((lane) => plainName(lane.word));
-      about.textContent = `${lengthText(record.length)} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${record.auto ? " · auto-marked" : ""}`;
+      // What it drives (47.L8): the entity's name, or that it moves nothing.
+      const words = wordsOf(record);
+      const target = words.length === 0 ? undefined : hooks.targets(words).find((entity) => entity.name === record.target);
+      const drives = words.length === 0 ? "" : ` · ${target === undefined ? "drives nothing" : `→ ${target.label}`}`;
+      about.textContent = `${lengthText(record.length)} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
       del.setAttribute("aria-label", `Delete ${label}`);
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
     });
@@ -406,26 +518,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     animate();
   };
 
-  /** Each sound's name, numbered where names repeat ("knock", "knock 2"), by id. */
+  /** Each sound's name, numbered where names repeat, worked out again only when the sounds change. */
+  let labels: { of: readonly SoundRecord[]; names: Map<string, string> } | undefined;
   const labelled = () => {
-    const seen = new Map<string, number>();
-    const taken = new Set(sounds.map((sound) => sound.name));
-    const labels = new Map<string, string>();
-    for (const sound of sounds) {
-      let count = seen.get(sound.name) ?? 1;
-      let label = sound.name;
-      // The first keeps its name; the rest take the next number not already a name.
-      if (labels.size > 0 && [...labels.values()].includes(label)) {
-        do label = `${sound.name} ${++count}`;
-        while (taken.has(label) || [...labels.values()].includes(label));
-      }
-      seen.set(sound.name, count);
-      labels.set(sound.id, label);
-    }
-    return labels;
+    if (labels?.of !== sounds) labels = { of: sounds, names: numberedNames(sounds) };
+    return labels.names;
   };
 
-  const draw = () => editor.draw();
   const editor = createClipEditor($<HTMLElement>(".clip"), player, {
     buffer: bufferOf,
     play,
@@ -448,10 +547,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const record = sounds.find((sound) => sound.id === chosen);
       if (record === undefined || player.playing(record.id) === undefined || container.offsetParent === null) {
         animating = false;
-        draw();
+        editor.drawHead();
         return;
       }
-      draw();
+      // Only the playhead moves: the wave and the lanes are not redrawn (50.L3).
+      editor.drawHead();
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -460,7 +560,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   // ---- Opening the store -----------------------------------------------
 
   importButton.disabled = true;
-  opening.then(
+  // The page falls back to a store in memory, so this never rejects.
+  void opening.then(
     async (opened) => {
       store = opened;
       sounds = await store.list();
@@ -470,45 +571,68 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       show();
       hooks.changed();
     },
-    () => say("Sounds can't be kept in this browser."),
   );
 
   // ---- What the page reads -------------------------------------------------
 
   const following = new Map<string, ReturnType<typeof followClip>>();
   const given = new Map<string, Record<string, number>>();
+  /** What each playing sound's levels gave last, and, once it stops, their ease back to rest from there (50.L5). */
+  const lastLevels = new Map<string, Record<string, number>>();
+  const easing = new Map<string, { target: string; from: Record<string, number>; since: number }>();
   return {
     frame() {
       const out: { target: string; values: Record<string, number> }[] = [];
+      const now = performance.now() / 1000;
       for (const record of sounds) {
         let follow = following.get(record.id);
         if (follow === undefined) following.set(record.id, (follow = followClip()));
         const playing = player.playing(record.id);
         const marked = follow(record.marks, playing, playing?.position() ?? 0, playing?.from ?? 0);
-        // Its levels: the value under the playhead.
-        const values = marked === undefined ? undefined : { ...marked, ...levelInputs(record.levels ?? [], playing!.position()) };
-        if (values === undefined) given.delete(record.id);
-        else {
-          given.set(record.id, values);
-          out.push({ target: record.target, values });
+        if (marked === undefined) {
+          // Just stopped: its levels ease back to rest rather than snap; its marks stop at once.
+          const last = lastLevels.get(record.id);
+          lastLevels.delete(record.id);
+          if (last !== undefined && Object.keys(last).length > 0) easing.set(record.id, { target: record.target, from: last, since: now });
+          given.delete(record.id);
+          continue;
         }
+        easing.delete(record.id);
+        // Its levels: the value under the playhead.
+        const levels = levelInputs(record.levels ?? [], playing!.position());
+        lastLevels.set(record.id, levels);
+        const values = { ...marked, ...levels };
+        given.set(record.id, values);
+        out.push({ target: record.target, values });
+      }
+      for (const [id, ease] of easing) {
+        const values = sounds.some((sound) => sound.id === id) ? easedLevels(ease.from, now - ease.since) : undefined;
+        if (values === undefined) {
+          easing.delete(id);
+          given.delete(id);
+          continue;
+        }
+        given.set(id, values);
+        out.push({ target: ease.target, values });
       }
       return out;
     },
-    active: () => sounds.some((record) => player.playing(record.id) !== undefined),
+    // Easing counts: the page keeps stepping until the levels are at rest.
+    active: () => easing.size > 0 || sounds.some((record) => player.playing(record.id) !== undefined),
     list: () => {
       const labels = labelled();
       return sounds.map((record) => ({ id: record.id, name: labels.get(record.id)!, target: record.target, words: wordsOf(record), playing: player.playing(record.id) !== undefined }));
     },
     value: (id, word) => given.get(id)?.[word] ?? 0,
     playing: (id) => player.playing(id) !== undefined,
+    // Played from elsewhere (the device chain, the soundboard): the panel's chosen sound stays.
     toggle(id) {
       const record = sounds.find((sound) => sound.id === id);
-      if (record !== undefined) void toggle(record);
+      if (record !== undefined) void toggle(record, false);
     },
     restart(id) {
       const record = sounds.find((sound) => sound.id === id);
-      if (record !== undefined) void play(record);
+      if (record !== undefined) void play(record, 0, undefined, false);
     },
     stop(id) {
       player.stop(id);

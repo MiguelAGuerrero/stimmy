@@ -88,6 +88,11 @@ The first version marks notes and hits, which covers the owner's tap, hold and r
 - **The mapping is pure:** `clipInputs(marks, from, to)` gives each word's value for the stretch of playback between two frames. A moment counts if its time falls in `(from, to]`, so a short frame never misses one. It lives in `web/sources/clip.ts`, with tests.
 - **Playback** goes through Web Audio, one `AudioBufferSourceNode` per click. Each frame reads the playhead from the audio clock, so the inputs follow the sound, not the frame rate. A sound's inputs merge with the hand's and the generators' by taking the larger (for a direction, the one furthest from 0).
 - **The transport:** pausing the scene pauses the sound (`AudioContext.suspend`). Step plays no sound. A click while a sound plays starts it again.
+  - **As built (the sounds' Lows):**
+    - Step lets a paused sound play on by one step and holds it again, so its marks move with the scene (47.L3). Resuming and suspending each take a moment, so a step plays a little more than asked; the excess is owed back by later steps.
+    - Each beat is given at most once a play: one already heard and dragged ahead of the playhead does not fire again (47.L5).
+    - Merging by the larger means that where two sounds drive one entity, one's release (a frame of 0) is hidden while the other holds that word (47.L6). Accepted: one sound per entity is the common case.
+    - When a sound stops, its levels ease back to rest over 0.3 s rather than snap; its marks stop at once, so a note's release is still sharp (50.L5).
 - **Storage:** IndexedDB, one record per sound: the file's bytes, its name, type, duration, a waveform summary for drawing, its marks and its target. The page asks for persistent storage. A file is refused above 10 MB or 60 s, with the reason shown.
 - **Phones:**
   - Audio starts only from a touch, which a click on a sound always is.
