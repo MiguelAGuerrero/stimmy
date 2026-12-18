@@ -5,6 +5,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { assignBehaviours, replaceEntity, createScene, instantiate, isSceneSettled, stepScene, type SceneDefinition } from "../src/scene/index.ts";
 import { CIRCLE } from "../web/entities/circle.ts";
 import { SCENE } from "../web/scene.ts";
+import { RING } from "../web/entities/ring.ts";
 
 /** Taps at the listed steps, 0.01 s each. */
 const tapsAt = (steps: number[]) => (i: number) => ({ tap: steps.includes(i) ? 1 : 0 });
@@ -35,7 +36,7 @@ test("each entity steps on its own inputs, and events say which entity announced
   const world = createScene(two, LIBRARY);
   const heard: string[] = [];
   for (let i = 0; i < 200; i++) {
-    for (const event of stepScene(world, { left: BAR(i) }, 0.01)) heard.push(`${event.entity} ${event.name}`);
+    for (const event of stepScene(world, { left: BAR(i) }, 0.01).events) heard.push(`${event.entity} ${event.name}`);
   }
   assert.equal(world.entities.left!.state.nodes.mood!.group!.phase, "excited");
   assert.equal(world.entities.right!.state.nodes.mood!.group!.phase, "calm");
@@ -97,4 +98,78 @@ test("the circle declares its inputs, and an input may not share a node's name",
   assert.deepEqual(Object.keys(circle.exposes.inputs ?? {}), ["loudness", "charge", "tap", "press"]);
   const clash = { ...CIRCLE, exposes: { ...CIRCLE.exposes, inputs: { taps: { min: 0, max: 1 } } } };
   assert.throws(() => instantiate(clash, [], LIBRARY), /the input "taps" is also a node/);
+});
+
+// ---------------------------------------------------------------- routes
+
+const ringed = (routes: SceneDefinition["routes"], extra: Partial<SceneDefinition> = {}): SceneDefinition => ({
+  entities: { circle: { definition: CIRCLE, behaviours: ["excitement"] }, ...extra.entities },
+  templates: { ring: { definition: RING, behaviours: [], size: 2, life: 1 } },
+  routes,
+});
+
+test("a spawn route wakes a template instance with the event's values; it first steps on the next step", () => {
+  const world = createScene(ringed([{ from: "circle", on: "tap", spawn: "ring" }]), LIBRARY);
+  const result = stepScene(world, { circle: { tap: 1 } }, 0.01);
+  assert.equal(result.routed.length, 1);
+  const ring = world.templates.ring!.pool.instances[0]!;
+  const radius = world.entities.circle!.state.values.radius!;
+  assert.deepEqual(ring.start, { from: radius }, "the radius at the end of the tap's step");
+  assert.equal(ring.state.values.alpha, 0, "not yet stepped");
+  stepScene(world, {}, 0.01);
+  assert.ok(ring.state.values.alpha! > 0.9);
+  assert.ok(Math.abs(ring.state.values.radius! - radius) < 5, "it starts from there (and has grown one step)");
+});
+
+test("a template instance announces ended when its life is up, and routes can listen for it", () => {
+  const world = createScene(ringed([
+    { from: "circle", on: "tap", spawn: "ring" },
+    { from: "ring", on: "ended", give: { to: "circle", input: "tap", value: 1 } },
+  ]), LIBRARY);
+  stepScene(world, { circle: { tap: 1 } }, 0.01);
+  const ended: number[] = [];
+  let taps = 0;
+  for (let i = 1; i < 250; i++) {
+    const { events } = stepScene(world, {}, 0.01);
+    for (const event of events) {
+      if (event.name === "ended") ended.push(i);
+      if (event.name === "tap" && event.entity === "circle") taps++;
+    }
+  }
+  assert.deepEqual(ended.length, 2, "the first ring ends, and so does the one its ending causes");
+  assert.ok(Math.abs(ended[0]! * 0.01 - 1.01) < 0.015, `the first ends a second after it first steps, at step ${ended[0]}`);
+  assert.equal(taps, 2, "each ending taps the circle on the next step, which spawns another ring");
+});
+
+test("a give route gives an input for one step, the next, with a carried value", () => {
+  const world = createScene(ringed([{ from: "circle", on: "tap", give: { to: "other", input: "loudness", value: "from" } }], {
+    entities: { other: { definition: CIRCLE, behaviours: [] } },
+  }), LIBRARY);
+  const first = stepScene(world, { circle: { tap: 1 } }, 0.01);
+  assert.deepEqual(first.routed.map((r) => ("value" in r ? r.value : -1)), [world.entities.circle!.state.values.radius]);
+  assert.equal(world.entities.other!.state.values.radius, 80, "not this step");
+  assert.equal(isSceneSettled(world), false, "an input is waiting");
+  stepScene(world, { circle: { tap: 1 } }, 0.01);
+  assert.ok(world.entities.other!.state.values.radius! > 80, "given on the next step");
+  stepScene(world, { circle: { tap: 1 } }, 0.01);
+  stepScene(world, {}, 0.01);
+  assert.equal(world.entities.other!.state.values.radius, 80, "and only for that step");
+});
+
+test("routes are checked against the scene when it is made", () => {
+  const bad = (route: object, pattern: RegExp) => assert.throws(() => createScene(ringed([route as never]), LIBRARY), pattern);
+  bad({ from: "square", on: "tap", spawn: "ring" }, /"square", which is not an entity or template/);
+  bad({ from: "circle", on: "swipe", spawn: "ring" }, /never announces "swipe"/);
+  bad({ from: "circle", on: "tap", spawn: "spark" }, /"spark", which is not a template/);
+  bad({ from: "circle", on: "tap", give: { to: "nobody", input: "tap", value: 1 } }, /"nobody", which is not an entity/);
+  bad({ from: "circle", on: "tap", give: { to: "circle", input: "volume", value: 1 } }, /gives "volume", which "circle" does not take/);
+  // An event a behaviour announces is allowed even while that behaviour is not assigned.
+  createScene({ ...ringed([{ from: "circle", on: "excited tap", spawn: "ring" }]), entities: { circle: { definition: CIRCLE, behaviours: [] } } }, LIBRARY);
+});
+
+test("a scene with a live instance is not at rest", () => {
+  const world = createScene(ringed([{ from: "circle", on: "tap", spawn: "ring" }]), LIBRARY);
+  stepScene(world, { circle: { tap: 1 } }, 0.01);
+  for (let i = 0; i < 50; i++) stepScene(world, {}, 0.01);
+  assert.equal(isSceneSettled(world), false);
 });

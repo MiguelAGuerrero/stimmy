@@ -18,9 +18,9 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   library/presets/       presets by how they work: generators, detectors, responses, phases
   library/behaviours/    library behaviours (breathing)
   library/registry.ts    LIBRARY: the names entity definitions use
-  scene/                 entities (definitions as data, instantiate, surface), the scene and its step, behaviours, events, pools
+  scene/                 entities (definitions as data, instantiate, surface), the scene and its step, routes, behaviours, events, pools
 web/                     the app: one consumer of the engine
-  entities/              the circle and the ring
+  entities/              the circle and the ring, as plain data
   sources/               metronome and holder
   render/                colour conversion (the shader is still in main.ts)
   ui/                    the editor: hand, gestures, toolbar and sheet, inspector, behaviours panel

@@ -2,9 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Patch } from "../src/core/index.ts";
 import { gate } from "../src/library/index.ts";
-import { checkEvents, collectEvents, react, type Event, type EventRule, type Reaction, createPool } from "../src/scene/index.ts";
+import { checkEvents, collectEvents, type EventRule } from "../src/scene/index.ts";
 import { createState, step } from "../src/core/index.ts";
-import { RING_LIFE, ringPatch } from "../web/entities/ring.ts";
 
 const patch: Patch = {
   properties: { radius: { rest: 80 } },
@@ -33,30 +32,8 @@ test("several events in one step come in rule order", () => {
   assert.deepEqual(collectEvents(state, rules).map((event) => event.name), ["tap", "loud"]);
 });
 
-test("a reaction wakes the named pool with the event's values as starting values", () => {
-  const rings = createPool(ringPatch, 2, RING_LIFE);
-  const reactions: Reaction[] = [{ on: "tap", wake: "rings" }];
-  const state = createState(patch);
-  step(patch, state, { tap: 1, loudness: 0.25 }, 0.1);
-  const woken = react(collectEvents(state, rules), reactions, { rings });
-  assert.equal(woken.length, 1);
-  assert.equal(woken[0]!.instance, 0);
-  assert.deepEqual(rings.instances[0]!.start, { from: 90 });
-});
-
-test("an event may have no reactions, or several", () => {
-  const a = createPool(ringPatch, 1, RING_LIFE);
-  const b = createPool(ringPatch, 1, RING_LIFE);
-  const events: Event[] = [{ name: "tap", time: 0, values: { from: 80 } }, { name: "loud", time: 0, values: {} }];
-  const woken = react(events, [{ on: "tap", wake: "a" }, { on: "tap", wake: "b" }], { a, b });
-  assert.deepEqual(woken.map((w) => w.pool), ["a", "b"]);
-});
-
-test("rules and reactions are checked against the patch and the pools", () => {
-  const rings = createPool(ringPatch, 1, RING_LIFE);
-  checkEvents(patch, rules, [{ on: "tap", wake: "rings" }], { rings });
+test("rules are checked against the patch", () => {
+  checkEvents(patch, rules);
   assert.throws(() => checkEvents(patch, [{ name: "x", when: "nope" }]), /"nope", which is not a node/);
   assert.throws(() => checkEvents(patch, [{ name: "x", when: "tapGate.on", carry: { v: "nope" } }]), /not a node/);
-  assert.throws(() => checkEvents(patch, rules, [{ on: "swipe", wake: "rings" }], { rings }), /no event rule names/);
-  assert.throws(() => checkEvents(patch, rules, [{ on: "tap", wake: "sparks" }], { rings }), /not a pool/);
 });

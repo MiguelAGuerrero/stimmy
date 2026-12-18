@@ -400,12 +400,35 @@ Checks:
   - colour is edited as three OKLCH numbers, not with a colour picker;
   - the sources still feed the circle alone.
 
+### Step 29: routes, templates and `ended` (scene plan step 4)
+
+Built:
+
+- **`src/scene/routes.ts`.** A route is plain data: it listens for one event of one entity, or of any instance of one template, and does one thing:
+  - `spawn`: wake an instance of a template, with the event's carried values as its starting inputs, held for its life;
+  - `give`: give an entity an input (a number, or a value the event carries) for one step.
+  Both take effect on the **next** step (decision 2). A spawned instance first steps then, and a given input is read then, with the larger of it and the entity's own input winning.
+- **Templates.** A scene definition may hold `templates` (an entity definition with its pool `size` and `life`) and `routes`. Every live instance announces **`ended`** on the step its life is up (decision 9), and a route can listen for it.
+- **`stepScene`** returns `{events, routed}`. The scene keeps its own clock and stamps every event with it. It is at rest only when no input is waiting and no instance is live.
+- **Checked when the scene is made:** a route's source exists, it could announce that event (with any of its behaviours assigned), the template exists, and the entity it gives to exists and takes that input.
+- **Reactions are gone.** `Reaction` and `react` are replaced by routes, and `checkEvents` checks rules only.
+- **The ring** (`web/entities/ring.ts`) is now a plain-data entity, `RING`, used as the scene's `ring` template (4 instances, 1 s). `web/scene.ts` routes the circle's `excited tap` to spawn a ring.
+- **The page** reads rings through their surface. The debug log shows who announced each event (`circle`, `ring 2`) and what its routes did.
+- **A resize that changes nothing** (same size, same centre) no longer asks for a redraw.
+
+Checks:
+- 6 new tests (147 in all): a spawn carries values and steps next; `ended`, with a route on it closing a loop through the circle; a give route for one step only, with a carried value; route errors; no rest while an instance is live.
+- On an emulated phone: the metronome excites the circle, excited taps spawn rings, rings end about a second later, and with everything off the page stops drawing; no errors.
+
+- **Agrees:** decisions 2 and 9, and the reference design's events module, which watches state and emits events for consumers.
+- **Not yet:** a route that changes an entity's behaviours or definition; routes edited from the editor.
+
 ## Not built yet, or open
 
 | Item | Status |
 |---|---|
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
-| Events module | Built (`src/events.ts`): rules over flags with carried values, reactions that wake pools. Not yet: passed-through events from streams, events feeding back into the core, other kinds of reaction |
+| Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Pools built (`src/pool.ts`), used for rings and woken by event rules. Components see each other through events only (step 24). Not yet: positions; the shader draws a fixed 4 ring slots |
 | Property *set* and *push* inputs; spring response; wrapping ranges | Not built. Only the summed offset exists |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |

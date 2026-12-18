@@ -1,15 +1,12 @@
-// A ring: a small patch run as pooled instances (see src/pool.ts). At rest it
-// is invisible. When woken it starts at the radius it was woken with, grows
-// and fades out over its life, then rests invisible again.
+// A ring: an entity made many times, as a template of the scene (see
+// web/scene.ts). At rest it is invisible. When woken it starts at the radius
+// it was woken with (the input "from"), grows 120 px and fades out over one
+// second, then rests invisible again. Its life, 1 s, is also the template's.
+// Plain data, like the circle.
 
-import type { Patch } from "../../src/core/index.ts";
+import type { EntityDefinition } from "../../src/scene/index.ts";
 
-/** Seconds a ring takes to grow and fade: also the pool's lifetime. */
-export const RING_LIFE = 1;
-/** How far a ring grows beyond where it started, in CSS pixels. */
-const GROW = 120;
-
-export const ringPatch: Patch = {
+export const RING = {
   properties: {
     // CSS pixels, and opacity from 0 (invisible) to 1.
     radius: { rest: 0 },
@@ -19,15 +16,17 @@ export const ringPatch: Patch = {
     // Where it starts: the "from" value it was woken with.
     origin: { op: "latch", value: "from", when: "wake" },
     // Progress through its life, 0 to 1: 1 while resting, so it is invisible.
+    // Written as a group, not states: its play phase counts up from 0 by its
+    // own age, where a ramp would start from the value it came from.
     life: {
       op: "group",
       start: "rest",
       phases: {
         rest: { output: 1 },
         play: {
-          duration: RING_LIFE,
+          duration: 1,
           nodes: {
-            progress: { op: "divide", a: "@age", b: RING_LIFE },
+            progress: { op: "divide", a: "@age", b: 1 },
             clamped: { op: "clamp", x: "progress", min: 0, max: 1 },
           },
           output: "clamped",
@@ -40,7 +39,7 @@ export const ringPatch: Patch = {
       ],
     },
     grown: { op: "curve", x: "life", curve: "easeOut" },
-    growth: { op: "multiply", a: "grown", b: GROW },
+    growth: { op: "multiply", a: "grown", b: 120 },
     size: { op: "add", a: "origin", b: "growth" },
     faded: { op: "curve", x: "life", curve: "easeOut" },
     fade: { op: "multiply", a: "faded", b: -1 },
@@ -50,4 +49,10 @@ export const ringPatch: Patch = {
     { from: "size", to: "radius", scale: 1 },
     { from: "opacity", to: "alpha", scale: 1 },
   ],
-};
+  exposes: {
+    properties: ["radius", "alpha"],
+    events: {},
+    // Given by the pool: "from" when woken, held for its life; "wake" on its first step.
+    inputs: { from: { min: 0, max: 400 }, wake: { min: 0, max: 1 } },
+  },
+} as const satisfies EntityDefinition;

@@ -23,9 +23,8 @@ import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { renderBehaviours } from "./ui/behaviours.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { createPool, isLive, stepPool, createScene, stepScene, replaceEntity, isSceneSettled, type EntityDefinition, exposedValues, checkEvents, react, type Event, type EventRule, type Reaction } from "../src/scene/index.ts";
+import { isLive, createScene, stepScene, replaceEntity, isSceneSettled, type EntityDefinition, exposedValues, type SceneEvent } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
-import { RING_LIFE, ringPatch } from "./entities/ring.ts";
 
 /** Larger than any screen, in CSS pixels: the square the circle is drawn on. */
 const CANVAS_SPAN = 8000;
@@ -54,13 +53,6 @@ const halo = exp(max(distance, 0).mul(-1 / 27)).mul(glow);
 const discColor = mix(fill, vec3(1, 1, 1), glow.clamp(0, 1).mul(0.6));
 const haloColor = fill.mul(halo);
 
-// Rings: a pool of instances of the ring patch, all made up front
-// and resting invisible. Each tap wakes the next one, starting at the
-// circle's radius.
-const RINGS = 4;
-const rings = createPool(ringPatch, RINGS, RING_LIFE);
-const pools = { rings };
-
 // The scene (scene.ts), run by the scene module with the library's names.
 // The circle is its one entity. The editor changes its behaviours and its
 // definition while it runs (see `rebuild`).
@@ -71,23 +63,16 @@ const selected = "circle";
 let circle = world.entities.circle!.entity;
 let patch = circle.patch;
 let state = world.entities.circle!.state;
+// Rings: the scene's ring template, its instances made up front and resting
+// invisible. A route spawns one on every excited tap (scene.ts). The shader
+// draws four, the template's size.
+const ringTemplate = world.templates.ring!;
+const rings = ringTemplate.pool;
 
-// Events: the circle announces them (its surface, in circle.ts); the scene
-// says what they cause. An excited tap wakes a ring, starting at the circle's
-// radius. The other events (tap, beat, excited, calming) have no reaction yet;
-// they are reported in the debug panel. A reaction applies while the circle
-// announces its event: excited tap only exists while excitement is assigned.
-const SCENE_REACTIONS: Reaction[] = [{ on: "excited tap", wake: "rings" }];
-let EVENTS: EventRule[] = [];
-let REACTIONS: Reaction[] = [];
-function setEvents(): void {
-  EVENTS = [...world.entities.circle!.rules];
-  REACTIONS = SCENE_REACTIONS.filter((reaction) => reaction.on in circle.exposes.events);
-  checkEvents(patch, EVENTS, REACTIONS, pools);
-}
-setEvents();
+// Events: entities announce them (their surfaces), and the scene's routes say
+// what they cause (scene.ts). They are reported in the debug panel.
 /** The latest events, newest first, with what each woke. */
-const eventLog: { event: Event; woke: string[] }[] = [];
+const eventLog: { event: SceneEvent; did: string[] }[] = [];
 const EVENT_LOG_SIZE = 8;
 const ringRadius = uniform(new THREE.Vector4());
 const ringAlpha = uniform(new THREE.Vector4());
@@ -183,7 +168,7 @@ function frame(now: number): void {
   }
   // A source that is on changes over time by itself, so never rest while one is.
   if (sources.some((source) => source.state)) changed = true;
-  if (!changed && isSceneSettled(world) && !rings.instances.some((ring) => isLive(rings, ring))) {
+  if (!changed && isSceneSettled(world)) {
     // Idle: time still passes, so the next active step is one frame long, not
     // zero (which would swallow a tap) and not the whole pause.
     lastFrame = now;
@@ -208,21 +193,20 @@ function frame(now: number): void {
   }
   // The scene steps every entity on its own inputs; the hand and the sources
   // feed the circle's.
-  const events = stepScene(world, { circle: inputs }, dt);
+  const { events, routed } = stepScene(world, { circle: inputs }, dt);
   // The renderer reads only what the circle exposes.
   const values = exposedValues(circle, state);
-  const woken = react(events, REACTIONS, pools);
   for (const event of events) {
-    const woke = woken.filter((w) => w.event === event).map((w) => `${w.pool} ${w.instance}`);
-    eventLog.unshift({ event, woke });
+    const did = routed.filter((r) => r.event === event).map((r) => ("instance" in r ? `${r.route.spawn} ${r.instance}` : `${r.route.give.to} ${r.route.give.input} ${r.value}`));
+    eventLog.unshift({ event, did });
   }
   eventLog.length = Math.min(eventLog.length, EVENT_LOG_SIZE);
-  stepPool(rings, dt);
   const t1 = performance.now();
   radius.value = values.radius ?? 0;
   glow.value = values.glow ?? 0;
   fill.value.setRGB(...oklchToLinear({ l: values["fill.l"]!, c: values["fill.c"]!, h: values["fill.h"]! }));
-  const ringValues = rings.instances.map((ring) => ring.state.values);
+  // The renderer reads only what a ring exposes.
+  const ringValues = rings.instances.map((ring) => exposedValues(ringTemplate.entity, ring.state));
   ringRadius.value.set(...(ringValues.map((v) => v.radius!) as [number, number, number, number]));
   ringAlpha.value.set(...(ringValues.map((v) => v.alpha!) as [number, number, number, number]));
   renderer.render(stage, camera);
@@ -250,7 +234,6 @@ function rebuild(change: { definition?: EntityDefinition; behaviours?: string[] 
   state = live.state;
   program = compile(patch);
   shownNodes = named();
-  setEvents();
   showPanel(toolbar.open);
   needsDraw = true;
 }
@@ -356,15 +339,16 @@ function showData(dt: number): void {
     "INSIDE THE CIRCLE (debug only: not readable by the scene)",
     ...describeMood(),
     "",
-    `POOL  rings, ${rings.instances.filter((ring) => isLive(rings, ring)).length} of ${RINGS} live`,
+    `TEMPLATE  ring, ${rings.instances.filter((ring) => isLive(rings, ring)).length} of ${rings.instances.length} live`,
     ...rings.instances.map((ring, i) =>
       `  ring ${i}   ${isLive(rings, ring) ? "live   " : "resting"}  r ${ring.state.values.radius!.toFixed(0).padStart(3)} px  alpha ${ring.state.values.alpha!.toFixed(2)}`),
     "",
     "EVENTS (latest first)",
-    ...(eventLog.length === 0 ? ["  none yet"] : eventLog.map(({ event, woke }) => {
+    ...(eventLog.length === 0 ? ["  none yet"] : eventLog.map(({ event, did }) => {
       const carried = Object.entries(event.values).map(([name, v]) => `${name} ${v.toFixed(2)}`).join(" ");
-      const ago = `${(state.time - event.time).toFixed(1)} s ago`.padStart(10);
-      return `  ${ago}  ${event.name.padEnd(11)} ${carried.padEnd(13)} ${woke.length ? "→ " + woke.join(", ") : "-"}`;
+      const ago = `${(world.time - event.time).toFixed(1)} s ago`.padStart(10);
+      const who = event.instance === undefined ? event.entity : `${event.entity} ${event.instance}`;
+      return `  ${ago}  ${who.padEnd(7)} ${event.name.padEnd(11)} ${carried.padEnd(13)} ${did.length ? "→ " + did.join(", ") : "-"}`;
     })),
     "",
     "SOURCES",
@@ -426,11 +410,16 @@ function origin(): { x: number; y: number } {
   return { x: window.innerWidth / 2, y: free / 2 };
 }
 
+/** The size and centre last laid out, so a resize that changes neither does nothing. */
+let laidOut = "";
 function resize(): void {
   const width = window.innerWidth;
   const height = window.innerHeight;
   // One unit is one CSS pixel, with the origin at `origin()`.
   const { y } = origin();
+  const layout = `${width} ${height} ${y} ${window.devicePixelRatio}`;
+  if (layout === laidOut) return;
+  laidOut = layout;
   camera.left = -width / 2;
   camera.right = width / 2;
   camera.top = y;
