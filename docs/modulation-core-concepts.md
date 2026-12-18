@@ -95,6 +95,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (a sound drives an entity, step 47):** a playing sound is one more means, beside a finger, a key and a generator. Each frame its marks give the words they mark for the stretch of the sound just heard, and the larger of that and the other means wins, as for a source. The core is unchanged: the entity cannot tell a sound's note from a held finger.
 
+> **As built (the soundboard, step 48):** in Play mode a sound is one touch: a pad starts it, and its marks do the rest. This is the reference design's premise, a soundboard as one means of driving the scene, now built.
+
 > **As built (behaviours, step 22):** a behaviour is a piece of patch, nodes plus the links that drive a component's properties, assigned to a component with `compose` (`src/behaviour.ts`). Breathing is a library behaviour; excitement is the circle's own, built on its mood. A component's patch can change while it runs: `carryState` keeps the memory of every node whose definition did not change.
 
 > **As built (preset library, step 20):** presets live in `src/presets/`, filed by how they work: generators (only time → a moving value), detectors (values or history → a flag) and responses (a flag or level → a value over time), plus the phases a group is built from. Rhythm detection (`steadyBeat`) is a library detector. A component's own states are not in the library: the circle's mood (calm, excited, settle) is written with the circle, in `web/circle.ts` (step 21).

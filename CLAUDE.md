@@ -27,7 +27,7 @@ web/                     the app: one consumer of the engine
   sources/               metronome and holder; a sound's marks (clip), editing them (marks) and the wand that suggests them (analyse)
   audio/                 imported sounds: kept in IndexedDB, played with Web Audio; the example wind-up
   render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
-  ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, device chain, transport, timeline, console, project, graph, sounds and the clip editor
+  ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, device chain, transport, timeline, console, project, graph, sounds, the clip editor and the soundboard
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data
   main.ts                the page: runs the scene, frame loop, editor wiring, debug panel

@@ -860,6 +860,35 @@ On an iPhone 13 the bar wraps Drives onto its own line. No errors.
   - The plan's line per word ("note 0.00–1.20 s → circle") is the hidden list of marks, not shown.
 - **Not yet:** the soundboard in Play mode (slice 5).
 
+### Step 48: the soundboard (interaction plan, slice 5)
+
+Built: `web/ui/soundboard.ts`, the sounds as pads in Play mode.
+- **Shown** only in Play mode, and only when a sound exists. It is on top of the scene, but only its pads take touches: the gaps between them reach the circles.
+- **A pad:**
+  - fires as the finger comes down (pointer captured), so the sound and the circle answer at once;
+  - a touch on a playing pad starts it again, and the restart's frame of 0 lets a held note go;
+  - a playing pad is lit and carries ■, which stops it;
+  - Enter or Space on a focused pad plays it.
+- **Layout:**
+  - at most two rows of pads at least 84 px wide, never a sideways scroll; sounds that do not fit are counted ("+3 in Edit");
+  - on a phone in landscape, one column at the right, below the Edit button.
+- **Fading:** after 5 s without a touch the board fades to a quarter. A touch on it, or in the lowest quarter of the screen, brings it back.
+
+Checks: typecheck, 186 tests and the build pass. In a headless iPhone 13 in Play mode:
+- no board without sounds;
+- two pads with the wind-up and an imported sound;
+- a tap plays the wind-up, and its pad shows ■;
+- a second tap restarts it;
+- ■ stops it;
+- faded after 5.6 s, and back at a touch near the bottom;
+- in landscape (844 × 390), a column under Edit.
+
+No errors.
+
+- **Agrees:** the plan's slice 5 and the owner's fading board, and the review's pads (S.M8) and stop (S.H1).
+- **Differs:** the fade wakes on touches only; a mouse moving near the bottom does not bring it back.
+- **Not yet:** automation (slice 6).
+
 ## Not built yet, or open
 
 | Item | Status |

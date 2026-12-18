@@ -137,7 +137,7 @@ In Play mode, the sounds are a row of pads along the bottom of the scene: **the 
    - shown as a generator in the device chain and named beside the input in the Inspector ("note ← wind-up");
    - visible in the Timeline and Console;
    - pause pauses it.
-5. **The soundboard in Play mode,** shown only when a sound exists, fading when untouched.
+5. **Done (step 48).** **The soundboard in Play mode,** shown only when a sound exists, fading when untouched.
 6. **Automation:** drawn `mod`, `expression` and `bend` over a clip, and `expression` that follows the sound's own volume (a DAW's envelope follower).
 
 After each slice: an **As built** note in `modulation-core-concepts.md`, a step in `implementation-steps.md`, and a review agent.

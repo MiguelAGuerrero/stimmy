@@ -56,6 +56,9 @@ export interface Sounds {
   value(id: string, word: string): number;
   /** Play a sound from the start, or stop it. */
   toggle(id: string): void;
+  /** Play a sound from the start, even if it is playing. */
+  restart(id: string): void;
+  stop(id: string): void;
 }
 
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
@@ -372,6 +375,15 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     toggle(id) {
       const record = sounds.find((sound) => sound.id === id);
       if (record !== undefined) void toggle(record);
+    },
+    restart(id) {
+      const record = sounds.find((sound) => sound.id === id);
+      if (record !== undefined) void play(record);
+    },
+    stop(id) {
+      player.stop(id);
+      show();
+      hooks.changed();
     },
   };
 }

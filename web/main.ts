@@ -32,6 +32,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, type EntityDefinition, exposedValues } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
+import { attachSoundboard, type Soundboard } from "./ui/soundboard.ts";
 import { createPlayer } from "./audio/player.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
 
@@ -493,6 +494,7 @@ document.querySelector("#selected")!.textContent = labelOf(selected);
 // Imported sounds, kept on this device; where IndexedDB cannot be used, for this visit.
 /** The sounds as last shown in the panels, so a change rebuilds them only when it shows there. */
 let soundsShown = "";
+let soundboard: Soundboard | undefined;
 sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), player, {
   targets: (words) =>
     Object.entries(world.entities)
@@ -508,8 +510,11 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     if (now === soundsShown) return;
     soundsShown = now;
     showPanels();
+    soundboard?.update();
   },
 });
+// In Play mode, the sounds are pads along the bottom of the scene.
+soundboard = attachSoundboard(document.querySelector("#soundboard")!, sounds);
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {
