@@ -31,7 +31,10 @@ export interface InspectorHooks {
   readonly inputValue: (input: string) => number;
   readonly setInput: (input: string, value: number) => void;
   /** A pad was pressed or let go. */
-  readonly pad: (input: string, down: boolean) => void;
+  /** A pad pressed or let go, by `owner`: each finger and the keyboard hold separately. */
+  readonly pad: (input: string, down: boolean, owner: string) => void;
+  /** Whether anyone holds an input now: a pad, a key or a finger on the entity. */
+  readonly held: (input: string) => boolean;
   /** The generators wired to an input, and whether each is on. */
   readonly generators: (input: string) => readonly { name: string; on: boolean }[];
   /** The links into its properties, with the group that brought each, and the groups in order. */
@@ -44,6 +47,8 @@ export interface InspectorHooks {
   readonly original: EntityDefinition;
   /** The position was edited: move the entity there. */
   readonly setPosition: (position: Position) => void;
+  /** Where the scene first placed the entity, for Reset. */
+  readonly home: Position;
 }
 
 export interface Inspector {
@@ -89,7 +94,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const same = container.dataset.entity === name;
   container.dataset.entity = name;
   const active = document.activeElement;
-  const focused = active instanceof HTMLElement && container.contains(active) ? active.getAttribute("aria-label") : null;
+  // Focus is found again by a stable key: a field's label, or a row's property (38.M2).
+  const focused = active instanceof HTMLElement && container.contains(active) ? active.dataset.key ?? active.getAttribute("aria-label") : null;
   const opened = new Set([...container.querySelectorAll<HTMLDetailsElement>("details[open]")].map((d) => d.dataset.property));
   // The panel's body scrolls, not the container it fills.
   const scroller = container.closest<HTMLElement>(".body") ?? container;
@@ -106,6 +112,15 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const about = [definition.shape ?? "no shape", ...(hooks.label === name ? [] : [`“${name}” in the scene`]), ...(hooks.parentLabel === undefined ? [] : [`in ${hooks.parentLabel}`])];
   header.append(el("p", "hint", about.join(" · ")));
   container.append(header);
+  // Why an edit was refused, in words a phone shows (28.4).
+  const status = el("p", "inspector-status");
+  status.setAttribute("role", "status");
+  container.append(status);
+  /** A refused field shows its last value again, and the status says why. */
+  const refuse = (input: HTMLInputElement, was: string, why: string) => {
+    input.value = was;
+    status.textContent = `${input.getAttribute("aria-label")}: ${why}`;
+  };
 
   // Transform.
   container.append(el("h4", "", live.parent === undefined ? "Transform (px from the centre)" : `Transform (px from ${hooks.parentLabel ?? live.parent})`));
@@ -113,18 +128,35 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   let position = live.position;
   for (const axis of ["x", "y"] as const) {
     const input = el("input", "field");
-    Object.assign(input, { type: "number", step: "1", inputMode: "decimal" });
+    // Text with a number pattern, not a number field: the iOS decimal keypad has no minus (30.2).
+    Object.assign(input, { type: "text", inputMode: "text", pattern: "-?[0-9]*\\.?[0-9]*", autocomplete: "off" });
     input.setAttribute("aria-label", `position ${axis}`);
     input.value = String(live.position[axis]);
-    input.addEventListener("change", () => {
-      const value = input.valueAsNumber;
-      input.setAttribute("aria-invalid", String(!Number.isFinite(value)));
-      if (!Number.isFinite(value)) return;
+    const set = (value: number) => {
+      const was = String(position[axis]);
+      if (!Number.isFinite(value)) return refuse(input, was, "not a number");
+      if (Math.abs(value) > FARTHEST) return refuse(input, was, `keep it within ${FARTHEST} px`);
+      status.textContent = "";
       position = { ...position, [axis]: value };
+      input.value = String(value);
       hooks.setPosition(position);
-    });
-    place.append(el("label", "", `${axis} `, input));
+    };
+    input.addEventListener("change", () => set(input.value.trim() === "" ? NaN : Number(input.value)));
+    // A sign button: a phone's number keys may have no minus.
+    const sign = el("button", "sign", "±");
+    sign.type = "button";
+    sign.setAttribute("aria-label", `flip the sign of position ${axis}`);
+    sign.addEventListener("click", () => set(-position[axis]));
+    place.append(el("label", "", `${axis} `, input, sign));
   }
+  const home = el("button", "reset", "Reset position");
+  home.type = "button";
+  home.addEventListener("click", () => {
+    position = hooks.home;
+    hooks.setPosition(position);
+    place.querySelectorAll<HTMLInputElement>("input").forEach((input, i) => (input.value = String(i === 0 ? position.x : position.y)));
+  });
+  place.append(home);
   container.append(place);
 
   // Properties, as modulation bars.
@@ -137,6 +169,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     row.open = opened.has(property);
     const value = el("span", "value");
     const summary = el("summary", "", el("span", "line", el("span", "name", property), value));
+    summary.dataset.key = `summary:${property}`;
     row.append(summary);
 
     const range = spec.range;
@@ -178,9 +211,12 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
         input.value = String(+current.toFixed(decimals(range)));
       }
       input.addEventListener("change", () => {
-        const edited = edit(spec, key, input.valueAsNumber);
-        input.setAttribute("aria-invalid", String(edited === undefined));
-        if (edited === undefined) return;
+        const edited = edit(spec, key, input.value.trim() === "" ? NaN : input.valueAsNumber);
+        if (typeof edited === "string") {
+          input.setAttribute("aria-invalid", "true");
+          return refuse(input, current === undefined ? "" : String(+current.toFixed(decimals(range))), edited);
+        }
+        input.setAttribute("aria-invalid", "false");
         // After the change has finished moving focus (Tab), so the rebuild keeps it where it went.
         setTimeout(() => hooks.setDefinition({ ...definition, properties: { ...definition.properties, [property]: edited } }));
       });
@@ -243,27 +279,49 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       const about = wordLabel(input, false);
       pad.type = "button";
       pad.setAttribute("aria-label", `${input} pad: hold to ${input === "note" ? "hold a note" : "hit"}`);
-      const let_go = () => {
-        pad.classList.remove("down");
-        hooks.pad(input, false);
+      pad.setAttribute("aria-pressed", "false");
+      const shown = (down: boolean) => {
+        pad.classList.toggle("down", down);
+        pad.setAttribute("aria-pressed", String(down));
       };
+      // Each finger holds on its own, and is let go of when it lifts anywhere:
+      // the pad may be rebuilt meanwhile, by an edit, and keep the hold (38.M1, 38.L4).
       pad.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        const owner = `pad ${event.pointerId}`;
         pad.setPointerCapture(event.pointerId);
-        pad.classList.add("down");
-        hooks.pad(input, true);
+        shown(true);
+        hooks.pad(input, true, owner);
+        const lift = (up: PointerEvent) => {
+          if (up.pointerId !== event.pointerId) return;
+          window.removeEventListener("pointerup", lift, true);
+          window.removeEventListener("pointercancel", lift, true);
+          hooks.pad(input, false, owner);
+          if (pad.isConnected) shown(false);
+        };
+        window.addEventListener("pointerup", lift, true);
+        window.addEventListener("pointercancel", lift, true);
       });
-      pad.addEventListener("pointerup", let_go);
-      pad.addEventListener("pointercancel", let_go);
+      const keyUp = () => {
+        hooks.pad(input, false, "pad key");
+        shown(false);
+      };
       pad.addEventListener("keydown", (event) => {
         if ((event.key !== " " && event.key !== "Enter") || event.repeat) return;
         event.preventDefault();
-        pad.classList.add("down");
-        hooks.pad(input, true);
+        shown(true);
+        hooks.pad(input, true, "pad key");
       });
       pad.addEventListener("keyup", (event) => {
-        if (event.key === " " || event.key === "Enter") let_go();
+        if (event.key === " " || event.key === "Enter") keyUp();
       });
-      pad.addEventListener("blur", let_go);
+      pad.addEventListener("blur", keyUp);
+      // A rebuilt pad, or one held some other way, shows as held.
+      let showing = false;
+      updates.push(() => {
+        const now = hooks.held(input);
+        if (now !== showing) shown((showing = now));
+      });
       container.append(el("div", "pad-row", pad, about, ...wired));
       continue;
     }
@@ -294,11 +352,15 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
 }
 
 /** The property with one field changed, or undefined if the result makes no sense. */
-function edit(spec: Property, key: "rest" | "min" | "max", value: number): Property | undefined {
-  if (!Number.isFinite(value)) return undefined;
-  if (key === "rest") return { ...spec, rest: value };
-  if (spec.range === undefined) return undefined;
-  const range = { ...spec.range, [key]: value };
-  if (!(range.min < range.max)) return undefined;
-  return { ...spec, range };
+/** A property with one of its numbers changed, or why it can't be (28.4, 28.5). */
+function edit(spec: Property, key: "rest" | "min" | "max", value: number): Property | string {
+  if (!Number.isFinite(value)) return "not a number";
+  const range = spec.range === undefined || key === "rest" ? spec.range : { ...spec.range, [key]: value };
+  const rest = key === "rest" ? value : spec.rest;
+  if (range !== undefined && !(range.min < range.max)) return "min must be below max";
+  if (range !== undefined && (rest < range.min || rest > range.max)) return `the rest, ${rest}, must be between ${range.min} and ${range.max}`;
+  return key === "rest" ? { ...spec, rest } : { ...spec, range: range! };
 }
+
+/** How far an entity may be placed from its parent or the centre, in px, so it can't be lost (30.3). */
+const FARTHEST = 2000;

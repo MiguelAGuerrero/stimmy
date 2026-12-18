@@ -30,7 +30,8 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
   element.addEventListener("pointerdown", (event) => {
     const rect = element.getBoundingClientRect();
     const entity = options.hit(event.clientX - rect.left, event.clientY - rect.top);
-    if (entity === undefined) return;
+    // Only the main button, a finger or a pen: a right or middle click is not a tap (28.14).
+    if (entity === undefined || event.button !== 0) return;
     event.preventDefault();
     element.setPointerCapture(event.pointerId);
     options.onTouch?.(entity);
@@ -52,6 +53,12 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
   };
   element.addEventListener("pointerup", lift);
   element.addEventListener("pointercancel", lift);
+  // The window losing focus lets go of everything (the hand's releaseAll): a
+  // finger's pending hold must not begin afterwards (28.15).
+  window.addEventListener("blur", () => {
+    for (const finger of fingers.values()) clearTimeout(finger.timer);
+    fingers.clear();
+  });
   // A long press would otherwise open the browser's menu on some phones.
   element.addEventListener("contextmenu", (event) => event.preventDefault());
 }

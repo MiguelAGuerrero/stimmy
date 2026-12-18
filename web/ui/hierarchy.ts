@@ -74,16 +74,23 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
   const updates: ((world: Scene) => void)[] = [];
   const names = Object.keys(world.entities);
   const children = (parent: string | undefined) => names.filter((name) => world.entities[name]!.parent === parent);
-  /** The templates each entity's routes spawn. */
+  /** The templates each entity's, or template's, routes spawn. */
   const spawns = (name: string) => [...new Set(world.routes.flatMap((route) => (route.from === name && "spawn" in route ? [route.spawn] : [])))];
 
-  const entityRow = (name: string): HTMLLIElement => {
+  const entityRow = (name: string, hiddenBy?: string): HTMLLIElement => {
     const live = world.entities[name]!;
     const label = live.label ?? name;
     const row = el("li", "");
+    // A child of a hidden entity is hidden with it: dimmed, and saying so (37.M1).
+    if (hiddenBy !== undefined) {
+      row.classList.add("hidden", "by-parent");
+      row.title = `Hidden with ${hiddenBy}`;
+    }
     const line = el("div", "row-line");
     const pick = el("button", "pick");
     pick.type = "button";
+    pick.dataset.key = `pick:${name}`;
+    if (hiddenBy !== undefined) pick.setAttribute("aria-description", `hidden with ${hiddenBy}`);
     if (name === selected) pick.setAttribute("aria-current", "true");
     const glyph = el("span", "glyph", GLYPHS[live.definition.shape ?? ""] ?? "◇");
     glyph.setAttribute("aria-hidden", "true");
@@ -92,6 +99,7 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     const level = meter();
     const eye = el("button", "eye", hidden.has(name) ? "◌" : "◉");
     eye.type = "button";
+    eye.dataset.key = `eye:${name}`;
     eye.setAttribute("aria-pressed", String(hidden.has(name)));
     eye.setAttribute("aria-label", `Hide ${label} in the scene view`);
     eye.title = hidden.has(name) ? "Hidden while editing" : "Shown";
@@ -108,38 +116,57 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     });
 
     const below = el("ul", "");
-    for (const template of spawns(name)) below.append(templateRow(template, name));
-    for (const child of children(name)) below.append(entityRow(child));
+    const hides = hidden.has(name) ? label : hiddenBy;
+    for (const template of spawns(name)) below.append(templateRow(template, name, new Set()));
+    for (const child of children(name)) below.append(entityRow(child, hides));
     if (below.childElementCount > 0) row.append(below);
     return row;
   };
 
-  const templateRow = (name: string, spawner: string): HTMLLIElement => {
+  const templateRow = (name: string, spawner: string, seen: ReadonlySet<string>): HTMLLIElement => {
     const template = world.templates[name]!;
     const row = el("li", "template");
     const line = el("div", "row-line");
-    line.title = "A template: routes make its instances, which come and go. Live now, of how many it can have.";
+    const explain = "A template: routes make its instances, which come and go. Live now, of how many it can have.";
+    line.title = explain;
     const what = el("span", "pick");
     const glyph = el("span", "glyph", GLYPHS[template.definition.shape ?? ""] ?? "◇");
     glyph.setAttribute("aria-hidden", "true");
     const count = el("span", "count");
-    what.append(glyph, el("span", "label", template.label ?? name), count);
+    // The explanation reaches touch and screen readers too, not only a mouse's hover (37.L5).
+    const about = el("span", "visually-hidden", explain);
+    what.append(glyph, el("span", "label", template.label ?? name), count, about);
     const level = meter();
     line.append(what, level.root, el("span", ""));
     row.append(line);
     let shown = -1;
     updates.push((world) => {
       const { pool, parents } = world.templates[name]!;
-      const lit = pool.instances.filter((instance, i) => isLive(pool, instance) && parents[i] === spawner).length;
+      // A loop, not a filter: this runs every frame (37.L1).
+      let lit = 0;
+      pool.instances.forEach((instance, i) => {
+        if (parents[i] === spawner && isLive(pool, instance)) lit++;
+      });
       level.set(lit / template.size);
-      if (lit !== shown) count.textContent = `${(shown = lit)} of ${template.size}`;
+      if (lit !== shown) count.textContent = `${(shown = lit)} of ${template.size} live`;
     });
+    // Templates its own instances spawn, however deep (37.M2).
+    const deeper = spawns(name).filter((template) => !seen.has(template) && template !== name);
+    if (deeper.length > 0) {
+      const below = el("ul", "");
+      for (const template of deeper) below.append(templateRow(template, name, new Set([...seen, name])));
+      row.append(below);
+    }
     return row;
   };
 
   const tree = el("ul", "tree");
   for (const root of children(undefined)) tree.append(entityRow(root));
+  // Focus stays on the same row's button across a rebuild (36.M3).
+  const focused = (document.activeElement as HTMLElement | null)?.closest?.("[data-key]") as HTMLElement | null;
+  const key = focused !== null && container.contains(focused) ? focused.dataset.key : undefined;
   container.replaceChildren(tree);
+  if (key !== undefined) tree.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   const hierarchy = { update: (world: Scene) => updates.forEach((update) => update(world)) };
   hierarchy.update(world);
   return hierarchy;

@@ -54,13 +54,13 @@
       #hierarchy > .split { top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; }
       #inspectorDock > .split { top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; }
       #dock > .split { left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; }
-      @media (min-width: 800px) {
+      @media (min-width: 800px) and (min-height: 501px) {
         body[data-mode="edit"] { display: grid; grid-template-columns: var(--left, 230px) minmax(0, 1fr) var(--right, 340px);
           grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, 240px); grid-template-areas: "top top top" "left centre right" "dock dock right"; }
         #patch .patch-close { display: none; }
       }
       /* Phone: the scene under a top bar, a tab bar below, panels as drawers. */
-      @media (max-width: 799px) {
+      @media (max-width: 799px), (max-height: 500px) {
         #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; }
         #centre { position: fixed; top: var(--top); bottom: var(--tabbar); left: 0; right: 0; }
         #centre > .tabs, .split, #dock > .tabs, .transport .tempo, .transport .frame-time { display: none; }
@@ -70,7 +70,7 @@
         #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; box-sizing: border-box; height: var(--tabbar);
           padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--panel); border-top: 1px solid var(--line); }
         #tabbar button { flex: 1; min-width: 0; padding: 0 2px; font-size: 11px; background: none; border: 0; border-top: 2px solid transparent; opacity: 0.65; }
-        #tabbar button[aria-selected="true"] { border-top-color: #5568d8; background: #171a2c; opacity: 1; }
+        #tabbar button[aria-expanded="true"] { border-top-color: #5568d8; background: #171a2c; opacity: 1; }
       }
       /* Play: the scene alone. */
       body[data-mode="play"] #centre { position: fixed; inset: 0; }
@@ -107,6 +107,9 @@
       .template .row-line { opacity: 0.7; font-size: 13px; }
       .template .count { margin-left: auto; font-size: 11px; opacity: 0.8; white-space: nowrap; font-variant-numeric: tabular-nums; }
       .tree .hidden > .row-line .pick { opacity: 0.4; }
+      .tree .by-parent > .row-line .eye { opacity: 0.4; }
+      .row-line .eye[aria-pressed="true"] { color: #ff8c9a; opacity: 1; }
+      @media (max-width: 799px), (max-height: 500px) { .row-line { grid-template-columns: minmax(0, 1fr) 36px 44px; } .row-line .pick, .row-line .eye { min-height: 44px; } }
       .meter { position: relative; height: 4px; overflow: hidden; background: #1c1f30; border-radius: 2px; }
       .meter i { position: absolute; inset: 0; background: #6bdfb0; transform: scaleX(0); transform-origin: left; }
       .eye { width: 32px; height: 32px; padding: 0; font-size: 14px; background: none; border: 0; opacity: 0.6; }
@@ -220,6 +223,16 @@
       .chain .kind { flex: none; padding: 0 5px; font-size: 10px; border: 1px solid; border-radius: 8px; }
       .chain .what, .chain .feeds { margin: 3px 0; font-size: 11px; opacity: 0.6; overflow-wrap: anywhere; }
       .chain .setting { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0; }
+      .inspector-status { margin: 4px 0; color: #ff8c9a; font-size: 12px; }
+      .inspector-status:empty { display: none; }
+      .pair .sign { min-width: 44px; min-height: 44px; margin-left: 4px; padding: 0; }
+      /* A phone: fields at 16 px, so iOS doesn't zoom in on them (28.7); controls a finger can hit (28.6). */
+      @media (pointer: coarse) {
+        input.field, .detail input, select { font-size: 16px; min-height: 40px; }
+        .tabs button, .chip, .reset, .switch { min-height: 44px; }
+      }
+      .chain-status { margin: 0 0 6px; color: #ff8c9a; font-size: 12px; }
+      .chain-status:empty { display: none; }
       .chain .scrub { cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; opacity: 0.85; overflow-wrap: anywhere; }
       .chain .setting .field { width: 4.6em; padding: 2px 4px; font-size: 12px; }
       .chain .states { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
@@ -227,7 +240,7 @@
       .chain .state.lit { background: #3a2f5a; border-color: #b08cff; opacity: 1; }
       .chain .generator { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #343a5c; }
       .chain .switch { margin: 0; }
-      @media (max-width: 799px) { .chain .frame { width: 100%; } }
+      @media (max-width: 799px), (max-height: 500px) { .chain .frame { width: 100%; } }
 
       /* The Timeline, the Console and the Project panel. */
       .timeline { height: 100%; min-height: 180px; }
@@ -362,13 +375,13 @@
       </div>
       <div class="split" data-split="bottom" aria-hidden="true"></div>
     </section>
-    <nav id="tabbar" role="tablist" aria-label="Panels">
-      <button type="button" role="tab" data-drawer="hierarchy">Hierarchy</button>
-      <button type="button" role="tab" data-drawer="inspector">Inspector</button>
-      <button type="button" role="tab" data-drawer="devices">Devices</button>
-      <button type="button" role="tab" data-drawer="graph">Graph</button>
-      <button type="button" role="tab" data-drawer="timeline">Timeline</button>
-      <button type="button" role="tab" data-drawer="sounds">Sounds</button>
+    <nav id="tabbar" aria-label="Panels">
+      <button type="button" data-drawer="hierarchy">Hierarchy</button>
+      <button type="button" data-drawer="inspector">Inspector</button>
+      <button type="button" data-drawer="devices">Devices</button>
+      <button type="button" data-drawer="graph">Graph</button>
+      <button type="button" data-drawer="timeline">Timeline</button>
+      <button type="button" data-drawer="sounds">Sounds</button>
     </nav>
     <script type="module" src="./main.ts"></script>
   </body>

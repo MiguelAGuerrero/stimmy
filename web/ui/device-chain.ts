@@ -19,7 +19,7 @@
 
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import type { Chain, Device, DeviceKind, Output, Path } from "./devices.ts";
-import { keepPlace } from "./place.ts";
+import { keepPlace, notePlace } from "./place.ts";
 
 export interface GeneratorView {
   /** Shown beside its switch. */
@@ -44,8 +44,8 @@ export interface ChainHooks {
   /** Switch a generator on (to drive this entity) or off. */
   readonly setGenerator: (name: string, on: boolean) => void;
   readonly setGeneratorSetting: (name: string, key: string, value: number) => void;
-  /** Assign or unassign a rack. */
-  readonly assign: (rack: string, on: boolean) => void;
+  /** Assign or unassign a rack. Returns why not, if it cannot be built. */
+  readonly assign: (rack: string, on: boolean) => string | undefined;
   /** Set the number at `path` in the definition. Returns why not, if it cannot be built. */
   readonly setNumber: (path: Path, value: number) => string | undefined;
   /** Values now. */
@@ -96,17 +96,31 @@ function number(name: string, aria: string, value: number, commit: (value: numbe
   const field = el("input", "field");
   Object.assign(field, { type: "number", step: String(limits?.step ?? "any"), inputMode: "decimal" });
   if (limits !== undefined) Object.assign(field, { min: String(limits.min), max: String(limits.max) });
-  field.value = String(+value.toFixed(4));
+  // Six significant figures: a small value is not shown as 0 (39.L3).
+  const shown = (v: number) => String(+v.toPrecision(6));
+  field.value = shown(value);
   field.setAttribute("aria-label", aria);
-  const send = (v: number) => {
+  /** The last value that was taken, put back when one is refused. */
+  let good = value;
+  const send = (typed: number) => {
+    // A typed value keeps to a generator's limits, as a drag does (39.L1).
+    const v = limits !== undefined && Number.isFinite(typed) ? Math.min(Math.max(typed, limits.min), limits.max) : typed;
     const error = Number.isFinite(v) ? commit(v) : "not a number";
-    field.setAttribute("aria-invalid", String(error !== undefined));
-    field.title = error ?? "";
+    if (error === undefined) {
+      good = v;
+      if (v !== typed) field.value = shown(v);
+      return;
+    }
+    // Refused: the last good value comes back, and the panel says why (39.M2).
+    field.value = shown(good);
+    field.dispatchEvent(new CustomEvent("refused", { bubbles: true, detail: `${aria}: ${error}` }));
   };
   // After the change has finished moving focus, so a rebuild keeps it where it went.
   field.addEventListener("change", () => setTimeout(() => send(field.valueAsNumber)));
   const handle = el("span", "scrub", name);
   handle.title = "Drag sideways to change";
+  // A touch on the name drags; it doesn't focus the field and open the keyboard (39.L5).
+  handle.addEventListener("click", (event) => event.preventDefault());
   handle.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     handle.setPointerCapture(event.pointerId);
@@ -117,13 +131,19 @@ function number(name: string, aria: string, value: number, commit: (value: numbe
     const move = (e: PointerEvent) => {
       let v = from + (e.clientX - start) * per;
       if (limits !== undefined) v = Math.min(Math.max(Math.round(v / limits.step) * limits.step, limits.min), limits.max);
-      field.value = String(+v.toFixed(4));
+      field.value = shown(v);
       if (live) send(field.valueAsNumber);
     };
-    const end = () => {
+    const end = (e: PointerEvent) => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", end);
       handle.removeEventListener("pointercancel", end);
+      // A cancelled drag (the browser took the touch) puts the value back (39.L4).
+      if (e.type === "pointercancel") {
+        field.value = shown(from);
+        if (live) send(from);
+        return;
+      }
       if (!live && field.valueAsNumber !== from) send(field.valueAsNumber);
     };
     handle.addEventListener("pointermove", move);
@@ -144,14 +164,28 @@ function toggle(aria: string, on: boolean, change: (on: boolean) => void): HTMLI
 
 /** Fill `container` with the chain. */
 export function renderDeviceChain(container: HTMLElement, name: string, chain: Chain, hooks: ChainHooks): DeviceChain {
-  const restore = keepPlace(container, name, [".strip"]);
+  // The strip and each frame's cards keep their scroll across a rebuild (39.M3).
+  const PLACES = [".strip", ".cards"];
+  const restore = keepPlace(container, name, PLACES);
+  if (container.dataset.watched === undefined) {
+    container.dataset.watched = "";
+    // Scrolls are noted as they happen, so a rebuild while hidden knows them.
+    container.addEventListener("scroll", () => notePlace(container, PLACES), { capture: true, passive: true });
+    container.addEventListener("refused", (event) => {
+      const status = container.querySelector<HTMLElement>(".chain-status");
+      if (status !== null) status.textContent = (event as CustomEvent<string>).detail;
+    });
+  }
   const updates: (() => void)[] = [];
   container.replaceChildren();
 
   const chips = el("nav", "chips");
   chips.setAttribute("aria-label", "Jump to");
   const strip = el("div", "strip");
-  container.append(chips, strip);
+  // Why an edit was refused, in words, where a phone shows it (39.M2).
+  const status = el("p", "chain-status");
+  status.setAttribute("role", "status");
+  container.append(chips, status, strip);
   const addFrame = (title: string, colour: string, frame: HTMLElement) => {
     const chip = el("button", "chip", title);
     chip.type = "button";
@@ -225,7 +259,16 @@ export function renderDeviceChain(container: HTMLElement, name: string, chain: C
     const section = el("section", frame.assigned ? "frame" : "frame off");
     section.setAttribute("aria-label", frame.name);
     const header = el("header", "");
-    if (frame.from !== "own") header.append(toggle(`${frame.name} assigned`, frame.assigned, (on) => hooks.assign(frame.name, on)));
+    if (frame.from !== "own") {
+      const box = toggle(`${frame.name} assigned`, frame.assigned, (on) => {
+        const error = hooks.assign(frame.name, on);
+        if (error === undefined) return;
+        // Not built: the switch goes back, and the panel says why (39.M1).
+        box.checked = !on;
+        status.textContent = `${frame.name} can't be ${on ? "assigned" : "removed"}: ${error}`;
+      });
+      header.append(box);
+    }
     const from = frame.from === "own" ? "its own" : frame.from === "library" ? "library rack" : "rack";
     header.append(el("b", "", frame.from === "own" ? hooks.label : frame.name), el("span", "from", from));
     if (frame.about !== undefined) header.append(el("span", "about", frame.about));

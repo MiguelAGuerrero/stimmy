@@ -309,8 +309,9 @@ const labelOf = (name: string) => world.entities[name]!.label ?? name;
 /** Build the panels for the selected entity. */
 function showPanels(): void {
   const live = world.entities[selected]!;
-  // A pad held down is about to be replaced, and would never be let go.
-  for (const name of Object.keys(world.entities)) for (const input of GESTURES) hand.set(name, input, "pad", false);
+  // A pad held from the keyboard is about to be replaced, and would never be
+  // let go of. A finger's hold lets go wherever the finger lifts.
+  for (const name of Object.keys(world.entities)) for (const input of GESTURES) hand.set(name, input, "pad key", false);
   hierarchy = renderHierarchy(hierarchyRows, world, selected, hidden, {
     select,
     setHidden: (name, hide) => {
@@ -325,7 +326,8 @@ function showPanels(): void {
     label: labelOf(name),
     ...(live.parent === undefined ? {} : { parentLabel: labelOf(live.parent) }),
     gestures: GESTURES,
-    pad: (input, down) => hand.set(name, input, "pad", down),
+    pad: (input, down, owner) => hand.set(name, input, owner, down),
+    held: (input) => hand.isHeld(name, input),
     generators: (input) => [
       ...sources.filter((source) => source.target === name && source.drives === input).map((source) => ({ name: source.name, on: source.state !== undefined })),
       ...soundGenerators().filter((sound) => sound.target === name && sound.words.includes(input)).map((sound) => ({ name: sound.label, on: sound.playing })),
@@ -339,6 +341,7 @@ function showPanels(): void {
     setInput: (input, value) => (given[selected]![input] = value),
     setDefinition: (definition) => rebuild(name, { definition }),
     original: SCENE.entities[name as keyof typeof SCENE.entities].definition,
+    home: SCENE.entities[name as keyof typeof SCENE.entities].position,
     setPosition: (position) => {
       moveEntity(world, name, position);
       needsDraw = true;
@@ -401,7 +404,12 @@ function showPanels(): void {
       const chosen = new Set(world.entities[name]!.racks);
       if (on) chosen.add(rack);
       else chosen.delete(rack);
-      rebuild(name, { racks: offered.filter((r) => chosen.has(r)) });
+      try {
+        rebuild(name, { racks: offered.filter((r) => chosen.has(r)) });
+        return undefined;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
     },
     setNumber: (path, value) => {
       try {
@@ -729,23 +737,41 @@ attachGestures(canvas, hand, {
     }
     return hit;
   },
-  onTouch: select,
+  onTouch: (name) => {
+    // The touch's pointerdown is held back from the page, so a half-typed
+    // field would keep its focus and its text: commit it first (28.3).
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement || active instanceof HTMLSelectElement) active.blur();
+    select(name);
+  },
 });
 // Keyboard: F holds and J taps the selected entity, so both can be used at
 // once. A key held down does not repeat; keys typed into a field are not gestures.
 const KEYS: Record<string, string> = { f: "note", j: "hit" };
 const typing = (event: KeyboardEvent) => event.target instanceof HTMLInputElement && event.target.type !== "checkbox" && event.target.type !== "range";
+// Each key remembers the entity it went to, so a key held while the selection
+// changes is let go of from that entity, not the new one (32.2).
+const keysDown = new Map<string, string>();
 window.addEventListener("keydown", (event) => {
-  const input = KEYS[event.key.toLowerCase()];
-  if (input === undefined || event.repeat || event.metaKey || event.ctrlKey || event.altKey || typing(event)) return;
-  hand.set(selected, input, `key ${event.key.toLowerCase()}`, true);
+  const key = event.key.toLowerCase();
+  const input = KEYS[key];
+  if (input === undefined || event.repeat || keysDown.has(key) || event.metaKey || event.ctrlKey || event.altKey || typing(event)) return;
+  keysDown.set(key, selected);
+  hand.set(selected, input, `key ${key}`, true);
 });
 window.addEventListener("keyup", (event) => {
-  const input = KEYS[event.key.toLowerCase()];
-  if (input !== undefined) hand.set(selected, input, `key ${event.key.toLowerCase()}`, false);
+  const key = event.key.toLowerCase();
+  const input = KEYS[key];
+  const entity = keysDown.get(key);
+  if (input === undefined || entity === undefined) return;
+  keysDown.delete(key);
+  hand.set(entity, input, `key ${key}`, false);
 });
 // A key released while the window is not focused is never reported: let go of everything.
-window.addEventListener("blur", () => hand.releaseAll());
+window.addEventListener("blur", () => {
+  keysDown.clear();
+  hand.releaseAll();
+});
 // Which drawing interface was chosen, for checking on real devices.
 const backend = renderer.backend as { isWebGPUBackend?: boolean };
 document.body.dataset.backend = backend.isWebGPUBackend ? "webgpu" : "webgl2";
