@@ -123,7 +123,7 @@ Each slice is the least that works, checked on a phone and a desktop, and review
 0. **Done (step 35).** **Rename behaviour to rack in the code.**
    - Covers `src/scene/behaviour.ts`, the registry's `behaviours`, the `behaviours` key of entity definitions and placements, `assignBehaviours`, the docs and CLAUDE.md.
    - A rename only: no change in what anything does. Tests pass unchanged apart from names.
-1. **The shell.**
+1. **Done (step 36).** **The shell.**
    - The docked layout on a desktop, the tab bar and drawer on a phone.
    - Edit/Play, and the scene view in its own panel.
    - The existing Inspector moves to the right, Debug to the Console tab, and the patch view to the Graph tab.

@@ -7,8 +7,8 @@
 // the time that has passed, gives every shape its entity's exposed values, and
 // draws. When nothing is changing the loop does no stepping and no drawing.
 //
-// The editor around it is in ui/: a toolbar whose buttons open one panel at a
-// time in a sheet at the bottom (inspector, racks, sources, debug).
+// The editor around it is in ui/: a shell of docked panels on a desktop and
+// tabbed drawers on a phone (ui/shell.ts), in Edit or in Play.
 
 import * as THREE from "three/webgpu";
 import type { Patch, State } from "../src/core/index.ts";
@@ -16,7 +16,8 @@ import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { drawScene } from "./render/draw.ts";
 import { createHand } from "./ui/hand.ts";
 import { attachGestures } from "./ui/gestures.ts";
-import { attachToolbar } from "./ui/toolbar.ts";
+import { attachShell, type Panel } from "./ui/shell.ts";
+import { renderHierarchy } from "./ui/hierarchy.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { renderRacks } from "./ui/racks.ts";
 import { patchGraph } from "./ui/patch-graph.ts";
@@ -217,51 +218,46 @@ function rebuild(change: { definition?: EntityDefinition; racks?: string[] }): v
   state = live.state;
   program = compile(patch);
   shownNodes = named();
-  showPanel(toolbar.open);
+  showPanels();
   showPatch();
   needsDraw = true;
 }
 
-// The editor: the toolbar, and the panels it opens.
+// The editor: the panels, built for the selected entity whether or not they
+// show, and kept live only while they do.
+const hierarchyRows = document.querySelector<HTMLElement>("#hierarchyRows")!;
 const inspectorPanel = document.querySelector<HTMLElement>("#inspector")!;
 const racksPanel = document.querySelector<HTMLElement>("#racks")!;
 let inspector: Inspector | undefined;
-/** Build the open panel for the selected entity; the others are left as they are. */
-function showPanel(open: string | null): void {
+/** Build the panels for the selected entity. */
+function showPanels(): void {
   const live = world.entities[selected]!;
-  inspector = undefined;
-  if (open === "inspector") {
-    inspector = renderInspector(inspectorPanel, selected, live, {
-      gestures: GESTURES,
-      inputValue: (input) => given[selected]![input]!,
-      setInput: (input, value) => (given[selected]![input] = value),
-      setDefinition: (definition) => rebuild({ definition }),
-      original: SCENE.entities[selected as keyof typeof SCENE.entities].definition,
-      setPosition: (position) => {
-        moveEntity(world, selected, position);
-        needsDraw = true;
-      },
-    });
-    inspector.update(live);
-  }
-  if (open === "racks") renderRacks(racksPanel, selected, live, (racks) => rebuild({ racks }));
+  renderHierarchy(hierarchyRows, world, selected, select);
+  inspector = renderInspector(inspectorPanel, selected, live, {
+    gestures: GESTURES,
+    inputValue: (input) => given[selected]![input]!,
+    setInput: (input, value) => (given[selected]![input] = value),
+    setDefinition: (definition) => rebuild({ definition }),
+    original: SCENE.entities[selected as keyof typeof SCENE.entities].definition,
+    setPosition: (position) => {
+      moveEntity(world, selected, position);
+      needsDraw = true;
+    },
+  });
+  inspector.update(live);
+  renderRacks(racksPanel, selected, live, (racks) => rebuild({ racks }));
   needsDraw = true;
 }
-const sheet = document.querySelector<HTMLElement>("#sheet")!;
-const toolbar = attachToolbar(document.querySelector("#toolbar")!, sheet, (open) => {
-  if (open !== null) closePatch();
-  showPanel(open);
-});
 
-// The patch view: the selected entity's patch, full screen and live
-// (ui/patch-view.ts). It opens from the toolbar and covers the scene, which
-// keeps running underneath.
+// The Graph: the selected entity's patch, live (ui/patch-view.ts). A tab beside
+// the scene on a desktop, the whole scene view on a phone; the scene keeps
+// running underneath.
 const patchSection = document.querySelector<HTMLElement>("#patch")!;
-const patchButton = document.querySelector<HTMLButtonElement>("#patchOpen")!;
 let patchView: PatchView | undefined;
-/** Draw the patch view afresh for the selected entity, if it is open. */
+/** Draw the Graph afresh for the selected entity, if it shows. */
 function showPatch(): void {
-  if (patchSection.hidden) return;
+  patchView = undefined;
+  if (!shell.showing("graph")) return;
   const live = world.entities[selected]!;
   const wired = sources.filter((source) => source.target === selected).map((source) => ({ name: source.name, input: source.drives }));
   const graph = patchGraph(selected, live, LIBRARY, wired);
@@ -276,22 +272,20 @@ function showPatch(): void {
     op: (id) => ops.get(id) ?? "",
   });
 }
-function openPatch(): void {
-  toolbar.show(null);
-  patchSection.hidden = false;
-  patchButton.setAttribute("aria-pressed", "true");
-  showPatch();
-}
-function closePatch(): void {
-  if (patchSection.hidden) return;
-  patchSection.hidden = true;
-  patchButton.setAttribute("aria-pressed", "false");
-  patchView = undefined;
-}
-patchButton.addEventListener("click", () => (patchSection.hidden ? openPatch() : closePatch()));
-patchSection.querySelector(".patch-close")!.addEventListener("click", closePatch);
-window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closePatch();
+
+// Which panels show: the installed app opens in Play, as someone uses it to
+// feel better; the site opens in Edit.
+const installed = window.matchMedia("(display-mode: standalone)").matches;
+/** The panels showing when they were last looked at, so a change of tab rebuilds only the Graph. */
+let shown = "";
+const shell = attachShell(document.body, installed ? "play" : "edit", () => {
+  const now = (["graph", "console", "inspector"] as Panel[]).filter((panel) => shell.showing(panel)).join(" ");
+  if (now !== shown) {
+    shown = now;
+    showPatch();
+  }
+  needsDraw = true;
+  resize();
 });
 document.querySelector("#selected")!.textContent = selected;
 
@@ -348,10 +342,10 @@ function showData(dt: number): void {
   for (const slider of sources.flatMap((source) => Object.values(source.settings))) {
     slider.nextElementSibling!.textContent = slider.valueAsNumber.toFixed(2);
   }
-  inspector?.update(world.entities[selected]!);
+  if (shell.showing("inspector")) inspector?.update(world.entities[selected]!);
   patchView?.update();
-  // The rest is only worth computing while the panel is showing.
-  if (toolbar.open !== "debug") return;
+  // The rest is only worth computing while the Console is showing.
+  if (!shell.showing("console")) return;
 
   const gaps = timing.gaps;
   const average = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
@@ -433,28 +427,40 @@ function showData(dt: number): void {
   });
 }
 
+/** How far from an entity's centre must stay in view: its resting radius and some glow. */
+function reach(name: string): number {
+  return (world.entities[name]!.definition.properties.radius?.rest ?? 40) + 30;
+}
+
 /**
- * Where the scene's origin is on screen, in CSS pixels from the top left: the
- * middle of the screen, or of the part above the sheet while one is open, so
- * the circle is never hidden behind a panel.
+ * Where the scene's origin is on the canvas, in CSS pixels from its top left:
+ * the middle of the part not under a drawer, moved if need be so the selected
+ * entity stays in view (findings 30.1 and 32.1).
  */
 function origin(): { x: number; y: number } {
-  const free = window.innerHeight - (sheet.hidden ? 0 : sheet.getBoundingClientRect().height);
-  return { x: window.innerWidth / 2, y: free / 2 };
+  const box = canvas.getBoundingClientRect();
+  const drawer = shell.covering();
+  const height = drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0);
+  const at = world.placed[selected]!;
+  const margin = reach(selected);
+  const keep = (centre: number, offset: number, size: number) =>
+    size < 2 * margin ? centre : Math.min(Math.max(centre, margin - offset), size - margin - offset);
+  return { x: keep(box.width / 2, at.x, box.width), y: keep(height / 2, at.y, height) };
 }
 
 /** The size and centre last laid out, so a resize that changes neither does nothing. */
 let laidOut = "";
 function resize(): void {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (width === 0 || height === 0) return;
   // One unit is one CSS pixel, with the origin at `origin()`.
-  const { y } = origin();
-  const layout = `${width} ${height} ${y} ${window.devicePixelRatio}`;
+  const { x, y } = origin();
+  const layout = `${width} ${height} ${x} ${y} ${window.devicePixelRatio}`;
   if (layout === laidOut) return;
   laidOut = layout;
-  camera.left = -width / 2;
-  camera.right = width / 2;
+  camera.left = -x;
+  camera.right = width - x;
   camera.top = y;
   camera.bottom = y - height;
   camera.updateProjectionMatrix();
@@ -478,8 +484,9 @@ function select(name: string): void {
   shownNodes = named();
   history.length = 0;
   document.querySelector("#selected")!.textContent = name;
-  showPanel(toolbar.open);
+  showPanels();
   showPatch();
+  resize();
 }
 
 // Gestures: a touch on an entity selects it and taps it; held, it holds
@@ -520,9 +527,10 @@ window.addEventListener("blur", () => hand.releaseAll());
 const backend = renderer.backend as { isWebGPUBackend?: boolean };
 document.body.dataset.backend = backend.isWebGPUBackend ? "webgpu" : "webgl2";
 
-window.addEventListener("resize", resize);
-// The sheet opening, closing or changing height moves the scene's centre.
-new ResizeObserver(() => resize()).observe(sheet);
+// The canvas or a drawer changing size moves the scene's centre.
+const resizing = new ResizeObserver(() => resize());
+for (const element of [canvas, ...document.querySelectorAll<HTMLElement>(".panel")]) resizing.observe(element);
+showPanels();
 resize();
 requestAnimationFrame(frame);
 

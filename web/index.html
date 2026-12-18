@@ -15,24 +15,67 @@
     <meta name="apple-mobile-web-app-title" content="stimmy" />
     <style>
       html, body { margin: 0; height: 100%; background: #07070c; color: #d8d8e0; font: 14px system-ui, sans-serif; overflow: hidden; }
-      canvas#view { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       button { font: inherit; color: inherit; }
+      [hidden] { display: none !important; }
+      :root { --top: calc(44px + env(safe-area-inset-top)); --tabbar: calc(54px + env(safe-area-inset-bottom)); --line: #23263a; --panel: #0d0d15; }
 
-      /* The toolbar: a slim bar across the top. */
-      #toolbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 6px;
-        padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left));
-        background: linear-gradient(rgba(7, 7, 12, 0.85), rgba(7, 7, 12, 0)); }
-      #toolbar .selected { margin-right: auto; padding: 4px 8px; font-size: 13px; opacity: 0.75; }
-      #toolbar button { padding: 6px 10px; font-size: 13px; background: rgba(20, 20, 30, 0.8); border: 1px solid #343a5c; border-radius: 6px; }
-      #toolbar button[aria-pressed="true"] { background: #3a4378; border-color: #5568d8; }
-      #toolbar kbd { margin-left: 6px; }
-      #toolbar { overflow-x: auto; scrollbar-width: none; }
-      #toolbar > * { flex: none; }
+      /* The editor's shell (ui/shell.ts). Desktop: docked panels in a grid. */
+      #topbar { grid-area: top; display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: var(--top);
+        padding: env(safe-area-inset-top) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
+        background: var(--panel); border-bottom: 1px solid var(--line); }
+      #topbar .brand { font-weight: 600; opacity: 0.85; }
+      #topbar .selected { margin-right: auto; font-size: 13px; opacity: 0.6; }
+      #mode { padding: 6px 14px; font-size: 13px; background: #2a2f4a; border: 1px solid #4a5280; border-radius: 6px; }
+      #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+      #sceneView { position: relative; flex: 1; min-height: 0; }
+      canvas#view { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      .tabs { display: flex; gap: 2px; flex: none; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
+      .tabs button { padding: 7px 12px; font-size: 12px; background: none; border: 0; border-bottom: 2px solid transparent; opacity: 0.6; }
+      .tabs button[aria-selected="true"] { border-bottom-color: #5568d8; opacity: 1; }
+      .panel { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
+      .panel > h2 { flex: none; margin: 0; padding: 7px 12px; font: 600 12px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.6; border-bottom: 1px solid var(--line); }
+      .panel .body { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 12px; }
+      #hierarchy { grid-area: left; border-right: 1px solid var(--line); }
+      #inspectorDock { grid-area: right; border-left: 1px solid var(--line); }
+      #dock { grid-area: dock; border-top: 1px solid var(--line); }
+      #dock > .body > [data-panel] { max-width: 900px; }
+      #tabbar { display: none; }
+      .split { position: absolute; z-index: 1; touch-action: none; }
+      .split:hover, .split:active { background: rgba(85, 104, 216, 0.4); }
+      #hierarchy > .split { top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; }
+      #inspectorDock > .split { top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; }
+      #dock > .split { left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; }
+      @media (min-width: 800px) {
+        body[data-mode="edit"] { display: grid; grid-template-columns: var(--left, 200px) minmax(0, 1fr) var(--right, 340px);
+          grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, 240px); grid-template-areas: "top top top" "left centre right" "dock dock right"; }
+        #patch .patch-close { display: none; }
+      }
+      /* Phone: the scene under a top bar, a tab bar below, panels as drawers. */
+      @media (max-width: 799px) {
+        #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; }
+        #centre { position: fixed; top: var(--top); bottom: var(--tabbar); left: 0; right: 0; }
+        #centre > .tabs, .split, #dock > .tabs { display: none; }
+        #hierarchy, #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; height: 50%; border: 0;
+          border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); background: var(--panel); }
+        .panel .body { padding-left: calc(12px + env(safe-area-inset-left)); padding-right: calc(12px + env(safe-area-inset-right)); }
+        #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; box-sizing: border-box; height: var(--tabbar);
+          padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--panel); border-top: 1px solid var(--line); }
+        #tabbar button { flex: 1; min-width: 0; padding: 0 2px; font-size: 11px; background: none; border: 0; border-top: 2px solid transparent; opacity: 0.65; }
+        #tabbar button[aria-selected="true"] { border-top-color: #5568d8; background: #171a2c; opacity: 1; }
+      }
+      /* Play: the scene alone. */
+      body[data-mode="play"] #centre { position: fixed; inset: 0; }
+      body[data-mode="play"] :is(#hierarchy, #inspectorDock, #dock, #tabbar, #centre > .tabs, #topbar > :not(#mode)) { display: none !important; }
+      body[data-mode="play"] #topbar { position: fixed; top: 0; left: auto; right: 0; z-index: 3; height: auto; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 0; background: none; border: 0; }
+      body[data-mode="play"] #mode { opacity: 0.35; background: none; }
 
-      /* The patch view: full screen, under the toolbar. */
-      #patch { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; background: #07070c;
-        padding: calc(52px + env(safe-area-inset-top)) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-      #patch[hidden] { display: none; }
+      /* The Hierarchy. */
+      ul.rows { margin: 4px 0; padding: 0; list-style: none; }
+      ul.rows button { width: 100%; padding: 8px 10px; text-align: left; background: none; border: 0; border-radius: 6px; }
+      ul.rows button[aria-current="true"] { background: #2a2f4a; }
+
+      /* The Graph: the patch view, filling the scene view. */
+      #patch { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; padding-top: 8px; background: #07070c; }
       #patch > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px; }
       #patch .patch-title { flex: 1; margin: 0; font: 600 15px system-ui, sans-serif; }
       #patch .patch-legend { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
@@ -56,41 +99,36 @@
       .patch-box i { font-style: normal; font-variant-numeric: tabular-nums; color: #fff; }
       .patch-box.input, .patch-box.source, .patch-box.property { border-style: dotted; border-color: #8a90b0 !important; }
       .patch-box.chosen { background: #2a2f4a; }
-      .patch-detail { max-height: 38vh; overflow: auto; padding: 8px calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) 14px;
+      .patch-detail { max-height: 38%; overflow: auto; padding: 8px calc(14px + env(safe-area-inset-right)) 12px 14px;
         background: rgba(16, 16, 24, 0.97); border-top: 1px solid #343a5c; }
-      .patch-detail[hidden] { display: none; }
       .patch-detail h3 { margin: 2px 0; font-size: 15px; }
       .patch-detail .hint { margin: 2px 0 8px; font-size: 12px; opacity: 0.6; }
       .patch-detail table { border-collapse: collapse; font: 12px ui-monospace, Menlo, Consolas, monospace; }
       .patch-detail td { padding: 1px 10px 1px 0; }
       .patch-detail td.now { text-align: right; font-variant-numeric: tabular-nums; }
 
-      /* The sheet: one panel at a time, from the bottom. */
-      #sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; max-width: 560px; margin: 0 auto; max-height: 50vh; overflow: auto;
-        padding: 10px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
-        background: rgba(16, 16, 24, 0.96); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
-      #sheet[hidden] { display: none; }
-      #sheet > header { position: sticky; top: -10px; display: flex; align-items: center; justify-content: space-between; padding: 6px 0; background: inherit; }
-      #sheet > header h2 { margin: 0; font: 600 13px system-ui, sans-serif; opacity: 0.7; }
-      #sheet > header button { width: 36px; height: 36px; font-size: 20px; background: none; border: 0; }
-      #sheet h3 { margin: 4px 0 8px; font-size: 15px; }
-      #sheet h4 { margin: 14px 0 4px; font: 600 12px system-ui, sans-serif; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.04em; }
-      #sheet .row { display: grid; grid-template-columns: 5.5em 1fr 3em; align-items: center; gap: 8px; margin: 6px 0; }
-      #sheet .pair { display: flex; gap: 16px; margin: 6px 0; }
-      #sheet .check { display: flex; gap: 8px; align-items: baseline; margin: 10px 0; }
-      #sheet .hint { margin: 6px 0; font-size: 12px; opacity: 0.6; }
-      #sheet output { font-variant-numeric: tabular-nums; text-align: right; }
+      /* What the panels hold. */
+      .panel h3 { margin: 8px 0; font-size: 15px; }
+      .panel h4 { margin: 14px 0 4px; font: 600 12px system-ui, sans-serif; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.04em; }
+      .panel .row { display: grid; grid-template-columns: 5.5em 1fr 3em; align-items: center; gap: 8px; margin: 6px 0; }
+      .panel .pair { display: flex; gap: 16px; margin: 6px 0; }
+      .panel .check { display: flex; gap: 8px; align-items: baseline; margin: 10px 0; }
+      .panel .hint { margin: 6px 0; font-size: 12px; opacity: 0.6; }
+      .panel output { font-variant-numeric: tabular-nums; text-align: right; }
       table.properties { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
       table.properties th { padding: 2px 4px; font-weight: 400; text-align: left; opacity: 0.7; }
       table.properties td { padding: 2px 4px; }
       table.properties td.now { min-width: 3.5em; opacity: 0.8; }
+      table.properties .field { width: 100%; min-width: 3em; box-sizing: border-box; }
       .field { width: 5em; padding: 4px; color: inherit; background: #0c0c14; border: 1px solid #343a5c; border-radius: 4px; font: inherit; }
       select.field { width: auto; min-width: 7em; }
       .field:disabled { opacity: 0.35; }
       .field[aria-invalid="true"] { border-color: #d85555; }
       .reset { margin-top: 12px; padding: 6px 10px; background: #2a2f4a; border: 1px solid #4a5280; border-radius: 6px; }
+      #devices { display: flex; flex-wrap: wrap; gap: 0 32px; }
+      #devices > section { flex: 1 1 260px; }
 
-      /* The debug panel, inside the sheet. */
+      /* The Console: for now, the debug panel. */
       #data { margin: 0 0 8px; white-space: pre; overflow-x: auto; font: 12px ui-monospace, Menlo, Consolas, monospace; }
       #graph { display: block; width: 100%; max-width: 400px; height: 120px; background: #0c0c14; border-radius: 4px; }
       #legend { margin-top: 6px; font: 11px system-ui, sans-serif; opacity: 0.8; }
@@ -99,48 +137,78 @@
       @media (hover: none) { kbd, .keys { display: none; } }
     </style>
   </head>
-  <body>
-    <canvas id="view" aria-label="The scene: touch a circle to select and tap it, keep holding to hold"></canvas>
-    <nav id="toolbar" aria-label="Editor">
+  <body data-mode="edit">
+    <header id="topbar">
+      <button type="button" id="mode" data-mode-toggle>Play</button>
+      <span class="brand">stimmy</span>
       <span class="selected" id="selected"></span>
-      <button type="button" data-sheet="inspector" aria-pressed="false">Inspector</button>
-      <button type="button" data-sheet="racks" aria-pressed="false">Racks</button>
-      <button type="button" data-sheet="sources" aria-pressed="false">Sources</button>
-      <button type="button" data-sheet="debug" aria-pressed="false">Debug</button>
-      <button type="button" id="patchOpen" aria-pressed="false">Patch</button>
+    </header>
+    <aside id="hierarchy" class="panel" data-panel="hierarchy" aria-label="Hierarchy">
+      <h2>Hierarchy</h2>
+      <div class="body" id="hierarchyRows"></div>
+      <div class="split" data-split="left" aria-hidden="true"></div>
+    </aside>
+    <main id="centre">
+      <nav class="tabs" role="tablist" aria-label="Centre">
+        <button type="button" role="tab" data-centre="scene">Scene</button>
+        <button type="button" role="tab" data-centre="graph">Graph</button>
+      </nav>
+      <div id="sceneView">
+        <canvas id="view" aria-label="The scene: touch a circle to select and tap it, keep holding to hold"></canvas>
+        <section id="patch" data-panel="graph" aria-label="Graph" hidden>
+          <header>
+            <h2 class="patch-title"></h2>
+            <button type="button" class="patch-fit" aria-pressed="false">Fit</button>
+            <button type="button" class="patch-close" data-close aria-label="Close the graph">×</button>
+            <div class="patch-legend"></div>
+          </header>
+          <p class="patch-hint">Live, left to right: what it reads, to what it draws. A lit wire is carrying a value; dashed is a loop. Touch a box for its parts.</p>
+          <div class="patch-body"></div>
+          <section class="patch-detail" aria-label="Parts" hidden></section>
+        </section>
+      </div>
+    </main>
+    <aside id="inspectorDock" class="panel" data-panel="inspector" aria-label="Inspector">
+      <h2>Inspector</h2>
+      <div class="body" id="inspector"></div>
+      <div class="split" data-split="right" aria-hidden="true"></div>
+    </aside>
+    <section id="dock" class="panel" data-panel="dock" aria-label="Dock">
+      <nav class="tabs" role="tablist" aria-label="Dock">
+        <button type="button" role="tab" data-dock="devices">Devices</button>
+        <button type="button" role="tab" data-dock="console">Console</button>
+      </nav>
+      <div class="body">
+        <div data-panel="devices" id="devices">
+          <section id="racks"></section>
+          <section id="sources">
+            <h3>Sources</h3>
+            <p class="hint">Taps and holds without your hands. Each drives the entity chosen under it, whichever is selected.</p>
+            <label class="check"><input id="metronomeOn" type="checkbox" /> metronome: taps every period</label>
+            <label class="row">taps <select id="metronomeTarget" class="field"></select></label>
+            <label class="row">period <input id="period" type="range" min="0.3" max="2" step="0.05" value="1" /><output></output></label>
+            <label class="check"><input id="holderOn" type="checkbox" /> holder: holds, then lets go</label>
+            <label class="row">holds <select id="holderTarget" class="field"></select></label>
+            <label class="row">hold <input id="hold" type="range" min="0.2" max="5" step="0.1" value="2" /><output></output></label>
+            <label class="row">release <input id="release" type="range" min="0.2" max="5" step="0.1" value="3" /><output></output></label>
+          </section>
+        </div>
+        <div data-panel="console" id="debug">
+          <p class="hint keys">Keys: <kbd>F</kbd> holds and <kbd>J</kbd> taps the selected entity.</p>
+          <pre id="data"></pre>
+          <canvas id="graph" width="680" height="240"></canvas>
+          <div id="legend">Last 4 seconds. Thin: wanted. Thick: value.<i style="background:#7fb0ff"></i>radius<i style="background:#ffc46b"></i>glow</div>
+        </div>
+      </div>
+      <div class="split" data-split="bottom" aria-hidden="true"></div>
+    </section>
+    <nav id="tabbar" role="tablist" aria-label="Panels">
+      <button type="button" role="tab" data-drawer="hierarchy">Hierarchy</button>
+      <button type="button" role="tab" data-drawer="inspector">Inspector</button>
+      <button type="button" role="tab" data-drawer="devices">Devices</button>
+      <button type="button" role="tab" data-drawer="graph">Graph</button>
+      <button type="button" role="tab" data-drawer="console">Console</button>
     </nav>
-    <section id="patch" aria-label="Patch" hidden>
-      <header>
-        <h2 class="patch-title"></h2>
-        <button type="button" class="patch-fit" aria-pressed="false">Fit</button>
-        <button type="button" class="patch-close" aria-label="Close the patch view">×</button>
-        <div class="patch-legend"></div>
-      </header>
-      <p class="patch-hint">Live, left to right: what it reads, to what it draws. A lit wire is carrying a value; dashed is a loop. Touch a box for its parts.</p>
-      <div class="patch-body"></div>
-      <section class="patch-detail" aria-label="Parts" hidden></section>
-    </section>
-    <section id="sheet" aria-label="Panel" hidden>
-      <header><h2 data-sheet-title></h2><button type="button" data-sheet-close aria-label="Close">×</button></header>
-      <div data-panel="inspector" data-title="Inspector" id="inspector"></div>
-      <div data-panel="racks" data-title="Racks" id="racks"></div>
-      <div data-panel="sources" data-title="Sources: taps and holds without your hands" id="sources">
-        <p class="hint">Each source drives the entity chosen under it, whichever is selected.</p>
-        <label class="check"><input id="metronomeOn" type="checkbox" /> metronome: taps every period</label>
-        <label class="row">taps <select id="metronomeTarget" class="field"></select></label>
-        <label class="row">period <input id="period" type="range" min="0.3" max="2" step="0.05" value="1" /><output></output></label>
-        <label class="check"><input id="holderOn" type="checkbox" /> holder: holds, then lets go</label>
-        <label class="row">holds <select id="holderTarget" class="field"></select></label>
-        <label class="row">hold <input id="hold" type="range" min="0.2" max="5" step="0.1" value="2" /><output></output></label>
-        <label class="row">release <input id="release" type="range" min="0.2" max="5" step="0.1" value="3" /><output></output></label>
-      </div>
-      <div data-panel="debug" data-title="Debug: data generated each step" id="debug">
-        <p class="hint keys">Keys: <kbd>F</kbd> holds and <kbd>J</kbd> taps the selected entity.</p>
-        <pre id="data"></pre>
-        <canvas id="graph" width="680" height="240"></canvas>
-        <div id="legend">Last 4 seconds. Thin: wanted. Thick: value.<i style="background:#7fb0ff"></i>radius<i style="background:#ffc46b"></i>glow</div>
-      </div>
-    </section>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

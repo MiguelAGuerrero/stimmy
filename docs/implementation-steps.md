@@ -552,6 +552,30 @@ Built: a rename only.
 
 Checks: 156 tests pass unchanged apart from names; typecheck and build pass; on an emulated phone the Racks panel switches breathing off and on. No errors.
 
+### Step 36: the editor's shell (editor plan, slice 1)
+
+The first slice of [editor-plan.md](editor-plan.md): panels where a Unity, Unreal or DAW user looks for them, in place of the toolbar's chips and the sheet.
+
+Built:
+- **`web/ui/shell.ts`, `attachShell(root, mode, onChange)`:** shows and hides the panels and tells the page when what shows changes. `showing(panel)` says whether a panel is on screen; `covering()` gives the part of the scene a drawer covers.
+  - **Desktop (800 px and wider):** a top bar; the Hierarchy on the left; the Scene view in the centre with the Graph as a second tab; the Inspector on the right, full height; a bottom dock with Devices and Console tabs. Dragging the edge of the Hierarchy, the Inspector or the dock resizes it.
+  - **Phone:** a top bar, the Scene view, and a tab bar of Hierarchy, Inspector, Devices, Graph and Console. A tab opens its panel as a drawer over the lower half of the scene; the same tab or Escape closes it. The Graph covers the whole scene view, with a × to close it.
+  - **Edit and Play:** the top bar's button switches. Play shows the scene alone, with a faint Edit button in the top right. The installed app opens in Play; the site opens in Edit (the plan's open question 2, as recommended).
+- **The panels, for now:**
+  - **Hierarchy** (`web/ui/hierarchy.ts`): one row per entity, the selected one marked; a touch on a row selects it. The tree, meters and template instances are slice 2.
+  - **Inspector:** the existing inspector, unchanged.
+  - **Devices:** the Racks panel and the Sources panel side by side, until the device chain (slice 4) replaces both.
+  - **Console:** the debug panel, until the Timeline and the Console proper (slice 6).
+  - **Graph:** step 34's patch view, unchanged apart from where it sits.
+- **The scene view is its own panel.** The canvas fills it, not the window, and the scene's origin is the middle of the part no drawer covers, moved if need be so the selected entity stays in view (findings 30.1 and 32.1). The camera's left and right edges are no longer symmetric about the origin.
+- **The toolbar (`web/ui/toolbar.ts`) and the sheet are gone,** and with them the toolbar's overflow (findings 28.2 and 34.H2).
+- Every panel is built when the selection changes, whether it shows or not; only the ones showing are kept live each frame. The Graph is drawn only while it shows.
+
+Checks: typecheck, 156 tests and the build pass. On an emulated phone: each tab opens its drawer with the scene above it; selecting the small circle from the Hierarchy moves the camera so it shows above the drawer; touching the circle above an open drawer selects it; the Graph and the Console fill and update; Play shows only the scene and a faint Edit. On a 1280 × 800 desktop: the docked layout, the Graph tab with the Console below it, and a dragged split widens the Inspector. No errors.
+
+- **Agrees:** the plan's layout, in both forms, and Play as the experience.
+- **Not yet:** the transport, clock, tempo and frame meter in the top bar (slice 5); the Timeline and Project tabs (slice 6); a selection outline and move gizmo in the scene view. Split sizes are not remembered between visits. With the circle selected and a drawer open, the small circle can be above the visible part.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -569,6 +593,6 @@ Checks: 156 tests pass unchanged apart from names; typecheck and build pass; on 
 | Time series of states: history triggered by a clock | Proposed; same primitive |
 | Event times finer than a step | Needs inputs to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
-| Debug panel layout on phones | Usable but covers the controls |
+| Debug panel layout on phones | In the Console drawer (step 36); the Timeline and Console proper are editor slice 6 |
 | Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in code |
 | The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true while breathing is assigned. With breathing unassigned the page rests (step 22) |

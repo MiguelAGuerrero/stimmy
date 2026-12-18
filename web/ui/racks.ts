@@ -8,7 +8,7 @@ export function renderRacks(container: HTMLElement, name: string, live: LiveEnti
   container.replaceChildren();
   const heading = document.createElement("h3");
   heading.className = "entity-name";
-  heading.textContent = name;
+  heading.textContent = `Racks: ${name}`;
   container.append(heading);
   const offered = Object.entries(live.definition.racks ?? {});
   if (offered.length === 0) {
