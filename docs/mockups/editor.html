@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <!--
   A static mockup of the scene editor proposed in docs/editor-plan.md. Not the
-  app: no engine, nothing runs. Open it with #desktop, #phone-inspector,
-  #phone-graph or #phone-play to see each layout; the screenshots in this folder
-  were taken from it.
+  app: no engine, nothing runs, and the live values are invented (the settings
+  and link amounts are the circle's real ones). Open it with #desktop,
+  #phone-inspector, #phone-devices, #phone-graph or #phone-play to see each
+  layout; the screenshots in this folder were taken from it.
 -->
 <html lang="en">
 <head>
@@ -25,9 +26,10 @@
   .tabs span.on { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-bottom-color: var(--panel); margin-bottom: -1px; border-radius: 6px 6px 0 0; }
   .btn { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); color: var(--text); }
   .btn.on { background: #2a3160; border-color: var(--accent); }
+  .dim { color: var(--dim); }
 
   /* ---------------------------------------------------------- desktop */
-  #desktop { grid-template-rows: 44px 1fr 220px; grid-template-columns: 240px 1fr 330px; }
+  #desktop { grid-template-rows: 44px 1fr 268px; grid-template-columns: 240px 1fr 330px; }
   .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel2); border-bottom: 1px solid var(--line); }
   .topbar .brand { font-weight: 700; margin-right: 8px; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
@@ -67,7 +69,6 @@
   .comp { border-bottom: 1px solid var(--line); }
   .comp > header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--panel2); }
   .comp > header b { flex: 1; }
-  .comp > header .tag { width: 10px; height: 10px; border-radius: 3px; }
   .comp .body { padding: 8px 10px; display: grid; gap: 7px; }
   .field { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 8px; }
   .field label { color: var(--dim); }
@@ -77,31 +78,52 @@
   .knob label { color: var(--dim); }
   .knob output { text-align: right; font-variant-numeric: tabular-nums; }
   /* A property's modulation bar, after Bitwig: the range, the rest mark, a
-     segment for what each modulator adds now, and the value. */
+     segment for what each device adds now (in its rack's colour), and the value. */
   .mod { position: relative; height: 18px; background: #0a0b12; border: 1px solid var(--line); border-radius: 4px; }
   .mod .seg2 { position: absolute; top: 3px; bottom: 3px; border-radius: 2px; opacity: 0.85; }
   .mod .rest { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; opacity: 0.5; }
   .mod .val { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #fff; border-radius: 2px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--dim); }
+  .legend i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; }
   .pad { display: inline-flex; align-items: center; justify-content: center; height: 34px; border: 1px solid var(--line); border-radius: 6px; background: #1b1e30; }
+  .feeds { font-size: 11px; color: var(--source); }
   .route { display: flex; align-items: center; gap: 6px; padding: 5px 7px; background: #0e0f17; border: 1px solid var(--line); border-radius: 5px; font-size: 12px; }
   .route .arrow { color: var(--dim); }
-  .add { margin: 10px; padding: 8px; text-align: center; border: 1px dashed #3a4060; border-radius: 6px; color: var(--dim); }
-  .toggle { width: 26px; height: 14px; border-radius: 7px; background: var(--accent); position: relative; }
+  .toggle { display: inline-block; width: 26px; height: 14px; border-radius: 7px; background: var(--accent); position: relative; flex: none; }
   .toggle::after { content: ""; position: absolute; right: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
   .toggle.off { background: #2a2d40; }
   .toggle.off::after { left: 2px; right: auto; }
 
-  .bottom { grid-column: 1 / -1; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); }
-  .lanes { flex: 1; display: grid; grid-template-columns: 150px 1fr; overflow: hidden; }
-  .lane-head { display: flex; align-items: center; justify-content: space-between; padding: 0 10px; height: 44px; border-bottom: 1px solid var(--line); background: var(--panel2); }
-  .lane-head small { color: var(--dim); }
-  .lane { position: relative; height: 44px; border-bottom: 1px solid var(--line); }
-  .lane svg { position: absolute; inset: 0; }
-  .marks { position: relative; height: 26px; border-bottom: 1px solid var(--line); background: #0d0e16; }
-  .marks i { position: absolute; top: 4px; padding: 1px 5px; font: 10px system-ui; font-style: normal; border-radius: 3px; background: #2a3160; }
-  .marks i.ex { background: #4a3270; }
-  .ruler { height: 18px; display: flex; justify-content: space-between; padding: 0 6px; color: var(--dim); font-size: 10px; border-bottom: 1px solid var(--line); }
-  .playhead { position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: #f0c060; }
+  .bottom { grid-column: 1 / -1; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); overflow: hidden; }
+
+  /* The device chain, after Ableton's and Bitwig's device view: the selected
+     entity's devices left to right, from its inputs to its properties. A rack
+     is a framed group of devices, switched on and off as one. */
+  .chain { flex: 1; display: flex; gap: 10px; padding: 10px; overflow: hidden; align-items: stretch; }
+  .rack { flex: none; display: flex; flex-direction: column; border: 1.5px solid; border-radius: 10px; background: rgba(255, 255, 255, 0.015); }
+  .rack > header { display: flex; align-items: center; gap: 8px; padding: 5px 9px; font-size: 12px; }
+  .rack > header b { flex: 1; }
+  .rack > div { display: flex; gap: 8px; padding: 0 8px 8px; flex: 1; }
+  .device { width: 168px; display: flex; flex-direction: column; gap: 5px; padding: 7px 8px; background: #12121c; border: 1px solid var(--line); border-radius: 8px; }
+  .device .title { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .device .title b { font-size: 12px; }
+  .kind { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #1e2236; color: var(--dim); white-space: nowrap; }
+  .kind.generator { color: #ffd89a; } .kind.detector { color: #9fd6ff; } .kind.response { color: #a9f0c8; } .kind.state { color: #d6c2ff; }
+  .settings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .settings.two { grid-template-columns: repeat(2, 1fr); }
+  .setting { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 10px; color: var(--dim); }
+  .dial { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #343a5c; position: relative; }
+  .dial::after { content: ""; position: absolute; left: 50%; top: 2px; width: 2px; height: 9px; margin-left: -1px; background: #cfd3ff; transform-origin: 50% 9px; transform: rotate(var(--a, 0deg)); }
+  .setting output { color: var(--text); font-variant-numeric: tabular-nums; }
+  .reads { font-size: 11px; color: var(--dim); }
+  .out { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }
+  .out span { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #1b1e30; border: 1px solid #2c3150; }
+  .states { display: flex; gap: 4px; }
+  .states span { font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid #2c3150; color: var(--dim); }
+  .states span.now { color: #fff; background: #4a3270; border-color: var(--excite); }
+  .inputs { flex: none; width: 150px; display: flex; flex-direction: column; gap: 6px; }
+  .inputs .in { padding: 5px 8px; border: 1px dotted #8a90b0; border-radius: 7px; font-size: 12px; }
+  .gen { margin-top: 4px; padding: 4px 6px; border: 1px solid var(--source); border-radius: 6px; font-size: 11px; color: var(--source); display: flex; justify-content: space-between; align-items: center; }
 
   /* ---------------------------------------------------------- phone */
   #phone { grid-template-rows: 48px 1fr 64px; }
@@ -113,6 +135,8 @@
   .tabbar span.on { color: #a8b8ff; }
   .drawer { position: absolute; left: 0; right: 0; bottom: 0; height: 56%; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5); overflow: hidden; }
   .grab { width: 38px; height: 5px; margin: 7px auto 4px; border-radius: 3px; background: #3a3f5a; }
+  .chips { display: flex; gap: 6px; padding: 4px 12px 8px; overflow: hidden; }
+  .chips span { flex: none; padding: 4px 10px; font-size: 12px; border: 1px solid; border-radius: 12px; }
   .graph { position: absolute; inset: 0; background: #07070c; }
   .node { position: absolute; width: 120px; padding: 6px 8px; background: #12121c; border: 1.5px solid; border-radius: 8px; font-size: 11px; }
   .node b { display: block; font-size: 12px; }
@@ -120,9 +144,10 @@
   .playexit { position: absolute; right: 14px; top: 14px; padding: 6px 12px; border-radius: 16px; background: rgba(30, 32, 48, 0.5); color: rgba(216, 216, 224, 0.6); font-size: 12px; }
   body[data-view="phone-play"] #phone { grid-template-rows: 1fr; }
   body[data-view="phone-play"] #phone > .topbar, body[data-view="phone-play"] #phone > .tabbar { display: none; }
-  body:not([data-view="phone-play"]) .playexit { display: none; }
   body[data-view="phone-play"] .gizmo { display: none; }
-  body:not([data-view="phone-inspector"]) .drawer { display: none; }
+  body:not([data-view="phone-play"]) .playexit { display: none; }
+  body:not([data-view="phone-inspector"]) .drawer.inspect { display: none; }
+  body:not([data-view="phone-devices"]) .drawer.devices { display: none; }
   body:not([data-view="phone-graph"]) .graph { display: none; }
 </style>
 </head>
@@ -135,9 +160,9 @@
     <span class="seg"><span class="on">Edit</span><span>Play</span></span>
     <span class="transport"><span class="btn on">▶</span><span class="btn">❚❚</span><span class="btn">⏭</span></span>
     <span class="lcd">00:12.40</span>
-    <span class="lcd">♩ 60 BPM · metronome → circle</span>
+    <span class="lcd">♩ 60 BPM · metronome → circle.tap</span>
     <span class="spacer"></span>
-    <span style="color:var(--dim)">frame</span><span class="meter"><i style="width:22%"></i></span>
+    <span class="dim">frame</span><span class="meter"><i style="width:22%"></i></span>
     <span class="btn">Layout ▾</span>
   </div>
 
@@ -145,7 +170,7 @@
   <aside class="panel">
     <div class="head"><h3>Hierarchy</h3><span class="btn" style="height:22px">＋</span></div>
     <div class="tree">
-      <div class="row" style="color:var(--dim)"><span>▾</span><span></span><span>Scene</span><span></span><span></span></div>
+      <div class="row dim"><span>▾</span><span></span><span>Scene</span><span></span><span></span></div>
       <div class="row sel indent1"><span>▾</span><span class="shape"></span><span>circle</span><span class="mini"><i style="width:64%"></i></span><span class="eye">◉</span></div>
       <div class="row indent1" style="padding-left:44px !important"><span></span><span class="shape"></span><span>small circle</span><span class="mini"><i style="width:30%"></i></span><span class="eye">◉</span></div>
       <div class="row indent1" style="padding-left:44px !important"><span></span><span class="shape ring"></span><span>ring <small>2 of 4 live</small></span><span class="mini"><i style="width:45%;background:#8fa0ff"></i></span><span class="eye">◉</span></div>
@@ -157,30 +182,29 @@
     <div class="tabs"><span class="on">Scene</span><span>Graph</span></div>
     <div class="view">
       <div class="viewbar"><span>Move ✥</span><span>Fit</span><span>Grid</span></div>
-      <div class="halo" style="left:50%;top:52%;width:560px;height:560px"></div>
-      <div class="ringshape" style="left:50%;top:52%;width:300px;height:300px"></div>
-      <div class="ringshape" style="left:50%;top:52%;width:380px;height:380px;opacity:0.45"></div>
-      <div class="disc" style="left:50%;top:52%;width:210px;height:210px;background:#c9c4f6"></div>
-      <div class="halo" style="left:calc(50% + 110px);top:calc(52% - 150px);width:200px;height:200px"></div>
-      <div class="disc" style="left:calc(50% + 110px);top:calc(52% - 150px);width:72px;height:72px;background:#a3c6f8"></div>
-      <div class="gizmo" style="left:50%;top:52%;width:226px;height:226px"></div>
-      <div class="axis" style="left:50%;top:52%;width:70px"></div>
-      <div class="axis y" style="left:50%;top:calc(52% - 70px);height:70px"></div>
+      <div class="halo" style="left:50%;top:52%;width:500px;height:500px"></div>
+      <div class="ringshape" style="left:50%;top:52%;width:260px;height:260px"></div>
+      <div class="ringshape" style="left:50%;top:52%;width:330px;height:330px;opacity:0.45"></div>
+      <div class="disc" style="left:50%;top:52%;width:190px;height:190px;background:#c9c4f6"></div>
+      <div class="halo" style="left:calc(50% + 110px);top:calc(52% - 140px);width:180px;height:180px"></div>
+      <div class="disc" style="left:calc(50% + 110px);top:calc(52% - 140px);width:64px;height:64px;background:#a3c6f8"></div>
+      <div class="gizmo" style="left:50%;top:52%;width:206px;height:206px"></div>
+      <div class="axis" style="left:50%;top:52%;width:64px"></div>
+      <div class="axis y" style="left:50%;top:calc(52% - 64px);height:64px"></div>
     </div>
   </main>
 
-  <!-- Inspector: Transform, properties with modulation bars, inputs, then one
-       section per component (behaviours and sources), then its events. -->
+  <!-- Inspector: the entity. How its devices are configured is in the device chain below. -->
   <aside class="panel inspector" style="border-right:0">
-    <div class="head"><h3>Inspector</h3><span style="color:var(--dim)">disc</span></div>
-    <div class="comp"><header><input type="checkbox" checked /> <b>circle</b><span style="color:var(--dim)">parent: Scene</span></header></div>
+    <div class="head"><h3>Inspector</h3><span class="dim">disc</span></div>
+    <div class="comp"><header><input type="checkbox" checked /> <b>circle</b><span class="dim">parent: Scene</span></header></div>
     <div class="comp"><header><span>▾</span><b>Transform</b></header>
       <div class="body"><div class="field"><label>position</label><div class="pair"><span class="num">x 0</span><span class="num">y 0</span></div></div></div></div>
-    <div class="comp"><header><span>▾</span><b>Properties</b><span style="color:var(--dim)">rest · range</span></header>
+    <div class="comp"><header><span>▾</span><b>Properties</b><span class="dim">rest · range</span></header>
       <div class="body">
         <div class="knob"><label>radius</label><div class="mod">
-          <span class="seg2" style="left:43%;width:6%;background:var(--breath)"></span>
-          <span class="seg2" style="left:49%;width:14%;background:var(--own)"></span>
+          <span class="seg2" style="left:43%;width:5%;background:var(--breath)"></span>
+          <span class="seg2" style="left:48%;width:15%;background:var(--own)"></span>
           <span class="rest" style="left:43%"></span><span class="val" style="left:63%"></span></div><output>114</output></div>
         <div class="knob"><label>glow</label><div class="mod">
           <span class="seg2" style="left:0%;width:12%;background:var(--breath)"></span>
@@ -189,49 +213,76 @@
         <div class="knob"><label>hue</label><div class="mod">
           <span class="seg2" style="left:56%;width:16%;background:var(--excite)"></span>
           <span class="rest" style="left:56%"></span><span class="val" style="left:72%"></span></div><output>318°</output></div>
+        <div class="legend"><span><i style="background:var(--own)"></i>pulse, burst</span><span><i style="background:var(--breath)"></i>breath</span><span><i style="background:var(--excite)"></i>mood</span></div>
       </div></div>
     <div class="comp"><header><span>▾</span><b>Inputs</b></header>
       <div class="body">
         <div class="knob"><label>loudness</label><div class="mod"><span class="val" style="left:0%"></span></div><output>0.00</output></div>
         <div class="knob"><label>charge</label><div class="mod"><span class="val" style="left:0%"></span></div><output>0.00</output></div>
         <div class="pair"><span class="pad">tap (J)</span><span class="pad">press (F)</span></div>
+        <span class="feeds">tap ← metronome, a generator on this input</span>
       </div></div>
-    <div class="comp"><header><span>▾</span><span class="tag" style="background:var(--breath)"></span><b>Breathing</b><span class="toggle"></span></header>
-      <div class="body">
-        <div class="knob"><label>period</label><div class="mod"><span class="val" style="left:52%"></span></div><output>4.5 s</output></div>
-        <div class="field"><label>drives</label><span style="color:var(--dim)">radius 6.4 · glow 0.12</span></div>
-      </div></div>
-    <div class="comp"><header><span>▸</span><span class="tag" style="background:var(--excite)"></span><b>Excitement</b><span style="color:#c8b0ff">excited</span><span class="toggle"></span></header></div>
-    <div class="comp"><header><span>▸</span><span class="tag" style="background:var(--source)"></span><b>Metronome</b><span style="color:var(--dim)">source → tap</span><span class="toggle"></span></header></div>
-    <div class="comp"><header><span>▾</span><b>Events</b><span style="color:var(--dim)">routes</span></header>
+    <div class="comp"><header><span>▾</span><b>Events</b><span class="dim">routes</span></header>
       <div class="body">
         <div class="route"><b>excited tap</b><span class="arrow">→</span>spawn <b>ring</b></div>
         <div class="route"><b>excited</b><span class="arrow">→</span><b>small circle</b>.tap = 1</div>
       </div></div>
-    <div class="add">Add Component ▾</div>
   </aside>
 
-  <!-- Bottom dock: Timeline (automation lanes), Console, Project. -->
+  <!-- Bottom dock: Devices (the chain), Timeline, Console, Project. -->
   <section class="bottom">
-    <div class="tabs"><span class="on">Timeline</span><span>Console</span><span>Project</span></div>
-    <div class="lanes">
-      <div>
-        <div class="ruler" style="justify-content:flex-start">last 8 s</div>
-        <div class="lane-head" style="height:26px"><small>events</small></div>
-        <div class="lane-head"><span>radius</span><small>20–160</small></div>
-        <div class="lane-head"><span>glow</span><small>0–1</small></div>
-        <div class="lane-head"><span>mood</span><small>states</small></div>
+    <div class="tabs"><span class="on">Devices</span><span>Timeline</span><span>Console</span><span>Project</span><span style="margin-left:auto" class="dim">circle · 3 racks · 14 devices</span></div>
+    <div class="chain">
+      <div class="inputs">
+        <h3>Inputs</h3>
+        <div class="in">tap <span class="dim">1.00</span>
+          <div class="gen"><span>metronome · cycle</span><span class="toggle"></span></div></div>
+        <div class="in">press <span class="dim">0.00</span>
+          <div class="gen" style="opacity:0.6"><span>holder · cycle</span><span class="toggle off"></span></div></div>
+        <div class="in">loudness, charge <span class="dim">0.00</span></div>
       </div>
-      <div style="position:relative">
-        <div class="ruler"><span>-8 s</span><span>-6</span><span>-4</span><span>-2</span><span>now</span></div>
-        <div class="marks">
-          <i style="left:6%">tap</i><i style="left:18%">tap</i><i style="left:30%">tap</i><i style="left:42%">tap</i><i class="ex" style="left:44%">excited</i>
-          <i style="left:54%">tap · ring</i><i style="left:66%">tap · ring</i><i style="left:78%">tap · ring</i><i style="left:90%">tap · ring</i>
+
+      <div class="rack" style="border-color:var(--own)">
+        <header><b style="color:var(--own)">circle</b><span class="dim">its own rack</span><span class="toggle"></span></header>
+        <div>
+          <div class="device"><div class="title"><b>tapGate</b><span class="kind detector">detector</span></div>
+            <div class="reads"><b style="color:var(--text);font-weight:500">gate</b> · reads tap</div>
+            <div class="settings two"><span class="setting"><span class="dial" style="--a:-135deg"></span>threshold<output>0</output></span></div>
+            <div class="out"><span>→ pulse</span><span>→ taps</span></div></div>
+          <div class="device"><div class="title"><b>pulse</b><span class="kind response">response</span></div>
+            <div class="reads"><b style="color:var(--text);font-weight:500">adsr</b> · on tapGate.on, off tapGate.off</div>
+            <div class="settings"><span class="setting"><span class="dial" style="--a:-120deg"></span>A<output>0.06</output></span><span class="setting"><span class="dial" style="--a:-30deg"></span>D<output>0.45</output></span><span class="setting"><span class="dial" style="--a:-135deg"></span>S<output>0</output></span><span class="setting"><span class="dial" style="--a:-30deg"></span>R<output>0.45</output></span></div>
+            <div class="out"><span>radius ×28</span><span>glow ×0.4</span></div></div>
+          <div class="device"><div class="title"><b>buildAndSpring</b><span class="kind response">response</span></div>
+            <div class="reads"><b style="color:var(--text);font-weight:500">adsr</b> · on pressGate.on</div>
+            <div class="settings"><span class="setting"><span class="dial" style="--a:60deg"></span>A<output>2.5</output></span><span class="setting"><span class="dial" style="--a:-135deg"></span>D<output>–</output></span><span class="setting"><span class="dial" style="--a:135deg"></span>S<output>1</output></span><span class="setting"><span class="dial" style="--a:10deg"></span>R<output>0.8</output></span></div>
+            <div class="out"><span>radius ×−40</span></div></div>
+          <div class="device" style="width:120px;opacity:0.7"><div class="title"><b>+ 6 more</b></div><div class="reads">buildAndFade, taps, flurry, burst, big, redness</div></div>
         </div>
-        <div class="lane"><svg viewBox="0 0 1000 44" preserveAspectRatio="none"><path d="M0,30 C20,30 30,14 45,18 S80,30 120,30 C140,30 150,12 165,16 S200,30 240,30 C260,30 270,10 285,14 S320,30 360,30 C380,30 390,8 405,12 S440,28 480,28 C500,28 510,4 525,8 S560,26 600,26 C620,26 630,4 645,8 S680,26 720,26 C740,26 750,4 765,8 S800,26 840,26 C860,26 870,4 885,8 S920,26 1000,24" fill="none" stroke="#7fb0ff" stroke-width="2"/></svg></div>
-        <div class="lane"><svg viewBox="0 0 1000 44" preserveAspectRatio="none"><path d="M0,40 C30,40 40,26 60,30 S100,40 120,40 C150,40 160,24 180,28 S220,40 240,40 C270,40 280,22 300,26 S340,40 360,40 C390,40 400,18 420,22 S460,36 480,36 C510,36 520,14 540,18 S580,34 600,34 C630,34 640,14 660,18 S700,34 720,34 C750,34 760,14 780,18 S820,34 840,34 C870,34 880,14 900,18 S940,34 1000,34" fill="none" stroke="#ffc46b" stroke-width="2"/></svg></div>
-        <div class="lane"><svg viewBox="0 0 1000 44" preserveAspectRatio="none"><rect x="0" y="14" width="440" height="16" fill="#2a3160"/><rect x="440" y="14" width="560" height="16" fill="#4a3270"/><text x="10" y="26" fill="#aab" font-size="11">calm</text><text x="450" y="26" fill="#ccb" font-size="11">excited</text></svg></div>
-        <div class="playhead"></div>
+      </div>
+
+      <div class="rack" style="border-color:var(--breath)">
+        <header><b style="color:var(--breath)">breathing</b><span class="dim">library rack</span><span class="toggle"></span></header>
+        <div>
+          <div class="device"><div class="title"><b>breath</b><span class="kind generator">generator</span></div>
+            <div class="reads"><b style="color:var(--text);font-weight:500">oscillator</b> · reads time only</div>
+            <div class="settings"><span class="setting"><span class="dial" style="--a:40deg"></span>period<output>4.5 s</output></span><span class="setting"><span class="dial" style="--a:-135deg"></span>low<output>0</output></span><span class="setting"><span class="dial" style="--a:135deg"></span>high<output>1</output></span></div>
+            <div class="out"><span>radius ×6.4</span><span>glow ×0.12</span></div></div>
+        </div>
+      </div>
+
+      <div class="rack" style="border-color:var(--excite)">
+        <header><b style="color:var(--excite)">excitement</b><span class="dim">its own rack</span><span class="toggle"></span></header>
+        <div>
+          <div class="device"><div class="title"><b>mood.rhythm</b><span class="kind detector">detector</span></div>
+            <div class="reads"><b style="color:var(--text);font-weight:500">steadyBeat</b> · reads taps</div>
+            <div class="settings"><span class="setting"><span class="dial" style="--a:-60deg"></span>tolerance<output>0.2</output></span><span class="setting"><span class="dial" style="--a:-120deg"></span>fastest<output>0.2 s</output></span><span class="setting"><span class="dial" style="--a:90deg"></span>slowest<output>1.5 s</output></span></div>
+            <div class="out"><span>→ mood</span></div></div>
+          <div class="device"><div class="title"><b>mood</b><span class="kind state">state machine</span></div>
+            <div class="states"><span>calm</span><span class="now">excited</span><span>settle</span></div>
+            <div class="reads">swing ±60° every 2 beats; settles 3 s after the last bar</div>
+            <div class="out"><span>hue ×1</span></div></div>
+        </div>
       </div>
     </div>
   </section>
@@ -254,24 +305,48 @@
     <span class="playexit">Edit</span>
 
     <!-- Inspector tab: a drawer over the scene, which stays visible above. -->
-    <div class="drawer">
+    <div class="drawer inspect">
       <div class="grab"></div>
       <div class="inspector" style="height:100%;overflow:hidden">
-        <div class="comp"><header><input type="checkbox" checked /> <b>circle</b><span style="color:var(--dim)">disc</span></header></div>
+        <div class="comp"><header><input type="checkbox" checked /> <b>circle</b><span class="dim">disc</span></header></div>
         <div class="comp"><header><span>▾</span><b>Properties</b></header>
           <div class="body">
-            <div class="knob"><label>radius</label><div class="mod"><span class="seg2" style="left:43%;width:6%;background:var(--breath)"></span><span class="seg2" style="left:49%;width:14%;background:var(--own)"></span><span class="rest" style="left:43%"></span><span class="val" style="left:63%"></span></div><output>114</output></div>
+            <div class="knob"><label>radius</label><div class="mod"><span class="seg2" style="left:43%;width:5%;background:var(--breath)"></span><span class="seg2" style="left:48%;width:15%;background:var(--own)"></span><span class="rest" style="left:43%"></span><span class="val" style="left:63%"></span></div><output>114</output></div>
             <div class="knob"><label>glow</label><div class="mod"><span class="seg2" style="left:0%;width:12%;background:var(--breath)"></span><span class="seg2" style="left:12%;width:30%;background:var(--own)"></span><span class="val" style="left:42%"></span></div><output>0.42</output></div>
+            <div class="legend"><span><i style="background:var(--own)"></i>pulse, burst</span><span><i style="background:var(--breath)"></i>breath</span></div>
           </div></div>
-        <div class="comp"><header><span>▸</span><b>Transform</b><span style="color:var(--dim)">0, 0</span></header></div>
-        <div class="comp"><header><span>▸</span><span class="tag" style="background:var(--breath)"></span><b>Breathing</b><span class="toggle"></span></header></div>
-        <div class="comp"><header><span>▸</span><span class="tag" style="background:var(--excite)"></span><b>Excitement</b><span class="toggle"></span></header></div>
-        <div class="comp"><header><span>▸</span><span class="tag" style="background:var(--source)"></span><b>Metronome</b><span class="toggle off"></span></header></div>
-        <div class="comp"><header><span>▸</span><b>Events</b><span style="color:var(--dim)">2 routes</span></header></div>
+        <div class="comp"><header><span>▾</span><b>Inputs</b></header>
+          <div class="body">
+            <div class="pair"><span class="pad">tap</span><span class="pad">press</span></div>
+            <span class="feeds">tap ← metronome</span>
+          </div></div>
+        <div class="comp"><header><span>▸</span><b>Transform</b><span class="dim">0, 0</span></header></div>
+        <div class="comp"><header><span>▸</span><b>Events</b><span class="dim">2 routes</span></header></div>
       </div>
     </div>
 
-    <!-- Graph tab: full screen, a box per named node, cables as in a modular rack. -->
+    <!-- Devices tab: the chain, one rack at a time, its devices scrolling sideways. -->
+    <div class="drawer devices">
+      <div class="grab"></div>
+      <div class="chips">
+        <span style="border-color:#8a90b0">inputs</span>
+        <span style="border-color:var(--own)">circle</span>
+        <span style="border-color:var(--breath);background:#3a3020">breathing</span>
+        <span style="border-color:var(--excite)">excitement</span>
+      </div>
+      <div class="rack" style="margin:0 10px;border-color:var(--breath)">
+        <header><b style="color:var(--breath)">breathing</b><span class="dim">library rack</span><span class="toggle"></span></header>
+        <div>
+          <div class="device" style="width:100%"><div class="title"><b>breath</b><span class="kind generator">generator</span></div>
+            <div class="reads"><b style="color:var(--text);font-weight:500">oscillator</b> · reads time only</div>
+            <div class="settings"><span class="setting"><span class="dial" style="--a:40deg"></span>period<output>4.5 s</output></span><span class="setting"><span class="dial" style="--a:-135deg"></span>low<output>0</output></span><span class="setting"><span class="dial" style="--a:135deg"></span>high<output>1</output></span><span class="setting"></span></div>
+            <div class="out"><span>radius ×6.4</span><span>glow ×0.12</span><span class="dim" style="border-style:dashed">+ target</span></div></div>
+        </div>
+      </div>
+      <p class="dim" style="margin:10px 14px;font-size:12px">Each rack's devices scroll sideways. A dial is edited by dragging, or by touching its number.</p>
+    </div>
+
+    <!-- Graph tab: full screen, flowing top to bottom. -->
     <div class="graph">
       <div class="tabs" style="position:absolute;left:0;right:0;top:0"><span class="on">circle</span><span>small circle</span><span style="margin-left:auto">Fit</span></div>
       <svg style="position:absolute;inset:0" width="100%" height="100%">
@@ -282,36 +357,27 @@
         <path d="M295,226 L295,300" stroke="#b08cff" stroke-width="2.5" fill="none"/>
       </svg>
       <div class="node" style="left:20px;top:70px;width:130px;border-color:#8a90b0;border-style:dotted"><b>tap</b><span>input 1.00</span></div>
-      <div class="node" style="left:230px;top:70px;width:130px;border-color:var(--breath)"><b>breath</b><span>breathing 0.71</span></div>
-      <div class="node" style="left:20px;top:180px;width:130px;border-color:var(--own)"><b>pulse</b><span>adsr 0.62 decay</span></div>
-      <div class="node" style="left:230px;top:180px;width:130px;border-color:var(--excite)"><b>mood</b><span>states 0.4 excited</span></div>
+      <div class="node" style="left:230px;top:70px;width:130px;border-color:var(--breath)"><b>breath</b><span>generator 0.71</span></div>
+      <div class="node" style="left:20px;top:180px;width:130px;border-color:var(--own)"><b>pulse</b><span>response 0.62 decay</span></div>
+      <div class="node" style="left:230px;top:180px;width:130px;border-color:var(--excite)"><b>mood</b><span>state 0.4 excited</span></div>
       <div class="node" style="left:20px;top:300px;width:130px;border-color:#8a90b0;border-style:dotted"><b>radius</b><span>property 114</span></div>
       <div class="node" style="left:230px;top:300px;width:130px;border-color:#8a90b0;border-style:dotted"><b>hue</b><span>property 318°</span></div>
-      <div style="position:absolute;left:20px;right:20px;top:380px;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:8px">
-        <b>pulse</b> <span style="color:var(--dim)">adsr · circle's own · tap to select, the Inspector opens it</span>
-        <div style="margin-top:8px;display:grid;grid-template-columns:1fr auto;gap:4px;font:12px ui-monospace,monospace;color:var(--dim)">
-          <span>attack 0.06 s easeOut</span><span>done</span><span>decay 0.45 s easeOut</span><span style="color:#fff">now</span><span>sustain 0</span><span></span><span>release 0.45 s</span><span></span>
-        </div>
-      </div>
-      <p style="position:absolute;left:20px;right:20px;top:560px;color:var(--dim);font-size:12px">On a phone the graph flows top to bottom, so it fits the screen's width and scrolls down. A wire lights while it carries a value.</p>
+      <p style="position:absolute;left:20px;right:20px;top:390px;color:var(--dim);font-size:12px">The same devices as nodes, wired. On a phone the graph flows top to bottom. Touching a node opens its device in the Devices tab.</p>
     </div>
   </div>
   <nav class="tabbar">
     <span><b>☰</b>Hierarchy</span>
-    <span class="on"><b>ⓘ</b>Inspector</span>
-    <span><b>⌘</b>Graph</span>
+    <span data-tab="phone-inspector"><b>ⓘ</b>Inspector</span>
+    <span data-tab="phone-devices"><b>▤</b>Devices</span>
+    <span data-tab="phone-graph"><b>⌘</b>Graph</span>
     <span><b>〰</b>Timeline</span>
-    <span><b>≡</b>Console</span>
   </nav>
 </section>
 
 <script>
   const show = () => {
     document.body.dataset.view = location.hash.slice(1) || "desktop";
-    for (const span of document.querySelectorAll(".tabbar span")) {
-      span.classList.toggle("on", (document.body.dataset.view === "phone-graph" && span.textContent.includes("Graph")) ||
-        (document.body.dataset.view === "phone-inspector" && span.textContent.includes("Inspector")));
-    }
+    for (const span of document.querySelectorAll(".tabbar span")) span.classList.toggle("on", span.dataset.tab === document.body.dataset.view);
   };
   addEventListener("hashchange", show);
   show();
