@@ -22,6 +22,16 @@ import { createClipEditor } from "./clip-editor.ts";
 /** The largest file read, in bytes: a song as an MP3 is often over 10 MB, and only its first minute is kept. */
 const LARGEST = 40 * 1024 * 1024;
 const LONGEST = 60;
+/**
+ * The files the picker offers: each audio type and extension by name, never
+ * the wildcard `audio/*`. iOS Safari maps that wildcard wrongly (WebKit bugs
+ * 34442 and 242110: as video), which greys out MP3s in Files and iCloud Drive;
+ * named types map to iOS's own file types (MP3, MPEG-4 audio, WAV, AIFF).
+ */
+const ACCEPT = [
+  "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/aiff", "audio/x-aiff", "audio/flac", "audio/ogg", "audio/webm",
+  ".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff", ".flac", ".ogg", ".oga", ".opus", ".webm",
+].join(",");
 /** How long a deleted sound can be brought back. */
 const UNDO_FOR = 6000;
 /** How many sounds' decoded audio is kept at once. */
@@ -72,7 +82,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   container.innerHTML = `
     <div class="sounds-bar">
       <button type="button" class="import">Import a sound</button>
-      <input type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.webm" hidden>
+      <input type="file" accept="${ACCEPT}" hidden>
       <p class="status" role="status"></p>
     </div>
     <p class="kept" hidden>Kept for this visit only: this browser may clear them.</p>
@@ -85,11 +95,6 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
   const importButton = $<HTMLButtonElement>(".import");
   const file = $<HTMLInputElement>("input[type=file]");
-  // iOS turns `accept` into file types, and greys out MP3s it doesn't type as
-  // audio (often downloaded ones): there every file can be chosen, and one that
-  // isn't a sound is refused when it is read.
-  const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  if (iOS) file.removeAttribute("accept");
   const status = $<HTMLElement>(".status");
   const list = $<HTMLUListElement>(".sound-list");
 
