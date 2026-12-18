@@ -10,14 +10,16 @@ export function keepPlace(container: HTMLElement, key: string, scrollers: readon
   if (!same) return () => {};
   const active = document.activeElement;
   const focused = active instanceof HTMLElement && container.contains(active) ? active.getAttribute("aria-label") : null;
-  const top = container.scrollTop;
+  // The panel's body scrolls, not the container it fills.
+  const scroller = container.closest<HTMLElement>(".body") ?? container;
+  const top = scroller.scrollTop;
   const lefts = scrollers.map((selector) => container.querySelector<HTMLElement>(selector)?.scrollLeft ?? 0);
   return () => {
     if (focused !== null) container.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-    container.scrollTop = top;
+    scroller.scrollTop = top;
     scrollers.forEach((selector, i) => {
-      const scroller = container.querySelector<HTMLElement>(selector);
-      if (scroller !== null) scroller.scrollLeft = lefts[i]!;
+      const strip = container.querySelector<HTMLElement>(selector);
+      if (strip !== null) strip.scrollLeft = lefts[i]!;
     });
   };
 }

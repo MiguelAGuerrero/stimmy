@@ -135,7 +135,7 @@ Each slice is the least that works, checked on a phone and a desktop, and review
    - Then editing numbers: a setting or a link amount changes the definition and rebuilds the entity.
    - The Behaviours and Sources sheets go.
 5. **Done (step 40).** **The transport.** Play, pause and step; the clock and tempo.
-6. **The rest of the bottom dock.** Timeline lanes with event markers, the Console with filters, and the Project panel.
+6. **Done (step 41).** **The rest of the bottom dock.** Timeline lanes with event markers, the Console with filters, and the Project panel.
 7. **The Graph in its tab.**
    - Top to bottom on phones.
    - Nodes that open their device.

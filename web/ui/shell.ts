@@ -13,17 +13,22 @@
 //
 // It only shows and hides; the page builds what goes in each panel, and is told
 // whenever what shows changes. In the page:
-//   [data-panel="name"]   a panel (hierarchy, inspector, dock, devices, console, graph)
+//   [data-panel="name"]   a panel (hierarchy, inspector, dock, devices, timeline, console, project, graph)
 //   [data-mode-toggle]    the Edit/Play button
 //   [data-centre="name"]  a tab of the centre (scene, graph), desktop
-//   [data-dock="name"]    a tab of the bottom dock (devices, console), desktop
-//   [data-drawer="name"]  a tab of the tab bar (hierarchy, inspector, devices, graph, console), phone
+//   [data-dock="name"]    a tab of the bottom dock (devices, timeline, console, project), desktop
+//   [data-drawer="name"]  a tab of the tab bar (hierarchy, inspector, devices, graph, timeline), phone.
+//                         On a phone the Timeline drawer holds the Console under it,
+//                         and the Project panel is not shown
 //   [data-close]          closes the panel it is in: back to the scene
 //   [data-split="side"]   a handle that resizes the left, right or bottom split
 
 export type Mode = "edit" | "play";
 /** What can be shown. The Scene view is a panel too: on a desktop the Graph tab hides it. */
-export type Panel = "scene" | "graph" | "hierarchy" | "inspector" | "devices" | "console";
+export type Panel = "scene" | "graph" | "hierarchy" | "inspector" | DockPanel;
+type DockPanel = "devices" | "timeline" | "console" | "project";
+const DOCK: readonly string[] = ["devices", "timeline", "console", "project"];
+const isDock = (name: string): name is DockPanel => DOCK.includes(name);
 
 export interface Shell {
   readonly mode: Mode;
@@ -50,23 +55,27 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
   let mode: Mode = initial;
   /** The centre's tab and the dock's tab, on a desktop. */
   let centre: "scene" | "graph" = "scene";
-  let dock: "devices" | "console" = "devices";
+  let dock: DockPanel = "devices";
   /** The open drawer on a phone, if any. */
   let drawer: Panel | null = null;
 
   const showing = (name: Panel): boolean => {
     if (mode === "play") return name === "scene";
-    if (phone.matches) return name === "scene" ? drawer !== "graph" : drawer === name;
+    if (phone.matches) {
+      if (name === "scene") return drawer !== "graph";
+      if (name === "console") return drawer === "timeline";
+      return drawer === name;
+    }
     if (name === "scene" || name === "graph") return centre === name;
-    if (name === "devices" || name === "console") return dock === name;
+    if (isDock(name)) return dock === name;
     return true;
   };
 
   /** Show what the state says, and tell the page unless this is the first time. */
   const apply = (notify = true) => {
     root.dataset.mode = mode;
-    for (const name of ["hierarchy", "inspector", "devices", "console", "graph"] as const) panel(name).hidden = !showing(name);
-    panel("dock").hidden = !showing("devices") && !showing("console");
+    for (const name of ["hierarchy", "inspector", "graph", ...DOCK] as Panel[]) panel(name).hidden = !showing(name);
+    panel("dock").hidden = !DOCK.some((name) => showing(name as Panel));
     const press = (selector: string, on: (value: string) => boolean) => {
       for (const button of root.querySelectorAll<HTMLElement>(selector)) {
         const value = button.dataset.centre ?? button.dataset.dock ?? button.dataset.drawer!;
@@ -104,7 +113,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       drawer = drawer === name ? null : name;
       // The desktop's tabs follow, so turning the phone round keeps the same panel in front.
       if (name === "graph") centre = drawer === "graph" ? "graph" : "scene";
-      if (name === "devices" || name === "console") dock = name;
+      if (name === "devices" || name === "timeline") dock = name;
       apply();
     });
   }
@@ -143,7 +152,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     showing,
     covering() {
       if (mode === "play" || !phone.matches || drawer === null || drawer === "graph") return undefined;
-      return panel(drawer === "devices" || drawer === "console" ? "dock" : drawer).getBoundingClientRect();
+      return panel(isDock(drawer) ? "dock" : drawer).getBoundingClientRect();
     },
     setMode(next) {
       mode = next;

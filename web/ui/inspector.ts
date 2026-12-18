@@ -76,7 +76,9 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const active = document.activeElement;
   const focused = active instanceof HTMLElement && container.contains(active) ? active.getAttribute("aria-label") : null;
   const opened = new Set([...container.querySelectorAll<HTMLDetailsElement>("details[open]")].map((d) => d.dataset.property));
-  const scroll = same ? container.scrollTop : 0;
+  // The panel's body scrolls, not the container it fills.
+  const scroller = container.closest<HTMLElement>(".body") ?? container;
+  const scroll = same ? scroller.scrollTop : 0;
   if (!same) opened.clear();
 
   const definition = live.definition;
@@ -264,7 +266,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
 
   // Back to where the editor was.
   if (same && focused !== null) container.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-  container.scrollTop = scroll;
+  scroller.scrollTop = scroll;
 
   return { update: (now) => updates.forEach((update) => update(now)) };
 }

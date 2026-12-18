@@ -13,6 +13,11 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 | 32, the second circle | 6d1addf | `reviews/step-32-second-circle.md` |
 | 33, sources wired to one entity | 0a360f0 | `reviews/step-33-sources.md` |
 | 34, the patch view | 1d2c30f | `reviews/step-34-patch-view.md` |
+| 36, the shell | 836d6ce | `reviews/step-36-shell.md` |
+| 37, the Hierarchy | d3b235d | `reviews/step-37-hierarchy.md` |
+| 38, the Inspector | 8c0e2dc | `reviews/step-38-inspector.md` |
+| 39, the device chain | 8628edf | `reviews/step-39-device-chain.md` |
+| 40, the transport | 6a91bdc | `reviews/step-40-transport.md` |
 
 ## Already settled by later steps
 
@@ -30,6 +35,9 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 - **29.9**, the shader's four fixed ring slots: step 31 removed the shader. Each instance has its own mesh.
 - **28.20**, "circle" hard-coded next to `selected`: step 32 made the page act on the selected entity.
 - **28.22**, partly: `onTouch` is now used, to select. The doc mismatch it names still stands.
+
+- **40.L1**, screenshots committed to the repo root: removed in step 41, and `/*.png` ignored.
+- **36.L5**, `#graph` naming the Console's chart: step 41 removed that chart; the Timeline replaces it.
 
 ## High
 
@@ -51,6 +59,16 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 **The Inspector (step 38)**
 - **38.M1** Editing a field and then holding a pad lets go of the pad. Fix: keep pads held across a rebuild of the same entity.
 - **38.M2** After an edit, Tab onto a row's summary loses focus to the page. Fix: restore focus by a stable key.
+
+**The device chain (step 39)**
+- **39.M1** An edit to an unassigned rack is never checked, and assigning it afterwards throws uncaught, leaving the switch on. Fix: catch in `assign` and put the switch back, or check against every offered rack.
+- **39.M2** A refusal shows only as a red border and a `title`: invisible on a phone, not announced, and the bad value stays. Fix: a visible status line and the last good value back.
+- **39.M3** An edit resets each frame's inner scroll. Fix: keep `.cards` scroll too.
+
+**The transport (step 40)**
+- **40.M1** The tempo field keeps a value the metronome was clamped away from. Fix: always rewrite it after a change.
+- **40.M2** At 320 px "Play mode" wraps and overflows the top bar. Fix: `nowrap`, and a shorter bar below 360 px.
+- **40.M3** The pause button has a changing name and `aria-pressed`, so it is announced wrongly. Fix: one pattern.
 
 **The Hierarchy (step 37)**
 - **37.M1** A child hidden through its parent still looks shown in the tree. Fix: dim rows under a hidden entity and say so.
@@ -108,6 +126,8 @@ References are `step.finding`, for example `28.1` is finding 1 of `reviews/step-
 
 ## Low
 
+- **40.L2 to L5** The clock's label is not read; a typed tempo off the period field's step; each spinner click rebuilds the panels; the meter's step figure has no unit.
+- **39.L1 to L6** Typed generator values ignore limits; a hidden rebuild resets the strip; four decimals hide true values; a cancelled scrub commits; tapping a name opens the phone keyboard; an orphaned doc comment on `Entry`.
 - **38.L1 to L4** Chip text rewritten every frame; a rest outside the range breaks the bar; the row's accessible name includes every chip; pads have no `aria-pressed` and let go when one of two fingers lifts.
 - **37.L1 to L3, L5** Per-frame allocations in the Hierarchy; touch targets under 44 px; the hidden eye nearly invisible; the template row's explanation reachable only by mouse.
 - **36.L1 to L5** Moving the selection does not keep it in view; split handles not usable by keyboard; splits measured from the window, not the layout; Play's Edit button too faint and small; `#graph` names the Console's chart.

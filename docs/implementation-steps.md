@@ -659,6 +659,19 @@ Checks: typecheck, 163 tests and the build pass; the new test checks the clock's
 - **Agrees:** the plan's transport.
 - **Not yet:** keys for pause and step; a tap tempo. The meter does not show the time spent drawing.
 
+### Step 41: the rest of the bottom dock (editor plan, slice 6)
+
+Built: the bottom dock's tabs are now Devices, Timeline, Console and Project. The debug text moves into a folded Debug section at the foot of the Inspector, and is written only while that is open.
+- **Timeline** (`web/ui/timeline.ts`): the last 8 seconds of the selected entity, drawn on a canvas. One lane per exposed property, scaled to its range, or to what it has shown when it has none; an events lane with a tick for each of the entity's own events and each give that reached it; and a lane per assigned state machine, its phases as coloured spans. A label that would run into the one before is left out; the tick stays. Changing the selection, or a rack, starts the lanes again.
+- **Console** (`web/ui/console.ts`): every event in the scene, newest first: when, who, the event, what it carried, and what its route did ("→ ring 1"). A filter shows one entity's events; Clear empties it. It keeps the last 200.
+- **Project** (`web/ui/project.ts`): what the scene is built from, read only: its entities (a button selects one), templates, the library's racks, its presets grouped by kind, and its phases.
+- On a phone the Timeline tab shows the Timeline with the Console under it. Project is desktop only. The old events chart and its legend are gone.
+
+Checks: typecheck, 165 tests and the build pass; the new tests check phase spans and lane scaling. On a 1280 × 800 desktop, after nine J taps: the radius and glow lanes rise at each tap, the events lane ticks each one, and the mood lane goes from calm to excited. The Console lists 29 events, 1 when filtered to the small circle. Project's "small circle" selects it. The Debug fold shows 70 lines. On an emulated phone, five touches show in the Timeline drawer with the Console beneath. No errors.
+
+- **Agrees:** the plan's bottom dock.
+- **Not yet:** scrubbing the timeline, zoom, lanes for other entities, recording to a file; the Console's events cannot be replayed.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -676,6 +689,6 @@ Checks: typecheck, 163 tests and the build pass; the new test checks the clock's
 | Time series of states: history triggered by a clock | Proposed; same primitive |
 | Event times finer than a step | Needs inputs to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
-| Debug panel layout on phones | In the Console drawer (step 36); the Timeline and Console proper are editor slice 6 |
+| Debug panel layout on phones | A folded Debug section in the Inspector (step 41) |
 | Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in the page; the device chain shows them as generators on an input (step 39) |
 | The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true while breathing is assigned. With breathing unassigned the page rests (step 22) |

@@ -18,7 +18,10 @@ import { createHand } from "./ui/hand.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { attachShell, type Panel } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
-import { attachTransport, STEP } from "./ui/transport.ts";
+import { attachTransport, clock, STEP } from "./ui/transport.ts";
+import { createTimeline } from "./ui/timeline.ts";
+import { createConsole } from "./ui/console.ts";
+import { renderProject } from "./ui/project.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { GROUP_COLOURS, modulations, patchGraph } from "./ui/patch-graph.ts";
 import { deviceChain, setAt } from "./ui/devices.ts";
@@ -26,7 +29,7 @@ import { renderDeviceChain, type DeviceChain } from "./ui/device-chain.ts";
 import { renderPatchView, type PatchView } from "./ui/patch-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, type EntityDefinition, exposedValues, type SceneEvent } from "../src/scene/index.ts";
+import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, type EntityDefinition, exposedValues } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
 
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
@@ -61,10 +64,7 @@ const rings = world.templates.ring!.pool;
 const drawing = drawScene(stage);
 
 // Events: entities announce them (their surfaces), and the scene's routes say
-// what they cause (scene.ts). They are reported in the debug panel.
-/** The latest events, newest first, with what each woke. */
-const eventLog: { event: SceneEvent; did: string[] }[] = [];
-const EVENT_LOG_SIZE = 8;
+// what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
 /** Inputs given by gesture (and keys); every other input on an entity's surface gets a slider. */
 const GESTURES = ["tap", "press"];
 /** What the inspector's sliders give each entity, by input. */
@@ -118,15 +118,25 @@ const inputs: Record<string, Record<string, number>> = Object.fromEntries(
 /** What the hand alone gives each gesture input this frame, before sources. */
 const handNow: Record<string, number> = { press: 0, tap: 0 };
 const data = document.querySelector<HTMLElement>("#data")!;
-const graph = document.querySelector<HTMLCanvasElement>("#graph")!.getContext("2d")!;
+const debugFold = document.querySelector<HTMLDetailsElement>("#debugFold")!;
+debugFold.addEventListener("toggle", () => (needsDraw = true));
+/** A number for the Console and the Timeline: as many digits as it needs. */
+const format = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+// The bottom dock's Timeline, Console and Project panel (ui/).
+const timeline = createTimeline(document.querySelector<HTMLCanvasElement>("#timeline")!);
+/** The lanes the Timeline was last set up with, so a rebuild that keeps them keeps its history. */
+let lanesShown = "";
+const console_ = createConsole(
+  document.querySelector<HTMLElement>("#console")!,
+  [
+    ...Object.entries(world.entities).map(([name, live]) => ({ name, label: live.label ?? name })),
+    ...Object.entries(world.templates).map(([name, template]) => ({ name, label: template.label ?? name })),
+  ],
+  clock,
+);
 
 /** Longest step the loop will take, so a background tab does not return with one huge step. */
 const MAX_STEP = 0.1;
-const HISTORY_SECONDS = 4;
-const history: { time: number; wanted: number[]; value: number[] }[] = [];
-/** The properties drawn in the graph, each scaled to its range. */
-const graphed = ["radius", "glow"];
-const graphColors = ["#7fb0ff", "#ffc46b"];
 let lastFrame: number | undefined;
 /** Set when the picture is out of date for a reason other than the patch, such as a resize. */
 let needsDraw = true;
@@ -192,10 +202,19 @@ function frame(now: number): void {
   // entity it is wired to.
   const { events, routed } = stepScene(world, inputs, dt);
   for (const event of events) {
-    const did = routed.filter((r) => r.event === event).map((r) => ("instance" in r ? `${r.route.spawn} ${r.instance}` : `${r.route.give.to} ${r.route.give.input} ${r.value}`));
-    eventLog.unshift({ event, did });
+    const its = routed.filter((r) => r.event === event);
+    const reached = its.some((r) => !("instance" in r) && r.route.give.to === selected);
+    const did = its
+      .map((r) => ("instance" in r ? `${world.templates[r.route.spawn]?.label ?? r.route.spawn} ${r.instance}` : `${labelOf(r.route.give.to)}.${r.route.give.input} = ${format(r.value)}`))
+      .join(", ");
+    const who = event.instance === undefined ? labelOf(event.entity) : `${world.templates[event.entity]?.label ?? event.entity} ${event.instance}`;
+    const carried = Object.entries(event.values).map(([name, v]) => `${name} ${format(v)}`).join(" ");
+    console_.add({ time: event.time, from: event.entity, who, event: event.name, carried, did });
+    // The Timeline marks the selected entity's own events, and what reached it.
+    if (event.entity === selected || reached) timeline.mark(event.time, event.entity === selected ? event.name + (did ? ` → ${did}` : "") : `${who}: ${event.name}`);
   }
-  eventLog.length = Math.min(eventLog.length, EVENT_LOG_SIZE);
+  const now_ = world.entities[selected]!.state;
+  timeline.record(world.time, (property) => now_.values[property] ?? 0, (machine) => now_.nodes[machine]?.group?.phase);
   const t1 = performance.now();
   // Each shape reads only what its entity exposes, where it is placed.
   drawing.sync(world, shownInScene);
@@ -288,7 +307,18 @@ function showPanels(): void {
   });
   inspector.update(live);
   const state = live.state;
-  devices = renderDeviceChain(devicesPanel, name, deviceChain(name, live.definition, live.racks, LIBRARY), {
+  const chain = deviceChain(name, live.definition, live.racks, LIBRARY);
+  // The Timeline's lanes: its properties, and the state machines running now.
+  const lanes = {
+    properties: Object.entries(live.definition.properties).map(([property, spec]) => ({ name: property, ...(spec.range === undefined ? {} : { range: spec.range }) })),
+    machines: chain.frames.filter((frame) => frame.assigned).flatMap((frame) => frame.devices.filter((d) => d.kind === "state machine").map((d) => d.id)),
+  };
+  const key = `${name} ${JSON.stringify(lanes)}`;
+  if (key !== lanesShown) {
+    lanesShown = key;
+    timeline.reset(lanes);
+  }
+  devices = renderDeviceChain(devicesPanel, name, chain, {
     label: labelOf(name),
     colour: (frame, assigned) => (assigned ? GROUP_COLOURS[Math.max(modulation.groups.indexOf(frame), 0) % GROUP_COLOURS.length]! : "#4a4f6a"),
     generators: sources
@@ -442,8 +472,10 @@ function showData(dt: number): void {
   transport.update(world.time, { between, step: timing.step }, transport.paused);
   if (shell.showing("devices")) devices?.update();
   patchView?.update();
-  // The rest is only worth computing while the Console is showing.
-  if (!shell.showing("console")) return;
+  if (shell.showing("timeline")) timeline.draw();
+  if (shell.showing("console")) console_.update();
+  // The rest is only worth computing while the Inspector's Debug section is open.
+  if (!shell.showing("inspector") || !debugFold.open) return;
 
   const gaps = timing.gaps;
   const average = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
@@ -467,14 +499,6 @@ function showData(dt: number): void {
     `TEMPLATE  ring, ${rings.instances.filter((ring) => isLive(rings, ring)).length} of ${rings.instances.length} live`,
     ...rings.instances.map((ring, i) =>
       `  ring ${i}   ${isLive(rings, ring) ? "live   " : "resting"}  r ${ring.state.values.radius!.toFixed(0).padStart(3)} px  alpha ${ring.state.values.alpha!.toFixed(2)}`),
-    "",
-    "EVENTS (latest first)",
-    ...(eventLog.length === 0 ? ["  none yet"] : eventLog.map(({ event, did }) => {
-      const carried = Object.entries(event.values).map(([name, v]) => `${name} ${v.toFixed(2)}`).join(" ");
-      const ago = `${(world.time - event.time).toFixed(1)} s ago`.padStart(10);
-      const who = event.instance === undefined ? event.entity : `${event.entity} ${event.instance}`;
-      return `  ${ago}  ${who.padEnd(7)} ${event.name.padEnd(11)} ${carried.padEnd(13)} ${did.length ? "→ " + did.join(", ") : "-"}`;
-    })),
     "",
     "SOURCES",
     ...sources.map(describeSource),
@@ -500,29 +524,6 @@ function showData(dt: number): void {
     lines.push(`  ${name.padEnd(25)}${f(settles[name]!)} ${f(state.wanted[name]!)} ${f(state.values[name]!)}`);
   }
   data.textContent = lines.join("\n");
-
-  history.push({
-    time: state.time,
-    wanted: graphed.map((name) => state.wanted[name]!),
-    value: graphed.map((name) => state.values[name]!),
-  });
-  while (history[0]!.time < state.time - HISTORY_SECONDS) history.shift();
-  const { width, height } = graph.canvas;
-  graph.clearRect(0, 0, width, height);
-  graphed.forEach((name, p) => {
-    const range = patch.properties[name]!.range ?? { min: 0, max: 1 };
-    for (const [key, lineWidth] of [["wanted", 1], ["value", 3]] as const) {
-      graph.beginPath();
-      for (const sample of history) {
-        const x = width * (1 - (state.time - sample.time) / HISTORY_SECONDS);
-        const y = height - 8 - (height - 16) * ((sample[key][p]! - range.min) / (range.max - range.min));
-        graph.lineTo(x, y);
-      }
-      graph.strokeStyle = graphColors[p % graphColors.length]!;
-      graph.lineWidth = lineWidth;
-      graph.stroke();
-    }
-  });
 }
 
 /** How far from an entity's centre must stay in view: its resting radius and some glow. */
@@ -580,7 +581,6 @@ function select(name: string): void {
   state = world.entities[name]!.state;
   program = compile(patch);
   shownNodes = named();
-  history.length = 0;
   document.querySelector("#selected")!.textContent = labelOf(name);
   showPanels();
   showPatch();
@@ -629,6 +629,7 @@ document.body.dataset.backend = backend.isWebGPUBackend ? "webgpu" : "webgl2";
 // The canvas or a drawer changing size moves the scene's centre.
 const resizing = new ResizeObserver(() => resize());
 for (const element of [canvas, ...document.querySelectorAll<HTMLElement>(".panel")]) resizing.observe(element);
+renderProject(document.querySelector<HTMLElement>("#project")!, SCENE, LIBRARY, select);
 showPanels();
 resize();
 requestAnimationFrame(frame);
