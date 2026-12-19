@@ -74,12 +74,15 @@ export const PULSE = {
 } as const satisfies ExpressionDefinition;
 
 /**
- * While held, builds up toward `height` (1 by default); let go, it falls back
- * to 0, springing a little past it. An envelope (adsr) with its own times as
- * knobs: what a hold does, in one piece.
+ * Eases toward what it is given, from wherever it is: over `build` seconds
+ * (easing out) when that is higher, over `release` seconds (springing a little
+ * past) when lower. Given a hold, which is 1 while held and 0 once let go, it
+ * builds up and springs back; given a lighter hold, it builds less; given a
+ * value that keeps changing, it follows it. Primitives only: what the library's
+ * `transition` does, with its time and curve chosen by which way it moves.
  */
 export const SWELL = {
-  about: "while held, builds up; let go, it springs back",
+  about: "while held, builds toward how hard it is held; let go, it springs back",
   label: "builds while held",
   inputs: { hold: "span" },
   outputs: { amount: "level" },
@@ -88,13 +91,21 @@ export const SWELL = {
     release: { default: 0.8, min: 0.001, about: "seconds to spring back" },
   },
   nodes: {
-    held: { preset: "gate", input: "hold" },
-    amount: {
-      preset: "adsr",
-      trigger: { on: "held.on", off: "held.off" },
-      attack: { duration: "$build", curve: "easeOut" },
-      sustain: 1,
-      release: { duration: "$release", curve: "elasticOut" },
-    },
+    // Each time what it is given changes, it starts again from where it is.
+    given: { op: "previous", x: "hold" },
+    changed: { op: "compare", a: "hold", test: "!=", b: "given" },
+    last: { op: "previous", x: "amount" },
+    from: { op: "latch", value: "last", when: "changed" },
+    // Up: its build time and an ease out; down: its release and a spring.
+    // Each counts only as long as its own time, so it comes to rest.
+    rising: { op: "compare", a: "hold", test: ">", b: "from" },
+    upFor: { op: "age", reset: "changed", limit: "$build" },
+    downFor: { op: "age", reset: "changed", limit: "$release" },
+    up: { op: "divide", a: "upFor", b: "$build" },
+    down: { op: "divide", a: "downFor", b: "$release" },
+    eased: { op: "curve", x: "up", curve: "easeOut" },
+    sprung: { op: "curve", x: "down", curve: "elasticOut" },
+    shaped: { op: "mix", a: "sprung", b: "eased", t: "rising" },
+    amount: { op: "mix", a: "from", b: "hold", t: "shaped" },
   },
 } as const satisfies ExpressionDefinition;

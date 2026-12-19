@@ -304,7 +304,8 @@ export function insideOf(definition: ExpressionDefinition): InsidePart[] {
     const id = nodeOf(ref, ids);
     return id !== undefined || ports.has(ref) ? ref : undefined;
   };
-  return Object.entries(definition.nodes).map(([id, node]) => {
+  // Read as written: a knob ("$fall") where a number goes is read as text, as a reference would be.
+  return Object.entries(definition.nodes as Readonly<Record<string, NodeDefinition>>).map(([id, node]) => {
     if (isExpressionUse(node)) {
       const reads = Object.entries(node.in ?? {}).map(([port, from]) => ({ port, from: String(from) }));
       return { id, kind: "expression" as const, name: node.expression, reads };

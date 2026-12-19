@@ -1300,6 +1300,16 @@ What a strength does is the listener's own: the circle's pulse is as high as its
 
 Checked: type check, 283 tests (a strength from properties; a changing hold recorded and replayed as one mark), build; on an emulated phone a tap at the circle's centre swells it more than one near its edge, and on a desktop a hold landing near the edge reads 0.73, 1.0 after sliding up 120 px and 0.13 after sliding down; loops record and replay as before.
 
+### Step 77: a hold builds toward how hard it is held, from primitives only (the owner's ask)
+
+The owner: signals carry values, and those values decide what an expression calculates; built from the primitives we have, with no new construct unless there is a gap. There is none: following a value over time is what the library's `transition` and `limitRate` already do with `previous`, `latch`, `age`, `compare`, `divide`, `curve` and `mix`; a rate of change (a velocity) is the change since `previous` over the step's `age`.
+
+- **`swell`** ("builds while held", `src/library/expressions/index.ts`) is now made of those primitives rather than an envelope. Each time what it is given changes, it starts again from where it is, and eases toward the new value: over `build` seconds, easing out, when higher; over `release` seconds, springing a little past, when lower. Each direction's `age` is limited to its own time, so it comes to rest.
+- So a hold's strength (step 76: from where it lands and how far the finger slides) decides the heat: half as hard builds half as much, sliding changes it as it goes, and let go it springs back from wherever it got to. A full hold behaves as before.
+- **Knobs anywhere a number goes.** An expression may write "$build" in any numeric field of its inside (here an `age`'s limit); the type says so now (`Knobbed`, `src/scene/expression.ts`), as the code already allowed.
+
+Checked: type check, 284 tests, among them: a full hold eases out over 2.5 s, a hold half as hard builds half as much and stays there, and let go it springs past calm and comes to rest; the scene still rests. On a phone and a desktop, taps, holds and the Graph, no errors.
+
 ## Not built yet, or open
 
 | Item | Status |
