@@ -82,11 +82,12 @@ test("a looping voice plays round its length without end, its position wrapping 
   const player = createPlayer();
   started.length = 0;
   const ended: number[] = [];
-  const long = { duration: 5 } as AudioBuffer;
-  const playing = player.play("a", long, 2, () => ended.push(1), 0.5, false, true);
+  const whole = { duration: 2 } as AudioBuffer;
+  const playing = player.play("a", whole, 2, () => ended.push(1), 0.5, false, true);
   const node = started.at(-1)!;
   assert.equal(node.loop, true);
-  assert.equal(node.loopEnd, 2, "round the part played, not the whole buffer");
+  assert.equal(node.buffer, whole);
+  assert.deepEqual([node.loopStart, node.loopEnd], [0, 0], "round its whole buffer: no loop points, which iOS Safari played as silence");
   assert.equal(playing.loop, true);
   const ctx = FakeContext.last!;
   ctx.currentTime += 3;
@@ -95,7 +96,7 @@ test("a looping voice plays round its length without end, its position wrapping 
   player.stop("a");
   assert.ok(node.stopped);
   assert.deepEqual(ended, [], "stopped, it does not say it ended");
-  const once = player.play("b", long, 2, () => undefined);
+  const once = player.play("b", { duration: 5 } as AudioBuffer, 2, () => undefined);
   ctx.currentTime += 9;
   assert.equal(once.loop, false);
   assert.equal(once.position(), 2, "a one-shot stops at its length");

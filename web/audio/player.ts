@@ -165,15 +165,16 @@ export function createPlayer(): Player {
     while (voices.length >= VOICES) silenceVoice(voices[0]!, RETRIGGER_FADE);
     const ctx = audio();
     const node = ctx.createBufferSource();
-    node.buffer = buffer;
+    // A loop goes round its whole buffer, never between set points: iOS Safari
+    // played a source with loopStart and loopEnd set as silence (the owner's
+    // report, step 91). A file longer than what is played (its first 60 s)
+    // loops a buffer of that part alone.
+    node.buffer = loop && length < buffer.duration - 1e-3 ? trimmed(buffer, length) : buffer;
     const gain = ctx.createGain();
     node.connect(gain).connect(ctx.destination);
     const begun = ctx.currentTime;
     if (loop) {
-      // Round and round the part played: the buffer may run past `length` (a long file's first 60 s).
       node.loop = true;
-      node.loopStart = 0;
-      node.loopEnd = Math.min(length, buffer.duration);
       node.start(begun, from);
     } else node.start(begun, from, Math.max(0, length - from));
     const travelled = () => from + ctx.currentTime - begun;
