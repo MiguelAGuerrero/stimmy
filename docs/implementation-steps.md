@@ -1254,6 +1254,10 @@ The owner, on an iPhone, after a while in the editor (with a screen recording ru
 
 The player now makes the audio anew when asking is not enough (`web/audio/player.ts`): audio a gesture asked to start that has not started 0.4 s later, or that is interrupted, is closed at the next finger-lift, click or key, and a new one made there; each sound that was playing plays on from where it was, and ends as it should. So a stuck sound costs one more touch. Checked: type check, 269 tests, build; on an emulated phone, with the audio forced off and asking it to start doing nothing (as iOS does), a pad played forever as the owner saw, and the next touch made the audio anew, the sound played on and ended. The fix itself is checked on an iPhone.
 
+### Step 72: each sound's summary is a picture of it over time (the owner's ask)
+
+The owner, of the Sounds list's lines of words ("2.6 s · 1 hold (note), 2 beats (hit) · → circle, small circle"): "a phase diagram would be a better summary". Each row now shows the sound as a strip over its length (`summaryStrip` in `web/ui/sounds.ts`), as the clip editor previews it on the wave: the waveform faint, each hold a band along the bottom, each beat a line, each level a line at its height through its curves, each in its shape's colour. Under it stay its length and who hears it; the full words are kept for a screen reader. A strip is drawn again only when its words or waveform change. Not done: a playhead along the strip while the sound plays. Checked: type check, 269 tests, build; on an emulated phone, the wind-up's row shows its hold, its beat and its followed amount.
+
 ## Not built yet, or open
 
 | Item | Status |

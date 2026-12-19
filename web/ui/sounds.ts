@@ -14,8 +14,8 @@ import { monoSamples, peaksOf, trimmed, type Player } from "../audio/player.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { followClip, type Mark } from "../sources/clip.ts";
-import { levelInputs, thinLanes } from "../sources/levels.ts";
-import { markWords, plainName } from "../vocabulary.ts";
+import { levelAt, levelInputs, rangeOfWord, thinLanes } from "../sources/levels.ts";
+import { markWords, plainName, SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
 
@@ -45,6 +45,51 @@ const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.
 const lengthText = (seconds: number) => (seconds < 10 ? `${seconds.toFixed(1)} s` : minutes(seconds));
 
 /** What a sound's marks say, in people's words: "1 hold (note), 1 beat (hit)". */
+/** The summary strip's size, in its own units: stretched to the row's width. */
+const STRIP = { w: 300, h: 40 };
+
+/**
+ * A sound over time, as a small picture (the owner: "a phase diagram would be
+ * a better summary"): its waveform faint, each hold a band along the bottom,
+ * each beat a line, and each level a line at its height, all in their shape's
+ * colour. Numbers only go into it, so it is safe as markup.
+ */
+export function summaryStrip(record: Pick<SoundRecord, "length" | "peaks" | "marks" | "levels">): string {
+  const { w, h } = STRIP;
+  const x = (t: number) => +((t / Math.max(record.length, 1e-6)) * w).toFixed(2);
+  const colour = (word: string) => SHAPE_COLOURS[wordOf(word)?.shape ?? "moment"];
+  const parts: string[] = [];
+  // The waveform, a bar per few peaks.
+  const bars = Math.min(100, record.peaks.length);
+  const per = record.peaks.length / Math.max(bars, 1);
+  let wave = "";
+  for (let i = 0; i < bars; i++) {
+    let top = 0;
+    for (let k = Math.floor(i * per); k < Math.floor((i + 1) * per); k++) top = Math.max(top, record.peaks[k] ?? 0);
+    const half = Math.max(0.3, top * (h / 2 - 4));
+    wave += `M${((i + 0.5) * w) / bars} ${(h / 2 - half).toFixed(1)}V${(h / 2 + half).toFixed(1)}`;
+  }
+  if (wave !== "") parts.push(`<path d="${wave}" stroke="#9aa3d6" stroke-opacity="0.3" stroke-width="${(w / bars) * 0.6}" fill="none"/>`);
+  for (const mark of record.marks) {
+    if ("start" in mark) parts.push(`<rect x="${x(mark.start)}" y="${h - 6}" width="${Math.max(1, x(mark.end) - x(mark.start))}" height="5" rx="1" fill="${colour(mark.word)}" fill-opacity="${0.45 + 0.45 * mark.strength}"/>`);
+  }
+  for (const lane of record.levels ?? []) {
+    if (lane.points.length === 0) continue;
+    const { min, max } = rangeOfWord(lane.word);
+    let d = "";
+    for (let i = 0; i <= 60; i++) {
+      const t = (i / 60) * record.length;
+      const v = levelAt(lane.points, t)!;
+      d += `${i === 0 ? "M" : "L"}${x(t)} ${(3 + (1 - (v - min) / (max - min)) * (h - 12)).toFixed(1)}`;
+    }
+    parts.push(`<path d="${d}" stroke="${colour(lane.word)}" stroke-width="1.5" fill="none" vector-effect="non-scaling-stroke"/>`);
+  }
+  for (const mark of record.marks) {
+    if (!("start" in mark)) parts.push(`<path d="M${x(mark.at)} 0V${h}" stroke="${colour(mark.word)}" stroke-opacity="${0.5 + 0.5 * mark.strength}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`);
+  }
+  return `<svg class="strip" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${parts.join("")}</svg>`;
+}
+
 export function marksSummary(marks: readonly Mark[]): string {
   const counts = new Map<string, number>();
   for (const mark of marks) counts.set(mark.word, (counts.get(mark.word) ?? 0) + 1);
@@ -578,7 +623,15 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const words = wordsOf(record);
       const heard = words.length === 0 ? [] : hooks.heardBy(words).map((entity) => entity.label);
       const drives = words.length === 0 ? "" : ` · ${heard.length === 0 ? "heard by nothing" : `→ ${heard.join(", ")}`}`;
-      about.textContent = `${lengthText(record.length)} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
+      // Its summary is a picture of it over time; the words go to a screen reader, and the length and who hears it stay.
+      const said = `${lengthText(record.length)} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
+      if (about.dataset.said !== said || about.dataset.peaks !== String(record.peaks.length)) {
+        about.dataset.said = said;
+        about.dataset.peaks = String(record.peaks.length);
+        about.innerHTML = `${summaryStrip(record)}<span class="strip-words"></span><span class="visually-hidden"></span>`;
+        about.querySelector(".strip-words")!.textContent = `${lengthText(record.length)}${drives}`;
+        about.querySelector(".visually-hidden")!.textContent = said;
+      }
       del.setAttribute("aria-label", `Delete ${label}`);
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
     });
