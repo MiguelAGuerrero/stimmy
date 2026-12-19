@@ -2,7 +2,8 @@
 // and over as a source of its own (docs/loops-plan.md). Pure: times are given,
 // never read from a clock, so it is tested as data.
 //
-//   record   the first act starts the recording at 0, so a loop never begins
+//   record   a hold given again while down changes its strength, and is kept
+//            as it came; the first act starts the recording at 0, so a loop never begins
 //            with silence; acts by loops are never recorded
 //   close    the loop's length runs to the moment it is closed. A stop with no
 //            start in the recording is dropped; a hold still down is let go
@@ -139,6 +140,8 @@ export function marksOf(acts: readonly TimedAct[], length: number): { target: Ta
   const f = (at: number) => (length > 0 ? Math.min(at / length, 1) : 0);
   for (const act of acts) {
     const key = keyOf(act.target, act.owner);
+    // Given again while down is a change of strength, not a new mark.
+    if (act.down && open.has(key)) continue;
     if (act.down) {
       const mark = { target: act.target, from: f(act.at) };
       marks.push(mark);

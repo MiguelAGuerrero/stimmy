@@ -790,6 +790,12 @@ function select(name: string): void {
 // (ui/gestures.ts).
 attachGestures(canvas, acts.hand, {
   touch: BINDINGS.touch,
+  // Where an entity is on screen, and how far it reaches: for how near its centre a touch landed.
+  place: (name) => {
+    const centre = origin();
+    const at = world.placed[name]!;
+    return { x: centre.x + at.x, y: centre.y + at.y, reach: Math.max(reachNow(name), 1) };
+  },
   hit: (x, y) => {
     // Where each entity is on screen: the scene's origin plus its position. A
     // small one is still easy to touch. Where two overlap, the nearer centre wins.

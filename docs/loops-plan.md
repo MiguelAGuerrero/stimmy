@@ -91,6 +91,7 @@ This is the "buffer and repeat" of the wider idea done in the page. When occurre
 - Leaving Play while recording closes the loop there, and keeps it; while armed, cancels.
 - A muted loop keeps the page awake, since its time must keep moving.
 - Acts carry a `value`, their strength (1 unless said): the Hand holds a value per owner and reads the strongest, and a loop replays each act at its recorded value, so a soft tap replays soft.
+- A touch's strength comes from its properties (step 76): the gestures measure `centre` and `rise`, and the binding's `strength` maps them, as data.
 - The looper sits above the soundboard, following its height (`--board-height`); with the board at the side in landscape, at the bottom.
 
 ## Limits, known

@@ -29,7 +29,7 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
 web/                     the app: one consumer of the engine
   entities/              the circle, the small circle and the ring, as plain data
   vocabulary.ts          the inputs the scene defines, read at run time; the six defaults (hit, note, expression, ...) as data (docs/signals-plan.md)
-  bindings.ts            what a tap, a hold and each key give, as data
+  bindings.ts            what a tap, a hold and each key give, and how strong a touch is from its properties, as data
   acts.ts                what the person does (holds, sources started), in one place, so loops can record it
   sources/               metronome and holder; a loop of acts (loop); a sound's marks (clip), editing them (marks), its levels (levels), trimming it (trim) and the wand that suggests marks (analyse)
   audio/                 imported sounds: kept in IndexedDB, played with Web Audio; the example wind-up

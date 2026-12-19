@@ -1288,6 +1288,18 @@ The Graph shows each line plainly: "fed by beat, amount, a pulse", and "builds w
 
 Checked: 280 tests, among them one where a beat of 0.4 gives a pulse 0.4 high and a beat of 1 a full one, and the feed rows of energy and heat each being a single expression; on a phone and a desktop, taps, holds and the Graph, no errors.
 
+### Step 76: a touch's strength, from its properties (the owner's ask)
+
+The owner: in Play the person changes the strength of a signal with gestures, so complex behaviour comes from outside the circle; and the strength should not be coded for any gesture, but come from properties. So the gestures measure **touch properties**, and the bindings say, as data, how they make a strength:
+
+- **Touch properties** (`TOUCH_PROPERTIES`, `web/ui/gestures.ts`), each measured from where the touch landed, where it is now and the entity's centre and reach: `centre` (1 at the entity's centre, 0 at its edge, where it landed) and `rise` (how far it has slid up since, −1 to 1 over 160 px). A new property is one entry there; nothing else reads them.
+- **A strength is data** (`Strength`, `web/bindings.ts`): terms, each a property mapped in a line (`{of, from, to}`), added and kept within 0 and 1. None: always 1. The default binding is strongest at the centre and softer toward the edge (0.4 to 1), and sliding up adds up to 0.6, down takes it away. Dropping either is deleting its line.
+- The tap and the hold carry the strength as their value (step 74's acts); a finger that moves gives its hold again at the new strength when it changes by 0.02 or more. A loop records those changes and replays them; a ring shows a hold whose strength changed as one arc.
+
+What a strength does is the listener's own: the circle's pulse is as high as its beat (step 75), so a soft tap gives a small pulse with no change to the circle.
+
+Checked: type check, 283 tests (a strength from properties; a changing hold recorded and replayed as one mark), build; on an emulated phone a tap at the circle's centre swells it more than one near its edge, and on a desktop a hold landing near the edge reads 0.73, 1.0 after sliding up 120 px and 0.13 after sliding down; loops record and replay as before.
+
 ## Not built yet, or open
 
 | Item | Status |
