@@ -92,6 +92,6 @@ An expression used inside another is instantiated by name through the registry, 
 ## For the owner
 
 1. **Decided:** an entity is a game object: components with physical properties (what you see), inputs as named concepts (what you can do to it), expressions between them. Anything feeds its inputs, from outside. "Rack" stops being a separate idea in the editor.
-2. **Changing an expression's inside changes it for everyone who uses it**, while the knobs at a use stay that use's own (Blender's node groups). Or should opening one from an entity make a copy of its own? *Recommended*: shared, with a "make a copy of its own" button for when you want to diverge.
-3. **Devices retired**, the Graph becoming the editor and the Inspector showing the selected expression? *Recommended*: yes.
-4. **Where the circle's current behaviour goes.** Its pulse, swell and mood react to taps; with concept inputs they become feeds in the scene (tap → Pulse → energy) rather than part of the circle. *Recommended*: yes, so the circle only says what energy, heat and swing look like.
+2. **Decided:** changing an expression's inside changes it for everyone who uses it, while the knobs at a use stay that use's own (Blender's node groups); a "make a copy of its own" button lets one use diverge.
+3. **Decided:** Devices is retired; the Graph becomes the editor and the Inspector shows the selected expression.
+4. **Decided:** the circle's tap reactions (pulse, swell, mood) leave the circle and go into the scene: "those are signals that feed input". The circle only says what energy, heat and swing look like.
