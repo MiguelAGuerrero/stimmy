@@ -192,7 +192,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       const amount = el("span", "");
       const chip = el("span", "chip", device(link.from), " ", amount);
       chip.style.borderColor = colour(link.group);
-      chip.title = `${link.from} → ${property}, from ${link.group}`;
+      chip.title = `${link.from} → ${property}, from ${link.group}` + (link.blend === "add" ? "" : link.blend === "mix" ? `, mixing toward ${format(link.toward!)}` : ", multiplying");
       legend.append(chip);
       return { chip, amount };
     });
@@ -239,9 +239,15 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       links.forEach((link, i) => {
         const c = now.state.links[link.link]?.contribution ?? 0;
         const amount = chips[i]!;
-        amount.amount.textContent = (c >= 0 ? "+" : "") + format(c);
+        // An add shows what it adds; a multiply, its factor; a mix, how far toward its value.
+        amount.amount.textContent =
+          link.blend === "multiply" ? `×${format(1 + c)}` : link.blend === "mix" ? `→${format(link.toward!)} ${Math.round(100 * Math.min(Math.max(c, 0), 1))}%` : (c >= 0 ? "+" : "") + format(c);
         amount.chip.classList.toggle("quiet", Math.abs(c) < 1e-6);
-        if (range === undefined) return;
+        // Only adds stack on the bar; the marker shows where the rest have taken it.
+        if (range === undefined || link.blend !== "add") {
+          segments[i]!.style.width = "0";
+          return;
+        }
         const from = c >= 0 ? spec.rest + up : spec.rest + down + c;
         if (c >= 0) up += c;
         else down += c;

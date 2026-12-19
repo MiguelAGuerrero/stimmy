@@ -77,3 +77,29 @@ test("a range with min above max throws", () => {
   const patch: Patch = { properties: { p: { rest: 0, range: { min: 1, max: 0 } } }, links: [] };
   assert.throws(() => resolve(patch, {}), /min is above its max/);
 });
+
+// ---------------------------------------------------------------- blend modes (model review, point 8)
+
+test("links blend: adds first, then multiplies, then mixes toward a value", () => {
+  const patch: Patch = {
+    properties: { size: { rest: 10 } },
+    links: [
+      { from: "mix", to: "size", scale: 1, blend: "mix", toward: 100 },
+      { from: "times", to: "size", scale: 1, blend: "multiply" },
+      { from: "plus", to: "size", scale: 2 },
+    ],
+  };
+  assert.equal(resolve(patch, {}).size, 10, "at rest, nothing moves it");
+  assert.equal(resolve(patch, { plus: 5 }).size, 20);
+  assert.equal(resolve(patch, { plus: 5, times: 1 }).size, 40, "the sum, doubled");
+  assert.equal(resolve(patch, { plus: 5, times: -1 }).size, 0);
+  assert.equal(resolve(patch, { plus: 5, times: 1, mix: 0.5 }).size, 70, "halfway from 40 to 100");
+  assert.equal(resolve(patch, { plus: 5, times: 1, mix: 1 }).size, 100, "all the way, whatever else");
+  assert.equal(resolve(patch, { plus: 5, times: 1, mix: 3 }).size, 100, "a mix's amount is held to 0 to 1");
+});
+
+test("a mix says what it moves toward, and nothing else does", () => {
+  const properties = { size: { rest: 0 } };
+  assert.throws(() => resolve({ properties, links: [{ from: "x", to: "size", scale: 1, blend: "mix" }] }, {}), /a mix says what it moves toward/);
+  assert.throws(() => resolve({ properties, links: [{ from: "x", to: "size", scale: 1, toward: 3 }] }, {}), /a mix says what it moves toward/);
+});

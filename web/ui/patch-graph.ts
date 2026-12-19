@@ -14,7 +14,7 @@
 // runs backwards: it is a loop, drawn as one. So is a direct read that closes
 // a cycle between boxes (one box's parts read another's and are read by it).
 
-import { compile, type CompiledNode, type Source } from "../../src/core/index.ts";
+import { compile, type Blend, type CompiledNode, type Source } from "../../src/core/index.ts";
 import { buildRack, type LiveEntity, type Registry } from "../../src/scene/index.ts";
 
 export type BoxKind = "source" | "input" | "node" | "property";
@@ -135,12 +135,19 @@ export interface Modulation {
   readonly from: string;
   readonly to: string;
   readonly group: string;
+  /** How it combines with the property's other links (add if absent), and, for a mix, toward what. */
+  readonly blend: Blend;
+  readonly toward?: number;
 }
 
 /** Every link into the properties of `live`, with its group, and the groups in order. */
 export function modulations(name: string, live: LiveEntity, registry: Registry): { groups: readonly string[]; links: readonly Modulation[] } {
   const { groups, linkGroups } = owners(name, live, registry);
-  const links = compile(live.entity.patch).links.map((link, i) => ({ link: i, from: link.from, to: link.to, group: linkGroups[i] ?? name }));
+  const written = live.entity.patch.links;
+  const links = compile(live.entity.patch).links.map((link, i) => ({
+    link: i, from: link.from, to: link.to, group: linkGroups[i] ?? name,
+    blend: written[i]?.blend ?? "add", ...(written[i]?.toward === undefined ? {} : { toward: written[i]!.toward }),
+  }));
   return { groups, links };
 }
 

@@ -1139,6 +1139,24 @@ In the page: the Inspector lists the component properties and writes an edit int
 
 Checked: on a phone, taps grow and light the circle with its halo, a steady four excites it and the hold still shrinks it; the sound editor's Preview still plays; no errors. 251 tests.
 
+### Step 63: inputs with a default, and link blend modes (expressions plan, step 3)
+
+**Inputs with a default** (model review point 2). An expression's input may be written with a default, `{shape: "level", default: 1, about}`. Left unfed, it holds the default; fed by a node, an input of the scene or a number, it moves with it while the expression runs. An input written as a bare shape must still be fed. Ramp's `to` and `rest` and Pulse's `height` are now inputs, so, for example, a tap's pulse can rise as high as energy says. What fixes an expression's structure (a duration, a curve) stays a knob, substituted before it is built: knobs are now settings only.
+
+**Link blend modes** (model review point 8). A link says how it combines with the others on its property (`blend` in `src/core/link.ts`):
+
+- `add`, the default: its amount (value × scale) is added to the rest.
+- `multiply`: the sum so far times 1 + amount, so 0 changes nothing, −1 takes it to 0 and 1 doubles it.
+- `mix`: the value so far moved toward `toward` by the amount, held to 0 to 1.
+
+On a property, adds come first, then multiplies, then mixes, each in the order written, then the range and the rate limit. A mix must say what it moves toward, and only a mix may.
+
+The circle's red is now three mixes toward pure red (#ff0000: l 0.628, c 0.258, hue 389.2 so it turns the short way), one per colour channel of the disc and of the halo, instead of offsets computed from its blue. At full redness it is exactly red, whatever the mood has done to its hue; before, the mood's swing was added on top.
+
+In the Inspector, a chip shows what its link does: `+0.12` for an add, `×1.12` for a multiply, `→389 40%` for a mix. Only adds are drawn as segments on the property's bar; the marker shows where the rest have taken it.
+
+Checked: in the engine, a flurry of taps turns the circle exactly #ff0000; on a phone, taps, a hold and a steady four behave as before and the Inspector shows the mix chips; no errors. 254 tests.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -1146,7 +1164,7 @@ Checked: on a phone, taps grow and light the circle with its halo, a steady four
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |
-| Property *set* and *push* inputs; spring response; wrapping ranges | Not built. Only the summed offset exists |
+| Property *set* and *push* inputs; spring response; wrapping ranges | *Set* is a link that mixes toward a value at full weight (step 63). *Push*, spring and wrapping are not built |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (`mood`: calm, excited, settle), readable anywhere as `"mood=excited"` |
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |

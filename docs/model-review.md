@@ -41,6 +41,8 @@ These are sound, and every tool above converged on them. The rest of this review
 
 Today's `$` substitution stays, for settings only.
 
+**As built (step 63):** an expression's input may have a default (`{shape: "level", default: 1}`): left unfed it holds that, fed (by a node, an input of the scene or a number) it moves. Ramp's `to` and `rest` and Pulse's `height` are now such inputs; durations and curves stay settings. Knobs are settings only.
+
 ### 3. Overrides and variants, not copies
 
 **What they do.** A Unity prefab instance stores only what it changes (its overrides); the rest follows the prefab. A **prefab variant** is a new prefab that inherits from another and overrides some of it, so a fix to the base still reaches the variant. Unreal's material instances work the same way. Blender shows how many users a node group has ("3") and offers "make single user" only on request.
@@ -94,6 +96,8 @@ Today's `$` substitution stays, for settings only.
 **Here.** Every link adds to the property's rest value, and the sum is clamped to the range. That suits size and glow. It suits colour badly: turning the hue and reddening the circle are three hand-computed offsets on three channels. Setting a property outright is not possible (an existing open item).
 
 **Recommendation.** A link chooses how it combines: **add** (as now), **multiply**, or **mix toward** a value by an amount (an override with a weight). Mix toward is how "redden by heat" should be written: mix the fill toward red by heat. This also closes the open item "property *set* inputs".
+
+**As built (step 63):** `blend` on a link: `add` (the default), `multiply` (the sum so far times 1 + amount) or `mix` (moved toward `toward` by the amount, held to 0 to 1). On a property, adds come first, then multiplies, then mixes. The circle's red is three mixes toward #ff0000, one per colour channel, rather than three computed offsets; at full redness it is exactly red, whatever the mood has done to its hue. Colour as one value is still to come (point 7).
 
 ### 9. Show live values, as every one of them does
 

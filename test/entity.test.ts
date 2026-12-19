@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { assemble, bodyOf, checkEntity, eventRules, exposedValues, instantiate, buildNodes, lookOf, withProperty, type Entity, type EntityDefinition, collectEvents } from "../src/scene/index.ts";
-import { compile, createState, step } from "../src/core/index.ts";
+import { compile, createState, step, type Link } from "../src/core/index.ts";
 import { gate, LIBRARY } from "../src/library/index.ts";
 import { readFileSync } from "node:fs";
 import { CIRCLE } from "../web/entities/circle.ts";
@@ -92,11 +92,13 @@ test("the circle built from JSON runs exactly as the circle built from its defin
 
 test("the circle's red is blue turned the short way to #ff0000", () => {
   const p = instantiate(CIRCLE, [], LIBRARY).patch.properties;
-  const change = colourChange({ l: p["disc.fill.l"]!.rest, c: p["disc.fill.c"]!.rest, h: p["disc.fill.h"]!.rest }, hexToOklch("#ff0000"));
+  const blue = { l: p["disc.fill.l"]!.rest, c: p["disc.fill.c"]!.rest, h: p["disc.fill.h"]!.rest };
+  const change = colourChange(blue, hexToOklch("#ff0000"));
   for (const part of ["disc", "halo"]) {
     for (const channel of ["l", "c", "h"] as const) {
-      const link = CIRCLE.links.find((l) => l.from === "redness" && l.to === `${part}.fill.${channel}`)!;
-      assert.ok(Math.abs(link.scale - change[channel]) < 1e-9, `${part} ${channel}`);
+      const link: Link = CIRCLE.links.find((l) => l.from === "redness" && l.to === `${part}.fill.${channel}`)!;
+      assert.equal(link.blend, "mix", `${part} ${channel}`);
+      assert.ok(Math.abs(link.toward! - (blue[channel] + change[channel])) < 1e-9, `${part} ${channel}`);
     }
   }
 });

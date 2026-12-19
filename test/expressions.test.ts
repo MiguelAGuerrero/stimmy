@@ -86,7 +86,7 @@ test("an expression's nodes are placed under its use, nested uses under theirs",
 test("knobs: defaults, given values, and the use's own", () => {
   const dt = 1 / 100;
   const hits = taps([0], 2, 100);
-  const slow = trace(patchOf({ hitGate: { preset: "gate", input: "hit" }, p: { expression: "pulse", in: { beat: "hitGate.on" }, knobs: { height: 0.5, rise: 0.5 } } }), "p.amount", hits, dt);
+  const slow = trace(patchOf({ hitGate: { preset: "gate", input: "hit" }, p: { expression: "pulse", in: { beat: "hitGate.on", height: 0.5 }, knobs: { rise: 0.5 } } }), "p.amount", hits, dt);
   assert.ok(Math.max(...slow) > 0.45 && Math.max(...slow) <= 0.5, "rises to its height");
   assert.ok(slow.indexOf(Math.max(...slow)) >= 48, "takes its rise time to get there");
 });
@@ -98,7 +98,7 @@ test("a beat mid-rise starts it again from where it is", () => {
 
 test("a ramp on its own: rest, then moving, arrived, and done once", () => {
   const dt = 0.1;
-  const patch = patchOf({ go: { op: "compare", a: "hit", test: ">", b: 0 }, r: { expression: "ramp", in: { start: "go", from: 2 }, knobs: { to: 4, duration: 0.4, rest: -1 } } });
+  const patch = patchOf({ go: { op: "compare", a: "hit", test: ">", b: 0 }, r: { expression: "ramp", in: { start: "go", from: 2, to: 4, rest: -1 }, knobs: { duration: 0.4 } } });
   const state = createState(patch);
   const read = (hit: number) => {
     step(patch, state, { hit }, dt);
@@ -130,4 +130,25 @@ test("uses are checked: names, knobs, inputs, what an expression may read, and s
     build({ p: { expression: "pulse", in: { beat: "hitGate.on" } }, r: { expression: "ramp", in: { start: "p.amount", from: 0 } } }),
     /"p.amount" gives a level, but the input "start" of "r" takes a moment/,
   );
+});
+
+test("an input with a default holds it unfed, and moves with what feeds it (model review, point 2)", () => {
+  const hitGate = { preset: "gate", input: "hit" } as const;
+  const run = (height: string | number | undefined, given: Record<string, number>) => {
+    const patch = patchOf({ hitGate, p: { expression: "pulse", in: { beat: "hitGate.on", ...(height === undefined ? {} : { height }) } } });
+    const state = createState(patch);
+    let most = 0;
+    for (let i = 0; i < 40; i++) {
+      step(patch, state, { hit: i < 2 ? 1 : 0, ...given }, 0.01);
+      most = Math.max(most, state.nodes["p.amount"]!.output);
+    }
+    return most;
+  };
+  // The peak falls a little short of the height, the same share each time.
+  const one = run(undefined, {});
+  assert.ok(one > 0.95 && one <= 1, `its default, 1 (${one})`);
+  assert.ok(Math.abs(run(0.3, {}) - 0.3 * one) < 1e-9, "a number");
+  assert.ok(Math.abs(run("energy", { energy: 0.6 }) - 0.6 * one) < 1e-9, "fed by an input of the scene");
+  // An input without a default must still be fed.
+  assert.throws(() => buildNodes({ p: { expression: "pulse", in: {} } }, LIBRARY), /does not say what feeds the input "beat"/);
 });

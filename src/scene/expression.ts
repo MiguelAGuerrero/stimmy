@@ -4,12 +4,16 @@
 // entity, a rack or another expression as `{ expression: "pulse", in, knobs }`.
 //
 //   inputs   what it takes, by shape: { beat: "moment" }. Its nodes read an
-//            input by its name; the use says what feeds it.
+//            input by its name; the use says what feeds it: a node, an
+//            input of the scene, or a number. An input may have a default
+//            ({ shape: "level", default: 1 }): left unfed, it holds that;
+//            fed, it moves with what feeds it (docs/model-review.md, point 2).
 //   outputs  what it gives, by shape: { amount: "level" }. Each is one of its
 //            nodes, read from outside as "<use>.<output>".
 //   knobs    its settings, each with a default: { fall: { default: 0.45 } }.
 //            Written "$fall" anywhere in its nodes, replaced by the value at
-//            the use before they are built.
+//            the use before they are built. A setting fixes its structure (a
+//            duration, a curve) and cannot be fed; what can move is an input.
 //   nodes    as an entity's: primitives, presets, states, or other expressions.
 //
 // An expression is closed: its nodes read only each other and its inputs, so
@@ -34,10 +38,26 @@ export interface Knob {
   readonly about?: string;
 }
 
+/** An input that holds `default` while nothing feeds it. */
+export interface InputWithDefault {
+  readonly shape: Shape;
+  readonly default: number;
+  /** One line saying what it changes, for an editor. */
+  readonly about?: string;
+}
+
+/** An expression's input: a shape it must be fed, or one with a default. */
+export type ExpressionInput = Shape | InputWithDefault;
+
+/** The shape of an input. */
+export function inputShape(input: ExpressionInput): Shape {
+  return typeof input === "string" ? input : input.shape;
+}
+
 export interface ExpressionDefinition {
   /** One line saying what it does, for an editor. */
   readonly about: string;
-  readonly inputs: Readonly<Record<string, Shape>>;
+  readonly inputs: Readonly<Record<string, ExpressionInput>>;
   readonly outputs: Readonly<Record<string, Shape>>;
   readonly knobs?: Readonly<Record<string, Knob>>;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
@@ -108,8 +128,11 @@ export function buildExpression(
   for (const port of Object.keys(feeds)) {
     if (!Object.hasOwn(definition.inputs, port)) throw new Error(`the expression "${name}" has no input "${port}"`);
   }
-  for (const port of Object.keys(definition.inputs)) {
-    if (!Object.hasOwn(feeds, port)) throw new Error(`"${id}" does not say what feeds the input "${port}" of "${name}"`);
+  const fed: Record<string, Ref> = { ...feeds };
+  for (const [port, input] of Object.entries(definition.inputs)) {
+    if (Object.hasOwn(fed, port)) continue;
+    if (typeof input === "string") throw new Error(`"${id}" does not say what feeds the input "${port}" of "${name}"`);
+    fed[port] = input.default;
   }
   const knobs = knobValues(name, definition, use.knobs ?? {});
   const inner = build(substitute(definition.nodes as Json, knobs) as Record<string, NodeDefinition>, registry);
@@ -120,7 +143,7 @@ export function buildExpression(
     if (Object.hasOwn(inner, ref)) return `${id}.${ref}`;
     const at = ref.indexOf("=");
     if (at > 0 && Object.hasOwn(inner, ref.slice(0, at))) return `${id}.${ref}`;
-    if (Object.hasOwn(feeds, ref)) return feeds[ref]!;
+    if (Object.hasOwn(fed, ref)) return fed[ref]!;
     throw new Error(`the expression "${name}" reads "${ref}", which is neither one of its nodes nor one of its inputs`);
   };
   const placed: Record<string, Node> = {};
@@ -145,7 +168,7 @@ export function checkWires(definitions: Readonly<Record<string, NodeDefinition>>
     const inputs = expressionOf(definition, registry).inputs;
     for (const [port, feed] of Object.entries(definition.in ?? {})) {
       const given = typeof feed === "string" ? shapes.get(feed) : undefined;
-      const wanted = inputs[port];
+      const wanted = inputs[port] === undefined ? undefined : inputShape(inputs[port]);
       if (given !== undefined && wanted !== undefined && given !== wanted) {
         throw new Error(`"${feed}" gives a ${given}, but the input "${port}" of "${id}" takes a ${wanted}`);
       }

@@ -24,6 +24,20 @@ export interface Range {
 }
 
 /**
+ * How a link's amount (its value times its scale) combines with the others
+ * on its property (docs/model-review.md, point 8):
+ *
+ *   add       added to the rest (the default)
+ *   multiply  the sum so far times 1 + amount: an amount of 0 changes nothing,
+ *             -1 takes it to 0, 1 doubles it
+ *   mix       the value so far moved toward `toward` by the amount, held to
+ *             0 to 1: at 1 it is `toward`, whatever else acted on it
+ *
+ * Adds come first, then multiplies, then mixes, each in the order written.
+ */
+export type Blend = "add" | "multiply" | "mix";
+
+/**
  * How strongly, and in which direction, a value moves one property. `from`
  * names a node of the patch or, if no node has that name, an input.
  */
@@ -31,6 +45,10 @@ export interface Link {
   readonly from: string;
   readonly to: string;
   readonly scale: number;
+  /** How it combines with the property's other links. Added if absent. */
+  readonly blend?: Blend;
+  /** For a mix: the value it moves the property toward. */
+  readonly toward?: number;
   /**
    * How a change in this input's influence arrives. Instant if absent.
    * Only `step` uses this.

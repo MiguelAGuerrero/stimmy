@@ -342,6 +342,12 @@ export function compile(patch: Patch): Compiled {
     if (!(link.to in patch.properties)) {
       throw new Error(`Link from "${link.from}" targets unknown property "${link.to}"`);
     }
+    if ((link.blend === "mix") !== (link.toward !== undefined)) {
+      throw new Error(`Link from "${link.from}" to "${link.to}": a mix says what it moves toward, and only a mix does`);
+    }
+    if (link.blend !== undefined && link.blend !== "add" && link.blend !== "multiply" && link.blend !== "mix") {
+      throw new Error(`Link from "${link.from}" to "${link.to}" has an unknown blend "${String(link.blend)}"`);
+    }
     if (link.envelope !== undefined && link.transition !== undefined) {
       throw new Error(`Link from "${link.from}" to "${link.to}" has both a transition and an envelope`);
     }
@@ -363,15 +369,29 @@ export function compile(patch: Patch): Compiled {
   });
 
   // Each property is a chain of nodes ending in a node with its own name:
-  // rest plus each link's output, then its range, then its maximum rate.
+  // rest plus each added link's output, times each multiplying one, moved
+  // toward each mixing one's value, then its range, then its maximum rate.
   // `wanted` is rest or a node just added, so it resolves now as it would later.
   const properties: CompiledProperty[] = [];
   for (const [name, property] of Object.entries(patch.properties)) {
     let sum: Ref = property.rest;
+    const blendOf = (i: number) => patch.links[i]!.blend ?? "add";
     links.forEach((link, i) => {
-      if (link.to !== name) return;
+      if (link.to !== name || blendOf(i) !== "add") return;
       nodes.set(`${name}.sum ${i}`, { op: "add", a: sum, b: link.output });
       sum = `${name}.sum ${i}`;
+    });
+    links.forEach((link, i) => {
+      if (link.to !== name || blendOf(i) !== "multiply") return;
+      nodes.set(`${name}.factor ${i}`, { op: "add", a: link.output, b: 1 });
+      nodes.set(`${name}.times ${i}`, { op: "multiply", a: sum, b: `${name}.factor ${i}` });
+      sum = `${name}.times ${i}`;
+    });
+    links.forEach((link, i) => {
+      if (link.to !== name || blendOf(i) !== "mix") return;
+      nodes.set(`${name}.by ${i}`, { op: "clamp", x: link.output, min: 0, max: 1 });
+      nodes.set(`${name}.mix ${i}`, { op: "mix", a: sum, b: patch.links[i]!.toward!, t: `${name}.by ${i}` });
+      sum = `${name}.mix ${i}`;
     });
     let wanted: Ref = sum;
     const range = property.range;

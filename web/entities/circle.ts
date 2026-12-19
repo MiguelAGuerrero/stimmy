@@ -18,9 +18,10 @@
 // announced as events.
 //
 // The colours are numbers in OKLCH. Its rest is a soft blue (l 0.812, c 0.086,
-// h 258.2). The redness links move it to pure red (#ff0000) with the hue
-// turning the short way, through purple: the numbers are
-// colourChange(blue, red) from web/render/colour.ts, checked by a test.
+// h 258.2). The redness links mix it toward pure red (#ff0000), whatever
+// else has moved it: l 0.628, c 0.258, and hue 29.2 written as 389.2, so it
+// turns the short way, through purple. The numbers are hexToOklch("#ff0000")
+// from web/render/colour.ts, checked by a test.
 
 import type { EntityDefinition } from "../../src/scene/index.ts";
 
@@ -79,15 +80,15 @@ export const CIRCLE = {
     { from: "heat", to: "disc.glow", scale: 0.9 },
     { from: "shake", to: "disc.radius", scale: 4 },
     { from: "size", to: "disc.radius", scale: 20 },
-    { from: "redness", to: "disc.fill.l", scale: -0.18404463938544846 },
-    { from: "redness", to: "disc.fill.c", scale: 0.17168330773615673 },
-    { from: "redness", to: "disc.fill.h", scale: 131.0338851923426 },
+    { from: "redness", to: "disc.fill.l", scale: 1, blend: "mix", toward: 0.6279553606145516 },
+    { from: "redness", to: "disc.fill.c", scale: 1, blend: "mix", toward: 0.2576833077361567 },
+    { from: "redness", to: "disc.fill.h", scale: 1, blend: "mix", toward: 389.2338851923426 },
     // The halo follows the disc's edge and its colour, and shows with energy.
     { from: "halo.follow", to: "halo.radius", scale: 1 },
     { from: "energy", to: "halo.alpha", scale: 0.6 },
-    { from: "redness", to: "halo.fill.l", scale: -0.18404463938544846 },
-    { from: "redness", to: "halo.fill.c", scale: 0.17168330773615673 },
-    { from: "redness", to: "halo.fill.h", scale: 131.0338851923426 },
+    { from: "redness", to: "halo.fill.l", scale: 1, blend: "mix", toward: 0.6279553606145516 },
+    { from: "redness", to: "halo.fill.c", scale: 1, blend: "mix", toward: 0.2576833077361567 },
+    { from: "redness", to: "halo.fill.h", scale: 1, blend: "mix", toward: 389.2338851923426 },
   ],
   // What feeds its parameters by default, from the scene's inputs: placed
   // with it, and replaceable by the scene (docs/expressions-plan.md).
