@@ -54,6 +54,18 @@ export function inputShape(input: ExpressionInput): Shape {
   return typeof input === "string" ? input : input.shape;
 }
 
+/** A knob written where a number goes inside an expression: "$fall", replaced by the knob's value when it is used. */
+export type KnobRef = `$${string}`;
+
+/** `T` with any of its numbers also writable as a knob. */
+export type Knobbed<T> = T extends number
+  ? T | KnobRef
+  : T extends readonly (infer U)[]
+    ? readonly Knobbed<U>[]
+    : T extends object
+      ? { readonly [K in keyof T]: Knobbed<T[K]> }
+      : T;
+
 export interface ExpressionDefinition {
   /** One line saying what it does, for an editor. */
   readonly about: string;
@@ -62,7 +74,8 @@ export interface ExpressionDefinition {
   readonly inputs: Readonly<Record<string, ExpressionInput>>;
   readonly outputs: Readonly<Record<string, Shape>>;
   readonly knobs?: Readonly<Record<string, Knob>>;
-  readonly nodes: Readonly<Record<string, NodeDefinition>>;
+  /** Its inside. Any number may be written as a knob ("$fall"). */
+  readonly nodes: Readonly<Record<string, Knobbed<NodeDefinition>>>;
 }
 
 /** An expression, used: what feeds each of its inputs, and the knobs it changes. Its id is the key it is written under. */

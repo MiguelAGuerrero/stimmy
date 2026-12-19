@@ -1264,9 +1264,71 @@ The owner, on an iPhone: deleting a sound and pressing Undo said "Couldn't bring
 
 Both now copy the audio into memory first (`inMemory`, `web/audio/store.ts`): a sound's audio before it is deleted, and before it is trimmed. If putting a sound back still fails, it is held while the page is open and the message offers Try again. Checked: type check, 269 tests, build; on an emulated phone, delete then Undo brings the wind-up back, and a trim to 1 s then Undo brings back all 2 s. Chromium keeps audio read from the store in memory, so the iPhone's case is checked on one.
 
-### Step 74: several points of a level lane, chosen with a box (the owner's ask)
+### Step 74: loops in Play (the owner's ask)
 
-The owner: "multi selection of points would be nice". Their choices: a box, and delete, drag together and one curve for all. A drag across empty level lane (which did nothing since step 63) draws a box; let go, the points inside are chosen: one as one, several together. Several chosen are lit; dragging any of them moves them all by the finger's move in time and value (`moveGroup` in `web/sources/levels.ts`: the time is held back so none passes a point left behind or the sound's ends, each value kept in range); the detail names how many and their span, sets one curve for every segment after them (`setCurves`), and deletes them (`removePoints`, and the Delete key). Each is one Undo step. Touching one of them without dragging chooses just it; touching empty lane still adds a point. The choice lets go when anything else is chosen or the lane's points change otherwise (Undo, a point added). Checked: type check, 270 tests, build; on an emulated phone, a box chose 4 of the wind-up's 6 followed points, a drag moved all 4 by 0.16 s and down (one held at 0), Step set their curves, Delete 4 removed them, and Undo brought them back.
+The owner wanted a remixing surface: interactions that make events over time, from a few basic operations on signals (docs/loops-plan.md). Loops come first. In Play, a Loop button arms a recording that starts with the first act; pressed again, the loop closes there and plays straight away, over and over, while the person plays live on top. Loops stack, each its own length, each a ring with a playhead and a mark per act (a tick for a moment, an arc for a hold, a dot for a sound started). A tap on a ring mutes it; held, it offers Mute and Remove. Live only.
+
+A loop records the person's **acts**, not what they cause (`web/acts.ts`): a hold of an entity's input started or stopped, and a source started or stopped. Gestures, keys, the Inspector's pads and the soundboard all act through it. Played back, an act does what the person did, under the loop's own owner in the Hand, so a pad in a loop starts its sound again and the sound gives its own signals to everyone listening. Nothing is written for sounds: a sound is a source a loop can start. Loops' own acts and sounds' signals are never recorded, which is the feedback guard. The loop model is pure (`web/sources/loop.ts`: record, close, advance with wrapping, let go); the button and rings are `web/ui/looper.ts`. Loops step with the scene, so pausing pauses them.
+
+The plan gained the next stage, from DJ tools and loopers: momentary or latched, loop roll with slip, halve and double, Echo Out, decay per pass, a shared clock with quantize and tap tempo, an XY pad, slices, conditional trigs, mute per input.
+
+Checked: type check, 279 tests (10 new for acts and loops), build; on an emulated phone in Play, four taps recorded and replayed (the circle turns excited without a touch), a second loop stacked, a tap muting the first; a pad recorded in a 3 s loop starts the 2 s wind-up again each pass; a held ring's Remove takes it away. Mockup and plan: `docs/mockups/loops.html`, `docs/loops-plan.md`.
+
+**Then: acts carry a strength.** The owner's direction: signals carry values, and in Play the person changes their strength, so complex behaviour comes from outside the circle. An act has a `value` (1 unless said); the Hand holds a value per owner and reads the strongest, latched at its own strength; a loop replays each act at the value it was recorded with. Nothing gives a value other than 1 yet: the gestures that set it are the next choice. 280 tests.
+
+### Step 75: one simple expression per input; intensity carried by the signal (the owner's simplification)
+
+The owner: an expression is a behaviour, a response, and the circle should read as one per input: a tap, a pulse, energy. Rich behaviour comes from how the inputs are played over time, their timing and intensity (the signal surface built alongside, `docs/loops-plan.md`), not from wiring inside the circle. The core is unchanged.
+
+- **The circle's feeds** (`web/entities/circle.ts`) are now one library expression per input: a tap (`hit`) → **a pulse** → energy; the amount slider (`expression`) adds to energy as it is; a hold (`note`) → **builds while held** (`swell`) → heat; the build-up slider (`mod`) → reversed → size. The quick-taps wiring that was there (a history, `countWithin`, ×0.7 and ×0.35, five steps) is gone: quick taps now give overlapping pulses, each from where the last one is, rather than bigger ones.
+- **A pulse is as high as its beat is hard.** `PULSE` takes its `height` as the beat lands (a `latch`), and the circle feeds it the hit's own value: a hit of 0.4 gives a pulse 0.4 high. A finger tap gives 1, so a single tap now swells the disc 40 px rather than 28.
+- **A new library expression, `swell`** ("builds while held"): an envelope with its build and release as knobs; the hold's `adsr` moves into it.
+
+The Graph shows each line plainly: "fed by beat, amount, a pulse", and "builds while held" for heat.
+
+Checked: 280 tests, among them one where a beat of 0.4 gives a pulse 0.4 high and a beat of 1 a full one, and the feed rows of energy and heat each being a single expression; on a phone and a desktop, taps, holds and the Graph, no errors.
+
+### Step 76: a touch's strength, from its properties (the owner's ask)
+
+The owner: in Play the person changes the strength of a signal with gestures, so complex behaviour comes from outside the circle; and the strength should not be coded for any gesture, but come from properties. So the gestures measure **touch properties**, and the bindings say, as data, how they make a strength:
+
+- **Touch properties** (`TOUCH_PROPERTIES`, `web/ui/gestures.ts`), each measured from where the touch landed, where it is now and the entity's centre and reach: `centre` (1 at the entity's centre, 0 at its edge, where it landed) and `rise` (how far it has slid up since, −1 to 1 over 160 px). A new property is one entry there; nothing else reads them.
+- **A strength is data** (`Strength`, `web/bindings.ts`): terms, each a property mapped in a line (`{of, from, to}`), added and kept within 0 and 1. None: always 1. The default binding is strongest at the centre and softer toward the edge (0.4 to 1), and sliding up adds up to 0.6, down takes it away. Dropping either is deleting its line.
+- The tap and the hold carry the strength as their value (step 74's acts); a finger that moves gives its hold again at the new strength when it changes by 0.02 or more. A loop records those changes and replays them; a ring shows a hold whose strength changed as one arc.
+
+What a strength does is the listener's own: the circle's pulse is as high as its beat (step 75), so a soft tap gives a small pulse with no change to the circle.
+
+Checked: type check, 283 tests (a strength from properties; a changing hold recorded and replayed as one mark), build; on an emulated phone a tap at the circle's centre swells it more than one near its edge, and on a desktop a hold landing near the edge reads 0.73, 1.0 after sliding up 120 px and 0.13 after sliding down; loops record and replay as before.
+
+### Step 77: a hold builds toward how hard it is held, from primitives only (the owner's ask)
+
+The owner: signals carry values, and those values decide what an expression calculates; built from the primitives we have, with no new construct unless there is a gap. There is none: following a value over time is what the library's `transition` and `limitRate` already do with `previous`, `latch`, `age`, `compare`, `divide`, `curve` and `mix`; a rate of change (a velocity) is the change since `previous` over the step's `age`.
+
+- **`swell`** ("builds while held", `src/library/expressions/index.ts`) is now made of those primitives rather than an envelope. Each time what it is given changes, it starts again from where it is, and eases toward the new value: over `build` seconds, easing out, when higher; over `release` seconds, springing a little past, when lower. Each direction's `age` is limited to its own time, so it comes to rest.
+- So a hold's strength (step 76: from where it lands and how far the finger slides) decides the heat: half as hard builds half as much, sliding changes it as it goes, and let go it springs back from wherever it got to. A full hold behaves as before.
+- **Knobs anywhere a number goes.** An expression may write "$build" in any numeric field of its inside (here an `age`'s limit); the type says so now (`Knobbed`, `src/scene/expression.ts`), as the code already allowed.
+
+Checked: type check, 284 tests, among them: a full hold eases out over 2.5 s, a hold half as hard builds half as much and stays there, and let go it springs past calm and comes to rest; the scene still rests. On a phone and a desktop, taps, holds and the Graph, no errors.
+
+### Step 78: a sound played again fades out under itself (the owner's ask)
+
+The owner: playing the same sound again cut the old play off abruptly. Playing a sound stops that sound's earlier play first; that stop faded over 20 ms, short enough to sound like a cut. A sound played again over itself now lets the old play fade out over 150 ms (`RETRIGGER_FADE`, `web/audio/player.ts`) while the new one starts at full volume beneath it. Stopping a sound outright (a toggle, deleting, trimming) keeps the 20 ms fade.
+
+Checked: type check, 284 tests, build; on a phone, the page loads with no errors.
+
+### Step 79: the Graph opens on what the entity responds to (the owner's ask)
+
+The owner: at a glance, an entity's inputs, the expression that answers each and what it targets; drilling into an expression is where the detail, and a rich graph, belong. The top of an entity's Graph is now **What it responds to** (`web/ui/responses-view.ts`): one line per parameter its feeds give, in plain words, *beat + amount › a pulse › energy → size, brightness, shows*, with a small graph of the answer.
+
+- **Worked out, not recorded.** `exampleOf` (`web/ui/entity-graph.ts`) runs the entity's own feeds alone on an example of what the line reads, two beats, the second half as hard, or a hold held, then held lighter, then let go. The engine is pure, so the picture is the same calculation the scene does, and it shows what strength changes.
+- **Tapping a line opens it in place:** the graph larger, the input faint behind the answer; the expression's settings as sliders, in its own words ("seconds to fall back"); and **inside ›** to the expression itself. A scene that gives the entity its own feeds keeps the sliders still, as the editor below does.
+- The step-70 view (tiles, knob pages, depths) follows under **How it looks**. A feed step that multiplies by 1 reads "as it is".
+
+Checked: type check, 285 tests, among them: the energy line's example peaks at 1 then 0.5; the heat line builds, eases toward half when held lighter, and springs past calm when let go. On a phone and a desktop: the lines, opening one, a slider changing the circle, and inside › to the expression, with no errors.
+
+### Step 80: several points of a level lane, chosen with a box (the owner's ask)
+
+The owner: "multi selection of points would be nice". Their choices: a box, and delete, drag together and one curve for all. A drag across empty level lane (which did nothing since step 63) draws a box; let go, the points inside are chosen: one as one, several together. Several chosen are lit; dragging any of them moves them all by the finger's move in time and value (`moveGroup` in `web/sources/levels.ts`: the time is held back so none passes a point left behind or the sound's ends, each value kept in range); the detail names how many and their span, sets one curve for every segment after them (`setCurves`), and deletes them (`removePoints`, and the Delete key). Each is one Undo step. Touching one of them without dragging chooses just it; touching empty lane still adds a point. The choice lets go when anything else is chosen or the lane's points change otherwise (Undo, a point added). Checked: type check, 286 tests (steps 74 to 79 merged in), build; on an emulated phone, a box chose 4 of the wind-up's 6 followed points, a drag moved all 4 by 0.16 s and down (one held at 0), Step set their curves, Delete 4 removed them, and Undo brought them back.
 
 ## Not built yet, or open
 
@@ -1286,5 +1348,6 @@ The owner: "multi selection of points would be nice". Their choices: a box, and 
 | Event times finer than a step | Sounds are read at each step's own time (step 59); taps still land on a frame's first step. Needs gestures to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | A folded Debug section in the Inspector (step 41) |
+| Operations on signals over time: echo, propagation, a shared clock, decay, halve and double (docs/loops-plan.md) | Loops of the person's acts built (step 74); the rest proposed |
 | Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in the page; the Graph shows them on the scene's inputs (step 65) |
 | The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true while breathing is assigned. With breathing unassigned the page rests (step 22) |

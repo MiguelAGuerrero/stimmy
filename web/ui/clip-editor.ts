@@ -14,7 +14,7 @@
 //                  it to move it; touch a segment's diamond to choose its curve;
 //                  drag across empty lane to box several points, then drag
 //                  one of them to move them all, or delete them or set their
-//                  curve together (step 74)
+//                  curve together (step 80)
 //   the toolbar    a traditional editor's, in groups (step 53): play;
 //                  the Select and Hand tools; undo and redo; trim to the
 //                  selection and trim silence; the marks' wand, record,

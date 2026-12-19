@@ -117,6 +117,30 @@
         /* A column at the right: the left inset (a notch on the far side) is not its own. */
         padding-left: 10px; }
       #soundboard.side .board-pad { flex: 0 0 var(--pad-height); }
+      /* The looper (ui/looper.ts): Play mode only, at the bottom left, above the soundboard. */
+      body:not([data-mode="play"]) #looper { display: none; }
+      #looper { position: fixed; z-index: 2; left: calc(10px + env(safe-area-inset-left)); right: 10px; bottom: calc(var(--board-height, calc(10px + env(safe-area-inset-bottom))) + 2px); pointer-events: none; }
+      /* Only the buttons take touches: the rest of the row is the scene's. */
+      #looper button { pointer-events: auto; }
+      #looper [hidden] { display: none !important; }
+      .loop-strip { width: max-content; max-width: 100%; display: flex; align-items: center; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 4px; }
+      .loop-button, .loop-ring { flex: none; width: 60px; height: 60px; padding: 0; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+        background: #12131ccc; border: 1px solid #2e3250; color: #8a8fa8; font-size: 11px; }
+      .loop-button i { font-style: normal; font-size: 20px; line-height: 1; }
+      .loop-button[data-state="armed"] { border: 2px dashed #ff5c6c; color: #ff5c6c; }
+      .loop-button[data-state="recording"] { background: #3a1219; border: 2px solid #ff5c6c; color: #fff; font-variant-numeric: tabular-nums; }
+      .loop-button[data-state="recording"] i { color: #ff5c6c; }
+      .loop-ring { position: relative; background: none; border: 0; }
+      .loop-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .loop-ring .loop-length { position: relative; font: 11px ui-monospace, Menlo, monospace; color: #8a8fa8; }
+      .loop-ring.muted { opacity: 0.35; }
+      .loop-ring.held { outline: 2px solid #ff5c6c; outline-offset: 2px; }
+      .loop-ring.recording { pointer-events: none; }
+      .loop-hint { margin: 0 0 6px; font-size: 13px; color: #8a8fa8; text-shadow: 0 1px 4px #000; }
+      .loop-hint b { color: #d8d8e0; font-weight: 500; }
+      .loop-menu { position: absolute; display: flex; gap: 8px; }
+      .loop-menu button { min-height: 44px; padding: 0 14px; border-radius: 10px; background: #1c1f30; border: 1px solid #2e3250; color: #d8d8e0; font-size: 14px; }
+      .loop-menu .remove { color: #ff8c9a; border-color: #5a2a35; }
       .board-pad { position: relative; flex: 1 1 var(--pad); min-width: 0; display: flex; }
       .board-pad .fire-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .board-pad { overflow: hidden; }
@@ -221,6 +245,31 @@
       #patch .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
       #patch .chip { min-height: 36px; padding: 2px 9px; background: #151726; border: 1px solid #2a2e44; border-radius: 6px; font-size: 12.5px; color: var(--toward, inherit); }
       #patch .chip i { font-style: normal; color: #c9a0ff; }
+      /* What it responds to: one line per parameter, opening in place (ui/responses-view.ts). */
+      #patch .responses { margin-bottom: 10px; max-width: 720px; }
+      #patch .response { margin: 6px 0; background: #12131f; border: 1px solid #1f2234; border-radius: 12px; }
+      #patch .response.open { border-color: #34396a; }
+      #patch .response-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; text-align: left; background: none; border: 0; }
+      #patch .response-words { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; font-size: 15px; }
+      #patch .response-words .cause { color: #ffb36b; font-weight: 600; }
+      #patch .response-words .expr { color: #c9a0ff; font-weight: 600; }
+      #patch .response-words .step { color: #9196ae; }
+      #patch .response-words .sep { color: #5a5f78; }
+      #patch .response-words .parameter { color: #7fb0ff; }
+      #patch .response-words .targets { flex-basis: 100%; color: #9196ae; font-size: 12.5px; }
+      #patch .response-spark { flex: none; width: 96px; height: 30px; }
+      #patch .response-plot { display: block; width: 100%; height: 110px; }
+      #patch .response-spark .answer, #patch .response-plot .answer { fill: none; stroke: #7fb0ff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+      #patch .response-spark .given, #patch .response-plot .given { fill: none; stroke: #ffb36b66; stroke-width: 3; vector-effect: non-scaling-stroke; }
+      #patch .response-spark .zero, #patch .response-plot .zero { stroke: #2a2e44; stroke-width: 1; vector-effect: non-scaling-stroke; }
+      #patch .response-detail { padding: 0 12px 12px; }
+      #patch .response-detail .caption { margin: 4px 0 8px; font-size: 12.5px; color: #9196ae; }
+      #patch .response-part { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: #c9a0ff; }
+      #patch .response-part .inside { margin-left: auto; min-height: 36px; padding: 2px 12px; border-radius: 8px; background: #262c52; border: 0; }
+      #patch .response-knob { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin: 8px 0; font-size: 13px; }
+      #patch .response-knob input { grid-column: 1 / -1; width: 100%; min-height: 32px; }
+      #patch .response-knob .num { font: 12px ui-monospace, Menlo, Consolas, monospace; color: #9196ae; }
+      #patch h3.looks-head { margin-top: 16px; }
       /* An entity, as a DAW does modulation (ui/modulation-view.ts; docs/mockups/graph-daw.html). */
       #patch .modulation { display: grid; grid-template-columns: minmax(300px, 400px) minmax(330px, 1fr); gap: 0 18px; align-items: start; }
       #patch .modulation > .mod-col:nth-child(3) { grid-column: 1 / -1; }
@@ -595,6 +644,7 @@
       <div id="sceneView">
         <canvas id="view" aria-label="The scene: touch a circle to select and tap it, keep holding to hold"></canvas>
         <nav id="soundboard" class="soundboard" aria-label="Soundboard" hidden></nav>
+        <section id="looper" aria-label="Loops"></section>
         <section id="patch" data-panel="graph" aria-label="Graph" hidden></section>
       </div>
     </main>

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createState, step, type Patch } from "../src/core/index.ts";
-import { buildNodes, type NodeDefinition, type Registry } from "../src/scene/index.ts";
+import { buildNodes, createScene, stepScene, type NodeDefinition, type Registry } from "../src/scene/index.ts";
+import { SCENE } from "../web/scene.ts";
 import { LIBRARY, PULSE, RAMP } from "../src/library/index.ts";
 
 /** A patch of these node definitions, built with `registry`. */
@@ -151,4 +152,42 @@ test("an input with a default holds it unfed, and moves with what feeds it (mode
   assert.ok(Math.abs(run("energy", { energy: 0.6 }) - 0.6 * one) < 1e-9, "fed by an input of the scene");
   // An input without a default must still be fed.
   assert.throws(() => buildNodes({ p: { expression: "pulse", in: {} } }, LIBRARY), /does not say what feeds the input "beat"/);
+});
+
+test("a pulse rises as high as its beat is hard: its richness comes from what plays it", () => {
+  const peakOf = (hit: number) => {
+    const world = createScene(SCENE, LIBRARY);
+    let most = 0;
+    stepScene(world, [{ input: "hit", value: hit, to: ["circle"] }], 1 / 120);
+    for (let i = 0; i < 30; i++) {
+      stepScene(world, [], 1 / 120);
+      most = Math.max(most, world.entities.circle!.feed!.state.nodes["pulse.amount"]!.output);
+    }
+    return most;
+  };
+  const soft = peakOf(0.4);
+  const hard = peakOf(1);
+  assert.ok(Math.abs(hard - 1) < 1e-3, `a full tap reaches 1 (${hard})`);
+  assert.ok(Math.abs(soft - 0.4) < 1e-3, `a soft one reaches 0.4 (${soft})`);
+});
+
+test("builds while held: toward how hard it is held, and springs back from wherever it got to", () => {
+  const heatAfter = (hold: number, seconds: number, letGo?: number) => {
+    const world = createScene(SCENE, LIBRARY);
+    const steps = Math.round(seconds * 120);
+    for (let i = 0; i < steps; i++) {
+      const held = letGo === undefined || i < letGo * 120;
+      stepScene(world, held ? [{ input: "note", value: hold, to: ["circle"] }] : [], 1 / 120);
+    }
+    return world.entities.circle!.feed!.state.nodes["swell.amount"]!.output;
+  };
+  const easeOut = (x: number) => 1 - (1 - x) ** 3;
+  const full = heatAfter(1, 1.25);
+  assert.ok(Math.abs(full - easeOut(0.5)) < 0.01, `a full hold eases out over 2.5 s (${full})`);
+  const light = heatAfter(0.5, 1.25);
+  assert.ok(Math.abs(light - full / 2) < 0.01, `a hold half as hard builds half as much (${light})`);
+  assert.ok(Math.abs(heatAfter(0.5, 3)  - 0.5) < 1e-6, "and stays there while held");
+  const sprung = [1.1, 1.3, 2.5].map((t) => heatAfter(1, t, 1));
+  assert.ok(sprung[1]! < 0, `let go, it springs past calm (${sprung[1]})`);
+  assert.ok(Math.abs(sprung[2]!) < 1e-6, "and comes to rest");
 });
