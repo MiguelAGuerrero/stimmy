@@ -36,6 +36,13 @@ export interface Knob {
   readonly max?: number;
   /** One line saying what it changes, for an editor. */
   readonly about?: string;
+  /**
+   * For a time, in seconds: what starts it, an input or a node of the
+   * expression ("changed"), so an editor can draw it as a span from there.
+   */
+  readonly starts?: string;
+  /** For a curve: the time knob whose span it bends ("build"). */
+  readonly bends?: string;
 }
 
 /** An input that holds `default` while nothing feeds it. */
@@ -57,9 +64,11 @@ export function inputShape(input: ExpressionInput): Shape {
 /** A knob written where a number goes inside an expression: "$fall", replaced by the knob's value when it is used. */
 export type KnobRef = `$${string}`;
 
-/** `T` with any of its numbers also writable as a knob. */
+/** `T` with any of its numbers, and any choice among names (a curve), also writable as a knob. */
 export type Knobbed<T> = T extends number
   ? T | KnobRef
+  : T extends string
+    ? string extends T ? T : T | KnobRef
   : T extends readonly (infer U)[]
     ? readonly Knobbed<U>[]
     : T extends object
@@ -74,7 +83,7 @@ export interface ExpressionDefinition {
   readonly inputs: Readonly<Record<string, ExpressionInput>>;
   readonly outputs: Readonly<Record<string, Shape>>;
   readonly knobs?: Readonly<Record<string, Knob>>;
-  /** Its inside. Any number may be written as a knob ("$fall"). */
+  /** Its inside. Any number or named choice may be written as a knob ("$fall", "$easing"). */
   readonly nodes: Readonly<Record<string, Knobbed<NodeDefinition>>>;
 }
 

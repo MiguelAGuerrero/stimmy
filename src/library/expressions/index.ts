@@ -24,8 +24,8 @@ export const RAMP = {
   },
   outputs: { amount: "level", active: "level", done: "moment" },
   knobs: {
-    duration: { default: 0.5, min: 0.001, about: "seconds to get there" },
-    curve: { default: "linear", about: "how it gets there" },
+    duration: { default: 0.5, min: 0.001, about: "seconds to get there", starts: "start" },
+    curve: { default: "linear", about: "how it gets there", bends: "duration" },
   },
   nodes: {
     origin: { op: "latch", value: "from", when: "start" },
@@ -59,8 +59,8 @@ export const PULSE = {
   inputs: { beat: "moment", height: { shape: "level", default: 1, about: "how high it rises" } },
   outputs: { amount: "level" },
   knobs: {
-    rise: { default: 0.06, min: 0.001, about: "seconds to rise" },
-    fall: { default: 0.45, min: 0.001, about: "seconds to fall back" },
+    rise: { default: 0.06, min: 0.001, about: "seconds to rise", starts: "beat" },
+    fall: { default: 0.45, min: 0.001, about: "seconds to fall back", starts: "up.done" },
   },
   nodes: {
     last: { op: "previous", x: "amount" },
@@ -87,8 +87,10 @@ export const SWELL = {
   inputs: { hold: "span" },
   outputs: { amount: "level" },
   knobs: {
-    build: { default: 2.5, min: 0.001, about: "seconds to build up" },
-    release: { default: 0.8, min: 0.001, about: "seconds to spring back" },
+    build: { default: 2.5, min: 0.001, about: "seconds to build up", starts: "changed" },
+    release: { default: 0.8, min: 0.001, about: "seconds to spring back", starts: "changed" },
+    easing: { default: "easeOut", about: "how it builds", bends: "build" },
+    springing: { default: "elasticOut", about: "how it comes back", bends: "release" },
   },
   nodes: {
     // Each time what it is given changes, it starts again from where it is.
@@ -103,8 +105,8 @@ export const SWELL = {
     downFor: { op: "age", reset: "changed", limit: "$release" },
     up: { op: "divide", a: "upFor", b: "$build" },
     down: { op: "divide", a: "downFor", b: "$release" },
-    eased: { op: "curve", x: "up", curve: "easeOut" },
-    sprung: { op: "curve", x: "down", curve: "elasticOut" },
+    eased: { op: "curve", x: "up", curve: "$easing" },
+    sprung: { op: "curve", x: "down", curve: "$springing" },
     shaped: { op: "mix", a: "sprung", b: "eased", t: "rising" },
     amount: { op: "mix", a: "from", b: "hold", t: "shaped" },
   },
