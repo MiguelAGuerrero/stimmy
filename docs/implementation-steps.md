@@ -1104,7 +1104,10 @@ The page steps the scene 120 times a second, whatever the screen's rate (`web/st
 
 The Step button, while paused, takes one engine step (a 120th of a second, not a 60th). Sources, events, the Console and the Timeline go step by step; the shapes are drawn once a frame. Nothing in the engine changed. Checked: 120 steps a second at 30, 50, 60, 90, 120 and 144 Hz (`test/stepper.test.ts`); on a phone and a desktop, a tap pulses and the meter shows the frame's steps; the sound editor's Preview plays, ends and returns. 241 tests.
 
-### Step 60: parameters and feeds; the circle's tap reactions leave it (expressions plan, step 2, first half)
+### Step 60: the playhead moves on a phone
+
+Reported by the owner: on a phone, an open sound played (its button showed Stop) but the playhead stood still. The playhead's own frames stopped after the first: they ran only while the Sounds panel showed, judged by `offsetParent`, and an open sound on a phone is a fixed sheet, whose `offsetParent` is always null. The panel now counts as showing while it has boxes (`getClientRects()`), which a fixed sheet has and a hidden drawer does not (`web/ui/sounds.ts`, `animate`). Checked on an emulated iPhone: the playhead stood still before and moves across the wave after. 241 tests.
+### Step 61: parameters and feeds; the circle's tap reactions leave it (expressions plan, step 2, first half)
 
 An entity's inputs are now its **parameters** (`exposes.parameters`, model review point 5): the named values it reacts to, each with a range and an `about`. Its nodes read them by name, as before.
 
