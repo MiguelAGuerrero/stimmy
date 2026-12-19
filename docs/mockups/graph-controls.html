@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<!--
+  The Graph as a few big controls (after the owner turned down three card
+  layouts): one knob per reaction, named cause → effect, whose ring lights
+  while it acts; a tile to add a reaction by choosing a cause and an effect.
+  Covers what the owner wants from the screen: change how it reacts,
+  understand it, build new behaviour. Not the app: the script only draws
+  the knobs from the data below.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: the Graph as big controls (mockup)</title>
+<style>
+  :root { --bg: #07070c; --panel: #0d0d15; --tile: #151826; --line: #262a3d; --text: #e2e2ea; --dim: #8a8fa8;
+    --accent: #8a9aff; --you: #7fb0ff; --see: #c9a0ff; --own: #6bdfb0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 15px system-ui, sans-serif; }
+  h1 { margin: 0 0 6px; font-size: 18px; }
+  .lead { margin: 0 0 22px; max-width: 1240px; color: var(--dim); line-height: 1.5; font-size: 14px; }
+  .row { display: flex; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; width: 390px; }
+  figcaption { margin-top: 12px; font-size: 13px; line-height: 1.55; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { position: relative; width: 390px; height: 844px; display: flex; flex-direction: column; border: 1px solid #333; border-radius: 28px; overflow: hidden; background: var(--bg); }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; }
+  .bar .crumb { color: var(--dim); }
+  .bar .x { margin-left: auto; color: var(--dim); font-size: 18px; }
+  .scene { height: 150px; display: grid; place-items: center; background: radial-gradient(circle at 50% 55%, #1a1e3a 0, #0a0a12 70%); border-bottom: 1px solid var(--line); }
+  .scene i { display: block; width: 104px; height: 104px; border-radius: 50%; background: #a9c4f2; box-shadow: 0 0 0 7px #a9c4f240, 0 0 30px #a9c4f2bb; }
+  .grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 12px; align-content: start; }
+  .knob { display: flex; flex-direction: column; align-items: center; padding: 8px 4px 9px; border-radius: 14px; background: var(--tile); border: 1px solid var(--line); }
+  .knob.firing { border-color: #4a5280; }
+  .knob svg { width: 78px; height: 66px; }
+  .knob .name { margin-top: 2px; font-size: 12.5px; text-align: center; line-height: 1.25; }
+  .knob .name .c { color: var(--you); font-weight: 600; }
+  .knob .name .own { color: var(--own); font-weight: 600; }
+  .knob .name .e { color: var(--see); }
+  .knob.off { opacity: 0.45; }
+  .add { display: grid; place-items: center; border-radius: 14px; border: 1.5px dashed #3a4066; color: var(--accent); font-size: 13px; font-weight: 600; text-align: center; line-height: 1.4; min-height: 118px; }
+  .add b { display: block; font-size: 26px; font-weight: 400; }
+  .tabs { display: flex; border-top: 1px solid var(--line); background: var(--panel); }
+  .tabs span { flex: 1; padding: 14px 0 26px; text-align: center; font-size: 12.5px; color: var(--dim); }
+  .tabs span.on { color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
+  .dim { opacity: 0.35; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 16px 30px; background: #10121d; border-top: 1px solid #3a4066; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px #000a; }
+  .sheet h2 { margin: 0 0 4px; font-size: 17px; }
+  .sheet p { margin: 0 0 12px; color: var(--dim); font-size: 13px; }
+  .step { margin: 12px 0 6px; font: 600 11px system-ui; letter-spacing: 0.07em; text-transform: uppercase; color: #5d627c; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { padding: 8px 13px; border-radius: 18px; border: 1px solid #3a4066; background: var(--tile); font-size: 14px; }
+  .chip.on { border-color: var(--accent); background: #262c52; }
+  .chip.c.on { color: var(--you); } .chip.e.on { color: var(--see); }
+  .done { margin-top: 16px; padding: 12px; border-radius: 12px; background: var(--accent); color: #0b0d1a; font-weight: 700; text-align: center; }
+  .big { display: flex; flex-direction: column; align-items: center; margin: 4px 0 6px; }
+  .big svg { width: 170px; height: 140px; }
+  .how { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--tile); font-size: 13px; color: var(--dim); line-height: 1.5; }
+  .how b { color: var(--text); }
+  .pair { display: flex; gap: 8px; margin-top: 10px; }
+  .pair span { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #3a4066; text-align: center; font-size: 13.5px; }
+</style>
+</head>
+<body>
+<h1>The Graph as a few big controls</h1>
+<p class="lead">One knob per reaction, named by what causes it and what it does: <span style="color:var(--you)">Tap</span> → <span style="color:var(--see)">swells</span>. The number is how much. The bright arc around a knob lights while the reaction is acting, so tapping the circle shows which knobs it moves. That is how you <b>understand</b> it. Turning a knob <b>changes</b> how it reacts. <b>Add a reaction</b> <b>builds</b> a new one: pick a cause, pick an effect, and it is a new knob. Long-press a knob for how it works and to remove it. The desktop shows the same knobs, more to a row.</p>
+<div class="row">
+
+<figure>
+<div class="phone">
+  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="x">×</span></div>
+  <div class="scene"><i></i></div>
+  <div class="grid" id="grid1"></div>
+  <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+</div>
+<figcaption><b>1. The circle's reactions,</b> a moment after a tap: the three Tap knobs are lit. Breathing has its own on/off (the dot). Turn a knob by dragging up or down on it.</figcaption>
+</figure>
+
+<figure>
+<div class="phone">
+  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="x">×</span></div>
+  <div class="scene dim"><i></i></div>
+  <div class="grid dim" id="grid2"></div>
+  <div class="sheet">
+    <h2>Add a reaction</h2>
+    <p>When this happens, the circle does that.</p>
+    <div class="step">When</div>
+    <div class="chips"><span class="chip c">Tap</span><span class="chip c on">Hold</span><span class="chip c">Amount slider</span><span class="chip c">Build-up slider</span><span class="chip c">Pressure</span><span class="chip c">Lean</span><span class="chip c">A sound</span></div>
+    <div class="step">It</div>
+    <div class="chips"><span class="chip e">swells</span><span class="chip e">shrinks</span><span class="chip e">glows</span><span class="chip e">shows its halo</span><span class="chip e on">turns a colour</span><span class="chip e">trembles</span><span class="chip e">moves</span></div>
+    <div class="step">Feel</div>
+    <div class="chips"><span class="chip">at once</span><span class="chip on">builds slowly</span><span class="chip">a quick pulse</span></div>
+    <div class="done">Add: Hold → turns a colour</div>
+  </div>
+</div>
+<figcaption><b>2. Building one:</b> three choices from short lists. "Feel" picks the expression underneath (a pulse, a slow build) without naming it. The new knob joins the grid, and its colour is chosen on the knob afterwards.</figcaption>
+</figure>
+
+<figure>
+<div class="phone">
+  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="x">×</span></div>
+  <div class="scene dim"><i></i></div>
+  <div class="grid dim" id="grid3"></div>
+  <div class="sheet">
+    <h2><span style="color:var(--you)">Hold</span> → <span style="color:var(--see)">shrinks</span></h2>
+    <div class="big" id="big"></div>
+    <div class="step">Feel</div>
+    <div class="chips"><span class="chip">at once</span><span class="chip on">builds slowly</span><span class="chip">a quick pulse</span></div>
+    <div class="how"><b>How it works:</b> while you hold, the circle grows tense over 2.5 s; let go and it springs back past calm in 0.8 s. Tense also makes it glow and tremble (their own knobs).</div>
+    <div class="pair"><span>Try it</span><span style="color:#ff8c9a">Remove</span></div>
+  </div>
+</div>
+<figcaption><b>3. A knob, long-pressed:</b> the knob large, its feel, a sentence on how it works, a Try button that does it to the circle, and Remove.</figcaption>
+</figure>
+
+</div>
+<script>
+// [cause, effect, value, unit, fraction set, fraction live now, kind]
+const KNOBS = [
+  ["Tap", "swells", "40", "px", 0.5, 0.42],
+  ["Tap", "glows", "100", "%", 1, 0.84],
+  ["Tap", "shows halo", "60", "%", 0.6, 0.5],
+  ["Hold", "shrinks", "40", "px", 0.5, 0],
+  ["Hold", "glows", "90", "%", 0.9, 0],
+  ["Hold", "trembles", "4", "px", 0.4, 0],
+  ["Build-up", "shrinks", "20", "px", 0.25, 0],
+  ["Breathing", "swells", "6.4", "px", 0.3, 0.12, "own"],
+  ["Big", "turns red", "115", "px", 0.55, 0, "own"],
+  ["4 steady taps", "swing colour", "60", "°", 0.33, 0],
+];
+function knob(k, size) {
+  const [cause, effect, value, unit, set, live, kind] = k;
+  const w = size, h = size * 0.85, cx = w / 2, cy = h * 0.56, r = size * 0.36, a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+  const pt = (f) => [cx + r * Math.cos(a0 + span * f), cy + r * Math.sin(a0 + span * f)];
+  const arc = (f0, f1) => { const [x0, y0] = pt(f0), [x1, y1] = pt(f1); return `M${x0},${y0} A${r},${r} 0 ${span * (f1 - f0) > Math.PI ? 1 : 0} 1 ${x1},${y1}`; };
+  const col = kind === "own" ? "#6bdfb0" : "#8a9aff";
+  const sw = size * 0.075;
+  let s = `<svg viewBox="0 0 ${w} ${h}"><path d="${arc(0, 1)}" stroke="#262a3d" stroke-width="${sw}" fill="none" stroke-linecap="round"/>`;
+  s += `<path d="${arc(0, set)}" stroke="${col}" stroke-opacity="0.45" stroke-width="${sw}" fill="none" stroke-linecap="round"/>`;
+  if (live > 0) s += `<path d="${arc(0, live)}" stroke="#fff" stroke-width="${sw * 0.55}" fill="none" stroke-linecap="round" style="filter:drop-shadow(0 0 4px ${col})"/>`;
+  s += `<text x="${cx}" y="${cy + size * 0.05}" text-anchor="middle" fill="#e2e2ea" font-size="${size * 0.2}" font-weight="600" font-family="system-ui">${value}</text>`;
+  s += `<text x="${cx}" y="${cy + size * 0.2}" text-anchor="middle" fill="#8a8fa8" font-size="${size * 0.12}" font-family="system-ui">${unit}</text>`;
+  if (kind === "own" && cause === "Breathing") s += `<circle cx="${w - 8}" cy="9" r="5" fill="#6bdfb0"/>`;
+  return s + "</svg>";
+}
+function fill(id) {
+  const g = document.getElementById(id);
+  for (const k of KNOBS) {
+    const d = document.createElement("div");
+    d.className = "knob" + (k[5] > 0 ? " firing" : "");
+    d.innerHTML = knob(k, 78) + `<div class="name"><span class="${k[6] === "own" ? "own" : "c"}">${k[0]}</span> → <span class="e">${k[1]}</span></div>`;
+    g.append(d);
+  }
+  const a = document.createElement("div");
+  a.className = "add"; a.innerHTML = "<div><b>+</b>Add a<br>reaction</div>";
+  g.append(a);
+}
+fill("grid1"); fill("grid2"); fill("grid3");
+document.getElementById("big").innerHTML = knob(["Hold", "shrinks", "40", "px", 0.5, 0], 170);
+</script>
+</body>
+</html>
