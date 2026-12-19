@@ -1388,7 +1388,7 @@ The owner, of a build-up lane: a helper "that allows me to generate sine waves o
 
 The owner, on an iPhone, with an imported sound's beat lane open: "I can't seem to add a beat". The lane was empty and silent about what it was for, while a touch on the wave above it only moves the cursor; and the beat lane, alone of the lanes, let the browser take a finger's vertical wander as the sheet's scroll, which cancels the touch before it can place a beat. Now: an empty beat lane says "touch here to add a beat", an empty hold lane "drag here to add a hold", a level lane "touch here to add a point" (larger and brighter than before); on a phone the beat lane keeps its touches (`touch-action: none`, as a level lane's), a horizontal drag still scrolling it; and the add button, shown with a beat lane as **Add beat**, puts one at the playhead or the cursor (as H does). The lane, the button and H share one `addBeat`. Not reproduced in an emulated phone (Chromium placed the beat on a touch before and after); the cause on iOS is inferred. Checked: type check, 296 tests, build; on an emulated phone, the wind-up's beat lane: Add beat and a touch each added a beat, and with its beats removed the lane showed its hint.
 
-### Step 86: the phase diagram's handles, exact live, grabbable, on one phone screen (the owner's ask)
+### Step 87: the phase diagram's handles, exact live, grabbable, on one phone screen (the owner's ask)
 
 The rough edges of step 84, each fixed:
 
