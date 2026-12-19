@@ -616,7 +616,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     animating = true;
     const tick = () => {
       const record = sounds.find((sound) => sound.id === chosen);
-      if (record === undefined || player.playing(record.id) === undefined || container.offsetParent === null) {
+      // Hidden means no boxes: not offsetParent, which is null for the phone's open sound, a fixed sheet.
+      if (record === undefined || player.playing(record.id) === undefined || container.getClientRects().length === 0) {
         animating = false;
         editor.drawHead();
         return;
@@ -635,7 +636,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   void opening.then(
     async (opened) => {
       store = opened;
-      // Lanes drawn or followed before step 60 are dense: each is simplified to a few points with curves, and kept so.
+      // Lanes drawn or followed before step 63 are dense: each is simplified to a few points with curves, and kept so.
       sounds = (await store.list()).map((record) => {
         const levels = record.levels === undefined ? undefined : thinLanes(record.levels);
         if (levels === undefined || levels === record.levels) return record;

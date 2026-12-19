@@ -8,7 +8,7 @@ const listener = (inputs: Record<string, { min: number; max: number }>): EntityD
   properties: { level: { rest: 0, range: { min: -1, max: 1 } } },
   nodes: {},
   links: Object.keys(inputs).map((input) => ({ from: input, to: "level", scale: 1 })),
-  exposes: { properties: ["level"], events: {}, inputs },
+  exposes: { properties: ["level"], events: {}, parameters: inputs },
 });
 const O = { x: 0, y: 0 };
 const ZERO_ONE = { min: 0, max: 1 };

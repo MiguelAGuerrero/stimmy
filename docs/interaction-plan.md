@@ -147,7 +147,7 @@ In Play mode, the sounds are a row of pads along the bottom of the scene: **the 
 5. **Done (step 48).** **The soundboard in Play mode,** shown only when a sound exists, fading when untouched.
 6. **Done (step 50).** **Automation:** drawn `mod`, `expression` and `bend` over a clip, and `expression` that follows the sound's own volume (a DAW's envelope follower).
 
-   **As built (step 60):** a level lane is a few points with a curve between each, not a drawn line (the owner: "a simple add/delete interface by default where I can assign different curves"; mockup in `docs/mockups/levels.html`). Touch to add a point, drag one to move it, Delete to remove it; each segment's diamond chooses its curve: linear, ease in, ease out, smooth or step. Freehand drawing is gone. Follow loudness gives a few points with curves fitted, with Few, Some or Many; lanes drawn or followed before are simplified the same way when their sound is opened.
+   **As built (step 63):** a level lane is a few points with a curve between each, not a drawn line (the owner: "a simple add/delete interface by default where I can assign different curves"; mockup in `docs/mockups/levels.html`). Touch to add a point, drag one to move it, Delete to remove it; each segment's diamond chooses its curve: linear, ease in, ease out, smooth or step. Freehand drawing is gone. Follow loudness gives a few points with curves fitted, with Few, Some or Many; lanes drawn or followed before are simplified the same way when their sound is opened.
 
 After each slice: an **As built** note in `modulation-core-concepts.md`, a step in `implementation-steps.md`, and a review agent.
 

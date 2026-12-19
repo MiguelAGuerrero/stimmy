@@ -5,4 +5,5 @@
 export * from "./presets/index.ts";
 export * from "./racks/index.ts";
 export * from "./expressions/index.ts";
+export * from "./components.ts";
 export * from "./registry.ts";

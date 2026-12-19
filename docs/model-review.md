@@ -65,6 +65,8 @@ Today's `$` substitution stays, for settings only.
 
 **Recommendation.** Keep the scene's as **inputs** (what a person gives: a tap, a hold, a sound). Call an entity's **parameters**, the word Unity's Animator, Niagara and material instances all use. The editor can then say "a tap feeds the circle's energy" without the same word meaning two things.
 
+**As built (step 61):** `exposes.parameters`, each with a range and an `about`.
+
 ### 6. Where an entity's reactions live: on the prefab, changeable in the scene
 
 **What they do.** A Unity prefab usually carries its own reaction to input: a component on it, such as PlayerInput or a script, that is placed in the scene along with it and can be overridden there. The scene adds only what is particular to it.
@@ -73,6 +75,8 @@ Today's `$` substitution stays, for settings only.
 
 **Recommendation.** An entity definition may carry **default feeds** (a tap → Pulse → energy), placed with it and overridable per scene, like any other override. The circle's own definition then says only what energy, heat and swing look like. The scene's copy of the circle carries the feeds, so the owner's decision holds and an entity from the library still works when dropped in.
 
+**As built (step 61):** `feeds` on a definition, replaced (or removed with `null`) by a placement; stepped before the entity with their own memory. A placement replaces them whole; overriding a single feed waits for overrides in general (point 3).
+
 ### 7. Components need a place, and properties need types
 
 **What they do.** Every Unity and Unreal component that is drawn has a transform relative to its parent, and components nest. Properties are typed: a colour is one value, an angle wraps, a position has x and y. Blender's sockets are typed, and a link between types that do not fit is drawn red.
@@ -80,6 +84,8 @@ Today's `$` substitution stays, for settings only.
 **Here.** Components are planned, but have no transform yet. A colour is three numbers (`fill.l`, `fill.c`, `fill.h`); only hue knows that it wraps, and the renderer knows it, the engine does not.
 
 **Recommendation.** Give each component an offset, a rotation and a scale relative to its entity, so composite entities (a flower of six petals) can be built. Give properties a type, kept with the component kind: number (with a unit), angle (wraps), colour (one value, mixed in OKLCH), position. A link between types that do not fit is refused by the engine and drawn red in the editor rather than being impossible to draw.
+
+**As built (step 62):** component kinds as data (`src/library/components.ts`): a disc and a ring, each listing its properties with a type (length, amount, angle, number), a rest and a range. An entity names its components (`components`) and changes only the rests and ranges it needs; a component `disc` gives it properties `disc.radius`, `disc.fill.h` .... Every component has a place, `x`, `y` and `scale`, which are properties like any other and so can be driven. The renderer draws one shape per component. Not yet: rotation (no kind draws anything that turns), nesting, a colour as one value (still three channels), and the engine refusing a link between types that do not fit.
 
 ### 8. How a link combines with others: blend modes
 

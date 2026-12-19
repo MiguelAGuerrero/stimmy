@@ -22,6 +22,7 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   library/presets/       presets by how they work: generators, detectors, responses, phases
   library/racks/         library racks (breathing)
   library/expressions/   built-in expressions as data (ramp, pulse)
+  library/components.ts  component kinds (disc, ring): each property with its type, rest and range; every component's place
   library/registry.ts    LIBRARY: the names entity definitions use
   scene/                 entities (definitions as data, instantiate, surface), expressions, the scene and its step, routes, racks, events, pools
 web/                     the app: one consumer of the engine
@@ -51,7 +52,8 @@ Each folder of `src/` has an `index.ts`, its public entry. Code outside a folder
 - An entity is defined as plain data (`EntityDefinition` in `src/scene/entity.ts`): presets, phases, states and racks are named with their settings, never called. `instantiate` builds it through a registry (`LIBRARY`). An entity file holds no functions; the circle, `web/entities/circle.ts`, is the model. A preset an entity needs gets a name in `src/library/registry.ts`.
 - An entity's own states (its moods) describe the entity, not the library: write them with the entity, as `{initial, states}`.
 - A rack (called a behaviour before step 35) is a bundle of nodes plus the links that drive an entity's properties (`src/scene/rack.ts`), assigned and removed as one. Library racks are in `src/library/racks/` and named in the registry. Generic racks go in the library; one built on an entity's own states is written out in the entity's definition. In the editor, a preset instance is a device, of a kind: generator, detector, response or state machine.
-- A running entity is a patch plus its surface, `exposes`: the properties a renderer reads and the events it announces. Entities see each other through events only. Code outside an entity reads only its surface; the debug panel is the one exception, and says so.
+- An entity reacts to its **parameters** (`exposes.parameters`: energy, heat ...), named for what they mean. Its **feeds** turn the scene's inputs (a tap, a hold, a sound) into those parameters: a definition carries default feeds, and a scene's placement may replace them. Write a reaction to a tap as a feed; write what a parameter looks like in the entity.
+- A running entity is a patch plus its surface, `exposes`: the properties a renderer reads, the events it announces and its parameters. Entities see each other through events only. Code outside an entity reads only its surface; the debug panel is the one exception, and says so.
 - Every panel, drawer and sheet scrolls by the sheet contract (`web/index.html`, "Sheets"; `web/ui/shell.ts`): `.sheet` with one `.sheet-scroll`, wide content in its own `.scroll-x`, and `reveal()` rather than `scrollIntoView`. A new one opts in with the classes, never its own overflow rules.
 
 ## Commands

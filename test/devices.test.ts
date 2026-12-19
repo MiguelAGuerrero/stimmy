@@ -15,13 +15,13 @@ test("frames: the entity's own, then each rack it offers, assigned or not", () =
 });
 
 test("each device has its kind, what it is, what it reads, and its settings", () => {
-  const pulse = find("pulse");
-  assert.equal(pulse.kind, "response");
-  assert.equal(pulse.what, "adsr");
-  assert.deepEqual(pulse.reads, ["hitGate"]);
-  assert.deepEqual(pulse.settings.map((s) => s.label), ["attack.duration", "decay.duration", "sustain", "release.duration"]);
-  assert.equal(find("hitGate").kind, "detector");
-  assert.deepEqual(find("hitGate").reads, ["hit"]);
+  const redness = find("redness");
+  assert.equal(redness.kind, "response");
+  assert.equal(redness.what, "transition");
+  assert.deepEqual(redness.reads, ["big"]);
+  assert.deepEqual(redness.settings.map((s) => s.label), ["duration"]);
+  assert.equal(find("beatGate").kind, "detector");
+  assert.deepEqual(find("beatGate").reads, ["beat"]);
   assert.equal(find("hits").kind, "primitive");
   const mood = find("mood");
   assert.equal(mood.kind, "state machine");
@@ -31,14 +31,14 @@ test("each device has its kind, what it is, what it reads, and its settings", ()
 });
 
 test("outputs carry their amounts, and devices list who reads them", () => {
-  assert.deepEqual(find("pulse").outputs.map((o) => [o.to, o.amount]), [["radius", 28], ["glow", 0.4]]);
-  assert.ok(find("pulse").feeds.includes("burst"));
+  assert.deepEqual(find("shake").outputs.map((o) => [o.to, o.amount]), [["disc.radius", 4]]);
+  assert.ok(find("beatGate").feeds.includes("hits"));
   const breath = find("breath");
   assert.equal(breath.kind, "generator");
-  assert.deepEqual(breath.outputs.map((o) => [o.to, o.amount]), [["radius", 6.4], ["glow", 0.12]]);
+  assert.deepEqual(breath.outputs.map((o) => [o.to, o.amount]), [["disc.radius", 6.4], ["disc.glow", 0.12]]);
   assert.deepEqual(breath.settings.map((s) => [s.label, s.value]), [["period", 4.5]]);
-  assert.deepEqual(chain.inputs.find((i) => i.input === "hit")!.feeds, ["hitGate"]);
-  assert.deepEqual(chain.inputs.find((i) => i.input === "expression")!.outputs.map((o) => o.amount), [40, 1]);
+  assert.deepEqual(chain.inputs.find((i) => i.input === "beat")!.feeds, ["beatGate"]);
+  assert.deepEqual(chain.inputs.find((i) => i.input === "energy")!.outputs.map((o) => o.amount), [40, 1, 0.6]);
 });
 
 test("every path sets that number; an edit that makes no sense is refused when it is built", () => {
@@ -56,8 +56,8 @@ test("every path sets that number; an edit that makes no sense is refused when i
       }
     }
   }
-  // Only the count the flurry asks of the hits' history: 5 of a history of 4.
-  assert.equal(refused, 1);
+  // Every number the circle's own devices hold can be changed by one.
+  assert.equal(refused, 0);
   const slower = setAt(CIRCLE, find("breath").settings[0]!.path, 6);
   assert.equal((slower.racks!.breathing as unknown as { period: number }).period, 6);
   assert.equal(CIRCLE.racks.breathing.period, 4.5, "the original is untouched");

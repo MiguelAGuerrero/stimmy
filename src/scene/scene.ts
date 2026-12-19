@@ -6,6 +6,10 @@
 //   routes     what events cause (see routes.ts)
 //   inputs     the inputs it defines: each one's shape and shaping (inputs.ts)
 //
+// An entity hears the scene's inputs through its feeds: nodes, placed with it,
+// that turn a tap or a sound into its parameters (a tap pulses its energy).
+// Its definition carries default feeds; its placement may replace them.
+//
 // Every entity has a position, in CSS pixels with y pointing down, relative
 // to its parent if it names one (the parent is written on the child, so the
 // entities form a tree), else to the scene's origin. An instance of a
@@ -22,8 +26,8 @@
 //                sounds each give signals, broadcast or aimed (inputs.ts)
 //   2. step      `stepScene` delivers the signals, and what routes gave last
 //                step, to every entity that listens; shapes each input that
-//                has shaping; steps every entity, in the order listed; then
-//                every live instance of every template
+//                has shaping; steps each entity's feeds, then the entity, in
+//                the order listed; then every live instance of every template
 //   3. events    it collects every entity's and instance's events, tagged with
 //                who announced them; an instance whose life is up announces
 //                "ended", and so, a step later, does one a spawn cut short
@@ -36,8 +40,8 @@
 // No entity reads another during a step, so the order of phase 2 never
 // changes the result.
 
-import { carryState, createState, isSettled, step, type State } from "../core/index.ts";
-import { buildRack, instantiate, eventRules, type Entity, type EntityDefinition, type Registry } from "./entity.ts";
+import { carryState, compile, createState, isSettled, step, type Source, type State } from "../core/index.ts";
+import { buildRack, instantiate, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, nextToWake, stepInstance, wake, type Pool } from "./pool.ts";
 import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
@@ -61,6 +65,8 @@ export interface Placement {
   readonly parent?: string;
   /** What the editor calls it ("small circle"), if not its name in the scene. */
   readonly label?: string;
+  /** What feeds its parameters here, in place of its definition's; null for none. */
+  readonly feeds?: Feeds | null;
 }
 
 /**
@@ -97,6 +103,14 @@ export interface LiveEntity {
   readonly entity: Entity;
   readonly rules: readonly EventRule[];
   readonly state: State;
+  /** The feeds its placement gave, if any, in place of its definition's (null: none). */
+  readonly placedFeeds?: Feeds | null;
+  /** What feeds it, as placed: the placement's, else its definition's. */
+  readonly feeds?: Feeds;
+  /** Its feeds, running: their patch and memory. */
+  readonly feed?: { readonly patch: Patch; readonly state: State };
+  /** The scene's inputs its feeds read, and its parameters: everything it listens to. */
+  readonly hears: readonly string[];
 }
 
 /** A template as it runs: its entity, the pool of its instances, and each instance's parent and place. */
@@ -145,17 +159,69 @@ const ORIGIN: Position = { x: 0, y: 0 };
 /** The input every pool gives an instance on its first step. */
 const WAKE = "wake";
 
-function live(placement: Placement, registry: Registry, state?: (patch: Entity["patch"]) => State): LiveEntity {
+/** The feeds of a placement: its own, none if it says null, else its definition's. */
+function feedsOf(placement: { readonly definition: EntityDefinition; readonly feeds?: Feeds | null }): Feeds | undefined {
+  return placement.feeds === null ? undefined : placement.feeds ?? placement.definition.feeds;
+}
+
+/** Feeds as a patch of their own: their nodes, built; no properties. */
+export function feedPatch(feeds: Feeds, registry: Registry): Patch {
+  return { properties: {}, nodes: buildNodes(feeds.nodes, registry), links: [] };
+}
+
+/** The inputs a patch reads: every reference that names no node of it. */
+export function inputsRead(patch: Patch): string[] {
+  const names = new Set<string>();
+  const note = (source: Source) => {
+    if (source.kind === "input") names.add(source.name);
+  };
+  for (const entry of compile(patch).order) {
+    Object.values(entry.sources).forEach(note);
+    for (const phase of entry.group?.phases.values() ?? []) {
+      for (const one of phase.steps) Object.values(one.sources).forEach(note);
+      note(phase.output);
+    }
+    for (const trigger of entry.group?.triggers ?? []) note(trigger.when);
+  }
+  return [...names];
+}
+
+/** Check feeds against the entity they feed: each gives a parameter it has, from a node they have. */
+function checkFeeds(who: string, feeds: Feeds, definition: EntityDefinition, patch: Patch): void {
+  const parameters = definition.exposes.parameters ?? {};
+  for (const [parameter, node] of Object.entries(feeds.gives)) {
+    if (!Object.hasOwn(parameters, parameter)) throw new Error(`the feeds of "${who}" give "${parameter}", which is not one of its parameters`);
+    if (!Object.hasOwn(patch.nodes ?? {}, node)) throw new Error(`the feeds of "${who}" give "${parameter}" from "${node}", which is not one of their nodes`);
+  }
+}
+
+/** What an entity listens to: its parameters, and the scene's inputs its feeds read. */
+function hearsOf(definition: EntityDefinition, feed: Patch | undefined): string[] {
+  const own = Object.keys(definition.exposes.parameters ?? {});
+  return [...own, ...(feed === undefined ? [] : inputsRead(feed).filter((name) => !own.includes(name)))];
+}
+
+function live(placement: Placement, registry: Registry, state?: (patch: Entity["patch"]) => State, feedState?: (patch: Patch) => State, name = "an entity"): LiveEntity {
   const entity = instantiate(placement.definition, placement.racks, registry);
+  const feeds = feedsOf(placement);
+  let feed: LiveEntity["feed"];
+  if (feeds !== undefined) {
+    const patch = feedPatch(feeds, registry);
+    checkFeeds(name, feeds, placement.definition, patch);
+    feed = { patch, state: feedState === undefined ? createState(patch) : feedState(patch) };
+  }
   return {
     definition: placement.definition,
     racks: [...placement.racks],
     position: placement.position,
     ...(placement.parent === undefined ? {} : { parent: placement.parent }),
     ...(placement.label === undefined ? {} : { label: placement.label }),
+    ...(placement.feeds === undefined ? {} : { placedFeeds: placement.feeds }),
     entity,
     rules: eventRules(entity),
     state: state === undefined ? createState(entity.patch) : state(entity.patch),
+    ...(feeds === undefined ? {} : { feeds, feed }),
+    hears: hearsOf(placement.definition, feed?.patch),
   };
 }
 
@@ -230,7 +296,7 @@ function possibleEvents(definition: EntityDefinition, registry: Registry): Possi
 
 /** What a route may name: entities and templates, by their definitions. */
 interface Named {
-  readonly entities: Readonly<Record<string, { readonly definition: EntityDefinition }>>;
+  readonly entities: Readonly<Record<string, { readonly definition: EntityDefinition; readonly feeds?: Feeds | null }>>;
   readonly templates: Readonly<Record<string, { readonly definition: EntityDefinition }>>;
 }
 
@@ -241,7 +307,7 @@ interface Named {
  * declared input it gives, with a value the event carries or a number in the
  * input's range. `eventsOf` gives the possible events of an entity or template.
  */
-function checkRoute(route: Route, named: Named, eventsOf: (name: string) => PossibleEvents): void {
+function checkRoute(route: Route, named: Named, eventsOf: (name: string) => PossibleEvents, registry: Registry): void {
   const { entities, templates } = named;
   const what = `the route from "${route.from}" on "${route.on}"`;
   if (("spawn" in route) === ("give" in route)) throw new Error(`${what} must either spawn or give`);
@@ -252,15 +318,17 @@ function checkRoute(route: Route, named: Named, eventsOf: (name: string) => Poss
   if ("spawn" in route) {
     const template = Object.hasOwn(templates, route.spawn) ? templates[route.spawn] : undefined;
     if (template === undefined) throw new Error(`${what} spawns "${route.spawn}", which is not a template`);
-    for (const input of Object.keys(template.definition.exposes.inputs ?? {})) {
+    for (const input of Object.keys(template.definition.exposes.parameters ?? {})) {
       if (input !== WAKE && !carried.includes(input)) throw new Error(`${what} spawns "${route.spawn}", which takes "${input}", but "${route.on}" does not carry it`);
     }
   } else {
     const { to, input, value } = route.give;
     const target = Object.hasOwn(entities, to) ? entities[to] : undefined;
     if (target === undefined) throw new Error(`${what} gives to "${to}", which is not an entity`);
-    const inputs = target.definition.exposes.inputs;
-    if (inputs !== undefined && !Object.hasOwn(inputs, input)) throw new Error(`${what} gives "${input}", which "${to}" does not take`);
+    const inputs = target.definition.exposes.parameters;
+    const feeds = feedsOf(target);
+    const hears = hearsOf(target.definition, feeds === undefined ? undefined : feedPatch(feeds, registry));
+    if ((inputs !== undefined || feeds !== undefined) && !hears.includes(input)) throw new Error(`${what} gives "${input}", which "${to}" does not take`);
     if (typeof value === "string") {
       if (!carried.includes(value)) throw new Error(`${what} gives "${value}", which "${route.on}" does not carry`);
     } else {
@@ -301,7 +369,7 @@ function checkInputs(definition: SceneDefinition, registry: Registry): void {
   }
   const listeners = { ...definition.entities, ...(definition.templates ?? {}) };
   for (const [who, { definition: entity }] of Object.entries(listeners)) {
-    for (const [name, range] of Object.entries(entity.exposes.inputs ?? {})) {
+    for (const [name, range] of Object.entries(entity.exposes.parameters ?? {})) {
       const input = Object.hasOwn(inputs, name) ? inputs[name] : undefined;
       if (input === undefined) continue;
       const shaped = rangeOfShape(input.shape);
@@ -324,10 +392,10 @@ export function createScene(definition: SceneDefinition, registry: Registry): Sc
     checkPosition(name, template.position);
     if (eventsOf(name).has(ENDED)) throw new Error(`the template "${name}" announces "${ENDED}" itself, which each instance announces when its life is up`);
   }
-  for (const route of definition.routes ?? []) checkRoute(route, named, eventsOf);
+  for (const route of definition.routes ?? []) checkRoute(route, named, eventsOf, registry);
   checkInputs(definition, registry);
   const entities: Record<string, LiveEntity> = {};
-  for (const [name, placement] of Object.entries(definition.entities)) entities[name] = live(placement, registry);
+  for (const [name, placement] of Object.entries(definition.entities)) entities[name] = live(placement, registry, undefined, undefined, name);
   const templates: Record<string, LiveTemplate> = {};
   for (const [name, template] of Object.entries(definition.templates ?? {})) {
     const entity = instantiate(template.definition, template.racks, registry);
@@ -374,11 +442,19 @@ export function replaceEntity(
     const named: Named = { entities: { ...scene.entities, [name]: { definition } }, templates: scene.templates };
     const eventsOf = eventsBy(named, scene.registry);
     for (const route of scene.routes) {
-      if (route.from === name || ("give" in route && route.give.to === name)) checkRoute(route, named, eventsOf);
+      if (route.from === name || ("give" in route && route.give.to === name)) checkRoute(route, named, eventsOf, scene.registry);
     }
   }
-  const placement = { ...before, definition, racks: change.racks ?? before.racks };
-  return (scene.entities[name] = live(placement, scene.registry, (patch) => carryState(before.entity.patch, before.state, patch)));
+  const placement: Placement = {
+    definition,
+    racks: change.racks ?? before.racks,
+    position: before.position,
+    ...(before.parent === undefined ? {} : { parent: before.parent }),
+    ...(before.label === undefined ? {} : { label: before.label }),
+    ...(before.placedFeeds === undefined ? {} : { feeds: before.placedFeeds }),
+  };
+  const feedState = before.feed === undefined ? undefined : (patch: Patch) => carryState(before.feed!.patch, before.feed!.state, patch);
+  return (scene.entities[name] = live(placement, scene.registry, (patch) => carryState(before.entity.patch, before.state, patch), feedState, name));
 }
 
 /** Move the entity `name` to `position`, relative to its parent; its children move with it. */
@@ -403,11 +479,11 @@ export function assignRacks(scene: Scene, name: string, racks: readonly string[]
 export function gather(scene: Scene, signals: readonly Signal[]): Record<string, Record<string, number>> {
   const heard: Record<string, Record<string, number>> = {};
   for (const name in scene.entities) {
-    const listens = scene.entities[name]!.entity.exposes.inputs;
+    const listens = scene.entities[name]!.hears;
     const own: Record<string, number> = {};
-    if (listens !== undefined) {
+    if (listens.length > 0) {
       for (const signal of signals) {
-        if (!Object.hasOwn(listens, signal.input) || !reaches(signal, name)) continue;
+        if (!listens.includes(signal.input) || !reaches(signal, name)) continue;
         const shape = Object.hasOwn(scene.inputs, signal.input) ? scene.inputs[signal.input]!.shape : undefined;
         own[signal.input] = mergeBy(shape, own[signal.input], signal.value);
       }
@@ -419,10 +495,10 @@ export function gather(scene: Scene, signals: readonly Signal[]): Record<string,
 
 /** `heard`, with each input that has shaping stepped through its stream for that entity. */
 function shape(scene: Scene, name: string, heard: Record<string, number>, dt: number): Record<string, number> {
-  const listens = scene.entities[name]!.entity.exposes.inputs ?? {};
+  const listens = scene.entities[name]!.hears;
   let shapedAny = false;
   const out = heard;
-  for (const input in listens) {
+  for (const input of listens) {
     const definition = Object.hasOwn(scene.inputs, input) ? scene.inputs[input]! : undefined;
     if (definition?.shaping === undefined) continue;
     const streams = (scene.shaped[name] ??= {});
@@ -435,6 +511,23 @@ function shape(scene: Scene, name: string, heard: Record<string, number>, dt: nu
     shapedAny = true;
   }
   return shapedAny ? out : heard;
+}
+
+/** A parameter's values merge as a direction's if it can go below 0, else as a level's. */
+function shapeOfParameter(parameter: Parameter | undefined): "direction" | "level" {
+  return parameter !== undefined && parameter.min < 0 ? "direction" : "level";
+}
+
+/** `inputs`, with what the entity's feeds give, stepped on them, merged into its parameters. */
+function fed(entity: LiveEntity, inputs: Record<string, number>, dt: number): Record<string, number> {
+  const { patch, state } = entity.feed!;
+  step(patch, state, inputs, dt);
+  const out = inputs === NO_INPUTS ? {} : inputs;
+  const parameters = entity.definition.exposes.parameters ?? {};
+  for (const [parameter, node] of Object.entries(entity.feeds!.gives)) {
+    out[parameter] = mergeBy(shapeOfParameter(parameters[parameter]), out[parameter], state.nodes[node]!.output);
+  }
+  return out;
 }
 
 /**
@@ -455,7 +548,8 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
   const events: SceneEvent[] = [];
   for (const name in scene.entities) {
     const entity = scene.entities[name]!;
-    step(entity.entity.patch, entity.state, shape(scene, name, heard[name] ?? NO_INPUTS, dt), dt);
+    const inputs = shape(scene, name, heard[name] ?? NO_INPUTS, dt);
+    step(entity.entity.patch, entity.state, entity.feed === undefined ? inputs : fed(entity, inputs, dt), dt);
   }
   for (const name in scene.entities) {
     const entity = scene.entities[name]!;
@@ -503,7 +597,7 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
         if (carried === undefined) continue;
         const { to, input } = route.give;
         // A given value is held to the input's declared range.
-        const range = scene.entities[to]!.definition.exposes.inputs?.[input];
+        const range = Object.hasOwn(scene.entities[to]!.definition.exposes.parameters ?? {}, input) ? scene.entities[to]!.definition.exposes.parameters![input] : undefined;
         const value = range === undefined ? carried : Math.min(range.max, Math.max(range.min, carried));
         scene.pending.push({ input, value, to: [to] });
         routed.push({ kind: "give", event, route, value });
@@ -518,7 +612,10 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
 /** True when stepping again, with the same inputs, would change nothing in the scene. */
 export function isSceneSettled(scene: Scene): boolean {
   if (scene.pending.length > 0 || scene.cut.length > 0) return false;
-  for (const name in scene.entities) if (!isSettled(scene.entities[name]!.state)) return false;
+  for (const name in scene.entities) {
+    const entity = scene.entities[name]!;
+    if (!isSettled(entity.state) || (entity.feed !== undefined && !isSettled(entity.feed.state))) return false;
+  }
   for (const name in scene.shaped) for (const input in scene.shaped[name]) if (!isSettled(scene.shaped[name]![input]!.state)) return false;
   for (const name in scene.templates) {
     const { pool } = scene.templates[name]!;

@@ -9,7 +9,7 @@
 //                  it, drag it to move it
 //   hold lane      drag across empty space to make a hold (note); drag an
 //                  edge to move it, stopping at its neighbour; touch one to choose it
-//   level lane     a few points with a curve between each (step 60): touch
+//   level lane     a few points with a curve between each (step 63): touch
 //                  empty space to add a point, touch one to choose it, drag
 //                  it to move it; touch a segment's diamond to choose its curve
 //   the toolbar    a traditional editor's, in groups (step 53): play;

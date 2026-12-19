@@ -8,7 +8,7 @@ import { patchGraph } from "../web/ui/patch-graph.ts";
 
 const world = createScene(SCENE, LIBRARY);
 const circle = world.entities.circle!;
-const graph = patchGraph("circle", circle, LIBRARY, [{ name: "metronome", input: "hit" }]);
+const graph = patchGraph("circle", circle, LIBRARY, [{ name: "metronome", input: "beat" }]);
 const box = (key: string) => graph.boxes.find((b) => b.key === key);
 const wire = (from: string, to: string) => graph.wires.find((w) => w.from === from && w.to === to);
 
@@ -19,33 +19,33 @@ test("every compiled node of the patch is a part of exactly one box", () => {
 
 test("the groups are the entity, then its assigned racks, and each named node is in its own", () => {
   assert.deepEqual(graph.groups, ["circle", "breathing", "excitement"]);
-  assert.equal(box("node:pulse")?.group, "circle");
-  assert.equal(box("node:pulse")?.type, "adsr");
+  assert.equal(box("node:redness")?.group, "circle");
+  assert.equal(box("node:redness")?.type, "transition");
   assert.equal(box("node:breath")?.group, "breathing");
   assert.equal(box("node:mood")?.group, "excitement");
   assert.equal(box("node:mood")?.type, "states");
   // A named node inside another's name is its own box.
-  assert.ok(box("node:flurry.extra"));
+  assert.ok(box("node:shake.calm"));
   // With nothing assigned, there is only the entity.
   const bare = createScene({ entities: { circle: { ...SCENE.entities.circle, racks: [] } } }, LIBRARY);
   assert.deepEqual(patchGraph("circle", bare.entities.circle!, LIBRARY).groups, ["circle"]);
 });
 
 test("wires follow what each node reads, in the colour of the group that reads it", () => {
-  assert.equal(wire("input:hit", "node:hitGate")?.group, "circle");
-  assert.equal(wire("node:breath", "property:radius")?.group, "breathing");
-  assert.equal(wire("node:breath", "property:glow")?.group, "breathing");
-  assert.equal(wire("node:mood", "property:fill.h")?.group, "excitement");
+  assert.equal(wire("input:beat", "node:beatGate")?.group, "circle");
+  assert.equal(wire("node:breath", "property:disc.radius")?.group, "breathing");
+  assert.equal(wire("node:breath", "property:disc.glow")?.group, "breathing");
+  assert.equal(wire("node:mood", "property:disc.fill.h")?.group, "excitement");
   assert.equal(wire("node:hits", "node:mood.rhythm")?.group, "excitement");
   // Reading a property is a loop.
-  assert.equal(wire("property:radius", "node:big")?.back, true);
-  assert.equal(wire("input:hit", "node:hitGate")?.back, false);
+  assert.equal(wire("property:disc.radius", "node:big")?.back, true);
+  assert.equal(wire("input:beat", "node:beatGate")?.back, false);
 });
 
 test("a wired source drives its input; columns run from sources to properties", () => {
-  assert.ok(wire("source:metronome", "input:hit"));
+  assert.ok(wire("source:metronome", "input:beat"));
   assert.equal(box("source:metronome")?.column, 0);
-  assert.equal(box("input:hit")?.column, 1);
+  assert.equal(box("input:beat")?.column, 1);
   const last = graph.columns - 1;
   for (const b of graph.boxes) {
     if (b.kind === "property") assert.equal(b.column, last);
@@ -88,7 +88,7 @@ test("a box read before it is evaluated is still read forward, not as a loop (re
       "echo.last": { op: "previous", x: "echo" },
     },
     links: [{ from: "t", to: "radius", scale: 10 }, { from: "echo", to: "radius", scale: 1 }],
-    exposes: { properties: ["radius"], events: {}, inputs: { hit: { min: 0, max: 1 } } },
+    exposes: { properties: ["radius"], events: {}, parameters: { hit: { min: 0, max: 1 } } },
   } as const satisfies EntityDefinition;
   const scene = createScene({ entities: { x: { definition, racks: [], position: { x: 0, y: 0 } } } }, LIBRARY);
   const g = patchGraph("x", scene.entities.x!, LIBRARY);

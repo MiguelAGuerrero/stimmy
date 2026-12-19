@@ -11,8 +11,8 @@ const DT = 0.02;
 const patch: Patch = {
   properties: { hue: { rest: 0 } },
   nodes: {
-    ...gate("hitGate", "hit"),
-    hits: { op: "history", when: "hitGate.on", size: 4 },
+    ...gate("beatGate", "hit"),
+    hits: { op: "history", when: "beatGate.on", size: 4 },
     ...steadyBeat("plain", "hits"),
     // The circle's mood, as written in its excitement rack.
     ...buildNodes(CIRCLE.racks.excitement.nodes, LIBRARY),

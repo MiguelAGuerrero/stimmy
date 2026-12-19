@@ -1104,7 +1104,41 @@ The page steps the scene 120 times a second, whatever the screen's rate (`web/st
 
 The Step button, while paused, takes one engine step (a 120th of a second, not a 60th). Sources, events, the Console and the Timeline go step by step; the shapes are drawn once a frame. Nothing in the engine changed. Checked: 120 steps a second at 30, 50, 60, 90, 120 and 144 Hz (`test/stepper.test.ts`); on a phone and a desktop, a tap pulses and the meter shows the frame's steps; the sound editor's Preview plays, ends and returns. 241 tests.
 
-### Step 60: level lanes as a few points with curves (the owner's ask)
+### Step 60: the playhead moves on a phone
+
+Reported by the owner: on a phone, an open sound played (its button showed Stop) but the playhead stood still. The playhead's own frames stopped after the first: they ran only while the Sounds panel showed, judged by `offsetParent`, and an open sound on a phone is a fixed sheet, whose `offsetParent` is always null. The panel now counts as showing while it has boxes (`getClientRects()`), which a fixed sheet has and a hidden drawer does not (`web/ui/sounds.ts`, `animate`). Checked on an emulated iPhone: the playhead stood still before and moves across the wave after. 241 tests.
+### Step 61: parameters and feeds; the circle's tap reactions leave it (expressions plan, step 2, first half)
+
+An entity's inputs are now its **parameters** (`exposes.parameters`, model review point 5): the named values it reacts to, each with a range and an `about`. Its nodes read them by name, as before.
+
+What turns the scene's inputs into an entity's parameters is its **feeds** (`Feeds` in `src/scene/entity.ts`, model review point 6): nodes that read the scene's inputs, and the node that gives each parameter. They are stepped before the entity each step, with their own memory, and what they give is merged with any signal for the same parameter (as a direction's if it can go below 0, else as a level's). A definition carries default feeds; a placement may replace them (`feeds`), or remove them (`null`). A scene entity now hears (`LiveEntity.hears`) its parameters and the inputs its feeds read, and signals, shaping, routes and the page all go by that. A rebuild carries the feeds' memory as it does the entity's.
+
+The circle is rewritten on these terms:
+
+- **Parameters**: `energy` (it swells and glows), `heat` (it shrinks, trembles and glows; below 0 it springs out), `size`, and `beat` (a beat landed, counted for its mood).
+- **What they look like**, in the circle: energy moves the radius 40 and the glow 1; heat moves the radius −40 and the glow 0.9, and makes it tremble (2 px either way at full heat, its clock resting while calm); size moves the radius 20. Red when big, breathing and the mood are its own, as before; the mood now counts beats.
+- **Its default feeds**: a tap gives a Pulse (step 58), and taps in a flurry build on it, as energy; the expression slider adds to energy; a hold builds heat and, on release, springs it back past calm; the mod slider makes it smaller; a tap is also a beat.
+
+The look moves a little: a tap's glow follows the pulse at 0.7 rather than 0.4; the hold's glow and its shrink are one curve; the tremble follows heat rather than starting at full compression; and a quick tap falls along Pulse's single curve (step 58). The small circle takes the same feeds, its links scaled as before.
+
+In the page, the Inspector lists what an entity hears: its parameters, tagged "parameter" with what each means, then the scene's inputs its feeds read (pads for a tap and a hold, sliders for the rest). Sources, sounds and "Heard by" go by what it hears. The Graph and Devices still show the entity's own patch only; its feeds will show when the Graph becomes the editor (plan step 4). Templates do not have feeds yet.
+
+Checked: on a phone, a hold shrinks the circle and brightens it, a steady four taps excite it and a fifth sends a ring, the Inspector lists its four parameters and four heard inputs; the sound editor's Preview still plays through. 247 tests.
+
+### Step 62: components, with a place and typed properties (expressions plan, step 2, second half)
+
+An entity is now made of **components** (model review point 7). A component kind is data (`src/library/components.ts`, named in the registry as `components`): what it is, and each property it can render with a type (length, amount, angle or number), a rest and a range. There are two kinds, the two shapes the renderer draws: a **disc** (radius, glow, fill) and a **ring** (radius, alpha, fill). Every component also has a **place**: `x` and `y` from the entity's centre and a `scale` on its lengths, properties like any other, so a link can move them.
+
+An entity names its components (`components: {disc: {kind: "disc", properties: {radius: {rest: 80, ...}}}}`) and writes only the rests and ranges that differ from its kind. `instantiate` gives it a property per component property, named under the component (`disc.radius`, `disc.fill.h`, `halo.x`), and exposes them all. A property of an unknown kind, an unknown property, or one named both by a component and by the entity itself, is refused. An entity may still name a single `shape` and properties of its own (the ring template does).
+
+The renderer (`web/render/draw.ts`) draws one shape per component, from that component's properties, at the entity's place moved by the component's `x` and `y`, its lengths times its `scale`.
+
+The circle is now a **disc** and a **halo**: a ring 24 px outside the disc's edge that follows it and its colour, unseen at rest and showing with energy (up to 0.6). Its links name the component they move (`energy → disc.radius`); breathing drives `disc.radius` and `disc.glow`; its events carry `disc.radius` and the disc's colour. The small circle is the same at 0.45 of the size.
+
+In the page: the Inspector lists the component properties and writes an edit into the component it belongs to (`withProperty`); it names an entity by what it is made of ("disc + ring", `lookOf`). The Hierarchy's colour, the scene view's framing, the selection mark and the hit test read the entity's first component (`bodyOf`).
+
+Checked: on a phone, taps grow and light the circle with its halo, a steady four excites it and the hold still shrinks it; the sound editor's Preview still plays; no errors. 251 tests.
+### Step 63: level lanes as a few points with curves (the owner's ask)
 
 The owner found a level lane hard to use: drawing or Follow loudness left a dot every few hundredths of a second, and they expected "a simple add/delete interface by default where I can assign different curves". The mockup, `docs/mockups/levels.html`, came first; the owner's choices after it: thin the lanes kept before. Where I chose: freehand drawing is gone rather than kept behind a tool, and the curves are five shapes with no tension knob.
 
@@ -1113,7 +1147,7 @@ The owner found a level lane hard to use: drawing or Follow loudness left a dot 
 - **Simplifying.** `simplify` turns a dense lane into a few points: from each kept point, the farthest point (within 256) that one of the five curves follows to within a share of the range, then a kept point that one curve over both its segments makes unneeded is dropped. Follow loudness simplifies the sound's loudness this way, to **Few**, **Some** (the first) or **Many** (12%, 6% or 3% of the range), chosen in the detail after it follows; a choice there replaces the lane in the same Undo step.
 - **Lanes kept before.** When the sounds are opened, a lane of more than 16 points is simplified to Some and kept so (`thinLanes`, in `web/ui/sounds.ts`). A seeded 80-point lane became 4 points with curves.
 
-Found, not changed: on a phone, an open sound fills the screen and hides the Sounds panel's status line, so its messages and their Undo buttons do not show there. The follower's detail therefore lives in the clip editor's own detail card. Checked: on a phone, Follow loudness on the wind-up gives 5 points (6 with Many); a diamond chooses Step and the lane holds then jumps; a touch adds a smooth point; on a desktop the toolbar and lanes work as before. 242 tests.
+Found, not changed: on a phone, an open sound fills the screen and hides the Sounds panel's status line, so its messages and their Undo buttons do not show there. The follower's detail therefore lives in the clip editor's own detail card. Checked: on a phone, Follow loudness on the wind-up gives 5 points (6 with Many); a diamond chooses Step and the lane holds then jumps; a touch adds a smooth point; on a desktop the toolbar and lanes work as before. 252 tests, with steps 60 to 62 merged in.
 
 ## Not built yet, or open
 
@@ -1126,8 +1160,8 @@ Found, not changed: on a phone, an open sound fills the screen and hides the Sou
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (`mood`: calm, excited, settle), readable anywhere as `"mood=excited"` |
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |
-| A property schema derived from the renderer's shape tree | Proposed: shapes expose properties; a patch is checked against them. Not built |
-| Compound shapes (smooth union of several shapes) | Deferred by the owner until needed |
+| A property schema derived from the renderer's shapes | Built as component kinds (step 62): each kind lists its typed properties. Not yet: the engine refusing a link between types that do not fit |
+| Compound shapes | Several components per entity, each drawn (step 62). A smooth union of shapes is still deferred |
 | Event payloads inside the core's `history` node | Events from the events module carry values; the core's `history` still records times only |
 | Time series of states: history triggered by a clock | Proposed; same primitive |
 | Event times finer than a step | Sounds are read at each step's own time (step 59); taps still land on a frame's first step. Needs gestures to carry their own timestamps |

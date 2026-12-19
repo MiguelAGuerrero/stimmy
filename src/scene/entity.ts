@@ -21,7 +21,8 @@
 //
 //   properties  the values a renderer reads (radius, glow, colour ...)
 //   events      named moments, each a flag of the patch, carrying values
-//   inputs      what it can be given (loudness, tap ...), each with its range
+//   parameters  the named values it reacts to (energy, heat ...), each with
+//               its range: what signals and its feeds give it
 //
 // Entities see each other only through events: nothing outside reads an
 // entity's nodes or states. A change of state that matters outside is
@@ -44,8 +45,18 @@ export interface ExposedEvent {
 export interface Surface {
   readonly properties: readonly string[];
   readonly events: Readonly<Record<string, ExposedEvent>>;
-  /** The inputs it reads, with the values each may take. An editor offers these. */
-  readonly inputs?: Readonly<Record<string, Range>>;
+  /**
+   * Its parameters: the named values it reacts to (energy, heat), each with
+   * the values it may take. Its nodes read them by name. Signals and its
+   * feeds give them; an editor offers them.
+   */
+  readonly parameters?: Readonly<Record<string, Parameter>>;
+}
+
+/** A parameter: the values it may take, and what it means. */
+export interface Parameter extends Range {
+  /** One line saying what it is, for an editor ("how lively it is"). */
+  readonly about?: string;
 }
 
 /** An entity as it runs: its patch, and the surface it shows the scene. */
@@ -115,8 +126,37 @@ export interface RackUse {
 
 export type RackDefinition = OwnRack | RackUse;
 
+/** What a property is, for an editor and a renderer: a length in pixels, an amount from 0 to 1, an angle in degrees (it wraps), or a plain number. */
+export type PropertyType = "length" | "amount" | "angle" | "number";
+
+/** A property a component kind can render: its type and what it means, with its rest and range. */
+export interface PropertyKind extends Property {
+  readonly type: PropertyType;
+  readonly about?: string;
+}
+
+/** A kind of component (a disc, a ring): every property it can render. */
+export interface ComponentKind {
+  readonly about: string;
+  readonly properties: Readonly<Record<string, PropertyKind>>;
+}
+
+/** One component of an entity: its kind, and the rests and ranges it changes. */
+export interface ComponentUse {
+  readonly kind: string;
+  readonly properties?: Readonly<Record<string, Partial<Property>>>;
+}
+
 /** An entity as plain data. */
 export interface EntityDefinition {
+  /**
+   * Its components, by name, in the order they are drawn: each gives it a
+   * property per thing its kind renders, named "<component>.<property>"
+   * ("disc.radius"), and its place ("disc.x", "disc.y", "disc.scale").
+   * They are exposed without being listed.
+   */
+  readonly components?: Readonly<Record<string, ComponentUse>>;
+  /** Properties of its own, besides its components'. */
   readonly properties: Readonly<Record<string, Property>>;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
   readonly links: readonly Link[];
@@ -124,7 +164,27 @@ export interface EntityDefinition {
   readonly shape?: string;
   /** The racks that can be assigned to it, by name. */
   readonly racks?: Readonly<Record<string, RackDefinition>>;
+  /**
+   * What feeds its parameters by default, from the scene's inputs: placed
+   * with it, and replaced by a scene that says otherwise (scene.ts).
+   */
+  readonly feeds?: Feeds;
   readonly exposes: Surface;
+}
+
+/**
+ * What feeds an entity's parameters: nodes that read the scene's inputs (a
+ * tap, a hold, a sound's marks), and the node that gives each parameter.
+ * Stepped before the entity, each step, with its own memory; what it gives is
+ * merged with any signal for the same parameter. A tap pulsing a circle's
+ * energy is a feed: the circle says what energy looks like.
+ */
+export interface Feeds {
+  /** One line saying what it does, for an editor. */
+  readonly about?: string;
+  readonly nodes: Readonly<Record<string, NodeDefinition>>;
+  /** Parameter → the node that gives it. */
+  readonly gives: Readonly<Record<string, string>>;
 }
 
 // ---------------------------------------------------------------- the registry
@@ -147,6 +207,10 @@ export interface Registry {
   readonly racks: Readonly<Record<string, Entry<(settings: Settings, registry: Registry) => Rack>>>;
   /** Expressions, as data: groups of nodes with their own inputs, outputs and knobs. */
   readonly expressions?: Readonly<Record<string, ExpressionDefinition>>;
+  /** Component kinds, as data: what an entity can be made of. */
+  readonly components?: Readonly<Record<string, ComponentKind>>;
+  /** What every component has besides its kind's properties: its place. */
+  readonly place?: Readonly<Record<string, PropertyKind>>;
 }
 
 function lookup<T>(kind: string, entries: Readonly<Record<string, Entry<T>>>, name: string, settings: Settings): T {
@@ -216,6 +280,71 @@ export function buildRack(definition: RackDefinition, registry: Registry): Rack 
   return { nodes: buildNodes(definition.nodes, registry), links: definition.links, events: definition.events };
 }
 
+/** A component's kind, from the registry. */
+export function componentKind(use: ComponentUse, registry: Registry): ComponentKind {
+  const kinds = registry.components ?? {};
+  const kind = Object.hasOwn(kinds, use.kind) ? kinds[use.kind] : undefined;
+  if (kind === undefined) throw new Error(`no component kind is called "${use.kind}"`);
+  return kind;
+}
+
+/** Every property a component has, its kind's and its place, by its own name ("radius"), as it is used. */
+export function componentProperties(use: ComponentUse, registry: Registry): Record<string, PropertyKind> {
+  const all = { ...componentKind(use, registry).properties, ...(registry.place ?? {}) };
+  const out: Record<string, PropertyKind> = {};
+  for (const key of Object.keys(use.properties ?? {})) {
+    if (!Object.hasOwn(all, key)) throw new Error(`a ${use.kind} has no property "${key}"`);
+  }
+  for (const [key, kind] of Object.entries(all)) {
+    const changed = use.properties?.[key];
+    out[key] = changed === undefined ? kind : { ...kind, ...changed };
+  }
+  return out;
+}
+
+/** The properties an entity's components give it, named "<component>.<property>". */
+export function propertiesOfComponents(definition: EntityDefinition, registry: Registry): Record<string, Property> {
+  const out: Record<string, Property> = {};
+  for (const [name, use] of Object.entries(definition.components ?? {})) {
+    for (const [key, kind] of Object.entries(componentProperties(use, registry))) {
+      const id = `${name}.${key}`;
+      if (Object.hasOwn(definition.properties, id)) throw new Error(`the property "${id}" is both its own and its component's`);
+      const { type: _, about: __, ...property } = kind;
+      out[id] = property;
+    }
+  }
+  return out;
+}
+
+/**
+ * The prefix of an entity's main body: its first component's name and a dot
+ * ("disc."), or "" if it has no components and names its properties itself.
+ * Where an editor wants "its radius", it reads `${body}radius`.
+ */
+export function bodyOf(definition: EntityDefinition): string {
+  const first = Object.keys(definition.components ?? {})[0];
+  return first === undefined ? "" : `${first}.`;
+}
+
+/** What it looks like, in words: its components' kinds ("disc + ring"), or its one shape. */
+export function lookOf(definition: EntityDefinition): string | undefined {
+  const kinds = Object.values(definition.components ?? {}).map((use) => use.kind);
+  return kinds.length > 0 ? kinds.join(" + ") : definition.shape;
+}
+
+/**
+ * `definition` with the property `name` set to `property`: in the component
+ * it belongs to ("disc.radius" changes the disc's), else among its own.
+ */
+export function withProperty(definition: EntityDefinition, name: string, property: Property): EntityDefinition {
+  const dot = name.indexOf(".");
+  const component = dot < 0 ? undefined : name.slice(0, dot);
+  const use = component === undefined || !Object.hasOwn(definition.components ?? {}, component) ? undefined : definition.components![component]!;
+  if (use === undefined) return { ...definition, properties: { ...definition.properties, [name]: property } };
+  const key = name.slice(dot + 1);
+  return { ...definition, components: { ...definition.components, [component!]: { ...use, properties: { ...use.properties, [key]: property } } } };
+}
+
 /**
  * The entity `definition`, running: its nodes built, and the racks named
  * in `assigned` (in the order they are listed in the definition) assigned.
@@ -225,9 +354,10 @@ export function instantiate(definition: EntityDefinition, assigned: readonly str
   for (const name of assigned) {
     if (!Object.hasOwn(available, name)) throw new Error(`the entity has no rack "${name}"`);
   }
+  const fromComponents = propertiesOfComponents(definition, registry);
   const base: Entity = {
-    patch: { properties: definition.properties, nodes: buildNodes(definition.nodes, registry), links: definition.links },
-    exposes: definition.exposes,
+    patch: { properties: { ...fromComponents, ...definition.properties }, nodes: buildNodes(definition.nodes, registry), links: definition.links },
+    exposes: { ...definition.exposes, properties: [...Object.keys(fromComponents), ...definition.exposes.properties] },
   };
   const chosen: Record<string, Rack> = {};
   for (const name of Object.keys(available)) if (assigned.includes(name)) chosen[name] = buildRack(available[name]!, registry);
@@ -273,7 +403,7 @@ export function eventRules(entity: Entity): EventRule[] {
  * reads nodes that exist, and no input shares a name with a node.
  */
 export function checkEntity(entity: Entity): void {
-  for (const name of Object.keys(entity.exposes.inputs ?? {})) {
+  for (const name of Object.keys(entity.exposes.parameters ?? {})) {
     if (name in entity.patch.properties || name in (entity.patch.nodes ?? {})) throw new Error(`the input "${name}" is also a node`);
   }
   for (const name of entity.exposes.properties) {

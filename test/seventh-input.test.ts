@@ -23,7 +23,7 @@ const WITH_THUNDER: SceneDefinition = {
         properties: { flash: { rest: 0, range: ZERO_ONE } },
         nodes: {},
         links: [{ from: "thunder", to: "flash", scale: 1 }],
-        exposes: { properties: ["flash"], events: {}, inputs: { thunder: ZERO_ONE } },
+        exposes: { properties: ["flash"], events: {}, parameters: { thunder: ZERO_ONE } },
       },
       racks: [],
       position: O,

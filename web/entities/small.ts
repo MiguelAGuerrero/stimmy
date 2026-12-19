@@ -10,27 +10,42 @@ import { CIRCLE } from "./circle.ts";
 
 export const SMALL_CIRCLE = {
   ...CIRCLE,
-  properties: {
-    ...CIRCLE.properties,
-    // CSS pixels: under half the circle's size, 0.45 of it.
-    radius: { rest: 36, range: { min: 10, max: 90 } },
+  components: {
+    disc: {
+      kind: "disc",
+      properties: {
+        // CSS pixels: under half the circle's size, 0.45 of it.
+        radius: { rest: 36, range: { min: 10, max: 90 } },
+        glow: CIRCLE.components.disc.properties.glow,
+      },
+    },
+    halo: {
+      kind: "ring",
+      properties: {
+        radius: { rest: 52, range: { min: 0, max: 1000 } },
+        alpha: CIRCLE.components.halo.properties.alpha,
+      },
+    },
   },
+  nodes: { ...CIRCLE.nodes, "halo.follow": { op: "add", a: "disc.radius", b: -36 } },
   // The circle's links, with every move of the radius at 0.45 of the circle's.
   links: [
-    { from: "expression", to: "radius", scale: 18 },
-    { from: "expression", to: "glow", scale: 1 },
-    { from: "mod", to: "radius", scale: -9 },
-    { from: "buildAndSpring", to: "radius", scale: -18 },
-    { from: "buildAndFade", to: "glow", scale: 0.9 },
-    { from: "pulse", to: "radius", scale: 12.6 },
-    { from: "pulse", to: "glow", scale: 0.4 },
-    { from: "burst", to: "radius", scale: 6.3 },
-    { from: "burst", to: "glow", scale: 0.1 },
-    { from: "redness", to: "fill.l", scale: -0.18404463938544846 },
-    { from: "redness", to: "fill.c", scale: 0.17168330773615673 },
-    { from: "redness", to: "fill.h", scale: 131.0338851923426 },
+    { from: "energy", to: "disc.radius", scale: 18 },
+    { from: "energy", to: "disc.glow", scale: 1 },
+    { from: "heat", to: "disc.radius", scale: -18 },
+    { from: "heat", to: "disc.glow", scale: 0.9 },
+    { from: "shake", to: "disc.radius", scale: 1.8 },
+    { from: "size", to: "disc.radius", scale: 9 },
+    { from: "redness", to: "disc.fill.l", scale: -0.18404463938544846 },
+    { from: "redness", to: "disc.fill.c", scale: 0.17168330773615673 },
+    { from: "redness", to: "disc.fill.h", scale: 131.0338851923426 },
+    { from: "halo.follow", to: "halo.radius", scale: 1 },
+    { from: "energy", to: "halo.alpha", scale: 0.6 },
+    { from: "redness", to: "halo.fill.l", scale: -0.18404463938544846 },
+    { from: "redness", to: "halo.fill.c", scale: 0.17168330773615673 },
+    { from: "redness", to: "halo.fill.h", scale: 131.0338851923426 },
   ],
   racks: {
-    breathing: { rack: "breathing", about: "swells and glows every 4.5 s", id: "breath", period: 4.5, drives: { radius: 2.9, glow: 0.12 } },
+    breathing: { rack: "breathing", about: "swells and glows every 4.5 s", id: "breath", period: 4.5, drives: { "disc.radius": 2.9, "disc.glow": 0.12 } },
   },
 } as const satisfies EntityDefinition;

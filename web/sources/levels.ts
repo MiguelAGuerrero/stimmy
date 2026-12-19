@@ -9,7 +9,7 @@
 // The envelope follower is not a separate thing: `followLoudness` turns a
 // sound's volume into a few points of a lane, with curves fitted, which can
 // then be edited like any other. `simplify` does the same for any dense lane,
-// such as those drawn by hand before step 60. Pure, like the clip mapping.
+// such as those drawn by hand before step 63. Pure, like the clip mapping.
 
 import { HOP } from "./analyse.ts";
 import { rangeOf, wordOf } from "../vocabulary.ts";
@@ -35,7 +35,7 @@ export interface LevelPoint {
   /** Seconds into the sound. */
   readonly at: number;
   readonly value: number;
-  /** The curve of the segment from this point to the next. Missing: linear (lanes kept before step 60). */
+  /** The curve of the segment from this point to the next. Missing: linear (lanes kept before step 63). */
   readonly curve?: Curve;
 }
 
@@ -144,7 +144,7 @@ export function removePoint(points: readonly LevelPoint[], index: number): Level
 /** How closely a simplified lane keeps to the one it came from: the most it may stray, as a share of its word's range. */
 export const DETAIL = { few: 0.12, some: 0.06, many: 0.03 } as const;
 export type Detail = keyof typeof DETAIL;
-/** A lane with more points than this was drawn or followed before step 60, and is simplified when its sound is opened. */
+/** A lane with more points than this was drawn or followed before step 63, and is simplified when its sound is opened. */
 export const DENSE = 16;
 /** The most points of a dense lane one segment of its simplified one may span, so simplifying stays quick. */
 const REACH = 256;
