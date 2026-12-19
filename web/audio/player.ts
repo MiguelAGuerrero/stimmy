@@ -53,9 +53,28 @@ export function createPlayer(): Player {
         if (document.hidden) void context!.suspend();
         else if (!held) void context!.resume();
       });
+      // iOS lets audio start only as a finger lifts (touchend, pointerup) or on
+      // a click or key, never as it touches down. A pad plays on touch-down, so
+      // a pad pressed first after startup made the audio here, still off: its
+      // sound waited, silent and never ending. Every such moment switches the
+      // audio on if it is off, so that sound plays as the finger lifts.
+      for (const type of ["touchend", "pointerup", "click", "keydown"]) document.addEventListener(type, wake, { capture: true, passive: true });
     }
     if (context.state !== "running" && !document.hidden && !held) void context.resume();
     return context;
+  };
+  /**
+   * Switch the audio on inside a gesture, if it is off and the transport does
+   * not hold it. Older iOS also wants something played in the gesture itself:
+   * one silent sample.
+   */
+  const wake = () => {
+    if (context === undefined || context.state === "running" || document.hidden || held) return;
+    void context.resume();
+    const silence = context.createBufferSource();
+    silence.buffer = context.createBuffer(1, 1, context.sampleRate);
+    silence.connect(context.destination);
+    silence.start();
   };
   const now = new Map<string, { node: AudioBufferSourceNode; gain: GainNode; playing: Playing }>();
 

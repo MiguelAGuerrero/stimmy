@@ -1180,6 +1180,12 @@ Not yet: the "make a copy of its own" button (it needs expressions a project kee
 
 Checked: on a desktop and a phone, the three levels open and close; setting energy → disc radius to 60 shows +60; switching breathing off; changing the halo's alpha to a mix; no errors. 263 tests.
 
+### Step 66: a pad pressed first after startup plays (the owner's bug)
+
+The owner, on an iPhone: after the app starts, a touch on a soundboard pad showed it playing and the scene reacted, but no sound came and it never ended. A pad plays on touch-down (`pointerdown`, so it answers at once), and the player makes its audio on first use. iOS lets audio start only as a finger lifts (`touchend`, `pointerup`), or on a click or a key, so audio made on touch-down stayed off: the sound was started on a clock that did not move, its marks at 0 s fired, and it never reached its end. Any later click (the ■, or the editor's Play) switched the audio on, which is why only the first press after startup failed.
+
+The player now listens, from when it makes its audio, for every finger-lift, click and key, and switches the audio on there if it is off and the transport does not hold it, playing one silent sample for older iOS (`web/audio/player.ts`). A pad pressed first after startup now sounds as the finger lifts. Checked: type check, 263 tests, build; on an emulated phone a pad plays and ends as before. Chromium does not hold audio back as iOS does, so the fix itself is checked on an iPhone.
+
 ## Not built yet, or open
 
 | Item | Status |
