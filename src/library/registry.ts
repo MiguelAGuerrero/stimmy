@@ -10,7 +10,7 @@
 import type { Curve, Envelope, Ref, Shape } from "../core/index.ts";
 import { buildPhase, type Drives, type PhaseUse, type Registry } from "../scene/index.ts";
 import { breathing } from "./racks/index.ts";
-import { PULSE, RAMP, SWELL } from "./expressions/index.ts";
+import { BREATHES, PULSE, RAMP, SWELL, SWING, TINT, TREMBLE } from "./expressions/index.ts";
 import { COMPONENTS, PLACE } from "./components.ts";
 import { adsr, countWithin, cycle, gate, hold, limitRate, oscillator, ramp, steadyBeat, transition, wobble } from "./presets/index.ts";
 
@@ -96,7 +96,7 @@ export const LIBRARY: Registry = {
       build: (s) => breathing(s.id as string, { period: optional<number>(s.period), drives: s.drives as Drives }),
     },
   },
-  expressions: { ramp: RAMP, pulse: PULSE, swell: SWELL },
+  expressions: { ramp: RAMP, pulse: PULSE, swell: SWELL, breathes: BREATHES, tint: TINT, tremble: TREMBLE, swing: SWING },
   components: COMPONENTS,
   place: PLACE,
 };

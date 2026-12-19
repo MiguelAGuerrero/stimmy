@@ -111,3 +111,101 @@ export const SWELL = {
     amount: { op: "mix", a: "from", b: "hold", t: "shaped" },
   },
 } as const satisfies ExpressionDefinition;
+
+// ---------------------------------------------------------------- behaviours
+//
+// Expressions made to be added to a component as a behaviour (BehaviourUse,
+// src/scene/entity.ts): each says what it needs to be driven by, and its
+// first output is what it moves properties with.
+
+/** Rises and falls on its own clock: 0 to 1 and back, every `period` seconds. */
+export const BREATHES = {
+  about: "rises and falls on its own clock",
+  label: "breathes",
+  inputs: {},
+  outputs: { amount: "level" },
+  knobs: { period: { default: 4.5, min: 0.1, about: "seconds for one breath" } },
+  nodes: {
+    amount: { preset: "oscillator", low: 0, high: 1, period: "$period" },
+  },
+} as const satisfies ExpressionDefinition;
+
+/** While a value is over a line, 1, eased in and out: a colour moved with it tints as the value crosses. */
+export const TINT = {
+  about: "when a value crosses a line, eases toward a colour",
+  label: "tints past a line",
+  inputs: { value: "level" },
+  outputs: { amount: "level" },
+  knobs: {
+    line: { default: 0.5, about: "the line it crosses" },
+    duration: { default: 0.3, min: 0.001, about: "seconds to tint", starts: "crossed" },
+    curve: { default: "easeInOut", about: "how it tints", bends: "duration" },
+  },
+  nodes: {
+    over: { op: "compare", a: "value", test: ">", b: "$line" },
+    was: { op: "previous", x: "over" },
+    crossed: { op: "compare", a: "over", test: "!=", b: "was" },
+    amount: { preset: "transition", input: "over", duration: "$duration", curve: "$curve" },
+  },
+} as const satisfies ExpressionDefinition;
+
+/** Shakes, a fast wave as wide as a value (0 to 1); still at 0 or below. */
+export const TREMBLE = {
+  about: "shakes as much as a value",
+  label: "trembles",
+  inputs: { by: "level" },
+  outputs: { amount: "level" },
+  knobs: { period: { default: 0.16, min: 0.01, about: "seconds for one shake" } },
+  nodes: {
+    calm: { op: "compare", a: "by", test: "<=", b: 0 },
+    clock: { op: "age", reset: "calm" },
+    cycles: { op: "divide", a: "clock", b: "$period" },
+    wave: { op: "wave", x: "cycles", shape: "sine" },
+    centred: { op: "add", a: "wave", b: -0.5 },
+    tense: { op: "clamp", x: "by", min: 0, max: 1 },
+    amount: { op: "multiply", a: "centred", b: "tense" },
+  },
+} as const satisfies ExpressionDefinition;
+
+/**
+ * A steady beat of four swings it: calm at 0; once four beats come evenly, it
+ * wobbles by `depth` at twice their interval until none has come for `lapse`
+ * seconds; then it settles back. Says when it caught a beat (with its
+ * interval, `tempo`), when it became excited, when it began to settle, and
+ * each beat while excited.
+ */
+export const SWING = {
+  about: "a steady beat of four swings it, until the beat stops",
+  label: "swings on a steady beat",
+  inputs: { beat: "moment" },
+  outputs: { amount: "level", detected: "moment", tempo: "level", excited: "moment", calming: "moment", excitedBeat: "moment" },
+  knobs: {
+    depth: { default: 60, about: "how far it swings" },
+    lapse: { default: 3, min: 0.1, about: "seconds without a steady beat before it settles" },
+    settle: { default: 0.4, min: 0.001, about: "seconds to settle" },
+  },
+  nodes: {
+    gate: { preset: "gate", input: "beat" },
+    hits: { op: "history", when: "gate.on", size: 4 },
+    rhythm: { preset: "steadyBeat", from: "hits" },
+    detected: { op: "multiply", a: "gate.on", b: "rhythm" },
+    tempo: { op: "latch", value: "rhythm.interval", when: "detected", initial: 0.5 },
+    swingPeriod: { op: "multiply", a: "tempo", b: 2 },
+    since: { op: "age", reset: "detected", limit: "$lapse" },
+    lapsing: { op: "compare", a: "since", test: ">=", b: "$lapse" },
+    lapsed: { preset: "gate", input: "lapsing" },
+    amount: {
+      initial: "calm",
+      states: {
+        calm: { phase: { phase: "hold", value: 0 }, on: { detected: "excited" } },
+        excited: { phase: { phase: "wobble", value: 0, depth: "$depth", period: "swingPeriod" }, on: { "lapsed.on": "settle" } },
+        settle: { phase: { phase: "ramp", to: 0, duration: "$settle", curve: "easeOut" }, on: { detected: "excited", done: "calm" } },
+      },
+    },
+    excitedBeat: { op: "multiply", a: "gate.on", b: "amount=excited" },
+    isExcited: { preset: "gate", input: "amount=excited" },
+    excited: { op: "multiply", a: "isExcited.on", b: 1 },
+    isSettling: { preset: "gate", input: "amount=settle" },
+    calming: { op: "multiply", a: "isSettling.on", b: 1 },
+  },
+} as const satisfies ExpressionDefinition;

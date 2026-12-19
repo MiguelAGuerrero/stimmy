@@ -73,8 +73,8 @@ test("the circle runs with any choice of its racks", () => {
     const patch = circleWith(names).patch;
     const state = createState(patch);
     tapFour(patch, state);
-    assert.equal("mood" in state.nodes, names.includes("excitement" as never));
-    assert.equal("breath" in state.nodes, names.includes("breathing" as never));
+    assert.equal("excitement.amount" in state.nodes, names.includes("excitement" as never));
+    assert.equal("breathing.amount" in state.nodes, names.includes("breathing" as never));
   }
 });
 
@@ -89,9 +89,9 @@ test("removing breathing while excited keeps the circle excited", () => {
   const both = circleWith(["breathing", "excitement"]).patch;
   let state = createState(both);
   tapFour(both, state);
-  assert.equal(state.nodes.mood!.group!.phase, "excited");
+  assert.equal(state.nodes["excitement.amount"]!.group!.phase, "excited");
   const calmer = circleWith(["excitement"]).patch;
   state = carryState(both, state, calmer);
   step(calmer, state, {}, 0.01);
-  assert.equal(state.nodes.mood!.group!.phase, "excited");
+  assert.equal(state.nodes["excitement.amount"]!.group!.phase, "excited");
 });

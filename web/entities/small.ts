@@ -49,6 +49,11 @@ export const SMALL_CIRCLE = {
     { from: "redness", to: "halo.fill.h", scale: 1, blend: "mix", toward: 389.2338851923426 },
   ],
   racks: {
-    breathing: { rack: "breathing", about: "swells and glows every 4.5 s", id: "breath", period: 4.5, drives: { "disc.radius": 2.9, "glow.strength": 0.12 } },
+    breathing: {
+      behaviour: "breathes",
+      on: "disc",
+      knobs: { period: 4.5 },
+      moves: [{ to: "disc.radius", scale: 2.9 }, { to: "glow.strength", scale: 0.12 }],
+    },
   },
 } as const satisfies EntityDefinition;

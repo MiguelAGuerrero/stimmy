@@ -113,14 +113,15 @@ test("connect: a parameter to a knob adds a link the entity is built with; disco
   assert.deepEqual(removed.links, circle.definition.links);
 });
 
-test("connect: a rack that drives writes a key; a colour gets three mixes; a knob already moved is not offered", () => {
+test("connect: a behaviour adds a move; a colour gets three mixes; a knob already moved is not offered", () => {
   const pages = knobPages(circle, LIBRARY);
   const alpha = pages.find((p) => p.component === "halo")!.knobs.find((k) => k.property === "halo.alpha")!;
   const fill = pages[0]!.knobs[1]!;
   const breathing = graph.drivers.find((d) => d.key === "breathing")!;
   const withBreath = connect(circle, graph, breathing, alpha)!;
-  assert.equal((withBreath.racks!.breathing as unknown as { drives: Record<string, number> }).drives["halo.alpha"], defaultDepth(alpha));
-  assert.equal(canConnect(circle, graph, breathing, fill), false, "a rack's drives only add");
+  const moves = (withBreath.racks!.breathing as unknown as { moves: { to: string; scale: number }[] }).moves;
+  assert.deepEqual(moves[moves.length - 1], { to: "halo.alpha", scale: defaultDepth(alpha) });
+  instantiate(withBreath, circle.racks, LIBRARY);
   const size = graph.drivers.find((d) => d.key === "size")!;
   const coloured = connect(circle, graph, size, fill)!;
   const mixes = coloured.links.filter((l) => l.from === "size");

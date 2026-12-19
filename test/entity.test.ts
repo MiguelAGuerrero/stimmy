@@ -96,7 +96,7 @@ test("the circle's red is blue turned the short way to #ff0000", () => {
   const change = colourChange(blue, hexToOklch("#ff0000"));
   for (const part of ["disc", "halo"]) {
     for (const channel of ["l", "c", "h"] as const) {
-      const link: Link = CIRCLE.links.find((l) => l.from === "redness" && l.to === `${part}.fill.${channel}`)!;
+      const link = CIRCLE.racks.redness.moves.find((m) => m.to === `${part}.fill.${channel}`)!;
       assert.equal(link.blend, "mix", `${part} ${channel}`);
       assert.ok(Math.abs(link.toward! - (blue[channel] + change[channel])) < 1e-9, `${part} ${channel}`);
     }
@@ -105,6 +105,15 @@ test("the circle's red is blue turned the short way to #ff0000", () => {
 
 test("a preset is expanded under the key it is written with", () => {
   assert.deepEqual(buildNodes({ g: { preset: "gate", input: "note" } }, LIBRARY), gate("g", "note"));
+});
+
+test("a behaviour is on one of the entity's components, and moves only it and what hangs off it", () => {
+  const on = (component: string, to: string) => ({ ...CIRCLE, racks: { b: { behaviour: "breathes", on: component, moves: [{ to }] } } }) as EntityDefinition;
+  assert.doesNotThrow(() => instantiate(on("disc", "halo.alpha"), ["b"], LIBRARY), "the halo hangs off the disc");
+  assert.throws(() => instantiate(on("square", "disc.radius"), ["b"], LIBRARY), /not one of its components/);
+  assert.throws(() => instantiate(on("halo", "disc.radius"), ["b"], LIBRARY), /which is not in it/);
+  const named = { ...CIRCLE, racks: { b: { behaviour: "breathes", on: "disc", moves: [{ to: "disc.radius", from: "nothing" }] } } } as EntityDefinition;
+  assert.throws(() => instantiate(named, ["b"], LIBRARY), /has no output "nothing"/);
 });
 
 test("an unknown preset, phase, rack or setting is refused", () => {

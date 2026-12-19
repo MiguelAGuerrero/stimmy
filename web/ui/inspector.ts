@@ -3,11 +3,17 @@
 //
 //   header      its label, its shape, and what it belongs to
 //   transform   where it is, relative to its parent (or the scene's origin)
-//   properties  one modulation bar each: its range, a mark at rest, a segment
-//               for what each link adds now in its group's colour, and the
-//               value. A legend names what drives it. Opening a row shows its
-//               rest and range as fields; a change edits the entity's
-//               definition, which the scene rebuilds while it runs
+//   components  each of its components, nested as they hang off each other
+//               (docs/mockups/inspector-behaviours.html), with:
+//     properties  one modulation bar each: its range, a mark at rest, a segment
+//                 for what each link adds now in its group's colour, and the
+//                 value. Its tags name what moves it: a parameter, or a
+//                 behaviour, whose card a tap on the tag opens. Opening a row
+//                 shows its rest and range as fields; a change edits the
+//                 entity's definition, which the scene rebuilds while it runs
+//     behaviours  a card each (ui/behaviours.ts): a library expression added
+//                 to the component, what drives it and what it moves
+//     + Add behaviour
 //   inputs      a slider for each input not given by gesture, and a pad for
 //               each one that is (tap, press), with any generator on it
 //   events      the routes this entity starts, read-only
@@ -17,11 +23,14 @@
 // an edit does not lose the editor's place (finding 28.1).
 
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
-import { lookOf, rangeOfShape, withProperty } from "../../src/scene/index.ts";
+import { componentKind, isBehaviour, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
 import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
+import { addBehaviour, behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
+import { reveal } from "./shell.ts";
+import { knobPages } from "./entity-graph.ts";
 
 export interface InspectorHooks {
   /** What the editor calls the entity, and the entity it belongs to, if any. */
@@ -45,6 +54,10 @@ export interface InspectorHooks {
   readonly routes: readonly string[];
   /** The definition was edited: rebuild the entity from it. */
   readonly setDefinition: (definition: EntityDefinition) => void;
+  /** The names the definition uses: its behaviours' expressions and its components' kinds. */
+  readonly registry: Registry;
+  /** Rebuild the entity with this definition and these racks running; a message if it was refused. */
+  readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
   /** The definition the entity started with, for the reset button. */
   readonly original: EntityDefinition;
   /** The position was edited: move the entity there. */
@@ -87,6 +100,11 @@ function wordLabel(input: string, named: boolean, about?: string): HTMLElement {
 
 /** What a link reads, shortened to the device or input it comes from. */
 const device = (from: string) => from.split(".")[0]!;
+
+/** The behaviour cards and add boxes open, by entity: kept across rebuilds. */
+const openCards = new Map<string, Set<string>>();
+/** A behaviour card to bring into view once the Inspector is next built: one just added. */
+let revealNext: string | undefined;
 
 /** Fill `container` with the inspector for the entity `name`. */
 export function renderInspector(container: HTMLElement, name: string, live: LiveEntity, hooks: InspectorHooks): Inspector {
@@ -159,16 +177,66 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   place.append(home);
   container.append(place);
 
-  // Properties, as modulation bars.
-  container.append(el("h4", "", "Properties"));
-  const colour = (group: string) => GROUP_COLOURS[Math.max(hooks.modulation.groups.indexOf(group), 0) % GROUP_COLOURS.length]!;
+  // Its components, each with its properties, its behaviours and + Add.
+  const colour = (group: string) =>
+    hooks.modulation.groups.includes(group) ? GROUP_COLOURS[hooks.modulation.groups.indexOf(group) % GROUP_COLOURS.length]! : "#8a8f98";
+  const racks = definition.racks ?? {};
+  const behaviourOf = (group: string) => (Object.hasOwn(racks, group) && isBehaviour(racks[group]!) ? group : undefined);
+  if (!openCards.has(name)) openCards.set(name, new Set());
+  const open = openCards.get(name)!;
+  const context: BehaviourContext = {
+    live,
+    registry: hooks.registry,
+    colour,
+    change: hooks.change,
+    isOpen: (card) => open.has(card),
+    setOpen: (card, on) => (on ? open.add(card) : open.delete(card)),
+    show: (card) => (revealNext = card),
+  };
+  /** Open a behaviour's card and bring it into view, once its inside is built. */
+  const showCard = (behaviour: string) => {
+    const card = container.querySelector<HTMLDetailsElement>(`details.behaviour[data-behaviour="${CSS.escape(behaviour)}"]`);
+    if (card === null) return;
+    if (card.open) return reveal(card);
+    card.addEventListener("toggle", () => requestAnimationFrame(() => reveal(card)), { once: true });
+    card.open = true;
+  };
+  // What a person calls each property: its kind's label, under its component's heading.
+  const labels = new Map<string, string>();
+  for (const page of knobPages(live, hooks.registry)) {
+    for (const knob of page.knobs) {
+      if (knob.channels === undefined) labels.set(knob.property, knob.label);
+      else for (const channel of knob.channels) labels.set(channel, `${knob.label} ${channel.slice(channel.lastIndexOf(".") + 1)}`);
+    }
+  }
+  const components = definition.components ?? {};
+  const sections = new Map<string, HTMLElement>();
+  const sectionOf = (property: string): HTMLElement => {
+    const component = property.split(".")[0]!;
+    return sections.get(Object.hasOwn(components, component) ? component : "") ?? sections.get("")!;
+  };
+  for (const [component, use] of Object.entries(components)) {
+    const kind = componentKind(use, hooks.registry);
+    const section = el("section", "component");
+    section.dataset.component = component;
+    section.append(el("h4", "component-head", el("b", "", component), el("small", "", kind.about)));
+    // Nested under the component it hangs off.
+    (use.parent !== undefined && sections.has(use.parent) ? sections.get(use.parent)! : container).append(section);
+    sections.set(component, section);
+  }
+  const loose = el("section", "component");
+  loose.append(el("h4", "", Object.keys(components).length === 0 ? "Properties" : "Its own properties"));
+  sections.set("", loose);
   for (const [property, spec] of Object.entries(live.entity.patch.properties)) {
     const links = hooks.modulation.links.filter((link) => link.to === property);
     const row = el("details", "modulation");
     row.dataset.property = property;
     row.open = opened.has(property);
     const value = el("span", "value");
-    const summary = el("summary", "", el("span", "line", el("span", "name", property), value));
+    const component = property.split(".")[0]!;
+    const named = el("span", "name", labels.get(property) ?? (Object.hasOwn(components, component) ? property.slice(component.length + 1) : property));
+    named.title = property;
+    const summary = el("summary", "", el("span", "line", named, value));
     summary.dataset.key = `summary:${property}`;
     row.append(summary);
 
@@ -190,9 +258,25 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const legend = el("div", "legend");
     const chips = links.map((link) => {
       const amount = el("span", "");
-      const chip = el("span", "chip", device(link.from), " ", amount);
+      // A behaviour's tag is its name, and opens its card; a parameter's is the parameter.
+      const behaviour = behaviourOf(link.group);
+      const chip = el("span", behaviour === undefined ? "chip" : "chip behaviour-tag", behaviour ?? device(link.from), " ", amount);
       chip.style.borderColor = colour(link.group);
       chip.title = `${link.from} → ${property}, from ${link.group}` + (link.blend === "add" ? "" : link.blend === "mix" ? `, mixing toward ${format(link.toward!)}` : ", multiplying");
+      if (behaviour !== undefined) {
+        chip.setAttribute("role", "button");
+        chip.tabIndex = 0;
+        chip.setAttribute("aria-label", `open ${behaviour}`);
+        const go = (event: Event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          showCard(behaviour);
+        };
+        chip.addEventListener("click", go);
+        chip.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") go(event);
+        });
+      }
       legend.append(chip);
       return { chip, amount };
     });
@@ -224,7 +308,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     };
     fields.append(field(spec.rest, "rest"), field(range?.min, "min"), field(range?.max, "max"));
     row.append(fields);
-    container.append(row);
+    const section = sectionOf(property);
+    section.insertBefore(row, section.querySelector(":scope > section.component"));
 
     const fraction = (v: number) => (range === undefined ? 0 : Math.min(Math.max((v - range.min) / (range.max - range.min), 0), 1));
     let shownValue = "";
@@ -258,6 +343,24 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       });
       if (range !== undefined) marker.style.left = `${100 * fraction(v)}%`;
     });
+  }
+
+  // Each component's behaviours, after its properties and before what hangs off it.
+  for (const [component, section] of sections) {
+    if (component === "") continue;
+    const nested = section.querySelector(":scope > section.component");
+    for (const [behaviour, use] of behavioursOn(definition, component)) {
+      const card = behaviourCard(behaviour, use, context);
+      section.insertBefore(card.element, nested);
+      updates.push(card.update);
+    }
+    section.insertBefore(addBehaviour(component, context), nested);
+  }
+  if (loose.childElementCount > 1) container.append(loose);
+  if (revealNext !== undefined) {
+    const card = container.querySelector<HTMLElement>(`details.behaviour[data-behaviour="${CSS.escape(revealNext)}"]`);
+    revealNext = undefined;
+    if (card !== null) requestAnimationFrame(() => reveal(card));
   }
 
   if (definition !== hooks.original) {

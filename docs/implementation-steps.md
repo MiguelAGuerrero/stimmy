@@ -1398,6 +1398,20 @@ The rough edges of step 84, each fixed:
 
 Checked: type check, 294 tests, among them: in the example the build acts only as the hold lands (0.2 s) and the spring back where it is held lighter and where it is let go (2 s, 3.2 s). In a browser emulating a phone: the heat line and its legend end at 582 px of 664, above the tabs; the pulse's rise is a point on its peak, dragged from 0.06 to 0.20 s and taken back with ↺. On a desktop, a held key shows the build from the press and the spring back from the let-go. No errors.
 
+### Step 88: behaviours, assignable to any component and explained in the Inspector (the owner's ask)
+
+The owner: redness and breathing "have no clear interface that tells you how they work and where they come from and what's feeding into them. They seem intrinsic to the circle rather than something that could be assigned to any component." Decided with the owner: mockup first (`docs/mockups/inspector-behaviours.html`), a behaviour as a card under its component as in Unity's component stack, and what drives one picked when it is added.
+
+- **A behaviour is a form of rack** (`BehaviourUse`, `src/scene/entity.ts`): one library expression, `on` one of the entity's components, with what drives each of its inputs (`in`), its knobs, the properties it `moves` (each a link from one of its outputs, the first if none is named, with `scale`, `blend` and `toward`), and any events. It is assigned and removed as any rack is; `buildRack` builds it as the expression's nodes under the rack's name. `instantiate` refuses one on a component the entity has not got, or one that moves something outside its component and what hangs off it (`isWithin`).
+- **Four library behaviours** (`src/library/expressions/index.ts`, named in the registry): **breathes** (an oscillator, knob `period`), **tints past a line** (`tint`: a compare against `$line`, eased by a transition), **trembles** (`tremble`: the old shake), **swings on a steady beat** (`swing`: the old mood, its states node now `amount`, with `detected`, `tempo`, `excited`, `calming` and `excitedBeat` as outputs for events).
+- **The circle** (`web/entities/circle.ts`) keeps only its gate on the beat (announced as "hit") and the links that show its parameters. Breathing, redness, shake and excitement are behaviours on its disc, all four assigned by the scene; the small circle's breathing is one too. Its mood is read as `excitement.amount` (`"excitement.amount=excited"`).
+- **The Inspector** (`web/ui/inspector.ts`, `web/ui/behaviours.ts`) groups the properties under their components, nested as they hang off each other, each named by its kind's label. A property's tags name what moves it: a parameter, or a behaviour, whose card a tap on the tag opens. Each behaviour is a card under its component: closed, its name, what drives it → what it moves, a trace of its last seconds and an on/off switch; opened, **what drives it** (a pick per input from the entity's parameters and properties, and its knobs as fields and a curve picker), **how it works** (the expression run alone on an example of what drives it, swept over the source's range, drawn as a band and the answer), **what it moves** (each target with how far or the colour it mixes toward, ✕, and "+ also move…"), and Remove. Every component has **+ Add behaviour**: the library, what drives it, what it moves.
+- The Devices chain, the Graph's matrix (a behaviour's moves are its cells; connecting writes a move) and the Timeline's state lanes read behaviours too.
+
+Not done: a scene input (a tap, a hold) cannot drive a behaviour directly; it reaches one through a parameter its feeds give, since a scene's inputs go into the feeds, not the entity's patch. The diagram's handles are not draggable here (the Graph's are); the knobs are fields. Adding opens in place under the component, not as a bottom sheet.
+
+Checked: type check, 302 tests, among them: a behaviour on a component the entity has not got, or moving outside it, is refused; tremble added to the glow builds and taken away leaves the circle as it was; redness's example is untinted below the line, fully tinted past it and back. In a browser emulating a phone and on a desktop: the disc shows its four behaviours; the redness tag opens its card in view; its line changed to 100 rebuilds; shake switched off; trembles added to the glow, driven by energy, opens there. No errors.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -1407,7 +1421,7 @@ Checked: type check, 294 tests, among them: in the example the build acts only a
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |
 | Property *set* and *push* inputs; spring response; wrapping ranges | *Set* is a link that mixes toward a value at full weight (step 64). *Push*, spring and wrapping are not built |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
-| Component states | First one built (`mood`: calm, excited, settle), readable anywhere as `"mood=excited"` |
+| Component states | First one built (the swing behaviour's `amount`: calm, excited, settle), readable anywhere as `"excitement.amount=excited"` (step 88) |
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |
 | A property schema derived from the renderer's shapes | Built as component kinds (step 62): each kind lists its typed properties. Not yet: the engine refusing a link between types that do not fit |
 | Compound shapes | Several components per entity, each drawn (step 62). A smooth union of shapes is still deferred |

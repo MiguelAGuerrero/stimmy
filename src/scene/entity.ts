@@ -31,7 +31,7 @@
 
 import { compose, type Rack } from "./rack.ts";
 import { checkEvents, type EventRule } from "./events.ts";
-import { buildExpression, checkWires, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
+import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
 
 // ---------------------------------------------------------------- the surface
@@ -124,7 +124,36 @@ export interface RackUse {
   readonly [setting: string]: Json;
 }
 
-export type RackDefinition = OwnRack | RackUse;
+/** Where a behaviour moves a property, from one of its outputs (the first if none is named), as a link does. */
+export interface BehaviourMove {
+  readonly to: string;
+  readonly from?: string;
+  readonly scale?: number;
+  readonly blend?: Link["blend"];
+  readonly toward?: number;
+}
+
+/**
+ * A behaviour: an expression from the library added to one of the entity's
+ * components (`on`), with what drives each of its inputs (a scene's input, a
+ * parameter, another property, a node; none for one that runs on its own
+ * clock), its knobs, and what it moves: properties of that component or of
+ * one nested in it. Assigned and removed as a rack; its node is the rack's
+ * name, so its outputs are "<name>.<output>".
+ */
+export interface BehaviourUse {
+  readonly behaviour: string;
+  readonly on: string;
+  readonly about?: string;
+  readonly in?: Readonly<Record<string, string | number>>;
+  readonly knobs?: Readonly<Record<string, Json>>;
+  readonly moves: readonly BehaviourMove[];
+  readonly events?: Readonly<Record<string, ExposedEvent>>;
+}
+
+export type RackDefinition = OwnRack | RackUse | BehaviourUse;
+
+export const isBehaviour = (rack: RackDefinition): rack is BehaviourUse => "behaviour" in rack;
 
 /** What a property is, for an editor and a renderer: a length in pixels, an amount from 0 to 1, an angle in degrees (it wraps), or a plain number. */
 export type PropertyType = "length" | "amount" | "angle" | "number";
@@ -295,8 +324,18 @@ export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>
   return nodes;
 }
 
-/** A rack definition, built. */
-export function buildRack(definition: RackDefinition, registry: Registry): Rack {
+/** A rack definition, built; a behaviour's node is named `name`. */
+export function buildRack(definition: RackDefinition, registry: Registry, name = "behaviour"): Rack {
+  if (isBehaviour(definition)) {
+    const use: ExpressionUse = { expression: definition.behaviour, ...(definition.in === undefined ? {} : { in: definition.in }), ...(definition.knobs === undefined ? {} : { knobs: definition.knobs }) };
+    const outputs = Object.keys(expressionOf(use, registry).outputs);
+    const links: Link[] = definition.moves.map((move) => {
+      const from = move.from ?? outputs[0]!;
+      if (!outputs.includes(from)) throw new Error(`the behaviour "${definition.behaviour}" has no output "${from}"`);
+      return { from: `${name}.${from}`, to: move.to, scale: move.scale ?? 1, ...(move.blend === undefined ? {} : { blend: move.blend }), ...(move.toward === undefined ? {} : { toward: move.toward }) };
+    });
+    return { nodes: buildNodes({ [name]: use }, registry), links, ...(definition.events === undefined ? {} : { events: definition.events }) };
+  }
   if ("rack" in definition) {
     const settings = without(without(definition, "rack"), "about");
     return lookup("rack", registry.racks, definition.rack, settings)(settings, registry);
@@ -443,10 +482,31 @@ export function instantiate(definition: EntityDefinition, assigned: readonly str
     exposes: { ...definition.exposes, properties: [...Object.keys(fromComponents), ...definition.exposes.properties] },
   };
   const chosen: Record<string, Rack> = {};
-  for (const name of Object.keys(available)) if (assigned.includes(name)) chosen[name] = buildRack(available[name]!, registry);
+  for (const name of Object.keys(available)) {
+    const rack = available[name]!;
+    if (isBehaviour(rack)) checkBehaviour(definition, name, rack);
+    if (assigned.includes(name)) chosen[name] = buildRack(rack, registry, name);
+  }
   const entity = assemble(base, chosen);
   checkEntity(entity);
   return entity;
+}
+
+/** Whether `component` is `on`, or nested in it (by parent), among `definition`'s components. */
+export function isWithin(definition: EntityDefinition, on: string, component: string): boolean {
+  const components = definition.components ?? {};
+  let at: string | undefined = component;
+  while (at !== undefined && at !== on) at = components[at]?.parent;
+  return at !== undefined && Object.hasOwn(components, on);
+}
+
+/** A behaviour is on one of the entity's components, and moves only it and what is nested in it. */
+function checkBehaviour(definition: EntityDefinition, name: string, behaviour: BehaviourUse): void {
+  const components = definition.components ?? {};
+  if (!Object.hasOwn(components, behaviour.on)) throw new Error(`the behaviour "${name}" is on "${behaviour.on}", which is not one of its components`);
+  for (const move of behaviour.moves) {
+    if (!isWithin(definition, behaviour.on, move.to.split(".")[0]!)) throw new Error(`the behaviour "${name}" is on "${behaviour.on}" but moves "${move.to}", which is not in it`);
+  }
 }
 
 // ---------------------------------------------------------------- entities

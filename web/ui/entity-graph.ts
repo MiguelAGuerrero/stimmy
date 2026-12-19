@@ -15,7 +15,7 @@
 // link is which; the page reads live values through the indices it gives.
 
 import { createState, step, type Blend, type Patch } from "../../src/core/index.ts";
-import { buildNodes, coloursOf, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type Registry, type Shape } from "../../src/scene/index.ts";
+import { buildNodes, coloursOf, isWithin, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type Registry, type Shape } from "../../src/scene/index.ts";
 
 /** Where something is written in a definition: keys and indices from its top. */
 export type Path = readonly (string | number)[];
@@ -202,6 +202,8 @@ export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
       if (isRecord(use.drives)) {
         path = ["racks", rack, "drives", Object.keys(use.drives)[k]!];
         blends = false;
+      } else if (typeof use.behaviour === "string") {
+        path = ["racks", rack, "moves", k];
       } else {
         path = ["racks", rack, "links", k];
       }
@@ -448,6 +450,8 @@ export function canConnect(live: LiveEntity, graph: EntityGraph, driver: Driver,
   if (driver.kind === "rack") {
     const use = ((live.definition.racks ?? {}) as Readonly<Record<string, Record_>>)[driver.key];
     if (use !== undefined && isRecord(use.drives)) return knob.type !== "colour";
+    // A behaviour moves only its component and what hangs off it.
+    if (use !== undefined && typeof use.behaviour === "string") return isWithin(live.definition, String(use.on), knob.component);
   }
   return fromOf(live, graph, driver) !== undefined;
 }
@@ -466,15 +470,16 @@ export function connect(live: LiveEntity, graph: EntityGraph, driver: Driver, kn
   if (driver.kind === "rack") {
     const use = ((definition.racks ?? {}) as Readonly<Record<string, Record_>>)[driver.key]!;
     if (isRecord(use.drives)) return writeAt(definition, ["racks", driver.key, "drives", knob.property], depth);
-    where = ["racks", driver.key, "links"];
+    where = typeof use.behaviour === "string" ? ["racks", driver.key, "moves"] : ["racks", driver.key, "links"];
   }
-  const from = fromOf(live, graph, driver)!;
+  // A behaviour's moves name no source: they read its output.
+  const from: Record<string, string> = where[where.length - 1] === "moves" ? {} : { from: fromOf(live, graph, driver)! };
   const added: Json[] = [];
   if (knob.channels !== undefined) {
     const [l, c, h] = knob.rests!;
     const toward = [l!, Math.max(c!, 0.15), h! + 180];
-    knob.channels.forEach((to, i) => added.push({ from, to, scale: depth, blend: "mix", toward: +toward[i]!.toFixed(4) }));
-  } else added.push({ from, to: knob.property, scale: depth });
+    knob.channels.forEach((to, i) => added.push({ ...from, to, scale: depth, blend: "mix", toward: +toward[i]!.toFixed(4) }));
+  } else added.push({ ...from, to: knob.property, scale: depth });
   const existing = valueIn(definition as unknown as Json, where);
   return writeAt(definition, where, [...(Array.isArray(existing) ? existing : []), ...added]);
 }
