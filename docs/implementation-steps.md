@@ -1274,6 +1274,8 @@ The plan gained the next stage, from DJ tools and loopers: momentary or latched,
 
 Checked: type check, 279 tests (10 new for acts and loops), build; on an emulated phone in Play, four taps recorded and replayed (the circle turns excited without a touch), a second loop stacked, a tap muting the first; a pad recorded in a 3 s loop starts the 2 s wind-up again each pass; a held ring's Remove takes it away. Mockup and plan: `docs/mockups/loops.html`, `docs/loops-plan.md`.
 
+**Then: acts carry a strength.** The owner's direction: signals carry values, and in Play the person changes their strength, so complex behaviour comes from outside the circle. An act has a `value` (1 unless said); the Hand holds a value per owner and reads the strongest, latched at its own strength; a loop replays each act at the value it was recorded with. Nothing gives a value other than 1 yet: the gestures that set it are the next choice. 280 tests.
+
 ## Not built yet, or open
 
 | Item | Status |

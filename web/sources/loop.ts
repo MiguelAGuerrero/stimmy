@@ -18,6 +18,7 @@ import { isLoopOwner, LOOP_OWNER, type Act, type Target } from "../acts.ts";
 export interface TimedAct extends Act {
   readonly at: number;
 }
+// An act keeps its value, so a soft act replays soft.
 
 /** The shortest loop: a close straight after the first act still gives a loop that breathes. */
 export const SHORTEST_LOOP = 0.25;
@@ -88,7 +89,7 @@ export function play(loop: Loop, n: number): LoopPlay {
 }
 
 /** The act as this loop does it: under its own owner, so it never cancels a finger's hold or another loop's. */
-const as = (play: LoopPlay, act: Act): Act => ({ target: act.target, down: act.down, owner: play.owner + act.owner });
+const as = (play: LoopPlay, act: Act): Act => ({ ...act, owner: play.owner + act.owner });
 
 function track(play: LoopPlay, act: Act): void {
   if (!("entity" in act.target)) return;

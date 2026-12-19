@@ -109,3 +109,29 @@ test("a ring's marks: a hold from its start to its stop, a source a point", () =
     { target: { source: "sound:a" }, from: 0.75 },
   ]);
 });
+
+test("an act's strength is held, the strongest read, and a soft tap replays soft", () => {
+  const hand = createHand();
+  const acts = createActs(hand, () => {});
+  acts.hand.set("circle", "hit", "pointer 1", true, 0.4);
+  assert.equal(hand.read("circle", "hit"), 0.4);
+  acts.hand.set("circle", "hit", "key j", true);
+  assert.equal(hand.read("circle", "hit"), 1, "the strongest holder");
+  acts.hand.set("circle", "hit", "key j", false);
+  acts.hand.set("circle", "hit", "pointer 1", false);
+  hand.read("circle", "hit");
+  // A soft tap that starts and ends between two reads still reads at its strength, once.
+  acts.hand.set("circle", "hit", "pointer 2", true, 0.3);
+  acts.hand.set("circle", "hit", "pointer 2", false);
+  assert.equal(hand.read("circle", "hit"), 0.3);
+  assert.equal(hand.read("circle", "hit"), 0);
+
+  const recording = startRecording();
+  record(recording, { ...tap(true), value: 0.4 }, 0);
+  record(recording, tap(false), 0.1);
+  const playing = play(close(recording, 1)!, 1);
+  const [down] = advance(playing, 0.01);
+  assert.equal(down!.value, 0.4);
+  acts.apply(down!);
+  assert.equal(hand.read("circle", "hit"), 0.4);
+});

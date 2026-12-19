@@ -19,6 +19,8 @@ export interface Act {
   readonly target: Target;
   /** Starts (a hold, a source) or stops. */
   readonly down: boolean;
+  /** How strong: what a hold gives while held. 1 unless said; a stop's is not read. */
+  readonly value?: number;
   /** Who does it: a finger ("pointer 1"), a key ("key f"), a pad, or a loop ("loop 2 pointer 1"). */
   readonly owner: string;
 }
@@ -47,7 +49,7 @@ export function createActs(hand: Hand, source: (name: string, down: boolean) => 
   const listeners = new Set<(act: Act) => void>();
   const apply = (act: Act) => {
     const target = act.target;
-    if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down);
+    if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down, act.value);
     else source(target.source, act.down);
     for (const listener of listeners) listener(act);
   };
@@ -58,7 +60,7 @@ export function createActs(hand: Hand, source: (name: string, down: boolean) => 
       return () => listeners.delete(listener);
     },
     hand: {
-      set: (entity, input, owner, down) => apply({ target: { entity, input }, down, owner }),
+      set: (entity, input, owner, down, value) => apply({ target: { entity, input }, down, owner, ...(value === undefined ? {} : { value }) }),
       read: (entity, input) => hand.read(entity, input),
       isHeld: (entity, input) => hand.isHeld(entity, input),
       releaseAll: () => hand.releaseAll(),

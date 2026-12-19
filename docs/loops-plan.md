@@ -90,6 +90,7 @@ This is the "buffer and repeat" of the wider idea done in the page. When occurre
 - The Inspector's pads, the keys and the gestures all act through `acts.hand`, a Hand whose holds are acts; the soundboard takes an `act` hook. `showPanels` letting go of a pad key stays on the plain hand: it is not the person's act.
 - Leaving Play while recording closes the loop there, and keeps it; while armed, cancels.
 - A muted loop keeps the page awake, since its time must keep moving.
+- Acts carry a `value`, their strength (1 unless said): the Hand holds a value per owner and reads the strongest, and a loop replays each act at its recorded value, so a soft tap replays soft.
 - The looper sits above the soundboard, following its height (`--board-height`); with the board at the side in landscape, at the bottom.
 
 ## Limits, known
