@@ -43,8 +43,8 @@ test("each entity steps on its own inputs, and events say which entity announced
   for (let i = 0; i < 200; i++) {
     for (const event of stepScene(world, aimed({ left: BAR(i) }), 0.01).events) heard.push(`${event.entity} ${event.name}`);
   }
-  assert.equal(world.entities.left!.state.nodes.mood!.group!.phase, "excited");
-  assert.equal(world.entities.right!.state.nodes.mood!.group!.phase, "calm");
+  assert.equal(world.entities.left!.state.nodes["excitement.amount"]!.group!.phase, "excited");
+  assert.equal(world.entities.right!.state.nodes["excitement.amount"]!.group!.phase, "calm");
   assert.ok(heard.includes("left excited"));
   assert.ok(!heard.some((e) => e.startsWith("right")));
 });
@@ -63,12 +63,12 @@ test("the order entities are listed in does not change what they do", () => {
 test("changing an entity's racks while it runs keeps what did not change", () => {
   const world = createScene(SCENE, LIBRARY);
   for (let i = 0; i < 200; i++) stepScene(world, aimed({ circle: BAR(i) }), 0.01);
-  assert.equal(world.entities.circle!.state.nodes.mood!.group!.phase, "excited");
+  assert.equal(world.entities.circle!.state.nodes["excitement.amount"]!.group!.phase, "excited");
   const live = assignRacks(world, "circle", ["excitement"]);
   assert.equal(world.entities.circle, live);
-  assert.ok(!("breath" in live.state.nodes));
+  assert.ok(!("breathing.amount" in live.state.nodes));
   stepScene(world, aimed({}), 0.01);
-  assert.equal(live.state.nodes.mood!.group!.phase, "excited");
+  assert.equal(live.state.nodes["excitement.amount"]!.group!.phase, "excited");
   assert.throws(() => assignRacks(world, "square", []), /no entity "square"/);
 });
 
@@ -91,7 +91,7 @@ test("editing an entity's definition while it runs keeps its other memory", () =
   const bigger = { ...before.definition, properties: { ...before.definition.properties, radius: { rest: 100, range: { min: 20, max: 160 } } } };
   const after = replaceEntity(world, "circle", { definition: bigger });
   assert.deepEqual(after.racks, before.racks);
-  assert.equal(after.state.nodes.mood!.group!.phase, "excited", "the mood carries on");
+  assert.equal(after.state.nodes["excitement.amount"]!.group!.phase, "excited", "the mood carries on");
   for (let i = 0; i < 400; i++) stepScene(world, aimed({}), 0.01);
   assignRacks(world, "circle", []);
   for (let i = 0; i < 400; i++) stepScene(world, aimed({}), 0.01);
@@ -110,8 +110,8 @@ test("an entity's label is kept through a rebuild and a move", () => {
 test("the circle declares its inputs, and an input may not share a node's name", () => {
   const circle = instantiate(CIRCLE, [], LIBRARY);
   assert.deepEqual(Object.keys(circle.exposes.parameters ?? {}), ["energy", "heat", "size", "beat"]);
-  const clash = { ...CIRCLE, exposes: { ...CIRCLE.exposes, parameters: { hits: { min: 0, max: 1 } } } };
-  assert.throws(() => instantiate(clash, [], LIBRARY), /the input "hits" is also a node/);
+  const clash = { ...CIRCLE, exposes: { ...CIRCLE.exposes, parameters: { beatGate: { min: 0, max: 1 } } } };
+  assert.throws(() => instantiate(clash, [], LIBRARY), /the input "beatGate" is also a node/);
 });
 
 // ---------------------------------------------------------------- routes

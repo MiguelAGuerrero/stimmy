@@ -21,8 +21,9 @@
 
 import { CURVES } from "../../src/core/index.ts";
 import type { EntityDefinition, Feeds, Json, LiveEntity, Registry } from "../../src/scene/index.ts";
-import { cellsOn, exampleOf, feedsAsWritten, feedsWith, firings, handlesOf, knobPages, playedBy, startOf, writeAt, EXAMPLE_SECONDS, type EntityGraph, type Example, type FeedPart, type FeedRow, type Handle } from "./entity-graph.ts";
+import { actsAt, cellsOn, exampleOf, feedsAsWritten, feedsWith, firings, handlesOf, knobPages, playedBy, runOn, writeAt, EXAMPLE_SECONDS, type EntityGraph, type Example, type FeedPart, type FeedRow, type Handle } from "./entity-graph.ts";
 import { el } from "./dom.ts";
+import { reveal } from "./shell.ts";
 import { wordOf } from "../vocabulary.ts";
 
 export interface ResponsesContext {
@@ -44,9 +45,13 @@ export interface ResponsesContext {
 
 /** The line open, by entity: kept across the Graph's redrawing. */
 const opened = new Map<string, string | undefined>();
+/** A line just opened, to be brought into view once drawn. */
+let justOpened: string | undefined;
 
 /** What actually happened, by entity and line, over the last few seconds. */
 interface Recording {
+  /** Seconds between steps. */
+  dt: number;
   times: number[];
   inputs: Record<string, number[]>;
   parameter: number[];
@@ -85,21 +90,29 @@ function spark(values: readonly number[]): SVGSVGElement {
   return box;
 }
 
-export function renderResponses(context: ResponsesContext): { element: HTMLElement; updates: (() => void)[] } {
+/** Seconds stepped while a Graph recorded: the recordings' clock. */
+let clock = 0;
+
+export function renderResponses(context: ResponsesContext): { element: HTMLElement; updates: (() => void)[]; step: (dt: number) => void } {
   const { name, live, registry } = context;
   const section = el("section", "responses");
   const updates: (() => void)[] = [];
+  const recorders: ((now: number, dt: number) => void)[] = [];
+  const step = (dt: number) => {
+    clock += dt;
+    for (const record of recorders) record(clock, dt);
+  };
   section.append(el("h3", "", "What it responds to"));
   const feeds = live.feeds;
   const rows = feeds === undefined ? [] : context.graph.feeds;
   if (feeds === undefined || rows.length === 0) {
     section.append(el("p", "note", "Nothing: it is not fed any of the scene's inputs."));
-    return { element: section, updates };
+    return { element: section, updates, step };
   }
   const open = opened.get(name);
   for (const row of rows) {
     const handles = handlesOf(feeds, row, registry);
-    updates.push(recorder(context, feeds, row, handles));
+    recorders.push(recorder(context, feeds, row, handles));
     const isOpen = open === row.parameter;
     const item = el("div", `response${isOpen ? " open" : ""}`);
     const line = el("button", "response-line");
@@ -115,6 +128,7 @@ export function renderResponses(context: ResponsesContext): { element: HTMLEleme
     if (!isOpen) line.append(spark(exampleOf(feeds, row, registry, shapeOf, [], 3).parameter));
     line.addEventListener("click", () => {
       opened.set(name, isOpen ? undefined : row.parameter);
+      justOpened = isOpen ? undefined : `${name}\u0000${row.parameter}`;
       context.redraw();
     });
     item.append(line);
@@ -122,26 +136,34 @@ export function renderResponses(context: ResponsesContext): { element: HTMLEleme
       const { element, update } = diagram(context, feeds, row, handles);
       item.append(element);
       updates.push(update);
+      if (justOpened === `${name}\u0000${row.parameter}`) {
+        justOpened = undefined;
+        requestAnimationFrame(() => reveal(item));
+      }
     }
     section.append(item);
   }
-  return { element: section, updates };
+  return { element: section, updates, step };
 }
 
-/** Each frame: what the row's inputs, its parameter and what starts its handles are now, kept for a few seconds. */
-function recorder(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles: readonly Handle[]): () => void {
+/**
+ * Each engine step: what the row's inputs, its parameter and what starts its
+ * handles are, kept for a few seconds. Every step, not every frame: a firing
+ * lasts one step, and two steps can pass between frames.
+ */
+function recorder(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles: readonly Handle[]): (now: number, dt: number) => void {
   const key = `${context.name}\u0000${row.parameter}`;
   const played = playedBy(row, shapeOf);
   const watch = [...new Set(handles.flatMap((h) => (h.starts === undefined ? [] : [h.starts])))];
   const giver = feeds.gives[row.parameter]!;
-  return () => {
-    const now = performance.now() / 1000;
+  return (now, dt) => {
     let at = recordings.get(key);
     if (at === undefined || Object.keys(at.inputs).join() !== played.join() || Object.keys(at.watched).join() !== watch.join()) {
-      at = { times: [], inputs: Object.fromEntries(played.map((p) => [p, []])), parameter: [], watched: Object.fromEntries(watch.map((w) => [w, []])) };
+      at = { dt, times: [], inputs: Object.fromEntries(played.map((p) => [p, []])), parameter: [], watched: Object.fromEntries(watch.map((w) => [w, []])) };
       recordings.set(key, at);
     }
     const nodes = context.current().feed?.state.nodes ?? {};
+    at.dt = dt;
     at.times.push(now);
     for (const p of played) at.inputs[p]!.push(context.input(p));
     at.parameter.push(nodes[giver]?.output ?? 0);
@@ -168,8 +190,8 @@ const asFrame = (example: Example): Frame => ({ t0: 0, ...example });
 
 function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles: readonly Handle[]): { element: HTMLElement; update: () => void } {
   const { live, registry } = context;
-  const W = context.phone ? 340 : 640, H = context.phone ? 420 : 300;
-  const top = 74, bottom = H - 24, left = 26, right = W - 6;
+  const W = context.phone ? 340 : 640, H = context.phone ? 250 : 300;
+  const top = 66, bottom = H - 20, left = 26, right = W - 6;
   const seconds = EXAMPLE_SECONDS;
   const key = `${context.name}\u0000${row.parameter}`;
   const editable = live.placedFeeds === undefined;
@@ -221,7 +243,11 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
   let example = exampleOf(feeds, row, registry, shapeOf, watch);
   const written = feedsAsWritten(feeds, handles);
   let asWritten = changed ? exampleOf(written, row, registry, shapeOf) : undefined;
-  const starts = new Map<Handle, number | undefined>(handles.filter((h) => h.kind === "time").map((h) => [h, startOf(feeds, row, registry, shapeOf, h, example)]));
+  // In the example, a time starts at the first firing it acts at (actsAt).
+  const starts = new Map<Handle, number | undefined>(handles.filter((h) => h.kind === "time").map((h) => [h, actsAt(feeds, row, registry, h, example, 1 / 60)[0]]));
+  // Live, at the last it acted at, in seconds on the recordings' clock: worked out again when a new firing comes in.
+  const liveStarts = new Map<Handle, number | undefined>();
+  let liveFirings = "";
   /** A handle's value while it is dragged. */
   const dragged = new Map<Handle, number | string>();
   const valueOf = (h: Handle) => dragged.get(h) ?? h.value;
@@ -278,12 +304,21 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
       const from = frame.times[index]! - frame.t0;
       const value = valueOf(h) as number;
       spans.set(`${h.part}.${h.key}`, { from, value });
-      const y = top - 52 + (rowAt++ % 2) * 26;
       const x0 = X(from), x1 = Math.min(right, X(from + value));
+      const label = `${h.key} ${value.toFixed(2)} s`;
+      if (x1 - x0 < 24) {
+        // Too short to grab as a span: a point where it ends, on the answer, dragged sideways.
+        let i = index;
+        while (i < n - 1 && frame.times[i]! - frame.t0 < from + value) i++;
+        const cy = Y(frame.parameter[i]!);
+        plot.append(svg("text", { x: x1 + 14, y: cy - 10, class: "handle-label" }, label));
+        plot.append(knob(h, x1, cy));
+        continue;
+      }
+      const y = top - 46 + (rowAt++ % 2) * 24;
       plot.append(svg("line", { x1: x0, x2: x0, y1: y - 6, y2: y + 6, class: "span" }));
       plot.append(svg("line", { x1: x0, x2: x1, y1: y, y2: y, class: "span" }));
       plot.append(svg("line", { x1: x1, x2: x1, y1: y, y2: bottom, class: "span-drop" }));
-      const label = `${h.key} ${value.toFixed(2)} s`;
       const end = x1 > right - 90;
       plot.append(svg("text", { x: end ? x1 - 14 : x1 + 14, y: end ? y - 8 : y + 4, class: "handle-label", "text-anchor": end ? "end" : "start" }, label));
       plot.append(knob(h, x1, y));
@@ -302,16 +337,19 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
     }
   }
 
-  function knob(h: Handle, cx: number, cy: number): SVGCircleElement {
-    const circle = svg("circle", { cx, cy, r: drag?.handle === h ? 11 : 9, class: `knob${drag?.handle === h ? " dragging" : ""}${editable ? "" : " fixed"}`, tabindex: editable ? 0 : -1, role: "slider", "aria-label": `${h.key}: ${valueOf(h)}` });
-    if (editable) circle.addEventListener("pointerdown", (event) => {
+  /** A handle: what shows, and around it a circle a finger can find (44 px across on a phone). */
+  function knob(h: Handle, cx: number, cy: number): SVGGElement {
+    const group = svg("g", { class: `knob-at${editable ? "" : " fixed"}`, tabindex: editable ? 0 : -1, role: "slider", "aria-label": `${h.key}: ${valueOf(h)}` });
+    group.append(svg("circle", { cx, cy, r: 22, class: "knob-target" }));
+    group.append(svg("circle", { cx, cy, r: drag?.handle === h ? 11 : 9, class: `knob${drag?.handle === h ? " dragging" : ""}${editable ? "" : " fixed"}` }));
+    if (editable) group.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       const p = pointIn(event);
       const span = h.kind === "time" ? spanOf(h) : undefined;
       drag = { handle: h, x0: p.x, y0: p.y, from: span ?? 0 };
       plot.setPointerCapture(event.pointerId);
     });
-    return circle;
+    return group;
   }
 
   /** Where a time handle starts now, in seconds from the window's start. */
@@ -322,15 +360,28 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
   }
 
   /**
-   * Where a time handle starts in a frame: in the example, where it acts
-   * (startOf); live, the latest firing of what starts it, or the latest change
-   * in what comes in, as a firing one step long can fall between two frames.
+   * Where a time handle starts in a frame: in the example, the first firing of
+   * what starts it at which it acts; live, the last, found by running the
+   * recorded inputs again (actsAt), as a build and a spring back both start
+   * when a hold changes, each at the changes it shapes.
    */
   function startIn(frame: Frame, h: Handle): number | undefined {
     if (!isLive) return starts.get(h);
-    const fired = firings(frame.watched[h.starts!] ?? []);
-    for (const values of Object.values(frame.inputs)) for (let i = 1; i < values.length; i++) if (values[i] !== values[i - 1]) fired.push(i);
-    return fired.length === 0 ? undefined : Math.max(...fired);
+    const at = recordings.get(key)!;
+    const fired = watch.map((ref) => firings(at.watched[ref] ?? []).map((i) => at.times[i]!.toFixed(3)).join()).join("|");
+    if (fired !== liveFirings) {
+      liveFirings = fired;
+      const replay = runOn(feeds, row, registry, at.inputs, at.dt, watch);
+      for (const handle of handles) {
+        if (handle.kind !== "time") continue;
+        const acts = actsAt(feeds, row, registry, handle, replay, at.dt);
+        liveStarts.set(handle, acts.length > 0 ? at.times[acts[acts.length - 1]!] : undefined);
+      }
+    }
+    const when = liveStarts.get(h);
+    if (when === undefined) return undefined;
+    const index = frame.times.findIndex((t) => t >= when - 1e-6);
+    return index < 0 ? undefined : index;
   }
 
   function pointIn(event: PointerEvent): { x: number; y: number } {

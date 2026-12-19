@@ -18,13 +18,13 @@ test("every compiled node of the patch is a part of exactly one box", () => {
 });
 
 test("the groups are the entity, then its assigned racks, and each named node is in its own", () => {
-  assert.deepEqual(graph.groups, ["circle", "breathing", "excitement"]);
-  assert.equal(box("node:redness")?.group, "circle");
-  assert.equal(box("node:redness")?.type, "transition");
-  assert.equal(box("node:breath")?.group, "breathing");
-  assert.equal(box("node:mood")?.group, "excitement");
-  assert.equal(box("node:mood")?.type, "states");
-  // A named node inside another's name is its own box.
+  assert.deepEqual(graph.groups, ["circle", "breathing", "redness", "shake", "excitement"]);
+  // A behaviour's nodes are in its group, their type its expression.
+  assert.equal(box("node:redness.amount")?.group, "redness");
+  assert.equal(box("node:redness.amount")?.type, "tint");
+  assert.equal(box("node:breathing.amount")?.group, "breathing");
+  assert.equal(box("node:excitement.amount")?.group, "excitement");
+  assert.equal(box("node:excitement.amount")?.type, "swing");
   assert.ok(box("node:shake.calm"));
   // With nothing assigned, there is only the entity.
   const bare = createScene({ entities: { circle: { ...SCENE.entities.circle, racks: [] } } }, LIBRARY);
@@ -33,12 +33,12 @@ test("the groups are the entity, then its assigned racks, and each named node is
 
 test("wires follow what each node reads, in the colour of the group that reads it", () => {
   assert.equal(wire("input:beat", "node:beatGate")?.group, "circle");
-  assert.equal(wire("node:breath", "property:disc.radius")?.group, "breathing");
-  assert.equal(wire("node:breath", "property:glow.strength")?.group, "breathing");
-  assert.equal(wire("node:mood", "property:disc.fill.h")?.group, "excitement");
-  assert.equal(wire("node:hits", "node:mood.rhythm")?.group, "excitement");
+  assert.equal(wire("node:breathing.amount", "property:disc.radius")?.group, "breathing");
+  assert.equal(wire("node:breathing.amount", "property:glow.strength")?.group, "breathing");
+  assert.equal(wire("node:excitement.amount", "property:disc.fill.h")?.group, "excitement");
+  assert.equal(wire("node:excitement.hits", "node:excitement.rhythm")?.group, "excitement");
   // Reading a property is a loop.
-  assert.equal(wire("property:disc.radius", "node:big")?.back, true);
+  assert.equal(wire("property:disc.radius", "node:redness.over")?.back, true);
   assert.equal(wire("input:beat", "node:beatGate")?.back, false);
 });
 
@@ -68,8 +68,8 @@ test("a node box sits just before the nearest box that reads it", () => {
     const nearest = Math.min(last, ...readers.filter((r) => r.kind === "node" || r.kind === "property").map((r) => r.column));
     if (readers.length > 0) assert.equal(b.column, nearest - 1, b.key);
   }
-  // Breath drives properties only, so it is beside them.
-  assert.equal(box("node:breath")?.column, last - 1);
+  // Breathing drives properties only, so it is beside them.
+  assert.equal(box("node:breathing.amount")?.column, last - 1);
 });
 
 test("a box read before it is evaluated is still read forward, not as a loop (review finding 34.M1)", () => {

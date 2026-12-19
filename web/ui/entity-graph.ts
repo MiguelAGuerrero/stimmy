@@ -15,7 +15,7 @@
 // link is which; the page reads live values through the indices it gives.
 
 import { createState, step, type Blend, type Patch } from "../../src/core/index.ts";
-import { buildNodes, coloursOf, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type Registry, type Shape } from "../../src/scene/index.ts";
+import { buildNodes, coloursOf, isWithin, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type Registry, type Shape } from "../../src/scene/index.ts";
 
 /** Where something is written in a definition: keys and indices from its top. */
 export type Path = readonly (string | number)[];
@@ -202,6 +202,8 @@ export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
       if (isRecord(use.drives)) {
         path = ["racks", rack, "drives", Object.keys(use.drives)[k]!];
         blends = false;
+      } else if (typeof use.behaviour === "string") {
+        path = ["racks", rack, "moves", k];
       } else {
         path = ["racks", rack, "links", k];
       }
@@ -448,6 +450,8 @@ export function canConnect(live: LiveEntity, graph: EntityGraph, driver: Driver,
   if (driver.kind === "rack") {
     const use = ((live.definition.racks ?? {}) as Readonly<Record<string, Record_>>)[driver.key];
     if (use !== undefined && isRecord(use.drives)) return knob.type !== "colour";
+    // A behaviour moves only its component and what hangs off it.
+    if (use !== undefined && typeof use.behaviour === "string") return isWithin(live.definition, String(use.on), knob.component);
   }
   return fromOf(live, graph, driver) !== undefined;
 }
@@ -466,15 +470,16 @@ export function connect(live: LiveEntity, graph: EntityGraph, driver: Driver, kn
   if (driver.kind === "rack") {
     const use = ((definition.racks ?? {}) as Readonly<Record<string, Record_>>)[driver.key]!;
     if (isRecord(use.drives)) return writeAt(definition, ["racks", driver.key, "drives", knob.property], depth);
-    where = ["racks", driver.key, "links"];
+    where = typeof use.behaviour === "string" ? ["racks", driver.key, "moves"] : ["racks", driver.key, "links"];
   }
-  const from = fromOf(live, graph, driver)!;
+  // A behaviour's moves name no source: they read its output.
+  const from: Record<string, string> = where[where.length - 1] === "moves" ? {} : { from: fromOf(live, graph, driver)! };
   const added: Json[] = [];
   if (knob.channels !== undefined) {
     const [l, c, h] = knob.rests!;
     const toward = [l!, Math.max(c!, 0.15), h! + 180];
-    knob.channels.forEach((to, i) => added.push({ from, to, scale: depth, blend: "mix", toward: +toward[i]!.toFixed(4) }));
-  } else added.push({ from, to: knob.property, scale: depth });
+    knob.channels.forEach((to, i) => added.push({ ...from, to, scale: depth, blend: "mix", toward: +toward[i]!.toFixed(4) }));
+  } else added.push({ ...from, to: knob.property, scale: depth });
   const existing = valueIn(definition as unknown as Json, where);
   return writeAt(definition, where, [...(Array.isArray(existing) ? existing : []), ...added]);
 }
@@ -556,33 +561,37 @@ export function playedBy(row: FeedRow, shapeOf: (input: string) => Shape | undef
  * (the vocabulary); `watch` lists references to record as well.
  */
 export function exampleOf(feeds: Feeds, row: FeedRow, registry: Registry, shapeOf: (input: string) => Shape | undefined, watch: readonly string[] = [], seconds = EXAMPLE_SECONDS, dt = 1 / 60): Example {
+  const count = Math.floor(seconds / dt + 1e-9) + 1;
+  const inputs = Object.fromEntries(playedBy(row, shapeOf).map((cause) => [cause, Array.from({ length: count }, (_, i) => exampleInput(shapeOf(cause)!, i * dt, dt))]));
+  return runOn(feeds, row, registry, inputs, dt, watch);
+}
+
+/** What `row` gives, run on `inputs` (one value a step, every `dt`), and what each part and watched reference was. */
+export function runOn(feeds: Feeds, row: FeedRow, registry: Registry, inputs: Readonly<Record<string, readonly number[]>>, dt: number, watch: readonly string[] = []): Example {
   const patch: Patch = { properties: {}, nodes: buildNodes(feeds.nodes, registry), links: [] };
   const state = createState(patch);
-  const played = playedBy(row, shapeOf);
+  const count = Math.max(0, ...Object.values(inputs).map((values) => values.length));
   const outOf = (part: FeedPart) => {
     if (part.kind !== "expression") return part.id;
     const first = Object.keys(expressionNamed(part.name, registry)?.outputs ?? {})[0];
     return first === undefined ? part.id : `${part.id}.${first}`;
   };
   const times: number[] = [];
-  const inputs: Record<string, number[]> = Object.fromEntries(played.map((cause) => [cause, [] as number[]]));
   const parts: Record<string, number[]> = Object.fromEntries(row.parts.map((part) => [part.id, [] as number[]]));
   const watched: Record<string, number[]> = Object.fromEntries(watch.map((ref) => [ref, [] as number[]]));
   const watching = Object.keys(watched);
   const parameter: number[] = [];
   const giver = feeds.gives[row.parameter]!;
-  for (let i = 0; i * dt <= seconds + 1e-9; i++) {
-    const t = i * dt;
+  for (let i = 0; i < count; i++) {
     const now: Record<string, number> = {};
-    for (const cause of played) now[cause] = exampleInput(shapeOf(cause)!, t, dt);
+    for (const [cause, values] of Object.entries(inputs)) now[cause] = values[i] ?? 0;
     step(patch, state, now, dt);
-    times.push(t);
-    for (const cause of played) inputs[cause]!.push(now[cause]!);
+    times.push(i * dt);
     for (const part of row.parts) parts[part.id]!.push(state.nodes[outOf(part)]?.output ?? 0);
     for (const ref of watching) watched[ref]!.push(state.nodes[ref]?.output ?? now[ref] ?? 0);
     parameter.push(state.nodes[giver]?.output ?? 0);
   }
-  return { seconds, times, inputs, parts, parameter, watched };
+  return { seconds: (count - 1) * dt, times, inputs, parts, parameter, watched };
 }
 
 // ---------------------------------------------------------------- handles
@@ -653,17 +662,35 @@ export function firings(values: readonly number[]): number[] {
 }
 
 /**
- * Where a time handle starts in an example: the firing of what starts it that
- * the time takes part in, found by changing the time a little and seeing where
- * the answer first moves. A build and a spring back both start when the hold
- * changes; this finds the change each one shapes.
+ * The firings of what starts a time handle at which the time acts: from each
+ * firing, the run carries on with the time changed a little, and the time acts
+ * there if the answer moves before the next firing. A build and a spring back
+ * are both started when the hold changes; this tells the changes each shapes.
+ * `example` must have been run on `feeds` with `handle.starts` watched, every
+ * `dt`.
  */
-export function startOf(feeds: Feeds, row: FeedRow, registry: Registry, shapeOf: (input: string) => Shape | undefined, handle: Handle, example: Example): number | undefined {
+export function actsAt(feeds: Feeds, row: FeedRow, registry: Registry, handle: Handle, example: Example, dt: number): number[] {
   const fired = firings(example.watched[handle.starts!] ?? []);
-  if (fired.length === 0) return undefined;
-  const nudged = exampleOf(feedsWith(feeds, handle.part, handle.key, (handle.value as number) * 1.25), row, registry, shapeOf);
-  const moved = nudged.parameter.findIndex((v, i) => Math.abs(v - example.parameter[i]!) > 1e-4);
-  if (moved < 0) return fired[0];
-  const before = fired.filter((i) => i <= moved);
-  return before.length > 0 ? before[before.length - 1] : fired[0];
+  if (fired.length === 0) return [];
+  const patch: Patch = { properties: {}, nodes: buildNodes(feeds.nodes, registry), links: [] };
+  const nudged: Patch = { properties: {}, nodes: buildNodes(feedsWith(feeds, handle.part, handle.key, (handle.value as number) * 1.25).nodes, registry), links: [] };
+  const giver = feeds.gives[row.parameter]!;
+  const inputsAt = (i: number) => Object.fromEntries(Object.entries(example.inputs).map(([cause, values]) => [cause, values[i] ?? 0]));
+  // The run as it was, kept just before each firing.
+  const state = createState(patch);
+  const before = new Map<number, typeof state>();
+  for (let i = 0; i <= fired[fired.length - 1]!; i++) {
+    if (fired.includes(i)) before.set(i, structuredClone(state));
+    step(patch, state, inputsAt(i), dt);
+  }
+  const acts: number[] = [];
+  fired.forEach((f, k) => {
+    const until = fired[k + 1] ?? example.parameter.length;
+    const from = before.get(f)!;
+    for (let i = f; i < until; i++) {
+      step(nudged, from, inputsAt(i), dt);
+      if (Math.abs((from.nodes[giver]?.output ?? 0) - example.parameter[i]!) > 1e-4) { acts.push(f); return; }
+    }
+  });
+  return acts;
 }

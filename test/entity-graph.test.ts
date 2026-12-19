@@ -6,7 +6,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createScene, instantiate } from "../src/scene/index.ts";
 import { SCENE } from "../web/scene.ts";
 import { wordOf } from "../web/vocabulary.ts";
-import { canConnect, cellsAt, cellsOn, connect, defaultDepth, exampleOf, feedsWith, handlesOf, startOf, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
+import { canConnect, cellsAt, cellsOn, connect, defaultDepth, exampleOf, actsAt, feedsWith, handlesOf, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
 
 const world = createScene(SCENE, LIBRARY);
 const circle = world.entities.circle!;
@@ -113,14 +113,15 @@ test("connect: a parameter to a knob adds a link the entity is built with; disco
   assert.deepEqual(removed.links, circle.definition.links);
 });
 
-test("connect: a rack that drives writes a key; a colour gets three mixes; a knob already moved is not offered", () => {
+test("connect: a behaviour adds a move; a colour gets three mixes; a knob already moved is not offered", () => {
   const pages = knobPages(circle, LIBRARY);
   const alpha = pages.find((p) => p.component === "halo")!.knobs.find((k) => k.property === "halo.alpha")!;
   const fill = pages[0]!.knobs[1]!;
   const breathing = graph.drivers.find((d) => d.key === "breathing")!;
   const withBreath = connect(circle, graph, breathing, alpha)!;
-  assert.equal((withBreath.racks!.breathing as unknown as { drives: Record<string, number> }).drives["halo.alpha"], defaultDepth(alpha));
-  assert.equal(canConnect(circle, graph, breathing, fill), false, "a rack's drives only add");
+  const moves = (withBreath.racks!.breathing as unknown as { moves: { to: string; scale: number }[] }).moves;
+  assert.deepEqual(moves[moves.length - 1], { to: "halo.alpha", scale: defaultDepth(alpha) });
+  instantiate(withBreath, circle.racks, LIBRARY);
   const size = graph.drivers.find((d) => d.key === "size")!;
   const coloured = connect(circle, graph, size, fill)!;
   const mixes = coloured.links.filter((l) => l.from === "size");
@@ -159,9 +160,9 @@ test("handles: each time from what starts it, each curve on the time it bends, f
     ["springing", "curve", "elasticOut", "release"],
   ]);
   const example = exampleOf(feeds, heatRow, LIBRARY, shapeOf, heat.map((h) => h.starts).filter((s): s is string => s !== undefined));
-  const start = (key: string) => startOf(feeds, heatRow, LIBRARY, shapeOf, heat.find((h) => h.key === key)!, example)! / 60;
-  assert.ok(Math.abs(start("build") - 0.2) < 0.03, `the build starts as the hold lands (${start("build")})`);
-  assert.ok(Math.abs(start("release") - 2) < 0.03, `the spring back where it is held lighter (${start("release")})`);
+  const acts = (key: string) => actsAt(feeds, heatRow, LIBRARY, heat.find((h) => h.key === key)!, example, 1 / 60).map((i) => i / 60);
+  assert.deepEqual(acts("build"), [0.2], "the build acts as the hold lands, and only then");
+  assert.deepEqual(acts("release"), [2, 3.2], "the spring back where it is held lighter and where it is let go");
 
   const pulse = handlesOf(feeds, rows.find((r) => r.parameter === "energy")!, LIBRARY);
   assert.deepEqual(pulse.map((h) => [h.key, h.starts]), [["rise", "hitGate.on"], ["fall", "pulse.up.done"]], "a port is read where its use is fed from");

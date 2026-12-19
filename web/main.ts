@@ -335,6 +335,7 @@ function stepOnce(behind: number): void {
   inputs = gather(world, signals);
   // The scene delivers each signal to the entities that listen and it reaches.
   const { events, routed } = stepScene(world, signals, dt);
+  if (shell.showing("graph")) graphView.step(dt);
   for (const event of events) {
     const its = routed.filter((r) => r.event === event);
     const reached = its.some((r) => !("instance" in r) && r.route.give.to === selected);
@@ -429,6 +430,15 @@ function showPanels(): void {
     inputValue: (input) => given[selected]![input]!,
     setInput: (input, value) => (given[selected]![input] = value),
     setDefinition: (definition) => rebuild(name, { definition }),
+    registry: LIBRARY,
+    change: (definition, racks) => {
+      try {
+        rebuild(name, { definition, racks: [...racks] });
+        return undefined;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    },
     original: SCENE.entities[name as keyof typeof SCENE.entities].definition,
     home: SCENE.entities[name as keyof typeof SCENE.entities].position,
     setPosition: (position) => {
@@ -442,7 +452,12 @@ function showPanels(): void {
   // The Timeline's lanes: its properties, and the state machines running now.
   const lanes = {
     properties: Object.entries(live.entity.patch.properties).map(([property, spec]) => ({ name: property, ...(spec.range === undefined ? {} : { range: spec.range }) })),
-    machines: chain.frames.filter((frame) => frame.assigned).flatMap((frame) => frame.devices.filter((d) => d.kind === "state machine").map((d) => d.id)),
+    machines: chain.frames.filter((frame) => frame.assigned).flatMap((frame) => frame.devices.flatMap((d) => {
+      if (d.kind === "state machine") return [d.id];
+      // A behaviour's machines are the states nodes inside its expression.
+      if (d.kind === "behaviour") return Object.entries(LIBRARY.expressions?.[d.what]?.nodes ?? {}).filter(([, node]) => "states" in node).map(([id]) => `${d.id}.${id}`);
+      return [];
+    })),
   };
   const key = JSON.stringify(lanes);
   if (name !== lanesShown.name) timeline.reset(lanes);
@@ -613,11 +628,12 @@ function describeNode(lines: string[], entry: (typeof program.order)[number]): v
 
 /** The selected entity's insides: its mood phase, the beat it detected, and how long since. */
 function describeMood(): string[] {
-  if (!state.nodes.mood) return ["  excitement not assigned: no mood"];
-  const mood = state.nodes.mood.group!;
-  const beat = state.nodes["mood.beat"]!.output;
-  const since = state.nodes["mood.since"]!.output;
-  const steady = state.nodes["mood.rhythm"]!.output === 1;
+  const at = (node: string) => state.nodes[`excitement.${node}`];
+  if (!at("amount")) return ["  excitement not assigned: no mood"];
+  const mood = at("amount")!.group!;
+  const beat = at("tempo")!.output;
+  const since = at("since")!.output;
+  const steady = at("rhythm")!.output === 1;
   const label = mood.phase === "settle" ? "settling" : mood.phase;
   return [
     `  state      ${label}`,

@@ -15,7 +15,7 @@
 // a cycle between boxes (one box's parts read another's and are read by it).
 
 import { compile, type Blend, type CompiledNode, type Source } from "../../src/core/index.ts";
-import { buildRack, type LiveEntity, type Registry } from "../../src/scene/index.ts";
+import { buildRack, isBehaviour, type LiveEntity, type Registry } from "../../src/scene/index.ts";
 
 export type BoxKind = "source" | "input" | "node" | "property";
 
@@ -111,9 +111,14 @@ function owners(name: string, live: LiveEntity, registry: Registry) {
   const offered = definition.racks ?? {};
   for (const rack of Object.keys(offered).filter((b) => live.racks.includes(b))) {
     const use = offered[rack]!;
-    const built = buildRack(use, registry);
+    const built = buildRack(use, registry, rack);
     groups.push(rack);
-    if (!("rack" in use)) {
+    if (isBehaviour(use)) {
+      for (const id of topLevel(Object.keys(built.nodes))) {
+        named.set(id, rack);
+        types.set(id, use.behaviour);
+      }
+    } else if (!("rack" in use)) {
       for (const [id, node] of Object.entries(use.nodes)) {
         named.set(id, rack);
         types.set(id, "preset" in node ? node.preset : "states" in node ? "states" : "expression" in node ? node.expression : node.op);

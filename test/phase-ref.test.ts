@@ -13,10 +13,10 @@ const patch: Patch = {
   nodes: {
     ...gate("beatGate", "hit"),
     hits: { op: "history", when: "beatGate.on", size: 4 },
-    // The circle's mood, as written in its excitement rack.
-    ...buildNodes(CIRCLE.racks.excitement.nodes, LIBRARY),
+    // The circle's mood: the swing behaviour, as its excitement rack uses it.
+    ...buildNodes({ excitement: { expression: CIRCLE.racks.excitement.behaviour, in: { beat: "hit" }, knobs: CIRCLE.racks.excitement.knobs } }, LIBRARY),
     // The component's state as a flag, and a hit gated by it.
-    excited: { op: "multiply", a: "mood=excited", b: 1 },
+    excited: { op: "multiply", a: "excitement.amount=excited", b: 1 },
   },
   links: [{ from: "excited", to: "out", scale: 1 }],
 };
@@ -30,7 +30,7 @@ function play(tapTimes: number[], until: number) {
   for (let i = 0; i < Math.round(until / DT); i++) {
     step(patch, state, { hit: tapSteps.has(i) ? 1 : 0 }, DT);
     flags.push(state.nodes.excited!.output);
-    if (state.nodes.excitedHit!.output === 1) excitedTaps.push(Math.round(i * DT * 100) / 100);
+    if (state.nodes["excitement.excitedBeat"]!.output === 1) excitedTaps.push(Math.round(i * DT * 100) / 100);
   }
   return { flags, excitedTaps, state };
 }

@@ -6,19 +6,19 @@
 //   components  what it is made of: a disc, and a ring around it as a halo;
 //               each gives it properties ("disc.radius") the renderer draws
 //   parameters  what it reacts to: energy, heat, size and beat (in exposes)
-//   nodes       what it does with them: its tremble, and red when big
+//   nodes       a gate on its beat, announced as "hit"
 //   links       how much each parameter and node moves each property
 //   feeds       by default, what gives its parameters from the scene's
 //               inputs: a tap pulses its energy, a hold builds its heat
-//   racks  what can be assigned to it: breathing, from the library, and
-//               excitement, its own mood
+//   racks       its behaviours, from the library, added to the disc:
+//               breathing, redness, shake and excitement (its mood)
 //   exposes     its surface: all the rest of the scene may use
 //
 // Its mood is not readable from outside; entering and leaving excitement are
 // announced as events.
 //
 // The colours are numbers in OKLCH. Its rest is a soft blue (l 0.812, c 0.086,
-// h 258.2). The redness links mix it toward pure red (#ff0000), whatever
+// h 258.2). Redness mixes it toward pure red (#ff0000), whatever
 // else has moved it: l 0.628, c 0.258, and hue 29.2 written as 389.2, so it
 // turns the short way, through purple. The numbers are hexToOklch("#ff0000")
 // from web/render/colour.ts, checked by a test.
@@ -65,23 +65,8 @@ export const CIRCLE = {
   },
   properties: {},
   nodes: {
-    // A beat it was given: counted for its mood, and announced as "hit".
+    // A beat it was given, announced as "hit".
     beatGate: { preset: "gate", input: "beat" },
-    hits: { op: "history", when: "beatGate.on", size: 4 },
-    // Heat makes it tremble: a quick shake, from nothing when calm to 2 px
-    // either way when fully tense. The shake's clock rests while it is calm.
-    "shake.calm": { op: "compare", a: "heat", test: "<=", b: 0 },
-    "shake.clock": { op: "age", reset: "shake.calm" },
-    "shake.cycles": { op: "divide", a: "shake.clock", b: 0.16 },
-    "shake.wave": { op: "wave", x: "shake.cycles", shape: "sine" },
-    "shake.centred": { op: "add", a: "shake.wave", b: -0.5 },
-    "shake.tense": { op: "clamp", x: "heat", min: 0, max: 1 },
-    shake: { op: "multiply", a: "shake.centred", b: "shake.tense" },
-    // Big while the disc's radius, as drawn, is above 115 px. It reads the
-    // property itself, after its range.
-    big: { op: "compare", a: "disc.radius", test: ">", b: 115 },
-    // Fades in and out over 0.3 seconds, and drives every colour channel.
-    redness: { preset: "transition", input: "big", duration: 0.3, curve: "easeInOut" },
   },
   // What each parameter looks like.
   links: [
@@ -89,20 +74,9 @@ export const CIRCLE = {
     { from: "energy", to: "glow.strength", scale: 1 },
     { from: "heat", to: "disc.radius", scale: -40 },
     { from: "heat", to: "glow.strength", scale: 0.9 },
-    { from: "shake", to: "disc.radius", scale: 4 },
     { from: "size", to: "disc.radius", scale: 20 },
-    { from: "redness", to: "disc.fill.l", scale: 1, blend: "mix", toward: 0.6279553606145516 },
-    { from: "redness", to: "disc.fill.c", scale: 1, blend: "mix", toward: 0.2576833077361567 },
-    { from: "redness", to: "disc.fill.h", scale: 1, blend: "mix", toward: 389.2338851923426 },
-    // The glow is the disc's colour.
-    { from: "redness", to: "glow.fill.l", scale: 1, blend: "mix", toward: 0.6279553606145516 },
-    { from: "redness", to: "glow.fill.c", scale: 1, blend: "mix", toward: 0.2576833077361567 },
-    { from: "redness", to: "glow.fill.h", scale: 1, blend: "mix", toward: 389.2338851923426 },
-    // The halo follows the disc's colour, and shows with energy.
+    // The halo shows with energy.
     { from: "energy", to: "halo.alpha", scale: 0.6 },
-    { from: "redness", to: "halo.fill.l", scale: 1, blend: "mix", toward: 0.6279553606145516 },
-    { from: "redness", to: "halo.fill.c", scale: 1, blend: "mix", toward: 0.2576833077361567 },
-    { from: "redness", to: "halo.fill.h", scale: 1, blend: "mix", toward: 389.2338851923426 },
   ],
   // What feeds its parameters by default, from the scene's inputs: placed
   // with it, and replaceable by the scene (docs/expressions-plan.md).
@@ -124,56 +98,63 @@ export const CIRCLE = {
     },
     gives: { energy: "lively", heat: "swell.amount", size: "smaller", beat: "struck" },
   },
+  // Its behaviours: library behaviours (src/library/expressions) added to
+  // the disc, each with what drives it and what it moves, the disc or what
+  // hangs off it. Assigned and removed as racks.
   racks: {
     // One slow cycle every 4.5 seconds: the circle swells 6.4 px and glows a little.
-    breathing: { rack: "breathing", about: "swells and glows every 4.5 s", id: "breath", period: 4.5, drives: { "disc.radius": 6.4, "glow.strength": 0.12 } },
-    // The circle's mood. A detection is a hit that completes four evenly spaced
-    // hits (a bar of 4/4). It enters "excited", where the hue swings 60 degrees
-    // either way, one full swing every two beats of the detected tempo. Excited
-    // ends 3 seconds after the last detection, then the hue settles back.
-    excitement: {
-      about: "a steady beat of four hits swings the hue",
-      nodes: {
-        "mood.rhythm": { preset: "steadyBeat", from: "hits" },
-        "mood.detected": { op: "multiply", a: "beatGate.on", b: "mood.rhythm" },
-        // The beat in seconds, latched at the last detection; two beats a swing.
-        "mood.beat": { op: "latch", value: "mood.rhythm.interval", when: "mood.detected", initial: 0.5 },
-        "mood.swing": { op: "multiply", a: "mood.beat", b: 2 },
-        // Seconds since the last detection, up to 3; lapsed as it reaches 3.
-        "mood.since": { op: "age", reset: "mood.detected", limit: 3 },
-        "mood.lapsed": { preset: "gate", input: "mood.since", threshold: 2.999999999 },
-        // The mood's value is a hue offset in degrees, 0 while calm.
-        mood: {
-          initial: "calm",
-          states: {
-            calm: { phase: { phase: "hold", value: 0 }, on: { "mood.detected": "excited" } },
-            excited: { phase: { phase: "wobble", value: 0, depth: 60, period: "mood.swing" }, on: { "mood.lapsed.on": "settle" } },
-            settle: {
-              phase: { phase: "ramp", to: 0, duration: 0.4, curve: "easeOut" },
-              on: { "mood.detected": "excited", done: "calm" },
-            },
-          },
-        },
-        // "mood=excited" reads 1 while the mood is in that state; a gate on it
-        // gives the steps it is entered.
-        excitedHit: { op: "multiply", a: "beatGate.on", b: "mood=excited" },
-        "mood.isExcited": { preset: "gate", input: "mood=excited" },
-        "mood.isSettling": { preset: "gate", input: "mood=settle" },
-      },
-      links: [
-        { from: "mood", to: "disc.fill.h", scale: 1 },
-        { from: "mood", to: "glow.fill.h", scale: 1 },
-        { from: "mood", to: "halo.fill.h", scale: 1 },
+    breathing: {
+      behaviour: "breathes",
+      on: "disc",
+      knobs: { period: 4.5 },
+      moves: [{ to: "disc.radius", scale: 6.4 }, { to: "glow.strength", scale: 0.12 }],
+    },
+    // Red while the disc, as drawn, is bigger than 115 px: every colour eases
+    // toward red over 0.3 s, and back.
+    redness: {
+      behaviour: "tint",
+      on: "disc",
+      in: { value: "disc.radius" },
+      knobs: { line: 115, duration: 0.3, curve: "easeInOut" },
+      moves: [
+          { to: "disc.fill.l", blend: "mix", toward: 0.6279553606145516 },
+          { to: "disc.fill.c", blend: "mix", toward: 0.2576833077361567 },
+          { to: "disc.fill.h", blend: "mix", toward: 389.2338851923426 },
+          { to: "glow.fill.l", blend: "mix", toward: 0.6279553606145516 },
+          { to: "glow.fill.c", blend: "mix", toward: 0.2576833077361567 },
+          { to: "glow.fill.h", blend: "mix", toward: 389.2338851923426 },
+          { to: "halo.fill.l", blend: "mix", toward: 0.6279553606145516 },
+          { to: "halo.fill.c", blend: "mix", toward: 0.2576833077361567 },
+          { to: "halo.fill.h", blend: "mix", toward: 389.2338851923426 },
       ],
+    },
+    // Heat makes it tremble: a quick shake, from nothing when calm to 2 px
+    // either way when fully tense.
+    shake: {
+      behaviour: "tremble",
+      on: "disc",
+      in: { by: "heat" },
+      knobs: { period: 0.16 },
+      moves: [{ to: "disc.radius", scale: 4 }],
+    },
+    // Its mood. A detection is a beat that completes four evenly spaced
+    // beats (a bar of 4/4). Then the hue swings 60 degrees either way, one
+    // full swing every two beats, until 3 s pass without one; then it settles.
+    excitement: {
+      behaviour: "swing",
+      on: "disc",
+      in: { beat: "beat" },
+      knobs: { depth: 60, lapse: 3, settle: 0.4 },
+      moves: [{ to: "disc.fill.h" }, { to: "glow.fill.h" }, { to: "halo.fill.h" }],
       events: {
-        // A hit that completes a steady bar of four, carrying the tempo.
-        beat: { when: "mood.detected", carry: { tempo: "mood.beat" } },
-        // A hit while excited, carrying the radius and the colour (l, c, h).
-        "excited hit": { when: "excitedHit", carry: { from: "disc.radius", l: "disc.fill.l", c: "disc.fill.c", h: "disc.fill.h" } },
-        // The mood has just become excited, carrying the tempo.
-        excited: { when: "mood.isExcited.on", carry: { tempo: "mood.beat" } },
-        // The mood has just begun to settle back.
-        calming: { when: "mood.isSettling.on" },
+        // A beat that completes a steady bar of four, carrying the tempo.
+        beat: { when: "excitement.detected", carry: { tempo: "excitement.tempo" } },
+        // A beat while excited, carrying the radius and the colour (l, c, h).
+        "excited hit": { when: "excitement.excitedBeat", carry: { from: "disc.radius", l: "disc.fill.l", c: "disc.fill.c", h: "disc.fill.h" } },
+        // It has just become excited, carrying the tempo.
+        excited: { when: "excitement.excited", carry: { tempo: "excitement.tempo" } },
+        // It has just begun to settle back.
+        calming: { when: "excitement.calming" },
       },
     },
   },

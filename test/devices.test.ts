@@ -11,33 +11,32 @@ const chain = deviceChain("circle", CIRCLE, ["breathing"], LIBRARY);
 const find = (id: string) => chain.frames.flatMap((f) => f.devices).find((d) => d.id === id)!;
 
 test("frames: the entity's own, then each rack it offers, assigned or not", () => {
-  assert.deepEqual(chain.frames.map((f) => [f.name, f.from, f.assigned]), [["circle", "own", true], ["breathing", "library", true], ["excitement", "rack", false]]);
+  assert.deepEqual(chain.frames.map((f) => [f.name, f.from, f.assigned]), [["circle", "own", true], ["breathing", "library", true], ["redness", "library", false], ["shake", "library", false], ["excitement", "library", false]]);
 });
 
 test("each device has its kind, what it is, what it reads, and its settings", () => {
+  // A behaviour is one device: its expression, what drives it, its knobs.
   const redness = find("redness");
-  assert.equal(redness.kind, "response");
-  assert.equal(redness.what, "transition");
-  assert.deepEqual(redness.reads, ["big"]);
-  assert.deepEqual(redness.settings.map((s) => s.label), ["duration"]);
+  assert.equal(redness.kind, "behaviour");
+  assert.equal(redness.what, "tint");
+  assert.deepEqual(redness.reads, ["disc.radius"]);
+  assert.deepEqual(redness.settings.map((s) => s.label), ["line", "duration"]);
   assert.equal(find("beatGate").kind, "detector");
   assert.deepEqual(find("beatGate").reads, ["beat"]);
-  assert.equal(find("hits").kind, "primitive");
-  const mood = find("mood");
-  assert.equal(mood.kind, "state machine");
-  assert.deepEqual(mood.states, ["calm", "excited", "settle"]);
-  assert.ok(mood.reads.includes("mood.detected") && mood.reads.includes("mood.swing"));
-  assert.ok(mood.settings.some((s) => s.label === "excited.depth" && s.value === 60));
+  const mood = find("excitement");
+  assert.equal(mood.what, "swing");
+  assert.deepEqual(mood.reads, ["beat"]);
+  assert.ok(mood.settings.some((s) => s.label === "depth" && s.value === 60));
 });
 
 test("outputs carry their amounts, and devices list who reads them", () => {
   assert.deepEqual(find("shake").outputs.map((o) => [o.to, o.amount]), [["disc.radius", 4]]);
-  assert.ok(find("beatGate").feeds.includes("hits"));
-  const breath = find("breath");
-  assert.equal(breath.kind, "generator");
+  assert.deepEqual(find("shake").reads, ["heat"]);
+  const breath = find("breathing");
+  assert.equal(breath.kind, "behaviour");
   assert.deepEqual(breath.outputs.map((o) => [o.to, o.amount]), [["disc.radius", 6.4], ["glow.strength", 0.12]]);
   assert.deepEqual(breath.settings.map((s) => [s.label, s.value]), [["period", 4.5]]);
-  assert.deepEqual(chain.inputs.find((i) => i.input === "beat")!.feeds, ["beatGate"]);
+  assert.deepEqual(chain.inputs.find((i) => i.input === "beat")!.feeds, ["beatGate", "excitement"]);
   assert.deepEqual(chain.inputs.find((i) => i.input === "energy")!.outputs.map((o) => o.amount), [40, 1, 0.6]);
 });
 
@@ -49,7 +48,7 @@ test("every path sets that number; an edit that makes no sense is refused when i
       const edited = setAt(CIRCLE, item.path, value + 1);
       assert.notDeepEqual(edited, CIRCLE, item.path.join("."));
       try {
-        instantiate(edited, ["breathing", "excitement"], LIBRARY);
+        instantiate(edited, ["breathing", "redness", "shake", "excitement"], LIBRARY);
       } catch (error) {
         assert.ok(error instanceof Error);
         refused++;
@@ -58,7 +57,7 @@ test("every path sets that number; an edit that makes no sense is refused when i
   }
   // Every number the circle's own devices hold can be changed by one.
   assert.equal(refused, 0);
-  const slower = setAt(CIRCLE, find("breath").settings[0]!.path, 6);
-  assert.equal((slower.racks!.breathing as unknown as { period: number }).period, 6);
-  assert.equal(CIRCLE.racks.breathing.period, 4.5, "the original is untouched");
+  const slower = setAt(CIRCLE, find("breathing").settings[0]!.path, 6);
+  assert.equal((slower.racks!.breathing as unknown as { knobs: { period: number } }).knobs.period, 6);
+  assert.equal(CIRCLE.racks.breathing.knobs.period, 4.5, "the original is untouched");
 });

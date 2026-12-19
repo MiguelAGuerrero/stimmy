@@ -14,10 +14,10 @@ const patch: Patch = {
     ...gate("beatGate", "hit"),
     hits: { op: "history", when: "beatGate.on", size: 4 },
     ...steadyBeat("plain", "hits"),
-    // The circle's mood, as written in its excitement rack.
-    ...buildNodes(CIRCLE.racks.excitement.nodes, LIBRARY),
+    // The circle's mood: the swing behaviour, as its excitement rack uses it.
+    ...buildNodes({ excitement: { expression: CIRCLE.racks.excitement.behaviour, in: { beat: "hit" }, knobs: CIRCLE.racks.excitement.knobs } }, LIBRARY),
   },
-  links: [{ from: "mood", to: "hue", scale: 1 }],
+  links: [{ from: "excitement.amount", to: "hue", scale: 1 }],
 };
 
 /** Hit at each listed second (one step each), then run until `until`; return the state. */
@@ -32,7 +32,7 @@ function play(tapTimes: number[], until: number, watch?: (state: State, time: nu
   return state;
 }
 
-const phase = (state: State) => state.nodes.mood!.group!.phase;
+const phase = (state: State) => state.nodes["excitement.amount"]!.group!.phase;
 
 test("four evenly spaced hits are a steady beat; the average gap is the beat", () => {
   const state = play([0, 0.5, 1, 1.5], 1.52);
