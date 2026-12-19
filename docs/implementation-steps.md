@@ -1104,6 +1104,24 @@ The page steps the scene 120 times a second, whatever the screen's rate (`web/st
 
 The Step button, while paused, takes one engine step (a 120th of a second, not a 60th). Sources, events, the Console and the Timeline go step by step; the shapes are drawn once a frame. Nothing in the engine changed. Checked: 120 steps a second at 30, 50, 60, 90, 120 and 144 Hz (`test/stepper.test.ts`); on a phone and a desktop, a tap pulses and the meter shows the frame's steps; the sound editor's Preview plays, ends and returns. 241 tests.
 
+### Step 60: parameters and feeds; the circle's tap reactions leave it (expressions plan, step 2, first half)
+
+An entity's inputs are now its **parameters** (`exposes.parameters`, model review point 5): the named values it reacts to, each with a range and an `about`. Its nodes read them by name, as before.
+
+What turns the scene's inputs into an entity's parameters is its **feeds** (`Feeds` in `src/scene/entity.ts`, model review point 6): nodes that read the scene's inputs, and the node that gives each parameter. They are stepped before the entity each step, with their own memory, and what they give is merged with any signal for the same parameter (as a direction's if it can go below 0, else as a level's). A definition carries default feeds; a placement may replace them (`feeds`), or remove them (`null`). A scene entity now hears (`LiveEntity.hears`) its parameters and the inputs its feeds read, and signals, shaping, routes and the page all go by that. A rebuild carries the feeds' memory as it does the entity's.
+
+The circle is rewritten on these terms:
+
+- **Parameters**: `energy` (it swells and glows), `heat` (it shrinks, trembles and glows; below 0 it springs out), `size`, and `beat` (a beat landed, counted for its mood).
+- **What they look like**, in the circle: energy moves the radius 40 and the glow 1; heat moves the radius −40 and the glow 0.9, and makes it tremble (2 px either way at full heat, its clock resting while calm); size moves the radius 20. Red when big, breathing and the mood are its own, as before; the mood now counts beats.
+- **Its default feeds**: a tap gives a Pulse (step 58), and taps in a flurry build on it, as energy; the expression slider adds to energy; a hold builds heat and, on release, springs it back past calm; the mod slider makes it smaller; a tap is also a beat.
+
+The look moves a little: a tap's glow follows the pulse at 0.7 rather than 0.4; the hold's glow and its shrink are one curve; the tremble follows heat rather than starting at full compression; and a quick tap falls along Pulse's single curve (step 58). The small circle takes the same feeds, its links scaled as before.
+
+In the page, the Inspector lists what an entity hears: its parameters, tagged "parameter" with what each means, then the scene's inputs its feeds read (pads for a tap and a hold, sliders for the rest). Sources, sounds and "Heard by" go by what it hears. The Graph and Devices still show the entity's own patch only; its feeds will show when the Graph becomes the editor (plan step 4). Templates do not have feeds yet.
+
+Checked: on a phone, a hold shrinks the circle and brightens it, a steady four taps excite it and a fifth sends a ring, the Inspector lists its four parameters and four heard inputs; the sound editor's Preview still plays through. 247 tests.
+
 ## Not built yet, or open
 
 | Item | Status |

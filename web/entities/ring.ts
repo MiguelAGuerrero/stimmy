@@ -64,7 +64,7 @@ export const RING = {
     events: {},
     // Given by the pool: "from" and the colour when woken, held for its life;
     // "wake" on its first step.
-    inputs: {
+    parameters: {
       from: { min: 0, max: 400 },
       l: { min: 0, max: 1 },
       c: { min: 0, max: 0.37 },

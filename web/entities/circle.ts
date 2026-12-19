@@ -4,8 +4,11 @@
 // library's registry, LIBRARY).
 //
 //   properties  what the renderer draws it with
-//   nodes       what it does with its inputs (note, hit, expression, mod)
-//   links       how much each node moves each property
+//   parameters  what it reacts to: energy, heat, size and beat (in exposes)
+//   nodes       what it does with them: its tremble, and red when big
+//   links       how much each parameter and node moves each property
+//   feeds       by default, what gives its parameters from the scene's
+//               inputs: a tap pulses its energy, a hold builds its heat
 //   racks  what can be assigned to it: breathing, from the library, and
 //               excitement, its own mood
 //   exposes     its surface: all the rest of the scene may use
@@ -35,64 +38,71 @@ export const CIRCLE = {
     "fill.h": { rest: 258.2 },
   },
   nodes: {
-    // One gate per button, shared by everything the button drives.
-    noteGate: { preset: "gate", input: "note" },
-    hitGate: { preset: "gate", input: "hit" },
-    // Anticipation and drop: holding slowly compresses the circle and builds its
-    // glow; releasing cuts the build and springs it back out past rest. While
-    // held at full compression it trembles, to show the tension.
-    buildAndSpring: {
-      preset: "adsr",
-      trigger: { on: "noteGate.on", off: "noteGate.off" },
-      attack: { duration: 2.5, curve: "easeOut" },
-      sustain: 1,
-      release: { duration: 0.8, curve: "elasticOut" },
-      sustainPhase: { phase: "wobble", value: 1, depth: 0.05, period: 0.16 },
-    },
-    buildAndFade: {
-      preset: "adsr",
-      trigger: { on: "noteGate.on", off: "noteGate.off" },
-      attack: { duration: 2.5, curve: "easeIn" },
-      sustain: 1,
-      release: { duration: 0.25, curve: "easeOut" },
-    },
-    // A pulse: sustain 0, so it rises and returns whether the hit is short or
-    // held. One envelope, shared by radius and glow.
-    pulse: {
-      preset: "adsr",
-      trigger: { on: "hitGate.on", off: "hitGate.off" },
-      attack: { duration: 0.06, curve: "easeOut" },
-      decay: { duration: 0.45, curve: "easeOut" },
-      sustain: 0,
-      release: { duration: 0.45, curve: "easeOut" },
-    },
-    // History: the last four hits. Hits less than 1.2 seconds apart build on
-    // each other: every recent hit beyond the first makes the pulse bigger.
-    hits: { op: "history", when: "hitGate.on", size: 4 },
-    flurry: { preset: "countWithin", from: "hits", size: 4, seconds: 1.2 },
-    "flurry.extra": { op: "add", a: "flurry", b: -1 },
-    "flurry.clamped": { op: "clamp", x: "flurry.extra", min: 0, max: 3 },
-    burst: { op: "multiply", a: "pulse", b: "flurry.clamped" },
+    // A beat it was given: counted for its mood, and announced as "hit".
+    beatGate: { preset: "gate", input: "beat" },
+    hits: { op: "history", when: "beatGate.on", size: 4 },
+    // Heat makes it tremble: a quick shake, from nothing when calm to 2 px
+    // either way when fully tense. The shake's clock rests while it is calm.
+    "shake.calm": { op: "compare", a: "heat", test: "<=", b: 0 },
+    "shake.clock": { op: "age", reset: "shake.calm" },
+    "shake.cycles": { op: "divide", a: "shake.clock", b: 0.16 },
+    "shake.wave": { op: "wave", x: "shake.cycles", shape: "sine" },
+    "shake.centred": { op: "add", a: "shake.wave", b: -0.5 },
+    "shake.tense": { op: "clamp", x: "heat", min: 0, max: 1 },
+    shake: { op: "multiply", a: "shake.centred", b: "shake.tense" },
     // Big while the radius, as drawn, is above 115 px. It reads the radius
     // property itself, after its range.
     big: { op: "compare", a: "radius", test: ">", b: 115 },
     // Fades in and out over 0.3 seconds, and drives every colour channel.
     redness: { preset: "transition", input: "big", duration: 0.3, curve: "easeInOut" },
   },
+  // What each parameter looks like.
   links: [
-    { from: "expression", to: "radius", scale: 40 },
-    { from: "expression", to: "glow", scale: 1 },
-    { from: "mod", to: "radius", scale: -20 },
-    { from: "buildAndSpring", to: "radius", scale: -40 },
-    { from: "buildAndFade", to: "glow", scale: 0.9 },
-    { from: "pulse", to: "radius", scale: 28 },
-    { from: "pulse", to: "glow", scale: 0.4 },
-    { from: "burst", to: "radius", scale: 14 },
-    { from: "burst", to: "glow", scale: 0.1 },
+    { from: "energy", to: "radius", scale: 40 },
+    { from: "energy", to: "glow", scale: 1 },
+    { from: "heat", to: "radius", scale: -40 },
+    { from: "heat", to: "glow", scale: 0.9 },
+    { from: "shake", to: "radius", scale: 4 },
+    { from: "size", to: "radius", scale: 20 },
     { from: "redness", to: "fill.l", scale: -0.18404463938544846 },
     { from: "redness", to: "fill.c", scale: 0.17168330773615673 },
     { from: "redness", to: "fill.h", scale: 131.0338851923426 },
   ],
+  // What feeds its parameters by default, from the scene's inputs: placed
+  // with it, and replaceable by the scene (docs/expressions-plan.md).
+  feeds: {
+    about: "a tap pulses its energy, a hold builds its heat, a beat is counted",
+    nodes: {
+      hitGate: { preset: "gate", input: "hit" },
+      noteGate: { preset: "gate", input: "note" },
+      // A tap: a quick rise and fall of energy.
+      pulse: { expression: "pulse", in: { beat: "hitGate.on" } },
+      // Taps less than 1.2 seconds apart build on each other: every recent tap
+      // beyond the first makes the pulse bigger.
+      hits: { op: "history", when: "hitGate.on", size: 4 },
+      flurry: { preset: "countWithin", from: "hits", size: 4, seconds: 1.2 },
+      "flurry.extra": { op: "add", a: "flurry", b: -1 },
+      "flurry.clamped": { op: "clamp", x: "flurry.extra", min: 0, max: 3 },
+      burst: { op: "multiply", a: "pulse.amount", b: "flurry.clamped" },
+      "lively.pulse": { op: "multiply", a: "pulse.amount", b: 0.7 },
+      "lively.burst": { op: "multiply", a: "burst", b: 0.35 },
+      "lively.both": { op: "add", a: "lively.pulse", b: "lively.burst" },
+      // The expression slider adds to it.
+      lively: { op: "add", a: "lively.both", b: "expression" },
+      // A hold: heat builds slowly, and on release springs back past calm.
+      hold: {
+        preset: "adsr",
+        trigger: { on: "noteGate.on", off: "noteGate.off" },
+        attack: { duration: 2.5, curve: "easeOut" },
+        sustain: 1,
+        release: { duration: 0.8, curve: "elasticOut" },
+      },
+      // The mod slider makes it smaller.
+      smaller: { op: "multiply", a: "mod", b: -1 },
+      struck: { op: "multiply", a: "hit", b: 1 },
+    },
+    gives: { energy: "lively", heat: "hold", size: "smaller", beat: "struck" },
+  },
   racks: {
     // One slow cycle every 4.5 seconds: the circle swells 6.4 px and glows a little.
     breathing: { rack: "breathing", about: "swells and glows every 4.5 s", id: "breath", period: 4.5, drives: { radius: 6.4, glow: 0.12 } },
@@ -104,7 +114,7 @@ export const CIRCLE = {
       about: "a steady beat of four hits swings the hue",
       nodes: {
         "mood.rhythm": { preset: "steadyBeat", from: "hits" },
-        "mood.detected": { op: "multiply", a: "hitGate.on", b: "mood.rhythm" },
+        "mood.detected": { op: "multiply", a: "beatGate.on", b: "mood.rhythm" },
         // The beat in seconds, latched at the last detection; two beats a swing.
         "mood.beat": { op: "latch", value: "mood.rhythm.interval", when: "mood.detected", initial: 0.5 },
         "mood.swing": { op: "multiply", a: "mood.beat", b: 2 },
@@ -125,7 +135,7 @@ export const CIRCLE = {
         },
         // "mood=excited" reads 1 while the mood is in that state; a gate on it
         // gives the steps it is entered.
-        excitedHit: { op: "multiply", a: "hitGate.on", b: "mood=excited" },
+        excitedHit: { op: "multiply", a: "beatGate.on", b: "mood=excited" },
         "mood.isExcited": { preset: "gate", input: "mood=excited" },
         "mood.isSettling": { preset: "gate", input: "mood=settle" },
       },
@@ -146,14 +156,14 @@ export const CIRCLE = {
     // Everything the renderer draws it with.
     properties: ["radius", "glow", "fill.l", "fill.c", "fill.h"],
     // A hit landed, carrying the circle's radius at that moment.
-    events: { hit: { when: "hitGate.on", carry: { from: "radius" } } },
-    // What it can be given, each from 0 to 1. A page gives hit and note by
-    // gesture, and the others by slider.
-    inputs: {
-      expression: { min: 0, max: 1 },
-      mod: { min: 0, max: 1 },
-      hit: { min: 0, max: 1 },
-      note: { min: 0, max: 1 },
+    events: { hit: { when: "beatGate.on", carry: { from: "radius" } } },
+    // The named values it reacts to. Its feeds give them from the scene's
+    // inputs; a slider or a route can give them too.
+    parameters: {
+      energy: { min: 0, max: 1, about: "how lively it is: it swells and glows" },
+      heat: { min: -1, max: 1, about: "how tense it is: it shrinks, trembles and glows; below 0 it springs out" },
+      size: { min: -1, max: 1, about: "how big it sits" },
+      beat: { min: 0, max: 1, about: "a beat landed: counted for its mood" },
     },
   },
 } as const satisfies EntityDefinition;

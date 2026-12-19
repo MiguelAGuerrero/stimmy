@@ -1,20 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SCENE } from "../web/scene.ts";
+import { createScene } from "../src/scene/index.ts";
+import { LIBRARY } from "../src/library/index.ts";
 import { DEFAULT_INPUTS, inputNames, rangeOf, useInputs, wordOf } from "../web/vocabulary.ts";
 import { metronomePatch, holderPatch, OUT } from "../web/sources/index.ts";
 
-test("every input of the scene's entities is a defined input, with its shape's range", () => {
-  // A template's inputs are the settings its spawn route gives (the ring's
-  // `from`): private to it, as the vocabulary allows.
-  const definitions = Object.values(SCENE.entities).map((p) => p.definition);
-  for (const definition of definitions) {
-    for (const [input, range] of Object.entries(definition.exposes.inputs ?? {})) {
-      const word = wordOf(input);
-      assert.ok(word, `${input} is not defined`);
-      assert.deepEqual(range, rangeOf(word.shape), input);
+test("every input the scene's entities hear is a defined input; their parameters are their own", () => {
+  // An entity hears the scene's inputs through its feeds; its parameters
+  // (energy, heat) are its own words, and a template's (the ring's `from`)
+  // are what its spawn route gives.
+  useInputs(SCENE.inputs);
+  const world = createScene(SCENE, LIBRARY);
+  for (const live of Object.values(world.entities)) {
+    const parameters = live.entity.exposes.parameters ?? {};
+    for (const input of live.hears.filter((name) => !Object.hasOwn(parameters, name))) assert.ok(wordOf(input), `${input} is not defined`);
+    for (const [name, range] of Object.entries(parameters)) {
+      const word = wordOf(name);
+      if (word !== undefined) assert.deepEqual({ min: range.min, max: range.max }, rangeOf(word.shape), name);
     }
   }
+  assert.deepEqual(world.entities.circle!.hears, ["energy", "heat", "size", "beat", "hit", "note", "expression", "mod"]);
 });
 
 test("the generators give one value, whichever input they are set to drive", () => {

@@ -21,7 +21,8 @@
 //
 //   properties  the values a renderer reads (radius, glow, colour ...)
 //   events      named moments, each a flag of the patch, carrying values
-//   inputs      what it can be given (loudness, tap ...), each with its range
+//   parameters  the named values it reacts to (energy, heat ...), each with
+//               its range: what signals and its feeds give it
 //
 // Entities see each other only through events: nothing outside reads an
 // entity's nodes or states. A change of state that matters outside is
@@ -44,8 +45,18 @@ export interface ExposedEvent {
 export interface Surface {
   readonly properties: readonly string[];
   readonly events: Readonly<Record<string, ExposedEvent>>;
-  /** The inputs it reads, with the values each may take. An editor offers these. */
-  readonly inputs?: Readonly<Record<string, Range>>;
+  /**
+   * Its parameters: the named values it reacts to (energy, heat), each with
+   * the values it may take. Its nodes read them by name. Signals and its
+   * feeds give them; an editor offers them.
+   */
+  readonly parameters?: Readonly<Record<string, Parameter>>;
+}
+
+/** A parameter: the values it may take, and what it means. */
+export interface Parameter extends Range {
+  /** One line saying what it is, for an editor ("how lively it is"). */
+  readonly about?: string;
 }
 
 /** An entity as it runs: its patch, and the surface it shows the scene. */
@@ -124,7 +135,27 @@ export interface EntityDefinition {
   readonly shape?: string;
   /** The racks that can be assigned to it, by name. */
   readonly racks?: Readonly<Record<string, RackDefinition>>;
+  /**
+   * What feeds its parameters by default, from the scene's inputs: placed
+   * with it, and replaced by a scene that says otherwise (scene.ts).
+   */
+  readonly feeds?: Feeds;
   readonly exposes: Surface;
+}
+
+/**
+ * What feeds an entity's parameters: nodes that read the scene's inputs (a
+ * tap, a hold, a sound's marks), and the node that gives each parameter.
+ * Stepped before the entity, each step, with its own memory; what it gives is
+ * merged with any signal for the same parameter. A tap pulsing a circle's
+ * energy is a feed: the circle says what energy looks like.
+ */
+export interface Feeds {
+  /** One line saying what it does, for an editor. */
+  readonly about?: string;
+  readonly nodes: Readonly<Record<string, NodeDefinition>>;
+  /** Parameter → the node that gives it. */
+  readonly gives: Readonly<Record<string, string>>;
 }
 
 // ---------------------------------------------------------------- the registry
@@ -273,7 +304,7 @@ export function eventRules(entity: Entity): EventRule[] {
  * reads nodes that exist, and no input shares a name with a node.
  */
 export function checkEntity(entity: Entity): void {
-  for (const name of Object.keys(entity.exposes.inputs ?? {})) {
+  for (const name of Object.keys(entity.exposes.parameters ?? {})) {
     if (name in entity.patch.properties || name in (entity.patch.nodes ?? {})) throw new Error(`the input "${name}" is also a node`);
   }
   for (const name of entity.exposes.properties) {

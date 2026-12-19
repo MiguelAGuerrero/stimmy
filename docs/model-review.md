@@ -65,6 +65,8 @@ Today's `$` substitution stays, for settings only.
 
 **Recommendation.** Keep the scene's as **inputs** (what a person gives: a tap, a hold, a sound). Call an entity's **parameters**, the word Unity's Animator, Niagara and material instances all use. The editor can then say "a tap feeds the circle's energy" without the same word meaning two things.
 
+**As built (step 60):** `exposes.parameters`, each with a range and an `about`.
+
 ### 6. Where an entity's reactions live: on the prefab, changeable in the scene
 
 **What they do.** A Unity prefab usually carries its own reaction to input: a component on it, such as PlayerInput or a script, that is placed in the scene along with it and can be overridden there. The scene adds only what is particular to it.
@@ -72,6 +74,8 @@ Today's `$` substitution stays, for settings only.
 **Here.** Decided: the circle's tap reactions leave the circle and go into the scene. That is right for what belongs to this scene. But an entity taken from the entity library would arrive inert, and every instance would need its feeds wired again.
 
 **Recommendation.** An entity definition may carry **default feeds** (a tap → Pulse → energy), placed with it and overridable per scene, like any other override. The circle's own definition then says only what energy, heat and swing look like. The scene's copy of the circle carries the feeds, so the owner's decision holds and an entity from the library still works when dropped in.
+
+**As built (step 60):** `feeds` on a definition, replaced (or removed with `null`) by a placement; stepped before the entity with their own memory. A placement replaces them whole; overriding a single feed waits for overrides in general (point 3).
 
 ### 7. Components need a place, and properties need types
 

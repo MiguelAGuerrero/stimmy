@@ -101,7 +101,11 @@ const GESTURES = played(BINDINGS);
 /** What the inspector's sliders give each entity, by input. */
 const given: Record<string, Record<string, number>> = {};
 for (const [name, live] of Object.entries(world.entities)) {
-  given[name] = Object.fromEntries(Object.entries(live.entity.exposes.inputs ?? {}).filter(([input]) => !GESTURES.includes(input)).map(([input, range]) => [input, range.min]));
+  // Everything it hears but gestures: its parameters, and the inputs its feeds read. Each starts at 0, or the nearest its range allows.
+  const parameters = live.entity.exposes.parameters ?? {};
+  given[name] = Object.fromEntries(
+    live.hears.filter((input) => !GESTURES.includes(input)).map((input) => [input, Object.hasOwn(parameters, input) ? Math.min(parameters[input]!.max, Math.max(parameters[input]!.min, 0)) : 0]),
+  );
 }
 /**
  * Sources: patches that tap or hold on their own, shown in the device chain
@@ -173,9 +177,9 @@ function signalsNow(): Signal[] {
   const signals: Signal[] = [];
   for (const [name, live] of Object.entries(world.entities)) {
     for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
-    const listens = live.entity.exposes.inputs ?? {};
+    // What it hears: its parameters, and what its feeds read (a tap, a hold).
     for (const input of GESTURES) {
-      if (!Object.hasOwn(listens, input)) continue;
+      if (!live.hears.includes(input)) continue;
       const value = hand.read(name, input);
       if (name === selected) handNow[input] = value;
       signals.push({ input, value, to: [name] });
@@ -426,7 +430,7 @@ function showPanels(): void {
     label: labelOf(name),
     colour: (frame, assigned) => (assigned ? GROUP_COLOURS[Math.max(modulation.groups.indexOf(frame), 0) % GROUP_COLOURS.length]! : "#4a4f6a"),
     generators: sources
-      .filter((source) => source.drives in (live.entity.exposes.inputs ?? {}))
+      .filter((source) => live.hears.includes(source.drives))
       .map((source): GeneratorView => ({
         name: source.name,
         input: source.drives,
@@ -437,7 +441,7 @@ function showPanels(): void {
       .concat(
         soundGenerators()
           .flatMap((sound) =>
-            sound.words.filter((word) => word in (live.entity.exposes.inputs ?? {})).map((word) => ({ name: sound.label, id: soundKey(sound.id, word), input: word, what: "a sound: its marks, while it plays", on: sound.playing, settings: [] })),
+            sound.words.filter((word) => live.hears.includes(word)).map((word) => ({ name: sound.label, id: soundKey(sound.id, word), input: word, what: "a sound: its marks, while it plays", on: sound.playing, settings: [] })),
           ),
       ),
     setGenerator: (generator, on) => {
@@ -506,7 +510,7 @@ function showPatch(): void {
   if (!shell.showing("graph")) return;
   const name = selected;
   const live = world.entities[name]!;
-  const offered = sources.filter((source) => source.drives in (live.entity.exposes.inputs ?? {}));
+  const offered = sources.filter((source) => live.hears.includes(source.drives));
   const isOn = (source: Source) => source.state !== undefined;
   const graph = patchGraph(name, live, LIBRARY, offered.map((source) => ({ name: source.name, input: source.drives })));
   const state = live.state;
@@ -587,7 +591,7 @@ let soundboard: Soundboard | undefined;
 sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), player, {
   heardBy: (words) =>
     Object.entries(world.entities)
-      .filter(([, live]) => words.some((word) => Object.hasOwn(live.entity.exposes.inputs ?? {}, word)))
+      .filter(([, live]) => words.some((word) => live.hears.includes(word)))
       .map(([name]) => ({ name, label: labelOf(name) })),
   beforePlay: () => {
     if (!transport.paused) return undefined;

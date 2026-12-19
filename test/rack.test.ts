@@ -63,8 +63,8 @@ test("carryState starts afresh a node whose definition changed", () => {
 /** Four hits 0.5 s apart, as the circle sees them. */
 function tapFour(patch: Patch, state: ReturnType<typeof createState>) {
   for (let t = 0; t < 4; t++) {
-    step(patch, state, { hit: 1 }, 0.01);
-    for (let i = 0; i < 49; i++) step(patch, state, { hit: 0 }, 0.01);
+    step(patch, state, { beat: 1 }, 0.01);
+    for (let i = 0; i < 49; i++) step(patch, state, { beat: 0 }, 0.01);
   }
 }
 

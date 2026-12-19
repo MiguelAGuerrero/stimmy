@@ -17,6 +17,7 @@
 // an edit does not lose the editor's place (finding 28.1).
 
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
+import { rangeOfShape } from "../../src/scene/index.ts";
 import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
@@ -66,9 +67,15 @@ function format(value: number): string {
 
 /**
  * An input's word: its name (if `named`), its shape tagged in the shape's
- * colour, and what it is for; or "private" for an input outside the vocabulary.
+ * colour, and what it is for; for one of the entity's parameters, "parameter"
+ * and what it means (`about`); or "private" for any other input outside the
+ * vocabulary.
  */
-function wordLabel(input: string, named: boolean): HTMLElement {
+function wordLabel(input: string, named: boolean, about?: string): HTMLElement {
+  if (about !== undefined) {
+    const tag = el("span", "shape private", "parameter");
+    return el("span", "word", ...(named ? [el("b", "", input), " "] : []), tag, el("small", "", about));
+  }
   const word = wordOf(input);
   const tag = el("span", "shape", word?.shape ?? "private");
   if (word !== undefined) tag.style.color = tag.style.borderColor = SHAPE_COLOURS[word.shape];
@@ -255,8 +262,10 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     container.append(reset);
   }
 
-  // Inputs: sliders, and pads for gestures.
-  const inputs = Object.entries(live.entity.exposes.inputs ?? {});
+  // What it hears: its parameters, and the scene's inputs its feeds read.
+  // Sliders, and pads for gestures.
+  const parameters = live.entity.exposes.parameters ?? {};
+  const inputs = live.hears.map((input): [string, Range] => [input, Object.hasOwn(parameters, input) ? parameters[input]! : rangeOfInput(input)]);
   container.append(el("h4", "", "Inputs"));
   for (const [input, range] of inputs) {
     const generators = hooks.generators(input);
@@ -327,7 +336,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       hooks.setInput(input, slider.valueAsNumber);
       output.textContent = slider.valueAsNumber.toFixed(2);
     });
-    container.append(el("label", "row", wordLabel(input, true), slider, output));
+    container.append(el("label", "row", wordLabel(input, true, Object.hasOwn(parameters, input) ? parameters[input]!.about ?? "" : undefined), slider, output));
     if (wired.length > 0) container.append(el("p", "hint", ...wired));
   }
   if (inputs.some(([input]) => hooks.gestures.includes(input))) {
@@ -361,3 +370,9 @@ function edit(spec: Property, key: "rest" | "min" | "max", value: number): Prope
 
 /** How far an entity may be placed from its parent or the centre, in px, so it can't be lost (30.3). */
 const FARTHEST = 2000;
+
+/** The values a scene's input takes, by its shape; 0 to 1 if the scene does not define it. */
+function rangeOfInput(input: string): Range {
+  const word = wordOf(input);
+  return word === undefined ? { min: 0, max: 1 } : rangeOfShape(word.shape);
+}

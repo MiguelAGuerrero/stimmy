@@ -19,12 +19,14 @@ test("the page's scene is plain data: it survives a JSON round trip unchanged", 
 });
 
 test("an entity stepped in a scene runs exactly as it does alone", () => {
-  const world = createScene(SCENE, LIBRARY);
+  // Without its feeds, so the scene gives it exactly what it is given alone.
+  const world = createScene({ ...SCENE, entities: { ...SCENE.entities, circle: { ...SCENE.entities.circle, feeds: null } } }, LIBRARY);
   const alone = instantiate(CIRCLE, SCENE.entities.circle.racks, LIBRARY);
   const state = createState(alone.patch);
+  const beats = (i: number) => ({ beat: BAR(i).hit });
   for (let i = 0; i < 400; i++) {
-    stepScene(world, aimed({ circle: BAR(i) }), 0.01);
-    step(alone.patch, state, BAR(i), 0.01);
+    stepScene(world, aimed({ circle: beats(i) }), 0.01);
+    step(alone.patch, state, beats(i), 0.01);
   }
   assert.deepEqual(world.entities.circle!.state, state);
 });
@@ -107,15 +109,15 @@ test("an entity's label is kept through a rebuild and a move", () => {
 
 test("the circle declares its inputs, and an input may not share a node's name", () => {
   const circle = instantiate(CIRCLE, [], LIBRARY);
-  assert.deepEqual(Object.keys(circle.exposes.inputs ?? {}), ["expression", "mod", "hit", "note"]);
-  const clash = { ...CIRCLE, exposes: { ...CIRCLE.exposes, inputs: { hits: { min: 0, max: 1 } } } };
+  assert.deepEqual(Object.keys(circle.exposes.parameters ?? {}), ["energy", "heat", "size", "beat"]);
+  const clash = { ...CIRCLE, exposes: { ...CIRCLE.exposes, parameters: { hits: { min: 0, max: 1 } } } };
   assert.throws(() => instantiate(clash, [], LIBRARY), /the input "hits" is also a node/);
 });
 
 // ---------------------------------------------------------------- routes
 
 /** A ring that takes only where it starts, so the circle's plain "hit" (carrying "from") can spawn it. */
-const PLAIN_RING: EntityDefinition = { ...RING, exposes: { ...RING.exposes, inputs: { from: RING.exposes.inputs.from, wake: RING.exposes.inputs.wake } } };
+const PLAIN_RING: EntityDefinition = { ...RING, exposes: { ...RING.exposes, parameters: { from: RING.exposes.parameters.from, wake: RING.exposes.parameters.wake } } };
 
 const ringed = (routes: SceneDefinition["routes"], extra: Partial<SceneDefinition> = {}): SceneDefinition => ({
   entities: { circle: { definition: CIRCLE, racks: ["excitement"], position: O }, ...extra.entities },
@@ -157,13 +159,13 @@ test("a template instance announces ended when its life is up, and routes can li
 });
 
 test("a give route gives an input for one step, the next, with a carried value", () => {
-  const world = createScene(ringed([{ from: "circle", on: "hit", give: { to: "other", input: "expression", value: "from" } }], {
+  const world = createScene(ringed([{ from: "circle", on: "hit", give: { to: "other", input: "energy", value: "from" } }], {
     entities: { other: { definition: CIRCLE, racks: [], position: O } },
   }), LIBRARY);
   const first = stepScene(world, aimed({ circle: { hit: 1 } }), 0.01);
-  // The radius it carries (about 90) is held to "expression"'s range, 0 to 1 (review finding 29.7).
+  // The radius it carries (about 90) is held to "energy"'s range, 0 to 1 (review finding 29.7).
   assert.deepEqual(first.routed.map((r) => (r.kind === "give" ? r.value : -1)), [1]);
-  assert.deepEqual(world.pending, [{ input: "expression", value: 1, to: ["other"] }]);
+  assert.deepEqual(world.pending, [{ input: "energy", value: 1, to: ["other"] }]);
   assert.equal(world.entities.other!.state.values.radius, 80, "not this step");
   assert.equal(isSceneSettled(world), false, "an input is waiting");
   stepScene(world, aimed({ circle: { hit: 1 } }), 0.01);
@@ -297,7 +299,7 @@ test("an instance cut short by a spawn announces ended on the next step; one tha
 });
 
 test("a negative given value is given as it is, not floored at 0 (29.3)", () => {
-  const bipolar: EntityDefinition = { ...CIRCLE, exposes: { ...CIRCLE.exposes, inputs: { ...CIRCLE.exposes.inputs, mod: { min: -1, max: 1 } } } };
+  const bipolar: EntityDefinition = { ...CIRCLE, exposes: { ...CIRCLE.exposes, parameters: { ...CIRCLE.exposes.parameters, mod: { min: -1, max: 1 } } } };
   const world = createScene(ringed([{ from: "circle", on: "hit", give: { to: "other", input: "mod", value: -0.5 } }], {
     entities: { other: { definition: bipolar, racks: [], position: O } },
   }), LIBRARY);
@@ -312,7 +314,7 @@ test("a route's action, carried value, spawned inputs and given number are check
   bad({ from: "circle", on: "hit", spawn: "ring", give: { to: "circle", input: "hit", value: 1 } }, /must either spawn or give/);
   bad({ from: "circle", on: "hit", give: { to: "circle", input: "mod", value: "frm" } }, /gives "frm", which "hit" does not carry/);
   bad({ from: "circle", on: "beat", spawn: "ring" }, /spawns "ring", which takes "from", but "beat" does not carry it/);
-  bad({ from: "circle", on: "hit", give: { to: "circle", input: "mod", value: 2 } }, /gives 2, outside "mod"'s range 0 to 1/);
+  bad({ from: "circle", on: "hit", give: { to: "circle", input: "energy", value: 2 } }, /gives 2, outside "energy"'s range 0 to 1/);
   // The page's ring takes its colour too: a plain hit does not carry it.
   assert.throws(() => createScene({ ...ringed([{ from: "circle", on: "hit", spawn: "ring" }]), templates: { ring: { definition: RING, racks: [], position: O, size: 1, life: 1 } } }, LIBRARY), /takes "l"/);
 });
@@ -320,7 +322,9 @@ test("a route's action, carried value, spawned inputs and given number are check
 test("a new definition is checked against the routes that name the entity, and refused whole (29.6)", () => {
   const world = createScene(SCENE, LIBRARY);
   const small = world.entities.small!;
-  const deaf = { ...small.definition, exposes: { ...small.definition.exposes, inputs: { note: { min: 0, max: 1 } } } };
+  // Without feeds, it hears only its parameters, and has none called "hit".
+  const { feeds: _, ...unfed } = small.definition;
+  const deaf = { ...unfed, exposes: { ...small.definition.exposes, parameters: { note: { min: 0, max: 1 } } } };
   assert.throws(() => replaceEntity(world, "small", { definition: deaf }), /gives "hit", which "small" does not take/);
   assert.equal(world.entities.small, small, "unchanged");
   const circle = world.entities.circle!;
@@ -354,7 +358,7 @@ test("a cycle is reported against an entity in it (30.6)", () => {
 
 test("an instance spawned by an instance is its sibling: placed at the spawner's parent (30.5)", () => {
   // A spawn on "ended" needs "from", which ended does not carry; so chain through a template that takes nothing.
-  const bare: EntityDefinition = { ...PLAIN_RING, exposes: { ...PLAIN_RING.exposes, inputs: {} } };
+  const bare: EntityDefinition = { ...PLAIN_RING, exposes: { ...PLAIN_RING.exposes, parameters: {} } };
   const chained = createScene({
     entities: { circle: { definition: CIRCLE, racks: [], position: { x: 10, y: 0 } } },
     templates: {
