@@ -32,7 +32,7 @@ web/                     the app: one consumer of the engine
   bindings.ts            what a tap, a hold and each key give, and how strong a touch is from its properties, as data
   acts.ts                what the person does (holds, sources started), in one place, so loops can record it
   sources/               metronome and holder; a loop of acts (loop), tempo and the adaptive grid (tempo); a sound's marks (clip), editing them (marks), its levels (levels), trimming it (trim) and the wand that suggests marks (analyse)
-  audio/                 imported sounds: kept in IndexedDB, played with Web Audio; the example wind-up
+  audio/                 imported sounds: kept in IndexedDB, played with Web Audio in a pool of voices; the example wind-up
   render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
   ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, transport, timeline, console, project, the Graph (graph-view, its model entity-graph), sounds, the clip editor, the soundboard and the looper
   public/                PWA manifest, icons, service worker

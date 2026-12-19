@@ -1,8 +1,11 @@
 // Playing sounds: Web Audio, one source node per play, so the playhead can be
 // read from the audio clock and marks follow what is heard, not the frame
-// rate. One sound plays at a time per id; playing it again starts it again.
-// Stopping fades out over a few milliseconds, so it does not click; a sound
-// played again over itself lets the old play fade out longer, under the new.
+// rate. Each play is a voice. Played with `overlap` (a pad, a loop), a sound
+// plays again over itself, each voice to its end; otherwise playing it again
+// starts it again, the old voices fading out under the new. Voices are
+// pooled: at most VOICES_PER_SOUND of one sound and VOICES in all, the oldest
+// fading out to make room. Stopping fades out over a few milliseconds, so it
+// does not click.
 
 export interface Playing {
   readonly id: string;
@@ -21,10 +24,18 @@ export interface Player {
   unlock(): void;
   /** Decode a file into audio, refusing what the browser cannot read. */
   decode(bytes: Blob): Promise<AudioBuffer>;
-  /** Play `buffer` as `id` from `from` seconds to `length`, stopping that id if it was playing. */
-  play(id: string, buffer: AudioBuffer, length: number, ended: () => void, from?: number): Playing;
+  /**
+   * Play `buffer` as `id` from `from` seconds to `length`: a new voice. With
+   * `overlap`, over any voices of `id` already playing; without, they fade out
+   * under it. `ended` is told when this voice ends by itself.
+   */
+  play(id: string, buffer: AudioBuffer, length: number, ended: () => void, from?: number, overlap?: boolean): Playing;
+  /** Stop every voice of `id`. */
   stop(id: string): void;
+  /** The newest voice of `id`, if any plays: its playhead is the one shown. */
   playing(id: string): Playing | undefined;
+  /** Every voice of `id` playing, oldest first. */
+  voices(id: string): readonly Playing[];
   /** Hold every sound where it is (the transport's pause), or let them go on. */
   hold(on: boolean): void;
   /** While held, let the sounds play on for `seconds` and hold them again: the transport's Step. */
@@ -35,6 +46,10 @@ export interface Player {
 const FADE = 0.02;
 /** The fade of a sound played again over itself, in seconds: the old play fades under the new, not cut. */
 const RETRIGGER_FADE = 0.15;
+/** At most this many voices of one sound at once: the oldest fades out to make room. */
+export const VOICES_PER_SOUND = 6;
+/** At most this many voices in all, so a busy loop cannot pile up sound without end. */
+export const VOICES = 24;
 /** Milliseconds audio asked to start in a gesture has to start, before the next gesture makes it anew. */
 const ASKED_FOR = 400;
 
@@ -108,32 +123,40 @@ export function createPlayer(): Player {
   /** Make the audio anew, in a gesture, and play what was playing on from where it was. */
   const renew = () => {
     const old = context!;
-    const playing = [...now.values()].map((entry) => ({ ...entry, at: entry.playing.position() }));
+    const playing = voices.map((entry) => ({ ...entry, at: entry.playing.position() }));
     for (const entry of playing) entry.node.onended = null;
-    now.clear();
+    voices.length = 0;
     context = undefined;
     asked = undefined;
     void old.close().catch(() => undefined);
     silence(audio());
-    for (const entry of playing) if (entry.at < entry.length) start(entry.id, entry.buffer, entry.length, entry.ended, entry.at);
+    // Every voice plays on, as many as there were.
+    for (const entry of playing) if (entry.at < entry.length) start(entry.id, entry.buffer, entry.length, entry.ended, entry.at, true);
   };
   interface Entry { id: string; node: AudioBufferSourceNode; gain: GainNode; playing: Playing; buffer: AudioBuffer; length: number; ended: () => void }
-  const now = new Map<string, Entry>();
+  /** Every voice playing, oldest first. */
+  const voices: Entry[] = [];
 
-  const stop = (id: string, fade = FADE) => {
-    const found = now.get(id);
-    if (found === undefined) return;
-    now.delete(id);
+  /** Fade one voice out and forget it: it will not tell that it ended. */
+  const silenceVoice = (entry: Entry, fade: number) => {
+    const at = voices.indexOf(entry);
+    if (at >= 0) voices.splice(at, 1);
     const t = audio().currentTime;
-    found.gain.gain.setValueAtTime(found.gain.gain.value, t);
-    found.gain.gain.linearRampToValueAtTime(0, t + fade);
-    found.node.onended = null;
-    found.node.stop(t + fade);
+    entry.gain.gain.setValueAtTime(entry.gain.gain.value, t);
+    entry.gain.gain.linearRampToValueAtTime(0, t + fade);
+    entry.node.onended = null;
+    entry.node.stop(t + fade);
+  };
+  const stop = (id: string, fade = FADE) => {
+    for (const entry of voices.filter((v) => v.id === id)) silenceVoice(entry, fade);
   };
 
-  /** Play `buffer` as `id` from `from` seconds to `length`, stopping that id if it was playing. */
-  function start(id: string, buffer: AudioBuffer, length: number, ended: () => void, from = 0): Playing {
-    stop(id, RETRIGGER_FADE);
+  function start(id: string, buffer: AudioBuffer, length: number, ended: () => void, from = 0, overlap = false): Playing {
+    if (!overlap) stop(id, RETRIGGER_FADE);
+    // The pool: the oldest voice of this sound, then the oldest of all, fades out to make room.
+    const own = voices.filter((v) => v.id === id);
+    for (let i = 0; i <= own.length - VOICES_PER_SOUND; i++) silenceVoice(own[i]!, RETRIGGER_FADE);
+    while (voices.length >= VOICES) silenceVoice(voices[0]!, RETRIGGER_FADE);
     const ctx = audio();
     const node = ctx.createBufferSource();
     node.buffer = buffer;
@@ -142,12 +165,14 @@ export function createPlayer(): Player {
     const begun = ctx.currentTime;
     node.start(begun, from, Math.max(0, length - from));
     const playing: Playing = { id, length, from, position: () => Math.min(from + ctx.currentTime - begun, length) };
+    const entry: Entry = { id, node, gain, playing, buffer, length, ended };
     node.onended = () => {
-      if (now.get(id)?.node !== node) return;
-      now.delete(id);
+      const at = voices.indexOf(entry);
+      if (at < 0) return;
+      voices.splice(at, 1);
       ended();
     };
-    now.set(id, { id, node, gain, playing, buffer, length, ended });
+    voices.push(entry);
     return playing;
   }
 
@@ -161,9 +186,10 @@ export function createPlayer(): Player {
     },
     play: start,
     stop: (id) => stop(id),
-    playing: (id) => now.get(id)?.playing,
+    playing: (id) => voices.filter((v) => v.id === id).at(-1)?.playing,
+    voices: (id) => voices.filter((v) => v.id === id).map((v) => v.playing),
     nudge(seconds) {
-      if (!held || context === undefined || now.size === 0 || document.hidden) return;
+      if (!held || context === undefined || voices.length === 0 || document.hidden) return;
       const ctx = context;
       // Resuming and suspending take a moment each, so a nudge overshoots: what
       // was played beyond what was asked is owed back, and later steps wait it out.

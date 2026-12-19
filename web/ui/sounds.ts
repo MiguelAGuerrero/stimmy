@@ -158,7 +158,7 @@ export interface Sounds {
   value(id: string, word: string): number;
   /** Play a sound from the start, or stop it. */
   toggle(id: string): void;
-  /** Play a sound from the start, even if it is playing. */
+  /** Play a sound from the start, over itself if it is playing: a new voice (a pad, a loop). */
   restart(id: string): void;
   stop(id: string): void;
 }
@@ -372,8 +372,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   // ---- Playing and deleting --------------------------------------------
 
-  /** Play `record` from `from`; `choose` makes it the panel's chosen sound (a pad on the soundboard does not, 48.L5). */
-  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true) => {
+  /**
+   * Play `record` from `from`; `choose` makes it the panel's chosen sound (a
+   * pad on the soundboard does not, 48.L5). With `overlap`, over its voices
+   * already playing (a pad, a loop); without, it starts again.
+   */
+  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false) => {
     // Before anything is awaited, while still inside the touch that asked: iOS starts audio only there.
     player.unlock();
     if (choose) chosen = record.id;
@@ -391,7 +395,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         ended?.();
         show();
         hooks.changed();
-      }, from);
+      }, from, overlap);
       hintSilent();
       // A sound nothing listens to plays but moves nothing: say so (47.L4).
       const words = wordsOf(record);
@@ -714,7 +718,17 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   // ---- What the page reads -------------------------------------------------
 
-  const following = new Map<string, ReturnType<typeof followClip>>();
+  /** Each voice's follower of its marks, by the voice. */
+  const following = new Map<object, ReturnType<typeof followClip>>();
+  /** Two sets of values merged word by word: the larger, or for a direction (−1 to 1) the larger lean. */
+  const louder = (a: Record<string, number>, b: Record<string, number>): Record<string, number> => {
+    const out = { ...a };
+    for (const [word, value] of Object.entries(b)) {
+      const was = out[word];
+      out[word] = was === undefined || Math.abs(value) > Math.abs(was) ? value : was;
+    }
+    return out;
+  };
   const given = new Map<string, Record<string, number>>();
   /** What each playing sound's levels gave last, and, once it stops, their ease back to rest from there (50.L5). */
   const lastLevels = new Map<string, Record<string, number>>();
@@ -723,13 +737,23 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     frame(behind = 0) {
       const out: Record<string, number>[] = [];
       const now = performance.now() / 1000 - behind;
+      const alive = new Set<object>();
       for (const record of sounds) {
-        let follow = following.get(record.id);
-        if (follow === undefined) following.set(record.id, (follow = followClip()));
-        const playing = player.playing(record.id);
-        // Where it was at this step: `behind` seconds before now, not before it began.
-        const position = playing === undefined ? 0 : Math.max(playing.from, playing.position() - behind);
-        const marked = follow(record.marks, playing, position, playing?.from ?? 0);
+        // Each voice follows its own marks; what they give together is the
+        // largest of each word (a direction, the larger lean), as two sounds' are.
+        let marked: Record<string, number> | undefined;
+        let levels: Record<string, number> = {};
+        for (const playing of player.voices(record.id)) {
+          alive.add(playing);
+          let follow = following.get(playing);
+          if (follow === undefined) following.set(playing, (follow = followClip()));
+          // Where it was at this step: `behind` seconds before now, not before it began.
+          const position = Math.max(playing.from, playing.position() - behind);
+          const own = follow(record.marks, playing, position, playing.from);
+          if (own === undefined) continue;
+          marked = louder(marked ?? {}, own);
+          levels = louder(levels, levelInputs(record.levels ?? [], position));
+        }
         if (marked === undefined) {
           // Just stopped: its levels ease back to rest rather than snap; its marks stop at once.
           const last = lastLevels.get(record.id);
@@ -739,13 +763,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
           continue;
         }
         easing.delete(record.id);
-        // Its levels: the value under the playhead.
-        const levels = levelInputs(record.levels ?? [], position);
+        // Its levels: the value under each playhead.
         lastLevels.set(record.id, levels);
         const values = { ...marked, ...levels };
         given.set(record.id, values);
         out.push(values);
       }
+      // A voice that has ended is forgotten.
+      for (const playing of following.keys()) if (!alive.has(playing)) following.delete(playing);
       for (const [id, ease] of easing) {
         const values = sounds.some((sound) => sound.id === id) ? easedLevels(ease.from, now - ease.since) : undefined;
         if (values === undefined) {
@@ -773,7 +798,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     },
     restart(id) {
       const record = sounds.find((sound) => sound.id === id);
-      if (record !== undefined) void play(record, 0, undefined, false);
+      if (record !== undefined) void play(record, 0, undefined, false, true);
     },
     stop(id) {
       player.stop(id);

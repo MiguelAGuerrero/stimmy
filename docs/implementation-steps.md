@@ -1356,6 +1356,18 @@ The owner: a fixed 1/16 grid snaps, but will not hold syncopation or threes; use
 
 Checked: type check, 290 tests (eighths, a sixteenth in one beat only, triplets exactly a third apart, a far tap kept, an early tap, a release following), build; on an emulated phone a recorded loop shows a sixteenth beat in green, the grid turns off, loops record and replay as before.
 
+### Step 83: sounds overlap themselves, in a pool of voices (the owner's ask)
+
+The owner: a sound played again cut itself off, as one source; sounds should overlap, with some pooling. Each play is now a **voice** (`web/audio/player.ts`):
+
+- **Played with overlap** (a pad, and so a loop, through `sounds.restart`), a sound plays over itself, each voice to its own end. Played without (the Sounds panel's play, the clip editor), it starts again as before, the old voices fading out under the new over 150 ms (step 78).
+- **The pool:** at most 6 voices of one sound (`VOICES_PER_SOUND`) and 24 in all (`VOICES`); past either, the oldest fades out over 150 ms to make room. A Web Audio source node plays once and cannot be reused, so the pool limits voices rather than reusing nodes, as game audio engines cap and steal voices.
+- **Each voice follows its own marks** (a follower per voice, `web/ui/sounds.ts`), and what a sound gives is the voices' largest of each word (a direction, the larger lean), as two sounds' already are. A sound's levels ease back to rest only when its last voice ends.
+- `playing(id)` is the newest voice, whose playhead the panels show; `voices(id)` all of them; the ■ and `stop` stop every voice.
+- Made anew after iOS took the audio (step 71), every voice plays on.
+
+Checked: type check, 293 tests (three new, on a stand-in for Web Audio: voices overlap and end on their own, a play without overlap starts again, the pool's limits and the stopping of every voice), build; on an emulated phone three quick presses of a pad start three voices and stop none, the pad shows playing until the last ends 2 s after it began, and the ■ stops them all.
+
 ## Not built yet, or open
 
 | Item | Status |
