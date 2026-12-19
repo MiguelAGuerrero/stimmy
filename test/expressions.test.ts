@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createState, step, type Patch } from "../src/core/index.ts";
-import { buildNodes, type NodeDefinition, type Registry } from "../src/scene/index.ts";
+import { buildNodes, createScene, stepScene, type NodeDefinition, type Registry } from "../src/scene/index.ts";
+import { SCENE } from "../web/scene.ts";
 import { LIBRARY, PULSE, RAMP } from "../src/library/index.ts";
 
 /** A patch of these node definitions, built with `registry`. */
@@ -151,4 +152,21 @@ test("an input with a default holds it unfed, and moves with what feeds it (mode
   assert.ok(Math.abs(run("energy", { energy: 0.6 }) - 0.6 * one) < 1e-9, "fed by an input of the scene");
   // An input without a default must still be fed.
   assert.throws(() => buildNodes({ p: { expression: "pulse", in: {} } }, LIBRARY), /does not say what feeds the input "beat"/);
+});
+
+test("a pulse rises as high as its beat is hard: its richness comes from what plays it", () => {
+  const peakOf = (hit: number) => {
+    const world = createScene(SCENE, LIBRARY);
+    let most = 0;
+    stepScene(world, [{ input: "hit", value: hit, to: ["circle"] }], 1 / 120);
+    for (let i = 0; i < 30; i++) {
+      stepScene(world, [], 1 / 120);
+      most = Math.max(most, world.entities.circle!.feed!.state.nodes["pulse.amount"]!.output);
+    }
+    return most;
+  };
+  const soft = peakOf(0.4);
+  const hard = peakOf(1);
+  assert.ok(Math.abs(hard - 1) < 1e-3, `a full tap reaches 1 (${hard})`);
+  assert.ok(Math.abs(soft - 0.4) < 1e-3, `a soft one reaches 0.4 (${soft})`);
 });

@@ -49,8 +49,9 @@ export const RAMP = {
 /**
  * On a beat, rises to `height`, then falls back to 0: a ramp up whose done
  * starts a ramp down. A beat while it moves starts it again from where it is.
- * `height` is an input with a default of 1: feed it to make a pulse's size
- * follow something.
+ * `height` is an input with a default of 1, taken as the beat lands: feed it
+ * the beat's own value and a harder beat gives a bigger pulse, so the pulse
+ * stays simple and its richness comes from what plays it.
  */
 export const PULSE = {
   about: "on a beat, rises, then falls back",
@@ -63,9 +64,37 @@ export const PULSE = {
   },
   nodes: {
     last: { op: "previous", x: "amount" },
-    up: { expression: "ramp", in: { start: "beat", from: "last", to: "height" }, knobs: { duration: "$rise", curve: "easeOut" } },
+    // How high this beat takes it, held from the moment it lands.
+    peak: { op: "latch", value: "height", when: "beat" },
+    up: { expression: "ramp", in: { start: "beat", from: "last", to: "peak" }, knobs: { duration: "$rise", curve: "easeOut" } },
     down: { expression: "ramp", in: { start: "up.done", from: "up.amount", to: 0 }, knobs: { duration: "$fall", curve: "easeOut" } },
     // While rising, the rise; otherwise the fall.
     amount: { op: "mix", a: "down.amount", b: "up.amount", t: "up.active" },
+  },
+} as const satisfies ExpressionDefinition;
+
+/**
+ * While held, builds up toward `height` (1 by default); let go, it falls back
+ * to 0, springing a little past it. An envelope (adsr) with its own times as
+ * knobs: what a hold does, in one piece.
+ */
+export const SWELL = {
+  about: "while held, builds up; let go, it springs back",
+  label: "builds while held",
+  inputs: { hold: "span" },
+  outputs: { amount: "level" },
+  knobs: {
+    build: { default: 2.5, min: 0.001, about: "seconds to build up" },
+    release: { default: 0.8, min: 0.001, about: "seconds to spring back" },
+  },
+  nodes: {
+    held: { preset: "gate", input: "hold" },
+    amount: {
+      preset: "adsr",
+      trigger: { on: "held.on", off: "held.off" },
+      attack: { duration: "$build", curve: "easeOut" },
+      sustain: 1,
+      release: { duration: "$release", curve: "elasticOut" },
+    },
   },
 } as const satisfies ExpressionDefinition;

@@ -21,8 +21,12 @@ test("feed rows: each parameter with the inputs it reads and the parts it goes t
   assert.ok(!rows.flatMap((r) => r.parts).some((p) => p.name === "gate"), "a gate is quiet");
   assert.equal(size.parts[0]!.label, "reversed", "a step in words");
   const named = feedRows(circle, LIBRARY).flatMap((r) => r.parts);
-  assert.ok(named.some((p) => p.name === "countWithin" && p.label === "quick taps add up"), "a preset by its label");
   assert.ok(named.some((p) => p.name === "pulse" && p.label === "a pulse"), "an expression by its label");
+  assert.ok(named.some((p) => p.name === "swell" && p.label === "builds while held"));
+  // One simple expression per input: a tap → a pulse → energy; a hold → a swell → heat.
+  const simple = feedRows(circle, LIBRARY);
+  assert.deepEqual(simple.find((r) => r.parameter === "energy")!.parts.map((p) => p.label), ["a pulse"]);
+  assert.deepEqual(simple.find((r) => r.parameter === "heat")!.parts.map((p) => p.label), ["builds while held"]);
 });
 
 test("drivers: parameters, then own nodes, then racks, each assigned or not", () => {

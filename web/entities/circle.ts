@@ -107,37 +107,22 @@ export const CIRCLE = {
   // What feeds its parameters by default, from the scene's inputs: placed
   // with it, and replaceable by the scene (docs/expressions-plan.md).
   feeds: {
-    about: "a tap pulses its energy, a hold builds its heat, a beat is counted",
+    about: "a tap pulses its energy, as hard as the tap; the amount slider adds to it; a hold builds its heat; the build-up slider makes it smaller",
+    // One simple expression per input: the richness comes from how the
+    // inputs are played (their timing and intensity), not from here.
     nodes: {
       hitGate: { preset: "gate", input: "hit" },
-      noteGate: { preset: "gate", input: "note" },
-      // A tap: a quick rise and fall of energy.
-      pulse: { expression: "pulse", in: { beat: "hitGate.on" } },
-      // Taps less than 1.2 seconds apart build on each other: every recent tap
-      // beyond the first makes the pulse bigger.
-      hits: { op: "history", when: "hitGate.on", size: 4 },
-      flurry: { preset: "countWithin", from: "hits", size: 4, seconds: 1.2 },
-      "flurry.extra": { op: "add", a: "flurry", b: -1 },
-      "flurry.clamped": { op: "clamp", x: "flurry.extra", min: 0, max: 3 },
-      burst: { op: "multiply", a: "pulse.amount", b: "flurry.clamped" },
-      "lively.pulse": { op: "multiply", a: "pulse.amount", b: 0.7 },
-      "lively.burst": { op: "multiply", a: "burst", b: 0.35 },
-      "lively.both": { op: "add", a: "lively.pulse", b: "lively.burst" },
-      // The expression slider adds to it.
-      lively: { op: "add", a: "lively.both", b: "expression" },
+      // A tap: a quick rise and fall, as high as the tap is hard.
+      pulse: { expression: "pulse", in: { beat: "hitGate.on", height: "hit" } },
+      // The amount slider adds to it.
+      lively: { op: "add", a: "pulse.amount", b: "expression" },
       // A hold: heat builds slowly, and on release springs back past calm.
-      hold: {
-        preset: "adsr",
-        trigger: { on: "noteGate.on", off: "noteGate.off" },
-        attack: { duration: 2.5, curve: "easeOut" },
-        sustain: 1,
-        release: { duration: 0.8, curve: "elasticOut" },
-      },
-      // The mod slider makes it smaller.
+      swell: { expression: "swell", in: { hold: "note" } },
+      // The build-up slider makes it smaller.
       smaller: { op: "multiply", a: "mod", b: -1 },
       struck: { op: "multiply", a: "hit", b: 1 },
     },
-    gives: { energy: "lively", heat: "hold", size: "smaller", beat: "struck" },
+    gives: { energy: "lively", heat: "swell.amount", size: "smaller", beat: "struck" },
   },
   racks: {
     // One slow cycle every 4.5 seconds: the circle swells 6.4 px and glows a little.
