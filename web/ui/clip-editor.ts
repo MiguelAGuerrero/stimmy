@@ -44,7 +44,7 @@ import { cutSamples, quietEnds, SHORTEST_SOUND, trimLevels, trimMarks } from "..
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
-import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, moveGroup, movePoint, rangeOfWord, removePoint, removePoints, setCurve, setCurves, withLane, type Curve, type Detail, type LevelLane, type LevelPoint } from "../sources/levels.ts";
+import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, moveGroup, movePoint, rangeOfWord, removePoint, removePoints, segmentValue, setCurve, setCurves, setWobble, withLane, wobbleOf, WOBBLE_KNOBS, type Curve, type Detail, type LevelLane, type LevelPoint, type Wobble } from "../sources/levels.ts";
 import { PHONE, reveal as revealIn } from "./shell.ts";
 import { inputNames, markWords, plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
@@ -75,9 +75,17 @@ const NEAR = 14;
 /** How near a level point's dot, or a segment's diamond, a touch must be to pick it up, in px. */
 const GRAB = 16;
 /** The curves as a person reads them, and a small picture of each (0 0 44 28). */
-const CURVE_NAMES: Record<Curve, string> = { linear: "Linear", in: "Ease in", out: "Ease out", smooth: "Smooth", step: "Step" };
+const CURVE_NAMES: Record<Curve, string> = { linear: "Linear", in: "Ease in", out: "Ease out", smooth: "Smooth", step: "Step", wobble: "Wobble" };
+/** A wobble's picture: a damped sine falling from the top left to the bottom right, drawn from the curve itself. */
+const WOBBLE_ICON = (() => {
+  const a: LevelPoint = { at: 0, value: 1, curve: "wobble", wobble: { cycles: 3, depth: 0.45, damping: 1.6 } };
+  const b: LevelPoint = { at: 1, value: 0 };
+  let d = "";
+  for (let k = 0; k <= 36; k++) d += `${k === 0 ? "M" : " L"}${(4 + k).toFixed(1)} ${(24 - 20 * Math.min(1.1, Math.max(-0.1, segmentValue(a, b, k / 36)))).toFixed(1)}`;
+  return d;
+})();
 const CURVE_ICONS: Record<Curve, string> = {
-  linear: "M4 24 L40 4", in: "M4 24 C19 24 40 4 40 4", out: "M4 24 C4 24 25 4 40 4", smooth: "M4 24 C22 24 22 4 40 4", step: "M4 24 L40 24 L40 4",
+  linear: "M4 24 L40 4", in: "M4 24 C19 24 40 4 40 4", out: "M4 24 C4 24 25 4 40 4", smooth: "M4 24 C22 24 22 4 40 4", step: "M4 24 L40 24 L40 4", wobble: WOBBLE_ICON,
 };
 /** The follower's detail, a step fewer or more. */
 const DETAILS: readonly Detail[] = ["few", "some", "many"];
@@ -907,9 +915,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const [x0, x1] = [xOf(a.at), xOf(b.at)];
       if (curve === "step") g.lineTo(x1, yOf(word, a.value, h));
       else if (curve !== "linear") {
-        // Drawn from the same ease that plays it, a few pixels at a time.
-        const n = Math.max(2, Math.min(64, Math.ceil((x1 - x0) / 3)));
-        for (let k = 1; k < n; k++) g.lineTo(x0 + ((x1 - x0) * k) / n, yOf(word, a.value + (b.value - a.value) * ease(curve, k / n), h));
+        // Drawn from the same curve that plays it, a few pixels at a time; a
+        // wobble's swings each get enough, and it is kept within the range as it plays.
+        const { min, max } = rangeOfWord(word);
+        const swings = curve === "wobble" ? wobbleOf(a).cycles * 16 : 0;
+        const n = Math.max(2, Math.min(256, Math.max(Math.ceil((x1 - x0) / 3), swings)));
+        for (let k = 1; k < n; k++) g.lineTo(x0 + ((x1 - x0) * k) / n, yOf(word, Math.min(max, Math.max(min, segmentValue(a, b, k / n))), h));
       }
       g.lineTo(x1, yOf(word, b.value, h));
     }
@@ -1340,7 +1351,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       chosenPoint = undefined;
       return false;
     }
-    const key = `curve:${record.id}:${word}:${index}`;
+    // The curve is in the key: choosing a wobble shows its knobs.
+    const key = `curve:${record.id}:${word}:${index}:${curveOf(a)}`;
     const mark = () => {
       const now = laneOf(levels(), word).points[index];
       for (const button of detail.querySelectorAll<HTMLButtonElement>(".curve")) button.setAttribute("aria-checked", String(now !== undefined && curveOf(now) === button.dataset.curve));
@@ -1377,10 +1389,48 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       picker.append(button);
     }
     detail.hidden = false;
-    detail.replaceChildren(name, picker);
+    detail.replaceChildren(name, picker, ...(curveOf(a) === "wobble" ? [wobbleKnobs(word, index)] : []));
     mark();
     reveal();
     return true;
+  };
+  /**
+   * A wobble's knobs, as sliders: cycles, depth and damping. A drag is one
+   * change for Undo, kept as it goes so the line and the scene follow it.
+   */
+  const wobbleKnobs = (word: string, index: number): HTMLElement => {
+    const box = document.createElement("div");
+    box.className = "wobble-knobs";
+    const now = () => laneOf(levels(), word).points;
+    for (const [knob, range] of Object.entries(WOBBLE_KNOBS) as [keyof Wobble, (typeof WOBBLE_KNOBS)[keyof Wobble]][]) {
+      const label = document.createElement("label");
+      const name = Object.assign(document.createElement("span"), { textContent: range.label });
+      const shown = Object.assign(document.createElement("output"), { className: "knob-value" });
+      const input = Object.assign(document.createElement("input"), { type: "range", min: String(range.min), max: String(range.max), step: String(range.step) });
+      const value = () => wobbleOf(now()[index] ?? { at: 0, value: 0 })[knob];
+      input.value = String(value());
+      shown.textContent = String(value());
+      input.setAttribute("aria-label", `Wobble ${range.label.toLowerCase()}`);
+      let pushed = false;
+      input.addEventListener("input", () => {
+        const points = now();
+        if (points[index] === undefined) return;
+        if (!pushed) {
+          push(now_());
+          pushed = true;
+        }
+        saveLevels(withLane(levels(), word, setWobble(points, index, { [knob]: Number(input.value) })));
+        shown.textContent = input.value;
+        updateUndo();
+      });
+      input.addEventListener("change", () => {
+        pushed = false;
+        host.say(`${plainName(word)}'s wobble: ${range.label.toLowerCase()} ${input.value}.`, undoAction());
+      });
+      label.append(name, input, shown);
+      box.append(label);
+    }
+    return box;
   };
   const showDetail = () => {
     if (recording !== undefined) {

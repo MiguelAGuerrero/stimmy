@@ -2,7 +2,10 @@
 // lane holds one word of the level or direction shape (`expression`, `mod`,
 // `bend`, ...) as a few points in time. Between two points is a segment, and
 // each point names the curve of the segment after it: linear, ease in, ease
-// out, smooth or step (docs/mockups/levels.html). While the sound plays, the
+// out, smooth, step or wobble (docs/mockups/levels.html). A wobble is a
+// damped oscillation riding a smooth slope: it swings about the line from one
+// point to the next, the swing shrinking as it goes, and lands on the next
+// point exactly; its cycles, depth and damping are the point's knobs. While the sound plays, the
 // word takes the lane's value under the playhead: before the first point, the
 // first point's value; after the last, the last's.
 //
@@ -15,8 +18,25 @@ import { HOP } from "./analyse.ts";
 import { rangeOf, wordOf } from "../vocabulary.ts";
 
 /** How a segment goes from one point's value to the next's. */
-export type Curve = "linear" | "in" | "out" | "smooth" | "step";
-export const CURVES: readonly Curve[] = ["linear", "in", "out", "smooth", "step"];
+export type Curve = "linear" | "in" | "out" | "smooth" | "step" | "wobble";
+export const CURVES: readonly Curve[] = ["linear", "in", "out", "smooth", "step", "wobble"];
+/** The curves the envelope follower fits with: a wobble is drawn on purpose, never guessed. */
+const FITTED: readonly Curve[] = ["linear", "in", "out", "smooth", "step"];
+
+/** A wobble's knobs: how many swings over the segment, how far each swings (in the lane's values), and how fast the swing dies away. */
+export interface Wobble {
+  readonly cycles: number;
+  readonly depth: number;
+  readonly damping: number;
+}
+/** A wobble's knobs until they are turned. */
+export const WOBBLE: Wobble = { cycles: 4, depth: 0.15, damping: 2 };
+/** Each knob's range and step, for the editor and for checking. */
+export const WOBBLE_KNOBS: Readonly<Record<keyof Wobble, { min: number; max: number; step: number; label: string }>> = {
+  cycles: { min: 0.5, max: 16, step: 0.5, label: "Cycles" },
+  depth: { min: 0, max: 0.5, step: 0.01, label: "Depth" },
+  damping: { min: 0, max: 8, step: 0.1, label: "Damping" },
+};
 /** The curve a point added by hand starts with. */
 export const NEW_CURVE: Curve = "smooth";
 
@@ -28,7 +48,26 @@ export function ease(curve: Curve, f: number): number {
     case "out": return 1 - (1 - f) * (1 - f);
     case "smooth": return f * f * (3 - 2 * f);
     case "step": return f < 1 ? 0 : 1;
+    // A wobble's centre line; its swing is added by `segmentValue`.
+    case "wobble": return f * f * (3 - 2 * f);
   }
+}
+
+/**
+ * A wobble's swing at `f` of the way through its segment: a sine of `cycles`
+ * swings, `depth` high, dying away by `damping` and drawn in to nothing at the
+ * very end, so the segment lands on its next point.
+ */
+export function wobbleSwing(wobble: Wobble, f: number): number {
+  const landing = 1 - f ** 6;
+  return wobble.depth * Math.exp(-wobble.damping * f) * landing * Math.sin(2 * Math.PI * wobble.cycles * f);
+}
+
+/** The value of the segment from `a` to `b` at `f` of the way through its time. */
+export function segmentValue(a: LevelPoint, b: LevelPoint, f: number): number {
+  const curve = curveOf(a);
+  const centre = a.value + (b.value - a.value) * ease(curve, f);
+  return curve === "wobble" ? centre + wobbleSwing(wobbleOf(a), f) : centre;
 }
 
 export interface LevelPoint {
@@ -37,10 +76,14 @@ export interface LevelPoint {
   readonly value: number;
   /** The curve of the segment from this point to the next. Missing: linear (lanes kept before step 63). */
   readonly curve?: Curve;
+  /** A wobble's knobs, when the curve is a wobble. Missing: WOBBLE. */
+  readonly wobble?: Wobble;
 }
 
 /** The curve of the segment after `point`. */
 export const curveOf = (point: LevelPoint): Curve => point.curve ?? "linear";
+/** The wobble of the segment after `point`. */
+export const wobbleOf = (point: LevelPoint): Wobble => point.wobble ?? WOBBLE;
 
 export interface LevelLane {
   readonly word: string;
@@ -67,7 +110,7 @@ export function levelAt(points: readonly LevelPoint[], t: number): number | unde
   if (t <= points[0]!.at) return points[0]!.value;
   for (let i = 1; i < points.length; i++) {
     const [a, b] = [points[i - 1]!, points[i]!];
-    if (t <= b.at) return b.at === a.at ? b.value : a.value + (b.value - a.value) * ease(curveOf(a), (t - a.at) / (b.at - a.at));
+    if (t <= b.at) return b.at === a.at ? b.value : segmentValue(a, b, (t - a.at) / (b.at - a.at));
   }
   return points.at(-1)!.value;
 }
@@ -77,7 +120,9 @@ export function levelInputs(lanes: readonly LevelLane[], t: number): Record<stri
   const values: Record<string, number> = {};
   for (const lane of lanes) {
     const value = levelAt(lane.points, t);
-    if (value !== undefined) values[lane.word] = value;
+    // A wobble may swing past the word's range: it is kept inside.
+    const { min, max } = rangeOfWord(lane.word);
+    if (value !== undefined) values[lane.word] = clamp(value, min, max);
   }
   return values;
 }
@@ -97,6 +142,12 @@ export function checkLevels(lanes: readonly LevelLane[], length: number): string
       if (!(point.at >= 0 && point.at <= length)) problems.push(`${lane.word} at ${point.at} s is outside the clip`);
       if (!(point.value >= min && point.value <= max)) problems.push(`${lane.word} at ${point.at} s must be from ${min} to ${max}`);
       if (point.curve !== undefined && !CURVES.includes(point.curve)) problems.push(`${lane.word} at ${point.at} s has no curve called ${point.curve}`);
+      if (point.wobble !== undefined) {
+        for (const [knob, { min: lo, max: hi }] of Object.entries(WOBBLE_KNOBS)) {
+          const v = point.wobble[knob as keyof Wobble];
+          if (!(v >= lo && v <= hi)) problems.push(`${lane.word} at ${point.at} s: a wobble's ${knob} must be from ${lo} to ${hi}`);
+        }
+      }
       if (i > 0 && !(point.at - lane.points[i - 1]!.at >= APART - 1e-9)) problems.push(`${lane.word}'s points at ${point.at} s are out of order or too close`);
     });
   }
@@ -119,7 +170,7 @@ export function addPoint(points: readonly LevelPoint[], word: string, at: number
   const { min, max } = rangeOfWord(word);
   const t = time(at, length);
   const there = points.find((p) => Math.abs(p.at - t) < APART - 1e-9);
-  const point = { at: t, value: round(clamp(value, min, max)), curve: there?.curve ?? curve };
+  const point: LevelPoint = { at: t, value: round(clamp(value, min, max)), curve: there?.curve ?? curve, ...(there?.wobble === undefined ? {} : { wobble: there.wobble }) };
   const kept = points.filter((p) => Math.abs(p.at - point.at) >= APART - 1e-9);
   return [...kept, point].sort((a, b) => a.at - b.at);
 }
@@ -165,6 +216,16 @@ export function setCurves(points: readonly LevelPoint[], indexes: readonly numbe
   return points.map((p, i) => (set.has(i) ? { ...p, curve } : p));
 }
 
+/** Point `index`'s wobble given new knobs, each kept within its range. */
+export function setWobble(points: readonly LevelPoint[], index: number, wobble: Partial<Wobble>): LevelPoint[] {
+  return points.map((p, i) => {
+    if (i !== index) return p;
+    const next = { ...wobbleOf(p), ...wobble };
+    for (const [knob, { min, max }] of Object.entries(WOBBLE_KNOBS)) next[knob as keyof Wobble] = clamp(next[knob as keyof Wobble], min, max);
+    return { ...p, wobble: next };
+  });
+}
+
 /** Point `index`'s segment, to the next point, given `curve`. */
 export function setCurve(points: readonly LevelPoint[], index: number, curve: Curve): LevelPoint[] {
   return points.map((p, i) => (i === index ? { ...p, curve } : p));
@@ -197,7 +258,7 @@ export function simplify(points: readonly LevelPoint[], word: string, tolerance:
   const fit = (a: number, b: number) => {
     const [pa, pb] = [points[a]!, points[b]!];
     let best = { curve: "linear" as Curve, stray: Infinity };
-    for (const curve of CURVES) {
+    for (const curve of FITTED) {
       let stray = 0;
       for (let i = a + 1; i < b && stray < best.stray; i++) {
         const p = points[i]!;
@@ -210,7 +271,7 @@ export function simplify(points: readonly LevelPoint[], word: string, tolerance:
   /** Whether some curve from point `a` to point `b` stays within `most`: each gives up at its first stray. */
   const fits = (a: number, b: number) => {
     const [pa, pb] = [points[a]!, points[b]!];
-    return CURVES.some((curve) => {
+    return FITTED.some((curve) => {
       for (let i = a + 1; i < b; i++) {
         const p = points[i]!;
         if (Math.abs(pa.value + (pb.value - pa.value) * ease(curve, (p.at - pa.at) / (pb.at - pa.at)) - p.value) > most) return false;

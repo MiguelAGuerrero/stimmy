@@ -560,8 +560,14 @@
       .detail .which { font-weight: 600; }
       .detail input { width: 4.6em; padding: 4px; font-size: 13px; }
       .detail .delete { margin-left: auto; }
-      /* A segment's curve, one of five (step 63). */
-      .detail .curves { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; }
+      /* A segment's curve, one of six (steps 63, 84): three across on a phone, six on a wide screen. */
+      .detail .curves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+      @media (min-width: 560px) { .detail .curves { grid-template-columns: repeat(6, 1fr); } }
+      /* A wobble's knobs: a slider each, its value beside it. */
+      .detail .wobble-knobs { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+      .detail .wobble-knobs label { display: grid; grid-template-columns: 5.5em 1fr 3em; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; }
+      .detail .wobble-knobs input[type="range"] { width: 100%; padding: 0; accent-color: #8a9aff; }
+      .detail .wobble-knobs output { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim, #8a8fa8); }
       .detail .curve { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; padding: 6px 0 4px; border-radius: 8px; font-size: 11px; color: var(--dim, #8a8fa8); }
       .detail .curve svg { width: 40px; height: 24px; }
       .detail .curve[aria-checked="true"] { color: #6bdfb0; border-color: #6bdfb0; background: #163028; }

@@ -117,3 +117,35 @@ test("several points move, are removed and take a curve together", () => {
   assert.deepEqual(removePoints(points, [1, 2]), [points[0], points[3]]);
   assert.deepEqual(setCurves(points, [0, 2], "step").map((p) => p.curve), ["step", undefined, "step", undefined]);
 });
+
+test("a wobble swings about the smooth line from one point to the next, dies away, and lands on the next", async () => {
+  const { segmentValue, levelAt, setWobble, checkLevels, WOBBLE, setCurve, simplify } = await import("../web/sources/levels.ts");
+  const a = { at: 0, value: 0.8, curve: "wobble" as const, wobble: { cycles: 4, depth: 0.2, damping: 0 } };
+  const b = { at: 1, value: 0.2 };
+  assert.equal(segmentValue(a, b, 0), 0.8, "starts on its point");
+  assert.ok(Math.abs(segmentValue(a, b, 1) - 0.2) < 1e-9, "lands on the next");
+  // A quarter of the first swing: above the centre line by about the depth.
+  const centre = 0.8 + (0.2 - 0.8) * (0.0625 * 0.0625 * (3 - 2 * 0.0625));
+  assert.ok(Math.abs(segmentValue(a, b, 0.0625) - centre - 0.2) < 0.01);
+  // Damped, a later swing is smaller than an early one.
+  const damped = { ...a, wobble: { cycles: 4, depth: 0.2, damping: 3 } };
+  const swing = (p: typeof a, f: number) => Math.abs(segmentValue(p, b, f) - (0.8 - 0.6 * f * f * (3 - 2 * f)));
+  assert.ok(swing(damped, 0.8125) < swing(damped, 0.0625) / 4);
+  // levelAt plays it; knobs are kept within their ranges; checked; the follower never guesses one.
+  assert.equal(levelAt([a, b], 0.5), segmentValue(a, b, 0.5));
+  const turned = setWobble([a, b], 0, { depth: 9 });
+  assert.equal(turned[0]!.wobble!.depth, 0.5);
+  assert.equal(setCurve([{ at: 0, value: 0 }, b], 0, "wobble")[0]!.wobble ?? WOBBLE, WOBBLE);
+  assert.deepEqual(checkLevels([{ word: "mod", points: [{ ...a, wobble: { cycles: 99, depth: 0.1, damping: 1 } }, b] }], 2).length, 1);
+  const dense = Array.from({ length: 50 }, (_, i) => ({ at: i / 50, value: Math.abs(Math.sin(i / 3)) }));
+  assert.ok(simplify(dense, "mod").every((p) => p.curve !== "wobble"));
+});
+
+test("a wobble swinging past the range is kept inside it as it plays", async () => {
+  const { levelInputs } = await import("../web/sources/levels.ts");
+  const lane = { word: "mod", points: [{ at: 0, value: 0.98, curve: "wobble" as const, wobble: { cycles: 2, depth: 0.5, damping: 0 } }, { at: 1, value: 0.98 }] };
+  for (let t = 0; t <= 1; t += 0.01) {
+    const v = levelInputs([lane], t)["mod"]!;
+    assert.ok(v >= 0 && v <= 1);
+  }
+});
