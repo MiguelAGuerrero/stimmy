@@ -14,6 +14,13 @@
 //            end, in step with the shared clock where the loop began (its
 //            origin); a muted loop keeps its time and gives nothing.
 //
+//   decay    each pass gives its acts at (1 − decay)^pass of their strength,
+//            so a loop fades unless refreshed; below FADED it ends by itself
+//            (docs/loops-plan.md, from loopers' feedback)
+//   resize   halve or double what a loop plays, from the recording it was
+//            made from: halved, its first part; doubled, back towards the
+//            whole, and past it the recording again; on the same clock
+//
 // Times are on the caller's clock, in any unit: the looper gives beats, so a
 // loop follows the tempo. What a loop
 //            holds is its own, under its own owner, and is let go of when it
@@ -29,6 +36,11 @@ export interface TimedAct extends Act {
 
 /** The shortest loop: a close straight after the first act still gives a loop that breathes. */
 export const SHORTEST_LOOP = 0.25;
+/** A loop fading by its decay ends once its passes give less than this share of their strength. */
+export const FADED = 0.05;
+/** The longest a loop is doubled to: this many times what it was made from, and never past LONGEST. */
+export const GROWS = 4;
+export const LONGEST = 32;
 
 export interface Recording {
   /** When the first act came, on the caller's clock; none yet: waiting. */
@@ -44,6 +56,8 @@ export interface Loop {
   readonly origin: number;
   /** Aligned: the grid each of its beats chose, by its beat from 0. */
   readonly grids?: ReadonlyMap<number, string>;
+  /** What it was made from, before any halving or doubling: missing, itself. */
+  readonly made?: { readonly acts: readonly TimedAct[]; readonly length: number; readonly grids?: ReadonlyMap<number, string> };
 }
 
 /**
@@ -61,13 +75,28 @@ const wrap = (x: number, m: number) => ((x % m) + m) % m;
 
 /** A loop playing: where it is, whether it is muted, and what it holds now. */
 export interface LoopPlay {
-  readonly loop: Loop;
+  /** What it plays: changed by halving and doubling (`reshape`). */
+  loop: Loop;
   /** This loop's owner prefix, such as "loop 2 ". */
   readonly owner: string;
   position: number;
   muted: boolean;
   /** Holds it has started and not let go, by target and owner. */
   readonly held: Map<string, Act>;
+  /** The share of strength lost each pass: 0, none. */
+  decay: number;
+  /** Passes since it began, or since its decay was last set: its strength is (1 − decay)^pass. */
+  pass: number;
+  /** Faded out by its decay: it gives nothing more, and is to be removed. */
+  faded: boolean;
+}
+
+/** What a loop's passes give now, as a share of their strength. */
+export const levelOf = (play: LoopPlay): number => Math.pow(1 - play.decay, play.pass);
+/** Set how fast a loop fades; its strength is whole again from here. */
+export function setDecay(play: LoopPlay, decay: number): void {
+  play.decay = Math.min(1, Math.max(0, decay));
+  play.pass = 0;
 }
 
 const keyOf = (target: Target, owner: string) =>
@@ -136,11 +165,15 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
  * that is its beginning.
  */
 export function play(loop: Loop, n: number, now = loop.origin): LoopPlay {
-  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map() };
+  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map(), decay: 0, pass: 0, faded: false };
 }
 
-/** The act as this loop does it: under its own owner, so it never cancels a finger's hold or another loop's. */
-const as = (play: LoopPlay, act: Act): Act => ({ ...act, owner: play.owner + act.owner });
+/**
+ * The act as this loop does it: under its own owner, so it never cancels a
+ * finger's hold or another loop's; a start at the strength its pass gives.
+ */
+const as = (play: LoopPlay, act: Act, level: number): Act =>
+  act.down && level < 1 ? { ...act, owner: play.owner + act.owner, value: (act.value ?? 1) * level } : { ...act, owner: play.owner + act.owner };
 
 function track(play: LoopPlay, act: Act): void {
   if (!("entity" in act.target)) return;
@@ -155,12 +188,14 @@ function track(play: LoopPlay, act: Act): void {
  * let go at the very end of the loop come before it wraps.
  */
 export function advance(play: LoopPlay, dt: number): Act[] {
+  if (play.faded) return [];
   const { acts, length } = play.loop;
   const from = play.position;
   let to = from + dt;
   const due: Act[] = [];
   const take = (a: number, b: number, end: boolean) => {
-    for (const act of acts) if (act.at >= a && (act.at < b || (end && act.at <= b))) due.push(as(play, act));
+    const level = levelOf(play);
+    for (const act of acts) if (act.at >= a && (act.at < b || (end && act.at <= b))) due.push(as(play, act, level));
   };
   if (to < length) {
     take(from, to, false);
@@ -168,12 +203,77 @@ export function advance(play: LoopPlay, dt: number): Act[] {
     // Several passes in one stretch are not expected (a step is far shorter than a loop); one wrap is taken.
     take(from, length, true);
     to = (to - length) % length;
+    if (play.decay > 0) play.pass++;
+    // Faded below hearing: what it holds is let go, and it ends.
+    if (play.decay > 0 && levelOf(play) < FADED) {
+      play.position = to;
+      play.faded = true;
+      if (play.muted) return [];
+      for (const act of due) track(play, act);
+      return [...due, ...letGo(play)];
+    }
     take(0, to, false);
   }
   play.position = to;
   if (play.muted) return [];
   for (const act of due) track(play, act);
   return due;
+}
+
+/**
+ * What a loop made from `made` plays at `length`: its acts up to there, and
+ * past its own length the recording again; a hold still down at the end is
+ * let go there, as at a close.
+ */
+export function windowOf(made: NonNullable<Loop["made"]>, length: number): { acts: TimedAct[]; grids?: ReadonlyMap<number, string> } {
+  const acts: TimedAct[] = [];
+  for (let k = 0; k * made.length < length - 1e-9; k++) {
+    for (const act of made.acts) {
+      const at = act.at + k * made.length;
+      // A start at the very end belongs to the next pass; a stop there to this one.
+      if (at < length - 1e-9 || (!act.down && at <= length + 1e-9)) acts.push({ ...act, at });
+    }
+  }
+  const open = new Map<string, TimedAct>();
+  for (const act of acts) {
+    const key = keyOf(act.target, act.owner);
+    if (act.down) open.set(key, act);
+    else open.delete(key);
+  }
+  for (const act of open.values()) if ("entity" in act.target) acts.push({ ...act, down: false, at: length });
+  if (made.grids === undefined) return { acts };
+  const grids = new Map<number, string>();
+  const beats = Math.max(1, Math.round(made.length));
+  for (let beat = 0; beat < length - 1e-9; beat++) {
+    const grid = made.grids.get(beat % beats);
+    if (grid !== undefined) grids.set(beat, grid);
+  }
+  return { acts, grids };
+}
+
+/**
+ * The loop halved (`factor` ½) or doubled (2): from what it was made from,
+ * never shorter than SHORTEST_LOOP nor longer than GROWS times that (and
+ * LONGEST); undefined when it cannot go further.
+ */
+export function resize(loop: Loop, factor: number): Loop | undefined {
+  const made = loop.made ?? { acts: loop.acts, length: loop.length, ...(loop.grids ? { grids: loop.grids } : {}) };
+  const length = loop.length * factor;
+  if (length < SHORTEST_LOOP - 1e-9 || length > Math.min(made.length * GROWS, Math.max(LONGEST, made.length)) + 1e-9) return undefined;
+  const { acts, grids } = windowOf(made, length);
+  return { acts, length, origin: loop.origin, made, ...(grids ? { grids } : {}) };
+}
+
+/**
+ * Play `loop` in place of what `play` played, at `now` on the shared clock:
+ * where the clock says it is, from the same origin. What it held is let go
+ * (the acts returned), so a hold cut short by halving does not stay down.
+ */
+export function reshape(play: LoopPlay, loop: Loop, now: number): Act[] {
+  const released = letGo(play);
+  play.loop = loop;
+  play.position = wrap(now - loop.origin, loop.length);
+  return released;
 }
 
 /** Let go of everything a loop holds: for muting it, or removing it. */

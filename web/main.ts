@@ -169,10 +169,10 @@ const hand = createHand();
  * started or stopped (web/acts.ts), so a loop can record it. A source is
  * named by kind: `sound:<id>`.
  */
-const acts = createActs(hand, (name, down) => {
+const acts = createActs(hand, (name, down, value) => {
   const id = /^sound:(.+)$/.exec(name)?.[1];
   if (id === undefined) return;
-  if (down) sounds?.restart(id);
+  if (down) sounds?.restart(id, value);
   else sounds?.stop(id);
 });
 /** Loops of what the person did, in Play (ui/looper.ts): stepped with the scene. */

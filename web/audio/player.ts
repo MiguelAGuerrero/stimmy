@@ -42,9 +42,10 @@ export interface Player {
    * said) to its end: a new voice. With `overlap`, over any voices of `id`
    * already playing; without, they fade out under it. `ended` is told when
    * this voice ends by itself. With `loop`, it plays from the part's start
-   * again each time it reaches its end, and ends only when stopped.
+   * again each time it reaches its end, and ends only when stopped. `strength`
+   * (0 to 1) is its loudness.
    */
-  play(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from?: number, overlap?: boolean, loop?: boolean): Playing;
+  play(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from?: number, overlap?: boolean, loop?: boolean, strength?: number): Playing;
   /** Stop every voice of `id`. */
   stop(id: string): void;
   /** The newest voice of `id`, if any plays: its playhead is the one shown. */
@@ -146,7 +147,7 @@ export function createPlayer(): Player {
     void old.close().catch(() => undefined);
     silence(audio());
     // Every voice plays on, as many as there were.
-    for (const entry of playing) if (entry.playing.loop || entry.at < entry.part.end) start(entry.id, entry.buffer, entry.part, entry.ended, entry.at, true, entry.playing.loop);
+    for (const entry of playing) if (entry.playing.loop || entry.at < entry.part.end) start(entry.id, entry.buffer, entry.part, entry.ended, entry.at, true, entry.playing.loop, entry.gain.gain.value);
   };
   interface Entry { id: string; node: AudioBufferSourceNode; gain: GainNode; playing: Playing; buffer: AudioBuffer; part: Span; ended: () => void }
   /** Every voice playing, oldest first. */
@@ -166,7 +167,7 @@ export function createPlayer(): Player {
     for (const entry of voices.filter((v) => v.id === id)) silenceVoice(entry, fade);
   };
 
-  function start(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from = part.start, overlap = false, loop = false): Playing {
+  function start(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from = part.start, overlap = false, loop = false, strength = 1): Playing {
     const { start: first, end: last } = part;
     const length = last - first;
     from = Math.min(Math.max(from, first), last);
@@ -183,6 +184,7 @@ export function createPlayer(): Player {
     const whole = first <= 1e-6 && last >= buffer.duration - 1e-3;
     node.buffer = loop && !whole ? sliced(buffer, first, last) : buffer;
     const gain = ctx.createGain();
+    gain.gain.value = Math.min(1, Math.max(0, strength));
     node.connect(gain).connect(ctx.destination);
     const begun = ctx.currentTime;
     if (loop) {

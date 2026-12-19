@@ -241,3 +241,72 @@ test("tempo: the sixteenth of the measure, and tap tempo from the run of taps", 
   assert.ok(Math.abs(tapTempo([10, 10.7, 11.4, 12.1])! - 0.7) < 1e-9);
   assert.equal(bpm(0.5), 120);
 });
+
+test("a fading loop gives each pass weaker, and ends by itself, letting go of what it holds", async () => {
+  const { play: playLoop, advance: step, setDecay: fadeBy, levelOf, FADED } = await import("../web/sources/loop.ts");
+  const tap = { target: { entity: "circle", input: "hit" }, owner: "touch" };
+  const loop = { acts: [{ ...tap, down: true, value: 0.8, at: 0 }, { ...tap, down: false, at: 0.5 }], length: 1, origin: 0 };
+  const p = playLoop(loop, 1);
+  fadeBy(p, 0.5);
+  const first = step(p, 0.25).filter((a) => a.down);
+  assert.equal(first[0]!.value, 0.8, "the first pass at full strength");
+  step(p, 0.9); // round once: pass 1
+  const second = step(p, 0.1);
+  assert.ok(second.length === 0 || second.every((a) => !a.down));
+  assert.equal(levelOf(p), 0.5);
+  // On round: the start of pass 1 was given at half.
+  const p2 = playLoop(loop, 2);
+  fadeBy(p2, 0.5);
+  const round = step(p2, 1.1).filter((a) => a.down);
+  assert.deepEqual(round.map((a) => a.value), [0.8, 0.4]);
+  // Faded below FADED: it ends, and gives nothing more.
+  const p3 = playLoop({ ...loop, acts: [{ ...tap, down: true, at: 0.9 }] }, 3);
+  fadeBy(p3, 0.9);
+  step(p3, 0.95); // holds at 0.9
+  const last = step(p3, 0.1); // round: 0.1 < FADED? 0.1 > 0.05, so once more
+  assert.equal(p3.faded, false, `level ${levelOf(p3)} is above ${FADED}`);
+  step(p3, 0.9);
+  const end = step(p3, 0.2);
+  assert.equal(p3.faded, true);
+  assert.ok(end.some((a) => !a.down && "entity" in a.target), "what it held is let go");
+  assert.deepEqual(step(p3, 1), []);
+  void last;
+  // Set again, it is whole again.
+  fadeBy(p, 0.1);
+  assert.equal(levelOf(p), 1);
+});
+
+test("halving plays a loop's first half; doubling brings back the rest, then the recording again", async () => {
+  const { resize, windowOf, SHORTEST_LOOP } = await import("../web/sources/loop.ts");
+  const hit = { target: { entity: "circle", input: "hit" }, owner: "touch" };
+  const note = { target: { entity: "circle", input: "note" }, owner: "touch" };
+  const loop = {
+    acts: [
+      { ...hit, down: true, at: 0 }, { ...hit, down: false, at: 0.1 },
+      { ...note, down: true, at: 1 },
+      { ...hit, down: true, at: 2.5 }, { ...hit, down: false, at: 2.6 },
+      { ...note, down: false, at: 3 },
+    ],
+    length: 4,
+    origin: 10,
+  };
+  const half = resize(loop, 0.5)!;
+  assert.equal(half.length, 2);
+  assert.equal(half.origin, 10, "on the same clock");
+  assert.deepEqual(half.acts.map((a) => [(a.target as { input: string }).input, a.down, a.at]), [["hit", true, 0], ["hit", false, 0.1], ["note", true, 1], ["note", false, 2]], "the hold cut at the end is let go there");
+  const quarter = resize(half, 0.5)!;
+  assert.deepEqual(quarter.acts.map((a) => [(a.target as { input: string }).input, a.down, a.at]), [["hit", true, 0], ["hit", false, 0.1]]);
+  const back = resize(resize(quarter, 2)!, 2)!;
+  assert.equal(back.length, 4);
+  assert.deepEqual(back.acts, loop.acts, "doubled back, the whole recording");
+  const twice = resize(back, 2)!;
+  assert.equal(twice.length, 8);
+  assert.equal(twice.acts.length, 12, "past the recording, the recording again");
+  assert.equal(twice.acts[6]!.at, 4);
+  // Limits: never shorter than SHORTEST_LOOP, never longer than four times what it was made from.
+  assert.equal(resize({ ...loop, length: SHORTEST_LOOP, made: { acts: loop.acts, length: 4 } }, 0.5), undefined);
+  assert.equal(resize(resize(twice, 2)!, 2), undefined, "16 beats is four times 4");
+  // A beat's grid follows its beat round.
+  const made = { acts: [], length: 2, grids: new Map([[1, "1/16"]]) };
+  assert.deepEqual([...windowOf(made, 4).grids!], [[1, "1/16"], [3, "1/16"]]);
+});

@@ -162,9 +162,13 @@
       .tempo-cells span.now { background: #8a9aff; }
       .loop-hint { margin: 0 0 6px; font-size: 13px; color: #8a8fa8; text-shadow: 0 1px 4px #000; }
       .loop-hint b { color: #d8d8e0; font-weight: 500; }
-      .loop-menu { position: absolute; display: flex; gap: 8px; }
-      .loop-menu button { min-height: 44px; padding: 0 14px; border-radius: 10px; background: #1c1f30; border: 1px solid #2e3250; color: #d8d8e0; font-size: 14px; }
+      .loop-menu { position: absolute; display: flex; gap: 6px; width: max-content; }
+      .loop-menu button { min-height: 44px; padding: 0 10px; border-radius: 10px; background: #1c1f30; border: 1px solid #2e3250; color: #d8d8e0; font-size: 14px; }
       .loop-menu .remove { color: #ff8c9a; border-color: #5a2a35; }
+      .loop-menu button:disabled { opacity: 0.35; }
+      .loop-menu .halve, .loop-menu .double { min-width: 44px; padding: 0 8px; font-size: 16px; }
+      /* A fading loop fades as it plays: --level is the share of strength its passes still give. */
+      .loop-ring.fading:not(.muted) { opacity: calc(0.3 + 0.7 * var(--level, 1)); }
       .board-pad { position: relative; flex: 1 1 var(--pad); min-width: 0; display: flex; }
       .board-pad .fire-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       /* A looping sound's pad says so: a small ⟳ before its name (its tap starts and stops it). */

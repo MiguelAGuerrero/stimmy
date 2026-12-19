@@ -7,8 +7,10 @@
 //   ■ beat 3    recording: pressed, the loop closes there and plays at once
 //   a ring      each loop: a playhead going round, a mark for each act (a
 //               tick for a moment, an arc for a hold, a dot for a source
-//               started). A tap mutes or unmutes it; held, it offers Mute and
-//               Remove
+//               started). A tap mutes or unmutes it; held, it offers Mute,
+//               ½ and ×2 (halve and double: a wind-up, a wind-down), Fade
+//               (off, slow, fast: each pass weaker, until it ends by itself;
+//               set again, it is whole again) and Remove
 //
 // Above them, the tempo bar: the tempo (tapped three times or more, it sets
 // the tempo from the gaps), one measure in sixteenths with the current one
@@ -24,15 +26,23 @@
 // Loops are live only.
 
 import type { Acts } from "../acts.ts";
-import { advance, close, letGo, marksOf, play, record, startRecording, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
+import { advance, close, letGo, levelOf, marksOf, play, record, reshape, resize, setDecay, startRecording, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
 import { alignAdaptive, bpm, sixteenthOf, SIXTEENTH, BEATS_PER_BAR, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
 
 /** Each grid's colour on a ring's beat dots: eighths plain, sixteenths and triplets told apart. */
 const GRID_COLOURS: Readonly<Record<string, string>> = { "1/8": "#8a9aff", "1/16": "#6bdfb0", "1/3": "#ffc46b" };
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 
-/** Milliseconds a ring is held before it offers Mute and Remove. */
+/** Milliseconds a ring is held before it offers its menu. */
 const HOLD_FOR = 500;
+/** How fast a loop can fade: the share of strength each pass loses. Slow ends after about 28 passes, fast after about 8. */
+const FADES = [
+  { name: "off", decay: 0 },
+  { name: "slow", decay: 0.1 },
+  { name: "fast", decay: 0.3 },
+] as const;
+/** A ring's length in beats, as shown: whole, or to a sixteenth. */
+const beatsText = (beats: number) => (Number.isInteger(beats) ? String(beats) : beats < 1 ? `${+beats.toFixed(3)}`.replace(/^0/, "") : beats.toFixed(2).replace(/0$/, ""));
 /** The colour of a source started (a sound): the clip editor's handle yellow. */
 const SOURCE_COLOUR = "#ffd35a";
 const SVG = "http://www.w3.org/2000/svg";
@@ -113,7 +123,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   let recording: Recording | undefined;
   let unlisten: (() => void) | undefined;
   let count = 0;
-  interface Ring { play: LoopPlay; element: HTMLButtonElement; head: SVGCircleElement; trail: SVGPathElement }
+  interface Ring { play: LoopPlay; element: HTMLButtonElement; svg: SVGSVGElement; head: SVGCircleElement; trail: SVGPathElement; length: HTMLSpanElement }
   const rings: Ring[] = [];
 
   const button = document.createElement("button");
@@ -125,7 +135,12 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const menu = Object.assign(document.createElement("div"), { className: "loop-menu", hidden: true });
   const mute = Object.assign(document.createElement("button"), { type: "button", textContent: "Mute" });
   const remove = Object.assign(document.createElement("button"), { type: "button", textContent: "Remove", className: "remove" });
-  menu.append(mute, remove);
+  const halve = Object.assign(document.createElement("button"), { type: "button", textContent: "½", className: "halve" });
+  const double = Object.assign(document.createElement("button"), { type: "button", textContent: "×2", className: "double" });
+  const fade = Object.assign(document.createElement("button"), { type: "button", className: "fade" });
+  halve.setAttribute("aria-label", "Halve: play its first half, twice as often");
+  double.setAttribute("aria-label", "Double: play twice as much, half as often");
+  menu.append(mute, halve, double, fade, remove);
   /** The recording's ring, while recording. */
   const draft = document.createElement("div");
   draft.className = "loop-ring recording";
@@ -226,7 +241,6 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     element.className = "loop-ring";
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 64 64");
-    svg.innerHTML = ringMarks(playing.loop.acts, playing.loop.length, false, playing.loop.grids);
     const trail = document.createElementNS(SVG, "path");
     trail.setAttribute("stroke", "#ffffff40");
     trail.setAttribute("stroke-width", "3");
@@ -234,11 +248,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const head = document.createElementNS(SVG, "circle");
     head.setAttribute("r", "4.5");
     head.setAttribute("fill", "#fff");
-    svg.append(trail, head);
-    const beatsLong = playing.loop.length;
-    const length = Object.assign(document.createElement("span"), { className: "loop-length", textContent: `${Number.isInteger(beatsLong) ? beatsLong : beatsLong.toFixed(1)}♩` });
+    const length = Object.assign(document.createElement("span"), { className: "loop-length" });
     element.append(svg, length);
-    const ring: Ring = { play: playing, element, head, trail };
+    const ring: Ring = { play: playing, element, svg, head, trail, length };
+    drawRing(ring);
     rings.push(ring);
     strip.append(element);
     // A tap mutes or unmutes; held, the menu. A right click is the menu too.
@@ -268,13 +281,55 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       openMenu(ring);
     });
   };
+  /** A ring's marks and length, drawn again when what it plays changes; its playhead stays on top. */
+  const drawRing = (ring: Ring) => {
+    const { loop } = ring.play;
+    ring.svg.innerHTML = ringMarks(loop.acts, loop.length, false, loop.grids);
+    ring.svg.append(ring.trail, ring.head);
+    ring.length.textContent = `${beatsText(loop.length)}♩`;
+  };
+  /** The menu's buttons as the ring now is: what it can still do, and its fade. */
+  const showMenu = (ring: Ring) => {
+    mute.textContent = ring.play.muted ? "Unmute" : "Mute";
+    halve.disabled = resize(ring.play.loop, 0.5) === undefined;
+    double.disabled = resize(ring.play.loop, 2) === undefined;
+    const current = FADES.find((f) => Math.abs(f.decay - ring.play.decay) < 1e-9) ?? FADES[0];
+    fade.textContent = `Fade ${current.name}`;
+    fade.setAttribute("aria-label", `Fade ${current.name}: tap for ${FADES[(FADES.indexOf(current) + 1) % FADES.length]!.name}. A fading loop is weaker each pass and ends by itself`);
+  };
+  /** Halve or double a ring's loop, in step with the clock; what it held is let go. */
+  const resizeRing = (ring: Ring, factor: number) => {
+    const loop = resize(ring.play.loop, factor);
+    if (loop === undefined) return;
+    for (const act of reshape(ring.play, loop, now())) acts.apply(act);
+    drawRing(ring);
+    showMenu(ring);
+    show();
+  };
+  halve.addEventListener("click", () => chosen && resizeRing(chosen, 0.5));
+  double.addEventListener("click", () => chosen && resizeRing(chosen, 2));
+  fade.addEventListener("click", () => {
+    if (chosen === undefined) return;
+    const current = FADES.findIndex((f) => Math.abs(f.decay - chosen!.play.decay) < 1e-9);
+    setDecay(chosen.play, FADES[(Math.max(0, current) + 1) % FADES.length]!.decay);
+    showMenu(chosen);
+    show();
+  });
+  /** Take a ring away: what it holds is let go. */
+  const removeRing = (ring: Ring) => {
+    for (const act of letGo(ring.play)) acts.apply(act);
+    ring.element.remove();
+    rings.splice(rings.indexOf(ring), 1);
+    if (chosen === ring) closeMenu();
+  };
   const openMenu = (ring: Ring) => {
     chosen = ring;
-    mute.textContent = ring.play.muted ? "Unmute" : "Mute";
+    showMenu(ring);
     menu.hidden = false;
     const at = ring.element.getBoundingClientRect();
     const inside = container.getBoundingClientRect();
-    menu.style.left = `${Math.max(0, at.left - inside.left - 20)}px`;
+    // Beside the ring, kept within the screen.
+    menu.style.left = `${Math.max(0, Math.min(at.left - inside.left - 20, window.innerWidth - inside.left - menu.offsetWidth - 8))}px`;
     menu.style.bottom = `${inside.bottom - at.top + 8}px`;
     for (const r of rings) r.element.classList.toggle("held", r === ring);
   };
@@ -288,11 +343,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     closeMenu();
   });
   remove.addEventListener("click", () => {
-    if (chosen !== undefined) {
-      for (const act of letGo(chosen.play)) acts.apply(act);
-      chosen.element.remove();
-      rings.splice(rings.indexOf(chosen), 1);
-    }
+    if (chosen !== undefined) removeRing(chosen);
     closeMenu();
     show();
   });
@@ -320,9 +371,13 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     }
     if (recording?.start !== undefined) draft.innerHTML = `<svg viewBox="0 0 64 64">${ringMarks(recording.acts, Math.max(elapsed, 0.001), true)}</svg>`;
     for (const ring of rings) {
-      const { position, loop, muted } = ring.play;
+      const { position, loop, muted, decay } = ring.play;
       ring.element.classList.toggle("muted", muted);
-      ring.element.setAttribute("aria-label", `Loop of ${+loop.length.toFixed(2)} beats${muted ? ", muted" : ""}: tap to ${muted ? "unmute" : "mute"}, hold for more`);
+      // A fading loop fades on screen as it does in the scene.
+      const level = levelOf(ring.play);
+      ring.element.style.setProperty("--level", level.toFixed(3));
+      ring.element.classList.toggle("fading", decay > 0);
+      ring.element.setAttribute("aria-label", `Loop of ${+loop.length.toFixed(3)} beats${muted ? ", muted" : ""}${decay > 0 ? `, fading, at ${Math.round(level * 100)}%` : ""}: tap to ${muted ? "unmute" : "mute"}, hold for more`);
       const f = position / loop.length;
       const [x, y] = point(f, R);
       ring.head.setAttribute("cx", x.toFixed(2));
@@ -357,7 +412,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     step(dt) {
       const d = dt / hooks.period();
       beats += d;
-      for (const ring of rings) for (const act of advance(ring.play, d)) acts.apply(act);
+      for (const ring of [...rings]) {
+        for (const act of advance(ring.play, d)) acts.apply(act);
+        // Faded out by its decay: it ends by itself.
+        if (ring.play.faded) removeRing(ring);
+      }
     },
     update() {
       // Steps have caught up with this frame: the clock is read from here.

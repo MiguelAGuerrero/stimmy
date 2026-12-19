@@ -42,15 +42,16 @@ export interface Acts {
 }
 
 /**
- * Acts on `hand` and on the sources: `source(name, down)` starts or stops the
- * source called `name`.
+ * Acts on `hand` and on the sources: `source(name, down, value)` starts or
+ * stops the source called `name`, a start at its strength (a loop fading
+ * starts a sound quieter).
  */
-export function createActs(hand: Hand, source: (name: string, down: boolean) => void): Acts {
+export function createActs(hand: Hand, source: (name: string, down: boolean, value: number) => void): Acts {
   const listeners = new Set<(act: Act) => void>();
   const apply = (act: Act) => {
     const target = act.target;
     if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down, act.value);
-    else source(target.source, act.down);
+    else source(target.source, act.down, act.value ?? 1);
     for (const listener of listeners) listener(act);
   };
   return {

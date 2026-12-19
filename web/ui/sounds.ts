@@ -163,9 +163,10 @@ export interface Sounds {
   /**
    * Play a sound from the start, over itself if it is playing: a new voice (a
    * pad, a loop). A sound set to loop is started or, if playing, stopped: its
-   * loops do not pile up.
+   * loops do not pile up. `strength` (0 to 1) is how loud it plays: a loop
+   * fading starts it quieter.
    */
-  restart(id: string): void;
+  restart(id: string, strength?: number): void;
   stop(id: string): void;
 }
 
@@ -397,7 +398,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
    * the sound is set to, unless `loop` says otherwise (recording along). It
    * plays the sound's part (a trimmed sound's), or `range` (a selection heard).
    */
-  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false, loop = record.loop ?? false, range?: Span) => {
+  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false, loop = record.loop ?? false, range?: Span, strength = 1) => {
     // Before anything is awaited, while still inside the touch that asked: iOS starts audio only there.
     player.unlock();
     if (choose) chosen = record.id;
@@ -415,7 +416,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         ended?.();
         show();
         hooks.changed();
-      }, from, overlap, loop);
+      }, from, overlap, loop, strength);
       hintSilent();
       // A sound nothing listens to plays but moves nothing: say so (47.L4).
       const words = wordsOf(record);
@@ -848,14 +849,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const record = sounds.find((sound) => sound.id === id);
       if (record !== undefined) void toggle(record, false);
     },
-    restart(id) {
+    restart(id, strength = 1) {
       const record = sounds.find((sound) => sound.id === id);
       if (record === undefined) return;
       if (record.loop && player.playing(id) !== undefined) {
         player.stop(id);
         show();
         hooks.changed();
-      } else void play(record, 0, undefined, false, true);
+      } else void play(record, 0, undefined, false, true, record.loop ?? false, undefined, strength);
     },
     stop(id) {
       player.stop(id);

@@ -136,7 +136,9 @@ DJ software and live loopers have settled most of these questions. What they tea
 
 The line they draw is ours: **material** (loops, sounds) and **how it is played** (roll, echo, halve, decay, sync), with **momentary or latched** as the gesture rule across all of it. For regulation, the ones that return to calm matter most: slip (let go and you are back), decay (things fade by themselves), Echo Out (stopping is a soft fade).
 
-**Next, in order:** (1) a shared clock with quantize and tap tempo, so stacked loops agree (built, step 81); (2) decay per pass; (3) halve and double on a ring's hold menu, for wind-ups and wind-downs; (4) momentary or latched as the rule for every effect after.
+**Next, in order:** (1) a shared clock with quantize and tap tempo, so stacked loops agree (built, step 81); (2) decay per pass (built, step 94); (3) halve and double on a ring's hold menu, for wind-ups and wind-downs (built, step 94); (4) momentary or latched as the rule for every effect after.
+
+**As built (step 94):** decay and resizing are operations on a loop (`web/sources/loop.ts`), not on what it plays: a loop of taps, a loop of holds and a loop of pads fade and halve alike. Decay scales each act's strength by (1 − decay)^pass, and a source takes that strength (a sound plays quieter), so nothing in the scene knows a loop is fading. A loop keeps what it was made from, so halving down to a sixteenth and doubling back loses nothing; doubling past it repeats the recording, as a looper's "multiply" does. The ring's menu holds both: ½ and ×2, and Fade off, slow (10% a pass) or fast (30%). A faded loop removes itself. Not yet: a momentary halve (held, then back on lifting), which waits for (4).
 
 ## Open, for later
 
