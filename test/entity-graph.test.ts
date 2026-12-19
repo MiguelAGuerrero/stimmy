@@ -6,7 +6,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createScene, instantiate } from "../src/scene/index.ts";
 import { SCENE } from "../web/scene.ts";
 import { wordOf } from "../web/vocabulary.ts";
-import { canConnect, cellsAt, cellsOn, connect, defaultDepth, exampleOf, feedsWith, handlesOf, startOf, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
+import { canConnect, cellsAt, cellsOn, connect, defaultDepth, exampleOf, actsAt, feedsWith, handlesOf, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
 
 const world = createScene(SCENE, LIBRARY);
 const circle = world.entities.circle!;
@@ -159,9 +159,9 @@ test("handles: each time from what starts it, each curve on the time it bends, f
     ["springing", "curve", "elasticOut", "release"],
   ]);
   const example = exampleOf(feeds, heatRow, LIBRARY, shapeOf, heat.map((h) => h.starts).filter((s): s is string => s !== undefined));
-  const start = (key: string) => startOf(feeds, heatRow, LIBRARY, shapeOf, heat.find((h) => h.key === key)!, example)! / 60;
-  assert.ok(Math.abs(start("build") - 0.2) < 0.03, `the build starts as the hold lands (${start("build")})`);
-  assert.ok(Math.abs(start("release") - 2) < 0.03, `the spring back where it is held lighter (${start("release")})`);
+  const acts = (key: string) => actsAt(feeds, heatRow, LIBRARY, heat.find((h) => h.key === key)!, example, 1 / 60).map((i) => i / 60);
+  assert.deepEqual(acts("build"), [0.2], "the build acts as the hold lands, and only then");
+  assert.deepEqual(acts("release"), [2, 3.2], "the spring back where it is held lighter and where it is let go");
 
   const pulse = handlesOf(feeds, rows.find((r) => r.parameter === "energy")!, LIBRARY);
   assert.deepEqual(pulse.map((h) => [h.key, h.starts]), [["rise", "hitGate.on"], ["fall", "pulse.up.done"]], "a port is read where its use is fed from");

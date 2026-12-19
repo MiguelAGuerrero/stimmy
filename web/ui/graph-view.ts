@@ -59,6 +59,8 @@ export interface GraphView {
   render(phone: boolean): void;
   /** Read the live values. */
   update(): void;
+  /** After each engine step of `dt` seconds: what must not miss a step (a firing one step long). */
+  step(dt: number): void;
 }
 
 type Level = { readonly at: "scene" } | { readonly at: "entity" } | { readonly at: "expression"; readonly path: Path };
@@ -124,6 +126,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
   let level: Level = { at: "entity" };
   let phone = false;
   let updates: (() => void)[] = [];
+  let steps: ((dt: number) => void)[] = [];
 
   section.replaceChildren();
   section.classList.add("graph", "sheet");
@@ -287,6 +290,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       redraw: render,
     });
     updates.push(...responses.updates);
+    steps.push(responses.step);
     main.append(responses.element);
     main.append(el("h3", "looks-head", "How it looks"), element);
   }
@@ -492,6 +496,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
 
   function render() {
     updates = [];
+    steps = [];
     main.replaceChildren();
     crumbs.replaceChildren();
     const name = hooks.selected();
@@ -517,6 +522,9 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     },
     update() {
       for (const update of updates) update();
+    },
+    step(dt) {
+      for (const each of steps) each(dt);
     },
   };
 }

@@ -335,6 +335,7 @@ function stepOnce(behind: number): void {
   inputs = gather(world, signals);
   // The scene delivers each signal to the entities that listen and it reaches.
   const { events, routed } = stepScene(world, signals, dt);
+  if (shell.showing("graph")) graphView.step(dt);
   for (const event of events) {
     const its = routed.filter((r) => r.event === event);
     const reached = its.some((r) => !("instance" in r) && r.route.give.to === selected);

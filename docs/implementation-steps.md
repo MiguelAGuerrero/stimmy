@@ -1388,6 +1388,16 @@ The owner, of a build-up lane: a helper "that allows me to generate sine waves o
 
 The owner, on an iPhone, with an imported sound's beat lane open: "I can't seem to add a beat". The lane was empty and silent about what it was for, while a touch on the wave above it only moves the cursor; and the beat lane, alone of the lanes, let the browser take a finger's vertical wander as the sheet's scroll, which cancels the touch before it can place a beat. Now: an empty beat lane says "touch here to add a beat", an empty hold lane "drag here to add a hold", a level lane "touch here to add a point" (larger and brighter than before); on a phone the beat lane keeps its touches (`touch-action: none`, as a level lane's), a horizontal drag still scrolling it; and the add button, shown with a beat lane as **Add beat**, puts one at the playhead or the cursor (as H does). The lane, the button and H share one `addBeat`. Not reproduced in an emulated phone (Chromium placed the beat on a touch before and after); the cause on iOS is inferred. Checked: type check, 296 tests, build; on an emulated phone, the wind-up's beat lane: Add beat and a touch each added a beat, and with its beats removed the lane showed its hint.
 
+### Step 86: the phase diagram's handles, exact live, grabbable, on one phone screen (the owner's ask)
+
+The rough edges of step 84, each fixed:
+
+- **Live handles sit where they act.** The Graph now records at every engine step, not every frame (`GraphView.step`, called by `web/main.ts` after each step while the Graph shows), so a firing one step long is never missed. Where a time acts is found the same way live and in the example (`actsAt`, `web/ui/entity-graph.ts`): the run is kept just before each firing of what starts it, then carried on with the time changed a little, and the time acts there if the answer moves before the next firing. Live, the recorded inputs are run again (`runOn`) whenever a new firing comes in, and the last firing it acts at is used: a hold's build sits where it was pressed, its spring back where it was let go, though both start when the hold changes.
+- **A short time is a point.** A span narrower than 24 px (the pulse's 0.06 s rise) is drawn as a point where it ends, on the answer (the peak), dragged sideways. Every handle has a circle 44 px across around it to find with a finger.
+- **One phone screen.** On a phone the diagram is 340 × 250; opening a line brings it into view (`reveal`), and the line, the diagram and its legend fit above the tab bar.
+
+Checked: type check, 294 tests, among them: in the example the build acts only as the hold lands (0.2 s) and the spring back where it is held lighter and where it is let go (2 s, 3.2 s). In a browser emulating a phone: the heat line and its legend end at 582 px of 664, above the tabs; the pulse's rise is a point on its peak, dragged from 0.06 to 0.20 s and taken back with ↺. On a desktop, a held key shows the build from the press and the spring back from the let-go. No errors.
+
 ## Not built yet, or open
 
 | Item | Status |
