@@ -540,6 +540,8 @@
       .selection-bar .sel-length { opacity: 0.8; font-variant-numeric: tabular-nums; }
       .selection-bar .drives { margin-left: auto; opacity: 0.9; }
 
+      /* The editor's lanes, chips and tools are touched, never selected: no text highlight, no image callout on a long press (iOS). */
+      .clip-grid, .clip .chips, .mark-bar, .clip-tools { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .clip-grid { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); grid-template-rows: 72px 44px 44px; gap: 2px 6px; }
       .lane-name { align-self: center; touch-action: pan-y; font-size: 11px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .wave-name { grid-row: 1; opacity: 0.6; }
@@ -552,8 +554,10 @@
       .clip-grid .lane { touch-action: none; background: #12131f; cursor: crosshair; }
       /* The beat and hold lanes are edited sideways: a vertical swipe on them scrolls the drawer (46.L8). */
       .clip-grid .lane.moments, .clip-grid .lane.spans { touch-action: pan-y; }
-      /* On a phone the beat lane is the one lane shown, and tall: a touch there is the lane's (as a level lane's is), never the sheet's scroll, so a finger's small wander cannot cancel a beat. */
-      @media (max-width: 799px), (max-height: 500px) { .clip-grid .lane.moments { touch-action: none; } }
+      /* On a phone a lane being edited keeps its touches, as a level lane's: the beat lane, the hold lane, and the wave while trimming. A finger wanders a little up or down; were the sheet allowed to scroll then, the browser would cancel the touch, dropping a trim handle or a hold's edge mid-drag and placing no beat. A sideways drag still scrolls the lane. */
+      @media (max-width: 799px), (max-height: 500px) {
+        .clip-grid .lane.moments, .clip-grid .lane.spans, .clip[data-tool="trim"] .clip-grid .wave-lane { touch-action: none; }
+      }
       /* The playhead and the cursor, over the visible part of the lanes (ui/clip-editor.ts). */
       .clip-grid .head { grid-column: 2; grid-row: 1 / -1; align-self: start; justify-self: start; margin: 1px; pointer-events: none; position: relative; z-index: 1; }
       .record-pad { display: block; width: 100%; min-height: 64px; margin-top: 8px; font-size: 15px; background: #2a1b2a !important; border-color: #ff8c9a !important; touch-action: none; user-select: none; -webkit-user-select: none; }

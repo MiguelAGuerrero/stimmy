@@ -671,7 +671,37 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** Whether the wave selects and its handles show: always on a larger screen, with the Trim tool on a phone. */
   const trimming = () => job === "" || job === "trim";
   const HANDLE = 22;
-  let waveGesture: { id: number; x: number; t: number; moved: boolean; scroll: number; edge?: "start" | "end" } | undefined;
+  let waveGesture: { id: number; x: number; t: number; moved: boolean; scroll: number; edge?: "start" | "end"; last?: number } | undefined;
+  /** A trim handle follows the finger at `clientX`; a handle stops SHORTEST_SOUND short of the other. */
+  const dragEdge = (edge: "start" | "end", clientX: number) => {
+    const t = round(timeAt(clientX));
+    const { start, end } = edges();
+    select(edge === "start" ? { start: Math.min(t, end - SHORTEST_SOUND), end } : { start, end: Math.max(t, start + SHORTEST_SOUND) });
+  };
+  /**
+   * Zoomed in, a handle held near either side of the lane scrolls the sound
+   * along under it, faster the nearer the side, so it can be taken past what
+   * shows. Runs each frame while the finger stays there, still or not.
+   */
+  const EDGE_SCROLL = 32;
+  let edgeScrolling = false;
+  const edgeScroll = () => {
+    const g = waveGesture;
+    if (g?.edge === undefined || g.last === undefined || !g.moved) {
+      edgeScrolling = false;
+      return;
+    }
+    const rect = scroller.getBoundingClientRect();
+    const into = g.last < rect.left + EDGE_SCROLL ? g.last - (rect.left + EDGE_SCROLL) : g.last > rect.right - EDGE_SCROLL ? g.last - (rect.right - EDGE_SCROLL) : 0;
+    const before = scroller.scrollLeft;
+    if (into !== 0) scroller.scrollLeft += Math.max(-1, Math.min(1, into / EDGE_SCROLL)) * 12;
+    if (scroller.scrollLeft === before) {
+      edgeScrolling = false;
+      return;
+    }
+    dragEdge(g.edge, g.last);
+    requestAnimationFrame(edgeScroll);
+  };
   waveCanvas.addEventListener("pointerdown", (event) => {
     if (record === undefined || waveGesture !== undefined || recording !== undefined || event.button !== 0) return;
     event.preventDefault();
@@ -690,9 +720,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     g.moved = true;
     const t = round(timeAt(event.clientX));
     if (g.edge !== undefined) {
-      const { start, end } = edges();
-      // A handle stops SHORTEST_SOUND short of the other.
-      select(g.edge === "start" ? { start: Math.min(t, end - SHORTEST_SOUND), end } : { start, end: Math.max(t, start + SHORTEST_SOUND) });
+      g.last = event.clientX;
+      dragEdge(g.edge, event.clientX);
+      if (!edgeScrolling) {
+        edgeScrolling = true;
+        requestAnimationFrame(edgeScroll);
+      }
     } else if (handTool || !trimming()) scroller.scrollLeft = g.scroll - (event.clientX - g.x);
     else select({ start: round(g.t), end: t });
   });
