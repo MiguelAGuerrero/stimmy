@@ -1,7 +1,8 @@
 // Playing sounds: Web Audio, one source node per play, so the playhead can be
 // read from the audio clock and marks follow what is heard, not the frame
 // rate. One sound plays at a time per id; playing it again starts it again.
-// Stopping fades out over a few milliseconds, so it does not click.
+// Stopping fades out over a few milliseconds, so it does not click; a sound
+// played again over itself lets the old play fade out longer, under the new.
 
 export interface Playing {
   readonly id: string;
@@ -32,6 +33,8 @@ export interface Player {
 
 /** The fade on stopping, in seconds. */
 const FADE = 0.02;
+/** The fade of a sound played again over itself, in seconds: the old play fades under the new, not cut. */
+const RETRIGGER_FADE = 0.15;
 /** Milliseconds audio asked to start in a gesture has to start, before the next gesture makes it anew. */
 const ASKED_FOR = 400;
 
@@ -117,20 +120,20 @@ export function createPlayer(): Player {
   interface Entry { id: string; node: AudioBufferSourceNode; gain: GainNode; playing: Playing; buffer: AudioBuffer; length: number; ended: () => void }
   const now = new Map<string, Entry>();
 
-  const stop = (id: string) => {
+  const stop = (id: string, fade = FADE) => {
     const found = now.get(id);
     if (found === undefined) return;
     now.delete(id);
     const t = audio().currentTime;
     found.gain.gain.setValueAtTime(found.gain.gain.value, t);
-    found.gain.gain.linearRampToValueAtTime(0, t + FADE);
+    found.gain.gain.linearRampToValueAtTime(0, t + fade);
     found.node.onended = null;
-    found.node.stop(t + FADE);
+    found.node.stop(t + fade);
   };
 
   /** Play `buffer` as `id` from `from` seconds to `length`, stopping that id if it was playing. */
   function start(id: string, buffer: AudioBuffer, length: number, ended: () => void, from = 0): Playing {
-    stop(id);
+    stop(id, RETRIGGER_FADE);
     const ctx = audio();
     const node = ctx.createBufferSource();
     node.buffer = buffer;
@@ -157,7 +160,7 @@ export function createPlayer(): Player {
       return audio().decodeAudioData(await bytes.arrayBuffer());
     },
     play: start,
-    stop,
+    stop: (id) => stop(id),
     playing: (id) => now.get(id)?.playing,
     nudge(seconds) {
       if (!held || context === undefined || now.size === 0 || document.hidden) return;

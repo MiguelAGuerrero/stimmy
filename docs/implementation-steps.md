@@ -1310,6 +1310,12 @@ The owner: signals carry values, and those values decide what an expression calc
 
 Checked: type check, 284 tests, among them: a full hold eases out over 2.5 s, a hold half as hard builds half as much and stays there, and let go it springs past calm and comes to rest; the scene still rests. On a phone and a desktop, taps, holds and the Graph, no errors.
 
+### Step 78: a sound played again fades out under itself (the owner's ask)
+
+The owner: playing the same sound again cut the old play off abruptly. Playing a sound stops that sound's earlier play first; that stop faded over 20 ms, short enough to sound like a cut. A sound played again over itself now lets the old play fade out over 150 ms (`RETRIGGER_FADE`, `web/audio/player.ts`) while the new one starts at full volume beneath it. Stopping a sound outright (a toggle, deleting, trimming) keeps the 20 ms fade.
+
+Checked: type check, 284 tests, build; on a phone, the page loads with no errors.
+
 ## Not built yet, or open
 
 | Item | Status |
