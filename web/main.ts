@@ -40,6 +40,16 @@ import { memorySoundStore, openSoundStore } from "./audio/store.ts";
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
 
+// The page never zooms. It is played with fingers, and two fingers on the
+// scene are a pinch to the browser. iOS Safari ignores the viewport's
+// user-scalable and maximum-scale for pinches, so its gesture events and
+// two-finger moves are refused; double taps are kept from zooming by
+// `touch-action: manipulation` in the page's CSS.
+for (const type of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+document.addEventListener("touchmove", (event) => {
+  if (event.touches.length > 1) event.preventDefault();
+}, { passive: false });
+
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 // Opaque, cleared to black: shapes are drawn on squares just large enough for
 // them, and a transparent canvas would show each square as a box against the

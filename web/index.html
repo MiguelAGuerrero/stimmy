@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>stimmy</title>
     <!-- Installable as an app: see public/manifest.webmanifest and public/sw.js. -->
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -14,6 +14,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="stimmy" />
     <style>
+      /* No double-tap zoom anywhere; elements that set their own touch-action keep it. */
+      * { touch-action: manipulation; }
       html, body { margin: 0; height: 100%; background: #07070c; color: #d8d8e0; font: 14px system-ui, sans-serif; overflow: hidden; }
       button { font: inherit; color: inherit; }
       [hidden] { display: none !important; }
