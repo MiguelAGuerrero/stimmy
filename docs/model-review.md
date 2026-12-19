@@ -95,6 +95,8 @@ Today's `$` substitution stays, for settings only.
 
 **As built (step 67):** components nest: one names a `parent` and moves and scales with it, and anchored at the parent's `edge` its reach is measured from there. The circle's halo is a ring 24 px beyond its disc's edge, with no node to keep it there.
 
+**As built (step 68):** the glow is its own kind, nested in the disc at its edge; the disc draws only its body. Not yet: a nested component taking its parent's colour, so the glow repeats the disc's colour links.
+
 ### 8. How a link combines with others: blend modes
 
 **What they do.** Unity's Animator layers are override or additive. Bitwig's modulation is added to the knob's value, and the target's range clips the sum. Photoshop and the shader editors offer blend modes. Each tool lets the author choose how two influences on one value combine.

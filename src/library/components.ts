@@ -2,7 +2,7 @@
 // point 7). Each kind lists every property it can render, with its type, its
 // rest and its range. An entity names its components and changes only the
 // rests and ranges it needs (`components` in src/scene/entity.ts); a component
-// `disc` gives the entity properties `disc.radius`, `disc.glow` ...
+// `disc` gives the entity properties `disc.radius`, `disc.fill.h` ...
 //
 // Every component also has a place relative to its entity: `x` and `y` in CSS
 // pixels and a `scale`. A kind also says what code outside it may ask about:
@@ -29,10 +29,9 @@ const colour = (name: string, l: number, c: number, h: number): Record<string, P
 
 export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
   disc: {
-    about: "a filled circle, with a halo of glow",
+    about: "a filled circle with a soft edge",
     properties: {
       radius: { type: "length", rest: 80, range: { min: 0, max: 1000 }, about: "from its centre to its edge" },
-      glow: { type: "amount", rest: 0, range: { min: 0, max: 1 }, about: "how much it lights up, and its halo" },
       ...colour("fill", 0.812, 0.086, 258.2),
     },
     reach: "radius",
@@ -49,5 +48,17 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     reach: "radius",
     colours: ["fill"],
     glyph: "○",
+  },
+  glow: {
+    about: "soft light: it lightens what is inside its reach, and fades outward from there",
+    properties: {
+      radius: { type: "length", rest: 0, range: { min: 0, max: 1000 }, about: "where its light starts to fade" },
+      strength: { type: "amount", rest: 0, range: { min: 0, max: 1 }, about: "how bright it is" },
+      spread: { type: "length", rest: 27, range: { min: 1, max: 500 }, about: "how far out it fades to a third" },
+      ...colour("fill", 0.812, 0.086, 258.2),
+    },
+    reach: "radius",
+    colours: ["fill"],
+    glyph: "✺",
   },
 };

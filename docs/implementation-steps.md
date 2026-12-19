@@ -1217,6 +1217,14 @@ A component nested in one not before it, or anchored without a parent, is refuse
 
 Checked: a test of a body with a moon (moved and scaled with it) and a rim (5 px beyond its edge); the circle's halo keeps 24 px outside its disc through a tap. On a desktop, the amount slider at full swells the disc to about 120 px, red, with the halo just outside it. On a phone: taps, holds, a steady four, no errors. 266 tests.
 
+### Step 68: the glow is its own component kind
+
+The disc drew two things: its body and a soft glow around it, driven by its own `glow` property. Now the disc draws only its body, and the glow is a kind of its own (`glow`: radius, strength, spread and a fill colour; glyph ✺). The circle and the small circle each nest a `glow` in the disc, anchored at its edge, so it grows with the disc as the halo does. Energy, heat and breathing drive `glow.strength`; the redness mixes and the excited mood's hue drive `glow.fill` as they drive `disc.fill`.
+
+Checked: with the amount slider at full the circle looks as it did before the split (body whitened, red glow outward, halo just outside). On a phone and a desktop: taps, holds, the Graph, no errors. 266 tests.
+
+Open: a nested component cannot yet take its parent's colour, so the glow repeats the disc's three colour links.
+
 ## Not built yet, or open
 
 | Item | Status |
