@@ -7,44 +7,57 @@
 // rather than by the hand that makes them: a note comes from a key, a pad or a
 // sequencer alike. See docs/interaction-plan.md.
 //
-// A convention of the app, not of the engine: the engine keeps arbitrary input
-// names. An entity may declare an input outside the vocabulary; the editor
-// shows it as private, and nothing offers to drive it.
+// The vocabulary is data: the inputs the scene defines (`SceneDefinition.inputs`,
+// docs/signals-plan.md), which start as the six defaults below. Nothing in the
+// app is written for a particular input. An entity may listen to an input
+// the scene does not define; the editor shows it as private, and nothing
+// offers to drive it.
 
-/**
- * Every word has one shape, which says what values it takes and when:
- *
- *   moment     its strength (0 to 1) for one step, else 0: a drum hit
- *   span       its strength (0 to 1) while on, else 0. Its end is the release
- *   level      0 to 1, moving: a controller
- *   direction  -1 to 1, springing back to 0 when let go: pitch bend
- */
-export type Shape = "moment" | "span" | "level" | "direction";
+import { rangeOfShape, type InputDefinition, type InputDefinitions, type Shape } from "../src/scene/index.ts";
 
-export interface Word {
-  readonly shape: Shape;
-  /** The DAW control it is modelled on. */
-  readonly daw: string;
-  /** What it is for here, in a few words: shown beside it in the editor. */
-  readonly meaning: string;
+export type { Shape };
+
+/** An input as the app shows it: its definition, with a label and a meaning always given. */
+export interface Word extends InputDefinition {
   /**
    * What a person who is not a builder calls it: shown first where people
    * mark and play sounds ("hold (note)"). The Inspector and devices lead
-   * with the word.
+   * with the input's name.
    */
   readonly label: string;
+  /** What it is for here, in a few words: shown beside it in the editor. */
+  readonly meaning: string;
 }
 
-export const VOCABULARY = {
-  hit: { shape: "moment", daw: "a drum hit, a one-shot trigger", meaning: "a beat", label: "beat" },
-  note: { shape: "span", daw: "note on, then note off", meaning: "contact; its end is the release", label: "hold" },
-  pressure: { shape: "level", daw: "aftertouch", meaning: "how hard, while a note is on", label: "pressure" },
-  expression: { shape: "level", daw: "the expression pedal", meaning: "how much", label: "amount" },
-  mod: { shape: "level", daw: "the mod wheel", meaning: "build-up", label: "build-up" },
-  bend: { shape: "direction", daw: "pitch bend", meaning: "a lean", label: "lean" },
-} as const satisfies Record<string, Word>;
+/**
+ * The defaults: the inputs every scene starts with, each modelled on a DAW's
+ * control (hit: a drum hit; note: note on, then note off; pressure:
+ * aftertouch; expression: the expression pedal; mod: the mod wheel; bend:
+ * pitch bend). Nothing in the app is written for these six: it reads
+ * whichever inputs the scene defines (docs/signals-plan.md). None has shaping,
+ * so each arrives as it is given.
+ */
+export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
+  hit: { shape: "moment", meaning: "a beat", label: "beat" },
+  note: { shape: "span", meaning: "contact; its end is the release", label: "hold" },
+  expression: { shape: "level", meaning: "how much", label: "amount" },
+  mod: { shape: "level", meaning: "build-up", label: "build-up" },
+  pressure: { shape: "level", meaning: "how hard, while a note is on", label: "pressure" },
+  bend: { shape: "direction", meaning: "a lean", label: "lean" },
+};
 
-export type WordName = keyof typeof VOCABULARY;
+/** The inputs the app reads: the running scene's, set once it is made. */
+let defined: InputDefinitions = DEFAULT_INPUTS;
+
+/** Read `inputs` from now on: the scene's own. */
+export function useInputs(inputs: InputDefinitions): void {
+  defined = inputs;
+}
+
+/** Every defined input's name, or those of one shape, in the order defined. */
+export function inputNames(shape?: Shape): string[] {
+  return Object.entries(defined).filter(([, input]) => shape === undefined || input.shape === shape).map(([name]) => name);
+}
 
 /** Each shape's colour, wherever the editor tags an input with it. */
 export const SHAPE_COLOURS: Readonly<Record<Shape, string>> = {
@@ -63,12 +76,16 @@ export function plainName(input: string): string {
   return word === undefined || word.label === input ? input : `${word.label} (${input})`;
 }
 
-/** The word `input` names, or undefined if it is private to its entity. */
+/** The input `input` names, or undefined if it is private to its entity. */
 export function wordOf(input: string): Word | undefined {
-  return Object.hasOwn(VOCABULARY, input) ? VOCABULARY[input as WordName] : undefined;
+  const found = Object.hasOwn(defined, input) ? defined[input]! : undefined;
+  return found === undefined ? undefined : { ...found, label: found.label ?? input, meaning: found.meaning ?? "" };
 }
 
 /** The range a shape's values keep to. */
-export function rangeOf(shape: Shape): { min: number; max: number } {
-  return shape === "direction" ? { min: -1, max: 1 } : { min: 0, max: 1 };
+export const rangeOf = rangeOfShape;
+
+/** The inputs sounds are marked with: the scene's first moment and first span. */
+export function markWords(): { moment: string; span: string } {
+  return { moment: inputNames("moment")[0] ?? "", span: inputNames("span")[0] ?? "" };
 }

@@ -11,6 +11,7 @@
 // wand): only the volume curve is needed.
 
 import type { Mark, MomentMark, SpanMark } from "./clip.ts";
+import type { MarkWords } from "./marks.ts";
 
 /** Seconds per point of the volume curve. */
 export const HOP = 0.01;
@@ -47,8 +48,8 @@ export const WAND: WandSettings = { jump: 0.25, window: 0.1, apart: 0.08, sustai
 
 const round = (seconds: number) => Math.round(seconds * 100) / 100;
 
-/** The marks the wand suggests for a sound whose volume curve is `curve`. */
-export function suggestMarks(curve: readonly number[], settings: WandSettings = WAND): Mark[] {
+/** The marks the wand suggests for a sound whose volume curve is `curve`: hits as `words.moment`, notes as `words.span`. */
+export function suggestMarks(curve: readonly number[], words: MarkWords, settings: WandSettings = WAND): Mark[] {
   let peak = 0;
   for (const v of curve) if (v > peak) peak = v;
   if (peak === 0) return [];
@@ -69,7 +70,7 @@ export function suggestMarks(curve: readonly number[], settings: WandSettings = 
     // A hit at 0 would never be heard (a moment fires after the frame's start): it goes at the first hop.
     const at = Math.max(i, 1) * HOP;
     if (rise >= settings.jump && top && at - last >= settings.apart) {
-      hits.push({ word: "hit", at: round(at), strength: Math.min(1, round(rise / 0.5) || 0.01) });
+      hits.push({ word: words.moment, at: round(at), strength: Math.min(1, round(rise / 0.5) || 0.01) });
       last = at;
     }
   }
@@ -81,7 +82,7 @@ export function suggestMarks(curve: readonly number[], settings: WandSettings = 
     if (start === undefined) return;
     const s = round(start * HOP);
     const e = round(Math.min(end * HOP, length));
-    if (e - s >= settings.shortest) notes.push({ word: "note", start: s, end: e, strength: 0.8 });
+    if (e - s >= settings.shortest) notes.push({ word: words.span, start: s, end: e, strength: 0.8 });
     start = undefined;
   };
   for (let i = 0; i < curve.length; i++) {

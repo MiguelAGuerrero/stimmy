@@ -29,10 +29,11 @@ import { renderDeviceChain, type DeviceChain, type GeneratorView } from "./ui/de
 import { renderPatchView, type PatchView } from "./ui/patch-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, aimed, type EntityDefinition, exposedValues } from "../src/scene/index.ts";
-import { holderPatch, metronomePatch } from "./sources/index.ts";
+import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues } from "../src/scene/index.ts";
+import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
+import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
-import { wordOf } from "./vocabulary.ts";
+import { useInputs } from "./vocabulary.ts";
 import { attachSoundboard, type Soundboard } from "./ui/soundboard.ts";
 import { createPlayer } from "./audio/player.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
@@ -77,6 +78,8 @@ camera.position.z = 1;
 // what it lands on. It changes its racks and its definition while it runs
 // (see `rebuild`).
 const world = createScene(SCENE, LIBRARY);
+// The app reads the inputs the scene defines, never a fixed list (docs/signals-plan.md).
+useInputs(world.inputs);
 /** The entity the inspector, the racks panel and the keys act on. */
 let selected = "circle";
 // The selected entity as it runs, for the debug panel; refreshed when it is
@@ -92,8 +95,8 @@ const drawing = drawScene(stage);
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
-/** Inputs given by gesture (and keys); every other input on an entity's surface gets a slider. */
-const GESTURES = ["hit", "note"];
+/** Inputs given by the hand, as bound (web/bindings.ts); every other input on an entity's surface gets a slider. */
+const GESTURES = played(BINDINGS);
 /** What the inspector's sliders give each entity, by input. */
 const given: Record<string, Record<string, number>> = {};
 for (const [name, live] of Object.entries(world.entities)) {
@@ -102,47 +105,44 @@ for (const [name, live] of Object.entries(world.entities)) {
 /**
  * Sources: patches that tap or hold on their own, shown in the device chain
  * as generators on the input they drive. While one is on, it is stepped every
- * frame with its settings as its inputs, and the input it drives is the
- * larger of it and the hand. Switching one on starts it afresh.
+ * frame with its settings as its inputs, and its value is broadcast: every
+ * entity that listens to its input hears it, merged with what else gives
+ * that input (docs/signals-plan.md). Switching one on starts it afresh.
  */
 interface Source {
   readonly name: string;
   readonly patch: Patch;
   /** What it is, for its card. */
   readonly what: string;
-  /** The input it drives, and the property of its patch with the same name. */
-  readonly drives: "hit" | "note";
+  /** The input it gives; its patch's value is `OUT`. */
+  readonly drives: string;
   /** The node holding its cycle (see `cycle`), shown in the Console. */
   readonly cycle: string;
-  /** The entity it drives. It stays with that entity whatever is selected. */
-  target: string;
   readonly settings: Record<string, { value: number; min: number; max: number; step: number }>;
   state?: State;
   value: number;
 }
 const sources: Source[] = [
-  { name: "metronome", what: "taps every period", patch: metronomePatch, drives: "hit", cycle: "beat", target: "circle", settings: { period: { value: 1, min: 0.3, max: 2, step: 0.05 } }, value: 0 },
-  { name: "holder", what: "holds, then lets go", patch: holderPatch, drives: "note", cycle: "hand", target: "circle", settings: { hold: { value: 2, min: 0.2, max: 5, step: 0.1 }, release: { value: 3, min: 0.2, max: 5, step: 0.1 } }, value: 0 },
+  { name: "metronome", what: "taps every period", patch: metronomePatch, drives: BINDINGS.touch.tap, cycle: "beat", settings: { period: { value: 1, min: 0.3, max: 2, step: 0.05 } }, value: 0 },
+  { name: "holder", what: "holds, then lets go", patch: holderPatch, drives: BINDINGS.touch.hold, cycle: "hand", settings: { hold: { value: 2, min: 0.2, max: 5, step: 0.1 }, release: { value: 3, min: 0.2, max: 5, step: 0.1 } }, value: 0 },
 ];
-/** Switch a source on, to drive `target`, or off. */
-function switchSource(source: Source, on: boolean, target: string): void {
-  if (on) {
-    source.target = target;
-    source.state = createState(source.patch);
-  } else delete source.state;
+/** Switch a source on, heard by every entity that listens, or off. */
+function switchSource(source: Source, on: boolean): void {
+  if (on) source.state = createState(source.patch);
+  else delete source.state;
   source.value = 0;
   showPanels();
   // The Graph shows each source's state as it runs: it is not drawn again (review finding 42.M3).
 }
 
 /**
- * Imported sounds (ui/sounds.ts): while one plays, its marks drive the entity
- * it targets, like a source, and it shows as a generator on each word it marks.
+ * Imported sounds (ui/sounds.ts): while one plays, its marks are broadcast,
+ * like a source's, and it shows as a generator on each word it marks.
  * Attached below, once the transport exists.
  */
 let sounds: Sounds | undefined;
 /** The sounds as generators. Their names are numbered where they repeat ("knock 2") by the Sounds panel. */
-function soundGenerators(): { label: string; id: string; target: string; words: readonly string[]; playing: boolean }[] {
+function soundGenerators(): { label: string; id: string; words: readonly string[]; playing: boolean }[] {
   return (sounds?.list() ?? []).map((sound) => ({ ...sound, label: sound.name }));
 }
 /**
@@ -158,12 +158,34 @@ const fromSoundKey = (key: string) => {
 /** What fingers and keys are holding, per entity. */
 const hand = createHand();
 
-/** Every entity's inputs this frame: its sliders, the hand, and the sources that drive it. */
-const inputs: Record<string, Record<string, number>> = Object.fromEntries(
-  Object.entries(world.entities).map(([name, live]) => [name, Object.fromEntries(Object.entries(live.entity.exposes.inputs ?? {}).map(([input, range]) => [input, range.min]))]),
-);
-/** What the hand alone gives each gesture input this frame, before sources. */
-const handNow: Record<string, number> = { note: 0, hit: 0 };
+/**
+ * What each entity heard this frame, by input: its sliders and the hand,
+ * aimed at it, and the sources and sounds, broadcast; merged by shape
+ * (`gather`). For the panels, and to tell whether anything changed.
+ */
+let inputs: Record<string, Record<string, number>> = {};
+/** What the hand alone gives the selected entity, by input, this frame. */
+const handNow: Record<string, number> = {};
+
+/** This frame's signals: aimed at one entity (a slider, a finger, a key) or broadcast (a source, a sound). */
+function signalsNow(): Signal[] {
+  const signals: Signal[] = [];
+  for (const [name, live] of Object.entries(world.entities)) {
+    for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
+    const listens = live.entity.exposes.inputs ?? {};
+    for (const input of GESTURES) {
+      if (!Object.hasOwn(listens, input)) continue;
+      const value = hand.read(name, input);
+      if (name === selected) handNow[input] = value;
+      signals.push({ input, value, to: [name] });
+    }
+  }
+  for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
+  for (const values of soundsNow) for (const [input, value] of Object.entries(values)) signals.push({ input, value });
+  return signals;
+}
+/** What the sounds give this frame, read once per stepped frame. */
+let soundsNow: Record<string, number>[] = [];
 const data = document.querySelector<HTMLElement>("#data")!;
 const debugFold = document.querySelector<HTMLDetailsElement>("#debugFold")!;
 debugFold.addEventListener("toggle", () => (needsDraw = true));
@@ -210,19 +232,11 @@ function frame(now: number): void {
     return;
   }
   let changed = needsDraw || stepping;
-  for (const [name, own] of Object.entries(inputs)) {
-    for (const [input, value] of Object.entries(given[name]!)) {
-      if (own[input] !== value) changed = true;
-      own[input] = value;
-    }
-    for (const input of GESTURES) {
-      if (!(input in own)) continue;
-      const value = hand.read(name, input);
-      if (own[input] !== value) changed = true;
-      if (name === selected) handNow[input] = value;
-      own[input] = value;
-    }
-  }
+  // Sources and sounds are read below, once the step is known: only aimed signals tell a change here.
+  soundsNow = [];
+  const heard = gather(world, signalsNow());
+  if (JSON.stringify(heard) !== JSON.stringify(inputs)) changed = true;
+  inputs = heard;
   // A source that is on changes over time by itself, so never rest while one is.
   if (sources.some((source) => source.state) || sounds?.active()) changed = true;
   if (!changed && isSceneSettled(world)) {
@@ -245,26 +259,17 @@ function frame(now: number): void {
   for (const source of sources) {
     if (!source.state) continue;
     const settings = Object.fromEntries(Object.entries(source.settings).map(([name, setting]) => [name, setting.value]));
-    source.value = step(source.patch, source.state, settings, dt)[source.drives]!;
-    const own = inputs[source.target]!;
-    own[source.drives] = Math.max(own[source.drives]!, source.value);
+    source.value = step(source.patch, source.state, settings, dt)[OUT]!;
   }
-  // A playing sound gives the words it marks to the entity it drives. Merged
-  // by the largest, so where two sounds drive one entity, one's release (a
-  // frame of 0) is hidden while the other holds that word (47.L6).
-  for (const { target, values } of sounds?.frame() ?? []) {
-    const own = inputs[target];
-    if (own === undefined) continue;
-    for (const [word, value] of Object.entries(values)) {
-      if (!(word in own)) continue;
-      // A direction (bend) leans either way: the larger lean wins, not the larger number.
-      if (wordOf(word)?.shape === "direction") own[word] = Math.abs(value) > Math.abs(own[word]!) ? value : own[word]!;
-      else own[word] = Math.max(own[word]!, value);
-    }
-  }
-  // The scene steps every entity on its own inputs; each source feeds the
-  // entity it is wired to.
-  const { events, routed } = stepScene(world, aimed(inputs), dt);
+  // A playing sound gives the words it marks to every entity that listens.
+  // Merged by shape, so where two sounds give one word, one's release (a
+  // frame of 0) is hidden while the other holds it (47.L6), and a direction's
+  // larger lean wins.
+  soundsNow = sounds?.frame() ?? [];
+  const signals = signalsNow();
+  inputs = gather(world, signals);
+  // The scene delivers each signal to the entities that listen and it reaches.
+  const { events, routed } = stepScene(world, signals, dt);
   for (const event of events) {
     const its = routed.filter((r) => r.event === event);
     const reached = its.some((r) => !("instance" in r) && r.route.give.to === selected);
@@ -359,8 +364,8 @@ function showPanels(): void {
     pad: (input, down, owner) => hand.set(name, input, owner, down),
     held: (input) => hand.isHeld(name, input),
     generators: (input) => [
-      ...sources.filter((source) => source.target === name && source.drives === input).map((source) => ({ name: source.name, on: source.state !== undefined })),
-      ...soundGenerators().filter((sound) => sound.target === name && sound.words.includes(input)).map((sound) => ({ name: sound.label, on: sound.playing })),
+      ...sources.filter((source) => source.drives === input).map((source) => ({ name: source.name, on: source.state !== undefined })),
+      ...soundGenerators().filter((sound) => sound.words.includes(input)).map((sound) => ({ name: sound.label, on: sound.playing })),
     ],
     modulation,
     routes: world.routes.filter((route) => route.from === name).map((route) =>
@@ -398,13 +403,11 @@ function showPanels(): void {
         name: source.name,
         input: source.drives,
         what: source.what,
-        on: source.state !== undefined && source.target === name,
-        ...(source.state !== undefined && source.target !== name ? { elsewhere: labelOf(source.target) } : {}),
+        on: source.state !== undefined,
         settings: Object.entries(source.settings).map(([key, setting]) => ({ key, ...setting })),
       }))
       .concat(
         soundGenerators()
-          .filter((sound) => sound.target === name)
           .flatMap((sound) =>
             sound.words.filter((word) => word in (live.entity.exposes.inputs ?? {})).map((word) => ({ name: sound.label, id: soundKey(sound.id, word), input: word, what: "a sound: its marks, while it plays", on: sound.playing, settings: [] })),
           ),
@@ -416,13 +419,13 @@ function showPanels(): void {
         return;
       }
       const source = sources.find((s) => s.name === generator);
-      if (source !== undefined) switchSource(source, on, name);
+      if (source !== undefined) switchSource(source, on);
     },
     isOn: (generator) => {
       const sound = fromSoundKey(generator);
       if (sound !== undefined) return sounds?.playing(sound.id) ?? false;
       const source = sources.find((s) => s.name === generator);
-      return source?.state !== undefined && source.target === name;
+      return source?.state !== undefined;
     },
     setGeneratorSetting: (generator, key, value) => {
       sources.find((source) => source.name === generator)!.settings[key]!.value = value;
@@ -450,7 +453,7 @@ function showPanels(): void {
     },
     node: (id) => state.nodes[id]?.output,
     phase: (id) => state.nodes[id]?.group?.phase,
-    input: (input) => inputs[name]![input] ?? 0,
+    input: (input) => inputs[name]?.[input] ?? 0,
     generator: (generator) => {
       // A sound's row shows what it gives that row's word.
       const sound = fromSoundKey(generator);
@@ -476,7 +479,7 @@ function showPatch(): void {
   const name = selected;
   const live = world.entities[name]!;
   const offered = sources.filter((source) => source.drives in (live.entity.exposes.inputs ?? {}));
-  const isOn = (source: Source) => source.state !== undefined && source.target === name;
+  const isOn = (source: Source) => source.state !== undefined;
   const graph = patchGraph(name, live, LIBRARY, offered.map((source) => ({ name: source.name, input: source.drives })));
   const state = live.state;
   const kinds = new Map(deviceChain(name, live.definition, live.racks, LIBRARY).frames.flatMap((frame) => frame.devices.map((d) => [d.id, d.kind] as const)));
@@ -484,7 +487,7 @@ function showPatch(): void {
     node: (id) => state.nodes[id]?.output ?? (id in state.values ? state.values[id] : undefined),
     phase: (id) => state.nodes[id]?.group?.phase,
     property: (property) => state.values[property]!,
-    input: (input) => inputs[name]![input] ?? 0,
+    input: (input) => inputs[name]?.[input] ?? 0,
     source: (source) => sources.find((s) => s.name === source)!.value,
     link: (index) => {
       const link = live.entity.patch.links[index];
@@ -494,13 +497,9 @@ function showPatch(): void {
     pads: GESTURES,
     pad: (input, down) => hand.set(name, input, "graph", down),
     sourceOn: (source) => isOn(sources.find((s) => s.name === source)!),
-    sourceElsewhere: (source) => {
-      const found = sources.find((s) => s.name === source)!;
-      return found.state !== undefined && found.target !== name ? labelOf(found.target) : undefined;
-    },
     switchSource: (source) => {
       const found = sources.find((s) => s.name === source)!;
-      switchSource(found, !isOn(found), name);
+      switchSource(found, !isOn(found));
     },
     openDevice: (node) => {
       shell.open("devices");
@@ -517,7 +516,7 @@ const player = createPlayer();
 // The transport, in the top bar (ui/transport.ts).
 const metronome = sources.find((source) => source.name === "metronome")!;
 const transport = attachTransport(document.querySelector("#topbar")!, {
-  tempo: () => ({ period: metronome.settings.period!.value, ...(metronome.state === undefined ? {} : { target: labelOf(metronome.target) }) }),
+  tempo: () => ({ period: metronome.settings.period!.value, on: metronome.state !== undefined }),
   setPeriod: (period) => {
     // On the setting's step, so the device chain's field stays valid; only that
     // field is rewritten, not the panels, so a pad held meanwhile is not let go.
@@ -558,9 +557,9 @@ document.querySelector("#selected")!.textContent = labelOf(selected);
 let soundsShown = "";
 let soundboard: Soundboard | undefined;
 sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), player, {
-  targets: (words) =>
+  heardBy: (words) =>
     Object.entries(world.entities)
-      .filter(([, live]) => words.some((word) => word in (live.entity.exposes.inputs ?? {})))
+      .filter(([, live]) => words.some((word) => Object.hasOwn(live.entity.exposes.inputs ?? {}, word)))
       .map(([name]) => ({ name, label: labelOf(name) })),
   beforePlay: () => {
     if (!transport.paused) return undefined;
@@ -569,7 +568,7 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   },
   changed: () => {
     soundboard?.update();
-    // Only a change of names, targets or words rebuilds the panels: a sound
+    // Only a change of names or words rebuilds the panels: a sound
     // starting or stopping is followed in place, so a pad held meanwhile is not let go.
     const now = JSON.stringify(soundGenerators().map(({ playing: _, ...rest }) => rest));
     if (now === soundsShown) return;
@@ -616,7 +615,7 @@ function describeMood(): string[] {
 
 /** One line per source: on or off, what it gives now, and when it next changes. */
 function describeSource(source: Source): string {
-  const head = `  ${source.name.padEnd(10)} ${(source.target + "." + source.drives).padEnd(13)}`;
+  const head = `  ${source.name.padEnd(10)} ${("all." + source.drives).padEnd(13)}`;
   if (!source.state) return `${head}off`;
   const node = (suffix: string) => source.state!.nodes[`${source.cycle}.${suffix}`]!.output;
   const period = node("period");
@@ -668,11 +667,11 @@ function showData(dt: number): void {
     "SOURCES",
     ...sources.map(describeSource),
     "",
-    "INPUTS                 hand and sources: the larger wins",
+    "INPUTS                 heard: hand, sliders, sources and sounds, merged by shape",
   ];
-  for (const [name, value] of Object.entries(inputs[selected]!)) {
+  for (const [name, value] of Object.entries(inputs[selected] ?? {})) {
     const parts = name in handNow
-      ? [`hand ${handNow[name]}`, ...sources.filter((s) => s.drives === name && s.state && s.target === selected).map((s) => `${s.name} ${s.value}`)]
+      ? [`hand ${handNow[name]}`, ...sources.filter((s) => s.drives === name && s.state).map((s) => `${s.name} ${s.value}`)]
       : [];
     lines.push(`  ${name.padEnd(9)}${f(value)}   ${parts.join("  ")}`);
   }
@@ -683,7 +682,7 @@ function showData(dt: number): void {
     lines.push(`  ${(link.from + " > " + link.to).padEnd(28)}${f(state.links[i]!.contribution)}`);
   });
   // Where each property would come to rest if the inputs were held.
-  const settles = resolve(patch, inputs[selected]!);
+  const settles = resolve(patch, inputs[selected] ?? {});
   lines.push("", "PROPERTIES                 settles   wanted    value");
   for (const name of Object.keys(patch.properties)) {
     lines.push(`  ${name.padEnd(25)}${f(settles[name]!)} ${f(state.wanted[name]!)} ${f(state.values[name]!)}`);
@@ -783,6 +782,7 @@ function select(name: string): void {
 // Gestures: a touch on an entity selects it and taps it; held, it holds
 // (ui/gestures.ts).
 attachGestures(canvas, hand, {
+  touch: BINDINGS.touch,
   hit: (x, y) => {
     // Where each entity is on screen: the scene's origin plus its position. A
     // small one is still easy to touch. Where two overlap, the nearer centre wins.
@@ -806,9 +806,10 @@ attachGestures(canvas, hand, {
     select(name);
   },
 });
-// Keyboard: F holds and J taps the selected entity, so both can be used at
-// once. A key held down does not repeat; keys typed into a field are not gestures.
-const KEYS: Record<string, string> = { f: "note", j: "hit" };
+// Keyboard: each bound key holds its input on the selected entity (web/bindings.ts),
+// so a tap and a hold can be used at once. A key held down does not repeat;
+// keys typed into a field are not gestures.
+const KEYS = BINDINGS.keys;
 const typing = (event: KeyboardEvent) => event.target instanceof HTMLInputElement && event.target.type !== "checkbox" && event.target.type !== "range";
 // Each key remembers the entity it went to, so a key held while the selection
 // changes is let go of from that entity, not the new one (32.2).

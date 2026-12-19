@@ -271,7 +271,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       const pad = el("button", "pad", input);
       const about = wordLabel(input, false);
       pad.type = "button";
-      pad.setAttribute("aria-label", `${input} pad: hold to ${input === "note" ? "hold a note" : "hit"}`);
+      pad.setAttribute("aria-label", `${input} pad: hold to give ${input}`);
       pad.setAttribute("aria-pressed", "false");
       const shown = (down: boolean) => {
         pad.classList.toggle("down", down);

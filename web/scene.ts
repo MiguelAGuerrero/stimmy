@@ -6,8 +6,11 @@ import type { SceneDefinition } from "../src/scene/index.ts";
 import { CIRCLE } from "./entities/circle.ts";
 import { RING } from "./entities/ring.ts";
 import { SMALL_CIRCLE } from "./entities/small.ts";
+import { DEFAULT_INPUTS } from "./vocabulary.ts";
 
 export const SCENE = {
+  // The inputs it defines: the six defaults, as data (docs/signals-plan.md).
+  inputs: DEFAULT_INPUTS,
   entities: {
     // At the centre of the scene.
     circle: { definition: CIRCLE, racks: ["breathing", "excitement"], position: { x: 0, y: 0 } },

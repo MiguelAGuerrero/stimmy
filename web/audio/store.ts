@@ -21,8 +21,12 @@ export interface SoundRecord {
   readonly levels?: readonly LevelLane[];
   /** Whether the marks are the wand's, untouched. */
   readonly auto: boolean;
-  /** The entity it drives. */
-  readonly target: string;
+  /**
+   * The one entity it drove, in sounds kept before step 54. Ignored: a sound
+   * has no selector, so every entity that listens to its marks hears it
+   * (docs/signals-plan.md).
+   */
+  readonly target?: string;
   /** When it was imported, for the list's order. */
   readonly added: number;
 }

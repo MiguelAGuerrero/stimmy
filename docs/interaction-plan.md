@@ -261,3 +261,5 @@ Choice 3 with choice 1 for an entity that hears both: hold wins, the tap waits f
 ### Settled, and planned
 
 The owner: broadcast for now; selectors later, to scope which entities respond. A touch is a scoped signal, its selector computed; a sound has none, so it is broadcast. One mechanism for both. The plan, and how it lines up with Unity and Unreal, is `docs/signals-plan.md`.
+
+**As built (step 54):** the vocabulary is the scene's input definitions, the six as defaults; a sound no longer has a target and is heard by every entity that listens to its marks (the clip editor shows **Heard by**); the metronome and holder are broadcast too; a touch and a key are aimed. See the signals plan's As built note.

@@ -16,7 +16,7 @@ export const STEP = 1 / 60;
 
 export interface TransportHooks {
   /** The metronome's period, in seconds, and whether it is on and where. */
-  readonly tempo: () => { period: number; target?: string };
+  readonly tempo: () => { period: number; on: boolean };
   readonly setPeriod: (period: number) => void;
   /** Called when play or pause changes, and for each step asked for. */
   readonly changed: () => void;
@@ -80,9 +80,9 @@ export function attachTransport(bar: HTMLElement, hooks: TransportHooks): Transp
   });
   /** `force`: write the field even while it has the focus. */
   const showTempo = (force = false) => {
-    const { period, target } = hooks.tempo();
+    const { period, on } = hooks.tempo();
     if (force || document.activeElement !== bpm) bpm.value = String(Math.round(60 / period));
-    drives.textContent = target === undefined ? "metronome off" : `→ ${target}`;
+    drives.textContent = on ? "metronome on" : "metronome off";
   };
   show();
   showTempo();

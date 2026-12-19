@@ -119,6 +119,17 @@ Proposals for the engine (`src/`), each with the idea it comes from. All keep th
 
 With the core design adopted, steps 1 to 3 are in `src/scene` (definitions, delivery with routes folded in, shaping), and step 4 in `web/`.
 
+**As built (steps 1 to 4, step 54 in `docs/implementation-steps.md`):**
+
+- `src/scene/inputs.ts` holds `InputDefinition` (`shape`, `label`, `meaning`, `shaping`), `Signal` (`{input, value, to?}`), the merge by shape and `reaches`. `SceneDefinition.inputs` holds the definitions; `createScene` checks each shape, that each shaping builds, and that every listener's range for a defined input is its shape's range. An input an entity listens to that the scene does not define stays private to it, as before.
+- `stepScene(scene, signals, dt)` delivers: `gather` gives each entity the signals it listens to and that reach it, merged by shape (a direction by the larger lean, the rest by the larger). Routes push aimed signals into `scene.pending`, delivered next step with the rest.
+- Shaping is a small patch per entity and input, built from the preset the definition names, whose input is `signal` and whose output is `value`; its state is in `scene.shaped`, and `isSceneSettled` waits for it. A moment's shaping must open its gate on the signal and close it at 0 (`trigger: {on: "signal", off: 0}`) with no sustain: a moment lasts one step, so a plain gate would close at once.
+- `web/vocabulary.ts` holds the six as `DEFAULT_INPUTS`, `SceneDefinition.inputs` in `web/scene.ts`; the page calls `useInputs(world.inputs)` and reads only `wordOf` and `inputNames(shape)`. Pressure moved after build-up, so the first level, which the loudness follower draws onto, is still `expression`: an order in data, not a name in code.
+- `web/bindings.ts` binds a touch's tap and hold and each key to an input; `played(bindings)` gives the pads. The metronome and holder give `out`, and which input that is, is their setting (the tap and hold bindings by default). The wand, recording and the example sound mark the scene's first moment and first span (`markWords`); the clip editor's level lanes are every level and direction, their shape read from the definition.
+- Sources and sounds lose their target and are broadcast: a sound shows **Heard by** (every entity listening to its marks) where Drives was, and its row says who hears it. A sound kept before this step still has `target`, ignored. Touches, keys and the Inspector's sliders are aimed at their entity.
+- The test that a seventh input, given as data only, is bound, marked and heard is `test/seventh-input.test.ts`.
+- Not yet: the clip editor still has one moment lane and one span lane (the first of each); one lane per input is step 5. Bindings are one set, not per mode.
+
 ## For the owner
 
 1. **The metronome and the holder** would tap and hold every entity that listens to `hit` and `note`, not only the circle. Is that right, as with sounds? *Recommended:* yes, one rule for every means without a selector.

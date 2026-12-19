@@ -11,7 +11,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 5. `docs/scene-plan.md`: the scene system being built: decisions, steps, and the test of success. `docs/library-survey.md`: why it is hand-rolled rather than built on an ECS or engine library.
 6. `docs/editor-plan.md`: the scene editor, after Unity, Unreal and DAWs (built in steps 35 to 42): panels, modes, slices, and a mockup in `docs/mockups/`.
 7. `docs/interaction-plan.md`: the vocabulary of virtual inputs, and imported sounds that speak it (being built), with a mockup in `docs/mockups/sound.html`.
-8. `docs/signals-plan.md`: inputs defined with their own shaping, and signals broadcast unless a selector scopes them (proposed), with the phone sound editor's mockup in `docs/mockups/sound-focus.html`.
+8. `docs/signals-plan.md`: inputs defined with their own shaping, and signals broadcast unless a selector scopes them (steps 1 to 4 built), with the phone sound editor's mockup in `docs/mockups/sound-focus.html`.
 
 ## Layout
 
@@ -24,7 +24,8 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   scene/                 entities (definitions as data, instantiate, surface), the scene and its step, routes, racks, events, pools
 web/                     the app: one consumer of the engine
   entities/              the circle, the small circle and the ring, as plain data
-  vocabulary.ts          the virtual inputs every means speaks: hit, note, expression, mod, ... (docs/interaction-plan.md)
+  vocabulary.ts          the inputs the scene defines, read at run time; the six defaults (hit, note, expression, ...) as data (docs/signals-plan.md)
+  bindings.ts            what a tap, a hold and each key give, as data
   sources/               metronome and holder; a sound's marks (clip), editing them (marks), its levels (levels), trimming it (trim) and the wand that suggests marks (analyse)
   audio/                 imported sounds: kept in IndexedDB, played with Web Audio; the example wind-up
   render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion

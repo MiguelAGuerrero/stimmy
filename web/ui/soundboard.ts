@@ -1,6 +1,6 @@
 // The soundboard: in Play mode, a pad per sound along the bottom of the scene
 // (docs/interaction-plan.md, slice 5). A sound is one interaction: a touch on
-// its pad plays it from the start, and its marks drive the entity it targets.
+// its pad plays it from the start, and its marks reach every entity that listens to them.
 //
 //   - shown only in Play mode, and only when a sound exists;
 //   - a pad fires as the finger comes down, not on lift, so it is felt at once,

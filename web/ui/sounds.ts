@@ -15,7 +15,7 @@ import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { followClip, type Mark } from "../sources/clip.ts";
 import { levelInputs } from "../sources/levels.ts";
-import { plainName } from "../vocabulary.ts";
+import { markWords, plainName } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 
 /** The largest file taken, and the most of a sound used. */
@@ -86,8 +86,8 @@ export function easedLevels(last: Readonly<Record<string, number>>, since: numbe
 }
 
 export interface SoundsHooks {
-  /** The entities a sound can drive: those that read at least one of `words`. */
-  targets(words: readonly string[]): readonly { name: string; label: string }[];
+  /** The entities that hear a sound: those that listen to at least one of `words`. A sound is broadcast. */
+  heardBy(words: readonly string[]): readonly { name: string; label: string }[];
   /**
    * Called before a sound plays: resumes a paused scene, and says so if it
    * did, with a way to pause it again should the sound fail to play.
@@ -99,13 +99,13 @@ export interface SoundsHooks {
 
 /** The page's view of the sounds: what they give this frame, and each one as a generator. */
 export interface Sounds {
-  /** Each playing sound's inputs for this frame, by the entity it drives. Call once per stepped frame. */
-  frame(): { target: string; values: Record<string, number> }[];
+  /** Each playing sound's inputs for this frame, given to every entity that listens. Call once per stepped frame. */
+  frame(): Record<string, number>[];
   /** Whether any sound plays, so the page does not rest. */
   active(): boolean;
   /** The sounds, with the words they mark, for the Inspector and the device chain. */
   /** `name` is numbered where names repeat ("knock 2"), so each sound reads as itself. */
-  list(): readonly { id: string; name: string; target: string; words: readonly string[]; playing: boolean }[];
+  list(): readonly { id: string; name: string; words: readonly string[]; playing: boolean }[];
   /** Whether a sound plays now. */
   playing(id: string): boolean;
   /** What a sound gave `word` on the last frame. */
@@ -245,9 +245,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       length,
       peaks: peaksOf(samples),
       // The wand marks it, so it does something at once; the marks can be changed.
-      marks: marks ?? suggestMarks(volumeCurve(samples, buffer.sampleRate)),
+      marks: marks ?? suggestMarks(volumeCurve(samples, buffer.sampleRate), markWords()),
       auto: marks === undefined,
-      target: "circle",
       added: Date.now(),
     };
     try {
@@ -312,9 +311,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   // while it winds, and a hit as it springs, where the note ends.
   $<HTMLButtonElement>(".example").addEventListener("click", () => {
     const wav = wavFile(windUpSamples(), EXAMPLE_RATE);
+    const { moment, span } = markWords();
     void keep(new Blob([wav], { type: "audio/wav" }), "wind-up", [
-      { word: "note", start: 0, end: 1.2, strength: 1 },
-      { word: "hit", at: 1.2, strength: 1 },
+      { word: span, start: 0, end: 1.2, strength: 1 },
+      { word: moment, at: 1.2, strength: 1 },
     ]);
   });
 
@@ -341,11 +341,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         hooks.changed();
       }, from);
       hintSilent();
-      // A sound whose entity is gone, or no longer reads its words, plays but moves nothing: say so (47.L4).
+      // A sound nothing listens to plays but moves nothing: say so (47.L4).
       const words = wordsOf(record);
-      if (words.length > 0 && !hooks.targets(words).some((target) => target.name === record.target)) {
-        say(`${record.name} drives nothing: choose what it drives under Drives.`);
-      }
+      if (words.length > 0 && hooks.heardBy(words).length === 0) say(`Nothing in the scene listens to ${record.name}'s marks.`);
       hooks.changed();
     } catch {
       buffers.delete(record.id);
@@ -390,7 +388,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     window.clearTimeout(writing.get(record.id));
     writing.set(record.id, window.setTimeout(() => write(record.id), 300));
     show();
-    if (record.target !== previous?.target || record.marks !== previous.marks || record.levels !== previous.levels || record.length !== previous.length) hooks.changed();
+    if (previous === undefined || record.marks !== previous.marks || record.levels !== previous.levels || record.length !== previous.length) hooks.changed();
   };
 
   const remove = async (record: SoundRecord) => {
@@ -510,10 +508,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       name.textContent = label;
       name.setAttribute("aria-pressed", String(record.id === chosen));
       const levels = (record.levels ?? []).map((lane) => plainName(lane.word));
-      // What it drives (47.L8): the entity's name, or that it moves nothing.
+      // Who hears it (47.L8): every entity that listens to its marks, or that nothing does.
       const words = wordsOf(record);
-      const target = words.length === 0 ? undefined : hooks.targets(words).find((entity) => entity.name === record.target);
-      const drives = words.length === 0 ? "" : ` · ${target === undefined ? "drives nothing" : `→ ${target.label}`}`;
+      const heard = words.length === 0 ? [] : hooks.heardBy(words).map((entity) => entity.label);
+      const drives = words.length === 0 ? "" : ` · ${heard.length === 0 ? "heard by nothing" : `→ ${heard.join(", ")}`}`;
       about.textContent = `${lengthText(record.length)} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
       del.setAttribute("aria-label", `Delete ${label}`);
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
@@ -542,7 +540,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     },
     save,
     say,
-    targets: (record) => hooks.targets(wordsOf(record)),
+    heardBy: (record) => hooks.heardBy(wordsOf(record)),
   });
 
   /** The playhead moves on its own frames while a sound plays and the panel shows. */
@@ -586,10 +584,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   const given = new Map<string, Record<string, number>>();
   /** What each playing sound's levels gave last, and, once it stops, their ease back to rest from there (50.L5). */
   const lastLevels = new Map<string, Record<string, number>>();
-  const easing = new Map<string, { target: string; from: Record<string, number>; since: number }>();
+  const easing = new Map<string, { from: Record<string, number>; since: number }>();
   return {
     frame() {
-      const out: { target: string; values: Record<string, number> }[] = [];
+      const out: Record<string, number>[] = [];
       const now = performance.now() / 1000;
       for (const record of sounds) {
         let follow = following.get(record.id);
@@ -600,7 +598,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
           // Just stopped: its levels ease back to rest rather than snap; its marks stop at once.
           const last = lastLevels.get(record.id);
           lastLevels.delete(record.id);
-          if (last !== undefined && Object.keys(last).length > 0) easing.set(record.id, { target: record.target, from: last, since: now });
+          if (last !== undefined && Object.keys(last).length > 0) easing.set(record.id, { from: last, since: now });
           given.delete(record.id);
           continue;
         }
@@ -610,7 +608,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         lastLevels.set(record.id, levels);
         const values = { ...marked, ...levels };
         given.set(record.id, values);
-        out.push({ target: record.target, values });
+        out.push(values);
       }
       for (const [id, ease] of easing) {
         const values = sounds.some((sound) => sound.id === id) ? easedLevels(ease.from, now - ease.since) : undefined;
@@ -620,7 +618,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
           continue;
         }
         given.set(id, values);
-        out.push({ target: ease.target, values });
+        out.push(values);
       }
       return out;
     },
@@ -628,7 +626,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     active: () => easing.size > 0 || sounds.some((record) => player.playing(record.id) !== undefined),
     list: () => {
       const labels = labelled();
-      return sounds.map((record) => ({ id: record.id, name: labels.get(record.id) ?? record.name, target: record.target, words: wordsOf(record), playing: player.playing(record.id) !== undefined }));
+      return sounds.map((record) => ({ id: record.id, name: labels.get(record.id) ?? record.name, words: wordsOf(record), playing: player.playing(record.id) !== undefined }));
     },
     value: (id, word) => given.get(id)?.[word] ?? 0,
     playing: (id) => player.playing(id) !== undefined,

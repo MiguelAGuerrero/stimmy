@@ -89,12 +89,18 @@ export function inOrder(marks: readonly Mark[]): number[] {
 
 /**
  * A press made while recording: on the pad (its length says what it is), or
- * with a key that names its word.
+ * with a key that names its shape.
  */
 export interface Press {
   readonly down: number;
   readonly up: number;
-  readonly by: "pad" | "hit" | "note";
+  readonly by: "pad" | "moment" | "span";
+}
+
+/** The inputs marks are made for: one moment and one span, whichever the scene defines. */
+export interface MarkWords {
+  readonly moment: string;
+  readonly span: string;
 }
 
 /**
@@ -103,13 +109,13 @@ export interface Press {
  * begin with a hit, as a live touch must. Notes that overlap join; hits at the
  * same hundredth are one.
  */
-export function recordedMarks(presses: readonly Press[], length: number): Mark[] {
+export function recordedMarks(presses: readonly Press[], length: number, words: MarkWords): Mark[] {
   const hits = new Set<number>();
   const notes: { start: number; end: number }[] = [];
   for (const press of presses) {
     const down = clamp(press.down, 0, length);
     const up = clamp(press.up, 0, length);
-    const note = press.by === "note" || (press.by === "pad" && up - down >= RECORD_HOLD);
+    const note = press.by === "span" || (press.by === "pad" && up - down >= RECORD_HOLD);
     if (!note) hits.add(down);
     else if (up - down >= SHORTEST - 1e-9) notes.push({ start: down, end: up });
   }
@@ -121,7 +127,7 @@ export function recordedMarks(presses: readonly Press[], length: number): Mark[]
     else joined.push({ ...note });
   }
   return [
-    ...joined.map((n): SpanMark => ({ word: "note", start: n.start, end: n.end, strength: 1 })),
-    ...[...hits].sort((a, b) => a - b).map((at): MomentMark => ({ word: "hit", at, strength: 1 })),
+    ...joined.map((n): SpanMark => ({ word: words.span, start: n.start, end: n.end, strength: 1 })),
+    ...[...hits].sort((a, b) => a - b).map((at): MomentMark => ({ word: words.moment, at, strength: 1 })),
   ];
 }

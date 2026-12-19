@@ -30,10 +30,8 @@ export interface GeneratorView {
   /** The input it drives. */
   readonly input: string;
   readonly what: string;
-  /** On and driving this entity. */
+  /** On: broadcast, so heard by this entity and every other that listens. */
   readonly on: boolean;
-  /** The label of another entity it is driving, if it is on there. */
-  readonly elsewhere?: string;
   readonly settings: readonly { key: string; value: number; min: number; max: number; step: number }[];
 }
 
@@ -222,7 +220,7 @@ export function renderDeviceChain(container: HTMLElement, name: string, chain: C
       const key = generator.id ?? generator.name;
       const value = el("span", "now");
       const block = el("div", "generator");
-      const what = (on: boolean) => (on ? generator.what : generator.elsewhere !== undefined ? `on, driving ${generator.elsewhere}: switch on to drive ${hooks.label}` : `${generator.what}, off`);
+      const what = (on: boolean) => (on ? generator.what : `${generator.what}, off`);
       const box = toggle(`${generator.name} on ${hooks.label}.${input.input}`, generator.on, (on) => hooks.setGenerator(key, on));
       const about = el("p", "what", what(generator.on));
       block.append(

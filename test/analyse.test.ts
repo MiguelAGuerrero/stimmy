@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HOP, suggestMarks, volumeCurve } from "../web/sources/analyse.ts";
+
+const WORDS = { moment: "hit", span: "note" };
 import { checkMarks, clipInputs, isSpan } from "../web/sources/clip.ts";
 
 const RATE = 8000;
@@ -24,16 +26,16 @@ test("clicks become hits at their times, and silence suggests nothing", () => {
   // Three short clicks over quiet.
   const clicks = [0.3, 0.8, 1.4];
   const curve = volumeCurve(sound(2, (t) => (clicks.some((c) => t >= c && t < c + 0.03) ? 1 : 0.02)), RATE);
-  const hits = suggestMarks(curve).filter((m) => !isSpan(m));
+  const hits = suggestMarks(curve, WORDS).filter((m) => !isSpan(m));
   assert.equal(hits.length, 3);
   hits.forEach((hit, i) => assert.ok(Math.abs(("at" in hit ? hit.at : 0) - clicks[i]!) <= 0.03, JSON.stringify(hit)));
-  assert.deepEqual(suggestMarks(volumeCurve(new Float32Array(RATE), RATE)), []);
+  assert.deepEqual(suggestMarks(volumeCurve(new Float32Array(RATE), RATE), WORDS), []);
 });
 
 test("a wind-up: a note over the winding, a hit where it springs", () => {
   // Rising from quiet over 1.2 s, a loud spring at 1.2 s, then a short tail.
   const curve = volumeCurve(sound(2, (t) => (t < 1.2 ? 0.2 + 0.5 * (t / 1.2) : t < 1.25 ? 1 : 0.6 * Math.exp(-(t - 1.25) * 12))), RATE);
-  const marks = suggestMarks(curve);
+  const marks = suggestMarks(curve, WORDS);
   const note = marks.find(isSpan);
   assert.ok(note, "a note");
   assert.ok(note.start <= 0.3 && note.end >= 1.1, JSON.stringify(note));
@@ -44,7 +46,7 @@ test("a wind-up: a note over the winding, a hit where it springs", () => {
 
 test("two loud stretches with no gap between them stay two notes, with a gap kept", () => {
   const curve = volumeCurve(sound(2, (t) => (t < 0.9 ? 0.8 : t < 0.92 ? 0.1 : 0.8)), RATE);
-  const notes = suggestMarks(curve).filter(isSpan);
+  const notes = suggestMarks(curve, WORDS).filter(isSpan);
   assert.equal(notes.length, 2);
   assert.ok(notes[1]!.start - notes[0]!.end >= 0.05 - 1e-9);
   assert.deepEqual(checkMarks(notes, 2), []);
@@ -53,7 +55,7 @@ test("two loud stretches with no gap between them stay two notes, with a gap kep
 test("the example wind-up: the wand finds its winding and its spring", async () => {
   const { windUpSamples, wavFile, EXAMPLE_RATE } = await import("../web/audio/example.ts");
   const samples = windUpSamples();
-  const marks = suggestMarks(volumeCurve(samples, EXAMPLE_RATE));
+  const marks = suggestMarks(volumeCurve(samples, EXAMPLE_RATE), WORDS);
   assert.deepEqual(checkMarks(marks, 2), []);
   // A hit where it springs.
   assert.ok(marks.some((m) => !isSpan(m) && Math.abs(m.at - 1.2) <= 0.03), JSON.stringify(marks));
@@ -67,7 +69,7 @@ test("a sound that starts with a knock starts with a hit, just after 0", () => {
   const rate = 8000;
   const samples = new Float32Array(rate);
   for (let i = 0; i < 400; i++) samples[i] = Math.sin(i) * (1 - i / 400);
-  const hits = suggestMarks(volumeCurve(samples, rate)).filter((m) => !isSpan(m));
+  const hits = suggestMarks(volumeCurve(samples, rate), WORDS).filter((m) => !isSpan(m));
   assert.equal(hits.length, 1);
   assert.equal((hits[0] as { at: number }).at, 0.01);
   assert.equal(clipInputs(hits, 0, 0.02).hit, 1);
@@ -82,6 +84,6 @@ test("a tone pulsed once a second from the start gets a hit on each pulse, the f
     const into = t % 1;
     samples[i] = into < 0.3 ? Math.sin(2 * Math.PI * 220 * t) * Math.min(1, into / 0.02) : 0;
   }
-  const hits = suggestMarks(volumeCurve(samples, rate)).filter((m) => !isSpan(m)) as { at: number }[];
+  const hits = suggestMarks(volumeCurve(samples, rate), WORDS).filter((m) => !isSpan(m)) as { at: number }[];
   assert.deepEqual(hits.map((h) => Math.round(h.at)), [0, 1, 2], JSON.stringify(hits));
 });

@@ -13,7 +13,7 @@
 //                  the Select and Hand tools; undo and redo; trim to the
 //                  selection and trim silence; the marks' wand, record,
 //                  levels and follower; zoom out, in and to fit
-//   the selection  its start and end, to type, and what the sound drives
+//   the selection  its start and end, to type, and who hears the sound
 //   the detail     the chosen mark's times and strength, to type, and delete
 //
 // The lanes are one focusable region: ← → move the cursor (Shift: by a
@@ -39,7 +39,7 @@ import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
 import { addPoint, drawStroke, followLoudness, laneOf, movePoint, rangeOfWord, removePoint, withLane, type LevelLane, type LevelPoint } from "../sources/levels.ts";
-import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, VOCABULARY } from "../vocabulary.ts";
+import { inputNames, markWords, plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
 export interface ClipHost {
   buffer(record: SoundRecord): Promise<AudioBuffer>;
@@ -50,7 +50,8 @@ export interface ClipHost {
   save(record: SoundRecord): void;
   say(text: string, ...actions: { label: string; act: () => void }[]): void;
   /** The entities a sound can drive: those that read at least one of its words. */
-  targets(record: SoundRecord): readonly { name: string; label: string }[];
+  /** The entities that hear the sound: every one that listens to its marks. */
+  heardBy(record: SoundRecord): readonly { name: string; label: string }[];
 }
 
 export interface ClipEditor {
@@ -61,11 +62,6 @@ export interface ClipEditor {
   drawHead(): void;
 }
 
-/** The one word of each shape a lane offers: the vocabulary has one moment and one span. */
-const MOMENT = "hit";
-const SPAN = "note";
-/** The words that can be drawn as levels over a sound (docs/interaction-plan.md, slice 6). */
-const LEVELS = ["expression", "mod", "bend"] as const;
 const ZOOMS = [1, 2, 4, 8];
 /** Pixels: a touch this near a mark picks it; a drag must go this far to count. */
 const NEAR = 14;
@@ -98,7 +94,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** A toolbar button: an icon, and a label that a narrow screen hides (the tooltip and the name stay). */
   const tool = (name: string, icon: string, label: string, tip: string, toggle = false) =>
     `<button type="button" class="${name}" title="${tip}" aria-label="${label}"${toggle ? ` aria-pressed="false"` : ""} tabindex="-1"><span class="icon" aria-hidden="true">${icon}</span><span class="label">${label}</span></button>`;
-  const glyph = (word: keyof typeof VOCABULARY) => `<span style="color:${SHAPE_COLOURS[VOCABULARY[word].shape]}">${SHAPE_GLYPHS[VOCABULARY[word].shape]}</span>`;
+  // The lanes, read from the inputs the scene defines, never by name
+  // (docs/signals-plan.md): marks for its first moment and first span, and a
+  // drawn lane for each level and direction.
+  const WORDS = markWords();
+  const { moment: MOMENT, span: SPAN } = WORDS;
+  const LEVELS = [...inputNames("level"), ...inputNames("direction")];
+  /** The shape a level lane draws: a direction rests in the middle. */
+  const shapeOf = (word: string) => wordOf(word)?.shape ?? "level";
+  /** The input a level lane follows the sound's loudness onto: the first level. */
+  const FOLLOWS = inputNames("level")[0];
+  const glyph = (word: string) => `<span style="color:${SHAPE_COLOURS[shapeOf(word)]}">${SHAPE_GLYPHS[shapeOf(word)]}</span>`;
+  const labelOf = (word: string) => wordOf(word)?.label ?? word;
   container.innerHTML = `
     <div class="mark-bar" role="toolbar" aria-label="Sound editor">
       <div role="group" aria-label="Transport">
@@ -135,7 +142,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         <label>End <input class="sel-end" type="number" inputmode="decimal" step="0.01" min="0" aria-label="Selection end, seconds"></label>
         <span class="sel-length" aria-live="off"></span>
       </span>
-      <label class="drives">Drives <select></select></label>
+      <span class="drives" aria-live="off"></span>
     </div>
     <div class="clip-grid">
       <span class="lane-name wave-name" aria-hidden="true"></span>
@@ -149,9 +156,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         </div>
       </div>
       <canvas class="head" aria-hidden="true"></canvas>
-      <span class="lane-name" style="grid-row: 2" aria-hidden="true">${glyph(MOMENT)} ${VOCABULARY[MOMENT].label}</span>
-      <span class="lane-name" style="grid-row: 3" aria-hidden="true">${glyph(SPAN)} ${VOCABULARY[SPAN].label}</span>
-      ${LEVELS.map((word, i) => `<span class="lane-name level-name" style="grid-row: ${4 + i}" hidden aria-hidden="true">${glyph(word)} ${VOCABULARY[word].label}</span>`).join("")}
+      <span class="lane-name" style="grid-row: 2" aria-hidden="true">${glyph(MOMENT)} ${labelOf(MOMENT)}</span>
+      <span class="lane-name" style="grid-row: 3" aria-hidden="true">${glyph(SPAN)} ${labelOf(SPAN)}</span>
+      ${LEVELS.map((word, i) => `<span class="lane-name level-name" style="grid-row: ${4 + i}" hidden aria-hidden="true">${glyph(word)} ${labelOf(word)}</span>`).join("")}
     </div>
     <button type="button" class="record-pad" hidden>Touch for a beat, hold for a hold</button>
     <div class="detail" hidden></div>
@@ -188,12 +195,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const pad = $<HTMLButtonElement>(".record-pad");
   /** The finger holding the record pad: another finger's lift does not end its press (46.L5). */
   let padPointer: number | undefined;
-  const drives = $<HTMLSelectElement>(".drives select");
-  drives.addEventListener("change", () => {
-    if (record === undefined || drives.value === "") return;
-    host.save({ ...record, target: drives.value });
-    host.say(`${record.name} drives ${drives.selectedOptions[0]!.text}.`);
-  });
+  const drives = $<HTMLElement>(".drives");
 
   let record: SoundRecord | undefined;
   let chosen: number | undefined;
@@ -312,7 +314,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const buffer = await host.buffer(it);
     // Another sound chosen while this one decoded: its marks are not written onto that one (46.L4).
     if (record?.id !== it.id) return;
-    const marks = suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate));
+    const marks = suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), WORDS);
     chosen = undefined;
     change(marks, true, true);
     host.say(`The wand marked ${it.name}.`, undoAction());
@@ -341,7 +343,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   };
   const press = (by: Press["by"]) => {
     if (recording === undefined || recording.down !== undefined) return;
-    if (by === "hit") recording.presses.push({ down: now(), up: now(), by });
+    if (by === "moment") recording.presses.push({ down: now(), up: now(), by });
     else recording.down = { at: now(), by };
   };
   const lift = () => {
@@ -373,7 +375,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     padPointer = undefined;
     live(true);
     if (it.down !== undefined) it.presses.push({ down: it.down.at, up: player.playing(record.id) ? now() : it.heard, by: it.down.by });
-    const marks = recordedMarks(it.presses, record.length);
+    const marks = recordedMarks(it.presses, record.length, WORDS);
     setTool(recordButton, "●", "Record");
     recordButton.setAttribute("aria-pressed", "false");
     pad.hidden = true;
@@ -739,7 +741,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   // The follower: amount drawn from the sound's own loudness, then edited like any lane.
   followButton.addEventListener("click", async () => {
-    if (record === undefined || recording !== undefined) return;
+    if (record === undefined || recording !== undefined || FOLLOWS === undefined) return;
     const it = record;
     const buffer = await host.buffer(it);
     if (record?.id !== it.id) return;
@@ -750,8 +752,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     push(now_());
     chosenPoint = undefined;
-    saveLevels(withLane(levels(), "expression", points));
-    host.say(`${plainName("expression")} follows the loudness of ${it.name}: ${points.length} points.`, undoAction());
+    saveLevels(withLane(levels(), FOLLOWS, points));
+    host.say(`${plainName(FOLLOWS)} follows the loudness of ${it.name}: ${points.length} points.`, undoAction());
   });
 
   /** A value from a height in a lane: the top is the word's most, the bottom its least. */
@@ -884,7 +886,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (recording !== undefined && event.key.toLowerCase() === "n") lift();
   });
   scroller.addEventListener("blur", () => {
-    if (recording?.down?.by === "note") lift();
+    if (recording?.down?.by === "span") lift();
   });
   scroller.addEventListener("keydown", (event) => {
     if (record === undefined) return;
@@ -897,8 +899,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (recording !== undefined) {
-      if (key === "h" && !event.repeat) press("hit");
-      else if (key === "n" && !event.repeat) press("note");
+      if (key === "h" && !event.repeat) press("moment");
+      else if (key === "n" && !event.repeat) press("span");
       else if (key === " ") recordButton.click();
       else return;
       event.preventDefault();
@@ -1037,7 +1039,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const { word, index } = chosenPoint!;
     if (same(`point:${record.id}:${word}:${index}`)) return true;
     const current = () => laneOf(levels(), word).points[index] ?? point;
-    const shape = word === "bend" ? "direction" : "level";
+    const shape = shapeOf(word);
     const name = document.createElement("span");
     name.className = "which";
     name.style.color = SHAPE_COLOURS[shape];
@@ -1268,7 +1270,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     for (const canvas of levelCanvases) {
       const word = canvas.dataset.word!;
       const { g, w, h } = fit(canvas);
-      const colour = SHAPE_COLOURS[word === "bend" ? "direction" : "level"];
+      const colour = SHAPE_COLOURS[shapeOf(word)];
       const { min } = rangeOfWord(word);
       // The resting line: 0, at the bottom of a level and the middle of a direction.
       g.fillStyle = "#ffffff20";
@@ -1323,7 +1325,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   scroller.addEventListener("blur", () => drawHead());
   scroller.addEventListener("scroll", () => drawHead(), { passive: true });
 
-  /** What the Drives menu and the hidden list last showed, so a drag does not rebuild them each move (46.L7). */
+  /** What "Heard by" and the hidden list last showed, so a drag does not rebuild them each move (46.L7). */
   let drivesShown = "";
   let listShown = "";
   let shownMarks: readonly Mark[] | undefined;
@@ -1361,18 +1363,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       }
       if (chosen !== undefined && chosen >= next.marks.length) chosen = undefined;
       $<HTMLElement>(".wave-name").textContent = next.name;
-      const targets = host.targets(next);
-      const drivesNow = JSON.stringify([targets, next.target]);
+      // A sound is broadcast: every entity that listens to its marks hears it (docs/signals-plan.md).
+      const heard = host.heardBy(next).map(({ label }) => label);
+      const drivesNow = heard.join(", ");
       if (drivesNow !== drivesShown) {
         drivesShown = drivesNow;
-        // A target that is gone, or no longer reads its words, is said, not shown as the first entity (47.L4).
-        const missing = targets.length > 0 && !targets.some(({ name }) => name === next.target);
-        drives.replaceChildren(
-          ...(missing ? [Object.assign(new Option("nothing: choose", "", true, true), { disabled: true })] : []),
-          ...targets.map(({ name, label }) => new Option(label, name, false, name === next.target)),
-          ...(targets.length === 0 ? [new Option("nothing reads its marks", "", true, true)] : []),
-        );
-        drives.disabled = targets.length === 0;
+        drives.textContent = heard.length === 0 ? "Heard by nothing" : `Heard by ${drivesNow}`;
       }
       if (next.marks !== shownMarks || next.levels !== shownLevels) {
         shownMarks = next.marks;

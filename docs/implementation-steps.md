@@ -1024,6 +1024,15 @@ Then, from the owner on a real iPhone: the phone's toolbar was too busy (three r
 
 Also: a **blank strip under the tab bar**, seen sometimes. iOS scrolls the page to show a field above the keyboard and can leave it scrolled when the keyboard goes; the page is never meant to scroll, so once no field has the keyboard it goes back to the top. Checked by scrolling the page while a field had focus: it returned to 0 on blur. Not checked on a real iPhone, and the owner saw no pattern, so it may have another cause.
 
+### Step 54: signals: inputs as data, broadcast unless aimed (signals plan, steps 1 to 4)
+
+The owner: inputs are defined arbitrarily, as data, with their own shaping; a signal reaches every entity that listens unless a selector scopes it; a touch's selector is worked out (the entity under the finger), a sound has none, so it is broadcast; and "the architecture shouldn't be explicitly hard-coded for the ones we have already". The plan, with how it lines up with Unity and Unreal, is `docs/signals-plan.md`; its **As built** note has the detail.
+
+- **The engine** (`src/scene/inputs.ts`, `scene.ts`): input definitions in the scene, checked when it is made; `stepScene` takes signals, `{input, value, to?}`, and delivers them to listeners, merged by shape; routes are aimed signals; shaping is a patch per entity and input, from a library preset.
+- **The page**: the six defaults are data (`DEFAULT_INPUTS`); bindings say what a tap, a hold and each key give (`web/bindings.ts`); the metronome, the holder and sounds are broadcast, so the small circle now hears them too, as the owner chose; a sound's Drives menu is now **Heard by**. The wand, recording, the follower and the lanes take their inputs from the definitions.
+
+Checked: 229 tests, among them a seventh input given only as data, bound, marked and heard; the build; in Chromium on an iPhone 13, a tap, the example sound (heard by both circles, the circle swelling), the metronome switched on from the device chain, the pads. No errors.
+
 ## Not built yet, or open
 
 | Item | Status |

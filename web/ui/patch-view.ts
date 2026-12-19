@@ -36,10 +36,8 @@ export interface PatchReader {
   /** The inputs that can be held from the Graph, as pads. */
   readonly pads: readonly string[];
   pad(input: string, down: boolean): void;
-  /** Whether a source is on for this entity, and switching it. */
+  /** Whether a source is on (it is broadcast), and switching it. */
   sourceOn(name: string): boolean;
-  /** The entity a source drives while it is on for another one, by its label. */
-  sourceElsewhere(name: string): string | undefined;
   switchSource(name: string): void;
   /** Open a node's device in the device chain. */
   openDevice(name: string): void;
@@ -252,7 +250,7 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
     if (isPad) {
       // A pad: held while any finger, or the key, is on it, as the Inspector's.
       button.classList.add("holdable");
-      button.setAttribute("aria-label", `${b.name}: hold to ${b.name === "note" ? "hold a note" : b.name}`);
+      button.setAttribute("aria-label", `${b.name}: hold to give ${b.name}`);
       button.setAttribute("aria-pressed", "false");
       const pointers = new Set<number>();
       let key = false;
@@ -346,11 +344,6 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
     buttons.get(was.key)?.focus();
   }, { capture: true, signal });
 
-  /** A source's state for this entity: on, off, or driving another entity. */
-  const sourceNow = (name: string): { on: boolean; elsewhere?: string } => {
-    const elsewhere = read.sourceElsewhere(name);
-    return { on: read.sourceOn(name), ...(elsewhere === undefined ? {} : { elsewhere }) };
-  };
   /** A box's value now: the number its wires carry, or none (a source that is off here). */
   const valueOf = (b: Box): number | undefined => {
     switch (b.kind) {
@@ -367,10 +360,7 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
   };
   /** What a box shows now. */
   const text = (b: Box): string => {
-    if (b.kind === "source") {
-      const now = sourceNow(b.name);
-      return now.elsewhere !== undefined ? `→ ${now.elsewhere}` : now.on ? format(read.source(b.name)) : "off";
-    }
+    if (b.kind === "source") return read.sourceOn(b.name) ? format(read.source(b.name)) : "off";
     return b.kind === "node" ? show(b.name, valueOf(b)) : format(valueOf(b));
   };
 
@@ -454,8 +444,7 @@ export function renderPatchView(container: HTMLElement, entity: string, graph: P
         const button = buttons.get(b.key)!;
         const on = String(read.sourceOn(b.name));
         if (button.getAttribute("aria-pressed") !== on) button.setAttribute("aria-pressed", on);
-        const elsewhere = read.sourceElsewhere(b.name);
-        const label = `${b.name}, source: ${elsewhere !== undefined ? `drives ${elsewhere}; switching it moves it here` : on === "true" ? "on" : "off"}`;
+        const label = `${b.name}, source: ${on === "true" ? "on" : "off"}`;
         if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
       }
     }

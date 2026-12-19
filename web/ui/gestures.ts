@@ -8,7 +8,8 @@
 // taps.
 //
 // Gestures are one means of speaking the vocabulary (web/vocabulary.ts): a
-// tap gives `hit`, and a hold gives a `note` that lasts until the finger lifts.
+// tap gives the input bound to a tap, and a hold the input bound to a hold,
+// until the finger lifts (web/bindings.ts).
 
 import type { Hand } from "./hand.ts";
 
@@ -20,6 +21,8 @@ export interface GestureOptions {
   readonly hit: (x: number, y: number) => string | undefined;
   /** Told the entity a finger came down on, before it is tapped. */
   readonly onTouch?: (entity: string) => void;
+  /** The inputs a tap and a hold give (web/bindings.ts). */
+  readonly touch: { readonly tap: string; readonly hold: string };
 }
 
 /** Turn pointers on `element` into taps and holds of the entity under them. */
@@ -35,10 +38,11 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     event.preventDefault();
     element.setPointerCapture(event.pointerId);
     options.onTouch?.(entity);
-    hand.set(entity, "hit", owner(event.pointerId), true);
+    const { tap, hold } = options.touch;
+    hand.set(entity, tap, owner(event.pointerId), true);
     const timer = setTimeout(() => {
-      hand.set(entity, "hit", owner(event.pointerId), false);
-      hand.set(entity, "note", owner(event.pointerId), true);
+      hand.set(entity, tap, owner(event.pointerId), false);
+      hand.set(entity, hold, owner(event.pointerId), true);
     }, HOLD_AFTER * 1000);
     fingers.set(event.pointerId, { entity, timer });
   });
@@ -47,8 +51,8 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     const finger = fingers.get(event.pointerId);
     if (finger === undefined) return;
     clearTimeout(finger.timer);
-    hand.set(finger.entity, "hit", owner(event.pointerId), false);
-    hand.set(finger.entity, "note", owner(event.pointerId), false);
+    hand.set(finger.entity, options.touch.tap, owner(event.pointerId), false);
+    hand.set(finger.entity, options.touch.hold, owner(event.pointerId), false);
     fingers.delete(event.pointerId);
   };
   element.addEventListener("pointerup", lift);

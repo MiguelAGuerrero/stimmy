@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, SHORTEST } from "../web/sources/marks.ts";
+
+const WORDS = { moment: "hit", span: "note" };
 import { checkMarks, type Mark } from "../web/sources/clip.ts";
 
 const wind: Mark[] = [
@@ -44,11 +46,12 @@ test("a recording: short pad presses are hits, long ones notes; notes that overl
     [
       { down: 0.1, up: 0.15, by: "pad" },
       { down: 0.5, up: 1.0, by: "pad" },
-      { down: 0.9, up: 1.3, by: "note" },
-      { down: 1.3, up: 1.3, by: "hit" },
-      { down: 1.301, up: 1.4, by: "hit" },
+      { down: 0.9, up: 1.3, by: "span" },
+      { down: 1.3, up: 1.3, by: "moment" },
+      { down: 1.301, up: 1.4, by: "moment" },
     ],
     2,
+    WORDS,
   );
   assert.deepEqual(marks, [
     { word: "note", start: 0.5, end: 1.3, strength: 1 },
@@ -60,7 +63,7 @@ test("a recording: short pad presses are hits, long ones notes; notes that overl
 
 test("at a sound's end that is not a round number, marks reach the end and stay inside", () => {
   const length = 2.3456;
-  const recorded = recordedMarks([{ down: 1, up: 9, by: "note" }, { down: 9, up: 9, by: "hit" }], length);
+  const recorded = recordedMarks([{ down: 1, up: 9, by: "span" }, { down: 9, up: 9, by: "moment" }], length, WORDS);
   assert.deepEqual(checkMarks(recorded, length), []);
   assert.equal((recorded[0] as { end: number }).end, length);
   assert.equal((addMoment([], "hit", 5, length)!.at(-1) as { at: number }).at, length);
