@@ -11,6 +11,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 5. `docs/scene-plan.md`: the scene system being built: decisions, steps, and the test of success. `docs/library-survey.md`: why it is hand-rolled rather than built on an ECS or engine library.
 6. `docs/editor-plan.md`: the scene editor, after Unity, Unreal and DAWs (built in steps 35 to 42): panels, modes, slices, and a mockup in `docs/mockups/`.
 7. `docs/interaction-plan.md`: the vocabulary of virtual inputs, and imported sounds that speak it (being built), with a mockup in `docs/mockups/sound.html`.
+8. `docs/signals-plan.md`: inputs defined with their own shaping, and signals broadcast unless a selector scopes them (proposed), with the phone sound editor's mockup in `docs/mockups/sound-focus.html`.
 
 ## Layout
 

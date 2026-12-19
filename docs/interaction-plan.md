@@ -258,8 +258,6 @@ Choice 3 with choice 1 for an entity that hears both: hold wins, the tap waits f
 3. **Entities choose what they hear.** An entity lists the inputs it listens to and what each drives. To reach only one entity, use an input only it listens to.
 4. **Shaping is applied in `web/`**, between whatever produces an input and the scene, alongside the press recogniser above. The engine stays pure and still receives values by name.
 
-### Still to settle
+### Settled, and planned
 
-1. Always broadcast, or may a sound also say "only to…"?
-2. Does a touch on an entity stay aimed at that entity, or broadcast too?
-3. Order: this model first, then the sound editor's mock on it, then both built.
+The owner: broadcast for now; selectors later, to scope which entities respond. A touch is a scoped signal, its selector computed; a sound has none, so it is broadcast. One mechanism for both. The plan, and how it lines up with Unity and Unreal, is `docs/signals-plan.md`.

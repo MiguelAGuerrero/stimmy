@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <!--
-  A static mockup of a scoped sound editor for phones: one job at a time
-  (Trim, Marks, Levels, Drives), chosen from a bar at the bottom, as Photos
-  and most phone editors do. The wave stays on top in every job; everything
-  else folds away. Not the app: nothing runs, the waveform and times are
+  A static mockup of a scoped sound editor for phones, on the signals plan
+  (docs/signals-plan.md): a sound opens on its waveform, with every lane
+  previewed on it; a tool from the bar at the bottom scopes the view to one
+  thing (Trim, Lanes, Heard by). Lanes are any defined input, one at a time. Not the app: nothing runs, the waveform and times are
   invented. The screenshot in this folder was taken from it.
 -->
 <html lang="en">
@@ -88,7 +88,10 @@
   .guide b { position: absolute; top: -2px; left: 4px; padding: 1px 5px; border-radius: 4px; background: #000c; font: 500 10px ui-monospace, Menlo, monospace; color: #fff; white-space: nowrap; }
   .legend { display: flex; gap: 12px; font-size: 11px; color: var(--dim); }
   .legend i { font-style: normal; }
-  .jobs { display: grid; grid-template-columns: repeat(4, 1fr); height: 64px; padding-bottom: 6px; flex: none; background: var(--panel); border-top: 1px solid var(--line); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 14px 24px; border-radius: 16px 16px 0 0; background: var(--panel2); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -20px 40px #000a; }
+  .sheet h4 { margin: 0; font-size: 15px; display: flex; justify-content: space-between; }
+  .shade { position: absolute; inset: 0; background: #0009; }
+  .jobs { display: grid; grid-template-columns: repeat(3, 1fr); height: 64px; padding-bottom: 6px; flex: none; background: var(--panel); border-top: 1px solid var(--line); }
   .jobs span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--dim); border-top: 2px solid transparent; }
   .jobs span i { font-style: normal; font-size: 19px; }
   .jobs span.on { color: #fff; border-top-color: #8a9aff; background: #171a2c; }
@@ -107,17 +110,33 @@
   </defs>
 </svg>
 <div class="row">
-
   <figure>
     <div class="phone">
       <div class="status"></div>
       <div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶</button></div>
-      <div class="scene"><span>the scene stays in view, smaller</span></div>
+      <div class="scene"><span>the scene stays in view</span></div>
       <div class="body">
-        <div class="wave">
-          <svg><use href="#wave" /></svg>
-          <div class="ticks"><span>0</span><span>5</span><span>10</span><span>15</span><span>18.7</span></div>
-<div class="ov-beat gone " style="left:47%"></div><div class="ov-beat " style="left:69.4%"></div><div class="ov-hold " style="left:69.4%;width:14.6%"></div><svg class="ov-level faint" viewBox="0 0 360 100" preserveAspectRatio="none"><path d="M0 92 L250 92 L254 14 L290 46 L360 80" stroke="#6bdfb0" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/></svg>
+        <div class="wave" style="height:150px"><svg><use href="#wave" /></svg><div class="ticks"><span>0</span><span>5</span><span>10</span><span>15</span><span>18.7</span></div><div class="ov-beat " style="left:47%"></div><div class="ov-beat " style="left:69.4%"></div><div class="ov-hold " style="left:69.4%;width:14.6%"></div><svg class="ov-level " viewBox="0 0 360 100" preserveAspectRatio="none"><path d="M0 92 L250 92 L254 14 L290 46 L360 80" stroke="#6bdfb0" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/></svg><div class="ov-beat " style="left:88%;background:#c9a0ff"></div><div class="head" style="left:40%"></div></div>
+        <div class="legend"><i style="color:var(--moment)">▲ beat</i><i style="color:var(--span)">▬ hold</i><i style="color:var(--level)">◢ amount</i><i style="color:#c9a0ff">▲ thunder</i></div>
+        <div class="note">Touch the wave to play from there. Pick a tool below to change something.</div>
+        <div class="folded" style="margin-top:0">
+          <div><span><i style="font-style:normal;color:var(--moment)">▲</i> beat</span><b>2 ›</b></div>
+          <div><span><i style="font-style:normal;color:var(--span)">▬</i> hold</span><b>1 ›</b></div>
+          <div><span><i style="font-style:normal;color:var(--level)">◢</i> amount</span><b>drawn ›</b></div>
+          <div><span><i style="font-style:normal;color:#c9a0ff">▲</i> thunder</span><b>1 ›</b></div>
+        </div>
+      </div>
+      <div class="jobs"><span class=""><i>✂</i>Trim</span><span class=""><i>≡</i>Lanes<em>4 inputs</em></span><span class=""><i>◉</i>Heard by<em>2 entities</em></span></div>
+    </div>
+    <figcaption><b>1. Opened.</b> A sound opens on its waveform, like the preview, with every lane drawn on it. Nothing is being edited: touch to play, or pick a tool. Each lane is one line; touching one opens it in Lanes.</figcaption>
+  </figure>
+  <figure>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶</button></div>
+      <div class="scene"><span>&nbsp;</span></div>
+      <div class="body">
+        <div class="wave"><svg><use href="#wave" /></svg><div class="ticks"><span>0</span><span>5</span><span>10</span><span>15</span><span>18.7</span></div><div class="ov-beat gone " style="left:47%"></div><div class="ov-beat " style="left:69.4%"></div><div class="ov-hold " style="left:69.4%;width:14.6%"></div><svg class="ov-level faint" viewBox="0 0 360 100" preserveAspectRatio="none"><path d="M0 92 L250 92 L254 14 L290 46 L360 80" stroke="#6bdfb0" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/></svg><div class="ov-beat " style="left:88%;background:#c9a0ff"></div>
           <div class="dimmed" style="left:0;width:66%"></div>
           <div class="handle l" style="left:66%"></div>
           <div class="handle r" style="left:calc(100% - 4px)"></div>
@@ -126,114 +145,88 @@
           <div class="field">Start<b>12.33 <small>s</small></b></div>
           <div class="field">End<b>18.68 <small>s</small></b></div>
         </div>
-        <div class="legend"><i style="color:var(--moment)">▲ beats</i><i style="color:var(--span)">▬ holds</i><i style="color:var(--level)">◢ Amount</i></div>
         <div class="note">Keeps 6.35 s of 18.68 s. The beat at 8.78 s is outside, and goes with the trim.</div>
         <div class="actions">
           <div class="action primary y"><span class="i">✂</span>Trim to this</div>
           <div class="action y"><span class="i">⇥⇤</span>Trim silence</div>
         </div>
-        <div class="folded">
-          <div><span>Marks</span><b>1 beat, 1 hold ›</b></div>
-          <div><span>Levels</span><b>Amount ›</b></div>
-        </div>
       </div>
-      <div class="jobs">
-        <span class="on"><i>✂</i>Trim</span><span><i>▲</i>Marks<em>2</em></span><span><i>◢</i>Levels</span><span><i>→</i>Drives<em>circle</em></span>
-      </div>
+      <div class="jobs"><span class="on"><i>✂</i>Trim</span><span class=""><i>≡</i>Lanes<em>4 inputs</em></span><span class=""><i>◉</i>Heard by<em>2 entities</em></span></div>
     </div>
-    <figcaption><b>1. Trim.</b> Choosing a sound opens it full height, with one job at a time. Here only the wave, its two handles, start and end, and the two trims show. The other jobs fold to one line each, which opens them. Every mark shows on the wave, so you can see what a trim keeps: the beat at 8.78 s is dimmed because it would go.</figcaption>
+    <figcaption><b>2. Trim.</b> The handles appear only with the tool. Every lane stays previewed on the wave, and what a trim would drop is dimmed.</figcaption>
   </figure>
-
   <figure>
     <div class="phone">
       <div class="status"></div>
       <div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶</button></div>
       <div class="scene"><span>a beat swells the circle as it plays</span></div>
       <div class="body">
-        <div class="wave small"><svg><use href="#wave" /></svg><div class="ov-beat " style="left:47%"></div><div class="ov-beat " style="left:69.4%"></div><div class="ov-hold faint" style="left:69.4%;width:14.6%"></div><svg class="ov-level faint" viewBox="0 0 360 100" preserveAspectRatio="none"><path d="M0 92 L250 92 L254 14 L290 46 L360 80" stroke="#6bdfb0" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/></svg><div class="head" style="left:30%"></div></div>
-        <div class="seg"><span class="on">Beats ▲</span><span>Holds ▬</span></div>
-        <div class="guide" style="left:calc(12px + (100% - 24px) * 0.694); top:12px; height:228px"><b>12.97 s</b></div>
-        <div class="lane" style="height:120px">
-          <span class="label">touch to add a beat · drag one to move it</span>
+        <div class="wave small"><svg><use href="#wave" /></svg><div class="ov-beat " style="left:47%"></div><div class="ov-beat " style="left:69.4%"></div><div class="ov-hold faint" style="left:69.4%;width:14.6%"></div><svg class="ov-level faint" viewBox="0 0 360 100" preserveAspectRatio="none"><path d="M0 92 L250 92 L254 14 L290 46 L360 80" stroke="#6bdfb0" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/></svg><div class="ov-beat faint" style="left:88%;background:#c9a0ff"></div></div>
+        <div class="chips" style="flex-wrap:nowrap;overflow:hidden"><span class="chip on" style="border-color:var(--moment);color:var(--moment);background:#301820">▲ beat</span><span class="chip">▬ hold</span><span class="chip">◢ amount</span><span class="chip">▲ thunder</span><span class="chip">＋</span></div>
+        <div class="guide" style="left:calc(12px + (100% - 24px) * 0.694); top:12px; height:220px"><b>12.97 s</b></div>
+        <div class="lane" style="height:112px">
+          <span class="label">touch to add · drag one to move it</span>
           <div class="hold faint" style="left:69.4%;width:14.6%;top:auto;height:14px;bottom:4px"></div>
           <div class="beat chosen" style="left:69.4%"></div>
           <div class="beat" style="left:47%;opacity:0.6"></div>
         </div>
         <div class="detail">
-          <div class="line"><span>Beat at</span><span class="pill">12.97 s</span></div>
+          <div class="line"><span>At</span><span class="pill">12.97 s</span></div>
           <div class="line"><span>Strength</span><span class="pill">0.80</span></div>
           <div class="line"><span class="dim">‹ prev · next ›</span><span class="del">Delete</span></div>
         </div>
-        <div class="actions">
-          <div class="action"><span class="i">✨</span>Wand: mark for me</div>
-          <div class="action"><span class="i">●</span>Record by playing</div>
-        </div>
+        <div class="folded" style="margin-top:0"><div><span>beat · moment · shaping</span><b>attack 0.01 s, decay 0.3 s ›</b></div></div>
+        <div class="actions"><div class="action"><span class="i">✨</span>Wand</div><div class="action"><span class="i">●</span>Record</div></div>
       </div>
-      <div class="jobs">
-        <span><i>✂</i>Trim</span><span class="on"><i>▲</i>Marks<em>2</em></span><span><i>◢</i>Levels</span><span><i>→</i>Drives<em>circle</em></span>
-      </div>
+      <div class="jobs"><span class=""><i>✂</i>Trim</span><span class="on"><i>≡</i>Lanes<em>4 inputs</em></span><span class=""><i>◉</i>Heard by<em>2 entities</em></span></div>
     </div>
-    <figcaption><b>2. Marks.</b> The wave shrinks to a strip for finding your place. One lane at a time, beats or holds, made tall enough to touch. The chosen mark's numbers sit under it, with ‹ › to step between marks. The strip above previews every mark (holds and Amount faint), and a dashed line runs from the chosen beat up through the wave, so you can line it up with the sound.</figcaption>
+    <figcaption><b>3. Lanes.</b> One lane at a time, over any defined input, picked from chips (＋ makes a new one). The lane edits by the input's shape: moments are touched in, spans dragged, levels drawn. The input's own shaping shows under it: it is the input's, so changing it changes it for every sound and every listener.</figcaption>
   </figure>
-
-  <figure>
-    <div class="phone">
-      <div class="status"></div>
-      <div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶</button></div>
-      <div class="scene"><span>the circle grows with the line</span></div>
-      <div class="body">
-        <div class="wave small"><svg><use href="#wave" /></svg><div class="ov-beat " style="left:47%"></div><div class="ov-beat " style="left:69.4%"></div><div class="ov-hold " style="left:69.4%;width:14.6%"></div><svg class="ov-level " viewBox="0 0 360 100" preserveAspectRatio="none"><path d="M0 92 L250 92 L254 14 L290 46 L360 80" stroke="#6bdfb0" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/></svg></div>
-        <div class="guide" style="left:calc(12px + (100% - 24px) * 0.706); top:12px; height:254px"><b>13.18 s · 0.92</b></div>
-        <div class="chips"><span class="chip on">Amount</span><span class="chip">Build-up</span><span class="chip">Bend</span></div>
-        <div class="level">
-          <div class="ov-beat faint" style="left:47%"></div><div class="ov-beat faint" style="left:69.4%"></div>
-          <div class="ov-hold faint" style="left:69.4%;width:14.6%"></div>
-          <svg viewBox="0 0 360 150" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%">
-            <path d="M0 140 L246 140 L254 20 L290 70 L360 120 L360 150 L0 150 Z" fill="#6bdfb030" />
-            <path d="M0 140 L246 140 L254 20 L290 70 L360 120" stroke="#6bdfb0" stroke-width="2.5" fill="none" />
-            <circle cx="254" cy="20" r="6" fill="#6bdfb0" /><circle cx="254" cy="20" r="11" stroke="#fff" stroke-width="2" fill="none" />
-            <circle cx="290" cy="70" r="5" fill="#6bdfb0" />
-          </svg>
-          <span style="position:absolute;left:8px;top:6px;font-size:11px;color:var(--dim)">drag to draw · touch a point to move it</span>
-        </div>
-        <div class="actions">
-          <div class="action"><span class="i">∿</span>Follow loudness</div>
-          <div class="action"><span class="i">⌫</span>Clear Amount</div>
-        </div>
-      </div>
-      <div class="jobs">
-        <span><i>✂</i>Trim</span><span><i>▲</i>Marks<em>2</em></span><span class="on"><i>◢</i>Levels</span><span><i>→</i>Drives<em>circle</em></span>
-      </div>
-    </div>
-    <figcaption><b>3. Levels.</b> One word at a time, picked from chips, in one tall lane instead of three thin ones. The beats and holds show faintly behind the line, so a rise can start on a beat; the dashed line ties the chosen point to the wave.</figcaption>
-  </figure>
-
   <figure>
     <div class="phone">
       <div class="status"></div>
       <div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶</button></div>
       <div class="scene"><span>&nbsp;</span></div>
       <div class="body">
-        <div class="wave small"><svg><use href="#wave" /></svg><div class="ov-beat " style="left:47%"></div><div class="ov-beat " style="left:69.4%"></div><div class="ov-hold " style="left:69.4%;width:14.6%"></div><svg class="ov-level " viewBox="0 0 360 100" preserveAspectRatio="none"><path d="M0 92 L250 92 L254 14 L290 46 L360 80" stroke="#6bdfb0" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/></svg></div>
-        <div class="note">What this sound moves when it plays, or when its pad is touched in Play mode.</div>
-        <div class="seg"><span class="on">circle</span><span>small circle</span></div>
+        <div class="wave small"><svg><use href="#wave" /></svg><div class="ov-beat " style="left:47%"></div><div class="ov-beat " style="left:69.4%"></div><div class="ov-hold " style="left:69.4%;width:14.6%"></div><svg class="ov-level " viewBox="0 0 360 100" preserveAspectRatio="none"><path d="M0 92 L250 92 L254 14 L290 46 L360 80" stroke="#6bdfb0" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/></svg><div class="ov-beat " style="left:88%;background:#c9a0ff"></div></div>
+        <div class="note">Who hears this sound: every entity that listens to one of its inputs. Not chosen here; an entity chooses what it listens to.</div>
         <div class="folded" style="margin-top:0">
-          <div><span>▲ beat</span><b>→ circle swells</b></div>
-          <div><span>▬ hold</span><b>→ circle builds, springs on release</b></div>
-          <div><span>◢ Amount</span><b>→ circle grows</b></div>
+          <div><span><i style="font-style:normal;color:var(--moment)">▲</i> beat</span><b>circle, small circle</b></div>
+          <div><span><i style="font-style:normal;color:var(--span)">▬</i> hold</span><b>circle</b></div>
+          <div><span><i style="font-style:normal;color:var(--level)">◢</i> amount</span><b>circle</b></div>
+          <div><span><i style="font-style:normal;color:#c9a0ff">▲</i> thunder</span><b style="color:var(--dim)">nobody listens yet</b></div>
         </div>
         <div class="folded">
           <div><span>Name</span><b>New Project ›</b></div>
           <div><span style="color:#ff8c9a">Delete sound</span><b></b></div>
         </div>
       </div>
-      <div class="jobs">
-        <span><i>✂</i>Trim</span><span><i>▲</i>Marks<em>2</em></span><span><i>◢</i>Levels</span><span class="on"><i>→</i>Drives<em>circle</em></span>
+      <div class="jobs"><span class=""><i>✂</i>Trim</span><span class=""><i>≡</i>Lanes<em>4 inputs</em></span><span class="on"><i>◉</i>Heard by<em>2 entities</em></span></div>
+    </div>
+    <figcaption><b>4. Heard by.</b> A sound has no selector, so it is broadcast. This replaces Drives: it says who hears each lane, worked out from what each entity listens to.</figcaption>
+  </figure>
+  <figure>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶</button></div>
+      <div class="scene"></div>
+      <div class="body">
+        <div class="wave small"><svg><use href="#wave" /></svg><div class="ov-beat " style="left:47%"></div><div class="ov-beat " style="left:69.4%"></div><div class="ov-hold faint" style="left:69.4%;width:14.6%"></div><svg class="ov-level faint" viewBox="0 0 360 100" preserveAspectRatio="none"><path d="M0 92 L250 92 L254 14 L290 46 L360 80" stroke="#6bdfb0" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke"/></svg></div>
+      </div>
+      <div class="jobs"><span class=""><i>✂</i>Trim</span><span class="on"><i>≡</i>Lanes<em>4 inputs</em></span><span class=""><i>◉</i>Heard by<em>2 entities</em></span></div>
+      <div class="shade"></div>
+      <div class="sheet">
+        <h4><span>New input</span><span class="dim" style="font-weight:400">Cancel</span></h4>
+        <div class="field">Name<b>thunder <small></small></b></div>
+        <div class="field">Shape</div>
+        <div class="seg"><span class="on">▲ moment</span><span>▬ span</span><span>◢ level</span><span>⇆ direction</span></div>
+        <div class="field">Shaping, for everyone who hears it</div>
+        <div class="fields"><div class="field">Attack<b>0.02 <small>s</small></b></div><div class="field">Decay<b>1.20 <small>s</small></b></div></div>
+        <div class="action primary" style="height:48px">Add a thunder lane</div>
       </div>
     </div>
-    <figcaption><b>4. Drives.</b> What the sound moves, and what each of its marks does there, plus the sound's name and Delete. The bar's small notes (2, circle) say how things stand without opening each job.</figcaption>
+    <figcaption><b>5. A new input</b>, from ＋ in Lanes (or the Project panel): a name, a shape, and its shaping. It is kept with the project. Here only an entity that listens to "thunder" will react, which is how one entity is reached until selectors come.</figcaption>
   </figure>
-
 </div>
 </body>
 </html>
