@@ -91,7 +91,9 @@ export function attachSoundboard(
       const label = pad.play.firstElementChild as HTMLElement;
       if (label.textContent !== sound.name) label.textContent = sound.name;
       // Playing is said, not only shown (48.L1).
-      pad.play.setAttribute("aria-label", sound.playing ? `${sound.name}, playing: play again` : `Play ${sound.name}`);
+      // A looping sound's pad starts and stops it; a one-shot's plays it again over itself.
+      pad.element.classList.toggle("looping", sound.loop);
+      pad.play.setAttribute("aria-label", sound.playing ? `${sound.name}, playing: ${sound.loop ? "stop" : "play again"}` : `Play ${sound.name}${sound.loop ? ", looping" : ""}`);
       pad.stop.hidden = !sound.playing;
       pad.stop.setAttribute("aria-label", `Stop ${sound.name}`);
       const place: Element | null = after === null ? board.firstElementChild : after.nextElementSibling;

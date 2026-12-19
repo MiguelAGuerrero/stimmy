@@ -157,6 +157,8 @@
       .loop-menu .remove { color: #ff8c9a; border-color: #5a2a35; }
       .board-pad { position: relative; flex: 1 1 var(--pad); min-width: 0; display: flex; }
       .board-pad .fire-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* A looping sound's pad says so: a small ⟳ before its name (its tap starts and stops it). */
+      .board-pad.looping .fire-name::before { content: "⟳ "; opacity: 0.7; }
       .board-pad { overflow: hidden; }
       .board-pad .fire { flex: 1; min-width: 0; min-height: var(--pad-height); padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px;
         color: #e8ebff; background: #1c1f30cc; border: 1px solid #4a5280; border-radius: 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -559,11 +561,11 @@
       .mark-bar [role="group"]:first-child { border-left: 0; padding-left: 0; }
       .mark-bar button { display: inline-flex; align-items: center; gap: 5px; min-width: 36px; min-height: 36px; padding: 0 8px; justify-content: center; background: transparent; border: 1px solid transparent; border-radius: 6px; }
       .mark-bar button:hover:not(:disabled) { background: #23263a; border-color: #3a4066; }
-      .mark-bar button[aria-pressed="true"] { background: #2b3258; border-color: #8a9aff; }
+      .mark-bar button[aria-pressed="true"], .mark-bar button[aria-pressed="true"]:hover:not(:disabled) { background: #2b3258; border-color: #8a9aff; }
       .mark-bar button:disabled { opacity: 0.35; }
       .mark-bar .icon { font-size: 15px; line-height: 1; }
       .mark-bar .label { font-size: 12px; }
-      .mark-bar .record[aria-pressed="true"] { background: #5a1f2c; border-color: #ff8c9a; }
+      .mark-bar .record[aria-pressed="true"], .mark-bar .record[aria-pressed="true"]:hover:not(:disabled) { background: #5a1f2c; border-color: #ff8c9a; }
       .mark-bar .trim .icon, .mark-bar .trim-silence .icon { color: #ffd35a; }
       /* Icon-only where the icon says it: play, the tools, undo and redo, zoom. */
       .mark-bar :is(.play, .select-tool, .hand-tool, .undo, .redo, .out, .in, .fit) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -573,6 +575,8 @@
         .mark-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; }
         .mark-bar [role="group"] { display: contents; }
         .mark-bar button { flex-direction: column; gap: 3px; min-height: 54px; padding: 4px 2px; background: #1c1f30; border-color: #2e3250; }
+        /* A switch that is on (Loop, Levels, Select, Hand) shows it, over the phone's plain buttons and over the hover a tap leaves behind. */
+        .mark-bar button[aria-pressed="true"], .mark-bar button[aria-pressed="true"]:hover:not(:disabled) { background: #2b3258; border-color: #8a9aff; color: #dfe4ff; }
         .mark-bar .icon { font-size: 18px; }
         .mark-bar .label { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
         .mark-bar :is(.play, .undo, .redo) .label { position: static; width: auto; height: auto; clip-path: none; }

@@ -6,6 +6,9 @@ const started: FakeSource[] = [];
 class FakeParam { value = 1; setValueAtTime() {} linearRampToValueAtTime() {} }
 class FakeSource {
   buffer: unknown;
+  loop = false;
+  loopStart = 0;
+  loopEnd = 0;
   onended: (() => void) | null = null;
   stopped = false;
   connect(next: unknown) { return next; }
@@ -15,6 +18,8 @@ class FakeSource {
   end() { this.onended?.(); }
 }
 class FakeContext {
+  static last: FakeContext | undefined;
+  constructor() { FakeContext.last = this; }
   state = "running";
   currentTime = 0;
   sampleRate = 44100;
@@ -71,4 +76,27 @@ test("the pool: at most VOICES_PER_SOUND of one sound and VOICES in all, the old
   assert.equal(playing, VOICES);
   player.stop("s1");
   assert.equal(player.voices("s1").length, 0, "stop stops every voice of a sound");
+});
+
+test("a looping voice plays round its length without end, its position wrapping and its travel counting on", () => {
+  const player = createPlayer();
+  started.length = 0;
+  const ended: number[] = [];
+  const long = { duration: 5 } as AudioBuffer;
+  const playing = player.play("a", long, 2, () => ended.push(1), 0.5, false, true);
+  const node = started.at(-1)!;
+  assert.equal(node.loop, true);
+  assert.equal(node.loopEnd, 2, "round the part played, not the whole buffer");
+  assert.equal(playing.loop, true);
+  const ctx = FakeContext.last!;
+  ctx.currentTime += 3;
+  assert.ok(Math.abs(playing.travelled() - 3.5) < 1e-9);
+  assert.ok(Math.abs(playing.position() - 1.5) < 1e-9, "3.5 s in is 1.5 s into the second pass");
+  player.stop("a");
+  assert.ok(node.stopped);
+  assert.deepEqual(ended, [], "stopped, it does not say it ended");
+  const once = player.play("b", long, 2, () => undefined);
+  ctx.currentTime += 9;
+  assert.equal(once.loop, false);
+  assert.equal(once.position(), 2, "a one-shot stops at its length");
 });
