@@ -231,3 +231,35 @@ Choice 3 with choice 1 for an entity that hears both: hold wins, the tap waits f
 1. For an entity that hears both: should a tap wait for the lift (choice 1), or fire at once and be taken back by a hold (choice 2)?
 2. Should a hold still count toward the rhythm, as decision 14 has it?
 3. In Edit, should the first touch on another entity only select it, not tap it?
+
+## Open: inputs as defined signals, heard by everyone
+
+**Raised by the owner after step 53**, while redesigning the sound editor for phones (`docs/mockups/sound-focus.html`). Being discussed; nothing built.
+
+### What the owner said
+
+- Beats, holds and the rest are only **the defaults**. Inputs can be defined arbitrarily, each with its own shape and its own **shaping**: attack, decay, sustain, or whatever else serves modulation.
+- **Shaping is on the input only.** Every listener gets the same shaped signal.
+- **A sound shouldn't drive one entity.** It gives off signals, and every entity that listens to them responds. Entities tell themselves apart by the inputs they listen to; new interactions, sounds or signals carry those inputs.
+- **Behaviours** (racks) are reusable node structures. An entity that uses one owns its own instance, and tweaks to it are its own, not broadcast. A behaviour is how one entity responds to a change; "release" or "spring" is an abstract structure, and each entity that uses it is an implementation of it. No new model is needed: racks already work this way.
+
+### So the line is
+
+| | Shared by every listener | Owned by each entity |
+|---|---|---|
+| What | the **input**: its name, shape and shaping | its **behaviours**: racks and devices, with its own settings |
+| Example | `hit`: attack 0.01 s, decay 0.3 s | the circle swells by 40 px and springs back; the small circle by 18 px |
+| Defined in | the project's input definitions (the six defaults, plus any added) | the entity's definition, as now |
+
+### The model being proposed
+
+1. **Input definitions** kept with the project, as plain data: name, shape (moment, span, level, direction), shaping. The six words are the defaults.
+2. **Signals are broadcast.** A sound's lanes are its inputs, one per input it uses. The sound editor's Drives job becomes **Heard by**: for each lane, which entities listen, worked out rather than chosen.
+3. **Entities choose what they hear.** An entity lists the inputs it listens to and what each drives. To reach only one entity, use an input only it listens to.
+4. **Shaping is applied in `web/`**, between whatever produces an input and the scene, alongside the press recogniser above. The engine stays pure and still receives values by name.
+
+### Still to settle
+
+1. Always broadcast, or may a sound also say "only to…"?
+2. Does a touch on an entity stay aimed at that entity, or broadcast too?
+3. Order: this model first, then the sound editor's mock on it, then both built.
