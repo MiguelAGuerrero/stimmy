@@ -151,10 +151,20 @@ export interface ComponentKind {
   readonly glyph?: string;
 }
 
-/** One component of an entity: its kind, and the rests and ranges it changes. */
+/**
+ * One component of an entity: its kind, and the rests and ranges it changes.
+ * Nested under a `parent` (an earlier component of the same entity), its
+ * place is the parent's: its x and y are moved and scaled with the parent's,
+ * its scale multiplied by the parent's. Anchored at the parent's `edge`, its
+ * reach is measured from the parent's reach rather than its centre: a ring
+ * 24 px outside a disc stays 24 px outside however the disc grows.
+ */
 export interface ComponentUse {
   readonly kind: string;
   readonly properties?: Readonly<Record<string, Partial<Property>>>;
+  readonly parent?: string;
+  /** Where its reach is measured from: the parent's centre (the default) or its edge. */
+  readonly anchor?: "centre" | "edge";
 }
 
 /** An entity as plain data. */
@@ -343,8 +353,15 @@ export function layout(definition: EntityDefinition, values: Readonly<Record<str
   for (const [name, use] of Object.entries(definition.components ?? {})) {
     const properties = componentProperties(use, registry);
     const value = (key: string) => values[`${name}.${key}`] ?? properties[key]?.rest ?? 0;
-    const scale = value("scale");
-    out[name] = { x: value("x"), y: value("y"), scale, reach: value(componentKind(use, registry).reach) * scale };
+    const parent = use.parent === undefined ? { x: 0, y: 0, scale: 1, reach: 0 } : out[use.parent];
+    if (parent === undefined) throw new Error(`the component "${name}" is nested in "${use.parent}", which is not an earlier component`);
+    const scale = parent.scale * value("scale");
+    out[name] = {
+      x: parent.x + value("x") * parent.scale,
+      y: parent.y + value("y") * parent.scale,
+      scale,
+      reach: (use.anchor === "edge" ? parent.reach : 0) + value(componentKind(use, registry).reach) * scale,
+    };
   }
   return out;
 }
@@ -394,6 +411,16 @@ export function withProperty(definition: EntityDefinition, name: string, propert
   return { ...definition, components: { ...definition.components, [component!]: { ...use, properties: { ...use.properties, [key]: property } } } };
 }
 
+/** Refuses a component nested in itself, in one not before it, or anchored without a parent. */
+function checkNesting(definition: EntityDefinition): void {
+  const seen = new Set<string>();
+  for (const [name, use] of Object.entries(definition.components ?? {})) {
+    if (use.parent !== undefined && !seen.has(use.parent)) throw new Error(`the component "${name}" is nested in "${use.parent}", which is not an earlier component`);
+    if (use.anchor !== undefined && use.parent === undefined) throw new Error(`the component "${name}" is anchored but nested in nothing`);
+    seen.add(name);
+  }
+}
+
 /**
  * The entity `definition`, running: its nodes built, and the racks named
  * in `assigned` (in the order they are listed in the definition) assigned.
@@ -403,6 +430,7 @@ export function instantiate(definition: EntityDefinition, assigned: readonly str
   for (const name of assigned) {
     if (!Object.hasOwn(available, name)) throw new Error(`the entity has no rack "${name}"`);
   }
+  checkNesting(definition);
   const fromComponents = propertiesOfComponents(definition, registry);
   const base: Entity = {
     patch: { properties: { ...fromComponents, ...definition.properties }, nodes: buildNodes(definition.nodes, registry), links: definition.links },

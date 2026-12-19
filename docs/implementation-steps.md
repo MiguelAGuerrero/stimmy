@@ -1207,6 +1207,16 @@ A touch now reaches to the farthest component, the circle's halo at 104 px rathe
 
 Checked: a test holds each kind's reach to one of its lengths and each colour to three of its properties; layout, reach and colour are read from kinds. On a phone and a desktop: taps, holds, a steady four, the Graph's edits, no errors. 265 tests.
 
+### Step 67: components nest, and anchor at their parent's edge
+
+A component may name a `parent`, an earlier component of the same entity: its place is then its parent's, its x and y moved and scaled with the parent's, its scale multiplied by the parent's (Unity's transform hierarchy, in two dimensions). Anchored at the parent's `edge`, its reach is measured from the parent's reach rather than its centre. `layout` resolves both; the renderer, a touch and a frame read it, so the values an entity exposes stay its components' own (as Unity's local position is).
+
+The circle's halo is a ring nested in the disc and anchored at its edge, its radius 24 px (the small circle's, 16 px): it keeps that far outside the disc however the disc grows. The node `halo.follow` (the disc's radius less its rest) and its link are gone, from the circle and the small circle.
+
+A component nested in one not before it, or anchored without a parent, is refused.
+
+Checked: a test of a body with a moon (moved and scaled with it) and a rim (5 px beyond its edge); the circle's halo keeps 24 px outside its disc through a tap. On a desktop, the amount slider at full swells the disc to about 120 px, red, with the halo just outside it. On a phone: taps, holds, a steady four, no errors. 266 tests.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -21,13 +21,14 @@ export const SMALL_CIRCLE = {
     },
     halo: {
       kind: "ring",
+      parent: "disc",
+      anchor: "edge",
       properties: {
-        radius: { rest: 52, range: { min: 0, max: 1000 } },
+        radius: { rest: 16, range: { min: 0, max: 1000 } },
         alpha: CIRCLE.components.halo.properties.alpha,
       },
     },
   },
-  nodes: { ...CIRCLE.nodes, "halo.follow": { op: "add", a: "disc.radius", b: -36 } },
   // The circle's links, with every move of the radius at 0.45 of the circle's.
   links: [
     { from: "energy", to: "disc.radius", scale: 18 },
@@ -39,7 +40,6 @@ export const SMALL_CIRCLE = {
     { from: "redness", to: "disc.fill.l", scale: 1, blend: "mix", toward: 0.6279553606145516 },
     { from: "redness", to: "disc.fill.c", scale: 1, blend: "mix", toward: 0.2576833077361567 },
     { from: "redness", to: "disc.fill.h", scale: 1, blend: "mix", toward: 389.2338851923426 },
-    { from: "halo.follow", to: "halo.radius", scale: 1 },
     { from: "energy", to: "halo.alpha", scale: 0.6 },
     { from: "redness", to: "halo.fill.l", scale: 1, blend: "mix", toward: 0.6279553606145516 },
     { from: "redness", to: "halo.fill.c", scale: 1, blend: "mix", toward: 0.2576833077361567 },

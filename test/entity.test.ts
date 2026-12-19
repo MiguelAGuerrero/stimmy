@@ -183,6 +183,20 @@ test("layout, reach and colour are read from the kinds, never from a property's 
   assert.equal(colourOf(CIRCLE, {}, LIBRARY), undefined, "no values, no colour");
 });
 
+test("a nested component moves and scales with its parent; anchored at the edge, its reach starts there", () => {
+  const nested: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} }, components: {
+    body: { kind: "disc", properties: { radius: { rest: 50 } } },
+    moon: { kind: "disc", parent: "body", properties: { radius: { rest: 10 }, x: { rest: 100 } } },
+    rim: { kind: "ring", parent: "body", anchor: "edge", properties: { radius: { rest: 5 } } },
+  } };
+  const at = layout(nested, { "body.x": 20, "body.scale": 2 }, LIBRARY);
+  assert.deepEqual(at.moon, { x: 220, y: 0, scale: 2, reach: 20 }, "moved and scaled with the body");
+  assert.deepEqual(at.rim, { x: 20, y: 0, scale: 2, reach: 110 }, "5 px beyond the body's edge, scaled");
+  assert.doesNotThrow(() => instantiate(nested, [], LIBRARY));
+  assert.throws(() => instantiate({ ...nested, components: { rim: { kind: "ring", parent: "body" }, body: { kind: "disc" } } }, [], LIBRARY), /not an earlier component/);
+  assert.throws(() => instantiate({ ...nested, components: { body: { kind: "disc", anchor: "edge" } } }, [], LIBRARY), /nested in nothing/);
+});
+
 test("a component with an unknown kind or property, or a property named twice, is refused", () => {
   const base = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } satisfies EntityDefinition;
   assert.throws(() => instantiate({ ...base, components: { a: { kind: "blob" } } }, [], LIBRARY), /no component kind is called "blob"/);

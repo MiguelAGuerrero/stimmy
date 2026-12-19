@@ -41,11 +41,15 @@ export const CIRCLE = {
       },
     },
     // A faint outline just outside the disc, seen only when it is lively.
+    // Nested in the disc and anchored at its edge: it moves with the disc,
+    // and its radius is how far beyond the disc's edge it is.
     halo: {
       kind: "ring",
+      parent: "disc",
+      anchor: "edge",
       properties: {
-        // 24 px beyond the disc's edge, moving with it.
-        radius: { rest: 104, range: { min: 0, max: 1000 } },
+        // 24 px beyond the disc's edge, however the disc grows.
+        radius: { rest: 24, range: { min: 0, max: 1000 } },
         alpha: { rest: 0, range: { min: 0, max: 0.6 }, maxRate: 4 },
       },
     },
@@ -67,8 +71,6 @@ export const CIRCLE = {
     // Big while the disc's radius, as drawn, is above 115 px. It reads the
     // property itself, after its range.
     big: { op: "compare", a: "disc.radius", test: ">", b: 115 },
-    // How far the disc's edge is from its rest: the halo moves with it.
-    "halo.follow": { op: "add", a: "disc.radius", b: -80 },
     // Fades in and out over 0.3 seconds, and drives every colour channel.
     redness: { preset: "transition", input: "big", duration: 0.3, curve: "easeInOut" },
   },
@@ -83,8 +85,7 @@ export const CIRCLE = {
     { from: "redness", to: "disc.fill.l", scale: 1, blend: "mix", toward: 0.6279553606145516 },
     { from: "redness", to: "disc.fill.c", scale: 1, blend: "mix", toward: 0.2576833077361567 },
     { from: "redness", to: "disc.fill.h", scale: 1, blend: "mix", toward: 389.2338851923426 },
-    // The halo follows the disc's edge and its colour, and shows with energy.
-    { from: "halo.follow", to: "halo.radius", scale: 1 },
+    // The halo follows the disc's colour, and shows with energy.
     { from: "energy", to: "halo.alpha", scale: 0.6 },
     { from: "redness", to: "halo.fill.l", scale: 1, blend: "mix", toward: 0.6279553606145516 },
     { from: "redness", to: "halo.fill.c", scale: 1, blend: "mix", toward: 0.2576833077361567 },
