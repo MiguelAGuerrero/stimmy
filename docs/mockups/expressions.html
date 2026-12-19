@@ -89,6 +89,8 @@
   .visuals small { font-size: 10px; color: var(--dim); }
   .vis { padding: 3px 6px; border-radius: 5px; background: #1d1630; border: 1px solid #5a4a8a; font-size: 11px; color: var(--prop); }
   .vis.add { background: none; border-style: dashed; color: var(--dim); }
+  .node.ent { border-style: solid; border-color: #5a4a8a; }
+  .node.comp { border-style: solid; border-color: #5a4a8a; background: #171226; }
   .vis.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .sheet { margin-top: auto; padding: 12px; border-radius: 14px 14px 0 0; background: var(--panel2); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 </style>
@@ -109,7 +111,7 @@
 
 <figure>
   <div class="desk">
-    <div class="top"><b>stimmy</b><div class="crumbs"><span class="on">circle</span></div><span class="pill">the circle's expressions</span><span style="margin-left:auto" class="hint">Drag from the library · wire an output to an input that fits · double-click to open</span></div>
+    <div class="top"><b>stimmy</b><div class="crumbs"><span class="on">scene</span></div><span class="pill">what feeds the circle</span><span style="margin-left:auto" class="hint">Drag from the library · wire an output to an input that fits · double-click to open</span></div>
     <aside class="side">
       <h3>Library</h3>
       <div class="search">Search expressions…</div>
@@ -133,9 +135,8 @@
           <path d="M150 79 C 200 79, 190 411, 231 411" stroke="#ff8c9a"/>
           <path d="M150 98 C 200 98, 190 281, 231 281" stroke="#7fb0ff"/>
           <path d="M398 149 C 470 149, 470 90, 541 90" stroke="#6bdfb0"/>
-          <path d="M398 149 C 470 149, 470 108, 541 108" stroke="#6bdfb0" opacity="0.6"/>
-          <path d="M398 281 C 470 281, 470 90, 541 90" stroke="#6bdfb0"/>
-          <path d="M398 281 C 470 281, 470 108, 541 108" stroke="#6bdfb0" opacity="0.6"/>
+                    <path d="M398 281 C 470 281, 470 90, 541 90" stroke="#6bdfb0" opacity="0.6"/>
+          <path d="M398 281 C 470 281, 470 108, 541 108" stroke="#6bdfb0"/>
           <path d="M398 541 C 470 541, 470 90, 541 90" stroke="#6bdfb0" stroke-dasharray="4 3"/>
           <path d="M398 411 C 470 411, 470 126, 541 126" stroke="#ffc46b"/>
         </g>
@@ -145,11 +146,11 @@
       <div class="node" style="left:230px;top:176px"><header><b>Swell</b><em>expression</em></header><p>While held: builds, then fades on release.</p><svg class="curve"><use href="#c-swell"/></svg><div class="ports"><div class="in"><div class="port span">hold ▬</div></div><div class="out"><div class="port level">amount ◢</div></div></div></div>
       <div class="node" style="left:230px;top:306px"><header><b>Excitement</b><em>mood</em></header><p>A steady four: the hue swings until it calms.</p><svg class="curve"><use href="#c-mood"/></svg><div class="ports"><div class="in"><div class="port moment">beat ▲</div></div><div class="out"><div class="port direction">swing ⇆</div></div></div></div>
       <div class="node" style="left:230px;top:436px"><header><b>Breathe</b><em>expression</em></header><p>One slow breath every 4.5 s.</p><svg class="curve"><use href="#c-breathe"/></svg><div class="ports"><div class="in"></div><div class="out"><div class="port level">amount ◢</div></div></div></div>
-      <div class="node io" style="left:540px;top:46px;width:118px"><header><b>Properties</b><em>data</em></header><div class="ports"><div class="in"><div class="port prop">size</div><div class="port prop">energy</div><div class="port prop">swing</div></div><div></div></div><div class="visuals"><small>drawn by</small><span class="vis">◯ Disc ⤵</span><span class="vis">◎ Halo ⤵</span><span class="vis add">＋ visual</span></div></div>
-      <span class="x" style="left:420px;top:124px">size ×0.35</span>
-      <span class="x" style="left:410px;top:236px">size ×0.5</span>
+      <div class="node io ent" style="left:540px;top:46px;width:118px"><header><b>circle</b><em>entity</em></header><div class="ports"><div class="in"><div class="port level">energy</div><div class="port level">heat</div><div class="port direction">swing</div></div><div></div></div><div class="visuals"><small>made of</small><span class="vis">◯ disc</span><span class="vis">◎ halo ring</span><span class="vis add">open ⤵</span></div></div>
+      <span class="x" style="left:420px;top:124px">energy ×0.35</span>
+      <span class="x" style="left:410px;top:236px">heat ×1</span>
       <span class="x" style="left:440px;top:330px">swing ×1</span>
-      <span class="x" style="left:440px;top:470px">size ×0.08</span>
+      <span class="x" style="left:440px;top:470px">energy ×0.1</span>
     </div>
     <aside class="insp">
       <h3>Selected</h3>
@@ -166,12 +167,12 @@
       <div class="hint">Its own here: changing a knob changes this circle only. Open it to change Pulse itself, for everyone who uses it.</div>
     </aside>
   </div>
-  <figcaption><b>1. The circle, as expressions.</b> The Graph is the editor. An entity is data and visuals. Its behaviour: what it <i>hears</i> on the left, its <i>properties</i> (its data, named for what they mean) on the right, and the expressions it uses between them. Under its properties, the visuals that draw it, each opening like an expression (figure 4). Each one shows its name, a line saying what it does, its curve, and its ports, coloured by shape. A wire connects an output to an input that fits; the number on the wire is how much, in the entity's own terms (size ×0.35), never pixels. The library is docked on the left: drag one in. The selected expression's knobs are on the right, along with its interface.</figcaption>
+  <figcaption><b>1. What feeds the circle.</b> The Graph is the editor. On the left, what the scene hears (a tap is <i>hit</i>, a hold is <i>note</i>); on the right, the circle, by the inputs it offers: <i>energy</i>, <i>heat</i>, <i>swing</i>, named concepts, not drawing parameters. Between them, expressions: a tap pulses its energy, a hold swells its energy and heat, a steady beat swings it. Each shows its name, a line saying what it does, its curve, and its ports, coloured by shape; the number on a wire is how much. A slider or a sound could feed energy directly. The library is docked on the left: drag one in. Open the circle to see what its inputs do to it (figure 4).</figcaption>
 </figure>
 
 <figure>
   <div class="desk">
-    <div class="top"><b>stimmy</b><div class="crumbs"><span>circle</span><i>›</i><span class="on">Pulse</span></div><span class="pill">inside Pulse</span><span style="margin-left:auto" class="hint">Esc or the crumb goes back out</span></div>
+    <div class="top"><b>stimmy</b><div class="crumbs"><span>scene</span><i>›</i><span class="on">Pulse</span></div><span class="pill">inside Pulse</span><span style="margin-left:auto" class="hint">Esc or the crumb goes back out</span></div>
     <aside class="side">
       <h3>Library</h3>
       <div class="search">Search expressions…</div>
@@ -224,11 +225,11 @@
       <div class="status"></div>
       <div class="bar"><b>circle</b><span style="margin-left:auto" class="hint">4 expressions</span></div>
       <div class="body">
-        <div class="hint">What the circle does, read left to right: what it hears, what it does with it, and what that moves.</div>
-        <div class="flow"><span class="from moment">▲ hit</span><div class="mid"><b>Pulse <span class="arrow">›</span></b><small>shrinks, then springs back</small><svg><use href="#c-pulse"/></svg></div><span class="to prop">radius ×14<br>glow ×0.1</span></div>
-        <div class="flow"><span class="from span">▬ note</span><div class="mid"><b>Swell <span class="arrow">›</span></b><small>builds while held</small><svg><use href="#c-swell"/></svg></div><span class="to prop">radius ×22<br>glow ×0.4</span></div>
-        <div class="flow"><span class="from moment">▲ hit</span><div class="mid"><b>Excitement <span class="arrow">›</span></b><small>a steady four swings the hue</small><svg><use href="#c-mood"/></svg></div><span class="to prop">fill.h ×60°</span></div>
-        <div class="flow"><span class="from" style="color:var(--dim)">its clock</span><div class="mid"><b>Breathe <span class="arrow">›</span></b><small>one breath every 4.5 s</small><svg><use href="#c-breathe"/></svg></div><span class="to prop">radius ×6.4</span></div>
+        <div class="hint">What feeds the circle, read left to right: what the scene hears, the expression it goes through, and the circle's input it drives.</div>
+        <div class="flow"><span class="from moment">▲ hit</span><div class="mid"><b>Pulse <span class="arrow">›</span></b><small>shrinks, then springs back</small><svg><use href="#c-pulse"/></svg></div><span class="to level">energy ×0.35</span></div>
+        <div class="flow"><span class="from span">▬ note</span><div class="mid"><b>Swell <span class="arrow">›</span></b><small>builds while held</small><svg><use href="#c-swell"/></svg></div><span class="to level">energy<br>heat</span></div>
+        <div class="flow"><span class="from moment">▲ hit</span><div class="mid"><b>Excitement <span class="arrow">›</span></b><small>a steady four swings the hue</small><svg><use href="#c-mood"/></svg></div><span class="to direction">swing</span></div>
+        <div class="flow"><span class="from" style="color:var(--dim)">its clock</span><div class="mid"><b>Breathe <span class="arrow">›</span></b><small>one breath every 4.5 s</small><svg><use href="#c-breathe"/></svg></div><span class="to level">energy ×0.1</span></div>
         <div class="btn" style="text-align:center">＋ Add from the library</div>
       </div>
     </div>
@@ -253,52 +254,54 @@
 
 <figure>
   <div class="desk">
-    <div class="top"><b>stimmy</b><div class="crumbs"><span>circle</span><i>›</i><span class="on">Disc</span></div><span class="pill">a visual of the circle</span><span style="margin-left:auto" class="hint">How the circle's data looks: change this and the behaviour is untouched</span></div>
+    <div class="top"><b>stimmy</b><div class="crumbs"><span>scene</span><i>›</i><span class="on">circle</span></div><span class="pill">inside the circle</span><span style="margin-left:auto" class="hint">Its inputs on the left, its components' properties on the right</span></div>
     <aside class="side">
       <h3>Library</h3>
       <div class="search">Search…</div>
-      <h3>Drawables</h3>
-      <div class="item"><svg viewBox="0 0 34 24"><circle cx="17" cy="12" r="9" fill="#9fb4ff"/></svg><b>Disc</b><small class="sig">radius, glow, fill</small></div>
+      <h3>Components</h3>
+      <div class="item"><svg viewBox="0 0 34 24"><circle cx="17" cy="12" r="9" fill="#9fb4ff"/></svg><b>Disc</b><small class="sig">radius, fill, glow, stroke</small></div>
       <div class="item"><svg viewBox="0 0 34 24"><circle cx="17" cy="12" r="8" fill="none" stroke="#9fb4ff" stroke-width="2"/></svg><b>Ring</b><small class="sig">radius, width, colour</small></div>
       <h3>Interpreting</h3>
-      <div class="item"><svg><use href="#c-shrink"/></svg><b>Map</b><small class="sig"><span class="level">◢</span> → <span class="level">◢</span> · from a range to a range</small></div>
-      <div class="item"><svg><use href="#c-mood"/></svg><b>Colour</b><small class="sig">a rest colour, turned and warmed</small></div>
-      <div class="item"><svg><use href="#c-gate"/></svg><b>Threshold</b><small class="sig"><span class="level">◢</span> → <span class="level">◢</span> · past a value</small></div>
+      <div class="item"><svg><use href="#c-shrink"/></svg><b>Map</b><small class="sig"><span class="level">◢</span> → <span class="level">◢</span> · a range to a range</small></div>
+      <div class="item"><svg><use href="#c-breathe"/></svg><b>Wobble</b><small class="sig"><span class="level">◢</span> → <span class="level">◢</span> · shakes by an amount</small></div>
+      <div class="item"><svg><use href="#c-mood"/></svg><b>Hue turn</b><small class="sig"><span class="direction">⇆</span> → colour</small></div>
     </aside>
     <div class="canvas">
       <svg class="wires" viewBox="0 0 680 600" preserveAspectRatio="none">
         <g fill="none" stroke-width="2">
-          <path d="M150 80 C 190 80, 190 165, 231 165" stroke="#c9a0ff"/>
-          <path d="M150 98 C 200 98, 190 30, 300 30 L 440 30 C 500 30, 490 148, 541 148" stroke="#c9a0ff"/>
-          <path d="M150 116 C 200 116, 190 360, 231 360" stroke="#c9a0ff"/>
-          <path d="M150 80 C 200 80, 200 585, 231 585" stroke="#c9a0ff" opacity="0.6"/>
-          <path d="M398 165 C 470 165, 470 130, 541 130" stroke="#6bdfb0"/>
-          <path d="M398 360 C 470 360, 470 166, 541 166" stroke="#ffc46b"/>
-          <path d="M398 585 C 440 585, 440 418, 320 418 L 205 418 C 185 418, 195 378, 231 378" stroke="#6bdfb0" stroke-dasharray="4 3"/>
+          <path d="M150 80 C 190 80, 190 165, 231 165" stroke="#6bdfb0"/>
+          <path d="M150 80 C 200 80, 190 30, 300 30 L 440 30 C 500 30, 490 98, 541 98" stroke="#6bdfb0"/>
+          <path d="M150 98 C 200 98, 190 360, 231 360" stroke="#6bdfb0"/>
+          <path d="M150 116 C 200 116, 200 545, 231 545" stroke="#ffc46b"/>
+          <path d="M398 165 C 470 165, 470 80, 541 80" stroke="#6bdfb0"/>
+          <path d="M398 165 C 470 165, 470 307, 541 307" stroke="#6bdfb0" opacity="0.6"/>
+          <path d="M398 360 C 470 360, 470 80, 541 80" stroke="#6bdfb0" stroke-dasharray="4 3"/>
+          <path d="M398 545 C 470 545, 470 116, 541 116" stroke="#ffc46b"/>
+          <path d="M398 545 C 470 545, 470 325, 541 334" stroke="#ffc46b" opacity="0.6"/>
         </g>
       </svg>
-      <div class="node io" style="left:20px;top:46px"><header><b>Properties</b><em>takes</em></header><div class="ports"><div></div><div class="out"><div class="port prop">size</div><div class="port prop">energy</div><div class="port prop">swing</div></div></div></div>
-      <div class="node" style="left:230px;top:60px"><header><b>Map</b><em>size → px</em></header><p>−1 to 1 becomes 20 to 160 px, rest at 80.</p><svg class="curve"><use href="#c-shrink"/></svg><div class="ports"><div class="in"><div class="port prop">size</div></div><div class="out"><div class="port level">radius ◢</div></div></div></div>
-      <div class="node sel" style="left:230px;top:240px"><header><b>Colour</b><em>interpreting</em></header><p>A soft blue; swing turns the hue up to 60°, heat warms it to red.</p><svg class="curve"><use href="#c-mood"/></svg><div class="ports"><div class="in"><div class="port prop">swing</div><div class="port level">heat ◢</div></div><div class="out"><div class="port direction">fill ●</div></div></div></div>
-      <div class="node" style="left:230px;top:480px"><header><b>Threshold</b><em>size → heat</em></header><p>Past 0.44 of size, fades to 1 in 0.3 s.</p><svg class="curve"><use href="#c-gate"/></svg><div class="ports"><div class="in"><div class="port prop">size</div></div><div class="out"><div class="port level">heat ◢</div></div></div></div>
-      <div class="node io" style="left:540px;top:96px;width:118px"><header><b>Disc</b><em>draws</em></header><div class="ports"><div class="in"><div class="port level">radius</div><div class="port level">glow</div><div class="port direction">fill</div></div><div></div></div></div>
+      <div class="node io" style="left:20px;top:46px"><header><b>Inputs</b><em>its concepts</em></header><div class="ports"><div></div><div class="out"><div class="port level">energy</div><div class="port level">heat</div><div class="port direction">swing</div></div></div></div>
+      <div class="node" style="left:230px;top:60px"><header><b>Map</b><em>energy → px</em></header><p>0 to 1 becomes 80 to 140 px.</p><svg class="curve"><use href="#c-shrink"/></svg><div class="ports"><div class="in"><div class="port level">energy</div></div><div class="out"><div class="port level">radius ◢</div></div></div></div>
+      <div class="node" style="left:230px;top:255px"><header><b>Wobble</b><em>heat → shake</em></header><p>The hotter, the more it trembles.</p><svg class="curve"><use href="#c-breathe"/></svg><div class="ports"><div class="in"><div class="port level">heat</div></div><div class="out"><div class="port level">radius ◢</div></div></div></div>
+      <div class="node sel" style="left:230px;top:440px"><header><b>Hue turn</b><em>swing → colour</em></header><p>A soft blue, turned up to 60° either way.</p><svg class="curve"><use href="#c-mood"/></svg><div class="ports"><div class="in"><div class="port direction">swing</div></div><div class="out"><div class="port direction">fill ●</div></div></div></div>
+      <div class="node io comp" style="left:540px;top:46px;width:118px"><header><b>disc</b><em>component</em></header><div class="ports"><div class="in"><div class="port prop">radius</div><div class="port prop">glow</div><div class="port prop">fill</div><div class="port prop" style="opacity:.5">stroke</div></div><div></div></div></div>
+      <div class="node io comp" style="left:540px;top:272px;width:118px"><header><b>halo</b><em>ring</em></header><div class="ports"><div class="in"><div class="port prop">width</div><div class="port prop">colour</div><div class="port prop" style="opacity:.5">radius</div></div><div></div></div></div>
       <span class="x" style="left:310px;top:20px">energy → glow, as it is</span>
     </div>
     <aside class="insp">
-      <h3>Visual</h3>
-      <div class="title">Disc</div>
-      <div class="says">Draws the circle as a filled disc with a halo of glow: its <span class="prop">size</span> as the radius, its <span class="prop">energy</span> as the glow, its <span class="prop">swing</span> as a turn of the hue.</div>
-      <svg class="big" viewBox="0 0 240 64"><defs><radialGradient id="g"><stop offset="0.45" stop-color="#9fb4ff" stop-opacity="0.5"/><stop offset="1" stop-color="#9fb4ff" stop-opacity="0"/></radialGradient></defs><circle cx="120" cy="32" r="30" fill="url(#g)"/><circle cx="120" cy="32" r="16" fill="#9fb4ff"/></svg>
-      <h3>Reads</h3>
-      <div class="iface"><span class="prop">●</span><span>size</span><em>property</em><span class="prop">●</span><span>energy</span><em>property</em><span class="prop">●</span><span>swing</span><em>property</em></div>
-      <h3>Draws</h3>
-      <div class="field"><span>Drawable<small>what the renderer draws</small></span><b>disc</b></div>
-      <div class="field"><span>Order<small>1 of 2 visuals</small></span><b>under</b></div>
-      <div class="btns"><span class="btn primary">Preview</span><span class="btn">Swap drawable</span></div>
-      <div class="hint">The circle's other visual, Halo, reads the same properties its own way. Remove both and the circle still runs: it just isn't drawn.</div>
+      <h3>Entity</h3>
+      <div class="title">circle</div>
+      <svg class="big" viewBox="0 0 240 64"><defs><radialGradient id="g"><stop offset="0.45" stop-color="#9fb4ff" stop-opacity="0.5"/><stop offset="1" stop-color="#9fb4ff" stop-opacity="0"/></radialGradient></defs><circle cx="120" cy="32" r="30" fill="url(#g)"/><circle cx="120" cy="32" r="24" fill="none" stroke="#c9a0ff" stroke-width="1.5"/><circle cx="120" cy="32" r="16" fill="#9fb4ff"/></svg>
+      <h3>Inputs: what you can do to it</h3>
+      <div class="iface"><span class="level">◢</span><span>energy</span><em>how lively it is</em><span class="level">◢</span><span>heat</span><em>how tense</em><span class="direction">⇆</span><span>swing</span><em>which way its mood leans</em></div>
+      <h3>Components: what you see</h3>
+      <div class="field"><span>disc<small>radius 80 · fill soft blue · glow 0</small></span><b>disc</b></div>
+      <div class="field"><span>halo<small>width 2 · colour lilac</small></span><b>ring</b></div>
+      <div class="btns"><span class="btn primary">＋ Component</span><span class="btn">＋ Input</span></div>
+      <div class="hint">Swap the disc for a model and its properties take these wires: energy still means energy, and nothing that feeds the circle changes.</div>
     </aside>
   </div>
-  <figcaption><b>4. Inside a visual.</b> A visual interprets the entity's data into what is drawn. On the left, the properties it reads; on the right, the drawable and its parameters (a disc's radius, glow and fill); between them, the interpretation, made of expressions like any other. The circle has several visuals, each opened from under its properties (figure 1). Behaviour never mentions pixels or colours, and a visual never decides what the circle does.</figcaption>
+  <figcaption><b>4. Inside the circle.</b> An entity is a game object, made of as many components as it needs. On the left, its inputs: named concepts, what you can do to it. On the right, its components and their physical properties, the things you would edit on a shape in any SVG: radius, glow, fill, stroke, width. Between them, expressions: energy maps to the disc's radius and glow, heat makes it tremble, swing turns its hue. The renderer draws the properties as they are.</figcaption>
 </figure>
 </body>
 </html>
