@@ -1276,6 +1276,18 @@ Checked: type check, 279 tests (10 new for acts and loops), build; on an emulate
 
 **Then: acts carry a strength.** The owner's direction: signals carry values, and in Play the person changes their strength, so complex behaviour comes from outside the circle. An act has a `value` (1 unless said); the Hand holds a value per owner and reads the strongest, latched at its own strength; a loop replays each act at the value it was recorded with. Nothing gives a value other than 1 yet: the gestures that set it are the next choice. 280 tests.
 
+### Step 75: one simple expression per input; intensity carried by the signal (the owner's simplification)
+
+The owner: an expression is a behaviour, a response, and the circle should read as one per input: a tap, a pulse, energy. Rich behaviour comes from how the inputs are played over time, their timing and intensity (the signal surface built alongside, `docs/loops-plan.md`), not from wiring inside the circle. The core is unchanged.
+
+- **The circle's feeds** (`web/entities/circle.ts`) are now one library expression per input: a tap (`hit`) → **a pulse** → energy; the amount slider (`expression`) adds to energy as it is; a hold (`note`) → **builds while held** (`swell`) → heat; the build-up slider (`mod`) → reversed → size. The quick-taps wiring that was there (a history, `countWithin`, ×0.7 and ×0.35, five steps) is gone: quick taps now give overlapping pulses, each from where the last one is, rather than bigger ones.
+- **A pulse is as high as its beat is hard.** `PULSE` takes its `height` as the beat lands (a `latch`), and the circle feeds it the hit's own value: a hit of 0.4 gives a pulse 0.4 high. A finger tap gives 1, so a single tap now swells the disc 40 px rather than 28.
+- **A new library expression, `swell`** ("builds while held"): an envelope with its build and release as knobs; the hold's `adsr` moves into it.
+
+The Graph shows each line plainly: "fed by beat, amount, a pulse", and "builds while held" for heat.
+
+Checked: 280 tests, among them one where a beat of 0.4 gives a pulse 0.4 high and a beat of 1 a full one, and the feed rows of energy and heat each being a single expression; on a phone and a desktop, taps, holds and the Graph, no errors.
+
 ## Not built yet, or open
 
 | Item | Status |

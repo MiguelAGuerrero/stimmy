@@ -20,7 +20,7 @@ test("every input the scene's entities hear is a defined input; their parameters
       if (word !== undefined) assert.deepEqual({ min: range.min, max: range.max }, rangeOf(word.shape), name);
     }
   }
-  assert.deepEqual(world.entities.circle!.hears, ["energy", "heat", "size", "beat", "hit", "note", "expression", "mod"]);
+  assert.deepEqual(world.entities.circle!.hears, ["energy", "heat", "size", "beat", "hit", "expression", "note", "mod"]);
 });
 
 test("the generators give one value, whichever input they are set to drive", () => {
