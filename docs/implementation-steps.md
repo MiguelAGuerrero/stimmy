@@ -1248,6 +1248,12 @@ Not yet, from the mockup: editing a curve on the curve, the + tile that builds s
 
 Checked: 269 tests (knobs, connect and disconnect, labels); on a phone, the tiles, the editor, a + that connects and a ✕ that takes away; on a desktop, a depth, a blend and a rack switch edited, and no internal name in the energy tile's editor.
 
+### Step 71: sounds that never end, after iOS took the audio (the owner's bug)
+
+The owner, on an iPhone, after a while in the editor (with a screen recording running): every sound showed as playing, moved nothing on, made no sound and never ended. The audio was stopped and would not start again. Nothing in the app stops it while the scene plays, so iOS did: when a call, Siri or a screen recording takes the audio, Safari's can stay stopped or "interrupted" however often it is asked to start, and every sound played on it waits on a clock that does not move. Step 69's fix asks it to start at each finger-lift, which is not enough here.
+
+The player now makes the audio anew when asking is not enough (`web/audio/player.ts`): audio a gesture asked to start that has not started 0.4 s later, or that is interrupted, is closed at the next finger-lift, click or key, and a new one made there; each sound that was playing plays on from where it was, and ends as it should. So a stuck sound costs one more touch. Checked: type check, 269 tests, build; on an emulated phone, with the audio forced off and asking it to start doing nothing (as iOS does), a pad played forever as the owner saw, and the next touch made the audio anew, the sound played on and ended. The fix itself is checked on an iPhone.
+
 ## Not built yet, or open
 
 | Item | Status |
