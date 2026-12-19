@@ -15,7 +15,7 @@
 // link is which; the page reads live values through the indices it gives.
 
 import type { Blend } from "../../src/core/index.ts";
-import { coloursOf, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Json, type LiveEntity, type NodeDefinition, type Registry } from "../../src/scene/index.ts";
+import { coloursOf, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type Registry } from "../../src/scene/index.ts";
 
 /** Where something is written in a definition: keys and indices from its top. */
 export type Path = readonly (string | number)[];
@@ -27,6 +27,8 @@ export interface FeedPart {
   readonly kind: "expression" | "preset" | "op";
   /** The expression or preset's name, or the step written out ("× −1"). */
   readonly name: string;
+  /** What a person calls it: its label in the library, else its name; a step in words ("reversed"). */
+  readonly label: string;
 }
 
 export interface FeedRow {
@@ -101,6 +103,18 @@ function nodeOf(ref: string, ids: ReadonlySet<string>): string | undefined {
   return undefined;
 }
 
+/** A step in plain words, for a person: "reversed", "scaled by 2". */
+function inWords(node: NodeDefinition): string {
+  if ("op" in node) {
+    const n = node as Record_;
+    if (node.op === "multiply" && n.b === -1) return "reversed";
+    if (node.op === "multiply" && typeof n.b === "number") return `scaled by ${n.b}`;
+    if (node.op === "add" && typeof n.b === "number") return `shifted by ${n.b}`;
+    return String(node.op);
+  }
+  return "moods";
+}
+
 /** A node written out in a few words, for a feed that uses no expression or preset. */
 function describe(node: NodeDefinition): string {
   if ("op" in node) {
@@ -116,7 +130,7 @@ function describe(node: NodeDefinition): string {
 const QUIET = new Set(["gate"]);
 
 /** The feed rows of `live`: for each parameter its feeds give, what it comes from and through. */
-export function feedRows(live: LiveEntity): FeedRow[] {
+export function feedRows(live: LiveEntity, registry?: Registry): FeedRow[] {
   const feeds = live.feeds;
   if (feeds === undefined) return [];
   const nodes = feeds.nodes as Readonly<Record<string, NodeDefinition>>;
@@ -131,8 +145,8 @@ export function feedRows(live: LiveEntity): FeedRow[] {
       if (seen.has(id)) return;
       seen.add(id);
       const node = nodes[id]!;
-      if (isExpressionUse(node)) parts.push({ id, kind: "expression", name: node.expression });
-      else if ("preset" in node && !QUIET.has(node.preset)) parts.push({ id, kind: "preset", name: node.preset });
+      if (isExpressionUse(node)) parts.push({ id, kind: "expression", name: node.expression, label: registry?.expressions?.[node.expression]?.label ?? node.expression });
+      else if ("preset" in node && !QUIET.has(node.preset)) parts.push({ id, kind: "preset", name: node.preset, label: registry?.presets[node.preset]?.label ?? node.preset });
       for (const ref of stringsIn(node as Json)) {
         const read = nodeOf(ref, ids);
         if (read !== undefined && read !== id) visit(read);
@@ -142,7 +156,7 @@ export function feedRows(live: LiveEntity): FeedRow[] {
     const start = nodeOf(giver, ids);
     if (start !== undefined) visit(start);
     else if (!causes.includes(giver)) causes.push(giver);
-    if (parts.length === 0 && start !== undefined) parts.push({ id: start, kind: "op", name: describe(nodes[start]!) });
+    if (parts.length === 0 && start !== undefined) parts.push({ id: start, kind: "op", name: describe(nodes[start]!), label: inWords(nodes[start]!) });
     rows.push({ parameter, causes, parts });
   }
   return rows;
@@ -202,7 +216,7 @@ export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
     ...(typeof use.id === "string" ? { node: use.id } : {}),
   }));
 
-  return { feeds: feedRows(live), drivers: [...drivers, ...ownDrivers, ...rackDrivers], columns: columnsOf(live, cells, coloursOf(live.definition, registry)), cells };
+  return { feeds: feedRows(live, registry), drivers: [...drivers, ...ownDrivers, ...rackDrivers], columns: columnsOf(live, cells, coloursOf(live.definition, registry)), cells };
 }
 
 /**
@@ -335,4 +349,160 @@ export function editCell(definition: EntityDefinition, cell: Cell, change: { amo
 export function expressionNamed(name: string, registry: Registry): ExpressionDefinition | undefined {
   const all = registry.expressions ?? {};
   return Object.hasOwn(all, name) ? all[name] : undefined;
+}
+
+// ---------------------------------------------------------------- knobs (docs/mockups/graph-daw.html)
+
+/** A property as a knob: one per property of a component, a colour's three channels as one. */
+export interface Knob {
+  /** Its property, or for a colour its first channel. */
+  readonly property: string;
+  readonly channels?: readonly string[];
+  readonly component: string;
+  /** What a person calls it: its kind's label for it, else its name. */
+  readonly label: string;
+  readonly about?: string;
+  readonly type: PropertyType | "colour";
+  /** Its rest; for a colour, each channel's. */
+  readonly rest: number;
+  readonly rests?: readonly number[];
+  readonly min?: number;
+  readonly max?: number;
+}
+
+/** A page of knobs: a component's. */
+export interface KnobPage {
+  readonly component: string;
+  readonly kind: string;
+  readonly knobs: readonly Knob[];
+}
+
+/**
+ * The knobs of `live`, a page per component in the order written: each of its
+ * kind's properties, a colour as one. Its place (x, y, scale) shows only when
+ * something drives it.
+ */
+export function knobPages(live: LiveEntity, registry: Registry): KnobPage[] {
+  const driven = new Set(live.entity.patch.links.map((link) => link.to));
+  const place = new Set(Object.keys(registry.place ?? {}));
+  return Object.entries(live.definition.components ?? {}).map(([component, use]) => {
+    const kind = componentKind(use, registry);
+    const properties = componentProperties(use, registry);
+    const colours = new Set(kind.colours ?? []);
+    const knobs: Knob[] = [];
+    const done = new Set<string>();
+    for (const [key, property] of Object.entries(properties)) {
+      if (done.has(key)) continue;
+      const dot = key.lastIndexOf(".");
+      const colour = dot > 0 && colours.has(key.slice(0, dot)) ? key.slice(0, dot) : undefined;
+      if (colour !== undefined) {
+        const keys = ["l", "c", "h"].map((channel) => `${colour}.${channel}`);
+        for (const k of keys) done.add(k);
+        knobs.push({
+          property: `${component}.${keys[0]}`, channels: keys.map((k) => `${component}.${k}`), component, label: kind.colourLabels?.[colour] ?? colour,
+          type: "colour", rest: properties[keys[0]!]!.rest, rests: keys.map((k) => properties[k]!.rest),
+        });
+        continue;
+      }
+      done.add(key);
+      const id = `${component}.${key}`;
+      if (place.has(key) && !driven.has(id)) continue;
+      knobs.push({
+        property: id, component, label: property.label ?? key, type: property.type, rest: property.rest,
+        ...(property.about === undefined ? {} : { about: property.about }),
+        ...(property.range === undefined ? {} : { min: property.range.min, max: property.range.max }),
+      });
+    }
+    return { component, kind: use.kind, knobs };
+  });
+}
+
+/** The cells of `graph` on `knob`, from any driver or from `driver`. */
+export function cellsOn(graph: EntityGraph, knob: Knob, driver?: string): Cell[] {
+  const properties = knob.channels ?? [knob.property];
+  return graph.cells.filter((cell) => properties.includes(cell.property) && (driver === undefined || cell.driver === driver));
+}
+
+/** How far a new connection moves a knob: half its rest, or a quarter of its range; a colour, all the way. */
+export function defaultDepth(knob: Knob): number {
+  if (knob.type === "colour") return 1;
+  if (knob.type === "angle") return 60;
+  if (knob.rest > 0 && knob.type === "length") return +(knob.rest / 2).toFixed(2);
+  const span = knob.min !== undefined && knob.max !== undefined ? knob.max - knob.min : 1;
+  return +(span / 4).toFixed(3);
+}
+
+/** Where a driver's new link is read from, if it can have one: a parameter by name, an own node or rack by what its links read. */
+function fromOf(live: LiveEntity, graph: EntityGraph, driver: Driver): string | undefined {
+  if (driver.kind === "parameter") return driver.key;
+  const cell = graph.cells.find((c) => c.driver === driver.key);
+  if (cell !== undefined) return live.entity.patch.links[cell.link]!.from;
+  return driver.kind === "node" ? driver.key : undefined;
+}
+
+/** Whether `driver` can be connected to `knob` from the editor. */
+export function canConnect(live: LiveEntity, graph: EntityGraph, driver: Driver, knob: Knob): boolean {
+  if (cellsOn(graph, knob, driver.key).length > 0) return false;
+  if (driver.kind === "rack") {
+    const use = ((live.definition.racks ?? {}) as Readonly<Record<string, Record_>>)[driver.key];
+    if (use !== undefined && isRecord(use.drives)) return knob.type !== "colour";
+  }
+  return fromOf(live, graph, driver) !== undefined;
+}
+
+/**
+ * `live`'s definition with `driver` connected to `knob`, by `defaultDepth`: a
+ * link added where the driver's links are written (the entity's own links, a
+ * rack's links, or a rack's `drives`). A colour gets a mix of each channel
+ * toward the colour opposite its rest. Undefined if it cannot be connected.
+ */
+export function connect(live: LiveEntity, graph: EntityGraph, driver: Driver, knob: Knob): EntityDefinition | undefined {
+  if (!canConnect(live, graph, driver, knob)) return undefined;
+  const definition = live.definition;
+  const depth = defaultDepth(knob);
+  let where: Path = ["links"];
+  if (driver.kind === "rack") {
+    const use = ((definition.racks ?? {}) as Readonly<Record<string, Record_>>)[driver.key]!;
+    if (isRecord(use.drives)) return writeAt(definition, ["racks", driver.key, "drives", knob.property], depth);
+    where = ["racks", driver.key, "links"];
+  }
+  const from = fromOf(live, graph, driver)!;
+  const added: Json[] = [];
+  if (knob.channels !== undefined) {
+    const [l, c, h] = knob.rests!;
+    const toward = [l!, Math.max(c!, 0.15), h! + 180];
+    knob.channels.forEach((to, i) => added.push({ from, to, scale: depth, blend: "mix", toward: +toward[i]!.toFixed(4) }));
+  } else added.push({ from, to: knob.property, scale: depth });
+  const existing = valueIn(definition as unknown as Json, where);
+  return writeAt(definition, where, [...(Array.isArray(existing) ? existing : []), ...added]);
+}
+
+/** `definition` without these cells' links: removed from their lists, or their `drives` key deleted. */
+export function disconnect(definition: EntityDefinition, cells: readonly Cell[]): EntityDefinition {
+  let edited = definition;
+  const byList = new Map<string, { list: Path; at: Set<number> }>();
+  for (const cell of cells) {
+    const last = cell.path[cell.path.length - 1];
+    if (typeof last === "number") {
+      const list = cell.path.slice(0, -1);
+      const key = JSON.stringify(list);
+      if (!byList.has(key)) byList.set(key, { list, at: new Set() });
+      byList.get(key)!.at.add(last);
+    } else edited = writeAt(edited, cell.path, undefined);
+  }
+  for (const { list, at } of byList.values()) {
+    const items = valueIn(edited as unknown as Json, list);
+    if (Array.isArray(items)) edited = writeAt(edited, list, items.filter((_, i) => !at.has(i)) as Json);
+  }
+  return edited;
+}
+
+/** The value at `path` in `value`, if there is one. */
+function valueIn(value: Json | undefined, path: Path): Json | undefined {
+  let at: Json | undefined = value;
+  for (const key of path) {
+    if (at === null || typeof at !== "object") return undefined;
+    at = (at as Record<string, Json>)[String(key)];
+  }
+  return at;
 }

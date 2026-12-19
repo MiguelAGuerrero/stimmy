@@ -57,6 +57,8 @@ export function inputShape(input: ExpressionInput): Shape {
 export interface ExpressionDefinition {
   /** One line saying what it does, for an editor. */
   readonly about: string;
+  /** What a person calls it, in plain words: the editor shows it rather than its name. */
+  readonly label?: string;
   readonly inputs: Readonly<Record<string, ExpressionInput>>;
   readonly outputs: Readonly<Record<string, Shape>>;
   readonly knobs?: Readonly<Record<string, Knob>>;

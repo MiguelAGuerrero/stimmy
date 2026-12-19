@@ -1230,6 +1230,24 @@ The owner, on an iPhone: after the app starts, a touch on a soundboard pad showe
 
 The player now listens, from when it makes its audio, for every finger-lift, click and key, and switches the audio on there if it is off and the transport does not hold it, playing one silent sample for older iOS (`web/audio/player.ts`). A pad pressed first after startup now sounds as the finger lifts. Checked: type check, 266 tests (steps 66 to 68 merged in), build; on an emulated phone a pad plays and ends as before. Chromium does not hold audio back as iOS does, so the fix itself is checked on an iPhone.
 
+### Step 70: the Graph as a DAW does modulation, phone first; plain words for the library
+
+The entity level of the Graph follows `docs/mockups/graph-daw.html` (`web/ui/modulation-view.ts`):
+
+- **What moves it:** a strip of tiles, one per driver (a parameter, an own node, a rack), each in its colour, with what feeds it in plain words and its value over the last few seconds.
+- **One editor, always open,** showing the selection. Opening the Graph selects what was selected last, else what is moving most now. A tile shows its value over time, what feeds it (a feed's expression opens with a tap), its settings and a depth for each knob it moves. A knob shows its rest (a number, or a colour), its range and value now, a depth for each thing that moves it, and the drivers that could.
+- **What you see:** a page of knobs per component. Each knob holds its rest, with a ring per thing that moves it in that thing's colour (three at most, then "+n"); a colour is a swatch, a mix toward a colour a dashed ring ending in that colour, a hue swing a band of hues.
+- **Connecting is arm-then-tap:** with a tile selected, each knob it can move and does not shows a +. A depth is a slider (committed when let go; a double-click sets it to 0), with how it blends and, for a colour, the colour it mixes toward; ✕ takes it away.
+- **The desktop:** the strip and editor beside the knobs (every page at once), the matrix below; a cell or a row selects its tile and knob. The detail column and the phone's driver cards are gone.
+
+The model is pure and tested (`web/ui/entity-graph.ts`): `knobPages`, `cellsOn`, `canConnect`, `connect` (a link added where the driver's links are written: the entity's own, a rack's links, or a rack's `drives`; a colour gets three mixes toward the colour opposite its rest) and `disconnect`.
+
+**Plain words.** The owner found names like "countWithin" read as internals. What the library offers now carries a `label`, and the editor shows it: presets and phases ("quick taps add up", "a steady beat", "eases"), expressions ("a pulse"), a kind's properties ("size" for a radius, "brightness", "shows" for a ring's alpha) and colours ("colour"). The scene's inputs show by their vocabulary labels ("beat" for hit, "hold" for note, "amount", "build-up"), a feed's step in words ("reversed" for × −1), and a setting by the preset it sets ("a steady beat · tolerance"). Names stay the identifiers in definitions.
+
+Not yet, from the mockup: editing a curve on the curve, the + tile that builds something new, saying where an edit goes (circle default or this scene), undo, durations in beats. The expression level, the Inspector and the Timeline still show names.
+
+Checked: 269 tests (knobs, connect and disconnect, labels); on a phone, the tiles, the editor, a + that connects and a ✕ that takes away; on a desktop, a depth, a blend and a rack switch edited, and no internal name in the energy tile's editor.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -89,3 +89,9 @@ export function hueTowards(from: number, to: number): number {
 export function colourChange(from: Oklch, to: Oklch): Oklch {
   return { l: to.l - from.l, c: to.c - from.c, h: hueTowards(from.h, to.h) };
 }
+
+/** An OKLCH colour as a CSS hex colour, brought into the screen's gamut: how a colour input shows one. */
+export function oklchToHex(colour: Oklch): string {
+  const byte = (v: number) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+  return `#${oklchToLinear(colour).map((v) => byte(v).toString(16).padStart(2, "0")).join("")}`;
+}

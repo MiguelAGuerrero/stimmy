@@ -11,10 +11,10 @@
 //   expression  a use of an expression: what it takes (fed, or its default),
 //               its settings, what it gives, and the parts of its inside
 //
-// What is chosen opens in the detail beside it (a column on a desktop, a sheet
-// on a phone), where its numbers can be changed: a link's amount and blend, a
-// use's settings and defaults, any number a node or rack is written with.
-// Changes go through `setDefinition`, which rebuilds the entity.
+// At the entity level, edits are made in place (ui/modulation-view.ts): the
+// strip, the editor and the knobs; on a desktop the matrix is beside them, and
+// a cell or a row selects its tile and knob. Changes go through
+// `setDefinition`, which rebuilds the entity.
 //
 // Live values (review point 9) are read every frame through `update`: meters,
 // the values in the column heads, cells lit while their link moves something.
@@ -22,8 +22,9 @@
 import { CURVES, type Blend } from "../../src/core/index.ts";
 import { isExpressionUse, lookOf, type EntityDefinition, type ExpressionUse, type Json, type LiveEntity, type Registry, type Scene } from "../../src/scene/index.ts";
 import { cellsAt, editCell, entityGraph, expressionNamed, insideOf, usersOf, writeAt, type Cell, type Column, type Driver, type EntityGraph, type FeedPart, type Path } from "./entity-graph.ts";
-import { reveal } from "./shell.ts";
+import { renderModulation, selectIn } from "./modulation-view.ts";
 import { el } from "./dom.ts";
+import { wordOf } from "../vocabulary.ts";
 
 /** A source as the scene level shows it: the input it gives, whether it runs, its settings. */
 export interface SourceView {
@@ -60,13 +61,6 @@ export interface GraphView {
 }
 
 type Level = { readonly at: "scene" } | { readonly at: "entity" } | { readonly at: "expression"; readonly path: Path };
-
-/** What the detail shows. */
-type Chosen =
-  | { readonly kind: "cells"; readonly driver: string; readonly column: Column }
-  | { readonly kind: "driver"; readonly driver: Driver }
-  | { readonly kind: "part"; readonly part: FeedPart }
-  | { readonly kind: "parameter"; readonly parameter: string };
 
 /** A number in at most a few characters: 40, 0.9, 0.12, 389. */
 function format(value: number): string {
@@ -127,7 +121,6 @@ function valueAt(value: Json | undefined, path: Path): Json | undefined {
 
 export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView {
   let level: Level = { at: "entity" };
-  let chosen: Chosen | undefined;
   let phone = false;
   let updates: (() => void)[] = [];
 
@@ -143,26 +136,24 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
   top.append(crumbs, close);
   const split = el("div", "graph-split");
   const main = el("div", "graph-main sheet-scroll");
-  const detail = el("aside", "graph-detail sheet");
-  detail.setAttribute("aria-label", "Chosen");
-  split.append(main, detail);
+  split.append(main);
   section.append(top, split);
 
   const live = () => hooks.world.entities[hooks.selected()]!;
   const go = (to: Level) => {
     level = to;
-    chosen = undefined;
     render();
-  };
-  const choose = (what: Chosen | undefined) => {
-    chosen = what;
-    showDetail();
   };
   /** Apply a change to the selected entity's definition; say so if it was refused. */
   const change = (definition: EntityDefinition, said: HTMLElement) => {
     const refused = hooks.setDefinition(hooks.selected(), definition);
     said.textContent = refused ?? "";
     said.hidden = refused === undefined;
+  };
+  /** Select a tile, and a knob, in the entity's editor. */
+  const pickDriver = (driver: string, knob: string | undefined) => {
+    selectIn(hooks.selected(), driver, knob);
+    render();
   };
 
   function crumb(label: string, to: Level | undefined) {
@@ -238,13 +229,12 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
         const { bar, value } = meter(() => parameterValue(name, entity, graph, parameter), range.min < 0);
         card.append(el("div", "param-line", el("span", "param", parameter), bar, value));
       }
-      if (graph.feeds.length > 0) card.append(el("p", "feeds-line", graph.feeds.map((row) => `${row.causes.join(", ") || "·"} → ${row.parts.map((p) => p.name).join(", ")} → ${row.parameter}`).join(" · ")));
+      if (graph.feeds.length > 0) card.append(el("p", "feeds-line", graph.feeds.map((row) => `${row.causes.map((c) => wordOf(c)?.label ?? c).join(", ") || "·"} → ${row.parts.map((p) => p.label).join(", ")} → ${row.parameter}`).join(" · ")));
       for (const route of world.routes.filter((r) => r.from === name)) {
         card.append(el("p", "route-line", "spawn" in route ? `${route.on} → spawns ${world.templates[route.spawn]?.label ?? route.spawn}` : `${route.on} → ${hooks.labelOf(route.give.to)}: ${route.give.input} ${typeof route.give.value === "number" ? route.give.value : `= its ${route.give.value}`}`));
       }
       card.addEventListener("click", () => {
         level = { at: "entity" };
-        chosen = undefined;
         if (name === hooks.selected()) render();
         else hooks.select(name);
       });
@@ -267,45 +257,23 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     const name = hooks.selected();
     const entity = live();
     const graph = entityGraph(entity, hooks.registry);
-    const parameters = entity.entity.exposes.parameters ?? {};
-
-    if (graph.feeds.length > 0) {
-      const feeds = el("section", "feed-rows");
-      feeds.append(el("h3", "", "Feeds: what you do → what it feels"));
-      for (const row of graph.feeds) {
-        const line = el("div", "feed-row");
-        const causes = el("span", "causes");
-        for (const cause of row.causes) {
-          const pill = el("span", "cause", cause);
-          updates.push(() => pill.classList.toggle("on", hooks.input(name, cause) !== 0));
-          causes.append(pill);
-        }
-        const parts = el("span", "parts");
-        for (const part of row.parts) {
-          const button = el("button", `part ${part.kind}`, el("b", "", part.name));
-          button.type = "button";
-          button.dataset.part = part.id;
-          if (part.kind === "expression") button.append(el("small", "", `◆ used ${usersOf(part.name, Object.values(hooks.world.entities).map((l) => l.definition))}×`));
-          button.addEventListener("click", () => choose({ kind: "part", part }));
-          parts.append(button);
-        }
-        const param = el("button", "parameter-cell");
-        param.type = "button";
-        const range = parameters[row.parameter];
-        const { bar, value } = meter(() => parameterValue(name, entity, graph, row.parameter), (range?.min ?? 0) < 0);
-        param.append(el("b", "", row.parameter), value, bar);
-        param.addEventListener("click", () => choose({ kind: "parameter", parameter: row.parameter }));
-        line.append(causes, el("span", "arrow", "→"), parts, el("span", "arrow", "→"), param);
-        feeds.append(line);
-      }
-      main.append(feeds);
-    }
-
-    const does = el("section", "does");
-    does.append(el("h3", "", "What it does → what you see"));
-    if (phone) does.append(...driverCards(name, entity, graph));
-    else does.append(matrix(name, entity, graph));
-    main.append(does);
+    const { element, updates: live_ } = renderModulation({
+      name,
+      live: entity,
+      current: () => hooks.world.entities[name]!,
+      graph,
+      registry: hooks.registry,
+      phone,
+      driverValue: (driver) => driverValue(name, entity, graph, driver),
+      input: (input) => hooks.input(name, input),
+      change: (definition) => hooks.setDefinition(name, definition),
+      assign: (rack, on) => hooks.assign(name, rack, on),
+      openPart: (part) => go({ at: "expression", path: ["feeds", "nodes", part.id] }),
+      redraw: render,
+      ...(phone ? {} : { matrix: matrix(name, entity, graph) }),
+    });
+    updates.push(...live_);
+    main.append(element);
   }
 
   /** The value a driver row shows: a parameter's, an own node's output, a rack's oscillator. */
@@ -319,11 +287,11 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
   function driverHead(name: string, entity: LiveEntity, graph: EntityGraph, driver: Driver, tag: "th" | "header") {
     const head = el(tag, `driver ${driver.kind}`);
     const value = el("span", "value");
-    const pick = el("button", "driver-name", el("span", "line", el("b", "", driver.key), value));
-    pick.type = "button";
-    pick.addEventListener("click", () => choose({ kind: "driver", driver }));
-    if (driver.about !== undefined) pick.append(el("small", "", driver.about));
-    head.append(pick);
+    const pickButton = el("button", "driver-name", el("span", "line", el("b", "", driver.key), value));
+    pickButton.type = "button";
+    pickButton.addEventListener("click", () => pickDriver(driver.key, undefined));
+    if (driver.about !== undefined) pickButton.append(el("small", "", driver.about));
+    head.append(pickButton);
     if (driver.kind === "rack") {
       const on = el("button", "switch", driver.assigned ? "on" : "off");
       on.type = "button";
@@ -398,7 +366,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
           button.dataset.cell = `${driver.key}>${column.label}`;
           const toward = towardColour(cells, column);
           if (toward !== undefined) button.style.setProperty("--toward", toward);
-          button.addEventListener("click", () => choose({ kind: "cells", driver: driver.key, column }));
+          button.addEventListener("click", () => pickDriver(driver.key, column.property));
           updates.push(() => button.classList.toggle("live", moving(name, cells)));
           td.append(button);
         } else td.className = "empty";
@@ -409,28 +377,6 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     table.append(head, body);
     wrap.append(table);
     return wrap;
-  }
-
-  function driverCards(name: string, entity: LiveEntity, graph: EntityGraph) {
-    return graph.drivers.map((driver) => {
-      const card = el("div", `driver-card${driver.kind === "rack" && !driver.assigned ? " off" : ""}`);
-      card.append(driverHead(name, entity, graph, driver, "header"));
-      const chips = el("div", "chips");
-      for (const column of graph.columns) {
-        const cells = cellsAt(graph, driver.key, column);
-        if (cells.length === 0) continue;
-        const chip = el("button", "chip", el("i", "", column.component === undefined || column.component === Object.keys(entity.definition.components ?? {})[0] ? column.label : `${column.component} ${column.label}`), ` ${cellText(cells, column)}`);
-        chip.type = "button";
-        chip.dataset.cell = `${driver.key}>${column.label}`;
-        const toward = towardColour(cells, column);
-        if (toward !== undefined) chip.style.setProperty("--toward", toward);
-        chip.addEventListener("click", () => choose({ kind: "cells", driver: driver.key, column }));
-        updates.push(() => chip.classList.toggle("live", moving(name, cells)));
-        chips.append(chip);
-      }
-      if (chips.childElementCount > 0) card.append(chips);
-      return card;
-    });
   }
 
   // ---------------------------------------------------------------- an expression
@@ -529,102 +475,6 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     return select;
   }
 
-  /** Every number written in a part of the definition, as fields. */
-  function numbers(entity: LiveEntity, written: { path: Path; value: Json }[], said: HTMLElement) {
-    const list = el("div", "numbers");
-    for (const { path, value } of written) {
-      for (const found of numbersIn(value, path)) {
-        const label = found.path.slice(path.length - 1).filter((key) => key !== "states" && key !== "phase").join(" · ");
-        list.append(el("label", "port-row", el("span", "", label), numberField(label, found.value, (v) => change(writeAt(live().definition, found.path, v), said))));
-      }
-    }
-    void entity;
-    return list;
-  }
-
-  function showDetail() {
-    detail.replaceChildren();
-    section.classList.toggle("chosen", chosen !== undefined);
-    if (chosen === undefined || level.at !== "entity") {
-      detail.hidden = true;
-      return;
-    }
-    detail.hidden = false;
-    const entity = live();
-    const graph = entityGraph(entity, hooks.registry);
-    const header = el("header", "detail-top");
-    const title = el("h3", "");
-    const shut = el("button", "detail-close", "×");
-    shut.type = "button";
-    shut.setAttribute("aria-label", "Close");
-    shut.addEventListener("click", () => choose(undefined));
-    header.append(title, shut);
-    const body = el("div", "detail-body sheet-scroll");
-    detail.append(header, body);
-    const said = el("p", "refused");
-    said.hidden = true;
-
-    if (chosen.kind === "cells") {
-      const { driver, column } = chosen;
-      title.textContent = `${driver} → ${column.component === undefined ? "" : `${column.component} `}${column.label}`;
-      for (const cell of cellsAt(graph, driver, column)) {
-        const box = el("div", "link-edit");
-        box.append(el("b", "", cell.property));
-        box.append(el("label", "port-row", el("span", "", "amount", el("small", "", cell.blend === "mix" ? "how far, 0 to 1, at full" : "at full")), numberField(`${cell.property} amount`, cell.amount, (v) => change(editCell(live().definition, cell, { amount: v }), said))));
-        if (cell.blends) {
-          const blend = el("select", "field");
-          blend.setAttribute("aria-label", `${cell.property} blend`);
-          for (const [value, label] of [["add", "adds"], ["multiply", "multiplies"], ["mix", "mixes toward"]] as const) blend.append(new Option(label, value, value === cell.blend, value === cell.blend));
-          blend.addEventListener("change", () => change(editCell(live().definition, cell, { blend: blend.value as Blend, toward: cell.toward ?? entity.entity.patch.properties[cell.property]?.rest ?? 0 }), said));
-          box.append(el("label", "port-row", el("span", "", "how", el("small", "", "with its other links")), blend));
-          if (cell.blend === "mix") box.append(el("label", "port-row", el("span", "", "toward"), numberField(`${cell.property} toward`, cell.toward ?? 0, (v) => change(editCell(live().definition, cell, { toward: v }), said))));
-        }
-        body.append(box);
-      }
-      body.append(el("p", "hint", "Adds: on top of its rest. Multiplies: scales what the adds gave. Mixes toward: pulls it to a value, whatever else moved it."));
-    } else if (chosen.kind === "driver") {
-      const driver = chosen.driver;
-      title.textContent = driver.key;
-      if (driver.about !== undefined) body.append(el("p", "about", driver.about));
-      if (driver.kind === "parameter") {
-        const range = entity.entity.exposes.parameters?.[driver.key];
-        if (range !== undefined) body.append(el("p", "hint", `From ${range.min} to ${range.max}. Its feeds, a slider in the Inspector or a route give it.`));
-      } else if (driver.kind === "node") {
-        const written = Object.entries(entity.definition.nodes).filter(([id]) => id === driver.key || id.startsWith(`${driver.key}.`)).map(([id, node]) => ({ path: ["nodes", id] as Path, value: node as Json }));
-        body.append(el("p", "hint", `Its own: ${written.map(({ path }) => path[1]).join(", ")}.`), numbers(entity, written, said));
-      } else {
-        const use = (entity.definition.racks ?? {})[driver.key];
-        if (use !== undefined) body.append(numbers(entity, [{ path: ["racks", driver.key], value: use as unknown as Json }], said));
-      }
-    } else if (chosen.kind === "part") {
-      const part = chosen.part;
-      const path: Path = ["feeds", "nodes", part.id];
-      const node = entity.definition.feeds?.nodes[part.id];
-      title.textContent = part.name;
-      if (entity.placedFeeds !== undefined) body.append(el("p", "hint", "This scene places it with feeds of its own: they are changed in the scene, not here."));
-      else if (node !== undefined && isExpressionUse(node)) {
-        const definition = expressionNamed(node.expression, hooks.registry);
-        if (definition !== undefined) body.append(el("p", "about", definition.about));
-        body.append(el("p", "hint", `◆ used ${usersOf(node.expression, Object.values(hooks.world.entities).map((l) => l.definition))}× in this scene.`));
-        const open = el("button", "primary", "Open");
-        open.type = "button";
-        open.addEventListener("click", () => go({ at: "expression", path }));
-        body.append(open);
-      } else if (node !== undefined) {
-        body.append(numbers(entity, [{ path, value: node as unknown as Json }], said));
-      }
-    } else {
-      const parameter = chosen.parameter;
-      title.textContent = parameter;
-      const range = entity.entity.exposes.parameters?.[parameter];
-      if (range?.about !== undefined) body.append(el("p", "about", range.about));
-      body.append(el("p", "hint", `What it does is in its row below. Its feeds give it from the scene's inputs.`));
-    }
-    body.append(said);
-    if (!phone) return;
-    reveal(detail);
-  }
-
   function render() {
     updates = [];
     main.replaceChildren();
@@ -636,13 +486,12 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     else if (level.at === "expression") crumb(hooks.labelOf(name), { at: "entity" });
     if (level.at === "expression") {
       const use = valueAt(live().definition as unknown as Json, level.path) as unknown as ExpressionUse | undefined;
-      crumb(use?.expression ?? "?", undefined);
+      crumb(use === undefined ? "?" : (expressionNamed(use.expression, hooks.registry)?.label ?? use.expression), undefined);
     }
     section.dataset.level = level.at;
     if (level.at === "scene") renderScene();
     else if (level.at === "entity") renderEntity();
     else renderExpression(level.path);
-    showDetail();
     for (const update of updates) update();
   }
 

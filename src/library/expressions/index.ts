@@ -15,6 +15,7 @@ import type { ExpressionDefinition } from "../../scene/index.ts";
  */
 export const RAMP = {
   about: "on start, moves to a value over a time, then says done",
+  label: "moves there",
   inputs: {
     start: "moment",
     from: "level",
@@ -53,6 +54,7 @@ export const RAMP = {
  */
 export const PULSE = {
   about: "on a beat, rises, then falls back",
+  label: "a pulse",
   inputs: { beat: "moment", height: { shape: "level", default: 1, about: "how high it rises" } },
   outputs: { amount: "level" },
   knobs: {

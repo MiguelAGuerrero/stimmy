@@ -25,19 +25,22 @@ export const LIBRARY: Registry = {
     // Generators.
     oscillator: {
       kind: "generator",
+      label: "repeats",
       settings: ["low", "high", "period", "shape"],
       build: (id, s) => oscillator(id, { low: ref(s.low), high: ref(s.high), period: number(s.period), shape: optional<Shape>(s.shape) }),
     },
-    cycle: { kind: "generator", settings: ["on", "off"], build: (id, s) => cycle(id, { on: ref(s.on), off: ref(s.off) }) },
+    cycle: { kind: "generator", label: "on and off", settings: ["on", "off"], build: (id, s) => cycle(id, { on: ref(s.on), off: ref(s.off) }) },
     // Detectors.
-    gate: { kind: "detector", settings: ["input", "threshold"], build: (id, s) => gate(id, ref(s.input), optional<number>(s.threshold)) },
+    gate: { kind: "detector", label: "crosses a line", settings: ["input", "threshold"], build: (id, s) => gate(id, ref(s.input), optional<number>(s.threshold)) },
     countWithin: {
       kind: "detector",
+      label: "quick taps add up",
       settings: ["from", "size", "seconds"],
       build: (id, s) => countWithin(id, s.from as string, number(s.size), number(s.seconds)),
     },
     steadyBeat: {
       kind: "detector",
+      label: "a steady beat",
       settings: ["from", "tolerance", "fastest", "slowest"],
       build: (id, s) =>
         steadyBeat(id, s.from as string, {
@@ -49,16 +52,19 @@ export const LIBRARY: Registry = {
     // Responses.
     transition: {
       kind: "response",
+      label: "eases",
       settings: ["input", "duration", "curve"],
       build: (id, s) => transition(id, ref(s.input), number(s.duration), s.curve as Curve),
     },
     limitRate: {
       kind: "response",
+      label: "smooths",
       settings: ["x", "rate", "initial"],
       build: (id, s) => limitRate(id, ref(s.x), number(s.rate), optional<number>(s.initial)),
     },
     adsr: {
       kind: "response",
+      label: "rises and falls",
       // The envelope's own fields, plus `sustainPhase`: a phase that replaces
       // the plain hold at the sustain level, such as a wobble.
       settings: ["trigger", "threshold", "attack", "decay", "sustain", "release", "sustainPhase"],
@@ -70,12 +76,14 @@ export const LIBRARY: Registry = {
     },
   },
   phases: {
-    hold: { settings: ["value"], build: (s) => hold(ref(s.value)) },
+    hold: { label: "holds", settings: ["value"], build: (s) => hold(ref(s.value)) },
     ramp: {
+      label: "moves",
       settings: ["to", "duration", "curve", "from"],
       build: (s) => ramp(ref(s.to), { duration: number(s.duration), curve: s.curve as Curve }, s.from === undefined ? undefined : ref(s.from)),
     },
     wobble: {
+      label: "wobbles",
       settings: ["value", "depth", "period", "shape"],
       build: (s) => wobble(ref(s.value), ref(s.depth), ref(s.period), optional<Shape>(s.shape)),
     },
@@ -83,6 +91,7 @@ export const LIBRARY: Registry = {
   racks: {
     breathing: {
       kind: "generator",
+      label: "breathing",
       settings: ["id", "period", "drives"],
       build: (s) => breathing(s.id as string, { period: optional<number>(s.period), drives: s.drives as Drives }),
     },

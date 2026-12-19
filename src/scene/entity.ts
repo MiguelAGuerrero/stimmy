@@ -132,6 +132,8 @@ export type PropertyType = "length" | "amount" | "angle" | "number";
 /** A property a component kind can render: its type and what it means, with its rest and range. */
 export interface PropertyKind extends Property {
   readonly type: PropertyType;
+  /** What a person calls it, in plain words ("size" for a radius): the editor shows it rather than its name. */
+  readonly label?: string;
   readonly about?: string;
 }
 
@@ -149,6 +151,8 @@ export interface ComponentKind {
   readonly colours?: readonly string[];
   /** A character that stands for it in a list. */
   readonly glyph?: string;
+  /** Its colours in plain words, by name ("fill" is "colour"). */
+  readonly colourLabels?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -216,6 +220,8 @@ export interface Entry<T> {
   readonly build: T;
   /** For a preset, and for a rack built of one: what kind of device it is. Shown by the editor. */
   readonly kind?: PresetKind;
+  /** What a person calls it, in plain words ("quick taps add up"): the editor shows it rather than its name. */
+  readonly label?: string;
 }
 
 /** What names mean. Every build gets the registry too, for settings that are themselves phases. */
@@ -327,7 +333,7 @@ export function propertiesOfComponents(definition: EntityDefinition, registry: R
     for (const [key, kind] of Object.entries(componentProperties(use, registry))) {
       const id = `${name}.${key}`;
       if (Object.hasOwn(definition.properties, id)) throw new Error(`the property "${id}" is both its own and its component's`);
-      const { type: _, about: __, ...property } = kind;
+      const { type: _, about: __, label: ___, ...property } = kind;
       out[id] = property;
     }
   }

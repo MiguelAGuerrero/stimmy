@@ -221,6 +221,67 @@
       #patch .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
       #patch .chip { min-height: 36px; padding: 2px 9px; background: #151726; border: 1px solid #2a2e44; border-radius: 6px; font-size: 12.5px; color: var(--toward, inherit); }
       #patch .chip i { font-style: normal; color: #c9a0ff; }
+      /* An entity, as a DAW does modulation (ui/modulation-view.ts; docs/mockups/graph-daw.html). */
+      #patch .modulation { display: grid; grid-template-columns: minmax(300px, 400px) minmax(330px, 1fr); gap: 0 18px; align-items: start; }
+      #patch .modulation > .mod-col:nth-child(3) { grid-column: 1 / -1; }
+      #patch .modulation.phone { display: block; }
+      #patch .mod-col { min-width: 0; }
+      #patch h3.label { display: flex; align-items: center; gap: 8px; }
+      #patch .page-name { margin: 8px 0 0; font: 600 12px system-ui; color: #c9a0ff; }
+      #patch .pages { display: flex; gap: 4px; margin-left: auto; text-transform: none; letter-spacing: 0; }
+      #patch .pages button { min-height: 32px; padding: 2px 10px; border: 0; border-radius: 8px; background: none; font-size: 12.5px; font-weight: 600; opacity: 1; color: #9196ae; }
+      #patch .pages button[aria-pressed="true"] { background: #262c52; color: #e2e2ea; }
+      #patch .strip { display: flex; gap: 6px; padding: 0 0 4px; }
+      #patch .modulation:not(.phone) .strip { flex-wrap: wrap; }
+      #patch .tile { flex: none; width: 96px; min-height: 62px; padding: 6px 8px 5px; text-align: left; border-radius: 11px; background: #151826; border: 1.5px solid #262a3d; }
+      #patch .tile b { display: block; font-size: 13.5px; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #patch .tile em { display: block; font-style: normal; font-size: 11.5px; color: #9196ae; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #patch .tile .trace { display: block; width: 100%; height: 18px; margin-top: 2px; }
+      #patch .tile[aria-selected="true"] { border-color: var(--c); background: #1a1d2e; }
+      #patch .tile.off { opacity: 0.5; }
+      #patch .editor { margin: 8px 0 0; padding: 9px 10px 8px; border-radius: 13px; background: #0f111b; border: 1.5px solid color-mix(in srgb, var(--c, #8a9aff) 45%, transparent); }
+      #patch .editor .head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; }
+      #patch .editor .head b { font-size: 15px; }
+      #patch .editor .head .switch { margin-left: auto; }
+      #patch .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+      #patch .dim { color: #9196ae; }
+      #patch .over-time { border-radius: 9px; background: #0a0b13; }
+      #patch .over-time .trace { display: block; width: 100%; height: 48px; }
+      #patch .note { margin: 6px 0 0; font-size: 12.5px; color: #9196ae; line-height: 1.45; }
+      #patch .sub { margin: 10px 0 2px; font-size: 12.5px; color: #9196ae; }
+      #patch .fed, #patch .add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; font-size: 12.5px; color: #9196ae; }
+      #patch .fed .c, #patch .add .c { min-height: 32px; line-height: 1.2; display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 16px; border: 1px solid #3a4066; background: #151826; color: #e2e2ea; font-size: 12.5px; }
+      #patch .add .c { border-color: var(--c); color: var(--c); min-height: 40px; }
+      #patch .fed .c.on { border-color: #ff8c9a; box-shadow: 0 0 8px #ff8c9a55; }
+      #patch .fed .c.dim { border-style: dashed; color: #9196ae; }
+      #patch .fed .part { border-color: #8a9aff; }
+      #patch .fields { display: flex; gap: 6px; flex-wrap: wrap; }
+      #patch .field-box { flex: 1; min-width: 80px; min-height: 44px; padding: 4px 8px; border-radius: 9px; background: #151826; display: flex; flex-direction: column; }
+      #patch .field-box small { font-size: 12px; color: #9196ae; }
+      #patch .field-box .field { width: 100%; }
+      #patch .depth { display: grid; grid-template-columns: minmax(0, 1fr) auto 36px; grid-template-areas: "who num rm" "bar bar bar"; align-items: center; column-gap: 8px; padding: 4px 0 0; border-bottom: 1px solid #16182a; font-size: 13.5px; }
+      #patch .depth .who { grid-area: who; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--c); line-height: 1.2; min-width: 0; }
+      #patch .depth .num { grid-area: num; }
+      #patch .depth .rm { grid-area: rm; }
+      #patch .depth input.bip { grid-area: bar; }
+      #patch .depth select.how { min-height: 30px; padding: 0 4px; font-size: 12.5px; background: #12131f; color: #9196ae; border: 1px solid #262a3d; border-radius: 6px; }
+      #patch .depth .toward-n { width: 6em; min-height: 30px; padding: 0 4px; font-size: 12.5px; background: #12131f; border: 1px solid #262a3d; border-radius: 6px; }
+      #patch .depth .num { font: 12.5px ui-monospace, Menlo, monospace; text-align: right; white-space: nowrap; }
+      #patch .depth .toward, #patch .knob-editor .toward { width: 44px; height: 32px; padding: 0; border: 1px solid #3a4066; border-radius: 6px; background: none; }
+      #patch .rm { width: 36px; height: 36px; padding: 0; border-radius: 8px; background: none; border: 0; color: #9196ae; font-size: 15px; }
+      #patch input.bip { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; }
+      #patch input.bip::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #262a3d 0 min(var(--from), var(--to)), var(--c) min(var(--from), var(--to)) max(var(--from), var(--to)), #262a3d max(var(--from), var(--to)) 100%); }
+      #patch input.bip::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #262a3d 0 min(var(--from), var(--to)), var(--c) min(var(--from), var(--to)) max(var(--from), var(--to)), #262a3d max(var(--from), var(--to)) 100%); }
+      #patch input.bip::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -6px; border-radius: 50%; background: #fff; border: 2px solid var(--c); }
+      #patch input.bip::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid var(--c); }
+      #patch .knobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 4px; }
+      #patch .knob { position: relative; }
+      #patch .knob-pick { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 2px 0 6px; border: 0; border-radius: 12px; background: none; }
+      #patch .knob.sel .knob-pick { background: #1a1e36; outline: 1.5px solid #8a9aff; }
+      #patch .knob-pick svg { width: 100px; height: 100px; }
+      #patch .knob-pick .name { font-size: 14px; margin-top: -4px; }
+      #patch .knob-pick .val { font: 12px ui-monospace, Menlo, monospace; color: #9196ae; min-height: 1.3em; }
+      #patch .plus { position: absolute; right: 6px; top: 2px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; font-size: 20px; font-weight: 700; color: #0b0d1a; box-shadow: 0 0 0 5px #07070c; }
       /* An expression. */
       #patch .shared { padding: 8px 10px; background: #161a33; border: 1px solid #2d3256; border-radius: 8px; }
       #patch .port-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 4px 0; }

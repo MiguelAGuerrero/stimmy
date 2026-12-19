@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene } from "../src/scene/index.ts";
+import { createScene, instantiate } from "../src/scene/index.ts";
 import { SCENE } from "../web/scene.ts";
-import { cellsAt, editCell, entityGraph, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
+import { canConnect, cellsAt, cellsOn, connect, defaultDepth, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
 
 const world = createScene(SCENE, LIBRARY);
 const circle = world.entities.circle!;
@@ -19,6 +19,10 @@ test("feed rows: each parameter with the inputs it reads and the parts it goes t
   const size = rows.find((r) => r.parameter === "size")!;
   assert.deepEqual(size.parts.map((p) => [p.kind, p.name]), [["op", "× −1"]], "a feed with no expression or preset shows its step");
   assert.ok(!rows.flatMap((r) => r.parts).some((p) => p.name === "gate"), "a gate is quiet");
+  assert.equal(size.parts[0]!.label, "reversed", "a step in words");
+  const named = feedRows(circle, LIBRARY).flatMap((r) => r.parts);
+  assert.ok(named.some((p) => p.name === "countWithin" && p.label === "quick taps add up"), "a preset by its label");
+  assert.ok(named.some((p) => p.name === "pulse" && p.label === "a pulse"), "an expression by its label");
 });
 
 test("drivers: parameters, then own nodes, then racks, each assigned or not", () => {
@@ -80,4 +84,44 @@ test("an expression: who uses it, and what it holds inside", () => {
   const pulse = expressionNamed("pulse", LIBRARY)!;
   assert.ok(pulse);
   assert.ok(insideOf(pulse).length > 0);
+});
+
+test("knobs: a page per component, each property a knob, a colour as one, the place only when driven", () => {
+  const pages = knobPages(circle, LIBRARY);
+  assert.deepEqual(pages.map((p) => p.component), ["disc", "glow", "halo"]);
+  const disc = pages[0]!.knobs;
+  assert.deepEqual(disc.map((k) => k.label), ["size", "colour"], "plain words, from the kind");
+  assert.deepEqual(disc.map((k) => k.property), ["disc.radius", "disc.fill.l"]);
+  assert.equal(disc[1]!.type, "colour");
+  assert.deepEqual(disc[1]!.channels, ["disc.fill.l", "disc.fill.c", "disc.fill.h"]);
+  assert.ok(cellsOn(graph, disc[0]!).some((cell) => cell.driver === "energy"));
+});
+
+test("connect: a parameter to a knob adds a link the entity is built with; disconnect takes it away", () => {
+  const halo = knobPages(circle, LIBRARY).find((p) => p.component === "halo")!.knobs.find((k) => k.property === "halo.radius")!;
+  const energy = graph.drivers.find((d) => d.key === "energy")!;
+  const connected = connect(circle, graph, energy, halo)!;
+  const built = instantiate(connected, circle.racks, LIBRARY);
+  assert.ok(built.patch.links.some((l) => l.from === "energy" && l.to === "halo.radius" && l.scale === 12));
+  const again = entityGraph({ ...circle, definition: connected, entity: built }, LIBRARY);
+  const removed = disconnect(connected, cellsOn(again, halo, "energy"));
+  assert.deepEqual(removed.links, circle.definition.links);
+});
+
+test("connect: a rack that drives writes a key; a colour gets three mixes; a knob already moved is not offered", () => {
+  const pages = knobPages(circle, LIBRARY);
+  const alpha = pages.find((p) => p.component === "halo")!.knobs.find((k) => k.property === "halo.alpha")!;
+  const fill = pages[0]!.knobs[1]!;
+  const breathing = graph.drivers.find((d) => d.key === "breathing")!;
+  const withBreath = connect(circle, graph, breathing, alpha)!;
+  assert.equal((withBreath.racks!.breathing as unknown as { drives: Record<string, number> }).drives["halo.alpha"], defaultDepth(alpha));
+  assert.equal(canConnect(circle, graph, breathing, fill), false, "a rack's drives only add");
+  const size = graph.drivers.find((d) => d.key === "size")!;
+  const coloured = connect(circle, graph, size, fill)!;
+  const mixes = coloured.links.filter((l) => l.from === "size");
+  assert.equal(mixes.length - circle.definition.links.filter((l) => l.from === "size").length, 3);
+  assert.ok(mixes.filter((l) => l.to.startsWith("disc.fill")).every((l) => l.blend === "mix"));
+  const energy = graph.drivers.find((d) => d.key === "energy")!;
+  assert.equal(canConnect(circle, graph, energy, pages[0]!.knobs[0]!), false);
+  instantiate(coloured, circle.racks, LIBRARY);
 });
