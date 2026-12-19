@@ -13,11 +13,11 @@
 //
 // It only shows and hides; the page builds what goes in each panel, and is told
 // whenever what shows changes. In the page:
-//   [data-panel="name"]   a panel (hierarchy, inspector, dock, devices, timeline, console, project, graph)
+//   [data-panel="name"]   a panel (hierarchy, inspector, dock, timeline, console, project, sounds, graph)
 //   [data-mode-toggle]    the Edit/Play button
 //   [data-centre="name"]  a tab of the centre (scene, graph), desktop
-//   [data-dock="name"]    a tab of the bottom dock (devices, timeline, console, project), desktop
-//   [data-drawer="name"]  a tab of the tab bar (hierarchy, inspector, devices, graph, timeline), phone.
+//   [data-dock="name"]    a tab of the bottom dock (timeline, console, project, sounds), desktop
+//   [data-drawer="name"]  a tab of the tab bar (hierarchy, inspector, graph, timeline, sounds), phone.
 //                         On a phone the Timeline drawer holds the Console under it,
 //                         and the Project panel is not shown
 //   [data-close]          closes the panel it is in: back to the scene
@@ -26,8 +26,8 @@
 export type Mode = "edit" | "play";
 /** What can be shown. The Scene view is a panel too: on a desktop the Graph tab hides it. */
 export type Panel = "scene" | "graph" | "hierarchy" | "inspector" | DockPanel;
-type DockPanel = "devices" | "timeline" | "console" | "project" | "sounds";
-const DOCK: readonly string[] = ["devices", "timeline", "console", "project", "sounds"];
+type DockPanel = "timeline" | "console" | "project" | "sounds";
+const DOCK: readonly string[] = ["timeline", "console", "project", "sounds"];
 const isDock = (name: string): name is DockPanel => DOCK.includes(name);
 
 export interface Shell {
@@ -38,7 +38,7 @@ export interface Shell {
   covering(): DOMRect | undefined;
   setMode(mode: Mode): void;
   /** Bring a dock panel to the front: its dock tab, or on a phone its drawer. */
-  open(panel: "devices" | "timeline"): void;
+  open(panel: "timeline"): void;
 }
 
 /** The phone layout: narrow, or short (a phone on its side, 36.H1). */
@@ -119,7 +119,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
   let mode: Mode = initial;
   /** The centre's tab and the dock's tab, on a desktop. */
   let centre: "scene" | "graph" = "scene";
-  let dock: DockPanel = "devices";
+  let dock: DockPanel = "timeline";
   /** The open drawer on a phone, if any. */
   let drawer: Panel | null = null;
 
@@ -210,7 +210,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       });
       // The desktop's tabs follow, so turning the phone round keeps the same panel in front.
       if (name === "graph") centre = drawer === "graph" ? "graph" : "scene";
-      if (name === "devices" || name === "timeline" || name === "sounds") dock = name;
+      if (name === "timeline" || name === "sounds") dock = name;
       apply();
     });
   }

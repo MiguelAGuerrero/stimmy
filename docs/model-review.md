@@ -51,6 +51,8 @@ Today's `$` substitution stays, for settings only.
 
 **Recommendation.** Keep overrides as they are, and make "make a copy of its own" a **variant** that keeps a link to its base and overrides some of it; offer a full copy only as a second choice. Show the user count wherever a shared definition is opened ("Pulse: used in 3 places"), as Blender does, so that editing a shared thing is a visible choice.
 
+**As built (step 65):** the user count shows wherever a shared expression appears in the Graph ("◆ used 2×", and when it is opened). Variants and the copy button are not built.
+
 ### 4. Version the shared definitions
 
 **What they do.** A Houdini digital asset carries a version, and a scene records which version it used. Unity reports prefab instances whose overrides no longer apply to anything in the prefab. Unreal's redirectors keep old names working after a rename.
@@ -106,6 +108,8 @@ Today's `$` substitution stays, for settings only.
 **Here.** The Graph draws the patch, and the Debug panel lists values as text.
 
 **Recommendation.** In the Graph, a wire shows its current value (its brightness or thickness), a moment flashes when it fires, and each expression's curve has a playhead. In the Inspector, a driven property shows its rest value with a ring for where its links have moved it, as Bitwig does. This is most of what makes cause and effect readable, which is what the owner found missing.
+
+**As built (step 65):** the Graph shows live values: parameter meters, matrix cells lit while their link contributes, a rack's contributions, and an expression's outputs, every frame. Not yet: wires (feeds are rows), a playhead on a curve, or the ring on an Inspector property.
 
 ### 10. Group locally first, publish to the library second
 

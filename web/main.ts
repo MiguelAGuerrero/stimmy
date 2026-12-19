@@ -24,10 +24,9 @@ import { createTimeline } from "./ui/timeline.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
-import { GROUP_COLOURS, modulations, patchGraph } from "./ui/patch-graph.ts";
-import { deviceChain, setAt } from "./ui/devices.ts";
-import { renderDeviceChain, type DeviceChain, type GeneratorView } from "./ui/device-chain.ts";
-import { renderPatchView, type PatchView } from "./ui/patch-view.ts";
+import { modulations } from "./ui/patch-graph.ts";
+import { deviceChain } from "./ui/devices.ts";
+import { createGraph } from "./ui/graph-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, bodyOf } from "../src/scene/index.ts";
@@ -359,8 +358,6 @@ function rebuild(name: string, change: { definition?: EntityDefinition; racks?: 
 // show, and kept live only while they do.
 const hierarchyRows = document.querySelector<HTMLElement>("#hierarchyRows")!;
 const inspectorPanel = document.querySelector<HTMLElement>("#inspector")!;
-const devicesPanel = document.querySelector<HTMLElement>("#devices")!;
-let devices: DeviceChain | undefined;
 let inspector: Inspector | undefined;
 let hierarchy: Hierarchy | undefined;
 /** Entities hidden from the scene view while editing, with everything under them. */
@@ -426,121 +423,61 @@ function showPanels(): void {
   if (name !== lanesShown.name) timeline.reset(lanes);
   else if (key !== lanesShown.lanes) timeline.relane(lanes);
   lanesShown = { name, lanes: key };
-  devices = renderDeviceChain(devicesPanel, name, chain, {
-    label: labelOf(name),
-    colour: (frame, assigned) => (assigned ? GROUP_COLOURS[Math.max(modulation.groups.indexOf(frame), 0) % GROUP_COLOURS.length]! : "#4a4f6a"),
-    generators: sources
-      .filter((source) => live.hears.includes(source.drives))
-      .map((source): GeneratorView => ({
-        name: source.name,
-        input: source.drives,
-        what: source.what,
-        on: source.state !== undefined,
-        settings: Object.entries(source.settings).map(([key, setting]) => ({ key, ...setting })),
-      }))
-      .concat(
-        soundGenerators()
-          .flatMap((sound) =>
-            sound.words.filter((word) => live.hears.includes(word)).map((word) => ({ name: sound.label, id: soundKey(sound.id, word), input: word, what: "a sound: its marks, while it plays", on: sound.playing, settings: [] })),
-          ),
-      ),
-    setGenerator: (generator, on) => {
-      const sound = fromSoundKey(generator);
-      if (sound !== undefined) {
-        if (sounds?.playing(sound.id) !== on) sounds?.toggle(sound.id);
-        return;
-      }
-      const source = sources.find((s) => s.name === generator);
-      if (source !== undefined) switchSource(source, on);
-    },
-    isOn: (generator) => {
-      const sound = fromSoundKey(generator);
-      if (sound !== undefined) return sounds?.playing(sound.id) ?? false;
-      const source = sources.find((s) => s.name === generator);
-      return source?.state !== undefined;
-    },
-    setGeneratorSetting: (generator, key, value) => {
-      sources.find((source) => source.name === generator)!.settings[key]!.value = value;
-      transport.showTempo();
-    },
-    assign: (rack, on) => {
-      const offered = Object.keys(live.definition.racks ?? {});
-      const chosen = new Set(world.entities[name]!.racks);
-      if (on) chosen.add(rack);
-      else chosen.delete(rack);
-      try {
-        rebuild(name, { racks: offered.filter((r) => chosen.has(r)) });
-        return undefined;
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-    },
-    setNumber: (path, value) => {
-      try {
-        rebuild(name, { definition: setAt(world.entities[name]!.definition, path, value) });
-        return undefined;
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-    },
-    node: (id) => state.nodes[id]?.output,
-    phase: (id) => state.nodes[id]?.group?.phase,
-    input: (input) => inputs[name]?.[input] ?? 0,
-    generator: (generator) => {
-      // A sound's row shows what it gives that row's word.
-      const sound = fromSoundKey(generator);
-      if (sound !== undefined) return sounds?.value(sound.id, sound.word) ?? 0;
-      return sources.find((s) => s.name === generator)?.value ?? 0;
-    },
-  });
   needsDraw = true;
   transport.showTempo();
 }
 
-// The Graph: the selected entity's patch, live (ui/patch-view.ts). A tab beside
-// the scene on a desktop, the whole scene view on a phone; the scene keeps
-// running underneath.
+// The Graph, the editor (ui/graph-view.ts): the scene, an entity, an
+// expression. A tab beside the scene on a desktop, the whole scene view on a
+// phone; the scene keeps running underneath.
 const patchSection = document.querySelector<HTMLElement>("#patch")!;
-let patchView: PatchView | undefined;
+/** Assign or remove one of an entity's racks; a message if it was refused. */
+function assignRack(name: string, rack: string, on: boolean): string | undefined {
+  const offered = Object.keys(world.entities[name]!.definition.racks ?? {});
+  const chosen = new Set(world.entities[name]!.racks);
+  if (on) chosen.add(rack);
+  else chosen.delete(rack);
+  try {
+    rebuild(name, { racks: offered.filter((r) => chosen.has(r)) });
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+const graphView = createGraph(patchSection, {
+  world,
+  registry: LIBRARY,
+  labelOf,
+  selected: () => selected,
+  select: (name) => select(name),
+  input: (name, input) => inputs[name]?.[input] ?? 0,
+  sources: () =>
+    sources.map((source) => ({
+      name: source.name,
+      drives: source.drives,
+      what: source.what,
+      on: source.state !== undefined,
+      settings: Object.entries(source.settings).map(([key, setting]) => ({ key, ...setting })),
+    })),
+  switchSource: (name, on) => switchSource(sources.find((source) => source.name === name)!, on),
+  setSourceSetting: (name, key, value) => {
+    sources.find((source) => source.name === name)!.settings[key]!.value = value;
+    transport.showTempo();
+  },
+  setDefinition: (name, definition) => {
+    try {
+      rebuild(name, { definition });
+      return undefined;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  },
+  assign: assignRack,
+});
 /** Draw the Graph afresh for the selected entity, if it shows. */
 function showPatch(): void {
-  patchView = undefined;
-  // A pad held from the Graph is about to be replaced, and would never be let go.
-  for (const name of Object.keys(world.entities)) for (const input of GESTURES) hand.set(name, input, "graph", false);
   if (!shell.showing("graph")) return;
-  const name = selected;
-  const live = world.entities[name]!;
-  const offered = sources.filter((source) => live.hears.includes(source.drives));
-  const isOn = (source: Source) => source.state !== undefined;
-  const graph = patchGraph(name, live, LIBRARY, offered.map((source) => ({ name: source.name, input: source.drives })));
-  const state = live.state;
-  const kinds = new Map(deviceChain(name, live.definition, live.racks, LIBRARY).frames.flatMap((frame) => frame.devices.map((d) => [d.id, d.kind] as const)));
-  patchView = renderPatchView(patchSection, labelOf(name), graph, {
-    node: (id) => state.nodes[id]?.output ?? (id in state.values ? state.values[id] : undefined),
-    phase: (id) => state.nodes[id]?.group?.phase,
-    property: (property) => state.values[property]!,
-    input: (input) => inputs[name]?.[input] ?? 0,
-    source: (source) => sources.find((s) => s.name === source)!.value,
-    link: (index) => {
-      const link = live.entity.patch.links[index];
-      return link === undefined ? undefined : { from: link.from, scale: link.scale ?? 1 };
-    },
-    kind: (node) => kinds.get(node),
-    pads: GESTURES,
-    pad: (input, down) => hand.set(name, input, "graph", down),
-    sourceOn: (source) => isOn(sources.find((s) => s.name === source)!),
-    switchSource: (source) => {
-      const found = sources.find((s) => s.name === source)!;
-      switchSource(found, !isOn(found));
-    },
-    openDevice: (node) => {
-      shell.open("devices");
-      devices?.reveal(node);
-    },
-    chose: (node) => {
-      if (shell.showing("devices")) devices?.reveal(node, false);
-    },
-  }, window.matchMedia(PHONE).matches);
+  graphView.render(window.matchMedia(PHONE).matches);
 }
 
 const player = createPlayer();
@@ -554,7 +491,7 @@ const transport = attachTransport(document.querySelector("#topbar")!, {
     // field is rewritten, not the panels, so a pad held meanwhile is not let go.
     const setting = metronome.settings.period!;
     setting.value = +Math.min(Math.max(Math.round(period / setting.step) * setting.step, setting.min), setting.max).toFixed(4);
-    const field = devicesPanel.querySelector<HTMLInputElement>('input[aria-label="metronome period"]');
+    const field = patchSection.querySelector<HTMLInputElement>('input[aria-label="metronome period"]');
     if (field !== null) field.value = String(setting.value);
   },
   changed: () => {
@@ -665,8 +602,7 @@ function showData(dt: number): void {
   if (shell.showing("hierarchy")) hierarchy?.update(world);
   const between = timing.gaps.length ? timing.gaps.reduce((a, b) => a + b, 0) / timing.gaps.length : 0;
   transport.update(world.time, { between, step: timing.step }, transport.paused);
-  if (shell.showing("devices")) devices?.update();
-  patchView?.update();
+  if (shell.showing("graph")) graphView.update();
   if (shell.showing("timeline")) timeline.draw();
   if (shell.showing("console")) console_.update();
   if (shell.showing("project")) project.update(world, selected);
@@ -769,7 +705,6 @@ function origin(): { x: number; y: number } {
   return { x: keep(box.width / 2, at.x, box.width), y: keep(height / 2, at.y, height) };
 }
 
-window.addEventListener("resize", () => patchView?.fit());
 
 /** The size and centre last laid out, so a resize that changes neither does nothing. */
 let laidOut = "";

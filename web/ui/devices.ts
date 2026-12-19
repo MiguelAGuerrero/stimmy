@@ -1,6 +1,6 @@
 // The device chain, as data: how the selected entity's presets are
 // configured, read from its definition (docs/editor-plan.md, "The device
-// chain"). Pure: the DOM is in device-chain.ts.
+// chain"). Pure; the Timeline reads its lanes from it.
 //
 //   frames    its own devices first, then each rack its definition offers,
 //             assigned or not. A rack is its own (written in the definition)

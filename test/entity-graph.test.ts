@@ -1,0 +1,83 @@
+// The Graph's model: the circle's feeds, its modulation matrix, and edits as paths.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LIBRARY } from "../src/library/index.ts";
+import { createScene } from "../src/scene/index.ts";
+import { SCENE } from "../web/scene.ts";
+import { cellsAt, editCell, entityGraph, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
+
+const world = createScene(SCENE, LIBRARY);
+const circle = world.entities.circle!;
+const graph = entityGraph(circle);
+
+test("feed rows: each parameter with the inputs it reads and the parts it goes through", () => {
+  const rows = feedRows(circle);
+  const energy = rows.find((r) => r.parameter === "energy")!;
+  assert.ok(energy.causes.includes("hit"));
+  assert.ok(energy.parts.some((p) => p.kind === "expression" && p.name === "pulse"), "energy goes through the pulse");
+  const size = rows.find((r) => r.parameter === "size")!;
+  assert.deepEqual(size.parts.map((p) => [p.kind, p.name]), [["op", "× −1"]], "a feed with no expression or preset shows its step");
+  assert.ok(!rows.flatMap((r) => r.parts).some((p) => p.name === "gate"), "a gate is quiet");
+});
+
+test("drivers: parameters, then own nodes, then racks, each assigned or not", () => {
+  const kinds = graph.drivers.map((d) => d.kind);
+  assert.deepEqual(kinds, [...kinds].sort((a, b) => ["parameter", "node", "rack"].indexOf(a) - ["parameter", "node", "rack"].indexOf(b)));
+  assert.ok(graph.drivers.some((d) => d.key === "energy" && d.kind === "parameter"));
+  const breathing = graph.drivers.find((d) => d.key === "breathing")!;
+  assert.equal(breathing.kind, "rack");
+  assert.equal(breathing.assigned, true);
+});
+
+test("columns: only driven properties, a colour's channels as one", () => {
+  const fill = graph.columns.find((c) => c.component === "disc" && c.label === "fill")!;
+  assert.deepEqual(fill.channels?.length, 3);
+  assert.ok(graph.columns.every((c) => graph.cells.some((cell) => (c.channels ?? [c.property]).includes(cell.property))), "each column has a cell");
+});
+
+test("cells: energy drives the disc's radius, written in the definition's links", () => {
+  const radius = graph.columns.find((c) => c.property === "disc.radius")!;
+  const [cell] = cellsAt(graph, "energy", radius);
+  assert.ok(cell);
+  assert.equal(cell.blend, "add");
+  assert.equal(cell.path[0], "links");
+  assert.equal(cell.blends, true);
+  const red = cellsAt(graph, "redness", graph.columns.find((c) => c.component === "disc" && c.label === "fill")!);
+  assert.ok(red.length === 3 && red.every((c) => c.blend === "mix" && c.toward !== undefined), "the red is three mixes");
+});
+
+test("a rack's drives only add, and are written under the rack", () => {
+  const drives = graph.cells.filter((c) => c.path[0] === "racks" && c.path[2] === "drives");
+  for (const cell of drives) assert.equal(cell.blends, false);
+});
+
+test("editCell writes the amount and blend at the cell's path, leaving the rest", () => {
+  const cell = cellsAt(graph, "energy", graph.columns.find((c) => c.property === "disc.radius")!)[0]!;
+  const edited = editCell(circle.definition, cell, { amount: 60 });
+  const link = (edited.links as unknown as readonly Record<string, unknown>[])[cell.path[1] as number]!;
+  assert.equal(link.scale, 60);
+  assert.equal(entityGraph({ ...circle, definition: edited }).cells.length, graph.cells.length);
+  const mixed = editCell(circle.definition, cell, { blend: "mix", toward: 0 });
+  const after = (mixed.links as unknown as readonly Record<string, unknown>[])[cell.path[1] as number]!;
+  assert.deepEqual([after.blend, after.toward], ["mix", 0]);
+  const back = editCell(mixed, cell, { blend: "add" });
+  const plain = (back.links as unknown as readonly Record<string, unknown>[])[cell.path[1] as number]!;
+  assert.ok(!("blend" in plain) && !("toward" in plain), "an add says neither");
+  assert.notEqual(edited, circle.definition, "the definition is not changed in place");
+});
+
+test("writeAt sets and removes a value at a path", () => {
+  const set = writeAt(circle.definition, ["links", 0, "scale"], 7);
+  assert.equal((set.links as unknown as readonly Record<string, unknown>[])[0]!.scale, 7);
+  const removed = writeAt(set, ["links", 0, "scale"], undefined);
+  assert.ok(!("scale" in (removed.links as unknown as readonly Record<string, unknown>[])[0]!));
+});
+
+test("an expression: who uses it, and what it holds inside", () => {
+  const definitions = Object.values(world.entities).map((l) => l.definition);
+  assert.ok(usersOf("pulse", definitions) >= 2, "the circle and the small circle both pulse");
+  const pulse = expressionNamed("pulse", LIBRARY)!;
+  assert.ok(pulse);
+  assert.ok(insideOf(pulse).length > 0);
+});

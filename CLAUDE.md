@@ -12,7 +12,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 6. `docs/editor-plan.md`: the scene editor, after Unity, Unreal and DAWs (built in steps 35 to 42): panels, modes, slices, and a mockup in `docs/mockups/`.
 7. `docs/interaction-plan.md`: the vocabulary of virtual inputs, and imported sounds that speak it (being built), with a mockup in `docs/mockups/sound.html`.
 8. `docs/signals-plan.md`: inputs defined with their own shaping, and signals broadcast unless a selector scopes them (built), with the phone sound editor's mockup in `docs/mockups/sound-focus.html`.
-9. `docs/expressions-plan.md`: expressions as functions (nodes with their own inputs and outputs) that wire together and open to show their inside; the Graph as the editor, with the library docked (being built: step 1 is in), with a mockup in `docs/mockups/expressions.html`; the Graph as the editor, simplified, is mocked up in `docs/mockups/graph-editor.html`. `docs/model-review.md` reviews that model against Unity, Unreal, Blender and DAWs.
+9. `docs/expressions-plan.md`: expressions as functions (nodes with their own inputs and outputs) that wire together and open to show their inside; the Graph as the editor, with the library docked (being built: steps 1 to 4 are in), with a mockup in `docs/mockups/expressions.html`; the Graph as the editor, simplified, is mocked up in `docs/mockups/graph-editor.html`. `docs/model-review.md` reviews that model against Unity, Unreal, Blender and DAWs.
 
 ## Layout
 
@@ -32,7 +32,7 @@ web/                     the app: one consumer of the engine
   sources/               metronome and holder; a sound's marks (clip), editing them (marks), its levels (levels), trimming it (trim) and the wand that suggests marks (analyse)
   audio/                 imported sounds: kept in IndexedDB, played with Web Audio; the example wind-up
   render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
-  ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, device chain, transport, timeline, console, project, graph, sounds, the clip editor and the soundboard
+  ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, transport, timeline, console, project, the Graph (graph-view, its model entity-graph), sounds, the clip editor and the soundboard
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data
   stepper.ts             the engine's clock: 120 fixed steps a second, the remainder carried

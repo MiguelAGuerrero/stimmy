@@ -1167,6 +1167,19 @@ In the Inspector, a chip shows what its link does: `+0.12` for an add, `×1.12` 
 
 Checked: in the engine, a flurry of taps turns the circle exactly #ff0000; on a phone, taps, a hold and a steady four behave as before and the Inspector shows the mix chips; no errors. 255 tests with step 63 merged.
 
+### Step 65: the Graph as the editor (expressions plan, step 4)
+
+The Graph is now where an entity is read and changed, after the mockup (`docs/mockups/graph-editor.html`) and the owner's three choices: the modulation matrix, the phone list built alongside the desktop Graph, and cells and settings editable at this step. Devices is retired: its dock tab, its phone drawer and its view (`device-chain.ts`) are gone, and the old patch drawing (`patch-view.ts`) with them. The Timeline still reads its lanes from `web/ui/devices.ts`.
+
+- **The model** (`web/ui/entity-graph.ts`, pure): an entity's **feed rows** (each parameter with the scene inputs it reads and the expressions or presets it goes through; a gate is quiet; a feed that uses none shows its step, "× −1"), and its **modulation matrix**: drivers as rows (parameters, own nodes, racks), driven properties as columns (a colour's three channels as one), a link in each cell with its amount, blend and where it is written. Editing writes at that path (`writeAt`, `editCell`) and returns a new definition; the page replaces the entity with it, as the Inspector does.
+- **Three levels, by crumbs** (`web/ui/graph-view.ts`): the scene (its inputs with their sources and settings; a card per entity with parameter meters, its feeds and its routes), an entity (feed rows, then the matrix), and an expression (what it takes, wired or a default; its settings; what it gives; its inside). An expression's user count shows wherever it appears ("◆ used 2×").
+- **Detail:** a column at the side on a desktop, a sheet from the bottom on a phone. A cell edits its amount and blend (and, for a mix, what it moves toward); a rack's drives only add. A driver edits its numbers; a rack switches on and off; a feed's part opens its expression.
+- **The phone:** the entity is a list: feed rows (cause → part → parameter), then a card per driver with its effects as chips. Live values throughout: meters, cells lit while they contribute, and an expression's outputs.
+
+Not yet: the "make a copy of its own" button (it needs expressions a project keeps), wiring and adding (plan step 5), and the Inspector showing the Graph's selection (it still shows the entity).
+
+Checked: on a desktop and a phone, the three levels open and close; setting energy → disc radius to 60 shows +60; switching breathing off; changing the halo's alpha to a mix; no errors. 263 tests.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -1185,5 +1198,5 @@ Checked: in the engine, a flurry of taps turns the circle exactly #ff0000; on a 
 | Event times finer than a step | Sounds are read at each step's own time (step 59); taps still land on a frame's first step. Needs gestures to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | A folded Debug section in the Inspector (step 41) |
-| Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in the page; the device chain shows them as generators on an input (step 39) |
+| Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in the page; the Graph shows them on the scene's inputs (step 65) |
 | The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true while breathing is assigned. With breathing unassigned the page rests (step 22) |
