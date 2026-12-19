@@ -12,6 +12,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 6. `docs/editor-plan.md`: the scene editor, after Unity, Unreal and DAWs (built in steps 35 to 42): panels, modes, slices, and a mockup in `docs/mockups/`.
 7. `docs/interaction-plan.md`: the vocabulary of virtual inputs, and imported sounds that speak it (being built), with a mockup in `docs/mockups/sound.html`.
 8. `docs/signals-plan.md`: inputs defined with their own shaping, and signals broadcast unless a selector scopes them (built), with the phone sound editor's mockup in `docs/mockups/sound-focus.html`.
+9. `docs/expressions-plan.md`: expressions as functions (nodes with their own inputs and outputs) that wire together and open to show their inside; the Graph as the editor, with the library docked (proposed), with a mockup in `docs/mockups/expressions.html`.
 
 ## Layout
 
