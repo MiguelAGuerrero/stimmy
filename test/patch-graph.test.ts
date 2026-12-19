@@ -77,7 +77,6 @@ test("a box read before it is evaluated is still read forward, not as a loop (re
   // before `late2`, which it reads; `late2` is named after `t`. Evaluation
   // order differs from the wires' order, and the wire is still forward.
   const definition = {
-    shape: "disc",
     properties: { radius: { rest: 10, range: { min: 0, max: 100 } } },
     nodes: {
       gate: { preset: "gate", input: "hit" },

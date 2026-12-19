@@ -1,7 +1,7 @@
-// Shapes: how the renderer draws an entity, by name. An entity's definition
-// names its shape (`shape: "disc"`); the engine does not read it. Each shape
-// lists the properties it draws from, which the entity must expose, and makes
-// the three.js objects for one entity.
+// Shapes: how the renderer draws each component kind, by the kind's name. What
+// a kind's properties are is said once, by the kind (src/library/components.ts);
+// a shape only makes the three.js objects for one component and draws them
+// from those properties.
 //
 // Every shape is a signed distance field in CSS pixels, drawn on a square just
 // large enough for it, centred where the entity is placed. Layers keep the
@@ -19,12 +19,6 @@ export interface Shape {
   /** Draw it with these exposed values, centred at `at` (scene pixels, y down). */
   update(values: Readonly<Record<string, number>>, at: Position): void;
   show(on: boolean): void;
-}
-
-export interface ShapeKind {
-  /** The properties it draws from: the entity must expose each one. */
-  readonly properties: readonly string[];
-  readonly make: () => Shape;
 }
 
 const square = new THREE.PlaneGeometry(1, 1);
@@ -108,7 +102,5 @@ function ring(): Shape {
   };
 }
 
-export const SHAPES: Readonly<Record<string, ShapeKind>> = {
-  disc: { properties: ["radius", "glow", "fill.l", "fill.c", "fill.h"], make: disc },
-  ring: { properties: ["radius", "alpha", "fill.l", "fill.c", "fill.h"], make: ring },
-};
+/** How each component kind is drawn, by its name. */
+export const SHAPES: Readonly<Record<string, () => Shape>> = { disc, ring };

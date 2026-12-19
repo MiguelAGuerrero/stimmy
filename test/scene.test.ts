@@ -132,10 +132,10 @@ test("a spawn route wakes a template instance with the event's values; it first 
   const ring = world.templates.ring!.pool.instances[0]!;
   const radius = world.entities.circle!.state.values["disc.radius"]!;
   assert.deepEqual(ring.start, { from: radius }, "the radius at the end of the hit's step");
-  assert.equal(ring.state.values.alpha, 0, "not yet stepped");
+  assert.equal(ring.state.values["ring.alpha"], 0, "not yet stepped");
   stepScene(world, aimed({}), 0.01);
-  assert.ok(ring.state.values.alpha! > 0.9);
-  assert.ok(Math.abs(ring.state.values.radius! - radius) < 5, "it starts from there (and has grown one step)");
+  assert.ok(ring.state.values["ring.alpha"]! > 0.9);
+  assert.ok(Math.abs(ring.state.values["ring.radius"]! - radius) < 5, "it starts from there (and has grown one step)");
 });
 
 test("a template instance announces ended when its life is up, and routes can listen for it", () => {

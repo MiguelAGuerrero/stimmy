@@ -29,7 +29,7 @@ import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, bodyOf } from "../src/scene/index.ts";
+import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -89,7 +89,6 @@ let patch = entity.patch;
 let state = world.entities[selected]!.state;
 // Rings: the scene's ring template, its instances made up front and resting
 // invisible. A route spawns one on every excited tap (scene.ts).
-const rings = world.templates.ring!.pool;
 // Every entity and live instance drawn as the shape it names (render/).
 const drawing = drawScene(stage);
 
@@ -377,6 +376,7 @@ function showPanels(): void {
   // let go of. A finger's hold lets go wherever the finger lifts.
   for (const name of Object.keys(world.entities)) for (const input of GESTURES) hand.set(name, input, "pad key", false);
   hierarchy = renderHierarchy(hierarchyRows, world, selected, hidden, {
+    registry: LIBRARY,
     select,
     setHidden: (name, hide) => {
       if (hide) hidden.add(name);
@@ -628,9 +628,11 @@ function showData(dt: number): void {
     `INSIDE ${selected.toUpperCase()} (debug only: not readable by the scene)`,
     ...describeMood(),
     "",
-    `TEMPLATE  ring, ${rings.instances.filter((ring) => isLive(rings, ring)).length} of ${rings.instances.length} live`,
-    ...rings.instances.map((ring, i) =>
-      `  ring ${i}   ${isLive(rings, ring) ? "live   " : "resting"}  r ${ring.state.values.radius!.toFixed(0).padStart(3)} px  alpha ${ring.state.values.alpha!.toFixed(2)}`),
+    ...Object.entries(world.templates).flatMap(([name, { pool, definition, entity }]) => [
+      `TEMPLATE  ${name}, ${pool.instances.filter((one) => isLive(pool, one)).length} of ${pool.instances.length} live`,
+      ...pool.instances.map((one, i) =>
+        `  ${name} ${i}   ${isLive(pool, one) ? "live   " : "resting"}  reaches ${reachOf(definition, exposedValues(entity, one.state), LIBRARY).toFixed(0).padStart(3)} px`),
+    ]),
     "",
     "SOURCES",
     ...sources.map(describeSource),
@@ -658,9 +660,15 @@ function showData(dt: number): void {
   data.textContent = lines.join("\n");
 }
 
-/** How far from an entity's centre must stay in view: its resting radius and some glow. */
+/** How far from an entity's centre must stay in view: its reach at rest, and some glow. */
 function reach(name: string): number {
-  return (world.entities[name]!.entity.patch.properties[`${bodyOf(world.entities[name]!.definition)}radius`]?.rest ?? 40) + 30;
+  return (reachOf(world.entities[name]!.definition, {}, LIBRARY) || 40) + 30;
+}
+
+/** How far an entity reaches from its centre now. */
+function reachNow(name: string): number {
+  const live = world.entities[name]!;
+  return reachOf(live.definition, exposedValues(live.entity, live.state), LIBRARY);
 }
 
 /**
@@ -682,7 +690,7 @@ function markSelection(): void {
     return;
   }
   const live = world.entities[selected]!;
-  const radius = exposedValues(live.entity, live.state)[`${bodyOf(live.definition)}radius`] ?? 24;
+  const radius = reachNow(selected) || 24;
   const centre = origin();
   const at = world.placed[selected]!;
   const size = Math.round(2 * (radius + 10));
@@ -758,7 +766,7 @@ attachGestures(canvas, hand, {
     let nearest = Infinity;
     for (const [name, live] of Object.entries(world.entities)) {
       if (!shownInScene(name)) continue;
-      const reach = Math.max((exposedValues(live.entity, live.state)[`${bodyOf(live.definition)}radius`] ?? 0) + 12, 44);
+      const reach = Math.max(reachNow(name) + 12, 44);
       const at = world.placed[name]!;
       const distance = Math.hypot(x - centre.x - at.x, y - centre.y - at.y);
       if (distance <= reach && distance < nearest) [hit, nearest] = [name, distance];

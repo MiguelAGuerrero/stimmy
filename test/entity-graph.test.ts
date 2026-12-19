@@ -9,7 +9,7 @@ import { cellsAt, editCell, entityGraph, expressionNamed, feedRows, insideOf, us
 
 const world = createScene(SCENE, LIBRARY);
 const circle = world.entities.circle!;
-const graph = entityGraph(circle);
+const graph = entityGraph(circle, LIBRARY);
 
 test("feed rows: each parameter with the inputs it reads and the parts it goes through", () => {
   const rows = feedRows(circle);
@@ -57,7 +57,7 @@ test("editCell writes the amount and blend at the cell's path, leaving the rest"
   const edited = editCell(circle.definition, cell, { amount: 60 });
   const link = (edited.links as unknown as readonly Record<string, unknown>[])[cell.path[1] as number]!;
   assert.equal(link.scale, 60);
-  assert.equal(entityGraph({ ...circle, definition: edited }).cells.length, graph.cells.length);
+  assert.equal(entityGraph({ ...circle, definition: edited }, LIBRARY).cells.length, graph.cells.length);
   const mixed = editCell(circle.definition, cell, { blend: "mix", toward: 0 });
   const after = (mixed.links as unknown as readonly Record<string, unknown>[])[cell.path[1] as number]!;
   assert.deepEqual([after.blend, after.toward], ["mix", 0]);

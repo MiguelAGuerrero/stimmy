@@ -91,6 +91,8 @@ Today's `$` substitution stays, for settings only.
 
 **As built (step 62):** component kinds as data (`src/library/components.ts`): a disc and a ring, each listing its properties with a type (length, amount, angle, number), a rest and a range. An entity names its components (`components`) and changes only the rests and ranges it needs; a component `disc` gives it properties `disc.radius`, `disc.fill.h` .... Every component has a place, `x`, `y` and `scale`, which are properties like any other and so can be driven. The renderer draws one shape per component. Not yet: rotation (no kind draws anything that turns), nesting, a colour as one value (still three channels), and the engine refusing a link between types that do not fit.
 
+**As built (step 66):** a kind is the one source: besides its properties it declares its reach, its colours and its glyph, and code outside it (the renderer, the page, the Hierarchy, the Graph) reads only those, through `layout`, `reachOf`, `colourOf` and `glyphOf`. The old `shape` field is gone; every look is made of components.
+
 ### 8. How a link combines with others: blend modes
 
 **What they do.** Unity's Animator layers are override or additive. Bitwig's modulation is added to the knob's value, and the target's range clips the sum. Photoshop and the shader editors offer blend modes. Each tool lets the author choose how two influences on one value combine.

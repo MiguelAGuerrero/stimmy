@@ -5,8 +5,11 @@
 // `disc` gives the entity properties `disc.radius`, `disc.glow` ...
 //
 // Every component also has a place relative to its entity: `x` and `y` in CSS
-// pixels and a `scale`. The engine knows nothing of drawing: the renderer
-// (web/render/shapes.ts) draws each kind from these names.
+// pixels and a `scale`. A kind also says what code outside it may ask about:
+// its reach (how far it extends, for a touch, a frame or a nested component),
+// its colours and its glyph, so nothing else names a kind or its properties.
+// The engine knows nothing of drawing: the renderer (web/render/shapes.ts)
+// draws each kind, by its name, from these properties.
 
 import type { ComponentKind, PropertyKind } from "../scene/index.ts";
 
@@ -32,6 +35,9 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       glow: { type: "amount", rest: 0, range: { min: 0, max: 1 }, about: "how much it lights up, and its halo" },
       ...colour("fill", 0.812, 0.086, 258.2),
     },
+    reach: "radius",
+    colours: ["fill"],
+    glyph: "●",
   },
   ring: {
     about: "a thin glowing outline",
@@ -40,5 +46,8 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how visible it is" },
       ...colour("fill", 0.812, 0.086, 258.2),
     },
+    reach: "radius",
+    colours: ["fill"],
+    glyph: "○",
   },
 };

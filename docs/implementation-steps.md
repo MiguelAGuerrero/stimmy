@@ -1180,6 +1180,33 @@ Not yet: the "make a copy of its own" button (it needs expressions a project kee
 
 Checked: on a desktop and a phone, the three levels open and close; setting energy → disc radius to 60 shows +60; switching breathing off; changing the halo's alpha to a mix; no errors. 263 tests.
 
+### Step 66: a component kind is the one source; nothing else names one
+
+The owner found code written toward the disc and the halo, which are only components of a general structure. Knowledge of the two kinds had leaked out of `src/library/components.ts`:
+- the renderer kept its own list of each kind's properties;
+- the page and the Hierarchy read `radius` and `fill.l/c/h` of the first component (`bodyOf`), to hit a touch, keep the selection in view and tint a row;
+- the Hierarchy had a table of glyphs by kind;
+- the Graph found a colour by matching `.l/.c/.h` in names;
+- the ring template was still drawn by the old `shape` field;
+- the debug panel listed the ring template by name.
+
+Now a kind says, besides its properties, what code outside it may ask about (`ComponentKind` in `src/scene/entity.ts`):
+- **its reach**, the length that says how far it extends from its centre;
+- **its colours**, each three of its properties;
+- **its glyph**.
+
+Pure helpers read those and nothing else:
+- `layout` gives where each component is (its offset, its scale, how far it reaches);
+- `reachOf` gives how far the entity reaches;
+- `colourOf` and `coloursOf` give its colours;
+- `glyphOf` gives its glyph.
+
+The page hits and frames an entity by its reach; the Hierarchy tints and marks it by its colour and glyph; the Graph groups a colour's channels as its kind names them; the renderer draws a kind by its name alone, checking the entity exposes every property the kind has. The ring template is made of a ring component, and `shape` is gone: every look is components. `bodyOf` is gone. The debug panel lists every template.
+
+A touch now reaches to the farthest component, the circle's halo at 104 px rather than its disc at 80; the two circles still do not overlap.
+
+Checked: a test holds each kind's reach to one of its lengths and each colour to three of its properties; layout, reach and colour are read from kinds. On a phone and a desktop: taps, holds, a steady four, the Graph's edits, no errors. 265 tests.
+
 ## Not built yet, or open
 
 | Item | Status |

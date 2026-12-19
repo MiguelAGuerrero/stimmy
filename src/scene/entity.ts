@@ -135,10 +135,20 @@ export interface PropertyKind extends Property {
   readonly about?: string;
 }
 
-/** A kind of component (a disc, a ring): every property it can render. */
+/**
+ * A kind of component (a disc, a ring): every property it can render, and
+ * the roles code outside it may ask about, so nothing else names a kind or
+ * its properties: how far it reaches, its colours, the glyph that stands for it.
+ */
 export interface ComponentKind {
   readonly about: string;
   readonly properties: Readonly<Record<string, PropertyKind>>;
+  /** Its length that says how far it reaches from its centre ("radius"): what a touch, a frame and a nested component measure. */
+  readonly reach: string;
+  /** Its colours, each three of its properties, "<name>.l", ".c" and ".h" (OKLCH); the first is its colour. */
+  readonly colours?: readonly string[];
+  /** A character that stands for it in a list. */
+  readonly glyph?: string;
 }
 
 /** One component of an entity: its kind, and the rests and ranges it changes. */
@@ -160,8 +170,6 @@ export interface EntityDefinition {
   readonly properties: Readonly<Record<string, Property>>;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
   readonly links: readonly Link[];
-  /** The name of the shape a renderer draws it as. The engine does not read it. */
-  readonly shape?: string;
   /** The racks that can be assigned to it, by name. */
   readonly racks?: Readonly<Record<string, RackDefinition>>;
   /**
@@ -316,20 +324,61 @@ export function propertiesOfComponents(definition: EntityDefinition, registry: R
   return out;
 }
 
-/**
- * The prefix of an entity's main body: its first component's name and a dot
- * ("disc."), or "" if it has no components and names its properties itself.
- * Where an editor wants "its radius", it reads `${body}radius`.
- */
-export function bodyOf(definition: EntityDefinition): string {
-  const first = Object.keys(definition.components ?? {})[0];
-  return first === undefined ? "" : `${first}.`;
+/** Where a component is drawn, from its entity's centre: its offset, its scale, and how far it reaches. */
+export interface ComponentPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  readonly reach: number;
 }
 
-/** What it looks like, in words: its components' kinds ("disc + ring"), or its one shape. */
+/**
+ * Where each of an entity's components is, from the values it exposes
+ * (a value missing is taken at its rest). A component's reach is its kind's
+ * reach property times its scale. Pure: the renderer, a touch and a frame
+ * all read it, and none of them names a kind or a property.
+ */
+export function layout(definition: EntityDefinition, values: Readonly<Record<string, number>>, registry: Registry): Record<string, ComponentPlace> {
+  const out: Record<string, ComponentPlace> = {};
+  for (const [name, use] of Object.entries(definition.components ?? {})) {
+    const properties = componentProperties(use, registry);
+    const value = (key: string) => values[`${name}.${key}`] ?? properties[key]?.rest ?? 0;
+    const scale = value("scale");
+    out[name] = { x: value("x"), y: value("y"), scale, reach: value(componentKind(use, registry).reach) * scale };
+  }
+  return out;
+}
+
+/** How far an entity reaches from its centre: the farthest of its components' reaches, 0 if it has none. */
+export function reachOf(definition: EntityDefinition, values: Readonly<Record<string, number>>, registry: Registry): number {
+  let most = 0;
+  for (const place of Object.values(layout(definition, values, registry))) most = Math.max(most, Math.hypot(place.x, place.y) + place.reach);
+  return most;
+}
+
+/** Every colour its components have, by full name ("disc.fill"), in order. */
+export function coloursOf(definition: EntityDefinition, registry: Registry): string[] {
+  return Object.entries(definition.components ?? {}).flatMap(([name, use]) => (componentKind(use, registry).colours ?? []).map((colour) => `${name}.${colour}`));
+}
+
+/** An entity's colour, OKLCH: its first component's first colour, from its values; undefined if it has none. */
+export function colourOf(definition: EntityDefinition, values: Readonly<Record<string, number>>, registry: Registry): { l: number; c: number; h: number } | undefined {
+  const first = coloursOf(definition, registry)[0];
+  if (first === undefined) return undefined;
+  const [l, c, h] = [values[`${first}.l`], values[`${first}.c`], values[`${first}.h`]];
+  return l === undefined || c === undefined || h === undefined ? undefined : { l, c, h };
+}
+
+/** The glyph of its first component's kind, if it has one. */
+export function glyphOf(definition: EntityDefinition, registry: Registry): string | undefined {
+  const first = Object.values(definition.components ?? {})[0];
+  return first === undefined ? undefined : componentKind(first, registry).glyph;
+}
+
+/** What it looks like, in words: its components' kinds ("disc + ring"), or undefined if it has none. */
 export function lookOf(definition: EntityDefinition): string | undefined {
   const kinds = Object.values(definition.components ?? {}).map((use) => use.kind);
-  return kinds.length > 0 ? kinds.join(" + ") : definition.shape;
+  return kinds.length > 0 ? kinds.join(" + ") : undefined;
 }
 
 /**

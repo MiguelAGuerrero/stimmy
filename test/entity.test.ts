@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assemble, bodyOf, checkEntity, eventRules, exposedValues, instantiate, buildNodes, lookOf, withProperty, type Entity, type EntityDefinition, collectEvents } from "../src/scene/index.ts";
+import { assemble, checkEntity, colourOf, coloursOf, glyphOf, layout, reachOf, eventRules, exposedValues, instantiate, buildNodes, lookOf, withProperty, type Entity, type EntityDefinition, collectEvents } from "../src/scene/index.ts";
 import { compile, createState, step, type Link } from "../src/core/index.ts";
 import { gate, LIBRARY } from "../src/library/index.ts";
 import { readFileSync } from "node:fs";
@@ -163,7 +163,24 @@ test("components give an entity their kind's properties, named under the compone
   assert.equal(p["halo.x"]!.rest, 0);
   assert.ok(entity.exposes.properties.includes("halo.alpha"), "exposed for the renderer");
   assert.equal(lookOf(CIRCLE), "disc + ring");
-  assert.equal(bodyOf(CIRCLE), "disc.");
+  assert.deepEqual(coloursOf(CIRCLE, LIBRARY), ["disc.fill", "halo.fill"]);
+  assert.equal(glyphOf(CIRCLE, LIBRARY), "●");
+});
+
+test("every kind's roles name its own properties: its reach a length, each colour three channels", () => {
+  for (const [name, kind] of Object.entries(LIBRARY.components ?? {})) {
+    assert.equal(kind.properties[kind.reach]?.type, "length", `${name}'s reach`);
+    for (const colour of kind.colours ?? []) for (const channel of ["l", "c", "h"]) assert.ok(kind.properties[`${colour}.${channel}`], `${name}'s ${colour}.${channel}`);
+  }
+});
+
+test("layout, reach and colour are read from the kinds, never from a property's name", () => {
+  const at = layout(CIRCLE, {}, LIBRARY);
+  assert.deepEqual(at.disc, { x: 0, y: 0, scale: 1, reach: 80 }, "at rest");
+  assert.equal(reachOf(CIRCLE, {}, LIBRARY), 104, "the halo reaches farthest");
+  assert.equal(reachOf(CIRCLE, { "halo.radius": 0, "disc.radius": 90, "disc.x": 30, "disc.y": 40, "disc.scale": 2 }, LIBRARY), 50 + 180);
+  assert.deepEqual(colourOf(CIRCLE, { "disc.fill.l": 0.5, "disc.fill.c": 0.1, "disc.fill.h": 20 }, LIBRARY), { l: 0.5, c: 0.1, h: 20 });
+  assert.equal(colourOf(CIRCLE, {}, LIBRARY), undefined, "no values, no colour");
 });
 
 test("a component with an unknown kind or property, or a property named twice, is refused", () => {

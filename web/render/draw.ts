@@ -11,7 +11,7 @@
 import type * as THREE from "three/webgpu";
 import { COMPONENTS } from "../../src/library/index.ts";
 import { exposedValues, isLive, type Entity, type EntityDefinition, type Position, type Scene } from "../../src/scene/index.ts";
-import { SHAPES, type Shape, type ShapeKind } from "./shapes.ts";
+import { SHAPES, type Shape } from "./shapes.ts";
 
 export interface SceneDrawing {
   /**
@@ -28,14 +28,15 @@ interface Part {
   readonly lengths: readonly string[];
 }
 
-/** The shape `name`, checked against what the entity exposes under `prefix`. */
-function kindOf(entity: Entity, name: string, prefix: string): ShapeKind {
-  const kind = Object.hasOwn(SHAPES, name) ? SHAPES[name] : undefined;
-  if (kind === undefined) throw new Error(`no shape is called "${name}"`);
-  for (const property of kind.properties) {
-    if (!entity.exposes.properties.includes(prefix + property)) throw new Error(`the shape "${name}" draws "${prefix + property}", which the entity does not expose`);
+/** How the kind `name` is drawn, checked against what the entity exposes under `prefix`: every property the kind has. */
+function makerOf(entity: Entity, name: string, prefix: string): () => Shape {
+  const make = Object.hasOwn(SHAPES, name) ? SHAPES[name] : undefined;
+  const kind = Object.hasOwn(COMPONENTS, name) ? COMPONENTS[name] : undefined;
+  if (make === undefined || kind === undefined) throw new Error(`no component kind is drawn as "${name}"`);
+  for (const property of Object.keys(kind.properties)) {
+    if (!entity.exposes.properties.includes(prefix + property)) throw new Error(`a ${name} draws "${prefix + property}", which the entity does not expose`);
   }
-  return kind;
+  return make;
 }
 
 /** The values one part is drawn with: its own, unprefixed, lengths scaled, and where it sits. */
@@ -62,11 +63,9 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
           const lengths = Object.entries(kind?.properties ?? {}).filter(([, p]) => p.type === "length").map(([n]) => n);
           plan.push({ name: use.kind, prefix: `${component}.`, lengths });
         }
-      } else if (definition.shape !== undefined) {
-        plan.push({ name: definition.shape, prefix: "", lengths: [] });
       }
       parts = plan.map(({ name, prefix, lengths }) => {
-        const shape = kindOf(entity, name, prefix).make();
+        const shape = makerOf(entity, name, prefix)();
         stage.add(...shape.objects);
         return { shape, prefix, lengths };
       });
