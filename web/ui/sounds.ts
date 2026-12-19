@@ -131,6 +131,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       <button type="button" class="example">Try the wind-up</button>
     </div>
     <ul class="sound-list"></ul>
+    <div class="clip-top">
+      <button type="button" class="back">‹ Sounds</button>
+      <span class="clip-title"></span>
+    </div>
     <div class="clip" hidden></div>`;
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
   const importButton = $<HTMLButtonElement>(".import");
@@ -258,6 +262,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     buffers.set(record.id, Promise.resolve(buffer));
     sounds.push(record);
     chosen = record.id;
+    open(true);
     say(`${name} kept${record.auto ? ", marked by the wand" : ""}.`);
     show();
     reveal();
@@ -455,6 +460,16 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   };
   /** The chosen sound's clip, brought into view: on a phone it is below the drawer's fold (45.L4). */
   const reveal = () => $<HTMLElement>(".clip").scrollIntoView({ block: "nearest" });
+  // On a phone, a sound chosen opens on its own, the list put away until ‹ Sounds
+  // (the owner's mockup, docs/mockups/sound-focus.html); a larger screen shows both.
+  const open = (on: boolean) => {
+    if (on) container.dataset.open = "";
+    else delete container.dataset.open;
+  };
+  $<HTMLButtonElement>(".back").addEventListener("click", () => {
+    open(false);
+    list.querySelector<HTMLElement>(".chosen .name")?.focus();
+  });
 
   /** Each sound's row, kept from one showing to the next so focus and touches survive (rows are updated, not rebuilt). */
   const rows = new Map<string, { row: HTMLLIElement; play: HTMLButtonElement; name: HTMLButtonElement; about: HTMLElement; del: HTMLButtonElement }>();
@@ -477,6 +492,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     });
     name.addEventListener("click", () => {
       chosen = id;
+      open(true);
       show();
       reveal();
     });
@@ -492,6 +508,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   const show = () => {
     kept();
+    if (chosen === undefined) open(false);
+    $<HTMLElement>(".clip-title").textContent = sounds.find((sound) => sound.id === chosen)?.name ?? "";
     $<HTMLElement>(".empty").hidden = sounds.length > 0;
     for (const id of rows.keys()) if (!sounds.some((sound) => sound.id === id)) {
       rows.get(id)!.row.remove();
@@ -540,7 +558,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     },
     save,
     say,
-    heardBy: (record) => hooks.heardBy(wordsOf(record)),
+    heardBy: hooks.heardBy,
   });
 
   /** The playhead moves on its own frames while a sound plays and the panel shows. */

@@ -128,7 +128,9 @@ With the core design adopted, steps 1 to 3 are in `src/scene` (definitions, deli
 - `web/bindings.ts` binds a touch's tap and hold and each key to an input; `played(bindings)` gives the pads. The metronome and holder give `out`, and which input that is, is their setting (the tap and hold bindings by default). The wand, recording and the example sound mark the scene's first moment and first span (`markWords`); the clip editor's level lanes are every level and direction, their shape read from the definition.
 - Sources and sounds lose their target and are broadcast: a sound shows **Heard by** (every entity listening to its marks) where Drives was, and its row says who hears it. A sound kept before this step still has `target`, ignored. Touches, keys and the Inspector's sliders are aimed at their entity.
 - The test that a seventh input, given as data only, is bound, marked and heard is `test/seventh-input.test.ts`.
-- Not yet: the clip editor still has one moment lane and one span lane (the first of each); one lane per input is step 5. Bindings are one set, not per mode.
+- Bindings are one set, not per mode.
+
+**As built (step 5, step 55):** on a phone, choosing a sound opens it on its own (‹ Sounds goes back), on its wave with every lane previewed on it: beats as lines, holds as a band along the bottom, levels as a line. Under it, one row per input it uses; a row opens that lane. Three jobs along the bottom: **Trim** (the handles and the Start and End fields appear only here; Trim and Trim silence), **Lanes** (chips over every defined input; only the chosen one's lane shows, the others faint on the wave; Wand, Record, and Follow loudness for a level, which follows onto the chosen level) and **Heard by** (who hears each input). A chosen mark or point draws a dashed guide with its time through the wave and the lane. The toolbar shows only the job's buttons. A larger screen keeps every lane and the full toolbar, and gains the chips, which choose the input the beat and hold lanes edit. Not built from the mock: the input's shaping under its lane, and ＋ for a new input (the owner: no panel for new inputs yet).
 
 ## For the owner
 

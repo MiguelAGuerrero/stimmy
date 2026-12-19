@@ -39,6 +39,7 @@ import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
 import { addPoint, drawStroke, followLoudness, laneOf, movePoint, rangeOfWord, removePoint, withLane, type LevelLane, type LevelPoint } from "../sources/levels.ts";
+import { PHONE } from "./shell.ts";
 import { inputNames, markWords, plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
 export interface ClipHost {
@@ -50,8 +51,8 @@ export interface ClipHost {
   save(record: SoundRecord): void;
   say(text: string, ...actions: { label: string; act: () => void }[]): void;
   /** The entities a sound can drive: those that read at least one of its words. */
-  /** The entities that hear the sound: every one that listens to its marks. */
-  heardBy(record: SoundRecord): readonly { name: string; label: string }[];
+  /** The entities that hear `words`: every one that listens to one of them. A sound is broadcast. */
+  heardBy(words: readonly string[]): readonly { name: string; label: string }[];
 }
 
 export interface ClipEditor {
@@ -144,6 +145,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       </span>
       <span class="drives" aria-live="off"></span>
     </div>
+    <div class="chips" role="radiogroup" aria-label="The lane to edit">
+      ${inputNames().map((word) => `<button type="button" role="radio" aria-checked="false" class="chip" data-word="${word}" style="--shape:${SHAPE_COLOURS[shapeOf(word)]}">${glyph(word)} ${labelOf(word)}</button>`).join("")}
+    </div>
     <div class="clip-grid">
       <span class="lane-name wave-name" aria-hidden="true"></span>
       <div class="scroller" tabindex="0" role="application" aria-roledescription="clip editor"
@@ -156,13 +160,22 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         </div>
       </div>
       <canvas class="head" aria-hidden="true"></canvas>
-      <span class="lane-name" style="grid-row: 2" aria-hidden="true">${glyph(MOMENT)} ${labelOf(MOMENT)}</span>
-      <span class="lane-name" style="grid-row: 3" aria-hidden="true">${glyph(SPAN)} ${labelOf(SPAN)}</span>
+      <span class="lane-name moment-name" style="grid-row: 2" aria-hidden="true">${glyph(MOMENT)} ${labelOf(MOMENT)}</span>
+      <span class="lane-name span-name" style="grid-row: 3" aria-hidden="true">${glyph(SPAN)} ${labelOf(SPAN)}</span>
       ${LEVELS.map((word, i) => `<span class="lane-name level-name" style="grid-row: ${4 + i}" hidden aria-hidden="true">${glyph(word)} ${labelOf(word)}</span>`).join("")}
     </div>
+    <p class="clip-note view-note">Touch the wave to play from there. Pick a tool below to change something.</p>
+    <ul class="lane-rows" aria-label="Its lanes"></ul>
+    <p class="clip-note heard-note">Who hears this sound: every entity that listens to one of its inputs. An entity chooses what it listens to.</p>
+    <ul class="heard-rows" aria-label="Who hears it"></ul>
     <button type="button" class="record-pad" hidden>Touch for a beat, hold for a hold</button>
     <div class="detail" hidden></div>
-    <ol class="mark-list visually-hidden" aria-label="The marks"></ol>`;
+    <ol class="mark-list visually-hidden" aria-label="The marks"></ol>
+    <nav class="clip-tools" aria-label="Tools">
+      <button type="button" data-tool="trim" aria-pressed="false"><span aria-hidden="true">✂</span>Trim</button>
+      <button type="button" data-tool="lanes" aria-pressed="false"><span aria-hidden="true">≡</span>Lanes<em class="lanes-count"></em></button>
+      <button type="button" data-tool="heard" aria-pressed="false"><span aria-hidden="true">◉</span>Heard by<em class="heard-count"></em></button>
+    </nav>`;
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
   const scroller = $<HTMLElement>(".scroller");
   const track = $<HTMLElement>(".track");
@@ -185,6 +198,13 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const selEnd = $<HTMLInputElement>(".sel-end");
   const selLength = $<HTMLElement>(".sel-length");
   const toolbar = $<HTMLElement>(".mark-bar");
+  // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
+  const JOBS: Record<string, string> = {
+    play: "view trim lanes heard", undo: "view trim lanes heard", redo: "view trim lanes heard",
+    trim: "trim", "trim-silence": "trim", "select-tool": "trim", "hand-tool": "trim",
+    wand: "lanes", record: "lanes", follow: "lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
+  };
+  for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
   /** A toolbar button's icon and label, changed together. */
   const setTool = (button: HTMLButtonElement, icon: string, label: string) => {
     button.querySelector(".icon")!.textContent = icon;
@@ -199,6 +219,19 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   let record: SoundRecord | undefined;
   let chosen: number | undefined;
+  /**
+   * On a phone, the one job in hand (the owner's mockup, docs/mockups/sound-focus.html):
+   * "view" shows the wave with every lane previewed on it; a tool scopes it
+   * to Trim, one lane (Lanes), or who hears it. "" on a larger screen, where everything shows.
+   */
+  type Job = "" | "view" | "trim" | "lanes" | "heard";
+  const phone = window.matchMedia(PHONE);
+  let job: Job = phone.matches ? "view" : "";
+  /** The inputs the moment and span lanes edit: chosen from the chips, the scene's first of each at first. */
+  let laneMoment = MOMENT;
+  let laneSpan = SPAN;
+  /** The input in focus: the chip chosen. */
+  let focus = MOMENT;
   /** A chosen point of a level lane; never at the same time as a chosen mark. */
   let chosenPoint: { word: string; index: number } | undefined;
   /** Whether the level lanes show. */
@@ -586,6 +619,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // Hand tool it scrolls.
   /** The selection's edges, or the sound's ends: where the trim handles are. */
   const edges = () => selection ?? { start: 0, end: record!.length };
+  /** Whether the wave selects and its handles show: always on a larger screen, with the Trim tool on a phone. */
+  const trimming = () => job === "" || job === "trim";
   const HANDLE = 22;
   let waveGesture: { id: number; x: number; t: number; moved: boolean; scroll: number; edge?: "start" | "end" } | undefined;
   waveCanvas.addEventListener("pointerdown", (event) => {
@@ -596,7 +631,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const { start, end } = edges();
     const [ds, de] = [Math.abs(x - xOf(start)), Math.abs(x - xOf(end))];
     // The nearer handle within reach; the inside one where they meet at a sound's end.
-    const edge = Math.min(ds, de) > HANDLE ? undefined : ds < de || (ds === de && x > xOf(start)) ? "start" : "end";
+    const edge = !trimming() || Math.min(ds, de) > HANDLE ? undefined : ds < de || (ds === de && x > xOf(start)) ? "start" : "end";
     waveGesture = { id: event.pointerId, x: event.clientX, t: timeAt(event.clientX), moved: false, scroll: scroller.scrollLeft, ...(edge ? { edge } : {}) };
   });
   waveCanvas.addEventListener("pointermove", (event) => {
@@ -609,7 +644,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const { start, end } = edges();
       // A handle stops SHORTEST_SOUND short of the other.
       select(g.edge === "start" ? { start: Math.min(t, end - SHORTEST_SOUND), end } : { start, end: Math.max(t, start + SHORTEST_SOUND) });
-    } else if (handTool) scroller.scrollLeft = g.scroll - (event.clientX - g.x);
+    } else if (handTool || !trimming()) scroller.scrollLeft = g.scroll - (event.clientX - g.x);
     else select({ start: round(g.t), end: t });
   });
   const waveEnd = (event: PointerEvent) => {
@@ -634,7 +669,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const x = clientX - track.getBoundingClientRect().left;
     let best: { index: number; part: "at" | "start" | "end" | "body"; d: number } | undefined;
     for (const [index, mark] of record!.marks.entries()) {
-      if (isSpan(mark) !== span) continue;
+      if (isSpan(mark) !== span || mark.word !== (span ? laneSpan : laneMoment)) continue;
       if (!isSpan(mark)) {
         const d = Math.abs(xOf(mark.at) - x);
         if (d <= NEAR && (best === undefined || d < best.d)) best = { index, part: "at", d };
@@ -680,7 +715,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const found = gesture.found;
       if (found === undefined && span) {
         // A drag across empty space makes a hold, shown as it is drawn.
-        const marks = addSpan(gesture.start, SPAN, gesture.t, t, record.length);
+        const marks = addSpan(gesture.start, laneSpan, gesture.t, t, record.length);
         if (marks !== undefined) {
           chosen = marks.length - 1;
           host.save({ ...record, marks, auto: false });
@@ -707,7 +742,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
           draw();
         } else if (event.type === "pointerup") {
           // A beat is placed on lift, so a touch that became a scroll adds none.
-          const marks = addMoment(record.marks, MOMENT, it.t, record.length);
+          const marks = addMoment(record.marks, laneMoment, it.t, record.length);
           if (marks === undefined) return;
           chosen = marks.length - 1;
           change(marks, false, true);
@@ -729,7 +764,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const showLevels = (on: boolean) => {
     levelsShown = on;
     levelsToggle.setAttribute("aria-pressed", String(on));
-    followButton.hidden = !on;
+    followButton.hidden = !on || (job !== "" && shapeOf(focus) !== "level");
     for (const el of container.querySelectorAll<HTMLElement>("canvas.level, .level-name")) el.hidden = !on;
     const rows = `72px 44px 44px${on ? " 56px 56px 56px" : ""}`;
     $<HTMLElement>(".clip-grid").style.gridTemplateRows = rows;
@@ -741,7 +776,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   // The follower: amount drawn from the sound's own loudness, then edited like any lane.
   followButton.addEventListener("click", async () => {
-    if (record === undefined || recording !== undefined || FOLLOWS === undefined) return;
+    const onto = shapeOf(focus) === "level" && LEVELS.includes(focus) ? focus : FOLLOWS;
+    if (record === undefined || recording !== undefined || onto === undefined) return;
     const it = record;
     const buffer = await host.buffer(it);
     if (record?.id !== it.id) return;
@@ -752,8 +788,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     push(now_());
     chosenPoint = undefined;
-    saveLevels(withLane(levels(), FOLLOWS, points));
-    host.say(`${plainName(FOLLOWS)} follows the loudness of ${it.name}: ${points.length} points.`, undoAction());
+    saveLevels(withLane(levels(), onto, points));
+    host.say(`${plainName(onto)} follows the loudness of ${it.name}: ${points.length} points.`, undoAction());
   });
 
   /** A value from a height in a lane: the top is the word's most, the bottom its least. */
@@ -913,7 +949,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       keepInView(cursor, false);
       host.say(seconds(cursor));
     } else if (key === "h") {
-      const marks = addMoment(record.marks, MOMENT, cursor, record.length);
+      const marks = addMoment(record.marks, laneMoment, cursor, record.length);
       if (marks === undefined) host.say(`There is a beat at ${seconds(cursor)} already.`);
       else {
         chosen = marks.length - 1;
@@ -925,7 +961,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         opened = cursor;
         host.say(`A hold starts at ${seconds(cursor)}: move the cursor and press N to end it.`);
       } else {
-        const marks = addSpan(record.marks, SPAN, opened, cursor, record.length);
+        const marks = addSpan(record.marks, laneSpan, opened, cursor, record.length);
         opened = undefined;
         if (marks === undefined) host.say("A hold can't go there.");
         else {
@@ -1178,6 +1214,151 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       g.fillStyle = "#ffffff80";
       for (let y = 0; y < h; y += 6) g.fillRect(xOf(cursor) - left - 0.5, y, 1, 3);
     }
+    // The alignment guide: a dashed line through the wave and the lanes at the
+    // chosen mark or point, with its time, so it can be lined up with the sound.
+    const at = guideAt();
+    if (at !== undefined) {
+      const x = xOf(at) - left;
+      g.fillStyle = "#ffffffb0";
+      for (let y = 0; y < h; y += 7) g.fillRect(x - 0.75, y, 1.5, 4);
+      const text = seconds(at);
+      g.font = "500 10px ui-monospace, Menlo, monospace";
+      const tw = g.measureText(text).width + 8;
+      const tx = Math.min(Math.max(x + 4, 0), w - tw);
+      g.fillStyle = "#000c";
+      g.fillRect(tx, 1, tw, 14);
+      g.fillStyle = "#fff";
+      g.fillText(text, tx + 4, 11);
+    }
+  };
+  /** The time of the chosen mark (its start, for a hold) or level point, if any. */
+  const guideAt = (): number | undefined => {
+    if (record === undefined) return undefined;
+    if (chosenPoint !== undefined) return laneOf(levels(), chosenPoint.word).points[chosenPoint.index]?.at;
+    const mark = chosen === undefined ? undefined : record.marks[chosen];
+    return mark === undefined ? undefined : isSpan(mark) ? mark.start : mark.at;
+  };
+
+  /**
+   * Every lane previewed on the wave (the owner's ask: see where things line
+   * up): beats as lines, holds as a band along the bottom, levels as a line.
+   * With a lane in focus, the others are faint.
+   */
+  const preview = (g: CanvasRenderingContext2D, h: number) => {
+    if (record === undefined) return;
+    const dim = (word: string) => (job === "lanes" && word !== focus ? 0.3 : 0.8);
+    for (const mark of record.marks) {
+      g.globalAlpha = dim(mark.word);
+      g.fillStyle = SHAPE_COLOURS[shapeOf(mark.word)];
+      if (isSpan(mark)) g.fillRect(xOf(mark.start), h - 8, xOf(mark.end) - xOf(mark.start), 6);
+      else {
+        const x = xOf(mark.at);
+        g.fillRect(x - 1, 0, 2, h);
+        g.beginPath();
+        g.moveTo(x - 5, h);
+        g.lineTo(x + 5, h);
+        g.lineTo(x, h - 8);
+        g.fill();
+      }
+    }
+    for (const lane of levels()) {
+      if (lane.points.length === 0) continue;
+      g.globalAlpha = dim(lane.word);
+      g.strokeStyle = SHAPE_COLOURS[shapeOf(lane.word)];
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(0, yOf(lane.word, lane.points[0]!.value, h));
+      for (const p of lane.points) g.lineTo(xOf(p.at), yOf(lane.word, p.value, h));
+      g.lineTo(width(), yOf(lane.word, lane.points.at(-1)!.value, h));
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  };
+
+  // ---- The phone's tools and lanes (docs/signals-plan.md, step 5) -----------
+
+  const chips = [...container.querySelectorAll<HTMLButtonElement>(".chip")];
+  const toolButtons = [...container.querySelectorAll<HTMLButtonElement>(".clip-tools button")];
+  const laneRows = $<HTMLUListElement>(".lane-rows");
+  const heardRows = $<HTMLUListElement>(".heard-rows");
+  /** The inputs a sound uses: those it marks, and its drawn lanes. */
+  const usedWords = (it: SoundRecord) => [...new Set([...it.marks.map((m) => m.word), ...(it.levels ?? []).filter((l) => l.points.length > 0).map((l) => l.word)])];
+  /** Put `word`'s lane in focus: the moment or span lane edits it, or its level lane shows. */
+  const setFocus = (word: string) => {
+    focus = word;
+    const shape = shapeOf(word);
+    if (shape === "moment") laneMoment = word;
+    else if (shape === "span") laneSpan = word;
+    else if (!levelsShown) showLevels(true);
+    container.dataset.shape = shape;
+    for (const chip of chips) chip.setAttribute("aria-checked", String(chip.dataset.word === word));
+    for (const canvas of levelCanvases) canvas.classList.toggle("focus", canvas.dataset.word === word);
+    $<HTMLElement>(".lane-name.moment-name").innerHTML = `${glyph(laneMoment)} ${labelOf(laneMoment)}`;
+    $<HTMLElement>(".lane-name.span-name").innerHTML = `${glyph(laneSpan)} ${labelOf(laneSpan)}`;
+    // A chosen mark or point of another input is let go of.
+    const mark = chosen === undefined ? undefined : record?.marks[chosen];
+    if (mark !== undefined && mark.word !== word) chosen = undefined;
+    if (chosenPoint !== undefined && chosenPoint.word !== word) chosenPoint = undefined;
+    followButton.hidden = !levelsShown || (job !== "" && shape !== "level");
+    showDetail();
+    draw();
+  };
+  for (const chip of chips) chip.addEventListener("click", () => setFocus(chip.dataset.word!));
+  const setJob = (next: Job) => {
+    job = next;
+    container.dataset.tool = next;
+    for (const button of toolButtons) button.setAttribute("aria-pressed", String(button.dataset.tool === next));
+    if (next === "lanes") setFocus(focus);
+    else if (next !== "") {
+      chosenPoint = undefined;
+      chosen = undefined;
+      showDetail();
+    }
+    draw();
+  };
+  // A tool's button opens it; pressed again, it goes back to the view.
+  for (const button of toolButtons) button.addEventListener("click", () => setJob(job === button.dataset.tool ? "view" : (button.dataset.tool as Job)));
+  phone.addEventListener("change", () => setJob(phone.matches ? "view" : ""));
+  /** The rows of the view and of Heard by, for the sound shown. */
+  let rowsShown = "";
+  const showRows = (it: SoundRecord) => {
+    const words = usedWords(it);
+    const key = JSON.stringify([it.id, words, it.marks.length, words.map((word) => host.heardBy([word]).map(({ name }) => name))]);
+    if (key === rowsShown) return;
+    rowsShown = key;
+    const row = (word: string, text: string, open?: () => void) => {
+      const item = document.createElement("li");
+      const button = document.createElement(open ? "button" : "span");
+      button.className = "lane-row";
+      button.innerHTML = `<span>${glyph(word)} ${labelOf(word)}</span><b></b>`;
+      button.querySelector("b")!.textContent = text;
+      if (open && button instanceof HTMLButtonElement) {
+        button.type = "button";
+        button.addEventListener("click", open);
+      }
+      item.append(button);
+      return item;
+    };
+    laneRows.replaceChildren(
+      ...words.map((word) => {
+        const marks = it.marks.filter((m) => m.word === word).length;
+        return row(word, `${marks > 0 ? marks : "drawn"} ›`, () => {
+          setJob("lanes");
+          setFocus(word);
+        });
+      }),
+    );
+    if (words.length === 0) laneRows.replaceChildren(Object.assign(document.createElement("li"), { className: "lane-row empty", textContent: "No lanes yet: pick Lanes below." }));
+    const heard = new Set<string>();
+    heardRows.replaceChildren(
+      ...words.map((word) => {
+        const by = host.heardBy([word]).map(({ label }) => label);
+        by.forEach((label) => heard.add(label));
+        return row(word, by.length === 0 ? "nobody listens" : by.join(", "));
+      }),
+    );
+    $<HTMLElement>(".lanes-count").textContent = `${words.length} input${words.length === 1 ? "" : "s"}`;
+    $<HTMLElement>(".heard-count").textContent = `${heard.size} entit${heard.size === 1 ? "y" : "ies"}`;
   };
 
   const draw = () => {
@@ -1199,8 +1380,10 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         const half = Math.max(0.5, peak * (h / 2 - 8));
         g.fillRect(i * bar, middle - half, Math.max(1, bar - 0.5), half * 2);
       });
+      preview(g, h);
       // What a trim would cut is dimmed; the selection is tinted; a handle at each of its ends.
       const { start, end } = edges();
+      if (trimming()) {
       const [a, b] = [xOf(start), xOf(end)];
       g.fillStyle = "#0e0f18c0";
       g.fillRect(0, 0, a, h);
@@ -1220,6 +1403,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         g.lineTo(edge + (inward === 1 ? 3 : 0), h / 2 + 12);
         g.fill();
       }
+      }
     }
     {
       const { g, h } = fit(momentCanvas);
@@ -1227,7 +1411,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         if (isSpan(mark)) continue;
         const x = xOf(mark.at);
         g.fillStyle = SHAPE_COLOURS.moment;
-        g.globalAlpha = 0.4 + 0.6 * mark.strength;
+        // Another moment input's marks show faintly, to line up with; only the lane's own are edited.
+        g.globalAlpha = (0.4 + 0.6 * mark.strength) * (mark.word === laneMoment ? 1 : 0.25);
         g.fillRect(x - 1, 0, 2, h);
         g.beginPath();
         g.moveTo(x - 7, h - 4);
@@ -1247,13 +1432,15 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       for (const [i, mark] of record.marks.entries()) {
         if (!isSpan(mark)) continue;
         const [a, b] = [xOf(mark.start), xOf(mark.end)];
+        const own = mark.word === laneSpan ? 1 : 0.25;
         g.fillStyle = SHAPE_COLOURS.span;
-        g.globalAlpha = 0.25 + 0.35 * mark.strength;
+        g.globalAlpha = (0.25 + 0.35 * mark.strength) * own;
         g.fillRect(a, 6, b - a, h - 12);
-        g.globalAlpha = 1;
+        g.globalAlpha = own;
         // Handles at both ends.
         g.fillRect(a, 6, 3, h - 12);
         g.fillRect(b - 3, 6, 3, h - 12);
+        g.globalAlpha = 1;
         if (i === chosen) {
           g.strokeStyle = "#fff";
           g.lineWidth = 2;
@@ -1320,6 +1507,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     roving();
   };
 
+  setJob(job);
   new ResizeObserver(() => draw()).observe(scroller);
   scroller.addEventListener("focus", () => drawHead());
   scroller.addEventListener("blur", () => drawHead());
@@ -1360,11 +1548,14 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         opened = undefined;
         cursor = 0;
         zoomTo(0);
+        // Another sound opens on its wave, nothing in hand.
+        if (job !== "") setJob("view");
       }
       if (chosen !== undefined && chosen >= next.marks.length) chosen = undefined;
       $<HTMLElement>(".wave-name").textContent = next.name;
       // A sound is broadcast: every entity that listens to its marks hears it (docs/signals-plan.md).
-      const heard = host.heardBy(next).map(({ label }) => label);
+      const heard = host.heardBy(usedWords(next)).map(({ label }) => label);
+      showRows(next);
       const drivesNow = heard.join(", ");
       if (drivesNow !== drivesShown) {
         drivesShown = drivesNow;

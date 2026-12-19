@@ -1033,6 +1033,19 @@ The owner: inputs are defined arbitrarily, as data, with their own shaping; a si
 
 Checked: 229 tests, among them a seventh input given only as data, bound, marked and heard; the build; in Chromium on an iPhone 13, a tap, the example sound (heard by both circles, the circle swelling), the metronome switched on from the device chain, the pads. No errors.
 
+### Step 55: the sound editor on phones, one job at a time (signals plan, step 5)
+
+From the owner: too much at once when editing a sound on a phone; a sound should open on its waveform, like the preview, then a tool; one lane at a time; every mark previewed on the wave to see where things line up; the scene stays in view. Built from `docs/mockups/sound-focus.html`, frames 1 to 4:
+
+- A sound chosen opens on its own, with ‹ Sounds back to the list.
+- **View**: the wave, tall, with every lane drawn on it, and a row per input it uses; touching the wave plays from there.
+- **Trim**, **Lanes** and **Heard by** along the bottom; each shows only what it needs, its buttons included. Lanes edits one input, chosen from chips over every defined input; marks of other inputs are faint, to line up with. A chosen mark or level point draws a dashed guide, with its time, through the wave and the lane.
+- On a larger screen nothing is taken away; the chips are added and choose which input the beat and hold lanes edit.
+
+Checked: 229 tests; the build; in Chromium on an iPhone 13, the example sound through View, Trim, Lanes (a beat chosen, the guide at 1.20 s; then amount), Heard by and back; a desktop. No errors.
+
+Not built: the input's shaping shown under its lane, and a new input from ＋ (frame 5), which the owner put off.
+
 ## Not built yet, or open
 
 | Item | Status |
