@@ -31,6 +31,17 @@ export interface SoundRecord {
   readonly added: number;
 }
 
+/**
+ * A copy of `blob` held in memory. A sound's audio read from the store is, on
+ * an iPhone, a reference to a file the store keeps, and the store deletes that
+ * file when the sound is deleted or its audio replaced (a trim): kept for
+ * Undo, it could then no longer be read, and putting it back failed. Audio
+ * kept for Undo is copied first (step 73).
+ */
+export async function inMemory(blob: Blob): Promise<Blob> {
+  return new Blob([await blob.arrayBuffer()], { type: blob.type });
+}
+
 export interface SoundStore {
   list(): Promise<SoundRecord[]>;
   put(record: SoundRecord): Promise<void>;

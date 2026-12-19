@@ -1258,6 +1258,12 @@ The player now makes the audio anew when asking is not enough (`web/audio/player
 
 The owner, of the Sounds list's lines of words ("2.6 s · 1 hold (note), 2 beats (hit) · → circle, small circle"): "a phase diagram would be a better summary". Each row now shows the sound as a strip over its length (`summaryStrip` in `web/ui/sounds.ts`), as the clip editor previews it on the wave: the waveform faint, each hold a band along the bottom, each beat a line, each level a line at its height through its curves, each in its shape's colour. Under it stay its length and who hears it; the full words are kept for a screen reader. A strip is drawn again only when its words or waveform change. Not done: a playhead along the strip while the sound plays. Checked: type check, 269 tests, build; on an emulated phone, the wind-up's row shows its hold, its beat and its followed amount.
 
+### Step 73: Undo brings a deleted sound back on an iPhone (the owner's bug)
+
+The owner, on an iPhone: deleting a sound and pressing Undo said "Couldn't bring Ice barrage sound back: this device's storage may be full", though nothing had changed. A sound's audio read from the store is, on an iPhone, a reference to a file the store keeps, and deleting the sound deletes that file: the copy kept for Undo could no longer be read, so putting it back failed, and the message blamed storage. Trimming keeps the audio before it for Undo the same way, and the store replaces that file when it writes the trimmed audio, so undoing a trim would have failed too.
+
+Both now copy the audio into memory first (`inMemory`, `web/audio/store.ts`): a sound's audio before it is deleted, and before it is trimmed. If putting a sound back still fails, it is held while the page is open and the message offers Try again. Checked: type check, 269 tests, build; on an emulated phone, delete then Undo brings the wind-up back, and a trim to 1 s then Undo brings back all 2 s. Chromium keeps audio read from the store in memory, so the iPhone's case is checked on one.
+
 ## Not built yet, or open
 
 | Item | Status |

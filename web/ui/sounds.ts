@@ -9,7 +9,7 @@
 // While a sound plays, its marks drive the entity it targets (`frame`), and
 // the page shows it as a generator on each word it marks.
 
-import type { SoundRecord, SoundStore } from "../audio/store.ts";
+import { inMemory, type SoundRecord, type SoundStore } from "../audio/store.ts";
 import { monoSamples, peaksOf, trimmed, type Player } from "../audio/player.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
@@ -443,11 +443,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     if (previous === undefined || record.marks !== previous.marks || record.levels !== previous.levels || record.length !== previous.length) hooks.changed();
   };
 
-  const remove = async (record: SoundRecord) => {
+  const remove = async (given: SoundRecord) => {
+    // Its audio, copied before the store lets its own copy go, so Undo can put it back.
+    let record: SoundRecord;
     try {
+      record = { ...given, bytes: await inMemory(given.bytes) };
       await store!.remove(record.id);
     } catch {
-      say(`Couldn't delete ${record.name}.`);
+      say(`Couldn't delete ${given.name}.`);
       return;
     }
     player.stop(record.id);
@@ -471,24 +474,28 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     }, UNDO_FOR);
     removed = { record, timer: expire() };
     hooks.changed();
+    /** Put it back. If that fails, it is still held here: it can be tried again while the page is open. */
+    const bringBack = async () => {
+      if (sounds.some((sound) => sound.id === record.id)) return;
+      if (removed?.record === record) window.clearTimeout(removed.timer);
+      if (removed?.record === record) removed = undefined;
+      try {
+        await store!.put(record);
+      } catch {
+        say(`Couldn't bring ${record.name} back: this device's storage may be full.`, { label: "Try again", act: () => void bringBack() });
+        return;
+      }
+      sounds = [...sounds, record].sort((a, b) => a.added - b.added);
+      chosen = record.id;
+      say(`${record.name} is back.`);
+      show();
+      hooks.changed();
+      list.querySelector<HTMLElement>(`li[data-id="${record.id}"] .name`)?.focus();
+    };
     const [undoButton] = say(`${record.name} deleted.`, {
       label: "Undo",
-      act: async () => {
-        if (removed?.record !== record) return;
-        window.clearTimeout(removed.timer);
-        removed = undefined;
-        try {
-          await store!.put(record);
-        } catch {
-          say(`Couldn't bring ${record.name} back: this device's storage may be full.`);
-          return;
-        }
-        sounds = [...sounds, record].sort((a, b) => a.added - b.added);
-        chosen = record.id;
-        say(`${record.name} is back.`);
-        show();
-        hooks.changed();
-        list.querySelector<HTMLElement>(`li[data-id="${record.id}"] .name`)?.focus();
+      act: () => {
+        if (removed?.record === record) void bringBack();
       },
     });
     show();
