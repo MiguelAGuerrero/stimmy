@@ -24,7 +24,15 @@ export interface Soundboard {
   entered(): void;
 }
 
-export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard {
+/**
+ * `act` starts (`down`) or stops a sound as the person's act (web/acts.ts), so
+ * a loop can record it; by default the sound is played or stopped directly.
+ */
+export function attachSoundboard(
+  board: HTMLElement,
+  sounds: Sounds,
+  act: (id: string, down: boolean) => void = (id, down) => (down ? sounds.restart(id) : sounds.stop(id)),
+): Soundboard {
   let timer: number | undefined;
   const wake = () => {
     board.classList.remove("faded");
@@ -44,7 +52,7 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
 
   const fire = (id: string) => {
     wake();
-    sounds.restart(id);
+    act(id, true);
   };
 
   const update = () => {
@@ -123,7 +131,7 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
     stop.hidden = true;
     stop.addEventListener("click", () => {
       wake();
-      sounds.stop(id);
+      act(id, false);
       // The ■ hides as the sound stops: keep the keyboard on its pad.
       play.focus();
     });

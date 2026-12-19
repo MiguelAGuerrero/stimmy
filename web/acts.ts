@@ -1,0 +1,67 @@
+// Acts: what the person does, at the edge where the person meets the app
+// (docs/loops-plan.md). Every act passes through here: a finger or key
+// starting or stopping a hold of an entity's input, and a source started or
+// stopped (a pad, its ■). Each is applied as it always was, and told to
+// whoever listens, such as a loop being recorded.
+//
+// An act names what it acts on, never what follows from it: a sound started
+// gives its own signals, which are not acts. So a loop that records acts
+// records causes, and plays a sound again by starting it again.
+
+import type { Hand } from "./ui/hand.ts";
+
+/** What an act acts on: an entity's input, held or let go, or a source, started or stopped. */
+export type Target =
+  | { readonly entity: string; readonly input: string }
+  | { readonly source: string };
+
+export interface Act {
+  readonly target: Target;
+  /** Starts (a hold, a source) or stops. */
+  readonly down: boolean;
+  /** Who does it: a finger ("pointer 1"), a key ("key f"), a pad, or a loop ("loop 2 pointer 1"). */
+  readonly owner: string;
+}
+
+/** Owners that are loops, whose acts are never recorded (the feedback guard). */
+export const LOOP_OWNER = "loop ";
+export const isLoopOwner = (owner: string) => owner.startsWith(LOOP_OWNER);
+
+/** A source's name: what kind it is and which, such as `sound:<id>`. */
+export const soundSource = (id: string) => `sound:${id}`;
+
+export interface Acts {
+  /** Do an act and tell those who listen. */
+  apply(act: Act): void;
+  /** Hear every act, after it is applied. Returns a function that stops listening. */
+  listen(listener: (act: Act) => void): () => void;
+  /** A Hand whose holds are acts, for the gestures, the keys and the pads. Reading is the hand's own. */
+  readonly hand: Hand;
+}
+
+/**
+ * Acts on `hand` and on the sources: `source(name, down)` starts or stops the
+ * source called `name`.
+ */
+export function createActs(hand: Hand, source: (name: string, down: boolean) => void): Acts {
+  const listeners = new Set<(act: Act) => void>();
+  const apply = (act: Act) => {
+    const target = act.target;
+    if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down);
+    else source(target.source, act.down);
+    for (const listener of listeners) listener(act);
+  };
+  return {
+    apply,
+    listen(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    hand: {
+      set: (entity, input, owner, down) => apply({ target: { entity, input }, down, owner }),
+      read: (entity, input) => hand.read(entity, input),
+      isHeld: (entity, input) => hand.isHeld(entity, input),
+      releaseAll: () => hand.releaseAll(),
+    },
+  };
+}

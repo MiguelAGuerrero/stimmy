@@ -1,0 +1,111 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createActs, type Act } from "../web/acts.ts";
+import { createHand } from "../web/ui/hand.ts";
+import { advance, close, letGo, marksOf, play, record, SHORTEST_LOOP, startRecording } from "../web/sources/loop.ts";
+
+const tap = (down: boolean, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner });
+const pad = (down: boolean): Act => ({ target: { source: "sound:a" }, down, owner: "pad" });
+const brief = (acts: readonly Act[]) => acts.map((a) => `${"entity" in a.target ? a.target.input : a.target.source} ${a.down ? "down" : "up"} ${a.owner}`);
+
+test("acts are applied and heard; the hand's holds are acts", () => {
+  const hand = createHand();
+  const started: string[] = [];
+  const acts = createActs(hand, (name, down) => started.push(`${name} ${down}`));
+  const heard: Act[] = [];
+  acts.listen((act) => heard.push(act));
+  acts.hand.set("circle", "hit", "pointer 1", true);
+  acts.apply(pad(true));
+  assert.equal(hand.read("circle", "hit"), 1);
+  assert.deepEqual(started, ["sound:a true"]);
+  assert.deepEqual(brief(heard), ["hit down pointer 1", "sound:a down pad"]);
+});
+
+test("a recording starts at the first act, and a stop before any start is not one", () => {
+  const recording = startRecording();
+  record(recording, tap(false), 1);
+  assert.equal(recording.start, undefined, "a finger lifting that was down before");
+  record(recording, tap(true), 2);
+  record(recording, tap(false), 2.1);
+  record(recording, pad(true), 2.5);
+  const loop = close(recording, 3)!;
+  assert.equal(loop.length, 1);
+  assert.deepEqual(loop.acts.map((a) => a.at.toFixed(2)), ["0.00", "0.10", "0.50"]);
+});
+
+test("a loop's own acts are never recorded", () => {
+  const recording = startRecording();
+  record(recording, tap(true, "loop 1 pointer 1"), 0);
+  assert.equal(close(recording, 1), undefined);
+});
+
+test("a hold still down is let go at the loop's end; a sound started plays out", () => {
+  const recording = startRecording();
+  record(recording, tap(true), 0);
+  record(recording, pad(true), 0.2);
+  const loop = close(recording, 1)!;
+  assert.deepEqual(brief(loop.acts), ["hit down pointer 1", "sound:a down pad", "hit up pointer 1"]);
+  assert.equal(loop.acts.at(-1)!.at, 1);
+});
+
+test("a stop with no start in the recording is dropped", () => {
+  const recording = startRecording();
+  record(recording, pad(true), 0);
+  record(recording, tap(false, "pointer 2"), 0.1);
+  assert.deepEqual(brief(close(recording, 1)!.acts), ["sound:a down pad"]);
+});
+
+test("a loop closed at once is still the shortest length", () => {
+  const recording = startRecording();
+  record(recording, tap(true), 5);
+  assert.equal(close(recording, 5)!.length, SHORTEST_LOOP);
+});
+
+test("playing gives each act once a pass, under the loop's own owner, wrapping", () => {
+  const recording = startRecording();
+  record(recording, tap(true), 0);
+  record(recording, tap(false), 0.1);
+  record(recording, tap(true), 0.5);
+  record(recording, tap(false), 0.6);
+  const playing = play(close(recording, 1)!, 2);
+  const given: string[] = [];
+  for (let i = 0; i < 240; i++) for (const act of advance(playing, 1 / 120)) given.push(`${act.down ? "down" : "up"} ${act.owner}`);
+  // Two passes of four acts.
+  assert.equal(given.length, 8);
+  assert.equal(given[0], "down loop 2 pointer 1");
+  assert.equal(given.filter((g) => g.startsWith("down")).length, 4);
+});
+
+test("the end's let-go comes before the next pass's start", () => {
+  const recording = startRecording();
+  record(recording, tap(true), 0);
+  const playing = play(close(recording, 0.5)!, 1);
+  const order: string[] = [];
+  for (let i = 0; i < 70; i++) for (const act of advance(playing, 1 / 120)) order.push(act.down ? "down" : "up");
+  assert.deepEqual(order, ["down", "up", "down"]);
+});
+
+test("muted, a loop keeps its time and gives nothing; letting go stops what it holds", () => {
+  const recording = startRecording();
+  record(recording, tap(true), 0);
+  record(recording, tap(false), 0.4);
+  const playing = play(close(recording, 1)!, 1);
+  advance(playing, 0.1);
+  assert.equal(playing.held.size, 1);
+  assert.deepEqual(brief(letGo(playing)), ["hit up loop 1 pointer 1"]);
+  playing.muted = true;
+  assert.deepEqual(advance(playing, 1), []);
+  assert.ok(Math.abs(playing.position - 0.1) < 1e-9, "a whole pass later, at the same place");
+});
+
+test("a ring's marks: a hold from its start to its stop, a source a point", () => {
+  const recording = startRecording();
+  record(recording, tap(true), 0);
+  record(recording, tap(false), 0.5);
+  record(recording, pad(true), 0.75);
+  const loop = close(recording, 1)!;
+  assert.deepEqual(marksOf(loop.acts, loop.length), [
+    { target: { entity: "circle", input: "hit" }, from: 0, to: 0.5 },
+    { target: { source: "sound:a" }, from: 0.75 },
+  ]);
+});

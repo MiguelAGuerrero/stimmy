@@ -1264,6 +1264,16 @@ The owner, on an iPhone: deleting a sound and pressing Undo said "Couldn't bring
 
 Both now copy the audio into memory first (`inMemory`, `web/audio/store.ts`): a sound's audio before it is deleted, and before it is trimmed. If putting a sound back still fails, it is held while the page is open and the message offers Try again. Checked: type check, 269 tests, build; on an emulated phone, delete then Undo brings the wind-up back, and a trim to 1 s then Undo brings back all 2 s. Chromium keeps audio read from the store in memory, so the iPhone's case is checked on one.
 
+### Step 74: loops in Play (the owner's ask)
+
+The owner wanted a remixing surface: interactions that make events over time, from a few basic operations on signals (docs/loops-plan.md). Loops come first. In Play, a Loop button arms a recording that starts with the first act; pressed again, the loop closes there and plays straight away, over and over, while the person plays live on top. Loops stack, each its own length, each a ring with a playhead and a mark per act (a tick for a moment, an arc for a hold, a dot for a sound started). A tap on a ring mutes it; held, it offers Mute and Remove. Live only.
+
+A loop records the person's **acts**, not what they cause (`web/acts.ts`): a hold of an entity's input started or stopped, and a source started or stopped. Gestures, keys, the Inspector's pads and the soundboard all act through it. Played back, an act does what the person did, under the loop's own owner in the Hand, so a pad in a loop starts its sound again and the sound gives its own signals to everyone listening. Nothing is written for sounds: a sound is a source a loop can start. Loops' own acts and sounds' signals are never recorded, which is the feedback guard. The loop model is pure (`web/sources/loop.ts`: record, close, advance with wrapping, let go); the button and rings are `web/ui/looper.ts`. Loops step with the scene, so pausing pauses them.
+
+The plan gained the next stage, from DJ tools and loopers: momentary or latched, loop roll with slip, halve and double, Echo Out, decay per pass, a shared clock with quantize and tap tempo, an XY pad, slices, conditional trigs, mute per input.
+
+Checked: type check, 279 tests (10 new for acts and loops), build; on an emulated phone in Play, four taps recorded and replayed (the circle turns excited without a touch), a second loop stacked, a tap muting the first; a pad recorded in a 3 s loop starts the 2 s wind-up again each pass; a held ring's Remove takes it away. Mockup and plan: `docs/mockups/loops.html`, `docs/loops-plan.md`.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -1282,5 +1292,6 @@ Both now copy the audio into memory first (`inMemory`, `web/audio/store.ts`): a 
 | Event times finer than a step | Sounds are read at each step's own time (step 59); taps still land on a frame's first step. Needs gestures to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | A folded Debug section in the Inspector (step 41) |
+| Operations on signals over time: echo, propagation, a shared clock, decay, halve and double (docs/loops-plan.md) | Loops of the person's acts built (step 74); the rest proposed |
 | Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in the page; the Graph shows them on the scene's inputs (step 65) |
 | The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true while breathing is assigned. With breathing unassigned the page rests (step 22) |

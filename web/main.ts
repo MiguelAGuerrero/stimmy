@@ -35,6 +35,8 @@ import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
 import { useInputs } from "./vocabulary.ts";
 import { attachSoundboard, type Soundboard } from "./ui/soundboard.ts";
+import { createActs, soundSource } from "./acts.ts";
+import { attachLooper } from "./ui/looper.ts";
 import { createPlayer } from "./audio/player.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
 
@@ -160,6 +162,19 @@ const fromSoundKey = (key: string) => {
 
 /** What fingers and keys are holding, per entity. */
 const hand = createHand();
+/**
+ * What the person does passes through here: holds on the hand, and sources
+ * started or stopped (web/acts.ts), so a loop can record it. A source is
+ * named by kind: `sound:<id>`.
+ */
+const acts = createActs(hand, (name, down) => {
+  const id = /^sound:(.+)$/.exec(name)?.[1];
+  if (id === undefined) return;
+  if (down) sounds?.restart(id);
+  else sounds?.stop(id);
+});
+/** Loops of what the person did, in Play (ui/looper.ts): stepped with the scene. */
+const looper = attachLooper(document.querySelector("#looper")!, acts);
 
 /**
  * What each entity heard this frame, by input: its sliders and the hand,
@@ -242,7 +257,7 @@ function frame(now: number): void {
   if (JSON.stringify(heard) !== JSON.stringify(inputs)) changed = true;
   inputs = heard;
   // A source that is on changes over time by itself, so never rest while one is.
-  if (sources.some((source) => source.state) || sounds?.active()) changed = true;
+  if (sources.some((source) => source.state) || sounds?.active() || looper.active()) changed = true;
   if (!changed && isSceneSettled(world)) {
     // Idle: time still passes, so the next active step is one frame long, not
     // zero (which would swallow a tap) and not the whole pause.
@@ -283,6 +298,7 @@ function frame(now: number): void {
   drawing.sync(world, shownInScene);
   renderer.render(stage, camera);
   markSelection();
+  looper.update();
   const t2 = performance.now();
   timing.step = t1 - t0;
   showData(steps * STEP);
@@ -296,6 +312,8 @@ function frame(now: number): void {
  */
 function stepOnce(behind: number): void {
   const dt = STEP;
+  // Loops do what the person did, on the scene's clock, before anything is read.
+  looper.step(dt);
   for (const source of sources) {
     if (!source.state) continue;
     const settings = Object.fromEntries(Object.entries(source.settings).map(([name, setting]) => [name, setting.value]));
@@ -390,7 +408,7 @@ function showPanels(): void {
     label: labelOf(name),
     ...(live.parent === undefined ? {} : { parentLabel: labelOf(live.parent) }),
     gestures: GESTURES,
-    pad: (input, down, owner) => hand.set(name, input, owner, down),
+    pad: (input, down, owner) => acts.hand.set(name, input, owner, down),
     held: (input) => hand.isHeld(name, input),
     generators: (input) => [
       ...sources.filter((source) => source.drives === input).map((source) => ({ name: source.name, on: source.state !== undefined })),
@@ -510,6 +528,7 @@ const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode === "play") soundboard?.entered();
+  else looper.leave();
   // Only the Graph's own showing, and the layout, change what it draws.
   const now = `${shell.showing("graph")}${window.matchMedia(PHONE).matches ? " phone" : ""}`;
   if (now !== shown) {
@@ -546,7 +565,20 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   },
 });
 // In Play mode, the sounds are pads along the bottom of the scene.
-soundboard = attachSoundboard(document.querySelector("#soundboard")!, sounds);
+soundboard = attachSoundboard(document.querySelector("#soundboard")!, sounds, (id, down) => acts.apply({ target: { source: soundSource(id) }, down, owner: "pad" }));
+// The looper sits just above the soundboard, whose height changes with its rows.
+{
+  const board = document.querySelector<HTMLElement>("#soundboard")!;
+  const looperElement = document.querySelector<HTMLElement>("#looper")!;
+  const place = () => {
+    const below = !board.hidden && !board.classList.contains("side") && board.offsetHeight > 0;
+    if (below) looperElement.style.setProperty("--board-height", `${board.offsetHeight}px`);
+    else looperElement.style.removeProperty("--board-height");
+  };
+  new ResizeObserver(place).observe(board);
+  new MutationObserver(place).observe(board, { attributes: true, attributeFilter: ["hidden", "class"] });
+  place();
+}
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {
@@ -756,7 +788,7 @@ function select(name: string): void {
 
 // Gestures: a touch on an entity selects it and taps it; held, it holds
 // (ui/gestures.ts).
-attachGestures(canvas, hand, {
+attachGestures(canvas, acts.hand, {
   touch: BINDINGS.touch,
   hit: (x, y) => {
     // Where each entity is on screen: the scene's origin plus its position. A
@@ -794,7 +826,7 @@ window.addEventListener("keydown", (event) => {
   const input = KEYS[key];
   if (input === undefined || event.repeat || keysDown.has(key) || event.metaKey || event.ctrlKey || event.altKey || typing(event)) return;
   keysDown.set(key, selected);
-  hand.set(selected, input, `key ${key}`, true);
+  acts.hand.set(selected, input, `key ${key}`, true);
 });
 window.addEventListener("keyup", (event) => {
   const key = event.key.toLowerCase();
@@ -802,7 +834,7 @@ window.addEventListener("keyup", (event) => {
   const entity = keysDown.get(key);
   if (input === undefined || entity === undefined) return;
   keysDown.delete(key);
-  hand.set(entity, input, `key ${key}`, false);
+  acts.hand.set(entity, input, `key ${key}`, false);
 });
 // A key released while the window is not focused is never reported: let go of everything.
 window.addEventListener("blur", () => {

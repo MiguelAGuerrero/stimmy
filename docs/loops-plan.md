@@ -2,7 +2,7 @@
 
 The owner's direction after step 73, distilled into a plan. It is the first, smallest piece of a wider idea: a surface on which a person changes how signals happen over time (echo, propagation, wind-ups, loops), built from a few basic operations rather than one feature each. Loops come first. Mockup: [mockups/loops.html](mockups/loops.html) (screenshot `mockups/loops.png`).
 
-Status: **proposed**, for the owner to approve. Nothing built.
+Status: **built** (step 74), as below; the next stage, from DJ tools, is proposed.
 
 ## The wider idea, distilled
 
@@ -84,9 +84,17 @@ All in `web/`, beside the other sources; the engine is untouched.
 
 This is the "buffer and repeat" of the wider idea done in the page. When occurrences become data in the engine (a queue of future occurrences in `State`), the loop moves there unchanged in meaning; `Act` is the seam.
 
+**As built (step 74).** As planned, with these differences:
+- Acts are timed when they are applied (`performance.now()`), not from the event's `timeStamp`: a hold that begins 0.25 s into a touch comes from a timer, not an event, and one clock serves both. The difference is well under a millisecond.
+- Loops replay at each engine step (`looper.step`, 1/120 s), not each frame, so replayed timing is finer than the limit below feared.
+- The Inspector's pads, the keys and the gestures all act through `acts.hand`, a Hand whose holds are acts; the soundboard takes an `act` hook. `showPanels` letting go of a pad key stays on the plain hand: it is not the person's act.
+- Leaving Play while recording closes the loop there, and keeps it; while armed, cancels.
+- A muted loop keeps the page awake, since its time must keep moving.
+- The looper sits above the soundboard, following its height (`--board-height`); with the board at the side in landscape, at the bottom.
+
 ## Limits, known
 
-- **Replayed timing is per frame.** Recording keeps exact times, but a replayed act lands on the frame it falls in, as a finger's does: up to one frame early or late, not drifting (the loop's clock is the scene's). Finer needs gestures carrying timestamps into the engine, already on the open list.
+- **Replayed timing is per step.** Recording keeps exact times, but a replayed act lands on the engine step it falls in: up to 1/120 s off, not drifting (the loop's clock is the scene's). Finer needs occurrences with their own times in the engine, already on the open list.
 - A tap shorter than a frame still reads for one frame, as the Hand latches it.
 
 ## Steps
@@ -100,6 +108,27 @@ This is the "buffer and repeat" of the wider idea done in the page. When occurre
 ## Test of success
 
 A person in Play taps the circle four times, holds it, presses wind-up, presses ■; the circle and the sound repeat that, pass after pass, in time, while they tap the small circle live; a second loop stacks on the first; muting and removing each stop exactly what that loop was doing.
+
+## The next stage: what DJ tools and loopers teach
+
+DJ software and live loopers have settled most of these questions. What they teach, each as the operations above:
+
+| Idea | From | In stimmy | As operations |
+|---|---|---|---|
+| **Momentary or latched** | Pioneer's Beat FX and Pad FX, the SP-404, the Kaoss Pad's Hold | press and hold: an effect while held, gone on lifting; a double tap or a lock keeps it | a gate whose control is the finger |
+| **Loop roll with slip** | Serato's and rekordbox's Slip, Traktor's Loop Roll | while held, the last moment repeats; on lifting, the scene carries on where it would have been | a momentary buffer and repeat |
+| **Halve and double** | every DJ's build: 4, 2, 1, ½ beats, release | a wind-up is a loop halving, a wind-down a loop doubling | a repeat whose period is driven |
+| **Echo Out (freeze)** | Pioneer's Echo, Ableton's Beat Repeat | stop, and what you just did fades in echoes | split, delay, scale below 1, feedback |
+| **Decay per pass** | the Blooper's and Boss loopers' feedback | each pass a little weaker: a loop fades unless refreshed | a scale below 1 on each repeat |
+| **A shared clock, quantize, tap tempo** | DJ sync, Ableton's global quantize, the MPC's swing, tap tempo | loops round to beats and agree; a few taps set the tempo | a clock every repeat reads |
+| **An XY pad** | the Kaoss Pad, Pioneer's X-Pad, Traktor's macros | in Play, the empty space is a pad: across sets the rate, up the decay | knobs driven by a finger's place |
+| **Slicer, hot cues** | Traktor's and Serato's Slicer | a loop's or a sound's marks are its slices, each replayable | a buffer read from a mark |
+| **Conditional trigs** | Elektron's "1 of 2", "every 4th pass", Fill | loops that vary over passes, still deterministic | a gate on the pass count |
+| **Stems, mute groups** | Serato Stems, djay's Neural Mix, Traktor's Remix Decks | mute one input in a loop (its taps), keep the rest | a gate per input |
+
+The line they draw is ours: **material** (loops, sounds) and **how it is played** (roll, echo, halve, decay, sync), with **momentary or latched** as the gesture rule across all of it. For regulation, the ones that return to calm matter most: slip (let go and you are back), decay (things fade by themselves), Echo Out (stopping is a soft fade).
+
+**Next, in order:** (1) a shared clock with quantize and tap tempo, so stacked loops agree; (2) decay per pass; (3) halve and double on a ring's hold menu, for wind-ups and wind-downs; (4) momentary or latched as the rule for every effect after.
 
 ## Open, for later
 
