@@ -82,7 +82,7 @@ test("without breathing, the circle at rest stays still", () => {
   const patch = circleWith(["excitement"]).patch;
   const state = createState(patch);
   for (let i = 0; i < 300; i++) step(patch, state, {}, 0.01);
-  assert.equal(state.values.radius, 80);
+  assert.equal(state.values["disc.radius"], 80);
 });
 
 test("removing breathing while excited keeps the circle excited", () => {

@@ -17,7 +17,7 @@
 // an edit does not lose the editor's place (finding 28.1).
 
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
-import { rangeOfShape } from "../../src/scene/index.ts";
+import { lookOf, rangeOfShape, withProperty } from "../../src/scene/index.ts";
 import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
@@ -109,7 +109,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   // Header.
   const header = el("div", "inspector-head");
   header.append(el("h3", "entity-name", hooks.label));
-  const about = [definition.shape ?? "no shape", ...(hooks.label === name ? [] : [`“${name}” in the scene`]), ...(hooks.parentLabel === undefined ? [] : [`in ${hooks.parentLabel}`])];
+  const about = [lookOf(definition) ?? "no shape", ...(hooks.label === name ? [] : [`“${name}” in the scene`]), ...(hooks.parentLabel === undefined ? [] : [`in ${hooks.parentLabel}`])];
   header.append(el("p", "hint", about.join(" · ")));
   container.append(header);
   // Why an edit was refused, in words a phone shows (28.4).
@@ -162,7 +162,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   // Properties, as modulation bars.
   container.append(el("h4", "", "Properties"));
   const colour = (group: string) => GROUP_COLOURS[Math.max(hooks.modulation.groups.indexOf(group), 0) % GROUP_COLOURS.length]!;
-  for (const [property, spec] of Object.entries(definition.properties)) {
+  for (const [property, spec] of Object.entries(live.entity.patch.properties)) {
     const links = hooks.modulation.links.filter((link) => link.to === property);
     const row = el("details", "modulation");
     row.dataset.property = property;
@@ -218,7 +218,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
         }
         input.setAttribute("aria-invalid", "false");
         // After the change has finished moving focus (Tab), so the rebuild keeps it where it went.
-        setTimeout(() => hooks.setDefinition({ ...definition, properties: { ...definition.properties, [property]: edited } }));
+        setTimeout(() => hooks.setDefinition(withProperty(definition, property, edited)));
       });
       return el("label", "", `${key} `, input);
     };

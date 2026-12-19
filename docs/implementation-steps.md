@@ -1125,6 +1125,20 @@ In the page, the Inspector lists what an entity hears: its parameters, tagged "p
 
 Checked: on a phone, a hold shrinks the circle and brightens it, a steady four taps excite it and a fifth sends a ring, the Inspector lists its four parameters and four heard inputs; the sound editor's Preview still plays through. 247 tests.
 
+### Step 62: components, with a place and typed properties (expressions plan, step 2, second half)
+
+An entity is now made of **components** (model review point 7). A component kind is data (`src/library/components.ts`, named in the registry as `components`): what it is, and each property it can render with a type (length, amount, angle or number), a rest and a range. There are two kinds, the two shapes the renderer draws: a **disc** (radius, glow, fill) and a **ring** (radius, alpha, fill). Every component also has a **place**: `x` and `y` from the entity's centre and a `scale` on its lengths, properties like any other, so a link can move them.
+
+An entity names its components (`components: {disc: {kind: "disc", properties: {radius: {rest: 80, ...}}}}`) and writes only the rests and ranges that differ from its kind. `instantiate` gives it a property per component property, named under the component (`disc.radius`, `disc.fill.h`, `halo.x`), and exposes them all. A property of an unknown kind, an unknown property, or one named both by a component and by the entity itself, is refused. An entity may still name a single `shape` and properties of its own (the ring template does).
+
+The renderer (`web/render/draw.ts`) draws one shape per component, from that component's properties, at the entity's place moved by the component's `x` and `y`, its lengths times its `scale`.
+
+The circle is now a **disc** and a **halo**: a ring 24 px outside the disc's edge that follows it and its colour, unseen at rest and showing with energy (up to 0.6). Its links name the component they move (`energy → disc.radius`); breathing drives `disc.radius` and `disc.glow`; its events carry `disc.radius` and the disc's colour. The small circle is the same at 0.45 of the size.
+
+In the page: the Inspector lists the component properties and writes an edit into the component it belongs to (`withProperty`); it names an entity by what it is made of ("disc + ring", `lookOf`). The Hierarchy's colour, the scene view's framing, the selection mark and the hit test read the entity's first component (`bodyOf`).
+
+Checked: on a phone, taps grow and light the circle with its halo, a steady four excites it and the hold still shrinks it; the sound editor's Preview still plays; no errors. 251 tests.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -1136,8 +1150,8 @@ Checked: on a phone, a hold shrinks the circle and brightens it, a steady four t
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (`mood`: calm, excited, settle), readable anywhere as `"mood=excited"` |
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |
-| A property schema derived from the renderer's shape tree | Proposed: shapes expose properties; a patch is checked against them. Not built |
-| Compound shapes (smooth union of several shapes) | Deferred by the owner until needed |
+| A property schema derived from the renderer's shapes | Built as component kinds (step 62): each kind lists its typed properties. Not yet: the engine refusing a link between types that do not fit |
+| Compound shapes | Several components per entity, each drawn (step 62). A smooth union of shapes is still deferred |
 | Event payloads inside the core's `history` node | Events from the events module carry values; the core's `history` still records times only |
 | Time series of states: history triggered by a clock | Proposed; same primitive |
 | Event times finer than a step | Sounds are read at each step's own time (step 59); taps still land on a frame's first step. Needs gestures to carry their own timestamps |

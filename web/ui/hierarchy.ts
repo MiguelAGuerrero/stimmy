@@ -11,7 +11,7 @@
 // It reads entities through their surfaces and their definitions (data), as
 // the renderer does.
 
-import { exposedValues, isLive, type LiveEntity, type Scene } from "../../src/scene/index.ts";
+import { bodyOf, lookOf, exposedValues, isLive, type LiveEntity, type Scene } from "../../src/scene/index.ts";
 
 export interface HierarchyHooks {
   readonly select: (name: string) => void;
@@ -31,7 +31,7 @@ export function activity(live: LiveEntity): number {
   const values = exposedValues(live.entity, live.state);
   let most = 0;
   for (const [name, value] of Object.entries(values)) {
-    const property = live.definition.properties[name];
+    const property = live.entity.patch.properties[name];
     if (property?.range === undefined) continue;
     const { min, max } = property.range;
     if (max > min) most = Math.max(most, Math.abs(value - property.rest) / (max - min));
@@ -39,9 +39,9 @@ export function activity(live: LiveEntity): number {
   return Math.min(most, 1);
 }
 
-/** The entity's fill as a CSS colour, if it exposes one. */
-function fill(values: Readonly<Record<string, number>>): string | undefined {
-  const [l, c, h] = [values["fill.l"], values["fill.c"], values["fill.h"]];
+/** The entity's fill as a CSS colour, if its body has one (`body` is "disc." or ""). */
+function fill(values: Readonly<Record<string, number>>, body = ""): string | undefined {
+  const [l, c, h] = [values[`${body}fill.l`], values[`${body}fill.c`], values[`${body}fill.h`]];
   return l === undefined || c === undefined || h === undefined ? undefined : `oklch(${l} ${c} ${h})`;
 }
 
@@ -92,7 +92,7 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     pick.dataset.key = `pick:${name}`;
     if (hiddenBy !== undefined) pick.setAttribute("aria-description", `hidden with ${hiddenBy}`);
     if (name === selected) pick.setAttribute("aria-current", "true");
-    const glyph = el("span", "glyph", GLYPHS[live.definition.shape ?? ""] ?? "◇");
+    const glyph = el("span", "glyph", GLYPHS[lookOf(live.definition)?.split(" ")[0] ?? ""] ?? "◇");
     glyph.setAttribute("aria-hidden", "true");
     pick.append(glyph, el("span", "label", label));
     pick.addEventListener("click", () => hooks.select(name));
@@ -111,7 +111,7 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     updates.push((world) => {
       const now = world.entities[name]!;
       level.set(activity(now));
-      const colour = fill(exposedValues(now.entity, now.state));
+      const colour = fill(exposedValues(now.entity, now.state), bodyOf(now.definition));
       if (colour !== undefined && colour !== tint) glyph.style.color = tint = colour;
     });
 
@@ -130,7 +130,7 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     const explain = "A template: routes make its instances, which come and go. Live now, of how many it can have.";
     line.title = explain;
     const what = el("span", "pick");
-    const glyph = el("span", "glyph", GLYPHS[template.definition.shape ?? ""] ?? "◇");
+    const glyph = el("span", "glyph", GLYPHS[lookOf(template.definition)?.split(" ")[0] ?? ""] ?? "◇");
     glyph.setAttribute("aria-hidden", "true");
     const count = el("span", "count");
     // The explanation reaches touch and screen readers too, not only a mouse's hover (37.L5).

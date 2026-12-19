@@ -30,7 +30,7 @@ import { renderDeviceChain, type DeviceChain, type GeneratorView } from "./ui/de
 import { renderPatchView, type PatchView } from "./ui/patch-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues } from "../src/scene/index.ts";
+import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, bodyOf } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -419,7 +419,7 @@ function showPanels(): void {
   const chain = deviceChain(name, live.definition, live.racks, LIBRARY);
   // The Timeline's lanes: its properties, and the state machines running now.
   const lanes = {
-    properties: Object.entries(live.definition.properties).map(([property, spec]) => ({ name: property, ...(spec.range === undefined ? {} : { range: spec.range }) })),
+    properties: Object.entries(live.entity.patch.properties).map(([property, spec]) => ({ name: property, ...(spec.range === undefined ? {} : { range: spec.range }) })),
     machines: chain.frames.filter((frame) => frame.assigned).flatMap((frame) => frame.devices.filter((d) => d.kind === "state machine").map((d) => d.id)),
   };
   const key = JSON.stringify(lanes);
@@ -724,7 +724,7 @@ function showData(dt: number): void {
 
 /** How far from an entity's centre must stay in view: its resting radius and some glow. */
 function reach(name: string): number {
-  return (world.entities[name]!.definition.properties.radius?.rest ?? 40) + 30;
+  return (world.entities[name]!.entity.patch.properties[`${bodyOf(world.entities[name]!.definition)}radius`]?.rest ?? 40) + 30;
 }
 
 /**
@@ -746,7 +746,7 @@ function markSelection(): void {
     return;
   }
   const live = world.entities[selected]!;
-  const radius = exposedValues(live.entity, live.state).radius ?? 24;
+  const radius = exposedValues(live.entity, live.state)[`${bodyOf(live.definition)}radius`] ?? 24;
   const centre = origin();
   const at = world.placed[selected]!;
   const size = Math.round(2 * (radius + 10));
@@ -823,7 +823,7 @@ attachGestures(canvas, hand, {
     let nearest = Infinity;
     for (const [name, live] of Object.entries(world.entities)) {
       if (!shownInScene(name)) continue;
-      const reach = Math.max((exposedValues(live.entity, live.state).radius ?? 0) + 12, 44);
+      const reach = Math.max((exposedValues(live.entity, live.state)[`${bodyOf(live.definition)}radius`] ?? 0) + 12, 44);
       const at = world.placed[name]!;
       const distance = Math.hypot(x - centre.x - at.x, y - centre.y - at.y);
       if (distance <= reach && distance < nearest) [hit, nearest] = [name, distance];

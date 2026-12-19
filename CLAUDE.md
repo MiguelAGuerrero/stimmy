@@ -22,6 +22,7 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   library/presets/       presets by how they work: generators, detectors, responses, phases
   library/racks/         library racks (breathing)
   library/expressions/   built-in expressions as data (ramp, pulse)
+  library/components.ts  component kinds (disc, ring): each property with its type, rest and range; every component's place
   library/registry.ts    LIBRARY: the names entity definitions use
   scene/                 entities (definitions as data, instantiate, surface), expressions, the scene and its step, routes, racks, events, pools
 web/                     the app: one consumer of the engine

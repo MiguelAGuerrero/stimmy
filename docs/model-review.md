@@ -85,6 +85,8 @@ Today's `$` substitution stays, for settings only.
 
 **Recommendation.** Give each component an offset, a rotation and a scale relative to its entity, so composite entities (a flower of six petals) can be built. Give properties a type, kept with the component kind: number (with a unit), angle (wraps), colour (one value, mixed in OKLCH), position. A link between types that do not fit is refused by the engine and drawn red in the editor rather than being impossible to draw.
 
+**As built (step 62):** component kinds as data (`src/library/components.ts`): a disc and a ring, each listing its properties with a type (length, amount, angle, number), a rest and a range. An entity names its components (`components`) and changes only the rests and ranges it needs; a component `disc` gives it properties `disc.radius`, `disc.fill.h` .... Every component has a place, `x`, `y` and `scale`, which are properties like any other and so can be driven. The renderer draws one shape per component. Not yet: rotation (no kind draws anything that turns), nesting, a colour as one value (still three channels), and the engine refusing a link between types that do not fit.
+
 ### 8. How a link combines with others: blend modes
 
 **What they do.** Unity's Animator layers are override or additive. Bitwig's modulation is added to the knob's value, and the target's range clips the sum. Photoshop and the shader editors offer blend modes. Each tool lets the author choose how two influences on one value combine.

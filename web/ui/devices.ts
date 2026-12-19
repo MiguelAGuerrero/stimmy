@@ -14,7 +14,7 @@
 // Every number shown carries its path in the definition, so an edit is
 // `setAt(definition, path, value)`: a new definition, which the scene rebuilds.
 
-import type { EntityDefinition, Registry } from "../../src/scene/index.ts";
+import { propertiesOfComponents, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 
 export type DeviceKind = "generator" | "detector" | "response" | "state machine" | "primitive";
 
@@ -109,7 +109,7 @@ const label = (path: Path) => path.filter((key) => key !== "states" && key !== "
 export function deviceChain(name: string, definition: EntityDefinition, assigned: readonly string[], registry: Registry): Chain {
   const racks = Object.entries(definition.racks ?? {}) as [string, Record_][];
   // Every name a reference could mean: nodes of every frame, inputs, properties.
-  const known = new Set<string>([...Object.keys(definition.nodes), ...Object.keys(definition.exposes.parameters ?? {}), ...Object.keys(definition.properties)]);
+  const known = new Set<string>([...Object.keys(definition.nodes), ...Object.keys(definition.exposes.parameters ?? {}), ...Object.keys(definition.properties), ...Object.keys(propertiesOfComponents(definition, registry))]);
   for (const [, rack] of racks) {
     if (isRecord(rack.nodes)) for (const id of Object.keys(rack.nodes)) known.add(id);
     if (typeof rack.id === "string") known.add(rack.id);

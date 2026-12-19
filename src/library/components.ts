@@ -1,0 +1,44 @@
+// Component kinds: what an entity can be made of, as data (docs/model-review.md,
+// point 7). Each kind lists every property it can render, with its type, its
+// rest and its range. An entity names its components and changes only the
+// rests and ranges it needs (`components` in src/scene/entity.ts); a component
+// `disc` gives the entity properties `disc.radius`, `disc.glow` ...
+//
+// Every component also has a place relative to its entity: `x` and `y` in CSS
+// pixels and a `scale`. The engine knows nothing of drawing: the renderer
+// (web/render/shapes.ts) draws each kind from these names.
+
+import type { ComponentKind, PropertyKind } from "../scene/index.ts";
+
+/** What every component has: where it sits relative to its entity, and how large. */
+export const PLACE: Readonly<Record<string, PropertyKind>> = {
+  x: { type: "length", rest: 0, about: "across from the entity's centre" },
+  y: { type: "length", rest: 0, about: "down from the entity's centre" },
+  scale: { type: "number", rest: 1, range: { min: 0, max: 10 }, about: "its lengths, multiplied" },
+};
+
+/** A colour in OKLCH, one property per channel: lightness, chroma, and hue in degrees (it wraps). */
+const colour = (name: string, l: number, c: number, h: number): Record<string, PropertyKind> => ({
+  [`${name}.l`]: { type: "amount", rest: l, range: { min: 0, max: 1 }, about: `${name}: lightness` },
+  [`${name}.c`]: { type: "number", rest: c, range: { min: 0, max: 0.37 }, about: `${name}: chroma` },
+  [`${name}.h`]: { type: "angle", rest: h, about: `${name}: hue` },
+});
+
+export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
+  disc: {
+    about: "a filled circle, with a halo of glow",
+    properties: {
+      radius: { type: "length", rest: 80, range: { min: 0, max: 1000 }, about: "from its centre to its edge" },
+      glow: { type: "amount", rest: 0, range: { min: 0, max: 1 }, about: "how much it lights up, and its halo" },
+      ...colour("fill", 0.812, 0.086, 258.2),
+    },
+  },
+  ring: {
+    about: "a thin glowing outline",
+    properties: {
+      radius: { type: "length", rest: 80, range: { min: 0, max: 1000 }, about: "from its centre to the line" },
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how visible it is" },
+      ...colour("fill", 0.812, 0.086, 258.2),
+    },
+  },
+};

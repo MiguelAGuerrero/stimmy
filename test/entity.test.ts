@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assemble, checkEntity, eventRules, exposedValues, instantiate, buildNodes, type Entity, type EntityDefinition, collectEvents } from "../src/scene/index.ts";
+import { assemble, bodyOf, checkEntity, eventRules, exposedValues, instantiate, buildNodes, lookOf, withProperty, type Entity, type EntityDefinition, collectEvents } from "../src/scene/index.ts";
 import { compile, createState, step } from "../src/core/index.ts";
 import { gate, LIBRARY } from "../src/library/index.ts";
 import { readFileSync } from "node:fs";
@@ -91,11 +91,13 @@ test("the circle built from JSON runs exactly as the circle built from its defin
 });
 
 test("the circle's red is blue turned the short way to #ff0000", () => {
-  const { properties: p, links } = CIRCLE;
-  const change = colourChange({ l: p["fill.l"].rest, c: p["fill.c"].rest, h: p["fill.h"].rest }, hexToOklch("#ff0000"));
-  for (const channel of ["l", "c", "h"] as const) {
-    const link = links.find((l) => l.from === "redness" && l.to === `fill.${channel}`)!;
-    assert.ok(Math.abs(link.scale - change[channel]) < 1e-9, channel);
+  const p = instantiate(CIRCLE, [], LIBRARY).patch.properties;
+  const change = colourChange({ l: p["disc.fill.l"]!.rest, c: p["disc.fill.c"]!.rest, h: p["disc.fill.h"]!.rest }, hexToOklch("#ff0000"));
+  for (const part of ["disc", "halo"]) {
+    for (const channel of ["l", "c", "h"] as const) {
+      const link = CIRCLE.links.find((l) => l.from === "redness" && l.to === `${part}.fill.${channel}`)!;
+      assert.ok(Math.abs(link.scale - change[channel]) < 1e-9, `${part} ${channel}`);
+    }
   }
 });
 
@@ -146,4 +148,32 @@ test("an entity records which rack brought each of its links, in the order compi
   assert.deepEqual([...new Set(circle.linkRacks!.slice(own))], order);
   const flicker = { nodes: { ...gate("flick", "spark") }, links: [{ from: "flick", to: "warmth", scale: 1 }] };
   assert.deepEqual(assemble(lamp, { flicker }).linkRacks, [null, "flicker"]);
+});
+
+// ---------------------------------------------------------------- components (docs/model-review.md, point 7)
+
+test("components give an entity their kind's properties, named under the component, with the rests it changes", () => {
+  const entity = instantiate(CIRCLE, [], LIBRARY);
+  const p = entity.patch.properties;
+  assert.deepEqual(p["disc.radius"], { rest: 80, range: { min: 20, max: 160 } });
+  assert.equal(p["disc.fill.h"]!.rest, 258.2, "from the kind");
+  assert.deepEqual(p["halo.scale"], { rest: 1, range: { min: 0, max: 10 } }, "every component has a place");
+  assert.equal(p["halo.x"]!.rest, 0);
+  assert.ok(entity.exposes.properties.includes("halo.alpha"), "exposed for the renderer");
+  assert.equal(lookOf(CIRCLE), "disc + ring");
+  assert.equal(bodyOf(CIRCLE), "disc.");
+});
+
+test("a component with an unknown kind or property, or a property named twice, is refused", () => {
+  const base = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } satisfies EntityDefinition;
+  assert.throws(() => instantiate({ ...base, components: { a: { kind: "blob" } } }, [], LIBRARY), /no component kind is called "blob"/);
+  assert.throws(() => instantiate({ ...base, components: { a: { kind: "disc", properties: { width: { rest: 1 } } } } }, [], LIBRARY), /no property "width"/);
+  assert.throws(() => instantiate({ ...base, components: { a: { kind: "disc" } }, properties: { "a.radius": { rest: 1 } } }, [], LIBRARY), /both its own and its component's/);
+});
+
+test("an edit to a component's property goes to that component; any other to the entity's own", () => {
+  const edited = withProperty(CIRCLE, "disc.radius", { rest: 90 });
+  assert.deepEqual(edited.components!.disc!.properties!.radius, { rest: 90 });
+  assert.equal(edited.components!.halo, CIRCLE.components.halo);
+  assert.deepEqual(withProperty(CIRCLE, "spin", { rest: 0 }).properties, { spin: { rest: 0 } });
 });

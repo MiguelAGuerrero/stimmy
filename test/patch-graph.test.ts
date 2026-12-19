@@ -33,12 +33,12 @@ test("the groups are the entity, then its assigned racks, and each named node is
 
 test("wires follow what each node reads, in the colour of the group that reads it", () => {
   assert.equal(wire("input:beat", "node:beatGate")?.group, "circle");
-  assert.equal(wire("node:breath", "property:radius")?.group, "breathing");
-  assert.equal(wire("node:breath", "property:glow")?.group, "breathing");
-  assert.equal(wire("node:mood", "property:fill.h")?.group, "excitement");
+  assert.equal(wire("node:breath", "property:disc.radius")?.group, "breathing");
+  assert.equal(wire("node:breath", "property:disc.glow")?.group, "breathing");
+  assert.equal(wire("node:mood", "property:disc.fill.h")?.group, "excitement");
   assert.equal(wire("node:hits", "node:mood.rhythm")?.group, "excitement");
   // Reading a property is a loop.
-  assert.equal(wire("property:radius", "node:big")?.back, true);
+  assert.equal(wire("property:disc.radius", "node:big")?.back, true);
   assert.equal(wire("input:beat", "node:beatGate")?.back, false);
 });
 

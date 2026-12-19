@@ -130,7 +130,7 @@ test("a spawn route wakes a template instance with the event's values; it first 
   const result = stepScene(world, aimed({ circle: { hit: 1 } }), 0.01);
   assert.equal(result.routed.length, 1);
   const ring = world.templates.ring!.pool.instances[0]!;
-  const radius = world.entities.circle!.state.values.radius!;
+  const radius = world.entities.circle!.state.values["disc.radius"]!;
   assert.deepEqual(ring.start, { from: radius }, "the radius at the end of the hit's step");
   assert.equal(ring.state.values.alpha, 0, "not yet stepped");
   stepScene(world, aimed({}), 0.01);
@@ -166,13 +166,13 @@ test("a give route gives an input for one step, the next, with a carried value",
   // The radius it carries (about 90) is held to "energy"'s range, 0 to 1 (review finding 29.7).
   assert.deepEqual(first.routed.map((r) => (r.kind === "give" ? r.value : -1)), [1]);
   assert.deepEqual(world.pending, [{ input: "energy", value: 1, to: ["other"] }]);
-  assert.equal(world.entities.other!.state.values.radius, 80, "not this step");
+  assert.equal(world.entities.other!.state.values["disc.radius"], 80, "not this step");
   assert.equal(isSceneSettled(world), false, "an input is waiting");
   stepScene(world, aimed({ circle: { hit: 1 } }), 0.01);
-  assert.ok(world.entities.other!.state.values.radius! > 80, "given on the next step");
+  assert.ok(world.entities.other!.state.values["disc.radius"]! > 80, "given on the next step");
   stepScene(world, aimed({ circle: { hit: 1 } }), 0.01);
   stepScene(world, aimed({}), 0.01);
-  assert.equal(world.entities.other!.state.values.radius, 80, "and only for that step");
+  assert.equal(world.entities.other!.state.values["disc.radius"], 80, "and only for that step");
 });
 
 test("routes are checked against the scene when it is made", () => {
@@ -229,8 +229,8 @@ test("a spawned instance is placed relative to the entity that spawned it, and f
 
 test("the small circle pulses when the circle becomes excited, and knows it only through that route", () => {
   const world = createScene(SCENE, LIBRARY);
-  const small = () => world.entities.small!.state.values.radius!;
-  const rest = SCENE.entities.small.definition.properties.radius.rest;
+  const small = () => world.entities.small!.state.values["disc.radius"]!;
+  const rest = SCENE.entities.small.definition.components.disc.properties.radius.rest;
   // Four steady hits on the circle alone: the small one is never touched.
   let excitedAt: number | undefined;
   let pulsed = 0;
@@ -248,7 +248,7 @@ test("the small circle pulses when the circle becomes excited, and knows it only
   let most = 0;
   for (let i = 0; i < 300; i++) {
     stepScene(quiet, aimed({ circle: BAR(i) }), 0.01);
-    most = Math.max(most, quiet.entities.small!.state.values.radius! - rest);
+    most = Math.max(most, quiet.entities.small!.state.values["disc.radius"]! - rest);
   }
   assert.ok(most < 3.5, `breathing only (${most.toFixed(1)} px)`);
 });
@@ -397,4 +397,17 @@ test("the page's scene, read back from JSON, steps exactly as it does (29.18)", 
   }
   assert.deepEqual(b.entities.circle!.state, a.entities.circle!.state);
   assert.deepEqual(b.templates.ring!.pool.instances.map((i) => i.state), a.templates.ring!.pool.instances.map((i) => i.state));
+});
+
+test("the circle's halo, a ring component, shows with a tap and keeps 24 px outside the disc's edge", () => {
+  const world = createScene(SCENE, LIBRARY);
+  const values = () => world.entities.circle!.state.values;
+  assert.equal(values()["halo.alpha"], 0, "unseen at rest");
+  let most = 0;
+  for (let i = 0; i < 60; i++) {
+    stepScene(world, aimed({ circle: i === 0 ? { hit: 1 } : {} }), 1 / 120);
+    most = Math.max(most, values()["halo.alpha"]!);
+    assert.ok(Math.abs(values()["halo.radius"]! - values()["disc.radius"]! - 24) < 1e-9, `step ${i}`);
+  }
+  assert.ok(most > 0.3, `a tap shows it (${most.toFixed(2)})`);
 });

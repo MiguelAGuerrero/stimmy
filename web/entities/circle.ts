@@ -3,7 +3,8 @@
 // scene module builds them (`instantiate` in src/scene/entity.ts, with the
 // library's registry, LIBRARY).
 //
-//   properties  what the renderer draws it with
+//   components  what it is made of: a disc, and a ring around it as a halo;
+//               each gives it properties ("disc.radius") the renderer draws
 //   parameters  what it reacts to: energy, heat, size and beat (in exposes)
 //   nodes       what it does with them: its tremble, and red when big
 //   links       how much each parameter and node moves each property
@@ -24,19 +25,31 @@
 import type { EntityDefinition } from "../../src/scene/index.ts";
 
 export const CIRCLE = {
-  // Drawn as a disc: a filled circle with a halo of glow (web/render/shapes.ts).
-  shape: "disc",
-  properties: {
-    // CSS pixels.
-    radius: { rest: 80, range: { min: 20, max: 160 } },
-    // The rate limit stands in for a safety rule: no link can make it flash.
-    glow: { rest: 0, range: { min: 0, max: 1 }, maxRate: 4 },
-    // The fill colour in OKLCH, one property per channel. Hue has no range: it
-    // goes round a circle, and the renderer reads it that way.
-    "fill.l": { rest: 0.812, range: { min: 0, max: 1 } },
-    "fill.c": { rest: 0.086, range: { min: 0, max: 0.37 } },
-    "fill.h": { rest: 258.2 },
+  // What it is made of (src/library/components.ts): each component's kind
+  // says what properties it has, with their types, rests and ranges; only
+  // what differs is written here.
+  components: {
+    // A filled circle with a glow around it. Its fill rests a soft blue.
+    disc: {
+      kind: "disc",
+      properties: {
+        // CSS pixels.
+        radius: { rest: 80, range: { min: 20, max: 160 } },
+        // The rate limit stands in for a safety rule: no link can make it flash.
+        glow: { rest: 0, range: { min: 0, max: 1 }, maxRate: 4 },
+      },
+    },
+    // A faint outline just outside the disc, seen only when it is lively.
+    halo: {
+      kind: "ring",
+      properties: {
+        // 24 px beyond the disc's edge, moving with it.
+        radius: { rest: 104, range: { min: 0, max: 1000 } },
+        alpha: { rest: 0, range: { min: 0, max: 0.6 }, maxRate: 4 },
+      },
+    },
   },
+  properties: {},
   nodes: {
     // A beat it was given: counted for its mood, and announced as "hit".
     beatGate: { preset: "gate", input: "beat" },
@@ -50,23 +63,31 @@ export const CIRCLE = {
     "shake.centred": { op: "add", a: "shake.wave", b: -0.5 },
     "shake.tense": { op: "clamp", x: "heat", min: 0, max: 1 },
     shake: { op: "multiply", a: "shake.centred", b: "shake.tense" },
-    // Big while the radius, as drawn, is above 115 px. It reads the radius
+    // Big while the disc's radius, as drawn, is above 115 px. It reads the
     // property itself, after its range.
-    big: { op: "compare", a: "radius", test: ">", b: 115 },
+    big: { op: "compare", a: "disc.radius", test: ">", b: 115 },
+    // How far the disc's edge is from its rest: the halo moves with it.
+    "halo.follow": { op: "add", a: "disc.radius", b: -80 },
     // Fades in and out over 0.3 seconds, and drives every colour channel.
     redness: { preset: "transition", input: "big", duration: 0.3, curve: "easeInOut" },
   },
   // What each parameter looks like.
   links: [
-    { from: "energy", to: "radius", scale: 40 },
-    { from: "energy", to: "glow", scale: 1 },
-    { from: "heat", to: "radius", scale: -40 },
-    { from: "heat", to: "glow", scale: 0.9 },
-    { from: "shake", to: "radius", scale: 4 },
-    { from: "size", to: "radius", scale: 20 },
-    { from: "redness", to: "fill.l", scale: -0.18404463938544846 },
-    { from: "redness", to: "fill.c", scale: 0.17168330773615673 },
-    { from: "redness", to: "fill.h", scale: 131.0338851923426 },
+    { from: "energy", to: "disc.radius", scale: 40 },
+    { from: "energy", to: "disc.glow", scale: 1 },
+    { from: "heat", to: "disc.radius", scale: -40 },
+    { from: "heat", to: "disc.glow", scale: 0.9 },
+    { from: "shake", to: "disc.radius", scale: 4 },
+    { from: "size", to: "disc.radius", scale: 20 },
+    { from: "redness", to: "disc.fill.l", scale: -0.18404463938544846 },
+    { from: "redness", to: "disc.fill.c", scale: 0.17168330773615673 },
+    { from: "redness", to: "disc.fill.h", scale: 131.0338851923426 },
+    // The halo follows the disc's edge and its colour, and shows with energy.
+    { from: "halo.follow", to: "halo.radius", scale: 1 },
+    { from: "energy", to: "halo.alpha", scale: 0.6 },
+    { from: "redness", to: "halo.fill.l", scale: -0.18404463938544846 },
+    { from: "redness", to: "halo.fill.c", scale: 0.17168330773615673 },
+    { from: "redness", to: "halo.fill.h", scale: 131.0338851923426 },
   ],
   // What feeds its parameters by default, from the scene's inputs: placed
   // with it, and replaceable by the scene (docs/expressions-plan.md).
@@ -105,7 +126,7 @@ export const CIRCLE = {
   },
   racks: {
     // One slow cycle every 4.5 seconds: the circle swells 6.4 px and glows a little.
-    breathing: { rack: "breathing", about: "swells and glows every 4.5 s", id: "breath", period: 4.5, drives: { radius: 6.4, glow: 0.12 } },
+    breathing: { rack: "breathing", about: "swells and glows every 4.5 s", id: "breath", period: 4.5, drives: { "disc.radius": 6.4, "disc.glow": 0.12 } },
     // The circle's mood. A detection is a hit that completes four evenly spaced
     // hits (a bar of 4/4). It enters "excited", where the hue swings 60 degrees
     // either way, one full swing every two beats of the detected tempo. Excited
@@ -139,12 +160,15 @@ export const CIRCLE = {
         "mood.isExcited": { preset: "gate", input: "mood=excited" },
         "mood.isSettling": { preset: "gate", input: "mood=settle" },
       },
-      links: [{ from: "mood", to: "fill.h", scale: 1 }],
+      links: [
+        { from: "mood", to: "disc.fill.h", scale: 1 },
+        { from: "mood", to: "halo.fill.h", scale: 1 },
+      ],
       events: {
         // A hit that completes a steady bar of four, carrying the tempo.
         beat: { when: "mood.detected", carry: { tempo: "mood.beat" } },
         // A hit while excited, carrying the radius and the colour (l, c, h).
-        "excited hit": { when: "excitedHit", carry: { from: "radius", l: "fill.l", c: "fill.c", h: "fill.h" } },
+        "excited hit": { when: "excitedHit", carry: { from: "disc.radius", l: "disc.fill.l", c: "disc.fill.c", h: "disc.fill.h" } },
         // The mood has just become excited, carrying the tempo.
         excited: { when: "mood.isExcited.on", carry: { tempo: "mood.beat" } },
         // The mood has just begun to settle back.
@@ -153,10 +177,10 @@ export const CIRCLE = {
     },
   },
   exposes: {
-    // Everything the renderer draws it with.
-    properties: ["radius", "glow", "fill.l", "fill.c", "fill.h"],
+    // Properties of its own besides its components' (which it exposes all of).
+    properties: [],
     // A hit landed, carrying the circle's radius at that moment.
-    events: { hit: { when: "beatGate.on", carry: { from: "radius" } } },
+    events: { hit: { when: "beatGate.on", carry: { from: "disc.radius" } } },
     // The named values it reacts to. Its feeds give them from the scene's
     // inputs; a slider or a route can give them too.
     parameters: {

@@ -14,7 +14,7 @@
 // It is built from the running scene, so a rack assigned since shows; `update`
 // rebuilds it only when what it shows has changed.
 
-import type { Registry, Scene } from "../../src/scene/index.ts";
+import { lookOf, type Registry, type Scene } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 
 export interface Project {
@@ -53,12 +53,12 @@ export function attachProject(container: HTMLElement, registry: Registry, select
       const lines = Object.entries(world.entities).map(([name, live]) => ({
         name,
         label: live.label ?? name,
-        shape: live.definition.shape ?? "no shape",
+        shape: lookOf(live.definition) ?? "no shape",
         racks: racksLine(Object.keys(live.definition.racks ?? {}), live.racks),
       }));
       const made = Object.entries(world.templates).map(([name, template]) => ({
         label: template.label ?? name,
-        shape: template.definition.shape ?? "no shape",
+        shape: lookOf(template.definition) ?? "no shape",
         about: `${template.size} at once, each for ${template.pool.lifetime} s`,
       }));
       const key = JSON.stringify([selected, lines, made]);
