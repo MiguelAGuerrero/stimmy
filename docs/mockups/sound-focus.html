@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of a scoped sound editor for phones: one job at a time
+  (Trim, Marks, Levels, Drives), chosen from a bar at the bottom, as Photos
+  and most phone editors do. The wave stays on top in every job; everything
+  else folds away. Not the app: nothing runs, the waveform and times are
+  invented. The screenshot in this folder was taken from it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy sounds: a focused editor (mockup)</title>
+<style>
+  :root {
+    --bg: #07070c; --panel: #0d0d15; --panel2: #161824; --tile: #1c1f30; --line: #262a3d; --text: #d8d8e0; --dim: #8a8fa8;
+    --accent: #5568d8; --handle: #ffd35a;
+    --moment: #ff8c9a; --span: #7fb0ff; --level: #6bdfb0; --direction: #ffc46b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 14px system-ui, sans-serif; }
+  .row { display: flex; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; width: 390px; }
+  figcaption { margin-top: 12px; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { position: relative; width: 390px; height: 780px; overflow: hidden; border: 1px solid #333; border-radius: 36px; background: var(--bg); display: flex; flex-direction: column; }
+  .status { height: 44px; flex: none; }
+  .top { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+  .top .name { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 36px; padding: 0 8px; border-radius: 8px; background: none; border: 1px solid transparent; color: var(--text); font-size: 16px; }
+  .icon-btn.off { opacity: 0.35; }
+  .back { color: #8a9aff; font-size: 15px; }
+  .scene { height: 120px; flex: none; position: relative; background: radial-gradient(circle at 50% 55%, #a7c3ff 0 34px, rgba(140, 170, 255, 0.18) 35px, transparent 70px), #050508; border-bottom: 1px solid var(--line); }
+  .scene span { position: absolute; left: 10px; bottom: 6px; font-size: 11px; color: var(--dim); }
+  .body { flex: 1; overflow: hidden; padding: 12px; display: flex; flex-direction: column; gap: 12px; background: var(--panel); }
+  .wave { position: relative; height: 110px; border-radius: 8px; background: #0e0f18; border: 1px solid #23263a; overflow: hidden; flex: none; }
+  .wave.small { height: 46px; }
+  .wave svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .wave .dimmed { position: absolute; top: 0; bottom: 0; background: #0e0f18c8; }
+  .wave .handle { position: absolute; top: 0; bottom: 0; width: 4px; background: var(--handle); }
+  .wave .handle::after { content: ""; position: absolute; top: 50%; width: 0; height: 0; border: 12px solid transparent; transform: translateY(-50%); }
+  .wave .handle.l::after { left: 4px; border-left: 10px solid var(--handle); border-right: 0; }
+  .wave .handle.r::after { right: 4px; border-right: 10px solid var(--handle); border-left: 0; }
+  .wave .ticks { position: absolute; top: 3px; left: 6px; right: 6px; display: flex; justify-content: space-between; font-size: 10px; color: #ffffff50; }
+  .head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dim); }
+  .field b { display: flex; align-items: center; height: 44px; padding: 0 12px; border-radius: 8px; background: var(--tile); border: 1px solid #4a5280; color: var(--text); font: 500 17px ui-monospace, Menlo, monospace; justify-content: space-between; }
+  .field b small { font: 13px system-ui; color: var(--dim); }
+  .note { font-size: 12px; color: var(--dim); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .action { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 64px; border-radius: 10px; background: var(--tile); border: 1px solid #2e3250; font-size: 13px; }
+  .action .i { font-size: 20px; }
+  .action.primary { background: #2b3258; border-color: #8a9aff; }
+  .action.y .i { color: var(--handle); }
+  .seg { display: flex; border: 1px solid #2e3250; border-radius: 8px; overflow: hidden; }
+  .seg span { flex: 1; text-align: center; padding: 9px 0; font-size: 13px; background: var(--tile); border-left: 1px solid #2e3250; }
+  .seg span:first-child { border-left: 0; }
+  .seg span.on { background: #2b3258; color: #fff; }
+  .lane { position: relative; height: 54px; border-radius: 8px; background: #12131f; border: 1px solid #23263a; flex: none; }
+  .lane .label { position: absolute; left: 8px; top: 5px; font-size: 11px; color: var(--dim); }
+  .beat { position: absolute; top: 6px; bottom: 6px; width: 2px; background: var(--moment); }
+  .beat::after { content: ""; position: absolute; left: -7px; bottom: -2px; border: 8px solid transparent; border-bottom: 12px solid var(--moment); border-top: 0; }
+  .hold { position: absolute; top: 12px; bottom: 10px; border-radius: 4px; background: #7fb0ff66; border-left: 3px solid var(--span); border-right: 3px solid var(--span); }
+  .chosen { outline: 2px solid #fff; outline-offset: 2px; }
+  .detail { padding: 10px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  .detail .line { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+  .pill { padding: 6px 10px; border-radius: 6px; background: var(--tile); border: 1px solid #4a5280; font: 15px ui-monospace, Menlo, monospace; }
+  .del { color: #ff8c9a; }
+  .chips { display: flex; gap: 8px; }
+  .chip { padding: 8px 12px; border-radius: 18px; background: var(--tile); border: 1px solid #2e3250; font-size: 13px; }
+  .chip.on { border-color: var(--level); color: var(--level); background: #163028; }
+  .level { position: relative; height: 150px; border-radius: 8px; background: #12131f; border: 1px solid #23263a; flex: none; overflow: hidden; }
+  .folded { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+  .folded div { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 8px; background: #11121c; border: 1px solid #1f2234; font-size: 12px; color: var(--dim); }
+  .folded div b { color: var(--text); font-weight: 500; }
+  .jobs { display: grid; grid-template-columns: repeat(4, 1fr); height: 64px; padding-bottom: 6px; flex: none; background: var(--panel); border-top: 1px solid var(--line); }
+  .jobs span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--dim); border-top: 2px solid transparent; }
+  .jobs span i { font-style: normal; font-size: 19px; }
+  .jobs span.on { color: #fff; border-top-color: #8a9aff; background: #171a2c; }
+  .jobs span em { font-style: normal; font-size: 10px; color: var(--dim); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- An invented waveform: silence, then a hit and a ringing tail. -->
+    <symbol id="wave" viewBox="0 0 360 100" preserveAspectRatio="none">
+      <rect x="0" y="49" width="360" height="2" fill="#9aa3d6" opacity="0.5" />
+      <path fill="#9aa3d6" d="M250 50 L252 8 L256 14 L262 20 L270 26 L280 31 L292 36 L306 40 L322 44 L340 47 L360 49 L360 51 L340 53 L322 56 L306 60 L292 64 L280 69 L270 74 L262 80 L256 86 L252 92 Z" />
+      <path fill="#9aa3d6" d="M120 50 l2 -10 l2 10 l2 8 Z M170 50 l2 -14 l2 14 l2 10 Z" opacity="0.6" />
+    </symbol>
+  </defs>
+</svg>
+<div class="row">
+
+  <figure>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶</button></div>
+      <div class="scene"><span>the scene stays in view, smaller</span></div>
+      <div class="body">
+        <div class="wave">
+          <svg><use href="#wave" /></svg>
+          <div class="ticks"><span>0</span><span>5</span><span>10</span><span>15</span><span>18.7</span></div>
+          <div class="dimmed" style="left:0;width:63%"></div>
+          <div class="handle l" style="left:63%"></div>
+          <div class="handle r" style="left:calc(100% - 4px)"></div>
+        </div>
+        <div class="fields">
+          <div class="field">Start<b>14.88 <small>s</small></b></div>
+          <div class="field">End<b>18.68 <small>s</small></b></div>
+        </div>
+        <div class="note">Keeps 3.80 s of 18.68 s. Drag the yellow handles, or type.</div>
+        <div class="actions">
+          <div class="action primary y"><span class="i">✂</span>Trim to this</div>
+          <div class="action y"><span class="i">⇥⇤</span>Trim silence</div>
+        </div>
+        <div class="folded">
+          <div><span>Marks</span><b>1 beat, 1 hold ›</b></div>
+          <div><span>Levels</span><b>none ›</b></div>
+        </div>
+      </div>
+      <div class="jobs">
+        <span class="on"><i>✂</i>Trim</span><span><i>▲</i>Marks<em>2</em></span><span><i>◢</i>Levels</span><span><i>→</i>Drives<em>circle</em></span>
+      </div>
+    </div>
+    <figcaption><b>1. Trim.</b> Choosing a sound opens it full height, with one job at a time. Here only the wave, its two handles, start and end, and the two trims show. The other jobs fold to one line each, which opens them.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶</button></div>
+      <div class="scene"><span>a beat swells the circle as it plays</span></div>
+      <div class="body">
+        <div class="wave small"><svg><use href="#wave" /></svg><div class="head" style="left:30%"></div></div>
+        <div class="seg"><span class="on">Beats ▲</span><span>Holds ▬</span></div>
+        <div class="lane" style="height:120px">
+          <span class="label">touch to add a beat · drag one to move it</span>
+          <div class="beat chosen" style="left:72%"></div>
+          <div class="beat" style="left:34%;opacity:0.5"></div>
+        </div>
+        <div class="detail">
+          <div class="line"><span>Beat at</span><span class="pill">2.71 s</span></div>
+          <div class="line"><span>Strength</span><span class="pill">0.80</span></div>
+          <div class="line"><span class="dim">‹ prev · next ›</span><span class="del">Delete</span></div>
+        </div>
+        <div class="actions">
+          <div class="action"><span class="i">✨</span>Wand: mark for me</div>
+          <div class="action"><span class="i">●</span>Record by playing</div>
+        </div>
+      </div>
+      <div class="jobs">
+        <span><i>✂</i>Trim</span><span class="on"><i>▲</i>Marks<em>2</em></span><span><i>◢</i>Levels</span><span><i>→</i>Drives<em>circle</em></span>
+      </div>
+    </div>
+    <figcaption><b>2. Marks.</b> The wave shrinks to a strip for finding your place. One lane at a time, beats or holds, made tall enough to touch. The chosen mark's numbers sit under it, with ‹ › to step between marks.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶</button></div>
+      <div class="scene"><span>the circle grows with the line</span></div>
+      <div class="body">
+        <div class="wave small"><svg><use href="#wave" /></svg></div>
+        <div class="chips"><span class="chip on">Amount</span><span class="chip">Build-up</span><span class="chip">Bend</span></div>
+        <div class="level">
+          <svg viewBox="0 0 360 150" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%">
+            <path d="M0 140 L240 140 L252 20 L300 70 L360 120 L360 150 L0 150 Z" fill="#6bdfb030" />
+            <path d="M0 140 L240 140 L252 20 L300 70 L360 120" stroke="#6bdfb0" stroke-width="2.5" fill="none" />
+            <circle cx="252" cy="20" r="6" fill="#6bdfb0" /><circle cx="252" cy="20" r="11" stroke="#fff" stroke-width="2" fill="none" />
+            <circle cx="300" cy="70" r="5" fill="#6bdfb0" />
+          </svg>
+          <span style="position:absolute;left:8px;top:6px;font-size:11px;color:var(--dim)">drag to draw · touch a point to move it</span>
+        </div>
+        <div class="actions">
+          <div class="action"><span class="i">∿</span>Follow loudness</div>
+          <div class="action"><span class="i">⌫</span>Clear Amount</div>
+        </div>
+      </div>
+      <div class="jobs">
+        <span><i>✂</i>Trim</span><span><i>▲</i>Marks<em>2</em></span><span class="on"><i>◢</i>Levels</span><span><i>→</i>Drives<em>circle</em></span>
+      </div>
+    </div>
+    <figcaption><b>3. Levels.</b> One word at a time, picked from chips, in one tall lane instead of three thin ones.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶</button></div>
+      <div class="scene"><span>&nbsp;</span></div>
+      <div class="body">
+        <div class="wave small"><svg><use href="#wave" /></svg></div>
+        <div class="note">What this sound moves when it plays, or when its pad is touched in Play mode.</div>
+        <div class="seg"><span class="on">circle</span><span>small circle</span></div>
+        <div class="folded" style="margin-top:0">
+          <div><span>▲ beat</span><b>→ circle swells</b></div>
+          <div><span>▬ hold</span><b>→ circle builds, springs on release</b></div>
+          <div><span>◢ Amount</span><b>not drawn</b></div>
+        </div>
+        <div class="folded">
+          <div><span>Name</span><b>New Project ›</b></div>
+          <div><span style="color:#ff8c9a">Delete sound</span><b></b></div>
+        </div>
+      </div>
+      <div class="jobs">
+        <span><i>✂</i>Trim</span><span><i>▲</i>Marks<em>2</em></span><span><i>◢</i>Levels</span><span class="on"><i>→</i>Drives<em>circle</em></span>
+      </div>
+    </div>
+    <figcaption><b>4. Drives.</b> What the sound moves, and what each of its marks does there, plus the sound's name and Delete. The bar's small notes (2, circle) say how things stand without opening each job.</figcaption>
+  </figure>
+
+</div>
+</body>
+</html>
