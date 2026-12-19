@@ -261,6 +261,8 @@
       <h3>Components</h3>
       <div class="item"><svg viewBox="0 0 34 24"><circle cx="17" cy="12" r="9" fill="#9fb4ff"/></svg><b>Disc</b><small class="sig">radius, fill, glow, stroke</small></div>
       <div class="item"><svg viewBox="0 0 34 24"><circle cx="17" cy="12" r="8" fill="none" stroke="#9fb4ff" stroke-width="2"/></svg><b>Ring</b><small class="sig">radius, width, colour</small></div>
+      <div class="item"><svg viewBox="0 0 34 24"><polygon points="17,3 26,20 8,20" fill="#9fb4ff"/></svg><b>Polygon</b><small class="sig">sides, rounding, fill</small></div>
+      <div class="item"><svg viewBox="0 0 34 24"><path d="M4 18 C 12 2, 22 22, 30 6" stroke="#9fb4ff" stroke-width="2" fill="none"/></svg><b>Path</b><small class="sig">drawn, thickness, colour</small></div>
       <h3>Interpreting</h3>
       <div class="item"><svg><use href="#c-shrink"/></svg><b>Map</b><small class="sig"><span class="level">◢</span> → <span class="level">◢</span> · a range to a range</small></div>
       <div class="item"><svg><use href="#c-breathe"/></svg><b>Wobble</b><small class="sig"><span class="level">◢</span> → <span class="level">◢</span> · shakes by an amount</small></div>
@@ -301,7 +303,7 @@
       <div class="hint">Swap the disc for a model and its properties take these wires: energy still means energy, and nothing that feeds the circle changes.</div>
     </aside>
   </div>
-  <figcaption><b>4. Inside the circle.</b> An entity is a game object, made of as many components as it needs. On the left, its inputs: named concepts, what you can do to it. On the right, its components and their physical properties, the things you would edit on a shape in any SVG: radius, glow, fill, stroke, width. Between them, expressions: energy maps to the disc's radius and glow, heat makes it tremble, swing turns its hue. The renderer draws the properties as they are.</figcaption>
+  <figcaption><b>4. Inside the circle.</b> An entity is a game object, made of as many components as it needs. On the left, its inputs: named concepts, what you can do to it. On the right, its components and their physical properties, whatever each kind can render: a disc its radius, glow, fill and stroke; a ring its width. Composite entities like this one are kept in an entity library and placed by name. Between them, expressions: energy maps to the disc's radius and glow, heat makes it tremble, swing turns its hue. The renderer draws the properties as they are.</figcaption>
 </figure>
 </body>
 </html>
