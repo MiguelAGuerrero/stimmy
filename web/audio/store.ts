@@ -19,6 +19,8 @@ export interface SoundRecord {
   readonly marks: readonly Mark[];
   /** Automation: levels drawn over the sound, or following its loudness. Missing in sounds kept before step 50. */
   readonly levels?: readonly LevelLane[];
+  /** Whether it plays round and round, its marks with it, until stopped (a pad then starts and stops it). Missing: once. */
+  readonly loop?: boolean;
   /** Whether the marks are the wand's, untouched. */
   readonly auto: boolean;
   /**

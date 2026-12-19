@@ -50,8 +50,8 @@ import { inputNames, markWords, plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf }
 
 export interface ClipHost {
   buffer(record: SoundRecord): Promise<AudioBuffer>;
-  /** Play `record` from `from` seconds; `ended` when it stops by itself. */
-  play(record: SoundRecord, from: number, ended?: () => void): Promise<void>;
+  /** Play `record` from `from` seconds; `ended` when it stops by itself. It loops if the sound is set to, unless `loop` says otherwise. */
+  play(record: SoundRecord, from: number, ended?: () => void, loop?: boolean): Promise<void>;
   stop(record: SoundRecord): void;
   /** Keep the changed record, and show it. */
   save(record: SoundRecord): void;
@@ -134,6 +134,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     <div class="mark-bar" role="toolbar" aria-label="Sound editor">
       <div role="group" aria-label="Transport">
         ${tool("play", "▶", "Play", "Play the selection, or from the cursor (Space)")}
+        ${tool("loop-toggle", "⟳", "Loop", "Loop: when it ends it plays again from the start, its marks with it, until stopped; its pad starts and stops it", true)}
       </div>
       <div role="group" aria-label="Tools">
         ${tool("select-tool", "⬚", "Select", "Select tool: drag across the wave to select a part", true)}
@@ -225,7 +226,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const toolbar = $<HTMLElement>(".mark-bar");
   // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
   const JOBS: Record<string, string> = {
-    play: "view trim lanes heard", undo: "view trim lanes heard", redo: "view trim lanes heard",
+    play: "view trim lanes heard", "loop-toggle": "view trim lanes heard", undo: "view trim lanes heard", redo: "view trim lanes heard",
     trim: "trim", "trim-silence": "trim", "select-tool": "trim", "hand-tool": "trim",
     wand: "lanes", record: "lanes", follow: "lanes", "add-point": "lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
   };
@@ -489,7 +490,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     revealIn(pad);
     host.say("Recording: play along on the pad, or with H and N. Your marks replace the old ones.");
     const it = recording;
-    await host.play(record, 0, finish);
+    // Recording along plays it once, looping or not: the marks are of one pass.
+    await host.play(record, 0, finish, false);
     it.started = true;
     // It could not play: nothing to record along with.
     if (recording === it && player.playing(record.id) === undefined) finish();
@@ -866,6 +868,16 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     draw();
   };
   levelsToggle.addEventListener("click", () => showLevels(!levelsShown));
+  const loopToggle = $<HTMLButtonElement>(".loop-toggle");
+  loopToggle.addEventListener("click", () => {
+    if (record === undefined || recording !== undefined) return;
+    const next = { ...record, loop: !record.loop };
+    const playing = player.playing(record.id);
+    host.save(next);
+    host.say(next.loop ? `${next.name} loops: it plays round until stopped, and its pad starts and stops it.` : `${next.name} plays once.`);
+    // Playing, it goes on from where it is, looping now or not.
+    if (playing !== undefined) void host.play(next, playing.position());
+  });
   const describePoint = (word: string, p: LevelPoint) => `${plainName(word)} ${p.value.toFixed(2)} at ${p.at.toFixed(2)} s`;
 
   // The follower: a few points with curves from the sound's own loudness,
@@ -1957,6 +1969,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       record = next;
       container.hidden = next === undefined;
       if (next === undefined) return;
+      loopToggle.setAttribute("aria-pressed", String(next.loop ?? false));
       if (switched) {
         selection = undefined;
         playTo = undefined;

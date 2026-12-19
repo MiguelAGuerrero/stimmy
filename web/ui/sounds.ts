@@ -151,14 +151,18 @@ export interface Sounds {
   active(): boolean;
   /** The sounds, with the words they mark, for the Inspector and the device chain. */
   /** `name` is numbered where names repeat ("knock 2"), so each sound reads as itself. */
-  list(): readonly { id: string; name: string; words: readonly string[]; playing: boolean }[];
+  list(): readonly { id: string; name: string; words: readonly string[]; playing: boolean; loop: boolean }[];
   /** Whether a sound plays now. */
   playing(id: string): boolean;
   /** What a sound gave `word` on the last frame. */
   value(id: string, word: string): number;
   /** Play a sound from the start, or stop it. */
   toggle(id: string): void;
-  /** Play a sound from the start, over itself if it is playing: a new voice (a pad, a loop). */
+  /**
+   * Play a sound from the start, over itself if it is playing: a new voice (a
+   * pad, a loop). A sound set to loop is started or, if playing, stopped: its
+   * loops do not pile up.
+   */
   restart(id: string): void;
   stop(id: string): void;
 }
@@ -375,9 +379,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   /**
    * Play `record` from `from`; `choose` makes it the panel's chosen sound (a
    * pad on the soundboard does not, 48.L5). With `overlap`, over its voices
-   * already playing (a pad, a loop); without, it starts again.
+   * already playing (a pad, a loop); without, it starts again. It loops if
+   * the sound is set to, unless `loop` says otherwise (recording along).
    */
-  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false) => {
+  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false, loop = record.loop ?? false) => {
     // Before anything is awaited, while still inside the touch that asked: iOS starts audio only there.
     player.unlock();
     if (choose) chosen = record.id;
@@ -395,7 +400,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         ended?.();
         show();
         hooks.changed();
-      }, from, overlap);
+      }, from, overlap, loop);
       hintSilent();
       // A sound nothing listens to plays but moves nothing: say so (47.L4).
       const words = wordsOf(record);
@@ -662,7 +667,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   const editor = createClipEditor($<HTMLElement>(".clip"), player, {
     buffer: bufferOf,
-    play,
+    play: (record, from, ended, loop) => play(record, from, ended, true, false, loop),
     stop: (record) => {
       player.stop(record.id);
       show();
@@ -718,8 +723,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   // ---- What the page reads -------------------------------------------------
 
-  /** Each voice's follower of its marks, by the voice. */
-  const following = new Map<object, ReturnType<typeof followClip>>();
+  /**
+   * Each voice's follower of its marks, by the voice, and the pass it follows:
+   * a looping voice gets a new follower each time round, so its beats fire
+   * again and its holds start again.
+   */
+  const following = new Map<object, { follow: ReturnType<typeof followClip>; pass: number }>();
   /** Two sets of values merged word by word: the larger, or for a direction (−1 to 1) the larger lean. */
   const louder = (a: Record<string, number>, b: Record<string, number>): Record<string, number> => {
     const out = { ...a };
@@ -745,11 +754,20 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         let levels: Record<string, number> = {};
         for (const playing of player.voices(record.id)) {
           alive.add(playing);
-          let follow = following.get(playing);
-          if (follow === undefined) following.set(playing, (follow = followClip()));
-          // Where it was at this step: `behind` seconds before now, not before it began.
-          const position = Math.max(playing.from, playing.position() - behind);
-          const own = follow(record.marks, playing, position, playing.from);
+          // Where it was at this step: `behind` seconds before now, not before it began; round which pass, if it loops.
+          const travelled = Math.max(playing.from, (playing.loop ? playing.travelled() : playing.position()) - behind);
+          const pass = playing.loop && record.length > 0 ? Math.floor(travelled / record.length) : 0;
+          const position = travelled - pass * record.length;
+          let followed = following.get(playing);
+          if (followed === undefined) following.set(playing, (followed = { follow: followClip(), pass }));
+          let own: Record<string, number> | undefined = {};
+          if (pass !== followed.pass) {
+            // Round again: what lay between the last step and the end is given first, then the new pass from 0.
+            const tail = followed.follow(record.marks, playing, record.length, followed.pass === 0 ? playing.from : 0) ?? {};
+            followed = { follow: followClip(), pass };
+            following.set(playing, followed);
+            own = louder(tail, followed.follow(record.marks, playing, position, 0) ?? {});
+          } else own = followed.follow(record.marks, playing, position, pass === 0 ? playing.from : 0);
           if (own === undefined) continue;
           marked = louder(marked ?? {}, own);
           levels = louder(levels, levelInputs(record.levels ?? [], position));
@@ -787,7 +805,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     active: () => easing.size > 0 || sounds.some((record) => player.playing(record.id) !== undefined),
     list: () => {
       const labels = labelled();
-      return sounds.map((record) => ({ id: record.id, name: labels.get(record.id) ?? record.name, words: wordsOf(record), playing: player.playing(record.id) !== undefined }));
+      return sounds.map((record) => ({ id: record.id, name: labels.get(record.id) ?? record.name, words: wordsOf(record), playing: player.playing(record.id) !== undefined, loop: record.loop ?? false }));
     },
     value: (id, word) => given.get(id)?.[word] ?? 0,
     playing: (id) => player.playing(id) !== undefined,
@@ -798,7 +816,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     },
     restart(id) {
       const record = sounds.find((sound) => sound.id === id);
-      if (record !== undefined) void play(record, 0, undefined, false, true);
+      if (record === undefined) return;
+      if (record.loop && player.playing(id) !== undefined) {
+        player.stop(id);
+        show();
+        hooks.changed();
+      } else void play(record, 0, undefined, false, true);
     },
     stop(id) {
       player.stop(id);
