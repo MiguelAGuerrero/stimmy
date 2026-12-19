@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>stimmy: the editor, cleaned up (one grid, one type scale, icons)</title>
+<style>
+  /* ---------------------------------------------------------------- tokens
+     The grid: every gap, padding and row height is a multiple of 4, most of 8.
+     Type: 11 (labels), 13 (body), 15 (titles), 20 (the entity). Two radii.   */
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+    --row: 44px; --r1: 6px; --r2: 10px;
+    --t-label: 11px; --t-body: 13px; --t-title: 15px; --t-head: 20px;
+    --bg: #07080d; --panel: #0d0e16; --raised: #141623; --line: #23263a; --line2: #2f3350;
+    --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080;
+    --accent: #7f95ff;
+    --b1: #ffc46b; --b2: #b08cff; --b3: #6bdfb0; --b4: #ff8c9a; --param: #7fb0ff;
+    --moment: #ffb36b; --span: #6bc4ff; --level: #c99bff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #05060a; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 var(--s2); font-size: 22px; font-weight: 600; }
+  .lead { max-width: 1000px; margin: 0 0 var(--s6); color: var(--dim); font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { width: 360px; margin-top: var(--s3); color: var(--dim); font-size: 12.5px; }
+  figcaption b { color: var(--text); }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  svg.i.l { width: 20px; height: 20px; }
+
+  /* ---------------------------------------------------------------- the phone */
+  .phone { position: relative; width: 360px; height: 740px; overflow: hidden; background: var(--bg); border: 1px solid #1c1f30; border-radius: 28px; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: center; gap: var(--s2); height: 52px; padding: 0 var(--s3); border-bottom: 1px solid var(--line); background: var(--panel); }
+  .top .mode { display: flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); font-size: var(--t-body); }
+  .top .title { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; }
+  .top .title small { margin-left: var(--s1); color: var(--dim); font-weight: 400; font-size: var(--t-body); }
+  .ibtn { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); color: var(--text); }
+  .ibtn.ghost { border-color: transparent; background: none; color: var(--dim); }
+  .time { font: 12px ui-monospace, monospace; color: var(--dim); }
+  .scene { height: 230px; display: grid; place-items: center; background: radial-gradient(circle at 50% 50%, #1b2740 0, #000 60%); }
+  .scene i { width: 110px; height: 110px; border-radius: 50%; background: #a4c4fa; box-shadow: 0 0 40px #7fa8ff55; outline: 1px dashed #ffffff40; outline-offset: 30px; }
+  .sheet { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line2); border-radius: 16px 16px 0 0; }
+  .sheet-head { display: flex; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--s4); color: var(--dim); font-size: var(--t-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .sheet-head .grow { flex: 1; }
+  .sheet-body { flex: 1; overflow: hidden; padding: 0 var(--s4) var(--s4); }
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); height: 56px; border-top: 1px solid var(--line); background: var(--panel); }
+  .tabs span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--faint); font-size: 10px; border-top: 2px solid transparent; }
+  .tabs span.on { color: var(--text); border-top-color: var(--accent); background: #12142200; }
+
+  /* ---------------------------------------------------------------- pieces */
+  .section { display: flex; align-items: center; gap: var(--s2); height: 32px; margin-top: var(--s3); color: var(--dim); font-size: var(--t-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .section .grow { flex: 1; }
+  .section .count { color: var(--faint); font-weight: 400; letter-spacing: 0; text-transform: none; }
+  .entity { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) 0 var(--s1); }
+  .entity .glyph { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r2); background: var(--raised); color: #a4c4fa; }
+  .entity b { display: block; font-size: var(--t-head); font-weight: 600; line-height: 1.1; }
+  .entity small { display: flex; gap: var(--s1); margin-top: 2px; color: var(--dim); }
+  .xy { display: grid; grid-template-columns: 1fr 1fr 32px; gap: var(--s2); }
+  .field { display: flex; align-items: center; height: 36px; padding: 0 var(--s2); gap: var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: #0a0b12; font: 13px ui-monospace, monospace; }
+  .field em { color: var(--faint); font-style: normal; font-family: system-ui; }
+  .field .grow { flex: 1; }
+  .field .sign { color: var(--faint); font-family: system-ui; }
+
+  .comp { margin-top: var(--s2); border: 1px solid var(--line); border-radius: var(--r2); background: #0b0c13; }
+  .comp-head { display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s3); border-bottom: 1px solid var(--line); font-weight: 600; }
+  .comp-head .glyph { color: #a4c4fa; }
+  .comp-head .grow { flex: 1; }
+  .comp .nest { margin: var(--s2) var(--s2) var(--s2) var(--s4); }
+  .prop { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; column-gap: var(--s2); padding: var(--s2) var(--s3) 0; }
+  .prop .k { color: var(--faint); }
+  .prop .v { font: 12px ui-monospace, monospace; color: var(--dim); }
+  .prop .bar { grid-column: 2 / 4; position: relative; height: 4px; margin: 6px 0 0; border-radius: 2px; background: #1c1f30; }
+  .prop .bar i { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+  .prop .bar b { position: absolute; top: -3px; width: 2px; height: 10px; background: #fff; border-radius: 1px; }
+  .prop .tags { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: var(--s1); padding: 6px 0 var(--s2); }
+  .prop .swatch { width: 16px; height: 16px; border-radius: 4px; }
+  .tag { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border-radius: 10px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: var(--t-label); }
+  .tag svg.i { width: 12px; height: 12px; }
+  .tag.quiet { opacity: .45; }
+
+  .beh { display: grid; grid-template-columns: 28px 1fr 48px 32px; align-items: center; column-gap: var(--s2); height: 48px; padding: 0 var(--s3); border-top: 1px solid var(--line); }
+  .beh .ic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r1); background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); }
+  .beh b { display: block; font-weight: 600; font-size: var(--t-body); }
+  .beh small { display: flex; align-items: center; gap: 3px; color: var(--dim); font-size: var(--t-label); white-space: nowrap; overflow: hidden; }
+  .beh small svg.i { width: 12px; height: 12px; }
+  .beh svg.trace { width: 48px; height: 20px; }
+  .toggle { width: 32px; height: 18px; border-radius: 9px; background: var(--c); position: relative; opacity: .9; }
+  .toggle::after { content: ""; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: #0b0c13; }
+  .toggle.off { background: #2a2e44; }
+  .toggle.off::after { right: auto; left: 2px; background: #6a7090; }
+  .beh.open { border-bottom: 0; }
+  .inside { padding: 0 var(--s3) var(--s3); border-top: 1px dashed var(--line); }
+  .inside .section { height: 28px; margin-top: var(--s2); }
+  .pickrow { display: flex; align-items: center; gap: var(--s2); }
+  .pick { display: flex; align-items: center; gap: var(--s2); height: 36px; padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); }
+  .pick .grow { flex: 1; }
+  .knobs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--s2); margin-top: var(--s2); }
+  .knob { display: flex; flex-direction: column; gap: 2px; }
+  .knob em { color: var(--faint); font-size: var(--t-label); font-style: normal; }
+  .plot { display: block; width: 100%; height: 110px; margin-top: var(--s1); border-radius: var(--r1); background: #08090f; }
+  .target { display: grid; grid-template-columns: 20px 1fr 24px 32px; align-items: center; gap: var(--s2); height: 40px; }
+  .target .swatch { width: 24px; height: 16px; border-radius: 4px; }
+  .add { display: flex; align-items: center; justify-content: center; gap: var(--s2); height: 40px; margin: var(--s2) var(--s3) var(--s3); border: 1px dashed var(--line2); border-radius: var(--r1); color: var(--accent); }
+  .add.inline { justify-content: flex-start; margin: var(--s1) 0 0; padding: 0 var(--s3); }
+
+  .tree { display: flex; flex-direction: column; gap: 2px; margin-top: var(--s2); }
+  .node { display: grid; grid-template-columns: 24px 1fr 56px 32px; align-items: center; gap: var(--s2); height: var(--row); padding: 0 var(--s2); border-radius: var(--r1); }
+  .node.sel { background: #1d2140; }
+  .node.child { margin-left: var(--s6); }
+  .node .glyph { color: #a4c4fa; }
+  .node small { color: var(--faint); font-size: var(--t-label); }
+  .meter { height: 4px; border-radius: 2px; background: #1c1f30; position: relative; }
+  .meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--b3); }
+
+  .line { display: grid; grid-template-columns: auto 12px auto 12px 1fr 64px; align-items: center; gap: var(--s1); height: 56px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r2); background: #0b0c13; margin-top: var(--s2); }
+  .chipin { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 var(--s2); border-radius: 12px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: 12px; }
+  .chipin svg.i { width: 12px; height: 12px; }
+  .chev { color: var(--faint); }
+  .fn { color: var(--b2); font-weight: 600; }
+  .out { color: var(--param); font-weight: 600; }
+
+  .lanes { display: grid; grid-template-columns: 88px 1fr 40px; row-gap: 0; margin-top: var(--s1); }
+  .lanes > * { height: 28px; display: flex; align-items: center; border-bottom: 1px solid #171a28; }
+  .lanes .name { gap: var(--s1); color: var(--dim); font-size: 12px; }
+  .lanes .name svg.i { width: 12px; height: 12px; color: var(--faint); }
+  .lanes .val { justify-content: flex-end; font: 11px ui-monospace, monospace; color: var(--dim); }
+  .lanes .grp { grid-column: 1 / -1; height: 24px; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; gap: var(--s1); border-bottom: 0; }
+  .lanes svg.lane { width: 100%; height: 20px; }
+  .phase { height: 16px; width: 100%; border-radius: 3px; background: #463a6a; color: #d8ccff; font-size: 10px; padding-left: 6px; display: flex; align-items: center; }
+  .toolbar { display: flex; align-items: center; gap: var(--s2); height: 44px; }
+  .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: var(--r1); overflow: hidden; }
+  .seg span { display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 var(--s3); color: var(--dim); font-size: 12px; }
+  .seg span.on { background: #1d2140; color: var(--text); }
+
+  .empty { display: flex; flex-direction: column; align-items: center; gap: var(--s3); padding: var(--s6) 0; color: var(--dim); }
+  .empty .art { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 20px; background: var(--raised); color: var(--accent); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); height: 40px; padding: 0 var(--s4); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); color: var(--text); }
+  .btn.primary { background: #26305e; border-color: #5568d8; }
+  .sound { display: grid; grid-template-columns: 40px 1fr 32px; align-items: center; gap: var(--s3); height: 56px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r2); background: #0b0c13; margin-top: var(--s2); }
+  .sound .art { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r1); background: #1a1630; color: var(--b2); }
+  .sound small { display: flex; gap: var(--s1); color: var(--dim); font-size: var(--t-label); }
+
+  /* ---------------------------------------------------------------- the sheet of rules */
+  .rules { width: 360px; display: flex; flex-direction: column; gap: var(--s4); }
+  .card { padding: var(--s4); border: 1px solid #1c1f30; border-radius: 16px; background: var(--panel); }
+  .card h3 { margin: 0 0 var(--s3); font-size: var(--t-label); color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+  .icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s3) var(--s2); }
+  .icons span { display: flex; flex-direction: column; align-items: center; gap: var(--s1); color: var(--dim); font-size: 10px; text-align: center; }
+  .icons svg.i { width: 22px; height: 22px; color: var(--text); }
+  .scale div { display: flex; align-items: center; gap: var(--s3); height: 28px; }
+  .scale i { display: block; height: 12px; background: var(--accent); border-radius: 2px; opacity: .7; }
+  .scale code { width: 64px; color: var(--dim); font-size: 11px; }
+  .type div { display: flex; align-items: baseline; gap: var(--s3); margin: 6px 0; }
+  .type code { width: 64px; color: var(--dim); font-size: 11px; }
+  ul.do { margin: 0; padding-left: 18px; color: var(--dim); }
+  ul.do li { margin: 4px 0; }
+  ul.do b { color: var(--text); font-weight: 500; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- Components -->
+    <symbol id="i-entity" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="8.5" stroke-dasharray="2 2"/></symbol>
+    <symbol id="i-disc" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5" fill="currentColor" fill-opacity=".25"/></symbol>
+    <symbol id="i-glow" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></symbol>
+    <symbol id="i-halo" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="4.5" stroke-opacity=".4"/></symbol>
+    <symbol id="i-pool" viewBox="0 0 20 20"><circle cx="7" cy="10" r="4"/><circle cx="13" cy="10" r="4" stroke-dasharray="2 1.6"/></symbol>
+    <!-- Property kinds -->
+    <symbol id="i-size" viewBox="0 0 20 20"><path d="M4 16L16 4M11 4h5v5M9 16H4v-5"/></symbol>
+    <symbol id="i-colour" viewBox="0 0 20 20"><path d="M10 3c3 3.6 5 6.3 5 8.6A5 5 0 0 1 5 11.6C5 9.3 7 6.6 10 3z"/></symbol>
+    <symbol id="i-bright" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 3v1.5M10 15.5V17M3 10h1.5M15.5 10H17"/></symbol>
+    <symbol id="i-move" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14M10 3l-2 2M10 3l2 2M10 17l-2-2M10 17l2-2M3 10l2-2M3 10l2 2M17 10l-2-2M17 10l-2 2"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 20 20"><rect x="3" y="9" width="8" height="8" rx="1"/><path d="M9 3h8v8" stroke-dasharray="2 1.6"/></symbol>
+    <!-- Input shapes -->
+    <symbol id="i-moment" viewBox="0 0 20 20"><path d="M3 15h4l3-10 3 10h4"/></symbol>
+    <symbol id="i-span" viewBox="0 0 20 20"><path d="M3 15h3V6h8v9h3"/></symbol>
+    <symbol id="i-level" viewBox="0 0 20 20"><path d="M3 16L17 5v11z"/></symbol>
+    <symbol id="i-param" viewBox="0 0 20 20"><circle cx="10" cy="11" r="6"/><path d="M10 11l3-4"/></symbol>
+    <!-- Behaviours -->
+    <symbol id="i-breathes" viewBox="0 0 20 20"><path d="M2 10c2-6 4-6 6 0s4 6 6 0 3-4 4-3"/></symbol>
+    <symbol id="i-tint" viewBox="0 0 20 20"><path d="M3 14h5l3-8h6"/><path d="M2 9h16" stroke-dasharray="1.5 2" stroke-opacity=".5"/></symbol>
+    <symbol id="i-tremble" viewBox="0 0 20 20"><path d="M2 10l2-3 2 6 2-7 2 8 2-7 2 6 2-4 2 1"/></symbol>
+    <symbol id="i-swing" viewBox="0 0 20 20"><path d="M10 3v2M10 5l-4 9M10 5l4 9" stroke-opacity=".5"/><circle cx="6" cy="15" r="2"/><path d="M8 17.5c2 .8 4 .8 6-.6"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 20 20"><path d="M2 15h4l2-10 3 10h7"/></symbol>
+    <symbol id="i-swell" viewBox="0 0 20 20"><path d="M2 15c4 0 6-9 10-9h2c1 0 1 4 2 4s1-1 2-1"/></symbol>
+    <!-- Actions -->
+    <symbol id="i-add" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="i-x" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M4 3v3h3"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 20 20"><path d="M8 5l5 5-5 5"/></symbol>
+    <symbol id="i-down" viewBox="0 0 20 20"><path d="M5 8l5 5 5-5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 20 20"><path d="M6 4l10 6-10 6z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 20 20"><path d="M6 4v12M14 4v12" stroke-width="3"/></symbol>
+    <symbol id="i-step" viewBox="0 0 20 20"><path d="M4 4l8 6-8 6z" fill="currentColor"/><path d="M15 4v12" stroke-width="2"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 20 20"><path d="M4 16l1-4 8-8 3 3-8 8z"/></symbol>
+    <symbol id="i-metro" viewBox="0 0 20 20"><path d="M7 3h6l3 14H4z"/><path d="M10 13l4-7"/></symbol>
+    <symbol id="i-event" viewBox="0 0 20 20"><path d="M11 2L4 11h5l-1 7 7-9h-5z"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 20 20"><path d="M3 10h1M6 6v8M9 3v14M12 7v6M15 5v10M18 9v2"/></symbol>
+    <symbol id="i-loop" viewBox="0 0 20 20"><path d="M5 8a5 5 0 0 1 9-2l1 1M15 12a5 5 0 0 1-9 2l-1-1"/><path d="M15 3v4h-4M5 17v-4h4"/></symbol>
+    <symbol id="i-import" viewBox="0 0 20 20"><path d="M10 3v10M6 9l4 4 4-4M4 16h12"/></symbol>
+    <!-- Panels -->
+    <symbol id="i-tree" viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="4" rx="1"/><rect x="11" y="9" width="6" height="4" rx="1"/><rect x="11" y="14" width="6" height="4" rx="1"/><path d="M6 7v9h5M6 11h5"/></symbol>
+    <symbol id="i-inspect" viewBox="0 0 20 20"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="8" cy="5" r="1.6" fill="currentColor"/><circle cx="13" cy="10" r="1.6" fill="currentColor"/><circle cx="7" cy="15" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-graph" viewBox="0 0 20 20"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="14" r="2"/><circle cx="15" cy="10" r="2"/><path d="M7 6.5l6 2.8M7 13.5l6-2.8"/></symbol>
+    <symbol id="i-lanes" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke-opacity=".4"/><path d="M3 9c3-4 5 3 8-1s4 2 6 0"/></symbol>
+  </defs>
+</svg>
+
+<h1>The editor, cleaned up: one grid, one type scale, icons in place of explanations</h1>
+<p class="lead">
+  Every panel on one 8 px grid (4 px for the tightest gaps), one row height to touch (44 px), two corner radii and four type sizes.
+  Explanatory sentences go; what they said is carried by an icon (what kind of thing it is), a label, and the live drawing
+  beside it. Section headings are one or two words. Each component, input shape, behaviour, action and panel has its own
+  small line icon, drawn for stimmy, kept in one module (<code>web/ui/icons.ts</code>), no dependency.
+</p>
+
+<div class="row">
+  <!-- 0 · the rules -->
+  <div class="rules">
+    <div class="card">
+      <h3>Spacing (px)</h3>
+      <div class="scale">
+        <div><code>s1 · 4</code><i style="width:4px"></i><span>inside a tag, icon to text</span></div>
+        <div><code>s2 · 8</code><i style="width:8px"></i><span>between items in a row</span></div>
+        <div><code>s3 · 12</code><i style="width:12px"></i><span>inside a card</span></div>
+        <div><code>s4 · 16</code><i style="width:16px"></i><span>panel edges</span></div>
+        <div><code>s6 · 24</code><i style="width:24px"></i><span>between sections</span></div>
+        <div><code>row · 44</code><i style="width:44px"></i><span>anything a finger taps</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Type</h3>
+      <div class="type">
+        <div><code>11 label</code><span style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-weight:600">Section</span></div>
+        <div><code>13 body</code><span style="font-size:13px">size · 84.9</span></div>
+        <div><code>15 title</code><span style="font-size:15px;font-weight:600">stimmy</span></div>
+        <div><code>20 head</code><span style="font-size:20px;font-weight:600">circle</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Icons</h3>
+      <div class="icons">
+        <span><svg class="i"><use href="#i-entity"/></svg>entity</span>
+        <span><svg class="i"><use href="#i-disc"/></svg>disc</span>
+        <span><svg class="i"><use href="#i-glow"/></svg>glow</span>
+        <span><svg class="i"><use href="#i-halo"/></svg>halo</span>
+        <span><svg class="i"><use href="#i-pool"/></svg>pool</span>
+        <span><svg class="i"><use href="#i-size"/></svg>size</span>
+        <span><svg class="i"><use href="#i-colour"/></svg>colour</span>
+        <span><svg class="i"><use href="#i-bright"/></svg>brightness</span>
+        <span><svg class="i"><use href="#i-move"/></svg>position</span>
+        <span><svg class="i"><use href="#i-scale"/></svg>scale</span>
+        <span><svg class="i" style="color:var(--moment)"><use href="#i-moment"/></svg>moment</span>
+        <span><svg class="i" style="color:var(--span)"><use href="#i-span"/></svg>span</span>
+        <span><svg class="i" style="color:var(--level)"><use href="#i-level"/></svg>level</span>
+        <span><svg class="i" style="color:var(--param)"><use href="#i-param"/></svg>parameter</span>
+        <span><svg class="i" style="color:var(--b1)"><use href="#i-breathes"/></svg>breathes</span>
+        <span><svg class="i" style="color:var(--b2)"><use href="#i-tint"/></svg>tints</span>
+        <span><svg class="i" style="color:var(--b3)"><use href="#i-tremble"/></svg>trembles</span>
+        <span><svg class="i" style="color:var(--b4)"><use href="#i-swing"/></svg>swings</span>
+        <span><svg class="i"><use href="#i-pulse"/></svg>pulse</span>
+        <span><svg class="i"><use href="#i-swell"/></svg>swell</span>
+        <span><svg class="i"><use href="#i-event"/></svg>event</span>
+        <span><svg class="i"><use href="#i-sound"/></svg>sound</span>
+        <span><svg class="i"><use href="#i-loop"/></svg>loop</span>
+        <span><svg class="i"><use href="#i-metro"/></svg>metronome</span>
+        <span><svg class="i"><use href="#i-add"/></svg>add</span>
+        <span><svg class="i"><use href="#i-x"/></svg>remove</span>
+        <span><svg class="i"><use href="#i-reset"/></svg>reset</span>
+        <span><svg class="i"><use href="#i-eye"/></svg>show</span>
+        <span><svg class="i"><use href="#i-tree"/></svg>Hierarchy</span>
+        <span><svg class="i"><use href="#i-inspect"/></svg>Inspector</span>
+        <span><svg class="i"><use href="#i-graph"/></svg>Graph</span>
+        <span><svg class="i"><use href="#i-lanes"/></svg>Timeline</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>What goes</h3>
+      <ul class="do">
+        <li><b>Sentences under headings</b> ("a filled circle with a soft edge", "px from the centre"): the icon says it.</li>
+        <li><b>Hints</b> ("Or touch the circle…", "No events yet. Tap a circle."): kept only where a panel is empty, as one line beside a drawing.</li>
+        <li><b>Raw names</b> (<code>disc.fill.l</code>): every label is the kind's word with its icon; the raw name is a tooltip.</li>
+        <li><b>The white ± boxes</b>: the sign is a tap target inside the field.</li>
+        <li><b>Tall tags</b>: 20 px pills, icon + name + amount.</li>
+        <li><b>Text-only tabs and transport</b>: icon above (tabs) or instead of (transport) the word.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 1 · Hierarchy -->
+  <figure>
+    <div class="phone">
+      <div class="top">
+        <span class="mode"><svg class="i"><use href="#i-play"/></svg>Play</span>
+        <span class="title">stimmy<small>circle</small></span>
+        <span class="ibtn"><svg class="i"><use href="#i-pause"/></svg></span>
+        <span class="ibtn ghost"><svg class="i"><use href="#i-step"/></svg></span>
+        <span class="time">0:02.3</span>
+      </div>
+      <div class="scene"><i></i></div>
+      <div class="sheet">
+        <div class="sheet-head"><svg class="i"><use href="#i-tree"/></svg>Hierarchy<span class="grow"></span><span class="count" style="text-transform:none;letter-spacing:0;font-weight:400">3</span></div>
+        <div class="sheet-body">
+          <div class="tree">
+            <div class="node sel"><svg class="i l glyph"><use href="#i-entity"/></svg><span>circle</span><span class="meter"><i style="width:22%"></i></span><span class="ibtn ghost"><svg class="i"><use href="#i-eye"/></svg></span></div>
+            <div class="node child"><svg class="i l glyph" style="color:var(--dim)"><use href="#i-pool"/></svg><span>ring <small>0 / 4</small></span><span class="meter"></span><span></span></div>
+            <div class="node child"><svg class="i l glyph"><use href="#i-entity"/></svg><span>small circle</span><span class="meter"><i style="width:10%"></i></span><span class="ibtn ghost"><svg class="i"><use href="#i-eye"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tabs">
+        <span class="on"><svg class="i l"><use href="#i-tree"/></svg>Hierarchy</span>
+        <span><svg class="i l"><use href="#i-inspect"/></svg>Inspector</span>
+        <span><svg class="i l"><use href="#i-graph"/></svg>Graph</span>
+        <span><svg class="i l"><use href="#i-lanes"/></svg>Timeline</span>
+        <span><svg class="i l"><use href="#i-sound"/></svg>Sounds</span>
+      </div>
+    </div>
+    <figcaption><b>1 · Top bar, Hierarchy, tabs.</b> The transport is icons; Play mode is an icon and one word. Each row is 44 px: what it is (an entity, a pool of rings), its name, how active it is, and show/hide. The tabs carry an icon over the word.</figcaption>
+  </figure>
+
+  <!-- 2 · Inspector -->
+  <figure>
+    <div class="phone">
+      <div class="top">
+        <span class="mode"><svg class="i"><use href="#i-play"/></svg>Play</span>
+        <span class="title">stimmy<small>circle</small></span>
+        <span class="ibtn"><svg class="i"><use href="#i-pause"/></svg></span>
+        <span class="ibtn ghost"><svg class="i"><use href="#i-step"/></svg></span>
+      </div>
+      <div class="sheet" style="border-radius:0">
+        <div class="sheet-head"><svg class="i"><use href="#i-inspect"/></svg>Inspector</div>
+        <div class="sheet-body">
+          <div class="entity">
+            <span class="glyph"><svg class="i l"><use href="#i-entity"/></svg></span>
+            <div><b>circle</b><small><svg class="i"><use href="#i-disc"/></svg><svg class="i"><use href="#i-glow"/></svg><svg class="i"><use href="#i-halo"/></svg></small></div>
+          </div>
+          <div class="section"><svg class="i"><use href="#i-move"/></svg>Position</div>
+          <div class="xy">
+            <span class="field"><em>x</em><span class="grow">0</span><span class="sign">±</span></span>
+            <span class="field"><em>y</em><span class="grow">0</span><span class="sign">±</span></span>
+            <span class="ibtn"><svg class="i"><use href="#i-reset"/></svg></span>
+          </div>
+
+          <div class="section"><svg class="i"><use href="#i-entity"/></svg>Components</div>
+          <div class="comp">
+            <div class="comp-head"><svg class="i glyph"><use href="#i-disc"/></svg>disc</div>
+            <div class="prop">
+              <svg class="i k"><use href="#i-size"/></svg><span>size</span><span class="v">84.9</span>
+              <span class="bar"><i style="left:46%;width:4%;background:var(--b1)"></i><b style="left:50%"></b></span>
+              <span class="tags">
+                <span class="tag quiet" style="--c:var(--param)"><svg class="i"><use href="#i-param"/></svg>energy</span>
+                <span class="tag quiet" style="--c:var(--param)"><svg class="i"><use href="#i-param"/></svg>heat</span>
+                <span class="tag" style="--c:var(--b1)"><svg class="i"><use href="#i-breathes"/></svg>breathing +4.9</span>
+                <span class="tag quiet" style="--c:var(--b3)"><svg class="i"><use href="#i-tremble"/></svg>shake</span>
+              </span>
+            </div>
+            <div class="prop">
+              <svg class="i k"><use href="#i-colour"/></svg><span>colour</span><span class="swatch" style="background:#a4c4fa"></span>
+              <span class="tags">
+                <span class="tag quiet" style="--c:var(--b2)"><svg class="i"><use href="#i-tint"/></svg>redness</span>
+                <span class="tag quiet" style="--c:var(--b4)"><svg class="i"><use href="#i-swing"/></svg>excitement</span>
+              </span>
+            </div>
+            <div class="beh" style="--c:var(--b1)"><span class="ic"><svg class="i"><use href="#i-breathes"/></svg></span><span><b>breathing</b><small>own clock<svg class="i"><use href="#i-chev"/></svg>size, brightness</small></span><svg class="trace" id="t1"></svg><span class="toggle"></span></div>
+            <div class="beh" style="--c:var(--b2)"><span class="ic"><svg class="i"><use href="#i-tint"/></svg></span><span><b>redness</b><small><svg class="i"><use href="#i-size"/></svg>size &gt; 115<svg class="i"><use href="#i-chev"/></svg>colour</small></span><svg class="trace" id="t2"></svg><span class="toggle"></span></div>
+            <div class="beh" style="--c:var(--b3)"><span class="ic"><svg class="i"><use href="#i-tremble"/></svg></span><span><b>shake</b><small><svg class="i"><use href="#i-param"/></svg>heat<svg class="i"><use href="#i-chev"/></svg>size</small></span><svg class="trace" id="t3"></svg><span class="toggle off"></span></div>
+            <div class="beh" style="--c:var(--b4)"><span class="ic"><svg class="i"><use href="#i-swing"/></svg></span><span><b>excitement</b><small><svg class="i"><use href="#i-moment"/></svg>beat<svg class="i"><use href="#i-chev"/></svg>hue</small></span><svg class="trace" id="t4"></svg><span class="toggle"></span></div>
+            <div class="add"><svg class="i"><use href="#i-add"/></svg>Behaviour</div>
+            <div class="comp nest">
+              <div class="comp-head"><svg class="i glyph"><use href="#i-glow"/></svg>glow</div>
+              <div class="prop"><svg class="i k"><use href="#i-bright"/></svg><span>brightness</span><span class="v">0.06</span><span class="bar"><b style="left:6%"></b></span><span class="tags"></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tabs">
+        <span><svg class="i l"><use href="#i-tree"/></svg>Hierarchy</span>
+        <span class="on"><svg class="i l"><use href="#i-inspect"/></svg>Inspector</span>
+        <span><svg class="i l"><use href="#i-graph"/></svg>Graph</span>
+        <span><svg class="i l"><use href="#i-lanes"/></svg>Timeline</span>
+        <span><svg class="i l"><use href="#i-sound"/></svg>Sounds</span>
+      </div>
+    </div>
+    <figcaption><b>2 · Inspector.</b> The entity with its components as icons; Position on one line, the sign inside each field, reset as an icon. Each component is one card: its properties (icon, word, value, a thin bar, small tags), then its behaviours (icon, name, what drives it › what it moves in icons and words, a trace, a switch), then <b>+ Behaviour</b>. Components that hang off it nest inside.</figcaption>
+  </figure>
+
+  <!-- 3 · Inspector, a behaviour opened -->
+  <figure>
+    <div class="phone">
+      <div class="top">
+        <span class="mode"><svg class="i"><use href="#i-play"/></svg>Play</span>
+        <span class="title">stimmy<small>circle</small></span>
+        <span class="ibtn"><svg class="i"><use href="#i-pause"/></svg></span>
+        <span class="ibtn ghost"><svg class="i"><use href="#i-step"/></svg></span>
+      </div>
+      <div class="sheet" style="border-radius:0">
+        <div class="sheet-head"><svg class="i"><use href="#i-inspect"/></svg>Inspector</div>
+        <div class="sheet-body">
+          <div class="comp">
+            <div class="comp-head"><svg class="i glyph"><use href="#i-disc"/></svg>disc</div>
+            <div class="beh open" style="--c:var(--b2)"><span class="ic"><svg class="i"><use href="#i-tint"/></svg></span><span><b>redness</b><small>tints past a line</small></span><svg class="trace" id="t5"></svg><span class="toggle"></span></div>
+            <div class="inside" style="--c:var(--b2)">
+              <div class="section">Driven by</div>
+              <div class="pick"><svg class="i" style="color:var(--dim)"><use href="#i-size"/></svg><span class="grow">disc size</span><svg class="i" style="color:var(--faint)"><use href="#i-down"/></svg></div>
+              <div class="knobs">
+                <span class="knob"><em>line</em><span class="field">115</span></span>
+                <span class="knob"><em>time</em><span class="field">0.3<span class="grow"></span><em>s</em></span></span>
+                <span class="knob"><em>curve</em><span class="field"><svg class="i"><use href="#i-swell"/></svg><span class="grow"></span><svg class="i" style="color:var(--faint)"><use href="#i-down"/></svg></span></span>
+              </div>
+              <div class="section">How it works</div>
+              <svg class="plot" id="pd"></svg>
+              <div class="section">Moves</div>
+              <div class="target"><svg class="i" style="color:var(--dim)"><use href="#i-disc"/></svg><span>colour</span><span class="swatch" style="background:#e5484d"></span><span class="ibtn ghost"><svg class="i"><use href="#i-x"/></svg></span></div>
+              <div class="target"><svg class="i" style="color:var(--dim)"><use href="#i-glow"/></svg><span>colour</span><span class="swatch" style="background:#e5484d"></span><span class="ibtn ghost"><svg class="i"><use href="#i-x"/></svg></span></div>
+              <div class="target"><svg class="i" style="color:var(--dim)"><use href="#i-halo"/></svg><span>colour</span><span class="swatch" style="background:#e5484d"></span><span class="ibtn ghost"><svg class="i"><use href="#i-x"/></svg></span></div>
+              <div class="add inline"><svg class="i"><use href="#i-add"/></svg>Target</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="tabs">
+        <span><svg class="i l"><use href="#i-tree"/></svg>Hierarchy</span>
+        <span class="on"><svg class="i l"><use href="#i-inspect"/></svg>Inspector</span>
+        <span><svg class="i l"><use href="#i-graph"/></svg>Graph</span>
+        <span><svg class="i l"><use href="#i-lanes"/></svg>Timeline</span>
+        <span><svg class="i l"><use href="#i-sound"/></svg>Sounds</span>
+      </div>
+    </div>
+    <figcaption><b>3 · A behaviour, opened.</b> Three short sections: Driven by (one pick, then its numbers three to a row, a curve shown as its shape), How it works (the diagram, no caption), Moves (each target as its component's icon, its word, where it goes, ✕). Remove moves to the card's ⋯ (not shown); the library line goes.</figcaption>
+  </figure>
+
+  <!-- 4 · Graph -->
+  <figure>
+    <div class="phone">
+      <div class="top">
+        <span class="mode"><svg class="i"><use href="#i-play"/></svg>Play</span>
+        <span class="title">stimmy<small>circle</small></span>
+        <span class="ibtn"><svg class="i"><use href="#i-pause"/></svg></span>
+        <span class="ibtn ghost"><svg class="i"><use href="#i-step"/></svg></span>
+      </div>
+      <div class="sheet" style="border-radius:0">
+        <div class="sheet-head"><svg class="i"><use href="#i-graph"/></svg>Scene<svg class="i"><use href="#i-chev"/></svg><span style="color:var(--text)">circle</span><span class="grow"></span><span class="ibtn ghost"><svg class="i"><use href="#i-x"/></svg></span></div>
+        <div class="sheet-body">
+          <div class="section"><svg class="i"><use href="#i-param"/></svg>Responds to</div>
+          <div class="line"><span class="chipin" style="--c:var(--moment)"><svg class="i"><use href="#i-moment"/></svg>beat</span><svg class="i chev"><use href="#i-chev"/></svg><span class="fn">pulse</span><svg class="i chev"><use href="#i-chev"/></svg><span class="out">energy</span><svg class="trace" id="g1" style="width:64px;height:24px"></svg></div>
+          <div class="line"><span class="chipin" style="--c:var(--span)"><svg class="i"><use href="#i-span"/></svg>hold</span><svg class="i chev"><use href="#i-chev"/></svg><span class="fn">swell</span><svg class="i chev"><use href="#i-chev"/></svg><span class="out">heat</span><svg class="trace" id="g2" style="width:64px;height:24px"></svg></div>
+          <div class="line"><span class="chipin" style="--c:var(--level)"><svg class="i"><use href="#i-level"/></svg>build-up</span><svg class="i chev"><use href="#i-chev"/></svg><span style="color:var(--dim)">× −1</span><svg class="i chev"><use href="#i-chev"/></svg><span class="out">size</span><svg class="trace" id="g3" style="width:64px;height:24px"></svg></div>
+          <div class="line"><span class="chipin" style="--c:var(--moment)"><svg class="i"><use href="#i-moment"/></svg>beat</span><svg class="i chev"><use href="#i-chev"/></svg><span style="color:var(--dim)">=</span><svg class="i chev"><use href="#i-chev"/></svg><span class="out">beat</span><svg class="trace" id="g4" style="width:64px;height:24px"></svg></div>
+          <div class="section"><svg class="i"><use href="#i-disc"/></svg>Moves</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)">
+            <div class="line" style="grid-template-columns:20px 1fr;height:48px;margin:0"><svg class="i" style="color:var(--param)"><use href="#i-param"/></svg><span><b style="color:var(--param)">energy</b><br><small style="color:var(--dim)">size · brightness · halo</small></span></div>
+            <div class="line" style="grid-template-columns:20px 1fr;height:48px;margin:0"><svg class="i" style="color:var(--b1)"><use href="#i-param"/></svg><span><b style="color:var(--b1)">heat</b><br><small style="color:var(--dim)">size · brightness</small></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tabs">
+        <span><svg class="i l"><use href="#i-tree"/></svg>Hierarchy</span>
+        <span><svg class="i l"><use href="#i-inspect"/></svg>Inspector</span>
+        <span class="on"><svg class="i l"><use href="#i-graph"/></svg>Graph</span>
+        <span><svg class="i l"><use href="#i-lanes"/></svg>Timeline</span>
+        <span><svg class="i l"><use href="#i-sound"/></svg>Sounds</span>
+      </div>
+    </div>
+    <figcaption><b>4 · Graph.</b> Each line on one row of 56 px: the input as a chip with its shape's icon, the expression, the parameter, its trace. "a pulse", "builds while held", "reversed", "as it is" become the expression's short name or its operator (× −1, =). The breadcrumb sits in the sheet's head.</figcaption>
+  </figure>
+
+  <!-- 5 · Timeline -->
+  <figure>
+    <div class="phone">
+      <div class="top">
+        <span class="mode"><svg class="i"><use href="#i-play"/></svg>Play</span>
+        <span class="title">stimmy<small>circle</small></span>
+        <span class="ibtn"><svg class="i"><use href="#i-pause"/></svg></span>
+        <span class="ibtn ghost"><svg class="i"><use href="#i-step"/></svg></span>
+      </div>
+      <div class="scene" style="height:200px"><i style="width:90px;height:90px"></i></div>
+      <div class="sheet">
+        <div class="sheet-head"><svg class="i"><use href="#i-lanes"/></svg>Timeline<span class="grow"></span><span class="seg"><span class="on">circle</span><span>all</span></span><span class="ibtn ghost"><svg class="i"><use href="#i-reset"/></svg></span></div>
+        <div class="sheet-body">
+          <div class="lanes" id="lanes">
+            <span class="grp"><svg class="i"><use href="#i-disc"/></svg>disc</span>
+            <span class="name"><svg class="i"><use href="#i-size"/></svg>size</span><svg class="lane" data-f="s"></svg><span class="val">84.4</span>
+            <span class="name"><svg class="i"><use href="#i-colour"/></svg>colour</span><svg class="lane" data-f="c"></svg><span class="val"><span class="swatch" style="display:inline-block;width:14px;height:10px;border-radius:2px;background:#a4c4fa"></span></span>
+            <span class="name"><svg class="i"><use href="#i-scale"/></svg>scale</span><svg class="lane" data-f="k"></svg><span class="val">1.00</span>
+            <span class="grp"><svg class="i"><use href="#i-glow"/></svg>glow</span>
+            <span class="name"><svg class="i"><use href="#i-bright"/></svg>brightness</span><svg class="lane" data-f="b"></svg><span class="val">0.06</span>
+            <span class="grp"><svg class="i" style="color:var(--b4)"><use href="#i-swing"/></svg>excitement</span>
+            <span class="name">state</span><span><span class="phase">calm</span></span><span class="val"></span>
+            <span class="name"><svg class="i"><use href="#i-event"/></svg>events</span><span></span><span class="val"></span>
+          </div>
+        </div>
+      </div>
+      <div class="tabs">
+        <span><svg class="i l"><use href="#i-tree"/></svg>Hierarchy</span>
+        <span><svg class="i l"><use href="#i-inspect"/></svg>Inspector</span>
+        <span><svg class="i l"><use href="#i-graph"/></svg>Graph</span>
+        <span class="on"><svg class="i l"><use href="#i-lanes"/></svg>Timeline</span>
+        <span><svg class="i l"><use href="#i-sound"/></svg>Sounds</span>
+      </div>
+    </div>
+    <figcaption><b>5 · Timeline.</b> Lanes grouped under their component, named by word and icon (a colour is one lane, drawn as its colour); position lanes that never move are left out. "Show every entity" becomes a two-way switch in the head, Clear an icon. "17 lanes hidden" goes.</figcaption>
+  </figure>
+
+  <!-- 6 · Sounds -->
+  <figure>
+    <div class="phone">
+      <div class="top">
+        <span class="mode"><svg class="i"><use href="#i-play"/></svg>Play</span>
+        <span class="title">stimmy<small>circle</small></span>
+        <span class="ibtn"><svg class="i"><use href="#i-pause"/></svg></span>
+        <span class="ibtn ghost"><svg class="i"><use href="#i-step"/></svg></span>
+      </div>
+      <div class="scene" style="height:200px"><i style="width:90px;height:90px"></i></div>
+      <div class="sheet">
+        <div class="sheet-head"><svg class="i"><use href="#i-sound"/></svg>Sounds<span class="grow"></span><span class="ibtn"><svg class="i"><use href="#i-import"/></svg></span></div>
+        <div class="sheet-body">
+          <div class="empty">
+            <span class="art"><svg class="i" style="width:36px;height:36px"><use href="#i-sound"/></svg></span>
+            <span>Sounds can move the circle.</span>
+            <span style="display:flex;gap:var(--s2)"><span class="btn"><svg class="i"><use href="#i-import"/></svg>Import</span><span class="btn primary"><svg class="i"><use href="#i-play"/></svg>Wind-up</span></span>
+          </div>
+          <div class="section">With a sound</div>
+          <div class="sound"><span class="art"><svg class="i l"><use href="#i-sound"/></svg></span><span>wind-up<small><svg class="i" style="width:12px;height:12px;color:var(--moment)"><use href="#i-moment"/></svg>8 beats · <svg class="i" style="width:12px;height:12px;color:var(--level)"><use href="#i-level"/></svg>build-up · 4.2 s</small></span><span class="ibtn"><svg class="i"><use href="#i-play"/></svg></span></div>
+        </div>
+      </div>
+      <div class="tabs">
+        <span><svg class="i l"><use href="#i-tree"/></svg>Hierarchy</span>
+        <span><svg class="i l"><use href="#i-inspect"/></svg>Inspector</span>
+        <span><svg class="i l"><use href="#i-graph"/></svg>Graph</span>
+        <span><svg class="i l"><use href="#i-lanes"/></svg>Timeline</span>
+        <span class="on"><svg class="i l"><use href="#i-sound"/></svg>Sounds</span>
+      </div>
+    </div>
+    <figcaption><b>6 · Sounds.</b> Empty: one drawing, one line, two buttons side by side. With sounds: each a 56 px row, its words as their shape icons (beats, build-up), its length, play. Import is an icon in the head.</figcaption>
+  </figure>
+</div>
+
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const mk = (tag, a) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); return n; };
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function trace(id, f, colour, w = 48, h = 20, lo = -1.1, hi = 1.1) {
+  const s = document.getElementById(id); if (!s) return;
+  s.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  const d = Array.from({ length: 80 }, (_, i) => { const t = i / 79 * 6; return `${i ? "L" : "M"}${(i / 79 * w).toFixed(1)},${(h - (f(t) - lo) / (hi - lo) * h).toFixed(1)}`; }).join("");
+  s.append(mk("path", { d, fill: "none", stroke: colour, "stroke-width": 1.5, "stroke-linecap": "round" }));
+}
+const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const breathe = (t) => Math.sin(t / 4.5 * 2 * Math.PI);
+const tint = (t) => (t < 1.5 ? 0 : t < 1.8 ? ease((t - 1.5) / 0.3) : t < 4 ? 1 : t < 4.3 ? 1 - ease((t - 4) / 0.3) : 0);
+const tremble = (t) => 0;
+const swing = (t) => (t < 2 ? 0 : Math.sin((t - 2) * 3) * 0.8);
+trace("t1", breathe, css("--b1")); trace("t2", tint, css("--b2"), 48, 20, -0.1, 1.1); trace("t3", tremble, css("--b3")); trace("t4", swing, css("--b4")); trace("t5", tint, css("--b2"), 48, 20, -0.1, 1.1);
+const pulse = (t) => [0.5, 3].reduce((v, b, i) => v + (t > b ? Math.exp(-(t - b) * 4) * (i ? 0.5 : 1) : 0), 0);
+const swell = (t) => (t < 0.5 ? 0 : t < 3.5 ? 1 - Math.exp(-(t - 0.5)) : 0.95 * Math.exp(-(t - 3.5) * 3) * Math.cos((t - 3.5) * 8) + 0.1);
+trace("g1", pulse, css("--param"), 64, 24, -0.05, 1.1); trace("g2", swell, css("--param"), 64, 24, -0.3, 1.1);
+trace("g3", (t) => -Math.max(0, Math.min(1, t / 2, (5 - t) / 2)), css("--param"), 64, 24, -1.1, 0.1);
+trace("g4", (t) => (Math.abs(t - 0.5) < 0.08 || Math.abs(t - 3) < 0.08 ? 1 : 0), css("--param"), 64, 24, -0.05, 1.1);
+// Lanes.
+for (const s of document.querySelectorAll("svg.lane")) {
+  const f = { s: (t) => 0.4 + 0.15 * Math.sin(t), c: () => 0.5, k: () => 0.5, b: (t) => 0.3 + 0.1 * Math.sin(t * 1.3) }[s.dataset.f];
+  s.setAttribute("viewBox", "0 0 200 20"); s.setAttribute("preserveAspectRatio", "none");
+  const d = Array.from({ length: 60 }, (_, i) => `${i ? "L" : "M"}${(i / 59 * 200).toFixed(1)},${(20 - f(i / 59 * 8) * 20).toFixed(1)}`).join("");
+  s.append(mk("path", { d, fill: "none", stroke: s.dataset.f === "c" ? "#a4c4fa" : css("--param"), "stroke-width": 1.4, "vector-effect": "non-scaling-stroke" }));
+}
+// Redness's diagram: the disc's size rising past its line and back, the tint easing in and out.
+(function () {
+  const s = document.getElementById("pd"); const W = 304, H = 110, top = 8, bottom = 100;
+  s.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const X = (t) => t / 6 * W;
+  const size = (t) => 80 + 60 * Math.max(0, Math.sin(Math.max(0, t - 0.6) / 4 * Math.PI));
+  const Ys = (v) => bottom - (v - 60) / 90 * (bottom - top);
+  const ts = Array.from({ length: 160 }, (_, i) => i / 159 * 6);
+  s.append(mk("path", { d: `M0,${bottom}` + ts.map((t) => `L${X(t).toFixed(1)},${Ys(size(t)).toFixed(1)}`).join("") + `L${W},${bottom}Z`, fill: "#ffb36b22", stroke: "#ffb36b88" }));
+  s.append(mk("line", { x1: 0, x2: W, y1: Ys(115), y2: Ys(115), stroke: "#ffffff40", "stroke-dasharray": "3 3" }));
+  s.append(mk("path", { d: ts.map((t, i) => `${i ? "L" : "M"}${X(t).toFixed(1)},${(bottom - tint(t * 0.9 + 0.3) * (bottom - top)).toFixed(1)}`).join(""), fill: "none", stroke: css("--b2"), "stroke-width": 2 }));
+})();
+</script>
+</body>
+</html>
