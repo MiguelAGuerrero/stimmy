@@ -79,7 +79,9 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
       const pad = pads.get(sound.id) ?? padFor(sound.id);
       pad.name = sound.name;
       pad.element.classList.toggle("playing", sound.playing);
-      if (pad.play.textContent !== sound.name) pad.play.textContent = sound.name;
+      // The name in its own span, cut with an ellipsis: Safari doesn't cut text inside a button.
+      const label = pad.play.firstElementChild as HTMLElement;
+      if (label.textContent !== sound.name) label.textContent = sound.name;
       // Playing is said, not only shown (48.L1).
       pad.play.setAttribute("aria-label", sound.playing ? `${sound.name}, playing: play again` : `Play ${sound.name}`);
       pad.stop.hidden = !sound.playing;
@@ -103,6 +105,7 @@ export function attachSoundboard(board: HTMLElement, sounds: Sounds): Soundboard
     const play = document.createElement("button");
     play.type = "button";
     play.className = "fire";
+    play.append(Object.assign(document.createElement("span"), { className: "fire-name" }));
     play.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       event.preventDefault();

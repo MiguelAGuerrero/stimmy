@@ -497,7 +497,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const labels = labelled();
     sounds.forEach((record, i) => {
       const { row, play, name, about, del } = rowOf(record.id);
-      const label = labels.get(record.id)!;
+      const label = labels.get(record.id) ?? record.name;
       row.className = record.id === chosen ? "chosen" : "";
       const on = player.playing(record.id) !== undefined;
       play.textContent = on ? "■" : "▶";
@@ -519,9 +519,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   };
 
   /** Each sound's name, numbered where names repeat, worked out again only when the sounds change. */
-  let labels: { of: readonly SoundRecord[]; names: Map<string, string> } | undefined;
+  // Keyed by the ids and names, not the list itself: the list is changed in place.
+  let labels: { of: string; names: Map<string, string> } | undefined;
   const labelled = () => {
-    if (labels?.of !== sounds) labels = { of: sounds, names: numberedNames(sounds) };
+    const of = sounds.map((sound) => `${sound.id}\u0000${sound.name}`).join("\u0001");
+    if (labels?.of !== of) labels = { of, names: numberedNames(sounds) };
     return labels.names;
   };
 
@@ -621,7 +623,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     active: () => easing.size > 0 || sounds.some((record) => player.playing(record.id) !== undefined),
     list: () => {
       const labels = labelled();
-      return sounds.map((record) => ({ id: record.id, name: labels.get(record.id)!, target: record.target, words: wordsOf(record), playing: player.playing(record.id) !== undefined }));
+      return sounds.map((record) => ({ id: record.id, name: labels.get(record.id) ?? record.name, target: record.target, words: wordsOf(record), playing: player.playing(record.id) !== undefined }));
     },
     value: (id, word) => given.get(id)?.[word] ?? 0,
     playing: (id) => player.playing(id) !== undefined,

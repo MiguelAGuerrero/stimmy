@@ -24,13 +24,13 @@ This is the record of how the modulation core was actually built, one small step
 
 **The core** (`src/`, TypeScript, no dependencies):
 
-| File | Holds |
+| Folder | Holds |
 |---|---|
-| `link.ts` | The patch types (`Patch`, `Property`, `Link`, `Envelope`, `Transition`, `Curve`) and `resolve` |
-| `graph.ts` | The primitive node vocabulary, the presets, and `compile` |
-| `step.ts` | `State`, `createState`, `step`, `isSettled` |
-| `pool.ts` | `createPool`, `wake`, `stepPool`, `isLive`: a fixed set of instances of one patch |
-| `events.ts` | Event rules and reactions (plain data): `checkEvents`, `collectEvents`, `react` |
+| `src/core/` | The patch types and `resolve` (`link.ts`), the primitive nodes and `compile` (`graph.ts`), `State` and `step` (`step.ts`) |
+| `src/library/` | Presets by how they work (`presets/`), library racks (`racks/`), and `LIBRARY`, the names definitions use (`registry.ts`) |
+| `src/scene/` | Entities as data and `instantiate` (`entity.ts`), racks (`rack.ts`), event rules (`events.ts`: `checkEvents`, `collectEvents`), pools (`pool.ts`), routes (`routes.ts`), and the scene and its step (`scene.ts`) |
+
+(This table was a list of single files until step 52; steps 1 to 34 below describe the files as they were then.)
 
 **The model in one paragraph.** A patch is plain data: properties, links and nodes. `compile` turns all of it into one graph of primitive nodes: link shorthand becomes nodes, and each property becomes a chain (rest plus the sum of its links, then a clamp for its range, then a rate limit) ending in a node with the property's own name. Nodes are put in dependency order; a loop is legal only through `previous`. `step(patch, state, inputs, dt)` evaluates every node in that order, then updates the `previous` nodes, then reads link contributions and property values. All memory is in `State`, a plain-data value the caller owns; it saves as JSON and continues exactly. `resolve(patch, inputs)` answers where a patch comes to rest by stepping with unlimited time. `isSettled(state)` says whether stepping again would change anything.
 
@@ -979,6 +979,30 @@ Checked: 197 tests (three new for the follower: a length that is not round, a 20
 - the soundboard fit at 430, 390, 320 and 844 × 390 with ten numbered sounds.
 
 No errors.
+
+### Step 52: the sweeping fix, and MP3s on iPhone
+
+The owner asked for the deferred fixes so the app could be played with. Five parts were worked side by side and merged: the shell, Hierarchy, Inspector and device chain; the engine's checks and semantics; the Graph; the dock and transport; the sounds' Lows. What each settled, and what is still open, is in `review-findings.md`. What a person meets:
+
+- **A phone on its side gets the phone layout.** Before, 844 × 390 got the desktop's, with a scene 74 px tall.
+- **Nothing lets go or loses its place on a rebuild.** Pads in the Inspector and the Graph stay held through an edit, each finger on its own; the Hierarchy, the Inspector, the device chain and the Project panel keep focus and scroll. F and J let go of the entity they went to.
+- **A refused edit says why**, in a line a phone shows, and the last good value comes back. A rest must lie in its range; a rack that can't be assigned puts its switch back.
+- **Fields on a phone:** 16 px, so iOS doesn't zoom; a position takes a minus (with a ± button), is kept within 2000 px, and can be reset. Touching the scene commits a half-typed field.
+- **The selection is marked** in Edit with a dashed outline.
+- **The small circle is sized to itself:** a tap swells it by the same share as the circle.
+- **Keyboard:** the desktop's tabs take arrow keys; the splits are separators the arrows move, and can't squeeze the scene below 240 px; the phone's tab bar opens drawers as disclosure buttons.
+- **The engine:** an instance's last-step events are heard; a recycled one announces `ended`; given values keep to the input's range; routes, positions and replaced definitions are checked; the Graph reads which rack each link came from.
+- **The Graph** finds loops properly, fits a phone, and shows a source driving another entity as elsewhere.
+- **The dock:** the Timeline keeps its colours and its history across a rack change, shrinks its lanes, and is described for screen readers; the Console has its own scroller on a phone; the transport fits 320 px.
+- **The sounds:** the editor redraws only the playhead while playing; level points are reachable by Tab; a stopped sound's levels ease to rest over 0.3 s; Step moves a sound; a duplicate import offers the kept one.
+- **MP3s on iPhone.** iOS Safari greyed out MP3s under `accept="audio/*"` (WebKit bugs 34442, 242110). The picker now names each audio type and extension. Files up to 40 MB are read; one longer than a minute keeps its first minute, stored as a WAV of it, not the whole file.
+
+- **The page stays fitted to the screen on iPhone.** The owner found the scene off-centre and the soundboard cut off. iOS zooms in on a field whose text is under 16 px and stays zoomed: the device chain's fields were 12 px and the clip editor's 13 px, more specific than the 16 px rule. Every field on a touch screen is now 16 px by one rule nothing overrides, and the viewport has `maximum-scale=1`, which stops the zoom on focus (iOS still lets a person pinch to zoom). A soundboard pad's name is cut with an ellipsis in its own span, as Safari doesn't cut text in a button.
+- **A merge slip, caught in checking:** the sounds' numbered names were cached by the list itself, which is changed in place, so a new sound's pad read "undefined". They are now cached by the sounds' ids and names.
+
+Also: `docs/interaction-plan.md` sets out the owner's tap-and-hold question, with choices and a recommendation.
+
+Checked: 217 tests; the build; in Chromium on an iPhone 13 (upright and on its side), 320 × 640 and a desktop, each part by its own checks and then again together after the merge. No errors. Not checked on a real iPhone: the picker's types, which need the owner's phone.
 
 ## Not built yet, or open
 
