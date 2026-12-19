@@ -1,235 +1,269 @@
 <!DOCTYPE html>
 <!--
-  The Graph as a DAW would do it (after the owner's "improve using DAW best
-  practices in UI and modulation"): Bitwig's, Vital's and Serum's modulation.
-  Causes are modulators (envelopes, LFOs, followers), each a colour, with an
-  editor of breakpoints and bend handles. What you see are target knobs that
-  hold their own rest; each modulator on a knob is a ring of its colour,
-  bipolar, showing how far it reaches. Connecting is dragging a modulator onto
-  a knob, and its depth is dragging its ring. A list view is the matrix.
+  The Graph as a DAW does modulation (Bitwig, Vital, Serum, Ableton), in plain
+  words: the design the owner chose, superseding the earlier Graph mockups.
+  Revised after one review (docs/expressions-plan.md, step 4, "Decided").
+
+  What moves it: a strip of tiles, each a value the engine links (a tap is
+  the circle's energy, so its tile says "and the amount slider"), each a
+  colour with a live thumbnail. What you see: a few big knobs, a page per
+  component; each holds its rest, and what moves it shows as rings in their
+  colours (display only, three at most). One editor area, always open, shows
+  whatever is selected: opening the Graph selects the last thing touched,
+  tapping a tile shows its curve, tapping a knob shows what moves it.
+  Connecting is arm-then-tap: with a tile selected, every knob it does not
+  move shows a +. Depths are sliders. The matrix is the desktop's third column.
   Not the app: the script only draws from the data below.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>stimmy: the Graph as a DAW does modulation (mockup)</title>
+<title>stimmy: the Graph, after DAW modulation (mockup)</title>
 <style>
-  :root { --bg: #07070c; --panel: #0d0d15; --tile: #151826; --line: #262a3d; --text: #e2e2ea; --dim: #8a8fa8; --accent: #8a9aff; }
+  :root { --bg: #07070c; --panel: #0d0d15; --tile: #151826; --line: #262a3d; --text: #e2e2ea; --dim: #9196ae; --accent: #8a9aff; }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 15px system-ui, sans-serif; }
   h1 { margin: 0 0 6px; font-size: 18px; }
   .lead { margin: 0 0 8px; max-width: 1240px; color: var(--dim); line-height: 1.5; font-size: 14px; }
   .lead b { color: var(--text); }
   ol.lead { padding-left: 20px; margin-bottom: 22px; }
-  .row { display: flex; gap: 28px; align-items: flex-start; }
+  .row { display: flex; gap: 28px; align-items: flex-start; margin-bottom: 30px; }
   figure { margin: 0; width: 390px; }
+  figure.wide { width: 1240px; }
   figcaption { margin-top: 12px; font-size: 13px; line-height: 1.55; color: var(--dim); }
   figcaption b { color: var(--text); }
+  .phone > * { flex: none; }
   .phone { position: relative; width: 390px; min-height: 844px; display: flex; flex-direction: column; border: 1px solid #333; border-radius: 28px; overflow: hidden; background: var(--bg); }
   .bar { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; }
   .bar .crumb { color: var(--dim); }
-  .bar .undo { margin-left: auto; color: var(--dim); font-size: 17px; }
+  .bar .undo { margin-left: auto; color: var(--dim); font-size: 18px; }
   .bar .x { color: var(--dim); font-size: 18px; }
-  .seg { display: flex; margin-left: 6px; border: 1px solid #3a4066; border-radius: 8px; overflow: hidden; font-size: 12px; }
-  .seg span { padding: 3px 9px; color: var(--dim); }
-  .seg span.on { background: #262c52; color: var(--text); }
-  .scene { height: 96px; flex: none; display: grid; place-items: center; background: radial-gradient(circle at 50% 55%, #1a1e3a 0, #0a0a12 70%); border-bottom: 1px solid var(--line); }
-  .scene i { display: block; width: 70px; height: 70px; border-radius: 50%; background: #a9c4f2; box-shadow: 0 0 0 5px #a9c4f230, 0 0 20px #a9c4f2aa; }
-  .label { margin: 12px 14px 6px; font: 600 11px system-ui; letter-spacing: 0.07em; text-transform: uppercase; color: #5d627c; display: flex; }
-  .label small { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
-  .mods { display: flex; gap: 6px; padding: 0 12px; overflow: hidden; }
-  .mod { flex: none; width: 84px; padding: 6px 7px 5px; border-radius: 10px; background: var(--tile); border: 1.5px solid var(--line); position: relative; }
-  .mod.on { background: #1a1d2e; }
-  .mod b { display: block; font-size: 12.5px; }
-  .mod em { font-style: normal; font-size: 10px; color: var(--dim); }
-  .mod svg { display: block; width: 100%; height: 24px; margin-top: 3px; }
-  .mod .grip { position: absolute; right: 5px; top: 5px; font-size: 11px; color: var(--dim); }
-  .editor { margin: 8px 12px 0; padding: 8px 8px 6px; border-radius: 12px; background: #0f111b; border: 1px solid var(--line); }
-  .editor .head { display: flex; align-items: center; gap: 8px; margin: 0 2px 6px; font-size: 13px; }
-  .editor .head b { font-size: 14px; }
-  .editor .head .seg { margin-left: auto; }
-  .env { display: block; width: 100%; height: 130px; border-radius: 8px; background: #0a0b13; }
-  .fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px; }
-  .field { padding: 4px 6px; border-radius: 8px; background: var(--tile); text-align: center; }
-  .field small { display: block; font-size: 10px; color: var(--dim); }
-  .field span { font: 13px ui-monospace, Menlo, monospace; }
-  .targets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 0 8px; }
-  .target { display: flex; flex-direction: column; align-items: center; padding: 4px 0 6px; border-radius: 10px; }
-  .target.hot { background: #1d2242; outline: 1.5px solid var(--accent); }
-  .target svg { width: 74px; height: 74px; }
-  .target .name { font-size: 12px; margin-top: -2px; }
-  .target .val { font: 11px ui-monospace, Menlo, monospace; color: var(--dim); }
-  .depths { margin: 0 12px; }
-  .depth { display: grid; grid-template-columns: 74px 1fr 60px 16px; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid #16182a; font-size: 13px; }
-  .bip { position: relative; height: 8px; border-radius: 4px; background: #262a3d; }
-  .bip::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1.5px; background: #fff6; }
-  .bip i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
-  .num { font: 12.5px ui-monospace, Menlo, monospace; text-align: right; }
-  .rm { color: #5d627c; font-size: 13px; }
+  .scene { height: 84px; flex: none; display: grid; place-items: center; background: radial-gradient(circle at 50% 55%, #1a1e3a 0, #0a0a12 70%); border-bottom: 1px solid var(--line); }
+  .scene i { display: block; width: 58px; height: 58px; border-radius: 50%; background: #a9c4f2; box-shadow: 0 0 0 5px #a9c4f230, 0 0 18px #a9c4f2aa; }
+  .label { margin: 10px 14px 6px; font: 600 12px system-ui; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7090; display: flex; align-items: baseline; }
+  .label small { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
+  /* The strip: tiles at least 44 px tall, the last one peeking so it reads as scrollable. */
+  .strip { display: flex; gap: 6px; padding: 0 0 0 12px; overflow: hidden; }
+  .mod { flex: none; width: 96px; min-height: 62px; padding: 6px 8px 5px; border-radius: 11px; background: var(--tile); border: 1.5px solid var(--line); }
+  .mod b { display: block; font-size: 13.5px; white-space: nowrap; }
+  .mod em { display: block; font-style: normal; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mod svg { display: block; width: 100%; height: 18px; margin-top: 2px; }
+  .mod.new { display: grid; place-items: center; width: 62px; border-style: dashed; border-color: #3a4066; color: var(--accent); font-size: 24px; }
+  /* The editor area: always open, showing the selection. */
+  .editor { margin: 8px 12px 0; padding: 9px 10px 8px; border-radius: 13px; background: #0f111b; border: 1.5px solid var(--line); }
+  .editor .head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; }
+  .editor .head b { font-size: 15px; }
+  .scope { margin-left: auto; padding: 3px 9px; border-radius: 8px; border: 1px solid #3a4066; font-size: 12px; color: var(--dim); white-space: nowrap; }
+  .env { display: block; width: 100%; border-radius: 9px; background: #0a0b13; }
+  .fields { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .field { flex: 1; min-width: 70px; min-height: 44px; padding: 4px 8px; border-radius: 9px; background: var(--tile); }
+  .field small { display: block; font-size: 12px; color: var(--dim); }
+  .field span { font: 14px ui-monospace, Menlo, monospace; }
+  .note { margin-top: 6px; font-size: 12.5px; color: var(--dim); line-height: 1.45; }
+  .note b { color: var(--text); font-weight: 600; }
+  .fed { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--dim); align-items: center; }
+  .fed span.c { padding: 4px 9px; border-radius: 14px; border: 1px solid #3a4066; color: var(--text); }
+  /* Knob pages. */
+  .pages { display: flex; gap: 4px; margin-left: auto; }
+  .pages span { padding: 2px 9px; border-radius: 8px; font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--dim); }
+  .pages span.on { background: #262c52; color: var(--text); }
+  .knobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0 10px; }
+  .target { position: relative; display: flex; flex-direction: column; align-items: center; padding: 2px 0 6px; border-radius: 12px; }
+  .target.sel { background: #1a1e36; outline: 1.5px solid var(--accent); }
+  .target svg { width: 100px; height: 100px; }
+  .target .name { font-size: 14px; margin-top: -4px; }
+  .target .val { font: 12px ui-monospace, Menlo, monospace; color: var(--dim); }
+  .plus { position: absolute; right: 8px; top: 4px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; font-weight: 700; color: #0b0d1a; box-shadow: 0 0 0 6px #07070c; }
+  /* Depth sliders: 44 px rows. */
+  .depths { margin: 4px 12px 0; }
+  .depth { display: grid; grid-template-columns: 82px 1fr 66px 30px; align-items: center; gap: 8px; min-height: 44px; border-bottom: 1px solid #16182a; font-size: 13.5px; }
+  .depth .who { line-height: 1.2; }
+  .depth .who small { display: block; font-size: 12px; color: var(--dim); }
+  .bip { position: relative; height: 10px; border-radius: 5px; background: #262a3d; }
+  .bip::after { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: #fff7; }
+  .bip i { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
+  .bip .reach { position: absolute; top: -7px; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid #fff; transform: translateX(-5px); }
+  .bip .cap { position: absolute; top: -5px; bottom: -5px; width: 2px; background: #ff8c9a; }
+  .num { font: 13px ui-monospace, Menlo, monospace; text-align: right; }
+  .rm { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--dim); font-size: 15px; }
+  .addrow { display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 6px 0 0; border-radius: 10px; border: 1.5px dashed #3a4066; color: var(--accent); font-weight: 600; font-size: 13.5px; }
   .tabs { display: flex; border-top: 1px solid var(--line); background: var(--panel); margin-top: auto; }
   .tabs span { flex: 1; padding: 14px 0 26px; text-align: center; font-size: 12.5px; color: var(--dim); }
   .tabs span.on { color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
-  .tip { position: absolute; padding: 6px 10px; border-radius: 8px; background: #fff; color: #0b0d1a; font-size: 12.5px; font-weight: 600; box-shadow: 0 6px 20px #000a; white-space: nowrap; }
-  .matrix { margin: 4px 12px; }
-  .mrow { display: grid; grid-template-columns: 10px 64px 12px 56px 1fr 54px; align-items: center; gap: 6px; padding: 8px 2px; border-bottom: 1px solid #16182a; font-size: 13px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; }
-  .mrow .arrow { color: var(--dim); }
-  .mrow.off { opacity: 0.4; }
-  .addrow { margin: 10px 12px; padding: 10px; border-radius: 10px; border: 1.5px dashed #3a4066; color: var(--accent); text-align: center; font-weight: 600; font-size: 13px; }
+  .choose { display: flex; flex-wrap: wrap; gap: 7px; margin: 4px 0 10px; }
+  .choose span { min-height: 40px; display: flex; align-items: center; padding: 0 14px; border-radius: 20px; border: 1px solid #3a4066; background: var(--tile); font-size: 14px; }
+  .choose span.on { border-color: var(--accent); background: #262c52; }
+  .sub { font-size: 13px; color: var(--dim); margin: 6px 0 4px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  /* Desktop. */
+  .desk { width: 1240px; height: 660px; display: grid; grid-template-columns: 400px 1fr 400px; grid-template-rows: 44px 1fr; border: 1px solid #333; border-radius: 10px; overflow: hidden; background: var(--bg); }
+  .desk .bar { grid-column: 1 / -1; }
+  .desk .col { border-right: 1px solid var(--line); overflow: hidden; padding-bottom: 10px; }
+  .desk .col:last-child { border-right: 0; }
+  .desk .strip { flex-wrap: wrap; padding-right: 12px; }
+  .mrow { display: grid; grid-template-columns: 10px 104px 14px 84px 1fr 58px; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-bottom: 1px solid #16182a; font-size: 13px; }
+  .mrow.sel { background: #1a1e36; }
+  .arrow { color: var(--dim); }
 </style>
 </head>
 <body>
-<h1>The Graph, as a DAW does modulation</h1>
+<h1>The Graph, after DAW modulation</h1>
 <ol class="lead">
-  <li><b>Modulators and targets are separate</b> (Bitwig, Vital, Serum). What you do and what the circle does by itself are <b>modulators</b>: envelopes (Tap, Hold), LFOs (Breathing, Tremble), followers (Build-up, Big, Steady beat). Each has its own colour. What you see are a few <b>target knobs</b>: Size, Glow, Halo, Red, Hue.</li>
-  <li><b>A target knob holds its own rest</b> (the white arc), and each modulator on it is a <b>ring in its colour</b> showing how far it reaches, bipolar: Hold's ring on Size runs backwards, because it shrinks. A dot on the ring moves live (Bitwig, Vital).</li>
-  <li><b>Connect by dragging</b> a modulator's grip ⠿ onto a knob; <b>set its depth by dragging its ring</b>, with the value shown while you drag (Vital, Serum, Bitwig).</li>
-  <li><b>Envelopes are edited on the curve</b>: drag a point for time and level, drag a segment's middle to bend it (Vital, Serum). Times in seconds or beats (synced to the metronome).</li>
-  <li><b>Modulators can modulate modulators</b>: Hold sets how deep Tremble shakes (Bitwig, Vital).</li>
-  <li><b>The same connections as a list</b>, the matrix, for seeing all at once (Vital's Matrix tab, Serum's Mod tab). <b>Undo</b> in the bar; double-tap any knob or ring to reset it; drag with two fingers for fine steps.</li>
+  <li><b>What moves it, and what you see.</b> The strip at the top holds what moves the circle, each in a colour with a live thumbnail: <i>Tap</i> (and the amount slider), <i>Hold</i>, <i>the build-up slider</i>, <i>Breathing</i>, <i>Trembling</i>, <i>When it's big</i>, <i>A steady beat</i>. Below are a few big knobs for what you see, a page per part (Disc, Halo), swiped (Bitwig's remote-control pages).</li>
+  <li><b>A knob holds its rest, and each thing moving it is a ring in its colour</b>, measured from the rest, running backwards when it shrinks (Bitwig, Vital). At most three rings are drawn, then "+n". A red tick marks where a value stops at its range. Colour is a swatch: a change toward a colour is a dashed arc ending in that colour; a swing is drawn as a band of hues.</li>
+  <li><b>One editor, always open, showing what is selected.</b> Opening the Graph selects the last thing you touched (or what is moving it now). Tap a tile: its curve over time. Tap a knob: everything that moves it. No sheets and no second tap.</li>
+  <li><b>Curves are edited on the curve</b> (Vital, Serum): drag a point for time and level; tap the label on a segment to step through its shapes (straight, slow start, smooth, smooth both ways, overshoot, springy). A curve always starts from where the value is.</li>
+  <li><b>Connect by arming</b> (Ableton's map mode, Bitwig's modulation mode): with a tile selected, every knob it does not move shows a <b>+</b>; tap one to connect. Depth is a slider (44 px rows); ▼ marks how far a single tap reaches.</li>
+  <li><b>Building new:</b> the + tile at the end of the strip asks what moves it, then opens its editor at once with every knob armed. Long-press a tile to duplicate or remove it (removing Breathing or A steady beat removes all it does).</li>
+  <li><b>Where an edit goes</b> is said at the top of the editor: <i>circle default</i> or <i>this scene</i>. Undo in the bar; double-tap a knob or slider to reset it; two fingers for fine steps.</li>
 </ol>
+
 <div class="row">
-
 <figure>
-<div class="phone">
-  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="seg"><span class="on">Knobs</span><span>List</span></span><span class="undo">↶</span><span class="x">×</span></div>
-  <div class="scene"><i></i></div>
-  <div class="label">Modulators<small>drag ⠿ onto a knob</small></div>
-  <div class="mods" id="mods1"></div>
-  <div class="editor">
-    <div class="head"><span class="dot" style="background:#ffb36b"></span><b>Hold</b><span style="color:var(--dim)">envelope</span><span class="seg"><span class="on">s</span><span>beats</span></span></div>
-    <svg class="env" id="env" viewBox="0 0 350 130"></svg>
-    <div class="fields"><div class="field"><small>attack</small><span>2.5 s</span></div><div class="field"><small>sustain</small><span>100%</span></div><div class="field"><small>release</small><span>0.8 s</span></div><div class="field"><small>retrigger</small><span>on</span></div></div>
-  </div>
-  <div class="label">What you see<small>rings: Hold bright</small></div>
-  <div class="targets" id="targets1"></div>
-  <div class="label">Hold moves</div>
-  <div class="depths" id="depths"></div>
-  <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+<div class="phone" id="p1"></div>
+<figcaption><b>1. Opening the Graph, Tap selected</b> (the last thing touched; shown whole, the page scrolls below the knobs). The editor shows Tap's curve (rise, fall) with a playhead, what feeds it (a tap, and the amount slider, which adds), and how quick taps build up. Knobs: Tap's rings bright, the rest faint; Colour shows a <b>+</b> because Tap doesn't move it yet. Under the knobs, Tap's depths: ▼ is where one tap reaches (70%), and Glow's red tick is where it stops at 100%.</figcaption>
+</figure>
+<figure>
+<div class="phone" id="p2"></div>
+<figcaption><b>2. A knob tapped: Size.</b> The same editor area now shows everything that moves Size, each a slider in its colour, with its rest and range. Hold's row says it springs past calm when you let go. "+ Add what moves it" lists the tiles not yet on Size. Five things move Size; the knob draws three rings and "+2".</figcaption>
+</figure>
+<figure>
+<div class="phone" id="p3"></div>
+<figcaption><b>3. The + tile: something new.</b> Two short lists: things you do, and things it does by itself. Choosing one adds its tile, selects it and opens its editor at once; every knob shows a <b>+</b> to connect it.</figcaption>
+</figure>
 </div>
-<figcaption><b>1. Hold selected.</b> Its envelope: points to drag (time and level) and a bend handle in each segment's middle. "Release" springs past calm, shown below the line. Its rings are bright on the knobs it moves (Size backwards, Glow forwards); the others' are faint. Its depths are listed under the knobs, each a bipolar slider with × to disconnect. Tremble's depth is Hold's too: a modulator modulating a modulator.</figcaption>
+
+<figure class="wide">
+<div class="desk" id="desk"></div>
+<figcaption><b>4. The desktop: the same parts side by side.</b> Left: the strip and the editor. Middle: both pages of knobs at once. Right: every connection (the matrix), its rows in their tile's colour; the selection's rows are highlighted, and clicking a row selects its tile and knob.</figcaption>
 </figure>
 
-<figure>
-<div class="phone">
-  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="seg"><span class="on">Knobs</span><span>List</span></span><span class="undo">↶</span><span class="x">×</span></div>
-  <div class="scene"><i></i></div>
-  <div class="label">Modulators<small>drag ⠿ onto a knob</small></div>
-  <div class="mods" id="mods2"></div>
-  <div class="editor">
-    <div class="head"><span class="dot" style="background:#7fb0ff"></span><b>Tap</b><span style="color:var(--dim)">envelope</span><span class="seg"><span class="on">s</span><span>beats</span></span></div>
-    <svg class="env" id="env2" viewBox="0 0 350 130"></svg>
-    <div class="fields"><div class="field"><small>attack</small><span>0.06 s</span></div><div class="field"><small>decay</small><span>0.45 s</span></div><div class="field"><small>stack</small><span>×4</span></div><div class="field"><small>retrigger</small><span>on</span></div></div>
-  </div>
-  <div class="label">What you see<small>rings: Tap bright</small></div>
-  <div class="targets" id="targets2"></div>
-  <svg id="cable" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></svg>
-  <div class="tip" style="left:196px;top:640px">Tap → Hue  +30°</div>
-  <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
-</div>
-<figcaption><b>2. Connecting.</b> Tap's grip dragged onto Hue: a cable follows the finger, the knob lights, and on release a new ring appears. Dragging that ring sets the depth, read out as you go: here +30°, so each tap nudges the hue. "Stack ×4" is how many quick taps build on each other.</figcaption>
-</figure>
-
-<figure>
-<div class="phone">
-  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="seg"><span>Knobs</span><span class="on">List</span></span><span class="undo">↶</span><span class="x">×</span></div>
-  <div class="scene"><i></i></div>
-  <div class="label">Every connection<small>source → target, depth</small></div>
-  <div class="matrix" id="matrix"></div>
-  <div class="addrow">+ Connect</div>
-  <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
-</div>
-<figcaption><b>3. The list</b> (the matrix): every connection as a row, in its modulator's colour, with a bipolar depth slider and a live bar under it. Tap a row's dot to switch it off without losing its depth. It is the same data as the knobs, sorted for reading all at once.</figcaption>
-</figure>
-
-</div>
 <script>
-const C = { Tap: "#7fb0ff", Hold: "#ffb36b", Breathing: "#6bdfb0", Tremble: "#e8e07a", "Build-up": "#6bd5df", Big: "#ff6b7a", "Steady beat": "#c9a0ff" };
-const MODS = [
-  ["Tap", "envelope", "env", 0.35], ["Hold", "envelope", "envh", 0], ["Breathing", "LFO 4.5 s", "sine", 0.6],
-  ["Tremble", "LFO 0.16 s", "fast", 0], ["Build-up", "slider", "step", 0], ["Big", "follower", "gate", 0], ["Steady beat", "follower", "wob", 0],
+// ------------------------------------------------------------ data
+const C = { Tap: "#7fb0ff", Hold: "#ffb36b", Slider: "#6bd5df", Breathing: "#6bdfb0", Trembling: "#e8e07a", Big: "#ff6b7a", Beat: "#c9a0ff" };
+const TILES = [
+  ["Tap", "Tap", "and a slider", "pulse", 0.3], ["Hold", "Hold", "while held", "hold", 0], ["Slider", "Build-up", "the slider", "flat", 0],
+  ["Breathing", "Breathing", "every 4.5 s", "sine", 0.62], ["Trembling", "Trembling", "while tense", "fast", 0], ["Big", "When it's big", "over 115 px", "gate", 0], ["Beat", "A steady beat", "4 even taps", "wob", 0],
 ];
-const shape = {
-  env: (t) => (t < 0.08 ? t / 0.08 : Math.max(0, 1 - ((t - 0.08) / 0.6)) ** 2),
-  envh: (t) => (t < 0.45 ? 1 - (1 - t / 0.45) ** 3 : t < 0.65 ? 1 : t < 0.9 ? Math.max(-0.3, 1 - ((t - 0.65) / 0.25) * 1.4) : 0),
-  sine: (t) => 0.5 - 0.5 * Math.cos(t * Math.PI * 4), fast: (t) => 0.5 + 0.5 * Math.sin(t * Math.PI * 16),
-  step: (t) => (t < 0.3 ? 0.1 : t < 0.7 ? 0.7 : 0.4), gate: (t) => (t < 0.3 || t > 0.75 ? 0 : 1), wob: (t) => 0.5 + 0.45 * Math.sin(t * Math.PI * 8),
+const thumb = {
+  pulse: (t) => (t < 0.06 ? t / 0.06 : (1 - Math.min(1, (t - 0.06) / 0.6)) ** 3),
+  hold: (t) => (t < 0.45 ? 1 - (1 - t / 0.45) ** 3 : t < 0.65 ? 1 : t < 0.85 ? 1 - ((t - 0.65) / 0.2) * 1.2 : 0),
+  flat: () => 0.35, sine: (t) => 0.5 - 0.5 * Math.cos(t * Math.PI * 4), fast: (t) => 0.5 + 0.4 * Math.sin(t * Math.PI * 16),
+  gate: (t) => (t < 0.3 || t > 0.75 ? 0 : 1), wob: (t) => 0.5 + 0.45 * Math.sin(t * Math.PI * 8),
 };
-function mods(id, sel) {
-  document.getElementById(id).innerHTML = MODS.map(([n, kind, sh, live]) => {
-    let d = ""; for (let i = 0; i <= 40; i++) { const t = i / 40; d += (i ? "L" : "M") + `${(t * 68).toFixed(1)},${(21 - shape[sh](t) * 18).toFixed(1)}`; }
-    return `<div class="mod${n === sel ? " on" : ""}" style="border-color:${n === sel ? C[n] : "#262a3d"}"><span class="grip">⠿</span><b style="color:${C[n]}">${n}</b><em>${kind}</em><svg viewBox="0 0 68 24"><path d="${d}" fill="none" stroke="${C[n]}" stroke-width="1.6"/>${live ? `<circle cx="${live * 68}" cy="${21 - shape[sh](live) * 18}" r="2.6" fill="#fff"/>` : ""}</svg></div>`;
-  }).join("");
+// Knobs by page: name, value shown, rest fraction, live fraction, rings [tile, depth (signed fraction), kind], where it stops, is a colour
+const PAGES = {
+  Disc: [
+    ["Size", "100 px", 0.43, 0.57, [["Tap", 0.286], ["Hold", -0.286], ["Slider", -0.143], ["Breathing", 0.046], ["Trembling", 0.03]]],
+    ["Glow", "70%", 0, 0.7, [["Tap", 1], ["Hold", 0.9], ["Breathing", 0.12]], 1],
+    ["Colour", "blue", 0, 0, [["Big", 1, "toward"], ["Beat", 0.33, "swing"]], null, true],
+  ],
+  Halo: [
+    ["Size", "follows", 0.5, 0.6, [["Tap", 0.1]]], ["Shows", "42%", 0, 0.42, [["Tap", 1]], 1], ["Colour", "follows", 0, 0, [["Big", 1, "toward"], ["Beat", 0.33, "swing"]], null, true],
+  ],
+};
+// ------------------------------------------------------------ parts
+function strip(sel) {
+  return `<div class="strip">${TILES.map(([k, n, sub, sh, live]) => {
+    let d = ""; for (let i = 0; i <= 40; i++) { const t = i / 40; d += (i ? "L" : "M") + `${(t * 80).toFixed(1)},${(16 - thumb[sh](t) * 14).toFixed(1)}`; }
+    return `<div class="mod" style="border-color:${k === sel ? C[k] : "#262a3d"};${k === sel ? "background:#1a1d2e" : ""}"><b style="color:${C[k]}">${n}</b><em>${sub}</em><svg viewBox="0 0 80 18"><path d="${d}" fill="none" stroke="${C[k]}" stroke-width="1.6"/>${live ? `<circle cx="${live * 80}" cy="${16 - thumb[sh](live) * 14}" r="2.6" fill="#fff"/>` : ""}</svg></div>`;
+  }).join("")}<div class="mod new">+</div></div>`;
 }
-// Targets: name, value shown, rest fraction, live fraction, [modulator, depth fraction (signed)]
-const TARGETS = [
-  ["Size", "92 px", 0.43, 0.52, [["Tap", 0.29], ["Hold", -0.29], ["Build-up", -0.14], ["Breathing", 0.05]]],
-  ["Glow", "38%", 0, 0.38, [["Tap", 1], ["Hold", 0.9], ["Breathing", 0.12]]],
-  ["Halo", "22%", 0, 0.36, [["Tap", 1]]],
-  ["Red", "0%", 0, 0, [["Big", 1]]],
-  ["Hue", "blue", 0.5, 0.5, [["Steady beat", 0.33]]],
-];
-function knob(t, sel, extra = []) {
-  const [name, val, rest, live, rings] = t, all = [...rings, ...extra];
-  const cx = 42, cy = 44, a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+function knob(t, sel) {
+  const [, , rest, live, rings, cap, colour] = t;
+  const cx = 50, cy = 52, a0 = Math.PI * 0.75, span = Math.PI * 1.5;
   const pt = (r, f) => [cx + r * Math.cos(a0 + span * f), cy + r * Math.sin(a0 + span * f)];
   const arc = (r, f0, f1) => { if (f1 < f0) [f0, f1] = [f1, f0]; f0 = Math.max(0, f0); f1 = Math.min(1, f1); const [x0, y0] = pt(r, f0), [x1, y1] = pt(r, f1); return `M${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 ${span * (f1 - f0) > Math.PI ? 1 : 0} 1 ${x1.toFixed(1)},${y1.toFixed(1)}`; };
-  let s = `<svg viewBox="0 0 84 84"><path d="${arc(15, 0, 1)}" stroke="#262a3d" stroke-width="5" fill="none" stroke-linecap="round"/>`;
-  if (rest > 0) s += `<path d="${arc(15, 0, rest)}" stroke="#e2e2ea" stroke-width="5" fill="none" stroke-linecap="round"/>`;
-  all.forEach(([m, depth], i) => {
-    const r = 21 + i * 4.6, on = m === sel || (extra.length && i >= rings.length);
-    s += `<path d="${arc(r, rest, rest + depth)}" stroke="${C[m]}" stroke-width="3.4" fill="none" stroke-linecap="round" opacity="${on ? 1 : 0.5}"/>`;
+  let s = `<svg viewBox="0 0 100 100">`;
+  if (colour) {
+    s += `<circle cx="${cx}" cy="${cy}" r="17" fill="#a9c4f2"/><circle cx="${cx}" cy="${cy}" r="17" fill="none" stroke="#fff3"/>`;
+  } else {
+    s += `<path d="${arc(22, 0, 1)}" stroke="#262a3d" stroke-width="7" fill="none" stroke-linecap="round"/>`;
+    if (rest > 0) s += `<path d="${arc(22, 0, rest)}" stroke="#e2e2ea" stroke-width="7" fill="none" stroke-linecap="round"/>`;
+    const [lx, ly] = pt(22, live); s += `<circle cx="${lx}" cy="${ly}" r="4.2" fill="#fff"/>`;
+    const [kx, ky] = pt(11, rest); s += `<line x1="${cx}" y1="${cy}" x2="${kx}" y2="${ky}" stroke="#e2e2ea" stroke-width="2.5" stroke-linecap="round"/>`;
+  }
+  // Rings: the selection's first, three at most.
+  const ordered = [...rings].sort((a, b) => (b[0] === sel) - (a[0] === sel));
+  ordered.slice(0, 3).forEach(([m, depth, kind], i) => {
+    const r = 30 + i * 6.5, op = m === sel || !sel ? 1 : 0.45;
+    if (kind === "toward") { s += `<path d="${arc(r, 0, 1)}" stroke="${C[m]}" stroke-width="4" fill="none" stroke-dasharray="4 4" opacity="${op}"/>`; const [ex, ey] = pt(r, 1); s += `<circle cx="${ex}" cy="${ey}" r="5" fill="#ff0000" stroke="#000"/>`; }
+    else if (kind === "swing") { const hues = ["#a9c4f2", "#b9a9f2", "#d9a9e2", "#a9c4f2", "#a9e2e0", "#a9f2c4"]; for (let h = 0; h < 6; h++) s += `<path d="${arc(r, 0.2 + h * 0.1, 0.3 + h * 0.1)}" stroke="${hues[h]}" stroke-width="4" fill="none" opacity="${op}"/>`; }
+    else s += `<path d="${arc(r, rest, rest + depth)}" stroke="${C[m]}" stroke-width="4" fill="none" stroke-linecap="round" opacity="${op}"/>`;
   });
-  const [lx, ly] = pt(15, live);
-  s += `<circle cx="${lx}" cy="${ly}" r="3.2" fill="#fff"/>`;
-  const [kx, ky] = pt(8, rest); s += `<line x1="${cx}" y1="${cy}" x2="${kx}" y2="${ky}" stroke="#e2e2ea" stroke-width="2" stroke-linecap="round"/>`;
+  if (cap != null && !colour) { const [x0, y0] = pt(26, cap), [x1, y1] = pt(50, cap); s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#ff8c9a" stroke-width="2"/>`; }
+  if (rings.length > 3) s += `<text x="94" y="97" text-anchor="end" fill="#9196ae" font-size="12" font-family="system-ui">+${rings.length - 3}</text>`;
   return s + "</svg>";
 }
-function targets(id, sel, hot, extra) {
-  document.getElementById(id).innerHTML = TARGETS.map((t) => `<div class="target${t[0] === hot ? " hot" : ""}">${knob(t, sel, t[0] === hot ? extra : [])}<div class="name">${t[0]}</div><div class="val">${t[1]}</div></div>`).join("");
+function knobs(page, sel, armed, selKnob) {
+  return `<div class="knobs">${PAGES[page].map((t) => {
+    const moved = t[4].some((r) => r[0] === sel);
+    return `<div class="target${t[0] === selKnob ? " sel" : ""}">${knob(t, sel)}<div class="name">${t[0]}</div><div class="val">${t[1]}</div>${armed && !moved ? `<span class="plus" style="background:${C[sel]}">+</span>` : ""}</div>`;
+  }).join("")}</div>`;
 }
-mods("mods1", "Hold"); targets("targets1", "Hold");
-mods("mods2", "Tap"); targets("targets2", "Tap", "Hue", [["Tap", 0.17]]);
-// Hold's depths.
-const DEPTHS = [["Size", -0.29, "−40 px"], ["Glow", 0.9, "+90%"], ["Tremble depth", 0.4, "+4 px"]];
-document.getElementById("depths").innerHTML = DEPTHS.map(([n, d, v]) => {
-  const left = d < 0 ? 50 + d * 50 : 50, width = Math.abs(d) * 50;
-  return `<div class="depth"><span>${n}</span><span class="bip"><i style="left:${left}%;width:${width}%;background:${C.Hold}"></i></span><span class="num">${v}</span><span class="rm">×</span></div>`;
-}).join("");
-// Envelope editors: points to drag, a bend handle mid-segment.
-function env(id, pts, col, opts) {
-  const X = (t) => 14 + t * 322, Y = (v) => 14 + (1 - (v + 0.3) / 1.3) * 96;
-  let s = "";
-  for (let i = 1; i < 6; i++) s += `<line x1="${X(i / 6)}" x2="${X(i / 6)}" y1="8" y2="118" stroke="#16182a"/>`;
-  s += `<line x1="14" x2="336" y1="${Y(0)}" y2="${Y(0)}" stroke="#262a3d" stroke-dasharray="3 3"/>`;
-  let d = `M${X(0)},${Y(0)}`;
-  for (const p of opts.path) d += ` L${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`;
-  s += `<path d="${d} L${X(1)},${Y(0)} L${X(0)},${Y(0)}Z" fill="${col}" opacity="0.1"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.2"/>`;
-  if (opts.sustain) s += `<rect x="${X(opts.sustain[0])}" y="8" width="${X(opts.sustain[1]) - X(opts.sustain[0])}" height="110" fill="#fff" opacity="0.04"/><text x="${(X(opts.sustain[0]) + X(opts.sustain[1])) / 2}" y="44" text-anchor="middle" fill="#8a8fa8" font-size="10" font-family="system-ui">while held</text>`;
-  for (const [t, v] of pts) s += `<circle cx="${X(t)}" cy="${Y(v)}" r="6" fill="#0a0b13" stroke="${col}" stroke-width="2.2"/>`;
-  for (const [t, v] of opts.bends) s += `<rect x="${X(t) - 4}" y="${Y(v) - 4}" width="8" height="8" transform="rotate(45 ${X(t)} ${Y(v)})" fill="${col}"/>`;
-  if (opts.at !== undefined) s += `<line x1="${X(opts.at)}" x2="${X(opts.at)}" y1="8" y2="118" stroke="#fff" stroke-width="1.4"/>`;
-  for (const [t, label] of opts.labels) s += `<text x="${X(t)}" y="126" text-anchor="middle" fill="#5d627c" font-size="9.5" font-family="ui-monospace, Menlo, monospace">${label}</text>`;
-  document.getElementById(id).innerHTML = s;
+function curve(w, h, segs, col, opts) {
+  const X = (t) => 14 + t * (w - 28), Y = (v) => 12 + (1 - (v + 0.3) / 1.3) * (h - 34);
+  let s = `<line x1="14" x2="${w - 14}" y1="${Y(0)}" y2="${Y(0)}" stroke="#262a3d" stroke-dasharray="3 3"/>`;
+  let d = "", fill = `M${X(0)},${Y(0)}`;
+  for (const [t, v] of opts.path) { d += (d ? " L" : "M") + `${X(t).toFixed(1)},${Y(v).toFixed(1)}`; fill += ` L${X(t).toFixed(1)},${Y(v).toFixed(1)}`; }
+  s += `<path d="${fill} L${X(1)},${Y(0)}Z" fill="${col}" opacity="0.1"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.4"/>`;
+  for (const [x0, x1, label] of segs) {
+    const x = (X(x0) + X(x1)) / 2, tw = label.length * 6.6 + 22;
+    s += `<rect x="${x - tw / 2}" y="${h - 21}" width="${tw}" height="19" rx="9.5" fill="#1d2140" stroke="${col}" stroke-opacity="0.5"/><text x="${x}" y="${h - 8}" text-anchor="middle" fill="#e2e2ea" font-size="12" font-family="system-ui">${label} ▾</text>`;
+  }
+  for (const [t, v] of opts.points) s += `<circle cx="${X(t)}" cy="${Y(v)}" r="8" fill="#0a0b13" stroke="${col}" stroke-width="2.4"/>`;
+  if (opts.at !== undefined) s += `<line x1="${X(opts.at)}" x2="${X(opts.at)}" y1="6" y2="${h - 26}" stroke="#fff" stroke-width="1.5"/>`;
+  return `<svg class="env" viewBox="0 0 ${w} ${h}" style="height:${h}px">${s}</svg>`;
 }
-const holdPath = []; for (let i = 0; i <= 60; i++) { const t = (i / 60) * 0.5; holdPath.push([t, 1 - (1 - t / 0.5) ** 3]); }
-holdPath.push([0.68, 1]);
-for (let i = 0; i <= 50; i++) { const f = i / 50, t = 0.68 + f * 0.2; const sp = f === 0 ? 0 : 2 ** (-10 * f) * Math.sin((f * 10 - 0.75) * (2 * Math.PI / 3)) + 1; holdPath.push([t, 1 - sp]); }
-env("env", [[0.5, 1], [0.68, 1], [0.88, 0]], C.Hold, { path: holdPath, sustain: [0.5, 0.68], bends: [[0.2, 0.82], [0.78, -0.18]], labels: [[0, "0"], [0.5, "2.5 s"], [0.68, "let go"], [0.88, "+0.8 s"]] });
-const tapPath = []; for (let i = 0; i <= 10; i++) tapPath.push([(i / 10) * 0.06, 1 - (1 - i / 10) ** 3]);
-for (let i = 0; i <= 60; i++) { const f = i / 60; tapPath.push([0.06 + f * 0.5, (1 - f) ** 3]); }
-env("env2", [[0.06, 1], [0.56, 0]], C.Tap, { path: tapPath, bends: [[0.2, 0.28]], at: 0.22, labels: [[0, "0"], [0.06, "0.06"], [0.56, "0.5 s"]] });
-// The cable from Tap's grip to Hue.
-document.getElementById("cable").innerHTML = `<path d="M90,232 C150,420 330,470 344,600" fill="none" stroke="${C.Tap}" stroke-width="2.5" stroke-dasharray="6 4"/><circle cx="344" cy="606" r="13" fill="#fff3" stroke="#fff"/>`;
-// The matrix.
-const ROWS = [["Tap", "Size", 0.29, "+40 px", 0.6], ["Tap", "Glow", 1, "+100%", 0.6], ["Tap", "Halo", 1, "+60%", 0.6], ["Hold", "Size", -0.29, "−40 px", 0], ["Hold", "Glow", 0.9, "+90%", 0],
-  ["Hold", "Tremble", 0.4, "+4 px", 0], ["Tremble", "Size", 0.03, "±4 px", 0], ["Build-up", "Size", -0.14, "−20 px", 0], ["Breathing", "Size", 0.05, "+6.4 px", 0.6], ["Breathing", "Glow", 0.12, "+12%", 0.6],
-  ["Big", "Red", 1, "100%", 0], ["Steady beat", "Hue", 0.33, "±60°", 0, true]];
-document.getElementById("matrix").innerHTML = ROWS.map(([m, t, d, v, live, off]) => {
-  const left = d < 0 ? 50 + d * 50 : 50, width = Math.abs(d) * 50;
-  return `<div class="mrow${off ? " off" : ""}"><span class="dot" style="background:${C[m]}"></span><span style="color:${C[m]}">${m}</span><span class="arrow">→</span><span>${t}</span><span class="bip"><i style="left:${left}%;width:${width}%;background:${C[m]}"></i>${live ? `<i style="left:50%;width:${width * live}%;background:#fff;top:9px;height:2px"></i>` : ""}</span><span class="num">${v}</span></div>`;
-}).join("");
+const tapPath = []; for (let i = 0; i <= 10; i++) tapPath.push([(i / 10) * 0.08, 1 - (1 - i / 10) ** 3]);
+for (let i = 0; i <= 60; i++) { const f = i / 60; tapPath.push([0.08 + f * 0.62, (1 - f) ** 3]); } tapPath.push([1, 0]);
+const tapCurve = (w) => curve(w, 104, [[0, 0.2, "smooth"], [0.2, 0.7, "smooth"]], C.Tap, { path: tapPath, points: [[0.08, 1], [0.7, 0]], at: 0.3 });
+function depthRow(who, sub, col, d, v, reach, cap) {
+  const left = d < 0 ? 50 + d * 50 : 50, width = Math.min(50, Math.abs(d) * 50);
+  return `<div class="depth"><span class="who" style="color:${col}">${who}${sub ? `<small>${sub}</small>` : ""}</span><span class="bip"><i style="left:${left}%;width:${width}%;background:${col}"></i>${reach ? `<span class="reach" style="left:${50 + reach * 50}%"></span>` : ""}${cap ? `<span class="cap" style="left:${50 + cap * 50}%"></span>` : ""}</span><span class="num">${v}</span><span class="rm">✕</span></div>`;
+}
+const bar = `<div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="undo">↶</span><span class="x">×</span></div>`;
+const scene = `<div class="scene"><i></i></div>`;
+const tabs = `<div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>`;
+const pages = (on) => `<span class="pages"><span class="${on === "Disc" ? "on" : ""}">Disc</span><span class="${on === "Halo" ? "on" : ""}">Halo</span></span>`;
+const tapEditor = (w) => `<div class="editor" style="border-color:${C.Tap}66">
+  <div class="head"><span class="dot" style="background:${C.Tap}"></span><b>Tap</b><span style="color:var(--dim)">over time</span><span class="scope">circle default ▾</span></div>
+  ${tapCurve(w)}
+  <div class="fields"><div class="field"><small>rise</small><span>0.06 s</span></div><div class="field"><small>fall</small><span>0.45 s</span></div><div class="field"><small>one tap</small><span>70%</span></div></div>
+  <div class="note"><b>Quick taps build up:</b> each tap within 1.2 s adds 35%, up to 3 more.</div>
+  <div class="fed">fed by <span class="c">a tap</span><span class="c">the amount slider (adds)</span></div>
+</div>`;
+// ------------------------------------------------------------ phone 1: opening, Tap selected
+document.getElementById("p1").innerHTML = bar + scene + `<div class="label">What moves it</div>` + strip("Tap") + tapEditor(342)
+  + `<div class="label">What you see ${pages("Disc")}</div>` + knobs("Disc", "Tap", true)
+  + `<div class="label">Tap moves</div><div class="depths">${depthRow("Size", "", C.Tap, 0.286, "+40 px", 0.2)}${depthRow("Glow", "", C.Tap, 1, "+100%", 0.7, 0.5)}${depthRow("Halo shows", "", C.Tap, 1, "+60%", 0.7)}</div>` + tabs;
+// ------------------------------------------------------------ phone 2: Size tapped
+document.getElementById("p2").innerHTML = bar + scene + `<div class="label">What moves it</div>` + strip(null)
+  + `<div class="editor" style="border-color:var(--accent)"><div class="head"><b>Size</b><span style="color:var(--dim)">of the disc</span><span class="scope">circle default ▾</span></div>
+    <div class="fields"><div class="field"><small>rests at</small><span>80 px</span></div><div class="field"><small>range</small><span>20–160</span></div><div class="field"><small>now</small><span>100 px</span></div></div>
+    <div class="sub">What moves it</div>
+    <div class="depths" style="margin:0">${depthRow("Tap", "", C.Tap, 0.286, "+40 px", 0.2)}${depthRow("Hold", "springs past calm", C.Hold, -0.286, "−40 px")}${depthRow("Build-up", "", C.Slider, -0.143, "−20 px")}${depthRow("Breathing", "", C.Breathing, 0.046, "+6.4 px")}${depthRow("Trembling", "either way", C.Trembling, 0.03, "±2 px")}</div>
+    <div class="addrow">+ Add what moves it</div></div>
+  <div class="label">What you see ${pages("Disc")}</div>` + knobs("Disc", null, false, "Size") + tabs;
+// ------------------------------------------------------------ phone 3: something new
+document.getElementById("p3").innerHTML = bar + scene + `<div class="label">What moves it</div>` + strip(null)
+  + `<div class="editor" style="border-color:var(--accent)"><div class="head"><b>Something new that moves it</b></div>
+    <div class="sub">When I…</div><div class="choose"><span>tap</span><span>hold</span><span class="on">slide the amount</span><span>press harder</span><span>lean</span><span>play a sound</span></div>
+    <div class="sub">By itself…</div><div class="choose"><span>repeats</span><span>when it's big</span><span>when it's small</span><span>on a steady beat</span></div>
+    <div class="note">Choosing one adds its tile, selects it and opens its curve here. Every knob then shows a <b>+</b> to connect it.</div></div>
+  <div class="label">What you see ${pages("Disc")}</div>` + knobs("Disc", null, false) + tabs;
+// ------------------------------------------------------------ desktop
+const ROWS = [["Tap", "Tap", "Size", 0.286, "+40 px"], ["Tap", "Tap", "Glow", 1, "+100%"], ["Tap", "Tap", "Halo shows", 1, "+60%"], ["Hold", "Hold", "Size", -0.286, "−40 px"], ["Hold", "Hold", "Glow", 0.9, "+90%"], ["Hold", "Hold", "Trembling", 1, "depth"],
+  ["Trembling", "Trembling", "Size", 0.03, "±2 px"], ["Slider", "Build-up", "Size", -0.143, "−20 px"], ["Breathing", "Breathing", "Size", 0.046, "+6.4 px"], ["Breathing", "Breathing", "Glow", 0.12, "+12%"],
+  ["Big", "When it's big", "Colour", 1, "→ red"], ["Big", "When it's big", "Halo colour", 1, "→ red"], ["Beat", "A steady beat", "Colour", 0.33, "±60°"]];
+document.getElementById("desk").innerHTML = bar
+  + `<div class="col"><div class="label">What moves it</div>${strip("Tap")}${tapEditor(372)}</div>
+  <div class="col"><div class="label">What you see: Disc</div>${knobs("Disc", "Tap", true)}<div class="label">Halo</div>${knobs("Halo", "Tap", true)}</div>
+  <div class="col"><div class="label">Every connection</div>${ROWS.map(([k, n, t, d, v]) => {
+    const left = d < 0 ? 50 + d * 50 : 50, width = Math.min(50, Math.abs(d) * 50);
+    return `<div class="mrow${k === "Tap" ? " sel" : ""}"><span class="dot" style="background:${C[k]}"></span><span style="color:${C[k]}">${n}</span><span class="arrow">→</span><span>${t}</span><span class="bip"><i style="left:${left}%;width:${width}%;background:${C[k]}"></i></span><span class="num">${v}</span></div>`;
+  }).join("")}</div>`;
 </script>
 </body>
 </html>
