@@ -151,6 +151,10 @@ Many findings in [review-findings.md](review-findings.md) are about code these s
 - the sources' display (33.M1);
 - the patch view's driving and reading (34.H3, 34.M2 to 34.M4).
 
+### As built: the cleanup (step 92)
+
+After the slices, the editor was cleaned up as one pass (mockup `docs/mockups/ui-cleanup.html`): one 4/8 px grid with a 44 px row, four type sizes, and stimmy's own icon set (`web/ui/icons.ts`) in place of explanatory sentences. Panels keep their places; what changed is how each row reads: an icon for what kind of thing it is, a word, and a live drawing.
+
 ## Test of success
 
 - **Everything is reachable in its conventional place.** Every control of today's page sits where a Unity, Unreal or DAW user would look for it, and no chip or ad hoc overlay is left.

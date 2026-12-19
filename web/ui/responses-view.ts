@@ -23,6 +23,7 @@ import { CURVES } from "../../src/core/index.ts";
 import type { EntityDefinition, Feeds, Json, LiveEntity, Registry } from "../../src/scene/index.ts";
 import { actsAt, cellsOn, exampleOf, feedsAsWritten, feedsWith, firings, handlesOf, knobPages, playedBy, runOn, writeAt, EXAMPLE_SECONDS, type EntityGraph, type Example, type FeedPart, type FeedRow, type Handle } from "./entity-graph.ts";
 import { el } from "./dom.ts";
+import { icon, shapeIcon } from "./icons.ts";
 import { reveal } from "./shell.ts";
 import { wordOf } from "../vocabulary.ts";
 
@@ -102,11 +103,11 @@ export function renderResponses(context: ResponsesContext): { element: HTMLEleme
     clock += dt;
     for (const record of recorders) record(clock, dt);
   };
-  section.append(el("h3", "", "What it responds to"));
+  section.append(el("h4", "section-head", icon("param"), "Responds to"));
   const feeds = live.feeds;
   const rows = feeds === undefined ? [] : context.graph.feeds;
   if (feeds === undefined || rows.length === 0) {
-    section.append(el("p", "note", "Nothing: it is not fed any of the scene's inputs."));
+    section.append(el("p", "none", "nothing"));
     return { element: section, updates, step };
   }
   const open = opened.get(name);
@@ -118,12 +119,21 @@ export function renderResponses(context: ResponsesContext): { element: HTMLEleme
     const line = el("button", "response-line");
     line.type = "button";
     line.setAttribute("aria-expanded", String(isOpen));
+    // One line: the input as a chip with its shape's icon › the expression or step, short › the parameter.
     const words = el("span", "response-words");
-    words.append(el("span", "cause", row.causes.length > 0 ? row.causes.map(plain).join(" + ") : "nothing"));
-    for (const part of row.parts) words.append(el("span", "sep", "›"), el("span", part.kind === "expression" ? "expr" : "step", part.label));
-    words.append(el("span", "sep", "›"), el("b", "parameter", row.parameter));
+    const causes = row.causes.length > 0 ? row.causes : ["nothing"];
+    for (const [i, cause] of causes.entries()) {
+      if (i > 0) words.append(el("span", "sep", "+"));
+      words.append(el("span", "cause", icon(shapeIcon(shapeOf(cause))), plain(cause)));
+    }
+    for (const part of row.parts) {
+      const short = el("span", part.kind === "op" ? "step" : "expr", part.kind === "op" ? (part.label === "as it is" ? "=" : part.name) : part.name);
+      short.title = part.label;
+      words.append(icon("chev", "sep"), short);
+    }
+    words.append(icon("chev", "sep"), el("b", "parameter", row.parameter));
     const targets = targetsOf(context, row.parameter);
-    if (targets.length > 0) words.append(el("small", "targets", `→ ${targets.join(", ")}`));
+    line.title = targets.length > 0 ? `${row.parts.map((p) => p.label).join(", ")} → ${targets.join(", ")}` : row.parts.map((p) => p.label).join(", ");
     line.append(words);
     if (!isOpen) line.append(spark(exampleOf(feeds, row, registry, shapeOf, [], 3).parameter));
     line.addEventListener("click", () => {

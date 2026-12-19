@@ -1,0 +1,118 @@
+// The editor's icons (docs/mockups/ui-cleanup.html): small line drawings, made
+// for stimmy, on a 20 × 20 grid, drawn in the current colour. An icon stands
+// for what kind of thing a row is, so the row needs no sentence to say it.
+//
+//   icon(name)          one, as an <svg> to place
+//   componentIcon(kind) a component kind's (disc, glow, ring)
+//   propertyIcon(key)   a property's, by what it is (size, colour, brightness)
+//   expressionIcon(id)  a library expression's, by its name
+//   shapeIcon(shape)    an input shape's (moment, span, level)
+
+import type { Shape } from "../../src/scene/index.ts";
+
+const PATHS = {
+  entity: '<circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="8.5" stroke-dasharray="2 2"/>',
+  disc: '<circle cx="10" cy="10" r="6.5" fill="currentColor" fill-opacity=".25"/>',
+  glow: '<circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/>',
+  halo: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="4.5" stroke-opacity=".4"/>',
+  pool: '<circle cx="7" cy="10" r="4"/><circle cx="13" cy="10" r="4" stroke-dasharray="2 1.6"/>',
+  size: '<path d="M4 16L16 4M11 4h5v5M9 16H4v-5"/>',
+  colour: '<path d="M10 3c3 3.6 5 6.3 5 8.6A5 5 0 0 1 5 11.6C5 9.3 7 6.6 10 3z"/>',
+  bright: '<circle cx="10" cy="10" r="3"/><path d="M10 3v1.5M10 15.5V17M3 10h1.5M15.5 10H17"/>',
+  alpha: '<circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v13" /><path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" fill-opacity=".35"/>',
+  move: '<path d="M10 3v14M3 10h14M10 3l-2 2M10 3l2 2M10 17l-2-2M10 17l2-2M3 10l2-2M3 10l2 2M17 10l-2-2M17 10l-2 2"/>',
+  scale: '<rect x="3" y="9" width="8" height="8" rx="1"/><path d="M9 3h8v8" stroke-dasharray="2 1.6"/>',
+  spread: '<circle cx="10" cy="10" r="2"/><path d="M10 6.5V3M10 13.5V17M6.5 10H3M13.5 10H17"/>',
+  moment: '<path d="M3 15h4l3-10 3 10h4"/>',
+  span: '<path d="M3 15h3V6h8v9h3"/>',
+  level: '<path d="M3 16L17 5v11z"/>',
+  direction: '<path d="M3 10h14M6 7l-3 3 3 3M14 7l3 3-3 3"/>',
+  param: '<circle cx="10" cy="11" r="6"/><path d="M10 11l3-4"/>',
+  breathes: '<path d="M2 10c2-6 4-6 6 0s4 6 6 0 3-4 4-3"/>',
+  tint: '<path d="M3 14h5l3-8h6"/><path d="M2 9h16" stroke-dasharray="1.5 2" stroke-opacity=".5"/>',
+  tremble: '<path d="M2 10l2-3 2 6 2-7 2 8 2-7 2 6 2-4 2 1"/>',
+  swing: '<path d="M10 3v2M10 5l-4 9M10 5l4 9" stroke-opacity=".5"/><circle cx="6" cy="15" r="2"/><path d="M8 17.5c2 .8 4 .8 6-.6"/>',
+  pulse: '<path d="M2 15h4l2-10 3 10h7"/>',
+  swell: '<path d="M2 15c4 0 6-9 10-9h2c1 0 1 4 2 4s1-1 2-1"/>',
+  ramp: '<path d="M3 15h3l8-10h3"/>',
+  expression: '<path d="M7 4c-2 0-2 2-2 3s-1 3-2 3c1 0 2 2 2 3s0 3 2 3M13 4c2 0 2 2 2 3s1 3 2 3c-1 0-2 2-2 3s0 3-2 3"/>',
+  add: '<path d="M10 4v12M4 10h12"/>',
+  x: '<path d="M5 5l10 10M15 5L5 15"/>',
+  reset: '<path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M4 3v3h3"/>',
+  eye: '<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/>',
+  eyeOff: '<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" stroke-opacity=".4"/><path d="M3 17L17 3"/>',
+  chev: '<path d="M8 5l5 5-5 5"/>',
+  down: '<path d="M5 8l5 5 5-5"/>',
+  play: '<path d="M6 4l10 6-10 6z" fill="currentColor"/>',
+  pause: '<path d="M6.5 4v12M13.5 4v12" stroke-width="3"/>',
+  stop: '<rect x="5" y="5" width="10" height="10" rx="1.5" fill="currentColor"/>',
+  step: '<path d="M4 4l8 6-8 6z" fill="currentColor"/><path d="M15 4v12" stroke-width="2"/>',
+  edit: '<path d="M4 16l1-4 8-8 3 3-8 8z"/>',
+  metro: '<path d="M7 3h6l3 14H4z"/><path d="M10 13l4-7"/>',
+  event: '<path d="M11 2L4 11h5l-1 7 7-9h-5z"/>',
+  sound: '<path d="M3 10h1M6 6v8M9 3v14M12 7v6M15 5v10M18 9v2"/>',
+  loop: '<path d="M5 8a5 5 0 0 1 9-2l1 1M15 12a5 5 0 0 1-9 2l-1-1"/><path d="M15 3v4h-4M5 17v-4h4"/>',
+  import: '<path d="M10 3v10M6 9l4 4 4-4M4 16h12"/>',
+  tree: '<rect x="3" y="3" width="6" height="4" rx="1"/><rect x="11" y="9" width="6" height="4" rx="1"/><rect x="11" y="14" width="6" height="4" rx="1"/><path d="M6 7v9h5M6 11h5"/>',
+  inspect: '<path d="M4 5h12M4 10h12M4 15h12"/><circle cx="8" cy="5" r="1.6" fill="currentColor"/><circle cx="13" cy="10" r="1.6" fill="currentColor"/><circle cx="7" cy="15" r="1.6" fill="currentColor"/>',
+  graph: '<circle cx="5" cy="6" r="2"/><circle cx="5" cy="14" r="2"/><circle cx="15" cy="10" r="2"/><path d="M7 6.5l6 2.8M7 13.5l6-2.8"/>',
+  lanes: '<path d="M3 5h14M3 10h14M3 15h14" stroke-opacity=".4"/><path d="M3 9c3-4 5 3 8-1s4 2 6 0"/>',
+  console: '<rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M6 8l2.5 2L6 12M10 12h4"/>',
+  project: '<path d="M3 6a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  scene: '<rect x="2.5" y="4" width="15" height="12" rx="2"/><circle cx="10" cy="10" r="3"/>',
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+const NS = "http://www.w3.org/2000/svg";
+
+/** An icon, as an <svg> drawn in the current colour; hidden from screen readers (its row's words say it). */
+export function icon(name: IconName, className = ""): SVGSVGElement {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("class", `icon${className ? ` ${className}` : ""}`);
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.innerHTML = PATHS[name];
+  return svg;
+}
+
+/** A component kind's icon. */
+export function componentIcon(kind: string): IconName {
+  if (kind === "disc" || kind === "glow") return kind;
+  if (kind === "ring") return "halo";
+  return "entity";
+}
+
+/** A property's icon, by what it is: its last name ("radius", "strength", "fill.l"). */
+export function propertyIcon(property: string, type?: string): IconName {
+  const parts = property.split(".");
+  const key = parts[parts.length - 1]!;
+  if (type === "colour" || parts.includes("fill") || ["l", "c", "h"].includes(key)) return "colour";
+  if (key === "radius" || type === "length") return "size";
+  if (key === "strength") return "bright";
+  if (key === "alpha") return "alpha";
+  if (key === "spread") return "spread";
+  if (key === "x" || key === "y") return "move";
+  if (key === "scale") return "scale";
+  return "param";
+}
+
+/** A library expression's icon, by its name. */
+export function expressionIcon(expression: string): IconName {
+  return expression in PATHS ? (expression as IconName) : expression === "breathes" ? "breathes" : "expression";
+}
+
+/** An input shape's icon. */
+export function shapeIcon(shape: Shape | undefined): IconName {
+  return shape === "moment" || shape === "span" || shape === "level" || shape === "direction" ? shape : "param";
+}
+
+/** Put its icon before the words of every element marked `data-icon` in `root` (the page's static headings, tabs and buttons). */
+export function decorateIcons(root: ParentNode): void {
+  for (const element of root.querySelectorAll<HTMLElement>("[data-icon]")) {
+    const name = element.dataset.icon as IconName;
+    if (!(name in PATHS) || element.querySelector(":scope > svg.icon")) continue;
+    element.prepend(icon(name));
+  }
+}

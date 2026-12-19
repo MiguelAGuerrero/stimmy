@@ -1424,6 +1424,22 @@ The owner: "the ability to loop a sound itself outside of a beat, it just loops 
 
 The owner, on an iPhone: a sound set to loop is silent when played or previewed in the sound editor, though its pad in Play loops it. Not reproduced in an emulated phone (Chromium plays both). The one part of the loop that iOS Safari is known to mishandle, a source's `loopStart` and `loopEnd`, is no longer set: a looping source goes round its whole buffer, and a file longer than what is played loops a buffer of that part alone (`web/audio/player.ts`). Whether this is the cause is not known: the pad's loop played with them set. Open: the editor's path differs from the pad's in starting without overlap and, in Edit, after the transport's pause is lifted. Checked: type check, 303 tests, build; on an emulated phone, the editor's Play and Preview of a looping sound sounded and kept going.
 
+### Step 92: the editor cleaned up: one grid, one type scale, icons in place of explanations (the owner's ask)
+
+The owner: the hierarchy and the spacing were not clean, especially the explanatory texts; use icons and pictures, and a proper grid. Built as the mockup `docs/mockups/ui-cleanup.html` showed, every panel at once:
+
+- **One grid and scale** (`web/index.html`, `:root`): spacing 4/8/12/16/24 px, a 44 px row for anything a finger taps, two radii, four type sizes (11 label, 13 body, 15 title, 20 head).
+- **Icons** (`web/ui/icons.ts`, new): stimmy's own small line icons, no dependency: each component kind, property, input shape, library expression, action and panel. `decorateIcons` puts them on the panel heads, tabs and the phone's tab bar; the transport and the Play/Edit switch are icons.
+- **Hierarchy**: each row is the entity's icon in its colour, its name, its activity and the eye; a template shows as a pool with "lit / size".
+- **Inspector**: the entity's icon, name and its components' icons; Position on one line, the sign inside each field, reset an icon; each component a card; a colour is one row with its swatch; tags are 20 px pills (icon, name, amount); a component's place shows only while something moves it; behaviours are rows of badge, name, "source › targets", trace and switch, opened into Driven by, How it works and Moves; Inputs' pads in a grid with what drives each beneath.
+- **Graph**: each line one row: the input as a chip with its shape's icon › the expression's short name or the step as an operator (× −1, =) › the parameter, and its trace; the long words ("builds while held") are a tooltip. "How it looks" and "What moves it" become one heading, Moves.
+- **Timeline**: lanes grouped under their component and named by its words; a colour is one lane drawn in the colour it was; a place that does not move is left out; "N lanes hidden" goes.
+- **Console**: the filter is a segmented switch (all, or one entity); Clear an icon.
+- **Sounds**: empty, one drawing, one line and Import and Wind-up side by side; Import an icon in the bar; play, stop and delete as icons. The clip editor is left as it is.
+- **Fewer words**: sentences under headings, hints and the Project's intro go; what they said is carried by an icon, a label, a tooltip or the drawing beside it.
+
+Checked: type check, 303 tests, build; every panel on an emulated phone and on a desktop, with no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -43,7 +43,6 @@ export function attachProject(container: HTMLElement, registry: Registry, select
   const entities = el("section", "", el("h4", "", "Entities"));
   const templates = el("section", "", el("h4", "", "Templates"));
   container.replaceChildren(
-    el("p", "hint", "What the scene is made from. Read-only for now; choose an entity to select it."),
     el("div", "project", entities, templates, racks, ...presets, phases),
   );
 

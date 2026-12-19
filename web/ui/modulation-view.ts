@@ -22,6 +22,7 @@ import { oklchToHex, hexToOklch } from "../render/colour.ts";
 import { canConnect, cellsOn, connect, disconnect, editCell, knobPages, writeAt, type Cell, type Driver, type EntityGraph, type FeedPart, type Knob, type Path } from "./entity-graph.ts";
 import { el } from "./dom.ts";
 import { wordOf } from "../vocabulary.ts";
+import { icon } from "./icons.ts";
 
 /** One of the scene's inputs as a person calls it ("hold" for a note). */
 const plain = (input: string) => wordOf(input)?.label ?? input;
@@ -554,7 +555,7 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
 
   const view = el("div", `modulation${ctx.phone ? " phone" : ""}`);
   const left = el("div", "mod-col");
-  left.append(el("h3", "label", "What moves it"), strip());
+  left.append(el("h4", "section-head", icon("move"), "Moves"), strip());
   if (selectedKnob !== undefined) left.append(knobEditor(selectedKnob));
   else if (selectedTile !== undefined) left.append(tileEditor(selectedTile));
   left.append(said);

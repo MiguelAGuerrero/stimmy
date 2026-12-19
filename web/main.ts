@@ -15,12 +15,14 @@ import type { Patch, State } from "../src/core/index.ts";
 import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { drawScene } from "./render/draw.ts";
 import { createHand } from "./ui/hand.ts";
+import { decorateIcons } from "./ui/icons.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { attachTransport, clock } from "./ui/transport.ts";
 import { STEP, stepsFor } from "./stepper.ts";
-import { createTimeline } from "./ui/timeline.ts";
+import { createTimeline, type TimelineProperty } from "./ui/timeline.ts";
+import { knobPages } from "./ui/entity-graph.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
@@ -29,7 +31,7 @@ import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf } from "../src/scene/index.ts";
+import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -451,7 +453,7 @@ function showPanels(): void {
   const chain = deviceChain(name, live.definition, live.racks, LIBRARY);
   // The Timeline's lanes: its properties, and the state machines running now.
   const lanes = {
-    properties: Object.entries(live.entity.patch.properties).map(([property, spec]) => ({ name: property, ...(spec.range === undefined ? {} : { range: spec.range }) })),
+    properties: timelineProperties(live),
     machines: chain.frames.filter((frame) => frame.assigned).flatMap((frame) => frame.devices.flatMap((d) => {
       if (d.kind === "state machine") return [d.id];
       // A behaviour's machines are the states nodes inside its expression.
@@ -465,6 +467,24 @@ function showPanels(): void {
   lanesShown = { name, lanes: key };
   needsDraw = true;
   transport.showTempo();
+}
+
+/**
+ * The Timeline's property lanes: each component's properties by its kind's
+ * words, under the component, a colour as one lane, a place left out until
+ * something moves it (as the Inspector shows them). Properties outside any
+ * component follow by their names.
+ */
+function timelineProperties(live: LiveEntity): TimelineProperty[] {
+  const specs = live.entity.patch.properties;
+  const rangeOf = (property: string) => (specs[property]?.range === undefined ? {} : { range: specs[property]!.range! });
+  const lanes: TimelineProperty[] = knobPages(live, LIBRARY).flatMap((page) => page.knobs.map((knob) => ({
+    name: knob.property, label: knob.label, group: knob.component,
+    ...(knob.channels === undefined ? rangeOf(knob.property) : { colour: knob.channels }),
+  })));
+  const components = live.definition.components ?? {};
+  for (const property of Object.keys(specs)) if (!Object.hasOwn(components, property.split(".")[0]!)) lanes.push({ name: property, ...rangeOf(property) });
+  return lanes;
 }
 
 // The Graph, the editor (ui/graph-view.ts): the scene, an entity, an
@@ -552,6 +572,7 @@ const transport = attachTransport(document.querySelector("#topbar")!, {
 const installed = window.matchMedia("(display-mode: standalone)").matches;
 /** Whether the Graph showed, and on a phone, when last looked at: only its showing draws it again (review finding 36.M5). */
 let shown = "";
+decorateIcons(document);
 const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);

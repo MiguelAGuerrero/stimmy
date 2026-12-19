@@ -1,11 +1,14 @@
 // The Inspector: the selected entity, after Unity's Inspector and Unreal's
 // Details panel, with Bitwig's modulation display.
 //
-//   header      its label, its shape, and what it belongs to
-//   transform   where it is, relative to its parent (or the scene's origin)
+// Laid out on the editor's grid with its icons (docs/mockups/ui-cleanup.html):
+// a word or two and an icon say what each thing is, not a sentence.
+//
+//   header      its icon, its label, its components as icons
+//   position    where it is, relative to its parent (or the scene's origin)
 //   components  each of its components, nested as they hang off each other
 //               (docs/mockups/inspector-behaviours.html), with:
-//     properties  one modulation bar each: its range, a mark at rest, a segment
+//     properties  one modulation bar each (a colour is one row, its swatch): its range, a mark at rest, a segment
 //                 for what each link adds now in its group's colour, and the
 //                 value. Its tags name what moves it: a parameter, or a
 //                 behaviour, whose card a tap on the tag opens. Opening a row
@@ -23,6 +26,7 @@
 // an edit does not lose the editor's place (finding 28.1).
 
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
+import { componentIcon, expressionIcon, icon, propertyIcon, shapeIcon, type IconName } from "./icons.ts";
 import { componentKind, isBehaviour, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
 import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
@@ -30,7 +34,7 @@ import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
 import { addBehaviour, behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
 import { reveal } from "./shell.ts";
-import { knobPages } from "./entity-graph.ts";
+import { knobPages, type Knob } from "./entity-graph.ts";
 
 export interface InspectorHooks {
   /** What the editor calls the entity, and the entity it belongs to, if any. */
@@ -78,24 +82,30 @@ function format(value: number): string {
   return a >= 100 ? value.toFixed(0) : a >= 10 ? value.toFixed(1) : value.toFixed(2);
 }
 
-/**
- * An input's word: its name (if `named`), its shape tagged in the shape's
- * colour, and what it is for; for one of the entity's parameters, "parameter"
- * and what it means (`about`); or "private" for any other input outside the
- * vocabulary.
- */
-function wordLabel(input: string, named: boolean, about?: string): HTMLElement {
-  if (about !== undefined) {
-    const tag = el("span", "shape private", "parameter");
-    return el("span", "word", ...(named ? [el("b", "", input), " "] : []), tag, el("small", "", about));
-  }
+/** An input's name with its shape's icon in the shape's colour (a parameter's dial for one of the entity's own); what it means is its title. */
+function wordLabel(input: string, parameter: boolean, about?: string): HTMLElement {
   const word = wordOf(input);
-  const tag = el("span", "shape", word?.shape ?? "private");
-  if (word !== undefined) tag.style.color = tag.style.borderColor = SHAPE_COLOURS[word.shape];
-  else tag.classList.add("private");
-  const label = el("span", "word", ...(named ? [el("b", "", input), " "] : []), tag);
-  label.append(el("small", "", word?.meaning ?? "only this entity's"));
+  const mark = icon(parameter ? "param" : shapeIcon(word?.shape));
+  const label = el("span", "word", mark, el("span", "", input));
+  if (!parameter && word !== undefined) mark.style.color = SHAPE_COLOURS[word.shape];
+  label.title = parameter ? about ?? "one of its parameters" : word?.meaning ?? "only this entity's";
   return label;
+}
+
+/** A section's heading: an icon and a word or two. */
+const heading = (name: IconName, text: string, title?: string) => {
+  const h = el("h4", "section-head", icon(name), text);
+  if (title !== undefined) h.title = title;
+  return h;
+};
+
+/** A small button that is only an icon, named for screen readers and as a tooltip. */
+function iconButton(name: IconName, label: string, className = "icon-button"): HTMLButtonElement {
+  const button = el("button", className, icon(name));
+  button.type = "button";
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  return button;
 }
 
 /** What a link reads, shortened to the device or input it comes from. */
@@ -125,10 +135,17 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   container.replaceChildren();
 
   // Header.
+  // Header: what it is, its name, and its components as icons.
   const header = el("div", "inspector-head");
-  header.append(el("h3", "entity-name", hooks.label));
-  const about = [lookOf(definition) ?? "no shape", ...(hooks.label === name ? [] : [`“${name}” in the scene`]), ...(hooks.parentLabel === undefined ? [] : [`in ${hooks.parentLabel}`])];
-  header.append(el("p", "hint", about.join(" · ")));
+  const parts = el("small", "entity-parts");
+  for (const [component, use] of Object.entries(definition.components ?? {})) {
+    const mark = icon(componentIcon(use.kind));
+    parts.append(el("span", "", mark));
+    (parts.lastChild as HTMLElement).title = component;
+  }
+  if (hooks.parentLabel !== undefined) parts.append(el("span", "", `in ${hooks.parentLabel}`));
+  header.append(el("span", "entity-glyph", icon("entity")), el("div", "", el("h3", "entity-name", hooks.label), parts));
+  header.title = [lookOf(definition) ?? "no shape", ...(hooks.label === name ? [] : [`“${name}” in the scene`])].join(" · ");
   container.append(header);
   // Why an edit was refused, in words a phone shows (28.4).
   const status = el("p", "inspector-status");
@@ -140,12 +157,12 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     status.textContent = `${input.getAttribute("aria-label")}: ${why}`;
   };
 
-  // Transform.
-  container.append(el("h4", "", live.parent === undefined ? "Transform (px from the centre)" : `Transform (px from ${hooks.parentLabel ?? live.parent})`));
-  const place = el("div", "pair");
+  // Position: x and y, each with its sign inside the field, and reset.
+  container.append(heading("move", "Position", live.parent === undefined ? "px from the centre" : `px from ${hooks.parentLabel ?? live.parent}`));
+  const place = el("div", "xy");
   let position = live.position;
   for (const axis of ["x", "y"] as const) {
-    const input = el("input", "field");
+    const input = el("input", "");
     // Text with a number pattern, not a number field: the iOS decimal keypad has no minus (30.2).
     Object.assign(input, { type: "text", inputMode: "text", pattern: "-?[0-9]*\\.?[0-9]*", autocomplete: "off" });
     input.setAttribute("aria-label", `position ${axis}`);
@@ -165,10 +182,9 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     sign.type = "button";
     sign.setAttribute("aria-label", `flip the sign of position ${axis}`);
     sign.addEventListener("click", () => set(-position[axis]));
-    place.append(el("label", "", `${axis} `, input, sign));
+    place.append(el("label", "field-box", el("em", "", axis), input, sign));
   }
-  const home = el("button", "reset", "Reset position");
-  home.type = "button";
+  const home = iconButton("reset", "Reset position");
   home.addEventListener("click", () => {
     position = hooks.home;
     hooks.setPosition(position);
@@ -203,10 +219,18 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   };
   // What a person calls each property: its kind's label, under its component's heading.
   const labels = new Map<string, string>();
+  const types = new Map<string, string>();
+  /** A colour's three channels, shown as one row, by its first channel. */
+  const colours = new Map<string, Knob>();
+  const inColour = new Set<string>();
   for (const page of knobPages(live, hooks.registry)) {
     for (const knob of page.knobs) {
+      types.set(knob.property, knob.type);
       if (knob.channels === undefined) labels.set(knob.property, knob.label);
-      else for (const channel of knob.channels) labels.set(channel, `${knob.label} ${channel.slice(channel.lastIndexOf(".") + 1)}`);
+      else {
+        colours.set(knob.property, knob);
+        for (const channel of knob.channels) inColour.add(channel);
+      }
     }
   }
   const components = definition.components ?? {};
@@ -215,75 +239,51 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const component = property.split(".")[0]!;
     return sections.get(Object.hasOwn(components, component) ? component : "") ?? sections.get("")!;
   };
+  if (Object.keys(components).length > 0) container.append(heading("entity", "Components"));
   for (const [component, use] of Object.entries(components)) {
     const kind = componentKind(use, hooks.registry);
     const section = el("section", "component");
     section.dataset.component = component;
-    section.append(el("h4", "component-head", el("b", "", component), el("small", "", kind.about)));
+    const head = el("h4", "component-head", icon(componentIcon(use.kind)), el("b", "", component));
+    head.title = kind.about;
+    section.append(head);
     // Nested under the component it hangs off.
     (use.parent !== undefined && sections.has(use.parent) ? sections.get(use.parent)! : container).append(section);
     sections.set(component, section);
   }
   const loose = el("section", "component");
-  loose.append(el("h4", "", Object.keys(components).length === 0 ? "Properties" : "Its own properties"));
+  loose.append(el("h4", "component-head", icon("param"), el("b", "", Object.keys(components).length === 0 ? "properties" : "its own")));
   sections.set("", loose);
-  for (const [property, spec] of Object.entries(live.entity.patch.properties)) {
-    const links = hooks.modulation.links.filter((link) => link.to === property);
-    const row = el("details", "modulation");
-    row.dataset.property = property;
-    row.open = opened.has(property);
-    const value = el("span", "value");
-    const component = property.split(".")[0]!;
-    const named = el("span", "name", labels.get(property) ?? (Object.hasOwn(components, component) ? property.slice(component.length + 1) : property));
-    named.title = property;
-    const summary = el("summary", "", el("span", "line", named, value));
-    summary.dataset.key = `summary:${property}`;
-    row.append(summary);
-
-    const range = spec.range;
-    const bar = el("div", "bar");
-    bar.setAttribute("aria-hidden", "true");
-    const segments = links.map((link) => {
-      const segment = el("i", "segment");
-      segment.style.background = colour(link.group);
-      return segment;
-    });
-    const marker = el("b", "marker");
-    if (range !== undefined) {
-      const rest = el("span", "rest");
-      rest.style.left = `${(100 * (spec.rest - range.min)) / (range.max - range.min)}%`;
-      bar.append(...segments, rest, marker);
-      summary.append(bar);
+  /** A tag for what moves a property: a behaviour (its icon, and a tap opens its card) or a parameter. */
+  const tagFor = (link: Modulation, property: string) => {
+    const amount = el("span", "amount");
+    const behaviour = behaviourOf(link.group);
+    const use = behaviour === undefined ? undefined : racks[behaviour];
+    const mark = icon(use !== undefined && isBehaviour(use) ? expressionIcon(use.behaviour) : "param");
+    const chip = el("span", behaviour === undefined ? "tag" : "tag behaviour-tag", mark, el("span", "", behaviour ?? device(link.from)), amount);
+    chip.style.setProperty("--c", behaviour === undefined ? "var(--param)" : colour(link.group));
+    chip.title = `${link.from} → ${property}, from ${link.group}` + (link.blend === "add" ? "" : link.blend === "mix" ? `, mixing toward ${format(link.toward!)}` : ", multiplying");
+    if (behaviour !== undefined) {
+      chip.setAttribute("role", "button");
+      chip.tabIndex = 0;
+      chip.setAttribute("aria-label", `open ${behaviour}`);
+      const go = (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        showCard(behaviour);
+      };
+      chip.addEventListener("click", go);
+      chip.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") go(event);
+      });
     }
-    const legend = el("div", "legend");
-    const chips = links.map((link) => {
-      const amount = el("span", "");
-      // A behaviour's tag is its name, and opens its card; a parameter's is the parameter.
-      const behaviour = behaviourOf(link.group);
-      const chip = el("span", behaviour === undefined ? "chip" : "chip behaviour-tag", behaviour ?? device(link.from), " ", amount);
-      chip.style.borderColor = colour(link.group);
-      chip.title = `${link.from} → ${property}, from ${link.group}` + (link.blend === "add" ? "" : link.blend === "mix" ? `, mixing toward ${format(link.toward!)}` : ", multiplying");
-      if (behaviour !== undefined) {
-        chip.setAttribute("role", "button");
-        chip.tabIndex = 0;
-        chip.setAttribute("aria-label", `open ${behaviour}`);
-        const go = (event: Event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          showCard(behaviour);
-        };
-        chip.addEventListener("click", go);
-        chip.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" || event.key === " ") go(event);
-        });
-      }
-      legend.append(chip);
-      return { chip, amount };
-    });
-    if (links.length > 0) summary.append(legend);
-
-    // Rest and range, as fields.
+    return { chip, amount };
+  };
+  /** Rest and range as fields, for `property`, labelled `prefix` if there are several. */
+  const fieldsFor = (property: string, spec: Property, prefix = "") => {
+    const range = spec.range;
     const fields = el("div", "pair edit");
+    if (prefix !== "") fields.append(el("em", "channel", prefix));
     const field = (current: number | undefined, key: "rest" | "min" | "max") => {
       const input = el("input", "field");
       Object.assign(input, { type: "number", step: "any", inputMode: "decimal" });
@@ -304,12 +304,87 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
         // After the change has finished moving focus (Tab), so the rebuild keeps it where it went.
         setTimeout(() => hooks.setDefinition(withProperty(definition, property, edited)));
       });
-      return el("label", "", `${key} `, input);
+      return el("label", "", el("span", "", key), input);
     };
     fields.append(field(spec.rest, "rest"), field(range?.min, "min"), field(range?.max, "max"));
-    row.append(fields);
+    return fields;
+  };
+  const putRow = (row: HTMLElement, property: string) => {
     const section = sectionOf(property);
     section.insertBefore(row, section.querySelector(":scope > section.component"));
+  };
+
+  // A colour: one row, its swatch, the tags of everything that moves any channel.
+  for (const [first, knob] of colours) {
+    const channels = knob.channels!;
+    const links = hooks.modulation.links.filter((link) => channels.includes(link.to));
+    const row = el("details", "modulation colour");
+    row.dataset.property = first;
+    row.open = opened.has(first);
+    const swatch = el("span", "swatch");
+    const named = el("span", "name", knob.label);
+    named.title = channels.join(", ");
+    const summary = el("summary", "", el("span", "line", icon("colour", "kind"), named, swatch));
+    summary.dataset.key = `summary:${first}`;
+    row.append(summary);
+    const groups = new Map<string, { link: Modulation; tag: ReturnType<typeof tagFor>; links: Modulation[] }>();
+    for (const link of links) {
+      const known = groups.get(link.group);
+      if (known !== undefined) known.links.push(link);
+      else groups.set(link.group, { link, tag: tagFor(link, first), links: [link] });
+    }
+    if (groups.size > 0) summary.append(el("div", "legend", ...[...groups.values()].map((g) => g.tag.chip)));
+    for (const channel of channels) row.append(fieldsFor(channel, live.entity.patch.properties[channel]!, channel.slice(channel.lastIndexOf(".") + 1)));
+    putRow(row, first);
+    let shown = "";
+    updates.push((now) => {
+      const [l, c, h] = channels.map((channel) => now.state.values[channel] ?? 0);
+      const css = `oklch(${l} ${c} ${h})`;
+      if (css !== shown) swatch.style.background = shown = css;
+      for (const { tag, links } of groups.values()) {
+        const most = Math.max(...links.map((link) => Math.abs(now.state.links[link.link]?.contribution ?? 0)));
+        const first = links[0]!;
+        tag.amount.textContent = first.blend === "mix" ? `${Math.round(100 * Math.min(most, 1))}%` : (most === 0 ? "" : `±${format(most)}`);
+        tag.chip.classList.toggle("quiet", most < 1e-6);
+      }
+    });
+  }
+
+  for (const [property, spec] of Object.entries(live.entity.patch.properties)) {
+    if (inColour.has(property)) continue;
+    const links = hooks.modulation.links.filter((link) => link.to === property);
+    // A component's place (x, y, scale) shows only while something moves it: Position edits where it is.
+    if (Object.hasOwn(components, property.split(".")[0]!) && !labels.has(property) && links.length === 0) continue;
+    const row = el("details", "modulation");
+    row.dataset.property = property;
+    row.open = opened.has(property);
+    const value = el("span", "value");
+    const component = property.split(".")[0]!;
+    const named = el("span", "name", labels.get(property) ?? (Object.hasOwn(components, component) ? property.slice(component.length + 1) : property));
+    named.title = property;
+    const summary = el("summary", "", el("span", "line", icon(propertyIcon(property, types.get(property)), "kind"), named, value));
+    summary.dataset.key = `summary:${property}`;
+    row.append(summary);
+
+    const range = spec.range;
+    const bar = el("div", "bar");
+    bar.setAttribute("aria-hidden", "true");
+    const segments = links.map((link) => {
+      const segment = el("i", "segment");
+      segment.style.background = colour(link.group);
+      return segment;
+    });
+    const marker = el("b", "marker");
+    if (range !== undefined) {
+      const rest = el("span", "rest");
+      rest.style.left = `${(100 * (spec.rest - range.min)) / (range.max - range.min)}%`;
+      bar.append(...segments, rest, marker);
+      summary.append(bar);
+    }
+    const chips = links.map((link) => tagFor(link, property));
+    if (links.length > 0) summary.append(el("div", "legend", ...chips.map((c) => c.chip)));
+    row.append(fieldsFor(property, spec));
+    putRow(row, property);
 
     const fraction = (v: number) => (range === undefined ? 0 : Math.min(Math.max((v - range.min) / (range.max - range.min), 0), 1));
     let shownValue = "";
@@ -364,7 +439,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   }
 
   if (definition !== hooks.original) {
-    const reset = el("button", "reset", "Reset to the definition");
+    const reset = el("button", "reset", icon("reset"), "Reset changes");
     reset.type = "button";
     reset.setAttribute("aria-label", "Reset to the definition");
     reset.addEventListener("click", () => hooks.setDefinition(hooks.original));
@@ -375,10 +450,12 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   // Sliders, and pads for gestures.
   const parameters = live.entity.exposes.parameters ?? {};
   const inputs = live.hears.map((input): [string, Range] => [input, Object.hasOwn(parameters, input) ? parameters[input]! : rangeOfInput(input)]);
-  container.append(el("h4", "", "Inputs"));
+  container.append(heading("param", "Inputs"));
+  const pads = el("div", "pad-row");
+  container.append(pads);
   for (const [input, range] of inputs) {
     const generators = hooks.generators(input);
-    const wiring = () => `← ${hooks.generators(input).map((g) => `${g.name} ${g.on ? "on" : "off"}`).join(", ")}`;
+    const wiring = () => `${hooks.generators(input).map((g) => `${g.name} ${g.on ? "on" : "off"}`).join(", ")}`;
     const wired = generators.length === 0 ? [] : [el("span", "wired", wiring())];
     // A sound turns itself on and off: the line follows it in place, without a rebuild.
     if (wired.length > 0) updates.push(() => {
@@ -386,8 +463,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       if (wired[0]!.textContent !== text) wired[0]!.textContent = text;
     });
     if (hooks.gestures.includes(input)) {
-      const pad = el("button", "pad", input);
-      const about = wordLabel(input, false);
+      const pad = el("button", "pad", icon(shapeIcon(wordOf(input)?.shape)), input);
+      pad.title = wordOf(input)?.meaning ?? "";
       pad.type = "button";
       pad.setAttribute("aria-label", `${input} pad: hold to give ${input}`);
       pad.setAttribute("aria-pressed", "false");
@@ -433,7 +510,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
         const now = hooks.held(input);
         if (now !== showing) shown((showing = now));
       });
-      container.append(el("div", "pad-row", pad, about, ...wired));
+      pads.append(el("div", "pad-cell", pad, ...wired));
       continue;
     }
     const output = el("output", "", hooks.inputValue(input).toFixed(2));
@@ -445,18 +522,15 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       hooks.setInput(input, slider.valueAsNumber);
       output.textContent = slider.valueAsNumber.toFixed(2);
     });
-    container.append(el("label", "row", wordLabel(input, true, Object.hasOwn(parameters, input) ? parameters[input]!.about ?? "" : undefined), slider, output));
+    container.append(el("label", "row", wordLabel(input, Object.hasOwn(parameters, input), parameters[input]?.about), slider, output));
     if (wired.length > 0) container.append(el("p", "hint", ...wired));
   }
-  if (inputs.some(([input]) => hooks.gestures.includes(input))) {
-    container.append(el("p", "hint", `Or touch the ${hooks.label} in the scene: a touch is a hit; keep holding for a note.`));
-    // Where there are keys: hidden on touch screens by the page's CSS.
-    container.append(el("p", "hint keys", "Keys: ", el("kbd", "", "F"), " holds and ", el("kbd", "", "J"), " taps the selected entity."));
-  }
+  if (pads.childElementCount === 0) pads.remove();
+  else pads.title = `Or touch the ${hooks.label} in the scene; keys F holds and J taps`;
 
   // Events.
-  container.append(el("h4", "", "Events"));
-  if (hooks.routes.length === 0) container.append(el("p", "hint", "Starts no routes."));
+  container.append(heading("event", "Events"));
+  if (hooks.routes.length === 0) container.append(el("p", "none", "none"));
   else container.append(el("ul", "routes", ...hooks.routes.map((route) => el("li", "", route))));
 
   // Back to where the editor was.
