@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<!--
+  Three ways to lay out the Graph's entity screen on a phone, for the owner to
+  choose between. The screen built in step 65 confused: engine words (hit,
+  note, adsr, countWithin, × −1), the same parameters listed twice, and no
+  saying what the screen is for. Each option here answers one question, in
+  plain words, and shows the moment just after a tap so values are moving.
+  Not the app: nothing runs.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: the Graph on a phone, three options (mockup)</title>
+<style>
+  :root {
+    --bg: #07070c; --panel: #0d0d15; --tile: #171a28; --line: #262a3d; --text: #e2e2ea; --dim: #8a8fa8;
+    --accent: #8a9aff; --you: #7fb0ff; --feel: #ffc46b; --see: #c9a0ff; --own: #6bdfb0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 15px system-ui, sans-serif; }
+  h1 { margin: 0 0 6px; font-size: 18px; }
+  .lead { margin: 0 0 22px; max-width: 1240px; color: var(--dim); line-height: 1.5; font-size: 14px; }
+  .row { display: flex; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; width: 390px; }
+  figcaption { margin-top: 12px; font-size: 13px; line-height: 1.55; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  figcaption ul { margin: 6px 0 0; padding-left: 18px; }
+  .phone { width: 390px; min-height: 844px; display: flex; flex-direction: column; border: 1px solid #333; border-radius: 28px; overflow: hidden; background: var(--bg); }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; }
+  .bar .crumb { color: var(--dim); }
+  .bar b { font-size: 15px; }
+  .bar .x { margin-left: auto; color: var(--dim); font-size: 18px; }
+  .scene { height: 120px; display: grid; place-items: center; background: radial-gradient(circle at 50% 55%, #1a1e3a 0, #0a0a12 70%); border-bottom: 1px solid var(--line); }
+  .scene i { display: block; width: 92px; height: 92px; border-radius: 50%; background: #a9c4f2; box-shadow: 0 0 0 7px #a9c4f233, 0 0 26px #a9c4f2aa; }
+  .body { flex: 1; overflow: hidden; padding: 12px 14px; }
+  .purpose { margin: 0 0 12px; font-size: 13.5px; color: var(--dim); line-height: 1.4; }
+  .purpose b { color: var(--text); font-size: 17px; display: block; margin-bottom: 2px; }
+  .card { margin: 0 0 10px; padding: 11px 12px; border-radius: 12px; background: var(--tile); border: 1px solid var(--line); }
+  .card.live { border-color: #4a5280; }
+  .card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; }
+  .card h3 small { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--dim); }
+  .line { margin: 4px 0; line-height: 1.7; }
+  .you { color: var(--you); font-weight: 600; }
+  .feel { color: var(--feel); font-weight: 600; }
+  .see { color: var(--see); }
+  .own { color: var(--own); font-weight: 600; }
+  .num { display: inline-block; line-height: 1.3; padding: 1px 7px; border-radius: 6px; border: 1px solid #3a4066; background: #0f1120; font: 13px ui-monospace, Menlo, monospace; color: var(--text); }
+  .how { margin-top: 6px; font-size: 12px; color: var(--dim); }
+  .how::before { content: "▸ "; }
+  .try { margin-left: auto; padding: 4px 12px; border-radius: 16px; border: 1px solid var(--you); color: var(--you); font-size: 12.5px; font-weight: 600; }
+  .meter { flex: 1; height: 6px; min-width: 60px; border-radius: 3px; background: #262a3d; position: relative; overflow: hidden; }
+  .meter i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; }
+  .meter .rest { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff8; }
+  .switch { display: inline-block; width: 34px; height: 20px; border-radius: 10px; background: var(--own); position: relative; margin-left: auto; }
+  .switch::after { content: ""; position: absolute; right: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+  .sub { margin: 14px 0 8px; font: 600 11px system-ui; letter-spacing: 0.07em; text-transform: uppercase; color: #5d627c; }
+  .tabs { display: flex; border-top: 1px solid var(--line); background: var(--panel); }
+  .tabs span { flex: 1; padding: 14px 0 26px; text-align: center; font-size: 12.5px; color: var(--dim); }
+  .tabs span.on { color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
+  .why { font-size: 12px; color: var(--dim); }
+</style>
+</head>
+<body>
+<h1>The Graph on a phone: three options</h1>
+<p class="lead">Each phone shows the circle a moment after a tap, so things are moving. All three use the same plain words: <span class="you">a tap</span>, <span class="you">a hold</span>, <span class="you">the amount slider</span> and <span class="you">the build-up slider</span> for what you do; <span class="feel">lively</span> and <span class="feel">tense</span> for what the circle feels; <span class="see">size, glow, colour, halo</span> for what you see. Engine parts (pulse, adsr, countWithin, × −1) are folded behind a <span class="how" style="display:inline">How</span> line in all three. In every option a boxed number is changed by tapping it. What differs is the question the screen answers.</p>
+
+<div class="row">
+
+<!-- ============================================== A: by what you do -->
+<figure>
+<div class="phone">
+  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="x">×</span></div>
+  <div class="scene"><i></i></div>
+  <div class="body">
+    <p class="purpose"><b>What happens when you…</b>Each thing you can do to the circle, and what it does. Try one here, or change how much.</p>
+
+    <div class="card live">
+      <h3><span class="you">Tap</span><span class="try">Try</span></h3>
+      <div class="line">it gets <span class="feel">lively</span> for a moment:</div>
+      <div class="line">· <span class="see">swells</span> <span class="num">40 px</span> · <span class="see">glows</span> <span class="num">100%</span> · <span class="see">halo shows</span> <span class="num">60%</span></div>
+      <div class="line">Taps close together build bigger. Four steady taps make it <span class="feel">excited</span>: its colour swings.</div>
+      <div class="how">How: a pulse, counted over 1.2 s</div>
+    </div>
+
+    <div class="card">
+      <h3><span class="you">Hold</span><span class="try">Try</span></h3>
+      <div class="line">it grows <span class="feel">tense</span> over 2.5 s:</div>
+      <div class="line">· <span class="see">shrinks</span> <span class="num">40 px</span> · <span class="see">glows</span> <span class="num">90%</span> · <span class="see">trembles</span> <span class="num">4 px</span></div>
+      <div class="line">Let go and it springs back past calm.</div>
+      <div class="how">How: rise 2.5 s, spring back 0.8 s</div>
+    </div>
+
+    <div class="card">
+      <h3><span class="you">Amount slider</span></h3>
+      <div class="line">makes it <span class="feel">lively</span>, as long as it is up.</div>
+    </div>
+
+    <div class="card">
+      <h3><span class="you">Build-up slider</span></h3>
+      <div class="line">makes it <span class="see">smaller</span>, up to <span class="num">20 px</span>.</div>
+    </div>
+
+    <div class="sub">On its own</div>
+    <div class="card">
+      <h3><span class="own">Breathes</span><small>every 4.5 s</small><span class="switch"></span></h3>
+      <div class="line">· <span class="see">swells</span> <span class="num">6.4 px</span> · <span class="see">glows</span> <span class="num">12%</span></div>
+    </div>
+    <div class="card">
+      <h3><span class="own">Turns red</span><small>when big</small></h3>
+      <div class="line">while bigger than <span class="num">115 px</span>, over <span class="num">0.3 s</span></div>
+    </div>
+  </div>
+  <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+</div>
+<figcaption><b>A. By what you do.</b> One card per action, in your words, and a <b>Try</b> button that does it to the circle above.
+<ul><li>Good for learning it and tuning it by feel: tap Try, watch, change a number, try again.</li>
+<li>It doesn't answer "why is it red?" directly; "turns red when big" sits at the bottom, under On its own.</li></ul></figcaption>
+</figure>
+
+<!-- ============================================== B: by what you see -->
+<figure>
+<div class="phone">
+  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="x">×</span></div>
+  <div class="scene"><i></i></div>
+  <div class="body">
+    <p class="purpose"><b>Why it looks like this</b>Everything you can see, and what is moving it right now. The white tick is where it rests.</p>
+
+    <div class="card live">
+      <h3><span class="see">Size</span><span class="meter"><i style="width:62%;background:var(--see)"></i><span class="rest" style="left:40%"></span></span><small>104 px</small></h3>
+      <div class="line">bigger with a <span class="you">tap</span> <span class="num">+40</span> and with <span class="own">breathing</span> <span class="num">+6.4</span></div>
+      <div class="line">smaller with a <span class="you">hold</span> <span class="num">−40</span> and the <span class="you">build-up slider</span> <span class="num">−20</span></div>
+      <div class="line">trembles while you hold <span class="num">4 px</span></div>
+    </div>
+
+    <div class="card live">
+      <h3><span class="see">Glow</span><span class="meter"><i style="width:48%;background:var(--see)"></i><span class="rest" style="left:0"></span></span><small>48%</small></h3>
+      <div class="line">brighter with a <span class="you">tap</span> <span class="num">+100%</span>, a <span class="you">hold</span> <span class="num">+90%</span> and <span class="own">breathing</span> <span class="num">+12%</span></div>
+    </div>
+
+    <div class="card">
+      <h3><span class="see">Colour</span><span class="meter"><i style="width:100%;background:linear-gradient(90deg,#a9c4f2,#ff0000)"></i><span class="rest" style="left:0"></span></span><small>blue</small></h3>
+      <div class="line">turns <span style="color:#ff5a5a">red</span> while it is bigger than <span class="num">115 px</span>, over <span class="num">0.3 s</span></div>
+      <div class="line">swings while <span class="feel">excited</span> (four steady taps) <span class="num">±60°</span></div>
+    </div>
+
+    <div class="card live">
+      <h3><span class="see">Halo</span><span class="meter"><i style="width:40%;background:var(--see)"></i><span class="rest" style="left:0"></span></span><small>24%</small></h3>
+      <div class="line">shows with a <span class="you">tap</span> <span class="num">60%</span>; follows the edge and the colour</div>
+    </div>
+    <div class="how">How each one is worked out</div>
+  </div>
+  <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+</div>
+<figcaption><b>B. By what you see.</b> One card per visible thing (size, glow, colour, halo), with a live bar and a list of what pushes it which way.
+<ul><li>Good for "why is it red?" or "why won't it get bigger?": the answer is on the card you're looking at.</li>
+<li>A tap appears on three cards, so "what does a tap do?" means reading all of them.</li></ul></figcaption>
+</figure>
+
+<!-- ============================================== C: by feeling -->
+<figure>
+<div class="phone">
+  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="x">×</span></div>
+  <div class="scene"><i></i></div>
+  <div class="body">
+    <p class="purpose"><b>What it feels, and how it shows</b>The circle has a few feelings. Each card says what causes it and what it looks like.</p>
+
+    <div class="card live">
+      <h3><span class="feel">Lively</span><span class="meter"><i style="width:55%;background:var(--feel)"></i></span><small>55%</small></h3>
+      <div class="line"><span class="why">from</span> a <span class="you">tap</span> (bigger when taps are close) or the <span class="you">amount slider</span></div>
+      <div class="line"><span class="why">shows as</span> <span class="see">swells</span> <span class="num">40 px</span> <span class="see">glows</span> <span class="num">100%</span> <span class="see">halo</span> <span class="num">60%</span></div>
+      <div class="how">How: a pulse, counted over 1.2 s</div>
+    </div>
+
+    <div class="card">
+      <h3><span class="feel">Tense</span><span class="meter"><i style="width:0"></i></span><small>0%</small></h3>
+      <div class="line"><span class="why">from</span> a <span class="you">hold</span>, building over 2.5 s</div>
+      <div class="line"><span class="why">shows as</span> <span class="see">shrinks</span> <span class="num">40 px</span> <span class="see">glows</span> <span class="num">90%</span> <span class="see">trembles</span> <span class="num">4 px</span></div>
+    </div>
+
+    <div class="card">
+      <h3><span class="feel">Small</span><span class="meter"><i style="width:0"></i></span><small>0%</small></h3>
+      <div class="line"><span class="why">from</span> the <span class="you">build-up slider</span></div>
+      <div class="line"><span class="why">shows as</span> <span class="see">shrinks</span> <span class="num">20 px</span></div>
+    </div>
+
+    <div class="card">
+      <h3><span class="feel">Excited</span><small>calm now</small></h3>
+      <div class="line"><span class="why">from</span> four steady <span class="you">taps</span>; ends 3 s after the last</div>
+      <div class="line"><span class="why">shows as</span> <span class="see">colour swings</span> <span class="num">±60°</span></div>
+    </div>
+
+    <div class="sub">On its own</div>
+    <div class="card">
+      <h3><span class="own">Breathes</span><small>every 4.5 s</small><span class="switch"></span></h3>
+      <div class="line"><span class="see">swells</span> <span class="num">6.4 px</span> <span class="see">glows</span> <span class="num">12%</span> · <span class="see">red</span> when bigger than <span class="num">115 px</span></div>
+    </div>
+  </div>
+  <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+</div>
+<figcaption><b>C. By feeling.</b> The screen built in step 65, with its two lists merged into one card per feeling and the words replaced.
+<ul><li>Closest to how the engine is built (inputs → parameters → properties), so editing maps one to one.</li>
+<li>It adds a middle idea ("lively", "tense") that you have to learn before the rest makes sense.</li></ul></figcaption>
+</figure>
+
+</div>
+</body>
+</html>
