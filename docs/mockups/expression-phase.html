@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<!--
+  Opening a line of the Graph shows one big phase diagram: the input's value
+  and the expression's answer over time, nothing else. It tracks what you
+  actually do while you play (live), and shows a worked-out example when idle.
+  The expression's times and curves sit on it as handles: drag to change, and
+  the first change gives the circle its own copy.
+  The owner's answers after the parts mockup (expression-parts.html), which
+  was too verbose: input and output over time; live, with an example when
+  idle; handles on the diagram.
+  Not the app: the traces are worked out here by a small evaluator running
+  swell's and the pulse's parts as written in src/library/expressions.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: a line as a phase diagram (mockup)</title>
+<style>
+  :root { --bg: #07070c; --panel: #0d0d15; --card: #12131f; --line: #23263a; --text: #e2e2ea; --dim: #9196ae; --accent: #8a9aff;
+          --in: #ffb36b; --expr: #c9a0ff; --param: #7fb0ff; --handle: #6bdfb0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 15px system-ui, sans-serif; }
+  h1 { margin: 0 0 6px; font-size: 18px; }
+  .lead { margin: 0 0 22px; max-width: 1240px; color: var(--dim); line-height: 1.5; font-size: 14px; }
+  .lead b { color: var(--text); }
+  .row { display: flex; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; width: 390px; }
+  figcaption { margin-top: 12px; font-size: 13px; line-height: 1.55; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { width: 390px; height: 844px; display: flex; flex-direction: column; border: 1px solid #333; border-radius: 28px; overflow: hidden; background: var(--bg); }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 16px 16px 12px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; }
+  .bar .crumb { color: var(--dim); }
+  .bar .here { padding: 3px 8px; border-radius: 7px; background: #1b1e30; }
+  .bar .x { margin-left: auto; color: var(--dim); font-size: 18px; }
+  .body { flex: 1; overflow: hidden; padding: 0 12px; }
+  .tabs { display: flex; border-top: 1px solid var(--line); background: var(--panel); }
+  .tabs span { flex: 1; padding: 14px 0 26px; text-align: center; font-size: 12.5px; color: var(--dim); }
+  .tabs span.on { color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
+  h3 { margin: 14px 2px 8px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  .line { margin: 6px 0; padding: 10px 12px; background: var(--card); border: 1px solid #1f2234; border-radius: 12px; display: flex; align-items: center; gap: 10px; }
+  .line.open { flex-direction: column; align-items: stretch; border-color: #34396a; }
+  .words { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 7px; align-items: baseline; font-size: 15.5px; }
+  .in { color: var(--in); font-weight: 600; } .ex { color: var(--expr); font-weight: 600; } .pa { color: var(--param); font-weight: 600; } .sep { color: #5a5f78; }
+  .top { display: flex; align-items: center; gap: 8px; }
+  .badge { font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: #1b1e30; color: var(--dim); white-space: nowrap; }
+  .badge.changed { background: #2a2414; color: #ffc46b; }
+  .badge.live { background: #3a1420; color: #ff8a9a; }
+  .badge.live::before { content: "●"; margin-right: 4px; }
+  .badge.back { background: none; color: var(--accent); font-size: 15px; }
+  svg.spark { width: 92px; height: 28px; display: block; flex: none; }
+  svg.pd { width: 100%; height: 470px; display: block; margin-top: 8px; overflow: visible; }
+  .zero { stroke: #2a2e44; stroke-width: 1; }
+  .grid { stroke: #191c2c; stroke-width: 1; }
+  .tick { fill: #5a5f78; font-size: 10px; }
+  .band { fill: #ffb36b26; stroke: #ffb36b; stroke-width: 1.5; }
+  .bars { stroke: #ffb36b; stroke-width: 3; stroke-linecap: round; }
+  .bardot { fill: #ffb36b; }
+  .answer { fill: none; stroke: var(--param); stroke-width: 2.6; stroke-linejoin: round; }
+  .ghost { fill: none; stroke: #7fb0ff66; stroke-width: 1.6; stroke-dasharray: 4 4; }
+  .sparkline { fill: none; stroke: var(--param); stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+  .now { stroke: #ff8a9a; stroke-width: 1.5; stroke-dasharray: 2 3; }
+  .nowdot { fill: #ff8a9a; }
+  .span-h { stroke: var(--handle); stroke-width: 1.5; }
+  .span-h.end { stroke-width: 1; stroke-dasharray: 2 3; }
+  .knob { fill: var(--bg); stroke: var(--handle); stroke-width: 2.5; }
+  .knob.drag { fill: var(--handle); }
+  .hl { fill: var(--handle); font-size: 12px; font-weight: 600; }
+  .hl.sub { fill: #8fcfb5; font-weight: 400; font-size: 11px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--dim); margin: 6px 2px 0; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 14px; height: 8px; margin-right: 5px; vertical-align: middle; border-radius: 2px; }
+  .say { margin: 8px 2px 0; font-size: 13px; color: var(--dim); line-height: 1.45; }
+  .say b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Opening a line: one big phase diagram</h1>
+<p class="lead">
+  The line opens to a single diagram, time across: <b style="color:var(--in)">what comes in</b> (a band for a hold, a stroke per tap, its height the value)
+  and <b style="color:var(--param)">what the expression answers</b>. Nothing else is drawn. While you play it tracks what you actually do; when idle it shows
+  a worked-out example. The expression's times and curves are <b style="color:var(--handle)">handles</b> on it: drag one and the answer redraws under your finger,
+  the library's dashed behind; the first change gives the circle its own copy.
+</p>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="bar"><span class="crumb">Scene ›</span><span class="here">circle</span><span class="x">✕</span></div>
+      <div class="body">
+        <h3>What it responds to</h3>
+        <div class="line"><div class="words"><span class="in">beat + amount</span><span class="sep">›</span><span class="ex">a pulse</span><span class="sep">›</span><span class="pa">energy</span></div><svg class="spark" id="s1"></svg></div>
+        <div class="line open">
+          <div class="top"><div class="words"><span class="in">hold</span><span class="sep">›</span><span class="ex">builds while held</span><span class="sep">›</span><span class="pa">heat</span></div><span class="badge">example</span></div>
+          <svg class="pd" id="pd1"></svg>
+          <div class="legend"><span><i style="background:#ffb36b66"></i>hold</span><span><i style="background:var(--param)"></i>heat</span><span><i style="background:var(--handle)"></i>drag to change</span></div>
+        </div>
+      </div>
+      <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+    </div>
+    <figcaption><b>1 · Idle: the example.</b> A hold at full, then lighter, then let go. The heat eases toward each value and springs back when let go.
+      Four handles: how long the build takes and how it bends; how long the spring back takes and how far it overshoots. The build's span runs past where
+      the hold changed, dotted: it would have taken that long.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="bar"><span class="crumb">Scene ›</span><span class="here">circle</span><span class="x">✕</span></div>
+      <div class="body">
+        <h3>What it responds to</h3>
+        <div class="line"><div class="words"><span class="in">beat + amount</span><span class="sep">›</span><span class="ex">a pulse</span><span class="sep">›</span><span class="pa">energy</span></div><svg class="spark" id="s2"></svg></div>
+        <div class="line open">
+          <div class="top"><div class="words"><span class="in">hold</span><span class="sep">›</span><span class="ex">builds while held</span><span class="sep">›</span><span class="pa">heat</span></div><span class="badge changed">changed here</span><span class="badge back">↺</span></div>
+          <svg class="pd" id="pd2"></svg>
+          <div class="legend"><span><i style="background:#ffb36b66"></i>hold</span><span><i style="background:var(--param)"></i>heat</span><span><i style="background:#7fb0ff66"></i>the library's</span></div>
+        </div>
+      </div>
+      <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+    </div>
+    <figcaption><b>2 · Dragging the build shorter.</b> The handle follows the finger, its number beside it (2.5 → 1.2 s); the heat redraws as it moves,
+      the library's dashed behind. Letting go keeps it: the line says <b>changed here</b>, and ↺ goes back. Dragging a bend handle up or down steps through the
+      curves (easeIn, linear, easeOut …), named as it passes.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="bar"><span class="crumb">Scene ›</span><span class="here">circle</span><span class="x">✕</span></div>
+      <div class="body">
+        <h3>What it responds to</h3>
+        <div class="line open">
+          <div class="top"><div class="words"><span class="in">beat + amount</span><span class="sep">›</span><span class="ex">a pulse</span><span class="sep">›</span><span class="pa">energy</span></div><span class="badge live">live</span></div>
+          <svg class="pd" id="pd3"></svg>
+          <div class="legend"><span><i style="background:#ffb36b"></i>your taps</span><span><i style="background:var(--param)"></i>energy</span><span><i style="background:#ff8a9a"></i>now</span></div>
+        </div>
+        <div class="line"><div class="words"><span class="in">hold</span><span class="sep">›</span><span class="ex">builds while held</span><span class="sep">›</span><span class="pa">heat</span></div><svg class="spark" id="s3"></svg></div>
+      </div>
+      <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+    </div>
+    <figcaption><b>3 · Live: the pulse, while you tap.</b> The last few seconds scroll past, your taps as strokes as tall as they were hard, the energy
+      answering each. Tapping again before it has fallen starts it from where it is. The handles stay on the latest pulse: drag them while you play.
+      A few seconds after you stop, it settles back to the example.</figcaption>
+  </figure>
+</div>
+<script>
+const CURVES = {
+  linear: (t) => t, easeIn: (t) => t ** 3, easeOut: (t) => 1 - (1 - t) ** 3,
+  easeInOut: (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
+  backOut: (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2,
+  elasticOut: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1),
+};
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const RAMP = {
+  inputs: ["start", "from", "to"],
+  parts: [
+    ["duration", { num: 0.5 }],
+    ["origin", { op: "latch", value: "from", when: "start" }],
+    ["for", { op: "age", reset: "start", limit: "duration" }],
+    ["t", { op: "divide", a: "for", b: "duration" }],
+    ["shaped", { op: "curve", x: "t", curve: "linear" }],
+    ["amount", { op: "mix", a: "origin", b: "to", t: "shaped" }],
+    ["active", { op: "compare", a: "t", test: "<", b: 1 }],
+    ["was", { op: "previous", x: "active" }],
+    ["done", { op: "compare", a: "was", test: ">", b: "active" }],
+  ],
+};
+const SWELL = {
+  inputs: ["hold"],
+  parts: [
+    ["build", { num: 2.5 }], ["release", { num: 0.8 }],
+    ["given", { op: "previous", x: "hold" }],
+    ["changed", { op: "compare", a: "hold", test: "!=", b: "given" }],
+    ["last", { op: "previous", x: "amount" }],
+    ["from", { op: "latch", value: "last", when: "changed" }],
+    ["rising", { op: "compare", a: "hold", test: ">", b: "from" }],
+    ["upFor", { op: "age", reset: "changed", limit: "build" }],
+    ["downFor", { op: "age", reset: "changed", limit: "release" }],
+    ["up", { op: "divide", a: "upFor", b: "build" }],
+    ["down", { op: "divide", a: "downFor", b: "release" }],
+    ["eased", { op: "curve", x: "up", curve: "easeOut" }],
+    ["sprung", { op: "curve", x: "down", curve: "elasticOut" }],
+    ["shaped", { op: "mix", a: "sprung", b: "eased", t: "rising" }],
+    ["amount", { op: "mix", a: "from", b: "hold", t: "shaped" }],
+  ],
+};
+const PULSE = {
+  inputs: ["beat", "height"],
+  parts: [
+    ["rise", { num: 0.06 }], ["fall", { num: 0.45 }],
+    ["last", { op: "previous", x: "amount" }],
+    ["peak", { op: "latch", value: "height", when: "beat" }],
+    ["up", { expression: RAMP, label: "moves there", in: { start: "beat", from: "last", to: "peak" }, set: { duration: "rise", "shaped.curve": "easeOut" } }],
+    ["down", { expression: RAMP, label: "moves there", in: { start: "up.done", from: "up.amount", to: 0 }, set: { duration: "fall", "shaped.curve": "easeOut" } }],
+    ["amount", { op: "mix", a: "down.amount", b: "up.amount", t: "up.active" }],
+  ],
+};
+
+// Flatten an expression into one list of parts, ids prefixed; a nested one's inputs become references.
+function flatten(def, prefix = "", wiring = {}, set = {}) {
+  const out = [];
+  const ref = (r) => {
+    if (typeof r === "number") return r;
+    if (Object.hasOwn(wiring, r)) return wiring[r];
+    return prefix + r;
+  };
+  for (const [id, part] of def.parts) {
+    if (part.expression) {
+      const inner = {};
+      for (const [k, v] of Object.entries(part.in)) inner[k] = typeof v === "number" ? v : ref(v);
+      const innerSet = {};
+      for (const [k, v] of Object.entries(part.set ?? {})) innerSet[k] = typeof v === "string" && !k.includes(".") ? ref(v) : v;
+      out.push(...flatten(part.expression, prefix + id + ".", inner, innerSet));
+      continue;
+    }
+    if (part.num !== undefined) {
+      if (Object.hasOwn(set, id)) { out.push([prefix + id, { op: "same", x: set[id] }]); continue; }
+      out.push([prefix + id, part]); continue;
+    }
+    const p = { ...part };
+    for (const k of ["x", "a", "b", "t", "value", "when", "reset", "limit"]) if (k in p) p[k] = ref(p[k]);
+    if (p.op === "curve" && Object.hasOwn(set, id + ".curve")) p.curve = set[id + ".curve"];
+    out.push([prefix + id, p]);
+  }
+  return out;
+}
+
+function run(def, inputOf, seconds = 3, dt = 1 / 60, change = {}) {
+  const parts = flatten(def).map(([id, p]) => [id, Object.hasOwn(change, id) ? { ...p, ...change[id] } : p]);
+  const now = {}, prev = {}, mem = {}, traces = {};
+  for (const [id] of parts) { traces[id] = []; now[id] = 0; }
+  for (const i of def.inputs) traces[i] = [];
+  for (let s = 0; s * dt <= seconds + 1e-9; s++) {
+    const t = s * dt;
+    const before = { ...now };
+    for (const i of def.inputs) now[i] = inputOf(i, t, dt);
+    const v = (r) => (typeof r === "number" ? r : now[r] ?? 0);
+    for (const [id, p] of parts) {
+      let out;
+      if (p.num !== undefined) out = p.num;
+      else switch (p.op) {
+        case "same": out = v(p.x); break;
+        case "previous": out = (mem[id] ?? 0); mem[id] = undefined; break;
+        case "compare": { const a = v(p.a), b = v(p.b); out = +(p.test === "!=" ? a !== b : p.test === ">" ? a > b : a < b); break; }
+        case "latch": out = v(p.when) > 0 ? v(p.value) : (now[id] ?? 0); break;
+        case "age": { const lim = v(p.limit); out = v(p.reset) > 0 ? 0 : Math.min(lim, (now[id] ?? 0) + dt); break; }
+        case "divide": out = v(p.b) === 0 ? 0 : v(p.a) / v(p.b); break;
+        case "curve": out = CURVES[p.curve](clamp01(v(p.x))); break;
+        case "mix": out = v(p.a) + (v(p.b) - v(p.a)) * v(p.t); break;
+      }
+      now[id] = out;
+    }
+    // previous: what x was at the end of this step is what it gives next step
+    for (const [id, p] of parts) if (p.op === "previous") mem[id] = now[p.x] ?? (def.inputs.includes(p.x) ? now[p.x] : 0);
+    for (const k of Object.keys(traces)) traces[k].push(now[k] ?? 0);
+    void before;
+  }
+  return traces;
+}
+
+
+// ------------------------------------------------------------------ examples and live input
+const holdEx = (_, t) => (t >= 0.2 && t < 2.0 ? 1 : t >= 2.0 && t < 3.2 ? 0.5 : 0);
+const at = (t, w, dt) => t >= w && t < w + dt;
+const TAPS = [[0.3, 0.45], [0.9, 0.8], [1.25, 1], [2.2, 0.3], [2.55, 0.6], [2.95, 0.95]];
+const tapsLive = (_, t, dt) => { for (const [w, v] of TAPS) if (at(t, w, dt)) return v; return 0; };
+const beatEx = (_, t, dt) => (at(t, 0.2, dt) ? 1 : at(t, 1.4, dt) ? 0.5 : 0);
+const SECONDS = 4.5;
+
+// ------------------------------------------------------------------ drawing
+const NS = "http://www.w3.org/2000/svg";
+const mk = (tag, a, text) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); if (text !== undefined) n.textContent = text; return n; };
+
+function diagram(svgEl, { input, bars, answer, ghost, handles = [], seconds = SECONDS, lo = -0.25, hi = 1.12, now, ticks = true }) {
+  const W = 340, H = 470, top = 84, bottom = H - 26, left = 22, right = W - 4;
+  svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const X = (t) => left + t / seconds * (right - left);
+  const Y = (v) => bottom - (v - lo) / (hi - lo) * (bottom - top);
+  const n = answer.length, dtv = seconds / (n - 1);
+  for (const v of [0.5, 1]) { svgEl.append(mk("line", { x1: left, x2: right, y1: Y(v), y2: Y(v), class: "grid" })); svgEl.append(mk("text", { x: 2, y: Y(v) + 3, class: "tick" }, v)); }
+  svgEl.append(mk("line", { x1: left, x2: right, y1: Y(0), y2: Y(0), class: "zero" }));
+  svgEl.append(mk("text", { x: 8, y: Y(0) + 3, class: "tick" }, 0));
+  if (ticks) for (let s = 1; s < seconds; s++) svgEl.append(mk("text", { x: X(s) - 4, y: H - 8, class: "tick" }, `${s}s`));
+  if (input) {
+    let d = `M${X(0)},${Y(0)}`;
+    input.forEach((v, i) => { d += `L${X(i * dtv).toFixed(1)},${Y(v).toFixed(1)}`; });
+    d += `L${X(seconds)},${Y(0)}Z`;
+    svgEl.append(mk("path", { d, class: "band" }));
+  }
+  if (bars) bars.forEach((v, i) => { if (v) { svgEl.append(mk("line", { x1: X(i * dtv), x2: X(i * dtv), y1: Y(0), y2: Y(v), class: "bars" })); svgEl.append(mk("circle", { cx: X(i * dtv), cy: Y(v), r: 3.5, class: "bardot" })); } });
+  const line = (vals) => vals.map((v, i) => `${i ? "L" : "M"}${X(i * dtv).toFixed(1)},${Y(v).toFixed(1)}`).join("");
+  if (ghost) svgEl.append(mk("path", { d: line(ghost), class: "ghost" }));
+  svgEl.append(mk("path", { d: line(answer), class: "answer" }));
+  if (now !== undefined) { svgEl.append(mk("line", { x1: X(now), x2: X(now), y1: top - 6, y2: bottom, class: "now" })); svgEl.append(mk("circle", { cx: X(now), cy: Y(answer[Math.round(now / dtv)]), r: 5, class: "nowdot" })); }
+  // Handles: a span (a time) drawn above as a bracket, or a point on the answer (a bend).
+  for (const h of handles) {
+    if (h.kind === "span") {
+      const y = h.row === 2 ? top - 26 : top - 62;
+      const x0 = X(h.from), x1 = X(h.from + h.seconds), xc = Math.min(x1, X(h.cut ?? 1e9));
+      svgEl.append(mk("line", { x1: x0, x2: x0, y1: y - 6, y2: y + 6, class: "span-h" }));
+      svgEl.append(mk("line", { x1: x0, x2: xc, y1: y, y2: y, class: "span-h" }));
+      if (xc < x1) svgEl.append(mk("line", { x1: xc, x2: x1, y1: y, y2: y, class: "span-h end" }));
+      svgEl.append(mk("line", { x1: x1, x2: x1, y1: y, y2: Y(h.toY ?? 0), class: "span-h end" }));
+      svgEl.append(mk("circle", { cx: x1, cy: y, r: h.drag ? 11 : 8, class: "knob" + (h.drag ? " drag" : "") }));
+      const anchor = x1 > right - 70 ? "end" : "start", tx = anchor === "end" ? x1 - 14 : x1 + 14;
+      svgEl.append(mk("text", { x: Math.min(tx, right), y: anchor === "end" ? y - 6 : y + 4, class: "hl", "text-anchor": anchor }, h.label));
+      if (h.was) svgEl.append(mk("text", { x: Math.min(tx, right), y: y + 18, class: "hl sub", "text-anchor": anchor }, h.was));
+    } else {
+      const i = Math.round(h.t / dtv), cx = X(h.t), cy = Y(answer[i]);
+      svgEl.append(mk("circle", { cx, cy, r: 8, class: "knob" }));
+      const dy = h.below ? 24 : -14;
+      svgEl.append(mk("text", { x: cx + (h.dx ?? 0), y: cy + dy, class: "hl", "text-anchor": "middle" }, h.label));
+    }
+  }
+}
+function spark(svgEl, vals) {
+  svgEl.setAttribute("viewBox", "0 0 100 40"); svgEl.setAttribute("preserveAspectRatio", "none");
+  let lo = -0.25, hi = 1.1;
+  svgEl.append(mk("path", { d: vals.map((v, i) => `${i ? "L" : "M"}${(i / (vals.length - 1) * 100).toFixed(1)},${(40 - (v - lo) / (hi - lo) * 40).toFixed(1)}`).join(""), class: "sparkline" }));
+}
+
+// 1: swell, the example, with its handles
+const swell = run(SWELL, holdEx, SECONDS);
+const minAfter = (vals, from) => { let best = from; for (let i = from; i < vals.length; i++) if (vals[i] < vals[best]) best = i; return best; };
+const dip = minAfter(swell.amount, Math.round(3.2 * 60)) / 60;
+diagram(document.getElementById("pd1"), {
+  input: swell.hold, answer: swell.amount,
+  handles: [
+    { kind: "span", from: 0.2, seconds: 2.5, cut: 2.0, label: "builds over 2.5 s", toY: 1 },
+    { kind: "span", from: 3.2, seconds: 0.8, label: "springs back 0.8 s", row: 2 },
+    { kind: "bend", t: 0.75, label: "eases out", dx: -26 },
+    { kind: "bend", t: dip, label: "overshoots", below: true },
+  ],
+});
+
+// 2: the build dragged to 1.2 s
+const swell2 = run(SWELL, holdEx, SECONDS, 1 / 60, { build: { num: 1.2 } });
+diagram(document.getElementById("pd2"), {
+  input: swell2.hold, answer: swell2.amount, ghost: swell.amount,
+  handles: [
+    { kind: "span", from: 0.2, seconds: 1.2, label: "builds over 1.2 s · was 2.5", drag: true, toY: 1 },
+    { kind: "span", from: 3.2, seconds: 0.8, label: "springs back 0.8 s", row: 2 },
+  ],
+});
+
+// 3: the pulse, live
+const live = run(PULSE, tapsLive, SECONDS);
+const NOW = 3.75;
+const cut = (vals) => vals.map((v, i) => (i / 60 > NOW ? NaN : v));
+const liveAnswer = live.amount.slice(0, Math.round(NOW * 60) + 1);
+diagram(document.getElementById("pd3"), {
+  bars: live.beat.slice(0, liveAnswer.length), answer: liveAnswer, seconds: NOW, now: NOW - 1 / 60, ticks: false,
+  handles: [
+    { kind: "span", from: 2.95, seconds: 0.06, label: "rises 0.06 s", toY: 0.95 },
+    { kind: "span", from: 3.01, seconds: 0.45, label: "falls 0.45 s", row: 2 },
+  ],
+});
+void cut;
+
+const example = run(PULSE, beatEx, 3);
+spark(document.getElementById("s1"), example.amount);
+spark(document.getElementById("s2"), example.amount);
+spark(document.getElementById("s3"), swell.amount);
+</script>
+</body>
+</html>
