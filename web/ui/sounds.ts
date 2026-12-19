@@ -382,10 +382,15 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   const save = (record: SoundRecord) => {
     const previous = sounds.find((sound) => sound.id === record.id);
     sounds = sounds.map((sound) => (sound.id === record.id ? record : sound));
+    if (previous !== undefined && record.bytes !== previous.bytes) {
+      // Trimmed, or a trim undone: the old audio's decoding is no longer it.
+      player.stop(record.id);
+      buffers.delete(record.id);
+    }
     window.clearTimeout(writing.get(record.id));
     writing.set(record.id, window.setTimeout(() => write(record.id), 300));
     show();
-    if (record.target !== previous?.target || record.marks !== previous.marks || record.levels !== previous.levels) hooks.changed();
+    if (record.target !== previous?.target || record.marks !== previous.marks || record.levels !== previous.levels || record.length !== previous.length) hooks.changed();
   };
 
   const remove = async (record: SoundRecord) => {

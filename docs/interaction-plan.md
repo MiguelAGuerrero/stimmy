@@ -121,6 +121,8 @@ A new tab in the bottom dock on a desktop. On a phone it is a sixth tab.
    - zoom with a pinch or + and −.
 3. **What it drives:** the target entity (only entities that read at least one of the clip's words are offered), and a line per word ("note 0.00–1.20 s → circle").
 
+**As built (step 53):** the clip editor's bar became a traditional editor's toolbar in groups (play; Select and Hand tools; undo and redo; trim to selection and trim silence; the marks' tools; zoom), with a selection bar under it. A sound is trimmed for good, by dragging the handles at the wave's ends or selecting a part, then ✂ Trim; its marks and levels move with it. Undo brings the audio back until another sound is chosen.
+
 In Play mode, the sounds are a row of pads along the bottom of the scene: **the soundboard**.
 
 ## Build slices

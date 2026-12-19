@@ -311,13 +311,35 @@
       ul.sound-list .name { justify-self: stretch; align-self: stretch; min-height: 44px; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; background: none; border: 0; text-align: left; }
       ul.sound-list .about { grid-column: 2 / 3; font-size: 11px; opacity: 0.65; }
       /* The clip editor (ui/clip-editor.ts). */
-      .mark-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 6px; }
-      .mark-bar button { min-height: 36px; }
+      /* The clip editor's toolbar, after a traditional editor's: groups of buttons
+         split by rules, icon first, a pressed tool shown lit (step 53). */
+      .mark-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 4px 0 4px; padding: 3px; background: #151726; border: 1px solid #23263a; border-radius: 8px; }
+      .mark-bar [role="group"] { display: flex; gap: 2px; padding: 0 5px; border-left: 1px solid #2e3250; }
+      .mark-bar [role="group"]:first-child { border-left: 0; padding-left: 0; }
+      .mark-bar button { display: inline-flex; align-items: center; gap: 5px; min-width: 36px; min-height: 36px; padding: 0 8px; justify-content: center; background: transparent; border: 1px solid transparent; border-radius: 6px; }
+      .mark-bar button:hover:not(:disabled) { background: #23263a; border-color: #3a4066; }
+      .mark-bar button[aria-pressed="true"] { background: #2b3258; border-color: #8a9aff; }
+      .mark-bar button:disabled { opacity: 0.35; }
+      .mark-bar .icon { font-size: 15px; line-height: 1; }
+      .mark-bar .label { font-size: 12px; }
       .mark-bar .record[aria-pressed="true"] { background: #5a1f2c; border-color: #ff8c9a; }
-      .mark-bar .drives { font-size: 12px; opacity: 0.9; }
-      .mark-bar .drives select { min-height: 36px; padding: 0 6px; color: inherit; background: #1c1f30; border: 1px solid #4a5280; border-radius: 6px; }
-      .mark-bar .zoom { display: flex; gap: 4px; margin-left: auto; }
-      .mark-bar .zoom button { width: 40px; padding: 0; }
+      .mark-bar .trim .icon, .mark-bar .trim-silence .icon { color: #ffd35a; }
+      /* Icon-only where the icon says it: play, the tools, undo and redo, zoom. */
+      .mark-bar :is(.play, .select-tool, .hand-tool, .undo, .redo, .out, .in, .fit) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      /* On a phone, icons only but for trimming, so the whole toolbar shows in two rows. */
+      @media (max-width: 799px), (max-height: 500px) {
+        .mark-bar button { padding: 0 6px; }
+        .mark-bar :is(.wand, .record, .levels-toggle, .follow) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .selection-bar .bar-name { display: none; }
+        .selection-bar input { width: 4.6em; }
+      }
+      .selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 6px; font-size: 12px; }
+      .selection-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+      .selection-bar .bar-name { opacity: 0.7; }
+      .selection-bar input { width: 5.5em; min-height: 32px; padding: 0 6px; color: inherit; background: #1c1f30; border: 1px solid #4a5280; border-radius: 6px; font-variant-numeric: tabular-nums; }
+      .selection-bar .sel-length { opacity: 0.8; font-variant-numeric: tabular-nums; }
+      .selection-bar .drives { margin-left: auto; opacity: 0.9; }
+      .selection-bar .drives select { min-height: 32px; padding: 0 6px; color: inherit; background: #1c1f30; border: 1px solid #4a5280; border-radius: 6px; }
       .clip-grid { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); grid-template-rows: 72px 44px 44px; gap: 2px 6px; }
       .lane-name { align-self: center; touch-action: pan-y; font-size: 11px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .wave-name { grid-row: 1; opacity: 0.6; }
@@ -325,7 +347,8 @@
       .clip-grid .scroller:focus-visible { outline: 2px solid #8a9aff; outline-offset: 1px; }
       .clip-grid .track { display: grid; grid-template-rows: 72px 44px 44px; gap: 2px; width: 100%; }
       .clip-grid canvas { display: block; width: 100%; height: 100%; }
-      .clip-grid .wave-lane { touch-action: pan-x; cursor: pointer; }
+      .clip-grid .wave-lane { touch-action: pan-y; cursor: text; }
+      .clip-grid .wave-lane.hand { cursor: grab; }
       .clip-grid .lane { touch-action: none; background: #12131f; cursor: crosshair; }
       /* The beat and hold lanes are edited sideways: a vertical swipe on them scrolls the drawer (46.L8). */
       .clip-grid .lane.moments, .clip-grid .lane.spans { touch-action: pan-y; }

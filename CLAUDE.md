@@ -24,7 +24,7 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
 web/                     the app: one consumer of the engine
   entities/              the circle, the small circle and the ring, as plain data
   vocabulary.ts          the virtual inputs every means speaks: hit, note, expression, mod, ... (docs/interaction-plan.md)
-  sources/               metronome and holder; a sound's marks (clip), editing them (marks), its levels (levels) and the wand that suggests marks (analyse)
+  sources/               metronome and holder; a sound's marks (clip), editing them (marks), its levels (levels), trimming it (trim) and the wand that suggests marks (analyse)
   audio/                 imported sounds: kept in IndexedDB, played with Web Audio; the example wind-up
   render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
   ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, device chain, transport, timeline, console, project, graph, sounds, the clip editor and the soundboard

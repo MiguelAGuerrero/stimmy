@@ -1005,6 +1005,21 @@ Also: `docs/interaction-plan.md` sets out the owner's tap-and-hold question, wit
 
 Checked: 217 tests; the build; in Chromium on an iPhone 13 (upright and on its side), 320 × 640 and a desktop, each part by its own checks and then again together after the merge. No errors. Not checked on a real iPhone: the picker's types, which need the owner's phone.
 
+### Step 53: trimming a sound, from a traditional editor's toolbar
+
+The owner couldn't cut the silence off a sound ("New Project": 18 s, the sound in its last 3). They chose: trim the start and end, and trim silence in one tap; cut the audio for good; handles on the wave *and* selecting a part; and a toolbar like a traditional audio editor's.
+
+- **The toolbar** is in groups split by rules, as in Audacity or Audition: ▶ play; the **Select** and **Hand** tools; ↶ undo, ↷ redo; ✂ **Trim** (to the selection) and **Trim silence**; the marks' wand, record, levels and follower; zoom out, in and to fit. Icons first, each with a tooltip and a name; a pressed tool is lit. It is one Tab stop, and ← → Home End move along it. On a phone the labels go but for the two trims, and it takes three short rows.
+- **The selection bar** under it: the selection's start and end, to type, and its length ("all of it" with none); then what the sound drives.
+- **Selecting:** with the Select tool, drag across the wave. A yellow **handle** at each end of the selection (at the sound's ends when there is none) drags inward, iOS-trim style; what a trim would cut is dimmed. A touch on the wave plays from there, and outside the selection lets it go. With the Hand tool, a drag scrolls. ▶ plays the selection and stops at its end.
+- **Trim** keeps the selection and cuts the rest: the kept part is stored as a 16-bit mono WAV (as the 60 s cut at import is), with a 4 ms fade at a cut edge so it doesn't click. The marks and level lanes move with it: what lay outside goes, a hold across an edge is cut at it, a level keeps its value at both new ends (`web/sources/trim.ts`, pure and tested).
+- **Trim silence** keeps from the first sound louder than 1 % of the peak (about -40 dB) to the last, with 0.05 s of room either side.
+- **Undo and Redo** take audio too: an undone trim brings the cut audio back and shows what was kept as the selection, to adjust and trim again. As the owner chose, the cut audio goes for good when another sound is chosen. Ctrl/Cmd+Shift+Z or Ctrl+Y redoes.
+
+Checked: 221 tests; the build; in Chromium on an iPhone 13, a 5 s sound with 3 s of silence: the start handle dragged to 2.8 s, trimmed to 2.2 s, undone, redone, undone, then Trim silence kept 2.95 to 4.25 s, stored as a 115 kB WAV; the toolbar's arrow keys; a desktop. No errors.
+
+Not built: fades, volume and normalising, cutting out a middle part, keeping stereo when trimming.
+
 ## Not built yet, or open
 
 | Item | Status |

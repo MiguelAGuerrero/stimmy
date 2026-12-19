@@ -59,6 +59,6 @@ export function wavFile(samples: Float32Array, rate: number): Uint8Array<ArrayBu
   view.setUint16(34, 16, true);
   text(36, "data");
   view.setUint32(40, samples.length * 2, true);
-  samples.forEach((v, i) => view.setInt16(44 + i * 2, Math.round(v * 32767), true));
+  samples.forEach((v, i) => view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, v)) * 32767), true));
   return bytes;
 }
