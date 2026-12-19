@@ -12,18 +12,23 @@
 //
 // Above them, the tempo bar: the tempo (tapped three times or more, it sets
 // the tempo from the gaps), one measure in sixteenths with the current one
-// lit, and the grid, 1/16 or off (docs/loops-plan.md, "Alignment").
+// lit, and the grid, auto or off (docs/loops-plan.md, "Alignment").
 //
 // Loops are timed in beats on one shared clock, moved on with the scene
 // (`step`), so pausing pauses them, a tempo change speeds them all, and they
 // keep playing in Edit, as the scene does. Acts are timed to the millisecond
 // between steps. With the grid on, what a loop records lands on the nearest
-// sixteenth and its length on whole beats; a live tap is never held back.
+// line of the grid its beat chose (eighths, sixteenths or triplets, the
+// plainest that fits) and its length on whole beats; a live tap is never
+// held back.
 // Loops are live only.
 
 import type { Acts } from "../acts.ts";
 import { advance, close, letGo, marksOf, play, record, startRecording, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
-import { bpm, sixteenthOf, SIXTEENTH, BEATS_PER_BAR, tapTempo, TAP_RESET } from "../sources/tempo.ts";
+import { alignAdaptive, bpm, sixteenthOf, SIXTEENTH, BEATS_PER_BAR, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
+
+/** Each grid's colour on a ring's beat dots: eighths plain, sixteenths and triplets told apart. */
+const GRID_COLOURS: Readonly<Record<string, string>> = { "1/8": "#8a9aff", "1/16": "#6bdfb0", "1/3": "#ffc46b" };
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 
 /** Milliseconds a ring is held before it offers Mute and Remove. */
@@ -63,7 +68,7 @@ const arc = (a: number, b: number, r: number) => {
 };
 
 /** A ring's picture: its track and a mark for each act. The playhead is drawn on top, apart. */
-function ringMarks(acts: readonly TimedAct[], length: number, recording: boolean): string {
+function ringMarks(acts: readonly TimedAct[], length: number, recording: boolean, grids?: ReadonlyMap<number, string>): string {
   let svg = recording
     ? `<circle cx="32" cy="32" r="${R}" stroke="#ff5c6c66" stroke-width="3" fill="#2a0f16"/>`
     : `<circle cx="32" cy="32" r="${R}" stroke="#2e3250" stroke-width="3" fill="#12131c"/>`;
@@ -71,7 +76,10 @@ function ringMarks(acts: readonly TimedAct[], length: number, recording: boolean
   if (!recording) {
     for (let beat = 0; beat < length - 1e-6 && beat < 32; beat++) {
       const [x, y] = point(beat / length, R - 8);
-      svg += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${beat === 0 ? 2 : 1.4}" fill="#8a9aff" opacity="${beat === 0 ? 0.9 : 0.5}"/>`;
+      // Coloured by the grid the beat chose; a beat with no tap is plain.
+      const grid = grids?.get(beat);
+      const chose = grid !== undefined && grid !== "1/8";
+      svg += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${chose ? 2.4 : beat === 0 ? 2 : 1.4}" fill="${GRID_COLOURS[grid ?? "1/8"] ?? "#8a9aff"}" opacity="${chose || beat === 0 ? 0.95 : 0.5}"/>`;
     }
   }
   for (const mark of marksOf(acts, length)) {
@@ -99,7 +107,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   let wallAt = seconds();
   /** Now on the shared clock, to the millisecond between steps. */
   const now = () => beats + (seconds() - wallAt) / hooks.period();
-  /** Whether what loops record lands on the 1/16 grid. */
+  /** Whether what loops record lands on the adaptive grid. */
   let aligned = true;
   /** Waiting for the first act, or recording; none: neither. */
   let recording: Recording | undefined;
@@ -172,7 +180,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   };
   const closeNow = (at: number) => {
     if (recording === undefined) return;
-    const loop = close(recording, at, aligned ? { grid: SIXTEENTH, beat: 1 } : undefined);
+    const tolerance = toleranceAt(hooks.period());
+    const loop = close(recording, at, aligned ? { place: (times, votes) => alignAdaptive(times, votes, tolerance), beat: 1 } : undefined);
     stopRecording();
     if (loop !== undefined) addRing(play(loop, ++count, at));
     show();
@@ -217,7 +226,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     element.className = "loop-ring";
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 64 64");
-    svg.innerHTML = ringMarks(playing.loop.acts, playing.loop.length, false);
+    svg.innerHTML = ringMarks(playing.loop.acts, playing.loop.length, false, playing.loop.grids);
     const trail = document.createElementNS(SVG, "path");
     trail.setAttribute("stroke", "#ffffff40");
     trail.setAttribute("stroke-width", "3");
@@ -333,9 +342,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     tempo.innerHTML = `<b>${tempoNow}</b><small>${tapping ? "tap…" : "BPM"}</small>`;
     tempo.classList.toggle("tapping", tapping);
     tempo.setAttribute("aria-label", `Tempo ${tempoNow} beats a minute: tap three times or more to set it`);
-    grid.textContent = aligned ? "1/16" : "grid off";
+    grid.textContent = aligned ? "grid auto" : "grid off";
     grid.classList.toggle("off", !aligned);
-    grid.setAttribute("aria-label", aligned ? "Loops land on sixteenths: tap to turn off" : "Loops keep your timing: tap to land them on sixteenths");
+    grid.setAttribute("aria-label", aligned ? "Loops land on the grid that fits each beat: eighths, sixteenths or triplets. Tap to turn off" : "Loops keep your timing: tap to land them on a grid");
     sixteenths.forEach((cell, i) => cell.classList.toggle("now", i === lit));
   };
   const showAll = () => {

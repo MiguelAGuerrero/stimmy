@@ -170,34 +170,63 @@ test("a hold's strength changing is recorded and replayed, as one mark", () => {
   assert.equal(hand.read("circle", "hit"), 0.8);
 });
 
-test("aligned to 1/16: acts land on the grid, the length rounds to whole beats, play keeps the clock's phase", async () => {
-  const { snap } = await import("../web/sources/loop.ts");
-  const align = { grid: 0.25, beat: 1 };
+test("the adaptive grid: each beat chooses the plainest grid its taps fit", async () => {
+  const { alignAdaptive } = await import("../web/sources/tempo.ts");
+  const tol = 0.06;
+  const all = (n: number) => Array.from({ length: n }, () => true);
+  // Eighths, a little off: 1/8.
+  let r = alignAdaptive([0.02, 0.47], all(2), tol);
+  assert.deepEqual(r.times, [0, 0.5]);
+  assert.equal(r.grids.get(0), "1/8");
+  // A tap on a sixteenth needs 1/16, for that beat only.
+  r = alignAdaptive([1.01, 1.27, 2.03, 2.52], all(4), tol);
+  assert.deepEqual(r.times, [1, 1.25, 2, 2.5]);
+  assert.equal(r.grids.get(1), "1/16");
+  assert.equal(r.grids.get(2), "1/8");
+  // Three even taps: triplets, exactly a third apart in ticks.
+  r = alignAdaptive([3, 3.35, 3.65], all(3), tol);
+  assert.equal(r.grids.get(3), "1/3");
+  assert.deepEqual(r.times, [3, 40 / 12, 44 / 12]);
+  // A tap far from every line stays where it was played.
+  r = alignAdaptive([4, 4.13], all(2), tol);
+  assert.deepEqual(r.times, [4, 4.13]);
+  // A tap just before a beat is that beat's, early.
+  r = alignAdaptive([4.97], all(1), tol);
+  assert.deepEqual(r.times, [5]);
+  // A release does not choose the grid; it follows its beat's.
+  r = alignAdaptive([6, 6.26], [true, false], tol);
+  assert.equal(r.grids.get(6), "1/8");
+  assert.deepEqual(r.times, [6, 6.26], "a release far from the beat's eighths stays");
+});
+
+test("aligned: acts placed on the shared clock, the length in whole beats, play keeps the clock's phase", async () => {
+  const { alignAdaptive } = await import("../web/sources/tempo.ts");
+  const align = { place: (times: readonly number[], votes: readonly boolean[]) => alignAdaptive(times, votes, 0.06), beat: 1 };
   const recording = startRecording();
-  // On a clock in beats: taps a little off the sixteenths, from beat 10.07.
-  record(recording, tap(true), 10.07);
-  record(recording, tap(false), 10.12);
-  record(recording, tap(true), 10.83);
-  record(recording, tap(false), 10.9);
-  record(recording, tap(true), 11.46);
+  record(recording, tap(true), 10.02);
+  record(recording, tap(false), 10.07);
+  record(recording, tap(true), 10.73);
+  record(recording, tap(false), 10.8);
+  record(recording, tap(true), 11.48);
   const loop = close(recording, 12.2, align)!;
   assert.equal(loop.origin, 10);
   assert.equal(loop.length, 2, "2.2 beats rounds to 2");
-  assert.deepEqual(loop.acts.map((a) => `${a.down ? "down" : "up"} ${a.at}`), ["down 0", "up 0", "down 0.75", "up 1", "down 1.5", "up 2"]);
-  // Played from beat 12.2, it is 0.2 into its second pass, in step with the grid.
+  assert.deepEqual(loop.acts.map((a) => `${a.down ? "down" : "up"} ${+a.at.toFixed(4)}`), ["down 0", "up 0.07", "down 0.75", "up 0.75", "down 1.5", "up 2"]);
+  assert.equal(loop.grids?.get(0), "1/16");
+  assert.equal(loop.grids?.get(1), "1/8");
   const playing = play(loop, 1, 12.2);
-  assert.ok(Math.abs(playing.position - 0.2) < 1e-9);
-  assert.equal(snap(0.37, 0.25), 0.25);
+  assert.ok(Math.abs(playing.position - 0.2) < 1e-9, "0.2 into its second pass, in step with the clock");
 });
 
-test("aligned, an act after a length rounded down comes round to the start", () => {
+test("aligned, an act after a length rounded down comes round to the start", async () => {
+  const { alignAdaptive } = await import("../web/sources/tempo.ts");
   const recording = startRecording();
   record(recording, tap(true), 0);
   record(recording, tap(false), 0.1);
   record(recording, pad(true), 1.02);
-  const loop = close(recording, 1.3, { grid: 0.25, beat: 1 })!;
+  const loop = close(recording, 1.3, { place: (t, v) => alignAdaptive(t, v, 0.06), beat: 1 })!;
   assert.equal(loop.length, 1);
-  assert.deepEqual(loop.acts.map((a) => a.at), [0, 0, 0], "the pad at beat 1 is the next pass's start");
+  assert.deepEqual(loop.acts.map((a) => +a.at.toFixed(4)), [0, 0, 0.1], "the pad at beat 1 is the next pass's start");
 });
 
 test("tempo: the sixteenth of the measure, and tap tempo from the run of taps", async () => {

@@ -115,6 +115,8 @@ A person in Play taps the circle four times, holds it, presses wind-up, presses 
 
 Mockup: [mockups/tempo.html](mockups/tempo.html). Loops are timed in beats on one shared clock at the metronome's tempo. With the grid on (1/16), what a loop records lands on the nearest sixteenth and its length on whole beats, and it plays in step with the clock from its origin, so loops agree. A live tap is never delayed: only what the loop keeps moves (Ableton's record quantize, not input quantize). The tempo bar in Play shows the tempo (tap tempo), one measure in sixteenths, and the grid.
 
+**As built (step 82): the grid adapts.** Each beat chooses eighths, sixteenths or eighth triplets, whichever fits all its taps best with the plainest preferred; a tap far from every line stays as played; lines are whole ticks, 12 a beat. The button reads grid auto or grid off.
+
 ## The next stage: what DJ tools and loopers teach
 
 DJ software and live loopers have settled most of these questions. What they teach, each as the operations above:

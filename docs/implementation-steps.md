@@ -1343,6 +1343,19 @@ Not done: the metronome's own beat is not yet in phase with the loops' clock; th
 
 Checked: type check, 289 tests (alignment, wrapping, the measure's sixteenths, tap tempo), build; on an emulated phone the tempo bar shows and lights its sixteenths in turn, tap tempo sets the tempo, a recorded loop's length is whole beats, the grid turns off; loops record and replay as before.
 
+### Step 82: an adaptive grid: each beat chooses eighths, sixteenths or triplets (the owner's ask)
+
+The owner: a fixed 1/16 grid snaps, but will not hold syncopation or threes; use several grids and whichever fits. Choosing the nearest line tap by tap would always pick the finest grid (every eighth is a sixteenth), and the union of 1/16 and triplet lines is only 1/12 beat apart at its closest (42 ms at 120 BPM), within a finger's wobble. So **each beat chooses**, over all its taps together (`alignAdaptive`, `web/sources/tempo.ts`):
+
+- The grids, plainest first: eighths, sixteenths, eighth triplets (`GRIDS`). Each tap costs its distance squared to the grid's nearest line, or the whole tolerance squared if it is farther than the tolerance; a finer grid carries a cost (a quarter of the tolerance squared for sixteenths, 0.35 for triplets), so it wins only where the taps clearly need it.
+- The tolerance is 60 ms in beats at the tempo, at most a tenth of a beat (`toleranceAt`). A tap farther than that from every line of its beat's grid stays as played, so a deliberate push or lag survives.
+- Lines are counted in whole **ticks**, 12 a beat (eighths 6, sixteenths 3, triplets 4), so every line is exact and nothing drifts.
+- Only a tap's start chooses its beat's grid; a release and a change of strength follow it, and a release never lands before its start. A tap just before a beat counts as that beat's, early.
+- `close` takes the placing rule from the caller (`Align.place`), so the loop model knows no grid; the loop keeps the grid each of its beats chose, and a ring's beat dot shows it (green for sixteenths, amber for triplets).
+- The grid button reads **grid auto** or **grid off**.
+
+Checked: type check, 290 tests (eighths, a sixteenth in one beat only, triplets exactly a third apart, a far tap kept, an early tap, a release following), build; on an emulated phone a recorded loop shows a sixteenth beat in green, the grid turns off, loops record and replay as before.
+
 ## Not built yet, or open
 
 | Item | Status |

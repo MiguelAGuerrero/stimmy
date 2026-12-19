@@ -7,9 +7,9 @@
 //            with silence; acts by loops are never recorded
 //   close    the loop's length runs to the moment it is closed. A stop with no
 //            start in the recording is dropped; a hold still down is let go
-//            at the loop's end. Aligned (`Align`), every act moves to the
-//            nearest line of a grid on the shared clock, and the length
-//            rounds to whole beats
+//            at the loop's end. Aligned (`Align`), every act is placed on
+//            the shared clock by the caller's rule (the adaptive grid,
+//            web/sources/tempo.ts), and the length rounds to whole beats
 //   play     each step gives the acts whose time it passes, wrapping at the
 //            end, in step with the shared clock where the loop began (its
 //            origin); a muted loop keeps its time and gives nothing.
@@ -42,18 +42,22 @@ export interface Loop {
   readonly length: number;
   /** Where the loop's 0 is on the shared clock: playing keeps it there. */
   readonly origin: number;
+  /** Aligned: the grid each of its beats chose, by its beat from 0. */
+  readonly grids?: ReadonlyMap<number, string>;
 }
 
-/** A grid to align to: its lines every `grid`, and lengths in whole `beat`s (a 1/16 note is a quarter of a beat). */
+/**
+ * How to align a recording: `place` moves times on the shared clock (those
+ * marked as votes are a tap's start, a change of strength or a release are
+ * not) and may say which grid each beat chose; lengths are whole `beat`s.
+ */
 export interface Align {
-  readonly grid: number;
+  readonly place: (times: readonly number[], votes: readonly boolean[]) => { times: number[]; grids?: ReadonlyMap<number, string> };
   readonly beat: number;
 }
 
 /** `x` modulo `m`, never negative. */
 const wrap = (x: number, m: number) => ((x % m) + m) % m;
-/** The nearest line of a grid, to the millionth, so lines add up exactly. */
-export const snap = (x: number, grid: number) => Math.round(Math.round(x / grid) * grid * 1e6) / 1e6;
 
 /** A loop playing: where it is, whether it is muted, and what it holds now. */
 export interface LoopPlay {
@@ -82,34 +86,48 @@ export function record(recording: Recording, act: Act, now: number): void {
   recording.acts.push({ ...act, at: now - recording.start });
 }
 
-/** Close a recording at `now`: a loop, or nothing if no act was recorded. Aligned to `align`, if given. */
+/** Close a recording at `now`: a loop, or nothing if no act was recorded. Aligned by `align`, if given. */
 export function close(recording: Recording, now: number, align?: Align): Loop | undefined {
   if (recording.start === undefined || recording.acts.length === 0) return undefined;
   const start = recording.start;
-  const origin = align === undefined ? start : snap(start, align.grid);
-  const length = align === undefined
-    ? Math.max(now - start, SHORTEST_LOOP)
-    : Math.max(align.beat, Math.round((now - origin) / align.beat) * align.beat);
-  // Each act where it lands on the grid, within the loop: one played after a
-  // length rounded down comes round to its start.
-  const place = (at: number) => (align === undefined ? at : wrap(snap(start + at, align.grid) - origin, length));
-  const acts: TimedAct[] = [];
-  const down = new Map<string, TimedAct>();
+  // The acts kept: a stop needs its start; given again while down is a change of strength.
+  const kept: { act: TimedAct; votes: boolean; startedAt?: number }[] = [];
+  const down = new Map<string, number>();
   for (const act of recording.acts) {
     const key = keyOf(act.target, act.owner);
     if (act.down) {
-      down.set(key, act);
-      acts.push({ ...act, at: place(act.at) });
-    } else if (down.delete(key)) {
-      acts.push({ ...act, at: place(act.at) });
+      const again = down.has(key);
+      if (!again) down.set(key, kept.length);
+      kept.push({ act, votes: !again });
+    } else if (down.has(key)) {
+      kept.push({ act, votes: false, startedAt: down.get(key)! });
+      down.delete(key);
     }
   }
+  // Where each lands on the shared clock.
+  const placed = align?.place(kept.map((k) => start + k.act.at), kept.map((k) => k.votes));
+  const at = (i: number) => placed?.times[i] ?? start + kept[i]!.act.at;
+  const origin = at(0);
+  const length = align === undefined
+    ? Math.max(now - start, SHORTEST_LOOP)
+    : Math.max(align.beat, Math.round((now - origin) / align.beat) * align.beat);
+  // Within the loop: one played after a length rounded down comes round to its start.
+  const within = (t: number) => (align === undefined ? t - origin : wrap(t - origin, length));
+  const acts: TimedAct[] = kept.map((k, i) => {
+    // A stop never comes before its own start, wherever the two landed.
+    const t = k.startedAt === undefined ? at(i) : Math.max(at(i), at(k.startedAt));
+    return { ...k.act, at: within(t) };
+  });
   // A hold still down is let go at the end. A source started plays out: it is
   // not stopped, as a finger lifting from a pad does not stop its sound.
-  for (const act of down.values()) if ("entity" in act.target) acts.push({ ...act, down: false, at: length });
+  for (const i of down.values()) if ("entity" in kept[i]!.act.target) acts.push({ ...kept[i]!.act, down: false, at: length });
   // In order of time; acts that land together keep the order they came in (a tap's start before its stop).
   acts.sort((a, b) => a.at - b.at);
-  return { acts, length, origin };
+  if (placed?.grids === undefined) return { acts, length, origin };
+  // Each grid by the loop's own beat.
+  const grids = new Map<number, string>();
+  for (const [beat, grid] of placed.grids) grids.set(Math.round(wrap(beat - origin, length)) % Math.max(1, Math.round(length)), grid);
+  return { acts, length, origin, grids };
 }
 
 /**
