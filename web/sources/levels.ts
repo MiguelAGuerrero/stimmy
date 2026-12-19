@@ -1,21 +1,46 @@
 // Automation: a level drawn over a sound, after a DAW's automation lanes. A
 // lane holds one word of the level or direction shape (`expression`, `mod`,
-// `bend`, ...) as points in time, joined by straight lines. While the sound
-// plays, the word takes the lane's value under the playhead: before the first
-// point, the first point's value; after the last, the last's.
+// `bend`, ...) as a few points in time. Between two points is a segment, and
+// each point names the curve of the segment after it: linear, ease in, ease
+// out, smooth or step (docs/mockups/levels.html). While the sound plays, the
+// word takes the lane's value under the playhead: before the first point, the
+// first point's value; after the last, the last's.
 //
 // The envelope follower is not a separate thing: `followLoudness` turns a
-// sound's volume into points of a lane, which can then be edited like any
-// drawn one. Pure, like the clip mapping.
+// sound's volume into a few points of a lane, with curves fitted, which can
+// then be edited like any other. `simplify` does the same for any dense lane,
+// such as those drawn by hand before step 60. Pure, like the clip mapping.
 
 import { HOP } from "./analyse.ts";
 import { rangeOf, wordOf } from "../vocabulary.ts";
+
+/** How a segment goes from one point's value to the next's. */
+export type Curve = "linear" | "in" | "out" | "smooth" | "step";
+export const CURVES: readonly Curve[] = ["linear", "in", "out", "smooth", "step"];
+/** The curve a point added by hand starts with. */
+export const NEW_CURVE: Curve = "smooth";
+
+/** How far along a segment's change it is, 0 to 1, at `f` of the way through its time. */
+export function ease(curve: Curve, f: number): number {
+  switch (curve) {
+    case "linear": return f;
+    case "in": return f * f;
+    case "out": return 1 - (1 - f) * (1 - f);
+    case "smooth": return f * f * (3 - 2 * f);
+    case "step": return f < 1 ? 0 : 1;
+  }
+}
 
 export interface LevelPoint {
   /** Seconds into the sound. */
   readonly at: number;
   readonly value: number;
+  /** The curve of the segment from this point to the next. Missing: linear (lanes kept before step 60). */
+  readonly curve?: Curve;
 }
+
+/** The curve of the segment after `point`. */
+export const curveOf = (point: LevelPoint): Curve => point.curve ?? "linear";
 
 export interface LevelLane {
   readonly word: string;
@@ -42,7 +67,7 @@ export function levelAt(points: readonly LevelPoint[], t: number): number | unde
   if (t <= points[0]!.at) return points[0]!.value;
   for (let i = 1; i < points.length; i++) {
     const [a, b] = [points[i - 1]!, points[i]!];
-    if (t <= b.at) return b.at === a.at ? b.value : a.value + ((b.value - a.value) * (t - a.at)) / (b.at - a.at);
+    if (t <= b.at) return b.at === a.at ? b.value : a.value + (b.value - a.value) * ease(curveOf(a), (t - a.at) / (b.at - a.at));
   }
   return points.at(-1)!.value;
 }
@@ -71,6 +96,7 @@ export function checkLevels(lanes: readonly LevelLane[], length: number): string
     lane.points.forEach((point, i) => {
       if (!(point.at >= 0 && point.at <= length)) problems.push(`${lane.word} at ${point.at} s is outside the clip`);
       if (!(point.value >= min && point.value <= max)) problems.push(`${lane.word} at ${point.at} s must be from ${min} to ${max}`);
+      if (point.curve !== undefined && !CURVES.includes(point.curve)) problems.push(`${lane.word} at ${point.at} s has no curve called ${point.curve}`);
       if (i > 0 && !(point.at - lane.points[i - 1]!.at >= APART - 1e-9)) problems.push(`${lane.word}'s points at ${point.at} s are out of order or too close`);
     });
   }
@@ -88,10 +114,12 @@ export function withLane(lanes: readonly LevelLane[], word: string, points: read
   return points.length === 0 ? others : [...others, { word, points }];
 }
 
-/** Add a point, or move the one already within APART of `at` to `value`. */
-export function addPoint(points: readonly LevelPoint[], word: string, at: number, value: number, length: number): LevelPoint[] {
+/** Add a point, or move the one already within APART of `at` to `value`. A new point's segment is `curve`. */
+export function addPoint(points: readonly LevelPoint[], word: string, at: number, value: number, length: number, curve: Curve = NEW_CURVE): LevelPoint[] {
   const { min, max } = rangeOfWord(word);
-  const point = { at: time(at, length), value: round(clamp(value, min, max)) };
+  const t = time(at, length);
+  const there = points.find((p) => Math.abs(p.at - t) < APART - 1e-9);
+  const point = { at: t, value: round(clamp(value, min, max)), curve: there?.curve ?? curve };
   const kept = points.filter((p) => Math.abs(p.at - point.at) >= APART - 1e-9);
   return [...kept, point].sort((a, b) => a.at - b.at);
 }
@@ -101,43 +129,102 @@ export function movePoint(points: readonly LevelPoint[], word: string, index: nu
   const { min, max } = rangeOfWord(word);
   const lo = index > 0 ? points[index - 1]!.at + APART : 0;
   const hi = index < points.length - 1 ? points[index + 1]!.at - APART : length;
-  return points.map((p, i) => (i === index ? { at: clamp(time(at, length), lo, hi), value: round(clamp(value, min, max)) } : p));
+  return points.map((p, i) => (i === index ? { ...p, at: clamp(time(at, length), lo, hi), value: round(clamp(value, min, max)) } : p));
+}
+
+/** Point `index`'s segment, to the next point, given `curve`. */
+export function setCurve(points: readonly LevelPoint[], index: number, curve: Curve): LevelPoint[] {
+  return points.map((p, i) => (i === index ? { ...p, curve } : p));
 }
 
 export function removePoint(points: readonly LevelPoint[], index: number): LevelPoint[] {
   return points.filter((_, i) => i !== index);
 }
 
+/** How closely a simplified lane keeps to the one it came from: the most it may stray, as a share of its word's range. */
+export const DETAIL = { few: 0.12, some: 0.06, many: 0.03 } as const;
+export type Detail = keyof typeof DETAIL;
+/** A lane with more points than this was drawn or followed before step 60, and is simplified when its sound is opened. */
+export const DENSE = 16;
+/** The most points of a dense lane one segment of its simplified one may span, so simplifying stays quick. */
+const REACH = 256;
+
 /**
- * A stroke drawn across a lane: the points it passes through replace the
- * lane's points over the time it covers. The stroke is thinned to a point
- * every `every` seconds, and its ends are always kept.
+ * A few points with curves that follow a dense lane to within `tolerance` of
+ * its word's range: from each kept point, the farthest point that one of the
+ * curves still reaches is kept, each segment takes the curve that fits it
+ * best, and a kept point that one curve over both its segments makes unneeded
+ * is dropped.
  */
-export function drawStroke(points: readonly LevelPoint[], word: string, stroke: readonly LevelPoint[], length: number, every = 0.04): LevelPoint[] {
-  if (stroke.length === 0) return [...points];
+export function simplify(points: readonly LevelPoint[], word: string, tolerance: number = DETAIL.some): LevelPoint[] {
+  if (points.length <= 2) return points.map((p) => ({ ...p, curve: curveOf(p) }));
   const { min, max } = rangeOfWord(word);
-  const sorted = [...stroke].map((p) => ({ at: time(p.at, length), value: round(clamp(p.value, min, max)) })).sort((a, b) => a.at - b.at);
-  const [from, to] = [sorted[0]!.at, sorted.at(-1)!.at];
-  const thinned: LevelPoint[] = [];
-  for (const p of sorted) {
-    if (thinned.length === 0 || p.at - thinned.at(-1)!.at >= every - 1e-9) thinned.push(p);
+  const most = tolerance * (max - min);
+  /** The best curve from point `a` to point `b` of the dense lane, and how far it strays. */
+  const fit = (a: number, b: number) => {
+    const [pa, pb] = [points[a]!, points[b]!];
+    let best = { curve: "linear" as Curve, stray: Infinity };
+    for (const curve of CURVES) {
+      let stray = 0;
+      for (let i = a + 1; i < b && stray < best.stray; i++) {
+        const p = points[i]!;
+        stray = Math.max(stray, Math.abs(pa.value + (pb.value - pa.value) * ease(curve, (p.at - pa.at) / (pb.at - pa.at)) - p.value));
+      }
+      if (stray < best.stray - 1e-9) best = { curve, stray };
+    }
+    return best;
+  };
+  /** Whether some curve from point `a` to point `b` stays within `most`: each gives up at its first stray. */
+  const fits = (a: number, b: number) => {
+    const [pa, pb] = [points[a]!, points[b]!];
+    return CURVES.some((curve) => {
+      for (let i = a + 1; i < b; i++) {
+        const p = points[i]!;
+        if (Math.abs(pa.value + (pb.value - pa.value) * ease(curve, (p.at - pa.at) / (pb.at - pa.at)) - p.value) > most) return false;
+      }
+      return true;
+    });
+  };
+  // From each kept point, the farthest one within REACH that some curve still
+  // follows within `most`, looked for from the far end: a curve can fit a
+  // longer stretch and not a shorter one. Kept points a curve could join are
+  // dropped after.
+  const last = points.length - 1;
+  const kept = [0];
+  for (let a = 0; a < last; ) {
+    let b = Math.min(last, a + REACH);
+    while (b > a + 1 && !fits(a, b)) b--;
+    kept.push(b);
+    a = b;
   }
-  const last = sorted.at(-1)!;
-  if (thinned.at(-1)!.at !== last.at) {
-    if (last.at - thinned.at(-1)!.at < APART) thinned.pop();
-    thinned.push(last);
+  // Drop a kept point where one curve over both its segments still fits: the one that strays least first.
+  // How far one curve over kept point k's two segments would stray, kept so a drop recomputes only its neighbours'.
+  const merged = kept.map((_, k) => (k === 0 || k === kept.length - 1 ? Infinity : fit(kept[k - 1]!, kept[k + 1]!).stray));
+  for (;;) {
+    let drop = -1;
+    let least = most;
+    for (let k = 1; k < kept.length - 1; k++) if (merged[k]! <= least) [drop, least] = [k, merged[k]!];
+    if (drop < 0) break;
+    kept.splice(drop, 1);
+    merged.splice(drop, 1);
+    for (const k of [drop - 1, drop]) if (k > 0 && k < kept.length - 1) merged[k] = fit(kept[k - 1]!, kept[k + 1]!).stray;
   }
-  const outside = points.filter((p) => p.at < from - APART + 1e-9 || p.at > to + APART - 1e-9);
-  return [...outside, ...thinned].sort((a, b) => a.at - b.at);
+  return kept.map((i, k) => ({ at: points[i]!.at, value: points[i]!.value, curve: k < kept.length - 1 ? fit(i, kept[k + 1]!).curve : NEW_CURVE }));
+}
+
+/** `lanes` with any lane of more than DENSE points simplified; the same array if none was. */
+export function thinLanes(lanes: readonly LevelLane[]): readonly LevelLane[] {
+  if (!lanes.some((lane) => lane.points.length > DENSE)) return lanes;
+  return lanes.map((lane) => (lane.points.length > DENSE ? { word: lane.word, points: simplify(lane.points, lane.word) } : lane));
 }
 
 /**
- * The envelope follower: points that follow a sound's volume (its curve from
- * `volumeCurve`, one value every HOP seconds), from 0 to 1 at its loudest.
- * Averaged over `every` seconds, then thinned: a point is dropped where the
- * line between its neighbours passes within `tolerance` of it.
+ * The envelope follower: a few points with curves that follow a sound's
+ * volume (its curve from `volumeCurve`, one value every HOP seconds), from 0
+ * to 1 at its loudest. Averaged over `every` seconds, then simplified to
+ * `detail`.
  */
-export function followLoudness(curve: readonly number[], length: number, every = 0.05, tolerance = 0.03): LevelPoint[] {
+export function followLoudness(curve: readonly number[], length: number, detail: Detail = "some", every = 0.05): LevelPoint[] {
   // A loop, not a spread: a long sound's curve is too many arguments.
   let peak = 0;
   for (const v of curve) if (v > peak) peak = v;
@@ -153,12 +240,7 @@ export function followLoudness(curve: readonly number[], length: number, every =
   if (raw.length === 1) raw.push({ ...raw[0]! });
   raw[0] = { ...raw[0]!, at: 0 };
   raw[raw.length - 1] = { ...raw.at(-1)!, at: Math.max(APART, last) };
-  const kept: LevelPoint[] = [raw[0]!];
-  for (let i = 1; i < raw.length - 1; i++) {
-    const [a, p, b] = [kept.at(-1)!, raw[i]!, raw[i + 1]!];
-    const line = a.value + ((b.value - a.value) * (p.at - a.at)) / (b.at - a.at);
-    if (Math.abs(line - p.value) > tolerance) kept.push(p);
-  }
-  if (raw.length > 1) kept.push(raw.at(-1)!);
-  return kept;
+  // The last two may now be closer than APART: the end wins.
+  if (raw.length > 2 && raw.at(-1)!.at - raw.at(-2)!.at < APART) raw.splice(raw.length - 2, 1);
+  return simplify(raw, "expression", DETAIL[detail]);
 }

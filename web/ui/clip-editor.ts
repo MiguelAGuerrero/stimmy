@@ -9,6 +9,9 @@
 //                  it, drag it to move it
 //   hold lane      drag across empty space to make a hold (note); drag an
 //                  edge to move it, stopping at its neighbour; touch one to choose it
+//   level lane     a few points with a curve between each (step 60): touch
+//                  empty space to add a point, touch one to choose it, drag
+//                  it to move it; touch a segment's diamond to choose its curve
 //   the toolbar    a traditional editor's, in groups (step 53): play;
 //                  the Select and Hand tools; undo and redo; trim to the
 //                  selection and trim silence; the marks' wand, record,
@@ -38,7 +41,7 @@ import { cutSamples, quietEnds, SHORTEST_SOUND, trimLevels, trimMarks } from "..
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
-import { addPoint, drawStroke, followLoudness, laneOf, movePoint, rangeOfWord, removePoint, withLane, type LevelLane, type LevelPoint } from "../sources/levels.ts";
+import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, movePoint, rangeOfWord, removePoint, setCurve, withLane, type Curve, type Detail, type LevelLane, type LevelPoint } from "../sources/levels.ts";
 import { PHONE, reveal as revealIn } from "./shell.ts";
 import { inputNames, markWords, plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
@@ -66,8 +69,15 @@ export interface ClipEditor {
 const ZOOMS = [1, 2, 4, 8];
 /** Pixels: a touch this near a mark picks it; a drag must go this far to count. */
 const NEAR = 14;
-/** How near a level point's dot a touch must be to pick it up, in px: a drawn line's points are close together. */
-const GRAB = 9;
+/** How near a level point's dot, or a segment's diamond, a touch must be to pick it up, in px. */
+const GRAB = 16;
+/** The curves as a person reads them, and a small picture of each (0 0 44 28). */
+const CURVE_NAMES: Record<Curve, string> = { linear: "Linear", in: "Ease in", out: "Ease out", smooth: "Smooth", step: "Step" };
+const CURVE_ICONS: Record<Curve, string> = {
+  linear: "M4 24 L40 4", in: "M4 24 C19 24 40 4 40 4", out: "M4 24 C4 24 25 4 40 4", smooth: "M4 24 C22 24 22 4 40 4", step: "M4 24 L40 24 L40 4",
+};
+/** The follower's detail, a step fewer or more. */
+const DETAILS: readonly Detail[] = ["few", "some", "many"];
 const EDGE = 12;
 const MOVED = 8;
 
@@ -130,6 +140,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         ${tool("wand", "✨", "Wand", "Mark it again from its loudness")}
         ${tool("record", "●", "Record", "Record marks by playing along", true)}
         ${tool("levels-toggle", "◢", "Levels", "Show the level lanes", true)}
+        ${tool("add-point", "＋", "Add point", "Add a point to the level at the cursor or playhead")}
         ${tool("follow", "∿", "Follow loudness", "Draw amount from the sound's own loudness")}
       </div>
       <div role="group" aria-label="Zoom">
@@ -205,7 +216,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const JOBS: Record<string, string> = {
     play: "view trim lanes heard", undo: "view trim lanes heard", redo: "view trim lanes heard",
     trim: "trim", "trim-silence": "trim", "select-tool": "trim", "hand-tool": "trim",
-    wand: "lanes", record: "lanes", follow: "lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
+    wand: "lanes", record: "lanes", follow: "lanes", "add-point": "lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
   /** A toolbar button's icon and label, changed together. */
@@ -235,15 +246,22 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   let laneSpan = SPAN;
   /** The input in focus: the chip chosen. */
   let focus = MOMENT;
-  /** A chosen point of a level lane; never at the same time as a chosen mark. */
-  let chosenPoint: { word: string; index: number } | undefined;
+  /**
+   * A chosen point of a level lane, or with `segment` the segment after it
+   * (its curve); never at the same time as a chosen mark.
+   */
+  let chosenPoint: { word: string; index: number; segment?: boolean } | undefined;
+  /** A lane just followed, and how closely: its detail offers Few, Some or Many until it is changed. */
+  let justFollowed: { word: string; detail: Detail; points: readonly LevelPoint[] } | undefined;
   /** Whether the level lanes show. */
   let levelsShown = false;
   const levelCanvases = [...container.querySelectorAll<HTMLCanvasElement>("canvas.level")];
   const levelsToggle = $<HTMLButtonElement>(".levels-toggle");
   const followButton = $<HTMLButtonElement>(".follow");
+  const addPointButton = $<HTMLButtonElement>(".add-point");
   // Shown with the level lanes.
   followButton.hidden = true;
+  addPointButton.hidden = true;
   let zoom = 0;
   /** Where the keyboard adds marks, in seconds. */
   let cursor = 0;
@@ -768,6 +786,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     levelsShown = on;
     levelsToggle.setAttribute("aria-pressed", String(on));
     followButton.hidden = !on || (job !== "" && shapeOf(focus) !== "level");
+    addPointButton.hidden = !on || !LEVELS.includes(focus);
     for (const el of container.querySelectorAll<HTMLElement>("canvas.level, .level-name")) el.hidden = !on;
     const rows = `72px 44px 44px${on ? " 56px 56px 56px" : ""}`;
     $<HTMLElement>(".clip-grid").style.gridTemplateRows = rows;
@@ -777,22 +796,70 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   levelsToggle.addEventListener("click", () => showLevels(!levelsShown));
   const describePoint = (word: string, p: LevelPoint) => `${plainName(word)} ${p.value.toFixed(2)} at ${p.at.toFixed(2)} s`;
 
-  // The follower: amount drawn from the sound's own loudness, then edited like any lane.
-  followButton.addEventListener("click", async () => {
+  // The follower: a few points with curves from the sound's own loudness,
+  // then edited like any lane. Fewer or More follows it again, as one Undo step.
+  const follow = async (detail: Detail, again: boolean) => {
     const onto = shapeOf(focus) === "level" && LEVELS.includes(focus) ? focus : FOLLOWS;
     if (record === undefined || recording !== undefined || onto === undefined) return;
     const it = record;
     const buffer = await host.buffer(it);
     if (record?.id !== it.id) return;
-    const points = followLoudness(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), it.length);
+    const points = followLoudness(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), it.length, detail);
     if (points.length === 0) {
       host.say(`${it.name} is too quiet to follow.`);
       return;
     }
-    push(now_());
+    if (!again) push(now_());
     chosenPoint = undefined;
+    chosen = undefined;
+    justFollowed = { word: onto, detail, points };
     saveLevels(withLane(levels(), onto, points));
     host.say(`${plainName(onto)} follows the loudness of ${it.name}: ${points.length} points.`, undoAction());
+    updateUndo();
+  };
+  followButton.addEventListener("click", () => void follow("some", false));
+  /** The detail of a lane just followed: how closely it follows, Few, Some or Many. */
+  const showFollowDetail = (): boolean => {
+    const it = justFollowed;
+    if (record === undefined || it === undefined || laneOf(levels(), it.word).points !== it.points || (job === "lanes" && focus !== it.word)) {
+      justFollowed = undefined;
+      return false;
+    }
+    const key = `follow:${record.id}:${it.word}:${it.detail}`;
+    if (key === shownKey && !detail.hidden) return true;
+    shownKey = key;
+    refreshers = [];
+    const name = document.createElement("span");
+    name.className = "which";
+    name.style.color = SHAPE_COLOURS[shapeOf(it.word)];
+    name.textContent = `∿ ${plainName(it.word)} follows the loudness: ${it.points.length} points`;
+    const picker = document.createElement("div");
+    picker.className = "details";
+    picker.setAttribute("role", "radiogroup");
+    picker.setAttribute("aria-label", "How closely");
+    for (const level of DETAILS) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "radio");
+      button.setAttribute("aria-checked", String(level === it.detail));
+      button.textContent = level[0]!.toUpperCase() + level.slice(1);
+      button.addEventListener("click", () => {
+        if (level !== justFollowed?.detail) void follow(level, true);
+      });
+      picker.append(button);
+    }
+    detail.hidden = false;
+    detail.replaceChildren(name, picker);
+    return true;
+  };
+  // A point at the cursor, or the playhead while playing, at the lane's value there.
+  addPointButton.addEventListener("click", () => {
+    const word = focus;
+    if (record === undefined || recording !== undefined || !LEVELS.includes(word)) return;
+    const at = player.playing(record.id)?.position() ?? cursor;
+    const points = laneOf(levels(), word).points;
+    const value = levelAt(points, at) ?? (rangeOfWord(word).min < 0 ? 0 : rangeOfWord(word).min);
+    addLevelPoint(word, at, value, now_());
   });
 
   /** A value from a height in a lane: the top is the word's most, the bottom its least. */
@@ -806,9 +873,46 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const { min, max } = rangeOfWord(word);
     return 4 + (1 - (value - min) / (max - min)) * (h - 8);
   };
+  /** Where a segment's diamond sits: half way through its time, on its curve (a step's, on its flat). */
+  const middleOf = (word: string, a: LevelPoint, b: LevelPoint, h: number): [number, number] => {
+    const curve = curveOf(a);
+    const f = curve === "step" ? 0 : ease(curve, 0.5);
+    return [(xOf(a.at) + xOf(b.at)) / 2, yOf(word, a.value + (b.value - a.value) * f, h)];
+  };
+  /** A lane's line, curves and all, from the left edge to `w`: a path begun, not stroked. */
+  const trace = (g: CanvasRenderingContext2D, word: string, points: readonly LevelPoint[], w: number, h: number) => {
+    g.beginPath();
+    g.moveTo(0, yOf(word, points[0]!.value, h));
+    g.lineTo(xOf(points[0]!.at), yOf(word, points[0]!.value, h));
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1]!, points[i]!];
+      const curve = curveOf(a);
+      const [x0, x1] = [xOf(a.at), xOf(b.at)];
+      if (curve === "step") g.lineTo(x1, yOf(word, a.value, h));
+      else if (curve !== "linear") {
+        // Drawn from the same ease that plays it, a few pixels at a time.
+        const n = Math.max(2, Math.min(64, Math.ceil((x1 - x0) / 3)));
+        for (let k = 1; k < n; k++) g.lineTo(x0 + ((x1 - x0) * k) / n, yOf(word, a.value + (b.value - a.value) * ease(curve, k / n), h));
+      }
+      g.lineTo(x1, yOf(word, b.value, h));
+    }
+    g.lineTo(w, yOf(word, points.at(-1)!.value, h));
+  };
+
+  /** Add a point to `word`'s lane and choose it; `before` is kept for Undo. */
+  const addLevelPoint = (word: string, at: number, value: number, before: Before) => {
+    const points = addPoint(laneOf(levels(), word).points, word, at, value, record!.length);
+    push(before);
+    const index = points.findIndex((p) => Math.abs(p.at - Math.min(record!.length, Math.max(0, Math.round(at * 100) / 100))) < 0.005);
+    chosen = undefined;
+    chosenPoint = index < 0 ? undefined : { word, index };
+    saveLevels(withLane(levels(), word, points));
+    if (index >= 0) host.say(`${describePoint(word, points[index]!)} added.`, undoAction());
+    updateUndo();
+  };
 
   const attachLevel = (canvas: HTMLCanvasElement, word: string) => {
-    let gesture: { id: number; x: number; y: number; found?: number; moved: boolean; before: Before; stroke: LevelPoint[] } | undefined;
+    let gesture: { id: number; x: number; y: number; found?: number; moved: boolean; before: Before } | undefined;
     canvas.addEventListener("pointerdown", (event) => {
       if (record === undefined || gesture !== undefined || recording !== undefined) return;
       event.preventDefault();
@@ -818,70 +922,48 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const x = event.clientX - track.getBoundingClientRect().left;
       const y = event.clientY - rect.top;
       const points = laneOf(levels(), word).points;
-      let found: number | undefined;
+      // The nearest dot or diamond within reach: a dot is a point, a diamond the segment after its point.
+      let found: { index: number; segment: boolean } | undefined;
       let best = Infinity;
       points.forEach((p, i) => {
-        const d = Math.abs(xOf(p.at) - x);
-        if (d <= GRAB && Math.abs(yOf(word, p.value, rect.height) - y) <= GRAB * 1.5 && d < best) [found, best] = [i, d];
+        const d = Math.hypot(xOf(p.at) - x, yOf(word, p.value, rect.height) - y);
+        if (d <= GRAB * 1.5 && d < best) [found, best] = [{ index: i, segment: false }, d];
+        const next = points[i + 1];
+        if (next === undefined) return;
+        const [mx, my] = middleOf(word, p, next, rect.height);
+        const dm = Math.hypot(mx - x, my - y);
+        if (dm <= GRAB && dm < best) [found, best] = [{ index: i, segment: true }, dm];
       });
-      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, ...(found === undefined ? {} : { found }), moved: false, before: now_(), stroke: [{ at: timeAt(event.clientX), value: valueAt(canvas, word, event.clientY) }] };
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, ...(found === undefined || found.segment ? {} : { found: found.index }), moved: false, before: now_() };
       if (found !== undefined) {
         chosen = undefined;
-        chosenPoint = { word, index: found };
+        chosenPoint = { word, index: found.index, ...(found.segment ? { segment: true } : {}) };
         showDetail();
         draw();
       }
+      // A touch on a diamond chooses its curve; it is not dragged.
+      if (found?.segment) gesture = undefined;
     });
     canvas.addEventListener("pointermove", (event) => {
-      if (gesture?.id !== event.pointerId || record === undefined) return;
+      if (gesture?.id !== event.pointerId || record === undefined || gesture.found === undefined) return;
       if (!gesture.moved && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < MOVED) return;
       if (!gesture.moved) {
         gesture.moved = true;
         push(gesture.before);
-        const points = laneOf(levels(), word).points;
-        const grabbed = gesture.found === undefined ? undefined : points[gesture.found];
-        const crowded = grabbed !== undefined && [points[gesture.found! - 1], points[gesture.found! + 1]].some((p) => p !== undefined && Math.abs(xOf(p.at) - xOf(grabbed.at)) < NEAR * 2);
-        if (crowded && Math.abs(event.clientX - gesture.x) > Math.abs(event.clientY - gesture.y)) {
-          // A sideways drag from a point in a crowded line redraws it: such a point can hardly move sideways.
-          delete gesture.found;
-        }
-        if (gesture.found === undefined) {
-          // A stroke renumbers the lane's points, so none stays chosen.
-          if (chosenPoint !== undefined) {
-            chosenPoint = undefined;
-            showDetail();
-          }
-        }
       }
+      // A point dragged: between its neighbours, to the height of the finger.
       const at = timeAt(event.clientX);
       const value = valueAt(canvas, word, event.clientY);
-      if (gesture.found !== undefined) {
-        // A point dragged: between its neighbours, to the height of the finger.
-        saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, gesture.found, at, value, record.length)));
-      } else {
-        // A stroke across the lane: it replaces the points under it.
-        gesture.stroke.push({ at, value });
-        const start = laneOf(gesture.before.levels, word).points;
-        saveLevels(withLane(gesture.before.levels, word, drawStroke(start, word, gesture.stroke, record.length)));
-      }
+      saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, gesture.found, at, value, record.length)));
     });
     const end = (event: PointerEvent) => {
       if (gesture?.id !== event.pointerId || record === undefined) return;
       const it = gesture;
       gesture = undefined;
       if (it.moved) unpush(it.before);
-      if (!it.moved && it.found === undefined && event.type === "pointerup") {
-        // A touch on empty space adds a point there.
-        const first = it.stroke[0]!;
-        const points = addPoint(laneOf(levels(), word).points, word, first.at, first.value, record.length);
-        push(it.before);
-        const index = points.findIndex((p) => Math.abs(p.at - Math.min(record!.length, Math.max(0, Math.round(first.at * 100) / 100))) < 0.005);
-        chosen = undefined;
-        chosenPoint = index < 0 ? undefined : { word, index };
-        saveLevels(withLane(levels(), word, points));
-        if (index >= 0) host.say(`${describePoint(word, points[index]!)} added.`);
-      } else if (it.moved && it.found === undefined) {
-        host.say(`${plainName(word)} drawn.`, undoAction());
+      // A touch on empty space adds a point there; a drag across it does nothing.
+      if (!it.moved && it.found === undefined && event.type === "pointerup" && Math.hypot(event.clientX - it.x, event.clientY - it.y) < MOVED) {
+        addLevelPoint(word, timeAt(it.x), valueAt(canvas, word, it.y), it.before);
       }
       updateUndo();
     };
@@ -999,7 +1081,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         return;
       }
       choose(all[next]!);
-    } else if ((key === "delete" || key === "backspace") && chosenPoint !== undefined) {
+    } else if ((key === "delete" || key === "backspace") && chosenPoint !== undefined && !chosenPoint.segment) {
       removeChosenPoint();
     } else if ((key === "delete" || key === "backspace") && chosen !== undefined) {
       remove(chosen);
@@ -1076,6 +1158,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       return false;
     }
     const { word, index } = chosenPoint!;
+    if (chosenPoint!.segment) return showCurveDetail(word, index);
     if (same(`point:${record.id}:${word}:${index}`)) return true;
     const current = () => laneOf(levels(), word).points[index] ?? point;
     const shape = shapeOf(word);
@@ -1107,6 +1190,56 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     reveal();
     return true;
   };
+  /** The chosen segment's detail: its curve, one of five, and its two ends. */
+  const showCurveDetail = (word: string, index: number): boolean => {
+    const points = laneOf(levels(), word).points;
+    const [a, b] = [points[index], points[index + 1]];
+    if (record === undefined || a === undefined || b === undefined) {
+      chosenPoint = undefined;
+      return false;
+    }
+    const key = `curve:${record.id}:${word}:${index}`;
+    const mark = () => {
+      const now = laneOf(levels(), word).points[index];
+      for (const button of detail.querySelectorAll<HTMLButtonElement>(".curve")) button.setAttribute("aria-checked", String(now !== undefined && curveOf(now) === button.dataset.curve));
+    };
+    if (key === shownKey && !detail.hidden) {
+      mark();
+      return true;
+    }
+    shownKey = key;
+    refreshers = [];
+    const name = document.createElement("span");
+    name.className = "which";
+    name.style.color = SHAPE_COLOURS[shapeOf(word)];
+    name.textContent = `${SHAPE_GLYPHS[shapeOf(word)]} ${plainName(word)} from ${seconds(a.at)} to ${seconds(b.at)}`;
+    const picker = document.createElement("div");
+    picker.className = "curves";
+    picker.setAttribute("role", "radiogroup");
+    picker.setAttribute("aria-label", "Curve");
+    for (const curve of CURVES) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "curve";
+      button.dataset.curve = curve;
+      button.setAttribute("role", "radio");
+      button.innerHTML = `<svg viewBox="0 0 44 28" aria-hidden="true"><path d="${CURVE_ICONS[curve]}" stroke="currentColor" stroke-width="2" fill="none"/></svg>${CURVE_NAMES[curve]}`;
+      button.addEventListener("click", () => {
+        const now = laneOf(levels(), word).points;
+        if (now[index] === undefined || curveOf(now[index]!) === curve) return;
+        push(now_());
+        saveLevels(withLane(levels(), word, setCurve(now, index, curve)));
+        host.say(`${plainName(word)} from ${seconds(now[index]!.at)}: ${CURVE_NAMES[curve].toLowerCase()}.`, undoAction());
+        updateUndo();
+      });
+      picker.append(button);
+    }
+    detail.hidden = false;
+    detail.replaceChildren(name, picker);
+    mark();
+    reveal();
+    return true;
+  };
   const showDetail = () => {
     if (recording !== undefined) {
       detail.hidden = true;
@@ -1115,6 +1248,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       return;
     }
     if (showPointDetail()) return;
+    if (chosen === undefined && showFollowDetail()) return;
     const mark = record !== undefined && chosen !== undefined ? record.marks[chosen] : undefined;
     detail.hidden = mark === undefined;
     if (mark === undefined || record === undefined) {
@@ -1269,10 +1403,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       g.globalAlpha = dim(lane.word);
       g.strokeStyle = SHAPE_COLOURS[shapeOf(lane.word)];
       g.lineWidth = 1.6;
-      g.beginPath();
-      g.moveTo(0, yOf(lane.word, lane.points[0]!.value, h));
-      for (const p of lane.points) g.lineTo(xOf(p.at), yOf(lane.word, p.value, h));
-      g.lineTo(width(), yOf(lane.word, lane.points.at(-1)!.value, h));
+      trace(g, lane.word, lane.points, width(), h);
       g.stroke();
     }
     g.globalAlpha = 1;
@@ -1303,6 +1434,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (mark !== undefined && mark.word !== word) chosen = undefined;
     if (chosenPoint !== undefined && chosenPoint.word !== word) chosenPoint = undefined;
     followButton.hidden = !levelsShown || (job !== "" && shape !== "level");
+    addPointButton.hidden = !levelsShown || !LEVELS.includes(word);
     showDetail();
     draw();
   };
@@ -1469,12 +1601,23 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (points.length === 0) {
         g.fillStyle = "#ffffff40";
         g.font = "11px system-ui, sans-serif";
-        g.fillText("touch to add a point, or drag to draw", 8 + scroller.scrollLeft, h / 2 - 6);
+        g.fillText("touch to add a point", 8 + scroller.scrollLeft, h / 2 - 6);
       } else {
-        g.beginPath();
-        g.moveTo(0, yOf(word, points[0]!.value, h));
-        for (const p of points) g.lineTo(xOf(p.at), yOf(word, p.value, h));
-        g.lineTo(w, yOf(word, points.at(-1)!.value, h));
+        const chosenHere = chosenPoint?.word === word ? chosenPoint : undefined;
+        // The chosen segment, lit behind the line.
+        if (chosenHere?.segment && points[chosenHere.index + 1] !== undefined) {
+          const pair = [points[chosenHere.index]!, points[chosenHere.index + 1]!];
+          g.save();
+          g.beginPath();
+          g.rect(xOf(pair[0]!.at), 0, xOf(pair[1]!.at) - xOf(pair[0]!.at), h);
+          g.clip();
+          trace(g, word, points, w, h);
+          g.strokeStyle = "#ffffff40";
+          g.lineWidth = 7;
+          g.stroke();
+          g.restore();
+        }
+        trace(g, word, points, w, h);
         g.strokeStyle = colour;
         g.lineWidth = 2;
         g.stroke();
@@ -1484,18 +1627,31 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         g.closePath();
         g.fillStyle = colour + "30";
         g.fill();
-        g.fillStyle = colour;
-        points.forEach((p, i) => {
+        // A diamond half way along each segment, to choose its curve.
+        for (let i = 0; i + 1 < points.length; i++) {
+          const [mx, my] = middleOf(word, points[i]!, points[i + 1]!, h);
+          const on = chosenHere?.segment === true && chosenHere.index === i;
           g.beginPath();
-          g.arc(xOf(p.at), yOf(word, p.value, h), 3.5, 0, Math.PI * 2);
+          g.moveTo(mx, my - 6);
+          g.lineTo(mx + 6, my);
+          g.lineTo(mx, my + 6);
+          g.lineTo(mx - 6, my);
+          g.closePath();
+          g.fillStyle = on ? "#fff" : "#12131f";
           g.fill();
-          if (chosenPoint?.word === word && chosenPoint.index === i) {
-            g.strokeStyle = "#fff";
-            g.lineWidth = 2;
-            g.beginPath();
-            g.arc(xOf(p.at), yOf(word, p.value, h), 7, 0, Math.PI * 2);
-            g.stroke();
-          }
+          g.strokeStyle = on ? "#fff" : colour;
+          g.lineWidth = 1.5;
+          g.stroke();
+        }
+        points.forEach((p, i) => {
+          const on = chosenHere !== undefined && !chosenHere.segment && chosenHere.index === i;
+          g.beginPath();
+          g.arc(xOf(p.at), yOf(word, p.value, h), on ? 7 : 5.5, 0, Math.PI * 2);
+          g.fillStyle = on ? "#fff" : colour;
+          g.fill();
+          g.strokeStyle = "#12131f";
+          g.lineWidth = 2;
+          g.stroke();
         });
       }
     }

@@ -41,7 +41,7 @@ export function trimMarks(marks: readonly Mark[], start: number, length: number)
 /**
  * The level lanes of a sound trimmed to the `length` seconds from `start`: each keeps its value at
  * both new ends (a point is added there where the line crossed), so the kept
- * part sounds as it did.
+ * part sounds as it did. Each point keeps its curve.
  */
 export function trimLevels(lanes: readonly LevelLane[], start: number, length: number): LevelLane[] {
   const end = start + length;
@@ -50,8 +50,10 @@ export function trimLevels(lanes: readonly LevelLane[], start: number, length: n
     if (lane.points.length === 0) continue;
     const inside = lane.points
       .filter((p) => p.at >= start && p.at <= end)
-      .map((p) => ({ at: Math.min(length, Math.max(0, round(p.at - start))), value: p.value }));
-    const first: LevelPoint = { at: 0, value: round(levelAt(lane.points, start)!) };
+      .map((p) => ({ ...p, at: Math.min(length, Math.max(0, round(p.at - start))) }));
+    // The new start takes the curve of the segment it cuts: a cut curve keeps its kind, if not quite its shape.
+    const cut = [...lane.points].reverse().find((p) => p.at <= start);
+    const first: LevelPoint = { at: 0, value: round(levelAt(lane.points, start)!), ...(cut?.curve === undefined ? {} : { curve: cut.curve }) };
     const last: LevelPoint = { at: length, value: round(levelAt(lane.points, end)!) };
     const points: LevelPoint[] = [];
     for (const p of [first, ...inside, last]) {
