@@ -1149,7 +1149,7 @@ The owner found a level lane hard to use: drawing or Follow loudness left a dot 
 
 Found, not changed: on a phone, an open sound fills the screen and hides the Sounds panel's status line, so its messages and their Undo buttons do not show there. The follower's detail therefore lives in the clip editor's own detail card. Checked: on a phone, Follow loudness on the wind-up gives 5 points (6 with Many); a diamond chooses Step and the lane holds then jumps; a touch adds a smooth point; on a desktop the toolbar and lanes work as before. 252 tests, with steps 60 to 62 merged in.
 
-### Step 63: inputs with a default, and link blend modes (expressions plan, step 3)
+### Step 64: inputs with a default, and link blend modes (expressions plan, step 3)
 
 **Inputs with a default** (model review point 2). An expression's input may be written with a default, `{shape: "level", default: 1, about}`. Left unfed, it holds the default; fed by a node, an input of the scene or a number, it moves with it while the expression runs. An input written as a bare shape must still be fed. Ramp's `to` and `rest` and Pulse's `height` are now inputs, so, for example, a tap's pulse can rise as high as energy says. What fixes an expression's structure (a duration, a curve) stays a knob, substituted before it is built: knobs are now settings only.
 
@@ -1165,7 +1165,7 @@ The circle's red is now three mixes toward pure red (#ff0000: l 0.628, c 0.258, 
 
 In the Inspector, a chip shows what its link does: `+0.12` for an add, `×1.12` for a multiply, `→389 40%` for a mix. Only adds are drawn as segments on the property's bar; the marker shows where the rest have taken it.
 
-Checked: in the engine, a flurry of taps turns the circle exactly #ff0000; on a phone, taps, a hold and a steady four behave as before and the Inspector shows the mix chips; no errors. 254 tests.
+Checked: in the engine, a flurry of taps turns the circle exactly #ff0000; on a phone, taps, a hold and a steady four behave as before and the Inspector shows the mix chips; no errors. 255 tests with step 63 merged.
 
 ## Not built yet, or open
 
@@ -1174,7 +1174,7 @@ Checked: in the engine, a flurry of taps turns the circle exactly #ff0000; on a 
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |
-| Property *set* and *push* inputs; spring response; wrapping ranges | *Set* is a link that mixes toward a value at full weight (step 63). *Push*, spring and wrapping are not built |
+| Property *set* and *push* inputs; spring response; wrapping ranges | *Set* is a link that mixes toward a value at full weight (step 64). *Push*, spring and wrapping are not built |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (`mood`: calm, excited, settle), readable anywhere as `"mood=excited"` |
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |
