@@ -12,6 +12,7 @@
 // It only shows and reports; the page owns the scene and its sources.
 
 /** The length of one step taken by the Step button: one engine step (web/stepper.ts). */
+import { icon } from "./icons.ts";
 export { STEP } from "../stepper.ts";
 
 export interface TransportHooks {
@@ -56,7 +57,7 @@ export function attachTransport(bar: HTMLElement, hooks: TransportHooks): Transp
   play.setAttribute("aria-label", "Pause");
   play.title = "Pause the scene";
   const show = () => {
-    play.textContent = paused ? "▶" : "❚❚";
+    play.replaceChildren(icon(paused ? "play" : "pause"));
     play.setAttribute("aria-pressed", String(paused));
     step.disabled = !paused;
   };

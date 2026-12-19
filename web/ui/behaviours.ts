@@ -25,6 +25,7 @@ import {
 } from "../../src/scene/index.ts";
 import { defaultDepth, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
+import { expressionIcon, icon, propertyIcon, componentIcon } from "./icons.ts";
 
 // ---------------------------------------------------------------- pure
 
@@ -183,11 +184,23 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const set = (next: BehaviourUse) => commit(withBehaviour(live.definition, name, next));
 
   // Closed: what drives it → what it moves, a trace, on/off.
-  const drives = Object.keys(expression?.inputs ?? {}).length === 0
-    ? "on its own clock"
-    : Object.keys(expression!.inputs).map((port) => (use.in?.[port] === undefined ? `${port}: nothing` : labelOfRef(String(use.in[port])))).join(", ");
-  const moved = targets.filter((knob) => moves(use, knob)).map((knob) => `${knob.component} ${knob.label}`);
-  const what = el("span", "what", el("b", "", name), el("small", "", `${expression?.label ?? use.behaviour} · ${drives} → ${moved.join(", ") || "nothing"}`));
+  // In a few words and icons: what drives it › what it moves.
+  const line1 = el("small", "");
+  const ports = Object.keys(expression?.inputs ?? {});
+  if (ports.length === 0) line1.append("own clock");
+  ports.forEach((port, i) => {
+    const ref = use.in?.[port];
+    if (i > 0) line1.append(", ");
+    if (ref === undefined) return line1.append(`${port}: –`);
+    const source = sources.find((s) => s.ref === ref);
+    line1.append(icon(source?.group === "property" ? propertyIcon(String(ref)) : "param"), labelOfRef(String(ref)));
+  });
+  line1.append(icon("chev", "sep"));
+  const moved = targets.filter((knob) => moves(use, knob));
+  line1.append(el("span", "to", moved.length === 0 ? "nothing" : moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)).join(", ")));
+  line1.title = `${expression?.label ?? use.behaviour}: ${expression?.about ?? ""}`;
+  const badge = el("span", "badge", icon(expressionIcon(use.behaviour)));
+  const what = el("span", "what", el("b", "", name), line1);
   const trace = svg("svg", { class: "trace", viewBox: "0 0 64 24", preserveAspectRatio: "none", "aria-hidden": "true" });
   const line = svg("path", { class: "trace-line" });
   trace.append(line);
@@ -203,7 +216,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     else chosen.delete(name);
     commit(live.definition, offered.filter((r) => chosen.has(r)));
   });
-  const summary = el("summary", "", what, trace, toggle);
+  const summary = el("summary", "", badge, what, trace, toggle);
   summary.dataset.key = `behaviour:${name}`;
   card.append(summary, status);
   if (!running) card.classList.add("off");
@@ -214,8 +227,8 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     if (filled) return;
     filled = true;
     // What drives it: a sentence with its picks, then its numbers.
-    const driving = el("div", "behaviour-sec", el("h5", "", "What drives it"));
-    if (expression === undefined || Object.keys(expression.inputs).length === 0) driving.append(el("p", "sent", "Nothing: it runs on its own clock."));
+    const driving = el("div", "behaviour-sec", el("h5", "", "Driven by"));
+    if (expression === undefined || Object.keys(expression.inputs).length === 0) driving.append(el("p", "sent", "its own clock"));
     for (const port of Object.keys(expression?.inputs ?? {})) {
       const pick = el("select", "pick");
       pick.setAttribute("aria-label", `${name} ${port} from`);
@@ -234,11 +247,13 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
         else into[port] = pick.value;
         set({ ...use, in: into });
       });
-      driving.append(el("p", "sent", `${port} ← `, pick));
+      driving.append(ports.length > 1 ? el("p", "sent", el("em", "", port), pick) : pick);
     }
+    const knobs = el("div", "knobs");
+    driving.append(knobs);
     for (const [key, knob] of Object.entries(expression?.knobs ?? {})) {
       const value = (use.knobs?.[key] ?? knob.default) as Json;
-      const label = el("label", "knob-field", el("span", "", key));
+      const label = el("label", "knob-field", el("em", "", key));
       if (knob.about !== undefined) label.title = knob.about;
       if (typeof value === "string" && Object.hasOwn(CURVES, value)) {
         const select = el("select", "pick");
@@ -261,28 +276,30 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
         });
         label.append(input);
       } else continue;
-      driving.append(label);
+      knobs.append(label);
     }
+    if (knobs.childElementCount === 0) knobs.remove();
     card.append(driving);
 
     // How it works: the expression alone, on an example.
     const working = el("div", "behaviour-sec", el("h5", "", "How it works"));
     try {
       working.append(diagram(runBehaviour(use, registry, sources), context.colour(name)));
-      working.append(el("p", "hint", Object.keys(expression?.inputs ?? {}).length === 0 ? "What it gives over a few seconds." : "An example of what drives it (the band), and what it gives (the line)."));
+
     } catch (error) {
       working.append(el("p", "hint", error instanceof Error ? error.message : String(error)));
     }
     card.append(working);
 
     // What it moves.
-    const moving = el("div", "behaviour-sec", el("h5", "", "What it moves"));
+    const moving = el("div", "behaviour-sec", el("h5", "", "Moves"));
     use.moves.forEach((move, i) => {
       const knob = targets.find((k) => (k.channels ?? [k.property]).includes(move.to));
       // A colour's three mixes show as one target, at its first channel.
       if (knob?.channels !== undefined && knob.channels[0] !== move.to) return;
       const label = knob === undefined ? move.to : `${knob.component} ${knob.label}`;
-      const row = el("div", "target", el("span", "", label), el("span", "arrow", "→"));
+      const row = el("div", "target", icon(knob === undefined ? "param" : componentIcon(live.definition.components?.[knob.component]?.kind ?? "")), el("span", "", knob === undefined ? move.to : knob.label));
+      row.title = label;
       if (knob?.channels !== undefined) {
         // Where its mixes go, as a swatch: each channel's toward, in OKLCH.
         const toward = knob.channels.map((channel) => use.moves.find((m) => m.to === channel)?.toward);
@@ -302,7 +319,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
         });
         row.append(input);
       }
-      const remove = el("button", "rm", "✕");
+      const remove = el("button", "rm", icon("x"));
       remove.type = "button";
       remove.setAttribute("aria-label", `${name}: stop moving ${label}`);
       remove.addEventListener("click", () => {
@@ -316,7 +333,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     if (others.length > 0) {
       const also = el("select", "pick also");
       also.setAttribute("aria-label", `${name}: also move`);
-      also.append(new Option("+ also move…", ""));
+      also.append(new Option("+ Target", ""));
       for (const knob of others) also.append(new Option(`${knob.component} ${knob.label}`, knob.property));
       also.addEventListener("change", () => {
         const knob = others.find((k) => k.property === also.value);
@@ -326,11 +343,11 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     }
     card.append(moving);
 
-    const remove = el("button", "reset", "Remove");
+    const remove = el("button", "reset", icon("x"), "Remove");
     remove.type = "button";
     remove.setAttribute("aria-label", `remove ${name}`);
     remove.addEventListener("click", () => commit(withBehaviour(live.definition, name, undefined), live.racks.filter((r) => r !== name)));
-    card.append(el("div", "behaviour-foot", el("span", "hint", `from the library: ${expression?.label ?? use.behaviour}${expression === undefined ? "" : ` — ${expression.about}`}`), remove));
+    card.append(el("div", "behaviour-foot", remove));
   };
   card.open = context.isOpen(name);
   if (card.open) fill();
@@ -360,7 +377,8 @@ export function addBehaviour(component: string, context: BehaviourContext): HTML
   const { live, registry } = context;
   const box = el("details", "add-behaviour");
   box.dataset.add = component;
-  const summary = el("summary", "add", `+ Add behaviour to ${component}`);
+  const summary = el("summary", "add", icon("add"), "Behaviour");
+  summary.setAttribute("aria-label", `Add a behaviour to ${component}`);
   summary.dataset.key = `add:${component}`;
   box.append(summary);
   box.open = context.isOpen(`+${component}`);
@@ -377,10 +395,10 @@ export function addBehaviour(component: string, context: BehaviourContext): HTML
   status.setAttribute("role", "status");
   const draw = () => {
     body.replaceChildren();
-    body.append(el("p", "hint", "From the library. Each says what it needs; you pick what drives it."));
     const list = el("div", "chips");
     for (const [key, expression] of library) {
-      const chip = el("button", picked === key ? "chip lib on" : "chip lib", el("b", "", expression.label ?? key), el("small", "", expression.about));
+      const chip = el("button", picked === key ? "chip lib on" : "chip lib", icon(expressionIcon(key)), el("span", "", expression.label ?? key));
+      chip.title = expression.about;
       chip.type = "button";
       chip.setAttribute("aria-pressed", String(picked === key));
       chip.addEventListener("click", () => {
@@ -393,13 +411,13 @@ export function addBehaviour(component: string, context: BehaviourContext): HTML
     body.append(list);
     if (picked === undefined) return;
     const expression = registry.expressions![picked]!;
-    body.append(el("h5", "", "What drives it"));
+    body.append(el("h5", "", "Driven by"));
     const ports = Object.keys(expression.inputs);
-    if (ports.length === 0) body.append(el("p", "sent", "Nothing: its own clock."));
+    if (ports.length === 0) body.append(el("p", "sent", "its own clock"));
     for (const port of ports) {
       const chips = el("div", "chips");
       for (const s of sources) {
-        const chip = el("button", `chip ${s.group}${into[port] === s.ref ? " on" : ""}`, s.label);
+        const chip = el("button", `chip ${s.group}${into[port] === s.ref ? " on" : ""}`, icon(s.group === "property" ? propertyIcon(s.ref) : "param"), s.label);
         chip.type = "button";
         chip.setAttribute("aria-pressed", String(into[port] === s.ref));
         chip.addEventListener("click", () => {
@@ -408,13 +426,14 @@ export function addBehaviour(component: string, context: BehaviourContext): HTML
         });
         chips.append(chip);
       }
-      body.append(el("p", "sent", `${port} ←`), chips);
+      if (ports.length > 1) body.append(el("p", "sent", el("em", "", port)));
+      body.append(chips);
     }
-    body.append(el("h5", "", "What it moves"));
+    body.append(el("h5", "", "Moves"));
     const chips = el("div", "chips");
     for (const knob of targets) {
       const on = moving.has(knob.property);
-      const chip = el("button", on ? "chip on" : "chip", `${knob.component} ${knob.label}`);
+      const chip = el("button", on ? "chip on" : "chip", icon(componentIcon(live.definition.components?.[knob.component]?.kind ?? "")), `${knob.component} ${knob.label}`);
       chip.type = "button";
       chip.setAttribute("aria-pressed", String(on));
       chip.addEventListener("click", () => {
@@ -426,7 +445,7 @@ export function addBehaviour(component: string, context: BehaviourContext): HTML
     }
     body.append(chips);
     const ready = ports.every((port) => into[port] !== undefined) && moving.size > 0;
-    const done = el("button", "done", `Add ${expression.label ?? picked} to ${component}`);
+    const done = el("button", "done", icon("add"), `Add ${expression.label ?? picked}`);
     done.type = "button";
     done.disabled = !ready;
     done.addEventListener("click", () => {

@@ -19,6 +19,7 @@ import { levelAt, levelInputs, rangeOfWord, thinLanes } from "../sources/levels.
 import { markWords, plainName, SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
+import { icon } from "./icons.ts";
 
 /** The largest file taken, and the most of a sound used. */
 /** The largest file read, in bytes: a song as an MP3 is often over 10 MB, and only its first minute is kept. */
@@ -171,15 +172,19 @@ export interface Sounds {
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
   container.innerHTML = `
     <div class="sounds-bar">
-      <button type="button" class="import">Import a sound</button>
+      <button type="button" class="import icon-button" aria-label="Import a sound" title="Import a sound"></button>
       <input type="file" accept="${ACCEPT}" hidden>
       <p class="status" role="status"></p>
     </div>
     <p class="kept" hidden></p>
     <p class="hint" hidden>No sound? Check the silent switch.</p>
     <div class="empty" hidden>
-      <p>Sounds can move the circle. Import one, or try the wind-up.</p>
-      <button type="button" class="example">Try the wind-up</button>
+      <div class="empty-art"></div>
+      <p>Sounds can move the circle.</p>
+      <div class="empty-actions">
+        <button type="button" class="import-too">Import</button>
+        <button type="button" class="example">Wind-up</button>
+      </div>
     </div>
     <ul class="sound-list"></ul>
     <div class="clip-top">
@@ -190,6 +195,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     <div class="clip" hidden></div>`;
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
   const importButton = $<HTMLButtonElement>(".import");
+  importButton.append(icon("import"));
+  $<HTMLElement>(".empty-art").append(icon("sound"));
+  const importToo = $<HTMLButtonElement>(".import-too");
+  importToo.prepend(icon("import"));
+  $<HTMLButtonElement>(".example").prepend(icon("play"));
+  importToo.addEventListener("click", () => importButton.click());
+  // The empty state's Import follows the head's, which is off while the store opens.
+  new MutationObserver(() => (importToo.disabled = importButton.disabled)).observe(importButton, { attributes: true, attributeFilter: ["disabled"] });
   const file = $<HTMLInputElement>("input[type=file]");
   const status = $<HTMLElement>(".status");
   const list = $<HTMLUListElement>(".sound-list");
@@ -593,7 +606,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const play = button("play");
     const name = button("name");
     const del = button("delete");
-    del.textContent = "✕";
+    del.append(icon("x"));
     const about = Object.assign(document.createElement("span"), { className: "about" });
     // Each reads the sound as it is now, not as it was when the row was made.
     const current = () => sounds.find((sound) => sound.id === id);
@@ -632,7 +645,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const label = labels.get(record.id) ?? record.name;
       row.className = record.id === chosen ? "chosen" : "";
       const on = player.playing(record.id) !== undefined;
-      play.textContent = on ? "■" : "▶";
+      if (play.dataset.on !== String(on)) {
+        play.dataset.on = String(on);
+        play.replaceChildren(icon(on ? "stop" : "play"));
+      }
       play.setAttribute("aria-label", `${on ? "Stop" : "Play"} ${label}`);
       name.textContent = label;
       name.setAttribute("aria-pressed", String(record.id === chosen));

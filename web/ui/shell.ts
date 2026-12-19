@@ -23,6 +23,8 @@
 //   [data-close]          closes the panel it is in: back to the scene
 //   [data-split="side"]   a handle that resizes the left, right or bottom split
 
+import { icon } from "./icons.ts";
+
 export type Mode = "edit" | "play";
 /** What can be shown. The Scene view is a panel too: on a desktop the Graph tab hides it. */
 export type Panel = "scene" | "graph" | "hierarchy" | "inspector" | DockPanel;
@@ -159,7 +161,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       for (const tab of list.querySelectorAll<HTMLElement>("[role=tab]")) tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
     }
     const toggle = root.querySelector<HTMLButtonElement>("[data-mode-toggle]")!;
-    toggle.textContent = mode === "edit" ? "Play mode" : "Edit";
+    toggle.replaceChildren(icon(mode === "edit" ? "play" : "edit"), mode === "edit" ? "Play" : "Edit");
     toggle.setAttribute("aria-label", mode === "edit" ? "Play: show only the scene" : "Edit: show the editor");
     if (notify) onChange();
   };

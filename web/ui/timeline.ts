@@ -23,8 +23,17 @@
 
 import type { Range } from "../../src/core/index.ts";
 
+/** A property's lane: `label` is the word a person uses, `group` its component (lanes are grouped under it), `colour` a colour's three oklch channels, drawn as the colour it was. */
+export interface TimelineProperty {
+  readonly name: string;
+  readonly label?: string;
+  readonly group?: string;
+  readonly range?: Range;
+  readonly colour?: readonly string[];
+}
+
 export interface TimelineLanes {
-  readonly properties: readonly { name: string; range?: Range }[];
+  readonly properties: readonly TimelineProperty[];
   /** The state machines' node ids. */
   readonly machines: readonly string[];
 }
@@ -110,6 +119,8 @@ export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement)
   let times: number[] = [];
   let values: number[][] = [];
   let phases: (string | undefined)[][] = [];
+  /** A colour lane's colours, as CSS, beside its lightness in `values`. */
+  let tints: string[][] = [];
   let start = 0;
   let marks: { time: number; label: string }[] = [];
   /** Each machine's phases, by the colour each was first seen in. */
@@ -145,6 +156,7 @@ export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement)
       times.splice(0, start);
       for (const lane of values) lane.splice(0, start);
       for (const lane of phases) lane.splice(0, start);
+      for (const lane of tints) lane.splice(0, start);
       start = 0;
     }
     while (marks.length > 0 && marks[0]!.time < now - WINDOW) marks.shift();
@@ -162,7 +174,7 @@ export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement)
     const parts = [`The last ${WINDOW} seconds of scene time.`];
     lanes.properties.forEach((property, i) => {
       const v = values[i]![times.length - 1];
-      if (v !== undefined && !Number.isNaN(v)) parts.push(`${property.name} ${format(v)}.`);
+      if (v !== undefined && !Number.isNaN(v)) parts.push(`${property.group === undefined ? "" : `${property.group} `}${property.label ?? property.name} ${property.colour === undefined ? format(v) : tints[i]![times.length - 1]}.`);
     });
     lanes.machines.forEach((machine, i) => {
       const phase = phases[i]![times.length - 1];
@@ -179,6 +191,7 @@ export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement)
       times = [];
       start = 0;
       values = next.properties.map(() => []);
+      tints = next.properties.map(() => []);
       phases = next.machines.map(() => []);
       marks = [];
       colours = new Map();
@@ -190,6 +203,10 @@ export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement)
       values = next.properties.map((p) => {
         const i = was.properties.findIndex((q) => q.name === p.name);
         return i < 0 ? times.map(() => NaN) : values[i]!;
+      });
+      tints = next.properties.map((p) => {
+        const i = was.properties.findIndex((q) => q.name === p.name);
+        return i < 0 || tints[i] === undefined ? times.map(() => "") : tints[i]!;
       });
       phases = next.machines.map((m) => {
         const i = was.machines.indexOf(m);
@@ -203,7 +220,16 @@ export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement)
       if (times.length > 0 && time <= times[times.length - 1]!) return;
       now = time;
       times.push(time);
-      for (let i = 0; i < lanes.properties.length; i++) values[i]!.push(value(lanes.properties[i]!.name));
+      for (let i = 0; i < lanes.properties.length; i++) {
+        const property = lanes.properties[i]!;
+        if (property.colour === undefined) {
+          values[i]!.push(value(property.name));
+          continue;
+        }
+        const [l, c, h] = property.colour.map(value) as [number, number, number];
+        values[i]!.push(l);
+        tints[i]!.push(`oklch(${l.toFixed(3)} ${c.toFixed(3)} ${h.toFixed(1)})`);
+      }
       for (let i = 0; i < lanes.machines.length; i++) phases[i]!.push(phase(lanes.machines[i]!));
       forget();
     },
@@ -224,16 +250,18 @@ export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement)
       g.font = "11px system-ui, sans-serif";
       g.textBaseline = "middle";
       const plot = Math.max(height - AXIS, 0);
-      const shown = lanesThatFit(plot, lanes.properties.length, lanes.machines.length);
-      const dropped = lanes.properties.length - shown;
-      const count = shown + 1 + lanes.machines.length;
+      // Lanes under their component's heading: as many as fit, headings counted.
+      const headed = (n: number) => n + lanes.properties.slice(0, n).filter((p, i, all) => p.group !== undefined && p.group !== all[i - 1]?.group).length;
+      let shown = lanesThatFit(plot, lanes.properties.length, lanes.machines.length);
+      while (shown > 0 && headed(shown) > lanesThatFit(plot, Infinity, lanes.machines.length)) shown--;
+      const count = headed(shown) + 1 + lanes.machines.length;
       const laneHeight = plot / count;
       const pad = Math.min(3, laneHeight / 6);
       const x = (t: number) => LABEL + ((t - (now - WINDOW)) / WINDOW) * (width - LABEL);
       const middle = (row: number) => row * laneHeight + laneHeight / 2;
-      const label = (text: string, row: number) => {
+      const label = (text: string, row: number, indent = false) => {
         g.fillStyle = "rgba(216, 216, 224, 0.65)";
-        g.fillText(fit(text, LABEL - 8), 4, middle(row));
+        g.fillText(fit(text, LABEL - (indent ? 16 : 8)), indent ? 12 : 4, middle(row));
       };
       const rule = (row: number) => {
         g.fillStyle = "#1c1f30";
@@ -255,7 +283,6 @@ export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement)
       g.fillStyle = "rgba(216, 216, 224, 0.5)";
       g.font = "10px system-ui, sans-serif";
       const axis = plot + AXIS / 2;
-      g.fillText(dropped > 0 ? `${dropped} lane${dropped === 1 ? "" : "s"} hidden` : "scene time", 4, axis);
       g.textAlign = "center";
       for (let s = WINDOW; s >= 2; s -= 2) g.fillText(`−${s} s`, x(now - s) + (s === WINDOW ? 10 : 0), axis);
       g.textAlign = "right";
@@ -266,9 +293,39 @@ export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement)
       let row = 0;
       for (let i = 0; i < shown; i++) {
         const property = lanes.properties[i]!;
-        label(property.name, row);
+        if (property.group !== undefined && property.group !== lanes.properties[i - 1]?.group) {
+          g.fillStyle = "rgba(216, 216, 224, 0.4)";
+          g.font = "600 10px system-ui, sans-serif";
+          g.fillText(fit(property.group.toUpperCase(), LABEL - 8), 4, middle(row));
+          g.font = "11px system-ui, sans-serif";
+          row++;
+        }
+        label(property.label ?? property.name, row, property.group !== undefined);
         rule(row);
         const lane = values[i]!;
+        if (property.colour !== undefined) {
+          // A colour is one band, drawn in the colour it was.
+          const tint = tints[i]!;
+          const top = row * laneHeight + laneHeight * 0.35;
+          for (let k = start; k < tint.length; k++) {
+            if (tint[k] === "") continue;
+            let to = k;
+            while (to + 1 < tint.length && tint[to + 1] === tint[k]) to++;
+            g.fillStyle = tint[k]!;
+            const left = x(times[k]!);
+            g.fillRect(left, top, Math.max(x(times[to + 1] ?? times[to]!) - left, 1), laneHeight * 0.3);
+            k = to;
+          }
+          const last = tint[tint.length - 1];
+          if (last !== undefined && last !== "" && laneHeight >= 10) {
+            g.fillStyle = PANEL;
+            g.fillRect(width - 22, middle(row) - 7, 20, 14);
+            g.fillStyle = last;
+            g.fillRect(width - 18, middle(row) - 5, 14, 10);
+          }
+          row++;
+          continue;
+        }
         if (lane.length - start > 1) {
           const top = row * laneHeight + pad;
           const span = laneHeight - 2 * pad;
@@ -321,7 +378,7 @@ export function createTimeline(canvas: HTMLCanvasElement, summary?: HTMLElement)
       row++;
 
       lanes.machines.forEach((machine, i) => {
-        label(machine, row);
+        label(machine.split(".")[0]!, row);
         for (const span of phaseSpans(times, phases[i]!, start)) {
           const left = x(span.from);
           const right = x(span.to);

@@ -11,7 +11,8 @@
 // It reads entities through their surfaces and their definitions (data), as
 // the renderer does.
 
-import { colourOf, glyphOf, exposedValues, isLive, type LiveEntity, type Registry, type Scene } from "../../src/scene/index.ts";
+import { icon } from "./icons.ts";
+import { colourOf, exposedValues, isLive, type LiveEntity, type Registry, type Scene } from "../../src/scene/index.ts";
 
 export interface HierarchyHooks {
   /** Where component kinds are found: their glyphs and colours. */
@@ -91,12 +92,14 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     pick.dataset.key = `pick:${name}`;
     if (hiddenBy !== undefined) pick.setAttribute("aria-description", `hidden with ${hiddenBy}`);
     if (name === selected) pick.setAttribute("aria-current", "true");
-    const glyph = el("span", "glyph", glyphOf(live.definition, hooks.registry) ?? "◇");
-    glyph.setAttribute("aria-hidden", "true");
+    // What it is, as an icon in its own colour.
+    const glyph = el("span", "glyph");
+    glyph.append(icon("entity"));
     pick.append(glyph, el("span", "label", label));
     pick.addEventListener("click", () => hooks.select(name));
     const level = meter();
-    const eye = el("button", "eye", hidden.has(name) ? "◌" : "◉");
+    const eye = el("button", "eye");
+    eye.append(icon(hidden.has(name) ? "eyeOff" : "eye"));
     eye.type = "button";
     eye.dataset.key = `eye:${name}`;
     eye.setAttribute("aria-pressed", String(hidden.has(name)));
@@ -129,8 +132,8 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     const explain = "A template: routes make its instances, which come and go. Live now, of how many it can have.";
     line.title = explain;
     const what = el("span", "pick");
-    const glyph = el("span", "glyph", glyphOf(template.definition, hooks.registry) ?? "◇");
-    glyph.setAttribute("aria-hidden", "true");
+    const glyph = el("span", "glyph");
+    glyph.append(icon("pool"));
     const count = el("span", "count");
     // The explanation reaches touch and screen readers too, not only a mouse's hover (37.L5).
     const about = el("span", "visually-hidden", explain);
@@ -147,7 +150,7 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
         if (parents[i] === spawner && isLive(pool, instance)) lit++;
       });
       level.set(lit / template.size);
-      if (lit !== shown) count.textContent = `${(shown = lit)} of ${template.size} live`;
+      if (lit !== shown) count.textContent = `${(shown = lit)} / ${template.size}`;
     });
     // Templates its own instances spawn, however deep (37.M2).
     const deeper = spawns(name).filter((template) => !seen.has(template) && template !== name);

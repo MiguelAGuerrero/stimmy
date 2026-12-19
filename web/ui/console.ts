@@ -7,6 +7,7 @@
 // per event no longer kept (`createLog`).
 
 import { el } from "./dom.ts";
+import { icon } from "./icons.ts";
 
 export interface ConsoleEntry {
   /** The scene's time when it was announced. */
@@ -84,16 +85,32 @@ export function createConsole(container: HTMLElement, sources: readonly { name: 
   const rows = new Map<ConsoleEntry, HTMLElement>();
   let filter = "";
 
-  const choose = el("select", "field");
+  // Whose events: everyone, or one entity, as a segmented switch; Clear as an icon.
+  const choose = el("div", "segmented");
+  choose.setAttribute("role", "radiogroup");
   choose.setAttribute("aria-label", "Show the events of");
-  choose.add(new Option("every entity", ""));
-  for (const source of sources) choose.add(new Option(source.label, source.name));
-  const clear = el("button", "clear", "Clear");
+  const options = [{ name: "", label: "all" }, ...sources];
+  const buttons = options.map((source) => {
+    const button = el("button", "", source.label);
+    button.type = "button";
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", String(source.name === filter));
+    button.addEventListener("click", () => {
+      filter = source.name;
+      for (const [i, other] of buttons.entries()) other.setAttribute("aria-checked", String(options[i]!.name === filter));
+      rebuild();
+    });
+    choose.append(button);
+    return button;
+  });
+  const clear = el("button", "icon-button clear", icon("reset"));
   clear.type = "button";
+  clear.setAttribute("aria-label", "Clear the events");
+  clear.title = "Clear";
   const list = el("ol", "log");
   list.setAttribute("aria-label", "Events, newest first");
-  const empty = el("p", "hint", "No events yet. Tap a circle.");
-  container.replaceChildren(el("div", "console-bar", el("label", "", "Show ", choose), clear), empty, list);
+  const empty = el("p", "hint", "No events yet.");
+  container.replaceChildren(el("div", "console-bar", choose, clear), empty, list);
 
   /** A cell, with its whole text as a title in case it is cut short. */
   const cell = (tag: "span" | "b", className: string, text: string) => {
@@ -122,10 +139,6 @@ export function createConsole(container: HTMLElement, sources: readonly { name: 
     list.replaceChildren(...kept.reverse().map(row));
     empty.hidden = kept.length > 0;
   };
-  choose.addEventListener("change", () => {
-    filter = choose.value;
-    rebuild();
-  });
   clear.addEventListener("click", () => {
     log.clear();
     rebuild();

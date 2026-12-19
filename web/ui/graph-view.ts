@@ -292,7 +292,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     updates.push(...responses.updates);
     steps.push(responses.step);
     main.append(responses.element);
-    main.append(el("h3", "looks-head", "How it looks"), element);
+    main.append(element);
   }
 
   /** The value a driver row shows: a parameter's, an own node's output, a rack's oscillator. */
