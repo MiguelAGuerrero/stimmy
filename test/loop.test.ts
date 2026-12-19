@@ -169,3 +169,46 @@ test("a hold's strength changing is recorded and replayed, as one mark", () => {
   for (const act of advance(playing, 0.2)) acts.apply(act);
   assert.equal(hand.read("circle", "hit"), 0.8);
 });
+
+test("aligned to 1/16: acts land on the grid, the length rounds to whole beats, play keeps the clock's phase", async () => {
+  const { snap } = await import("../web/sources/loop.ts");
+  const align = { grid: 0.25, beat: 1 };
+  const recording = startRecording();
+  // On a clock in beats: taps a little off the sixteenths, from beat 10.07.
+  record(recording, tap(true), 10.07);
+  record(recording, tap(false), 10.12);
+  record(recording, tap(true), 10.83);
+  record(recording, tap(false), 10.9);
+  record(recording, tap(true), 11.46);
+  const loop = close(recording, 12.2, align)!;
+  assert.equal(loop.origin, 10);
+  assert.equal(loop.length, 2, "2.2 beats rounds to 2");
+  assert.deepEqual(loop.acts.map((a) => `${a.down ? "down" : "up"} ${a.at}`), ["down 0", "up 0", "down 0.75", "up 1", "down 1.5", "up 2"]);
+  // Played from beat 12.2, it is 0.2 into its second pass, in step with the grid.
+  const playing = play(loop, 1, 12.2);
+  assert.ok(Math.abs(playing.position - 0.2) < 1e-9);
+  assert.equal(snap(0.37, 0.25), 0.25);
+});
+
+test("aligned, an act after a length rounded down comes round to the start", () => {
+  const recording = startRecording();
+  record(recording, tap(true), 0);
+  record(recording, tap(false), 0.1);
+  record(recording, pad(true), 1.02);
+  const loop = close(recording, 1.3, { grid: 0.25, beat: 1 })!;
+  assert.equal(loop.length, 1);
+  assert.deepEqual(loop.acts.map((a) => a.at), [0, 0, 0], "the pad at beat 1 is the next pass's start");
+});
+
+test("tempo: the sixteenth of the measure, and tap tempo from the run of taps", async () => {
+  const { sixteenthOf, tapTempo, bpm } = await import("../web/sources/tempo.ts");
+  assert.equal(sixteenthOf(0), 0);
+  assert.equal(sixteenthOf(1.3), 5);
+  assert.equal(sixteenthOf(4), 0, "the next measure");
+  assert.equal(sixteenthOf(7.99), 15);
+  assert.equal(tapTempo([0, 0.5]), undefined, "two taps are not enough");
+  assert.equal(tapTempo([0, 0.5, 1]), 0.5);
+  assert.equal(tapTempo([0, 0.5, 1, 10, 10.7]), undefined, "a long gap starts again");
+  assert.ok(Math.abs(tapTempo([10, 10.7, 11.4, 12.1])! - 0.7) < 1e-9);
+  assert.equal(bpm(0.5), 120);
+});

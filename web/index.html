@@ -136,6 +136,20 @@
       .loop-ring.muted { opacity: 0.35; }
       .loop-ring.held { outline: 2px solid #ff5c6c; outline-offset: 2px; }
       .loop-ring.recording { pointer-events: none; }
+      /* The tempo bar: the tempo (tap tempo), one measure in sixteenths, the grid. */
+      .tempo-bar { display: flex; align-items: center; gap: 8px; max-width: 520px; padding: 0 4px 6px; }
+      .tempo-bar button { pointer-events: auto; flex: none; min-height: 44px; border-radius: 10px; background: #12131ccc; border: 1px solid #2e3250; color: #d8d8e0; }
+      .tempo-bar .tempo-tap { min-width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; font-variant-numeric: tabular-nums; }
+      .tempo-bar .tempo-tap b { font: 600 15px ui-monospace, Menlo, monospace; }
+      .tempo-bar .tempo-tap small { font-size: 10px; color: #8a8fa8; }
+      .tempo-bar .tempo-tap.tapping { border: 2px solid #8a9aff; background: #1e2448; }
+      .tempo-bar .tempo-grid { padding: 0 10px; background: #1e2448cc; border-color: #8a9aff; color: #c8d0ff; font-size: 13px; }
+      .tempo-bar .tempo-grid.off { background: #12131ccc; border-color: #2e3250; color: #8a8fa8; }
+      .tempo-cells { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; height: 22px; }
+      .tempo-cells span { border-radius: 3px; background: #1a1c2acc; }
+      .tempo-cells span.beat { background: #2a2e48cc; }
+      .tempo-cells span.one { background: #3a3f66cc; }
+      .tempo-cells span.now { background: #8a9aff; }
       .loop-hint { margin: 0 0 6px; font-size: 13px; color: #8a8fa8; text-shadow: 0 1px 4px #000; }
       .loop-hint b { color: #d8d8e0; font-weight: 500; }
       .loop-menu { position: absolute; display: flex; gap: 8px; }

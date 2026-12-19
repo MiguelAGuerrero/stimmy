@@ -111,6 +111,10 @@ This is the "buffer and repeat" of the wider idea done in the page. When occurre
 
 A person in Play taps the circle four times, holds it, presses wind-up, presses ■; the circle and the sound repeat that, pass after pass, in time, while they tap the small circle live; a second loop stacks on the first; muting and removing each stop exactly what that loop was doing.
 
+## Alignment (step 81)
+
+Mockup: [mockups/tempo.html](mockups/tempo.html). Loops are timed in beats on one shared clock at the metronome's tempo. With the grid on (1/16), what a loop records lands on the nearest sixteenth and its length on whole beats, and it plays in step with the clock from its origin, so loops agree. A live tap is never delayed: only what the loop keeps moves (Ableton's record quantize, not input quantize). The tempo bar in Play shows the tempo (tap tempo), one measure in sixteenths, and the grid.
+
 ## The next stage: what DJ tools and loopers teach
 
 DJ software and live loopers have settled most of these questions. What they teach, each as the operations above:
@@ -130,7 +134,7 @@ DJ software and live loopers have settled most of these questions. What they tea
 
 The line they draw is ours: **material** (loops, sounds) and **how it is played** (roll, echo, halve, decay, sync), with **momentary or latched** as the gesture rule across all of it. For regulation, the ones that return to calm matter most: slip (let go and you are back), decay (things fade by themselves), Echo Out (stopping is a soft fade).
 
-**Next, in order:** (1) a shared clock with quantize and tap tempo, so stacked loops agree; (2) decay per pass; (3) halve and double on a ring's hold menu, for wind-ups and wind-downs; (4) momentary or latched as the rule for every effect after.
+**Next, in order:** (1) a shared clock with quantize and tap tempo, so stacked loops agree (built, step 81); (2) decay per pass; (3) halve and double on a ring's hold menu, for wind-ups and wind-downs; (4) momentary or latched as the rule for every effect after.
 
 ## Open, for later
 

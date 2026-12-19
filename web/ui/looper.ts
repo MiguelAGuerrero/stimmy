@@ -4,18 +4,26 @@
 //
 //   ● Loop      pressed: armed. The first act starts the recording, so a loop
 //               never begins with silence; pressed again first: cancelled
-//   ■ 2.4 s     recording: pressed, the loop closes there and plays at once
+//   ■ beat 3    recording: pressed, the loop closes there and plays at once
 //   a ring      each loop: a playhead going round, a mark for each act (a
 //               tick for a moment, an arc for a hold, a dot for a source
 //               started). A tap mutes or unmutes it; held, it offers Mute and
 //               Remove
 //
-// Loops are live only. They play on the scene's clock (`step`), so pausing
-// the scene pauses them, and they keep playing in Edit, as the scene does.
-// Acts are recorded on the page's clock, to the millisecond.
+// Above them, the tempo bar: the tempo (tapped three times or more, it sets
+// the tempo from the gaps), one measure in sixteenths with the current one
+// lit, and the grid, 1/16 or off (docs/loops-plan.md, "Alignment").
+//
+// Loops are timed in beats on one shared clock, moved on with the scene
+// (`step`), so pausing pauses them, a tempo change speeds them all, and they
+// keep playing in Edit, as the scene does. Acts are timed to the millisecond
+// between steps. With the grid on, what a loop records lands on the nearest
+// sixteenth and its length on whole beats; a live tap is never held back.
+// Loops are live only.
 
 import type { Acts } from "../acts.ts";
 import { advance, close, letGo, marksOf, play, record, startRecording, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
+import { bpm, sixteenthOf, SIXTEENTH, BEATS_PER_BAR, tapTempo, TAP_RESET } from "../sources/tempo.ts";
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 
 /** Milliseconds a ring is held before it offers Mute and Remove. */
@@ -24,6 +32,13 @@ const HOLD_FOR = 500;
 const SOURCE_COLOUR = "#ffd35a";
 const SVG = "http://www.w3.org/2000/svg";
 const R = 27;
+
+export interface LooperHooks {
+  /** Seconds a beat: the metronome's period. */
+  readonly period: () => number;
+  /** Set it, from tap tempo. */
+  readonly setPeriod: (period: number) => void;
+}
 
 export interface Looper {
   /** Move every loop on by one engine step, doing its acts. */
@@ -52,6 +67,13 @@ function ringMarks(acts: readonly TimedAct[], length: number, recording: boolean
   let svg = recording
     ? `<circle cx="32" cy="32" r="${R}" stroke="#ff5c6c66" stroke-width="3" fill="#2a0f16"/>`
     : `<circle cx="32" cy="32" r="${R}" stroke="#2e3250" stroke-width="3" fill="#12131c"/>`;
+  // A dot at each whole beat, the first brighter: where the loop's beats are.
+  if (!recording) {
+    for (let beat = 0; beat < length - 1e-6 && beat < 32; beat++) {
+      const [x, y] = point(beat / length, R - 8);
+      svg += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${beat === 0 ? 2 : 1.4}" fill="#8a9aff" opacity="${beat === 0 ? 0.9 : 0.5}"/>`;
+    }
+  }
   for (const mark of marksOf(acts, length)) {
     if (!("entity" in mark.target)) {
       const [x, y] = point(mark.from, R);
@@ -71,7 +93,14 @@ function ringMarks(acts: readonly TimedAct[], length: number, recording: boolean
   return svg;
 }
 
-export function attachLooper(container: HTMLElement, acts: Acts): Looper {
+export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHooks): Looper {
+  /** The shared clock, in beats: moved on each step; `wallAt` is the page's time it was last read at. */
+  let beats = 0;
+  let wallAt = seconds();
+  /** Now on the shared clock, to the millisecond between steps. */
+  const now = () => beats + (seconds() - wallAt) / hooks.period();
+  /** Whether what loops record lands on the 1/16 grid. */
+  let aligned = true;
   /** Waiting for the first act, or recording; none: neither. */
   let recording: Recording | undefined;
   let unlisten: (() => void) | undefined;
@@ -94,24 +123,66 @@ export function attachLooper(container: HTMLElement, acts: Acts): Looper {
   draft.className = "loop-ring recording";
   draft.setAttribute("aria-hidden", "true");
   strip.append(button, draft);
-  container.append(hint, menu, strip);
+  // The tempo bar.
+  const bar = Object.assign(document.createElement("div"), { className: "tempo-bar" });
+  const tempo = Object.assign(document.createElement("button"), { type: "button", className: "tempo-tap" });
+  const cells = Object.assign(document.createElement("div"), { className: "tempo-cells" });
+  cells.setAttribute("aria-hidden", "true");
+  const sixteenths = Array.from({ length: BEATS_PER_BAR / SIXTEENTH }, (_, i) => {
+    const cell = document.createElement("span");
+    cell.className = i === 0 ? "one" : i % (1 / SIXTEENTH) === 0 ? "beat" : "";
+    cells.append(cell);
+    return cell;
+  });
+  const grid = Object.assign(document.createElement("button"), { type: "button", className: "tempo-grid" });
+  bar.append(tempo, cells, grid);
+  container.append(hint, menu, bar, strip);
+  /** Tap tempo's taps, in the page's seconds. */
+  const taps: number[] = [];
+  const tapped = () => {
+    const t = seconds();
+    if (taps.length > 0 && t - taps.at(-1)! > TAP_RESET) taps.length = 0;
+    taps.push(t);
+    const period = tapTempo(taps);
+    if (period !== undefined) {
+      // The clock keeps its place: what has passed was at the old tempo.
+      beats = now();
+      wallAt = t;
+      hooks.setPeriod(period);
+    }
+    showAll();
+  };
+  tempo.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    tapped();
+  });
+  tempo.addEventListener("click", (event) => {
+    if (event.detail === 0) tapped();
+  });
+  grid.addEventListener("click", () => {
+    aligned = !aligned;
+    showAll();
+  });
 
   const stopRecording = () => {
     unlisten?.();
     unlisten = undefined;
     recording = undefined;
   };
-  const closeNow = (now: number) => {
+  const closeNow = (at: number) => {
     if (recording === undefined) return;
-    const loop = close(recording, now);
+    const loop = close(recording, at, aligned ? { grid: SIXTEENTH, beat: 1 } : undefined);
     stopRecording();
-    if (loop !== undefined) addRing(play(loop, ++count));
+    if (loop !== undefined) addRing(play(loop, ++count, at));
     show();
   };
   const arm = () => {
+    // The clock may have rested with the page: it carries on from here.
+    wallAt = seconds();
     recording = startRecording();
     const kept = recording;
-    unlisten = acts.listen((act) => record(kept, act, seconds()));
+    unlisten = acts.listen((act) => record(kept, act, now()));
     show();
   };
   // Pressed as the finger comes down, so a loop closes on the beat it was meant to.
@@ -126,11 +197,11 @@ export function attachLooper(container: HTMLElement, acts: Acts): Looper {
   button.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    press(seconds());
+    press(now());
   });
   // A key's Enter or Space arrives as a click with no pointer.
   button.addEventListener("click", (event) => {
-    if (event.detail === 0) press(seconds());
+    if (event.detail === 0) press(now());
   });
 
   /** The ring the menu is open for. */
@@ -155,7 +226,8 @@ export function attachLooper(container: HTMLElement, acts: Acts): Looper {
     head.setAttribute("r", "4.5");
     head.setAttribute("fill", "#fff");
     svg.append(trail, head);
-    const length = Object.assign(document.createElement("span"), { className: "loop-length", textContent: `${playing.loop.length.toFixed(1)}s` });
+    const beatsLong = playing.loop.length;
+    const length = Object.assign(document.createElement("span"), { className: "loop-length", textContent: `${Number.isInteger(beatsLong) ? beatsLong : beatsLong.toFixed(1)}♩` });
     element.append(svg, length);
     const ring: Ring = { play: playing, element, head, trail };
     rings.push(ring);
@@ -226,11 +298,11 @@ export function attachLooper(container: HTMLElement, acts: Acts): Looper {
     button.dataset.state = state;
     hint.hidden = state !== "armed";
     draft.hidden = state !== "recording";
-    const elapsed = recording?.start === undefined ? 0 : seconds() - recording.start;
-    const label = state === "recording" ? `${elapsed.toFixed(1)} s` : "Loop";
-    const now = `${state} ${label}`;
-    if (now !== drawn) {
-      drawn = now;
+    const elapsed = recording?.start === undefined ? 0 : now() - recording.start;
+    const label = state === "recording" ? `beat ${Math.floor(elapsed) + 1}` : "Loop";
+    const look = `${state} ${label}`;
+    if (look !== drawn) {
+      drawn = look;
       button.innerHTML = `<i aria-hidden="true">${state === "recording" ? "■" : "●"}</i><span>${label}</span>`;
       button.setAttribute(
         "aria-label",
@@ -241,7 +313,7 @@ export function attachLooper(container: HTMLElement, acts: Acts): Looper {
     for (const ring of rings) {
       const { position, loop, muted } = ring.play;
       ring.element.classList.toggle("muted", muted);
-      ring.element.setAttribute("aria-label", `Loop of ${loop.length.toFixed(1)} seconds${muted ? ", muted" : ""}: tap to ${muted ? "unmute" : "mute"}, hold for more`);
+      ring.element.setAttribute("aria-label", `Loop of ${+loop.length.toFixed(2)} beats${muted ? ", muted" : ""}: tap to ${muted ? "unmute" : "mute"}, hold for more`);
       const f = position / loop.length;
       const [x, y] = point(f, R);
       ring.head.setAttribute("cx", x.toFixed(2));
@@ -249,20 +321,47 @@ export function attachLooper(container: HTMLElement, acts: Acts): Looper {
       ring.trail.setAttribute("d", f > 0.01 ? arc(Math.max(0, f - 0.15), f, R) : "");
     }
   };
-  show();
+  /** The tempo bar's last drawing, so it is written only when it changes. */
+  let barDrawn = "";
+  const showBar = () => {
+    const tapping = taps.length > 0 && seconds() - taps.at(-1)! <= TAP_RESET;
+    const lit = sixteenthOf(now());
+    const tempoNow = Math.round(bpm(hooks.period()));
+    const text = `${tempoNow} ${tapping} ${aligned} ${lit}`;
+    if (text === barDrawn) return;
+    barDrawn = text;
+    tempo.innerHTML = `<b>${tempoNow}</b><small>${tapping ? "tap…" : "BPM"}</small>`;
+    tempo.classList.toggle("tapping", tapping);
+    tempo.setAttribute("aria-label", `Tempo ${tempoNow} beats a minute: tap three times or more to set it`);
+    grid.textContent = aligned ? "1/16" : "grid off";
+    grid.classList.toggle("off", !aligned);
+    grid.setAttribute("aria-label", aligned ? "Loops land on sixteenths: tap to turn off" : "Loops keep your timing: tap to land them on sixteenths");
+    sixteenths.forEach((cell, i) => cell.classList.toggle("now", i === lit));
+  };
+  const showAll = () => {
+    show();
+    showBar();
+  };
+  showAll();
 
   return {
     step(dt) {
-      for (const ring of rings) for (const act of advance(ring.play, dt)) acts.apply(act);
+      const d = dt / hooks.period();
+      beats += d;
+      for (const ring of rings) for (const act of advance(ring.play, d)) acts.apply(act);
     },
-    update: show,
-    // A muted loop keeps its time, so it counts too.
-    active: () => recording?.start !== undefined || rings.length > 0,
+    update() {
+      // Steps have caught up with this frame: the clock is read from here.
+      wallAt = seconds();
+      showAll();
+    },
+    // Armed counts: the clock must run from the press. A muted loop keeps its time, so it counts too.
+    active: () => recording !== undefined || rings.length > 0,
     leave() {
       closeMenu();
-      if (recording?.start !== undefined) closeNow(seconds());
+      if (recording?.start !== undefined) closeNow(now());
       else if (recording !== undefined) stopRecording();
-      show();
+      showAll();
     },
   };
 }

@@ -13,7 +13,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 7. `docs/interaction-plan.md`: the vocabulary of virtual inputs, and imported sounds that speak it (being built), with a mockup in `docs/mockups/sound.html`.
 8. `docs/signals-plan.md`: inputs defined with their own shaping, and signals broadcast unless a selector scopes them (built), with the phone sound editor's mockup in `docs/mockups/sound-focus.html`.
 9. `docs/expressions-plan.md`: expressions as functions (nodes with their own inputs and outputs) that wire together and open to show their inside; the Graph as the editor, with the library docked (being built: steps 1 to 4 are in), with a mockup in `docs/mockups/expressions.html`; the Graph as the editor is designed after DAWs' modulation in `docs/mockups/graph-daw.html`, which supersedes the earlier Graph mockups. `docs/model-review.md` reviews that model against Unity, Unreal, Blender and DAWs.
-10. `docs/loops-plan.md`: loops in Play (built, step 74; the next stage, from DJ tools, proposed): the person's acts captured and played back as a source, the first of a set of operations on signals over time, with a mockup in `docs/mockups/loops.html`.
+10. `docs/loops-plan.md`: loops in Play (built, step 74; aligned to a tempo, step 81, mockup `docs/mockups/tempo.html`; the rest of the next stage, from DJ tools, proposed): the person's acts captured and played back as a source, the first of a set of operations on signals over time, with a mockup in `docs/mockups/loops.html`.
 
 ## Layout
 
@@ -31,7 +31,7 @@ web/                     the app: one consumer of the engine
   vocabulary.ts          the inputs the scene defines, read at run time; the six defaults (hit, note, expression, ...) as data (docs/signals-plan.md)
   bindings.ts            what a tap, a hold and each key give, and how strong a touch is from its properties, as data
   acts.ts                what the person does (holds, sources started), in one place, so loops can record it
-  sources/               metronome and holder; a loop of acts (loop); a sound's marks (clip), editing them (marks), its levels (levels), trimming it (trim) and the wand that suggests marks (analyse)
+  sources/               metronome and holder; a loop of acts (loop), tempo and the 1/16 grid (tempo); a sound's marks (clip), editing them (marks), its levels (levels), trimming it (trim) and the wand that suggests marks (analyse)
   audio/                 imported sounds: kept in IndexedDB, played with Web Audio; the example wind-up
   render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
   ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, transport, timeline, console, project, the Graph (graph-view, its model entity-graph), sounds, the clip editor, the soundboard and the looper

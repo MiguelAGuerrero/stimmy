@@ -128,7 +128,7 @@ interface Source {
   value: number;
 }
 const sources: Source[] = [
-  { name: "metronome", what: "taps every period", patch: metronomePatch, drives: BINDINGS.touch.tap, cycle: "beat", settings: { period: { value: 1, min: 0.3, max: 2, step: 0.05 } }, value: 0 },
+  { name: "metronome", what: "taps every period", patch: metronomePatch, drives: BINDINGS.touch.tap, cycle: "beat", settings: { period: { value: 1, min: 0.3, max: 2, step: 0.01 } }, value: 0 },
   { name: "holder", what: "holds, then lets go", patch: holderPatch, drives: BINDINGS.touch.hold, cycle: "hand", settings: { hold: { value: 2, min: 0.2, max: 5, step: 0.1 }, release: { value: 3, min: 0.2, max: 5, step: 0.1 } }, value: 0 },
 ];
 /** Switch a source on, heard by every entity that listens, or off. */
@@ -174,7 +174,14 @@ const acts = createActs(hand, (name, down) => {
   else sounds?.stop(id);
 });
 /** Loops of what the person did, in Play (ui/looper.ts): stepped with the scene. */
-const looper = attachLooper(document.querySelector("#looper")!, acts);
+const looper = attachLooper(document.querySelector("#looper")!, acts, {
+  // The tempo is the metronome's: one beat a period.
+  period: () => sources.find((source) => source.name === "metronome")!.settings.period!.value,
+  setPeriod: (period) => {
+    setTempoPeriod(period);
+    transport.showTempo();
+  },
+});
 
 /**
  * What each entity heard this frame, by input: its sliders and the hand,
@@ -500,18 +507,24 @@ function showPatch(): void {
 
 const player = createPlayer();
 
+/**
+ * The tempo, as the metronome's period in seconds: set from the top bar and
+ * from tap tempo in Play. On the setting's step, so the device chain's field
+ * stays valid; only that field is rewritten, not the panels, so a pad held
+ * meanwhile is not let go.
+ */
+function setTempoPeriod(period: number): void {
+  const setting = metronome.settings.period!;
+  setting.value = +Math.min(Math.max(Math.round(period / setting.step) * setting.step, setting.min), setting.max).toFixed(4);
+  const field = patchSection.querySelector<HTMLInputElement>('input[aria-label="metronome period"]');
+  if (field !== null) field.value = String(setting.value);
+}
+
 // The transport, in the top bar (ui/transport.ts).
 const metronome = sources.find((source) => source.name === "metronome")!;
 const transport = attachTransport(document.querySelector("#topbar")!, {
   tempo: () => ({ period: metronome.settings.period!.value, on: metronome.state !== undefined }),
-  setPeriod: (period) => {
-    // On the setting's step, so the device chain's field stays valid; only that
-    // field is rewritten, not the panels, so a pad held meanwhile is not let go.
-    const setting = metronome.settings.period!;
-    setting.value = +Math.min(Math.max(Math.round(period / setting.step) * setting.step, setting.min), setting.max).toFixed(4);
-    const field = patchSection.querySelector<HTMLInputElement>('input[aria-label="metronome period"]');
-    if (field !== null) field.value = String(setting.value);
-  },
+  setPeriod: setTempoPeriod,
   changed: () => {
     needsDraw = true;
     // Pausing the scene pauses the sounds, so their marks stay in step with it.

@@ -7,15 +7,21 @@
 //            with silence; acts by loops are never recorded
 //   close    the loop's length runs to the moment it is closed. A stop with no
 //            start in the recording is dropped; a hold still down is let go
-//            at the loop's end
+//            at the loop's end. Aligned (`Align`), every act moves to the
+//            nearest line of a grid on the shared clock, and the length
+//            rounds to whole beats
 //   play     each step gives the acts whose time it passes, wrapping at the
-//            end; a muted loop keeps its time and gives nothing. What a loop
+//            end, in step with the shared clock where the loop began (its
+//            origin); a muted loop keeps its time and gives nothing.
+//
+// Times are on the caller's clock, in any unit: the looper gives beats, so a
+// loop follows the tempo. What a loop
 //            holds is its own, under its own owner, and is let go of when it
 //            is muted or removed
 
 import { isLoopOwner, LOOP_OWNER, type Act, type Target } from "../acts.ts";
 
-/** An act at a time: seconds from the loop's start. */
+/** An act at a time from the loop's start. */
 export interface TimedAct extends Act {
   readonly at: number;
 }
@@ -31,10 +37,23 @@ export interface Recording {
 }
 
 export interface Loop {
+  /** In order of time. */
   readonly acts: readonly TimedAct[];
-  /** Seconds. */
   readonly length: number;
+  /** Where the loop's 0 is on the shared clock: playing keeps it there. */
+  readonly origin: number;
 }
+
+/** A grid to align to: its lines every `grid`, and lengths in whole `beat`s (a 1/16 note is a quarter of a beat). */
+export interface Align {
+  readonly grid: number;
+  readonly beat: number;
+}
+
+/** `x` modulo `m`, never negative. */
+const wrap = (x: number, m: number) => ((x % m) + m) % m;
+/** The nearest line of a grid, to the millionth, so lines add up exactly. */
+export const snap = (x: number, grid: number) => Math.round(Math.round(x / grid) * grid * 1e6) / 1e6;
 
 /** A loop playing: where it is, whether it is muted, and what it holds now. */
 export interface LoopPlay {
@@ -63,30 +82,43 @@ export function record(recording: Recording, act: Act, now: number): void {
   recording.acts.push({ ...act, at: now - recording.start });
 }
 
-/** Close a recording at `now`: a loop, or nothing if no act was recorded. */
-export function close(recording: Recording, now: number): Loop | undefined {
+/** Close a recording at `now`: a loop, or nothing if no act was recorded. Aligned to `align`, if given. */
+export function close(recording: Recording, now: number, align?: Align): Loop | undefined {
   if (recording.start === undefined || recording.acts.length === 0) return undefined;
-  const length = Math.max(now - recording.start, SHORTEST_LOOP);
+  const start = recording.start;
+  const origin = align === undefined ? start : snap(start, align.grid);
+  const length = align === undefined
+    ? Math.max(now - start, SHORTEST_LOOP)
+    : Math.max(align.beat, Math.round((now - origin) / align.beat) * align.beat);
+  // Each act where it lands on the grid, within the loop: one played after a
+  // length rounded down comes round to its start.
+  const place = (at: number) => (align === undefined ? at : wrap(snap(start + at, align.grid) - origin, length));
   const acts: TimedAct[] = [];
   const down = new Map<string, TimedAct>();
   for (const act of recording.acts) {
     const key = keyOf(act.target, act.owner);
     if (act.down) {
       down.set(key, act);
-      acts.push(act);
+      acts.push({ ...act, at: place(act.at) });
     } else if (down.delete(key)) {
-      acts.push(act);
+      acts.push({ ...act, at: place(act.at) });
     }
   }
   // A hold still down is let go at the end. A source started plays out: it is
   // not stopped, as a finger lifting from a pad does not stop its sound.
   for (const act of down.values()) if ("entity" in act.target) acts.push({ ...act, down: false, at: length });
-  return { acts, length };
+  // In order of time; acts that land together keep the order they came in (a tap's start before its stop).
+  acts.sort((a, b) => a.at - b.at);
+  return { acts, length, origin };
 }
 
-/** Start playing a loop as loop number `n`, from its beginning. */
-export function play(loop: Loop, n: number): LoopPlay {
-  return { loop, owner: `${LOOP_OWNER}${n} `, position: 0, muted: false, held: new Map() };
+/**
+ * Start playing a loop as loop number `n`, at `now` on the shared clock: where
+ * the clock says it is, counted from its origin. Closed at once, unaligned,
+ * that is its beginning.
+ */
+export function play(loop: Loop, n: number, now = loop.origin): LoopPlay {
+  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map() };
 }
 
 /** The act as this loop does it: under its own owner, so it never cancels a finger's hold or another loop's. */

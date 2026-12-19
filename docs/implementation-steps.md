@@ -1330,6 +1330,19 @@ Checked: type check, 285 tests, among them: the energy line's example peaks at 1
 
 The owner: "multi selection of points would be nice". Their choices: a box, and delete, drag together and one curve for all. A drag across empty level lane (which did nothing since step 63) draws a box; let go, the points inside are chosen: one as one, several together. Several chosen are lit; dragging any of them moves them all by the finger's move in time and value (`moveGroup` in `web/sources/levels.ts`: the time is held back so none passes a point left behind or the sound's ends, each value kept in range); the detail names how many and their span, sets one curve for every segment after them (`setCurves`), and deletes them (`removePoints`, and the Delete key). Each is one Undo step. Touching one of them without dragging chooses just it; touching empty lane still adds a point. The choice lets go when anything else is chosen or the lane's points change otherwise (Undo, a point added). Checked: type check, 286 tests (steps 74 to 79 merged in), build; on an emulated phone, a box chose 4 of the wind-up's 6 followed points, a drag moved all 4 by 0.16 s and down (one held at 0), Step set their curves, Delete 4 removed them, and Undo brought them back.
 
+### Step 81: loops land on a 1/16 grid, on a shared tempo (the owner's ask)
+
+The owner: taps should land on a beat or a note, thinking in tempo and measures, at 1/16 for now; tempo, because it lets loops agree with each other. Mockup: `docs/mockups/tempo.html`.
+
+- **Loops are timed in beats** on one shared clock (the looper's, moved on each step by `dt / period`, the period being the metronome's). Changing the tempo speeds every loop together.
+- **With the grid on** (the default), what a loop records lands on the nearest sixteenth of that clock, and its length rounds to whole beats (at least one). A loop plays in step with the clock from where it began (its `origin`), so stacked loops agree, and one closed a little late still lands on the one. A live tap is never held back: only what the loop keeps moves. `close(recording, now, {grid, beat})` and `play(loop, n, now)` in `web/sources/loop.ts`; an act played after a length rounded down comes round to the start.
+- **The tempo bar**, in Play above the loops (`web/ui/looper.ts`): the tempo in BPM, which tapped three times or more sets the tempo from the gaps (`tapTempo`, `web/sources/tempo.ts`, the last four gaps, a gap over 2 s starting again); one 4/4 measure in sixteenths with the current one lit; and the grid, 1/16 or off. Off, loops keep the timing as played, still in beats. The tempo is the metronome's, shared with the top bar (`setTempoPeriod` in `main.ts`), now on a step of 0.01 s.
+- A ring shows its length in beats ("4♩") and a dot for each beat.
+
+Not done: the metronome's own beat is not yet in phase with the loops' clock; the clock pauses while the page rests with nothing playing (armed, it runs). Other grids (1/8, triplets) and quantize strength are for later.
+
+Checked: type check, 289 tests (alignment, wrapping, the measure's sixteenths, tap tempo), build; on an emulated phone the tempo bar shows and lights its sixteenths in turn, tap tempo sets the tempo, a recorded loop's length is whole beats, the grid turns off; loops record and replay as before.
+
 ## Not built yet, or open
 
 | Item | Status |
