@@ -1,8 +1,12 @@
-// Trimming a sound: keeping only the part from `start` to `end`, as a
-// traditional audio editor's "Trim to selection" does. The audio is cut for
-// good (the owner's choice), so the marks and the levels drawn over it move
-// with it: what lay outside goes, what crossed an edge is cut at it, and the
-// rest shifts so the kept part starts at 0. Pure, like the marks' edits.
+// Trimming a sound. Trim narrows the part that plays, from `start` to `end`
+// in the file's own seconds, and keeps the rest: the audio, and the marks
+// and levels outside, unheard, back when the part is widened (`Part`,
+// `partOf`, `setPart`, `marksIn`; the owner's choice, step 92, reverting
+// step 46's cut). Apply then cuts the audio for good, as a traditional
+// audio editor's "Trim to selection" does, so the marks and the levels drawn
+// over it move with it: what lay outside goes, what crossed an edge is cut at
+// it, and the rest shifts so the kept part starts at 0. Pure, like the marks'
+// edits.
 //
 // `quietEnds` finds the part worth keeping: from the first sound louder than a
 // share of the peak to the last, with a little room either side.
@@ -20,6 +24,41 @@ export const QUIET = 0.01;
 export const ROOM = 0.05;
 
 const round = (seconds: number) => Math.round(seconds * 100) / 100;
+
+/** The part of a sound that plays, in the file's seconds. */
+export interface Part {
+  readonly start: number;
+  readonly end: number;
+}
+/** What plays of `sound`: its part, or all of it. */
+export const partOf = (sound: { readonly length: number; readonly part?: Part | undefined }): Part => sound.part ?? { start: 0, end: sound.length };
+/** Whether `part` is all of a sound `length` long. */
+export const isWhole = (part: Part, length: number): boolean => part.start <= 1e-6 && part.end >= length - 1e-6;
+/**
+ * The part from `a` to `b` (either way round) of a sound `length` long, kept
+ * within it; undefined when it is all of it (no part), or when it would be
+ * shorter than SHORTEST_SOUND, which `tooShort` then says.
+ */
+export function setPart(length: number, a: number, b: number): { part: Part | undefined } | { tooShort: true } {
+  const start = Math.max(0, Math.min(a, b, length));
+  const end = Math.min(length, Math.max(a, b, 0));
+  if (end - start < SHORTEST_SOUND - 1e-9) return { tooShort: true };
+  return { part: isWhole({ start, end }, length) ? undefined : { start, end } };
+}
+/** The marks heard when `part` plays: moments within it, holds cut at its edges; in the file's time, unmoved. */
+export function marksIn(marks: readonly Mark[], part: Part): Mark[] {
+  const kept: Mark[] = [];
+  for (const mark of marks) {
+    if (!isSpan(mark)) {
+      if (mark.at >= part.start - 1e-9 && mark.at <= part.end + 1e-9) kept.push(mark);
+      continue;
+    }
+    const a = Math.max(mark.start, part.start);
+    const b = Math.min(mark.end, part.end);
+    if (b - a >= SHORTEST - 1e-9) kept.push(a === mark.start && b === mark.end ? mark : { ...mark, start: a, end: b });
+  }
+  return kept;
+}
 
 /** The marks of a sound trimmed to the `length` seconds from `start`, in the trimmed sound's time. */
 export function trimMarks(marks: readonly Mark[], start: number, length: number): Mark[] {

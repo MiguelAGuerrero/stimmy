@@ -48,3 +48,29 @@ test("a cut is faded at its cut edges only", () => {
   assert.equal(middle[0], 0);
   assert.equal(middle.at(-1), 1);
 });
+
+test("a trim narrows the part that plays, keeping the rest; all of it is no part", async () => {
+  const { setPart, partOf, isWhole, SHORTEST_SOUND } = await import("../web/sources/trim.ts");
+  assert.deepEqual(setPart(4, 3, 1), { part: { start: 1, end: 3 } }, "either way round");
+  assert.deepEqual(setPart(4, -1, 9), { part: undefined }, "all of it, and beyond: no part");
+  assert.deepEqual(setPart(4, 1, 1 + SHORTEST_SOUND / 2), { tooShort: true });
+  assert.deepEqual(partOf({ length: 4 }), { start: 0, end: 4 });
+  assert.deepEqual(partOf({ length: 4, part: { start: 1, end: 2 } }), { start: 1, end: 2 });
+  assert.ok(isWhole({ start: 0, end: 4 }, 4) && !isWhole({ start: 0.5, end: 4 }, 4));
+});
+
+test("the marks heard in a part: moments within it, holds cut at its edges, none moved", async () => {
+  const { marksIn } = await import("../web/sources/trim.ts");
+  const marks = [
+    { word: "hit", at: 0.5, strength: 1 },
+    { word: "hit", at: 1.5, strength: 1 },
+    { word: "note", start: 0.2, end: 1.8, strength: 1 },
+    { word: "note", start: 2.5, end: 3, strength: 1 },
+  ];
+  const heard = marksIn(marks, { start: 1, end: 2 });
+  assert.deepEqual(heard, [
+    { word: "hit", at: 1.5, strength: 1 },
+    { word: "note", start: 1, end: 1.8, strength: 1 },
+  ]);
+  assert.equal(marksIn(marks, { start: 0, end: 4 })[0], marks[0], "a mark inside is the same mark");
+});

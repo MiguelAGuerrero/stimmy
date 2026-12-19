@@ -40,7 +40,7 @@
 import { inMemory, type SoundRecord } from "../audio/store.ts";
 import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
 import { wavFile } from "../audio/example.ts";
-import { cutSamples, quietEnds, SHORTEST_SOUND, trimLevels, trimMarks } from "../sources/trim.ts";
+import { cutSamples, partOf, quietEnds, setPart, SHORTEST_SOUND, trimLevels, trimMarks, type Part } from "../sources/trim.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
@@ -50,8 +50,12 @@ import { inputNames, markWords, plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf }
 
 export interface ClipHost {
   buffer(record: SoundRecord): Promise<AudioBuffer>;
-  /** Play `record` from `from` seconds; `ended` when it stops by itself. It loops if the sound is set to, unless `loop` says otherwise. */
-  play(record: SoundRecord, from: number, ended?: () => void, loop?: boolean): Promise<void>;
+  /**
+   * Play `record` from `from` seconds; `ended` when it stops by itself. It
+   * loops if the sound is set to, unless `loop` says otherwise. It plays the
+   * sound's part, or `range` (a selection, heard even outside the part).
+   */
+  play(record: SoundRecord, from: number, ended?: () => void, loop?: boolean, range?: { start: number; end: number }): Promise<void>;
   stop(record: SoundRecord): void;
   /** Keep the changed record, and show it. */
   save(record: SoundRecord): void;
@@ -102,6 +106,8 @@ interface Before {
   readonly audio?: Pick<SoundRecord, "bytes" | "length" | "peaks">;
   /** The selection to show again when this step is undone or redone. */
   readonly selection?: Selection;
+  /** The part that played (a trim kept the rest): undone with the step. */
+  readonly part?: Part | undefined;
 }
 /** A part of a sound, in seconds. */
 interface Selection {
@@ -145,8 +151,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         ${tool("redo", "↷", "Redo", "Redo (Ctrl+Shift+Z)")}
       </div>
       <div role="group" aria-label="Audio">
-        ${tool("trim", "✂", "Trim", "Trim to selection: keep only the selected part, cutting the rest")}
-        ${tool("trim-silence", "⇥⇤", "Trim silence", "Cut the quiet start and end")}
+        ${tool("trim", "✂", "Trim", "Trim to selection: only the selected part plays; the rest is kept, to widen it again")}
+        ${tool("trim-silence", "⇥⇤", "Trim silence", "Narrow the part to the sound within its quiet start and end")}
+        ${tool("apply-trim", "✓", "Apply", "Apply the trim: cut the audio, marks and levels outside the part, for good")}
       </div>
       <div role="group" aria-label="Marks">
         ${tool("wand", "✨", "Wand", "Mark it again from its loudness")}
@@ -218,6 +225,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const selectButton = $<HTMLButtonElement>(".select-tool");
   const handButton = $<HTMLButtonElement>(".hand-tool");
   const trimButton = $<HTMLButtonElement>(".trim");
+  const applyButton = $<HTMLButtonElement>(".apply-trim");
   const silenceButton = $<HTMLButtonElement>(".trim-silence");
   const fitButton = $<HTMLButtonElement>(".fit");
   const selStart = $<HTMLInputElement>(".sel-start");
@@ -227,7 +235,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
   const JOBS: Record<string, string> = {
     play: "view trim lanes heard", "loop-toggle": "view trim lanes heard", undo: "view trim lanes heard", redo: "view trim lanes heard",
-    trim: "trim", "trim-silence": "trim", "select-tool": "trim", "hand-tool": "trim",
+    trim: "trim", "trim-silence": "trim", "apply-trim": "trim", "select-tool": "trim", "hand-tool": "trim",
     wand: "lanes", record: "lanes", follow: "lanes", "add-point": "lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
@@ -333,7 +341,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (stack?.at(-1) !== before) return;
     if (JSON.stringify(before.marks) === JSON.stringify(record!.marks) && JSON.stringify(before.levels) === JSON.stringify(record!.levels ?? [])) stack.pop();
   };
-  const now_ = (): Before => ({ marks: record!.marks, levels: record!.levels ?? [], auto: record!.auto });
+  const now_ = (): Before => ({ marks: record!.marks, levels: record!.levels ?? [], auto: record!.auto, part: record!.part });
   /** Keep `marks` as the sound's, with the old ones kept for Undo. */
   const change = (marks: readonly Mark[] | undefined, auto = false, quiet = false) => {
     if (record === undefined || marks === undefined) return false;
@@ -355,12 +363,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     other.set(it.id, stack);
     chosen = undefined;
     chosenPoint = undefined;
-    const { marks, levels, auto, audio } = step;
+    const { marks, levels, auto, audio, part } = step;
     if (audio !== undefined) {
       host.stop(it);
       selection = step.selection !== undefined && audio.length > it.length ? step.selection : undefined;
     }
-    host.save({ ...it, marks, levels, auto, ...(audio ?? {}) });
+    host.save({ ...it, marks, levels, auto, part, ...(audio ?? {}) });
   };
   const undo = () => {
     const before = record && undos.get(record.id)?.pop();
@@ -441,6 +449,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       redoButton.disabled = true;
       trimButton.disabled = true;
       silenceButton.disabled = true;
+      applyButton.disabled = true;
       chosen = undefined;
       chosenPoint = undefined;
       showDetail();
@@ -518,26 +527,28 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // ---- The selection, the tools and trimming --------------------------------
 
   const round = (t: number) => Math.round(t * 100) / 100;
-  /** Set the selection, kept inside the sound and at least SHORTEST_SOUND long; the whole sound is none. */
+  /** Set the selection, kept inside the sound and at least SHORTEST_SOUND long; the part that plays (all of it, untrimmed) is none. */
   const select = (next: Selection | undefined) => {
     if (next !== undefined && record !== undefined) {
       const start = Math.max(0, Math.min(next.start, next.end));
       const end = Math.min(record.length, Math.max(next.start, next.end));
-      next = end - start < SHORTEST_SOUND - 1e-9 || (start <= 0.005 && end >= record.length - 0.005) ? undefined : { start, end };
+      const part = partOf(record);
+      next = end - start < SHORTEST_SOUND - 1e-9 || (Math.abs(start - part.start) <= 0.005 && Math.abs(end - part.end) <= 0.005) ? undefined : { start, end };
     }
     selection = record === undefined ? undefined : next;
     showSelection();
     updateUndo();
     draw();
   };
-  /** The selection's fields: its start and end, or the whole sound's. */
+  /** The selection's fields: its start and end, or the part's that plays (all of it, untrimmed). */
   const showSelection = () => {
-    const [a, b] = selection === undefined ? [0, record?.length ?? 0] : [selection.start, selection.end];
+    const part = record === undefined ? { start: 0, end: 0 } : partOf(record);
+    const [a, b] = selection === undefined ? [part.start, part.end] : [selection.start, selection.end];
     for (const [input, v] of [[selStart, a], [selEnd, b]] as const) {
       input.max = String(record?.length ?? 0);
       if (document.activeElement !== input) input.value = v.toFixed(2);
     }
-    selLength.textContent = selection === undefined ? "all of it" : `${(b - a).toFixed(2)} s`;
+    selLength.textContent = selection === undefined ? (record?.part === undefined ? "all of it" : `the part, ${(b - a).toFixed(2)} s`) : `${(b - a).toFixed(2)} s`;
   };
   const typed = (input: HTMLInputElement, edge: "start" | "end") => {
     const v = input.value.trim() === "" ? NaN : Number(input.value);
@@ -570,16 +581,42 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       host.stop(record);
       return;
     }
-    const from = selection?.start ?? (cursor >= record.length ? 0 : cursor);
-    void host.play(record, from).then(() => {
+    // A selection plays as it is, even outside the part (to hear what widening it would bring); else the part, from the cursor within it.
+    const part = partOf(record);
+    const from = selection?.start ?? (cursor < part.start || cursor >= part.end ? part.start : cursor);
+    void host.play(record, from, undefined, undefined, selection).then(() => {
       playTo = selection === undefined || record === undefined ? undefined : { play: player.playing(record.id), at: selection.end };
     });
   });
 
   /**
+   * Narrow (or widen) the part that plays to `start` to `end`: nothing is
+   * cut, the rest of the audio and its marks are kept, unheard. One Undo step.
+   */
+  const narrow = (start: number, end: number, what: string) => {
+    if (record === undefined || recording !== undefined) return;
+    const set = setPart(record.length, start, end);
+    if ("tooShort" in set) {
+      host.say(`A sound can't be shorter than ${SHORTEST_SOUND} s.`);
+      return;
+    }
+    push({ ...now_(), selection: selection ?? partOf(record) });
+    host.stop(record);
+    selection = undefined;
+    const part = partOf({ length: record.length, part: set.part });
+    if (cursor < part.start || cursor > part.end) cursor = part.start;
+    host.save({ ...record, part: set.part });
+    host.say(
+      set.part === undefined
+        ? `${what}: all of it plays again.`
+        : `${what}: plays ${seconds(part.start)} to ${seconds(part.end)}. The rest is kept: drag a handle out and Trim to widen it, or ✓ Apply to cut it for good.`,
+      undoAction(),
+    );
+  };
+  /**
    * Keep only `start` to `end` of the sound, for good: the audio is cut and
-   * stored as a WAV, the marks and levels move with it. Undo brings it back
-   * while the sound stays chosen.
+   * stored as a WAV, the marks and levels move with it, and it plays all of
+   * what is left. Undo brings it back while the sound stays chosen.
    */
   const trim = async (start: number, end: number, what: string) => {
     if (record === undefined || recording !== undefined) return;
@@ -615,30 +652,39 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       peaks: peaksOf(samples),
       marks: trimMarks(it.marks, start, length),
       levels: trimLevels(it.levels ?? [], start, length),
+      part: undefined,
     });
     zoomTo(0);
-    host.say(`${what}: kept ${seconds(start)} to ${seconds(end)}, now ${seconds(length)} long. Undo brings the rest back until you choose another sound.`, undoAction());
+    host.say(`${what}: kept ${seconds(start)} to ${seconds(end)}, now ${seconds(length)} long; the rest is gone. Undo brings it back until you choose another sound.`, undoAction());
   };
   trimButton.addEventListener("click", () => {
-    if (selection !== undefined) void trim(selection.start, selection.end, "Trimmed");
+    if (selection !== undefined) narrow(selection.start, selection.end, "Trimmed");
+  });
+  applyButton.addEventListener("click", () => {
+    const part = record?.part;
+    if (part !== undefined) void trim(part.start, part.end, "Applied");
   });
   silenceButton.addEventListener("click", async () => {
     if (record === undefined || recording !== undefined) return;
     const it = record;
     const buffer = await host.buffer(it);
     if (record?.id !== it.id) return;
-    const ends = quietEnds(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate));
+    // Within the part that plays: its quiet ends, found in its own samples.
+    const part = partOf(it);
+    const rate = buffer.sampleRate;
+    const samples = monoSamples(buffer, it.length).subarray(Math.round(part.start * rate), Math.round(part.end * rate));
+    const ends = quietEnds(volumeCurve(samples, rate));
     if (ends === undefined) {
       host.say(`${it.name} is silent all through: nothing to keep.`);
       return;
     }
-    const start = round(ends.start);
-    const end = Math.min(it.length, ends.end);
-    if (start <= 0.01 && end >= it.length - 0.01) {
+    const start = round(part.start + ends.start);
+    const end = Math.min(part.end, part.start + ends.end);
+    if (start <= part.start + 0.01 && end >= part.end - 0.01) {
       host.say(`${it.name} has no silence at either end to trim.`);
       return;
     }
-    await trim(start, end, "Trimmed the silence");
+    narrow(start, end, "Trimmed the silence");
   });
 
   // The toolbar is one Tab stop: arrows move along its buttons (a traditional toolbar's keys).
@@ -669,7 +715,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // of the selection; elsewhere, with the Select tool it selects, with the
   // Hand tool it scrolls.
   /** The selection's edges, or the sound's ends: where the trim handles are. */
-  const edges = () => selection ?? { start: 0, end: record!.length };
+  const edges = () => selection ?? partOf(record!);
   /** Whether the wave selects and its handles show: always on a larger screen, with the Trim tool on a phone. */
   const trimming = () => job === "" || job === "trim";
   const HANDLE = 22;
@@ -1602,6 +1648,13 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     const { g } = fit(headCanvas);
     const left = scroller.scrollLeft;
+    // Outside the part that plays (a trim keeps it): dimmed over every lane, there to widen into.
+    if (record.part !== undefined) {
+      g.fillStyle = "#07080fb8";
+      const [a, b] = [xOf(record.part.start) - left, xOf(record.part.end) - left];
+      if (a > 0) g.fillRect(0, 0, a, h);
+      if (b < w) g.fillRect(b, 0, w - b, h);
+    }
     if (playing !== undefined) {
       g.fillStyle = "#fff";
       g.fillRect(xOf(playing.position()) - left - 1, 0, 2, h);
@@ -1934,6 +1987,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     redoButton.disabled = busy || (redos.get(record!.id)?.length ?? 0) === 0;
     trimButton.disabled = busy || selection === undefined;
     silenceButton.disabled = busy;
+    applyButton.disabled = busy || record!.part === undefined;
     roving();
   };
 

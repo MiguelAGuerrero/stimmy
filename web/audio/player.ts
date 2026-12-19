@@ -5,20 +5,28 @@
 // starts it again, the old voices fading out under the new. Voices are
 // pooled: at most VOICES_PER_SOUND of one sound and VOICES in all, the oldest
 // fading out to make room. Stopping fades out over a few milliseconds, so it
-// does not click. A sound set to loop plays its wave round and round, without
-// a seam, until stopped.
+// does not click. A voice plays a part of its buffer (a trimmed sound's part,
+// or a selection being heard). A sound set to loop plays its part round and
+// round, without a seam, until stopped.
 
 export interface Playing {
   readonly id: string;
-  /** Seconds into the sound, from the audio clock. */
+  /** Seconds into the sound (the file's), from the audio clock: within `start` to `end`. */
   position(): number;
-  readonly length: number;
+  /** The part it plays, in the sound's seconds. */
+  readonly start: number;
+  readonly end: number;
   /** Where in the sound this play started, in seconds. */
   readonly from: number;
-  /** Whether it plays round and round: `position` then wraps to 0 at `length`. */
+  /** Whether it plays round and round: `position` then wraps from `end` to `start`. */
   readonly loop: boolean;
-  /** Seconds of sound heard since `from`, plus `from`: counting on past `length` while it loops. */
+  /** Seconds into its part, from `start`: counting on past the part's length while it loops. */
   travelled(): number;
+}
+/** A part of a sound, in its seconds. */
+export interface Span {
+  readonly start: number;
+  readonly end: number;
 }
 
 export interface Player {
@@ -30,12 +38,13 @@ export interface Player {
   /** Decode a file into audio, refusing what the browser cannot read. */
   decode(bytes: Blob): Promise<AudioBuffer>;
   /**
-   * Play `buffer` as `id` from `from` seconds to `length`: a new voice. With
-   * `overlap`, over any voices of `id` already playing; without, they fade out
-   * under it. `ended` is told when this voice ends by itself. With `loop`, it
-   * plays from 0 again each time it reaches `length`, and ends only when stopped.
+   * Play `part` of `buffer` as `id`, from `from` seconds (its start, unless
+   * said) to its end: a new voice. With `overlap`, over any voices of `id`
+   * already playing; without, they fade out under it. `ended` is told when
+   * this voice ends by itself. With `loop`, it plays from the part's start
+   * again each time it reaches its end, and ends only when stopped.
    */
-  play(id: string, buffer: AudioBuffer, length: number, ended: () => void, from?: number, overlap?: boolean, loop?: boolean): Playing;
+  play(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from?: number, overlap?: boolean, loop?: boolean): Playing;
   /** Stop every voice of `id`. */
   stop(id: string): void;
   /** The newest voice of `id`, if any plays: its playhead is the one shown. */
@@ -137,9 +146,9 @@ export function createPlayer(): Player {
     void old.close().catch(() => undefined);
     silence(audio());
     // Every voice plays on, as many as there were.
-    for (const entry of playing) if (entry.at < entry.length) start(entry.id, entry.buffer, entry.length, entry.ended, entry.at, true, entry.playing.loop);
+    for (const entry of playing) if (entry.playing.loop || entry.at < entry.part.end) start(entry.id, entry.buffer, entry.part, entry.ended, entry.at, true, entry.playing.loop);
   };
-  interface Entry { id: string; node: AudioBufferSourceNode; gain: GainNode; playing: Playing; buffer: AudioBuffer; length: number; ended: () => void }
+  interface Entry { id: string; node: AudioBufferSourceNode; gain: GainNode; playing: Playing; buffer: AudioBuffer; part: Span; ended: () => void }
   /** Every voice playing, oldest first. */
   const voices: Entry[] = [];
 
@@ -157,7 +166,10 @@ export function createPlayer(): Player {
     for (const entry of voices.filter((v) => v.id === id)) silenceVoice(entry, fade);
   };
 
-  function start(id: string, buffer: AudioBuffer, length: number, ended: () => void, from = 0, overlap = false, loop = false): Playing {
+  function start(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from = part.start, overlap = false, loop = false): Playing {
+    const { start: first, end: last } = part;
+    const length = last - first;
+    from = Math.min(Math.max(from, first), last);
     if (!overlap) stop(id, RETRIGGER_FADE);
     // The pool: the oldest voice of this sound, then the oldest of all, fades out to make room.
     const own = voices.filter((v) => v.id === id);
@@ -167,22 +179,22 @@ export function createPlayer(): Player {
     const node = ctx.createBufferSource();
     // A loop goes round its whole buffer, never between set points: iOS Safari
     // played a source with loopStart and loopEnd set as silence (the owner's
-    // report, step 91). A file longer than what is played (its first 60 s)
-    // loops a buffer of that part alone.
-    node.buffer = loop && length < buffer.duration - 1e-3 ? trimmed(buffer, length) : buffer;
+    // report, step 91). A part of the buffer loops a buffer of that part alone.
+    const whole = first <= 1e-6 && last >= buffer.duration - 1e-3;
+    node.buffer = loop && !whole ? sliced(buffer, first, last) : buffer;
     const gain = ctx.createGain();
     node.connect(gain).connect(ctx.destination);
     const begun = ctx.currentTime;
     if (loop) {
       node.loop = true;
-      node.start(begun, from);
-    } else node.start(begun, from, Math.max(0, length - from));
-    const travelled = () => from + ctx.currentTime - begun;
+      node.start(begun, whole ? from : from - first);
+    } else node.start(begun, from, Math.max(0, last - from));
+    const travelled = () => from - first + ctx.currentTime - begun;
     const playing: Playing = {
-      id, length, from, loop, travelled,
-      position: () => (loop && length > 0 ? travelled() % length : Math.min(travelled(), length)),
+      id, start: first, end: last, from, loop, travelled,
+      position: () => first + (loop && length > 0 ? travelled() % length : Math.min(travelled(), length)),
     };
-    const entry: Entry = { id, node, gain, playing, buffer, length, ended };
+    const entry: Entry = { id, node, gain, playing, buffer, part, ended };
     node.onended = () => {
       const at = voices.indexOf(entry);
       if (at < 0) return;
@@ -266,6 +278,15 @@ export function peaksOf(samples: Float32Array, count = 600): number[] {
     loudest = Math.max(loudest, top);
   }
   return loudest === 0 ? peaks : peaks.map((p) => +(p / loudest).toFixed(3));
+}
+
+/** `buffer` from `start` to `end` seconds, as a buffer of its own: a part to loop. */
+export function sliced(buffer: AudioBuffer, start: number, end: number): AudioBuffer {
+  const a = Math.max(0, Math.min(buffer.length, Math.round(start * buffer.sampleRate)));
+  const b = Math.max(a + 1, Math.min(buffer.length, Math.round(end * buffer.sampleRate)));
+  const out = new AudioBuffer({ length: b - a, numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
+  for (let c = 0; c < buffer.numberOfChannels; c++) out.copyToChannel(buffer.getChannelData(c).subarray(a, b), c);
+  return out;
 }
 
 /** `buffer`'s first `seconds`, as a buffer of its own, so a long file's rest is not kept. */

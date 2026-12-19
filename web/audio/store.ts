@@ -6,6 +6,7 @@
 
 import type { Mark } from "../sources/clip.ts";
 import type { LevelLane } from "../sources/levels.ts";
+import type { Part } from "../sources/trim.ts";
 
 export interface SoundRecord {
   readonly id: string;
@@ -19,6 +20,12 @@ export interface SoundRecord {
   readonly marks: readonly Mark[];
   /** Automation: levels drawn over the sound, or following its loudness. Missing in sounds kept before step 50. */
   readonly levels?: readonly LevelLane[];
+  /**
+   * The part that plays, in the file's seconds; missing, all of it. Trim and
+   * Trim silence set it and keep the rest, audio and marks, until Apply cuts
+   * it for good (web/sources/trim.ts).
+   */
+  readonly part?: Part | undefined;
   /** Whether it plays round and round, its marks with it, until stopped (a pad then starts and stops it). Missing: once. */
   readonly loop?: boolean;
   /** Whether the marks are the wand's, untouched. */

@@ -31,20 +31,30 @@ class FakeContext {
   resume() { return Promise.resolve(); }
   suspend() { return Promise.resolve(); }
 }
+class FakeAudioBuffer {
+  readonly length: number; readonly numberOfChannels: number; readonly sampleRate: number; readonly duration: number;
+  copied: Float32Array[] = [];
+  constructor(o: { length: number; numberOfChannels: number; sampleRate: number }) {
+    this.length = o.length; this.numberOfChannels = o.numberOfChannels; this.sampleRate = o.sampleRate; this.duration = o.length / o.sampleRate;
+  }
+  copyToChannel(data: Float32Array, c: number) { this.copied[c] = data; }
+}
 Object.assign(globalThis, {
   AudioContext: FakeContext,
+  AudioBuffer: FakeAudioBuffer,
   document: { addEventListener() {}, hidden: false },
 });
 
 const { createPlayer, VOICES_PER_SOUND, VOICES } = await import("../web/audio/player.ts");
 const buffer = {} as AudioBuffer;
+const TWO = { start: 0, end: 2 };
 
 test("played with overlap, a sound plays over itself, each voice to its own end", () => {
   const player = createPlayer();
   started.length = 0;
   const ended: number[] = [];
-  player.play("a", buffer, 2, () => ended.push(1), 0, true);
-  player.play("a", buffer, 2, () => ended.push(2), 0, true);
+  player.play("a", buffer, TWO, () => ended.push(1), 0, true);
+  player.play("a", buffer, TWO, () => ended.push(2), 0, true);
   assert.equal(player.voices("a").length, 2);
   assert.equal(started.filter((s) => s.stopped).length, 0, "neither cut");
   started[0]!.end();
@@ -57,8 +67,8 @@ test("played without overlap, it starts again: the old voice fades out and does 
   const player = createPlayer();
   started.length = 0;
   const ended: string[] = [];
-  player.play("a", buffer, 2, () => ended.push("old"));
-  player.play("a", buffer, 2, () => ended.push("new"));
+  player.play("a", buffer, TWO, () => ended.push("old"));
+  player.play("a", buffer, TWO, () => ended.push("new"));
   assert.equal(player.voices("a").length, 1);
   assert.ok(started[0]!.stopped);
   started[0]!.end();
@@ -68,10 +78,10 @@ test("played without overlap, it starts again: the old voice fades out and does 
 test("the pool: at most VOICES_PER_SOUND of one sound and VOICES in all, the oldest making room", () => {
   const player = createPlayer();
   started.length = 0;
-  for (let i = 0; i < VOICES_PER_SOUND + 2; i++) player.play("a", buffer, 2, () => {}, 0, true);
+  for (let i = 0; i < VOICES_PER_SOUND + 2; i++) player.play("a", buffer, TWO, () => {}, 0, true);
   assert.equal(player.voices("a").length, VOICES_PER_SOUND);
   assert.ok(started[0]!.stopped && started[1]!.stopped && !started[2]!.stopped, "the two oldest made room");
-  for (let i = 0; i < VOICES; i++) player.play(`s${i % 10}`, buffer, 2, () => {}, 0, true);
+  for (let i = 0; i < VOICES; i++) player.play(`s${i % 10}`, buffer, TWO, () => {}, 0, true);
   const playing = ["a", ...Array.from({ length: 10 }, (_, i) => `s${i}`)].reduce((n, id) => n + player.voices(id).length, 0);
   assert.equal(playing, VOICES);
   player.stop("s1");
@@ -83,7 +93,7 @@ test("a looping voice plays round its length without end, its position wrapping 
   started.length = 0;
   const ended: number[] = [];
   const whole = { duration: 2 } as AudioBuffer;
-  const playing = player.play("a", whole, 2, () => ended.push(1), 0.5, false, true);
+  const playing = player.play("a", whole, TWO, () => ended.push(1), 0.5, false, true);
   const node = started.at(-1)!;
   assert.equal(node.loop, true);
   assert.equal(node.buffer, whole);
@@ -96,8 +106,32 @@ test("a looping voice plays round its length without end, its position wrapping 
   player.stop("a");
   assert.ok(node.stopped);
   assert.deepEqual(ended, [], "stopped, it does not say it ended");
-  const once = player.play("b", { duration: 5 } as AudioBuffer, 2, () => undefined);
+  const once = player.play("b", { duration: 5 } as AudioBuffer, TWO, () => undefined);
   ctx.currentTime += 9;
   assert.equal(once.loop, false);
   assert.equal(once.position(), 2, "a one-shot stops at its length");
+});
+
+test("a voice plays its part of the buffer: from its start, to its end; looping, round a buffer of that part alone", () => {
+  const player = createPlayer();
+  started.length = 0;
+  const ctx = FakeContext.last ?? new FakeContext();
+  const samples = new Float32Array(400).map((_, i) => i);
+  const buffer = { duration: 4, length: 400, sampleRate: 100, numberOfChannels: 1, getChannelData: () => samples } as unknown as AudioBuffer;
+  const once = player.play("a", buffer, { start: 1, end: 3 }, () => undefined, 0);
+  assert.equal(once.from, 1, "a start before the part is its start");
+  const base = FakeContext.last!.currentTime;
+  FakeContext.last!.currentTime = base + 0.5;
+  assert.ok(Math.abs(once.position() - 1.5) < 1e-9);
+  FakeContext.last!.currentTime = base + 9;
+  assert.equal(once.position(), 3, "it stops at the part's end");
+  const round = player.play("b", buffer, { start: 1, end: 3 }, () => undefined, 2.5, false, true);
+  const node = started.at(-1)!;
+  const part = node.buffer as FakeAudioBuffer;
+  assert.equal(part.length, 200, "a buffer of the part alone, no loop points");
+  assert.equal(part.copied[0]![0], 100, "from the part's first sample");
+  FakeContext.last!.currentTime += 1;
+  assert.ok(Math.abs(round.position() - 1.5) < 1e-9, "2.5 + 1 s goes round to 1.5");
+  assert.ok(Math.abs(round.travelled() - 2.5) < 1e-9, "2.5 s into its part");
+  void ctx;
 });

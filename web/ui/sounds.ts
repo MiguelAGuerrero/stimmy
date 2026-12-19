@@ -10,7 +10,8 @@
 // the page shows it as a generator on each word it marks.
 
 import { inMemory, type SoundRecord, type SoundStore } from "../audio/store.ts";
-import { monoSamples, peaksOf, trimmed, type Player } from "../audio/player.ts";
+import { monoSamples, peaksOf, trimmed, type Player, type Span } from "../audio/player.ts";
+import { marksIn, partOf } from "../sources/trim.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { followClip, type Mark } from "../sources/clip.ts";
@@ -380,9 +381,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
    * Play `record` from `from`; `choose` makes it the panel's chosen sound (a
    * pad on the soundboard does not, 48.L5). With `overlap`, over its voices
    * already playing (a pad, a loop); without, it starts again. It loops if
-   * the sound is set to, unless `loop` says otherwise (recording along).
+   * the sound is set to, unless `loop` says otherwise (recording along). It
+   * plays the sound's part (a trimmed sound's), or `range` (a selection heard).
    */
-  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false, loop = record.loop ?? false) => {
+  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false, loop = record.loop ?? false, range?: Span) => {
     // Before anything is awaited, while still inside the touch that asked: iOS starts audio only there.
     player.unlock();
     if (choose) chosen = record.id;
@@ -396,7 +398,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         resumed?.undo();
         return;
       }
-      player.play(record.id, buffer, record.length, () => {
+      player.play(record.id, buffer, range ?? partOf(record), () => {
         ended?.();
         show();
         hooks.changed();
@@ -640,12 +642,15 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const heard = words.length === 0 ? [] : hooks.heardBy(words).map((entity) => entity.label);
       const drives = words.length === 0 ? "" : ` · ${heard.length === 0 ? "heard by nothing" : `→ ${heard.join(", ")}`}`;
       // Its summary is a picture of it over time; the words go to a screen reader, and the length and who hears it stay.
-      const said = `${lengthText(record.length)} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
+      const part = partOf(record);
+      // A trimmed sound plays its part: that is its length; the rest, kept, is said too.
+      const length = record.part === undefined ? lengthText(record.length) : `${lengthText(part.end - part.start)} of ${lengthText(record.length)}`;
+      const said = `${length} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
       if (about.dataset.said !== said || about.dataset.peaks !== String(record.peaks.length)) {
         about.dataset.said = said;
         about.dataset.peaks = String(record.peaks.length);
         about.innerHTML = `${summaryStrip(record)}<span class="strip-words"></span><span class="visually-hidden"></span>`;
-        about.querySelector(".strip-words")!.textContent = `${lengthText(record.length)}${drives}`;
+        about.querySelector(".strip-words")!.textContent = `${length}${drives}`;
         about.querySelector(".visually-hidden")!.textContent = said;
       }
       del.setAttribute("aria-label", `Delete ${label}`);
@@ -667,7 +672,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   const editor = createClipEditor($<HTMLElement>(".clip"), player, {
     buffer: bufferOf,
-    play: (record, from, ended, loop) => play(record, from, ended, true, false, loop),
+    play: (record, from, ended, loop, range) => play(record, from, ended, true, false, loop, range),
     stop: (record) => {
       player.stop(record.id);
       show();
@@ -729,6 +734,15 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
    * again and its holds start again.
    */
   const following = new Map<object, { follow: ReturnType<typeof followClip>; pass: number }>();
+  /** The marks heard in a part: kept while the marks and the part are the same, so a follower sees the same marks each step. */
+  const heard = new WeakMap<readonly Mark[], { start: number; end: number; marks: readonly Mark[] }>();
+  const marksHeard = (marks: readonly Mark[], start: number, end: number) => {
+    const kept = heard.get(marks);
+    if (kept !== undefined && kept.start === start && kept.end === end) return kept.marks;
+    const fresh = { start, end, marks: marksIn(marks, { start, end }) };
+    heard.set(marks, fresh);
+    return fresh.marks;
+  };
   /** Two sets of values merged word by word: the larger, or for a direction (−1 to 1) the larger lean. */
   const louder = (a: Record<string, number>, b: Record<string, number>): Record<string, number> => {
     const out = { ...a };
@@ -754,20 +768,24 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         let levels: Record<string, number> = {};
         for (const playing of player.voices(record.id)) {
           alive.add(playing);
-          // Where it was at this step: `behind` seconds before now, not before it began; round which pass, if it loops.
-          const travelled = Math.max(playing.from, (playing.loop ? playing.travelled() : playing.position()) - behind);
-          const pass = playing.loop && record.length > 0 ? Math.floor(travelled / record.length) : 0;
-          const position = travelled - pass * record.length;
+          // The part it plays, and only the marks within it: a trimmed sound's others are kept, unheard.
+          const { start, end } = playing;
+          const length = end - start;
+          const marks = marksHeard(record.marks, start, end);
+          // Where it was at this step, into its part: `behind` seconds before now, not before it began; round which pass, if it loops.
+          const travelled = Math.max(playing.from - start, Math.min(playing.loop ? Infinity : length, playing.travelled()) - behind);
+          const pass = playing.loop && length > 0 ? Math.floor(travelled / length) : 0;
+          const position = start + travelled - pass * length;
           let followed = following.get(playing);
           if (followed === undefined) following.set(playing, (followed = { follow: followClip(), pass }));
           let own: Record<string, number> | undefined = {};
           if (pass !== followed.pass) {
-            // Round again: what lay between the last step and the end is given first, then the new pass from 0.
-            const tail = followed.follow(record.marks, playing, record.length, followed.pass === 0 ? playing.from : 0) ?? {};
+            // Round again: what lay between the last step and the end is given first, then the new pass from the start.
+            const tail = followed.follow(marks, playing, end, followed.pass === 0 ? playing.from : start) ?? {};
             followed = { follow: followClip(), pass };
             following.set(playing, followed);
-            own = louder(tail, followed.follow(record.marks, playing, position, 0) ?? {});
-          } else own = followed.follow(record.marks, playing, position, pass === 0 ? playing.from : 0);
+            own = louder(tail, followed.follow(marks, playing, position, start) ?? {});
+          } else own = followed.follow(marks, playing, position, pass === 0 ? playing.from : start);
           if (own === undefined) continue;
           marked = louder(marked ?? {}, own);
           levels = louder(levels, levelInputs(record.levels ?? [], position));
