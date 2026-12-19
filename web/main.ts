@@ -29,7 +29,7 @@ import { renderDeviceChain, type DeviceChain, type GeneratorView } from "./ui/de
 import { renderPatchView, type PatchView } from "./ui/patch-view.ts";
 import { SCENE } from "./scene.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, type EntityDefinition, exposedValues } from "../src/scene/index.ts";
+import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, aimed, type EntityDefinition, exposedValues } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch } from "./sources/index.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
 import { wordOf } from "./vocabulary.ts";
@@ -264,7 +264,7 @@ function frame(now: number): void {
   }
   // The scene steps every entity on its own inputs; each source feeds the
   // entity it is wired to.
-  const { events, routed } = stepScene(world, inputs, dt);
+  const { events, routed } = stepScene(world, aimed(inputs), dt);
   for (const event of events) {
     const its = routed.filter((r) => r.event === event);
     const reached = its.some((r) => !("instance" in r) && r.route.give.to === selected);

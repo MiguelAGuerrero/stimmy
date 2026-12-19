@@ -4,6 +4,7 @@
 //   entities   each with its definition and the racks assigned to it
 //   templates  entities made many times: a pool of instances, woken by routes
 //   routes     what events cause (see routes.ts)
+//   inputs     the inputs it defines: each one's shape and shaping (inputs.ts)
 //
 // Every entity has a position, in CSS pixels with y pointing down, relative
 // to its parent if it names one (the parent is written on the child, so the
@@ -17,11 +18,12 @@
 //
 // One frame goes through fixed phases, in this order:
 //
-//   1. sources   the page steps its sources and merges them with the hand into
-//                each entity's inputs (sources are at the scene's edge)
-//   2. step      `stepScene` steps every entity, in the order listed, on its
-//                inputs and on what routes gave it last step; then every live
-//                instance of every template
+//   1. signals   the page says what happened: the hand, keys, sources and
+//                sounds each give signals, broadcast or aimed (inputs.ts)
+//   2. step      `stepScene` delivers the signals, and what routes gave last
+//                step, to every entity that listens; shapes each input that
+//                has shaping; steps every entity, in the order listed; then
+//                every live instance of every template
 //   3. events    it collects every entity's and instance's events, tagged with
 //                who announced them; an instance whose life is up announces
 //                "ended", and so, a step later, does one a spawn cut short
@@ -39,6 +41,9 @@ import { buildRack, instantiate, eventRules, type Entity, type EntityDefinition,
 import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, nextToWake, stepInstance, wake, type Pool } from "./pool.ts";
 import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
+import { mergeBy, rangeOfShape, reaches, shapingPatch, SHAPES, SIGNAL, type InputDefinitions, type Signal } from "./inputs.ts";
+import type { Patch } from "../core/index.ts";
+import { buildNodes } from "./entity.ts";
 
 /** A point in the scene, in CSS pixels; y points down. */
 export interface Position {
@@ -78,6 +83,8 @@ export interface SceneDefinition {
   readonly entities: Readonly<Record<string, Placement>>;
   readonly templates?: Readonly<Record<string, Template>>;
   readonly routes?: readonly Route[];
+  /** The inputs it defines, by name. An input an entity listens to that is not here is private to it. */
+  readonly inputs?: InputDefinitions;
 }
 
 /** An entity as it runs in a scene. Replaced, not changed, when its racks change. */
@@ -114,8 +121,11 @@ export interface Scene {
   readonly entities: Record<string, LiveEntity>;
   readonly templates: Readonly<Record<string, LiveTemplate>>;
   readonly routes: readonly Route[];
-  /** Inputs routes gave during the last step, by entity, read on the next. */
-  pending: Record<string, Record<string, number>>;
+  readonly inputs: InputDefinitions;
+  /** Signals routes gave during the last step, each aimed at its entity, delivered on the next. */
+  pending: Signal[];
+  /** Each shaped input's stream, by entity and input: its shaping's patch and memory. */
+  readonly shaped: Record<string, Record<string, { readonly patch: Patch; readonly state: State }>>;
   /** Instances a spawn cut short during the last step: each announces "ended" on the next. */
   cut: { readonly entity: string; readonly instance: number }[];
   /** Seconds the scene has run: every event is stamped with it. */
@@ -277,6 +287,31 @@ function eventsBy(named: Named, registry: Registry): (name: string) => PossibleE
   };
 }
 
+/**
+ * Check the inputs the scene defines: each has a known shape, and a shaping
+ * that builds; and every entity or template listens to a defined input over
+ * the range its shape gives.
+ */
+function checkInputs(definition: SceneDefinition, registry: Registry): void {
+  const inputs = definition.inputs ?? {};
+  for (const [name, input] of Object.entries(inputs)) {
+    if (!SHAPES.includes(input.shape)) throw new Error(`the input "${name}" has the shape "${input.shape}", which is not one of ${SHAPES.join(", ")}`);
+    const patch = shapingPatch(input, (nodes) => buildNodes(nodes, registry));
+    if (patch !== undefined) createState(patch);
+  }
+  const listeners = { ...definition.entities, ...(definition.templates ?? {}) };
+  for (const [who, { definition: entity }] of Object.entries(listeners)) {
+    for (const [name, range] of Object.entries(entity.exposes.inputs ?? {})) {
+      const input = Object.hasOwn(inputs, name) ? inputs[name] : undefined;
+      if (input === undefined) continue;
+      const shaped = rangeOfShape(input.shape);
+      if (range.min !== shaped.min || range.max !== shaped.max) {
+        throw new Error(`"${who}" listens to "${name}" from ${range.min} to ${range.max}, but a ${input.shape} goes from ${shaped.min} to ${shaped.max}`);
+      }
+    }
+  }
+}
+
 /** The scene `definition`, running: every entity built and given a fresh state, every pool made. */
 export function createScene(definition: SceneDefinition, registry: Registry): Scene {
   // Names first: a name that is both would otherwise be misread by the checks below.
@@ -290,6 +325,7 @@ export function createScene(definition: SceneDefinition, registry: Registry): Sc
     if (eventsOf(name).has(ENDED)) throw new Error(`the template "${name}" announces "${ENDED}" itself, which each instance announces when its life is up`);
   }
   for (const route of definition.routes ?? []) checkRoute(route, named, eventsOf);
+  checkInputs(definition, registry);
   const entities: Record<string, LiveEntity> = {};
   for (const [name, placement] of Object.entries(definition.entities)) entities[name] = live(placement, registry);
   const templates: Record<string, LiveTemplate> = {};
@@ -308,7 +344,7 @@ export function createScene(definition: SceneDefinition, registry: Registry): Sc
       placed: pool.instances.map(() => template.position),
     };
   }
-  const scene: Scene = { registry, entities, templates, routes: definition.routes ?? [], pending: {}, cut: [], time: 0, placed: {} };
+  const scene: Scene = { registry, entities, templates, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, cut: [], time: 0, placed: {} };
   place(scene);
   return scene;
 }
@@ -359,32 +395,59 @@ export function assignRacks(scene: Scene, name: string, racks: readonly string[]
   return replaceEntity(scene, name, { racks });
 }
 
-/** `own` with `given` merged in: where both have an input, the larger wins. */
-function merge(own: Readonly<Record<string, number>> | undefined, given: Readonly<Record<string, number>>): Record<string, number> {
-  const inputs = { ...own };
-  for (const input in given) {
-    const value = given[input]!;
-    const mine = inputs[input];
-    inputs[input] = mine === undefined ? value : Math.max(mine, value);
+/**
+ * What each entity hears from `signals`: for every input it listens to, the
+ * signals for that input that reach it, merged by the input's shape. An input
+ * no signal gives is left out, and reads as 0. Unshaped: the raw values.
+ */
+export function gather(scene: Scene, signals: readonly Signal[]): Record<string, Record<string, number>> {
+  const heard: Record<string, Record<string, number>> = {};
+  for (const name in scene.entities) {
+    const listens = scene.entities[name]!.entity.exposes.inputs;
+    const own: Record<string, number> = {};
+    if (listens !== undefined) {
+      for (const signal of signals) {
+        if (!Object.hasOwn(listens, signal.input) || !reaches(signal, name)) continue;
+        const shape = Object.hasOwn(scene.inputs, signal.input) ? scene.inputs[signal.input]!.shape : undefined;
+        own[signal.input] = mergeBy(shape, own[signal.input], signal.value);
+      }
+    }
+    heard[name] = own;
   }
-  return inputs;
+  return heard;
 }
 
-function isEmpty(record: object): boolean {
-  for (const _ in record) return false;
-  return true;
+/** `heard`, with each input that has shaping stepped through its stream for that entity. */
+function shape(scene: Scene, name: string, heard: Record<string, number>, dt: number): Record<string, number> {
+  const listens = scene.entities[name]!.entity.exposes.inputs ?? {};
+  let shapedAny = false;
+  const out = heard;
+  for (const input in listens) {
+    const definition = Object.hasOwn(scene.inputs, input) ? scene.inputs[input]! : undefined;
+    if (definition?.shaping === undefined) continue;
+    const streams = (scene.shaped[name] ??= {});
+    let stream = streams[input];
+    if (stream === undefined) {
+      const patch = shapingPatch(definition, (nodes) => buildNodes(nodes, scene.registry))!;
+      stream = streams[input] = { patch, state: createState(patch) };
+    }
+    out[input] = step(stream.patch, stream.state, { [SIGNAL]: heard[input] ?? 0 }, dt).value!;
+    shapedAny = true;
+  }
+  return shapedAny ? out : heard;
 }
 
 /**
- * Phases 2 to 5: step every entity by `dt` seconds on its own inputs
- * (`inputs[name]`) and on what routes gave it last step (the larger of the
- * two wins), then every live template instance; collect the events; apply the
- * routes, whose effects wait for the next step; and, if a route spawned an
- * instance, place the scene again.
+ * Phases 2 to 5: deliver `signals`, and what routes gave last step, to every
+ * entity that listens; shape the inputs that have shaping; step every entity
+ * by `dt` seconds, then every live template instance; collect the events;
+ * apply the routes, whose signals wait for the next step; and, if a route
+ * spawned an instance, place the scene again.
  */
-export function stepScene(scene: Scene, inputs: Readonly<Record<string, Readonly<Record<string, number>>>>, dt: number): SceneStep {
+export function stepScene(scene: Scene, signals: readonly Signal[], dt: number): SceneStep {
   const given = scene.pending;
-  if (!isEmpty(given)) scene.pending = {};
+  if (given.length > 0) scene.pending = [];
+  const heard = gather(scene, given.length === 0 ? signals : [...signals, ...given]);
   const cut = scene.cut;
   if (cut.length > 0) scene.cut = [];
   scene.time += dt;
@@ -392,8 +455,7 @@ export function stepScene(scene: Scene, inputs: Readonly<Record<string, Readonly
   const events: SceneEvent[] = [];
   for (const name in scene.entities) {
     const entity = scene.entities[name]!;
-    const extra = given[name];
-    step(entity.entity.patch, entity.state, extra === undefined ? (inputs[name] ?? NO_INPUTS) : merge(inputs[name], extra), dt);
+    step(entity.entity.patch, entity.state, shape(scene, name, heard[name] ?? NO_INPUTS, dt), dt);
   }
   for (const name in scene.entities) {
     const entity = scene.entities[name]!;
@@ -443,9 +505,7 @@ export function stepScene(scene: Scene, inputs: Readonly<Record<string, Readonly
         // A given value is held to the input's declared range.
         const range = scene.entities[to]!.definition.exposes.inputs?.[input];
         const value = range === undefined ? carried : Math.min(range.max, Math.max(range.min, carried));
-        const inputs = (scene.pending[to] ??= {});
-        const held = inputs[input];
-        inputs[input] = held === undefined ? value : Math.max(held, value);
+        scene.pending.push({ input, value, to: [to] });
         routed.push({ kind: "give", event, route, value });
       }
     }
@@ -457,8 +517,9 @@ export function stepScene(scene: Scene, inputs: Readonly<Record<string, Readonly
 
 /** True when stepping again, with the same inputs, would change nothing in the scene. */
 export function isSceneSettled(scene: Scene): boolean {
-  if (!isEmpty(scene.pending) || scene.cut.length > 0) return false;
+  if (scene.pending.length > 0 || scene.cut.length > 0) return false;
   for (const name in scene.entities) if (!isSettled(scene.entities[name]!.state)) return false;
+  for (const name in scene.shaped) for (const input in scene.shaped[name]) if (!isSettled(scene.shaped[name]![input]!.state)) return false;
   for (const name in scene.templates) {
     const { pool } = scene.templates[name]!;
     for (const instance of pool.instances) if (isLive(pool, instance)) return false;
