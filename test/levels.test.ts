@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addPoint, checkLevels, DENSE, ease, followLoudness, levelAt, levelInputs, movePoint, removePoint, setCurve, simplify, thinLanes, withLane, type LevelPoint } from "../web/sources/levels.ts";
+import { addPoint, checkLevels, DENSE, ease, followLoudness, levelAt, levelInputs, movePoint, removePoint, removePoints, moveGroup, setCurve, setCurves, simplify, thinLanes, withLane, type LevelPoint } from "../web/sources/levels.ts";
 import { volumeCurve } from "../web/sources/analyse.ts";
 
 const ramp = [
@@ -102,4 +102,18 @@ test("the follower copes with a very long curve", () => {
 test("a one-hop curve starts at 0", () => {
   const points = followLoudness([0.5], 0.01);
   assert.equal(points[0]!.at, 0);
+});
+
+test("several points move, are removed and take a curve together", () => {
+  const points = [{ at: 0, value: 0 }, { at: 1, value: 0.2 }, { at: 1.5, value: 0.4 }, { at: 3, value: 0.9 }];
+  const moved = moveGroup(points, "mod", [1, 2], 0.5, 0.1, 4);
+  assert.deepEqual(moved.map((p) => [p.at, p.value]), [[0, 0], [1.5, 0.3], [2, 0.5], [3, 0.9]]);
+  const held = moveGroup(points, "mod", [1, 2], 9, 9, 4);
+  assert.equal(held[2]!.at, 2.99, "stops short of the point left behind");
+  assert.equal(held[1]!.at, 2.49, "and they keep their spacing");
+  assert.equal(held[1]!.value, 1, "each value within the range");
+  assert.equal(moveGroup(points, "mod", [0], -5, 0, 4)[0]!.at, 0, "not before the start");
+  assert.deepEqual(checkLevels([{ word: "mod", points: held }], 4), []);
+  assert.deepEqual(removePoints(points, [1, 2]), [points[0], points[3]]);
+  assert.deepEqual(setCurves(points, [0, 2], "step").map((p) => p.curve), ["step", undefined, "step", undefined]);
 });

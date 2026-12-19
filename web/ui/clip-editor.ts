@@ -11,7 +11,10 @@
 //                  edge to move it, stopping at its neighbour; touch one to choose it
 //   level lane     a few points with a curve between each (step 63): touch
 //                  empty space to add a point, touch one to choose it, drag
-//                  it to move it; touch a segment's diamond to choose its curve
+//                  it to move it; touch a segment's diamond to choose its curve;
+//                  drag across empty lane to box several points, then drag
+//                  one of them to move them all, or delete them or set their
+//                  curve together (step 74)
 //   the toolbar    a traditional editor's, in groups (step 53): play;
 //                  the Select and Hand tools; undo and redo; trim to the
 //                  selection and trim silence; the marks' wand, record,
@@ -41,7 +44,7 @@ import { cutSamples, quietEnds, SHORTEST_SOUND, trimLevels, trimMarks } from "..
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
-import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, movePoint, rangeOfWord, removePoint, setCurve, withLane, type Curve, type Detail, type LevelLane, type LevelPoint } from "../sources/levels.ts";
+import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, moveGroup, movePoint, rangeOfWord, removePoint, removePoints, setCurve, setCurves, withLane, type Curve, type Detail, type LevelLane, type LevelPoint } from "../sources/levels.ts";
 import { PHONE, reveal as revealIn } from "./shell.ts";
 import { inputNames, markWords, plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
@@ -251,6 +254,14 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
    * (its curve); never at the same time as a chosen mark.
    */
   let chosenPoint: { word: string; index: number; segment?: boolean } | undefined;
+  /**
+   * Several points of one level lane, chosen by a box. Kept with the lane's
+   * points as they were chosen: any other change to them (Undo, a point added)
+   * lets them go, as does choosing anything else.
+   */
+  let many: { word: string; indexes: readonly number[]; points: readonly LevelPoint[] } | undefined;
+  /** A box being dragged across a level lane, in its canvas's pixels. */
+  let box: { word: string; x0: number; y0: number; x1: number; y1: number } | undefined;
   /** A lane just followed, and how closely: its detail offers Few, Some or Many until it is changed. */
   let justFollowed: { word: string; detail: Detail; points: readonly LevelPoint[] } | undefined;
   /** Whether the level lanes show. */
@@ -784,6 +795,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // ---- The level lanes ------------------------------------------------------
 
   const levels = () => record?.levels ?? [];
+  /** The points chosen together, if they still are. */
+  const manyNow = () =>
+    many !== undefined && chosenPoint === undefined && chosen === undefined && laneOf(levels(), many.word).points === many.points ? many : undefined;
   const saveLevels = (lanes: readonly LevelLane[]) => host.save({ ...record!, levels: lanes });
   const showLevels = (on: boolean) => {
     levelsShown = on;
@@ -915,7 +929,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   };
 
   const attachLevel = (canvas: HTMLCanvasElement, word: string) => {
-    let gesture: { id: number; x: number; y: number; found?: number; moved: boolean; before: Before } | undefined;
+    /** A touch on the lane: on a point (`found`), on one of several chosen (`group`), or on empty lane (a tap adds, a drag boxes). */
+    let gesture: { id: number; x: number; y: number; found?: number; group?: number; moved: boolean; before: Before } | undefined;
     canvas.addEventListener("pointerdown", (event) => {
       if (record === undefined || gesture !== undefined || recording !== undefined) return;
       event.preventDefault();
@@ -937,9 +952,16 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         const dm = Math.hypot(mx - x, my - y);
         if (dm <= GRAB && dm < best) [found, best] = [{ index: i, segment: true }, dm];
       });
-      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, ...(found === undefined || found.segment ? {} : { found: found.index }), moved: false, before: now_() };
-      if (found !== undefined) {
+      const group = manyNow();
+      const inGroup = found !== undefined && !found.segment && group?.word === word && group.indexes.includes(found.index);
+      gesture = {
+        id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, before: now_(),
+        ...(found === undefined || found.segment ? {} : inGroup ? { group: found.index } : { found: found.index }),
+      };
+      // One of several chosen: they stay chosen, to be dragged together.
+      if (found !== undefined && !inGroup) {
         chosen = undefined;
+        many = undefined;
         chosenPoint = { word, index: found.index, ...(found.segment ? { segment: true } : {}) };
         showDetail();
         draw();
@@ -948,24 +970,68 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (found?.segment) gesture = undefined;
     });
     canvas.addEventListener("pointermove", (event) => {
-      if (gesture?.id !== event.pointerId || record === undefined || gesture.found === undefined) return;
+      if (gesture?.id !== event.pointerId || record === undefined) return;
       if (!gesture.moved && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < MOVED) return;
-      if (!gesture.moved) {
-        gesture.moved = true;
-        push(gesture.before);
+      const first = !gesture.moved;
+      gesture.moved = true;
+      if (gesture.found === undefined && gesture.group === undefined) {
+        // Across empty lane: a box, choosing the points inside it when let go.
+        const rect = canvas.getBoundingClientRect();
+        const left = track.getBoundingClientRect().left;
+        box = { word, x0: gesture.x - left, y0: gesture.y - rect.top, x1: event.clientX - left, y1: event.clientY - rect.top };
+        draw();
+        return;
+      }
+      if (first) push(gesture.before);
+      if (gesture.group !== undefined && many !== undefined) {
+        // Several chosen, dragged together: by the finger's move in time and value since it touched.
+        const dt = timeAt(event.clientX) - timeAt(gesture.x);
+        const dv = valueAt(canvas, word, event.clientY) - valueAt(canvas, word, gesture.y);
+        const points = moveGroup(laneOf(gesture.before.levels, word).points, word, many.indexes, dt, dv, record.length);
+        many = { ...many, points };
+        saveLevels(withLane(gesture.before.levels, word, points));
+        return;
       }
       // A point dragged: between its neighbours, to the height of the finger.
       const at = timeAt(event.clientX);
       const value = valueAt(canvas, word, event.clientY);
-      saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, gesture.found, at, value, record.length)));
+      saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, gesture.found!, at, value, record.length)));
     });
     const end = (event: PointerEvent) => {
       if (gesture?.id !== event.pointerId || record === undefined) return;
       const it = gesture;
       gesture = undefined;
+      if (box !== undefined && box.word === word) {
+        // The points inside the box are chosen: one as one, several together.
+        const { x0, y0, x1, y1 } = box;
+        box = undefined;
+        const h = canvas.getBoundingClientRect().height;
+        const points = laneOf(levels(), word).points;
+        const inside = points.flatMap((p, i) => {
+          const [px, py] = [xOf(p.at), yOf(word, p.value, h)];
+          return px >= Math.min(x0, x1) && px <= Math.max(x0, x1) && py >= Math.min(y0, y1) && py <= Math.max(y0, y1) ? [i] : [];
+        });
+        chosen = undefined;
+        chosenPoint = inside.length === 1 ? { word, index: inside[0]! } : undefined;
+        many = inside.length > 1 ? { word, indexes: inside, points } : undefined;
+        host.say(inside.length === 0 ? "No points in the box." : inside.length === 1 ? describePoint(word, points[inside[0]!]!) : `${inside.length} points of ${plainName(word)} chosen.`);
+        showDetail();
+        draw();
+        updateUndo();
+        return;
+      }
       if (it.moved) unpush(it.before);
-      // A touch on empty space adds a point there; a drag across it does nothing.
-      if (!it.moved && it.found === undefined && event.type === "pointerup" && Math.hypot(event.clientX - it.x, event.clientY - it.y) < MOVED) {
+      if (!it.moved && it.group !== undefined && event.type === "pointerup") {
+        // A touch on one of several chosen, not dragged: just that one.
+        many = undefined;
+        chosen = undefined;
+        chosenPoint = { word, index: it.group };
+        showDetail();
+        draw();
+      }
+      // A touch on empty space adds a point there.
+      if (!it.moved && it.found === undefined && it.group === undefined && event.type === "pointerup") {
+        many = undefined;
         addLevelPoint(word, timeAt(it.x), valueAt(canvas, word, it.y), it.before);
       }
       updateUndo();
@@ -1084,13 +1150,16 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         return;
       }
       choose(all[next]!);
+    } else if ((key === "delete" || key === "backspace") && manyNow() !== undefined) {
+      removeMany();
     } else if ((key === "delete" || key === "backspace") && chosenPoint !== undefined && !chosenPoint.segment) {
       removeChosenPoint();
     } else if ((key === "delete" || key === "backspace") && chosen !== undefined) {
       remove(chosen);
     } else if (key === "escape") {
-      if (chosen === undefined && chosenPoint === undefined && opened === undefined) select(undefined);
+      if (chosen === undefined && chosenPoint === undefined && manyNow() === undefined && opened === undefined) select(undefined);
       chosenPoint = undefined;
+      many = undefined;
       chosen = undefined;
       opened = undefined;
     } else if (key === " ") {
@@ -1193,6 +1262,76 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     reveal();
     return true;
   };
+  /** Delete the points chosen together, as one Undo step. */
+  const removeMany = () => {
+    const it = manyNow();
+    if (record === undefined || it === undefined) return;
+    push(now_());
+    many = undefined;
+    saveLevels(withLane(levels(), it.word, removePoints(it.points, it.indexes)));
+    host.say(`${it.indexes.length} points of ${plainName(it.word)} removed.`, undoAction());
+    updateUndo();
+  };
+  /** The detail of several points chosen together: how many, one curve for all their segments, and delete. */
+  const showManyDetail = (): boolean => {
+    const it = manyNow();
+    if (record === undefined || it === undefined) return false;
+    const curves = new Set(it.indexes.map((i) => curveOf(it.points[i]!)));
+    const times = it.indexes.map((i) => it.points[i]!.at);
+    // Their span is in the key: dragged, the heading follows.
+    const key = `many:${record.id}:${it.word}:${it.indexes.join(",")}:${Math.min(...times)}:${Math.max(...times)}`;
+    const mark = () => {
+      const now = manyNow();
+      const shown = now === undefined ? curves : new Set(now.indexes.map((i) => curveOf(now.points[i]!)));
+      for (const button of detail.querySelectorAll<HTMLButtonElement>(".curve")) button.setAttribute("aria-checked", String(shown.size === 1 && shown.has(button.dataset.curve as Curve)));
+    };
+    if (key === shownKey && !detail.hidden) {
+      mark();
+      return true;
+    }
+    shownKey = key;
+    refreshers = [];
+    const name = document.createElement("span");
+    name.className = "which";
+    name.style.color = SHAPE_COLOURS[shapeOf(it.word)];
+    name.textContent = `${SHAPE_GLYPHS[shapeOf(it.word)]} ${it.indexes.length} points of ${plainName(it.word)}, ${seconds(Math.min(...times))} to ${seconds(Math.max(...times))}`;
+    const picker = document.createElement("div");
+    picker.className = "curves";
+    picker.setAttribute("role", "radiogroup");
+    picker.setAttribute("aria-label", "Curve after each");
+    for (const curve of CURVES) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "curve";
+      button.dataset.curve = curve;
+      button.setAttribute("role", "radio");
+      button.innerHTML = `<svg viewBox="0 0 44 28" aria-hidden="true"><path d="${CURVE_ICONS[curve]}" stroke="currentColor" stroke-width="2" fill="none"/></svg>${CURVE_NAMES[curve]}`;
+      button.addEventListener("click", () => {
+        const now = manyNow();
+        if (now === undefined) return;
+        push(now_());
+        const points = setCurves(now.points, now.indexes, curve);
+        many = { ...now, points };
+        saveLevels(withLane(levels(), now.word, points));
+        host.say(`${now.indexes.length} points of ${plainName(now.word)}: ${CURVE_NAMES[curve].toLowerCase()}.`, undoAction());
+        updateUndo();
+      });
+      picker.append(button);
+    }
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "delete";
+    del.textContent = `Delete ${it.indexes.length}`;
+    del.addEventListener("click", () => {
+      removeMany();
+      scroller.focus({ preventScroll: true });
+    });
+    detail.hidden = false;
+    detail.replaceChildren(name, picker, del);
+    mark();
+    reveal();
+    return true;
+  };
   /** The chosen segment's detail: its curve, one of five, and its two ends. */
   const showCurveDetail = (word: string, index: number): boolean => {
     const points = laneOf(levels(), word).points;
@@ -1251,6 +1390,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       return;
     }
     if (showPointDetail()) return;
+    if (showManyDetail()) return;
     if (chosen === undefined && showFollowDetail()) return;
     const mark = record !== undefined && chosen !== undefined ? record.marks[chosen] : undefined;
     detail.hidden = mark === undefined;
@@ -1646,8 +1786,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
           g.lineWidth = 1.5;
           g.stroke();
         }
+        const group = manyNow()?.word === word ? manyNow()!.indexes : [];
         points.forEach((p, i) => {
-          const on = chosenHere !== undefined && !chosenHere.segment && chosenHere.index === i;
+          const on = (chosenHere !== undefined && !chosenHere.segment && chosenHere.index === i) || group.includes(i);
           g.beginPath();
           g.arc(xOf(p.at), yOf(word, p.value, h), on ? 7 : 5.5, 0, Math.PI * 2);
           g.fillStyle = on ? "#fff" : colour;
@@ -1656,6 +1797,17 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
           g.lineWidth = 2;
           g.stroke();
         });
+      }
+      // A box being dragged out, to choose the points inside it.
+      if (box?.word === word) {
+        g.setLineDash([4, 3]);
+        g.strokeStyle = "#ffffffb0";
+        g.lineWidth = 1;
+        g.fillStyle = "#ffffff14";
+        const [bx, by, bw, bh] = [Math.min(box.x0, box.x1), Math.min(box.y0, box.y1), Math.abs(box.x1 - box.x0), Math.abs(box.y1 - box.y0)];
+        g.fillRect(bx, by, bw, bh);
+        g.strokeRect(bx + 0.5, by + 0.5, bw, bh);
+        g.setLineDash([]);
       }
     }
   };

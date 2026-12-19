@@ -132,6 +132,39 @@ export function movePoint(points: readonly LevelPoint[], word: string, index: nu
   return points.map((p, i) => (i === index ? { ...p, at: clamp(time(at, length), lo, hi), value: round(clamp(value, min, max)) } : p));
 }
 
+/**
+ * Move the points at `indexes` together by `dt` seconds and `dv`: the time is
+ * held back so none passes a point left behind or the sound's ends, and each
+ * value is kept within the word's range.
+ */
+export function moveGroup(points: readonly LevelPoint[], word: string, indexes: readonly number[], dt: number, dv: number, length: number): LevelPoint[] {
+  const { min, max } = rangeOfWord(word);
+  const moving = new Set(indexes);
+  let lo = -Infinity;
+  let hi = Infinity;
+  points.forEach((p, i) => {
+    if (!moving.has(i)) return;
+    const before = points[i - 1];
+    const after = points[i + 1];
+    lo = Math.max(lo, (before !== undefined && !moving.has(i - 1) ? before.at + APART : 0) - p.at);
+    hi = Math.min(hi, (after !== undefined && !moving.has(i + 1) ? after.at - APART : length) - p.at);
+  });
+  const shift = clamp(dt, Math.min(lo, 0), Math.max(hi, 0));
+  return points.map((p, i) => (moving.has(i) ? { ...p, at: round(clamp(p.at + shift, 0, length)), value: round(clamp(p.value + dv, min, max)) } : p));
+}
+
+/** The points without those at `indexes`. */
+export function removePoints(points: readonly LevelPoint[], indexes: readonly number[]): LevelPoint[] {
+  const gone = new Set(indexes);
+  return points.filter((_, i) => !gone.has(i));
+}
+
+/** The segment after each point at `indexes`, given `curve`. */
+export function setCurves(points: readonly LevelPoint[], indexes: readonly number[], curve: Curve): LevelPoint[] {
+  const set = new Set(indexes);
+  return points.map((p, i) => (set.has(i) ? { ...p, curve } : p));
+}
+
 /** Point `index`'s segment, to the next point, given `curve`. */
 export function setCurve(points: readonly LevelPoint[], index: number, curve: Curve): LevelPoint[] {
   return points.map((p, i) => (i === index ? { ...p, curve } : p));

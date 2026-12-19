@@ -1264,6 +1264,10 @@ The owner, on an iPhone: deleting a sound and pressing Undo said "Couldn't bring
 
 Both now copy the audio into memory first (`inMemory`, `web/audio/store.ts`): a sound's audio before it is deleted, and before it is trimmed. If putting a sound back still fails, it is held while the page is open and the message offers Try again. Checked: type check, 269 tests, build; on an emulated phone, delete then Undo brings the wind-up back, and a trim to 1 s then Undo brings back all 2 s. Chromium keeps audio read from the store in memory, so the iPhone's case is checked on one.
 
+### Step 74: several points of a level lane, chosen with a box (the owner's ask)
+
+The owner: "multi selection of points would be nice". Their choices: a box, and delete, drag together and one curve for all. A drag across empty level lane (which did nothing since step 63) draws a box; let go, the points inside are chosen: one as one, several together. Several chosen are lit; dragging any of them moves them all by the finger's move in time and value (`moveGroup` in `web/sources/levels.ts`: the time is held back so none passes a point left behind or the sound's ends, each value kept in range); the detail names how many and their span, sets one curve for every segment after them (`setCurves`), and deletes them (`removePoints`, and the Delete key). Each is one Undo step. Touching one of them without dragging chooses just it; touching empty lane still adds a point. The choice lets go when anything else is chosen or the lane's points change otherwise (Undo, a point added). Checked: type check, 270 tests, build; on an emulated phone, a box chose 4 of the wind-up's 6 followed points, a drag moved all 4 by 0.16 s and down (one held at 0), Step set their curves, Delete 4 removed them, and Undo brought them back.
+
 ## Not built yet, or open
 
 | Item | Status |
