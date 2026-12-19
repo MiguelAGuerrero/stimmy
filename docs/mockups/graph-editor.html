@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of the Graph as the editor (docs/expressions-plan.md, step 4;
+  docs/model-review.md, points 3 and 9), simplified: three levels you open
+  and close (scene, entity, expression), one box per thing that means
+  something, arithmetic folded into the wires, live values on everything,
+  and the Inspector showing whatever is selected. Devices is gone.
+  Not the app: nothing runs. The script only draws the wires between ports.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: the Graph as the editor (mockup)</title>
+<style>
+  :root {
+    --bg: #07070c; --panel: #0d0d15; --tile: #1c1f30; --line: #262a3d; --text: #d8d8e0; --dim: #8a8fa8;
+    --accent: #8a9aff; --moment: #ff8c9a; --span: #7fb0ff; --level: #6bdfb0; --param: #ffc46b; --prop: #c9a0ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 13px system-ui, sans-serif; }
+  figure { margin: 0 0 34px; }
+  figcaption { margin-top: 10px; max-width: 1180px; font-size: 13px; line-height: 1.55; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  figcaption ol { margin: 6px 0 0; padding-left: 20px; }
+  .desk { width: 1180px; height: 600px; display: grid; grid-template-columns: 1fr 290px; grid-template-rows: 42px 1fr 40px; border: 1px solid #333; border-radius: 10px; overflow: hidden; background: var(--bg); }
+  .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top b.app { font-size: 14px; }
+  .crumbs { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 13px; }
+  .crumbs span { padding: 3px 7px; border-radius: 5px; }
+  .crumbs span.on { color: var(--text); font-weight: 600; background: var(--tile); }
+  .crumbs i { font-style: normal; opacity: 0.5; }
+  .top .spacer { flex: 1; }
+  .pill { padding: 4px 10px; border-radius: 6px; background: var(--tile); border: 1px solid #3a4066; font-size: 12px; }
+  .tabs { grid-column: 1 / -1; display: flex; gap: 2px; padding: 0 10px; align-items: stretch; background: var(--panel); border-top: 1px solid var(--line); }
+  .tabs span { display: flex; align-items: center; padding: 0 16px; color: var(--dim); }
+  .tabs span.on { color: var(--text); box-shadow: inset 0 2px 0 var(--accent); background: #151726; }
+  .tabs span.gone { text-decoration: line-through; opacity: 0.45; }
+  .canvas { position: relative; background: radial-gradient(#1a1c2a 1px, transparent 1px) 0 0 / 18px 18px, #0a0a12; overflow: hidden; }
+  .canvas svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .band { position: absolute; top: 10px; font: 600 10.5px system-ui; letter-spacing: 0.07em; text-transform: uppercase; color: #5d627c; }
+  .box { position: absolute; width: 164px; border-radius: 9px; background: #151726; border: 1.5px solid #343a5c; box-shadow: 0 6px 18px #0008; }
+  .box header { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 10px 1px; gap: 6px; }
+  .box header b { font-size: 13px; }
+  .box header em { font-style: normal; font-size: 10px; color: var(--dim); white-space: nowrap; }
+  .box p { margin: 0; padding: 0 10px 7px; font-size: 11px; color: var(--dim); line-height: 1.35; }
+  .box svg.curve { display: block; margin: 0 10px 7px; width: 140px; height: 26px; background: #0e0f18; border-radius: 4px; }
+  .box.sel { border-color: var(--accent); box-shadow: 0 0 0 2px #8a9aff55, 0 6px 18px #0008; }
+  .box.shared header em::before { content: "◆ "; color: var(--accent); }
+  .src { position: absolute; padding: 5px 10px 5px 12px; border-radius: 14px; border: 1.5px dashed #3a3f5c; background: #0e0f18; font-size: 12px; white-space: nowrap; }
+  .src small { color: var(--dim); margin-left: 4px; }
+  .param { position: absolute; width: 128px; padding: 6px 10px 8px; border-radius: 8px; background: #1d1a12; border: 1.5px solid #5c4a22; }
+  .param b { color: var(--param); font-size: 13px; }
+  .param span { float: right; font: 11px ui-monospace, Menlo, monospace; color: var(--text); }
+  .meter { height: 4px; margin-top: 6px; border-radius: 2px; background: #2a2618; position: relative; overflow: hidden; }
+  .meter i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--param); border-radius: 2px; }
+  .meter.both i { left: 50%; }
+  .comp { position: absolute; width: 178px; border-radius: 9px; background: #17131f; border: 1.5px solid #463a63; padding: 7px 0 4px; }
+  .comp header { padding: 0 10px 5px; display: flex; justify-content: space-between; }
+  .comp header b { color: var(--prop); }
+  .comp header em { font-style: normal; font-size: 10px; color: var(--dim); }
+  .prop { display: grid; grid-template-columns: 1fr 40px 38px; align-items: center; gap: 6px; padding: 3px 10px; font-size: 12px; }
+  .prop .ring { height: 6px; border-radius: 3px; background: #2a2340; position: relative; }
+  .prop .ring i { position: absolute; top: 0; bottom: 0; background: #c9a0ff88; border-radius: 3px; }
+  .prop .ring b { position: absolute; top: -2px; width: 2px; height: 10px; background: #fff; }
+  .prop span { font: 11px ui-monospace, Menlo, monospace; text-align: right; }
+  .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px; margin-left: 5px; }
+  .x { position: absolute; padding: 1px 5px; border-radius: 4px; background: #000d; border: 1px solid #2a2e44; font: 10.5px ui-monospace, Menlo, monospace; color: #fff; white-space: nowrap; transform: translate(-50%, -50%); }
+  .x.sel { border-color: var(--accent); }
+  .ent { position: absolute; width: 210px; border-radius: 12px; background: #151726; border: 1.5px solid #343a5c; padding: 10px 12px; }
+  .ent header { display: flex; align-items: center; gap: 8px; }
+  .ent header .dot { width: 18px; height: 18px; border-radius: 50%; background: #a8c4ff; box-shadow: 0 0 10px #a8c4ff88; }
+  .ent header b { font-size: 14px; }
+  .ent header em { margin-left: auto; font-style: normal; font-size: 10px; color: var(--dim); }
+  .ent .params { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+  .ent .params div { display: grid; grid-template-columns: 60px 1fr 34px; align-items: center; gap: 6px; font-size: 12px; }
+  .ent .params div b { color: var(--param); font-weight: 500; }
+  .ent .params div span { font: 10.5px ui-monospace, Menlo, monospace; text-align: right; }
+  .ent .params .meter { margin: 0; }
+  .ent footer { margin-top: 8px; font-size: 11px; color: var(--dim); }
+  .ent.sel { border-color: var(--accent); box-shadow: 0 0 0 2px #8a9aff55; }
+  .flash { box-shadow: 0 0 0 3px #ff8c9a66, 0 0 16px #ff8c9a55 !important; }
+  .insp { grid-row: 2; grid-column: 2; background: var(--panel); border-left: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+  .insp h3 { margin: 4px 0 0; font: 600 10.5px system-ui; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); }
+  .insp .title { font-size: 16px; font-weight: 600; }
+  .insp .title em { font-style: normal; font-size: 11px; font-weight: 400; color: var(--dim); margin-left: 6px; }
+  .insp .says { font-size: 13px; line-height: 1.45; }
+  .insp svg.big { width: 100%; height: 62px; background: #0e0f18; border-radius: 6px; border: 1px solid #23263a; }
+  .field { display: grid; grid-template-columns: 1fr 84px; align-items: center; gap: 8px; font-size: 12px; }
+  .field small { display: block; font-size: 10.5px; color: var(--dim); }
+  .field b { padding: 5px 8px; border-radius: 6px; background: var(--tile); border: 1px solid #4a5280; font: 500 12px ui-monospace, Menlo, monospace; text-align: right; }
+  .field b.wired { border-style: dashed; color: var(--param); text-align: left; font-family: system-ui; }
+  .field b.default { color: var(--dim); }
+  .note { padding: 8px 10px; border-radius: 7px; background: #141629; border: 1px solid #2d3256; font-size: 11.5px; line-height: 1.4; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn { padding: 6px 10px; border-radius: 6px; background: var(--tile); border: 1px solid #3a4066; font-size: 12px; }
+  .btn.primary { background: #2b3258; border-color: var(--accent); }
+  .moment { color: var(--moment); } .span { color: var(--span); } .level { color: var(--level); }
+  .legend { position: absolute; left: 14px; bottom: 10px; display: flex; gap: 14px; font-size: 11px; color: var(--dim); }
+  .legend i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: 3px; margin-right: 5px; }
+  .shared-bar { position: absolute; left: 0; right: 0; top: 0; padding: 7px 14px; background: #161a33; border-bottom: 1px solid #2d3256; font-size: 12px; display: flex; gap: 10px; align-items: center; }
+  .shared-bar .spacer { flex: 1; }
+  .mx-comp { position: absolute; padding: 3px 8px; border-radius: 6px 6px 0 0; background: #17131f; border: 1.5px solid #463a63; border-bottom: none; font-size: 12px; white-space: nowrap; overflow: hidden; }
+  .mx-comp b { color: var(--prop); }
+  .mx-comp em { font-style: normal; font-size: 10px; color: var(--dim); }
+  .mx-head { position: absolute; height: 44px; padding: 4px 6px; background: #17131f; border: 1px solid #2d2640; font-size: 11.5px; display: flex; flex-wrap: wrap; justify-content: space-between; align-content: space-between; }
+  .mx-head .v { font: 10.5px ui-monospace, Menlo, monospace; }
+  .mx-head .ring { width: 100%; height: 6px; border-radius: 3px; background: #2a2340; position: relative; }
+  .mx-head .ring i { position: absolute; top: 0; bottom: 0; background: #c9a0ff88; border-radius: 3px; }
+  .mx-head .ring b { position: absolute; top: -2px; width: 2px; height: 10px; background: #fff; }
+  .mx-row { height: 40px; }
+  .box.mx-row header { padding-top: 4px; }
+  .box.mx-row p { padding-bottom: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cell { position: absolute; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: #151726; border: 1px solid #2a2e44; font: 11.5px ui-monospace, Menlo, monospace; }
+  .cell.empty { background: transparent; border-color: #161826; color: #33374d; }
+  .cell.live { background: #2a2414; border-color: #8a6a2a; color: #ffd99a; box-shadow: 0 0 8px #ffc46b44; }
+  .cell.sel { outline: 2px solid var(--accent); }
+  .port-in, .port-out { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+</style>
+</head>
+<body>
+
+<!-- ======================================================================== 1. the scene -->
+<figure>
+  <div class="desk">
+    <div class="top">
+      <b class="app">stimmy</b>
+      <div class="crumbs"><span class="on">Scene</span></div>
+      <span class="spacer"></span>
+      <span class="pill">Edit</span><span class="pill">▶ 0:12.4</span>
+    </div>
+    <div class="canvas" id="c1">
+      <svg class="wires"></svg>
+      <div class="band" style="left:24px">The scene's inputs</div>
+      <div class="band" style="left:300px">Entities, and what feeds them</div>
+      <div class="band" style="left:640px">Routes</div>
+
+      <div class="src moment" id="s1-tap" style="left:20px;top:60px">● tap <small>moment</small></div>
+      <div class="src span" id="s1-hold" style="left:20px;top:130px">● hold <small>span</small></div>
+      <div class="src level" id="s1-exp" style="left:20px;top:200px">● expression <small>level</small></div>
+      <div class="src level" id="s1-mod" style="left:20px;top:270px">● mod <small>level</small></div>
+      <div class="src moment" id="s1-metro" style="left:20px;top:360px">● metronome <small>→ tap</small></div>
+      <div class="src span" id="s1-sound" style="left:20px;top:420px">● sound “wind-up” <small>→ hold</small></div>
+
+      <div class="ent sel" id="e1-circle" style="left:300px;top:50px">
+        <header><span class="dot"></span><b>circle</b><em>disc + ring · its own feeds</em></header>
+        <div class="params">
+          <div><b>energy</b><div class="meter"><i style="width:62%"></i></div><span>0.62</span></div>
+          <div><b>heat</b><div class="meter both"><i style="width:8%"></i></div><span>0.16</span></div>
+          <div><b>size</b><div class="meter both"><i style="width:0"></i></div><span>0.00</span></div>
+          <div><b>beat</b><div class="meter"><i style="width:0"></i></div><span>·</span></div>
+        </div>
+        <footer>double-click to open</footer>
+      </div>
+
+      <div class="ent" id="e1-small" style="left:300px;top:300px">
+        <header><span class="dot" style="width:12px;height:12px"></span><b>small</b><em>disc + ring · its own feeds</em></header>
+        <div class="params">
+          <div><b>energy</b><div class="meter"><i style="width:0"></i></div><span>0.00</span></div>
+          <div><b>heat</b><div class="meter both"><i style="width:0"></i></div><span>0.00</span></div>
+          <div><b>size</b><div class="meter both"><i style="width:0"></i></div><span>0.00</span></div>
+          <div><b>beat</b><div class="meter"><i style="width:0"></i></div><span>·</span></div>
+        </div>
+      </div>
+
+      <div class="box" id="r1" style="left:620px;top:60px;width:190px">
+        <header><b>circle excited</b><em>route</em></header>
+        <p>gives the small circle energy 1, for one step</p>
+      </div>
+      <div class="box" id="r2" style="left:620px;top:170px;width:190px">
+        <header><b>circle hit</b><em>route</em></header>
+        <p>spawns a ring from the circle's edge (4 at most)</p>
+      </div>
+
+      <div class="legend"><span><i style="background:var(--moment)"></i>moment</span><span><i style="background:var(--span)"></i>span</span><span><i style="background:var(--level)"></i>level</span><span><i style="background:#fff;opacity:.9"></i>bright = live now</span></div>
+    </div>
+    <div class="insp">
+      <div class="title">circle <em>entity</em></div>
+      <div class="says">A disc and a halo. A tap pulses its energy, a hold builds its heat, a steady beat excites it.</div>
+      <h3>Its parameters</h3>
+      <div class="field"><span>energy<small>lively: swells and glows</small></span><b>0.62</b></div>
+      <div class="field"><span>heat<small>tense: shrinks and trembles</small></span><b>0.16</b></div>
+      <div class="field"><span>size<small>how big it sits</small></span><b>0.00</b></div>
+      <h3>Its feeds</h3>
+      <div class="note">Its own: tap → Pulse → energy, hold → Swell → heat, mod → size. <u>Replace them in this scene</u></div>
+      <div class="btns"><span class="btn primary">Open</span><span class="btn">Place another</span></div>
+    </div>
+    <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span><span class="gone">Devices</span></div>
+  </div>
+  <figcaption><b>1. The scene.</b> The Graph opens at the scene: its inputs on the left, each entity as one box with its parameters and their values now, and the routes between entities. A wire is bright while what it carries is moving (the tap just landed; the circle is excited, so the route to the small circle is lit). Feeds an entity carries itself are folded inside it and said in a line; a feed the scene adds would be drawn as a wire into a parameter. Selecting a box shows it in the Inspector; double-clicking opens it. <b>Devices is gone</b>: everything it showed is in the next level.</figcaption>
+</figure>
+
+<!-- ======================================================================== 2. the circle -->
+<figure>
+  <div class="desk">
+    <div class="top">
+      <b class="app">stimmy</b>
+      <div class="crumbs"><span>Scene</span><i>›</i><span class="on">circle</span></div>
+      <span class="spacer"></span>
+      <span class="pill">Edit</span><span class="pill">▶ 0:12.4</span>
+    </div>
+    <div class="canvas" id="c2">
+      <svg class="wires"></svg>
+      <div class="band" style="left:14px">Scene</div>
+      <div class="band" style="left:118px">Feeds</div>
+      <div class="band" style="left:300px">Drives</div>
+      <div class="band" style="left:470px">What you see</div>
+      <div class="band" style="left:300px;top:290px">its own behaviour</div>
+
+      <div class="src moment flash" id="s2-tap" style="left:12px;top:92px">● tap</div>
+      <div class="src level" id="s2-mod" style="left:12px;top:168px">● mod</div>
+      <div class="src span" id="s2-hold" style="left:12px;top:262px">● hold</div>
+
+      <div class="box sel shared" id="b2-pulse" style="left:110px;top:44px;width:160px">
+        <header><b>Pulse</b><em>used 2×</em></header>
+        <p>on a tap, rises, then falls back; taps close together build</p>
+        <svg class="curve" viewBox="0 0 140 26"><path d="M2 24 C 8 2, 14 2, 20 3 C 50 6, 70 22, 138 24" stroke="#6bdfb0" fill="none" stroke-width="1.6"/><line x1="44" y1="0" x2="44" y2="26" stroke="#fff" stroke-width="1"/></svg>
+      </div>
+      <div class="box shared" id="b2-swell" style="left:110px;top:214px;width:160px">
+        <header><b>Swell</b><em>used 2×</em></header>
+        <p>while held, builds slowly; let go, springs past calm</p>
+        <svg class="curve" viewBox="0 0 140 26"><path d="M2 24 C 20 6, 50 3, 90 3 L 100 3 C 108 30, 114 18, 120 24 L 138 24" stroke="#6bdfb0" fill="none" stroke-width="1.6"/></svg>
+      </div>
+      <div class="mx-comp" style="left:470px;top:34px;width:192px"><b>disc</b> <em>disc</em></div>
+      <div class="mx-comp" style="left:668px;top:34px;width:192px"><b>halo</b> <em>ring · 24 px out, follows the disc</em></div>
+      <div class="mx-head" style="left:470px;top:60px;width:60px"><span>radius</span><span class="v">107</span><div class="ring"><i style="left:20%;width:21%"></i><b style="left:20%"></b></div></div>
+      <div class="mx-head" style="left:536px;top:60px;width:60px"><span>glow</span><span class="v">0.66</span><div class="ring"><i style="left:0%;width:66%"></i><b style="left:0%"></b></div></div>
+      <div class="mx-head" style="left:602px;top:60px;width:60px"><span>fill<i class="swatch" style="background:#c9b2f2"></i></span><span class="v">→red</span><div class="ring"><i style="left:0%;width:30%"></i><b style="left:0%"></b></div></div>
+      <div class="mx-head" style="left:668px;top:60px;width:60px"><span>radius</span><span class="v">131</span><div class="ring"><i style="left:10%;width:3%"></i><b style="left:10%"></b></div></div>
+      <div class="mx-head" style="left:734px;top:60px;width:60px"><span>alpha</span><span class="v">0.37</span><div class="ring"><i style="left:0%;width:62%"></i><b style="left:0%"></b></div></div>
+      <div class="mx-head" style="left:800px;top:60px;width:60px"><span>fill<i class="swatch" style="background:#c9b2f2"></i></span><span class="v">→red</span><div class="ring"><i style="left:0%;width:30%"></i><b style="left:0%"></b></div></div>
+      <div class="param mx-row" id="r2-0" style="left:300px;top:110px"><b>energy</b><span>0.62</span><div class="meter"><i style="width:62%"></i></div></div>
+      <div class="cell live" style="left:470px;top:110px;width:60px">+40</div>
+      <div class="cell live" style="left:536px;top:110px;width:60px">+1</div>
+      <div class="cell empty" style="left:602px;top:110px;width:60px">·</div>
+      <div class="cell empty" style="left:668px;top:110px;width:60px">·</div>
+      <div class="cell live" style="left:734px;top:110px;width:60px">+0.6</div>
+      <div class="cell empty" style="left:800px;top:110px;width:60px">·</div>
+      <div class="param mx-row" id="r2-1" style="left:300px;top:154px"><b>size</b><span>0.00</span><div class="meter both"><i style="width:0%"></i></div></div>
+      <div class="cell" style="left:470px;top:154px;width:60px">+20</div>
+      <div class="cell empty" style="left:536px;top:154px;width:60px">·</div>
+      <div class="cell empty" style="left:602px;top:154px;width:60px">·</div>
+      <div class="cell empty" style="left:668px;top:154px;width:60px">·</div>
+      <div class="cell empty" style="left:734px;top:154px;width:60px">·</div>
+      <div class="cell empty" style="left:800px;top:154px;width:60px">·</div>
+      <div class="param mx-row" id="r2-2" style="left:300px;top:198px"><b>heat</b><span>0.16</span><div class="meter both"><i style="width:8%"></i></div></div>
+      <div class="cell" style="left:470px;top:198px;width:60px">−40</div>
+      <div class="cell" style="left:536px;top:198px;width:60px">+0.9</div>
+      <div class="cell empty" style="left:602px;top:198px;width:60px">·</div>
+      <div class="cell empty" style="left:668px;top:198px;width:60px">·</div>
+      <div class="cell empty" style="left:734px;top:198px;width:60px">·</div>
+      <div class="cell empty" style="left:800px;top:198px;width:60px">·</div>
+      <div class="param mx-row" id="r2-3" style="left:300px;top:242px"><b>beat</b><span>·</span><div class="meter"><i style="width:0%"></i></div></div>
+      <div class="cell empty" style="left:470px;top:242px;width:60px">·</div>
+      <div class="cell empty" style="left:536px;top:242px;width:60px">·</div>
+      <div class="cell empty" style="left:602px;top:242px;width:60px">·</div>
+      <div class="cell empty" style="left:668px;top:242px;width:60px">·</div>
+      <div class="cell empty" style="left:734px;top:242px;width:60px">·</div>
+      <div class="cell empty" style="left:800px;top:242px;width:60px">·</div>
+      <div class="box mx-row" id="r2-4" style="left:300px;top:308px;width:150px"><header><b>Breathing</b></header><p>a slow swell, 4.5 s</p></div>
+      <div class="cell live" style="left:470px;top:308px;width:60px">+6.4</div>
+      <div class="cell live" style="left:536px;top:308px;width:60px">+0.12</div>
+      <div class="cell empty" style="left:602px;top:308px;width:60px">·</div>
+      <div class="cell empty" style="left:668px;top:308px;width:60px">·</div>
+      <div class="cell empty" style="left:734px;top:308px;width:60px">·</div>
+      <div class="cell empty" style="left:800px;top:308px;width:60px">·</div>
+      <div class="box mx-row" id="r2-5" style="left:300px;top:352px;width:150px"><header><b>Tremble</b></header><p>a shake, as strong as heat</p></div>
+      <div class="cell" style="left:470px;top:352px;width:60px">±4</div>
+      <div class="cell empty" style="left:536px;top:352px;width:60px">·</div>
+      <div class="cell empty" style="left:602px;top:352px;width:60px">·</div>
+      <div class="cell empty" style="left:668px;top:352px;width:60px">·</div>
+      <div class="cell empty" style="left:734px;top:352px;width:60px">·</div>
+      <div class="cell empty" style="left:800px;top:352px;width:60px">·</div>
+      <div class="box mx-row" id="r2-6" style="left:300px;top:396px;width:150px"><header><b>Red when big</b></header><p>over 115 px, 0.3 s</p></div>
+      <div class="cell empty" style="left:470px;top:396px;width:60px">·</div>
+      <div class="cell empty" style="left:536px;top:396px;width:60px">·</div>
+      <div class="cell" style="left:602px;top:396px;width:60px">→red</div>
+      <div class="cell empty" style="left:668px;top:396px;width:60px">·</div>
+      <div class="cell empty" style="left:734px;top:396px;width:60px">·</div>
+      <div class="cell" style="left:800px;top:396px;width:60px">→red</div>
+      <div class="box mx-row" id="r2-7" style="left:300px;top:440px;width:150px"><header><b>Excitement</b></header><p>a steady four: its mood</p></div>
+      <div class="cell empty" style="left:470px;top:440px;width:60px">·</div>
+      <div class="cell empty" style="left:536px;top:440px;width:60px">·</div>
+      <div class="cell live" style="left:602px;top:440px;width:60px">hue ±60°</div>
+      <div class="cell empty" style="left:668px;top:440px;width:60px">·</div>
+      <div class="cell empty" style="left:734px;top:440px;width:60px">·</div>
+      <div class="cell live" style="left:800px;top:440px;width:60px">hue ±60°</div>
+      <div class="legend" style="bottom:8px;left:470px"><span><b style="color:#fff">+40</b> adds · <b style="color:#fff">×</b> multiplies · <b style="color:#fff">→red</b> mixes toward</span><span><span style="color:var(--accent)">◆</span> shared</span></div>
+    </div>
+    <div class="insp">
+      <div class="title">Pulse <em>expression · shared</em></div>
+      <div class="says">On a tap, <b>rises</b> to its height in 0.06 s, then <b>falls back</b> in 0.45 s. Taps close together build on each other.</div>
+      <svg class="big" viewBox="0 0 260 62"><path d="M4 58 C 14 4, 26 4, 36 6 C 90 12, 140 52, 256 58" stroke="#6bdfb0" fill="none" stroke-width="2"/><line x1="82" y1="0" x2="82" y2="62" stroke="#fff"/><text x="88" y="14" fill="#8a8fa8" font-size="10">now</text></svg>
+      <h3>Takes</h3>
+      <div class="field"><span>beat<small>moment</small></span><b class="wired">← tap</b></div>
+      <div class="field"><span>height<small>level · default 1</small></span><b class="default">1</b></div>
+      <h3>Settings</h3>
+      <div class="field"><span>rise<small>seconds</small></span><b>0.06</b></div>
+      <div class="field"><span>fall<small>seconds</small></span><b>0.45</b></div>
+      <div class="note">◆ Used by the circle and the small circle. Its inside is shared; these settings are this use's own.</div>
+      <div class="btns"><span class="btn primary">Open</span><span class="btn">Make its own copy</span></div>
+    </div>
+    <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+  </div>
+  <figcaption><b>2. An entity, opened.</b> Two halves. On the left, wires: what the scene gives, and the <b>feeds</b> that turn it into the circle's <b>parameters</b> (a few wires, each meaning something). On the right, a <b>modulation matrix</b>, as in Bitwig, Vital or Serum: a row for each thing that drives (its parameters, then its own behaviour), a column for each property of each component, and in a cell how that row moves that column. Seven things move the radius; as wires they were a tangle, as a column they read at a glance. Simplifications from today's Graph:
+    <ol>
+      <li><b>One box per idea.</b> Gates, histories, clamps and adds are inside the box that means something (Pulse, Swell, Tremble, Red when big). The rest of the arithmetic is a cell: <b>+40</b> adds, <b>×</b> multiplies, <b>→red</b> mixes toward.</li>
+      <li><b>Racks and moods are rows like any other</b> (Breathing, Excitement): no group colours to learn.</li>
+      <li><b>Live values everywhere</b> (review point 9): a parameter's meter, a property's bar with a ring for how far it has been moved from rest, a playhead on each curve, a cell lit while its row is moving it, a wire brightened by what it carries, an input flashing as it fires (the tap).</li>
+      <li><b>The Inspector shows the selection</b>, in words first, then what it takes (wired, or its default), then its settings. A shared expression says how many use it (point 3) and offers a copy of its own. A cell selected shows its link: amount, blend, and what it mixes toward.</li>
+    </ol>
+  </figcaption>
+</figure>
+
+<!-- ======================================================================== 3. an expression -->
+<figure>
+  <div class="desk">
+    <div class="top">
+      <b class="app">stimmy</b>
+      <div class="crumbs"><span>Scene</span><i>›</i><span>circle</span><i>›</i><span class="on">Pulse</span></div>
+      <span class="spacer"></span>
+      <span class="pill">Edit</span><span class="pill">▶ 0:12.4</span>
+    </div>
+    <div class="canvas" id="c3">
+      <svg class="wires"></svg>
+      <div class="shared-bar"><span style="color:var(--accent)">◆</span> Pulse is shared: a change here changes it for the circle and the small circle. <span class="spacer"></span><span class="btn">Make its own copy</span></div>
+      <div class="band" style="left:24px;top:46px">Takes</div>
+      <div class="band" style="left:640px;top:46px">Gives</div>
+
+      <div class="src moment" id="s3-beat" style="left:20px;top:110px">● beat <small>← tap</small></div>
+      <div class="src level" id="s3-height" style="left:20px;top:250px">● height <small>default 1</small></div>
+
+      <div class="box" id="b3-up" style="left:210px;top:90px;width:170px">
+        <header><b>up</b><em>Ramp</em></header>
+        <p>to the height in 0.06 s, ease out</p>
+        <svg class="curve" viewBox="0 0 140 26"><path d="M2 24 C 30 3, 60 2, 138 2" stroke="#6bdfb0" fill="none" stroke-width="1.6"/></svg>
+      </div>
+      <div class="box" id="b3-down" style="left:210px;top:250px;width:170px">
+        <header><b>down</b><em>Ramp</em></header>
+        <p>to 0 in 0.45 s, ease out</p>
+        <svg class="curve" viewBox="0 0 140 26"><path d="M2 2 C 30 20, 60 24, 138 24" stroke="#6bdfb0" fill="none" stroke-width="1.6"/><line x1="30" y1="0" x2="30" y2="26" stroke="#fff"/></svg>
+      </div>
+      <div class="box" id="b3-pick" style="left:440px;top:170px;width:150px">
+        <header><b>while rising</b><em>choose</em></header>
+        <p>up while it moves, else down</p>
+      </div>
+      <div class="src level" id="s3-amount" style="left:640px;top:190px">● amount <small>level · 0.58</small></div>
+    </div>
+    <div class="insp">
+      <div class="title">down <em>Ramp, inside Pulse</em></div>
+      <div class="says">When <b>up</b> is done, moves from where up got to, to <b>0</b> in <b>0.45 s</b>, easing out.</div>
+      <h3>Takes</h3>
+      <div class="field"><span>start<small>moment</small></span><b class="wired">← up · done</b></div>
+      <div class="field"><span>from<small>level</small></span><b class="wired">← up · amount</b></div>
+      <div class="field"><span>to<small>level · default 1</small></span><b>0</b></div>
+      <h3>Settings</h3>
+      <div class="field"><span>duration<small>seconds</small></span><b>fall</b></div>
+      <div class="field"><span>curve</span><b>ease out</b></div>
+      <div class="note">“fall” is Pulse's own setting: it is set where Pulse is used.</div>
+    </div>
+    <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+  </div>
+  <figcaption><b>3. An expression, opened.</b> What it takes on the left, what it gives on the right, its parts between, with the same live values. The crumb goes back. A shared expression says so across the top before you change it, with the copy button there too. At this step the Graph shows and selects; adding, wiring and grouping come with the docked library in step 5, and the phone's list of cause → expression → effect in step 6.</figcaption>
+</figure>
+
+<script>
+  // Draw each wire from the right edge of one element to the left edge of
+  // another, with a label at its middle. live: bright; else dim.
+  const colours = { moment: "#ff8c9a", span: "#7fb0ff", level: "#6bdfb0", param: "#ffc46b", prop: "#c9a0ff", route: "#8a9aff" };
+  // An end is "id" (right edge leaving, left edge arriving) or "id:t" / "id:b"
+  // (the top or bottom, at the middle). Labels sit at `at` along the wire
+  // (0.5 unless given), moved down until they overlap no other label.
+  function point(id, side, box, leaving) {
+    const r = document.getElementById(id).getBoundingClientRect();
+    if (side === "t") return { x: r.left + r.width / 2 - box.left, y: r.top - box.top, vx: 0, vy: -1 };
+    if (side === "r") return { x: r.right - box.left, y: r.top + r.height / 2 - box.top, vx: 1, vy: 0 };
+    if (side === "l") return { x: r.left - box.left, y: r.top + r.height / 2 - box.top, vx: -1, vy: 0 };
+    if (side === "b") return { x: r.left + r.width / 2 - box.left, y: r.bottom - box.top, vx: 0, vy: 1 };
+    return leaving ? { x: r.right - box.left, y: r.top + r.height / 2 - box.top, vx: 1, vy: 0 } : { x: r.left - box.left, y: r.top + r.height / 2 - box.top, vx: -1, vy: 0 };
+  }
+  function wires(canvasId, list) {
+    const canvas = document.getElementById(canvasId);
+    const svg = canvas.querySelector("svg.wires");
+    const box = canvas.getBoundingClientRect();
+    const placed = [];
+    for (const [from, to, colour, live, label, at = 0.5] of list) {
+      const [fid, fs] = from.split(":"), [tid, ts] = to.split(":");
+      const a = point(fid, fs, box, true), b = point(tid, ts, box, false);
+      const d = Math.max(30, Math.hypot(b.x - a.x, b.y - a.y) / 2.4);
+      const c1 = { x: a.x + a.vx * d, y: a.y + a.vy * d }, c2 = { x: b.x + b.vx * d, y: b.y + b.vy * d };
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", `M${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`);
+      path.setAttribute("stroke", colours[colour]);
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke-width", live ? 2.6 : 1.4);
+      path.setAttribute("opacity", live ? 1 : 0.35);
+      if (live) path.setAttribute("filter", "drop-shadow(0 0 3px " + colours[colour] + ")");
+      svg.append(path);
+      if (!label) continue;
+      const t = at, u = 1 - t;
+      let x = u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x;
+      let y = u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y;
+      while (placed.some((p) => Math.abs(p.x - x) < 40 && Math.abs(p.y - y) < 17)) y += 17;
+      placed.push({ x, y });
+      const tag = document.createElement("span");
+      tag.className = "x";
+      tag.textContent = label;
+      tag.style.left = `${x}px`;
+      tag.style.top = `${y}px`;
+      canvas.append(tag);
+    }
+  }
+  wires("c1", [
+    ["s1-tap", "e1-circle", "moment", true],
+    ["s1-hold", "e1-circle", "span", false],
+    ["s1-mod", "e1-circle", "level", false],
+    ["e1-circle", "r1", "route", true, "excited"],
+    ["e1-circle", "r2", "route", false, "hit", 0.55],
+    ["r1:b", "e1-small:r", "route", true, "energy 1", 0.6],
+  ]);
+  wires("c2", [
+    ["s2-tap", "b2-pulse", "moment", true],
+    ["s2-hold", "b2-swell", "span", false],
+    ["s2-mod", "r2-1", "level", false, "×−1", 0.62],
+    ["b2-pulse", "r2-0", "level", true],
+    ["b2-swell", "r2-2", "level", false],
+    ["s2-tap:b", "r2-3", "moment", true],
+    ["r2-2:l", "r2-5:l", "param", false],
+    ["r2-3:l", "r2-7:l", "param", true],
+  ]);
+  wires("c3", [
+    ["s3-beat", "b3-up", "moment", false, "start"],
+    ["s3-height", "b3-up", "level", false, "to"],
+    ["b3-up:b", "b3-down:t", "moment", false, "done → start"],
+    ["b3-up", "b3-pick", "level", false],
+    ["b3-down", "b3-pick", "level", true],
+    ["b3-pick", "s3-amount", "level", true],
+  ]);
+</script>
+</body>
+</html>
