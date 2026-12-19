@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<!--
+  Opening a line of the Graph shows the expression's parts, and every part is
+  an expression: one that does a single operation is a primitive. The owner's
+  ask after step 79: "I expected the actual primitives to work with at that
+  point"; "a single operation expression is a primitive we can work with";
+  an edit makes the circle's own copy.
+
+  Not the app. The traces are worked out here by a small evaluator that runs
+  the parts as written (the same definitions as src/library/expressions, with
+  the ramp rewritten from primitives as proposed), on the example the Graph
+  uses: a hold held, then lighter, then let go; two beats, the second half as hard.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: an expression's parts (mockup)</title>
+<style>
+  :root { --bg: #07070c; --panel: #0d0d15; --card: #12131f; --line: #23263a; --text: #e2e2ea; --dim: #9196ae; --accent: #8a9aff;
+          --in: #ffb36b; --expr: #c9a0ff; --param: #7fb0ff; --num: #6bdfb0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 15px system-ui, sans-serif; }
+  h1 { margin: 0 0 6px; font-size: 18px; }
+  .lead { margin: 0 0 22px; max-width: 1240px; color: var(--dim); line-height: 1.5; font-size: 14px; }
+  .lead b { color: var(--text); }
+  .row { display: flex; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; width: 390px; }
+  figcaption { margin-top: 12px; font-size: 13px; line-height: 1.55; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { width: 390px; height: 844px; display: flex; flex-direction: column; border: 1px solid #333; border-radius: 28px; overflow: hidden; background: var(--bg); }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 16px 16px 12px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; flex-wrap: wrap; }
+  .bar .crumb { color: var(--dim); }
+  .bar .here { padding: 3px 8px; border-radius: 7px; background: #1b1e30; }
+  .bar .x { margin-left: auto; color: var(--dim); font-size: 18px; }
+  .body { flex: 1; overflow: hidden; padding: 0 12px; }
+  .tabs { display: flex; border-top: 1px solid var(--line); background: var(--panel); }
+  .tabs span { flex: 1; padding: 14px 0 26px; text-align: center; font-size: 12.5px; color: var(--dim); }
+  .tabs span.on { color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
+  h3 { margin: 14px 2px 8px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  .line { margin: 6px 0; padding: 9px 12px; background: var(--card); border: 1px solid #1f2234; border-radius: 12px; display: flex; align-items: center; gap: 10px; }
+  .line.open { flex-direction: column; align-items: stretch; border-color: #34396a; }
+  .words { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 7px; align-items: baseline; }
+  .in { color: var(--in); font-weight: 600; } .ex { color: var(--expr); font-weight: 600; } .pa { color: var(--param); font-weight: 600; } .sep { color: #5a5f78; }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .line.open .top { position: sticky; top: 0; z-index: 1; margin: -9px -12px 0; padding: 9px 12px; background: var(--card); border-radius: 12px 12px 0 0; border-bottom: 1px solid var(--line); }
+  .line.open { overflow: visible; }
+  .badge { font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: #1b1e30; color: var(--dim); white-space: nowrap; }
+  .badge.changed { background: #2a2414; color: #ffc46b; }
+  .badge.back { background: none; color: var(--accent); }
+  .parts { margin-top: 8px; border-top: 1px solid var(--line); }
+  .part { display: grid; grid-template-columns: 1fr 92px; gap: 0 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid #191b2a; }
+  .part .name { font-size: 13.5px; }
+  .part .name b { font-weight: 600; }
+  .part .op { color: var(--expr); }
+  .part .op.prim { color: #d7d9e6; }
+  .part .reads { display: block; font-size: 11.5px; color: var(--dim); margin-top: 1px; }
+  .part .reads i { font-style: normal; color: var(--num); }
+  .part .reads u { text-decoration: none; color: var(--in); }
+  .part.num .name b { color: var(--num); }
+  .part.sel { background: #161a33; margin: 0 -8px; padding: 6px 8px; border-radius: 8px; border-bottom-color: transparent; }
+  .part.nest { padding-left: 14px; border-left: 2px solid #2b2550; }
+  .part .chev { color: var(--expr); }
+  .out .name b { color: var(--param); }
+  svg.trace { width: 92px; height: 28px; display: block; }
+  svg.big { width: 100%; height: 96px; display: block; margin-top: 6px; }
+  .answer { fill: none; stroke: var(--param); stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+  .given { fill: none; stroke: #ffb36b66; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+  .ghost { fill: none; stroke: #7fb0ff55; stroke-width: 1.5; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+  .zero { stroke: #2a2e44; vector-effect: non-scaling-stroke; }
+  .t-num { stroke: var(--num); } .t-flag { stroke: #d7d9e6; }
+  .editor { margin: 4px -4px 6px; padding: 10px; background: #0f1120; border: 1px solid #2c3160; border-radius: 10px; }
+  .editor .what { font-size: 12.5px; color: var(--dim); margin-bottom: 8px; }
+  .field { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+  .field > span:first-child { width: 58px; color: var(--dim); }
+  .src { padding: 5px 9px; border-radius: 7px; background: #1b1e30; border: 1px solid #2a2e44; }
+  .curves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .curves div { padding: 4px; border-radius: 8px; border: 1.5px solid #262a3d; text-align: center; font-size: 11px; color: var(--dim); }
+  .curves div.on { border-color: var(--accent); color: var(--text); background: #171b36; }
+  .curves svg { width: 100%; height: 30px; display: block; }
+  .note { font-size: 12px; color: var(--dim); margin: 8px 2px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<h1>Opening a line shows its parts, and every part is an expression</h1>
+<p class="lead">
+  An expression is made of parts. A part that does <b>one operation</b> (previous, compare, latch, age, divide, curve, mix) is a primitive; a part that is
+  another expression (<span style="color:var(--expr)">moves there ›</span>) opens the same way, one level further. Each part's trace is its value over the
+  Graph's example, so you see where the shape comes from. A number used in more than one place is its own part (<span style="color:var(--num)">build</span>), so
+  its users stay in step. There are no named settings: what you change is the part. The first change gives the circle <b>its own copy</b>; the library's is untouched.
+</p>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="bar"><span class="crumb">Scene ›</span><span class="here">circle</span><span class="x">✕</span></div>
+      <div class="body">
+        <h3>What it responds to</h3>
+        <div class="line"><div class="words"><span class="in">beat + amount</span><span class="sep">›</span><span class="ex">a pulse</span><span class="sep">›</span><span class="pa">energy</span></div><svg class="trace" id="s-energy"></svg></div>
+        <div class="line open">
+          <div class="top"><div class="words"><span class="in">hold</span><span class="sep">›</span><span class="ex">builds while held</span><span class="sep">›</span><span class="pa">heat</span></div><span class="badge">library's</span></div>
+          <svg class="big" id="b-heat"></svg>
+          <div class="parts" id="p-swell"></div>
+        </div>
+      </div>
+      <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+    </div>
+    <figcaption><b>1 · The heat line, open.</b> Swell's parts in the order they run, thirteen operations and two numbers, each in a line: what it is, what it reads, its trace.
+      <i style="color:var(--num);font-style:normal">build</i> and <i style="color:var(--num);font-style:normal">release</i> are numbers, read by two parts each. The last part is what the line gives: heat.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="bar"><span class="crumb">Scene ›</span><span class="here">circle</span><span class="x">✕</span></div>
+      <div class="body">
+        <h3>What it responds to</h3>
+        <div class="line open">
+          <div class="top"><div class="words"><span class="in">hold</span><span class="sep">›</span><span class="ex">builds while held</span><span class="sep">›</span><span class="pa">heat</span></div><span class="badge changed">changed here</span><span class="badge back">↺</span></div>
+          <svg class="big" id="b-heat2"></svg>
+          
+          <div class="parts" id="p-swell2"></div>
+        </div>
+      </div>
+      <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+    </div>
+    <figcaption><b>2 · A part, tapped and changed.</b> <i>eased</i> opens under itself: what it reads, and its curve as six pictures. Picking easeInOut
+      redraws every trace below it and the line's graph, the library's dashed behind. The line stays at the top as you scroll, marked <b>changed here</b>; ↺ goes back to the library's.
+      A part's sources are tapped to rewire them (a list of the parts above it, and the line's inputs).</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="bar"><span class="crumb">Scene ›</span><span class="here">circle</span><span class="x">✕</span></div>
+      <div class="body">
+        <h3>What it responds to</h3>
+        <div class="line open">
+          <div class="top"><div class="words"><span class="in">beat + amount</span><span class="sep">›</span><span class="ex">a pulse</span><span class="sep">›</span><span class="pa">energy</span></div><span class="badge">library's</span></div>
+          <svg class="big" id="b-energy"></svg>
+          <div class="parts" id="p-pulse"></div>
+        </div>
+        <div class="line"><div class="words"><span class="in">hold</span><span class="sep">›</span><span class="ex">builds while held</span><span class="sep">›</span><span class="pa">heat</span></div><svg class="trace" id="s-heat"></svg></div>
+      </div>
+      <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+    </div>
+    <figcaption><b>3 · A part that is an expression opens in place.</b> The pulse is two <span style="color:var(--expr)">moves there</span> and a mix; <i>up</i> is open,
+      indented, showing its own single operations. Proposed with this: <b>moves there is rewritten from primitives</b> (latch, age, divide, curve, mix), as swell
+      was in step 77; today it is a state machine and a preset, which are not single operations.</figcaption>
+  </figure>
+</div>
+
+<script>
+// ------------------------------------------------------------------ a small evaluator of parts, as written
+const CURVES = {
+  linear: (t) => t, easeIn: (t) => t ** 3, easeOut: (t) => 1 - (1 - t) ** 3,
+  easeInOut: (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
+  backOut: (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2,
+  elasticOut: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1),
+};
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const RAMP = {
+  inputs: ["start", "from", "to"],
+  parts: [
+    ["duration", { num: 0.5 }],
+    ["origin", { op: "latch", value: "from", when: "start" }],
+    ["for", { op: "age", reset: "start", limit: "duration" }],
+    ["t", { op: "divide", a: "for", b: "duration" }],
+    ["shaped", { op: "curve", x: "t", curve: "linear" }],
+    ["amount", { op: "mix", a: "origin", b: "to", t: "shaped" }],
+    ["active", { op: "compare", a: "t", test: "<", b: 1 }],
+    ["was", { op: "previous", x: "active" }],
+    ["done", { op: "compare", a: "was", test: ">", b: "active" }],
+  ],
+};
+const SWELL = {
+  inputs: ["hold"],
+  parts: [
+    ["build", { num: 2.5 }], ["release", { num: 0.8 }],
+    ["given", { op: "previous", x: "hold" }],
+    ["changed", { op: "compare", a: "hold", test: "!=", b: "given" }],
+    ["last", { op: "previous", x: "amount" }],
+    ["from", { op: "latch", value: "last", when: "changed" }],
+    ["rising", { op: "compare", a: "hold", test: ">", b: "from" }],
+    ["upFor", { op: "age", reset: "changed", limit: "build" }],
+    ["downFor", { op: "age", reset: "changed", limit: "release" }],
+    ["up", { op: "divide", a: "upFor", b: "build" }],
+    ["down", { op: "divide", a: "downFor", b: "release" }],
+    ["eased", { op: "curve", x: "up", curve: "easeOut" }],
+    ["sprung", { op: "curve", x: "down", curve: "elasticOut" }],
+    ["shaped", { op: "mix", a: "sprung", b: "eased", t: "rising" }],
+    ["amount", { op: "mix", a: "from", b: "hold", t: "shaped" }],
+  ],
+};
+const PULSE = {
+  inputs: ["beat", "height"],
+  parts: [
+    ["rise", { num: 0.06 }], ["fall", { num: 0.45 }],
+    ["last", { op: "previous", x: "amount" }],
+    ["peak", { op: "latch", value: "height", when: "beat" }],
+    ["up", { expression: RAMP, label: "moves there", in: { start: "beat", from: "last", to: "peak" }, set: { duration: "rise", "shaped.curve": "easeOut" } }],
+    ["down", { expression: RAMP, label: "moves there", in: { start: "up.done", from: "up.amount", to: 0 }, set: { duration: "fall", "shaped.curve": "easeOut" } }],
+    ["amount", { op: "mix", a: "down.amount", b: "up.amount", t: "up.active" }],
+  ],
+};
+
+// Flatten an expression into one list of parts, ids prefixed; a nested one's inputs become references.
+function flatten(def, prefix = "", wiring = {}, set = {}) {
+  const out = [];
+  const ref = (r) => {
+    if (typeof r === "number") return r;
+    if (Object.hasOwn(wiring, r)) return wiring[r];
+    return prefix + r;
+  };
+  for (const [id, part] of def.parts) {
+    if (part.expression) {
+      const inner = {};
+      for (const [k, v] of Object.entries(part.in)) inner[k] = typeof v === "number" ? v : ref(v);
+      const innerSet = {};
+      for (const [k, v] of Object.entries(part.set ?? {})) innerSet[k] = typeof v === "string" && !k.includes(".") ? ref(v) : v;
+      out.push(...flatten(part.expression, prefix + id + ".", inner, innerSet));
+      continue;
+    }
+    if (part.num !== undefined) {
+      if (Object.hasOwn(set, id)) { out.push([prefix + id, { op: "same", x: set[id] }]); continue; }
+      out.push([prefix + id, part]); continue;
+    }
+    const p = { ...part };
+    for (const k of ["x", "a", "b", "t", "value", "when", "reset", "limit"]) if (k in p) p[k] = ref(p[k]);
+    if (p.op === "curve" && Object.hasOwn(set, id + ".curve")) p.curve = set[id + ".curve"];
+    out.push([prefix + id, p]);
+  }
+  return out;
+}
+
+function run(def, inputOf, seconds = 3, dt = 1 / 60, change = {}) {
+  const parts = flatten(def).map(([id, p]) => [id, Object.hasOwn(change, id) ? { ...p, ...change[id] } : p]);
+  const now = {}, prev = {}, mem = {}, traces = {};
+  for (const [id] of parts) { traces[id] = []; now[id] = 0; }
+  for (const i of def.inputs) traces[i] = [];
+  for (let s = 0; s * dt <= seconds + 1e-9; s++) {
+    const t = s * dt;
+    const before = { ...now };
+    for (const i of def.inputs) now[i] = inputOf(i, t, dt);
+    const v = (r) => (typeof r === "number" ? r : now[r] ?? 0);
+    for (const [id, p] of parts) {
+      let out;
+      if (p.num !== undefined) out = p.num;
+      else switch (p.op) {
+        case "same": out = v(p.x); break;
+        case "previous": out = (mem[id] ?? 0); mem[id] = undefined; break;
+        case "compare": { const a = v(p.a), b = v(p.b); out = +(p.test === "!=" ? a !== b : p.test === ">" ? a > b : a < b); break; }
+        case "latch": out = v(p.when) > 0 ? v(p.value) : (now[id] ?? 0); break;
+        case "age": { const lim = v(p.limit); out = v(p.reset) > 0 ? 0 : Math.min(lim, (now[id] ?? 0) + dt); break; }
+        case "divide": out = v(p.b) === 0 ? 0 : v(p.a) / v(p.b); break;
+        case "curve": out = CURVES[p.curve](clamp01(v(p.x))); break;
+        case "mix": out = v(p.a) + (v(p.b) - v(p.a)) * v(p.t); break;
+      }
+      now[id] = out;
+    }
+    // previous: what x was at the end of this step is what it gives next step
+    for (const [id, p] of parts) if (p.op === "previous") mem[id] = now[p.x] ?? (def.inputs.includes(p.x) ? now[p.x] : 0);
+    for (const k of Object.keys(traces)) traces[k].push(now[k] ?? 0);
+    void before;
+  }
+  return traces;
+}
+
+const holdEx = (_, t) => (t >= 0.2 && t < 1.2 ? 1 : t >= 1.2 && t < 2 ? 0.5 : 0);
+const at = (t, w, dt) => t >= w && t < w + dt;
+const beatEx = (name, t, dt) => (name === "beat" ? (at(t, 0.2, dt) ? 1 : at(t, 1.4, dt) ? 0.5 : 0) : at(t, 0.2, dt) ? 1 : at(t, 1.4, dt) ? 0.5 : 0);
+
+// ------------------------------------------------------------------ drawing
+const NS = "http://www.w3.org/2000/svg";
+const mk = (tag, a) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); return n; };
+const pathOf = (vals, w, h, lo, hi) => vals.map((v, i) => `${i ? "L" : "M"}${(i / (vals.length - 1) * w).toFixed(1)},${(h - (v - lo) / (hi - lo || 1) * h).toFixed(1)}`).join("");
+function draw(svgEl, series) {
+  const w = 100, h = 40; svgEl.setAttribute("viewBox", `0 0 ${w} ${h}`); svgEl.setAttribute("preserveAspectRatio", "none");
+  let lo = 0, hi = 1; for (const s of series) for (const v of s.vals) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  svgEl.append(mk("line", { x1: 0, x2: w, y1: h - (0 - lo) / (hi - lo) * h, y2: h - (0 - lo) / (hi - lo) * h, class: "zero" }));
+  for (const s of series) {
+    if (s.bars) s.vals.forEach((v, i) => { if (v) { const x = i / (s.vals.length - 1) * w; svgEl.append(mk("line", { x1: x, x2: x, y1: h - (0 - lo) / (hi - lo) * h, y2: h - (v - lo) / (hi - lo) * h, class: "given" })); } });
+    else svgEl.append(mk("path", { d: pathOf(s.vals, w, h, lo, hi), class: s.cls }));
+  }
+}
+
+const WORDS = {
+  previous: (p) => `a step ago of <u>${p.x}</u>`,
+  compare: (p) => `<u>${p.a}</u> ${p.test === "!=" ? "≠" : p.test} <u>${p.b}</u>`,
+  latch: (p) => `holds <u>${p.value}</u> when <u>${p.when}</u>`,
+  age: (p) => `seconds since <u>${p.reset}</u>, up to <i>${p.limit}</i>`,
+  divide: (p) => `<u>${p.a}</u> ÷ ${typeof p.b === "number" ? p.b : `<i>${p.b}</i>`}`,
+  curve: (p) => `<u>${p.x}</u> along ${p.curve}`,
+  mix: (p) => `<u>${p.a}</u> → <u>${p.b}</u> by <u>${p.t}</u>`,
+};
+const FLAGS = new Set(["compare"]);
+
+function partsList(container, def, traces, opts = {}) {
+  const { select, editor, open, prefix = "", nest = false, changed = {} } = opts;
+  for (const [id, p0] of def.parts) {
+    const setOf = opts.setOf ?? {};
+    let p = changed[id] ? { ...p0, ...changed[id] } : p0;
+    if (Object.hasOwn(setOf, id + ".curve")) p = { ...p, curve: setOf[id + ".curve"] };
+    const row = document.createElement("div");
+    const full = prefix + id;
+    if (p.num !== undefined && Object.hasOwn(setOf, id)) {
+      row.className = "part num nest";
+      row.innerHTML = `<div class="name"><b>${id}</b> <span class="op prim">← ${setOf[id]}</span><span class="reads">the pulse's number</span></div><div></div>`;
+      container.append(row); continue;
+    }
+    if (p.num !== undefined) {
+      const users = def.parts.filter(([, q]) => Object.values(q).includes(id) || Object.values(q.set ?? {}).includes(id)).map(([u]) => u);
+      row.className = "part num" + (nest ? " nest" : "");
+      row.innerHTML = `<div class="name"><b>${id}</b> <span class="op prim">${p.num} s</span><span class="reads">a number · read by ${users.join(", ")}</span></div><div></div>`;
+      container.append(row); continue;
+    }
+    if (p.expression) {
+      row.className = "part" + (nest ? " nest" : "");
+      const isOpen = open === id;
+      row.innerHTML = `<div class="name"><b>${id}</b> <span class="op">${isOpen ? "▾" : "›"} ${p.label}</span><span class="reads">${Object.entries(p.in).map(([k, v]) => `${k} ← <u>${v}</u>`).join(" · ")}</span></div><svg class="trace"></svg>`;
+      draw(row.querySelector("svg"), [{ vals: traces[full + ".amount"], cls: "answer" }]);
+      container.append(row);
+      if (isOpen) partsList(container, p.expression, traces, { prefix: full + ".", nest: true, setOf: p.set });
+      continue;
+    }
+    const isOut = id === "amount" && !nest;
+    row.className = "part" + (nest ? " nest" : "") + (select === id ? " sel" : "") + (isOut ? " out" : "");
+    row.innerHTML = `<div class="name"><b>${id}</b> <span class="op prim">${p.op}</span><span class="reads">${WORDS[p.op](p)}</span></div><svg class="trace"></svg>`;
+    const series = [];
+    if (opts.ghost && opts.ghost[full]) series.push({ vals: opts.ghost[full], cls: "ghost" });
+    series.push({ vals: traces[full], cls: FLAGS.has(p.op) ? "answer t-flag" : "answer" });
+    draw(row.querySelector("svg"), series);
+    container.append(row);
+    if (select === id && editor) container.append(editor(p));
+  }
+}
+
+// 1: swell, open
+const swell = run(SWELL, holdEx);
+draw(document.getElementById("b-heat"), [{ vals: swell.hold, cls: "given" }, { vals: swell.amount, cls: "answer" }]);
+partsList(document.getElementById("p-swell"), SWELL, swell);
+
+// 2: eased changed to easeInOut
+const change = { eased: { curve: "easeInOut" } };
+const swell2 = run(SWELL, holdEx, 3, 1 / 60, change);
+draw(document.getElementById("b-heat2"), [{ vals: swell2.hold, cls: "given" }, { vals: swell.amount, cls: "ghost" }, { vals: swell2.amount, cls: "answer" }]);
+partsList(document.getElementById("p-swell2"), SWELL, swell2, {
+  select: "eased", changed: change, ghost: swell,
+  editor: (p) => {
+    const box = document.createElement("div");
+    box.className = "editor";
+    box.innerHTML = `<div class="what">curve · bends a value from 0 to 1</div>
+      <div class="field"><span>reads</span><span class="src">up ▾</span></div>
+      <div class="curves">${Object.keys(CURVES).map((c) => `<div class="${c === p.curve ? "on" : ""}"><svg viewBox="0 0 40 20" preserveAspectRatio="none"><path class="answer" d="${pathOf(Array.from({ length: 30 }, (_, i) => CURVES[c](i / 29)), 40, 20, -0.25, 1.25)}"/></svg>${c}</div>`).join("")}</div>`;
+    return box;
+  },
+});
+
+// 3: pulse, open, with up open
+const pulse = run(PULSE, beatEx);
+draw(document.getElementById("b-energy"), [{ vals: pulse.beat, bars: true }, { vals: pulse.amount, cls: "answer" }]);
+partsList(document.getElementById("p-pulse"), PULSE, pulse, { open: "up" });
+
+// The collapsed lines' small graphs.
+draw(document.getElementById("s-energy"), [{ vals: pulse.amount, cls: "answer" }]);
+draw(document.getElementById("s-heat"), [{ vals: swell.amount, cls: "answer" }]);
+
+// Each phone scrolled to what its caption is about.
+const bodies = document.querySelectorAll(".body");
+const scrollTo = (body, el, above) => { body.scrollTop = el.offsetTop - body.offsetTop - above; };
+scrollTo(bodies[1], bodies[1].querySelector(".part.sel"), 330);
+scrollTo(bodies[2], bodies[2].querySelector(".part.nest"), 400);
+</script>
+</body>
+</html>
