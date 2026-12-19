@@ -135,16 +135,36 @@ export interface PropertyKind extends Property {
   readonly about?: string;
 }
 
-/** A kind of component (a disc, a ring): every property it can render. */
+/**
+ * A kind of component (a disc, a ring): every property it can render, and
+ * the roles code outside it may ask about, so nothing else names a kind or
+ * its properties: how far it reaches, its colours, the glyph that stands for it.
+ */
 export interface ComponentKind {
   readonly about: string;
   readonly properties: Readonly<Record<string, PropertyKind>>;
+  /** Its length that says how far it reaches from its centre ("radius"): what a touch, a frame and a nested component measure. */
+  readonly reach: string;
+  /** Its colours, each three of its properties, "<name>.l", ".c" and ".h" (OKLCH); the first is its colour. */
+  readonly colours?: readonly string[];
+  /** A character that stands for it in a list. */
+  readonly glyph?: string;
 }
 
-/** One component of an entity: its kind, and the rests and ranges it changes. */
+/**
+ * One component of an entity: its kind, and the rests and ranges it changes.
+ * Nested under a `parent` (an earlier component of the same entity), its
+ * place is the parent's: its x and y are moved and scaled with the parent's,
+ * its scale multiplied by the parent's. Anchored at the parent's `edge`, its
+ * reach is measured from the parent's reach rather than its centre: a ring
+ * 24 px outside a disc stays 24 px outside however the disc grows.
+ */
 export interface ComponentUse {
   readonly kind: string;
   readonly properties?: Readonly<Record<string, Partial<Property>>>;
+  readonly parent?: string;
+  /** Where its reach is measured from: the parent's centre (the default) or its edge. */
+  readonly anchor?: "centre" | "edge";
 }
 
 /** An entity as plain data. */
@@ -160,8 +180,6 @@ export interface EntityDefinition {
   readonly properties: Readonly<Record<string, Property>>;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
   readonly links: readonly Link[];
-  /** The name of the shape a renderer draws it as. The engine does not read it. */
-  readonly shape?: string;
   /** The racks that can be assigned to it, by name. */
   readonly racks?: Readonly<Record<string, RackDefinition>>;
   /**
@@ -316,20 +334,68 @@ export function propertiesOfComponents(definition: EntityDefinition, registry: R
   return out;
 }
 
-/**
- * The prefix of an entity's main body: its first component's name and a dot
- * ("disc."), or "" if it has no components and names its properties itself.
- * Where an editor wants "its radius", it reads `${body}radius`.
- */
-export function bodyOf(definition: EntityDefinition): string {
-  const first = Object.keys(definition.components ?? {})[0];
-  return first === undefined ? "" : `${first}.`;
+/** Where a component is drawn, from its entity's centre: its offset, its scale, and how far it reaches. */
+export interface ComponentPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  readonly reach: number;
 }
 
-/** What it looks like, in words: its components' kinds ("disc + ring"), or its one shape. */
+/**
+ * Where each of an entity's components is, from the values it exposes
+ * (a value missing is taken at its rest). A component's reach is its kind's
+ * reach property times its scale. Pure: the renderer, a touch and a frame
+ * all read it, and none of them names a kind or a property.
+ */
+export function layout(definition: EntityDefinition, values: Readonly<Record<string, number>>, registry: Registry): Record<string, ComponentPlace> {
+  const out: Record<string, ComponentPlace> = {};
+  for (const [name, use] of Object.entries(definition.components ?? {})) {
+    const properties = componentProperties(use, registry);
+    const value = (key: string) => values[`${name}.${key}`] ?? properties[key]?.rest ?? 0;
+    const parent = use.parent === undefined ? { x: 0, y: 0, scale: 1, reach: 0 } : out[use.parent];
+    if (parent === undefined) throw new Error(`the component "${name}" is nested in "${use.parent}", which is not an earlier component`);
+    const scale = parent.scale * value("scale");
+    out[name] = {
+      x: parent.x + value("x") * parent.scale,
+      y: parent.y + value("y") * parent.scale,
+      scale,
+      reach: (use.anchor === "edge" ? parent.reach : 0) + value(componentKind(use, registry).reach) * scale,
+    };
+  }
+  return out;
+}
+
+/** How far an entity reaches from its centre: the farthest of its components' reaches, 0 if it has none. */
+export function reachOf(definition: EntityDefinition, values: Readonly<Record<string, number>>, registry: Registry): number {
+  let most = 0;
+  for (const place of Object.values(layout(definition, values, registry))) most = Math.max(most, Math.hypot(place.x, place.y) + place.reach);
+  return most;
+}
+
+/** Every colour its components have, by full name ("disc.fill"), in order. */
+export function coloursOf(definition: EntityDefinition, registry: Registry): string[] {
+  return Object.entries(definition.components ?? {}).flatMap(([name, use]) => (componentKind(use, registry).colours ?? []).map((colour) => `${name}.${colour}`));
+}
+
+/** An entity's colour, OKLCH: its first component's first colour, from its values; undefined if it has none. */
+export function colourOf(definition: EntityDefinition, values: Readonly<Record<string, number>>, registry: Registry): { l: number; c: number; h: number } | undefined {
+  const first = coloursOf(definition, registry)[0];
+  if (first === undefined) return undefined;
+  const [l, c, h] = [values[`${first}.l`], values[`${first}.c`], values[`${first}.h`]];
+  return l === undefined || c === undefined || h === undefined ? undefined : { l, c, h };
+}
+
+/** The glyph of its first component's kind, if it has one. */
+export function glyphOf(definition: EntityDefinition, registry: Registry): string | undefined {
+  const first = Object.values(definition.components ?? {})[0];
+  return first === undefined ? undefined : componentKind(first, registry).glyph;
+}
+
+/** What it looks like, in words: its components' kinds ("disc + ring"), or undefined if it has none. */
 export function lookOf(definition: EntityDefinition): string | undefined {
   const kinds = Object.values(definition.components ?? {}).map((use) => use.kind);
-  return kinds.length > 0 ? kinds.join(" + ") : definition.shape;
+  return kinds.length > 0 ? kinds.join(" + ") : undefined;
 }
 
 /**
@@ -345,6 +411,16 @@ export function withProperty(definition: EntityDefinition, name: string, propert
   return { ...definition, components: { ...definition.components, [component!]: { ...use, properties: { ...use.properties, [key]: property } } } };
 }
 
+/** Refuses a component nested in itself, in one not before it, or anchored without a parent. */
+function checkNesting(definition: EntityDefinition): void {
+  const seen = new Set<string>();
+  for (const [name, use] of Object.entries(definition.components ?? {})) {
+    if (use.parent !== undefined && !seen.has(use.parent)) throw new Error(`the component "${name}" is nested in "${use.parent}", which is not an earlier component`);
+    if (use.anchor !== undefined && use.parent === undefined) throw new Error(`the component "${name}" is anchored but nested in nothing`);
+    seen.add(name);
+  }
+}
+
 /**
  * The entity `definition`, running: its nodes built, and the racks named
  * in `assigned` (in the order they are listed in the definition) assigned.
@@ -354,6 +430,7 @@ export function instantiate(definition: EntityDefinition, assigned: readonly str
   for (const name of assigned) {
     if (!Object.hasOwn(available, name)) throw new Error(`the entity has no rack "${name}"`);
   }
+  checkNesting(definition);
   const fromComponents = propertiesOfComponents(definition, registry);
   const base: Entity = {
     patch: { properties: { ...fromComponents, ...definition.properties }, nodes: buildNodes(definition.nodes, registry), links: definition.links },

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createState, step } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { assignRacks, replaceEntity, moveEntity, createScene, instantiate, isSceneSettled, stepScene, type EntityDefinition, type SceneDefinition, aimed } from "../src/scene/index.ts";
+import { assignRacks, replaceEntity, moveEntity, createScene, instantiate, isSceneSettled, stepScene, type EntityDefinition, type SceneDefinition, aimed, layout } from "../src/scene/index.ts";
 import { CIRCLE } from "../web/entities/circle.ts";
 import { SCENE } from "../web/scene.ts";
 import { RING } from "../web/entities/ring.ts";
@@ -132,10 +132,10 @@ test("a spawn route wakes a template instance with the event's values; it first 
   const ring = world.templates.ring!.pool.instances[0]!;
   const radius = world.entities.circle!.state.values["disc.radius"]!;
   assert.deepEqual(ring.start, { from: radius }, "the radius at the end of the hit's step");
-  assert.equal(ring.state.values.alpha, 0, "not yet stepped");
+  assert.equal(ring.state.values["ring.alpha"], 0, "not yet stepped");
   stepScene(world, aimed({}), 0.01);
-  assert.ok(ring.state.values.alpha! > 0.9);
-  assert.ok(Math.abs(ring.state.values.radius! - radius) < 5, "it starts from there (and has grown one step)");
+  assert.ok(ring.state.values["ring.alpha"]! > 0.9);
+  assert.ok(Math.abs(ring.state.values["ring.radius"]! - radius) < 5, "it starts from there (and has grown one step)");
 });
 
 test("a template instance announces ended when its life is up, and routes can listen for it", () => {
@@ -399,7 +399,7 @@ test("the page's scene, read back from JSON, steps exactly as it does (29.18)", 
   assert.deepEqual(b.templates.ring!.pool.instances.map((i) => i.state), a.templates.ring!.pool.instances.map((i) => i.state));
 });
 
-test("the circle's halo, a ring component, shows with a tap and keeps 24 px outside the disc's edge", () => {
+test("the circle's halo, a ring nested at the disc's edge, shows with a tap and keeps 24 px outside it", () => {
   const world = createScene(SCENE, LIBRARY);
   const values = () => world.entities.circle!.state.values;
   assert.equal(values()["halo.alpha"], 0, "unseen at rest");
@@ -407,7 +407,9 @@ test("the circle's halo, a ring component, shows with a tap and keeps 24 px outs
   for (let i = 0; i < 60; i++) {
     stepScene(world, aimed({ circle: i === 0 ? { hit: 1 } : {} }), 1 / 120);
     most = Math.max(most, values()["halo.alpha"]!);
-    assert.ok(Math.abs(values()["halo.radius"]! - values()["disc.radius"]! - 24) < 1e-9, `step ${i}`);
+    const at = layout(world.entities.circle!.definition, values(), LIBRARY);
+    assert.ok(Math.abs(at.halo!.reach - at.disc!.reach - 24) < 1e-9, `step ${i}`);
+    assert.equal(values()["halo.radius"], 24, "its own value is how far beyond the edge");
   }
   assert.ok(most > 0.3, `a tap shows it (${most.toFixed(2)})`);
 });

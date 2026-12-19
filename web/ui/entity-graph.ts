@@ -15,7 +15,7 @@
 // link is which; the page reads live values through the indices it gives.
 
 import type { Blend } from "../../src/core/index.ts";
-import { isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Json, type LiveEntity, type NodeDefinition, type Registry } from "../../src/scene/index.ts";
+import { coloursOf, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Json, type LiveEntity, type NodeDefinition, type Registry } from "../../src/scene/index.ts";
 
 /** Where something is written in a definition: keys and indices from its top. */
 export type Path = readonly (string | number)[];
@@ -154,7 +154,7 @@ function ownNode(from: string, definition: EntityDefinition): string {
 }
 
 /** The entity graph of `live`: its feeds, and its modulation matrix. */
-export function entityGraph(live: LiveEntity): EntityGraph {
+export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
   const { definition, entity } = live;
   const parameters = entity.exposes.parameters ?? {};
   const drivers: Driver[] = Object.entries(parameters).map(([key, p]) => ({ key, kind: "parameter" as const, ...(p.about === undefined ? {} : { about: p.about }) }));
@@ -202,15 +202,15 @@ export function entityGraph(live: LiveEntity): EntityGraph {
     ...(typeof use.id === "string" ? { node: use.id } : {}),
   }));
 
-  return { feeds: feedRows(live), drivers: [...drivers, ...ownDrivers, ...rackDrivers], columns: columnsOf(live, cells), cells };
+  return { feeds: feedRows(live), drivers: [...drivers, ...ownDrivers, ...rackDrivers], columns: columnsOf(live, cells, coloursOf(live.definition, registry)), cells };
 }
 
 /**
  * The matrix's columns: each property something drives, in the patch's order,
- * a colour's three channels as one column. Properties nothing drives (a
+ * a colour (as its kind names it) as one column. Properties nothing drives (a
  * component's place, most often) are left out until something does.
  */
-function columnsOf(live: LiveEntity, cells: readonly Cell[]): Column[] {
+function columnsOf(live: LiveEntity, cells: readonly Cell[], colours: readonly string[]): Column[] {
   const components = new Set(Object.keys(live.definition.components ?? {}));
   const properties = Object.keys(live.entity.patch.properties);
   const driven = new Set(cells.map((cell) => cell.property));
@@ -221,7 +221,7 @@ function columnsOf(live: LiveEntity, cells: readonly Cell[]): Column[] {
     const dot = property.indexOf(".");
     const component = dot > 0 && components.has(property.slice(0, dot)) ? property.slice(0, dot) : undefined;
     const label = component === undefined ? property : property.slice(dot + 1);
-    const colour = /^(.*)\.[lch]$/.exec(property)?.[1];
+    const colour = colours.find((name) => property.startsWith(`${name}.`));
     const channels = colour === undefined ? [] : ["l", "c", "h"].map((channel) => `${colour}.${channel}`);
     if (channels.length === 3 && channels.every((channel) => properties.includes(channel))) {
       for (const channel of channels) done.add(channel);

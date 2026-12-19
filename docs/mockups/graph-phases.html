@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<!--
+  SUPERSEDED by docs/mockups/graph-daw.html; kept as history.
+
+  The Graph as big controls, with phase diagrams (after the owner's
+  "needs phase diagrams to show the expression over time"). The knobs that
+  share a cause share its expression, so they are grouped under it, and the
+  group shows the expression as a curve over time: its phases named and
+  timed, a playhead while it runs. Opening a curve edits its phases.
+  Not the app: the script only draws the curves and knobs from the data below.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: the Graph with phase diagrams (mockup)</title>
+<style>
+  :root { --bg: #07070c; --panel: #0d0d15; --tile: #151826; --line: #262a3d; --text: #e2e2ea; --dim: #8a8fa8;
+    --accent: #8a9aff; --you: #7fb0ff; --see: #c9a0ff; --own: #6bdfb0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 15px system-ui, sans-serif; }
+  h1 { margin: 0 0 6px; font-size: 18px; }
+  .lead { margin: 0 0 22px; max-width: 1240px; color: var(--dim); line-height: 1.5; font-size: 14px; }
+  .row { display: flex; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; width: 390px; }
+  figcaption { margin-top: 12px; font-size: 13px; line-height: 1.55; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { position: relative; width: 390px; min-height: 844px; display: flex; flex-direction: column; border: 1px solid #333; border-radius: 28px; overflow: hidden; background: var(--bg); }
+  .phone.fixed { height: 844px; }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; }
+  .bar .crumb { color: var(--dim); }
+  .bar .x { margin-left: auto; color: var(--dim); font-size: 18px; }
+  .scene { height: 120px; flex: none; display: grid; place-items: center; background: radial-gradient(circle at 50% 55%, #1a1e3a 0, #0a0a12 70%); border-bottom: 1px solid var(--line); }
+  .scene i { display: block; width: 96px; height: 96px; border-radius: 50%; background: #a9c4f2; box-shadow: 0 0 0 7px #a9c4f240, 0 0 30px #a9c4f2bb; }
+  .list { flex: 1; padding: 10px 12px; }
+  .group { margin-bottom: 10px; padding: 10px 10px 8px; border-radius: 14px; background: #0f111b; border: 1px solid var(--line); }
+  .group.firing { border-color: #4a5280; }
+  .group h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 6px; font-size: 15px; }
+  .group h3 .c { color: var(--you); } .group h3 .own { color: var(--own); }
+  .group h3 small { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--dim); }
+  .curve { display: block; width: 100%; height: 62px; border-radius: 8px; background: #0a0b13; }
+  .knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .knob { display: flex; flex-direction: column; align-items: center; padding: 5px 2px 6px; border-radius: 11px; background: var(--tile); border: 1px solid var(--line); }
+  .knob svg { width: 60px; height: 51px; }
+  .knob .name { font-size: 12px; color: var(--see); text-align: center; }
+  .add { display: grid; place-items: center; border-radius: 11px; border: 1.5px dashed #3a4066; color: var(--accent); font-size: 12px; font-weight: 600; min-height: 76px; text-align: center; }
+  .addall { margin: 4px 0 8px; padding: 12px; border-radius: 12px; border: 1.5px dashed #3a4066; color: var(--accent); text-align: center; font-weight: 600; font-size: 13.5px; }
+  .tabs { display: flex; border-top: 1px solid var(--line); background: var(--panel); margin-top: auto; }
+  .tabs span { flex: 1; padding: 14px 0 26px; text-align: center; font-size: 12.5px; color: var(--dim); }
+  .tabs span.on { color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
+  .dim { opacity: 0.3; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 16px 30px; background: #10121d; border-top: 1px solid #3a4066; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px #000a; }
+  .sheet h2 { margin: 0 0 2px; font-size: 17px; }
+  .sheet p { margin: 0 0 10px; color: var(--dim); font-size: 13px; }
+  .bigcurve { display: block; width: 100%; height: 190px; border-radius: 10px; background: #0a0b13; }
+  .step { margin: 12px 0 6px; font: 600 11px system-ui; letter-spacing: 0.07em; text-transform: uppercase; color: #5d627c; }
+  .phases { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: 13.5px; }
+  .phases .nm { font-weight: 600; }
+  .phases .val { padding: 3px 9px; border-radius: 7px; border: 1px solid #3a4066; background: #0f1120; font: 13px ui-monospace, Menlo, monospace; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 5px 10px; border-radius: 15px; border: 1px solid #3a4066; background: var(--tile); font-size: 12.5px; }
+  .chip.on { border-color: var(--accent); background: #262c52; }
+  .feel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .feel div { padding: 8px 6px 7px; border-radius: 12px; border: 1px solid #3a4066; background: var(--tile); text-align: center; font-size: 12.5px; }
+  .feel div.on { border-color: var(--accent); background: #1d2242; }
+  .feel svg { display: block; width: 100%; height: 40px; margin-bottom: 4px; }
+  .shared { margin-top: 10px; padding: 8px 10px; border-radius: 9px; background: #1d1a12; color: #e8c98a; font-size: 12.5px; }
+  .done { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--accent); color: #0b0d1a; font-weight: 700; text-align: center; }
+  .chipsrow { display: flex; flex-wrap: wrap; gap: 7px; }
+  .pick { padding: 8px 13px; border-radius: 18px; border: 1px solid #3a4066; background: var(--tile); font-size: 14px; }
+  .pick.on { border-color: var(--accent); background: #262c52; color: var(--you); }
+</style>
+</head>
+<body>
+<h1>The Graph with phase diagrams</h1>
+<p class="lead">The knobs that share a cause share what happens over time (every Hold knob follows the same build and spring back), so they sit together under that cause. Above them is <b>the expression as a curve over time</b>: its phases shaded and named with their lengths, and a playhead with a dot that runs along it while it acts. Tap a curve to open it, then drag a phase's edge to make it longer or shorter, or pick how it moves. The knobs still say how much; the curve says when and how.</p>
+<div class="row">
+
+<figure>
+<div class="phone">
+  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="x">×</span></div>
+  <div class="scene"><i></i></div>
+  <div class="list" id="list"></div>
+  <div class="tabs"><span>Hierarchy</span><span>Inspector</span><span class="on">Graph</span><span>Timeline</span><span>Sounds</span></div>
+</div>
+<figcaption><b>1. The reactions, by cause, each with its curve.</b> Shown 0.2 s after a tap: the Tap curve's playhead is partway down the fall, and its knobs are lit. Breathing's playhead never stops: it loops. The page scrolls; it is shown whole here.</figcaption>
+</figure>
+
+<figure>
+<div class="phone fixed">
+  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="x">×</span></div>
+  <div class="scene dim"><i></i></div>
+  <div class="list dim" id="list2"></div>
+  <div class="sheet">
+    <h2><span style="color:var(--you)">Hold</span>: what happens over time</h2>
+    <p>While you hold, then after you let go.</p>
+    <svg class="bigcurve" id="big" viewBox="0 0 358 190"></svg>
+    <div class="step">Phases</div>
+    <div class="phases">
+      <span class="nm" style="color:#7fb0ff">Builds</span><span class="chips"><span class="chip on">smooth</span><span class="chip">straight</span><span class="chip">springy</span></span><span class="val">2.5 s</span>
+      <span class="nm" style="color:#8a8fa8">Stays</span><span style="font-size:12.5px;color:var(--dim)">as long as you hold</span><span class="val">full</span>
+      <span class="nm" style="color:#c9a0ff">Springs back</span><span class="chips"><span class="chip">smooth</span><span class="chip">straight</span><span class="chip on">springy</span></span><span class="val">0.8 s</span>
+    </div>
+    <div class="shared">Moves all three Hold knobs: shrinks, glows, trembles.</div>
+  </div>
+</div>
+<figcaption><b>2. A curve, opened.</b> The phases are drawn to scale. Drag a white handle sideways to change a phase's length, or set it in the list. Each phase picks how it moves. "Stays" lasts as long as your finger does, so it is dashed. The note says which knobs it moves.</figcaption>
+</figure>
+
+<figure>
+<div class="phone fixed">
+  <div class="bar"><span class="crumb">Scene ›</span><b>circle</b><span class="x">×</span></div>
+  <div class="scene dim"><i></i></div>
+  <div class="list dim" id="list3"></div>
+  <div class="sheet">
+    <h2>Add a reaction</h2>
+    <p>When this happens, the circle does that, like this over time.</p>
+    <div class="step">When</div>
+    <div class="chipsrow"><span class="pick">Tap</span><span class="pick">Hold</span><span class="pick on">Amount slider</span><span class="pick">Build-up slider</span><span class="pick">A sound</span></div>
+    <div class="step">It</div>
+    <div class="chipsrow"><span class="pick">swells</span><span class="pick">glows</span><span class="pick on">shows its halo</span><span class="pick">turns a colour</span><span class="pick">trembles</span></div>
+    <div class="step">Over time</div>
+    <div class="feel" id="feel"></div>
+    <div class="done">Add: Amount slider → shows its halo</div>
+  </div>
+</div>
+<figcaption><b>3. Adding one:</b> the choice of how it moves is three small curves rather than words. Its phases can be changed after, as in 2. A cause that already has a curve (Tap, Hold) reuses it, so this step is skipped for those.</figcaption>
+</figure>
+
+</div>
+<script>
+// ------------------------------------------------------------ shapes
+const ease = { smooth: (t) => 1 - (1 - t) ** 3, inout: (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2), straight: (t) => t,
+  springy: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI / 3)) + 1) };
+// A segment: [from time, to time, from value, to value, ease, label, colour, dashed]
+function valueAt(segs, t) {
+  for (const s of segs) if (t >= s[0] && t <= s[1]) { const f = s[1] === s[0] ? 1 : (t - s[0]) / (s[1] - s[0]); return s[2] + (s[3] - s[2]) * (s[4] ? ease[s[4]](f) : f); }
+  return segs.at(-1)[3];
+}
+// ------------------------------------------------------------ the causes
+const PURPLE = "#c9a0ff", BLUE = "#7fb0ff", GREY = "#5d627c", GREEN = "#6bdfb0";
+const CAUSES = [
+  { name: "Tap", feel: "a quick pulse", span: [0, 0.8], lo: 0, hi: 1, at: 0.2,
+    segs: [[0, 0.06, 0, 1, "smooth", "up 0.06 s", BLUE], [0.06, 0.51, 1, 0, "smooth", "fall 0.45 s", PURPLE], [0.51, 0.8, 0, 0, null, "", GREY]],
+    knobs: [["swells", "40", "px", 0.5], ["glows", "100", "%", 1], ["shows halo", "60", "%", 0.6]] },
+  { name: "Hold", feel: "builds slowly", span: [0, 4.8], lo: -0.35, hi: 1,
+    segs: [[0, 2.5, 0, 1, "smooth", "builds 2.5 s", BLUE], [2.5, 3.6, 1, 1, null, "held", GREY, true], [3.6, 4.4, 1, 0, (t) => 0, "back 0.8 s", PURPLE], [4.4, 4.8, 0, 0, null, "", GREY]],
+    knobs: [["shrinks", "40", "px", 0.5], ["glows", "90", "%", 0.9], ["trembles", "4", "px", 0.4]] },
+  { name: "Build-up slider", feel: "at once", span: [0, 4], lo: 0, hi: 1,
+    segs: [[0, 0.8, 0, 0, null, "", GREY], [0.8, 0.8, 0, 0.6, null, "", BLUE], [0.8, 2.4, 0.6, 0.6, null, "follows the slider", BLUE], [2.4, 2.4, 0.6, 0.25, null, "", BLUE], [2.4, 4, 0.25, 0.25, null, "", BLUE]],
+    knobs: [["shrinks", "20", "px", 0.25]] },
+  { name: "Breathing", own: true, feel: "loops, 4.5 s a breath", span: [0, 9], lo: 0, hi: 1, at: 5.6, loop: true,
+    segs: [[0, 2.25, 0, 1, "inout", "in", GREEN], [2.25, 4.5, 1, 0, "inout", "out", GREEN], [4.5, 6.75, 0, 1, "inout", "", GREEN], [6.75, 9, 1, 0, "inout", "", GREEN]],
+    knobs: [["swells", "6.4", "px", 0.3], ["glows", "12", "%", 0.12]] },
+  { name: "Big", own: true, feel: "while bigger than 115 px", span: [0, 2], lo: 0, hi: 1,
+    segs: [[0, 0.3, 0, 0, null, "", GREY], [0.3, 0.6, 0, 1, "inout", "0.3 s", PURPLE], [0.6, 1.4, 1, 1, null, "while big", GREY, true], [1.4, 1.7, 1, 0, "inout", "0.3 s", PURPLE], [1.7, 2, 0, 0, null, "", GREY]],
+    knobs: [["turns red", "100", "%", 1]] },
+  { name: "4 steady taps", own: true, feel: "excited", span: [0, 4.6], lo: -1, hi: 1,
+    segs: [[0, 3.6, 0, 0, null, "swings, 2 beats a swing; 3 s after the last tap", BLUE], [3.6, 4.0, 0, 0, null, "settles 0.4 s", PURPLE], [4.0, 4.6, 0, 0, null, "", GREY]],
+    wobble: [0, 3.6, 0.8], knobs: [["swings colour", "60", "°", 0.33]] },
+];
+// The springy release overshoots below calm: drawn from its own shape.
+CAUSES[1].segs[2][4] = null;
+function sample(c, t) {
+  if (c.name === "Hold" && t >= 3.6 && t <= 4.4) return 1 - ease.springy((t - 3.6) / 0.8);
+  if (c.wobble && t <= c.wobble[1]) return Math.sin((t / c.wobble[2]) * Math.PI * 2) * Math.min(1, t / 0.3);
+  if (c.wobble && t > 3.6 && t <= 4.0) { const v = Math.sin((3.6 / c.wobble[2]) * Math.PI * 2); return v * (1 - ease.smooth((t - 3.6) / 0.4)); }
+  return valueAt(c.segs, t);
+}
+// ------------------------------------------------------------ drawing a curve
+function drawCurve(c, w, h, opts = {}) {
+  const pad = opts.pad ?? 6, top = opts.top ?? 8, bottom = opts.bottom ?? 14;
+  const [t0, t1] = c.span, X = (t) => pad + ((t - t0) / (t1 - t0)) * (w - 2 * pad), Y = (v) => top + (1 - (v - c.lo) / (c.hi - c.lo)) * (h - top - bottom);
+  let s = "";
+  // Phase bands, shaded; their names laid out left to right without overlapping.
+  const fs = opts.font ?? 9.5; let edge = pad;
+  for (const seg of c.segs) {
+    if (seg[1] - seg[0] <= 0 || !seg[5]) continue;
+    s += `<rect x="${X(seg[0])}" y="${top - 4}" width="${X(seg[1]) - X(seg[0])}" height="${h - top - bottom + 8}" fill="${seg[6]}" opacity="0.08"/>`;
+    const tw = seg[5].length * fs * 0.52;
+    const x = Math.min(w - pad - tw / 2, Math.max(edge + tw / 2 + 2, (X(seg[0]) + X(seg[1])) / 2));
+    s += `<text x="${x}" y="${h - 3}" text-anchor="middle" fill="${seg[6]}" font-size="${fs}" font-family="system-ui">${seg[5]}</text>`;
+    edge = x + tw / 2 + 4;
+  }
+  // Calm line.
+  if (c.lo < 0) s += `<line x1="${pad}" x2="${w - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="#262a3d" stroke-dasharray="2 3"/>`;
+  // The curve, a piece per phase: dashed over a phase that lasts as long as you do.
+  const pieces = [];
+  for (const seg of c.segs) {
+    const n = Math.max(1, Math.round(((seg[1] - seg[0]) / (t1 - t0)) * 300));
+    let d = "";
+    for (let i = 0; i <= n; i++) {
+      const t = seg[0] + ((seg[1] - seg[0]) * i) / n;
+      const v = seg[1] === seg[0] ? (i === 0 ? seg[2] : seg[3]) : i === 0 ? (c.wobble || c.name === "Hold" ? sample(c, t) : seg[2]) : sample(c, Math.min(t, seg[1] - 1e-9));
+      d += (d ? " L" : "M") + `${X(t).toFixed(1)},${Y(v).toFixed(1)}`;
+    }
+    pieces.push([d, seg[7]]);
+  }
+  const col = c.own ? GREEN : "#8a9aff";
+  for (const [d, dashed] of pieces) s += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${opts.stroke ?? 2}" stroke-linejoin="round"${dashed ? ' stroke-dasharray="5 4"' : ""}/>`;
+  // Phase handles, for dragging a length.
+  if (opts.handles) for (const seg of c.segs) if (seg[5] && !seg[7]) {
+    s += `<line x1="${X(seg[1])}" x2="${X(seg[1])}" y1="${top - 4}" y2="${h - bottom + 4}" stroke="#fff" stroke-opacity="0.5"/>`;
+    s += `<rect x="${X(seg[1]) - 5}" y="${top + (h - top - bottom) / 2 - 11}" width="10" height="22" rx="4" fill="#fff"/>`;
+  }
+  // Playhead.
+  if (c.at !== undefined) {
+    s += `<line x1="${X(c.at)}" x2="${X(c.at)}" y1="${top - 6}" y2="${h - bottom + 2}" stroke="#fff" stroke-width="1.5"/>`;
+    s += `<circle cx="${X(c.at)}" cy="${Y(sample(c, c.at))}" r="4" fill="#fff" style="filter:drop-shadow(0 0 4px ${col})"/>`;
+  }
+  if (c.loop) s += `<text x="${w - pad}" y="${top + 2}" text-anchor="end" fill="${GREEN}" font-size="10" font-family="system-ui">↻</text>`;
+  return s;
+}
+// ------------------------------------------------------------ knobs
+function knob(value, unit, set, live, own, size) {
+  const w = size, h = size * 0.85, cx = w / 2, cy = h * 0.56, r = size * 0.36, a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+  const pt = (f) => [cx + r * Math.cos(a0 + span * f), cy + r * Math.sin(a0 + span * f)];
+  const arc = (f0, f1) => { const [x0, y0] = pt(f0), [x1, y1] = pt(f1); return `M${x0},${y0} A${r},${r} 0 ${span * (f1 - f0) > Math.PI ? 1 : 0} 1 ${x1},${y1}`; };
+  const col = own ? GREEN : "#8a9aff", sw = size * 0.075;
+  let s = `<svg viewBox="0 0 ${w} ${h}"><path d="${arc(0, 1)}" stroke="#262a3d" stroke-width="${sw}" fill="none" stroke-linecap="round"/>`;
+  s += `<path d="${arc(0, set)}" stroke="${col}" stroke-opacity="0.45" stroke-width="${sw}" fill="none" stroke-linecap="round"/>`;
+  if (live > 0.01) s += `<path d="${arc(0, Math.min(set, set * live))}" stroke="#fff" stroke-width="${sw * 0.55}" fill="none" stroke-linecap="round" style="filter:drop-shadow(0 0 4px ${col})"/>`;
+  s += `<text x="${cx}" y="${cy + size * 0.06}" text-anchor="middle" fill="#e2e2ea" font-size="${size * 0.22}" font-weight="600" font-family="system-ui">${value}</text>`;
+  s += `<text x="${cx}" y="${cy + size * 0.22}" text-anchor="middle" fill="#8a8fa8" font-size="${size * 0.13}" font-family="system-ui">${unit}</text>`;
+  return s + "</svg>";
+}
+// ------------------------------------------------------------ the list
+function fill(id) {
+  const list = document.getElementById(id);
+  for (const c of CAUSES) {
+    const live = c.at !== undefined ? Math.max(0, sample(c, c.at)) : 0;
+    const g = document.createElement("div");
+    g.className = "group" + (live > 0.01 ? " firing" : "");
+    g.innerHTML = `<h3><span class="${c.own ? "own" : "c"}">${c.name}</span><small>${c.feel}</small></h3><svg class="curve" viewBox="0 0 342 62">${drawCurve(c, 342, 62)}</svg>`;
+    const k = document.createElement("div"); k.className = "knobs";
+    for (const [effect, value, unit, set] of c.knobs) k.innerHTML += `<div class="knob">${knob(value, unit, set, live, c.own, 60)}<div class="name">${effect}</div></div>`;
+    if (!c.own) k.innerHTML += `<div class="add">+ effect</div>`;
+    g.append(k); list.append(g);
+  }
+  list.insertAdjacentHTML("beforeend", `<div class="addall">+ Add a reaction</div>`);
+}
+fill("list"); fill("list2"); fill("list3");
+document.getElementById("big").innerHTML = drawCurve({ ...CAUSES[1], at: 1.4 }, 358, 190, { pad: 12, top: 18, bottom: 22, font: 11.5, stroke: 2.5, handles: true });
+// The three feels, as small curves.
+const FEELS = [
+  ["at once", { span: [0, 2], lo: 0, hi: 1, segs: [[0, 0.4, 0, 0, null], [0.4, 0.4, 0, 1, null], [0.4, 1.4, 1, 1, null], [1.4, 1.4, 1, 0, null], [1.4, 2, 0, 0, null]] }],
+  ["builds slowly", CAUSES[1]],
+  ["a quick pulse", CAUSES[0]],
+];
+document.getElementById("feel").innerHTML = FEELS.map(([n, c], i) => `<div class="${i === 0 ? "on" : ""}"><svg viewBox="0 0 100 40">${drawCurve({ ...c, at: undefined, segs: c.segs.map((s) => [...s.slice(0, 5), ""]) }, 100, 40, { top: 5, bottom: 5, stroke: 1.8 })}</svg>${n}</div>`).join("");
+</script>
+</body>
+</html>

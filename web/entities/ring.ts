@@ -8,17 +8,21 @@
 import type { EntityDefinition } from "../../src/scene/index.ts";
 
 export const RING = {
-  // Drawn as a ring: a thin glowing outline (web/render/shapes.ts).
-  shape: "ring",
-  properties: {
-    // CSS pixels, and opacity from 0 (invisible) to 1.
-    radius: { rest: 0 },
-    alpha: { rest: 0, range: { min: 0, max: 1 } },
-    // Its colour, in OKLCH, from its inputs.
-    "fill.l": { rest: 0 },
-    "fill.c": { rest: 0 },
-    "fill.h": { rest: 0 },
+  // One component: a ring, a thin glowing outline (src/library/components.ts).
+  // It rests at nothing: no size, invisible, no colour until it is woken.
+  components: {
+    ring: {
+      kind: "ring",
+      properties: {
+        radius: { rest: 0 },
+        alpha: { rest: 0 },
+        "fill.l": { rest: 0 },
+        "fill.c": { rest: 0 },
+        "fill.h": { rest: 0 },
+      },
+    },
   },
+  properties: {},
   nodes: {
     // Where it starts: the "from" value it was woken with.
     origin: { op: "latch", value: "from", when: "wake" },
@@ -53,14 +57,14 @@ export const RING = {
     opacity: { op: "add", a: 1, b: "fade" },
   },
   links: [
-    { from: "size", to: "radius", scale: 1 },
-    { from: "opacity", to: "alpha", scale: 1 },
-    { from: "l", to: "fill.l", scale: 1 },
-    { from: "c", to: "fill.c", scale: 1 },
-    { from: "h", to: "fill.h", scale: 1 },
+    { from: "size", to: "ring.radius", scale: 1 },
+    { from: "opacity", to: "ring.alpha", scale: 1 },
+    { from: "l", to: "ring.fill.l", scale: 1 },
+    { from: "c", to: "ring.fill.c", scale: 1 },
+    { from: "h", to: "ring.fill.h", scale: 1 },
   ],
   exposes: {
-    properties: ["radius", "alpha", "fill.l", "fill.c", "fill.h"],
+    properties: [],
     events: {},
     // Given by the pool: "from" and the colour when woken, held for its life;
     // "wake" on its first step.

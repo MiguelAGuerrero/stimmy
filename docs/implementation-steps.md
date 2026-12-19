@@ -1180,11 +1180,55 @@ Not yet: the "make a copy of its own" button (it needs expressions a project kee
 
 Checked: on a desktop and a phone, the three levels open and close; setting energy → disc radius to 60 shows +60; switching breathing off; changing the halo's alpha to a mix; no errors. 263 tests.
 
-### Step 66: a pad pressed first after startup plays (the owner's bug)
+### Step 66: a component kind is the one source; nothing else names one
+
+The owner found code written toward the disc and the halo, which are only components of a general structure. Knowledge of the two kinds had leaked out of `src/library/components.ts`:
+- the renderer kept its own list of each kind's properties;
+- the page and the Hierarchy read `radius` and `fill.l/c/h` of the first component (`bodyOf`), to hit a touch, keep the selection in view and tint a row;
+- the Hierarchy had a table of glyphs by kind;
+- the Graph found a colour by matching `.l/.c/.h` in names;
+- the ring template was still drawn by the old `shape` field;
+- the debug panel listed the ring template by name.
+
+Now a kind says, besides its properties, what code outside it may ask about (`ComponentKind` in `src/scene/entity.ts`):
+- **its reach**, the length that says how far it extends from its centre;
+- **its colours**, each three of its properties;
+- **its glyph**.
+
+Pure helpers read those and nothing else:
+- `layout` gives where each component is (its offset, its scale, how far it reaches);
+- `reachOf` gives how far the entity reaches;
+- `colourOf` and `coloursOf` give its colours;
+- `glyphOf` gives its glyph.
+
+The page hits and frames an entity by its reach; the Hierarchy tints and marks it by its colour and glyph; the Graph groups a colour's channels as its kind names them; the renderer draws a kind by its name alone, checking the entity exposes every property the kind has. The ring template is made of a ring component, and `shape` is gone: every look is components. `bodyOf` is gone. The debug panel lists every template.
+
+A touch now reaches to the farthest component, the circle's halo at 104 px rather than its disc at 80; the two circles still do not overlap.
+
+Checked: a test holds each kind's reach to one of its lengths and each colour to three of its properties; layout, reach and colour are read from kinds. On a phone and a desktop: taps, holds, a steady four, the Graph's edits, no errors. 265 tests.
+
+### Step 67: components nest, and anchor at their parent's edge
+
+A component may name a `parent`, an earlier component of the same entity: its place is then its parent's, its x and y moved and scaled with the parent's, its scale multiplied by the parent's (Unity's transform hierarchy, in two dimensions). Anchored at the parent's `edge`, its reach is measured from the parent's reach rather than its centre. `layout` resolves both; the renderer, a touch and a frame read it, so the values an entity exposes stay its components' own (as Unity's local position is).
+
+The circle's halo is a ring nested in the disc and anchored at its edge, its radius 24 px (the small circle's, 16 px): it keeps that far outside the disc however the disc grows. The node `halo.follow` (the disc's radius less its rest) and its link are gone, from the circle and the small circle.
+
+A component nested in one not before it, or anchored without a parent, is refused.
+
+Checked: a test of a body with a moon (moved and scaled with it) and a rim (5 px beyond its edge); the circle's halo keeps 24 px outside its disc through a tap. On a desktop, the amount slider at full swells the disc to about 120 px, red, with the halo just outside it. On a phone: taps, holds, a steady four, no errors. 266 tests.
+
+### Step 68: the glow is its own component kind
+
+The disc drew two things: its body and a soft glow around it, driven by its own `glow` property. Now the disc draws only its body, and the glow is a kind of its own (`glow`: radius, strength, spread and a fill colour; glyph ✺). The circle and the small circle each nest a `glow` in the disc, anchored at its edge, so it grows with the disc as the halo does. Energy, heat and breathing drive `glow.strength`; the redness mixes and the excited mood's hue drive `glow.fill` as they drive `disc.fill`.
+
+Checked: with the amount slider at full the circle looks as it did before the split (body whitened, red glow outward, halo just outside). On a phone and a desktop: taps, holds, the Graph, no errors. 266 tests.
+
+Open: a nested component cannot yet take its parent's colour, so the glow repeats the disc's three colour links.
+### Step 69: a pad pressed first after startup plays (the owner's bug)
 
 The owner, on an iPhone: after the app starts, a touch on a soundboard pad showed it playing and the scene reacted, but no sound came and it never ended. A pad plays on touch-down (`pointerdown`, so it answers at once), and the player makes its audio on first use. iOS lets audio start only as a finger lifts (`touchend`, `pointerup`), or on a click or a key, so audio made on touch-down stayed off: the sound was started on a clock that did not move, its marks at 0 s fired, and it never reached its end. Any later click (the ■, or the editor's Play) switched the audio on, which is why only the first press after startup failed.
 
-The player now listens, from when it makes its audio, for every finger-lift, click and key, and switches the audio on there if it is off and the transport does not hold it, playing one silent sample for older iOS (`web/audio/player.ts`). A pad pressed first after startup now sounds as the finger lifts. Checked: type check, 263 tests, build; on an emulated phone a pad plays and ends as before. Chromium does not hold audio back as iOS does, so the fix itself is checked on an iPhone.
+The player now listens, from when it makes its audio, for every finger-lift, click and key, and switches the audio on there if it is off and the transport does not hold it, playing one silent sample for older iOS (`web/audio/player.ts`). A pad pressed first after startup now sounds as the finger lifts. Checked: type check, 266 tests (steps 66 to 68 merged in), build; on an emulated phone a pad plays and ends as before. Chromium does not hold audio back as iOS does, so the fix itself is checked on an iPhone.
 
 ## Not built yet, or open
 

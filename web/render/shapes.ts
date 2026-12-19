@@ -1,7 +1,7 @@
-// Shapes: how the renderer draws an entity, by name. An entity's definition
-// names its shape (`shape: "disc"`); the engine does not read it. Each shape
-// lists the properties it draws from, which the entity must expose, and makes
-// the three.js objects for one entity.
+// Shapes: how the renderer draws each component kind, by the kind's name. What
+// a kind's properties are is said once, by the kind (src/library/components.ts);
+// a shape only makes the three.js objects for one component and draws them
+// from those properties.
 //
 // Every shape is a signed distance field in CSS pixels, drawn on a square just
 // large enough for it, centred where the entity is placed. Layers keep the
@@ -9,7 +9,7 @@
 // disc's body is laid over them (layer 2).
 
 import * as THREE from "three/webgpu";
-import { abs, exp, float, length, max, mix, positionWorld, smoothstep, uniform, vec3 } from "three/tsl";
+import { abs, exp, float, length, max, positionWorld, smoothstep, uniform } from "three/tsl";
 import { oklchToLinear } from "./colour.ts";
 import type { Position } from "../../src/scene/index.ts";
 
@@ -19,12 +19,6 @@ export interface Shape {
   /** Draw it with these exposed values, centred at `at` (scene pixels, y down). */
   update(values: Readonly<Record<string, number>>, at: Position): void;
   show(on: boolean): void;
-}
-
-export interface ShapeKind {
-  /** The properties it draws from: the entity must expose each one. */
-  readonly properties: readonly string[];
-  readonly make: () => Shape;
 }
 
 const square = new THREE.PlaneGeometry(1, 1);
@@ -55,31 +49,60 @@ function setFill(fill: { value: THREE.Color }, values: Readonly<Record<string, n
   fill.value.setRGB(...oklchToLinear({ l: values["fill.l"]!, c: values["fill.c"]!, h: values["fill.h"]! }));
 }
 
-/** A filled circle with a soft edge, lightened by glow, and a halo of glow around it. */
+/** A filled circle with a soft edge. */
 function disc(): Shape {
   const centre = uniform(new THREE.Vector3());
   const radius = uniform(0);
-  const glow = uniform(0);
   const fill = uniform(new THREE.Color());
   // Distance from the edge in CSS pixels, negative inside.
   const distance = length(positionWorld.xy.sub(centre.xy)).sub(radius);
   const edge = float(1);
   const inside = smoothstep(edge, edge.negate(), distance);
-  const halo = layer(fill.mul(exp(max(distance, 0).mul(-1 / 27)).mul(glow)), undefined, THREE.AdditiveBlending, 0);
-  const body = layer(mix(fill, vec3(1, 1, 1), glow.clamp(0, 1).mul(0.6)), inside, THREE.NormalBlending, 2);
+  const body = layer(fill, inside, THREE.NormalBlending, 2);
   return {
-    objects: [halo, body],
+    objects: [body],
     update(values, at) {
       radius.value = values.radius!;
-      glow.value = values.glow!;
       setFill(fill, values);
       centre.value.set(at.x, -at.y, 0);
       put(body, at, values.radius! + 2);
-      // The halo fades to nothing within about 250 px of the edge.
-      put(halo, at, values.radius! + 250);
     },
     show(on) {
-      halo.visible = body.visible = on;
+      body.visible = on;
+    },
+  };
+}
+
+/**
+ * Soft light, added over what is beneath it: inside its radius it lightens
+ * toward white (by 0.6 of its strength, at full); outside, its colour fades
+ * by e every `spread` pixels. Laid over a disc of its own colour, it is the
+ * disc's old look: a body whitened by glow, and a halo of glow around it.
+ */
+function glow(): Shape {
+  const centre = uniform(new THREE.Vector3());
+  const radius = uniform(0);
+  const strength = uniform(0);
+  const spread = uniform(27);
+  const fill = uniform(new THREE.Color());
+  const distance = length(positionWorld.xy.sub(centre.xy)).sub(radius);
+  const inside = smoothstep(float(1), float(-1), distance);
+  const outward = fill.mul(exp(max(distance, 0).div(spread).negate()));
+  const lighten = fill.mul(-0.6).add(0.6);
+  const mesh = layer(outward.mul(inside.oneMinus()).add(lighten.mul(inside)).mul(strength.clamp(0, 1)), undefined, THREE.AdditiveBlending, 3);
+  return {
+    objects: [mesh],
+    update(values, at) {
+      radius.value = values.radius!;
+      strength.value = values.strength!;
+      spread.value = values.spread!;
+      setFill(fill, values);
+      centre.value.set(at.x, -at.y, 0);
+      // It fades to nothing within about nine spreads of its radius.
+      put(mesh, at, values.radius! + values.spread! * 9.3);
+    },
+    show(on) {
+      mesh.visible = on;
     },
   };
 }
@@ -108,7 +131,5 @@ function ring(): Shape {
   };
 }
 
-export const SHAPES: Readonly<Record<string, ShapeKind>> = {
-  disc: { properties: ["radius", "glow", "fill.l", "fill.c", "fill.h"], make: disc },
-  ring: { properties: ["radius", "alpha", "fill.l", "fill.c", "fill.h"], make: ring },
-};
+/** How each component kind is drawn, by its name. */
+export const SHAPES: Readonly<Record<string, () => Shape>> = { disc, ring, glow };

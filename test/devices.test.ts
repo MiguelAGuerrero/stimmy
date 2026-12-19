@@ -35,7 +35,7 @@ test("outputs carry their amounts, and devices list who reads them", () => {
   assert.ok(find("beatGate").feeds.includes("hits"));
   const breath = find("breath");
   assert.equal(breath.kind, "generator");
-  assert.deepEqual(breath.outputs.map((o) => [o.to, o.amount]), [["disc.radius", 6.4], ["disc.glow", 0.12]]);
+  assert.deepEqual(breath.outputs.map((o) => [o.to, o.amount]), [["disc.radius", 6.4], ["glow.strength", 0.12]]);
   assert.deepEqual(breath.settings.map((s) => [s.label, s.value]), [["period", 4.5]]);
   assert.deepEqual(chain.inputs.find((i) => i.input === "beat")!.feeds, ["beatGate"]);
   assert.deepEqual(chain.inputs.find((i) => i.input === "energy")!.outputs.map((o) => o.amount), [40, 1, 0.6]);

@@ -17,7 +17,7 @@ test("every ring starts resting and invisible", () => {
   stepPool(pool, 0.1);
   for (let i = 0; i < 4; i++) {
     assert.ok(!isLive(pool, pool.instances[i]!));
-    assert.equal(values(pool, i).alpha, 0);
+    assert.equal(values(pool, i)["ring.alpha"], 0);
   }
 });
 
@@ -25,16 +25,16 @@ test("a woken ring starts where it was woken, grows and fades over its life, the
   const pool = createPool(ringPatch, 4, RING_LIFE);
   const i = wake(pool, { from: 90 });
   stepPool(pool, 0.001);
-  near(values(pool, i).radius, 90, 0.5);
-  near(values(pool, i).alpha, 1, 0.01);
+  near(values(pool, i)["ring.radius"], 90, 0.5);
+  near(values(pool, i)["ring.alpha"], 1, 0.01);
   for (let t = 0; t < 499; t++) stepPool(pool, 0.001);
   const half = { ...values(pool, i) };
-  assert.ok(half.radius! > 150 && half.radius! < 210, `half way: ${half.radius}`);
-  assert.ok(half.alpha! > 0 && half.alpha! < 0.5, `half way: ${half.alpha}`);
+  assert.ok(half["ring.radius"]! > 150 && half["ring.radius"]! < 210, `half way: ${half["ring.radius"]}`);
+  assert.ok(half["ring.alpha"]! > 0 && half["ring.alpha"]! < 0.5, `half way: ${half["ring.alpha"]}`);
   for (let t = 0; t < 500; t++) stepPool(pool, 0.001);
   assert.ok(!isLive(pool, pool.instances[i]!));
-  assert.equal(values(pool, i).alpha, 0);
-  near(values(pool, i).radius, 210);
+  assert.equal(values(pool, i)["ring.alpha"], 0);
+  near(values(pool, i)["ring.radius"], 210);
 });
 
 test("its starting value holds steady for its whole life", () => {
@@ -50,8 +50,8 @@ test("waking claims free rings first, then recycles the one woken longest ago", 
   stepPool(pool, 0.1);
   assert.equal(wake(pool, { from: 120 }), 0, "all live: the oldest is recycled");
   stepPool(pool, 0.001);
-  near(values(pool, 0).radius, 120, 1);
-  near(values(pool, 0).alpha, 1, 0.1);
+  near(values(pool, 0)["ring.radius"], 120, 1);
+  near(values(pool, 0)["ring.alpha"], 1, 0.1);
   assert.equal(wake(pool, { from: 80 }), 1);
 });
 

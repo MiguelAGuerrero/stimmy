@@ -20,7 +20,7 @@
 // the values in the column heads, cells lit while their link moves something.
 
 import { CURVES, type Blend } from "../../src/core/index.ts";
-import { isExpressionUse, type EntityDefinition, type ExpressionUse, type Json, type LiveEntity, type Registry, type Scene } from "../../src/scene/index.ts";
+import { isExpressionUse, lookOf, type EntityDefinition, type ExpressionUse, type Json, type LiveEntity, type Registry, type Scene } from "../../src/scene/index.ts";
 import { cellsAt, editCell, entityGraph, expressionNamed, insideOf, usersOf, writeAt, type Cell, type Column, type Driver, type EntityGraph, type FeedPart, type Path } from "./entity-graph.ts";
 import { reveal } from "./shell.ts";
 import { el } from "./dom.ts";
@@ -231,9 +231,9 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       card.type = "button";
       card.dataset.entity = name;
       if (name === hooks.selected()) card.setAttribute("aria-current", "true");
-      const look = Object.values(entity.definition.components ?? {}).map((use) => use.kind).join(" + ") || entity.definition.shape || "";
+      const look = lookOf(entity.definition) ?? "";
       card.append(el("header", "", el("b", "", hooks.labelOf(name)), el("em", "", look)));
-      const graph = entityGraph(entity);
+      const graph = entityGraph(entity, hooks.registry);
       for (const [parameter, range] of Object.entries(entity.entity.exposes.parameters ?? {})) {
         const { bar, value } = meter(() => parameterValue(name, entity, graph, parameter), range.min < 0);
         card.append(el("div", "param-line", el("span", "param", parameter), bar, value));
@@ -266,7 +266,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
   function renderEntity() {
     const name = hooks.selected();
     const entity = live();
-    const graph = entityGraph(entity);
+    const graph = entityGraph(entity, hooks.registry);
     const parameters = entity.entity.exposes.parameters ?? {};
 
     if (graph.feeds.length > 0) {
@@ -551,7 +551,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     }
     detail.hidden = false;
     const entity = live();
-    const graph = entityGraph(entity);
+    const graph = entityGraph(entity, hooks.registry);
     const header = el("header", "detail-top");
     const title = el("h3", "");
     const shut = el("button", "detail-close", "×");

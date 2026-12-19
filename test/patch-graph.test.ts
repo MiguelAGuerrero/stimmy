@@ -34,7 +34,7 @@ test("the groups are the entity, then its assigned racks, and each named node is
 test("wires follow what each node reads, in the colour of the group that reads it", () => {
   assert.equal(wire("input:beat", "node:beatGate")?.group, "circle");
   assert.equal(wire("node:breath", "property:disc.radius")?.group, "breathing");
-  assert.equal(wire("node:breath", "property:disc.glow")?.group, "breathing");
+  assert.equal(wire("node:breath", "property:glow.strength")?.group, "breathing");
   assert.equal(wire("node:mood", "property:disc.fill.h")?.group, "excitement");
   assert.equal(wire("node:hits", "node:mood.rhythm")?.group, "excitement");
   // Reading a property is a loop.
@@ -77,7 +77,6 @@ test("a box read before it is evaluated is still read forward, not as a loop (re
   // before `late2`, which it reads; `late2` is named after `t`. Evaluation
   // order differs from the wires' order, and the wire is still forward.
   const definition = {
-    shape: "disc",
     properties: { radius: { rest: 10, range: { min: 0, max: 100 } } },
     nodes: {
       gate: { preset: "gate", input: "hit" },
