@@ -5,6 +5,8 @@
 //   { op: ... }                 a primitive node, as the core takes it
 //   { preset: "gate", ... }     a named preset with its settings
 //   { states: {...}, initial }  states, compiled into a group node
+//   { expression: "pulse", in: {...}, knobs: {...} }
+//                               a named expression, used (expression.ts)
 //
 // Its racks, the ones that can be assigned to it, are named too: a
 // library rack with its settings ({ rack: "breathing", ... }), or the
@@ -28,6 +30,7 @@
 
 import { compose, type Rack } from "./rack.ts";
 import { checkEvents, type EventRule } from "./events.ts";
+import { buildExpression, checkWires, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
 
 // ---------------------------------------------------------------- the surface
@@ -93,7 +96,7 @@ export interface StatesDefinition {
   readonly states: Readonly<Record<string, StateDefinition>>;
 }
 
-export type NodeDefinition = Node | PresetUse | StatesDefinition;
+export type NodeDefinition = Node | PresetUse | StatesDefinition | ExpressionUse;
 
 /** A rack written out with its entity: nodes, the links that drive properties, events. */
 export interface OwnRack {
@@ -142,6 +145,8 @@ export interface Registry {
   readonly presets: Readonly<Record<string, Entry<(id: string, settings: Settings, registry: Registry) => Record<string, Node>>>>;
   readonly phases: Readonly<Record<string, Entry<(settings: Settings, registry: Registry) => GroupPhase>>>;
   readonly racks: Readonly<Record<string, Entry<(settings: Settings, registry: Registry) => Rack>>>;
+  /** Expressions, as data: groups of nodes with their own inputs, outputs and knobs. */
+  readonly expressions?: Readonly<Record<string, ExpressionDefinition>>;
 }
 
 function lookup<T>(kind: string, entries: Readonly<Record<string, Entry<T>>>, name: string, settings: Settings): T {
@@ -185,8 +190,11 @@ export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>
     if (id in nodes) throw new Error(`the node "${id}" is defined twice`);
     nodes[id] = node;
   };
+  checkWires(definitions, registry);
   for (const [id, definition] of Object.entries(definitions)) {
-    if ("preset" in definition) {
+    if (isExpressionUse(definition)) {
+      for (const [name, node] of Object.entries(buildExpression(id, definition, registry, buildNodes))) add(name, node);
+    } else if ("preset" in definition) {
       const settings = without(definition, "preset");
       const built = lookup("preset", registry.presets, definition.preset, settings)(id, settings, registry);
       for (const [name, node] of Object.entries(built)) add(name, node);

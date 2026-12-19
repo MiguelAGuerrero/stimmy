@@ -10,6 +10,7 @@
 import type { Curve, Envelope, Ref, Shape } from "../core/index.ts";
 import { buildPhase, type Drives, type PhaseUse, type Registry } from "../scene/index.ts";
 import { breathing } from "./racks/index.ts";
+import { PULSE, RAMP } from "./expressions/index.ts";
 import { adsr, countWithin, cycle, gate, hold, limitRate, oscillator, ramp, steadyBeat, transition, wobble } from "./presets/index.ts";
 
 type Edges = { readonly on: Ref; readonly off: Ref };
@@ -69,7 +70,10 @@ export const LIBRARY: Registry = {
   },
   phases: {
     hold: { settings: ["value"], build: (s) => hold(ref(s.value)) },
-    ramp: { settings: ["to", "duration", "curve"], build: (s) => ramp(ref(s.to), { duration: number(s.duration), curve: s.curve as Curve }) },
+    ramp: {
+      settings: ["to", "duration", "curve", "from"],
+      build: (s) => ramp(ref(s.to), { duration: number(s.duration), curve: s.curve as Curve }, s.from === undefined ? undefined : ref(s.from)),
+    },
     wobble: {
       settings: ["value", "depth", "period", "shape"],
       build: (s) => wobble(ref(s.value), ref(s.depth), ref(s.period), optional<Shape>(s.shape)),
@@ -82,4 +86,5 @@ export const LIBRARY: Registry = {
       build: (s) => breathing(s.id as string, { period: optional<number>(s.period), drives: s.drives as Drives }),
     },
   },
+  expressions: { ramp: RAMP, pulse: PULSE },
 };

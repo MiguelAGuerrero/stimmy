@@ -7,6 +7,7 @@
 //   pool.ts       pools of pre-made instances, for templates
 //   routes.ts     routes: what events cause (spawn, give)
 //   inputs.ts     inputs defined with the scene, signals, shapes
+//   expression.ts expressions: groups of nodes with inputs, outputs and knobs
 //   scene.ts      the scene as data: entities, templates, routes; one step of it all
 
 export * from "./rack.ts";
@@ -16,3 +17,4 @@ export * from "./pool.ts";
 export * from "./routes.ts";
 export * from "./scene.ts";
 export * from "./inputs.ts";
+export * from "./expression.ts";

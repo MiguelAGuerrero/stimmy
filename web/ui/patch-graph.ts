@@ -104,7 +104,7 @@ function owners(name: string, live: LiveEntity, registry: Registry) {
   const types = new Map<string, string>();
   for (const [id, node] of Object.entries(definition.nodes)) {
     named.set(id, name);
-    types.set(id, "preset" in node ? node.preset : "states" in node ? "states" : node.op);
+    types.set(id, "preset" in node ? node.preset : "states" in node ? "states" : "expression" in node ? node.expression : node.op);
   }
   // Each link's group, as instantiate recorded it (review finding 34.M5).
   const linkGroups: string[] = (live.entity.linkRacks ?? live.entity.patch.links.map(() => null)).map((rack) => rack ?? name);
@@ -116,7 +116,7 @@ function owners(name: string, live: LiveEntity, registry: Registry) {
     if (!("rack" in use)) {
       for (const [id, node] of Object.entries(use.nodes)) {
         named.set(id, rack);
-        types.set(id, "preset" in node ? node.preset : "states" in node ? "states" : node.op);
+        types.set(id, "preset" in node ? node.preset : "states" in node ? "states" : "expression" in node ? node.expression : node.op);
       }
     } else {
       for (const id of topLevel(Object.keys(built.nodes))) {

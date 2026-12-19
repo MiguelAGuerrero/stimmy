@@ -1079,6 +1079,20 @@ The Hierarchy, the Inspector and the dock are sheets; the open sound is a sheet 
 
 Checked: the crawl passes on the three phones (no box wider than its sheet, no sideways shift after focusing every control, no scroll area chaining, the page never scrolling); by touch, the Inspector, Devices and the Console scroll down, the device cards and the wave sideways, the Graph pans, a trim edge and a selection drag, a beat added on the lane; a desktop at 1400 by 900 lays out as before, every box in the same place at the same size. 229 tests; the build. Not checked: iOS Safari itself, its momentum and bounce.
 
+### Step 58: expressions in the engine (expressions plan, step 1)
+
+An expression is a group of nodes with its own inputs, outputs and knobs, used as one unit, like a function (`src/scene/expression.ts`). It is plain data, an `ExpressionDefinition` (`about`, `inputs` and `outputs` by shape, `knobs` with defaults and ranges, `nodes`), named in the registry's new `expressions`. Wherever nodes are written (an entity, a rack, another expression) it is used as `{ expression: "pulse", in: { beat: "hitGate.on" }, knobs: { fall: 0.6 } }`.
+
+- A use builds into ordinary nodes, placed under its name: `pulse.amount`, `pulse.up.done`. Every reference is renamed to match by `renameRefs`, new in the core, which knows each primitive's fields, a group's phases and switches, and "group=phase".
+- An expression is closed: its nodes read only each other and its inputs. One that reads anything else is refused, as are a missing or unknown input, an unknown knob, and a knob outside its range.
+- A knob is written `"$fall"` in the nodes and replaced by its value at the use before they are built, so it reaches preset and phase settings as well as refs.
+- Where one use's output feeds another's input, the shapes must match: a level cannot start a ramp, which takes a moment.
+- "Then" is structure: `ramp`'s `done` feeds the next one's `start`. The phase `ramp` gained an optional `from`, so a ramp can start from a value latched as it begins rather than from where its own group was.
+
+Two built-in expressions, in `src/library/expressions/`: **Ramp** (a building block: on start, from a given value to `to` over a time, then `done`) and **Pulse** (on a beat, a ramp up whose `done` starts a ramp down; a beat while it moves starts again from where it is).
+
+Checked against the circle's pulse today (an envelope with no sustain): with presses held past the whole pulse, Pulse follows it to within one step at 120 steps a second. The fall starts on the step the rise ends rather than part way through it, so it can run up to a step ahead. One difference: today's envelope also hears the lift, and a lift mid-fall restarts its fall over 0.45 s, so a short tap lingers a little (about 0.02 higher a third of a second in). Pulse hears only the beat. Nothing in the page uses expressions yet. 237 tests.
+
 ## Not built yet, or open
 
 | Item | Status |

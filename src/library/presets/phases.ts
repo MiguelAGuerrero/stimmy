@@ -10,8 +10,12 @@ export function hold(value: Ref): GroupPhase {
   return { output: value };
 }
 
-/** A phase that moves from the value it was handed to `to` over `phase.duration`, then is done. */
-export function ramp(to: Ref, phase: EnvelopePhase): GroupPhase {
+/**
+ * A phase that moves from the value it was handed to `to` over
+ * `phase.duration`, then is done. `from` starts it somewhere else instead,
+ * such as a value latched as it began.
+ */
+export function ramp(to: Ref, phase: EnvelopePhase, from: Ref = "@from"): GroupPhase {
   if (!(phase.duration > 0)) return { output: to, duration: 0 };
   return {
     duration: phase.duration,
@@ -19,7 +23,7 @@ export function ramp(to: Ref, phase: EnvelopePhase): GroupPhase {
       progress: { op: "divide", a: "@age", b: phase.duration },
       clamped: { op: "clamp", x: "progress", min: 0, max: 1 },
       shaped: { op: "curve", x: "clamped", curve: phase.curve },
-      value: { op: "mix", a: "@from", b: to, t: "shaped" },
+      value: { op: "mix", a: from, b: to, t: "shaped" },
     },
     output: "value",
   };

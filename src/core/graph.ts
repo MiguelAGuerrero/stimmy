@@ -232,6 +232,42 @@ function refsOf(node: Node): Record<string, Ref> {
   }
 }
 
+/**
+ * `node` with every reference to something outside it renamed by `rename`:
+ * the refs it reads, a recall's history, and, in a group, its phases' outer
+ * refs and its switches' triggers. Numbers, a phase's own local nodes, "@age"
+ * and "@from" are left as they are. Used to place a node under a new name,
+ * as an expression's nodes are placed under the name of its use.
+ */
+export function renameRefs(node: Node, rename: (ref: string) => Ref): Node {
+  const one = (ref: Ref): Ref => (typeof ref === "number" ? ref : rename(ref));
+  if (node.op === "group") {
+    const phases: Record<string, GroupPhase> = {};
+    for (const [name, phase] of Object.entries(node.phases)) {
+      const local = phase.nodes ?? {};
+      const inner = (ref: Ref): Ref => (typeof ref === "string" && (ref in local || ref === "@age" || ref === "@from") ? ref : one(ref));
+      const nodes = Object.fromEntries(Object.entries(local).map(([id, n]) => [id, renameFields(n, inner)]));
+      phases[name] = { ...phase, ...(phase.nodes !== undefined && { nodes }), output: inner(phase.output) };
+    }
+    const switches = node.switches.map((s) => (s.when === "done" ? s : { ...s, when: one(s.when) }));
+    return { ...node, phases, switches };
+  }
+  if (node.op === "recall") {
+    const from = rename(node.from);
+    if (typeof from !== "string") throw new Error(`a recall's history must be a node, not ${from}`);
+    return { ...node, from };
+  }
+  return renameFields(node, one);
+}
+
+/** A non-group node with each field it reads passed through `rename`. */
+function renameFields(node: Node, rename: (ref: Ref) => Ref): Node {
+  const fields = refsOf(node);
+  const renamed: Record<string, unknown> = { ...node };
+  for (const [field, ref] of Object.entries(fields)) renamed[field] = rename(ref);
+  return renamed as unknown as Node;
+}
+
 /** A node's references resolved to sources, by field name. */
 function sourcesOf(node: Node, resolve: (ref: Ref) => Source): Record<string, Source> {
   return Object.fromEntries(Object.entries(refsOf(node)).map(([field, ref]) => [field, resolve(ref)]));

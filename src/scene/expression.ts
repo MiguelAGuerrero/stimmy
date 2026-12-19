@@ -1,0 +1,154 @@
+// Expressions: a group of nodes with its own inputs, outputs and knobs, used
+// as one unit, like a function (docs/expressions-plan.md). Written as plain
+// data, an `ExpressionDefinition`, and named in the registry; used inside an
+// entity, a rack or another expression as `{ expression: "pulse", in, knobs }`.
+//
+//   inputs   what it takes, by shape: { beat: "moment" }. Its nodes read an
+//            input by its name; the use says what feeds it.
+//   outputs  what it gives, by shape: { amount: "level" }. Each is one of its
+//            nodes, read from outside as "<use>.<output>".
+//   knobs    its settings, each with a default: { fall: { default: 0.45 } }.
+//            Written "$fall" anywhere in its nodes, replaced by the value at
+//            the use before they are built.
+//   nodes    as an entity's: primitives, presets, states, or other expressions.
+//
+// An expression is closed: its nodes read only each other and its inputs, so
+// a use can be placed anywhere. Its nodes are placed under the use's name
+// ("pulse.rise.amount"), as a preset's are. Nothing here runs: a use builds
+// into ordinary nodes, compiled and stepped like any others.
+//
+// Order is structure, not grammar: "then" is one expression's `done` feeding
+// another's `start`; "both" is two wires out of one output; "when" is a
+// moment input.
+
+import { renameRefs, type Node, type Ref } from "../core/index.ts";
+import type { Shape } from "./inputs.ts";
+import type { Json, NodeDefinition, Registry } from "./entity.ts";
+
+/** A knob: its default, and the numbers it may take if it is a number. */
+export interface Knob {
+  readonly default: Json;
+  readonly min?: number;
+  readonly max?: number;
+  /** One line saying what it changes, for an editor. */
+  readonly about?: string;
+}
+
+export interface ExpressionDefinition {
+  /** One line saying what it does, for an editor. */
+  readonly about: string;
+  readonly inputs: Readonly<Record<string, Shape>>;
+  readonly outputs: Readonly<Record<string, Shape>>;
+  readonly knobs?: Readonly<Record<string, Knob>>;
+  readonly nodes: Readonly<Record<string, NodeDefinition>>;
+}
+
+/** An expression, used: what feeds each of its inputs, and the knobs it changes. Its id is the key it is written under. */
+export interface ExpressionUse {
+  readonly expression: string;
+  readonly in?: Readonly<Record<string, Ref>>;
+  readonly knobs?: Readonly<Record<string, Json>>;
+}
+
+/** True if a node definition is an expression's use. */
+export function isExpressionUse(definition: NodeDefinition): definition is ExpressionUse {
+  return "expression" in definition && !("preset" in definition) && !("op" in definition);
+}
+
+/** `value` with every string "$knob" replaced by that knob's value. */
+function substitute(value: Json, knobs: Readonly<Record<string, Json>>): Json {
+  if (typeof value === "string") return value.startsWith("$") && Object.hasOwn(knobs, value.slice(1)) ? knobs[value.slice(1)]! : value;
+  if (Array.isArray(value)) return value.map((item) => substitute(item, knobs));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, substitute(item as Json, knobs)]));
+  }
+  return value;
+}
+
+/** The knobs' values at a use: its own, else the defaults; each checked. */
+function knobValues(name: string, definition: ExpressionDefinition, given: Readonly<Record<string, Json>>): Record<string, Json> {
+  const knobs = definition.knobs ?? {};
+  const values: Record<string, Json> = {};
+  for (const key of Object.keys(given)) {
+    if (!Object.hasOwn(knobs, key)) throw new Error(`the expression "${name}" has no knob "${key}"`);
+  }
+  for (const [key, knob] of Object.entries(knobs)) {
+    const value = Object.hasOwn(given, key) ? given[key]! : knob.default;
+    if (typeof value === "number" && ((knob.min !== undefined && value < knob.min) || (knob.max !== undefined && value > knob.max))) {
+      throw new Error(`the knob "${key}" of "${name}" is ${value}, outside ${knob.min ?? "−∞"} to ${knob.max ?? "∞"}`);
+    }
+    values[key] = value;
+  }
+  return values;
+}
+
+/** The expression named by `use`, from the registry. */
+export function expressionOf(use: ExpressionUse, registry: Registry): ExpressionDefinition {
+  const expressions = registry.expressions ?? {};
+  const definition = Object.hasOwn(expressions, use.expression) ? expressions[use.expression] : undefined;
+  if (definition === undefined) throw new Error(`no expression is called "${use.expression}"`);
+  return definition;
+}
+
+/**
+ * The expression `use`, built as nodes under `id`: its knobs substituted, its
+ * nodes built by `build` (with the registry, so it may use other
+ * expressions), then each placed at "<id>.<node>", with every reference
+ * renamed to match and each input replaced by what feeds it.
+ */
+export function buildExpression(
+  id: string,
+  use: ExpressionUse,
+  registry: Registry,
+  build: (definitions: Readonly<Record<string, NodeDefinition>>, registry: Registry) => Record<string, Node>,
+): Record<string, Node> {
+  const name = use.expression;
+  const definition = expressionOf(use, registry);
+  const feeds = use.in ?? {};
+  for (const port of Object.keys(feeds)) {
+    if (!Object.hasOwn(definition.inputs, port)) throw new Error(`the expression "${name}" has no input "${port}"`);
+  }
+  for (const port of Object.keys(definition.inputs)) {
+    if (!Object.hasOwn(feeds, port)) throw new Error(`"${id}" does not say what feeds the input "${port}" of "${name}"`);
+  }
+  const knobs = knobValues(name, definition, use.knobs ?? {});
+  const inner = build(substitute(definition.nodes as Json, knobs) as Record<string, NodeDefinition>, registry);
+  for (const output of Object.keys(definition.outputs)) {
+    if (!Object.hasOwn(inner, output)) throw new Error(`the output "${output}" of "${name}" is not one of its nodes`);
+  }
+  const rename = (ref: string): Ref => {
+    if (Object.hasOwn(inner, ref)) return `${id}.${ref}`;
+    const at = ref.indexOf("=");
+    if (at > 0 && Object.hasOwn(inner, ref.slice(0, at))) return `${id}.${ref}`;
+    if (Object.hasOwn(feeds, ref)) return feeds[ref]!;
+    throw new Error(`the expression "${name}" reads "${ref}", which is neither one of its nodes nor one of its inputs`);
+  };
+  const placed: Record<string, Node> = {};
+  for (const [key, node] of Object.entries(inner)) placed[`${id}.${key}`] = renameRefs(node, rename);
+  return placed;
+}
+
+/**
+ * Check the wires between expression uses written side by side: where an
+ * input is fed by another use's output ("<use>.<output>"), the two must have
+ * the same shape. Other feeds (a node, an input of the scene, a number) are
+ * not checked here.
+ */
+export function checkWires(definitions: Readonly<Record<string, NodeDefinition>>, registry: Registry): void {
+  const shapes = new Map<string, Shape>();
+  for (const [id, definition] of Object.entries(definitions)) {
+    if (!isExpressionUse(definition)) continue;
+    for (const [output, shape] of Object.entries(expressionOf(definition, registry).outputs)) shapes.set(`${id}.${output}`, shape);
+  }
+  for (const [id, definition] of Object.entries(definitions)) {
+    if (!isExpressionUse(definition)) continue;
+    const inputs = expressionOf(definition, registry).inputs;
+    for (const [port, feed] of Object.entries(definition.in ?? {})) {
+      const given = typeof feed === "string" ? shapes.get(feed) : undefined;
+      const wanted = inputs[port];
+      if (given !== undefined && wanted !== undefined && given !== wanted) {
+        throw new Error(`"${feed}" gives a ${given}, but the input "${port}" of "${id}" takes a ${wanted}`);
+      }
+    }
+  }
+}
