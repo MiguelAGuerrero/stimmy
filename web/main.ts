@@ -50,6 +50,18 @@ document.addEventListener("touchmove", (event) => {
   if (event.touches.length > 1) event.preventDefault();
 }, { passive: false });
 
+// The page itself never scrolls: its panels do. iOS scrolls it anyway to show
+// a field above the keyboard, and can leave it scrolled when the keyboard
+// goes, so the fixed tab bar sits above a blank strip. Once no field has the
+// keyboard, the page goes back to the top.
+const unscroll = () => {
+  const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
+  if (!typing && (window.scrollY !== 0 || window.scrollX !== 0)) window.scrollTo(0, 0);
+};
+document.addEventListener("focusout", () => window.setTimeout(unscroll, 100));
+window.visualViewport?.addEventListener("resize", unscroll);
+window.addEventListener("scroll", unscroll, { passive: true });
+
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 // Opaque, cleared to black: shapes are drawn on squares just large enough for
 // them, and a transparent canvas would show each square as a box against the

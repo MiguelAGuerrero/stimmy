@@ -326,10 +326,22 @@
       .mark-bar .trim .icon, .mark-bar .trim-silence .icon { color: #ffd35a; }
       /* Icon-only where the icon says it: play, the tools, undo and redo, zoom. */
       .mark-bar :is(.play, .select-tool, .hand-tool, .undo, .redo, .out, .in, .fit) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-      /* On a phone, icons only but for trimming, so the whole toolbar shows in two rows. */
+      /* On a phone, a grid of labelled tiles, four a row (the owner's choice): the
+         tools in two rows, then the Select/Hand switch and zoom on one line. */
       @media (max-width: 799px), (max-height: 500px) {
-        .mark-bar button { padding: 0 6px; }
-        .mark-bar :is(.wand, .record, .levels-toggle, .follow) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .mark-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; }
+        .mark-bar [role="group"] { display: contents; }
+        .mark-bar button { flex-direction: column; gap: 3px; min-height: 54px; padding: 4px 2px; background: #1c1f30; border-color: #2e3250; }
+        .mark-bar .icon { font-size: 18px; }
+        .mark-bar .label { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        .mark-bar :is(.play, .undo, .redo) .label { position: static; width: auto; height: auto; clip-path: none; }
+        .mark-bar .follow { order: 1; grid-column: 1 / -1; flex-direction: row; min-height: 44px; }
+        /* The last line: the tools as a two-way switch, and zoom. */
+        .mark-bar [aria-label="Tools"], .mark-bar [aria-label="Zoom"] { order: 2; grid-column: span 2; display: flex; gap: 0; padding: 0; border: 0; }
+        .mark-bar [aria-label="Tools"] button, .mark-bar [aria-label="Zoom"] button { flex: 1; flex-direction: row; min-height: 40px; border-radius: 0; }
+        .mark-bar [aria-label="Tools"] button:first-child, .mark-bar [aria-label="Zoom"] button:first-child { border-radius: 6px 0 0 6px; }
+        .mark-bar [aria-label="Tools"] button:last-child, .mark-bar [aria-label="Zoom"] button:last-child { border-radius: 0 6px 6px 0; }
+        .mark-bar [aria-label="Tools"] .label { position: static; width: auto; height: auto; clip-path: none; }
         .selection-bar .bar-name { display: none; }
         .selection-bar input { width: 4.6em; }
       }

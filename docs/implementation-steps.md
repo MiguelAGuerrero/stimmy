@@ -1020,6 +1020,10 @@ Checked: 221 tests; the build; in Chromium on an iPhone 13, a 5 s sound with 3 s
 
 Not built: fades, volume and normalising, cutting out a middle part, keeping stereo when trimming.
 
+Then, from the owner on a real iPhone: the phone's toolbar was too busy (three ragged rows of bare icons). They chose **a grid of labelled tiles**: four a row, each an icon with its name under it (Play, Undo, Redo, Trim; Trim silence, Wand, Record, Levels), Follow loudness as a full-width tile while the levels show, and a last line with Select | Hand as a two-way switch and − + Fit. It fits 320 px with nothing cut. The desktop keeps the toolbar row.
+
+Also: a **blank strip under the tab bar**, seen sometimes. iOS scrolls the page to show a field above the keyboard and can leave it scrolled when the keyboard goes; the page is never meant to scroll, so once no field has the keyboard it goes back to the top. Checked by scrolling the page while a field had focus: it returned to 0 on blur. Not checked on a real iPhone, and the owner saw no pattern, so it may have another cause.
+
 ## Not built yet, or open
 
 | Item | Status |
