@@ -34,7 +34,7 @@
 // The wave and the lanes are drawn when they change; the playhead and the
 // cursor on a canvas of their own over the visible part, each frame (50.L3).
 
-import type { SoundRecord } from "../audio/store.ts";
+import { inMemory, type SoundRecord } from "../audio/store.ts";
 import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
 import { wavFile } from "../audio/example.ts";
 import { cutSamples, quietEnds, SHORTEST_SOUND, trimLevels, trimMarks } from "../sources/trim.ts";
@@ -559,8 +559,11 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const it = record;
     host.stop(it);
     let buffer: AudioBuffer;
+    // The audio as it was, copied for Undo before the store replaces its own copy.
+    let before: Blob;
     try {
       buffer = await host.buffer(it);
+      before = await inMemory(it.bytes);
     } catch {
       host.say(`Couldn't read ${it.name} to trim it.`);
       return;
@@ -573,7 +576,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       host.say(`A sound can't be shorter than ${SHORTEST_SOUND} s.`);
       return;
     }
-    push({ ...now_(), audio: { bytes: it.bytes, length: it.length, peaks: it.peaks }, selection: { start, end } });
+    push({ ...now_(), audio: { bytes: before, length: it.length, peaks: it.peaks }, selection: { start, end } });
     chosen = undefined;
     chosenPoint = undefined;
     selection = undefined;

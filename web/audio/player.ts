@@ -32,6 +32,8 @@ export interface Player {
 
 /** The fade on stopping, in seconds. */
 const FADE = 0.02;
+/** Milliseconds audio asked to start in a gesture has to start, before the next gesture makes it anew. */
+const ASKED_FOR = 400;
 
 export function createPlayer(): Player {
   let context: AudioContext | undefined;
@@ -40,43 +42,80 @@ export function createPlayer(): Player {
   /** The transport's Steps: seconds of sound asked for while held and not yet played, and whether one is playing. */
   let owed = 0;
   let nudging = false;
+  /** When a gesture last asked the stopped audio to start again, if it has not started since. */
+  let asked: number | undefined;
+  /** Whether the page's own listeners are in place: once, whatever audio they serve. */
+  let listening = false;
   // Created on first use, which is always a touch or a click: browsers start
   // audio only from one. On an iPhone, "playback" plays through the silent switch.
   const audio = () => {
     if (context === undefined) {
       const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
       if (session !== undefined) session.type = "playback";
-      context = new AudioContext();
-      // A hidden page draws no frames, so its marks would all fire at once on
-      // return: the sound waits with the page.
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden) void context!.suspend();
-        else if (!held) void context!.resume();
+      const made = new AudioContext();
+      context = made;
+      made.addEventListener("statechange", () => {
+        if (made.state === "running") asked = undefined;
       });
-      // iOS lets audio start only as a finger lifts (touchend, pointerup) or on
-      // a click or key, never as it touches down. A pad plays on touch-down, so
-      // a pad pressed first after startup made the audio here, still off: its
-      // sound waited, silent and never ending. Every such moment switches the
-      // audio on if it is off, so that sound plays as the finger lifts.
-      for (const type of ["touchend", "pointerup", "click", "keydown"]) document.addEventListener(type, wake, { capture: true, passive: true });
+      if (!listening) {
+        listening = true;
+        // A hidden page draws no frames, so its marks would all fire at once on
+        // return: the sound waits with the page.
+        document.addEventListener("visibilitychange", () => {
+          if (context === undefined) return;
+          if (document.hidden) void context.suspend();
+          else if (!held) void context.resume();
+        });
+        // iOS lets audio start only as a finger lifts (touchend, pointerup) or on
+        // a click or key, never as it touches down. A pad plays on touch-down, so
+        // a pad pressed first after startup made the audio here, still off: its
+        // sound waited, silent and never ending. Every such moment switches the
+        // audio on if it is off, so that sound plays as the finger lifts.
+        for (const type of ["touchend", "pointerup", "click", "keydown"]) document.addEventListener(type, wake, { capture: true, passive: true });
+      }
     }
     if (context.state !== "running" && !document.hidden && !held) void context.resume();
     return context;
   };
+  /** One silent sample, played in a gesture: older iOS starts audio only for something played in it. */
+  const silence = (ctx: AudioContext) => {
+    const node = ctx.createBufferSource();
+    node.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    node.connect(ctx.destination);
+    node.start();
+  };
   /**
    * Switch the audio on inside a gesture, if it is off and the transport does
-   * not hold it. Older iOS also wants something played in the gesture itself:
-   * one silent sample.
+   * not hold it. On an iPhone, audio another app or the system took (a call,
+   * Siri, a screen recording) can stay stopped, or "interrupted", however
+   * often it is asked to start: then sounds played on it waited forever,
+   * silent and never ending (the owner's bug, step 71). Audio that a gesture
+   * asked to start and that has not by the next gesture, or that is
+   * interrupted, is made anew there, and what was playing plays on from where
+   * it was.
    */
   const wake = () => {
     if (context === undefined || context.state === "running" || document.hidden || held) return;
+    const stuck = (context.state as string) === "interrupted" || (asked !== undefined && performance.now() - asked > ASKED_FOR);
+    if (stuck) return renew();
+    asked = performance.now();
     void context.resume();
-    const silence = context.createBufferSource();
-    silence.buffer = context.createBuffer(1, 1, context.sampleRate);
-    silence.connect(context.destination);
-    silence.start();
+    silence(context);
   };
-  const now = new Map<string, { node: AudioBufferSourceNode; gain: GainNode; playing: Playing }>();
+  /** Make the audio anew, in a gesture, and play what was playing on from where it was. */
+  const renew = () => {
+    const old = context!;
+    const playing = [...now.values()].map((entry) => ({ ...entry, at: entry.playing.position() }));
+    for (const entry of playing) entry.node.onended = null;
+    now.clear();
+    context = undefined;
+    asked = undefined;
+    void old.close().catch(() => undefined);
+    silence(audio());
+    for (const entry of playing) if (entry.at < entry.length) start(entry.id, entry.buffer, entry.length, entry.ended, entry.at);
+  };
+  interface Entry { id: string; node: AudioBufferSourceNode; gain: GainNode; playing: Playing; buffer: AudioBuffer; length: number; ended: () => void }
+  const now = new Map<string, Entry>();
 
   const stop = (id: string) => {
     const found = now.get(id);
@@ -89,29 +128,35 @@ export function createPlayer(): Player {
     found.node.stop(t + FADE);
   };
 
+  /** Play `buffer` as `id` from `from` seconds to `length`, stopping that id if it was playing. */
+  function start(id: string, buffer: AudioBuffer, length: number, ended: () => void, from = 0): Playing {
+    stop(id);
+    const ctx = audio();
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    const gain = ctx.createGain();
+    node.connect(gain).connect(ctx.destination);
+    const begun = ctx.currentTime;
+    node.start(begun, from, Math.max(0, length - from));
+    const playing: Playing = { id, length, from, position: () => Math.min(from + ctx.currentTime - begun, length) };
+    node.onended = () => {
+      if (now.get(id)?.node !== node) return;
+      now.delete(id);
+      ended();
+    };
+    now.set(id, { id, node, gain, playing, buffer, length, ended });
+    return playing;
+  }
+
   return {
-    unlock: () => void audio(),
+    unlock: () => {
+      audio();
+      wake();
+    },
     async decode(bytes) {
       return audio().decodeAudioData(await bytes.arrayBuffer());
     },
-    play(id, buffer, length, ended, from = 0) {
-      stop(id);
-      const ctx = audio();
-      const node = ctx.createBufferSource();
-      node.buffer = buffer;
-      const gain = ctx.createGain();
-      node.connect(gain).connect(ctx.destination);
-      const start = ctx.currentTime;
-      node.start(start, from, Math.max(0, length - from));
-      const playing: Playing = { id, length, from, position: () => Math.min(from + ctx.currentTime - start, length) };
-      node.onended = () => {
-        if (now.get(id)?.node !== node) return;
-        now.delete(id);
-        ended();
-      };
-      now.set(id, { node, gain, playing });
-      return playing;
-    },
+    play: start,
     stop,
     playing: (id) => now.get(id)?.playing,
     nudge(seconds) {
