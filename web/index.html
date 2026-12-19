@@ -552,6 +552,8 @@
       .clip-grid .lane { touch-action: none; background: #12131f; cursor: crosshair; }
       /* The beat and hold lanes are edited sideways: a vertical swipe on them scrolls the drawer (46.L8). */
       .clip-grid .lane.moments, .clip-grid .lane.spans { touch-action: pan-y; }
+      /* On a phone the beat lane is the one lane shown, and tall: a touch there is the lane's (as a level lane's is), never the sheet's scroll, so a finger's small wander cannot cancel a beat. */
+      @media (max-width: 799px), (max-height: 500px) { .clip-grid .lane.moments { touch-action: none; } }
       /* The playhead and the cursor, over the visible part of the lanes (ui/clip-editor.ts). */
       .clip-grid .head { grid-column: 2; grid-row: 1 / -1; align-self: start; justify-self: start; margin: 1px; pointer-events: none; position: relative; z-index: 1; }
       .record-pad { display: block; width: 100%; min-height: 64px; margin-top: 8px; font-size: 15px; background: #2a1b2a !important; border-color: #ff8c9a !important; touch-action: none; user-select: none; -webkit-user-select: none; }

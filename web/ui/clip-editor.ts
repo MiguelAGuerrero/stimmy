@@ -278,9 +278,15 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const levelsToggle = $<HTMLButtonElement>(".levels-toggle");
   const followButton = $<HTMLButtonElement>(".follow");
   const addPointButton = $<HTMLButtonElement>(".add-point");
-  // Shown with the level lanes.
+  // Shown with the level lanes; the add button also with a beat lane, as "Add beat".
   followButton.hidden = true;
   addPointButton.hidden = true;
+  const showAdd = (word: string) => {
+    const beat = shapeOf(word) === "moment";
+    addPointButton.hidden = !beat && (!levelsShown || !LEVELS.includes(word));
+    setTool(addPointButton, "＋", beat ? "Add beat" : "Add point");
+    addPointButton.title = beat ? "Add a beat at the cursor or playhead (H)" : "Add a point to the level at the cursor or playhead";
+  };
   let zoom = 0;
   /** Where the keyboard adds marks, in seconds. */
   let cursor = 0;
@@ -729,6 +735,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     return best;
   };
 
+  /** A beat of the lane's word at `at`, chosen; one Undo step. Refused, and said, onto another. */
+  const addBeat = (at: number) => {
+    if (record === undefined) return;
+    const marks = addMoment(record.marks, laneMoment, at, record.length);
+    if (marks === undefined) {
+      host.say(`There is a beat at ${seconds(at)} already.`);
+      return;
+    }
+    chosen = marks.length - 1;
+    change(marks, false, true);
+    host.say(`${describe(marks.at(-1)!)} added.`);
+  };
   const attachLane = (canvas: HTMLCanvasElement, span: boolean) => {
     let gesture: { id: number; x: number; t: number; found?: ReturnType<typeof markAt>; moved: boolean; scroll: number; start: readonly Mark[]; pushed?: Before } | undefined;
     canvas.addEventListener("pointerdown", (event) => {
@@ -785,11 +803,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
           draw();
         } else if (event.type === "pointerup") {
           // A beat is placed on lift, so a touch that became a scroll adds none.
-          const marks = addMoment(record.marks, laneMoment, it.t, record.length);
-          if (marks === undefined) return;
-          chosen = marks.length - 1;
-          change(marks, false, true);
-          host.say(`${describe(marks.at(-1)!)} added.`);
+          addBeat(it.t);
         }
       }
       updateUndo();
@@ -811,7 +825,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     levelsShown = on;
     levelsToggle.setAttribute("aria-pressed", String(on));
     followButton.hidden = !on || (job !== "" && shapeOf(focus) !== "level");
-    addPointButton.hidden = !on || !LEVELS.includes(focus);
+    showAdd(focus);
     for (const el of container.querySelectorAll<HTMLElement>("canvas.level, .level-name")) el.hidden = !on;
     const rows = `72px 44px 44px${on ? " 56px 56px 56px" : ""}`;
     $<HTMLElement>(".clip-grid").style.gridTemplateRows = rows;
@@ -880,8 +894,13 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // A point at the cursor, or the playhead while playing, at the lane's value there.
   addPointButton.addEventListener("click", () => {
     const word = focus;
-    if (record === undefined || recording !== undefined || !LEVELS.includes(word)) return;
+    if (record === undefined || recording !== undefined) return;
     const at = player.playing(record.id)?.position() ?? cursor;
+    if (shapeOf(word) === "moment") {
+      addBeat(at);
+      return;
+    }
+    if (!LEVELS.includes(word)) return;
     const points = laneOf(levels(), word).points;
     const value = levelAt(points, at) ?? (rangeOfWord(word).min < 0 ? 0 : rangeOfWord(word).min);
     addLevelPoint(word, at, value, now_());
@@ -1114,13 +1133,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       keepInView(cursor, false);
       host.say(seconds(cursor));
     } else if (key === "h") {
-      const marks = addMoment(record.marks, laneMoment, cursor, record.length);
-      if (marks === undefined) host.say(`There is a beat at ${seconds(cursor)} already.`);
-      else {
-        chosen = marks.length - 1;
-        change(marks, false, true);
-        host.say(`${describe(marks.at(-1)!)} added.`);
-      }
+      addBeat(cursor);
     } else if (key === "n") {
       if (opened === undefined) {
         opened = cursor;
@@ -1497,6 +1510,14 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     g.clearRect(0, 0, w, h);
     return { g, w, h };
   };
+  /** What an empty lane is for, written in it where it shows. */
+  const hint = (g: CanvasRenderingContext2D, h: number, text: string) => {
+    g.fillStyle = "#ffffff70";
+    g.font = "13px system-ui, sans-serif";
+    g.textBaseline = "middle";
+    g.fillText(text, 10 + scroller.scrollLeft, h / 2);
+    g.textBaseline = "alphabetic";
+  };
   /**
    * Scroll so `t` shows, when zoomed (46.L1): the cursor to the middle, the
    * playhead to near the left, as a page turns.
@@ -1627,7 +1648,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (mark !== undefined && mark.word !== word) chosen = undefined;
     if (chosenPoint !== undefined && chosenPoint.word !== word) chosenPoint = undefined;
     followButton.hidden = !levelsShown || (job !== "" && shape !== "level");
-    addPointButton.hidden = !levelsShown || !LEVELS.includes(word);
+    showAdd(word);
     showDetail();
     draw();
   };
@@ -1735,6 +1756,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     {
       const { g, h } = fit(momentCanvas);
+      if (!record.marks.some((mark) => !isSpan(mark) && mark.word === laneMoment)) hint(g, h, "touch here to add a beat");
       for (const [i, mark] of record.marks.entries()) {
         if (isSpan(mark)) continue;
         const x = xOf(mark.at);
@@ -1757,6 +1779,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     {
       const { g, h } = fit(spanCanvas);
+      if (!record.marks.some((mark) => isSpan(mark) && mark.word === laneSpan) && opened === undefined) hint(g, h, "drag here to add a hold");
       for (const [i, mark] of record.marks.entries()) {
         if (!isSpan(mark)) continue;
         const [a, b] = [xOf(mark.start), xOf(mark.end)];
@@ -1792,9 +1815,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       g.fillRect(0, yOf(word, 0, h) - 0.5, w, 1);
       const points = laneOf(levels(), word).points;
       if (points.length === 0) {
-        g.fillStyle = "#ffffff40";
-        g.font = "11px system-ui, sans-serif";
-        g.fillText("touch to add a point", 8 + scroller.scrollLeft, h / 2 - 6);
+        hint(g, h, "touch here to add a point");
       } else {
         const chosenHere = chosenPoint?.word === word ? chosenPoint : undefined;
         // The chosen segment, lit behind the line.
