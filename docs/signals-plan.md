@@ -78,21 +78,49 @@ Each frame, `deliver(signals, scene)` gives every entity that listens to an inpu
 **Shaping** is applied on the way: each shaped signal is stepped through a small patch built from the input's shaping (the library's `adsr` for moments and spans, a smoother for levels), like the metronome's patch. One shaped stream per signal and destination, so a touch on the circle and one on the small circle each get their own envelope. The engine stays pure and receives values by name, as now.
 
 **The editor:**
-- The **Project panel** gets an Inputs list: each input's name, shape and shaping, with *+ New input*.
-- The **Inspector** lists what the entity listens to (its inputs), as now, with a way to add one from the list.
-- The **sound editor** (the mockup, next): a sound opens on its waveform; Trim is a tool; one lane at a time, chosen from the inputs, with *+ New input*; **Heard by** replaces Drives and is worked out, not chosen.
+- **No panel for making inputs yet** (the owner). New inputs are added as data for now. What matters is that **nothing is written for the six**: every part of the app reads the definitions, so a seventh works everywhere the day it is added.
+- The **sound editor** (the mockup): a sound opens on its waveform; Trim is a tool; one lane at a time, chosen from the defined inputs; **Heard by** replaces Drives and is worked out, not chosen.
 - The **soundboard** and the Inspector's source switches no longer pick a target.
+
+## Nothing hard-coded to the six
+
+Where the app names a default input today, and what replaces it:
+
+| Today | Replaced by |
+|---|---|
+| A touch gives `hit`, then `note` after 0.25 s (`web/ui/gestures.ts`); `GESTURES = ["hit", "note"]` and the F and J keys in `main.ts`; the Inspector's and the Graph's pads | **Bindings** (below): a touch's tap and hold, and each key, are bound to inputs as data |
+| The metronome drives `hit`, the holder `note` (`web/sources/index.ts`, `main.ts`) | each source's input is a setting, from the definitions |
+| The clip editor's lanes: `MOMENT = "hit"`, `SPAN = "note"`, `LEVELS = [expression, mod, bend]`; shapes told by name (`word === "bend"`) | one lane per input the sound uses, any input; the shape is always read from the definition |
+| The wand gives `hit` and `note`; recording gives `hit` and `note`; the follower draws `expression` (`analyse.ts`, `marks.ts`) | they give **a moment, a span, a level**: the caller says which inputs (the lane in hand, or a default named in the definitions) |
+| `VOCABULARY` is a constant with a closed type (`WordName`) | a list read at run time; types speak of `string` and `Shape` |
+
+The six stay as the defaults, and the circle and the example sound still use them by name: an entity or a sound naming the inputs it uses is data, which is the point.
+
+## Core design: what to take from Unity and Unreal
+
+Proposals for the engine (`src/`), each with the idea it comes from. All keep the core pure: data in, data out, memory only in `State`.
+
+1. **Input definitions belong to the scene, as data** (Unreal's Input Action assets, Unity's Actions). `SceneDefinition.inputs` holds them; `createScene` checks every entity's inputs against them. An entity lists the inputs it listens to by name; their shape and range come from the definition, once, instead of each entity repeating a range.
+2. **Delivery moves into the engine** (Unreal's message router and Unity's EventSystem are engine services). `stepScene(scene, signals, dt)` takes a list of signals, `{input, value, to?}`, instead of a map of inputs per entity; it works out the listeners, applies the selector, and merges by the input's shape. `web/` only says what happened.
+3. **Routes become signals the scene makes.** A route (`excited → small circle.hit`) is an aimed signal whose sender is an event. One path for everything that reaches an entity, whether from a finger, a sound or another entity, so selectors and shaping apply to routes too.
+4. **Shaping is a patch the engine keeps** (Unreal's Modifiers, Unity's Processors). Each input's shaping is built into a small patch from the library's responses (`adsr`, `transition`, `limitRate`, which the compiler already uses for link shorthand), with one shaped stream per input and destination, its memory in the scene's state.
+5. **Bindings as data, outside the engine** (Unity's bindings and interactions, Unreal's mapping contexts and triggers). In `web/`: `{means: "touch", interaction: "tap", input: "hit"}`, `{means: "touch", interaction: "hold", input: "note"}`, `{means: "key f", input: "note"}`. The press recogniser reads the interactions, which is where the tap-and-hold question is settled. Sets of bindings can differ by mode later (Unreal's mapping contexts, with priorities), such as Edit and Play.
+6. **Names that can nest** (Unreal's Gameplay Tags). Allow dotted names now (`weather.thunder`), matched exactly. Later, listening to `weather` can hear all of it, and the same matching serves selectors over entity tags. Deciding the form now costs nothing and avoids renaming later.
+7. **Selectors as one field that grows** (Unreal's tag queries, Unity's tags and layers). `to` is a list of entity names now, worked out by hit-testing or selection; later it can also be a query (`{tag}`, `{parent}`, `{near}`), with the engine resolving it in the same place.
+8. **Already right, keep it** (prefabs and their overrides): a rack use names the library rack and only the settings it changes, so an improvement to the library reaches every entity, and an entity's tweaks stay its own.
 
 ## Steps
 
 1. **Input definitions as data**, the six as defaults with no shaping; `wordOf` and the editor read the list. Tests: the defaults match today's vocabulary.
 2. **Signals and delivery**: every means gives signals; sounds, pads and sources lose their target; touches and keys carry their computed selector. Tests: a broadcast reaches every listener and only listeners; an aimed one reaches only its target; merging as before.
 3. **Shaping**: shaped streams per signal and destination. Tests: a shaped `hit` rises and falls as its shaping says; unshaped inputs are unchanged.
-4. **Defining inputs in the editor**: the Project panel's Inputs, *+ New input*, an entity listening to a new one.
+4. **Bindings and roles**: nothing names a default input in code (the table above). Test: a seventh input, added as data only, can be bound to a key, marked on a sound and heard by an entity.
 5. **The sound editor on phones**, from the mockup: waveform first, Trim as a tool, one lane at a time over any input, Heard by.
+
+With the core design adopted, steps 1 to 3 are in `src/scene` (definitions, delivery with routes folded in, shaping), and step 4 in `web/`.
 
 ## For the owner
 
 1. **The metronome and the holder** would tap and hold every entity that listens to `hit` and `note`, not only the circle. Is that right, as with sounds? *Recommended:* yes, one rule for every means without a selector.
 2. **Defaults with no shaping**, so nothing changes until an input is given some. *Recommended*, so step 3 changes nothing you can feel until you choose to.
-3. **Where new inputs are made:** the Project panel, and *+ New input* in the sound editor's lane picker. Anywhere else?
+3. **The core design** above: adopt it, or some of it? *Recommended:* 1 to 5 now, as they are what the steps need; 6 and 7 as decisions about form, built later.
