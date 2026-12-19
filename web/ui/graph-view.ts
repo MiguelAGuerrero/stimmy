@@ -23,6 +23,7 @@ import { CURVES, type Blend } from "../../src/core/index.ts";
 import { isExpressionUse, lookOf, type EntityDefinition, type ExpressionUse, type Json, type LiveEntity, type Registry, type Scene } from "../../src/scene/index.ts";
 import { cellsAt, editCell, entityGraph, expressionNamed, insideOf, usersOf, writeAt, type Cell, type Column, type Driver, type EntityGraph, type FeedPart, type Path } from "./entity-graph.ts";
 import { renderModulation, selectIn } from "./modulation-view.ts";
+import { renderResponses } from "./responses-view.ts";
 import { el } from "./dom.ts";
 import { wordOf } from "../vocabulary.ts";
 
@@ -273,7 +274,16 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       ...(phone ? {} : { matrix: matrix(name, entity, graph) }),
     });
     updates.push(...live_);
-    main.append(element);
+    main.append(renderResponses({
+      name,
+      live: entity,
+      graph,
+      registry: hooks.registry,
+      change: (definition) => hooks.setDefinition(name, definition),
+      openPart: (part) => go({ at: "expression", path: ["feeds", "nodes", part.id] }),
+      redraw: render,
+    }));
+    main.append(el("h3", "looks-head", "How it looks"), element);
   }
 
   /** The value a driver row shows: a parameter's, an own node's output, a rack's oscillator. */

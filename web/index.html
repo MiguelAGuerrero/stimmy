@@ -245,6 +245,31 @@
       #patch .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
       #patch .chip { min-height: 36px; padding: 2px 9px; background: #151726; border: 1px solid #2a2e44; border-radius: 6px; font-size: 12.5px; color: var(--toward, inherit); }
       #patch .chip i { font-style: normal; color: #c9a0ff; }
+      /* What it responds to: one line per parameter, opening in place (ui/responses-view.ts). */
+      #patch .responses { margin-bottom: 10px; max-width: 720px; }
+      #patch .response { margin: 6px 0; background: #12131f; border: 1px solid #1f2234; border-radius: 12px; }
+      #patch .response.open { border-color: #34396a; }
+      #patch .response-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; text-align: left; background: none; border: 0; }
+      #patch .response-words { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; font-size: 15px; }
+      #patch .response-words .cause { color: #ffb36b; font-weight: 600; }
+      #patch .response-words .expr { color: #c9a0ff; font-weight: 600; }
+      #patch .response-words .step { color: #9196ae; }
+      #patch .response-words .sep { color: #5a5f78; }
+      #patch .response-words .parameter { color: #7fb0ff; }
+      #patch .response-words .targets { flex-basis: 100%; color: #9196ae; font-size: 12.5px; }
+      #patch .response-spark { flex: none; width: 96px; height: 30px; }
+      #patch .response-plot { display: block; width: 100%; height: 110px; }
+      #patch .response-spark .answer, #patch .response-plot .answer { fill: none; stroke: #7fb0ff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+      #patch .response-spark .given, #patch .response-plot .given { fill: none; stroke: #ffb36b66; stroke-width: 3; vector-effect: non-scaling-stroke; }
+      #patch .response-spark .zero, #patch .response-plot .zero { stroke: #2a2e44; stroke-width: 1; vector-effect: non-scaling-stroke; }
+      #patch .response-detail { padding: 0 12px 12px; }
+      #patch .response-detail .caption { margin: 4px 0 8px; font-size: 12.5px; color: #9196ae; }
+      #patch .response-part { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: #c9a0ff; }
+      #patch .response-part .inside { margin-left: auto; min-height: 36px; padding: 2px 12px; border-radius: 8px; background: #262c52; border: 0; }
+      #patch .response-knob { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin: 8px 0; font-size: 13px; }
+      #patch .response-knob input { grid-column: 1 / -1; width: 100%; min-height: 32px; }
+      #patch .response-knob .num { font: 12px ui-monospace, Menlo, Consolas, monospace; color: #9196ae; }
+      #patch h3.looks-head { margin-top: 16px; }
       /* An entity, as a DAW does modulation (ui/modulation-view.ts; docs/mockups/graph-daw.html). */
       #patch .modulation { display: grid; grid-template-columns: minmax(300px, 400px) minmax(330px, 1fr); gap: 0 18px; align-items: start; }
       #patch .modulation > .mod-col:nth-child(3) { grid-column: 1 / -1; }

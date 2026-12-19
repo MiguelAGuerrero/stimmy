@@ -104,6 +104,8 @@ An expression used inside another is instantiated by name through the registry, 
 
    **Decided after it (step 75):** an expression is a behaviour, mapped one to an input: a tap → a pulse → energy, and that is all the top level shows; opening the pulse is where its curve and detail are. Rich behaviour comes from how inputs are played over time (their timing and intensity, `docs/loops-plan.md`), not from more wiring: the circle's feeds are now one simple expression per input, and a pulse is as high as the beat that plays it.
 
+   **As built (step 79):** the Graph opens on that top level, one line per input: what comes in › the expression › the parameter → what it moves, each with a small graph worked out from the entity's own feeds on an example. A line opens in place to the graph larger and the expression's settings; inside › goes to the expression.
+
 5. **Editing.** The library docked on the left: search, sections, drag one in. Wire an output to an input that fits; a wire's amount edited on the wire. Knobs at the use. Ctrl+G makes an expression from a selection, choosing which inputs, outputs and knobs it shows.
 6. **The phone.** The entity as a list of cause → expression → effect rows, each opening to its sentence, knobs and parts. Wiring stays on the desktop at first.
 7. **The library's own page**: every expression, its documentation, where it is used, and managing your own.

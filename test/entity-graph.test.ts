@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, instantiate } from "../src/scene/index.ts";
 import { SCENE } from "../web/scene.ts";
-import { canConnect, cellsAt, cellsOn, connect, defaultDepth, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
+import { wordOf } from "../web/vocabulary.ts";
+import { canConnect, cellsAt, cellsOn, connect, defaultDepth, exampleOf, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
 
 const world = createScene(SCENE, LIBRARY);
 const circle = world.entities.circle!;
@@ -128,4 +129,19 @@ test("connect: a rack that drives writes a key; a colour gets three mixes; a kno
   const energy = graph.drivers.find((d) => d.key === "energy")!;
   assert.equal(canConnect(circle, graph, energy, pages[0]!.knobs[0]!), false);
   instantiate(coloured, circle.racks, LIBRARY);
+});
+
+test("an example, worked out: a pulse as high as each beat; a hold building toward how hard it is held", () => {
+  const shapeOf = (input: string) => wordOf(input)?.shape;
+  const rows = feedRows(circle, LIBRARY);
+  const energy = exampleOf(circle, rows.find((r) => r.parameter === "energy")!, LIBRARY, shapeOf);
+  assert.deepEqual(Object.keys(energy.inputs), ["hit"], "a tap's row is played by taps; the amount slider stays still");
+  const peak = (from: number, to: number) => Math.max(...energy.parameter.filter((_, i) => energy.times[i]! >= from && energy.times[i]! < to));
+  assert.ok(Math.abs(peak(0, 1) - 1) < 0.02, `the full beat gives a full pulse (${peak(0, 1)})`);
+  assert.ok(Math.abs(peak(1.3, 2) - 0.5) < 0.02, `the soft one half (${peak(1.3, 2)})`);
+  const heat = exampleOf(circle, rows.find((r) => r.parameter === "heat")!, LIBRARY, shapeOf);
+  const at = (t: number) => heat.parameter[Math.round(t * 60)]!;
+  assert.ok(at(1.15) > 0.5 && at(1.15) < 1, "held at full, it builds");
+  assert.ok(Math.abs(at(1.99) - 0.5) < 0.1, `held lighter, it eases toward half (${at(1.99)})`);
+  assert.ok(Math.min(...heat.parameter.slice(Math.round(2 * 60))) < 0, "let go, it springs past calm");
 });

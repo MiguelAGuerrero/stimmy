@@ -14,8 +14,8 @@
 // It reads the entity's definition (data) and its running patch, for which
 // link is which; the page reads live values through the indices it gives.
 
-import type { Blend } from "../../src/core/index.ts";
-import { coloursOf, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type Registry } from "../../src/scene/index.ts";
+import { createState, step, type Blend, type Patch } from "../../src/core/index.ts";
+import { buildNodes, coloursOf, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type Registry, type Shape } from "../../src/scene/index.ts";
 
 /** Where something is written in a definition: keys and indices from its top. */
 export type Path = readonly (string | number)[];
@@ -108,6 +108,7 @@ function inWords(node: NodeDefinition): string {
   if ("op" in node) {
     const n = node as Record_;
     if (node.op === "multiply" && n.b === -1) return "reversed";
+    if (node.op === "multiply" && n.b === 1) return "as it is";
     if (node.op === "multiply" && typeof n.b === "number") return `scaled by ${n.b}`;
     if (node.op === "add" && typeof n.b === "number") return `shifted by ${n.b}`;
     return String(node.op);
@@ -506,4 +507,68 @@ function valueIn(value: Json | undefined, path: Path): Json | undefined {
     at = (at as Record<string, Json>)[String(key)];
   }
   return at;
+}
+
+// ---------------------------------------------------------------- a response, worked out
+
+/** What a feed row does over a few seconds of an example: what came in, what each part gave, and the parameter. */
+export interface Example {
+  readonly seconds: number;
+  /** The time of each sample. */
+  readonly times: readonly number[];
+  /** Each input given, by name, at each sample. */
+  readonly inputs: Readonly<Record<string, readonly number[]>>;
+  /** Each part's output, by its id, at each sample. */
+  readonly parts: Readonly<Record<string, readonly number[]>>;
+  readonly parameter: readonly number[];
+}
+
+/**
+ * An example of an input of `shape`, at `t` seconds: a moment is two beats, a
+ * full one then a soft one, each one step long; a span is held at full, then
+ * lighter, then let go; a level rises and falls; a direction leans one way and
+ * back. Strength is the value: what the example shows is what it changes.
+ */
+export function exampleInput(shape: Shape, t: number, dt: number): number {
+  const at = (when: number) => t >= when && t < when + dt;
+  if (shape === "moment") return at(0.2) ? 1 : at(1.4) ? 0.5 : 0;
+  if (shape === "span") return t >= 0.2 && t < 1.2 ? 1 : t >= 1.2 && t < 2 ? 0.5 : 0;
+  if (shape === "direction") return Math.sin(Math.max(0, t - 0.2) * Math.PI / 1.4) * (t < 3 ? 1 : 0);
+  return t < 0.2 ? 0 : t < 1.2 ? (t - 0.2) : t < 2.2 ? 1 - (t - 1.2) : 0;
+}
+
+/**
+ * Run `live`'s feeds alone on an example of `row`'s causes, as the engine would
+ * (it is pure, so this is the same calculation): the moments and spans it
+ * reads get their example, the levels too if it reads nothing else, every
+ * other input 0. `shapeOf` names each input's shape (the vocabulary).
+ */
+export function exampleOf(live: LiveEntity, row: FeedRow, registry: Registry, shapeOf: (input: string) => Shape | undefined, seconds = 3, dt = 1 / 60): Example {
+  const feeds = live.feeds!;
+  const patch: Patch = { properties: {}, nodes: buildNodes(feeds.nodes, registry), links: [] };
+  const state = createState(patch);
+  const given = row.causes.filter((cause) => shapeOf(cause) !== undefined);
+  const sharp = given.filter((cause) => shapeOf(cause) === "moment" || shapeOf(cause) === "span");
+  const played = sharp.length > 0 ? sharp : given;
+  const outOf = (part: FeedPart) => {
+    if (part.kind !== "expression") return part.id;
+    const first = Object.keys(expressionNamed(part.name, registry)?.outputs ?? {})[0];
+    return first === undefined ? part.id : `${part.id}.${first}`;
+  };
+  const times: number[] = [];
+  const inputs: Record<string, number[]> = Object.fromEntries(played.map((cause) => [cause, [] as number[]]));
+  const parts: Record<string, number[]> = Object.fromEntries(row.parts.map((part) => [part.id, [] as number[]]));
+  const parameter: number[] = [];
+  const giver = feeds.gives[row.parameter]!;
+  for (let i = 0; i * dt <= seconds + 1e-9; i++) {
+    const t = i * dt;
+    const now: Record<string, number> = {};
+    for (const cause of played) now[cause] = exampleInput(shapeOf(cause)!, t, dt);
+    step(patch, state, now, dt);
+    times.push(t);
+    for (const cause of played) inputs[cause]!.push(now[cause]!);
+    for (const part of row.parts) parts[part.id]!.push(state.nodes[outOf(part)]?.output ?? 0);
+    parameter.push(state.nodes[giver]?.output ?? 0);
+  }
+  return { seconds, times, inputs, parts, parameter };
 }

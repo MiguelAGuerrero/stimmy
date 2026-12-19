@@ -1316,6 +1316,16 @@ The owner: playing the same sound again cut the old play off abruptly. Playing a
 
 Checked: type check, 284 tests, build; on a phone, the page loads with no errors.
 
+### Step 79: the Graph opens on what the entity responds to (the owner's ask)
+
+The owner: at a glance, an entity's inputs, the expression that answers each and what it targets; drilling into an expression is where the detail, and a rich graph, belong. The top of an entity's Graph is now **What it responds to** (`web/ui/responses-view.ts`): one line per parameter its feeds give, in plain words, *beat + amount › a pulse › energy → size, brightness, shows*, with a small graph of the answer.
+
+- **Worked out, not recorded.** `exampleOf` (`web/ui/entity-graph.ts`) runs the entity's own feeds alone on an example of what the line reads, two beats, the second half as hard, or a hold held, then held lighter, then let go. The engine is pure, so the picture is the same calculation the scene does, and it shows what strength changes.
+- **Tapping a line opens it in place:** the graph larger, the input faint behind the answer; the expression's settings as sliders, in its own words ("seconds to fall back"); and **inside ›** to the expression itself. A scene that gives the entity its own feeds keeps the sliders still, as the editor below does.
+- The step-70 view (tiles, knob pages, depths) follows under **How it looks**. A feed step that multiplies by 1 reads "as it is".
+
+Checked: type check, 285 tests, among them: the energy line's example peaks at 1 then 0.5; the heat line builds, eases toward half when held lighter, and springs past calm when let go. On a phone and a desktop: the lines, opening one, a slider changing the circle, and inside › to the expression, with no errors.
+
 ## Not built yet, or open
 
 | Item | Status |
