@@ -3,7 +3,7 @@
 //
 //   pause and play   pause stops the scene's time: nothing steps and the hand
 //                    is not read, so a touch waits until play. Drawing goes on
-//   step             while paused, one step of a sixtieth of a second
+//   step             while paused, one engine step (a 120th of a second)
 //   clock            the scene's time
 //   tempo            the metronome's tempo, in beats a minute, and what it
 //                    drives; editing it sets the metronome's period
@@ -11,8 +11,8 @@
 //
 // It only shows and reports; the page owns the scene and its sources.
 
-/** The length of one step taken by the Step button: a frame at 60 frames a second. */
-export const STEP = 1 / 60;
+/** The length of one step taken by the Step button: one engine step (web/stepper.ts). */
+export { STEP } from "../stepper.ts";
 
 export interface TransportHooks {
   /** The metronome's period, in seconds, and whether it is on and where. */

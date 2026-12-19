@@ -27,6 +27,8 @@ These are sound, and every tool above converged on them. The rest of this review
 
 **Recommendation.** Step the engine at a fixed rate (120 per second), as many steps as the frame's time covers, and draw the latest state. The engine needs no change; only the loop in the page does. This makes every trace reproducible, which also makes step 2's test ("the circle draws the same") a fair one.
 
+**As built (step 59):** 120 steps a second, `web/stepper.ts`; the latest step drawn, with no blending; taps heard on a frame's first step; sounds read at each step's own time.
+
 ### 2. Knobs that can be driven: an input with a default
 
 **What they do.** In Blender, a node group's input is a socket with a default value: leave it unwired and the default is used, or wire something into it. In Unreal, a function's parameter is a pin that takes a literal or a wire. In Ableton and Bitwig, a macro knob can itself be modulated by an LFO or an envelope.

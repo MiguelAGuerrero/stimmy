@@ -100,8 +100,8 @@ export interface SoundsHooks {
 
 /** The page's view of the sounds: what they give this frame, and each one as a generator. */
 export interface Sounds {
-  /** Each playing sound's inputs for this frame, given to every entity that listens. Call once per stepped frame. */
-  frame(): Record<string, number>[];
+  /** Each playing sound's inputs at one engine step, `behind` seconds before now, given to every entity that listens. Call once per step, in order. */
+  frame(behind?: number): Record<string, number>[];
   /** Whether any sound plays, so the page does not rest. */
   active(): boolean;
   /** The sounds, with the words they mark, for the Inspector and the device chain. */
@@ -652,14 +652,16 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   const lastLevels = new Map<string, Record<string, number>>();
   const easing = new Map<string, { from: Record<string, number>; since: number }>();
   return {
-    frame() {
+    frame(behind = 0) {
       const out: Record<string, number>[] = [];
-      const now = performance.now() / 1000;
+      const now = performance.now() / 1000 - behind;
       for (const record of sounds) {
         let follow = following.get(record.id);
         if (follow === undefined) following.set(record.id, (follow = followClip()));
         const playing = player.playing(record.id);
-        const marked = follow(record.marks, playing, playing?.position() ?? 0, playing?.from ?? 0);
+        // Where it was at this step: `behind` seconds before now, not before it began.
+        const position = playing === undefined ? 0 : Math.max(playing.from, playing.position() - behind);
+        const marked = follow(record.marks, playing, position, playing?.from ?? 0);
         if (marked === undefined) {
           // Just stopped: its levels ease back to rest rather than snap; its marks stop at once.
           const last = lastLevels.get(record.id);
@@ -670,7 +672,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         }
         easing.delete(record.id);
         // Its levels: the value under the playhead.
-        const levels = levelInputs(record.levels ?? [], playing!.position());
+        const levels = levelInputs(record.levels ?? [], position);
         lastLevels.set(record.id, levels);
         const values = { ...marked, ...levels };
         given.set(record.id, values);

@@ -1093,6 +1093,17 @@ Two built-in expressions, in `src/library/expressions/`: **Ramp** (a building bl
 
 Checked against the circle's pulse today (an envelope with no sustain): with presses held past the whole pulse, Pulse follows it to within one step at 120 steps a second. The fall starts on the step the rise ends rather than part way through it, so it can run up to a step ahead. One difference: today's envelope also hears the lift, and a lift mid-fall restarts its fall over 0.45 s, so a short tap lingers a little (about 0.02 higher a third of a second in). Pulse hears only the beat. Nothing in the page uses expressions yet. 237 tests.
 
+### Step 59: the engine steps at a fixed rate (model review, point 1)
+
+The page steps the scene 120 times a second, whatever the screen's rate (`web/stepper.ts`). Each frame takes as many whole steps as the time since the last frame covers, and carries the remainder to the next. A 60 Hz screen takes two steps a frame, a 120 Hz one one, and a 90 or 144 Hz one alternates, always 120 a second. After a long gap (a tab shown again) a frame takes at most 0.1 s of steps and drops the rest, as the old cap on one step did. The owner's choices:
+
+- **120 a second**, so a step divides 60 and 120 Hz frames exactly.
+- **The latest step is drawn**, with no blending between steps. On a 90 or 144 Hz screen motion may judder very slightly; blending can come later if it shows.
+- **Taps are heard on the frame's first step**, as before: every step in a frame sees the same hand.
+- **Sounds are read once per step**, at the step's own time: `Sounds.frame(behind)` reads each playhead `behind` seconds before now, so a mark shorter than a frame still lands.
+
+The Step button, while paused, takes one engine step (a 120th of a second, not a 60th). Sources, events, the Console and the Timeline go step by step; the shapes are drawn once a frame. Nothing in the engine changed. Checked: 120 steps a second at 30, 50, 60, 90, 120 and 144 Hz (`test/stepper.test.ts`); on a phone and a desktop, a tap pulses and the meter shows the frame's steps; the sound editor's Preview plays, ends and returns. 241 tests.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -1108,7 +1119,7 @@ Checked against the circle's pulse today (an envelope with no sustain): with pre
 | Compound shapes (smooth union of several shapes) | Deferred by the owner until needed |
 | Event payloads inside the core's `history` node | Events from the events module carry values; the core's `history` still records times only |
 | Time series of states: history triggered by a clock | Proposed; same primitive |
-| Event times finer than a step | Needs inputs to carry their own timestamps |
+| Event times finer than a step | Sounds are read at each step's own time (step 59); taps still land on a frame's first step. Needs gestures to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | A folded Debug section in the Inspector (step 41) |
 | Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in the page; the device chain shows them as generators on an input (step 39) |

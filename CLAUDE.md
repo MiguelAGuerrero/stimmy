@@ -34,6 +34,7 @@ web/                     the app: one consumer of the engine
   ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, device chain, transport, timeline, console, project, graph, sounds, the clip editor and the soundboard
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data
+  stepper.ts             the engine's clock: 120 fixed steps a second, the remainder carried
   main.ts                the page: runs the scene, frame loop, editor wiring, debug panel
 test/                    node --test, TypeScript run directly
 ```

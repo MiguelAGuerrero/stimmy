@@ -3,9 +3,9 @@
 //
 // This file is a consumer of the modulation library, not part of it. Gestures
 // on an entity, the inspector's sliders and the keys only record what is
-// held and set. A loop reads them once per display frame, steps the scene by
-// the time that has passed, gives every shape its entity's exposed values, and
-// draws. When nothing is changing the loop does no stepping and no drawing.
+// held and set. A loop reads them once per display frame, steps the scene
+// 120 times a second for the time that has passed (web/stepper.ts), gives
+// every shape its entity's exposed values at the latest step, and draws. When nothing is changing the loop does no stepping and no drawing.
 //
 // The editor around it is in ui/: a shell of docked panels on a desktop and
 // tabbed drawers on a phone (ui/shell.ts), in Edit or in Play.
@@ -18,7 +18,8 @@ import { createHand } from "./ui/hand.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
-import { attachTransport, clock, STEP } from "./ui/transport.ts";
+import { attachTransport, clock } from "./ui/transport.ts";
+import { STEP, stepsFor } from "./stepper.ts";
 import { createTimeline } from "./ui/timeline.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
@@ -205,9 +206,9 @@ const console_ = createConsole(
   clock,
 );
 
-/** Longest step the loop will take, so a background tab does not return with one huge step. */
-const MAX_STEP = 0.1;
 let lastFrame: number | undefined;
+/** Seconds since the last engine step not yet stepped: the remainder of a frame (web/stepper.ts). */
+let carry = 0;
 /** Set when the picture is out of date for a reason other than the patch, such as a resize. */
 let needsDraw = true;
 /** Milliseconds spent in each part of the last active frame, and recent gaps between frames. */
@@ -222,6 +223,7 @@ function frame(now: number): void {
   if (stepping) player.nudge(STEP);
   if (transport.paused && !stepping) {
     lastFrame = now;
+    carry = 0;
     if (needsDraw) {
       needsDraw = false;
       drawing.sync(world, shownInScene);
@@ -243,11 +245,24 @@ function frame(now: number): void {
     // Idle: time still passes, so the next active step is one frame long, not
     // zero (which would swallow a tap) and not the whole pause.
     lastFrame = now;
+    carry = 0;
     timing.skipped++;
     return;
   }
+  // Whole engine steps since the last frame, at a fixed rate; the rest carries
+  // over. A step asked for while paused is exactly one.
+  let steps = 1;
+  if (!stepping) {
+    const next = stepsFor(carry, lastFrame === undefined ? 0 : (now - lastFrame) / 1000);
+    steps = next.steps;
+    carry = next.carry;
+  }
+  if (steps === 0 && !needsDraw) {
+    // A frame shorter than a step (a 144 Hz screen): nothing new to draw yet.
+    lastFrame = now;
+    return;
+  }
   needsDraw = false;
-  const dt = stepping ? STEP : lastFrame === undefined ? 0 : Math.min((now - lastFrame) / 1000, MAX_STEP);
   if (lastFrame !== undefined) {
     timing.gaps.push(now - lastFrame);
     if (timing.gaps.length > 60) timing.gaps.shift();
@@ -256,6 +271,29 @@ function frame(now: number): void {
   timing.frames++;
 
   const t0 = performance.now();
+  for (let i = 0; i < steps; i++) {
+    // Seconds this step lies behind the frame: the steps still to come, and the remainder.
+    const behind = stepping ? 0 : carry + (steps - 1 - i) * STEP;
+    stepOnce(behind);
+  }
+  const t1 = performance.now();
+  // Each shape reads only what its entity exposes, where it is placed.
+  drawing.sync(world, shownInScene);
+  renderer.render(stage, camera);
+  markSelection();
+  const t2 = performance.now();
+  timing.step = t1 - t0;
+  showData(steps * STEP);
+  timing.draw = t2 - t1;
+  timing.panel = performance.now() - t2;
+}
+
+/**
+ * One engine step of everything: sources, sounds (read at the step's own time,
+ * `behind` seconds before this frame), the scene, and what its events did.
+ */
+function stepOnce(behind: number): void {
+  const dt = STEP;
   for (const source of sources) {
     if (!source.state) continue;
     const settings = Object.fromEntries(Object.entries(source.settings).map(([name, setting]) => [name, setting.value]));
@@ -265,7 +303,7 @@ function frame(now: number): void {
   // Merged by shape, so where two sounds give one word, one's release (a
   // frame of 0) is hidden while the other holds it (47.L6), and a direction's
   // larger lean wins.
-  soundsNow = sounds?.frame() ?? [];
+  soundsNow = sounds?.frame(behind) ?? [];
   const signals = signalsNow();
   inputs = gather(world, signals);
   // The scene delivers each signal to the entities that listen and it reaches.
@@ -285,16 +323,6 @@ function frame(now: number): void {
   const now_ = world.entities[selected]!.state;
   // In Play nothing shows the Timeline, so nothing is recorded.
   if (shell.mode === "edit") timeline.record(world.time, (property) => now_.values[property] ?? 0, (machine) => now_.nodes[machine]?.group?.phase);
-  const t1 = performance.now();
-  // Each shape reads only what its entity exposes, where it is placed.
-  drawing.sync(world, shownInScene);
-  renderer.render(stage, camera);
-  markSelection();
-  const t2 = performance.now();
-  timing.step = t1 - t0;
-  showData(dt);
-  timing.draw = t2 - t1;
-  timing.panel = performance.now() - t2;
 }
 
 let program = compile(patch);
