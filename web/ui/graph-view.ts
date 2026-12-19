@@ -274,15 +274,20 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       ...(phone ? {} : { matrix: matrix(name, entity, graph) }),
     });
     updates.push(...live_);
-    main.append(renderResponses({
+    const responses = renderResponses({
       name,
       live: entity,
+      current: () => hooks.world.entities[name]!,
+      input: (input) => hooks.input(name, input),
       graph,
       registry: hooks.registry,
+      phone,
       change: (definition) => hooks.setDefinition(name, definition),
       openPart: (part) => go({ at: "expression", path: ["feeds", "nodes", part.id] }),
       redraw: render,
-    }));
+    });
+    updates.push(...responses.updates);
+    main.append(responses.element);
     main.append(el("h3", "looks-head", "How it looks"), element);
   }
 

@@ -1368,6 +1368,18 @@ The owner: a sound played again cut itself off, as one source; sounds should ove
 
 Checked: type check, 293 tests (three new, on a stand-in for Web Audio: voices overlap and end on their own, a play without overlap starts again, the pool's limits and the stopping of every voice), build; on an emulated phone three quick presses of a pad start three voices and stop none, the pad shows playing until the last ends 2 s after it began, and the ■ stops them all.
 
+### Step 84: a line opens to one big phase diagram, its settings as handles (the owner's ask)
+
+The owner, after step 79: the settings it showed ("seconds to build up") read as written for that one expression, and a list of the expression's parts was too verbose; what they wanted was "a giant phase diagram that tracks input values", with handles on it (mockups `docs/mockups/expression-parts.html`, then `docs/mockups/expression-phase.html`).
+
+- **One diagram** (`web/ui/responses-view.ts`): time across, what comes in (a band for a hold, a stroke per tap, as tall as its value) and what the expression answers; nothing else.
+- **Live, else an example.** Each line records, every frame, its inputs, its parameter and what starts its handles, for the last 4.5 s. While an input it reads has moved in the last 3 s, the diagram draws that, with a "now" mark; otherwise it shows the example, the entity's own feeds run alone (a hold at full, lighter, let go; two beats, the second half as hard).
+- **Handles from the expression's data, not the view.** A knob may say where it acts (`Knob.starts`: what starts a time; `Knob.bends`: the time a curve bends, `src/scene/expression.ts`). A time is a span from there, its end dragged; a curve is a point on the middle of its span, dragged up or down through the curves. Where a span starts is found by changing the time a little and seeing where the answer first moves (`startOf`), so a build and a spring back, both started when the hold changes, each sit on the change they shape. Live, a span starts at the latest firing or the latest change in what comes in, as a firing one step long can fall between two frames.
+- **Swell's curves are knobs** (`easing`, `springing`), and a named choice such as a curve may be written as a knob (`Knobbed`).
+- **Editing.** Dragging redraws the example as it moves, the expression's own dashed behind; letting go writes the knob on this entity's use of the expression. The line then says "changed here", and ↺ takes every change back. A scene that gives the entity its own feeds shows the handles still. The step-79 sliders are gone; "inside ›" still opens the expression.
+
+Checked: type check, 294 tests, among them: the heat line's handles are build, release and their two curves, the build starting as the hold lands and the spring back where it is held lighter; the pulse's rise starts where its beat is fed from; a shorter build is higher sooner. In a browser emulating a phone: four handles, dragging the build to 1.18 s marks the line changed, a curve steps easeOut → elasticOut, ↺ restores 2.50 s. On a desktop, the keys for a tap and a hold turn the energy and heat lines live, with handles, and they settle back to the example. No errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -6,7 +6,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createScene, instantiate } from "../src/scene/index.ts";
 import { SCENE } from "../web/scene.ts";
 import { wordOf } from "../web/vocabulary.ts";
-import { canConnect, cellsAt, cellsOn, connect, defaultDepth, exampleOf, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
+import { canConnect, cellsAt, cellsOn, connect, defaultDepth, exampleOf, feedsWith, handlesOf, startOf, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, writeAt } from "../web/ui/entity-graph.ts";
 
 const world = createScene(SCENE, LIBRARY);
 const circle = world.entities.circle!;
@@ -134,14 +134,39 @@ test("connect: a rack that drives writes a key; a colour gets three mixes; a kno
 test("an example, worked out: a pulse as high as each beat; a hold building toward how hard it is held", () => {
   const shapeOf = (input: string) => wordOf(input)?.shape;
   const rows = feedRows(circle, LIBRARY);
-  const energy = exampleOf(circle, rows.find((r) => r.parameter === "energy")!, LIBRARY, shapeOf);
+  const energy = exampleOf(circle.feeds!, rows.find((r) => r.parameter === "energy")!, LIBRARY, shapeOf);
   assert.deepEqual(Object.keys(energy.inputs), ["hit"], "a tap's row is played by taps; the amount slider stays still");
   const peak = (from: number, to: number) => Math.max(...energy.parameter.filter((_, i) => energy.times[i]! >= from && energy.times[i]! < to));
   assert.ok(Math.abs(peak(0, 1) - 1) < 0.02, `the full beat gives a full pulse (${peak(0, 1)})`);
   assert.ok(Math.abs(peak(1.3, 2) - 0.5) < 0.02, `the soft one half (${peak(1.3, 2)})`);
-  const heat = exampleOf(circle, rows.find((r) => r.parameter === "heat")!, LIBRARY, shapeOf);
+  const heat = exampleOf(circle.feeds!, rows.find((r) => r.parameter === "heat")!, LIBRARY, shapeOf);
   const at = (t: number) => heat.parameter[Math.round(t * 60)]!;
   assert.ok(at(1.15) > 0.5 && at(1.15) < 1, "held at full, it builds");
-  assert.ok(Math.abs(at(1.99) - 0.5) < 0.1, `held lighter, it eases toward half (${at(1.99)})`);
-  assert.ok(Math.min(...heat.parameter.slice(Math.round(2 * 60))) < 0, "let go, it springs past calm");
+  assert.ok(Math.abs(at(3.15) - 0.5) < 0.05, `held lighter, it settles at half (${at(3.15)})`);
+  assert.ok(Math.min(...heat.parameter.slice(Math.round(3.2 * 60))) < 0, "let go, it springs past calm");
+});
+
+test("handles: each time from what starts it, each curve on the time it bends, found where they act", () => {
+  const shapeOf = (input: string) => wordOf(input)?.shape;
+  const rows = feedRows(circle, LIBRARY);
+  const feeds = circle.feeds!;
+  const heatRow = rows.find((r) => r.parameter === "heat")!;
+  const heat = handlesOf(feeds, heatRow, LIBRARY);
+  assert.deepEqual(heat.map((h) => [h.key, h.kind, h.value, h.starts ?? h.bends]), [
+    ["build", "time", 2.5, "swell.changed"],
+    ["release", "time", 0.8, "swell.changed"],
+    ["easing", "curve", "easeOut", "build"],
+    ["springing", "curve", "elasticOut", "release"],
+  ]);
+  const example = exampleOf(feeds, heatRow, LIBRARY, shapeOf, heat.map((h) => h.starts).filter((s): s is string => s !== undefined));
+  const start = (key: string) => startOf(feeds, heatRow, LIBRARY, shapeOf, heat.find((h) => h.key === key)!, example)! / 60;
+  assert.ok(Math.abs(start("build") - 0.2) < 0.03, `the build starts as the hold lands (${start("build")})`);
+  assert.ok(Math.abs(start("release") - 2) < 0.03, `the spring back where it is held lighter (${start("release")})`);
+
+  const pulse = handlesOf(feeds, rows.find((r) => r.parameter === "energy")!, LIBRARY);
+  assert.deepEqual(pulse.map((h) => [h.key, h.starts]), [["rise", "hitGate.on"], ["fall", "pulse.up.done"]], "a port is read where its use is fed from");
+
+  const quicker = exampleOf(feedsWith(feeds, "swell", "build", 1), heatRow, LIBRARY, shapeOf);
+  assert.ok(quicker.parameter[60]! > example.parameter[60]!, "a shorter build is higher sooner");
+  assert.deepEqual(feedsWith(feedsWith(feeds, "swell", "build", 1), "swell", "build", undefined).nodes.swell, feeds.nodes.swell, "undone, it is as written");
 });

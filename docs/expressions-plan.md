@@ -106,6 +106,8 @@ An expression used inside another is instantiated by name through the registry, 
 
    **As built (step 79):** the Graph opens on that top level, one line per input: what comes in › the expression › the parameter → what it moves, each with a small graph worked out from the entity's own feeds on an example. A line opens in place to the graph larger and the expression's settings; inside › goes to the expression.
 
+   **As built (step 84):** a line opens to one big phase diagram instead: what comes in and what the expression answers over time, live while you play and an example otherwise, with the expression's times and curves as handles on it, placed where its knobs say they act (`starts`, `bends`). Dragging one writes it on the entity's use of the expression; ↺ takes it back.
+
 5. **Editing.** The library docked on the left: search, sections, drag one in. Wire an output to an input that fits; a wire's amount edited on the wire. Knobs at the use. Ctrl+G makes an expression from a selection, choosing which inputs, outputs and knobs it shows.
 6. **The phone.** The entity as a list of cause → expression → effect rows, each opening to its sentence, knobs and parts. Wiring stays on the desktop at first.
 7. **The library's own page**: every expression, its documentation, where it is used, and managing your own.

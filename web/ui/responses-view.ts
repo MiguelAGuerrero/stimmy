@@ -1,28 +1,40 @@
 // The top of an entity's Graph: what it responds to, one line per parameter its
 // feeds give, in plain words:
 //
-//   beat › a pulse › energy → size, brightness        ╱╲__╱╲__
+//   beat + amount › a pulse › energy → size, brightness        ╱╲__╱╲__
 //
-// What comes in, the expression that answers it, the parameter it gives and
-// what that moves, with a small graph of the answer. Tapping a line opens it in
-// place: the graph larger, worked out on an example (two beats, the second half
-// as hard; a hold, then held lighter, then let go), so it shows how strength
-// shapes the answer; the expression's settings as sliders; and "inside ›" to
-// the expression itself, where the graph is rich (docs/expressions-plan.md).
+// Tapping a line opens it to one big phase diagram (docs/mockups/expression-phase.html):
+// time across, what comes in (a band for a hold, a stroke per tap, as tall as
+// its value) and what the expression answers. Nothing else is drawn.
 //
-// The example is the entity's own feeds run alone (exampleOf): the engine is
-// pure, so the picture is the same calculation as the scene's.
+//   live      while the inputs it reads move, it draws the last few seconds
+//             of what is actually happening
+//   example   otherwise, the entity's own feeds run alone on an example (two
+//             beats, the second half as hard; a hold, then lighter, then let
+//             go): the engine is pure, so it is the same calculation
+//
+// The expression's times and curves are handles on it, where its knobs say
+// they act (`starts`, `bends`): drag a time's end to lengthen it, a curve's
+// point up or down to step through the curves. The answer redraws as you drag,
+// the expression's own dashed behind; letting go writes the knob on this
+// entity's use of the expression ("changed here"), and ↺ takes it back.
 
-import type { EntityDefinition, LiveEntity, Registry } from "../../src/scene/index.ts";
-import { cellsOn, exampleOf, expressionNamed, knobPages, writeAt, type EntityGraph, type Example, type FeedPart, type FeedRow } from "./entity-graph.ts";
+import { CURVES } from "../../src/core/index.ts";
+import type { EntityDefinition, Feeds, Json, LiveEntity, Registry } from "../../src/scene/index.ts";
+import { cellsOn, exampleOf, feedsAsWritten, feedsWith, firings, handlesOf, knobPages, playedBy, startOf, writeAt, EXAMPLE_SECONDS, type EntityGraph, type Example, type FeedPart, type FeedRow, type Handle } from "./entity-graph.ts";
 import { el } from "./dom.ts";
 import { wordOf } from "../vocabulary.ts";
 
 export interface ResponsesContext {
   readonly name: string;
   readonly live: LiveEntity;
+  /** The entity as it runs now, for live values. */
+  readonly current: () => LiveEntity;
+  /** What the entity was given of one of the scene's inputs at the last step. */
+  readonly input: (input: string) => number;
   readonly graph: EntityGraph;
   readonly registry: Registry;
+  readonly phone: boolean;
   /** Rebuild the entity with this definition; a message if it was refused. */
   readonly change: (definition: EntityDefinition) => string | undefined;
   /** Open a feed's expression. */
@@ -33,54 +45,28 @@ export interface ResponsesContext {
 /** The line open, by entity: kept across the Graph's redrawing. */
 const opened = new Map<string, string | undefined>();
 
+/** What actually happened, by entity and line, over the last few seconds. */
+interface Recording {
+  times: number[];
+  inputs: Record<string, number[]>;
+  parameter: number[];
+  watched: Record<string, number[]>;
+}
+const recordings = new Map<string, Recording>();
+/** How recently an input must have moved for a diagram to show what is happening. */
+const LIVE_FOR = 3;
+
 const plain = (input: string) => wordOf(input)?.label ?? input;
 const shapeOf = (input: string) => wordOf(input)?.shape;
-
-/** What the example plays, in words, by the shape of what it plays. */
-const SAID: Readonly<Record<string, string>> = {
-  moment: "two {x}s, the second half as hard",
-  span: "a {x} held, then held lighter, then let go",
-  level: "the {x} rising, then falling",
-  direction: "the {x} leaning one way and back",
-};
+/** The curves, in the order a handle steps through them: from bending late to springing. */
+const CURVE_ORDER = ["easeIn", "easeInOut", "linear", "easeOut", "backOut", "elasticOut"].filter((name) => Object.hasOwn(CURVES, name));
 
 const SVG = "http://www.w3.org/2000/svg";
-function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>): SVGElementTagNameMap[K] {
+function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>, text?: string): SVGElementTagNameMap[K] {
   const node = document.createElementNS(SVG, tag);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+  if (text !== undefined) node.textContent = text;
   return node;
-}
-
-/** A line through `values` in a `w`×`h` box, from `lo` to `hi`. */
-function path(values: readonly number[], w: number, h: number, lo: number, hi: number): string {
-  const span = hi - lo || 1;
-  return values.map((v, i) => `${i === 0 ? "M" : "L"}${(i / Math.max(1, values.length - 1) * w).toFixed(1)},${(h - (v - lo) / span * h).toFixed(1)}`).join("");
-}
-
-/** The range a plot needs: 0 to 1 at least, wider if the values go past it. */
-function rangeOf(example: Example): [number, number] {
-  let lo = 0, hi = 1;
-  for (const v of example.parameter) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-  return [lo, hi];
-}
-
-function plot(example: Example, w: number, h: number, big: boolean): SVGSVGElement {
-  const box = svg("svg", { viewBox: `0 0 ${w} ${h}`, class: big ? "response-plot" : "response-spark", preserveAspectRatio: "none", "aria-hidden": "true" });
-  const [lo, hi] = rangeOf(example);
-  const zero = h - (0 - lo) / (hi - lo) * h;
-  box.append(svg("line", { x1: 0, x2: w, y1: zero, y2: zero, class: "zero" }));
-  // What comes in: a bar per moment, a band for the rest, faint, behind.
-  for (const [input, values] of Object.entries(example.inputs)) {
-    if (shapeOf(input) === "moment") {
-      values.forEach((v, i) => {
-        if (v === 0) return;
-        const x = i / Math.max(1, values.length - 1) * w;
-        box.append(svg("line", { x1: x, x2: x, y1: zero, y2: zero - v / (hi - lo) * h, class: "given" }));
-      });
-    } else box.append(svg("path", { d: path(values, w, h, lo, hi), class: "given" }));
-  }
-  box.append(svg("path", { d: path(example.parameter, w, h, lo, hi), class: "answer" }));
-  return box;
 }
 
 /** What a parameter moves, as a person calls each: "size, brightness". */
@@ -91,87 +77,325 @@ function targetsOf(context: ResponsesContext, parameter: string): string[] {
   return out;
 }
 
-export function renderResponses(context: ResponsesContext): HTMLElement {
+function spark(values: readonly number[]): SVGSVGElement {
+  const box = svg("svg", { viewBox: "0 0 100 40", class: "response-spark", preserveAspectRatio: "none", "aria-hidden": "true" });
+  let lo = 0, hi = 1;
+  for (const v of values) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  box.append(svg("path", { class: "answer", d: values.map((v, i) => `${i ? "L" : "M"}${(i / (values.length - 1) * 100).toFixed(1)},${(40 - (v - lo) / (hi - lo) * 40).toFixed(1)}`).join("") }));
+  return box;
+}
+
+export function renderResponses(context: ResponsesContext): { element: HTMLElement; updates: (() => void)[] } {
   const { name, live, registry } = context;
   const section = el("section", "responses");
+  const updates: (() => void)[] = [];
   section.append(el("h3", "", "What it responds to"));
-  const rows = live.feeds === undefined ? [] : context.graph.feeds;
-  if (rows.length === 0) {
+  const feeds = live.feeds;
+  const rows = feeds === undefined ? [] : context.graph.feeds;
+  if (feeds === undefined || rows.length === 0) {
     section.append(el("p", "note", "Nothing: it is not fed any of the scene's inputs."));
-    return section;
+    return { element: section, updates };
   }
   const open = opened.get(name);
   for (const row of rows) {
-    const example = exampleOf(live, row, registry, shapeOf);
+    const handles = handlesOf(feeds, row, registry);
+    updates.push(recorder(context, feeds, row, handles));
     const isOpen = open === row.parameter;
     const item = el("div", `response${isOpen ? " open" : ""}`);
     const line = el("button", "response-line");
     line.type = "button";
     line.setAttribute("aria-expanded", String(isOpen));
     const words = el("span", "response-words");
-    const causes = row.causes.length > 0 ? row.causes.map(plain).join(" + ") : "nothing";
-    words.append(el("span", "cause", causes));
+    words.append(el("span", "cause", row.causes.length > 0 ? row.causes.map(plain).join(" + ") : "nothing"));
     for (const part of row.parts) words.append(el("span", "sep", "›"), el("span", part.kind === "expression" ? "expr" : "step", part.label));
     words.append(el("span", "sep", "›"), el("b", "parameter", row.parameter));
     const targets = targetsOf(context, row.parameter);
     if (targets.length > 0) words.append(el("small", "targets", `→ ${targets.join(", ")}`));
-    line.append(words, plot(example, 96, 30, false));
+    line.append(words);
+    if (!isOpen) line.append(spark(exampleOf(feeds, row, registry, shapeOf, [], 3).parameter));
     line.addEventListener("click", () => {
       opened.set(name, isOpen ? undefined : row.parameter);
       context.redraw();
     });
     item.append(line);
-    if (isOpen) item.append(detail(context, row, example));
+    if (isOpen) {
+      const { element, update } = diagram(context, feeds, row, handles);
+      item.append(element);
+      updates.push(update);
+    }
     section.append(item);
   }
-  return section;
+  return { element: section, updates };
 }
 
-function detail(context: ResponsesContext, row: FeedRow, example: Example): HTMLElement {
-  const { live } = context;
+/** Each frame: what the row's inputs, its parameter and what starts its handles are now, kept for a few seconds. */
+function recorder(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles: readonly Handle[]): () => void {
+  const key = `${context.name}\u0000${row.parameter}`;
+  const played = playedBy(row, shapeOf);
+  const watch = [...new Set(handles.flatMap((h) => (h.starts === undefined ? [] : [h.starts])))];
+  const giver = feeds.gives[row.parameter]!;
+  return () => {
+    const now = performance.now() / 1000;
+    let at = recordings.get(key);
+    if (at === undefined || Object.keys(at.inputs).join() !== played.join() || Object.keys(at.watched).join() !== watch.join()) {
+      at = { times: [], inputs: Object.fromEntries(played.map((p) => [p, []])), parameter: [], watched: Object.fromEntries(watch.map((w) => [w, []])) };
+      recordings.set(key, at);
+    }
+    const nodes = context.current().feed?.state.nodes ?? {};
+    at.times.push(now);
+    for (const p of played) at.inputs[p]!.push(context.input(p));
+    at.parameter.push(nodes[giver]?.output ?? 0);
+    for (const w of watch) at.watched[w]!.push(nodes[w]?.output ?? context.input(w));
+    let drop = 0;
+    while (drop < at.times.length && at.times[drop]! < now - EXAMPLE_SECONDS) drop++;
+    if (drop > 0) {
+      at.times.splice(0, drop);
+      at.parameter.splice(0, drop);
+      for (const list of [...Object.values(at.inputs), ...Object.values(at.watched)]) list.splice(0, drop);
+    }
+  };
+}
+
+/** What the diagram draws: samples over a window of `seconds` from `t0`. */
+interface Frame {
+  readonly t0: number;
+  readonly times: readonly number[];
+  readonly inputs: Readonly<Record<string, readonly number[]>>;
+  readonly parameter: readonly number[];
+  readonly watched: Readonly<Record<string, readonly number[]>>;
+}
+const asFrame = (example: Example): Frame => ({ t0: 0, ...example });
+
+function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles: readonly Handle[]): { element: HTMLElement; update: () => void } {
+  const { live, registry } = context;
+  const W = context.phone ? 340 : 640, H = context.phone ? 420 : 300;
+  const top = 74, bottom = H - 24, left = 26, right = W - 6;
+  const seconds = EXAMPLE_SECONDS;
+  const key = `${context.name}\u0000${row.parameter}`;
+  const editable = live.placedFeeds === undefined;
+  const watch = [...new Set(handles.flatMap((h) => (h.starts === undefined ? [] : [h.starts])))];
+
   const box = el("div", "response-detail");
-  const played = Object.keys(example.inputs);
-  const said = played.map((input) => (SAID[shapeOf(input) ?? ""] ?? "the {x}").replace("{x}", plain(input))).join("; ");
-  box.append(plot(example, 320, 110, true));
-  box.append(el("p", "caption", played.length > 0 ? `Worked out on ${said}. Faint: what comes in. Bright: ${row.parameter}.` : `${row.parameter}, with nothing coming in.`));
-  const refused = el("p", "refused");
-  refused.hidden = true;
-  for (const part of row.parts) {
-    if (part.kind !== "expression") continue;
-    const definition = expressionNamed(part.name, context.registry);
-    if (definition === undefined) continue;
-    const head = el("div", "response-part", el("b", "", part.label));
+  const head = el("div", "response-head");
+  const mode = el("span", "badge", "example");
+  head.append(mode);
+  const changed = handles.some((h) => h.value !== h.original);
+  if (changed) {
+    head.append(el("span", "badge changed", "changed here"));
+    const back = el("button", "badge back", "↺");
+    back.type = "button";
+    back.title = "back to the expression's own";
+    back.setAttribute("aria-label", "back to the expression's own");
+    back.disabled = !editable;
+    back.addEventListener("click", () => {
+      let definition = live.definition;
+      for (const h of handles) if (h.value !== h.original) definition = writeAt(definition, ["feeds", "nodes", h.part, "knobs", h.key], undefined);
+      context.change(definition);
+    });
+    head.append(back);
+  }
+  const part = row.parts.find((p) => p.kind === "expression");
+  if (part !== undefined) {
     const inside = el("button", "inside", "inside ›");
     inside.type = "button";
     inside.addEventListener("click", () => context.openPart(part));
     head.append(inside);
-    box.append(head);
-    if (definition.about !== undefined) box.append(el("p", "about", definition.about));
-    const use = live.definition.feeds?.nodes[part.id] as { knobs?: Record<string, unknown> } | undefined;
-    for (const [key, knob] of Object.entries(definition.knobs ?? {})) {
-      const value = use?.knobs?.[key] ?? knob.default;
-      if (typeof value !== "number" || typeof knob.default !== "number") continue;
-      const min = knob.min ?? 0;
-      const max = knob.max ?? Math.max(knob.default * 4, value * 1.5);
-      const slider = el("input", "");
-      slider.type = "range";
-      slider.min = String(min);
-      slider.max = String(max);
-      slider.step = "any";
-      slider.value = String(value);
-      slider.disabled = live.placedFeeds !== undefined;
-      const shown = el("span", "num", value.toFixed(2));
-      slider.setAttribute("aria-label", knob.about ?? key);
-      slider.addEventListener("input", () => { shown.textContent = Number(slider.value).toFixed(2); });
-      slider.addEventListener("change", () => {
-        const message = context.change(writeAt(live.definition, ["feeds", "nodes", part.id, "knobs", key], Number(slider.value)));
-        refused.hidden = message === undefined;
-        refused.textContent = message ?? "";
-      });
-      box.append(el("label", "response-knob", el("span", "", knob.about ?? key), shown, slider));
+  }
+  box.append(head);
+
+  const plot = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "response-plot", role: "img", "aria-label": `${row.parameter} over time` });
+  plot.style.aspectRatio = `${W} / ${H}`;
+  box.append(plot);
+  const played = playedBy(row, shapeOf);
+  const legend = el("div", "legend");
+  for (const input of played) legend.append(el("span", "", el("i", "given"), plain(input)));
+  legend.append(el("span", "", el("i", "answer"), row.parameter));
+  if (handles.length > 0 && editable) legend.append(el("span", "", el("i", "handle"), "drag to change"));
+  box.append(legend);
+  if (!editable && handles.length > 0) box.append(el("p", "note", "This scene gives it its own way of being fed: that is changed in the scene."));
+  const said = el("p", "refused");
+  said.hidden = true;
+  box.append(said);
+
+  // The example as it is, as the expression writes it, and where each time starts in it.
+  let example = exampleOf(feeds, row, registry, shapeOf, watch);
+  const written = feedsAsWritten(feeds, handles);
+  let asWritten = changed ? exampleOf(written, row, registry, shapeOf) : undefined;
+  const starts = new Map<Handle, number | undefined>(handles.filter((h) => h.kind === "time").map((h) => [h, startOf(feeds, row, registry, shapeOf, h, example)]));
+  /** A handle's value while it is dragged. */
+  const dragged = new Map<Handle, number | string>();
+  const valueOf = (h: Handle) => dragged.get(h) ?? h.value;
+
+  let isLive = false;
+  let drag: { handle: Handle; x0: number; y0: number; from: number } | undefined;
+
+  const X = (t: number) => left + t / seconds * (right - left);
+
+  function draw(frame: Frame, ghost?: readonly number[]) {
+    plot.replaceChildren();
+    let lo = 0, hi = 1;
+    for (const list of [frame.parameter, ...(ghost ? [ghost] : []), ...Object.values(frame.inputs)]) for (const v of list) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    const pad = (hi - lo) * 0.06;
+    lo -= pad; hi += pad;
+    const Y = (v: number) => bottom - (v - lo) / (hi - lo) * (bottom - top);
+    const at = (i: number) => X(frame.times[i]! - frame.t0);
+    for (const v of [0.5, 1]) {
+      plot.append(svg("line", { x1: left, x2: right, y1: Y(v), y2: Y(v), class: "grid" }));
+      plot.append(svg("text", { x: 2, y: Y(v) + 3, class: "tick" }, String(v)));
+    }
+    plot.append(svg("line", { x1: left, x2: right, y1: Y(0), y2: Y(0), class: "zero" }));
+    plot.append(svg("text", { x: 8, y: Y(0) + 3, class: "tick" }, "0"));
+    if (!isLive) for (let s = 1; s < seconds; s++) plot.append(svg("text", { x: X(s) - 5, y: H - 6, class: "tick" }, `${s}s`));
+    const n = frame.times.length;
+    if (n < 2) return;
+    for (const [input, values] of Object.entries(frame.inputs)) {
+      if (shapeOf(input) === "moment") {
+        values.forEach((v, i) => {
+          if (v === 0) return;
+          plot.append(svg("line", { x1: at(i), x2: at(i), y1: Y(0), y2: Y(v), class: "given-stroke" }));
+          plot.append(svg("circle", { cx: at(i), cy: Y(v), r: 3.5, class: "given-dot" }));
+        });
+      } else {
+        const d = `M${at(0)},${Y(0)}` + values.map((v, i) => `L${at(i).toFixed(1)},${Y(v).toFixed(1)}`).join("") + `L${at(n - 1)},${Y(0)}Z`;
+        plot.append(svg("path", { d, class: "given-band" }));
+      }
+    }
+    const line = (values: readonly number[]) => values.map((v, i) => `${i ? "L" : "M"}${at(i).toFixed(1)},${Y(v).toFixed(1)}`).join("");
+    if (ghost) plot.append(svg("path", { d: line(ghost), class: "ghost" }));
+    plot.append(svg("path", { d: line(frame.parameter), class: "answer" }));
+    if (isLive) {
+      plot.append(svg("line", { x1: at(n - 1), x2: at(n - 1), y1: top - 8, y2: bottom, class: "now" }));
+      plot.append(svg("circle", { cx: at(n - 1), cy: Y(frame.parameter[n - 1]!), r: 5, class: "now-dot" }));
+    }
+
+    // Times as spans above the plot from where they start, curves as a point on the span they bend.
+    const spans = new Map<string, { from: number; value: number }>();
+    let rowAt = 0;
+    for (const h of handles) {
+      if (h.kind !== "time") continue;
+      const index = startIn(frame, h);
+      if (index === undefined) continue;
+      const from = frame.times[index]! - frame.t0;
+      const value = valueOf(h) as number;
+      spans.set(`${h.part}.${h.key}`, { from, value });
+      const y = top - 52 + (rowAt++ % 2) * 26;
+      const x0 = X(from), x1 = Math.min(right, X(from + value));
+      plot.append(svg("line", { x1: x0, x2: x0, y1: y - 6, y2: y + 6, class: "span" }));
+      plot.append(svg("line", { x1: x0, x2: x1, y1: y, y2: y, class: "span" }));
+      plot.append(svg("line", { x1: x1, x2: x1, y1: y, y2: bottom, class: "span-drop" }));
+      const label = `${h.key} ${value.toFixed(2)} s`;
+      const end = x1 > right - 90;
+      plot.append(svg("text", { x: end ? x1 - 14 : x1 + 14, y: end ? y - 8 : y + 4, class: "handle-label", "text-anchor": end ? "end" : "start" }, label));
+      plot.append(knob(h, x1, y));
+    }
+    for (const h of handles) {
+      if (h.kind !== "curve") continue;
+      const span = spans.get(`${h.part}.${h.bends}`);
+      if (span === undefined) continue;
+      const t = span.from + span.value / 2 + frame.t0;
+      let i = 0;
+      while (i < n - 1 && frame.times[i]! < t) i++;
+      if (frame.times[i]! < t - 0.05) continue;
+      const cx = at(i), cy = Y(frame.parameter[i]!);
+      plot.append(svg("text", { x: cx, y: cy - 14, class: "handle-label", "text-anchor": "middle" }, String(valueOf(h))));
+      plot.append(knob(h, cx, cy));
     }
   }
-  if (live.placedFeeds !== undefined) box.append(el("p", "note", "This scene gives it its own way of being fed: that is changed in the scene."));
-  box.append(refused);
-  return box;
+
+  function knob(h: Handle, cx: number, cy: number): SVGCircleElement {
+    const circle = svg("circle", { cx, cy, r: drag?.handle === h ? 11 : 9, class: `knob${drag?.handle === h ? " dragging" : ""}${editable ? "" : " fixed"}`, tabindex: editable ? 0 : -1, role: "slider", "aria-label": `${h.key}: ${valueOf(h)}` });
+    if (editable) circle.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      const p = pointIn(event);
+      const span = h.kind === "time" ? spanOf(h) : undefined;
+      drag = { handle: h, x0: p.x, y0: p.y, from: span ?? 0 };
+      plot.setPointerCapture(event.pointerId);
+    });
+    return circle;
+  }
+
+  /** Where a time handle starts now, in seconds from the window's start. */
+  function spanOf(h: Handle): number {
+    const frame = current();
+    const index = startIn(frame, h);
+    return index === undefined ? 0 : frame.times[index]! - frame.t0;
+  }
+
+  /**
+   * Where a time handle starts in a frame: in the example, where it acts
+   * (startOf); live, the latest firing of what starts it, or the latest change
+   * in what comes in, as a firing one step long can fall between two frames.
+   */
+  function startIn(frame: Frame, h: Handle): number | undefined {
+    if (!isLive) return starts.get(h);
+    const fired = firings(frame.watched[h.starts!] ?? []);
+    for (const values of Object.values(frame.inputs)) for (let i = 1; i < values.length; i++) if (values[i] !== values[i - 1]) fired.push(i);
+    return fired.length === 0 ? undefined : Math.max(...fired);
+  }
+
+  function pointIn(event: PointerEvent): { x: number; y: number } {
+    const matrix = plot.getScreenCTM();
+    if (matrix === null) return { x: 0, y: 0 };
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    return { x: point.x, y: point.y };
+  }
+
+  plot.addEventListener("pointermove", (event) => {
+    if (drag === undefined) return;
+    const p = pointIn(event);
+    const h = drag.handle;
+    if (h.kind === "time") {
+      const seconds_ = (p.x - X(drag.from)) / (right - left) * seconds;
+      dragged.set(h, Math.max(h.min ?? 0.01, Math.round(seconds_ * 100) / 100));
+    } else {
+      const from = CURVE_ORDER.indexOf(String(h.value));
+      const steps = Math.round((drag.y0 - p.y) / 22);
+      dragged.set(h, CURVE_ORDER[Math.max(0, Math.min(CURVE_ORDER.length - 1, (from < 0 ? 2 : from) + steps))]!);
+    }
+    if (!isLive) example = exampleOf(feedsWith(feeds, h.part, h.key, dragged.get(h) as Json), row, registry, shapeOf, watch);
+    redrawNow();
+  });
+  const release = () => {
+    if (drag === undefined) return;
+    const h = drag.handle;
+    drag = undefined;
+    const value = dragged.get(h);
+    dragged.delete(h);
+    if (value === undefined || value === h.value) { redrawNow(); return; }
+    const message = context.change(writeAt(live.definition, ["feeds", "nodes", h.part, "knobs", h.key], value === h.original ? undefined : value));
+    said.hidden = message === undefined;
+    said.textContent = message ?? "";
+  };
+  plot.addEventListener("pointerup", release);
+  plot.addEventListener("pointercancel", release);
+
+  function recorded(): Frame | undefined {
+    const at = recordings.get(key);
+    if (at === undefined || at.times.length < 2) return undefined;
+    const now = at.times[at.times.length - 1]!;
+    const moving = Object.values(at.inputs).some((values) => values.some((v, i) => v !== 0 && at.times[i]! > now - LIVE_FOR));
+    return moving ? { ...at, t0: now - seconds } : undefined;
+  }
+  const current = (): Frame => recorded() ?? asFrame(example);
+  function redrawNow() {
+    const frame = recorded();
+    isLive = frame !== undefined;
+    mode.textContent = isLive ? "live" : "example";
+    mode.classList.toggle("live", isLive);
+    const showGhost = !isLive && (changed || dragged.size > 0);
+    if (showGhost && asWritten === undefined) asWritten = exampleOf(written, row, registry, shapeOf);
+    const ghost = showGhost ? asWritten!.parameter : undefined;
+    draw(frame ?? asFrame(example), ghost);
+  }
+  redrawNow();
+
+  let wasLive = isLive;
+  return {
+    element: box,
+    update: () => {
+      const nowLive = recorded() !== undefined;
+      if (nowLive || nowLive !== wasLive) redrawNow();
+      wasLive = nowLive;
+    },
+  };
 }

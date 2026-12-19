@@ -15,7 +15,7 @@
 // link is which; the page reads live values through the indices it gives.
 
 import { createState, step, type Blend, type Patch } from "../../src/core/index.ts";
-import { buildNodes, coloursOf, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type Registry, type Shape } from "../../src/scene/index.ts";
+import { buildNodes, coloursOf, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type Registry, type Shape } from "../../src/scene/index.ts";
 
 /** Where something is written in a definition: keys and indices from its top. */
 export type Path = readonly (string | number)[];
@@ -511,7 +511,7 @@ function valueIn(value: Json | undefined, path: Path): Json | undefined {
 
 // ---------------------------------------------------------------- a response, worked out
 
-/** What a feed row does over a few seconds of an example: what came in, what each part gave, and the parameter. */
+/** What a feed row does over a few seconds: what came in, what each part gave, and the parameter. */
 export interface Example {
   readonly seconds: number;
   /** The time of each sample. */
@@ -521,7 +521,12 @@ export interface Example {
   /** Each part's output, by its id, at each sample. */
   readonly parts: Readonly<Record<string, readonly number[]>>;
   readonly parameter: readonly number[];
+  /** Each watched reference (what starts a handle's time), at each sample. */
+  readonly watched: Readonly<Record<string, readonly number[]>>;
 }
+
+/** How long an example runs. */
+export const EXAMPLE_SECONDS = 4.5;
 
 /**
  * An example of an input of `shape`, at `t` seconds: a moment is two beats, a
@@ -532,24 +537,28 @@ export interface Example {
 export function exampleInput(shape: Shape, t: number, dt: number): number {
   const at = (when: number) => t >= when && t < when + dt;
   if (shape === "moment") return at(0.2) ? 1 : at(1.4) ? 0.5 : 0;
-  if (shape === "span") return t >= 0.2 && t < 1.2 ? 1 : t >= 1.2 && t < 2 ? 0.5 : 0;
+  if (shape === "span") return t >= 0.2 && t < 2 ? 1 : t >= 2 && t < 3.2 ? 0.5 : 0;
   if (shape === "direction") return Math.sin(Math.max(0, t - 0.2) * Math.PI / 1.4) * (t < 3 ? 1 : 0);
   return t < 0.2 ? 0 : t < 1.2 ? (t - 0.2) : t < 2.2 ? 1 - (t - 1.2) : 0;
 }
 
-/**
- * Run `live`'s feeds alone on an example of `row`'s causes, as the engine would
- * (it is pure, so this is the same calculation): the moments and spans it
- * reads get their example, the levels too if it reads nothing else, every
- * other input 0. `shapeOf` names each input's shape (the vocabulary).
- */
-export function exampleOf(live: LiveEntity, row: FeedRow, registry: Registry, shapeOf: (input: string) => Shape | undefined, seconds = 3, dt = 1 / 60): Example {
-  const feeds = live.feeds!;
-  const patch: Patch = { properties: {}, nodes: buildNodes(feeds.nodes, registry), links: [] };
-  const state = createState(patch);
+/** The inputs a row's example plays: the moments and spans it reads, else everything it reads that is an input. */
+export function playedBy(row: FeedRow, shapeOf: (input: string) => Shape | undefined): string[] {
   const given = row.causes.filter((cause) => shapeOf(cause) !== undefined);
   const sharp = given.filter((cause) => shapeOf(cause) === "moment" || shapeOf(cause) === "span");
-  const played = sharp.length > 0 ? sharp : given;
+  return sharp.length > 0 ? sharp : given;
+}
+
+/**
+ * Run `feeds` alone on an example of `row`'s causes, as the engine would (it
+ * is pure, so this is the same calculation): the inputs it plays (playedBy)
+ * get their example, every other input 0. `shapeOf` names each input's shape
+ * (the vocabulary); `watch` lists references to record as well.
+ */
+export function exampleOf(feeds: Feeds, row: FeedRow, registry: Registry, shapeOf: (input: string) => Shape | undefined, watch: readonly string[] = [], seconds = EXAMPLE_SECONDS, dt = 1 / 60): Example {
+  const patch: Patch = { properties: {}, nodes: buildNodes(feeds.nodes, registry), links: [] };
+  const state = createState(patch);
+  const played = playedBy(row, shapeOf);
   const outOf = (part: FeedPart) => {
     if (part.kind !== "expression") return part.id;
     const first = Object.keys(expressionNamed(part.name, registry)?.outputs ?? {})[0];
@@ -558,6 +567,8 @@ export function exampleOf(live: LiveEntity, row: FeedRow, registry: Registry, sh
   const times: number[] = [];
   const inputs: Record<string, number[]> = Object.fromEntries(played.map((cause) => [cause, [] as number[]]));
   const parts: Record<string, number[]> = Object.fromEntries(row.parts.map((part) => [part.id, [] as number[]]));
+  const watched: Record<string, number[]> = Object.fromEntries(watch.map((ref) => [ref, [] as number[]]));
+  const watching = Object.keys(watched);
   const parameter: number[] = [];
   const giver = feeds.gives[row.parameter]!;
   for (let i = 0; i * dt <= seconds + 1e-9; i++) {
@@ -568,7 +579,91 @@ export function exampleOf(live: LiveEntity, row: FeedRow, registry: Registry, sh
     times.push(t);
     for (const cause of played) inputs[cause]!.push(now[cause]!);
     for (const part of row.parts) parts[part.id]!.push(state.nodes[outOf(part)]?.output ?? 0);
+    for (const ref of watching) watched[ref]!.push(state.nodes[ref]?.output ?? now[ref] ?? 0);
     parameter.push(state.nodes[giver]?.output ?? 0);
   }
-  return { seconds, times, inputs, parts, parameter };
+  return { seconds, times, inputs, parts, parameter, watched };
+}
+
+// ---------------------------------------------------------------- handles
+
+/**
+ * A setting of one of a row's expressions, drawn on its diagram: a time as a
+ * span from what starts it, a curve as a point on the span it bends.
+ */
+export interface Handle {
+  /** The part (the expression's use) and the knob. */
+  readonly part: string;
+  readonly key: string;
+  readonly kind: "time" | "curve";
+  /** Its value now, and the expression's own. */
+  readonly value: number | string;
+  readonly original: number | string;
+  readonly min?: number;
+  /** For a time: the reference whose firing starts it, as the running feeds name it. */
+  readonly starts?: string;
+  /** For a curve: the time handle's key whose span it bends. */
+  readonly bends?: string;
+}
+
+/** The handles of `row`: each time and curve knob its expressions say where to draw (`starts`, `bends`). */
+export function handlesOf(feeds: Feeds, row: FeedRow, registry: Registry): Handle[] {
+  const out: Handle[] = [];
+  for (const part of row.parts) {
+    if (part.kind !== "expression") continue;
+    const definition = expressionNamed(part.name, registry);
+    const use = feeds.nodes[part.id];
+    if (definition === undefined || use === undefined || !isExpressionUse(use)) continue;
+    for (const [key, knob] of Object.entries(definition.knobs ?? {})) {
+      const value = (use.knobs?.[key] ?? knob.default) as Json;
+      if (knob.starts !== undefined && typeof value === "number" && typeof knob.default === "number") {
+        // An input of the expression is read where its use is fed from; anything else is one of its own nodes.
+        const fed = Object.hasOwn(definition.inputs, knob.starts) ? use.in?.[knob.starts] : `${part.id}.${knob.starts}`;
+        if (typeof fed !== "string") continue;
+        out.push({ part: part.id, key, kind: "time", value, original: knob.default, starts: fed, ...(knob.min === undefined ? {} : { min: knob.min }) });
+      } else if (knob.bends !== undefined && typeof value === "string" && typeof knob.default === "string") {
+        out.push({ part: part.id, key, kind: "curve", value, original: knob.default, bends: knob.bends });
+      }
+    }
+  }
+  return out;
+}
+
+/** `feeds` with one knob of one use set (or, undefined, back to the expression's own). */
+export function feedsWith(feeds: Feeds, part: string, key: string, value: Json | undefined): Feeds {
+  const use = feeds.nodes[part] as ExpressionUse;
+  const knobs: Record<string, Json> = { ...(use.knobs ?? {}) };
+  if (value === undefined) delete knobs[key];
+  else knobs[key] = value;
+  const { knobs: _, ...rest } = use;
+  const next: ExpressionUse = Object.keys(knobs).length > 0 ? { ...rest, knobs } : rest;
+  return { ...feeds, nodes: { ...feeds.nodes, [part]: next as NodeDefinition } };
+}
+
+/** `feeds` with every handle of `row` back to its expression's own. */
+export function feedsAsWritten(feeds: Feeds, handles: readonly Handle[]): Feeds {
+  return handles.reduce((at, handle) => feedsWith(at, handle.part, handle.key, undefined), feeds);
+}
+
+/** The steps at which `values` fires: where it rises above 0. */
+export function firings(values: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < values.length; i++) if (values[i]! > 0 && (i === 0 || values[i - 1]! <= 0)) out.push(i);
+  return out;
+}
+
+/**
+ * Where a time handle starts in an example: the firing of what starts it that
+ * the time takes part in, found by changing the time a little and seeing where
+ * the answer first moves. A build and a spring back both start when the hold
+ * changes; this finds the change each one shapes.
+ */
+export function startOf(feeds: Feeds, row: FeedRow, registry: Registry, shapeOf: (input: string) => Shape | undefined, handle: Handle, example: Example): number | undefined {
+  const fired = firings(example.watched[handle.starts!] ?? []);
+  if (fired.length === 0) return undefined;
+  const nudged = exampleOf(feedsWith(feeds, handle.part, handle.key, (handle.value as number) * 1.25), row, registry, shapeOf);
+  const moved = nudged.parameter.findIndex((v, i) => Math.abs(v - example.parameter[i]!) > 1e-4);
+  if (moved < 0) return fired[0];
+  const before = fired.filter((i) => i <= moved);
+  return before.length > 0 ? before[before.length - 1] : fired[0];
 }
