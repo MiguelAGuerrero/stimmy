@@ -1046,6 +1046,17 @@ Checked: 229 tests; the build; in Chromium on an iPhone 13, the example sound th
 
 Not built: the input's shaping shown under its lane, and a new input from ＋ (frame 5), which the owner put off.
 
+### Step 56: an open sound fills the phone's screen, with Preview
+
+From the owner, on a real iPhone: scrolling the sound editor in the drawer was awkward, Import a sound still showed, and the editor wants more room: "if I wanted to see the interaction between that sound and the scene, that's what the preview is for." They chose a Preview button, and that only the editor goes full-screen; the list stays in the drawer.
+
+- On a phone, choosing a sound opens its editor over the whole screen: ‹ Sounds, its name and **▶ Preview** along the top, the jobs (Trim, Lanes, Heard by) at the foot, and the wave and the lane larger in the room between. The drawer holds only the list.
+- **Preview** puts the editor and the drawers away and plays the sound from the start over the whole scene; when it ends, or at a touch anywhere (‹ Edit), the editor comes back as it was.
+- Fixed: the drawer could scroll sideways. The playhead canvas kept the larger screen's grid column and stood 380 px past the right edge.
+- Fixed: a drawer put away (display none) read as covering the whole scene, so the scene was framed into nothing; it now covers nothing.
+
+Checked: 229 tests; the build; in Chromium on an iPhone 13, the example sound full-screen through each job, no sideways overflow, Preview ending by itself and by a touch, ‹ Sounds back to the list; a desktop unchanged. No errors.
+
 ## Not built yet, or open
 
 | Item | Status |

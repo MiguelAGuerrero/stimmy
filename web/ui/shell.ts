@@ -227,7 +227,9 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     showing,
     covering() {
       if (mode === "play" || !phone.matches || drawer === null || drawer === "graph") return undefined;
-      return panel(isDock(drawer) ? "dock" : drawer).getBoundingClientRect();
+      const box = panel(isDock(drawer) ? "dock" : drawer).getBoundingClientRect();
+      // A drawer put away (a sound previewing over the whole scene) covers nothing.
+      return box.height === 0 ? undefined : box;
     },
     setMode(next) {
       mode = next;

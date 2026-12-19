@@ -381,9 +381,30 @@
       .lane-row { box-sizing: border-box; display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; border-radius: 8px; background: #11121c !important; border: 1px solid #1f2234 !important; font-size: 13px; text-align: left; }
       .lane-row b { font-weight: 500; opacity: 0.9; text-align: right; }
       .clip-note { margin: 8px 0; font-size: 12px; opacity: 0.75; }
+      .preview-layer { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+      .preview-layer[hidden] { display: none; }
+      .preview-back { min-height: 48px; padding: 0 22px; font-size: 16px; color: #e8ebff; background: #1c1f30e0; border: 1px solid #4a5280; border-radius: 24px; }
       @media (max-width: 799px), (max-height: 500px) {
         .sounds[data-open] > :not(.clip-top, .clip) { display: none !important; }
-        .sounds[data-open] .clip-top { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+        /* An open sound fills the screen, its own context: the list stays in the drawer (the owner's choice). */
+        .sounds[data-open] { position: fixed; inset: 0; z-index: 20; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: var(--panel);
+          padding: env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); }
+        .sounds[data-open] .clip-top { display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 3; min-height: 52px; margin: 0 -12px 8px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+        .sounds .clip-top .preview { margin-left: auto; min-height: 40px; flex: none; }
+        .sounds[data-open] { display: flex; flex-direction: column; }
+        /* In the drawer, only the list: a sound is edited full-screen. */
+        .sounds:not([data-open]) > .clip { display: none !important; }
+        .sounds[data-open] .clip { min-width: 0; flex: 1 0 auto; }
+        /* The jobs at the foot of the screen, and the room above them for the wave and the lane. */
+        .sounds[data-open] .clip-tools { margin-top: auto; }
+        .sounds[data-open] .clip[data-tool="view"] .wave-lane { height: 220px; }
+        .sounds[data-open] .clip[data-tool="trim"] .wave-lane { height: 180px; }
+        .sounds[data-open] .clip .wave-lane { height: 80px; }
+        .sounds[data-open] .clip .track .lane { height: 150px; }
+        .sounds[data-open] .clip-tools { padding-bottom: env(safe-area-inset-bottom); }
+        body[data-preview] :is(#hierarchy, #inspectorDock, #dock, #tabbar) { display: none !important; }
+        /* The drawer holding an open sound comes above the top bar, so the sound has the whole screen. */
+        body[data-sound-open] #dock { z-index: 25; }
         .sounds .clip-top .back { min-height: 40px; color: #8a9aff; background: none; border: 0; padding: 0 4px; font-size: 15px; }
         .clip-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .clip-tools { display: grid; grid-template-columns: repeat(3, 1fr); position: sticky; bottom: 0; z-index: 2; margin: 10px -4px 0; background: #0d0d15; border-top: 1px solid #262a3d; }
@@ -396,7 +417,7 @@
         .clip .clip-grid { position: relative; }
         .clip .clip-grid .scroller { grid-column: 1; }
         /* Out of flow: it is sized from the scroller, so in the same row they would grow each other. */
-        .clip .clip-grid .head { position: absolute; top: 0; left: 0; }
+        .clip .clip-grid .head { position: absolute; top: 0; left: 0; grid-column: 1; }
         .clip .clip-grid .track { grid-template-rows: auto !important; }
         .clip .wave-lane { height: 56px; }
         .clip[data-tool="view"] .wave-lane { height: 150px; }

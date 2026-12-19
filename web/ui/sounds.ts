@@ -134,6 +134,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     <div class="clip-top">
       <button type="button" class="back">‹ Sounds</button>
       <span class="clip-title"></span>
+      <button type="button" class="preview" title="Play it over the whole scene">▶ Preview</button>
     </div>
     <div class="clip" hidden></div>`;
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
@@ -463,12 +464,48 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   // On a phone, a sound chosen opens on its own, the list put away until ‹ Sounds
   // (the owner's mockup, docs/mockups/sound-focus.html); a larger screen shows both.
   const open = (on: boolean) => {
-    if (on) container.dataset.open = "";
-    else delete container.dataset.open;
+    if (on) container.dataset.open = document.body.dataset.soundOpen = "";
+    else {
+      delete container.dataset.open;
+      delete document.body.dataset.soundOpen;
+    }
   };
   $<HTMLButtonElement>(".back").addEventListener("click", () => {
     open(false);
     list.querySelector<HTMLElement>(".chosen .name")?.focus();
+  });
+
+  // Preview: on a phone the editor fills the screen, so the scene is seen by
+  // playing the sound over it, the editor put away until the sound ends or a
+  // touch anywhere brings it back (the owner's choice).
+  const previewLayer = document.createElement("div");
+  previewLayer.className = "preview-layer";
+  previewLayer.hidden = true;
+  previewLayer.innerHTML = `<button type="button" class="preview-back">‹ Edit</button>`;
+  document.body.append(previewLayer);
+  let previewing: string | undefined;
+  const endPreview = () => {
+    if (previewing === undefined) return;
+    const id = previewing;
+    previewing = undefined;
+    previewLayer.hidden = true;
+    delete document.body.dataset.preview;
+    player.stop(id);
+    show();
+    $<HTMLButtonElement>(".preview").focus();
+  };
+  // Anywhere on the scene, while it previews: back to the editor.
+  previewLayer.addEventListener("click", endPreview);
+  $<HTMLButtonElement>(".preview").addEventListener("click", () => {
+    const record = sounds.find((sound) => sound.id === chosen);
+    if (record === undefined) return;
+    player.stop(record.id);
+    previewing = record.id;
+    previewLayer.hidden = false;
+    document.body.dataset.preview = "";
+    void play(record, 0, () => {
+      if (previewing === record.id) endPreview();
+    });
   });
 
   /** Each sound's row, kept from one showing to the next so focus and touches survive (rows are updated, not rebuilt). */
