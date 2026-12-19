@@ -49,6 +49,7 @@ Each folder of `src/` has an `index.ts`, its public entry. Code outside a folder
 - An entity's own states (its moods) describe the entity, not the library: write them with the entity, as `{initial, states}`.
 - A rack (called a behaviour before step 35) is a bundle of nodes plus the links that drive an entity's properties (`src/scene/rack.ts`), assigned and removed as one. Library racks are in `src/library/racks/` and named in the registry. Generic racks go in the library; one built on an entity's own states is written out in the entity's definition. In the editor, a preset instance is a device, of a kind: generator, detector, response or state machine.
 - A running entity is a patch plus its surface, `exposes`: the properties a renderer reads and the events it announces. Entities see each other through events only. Code outside an entity reads only its surface; the debug panel is the one exception, and says so.
+- Every panel, drawer and sheet scrolls by the sheet contract (`web/index.html`, "Sheets"; `web/ui/shell.ts`): `.sheet` with one `.sheet-scroll`, wide content in its own `.scroll-x`, and `reveal()` rather than `scrollIntoView`. A new one opts in with the classes, never its own overflow rules.
 
 ## Commands
 

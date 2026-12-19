@@ -1057,6 +1057,28 @@ From the owner, on a real iPhone: scrolling the sound editor in the drawer was a
 
 Checked: 229 tests; the build; in Chromium on an iPhone 13, the example sound full-screen through each job, no sideways overflow, Preview ending by itself and by a touch, ‹ Sounds back to the list; a desktop unchanged. No errors.
 
+### Step 57: every sheet scrolls by one contract
+
+From the owner, on a real iPhone: the same awkward scrolling across all the sheets, and a wish that any panel, drawer or sheet get it right without being fixed one by one.
+
+A crawl in Chromium, on an iPhone 13, a 320 px phone and an iPhone 13 on its side, opened every tab in Edit and Play with content (an entity selected, the Inspector's sections open, racks assigned, the Graph's parts, the example sound through each job, Preview) and measured each box. It found:
+
+- No drawer's scroll area kept its end to itself (`overscroll-behavior`), nor did the page: on iOS, scrolling past a drawer's end moves the page under it.
+- The Inspector, on a 320 px phone, scrolled 2 px sideways: a property's slider would not shrink below its own width.
+- `scrollIntoView` (a chosen sound, a chosen mark, the record pad) scrolls every box around the thing, sideways and the page too.
+- The open sound scrolled as a whole, its title bar and jobs held by `position: sticky`; on iOS they bounce with the content.
+
+The contract (`web/index.html`, "Sheets"; `ui/shell.ts`):
+
+- `.sheet`: a flex column that never scrolls itself; a header and a footer keep their size.
+- `.sheet-scroll`: its one scroll area, down only. It clips sideways, keeps its end to itself, and its media, fields and tables keep to its width. The page never scrolls (`overscroll-behavior: none`).
+- `.scroll-x`: wide content (the wave, the device chain, the Debug text) scrolls sideways in its own box; `.scroll-pan` is the Graph, panned both ways.
+- The shell puts back any scroll area that focus or a script moves sideways, and `reveal()` brings a thing into view in its own scroll area only. `sheet()` makes a sheet that is one only on a phone.
+
+The Hierarchy, the Inspector and the dock are sheets; the open sound is a sheet whose editor is a sheet too: its title bar and its jobs stay put and the body between them scrolls. The Timeline's drawer is the one that splits: the Console is its scroll area. The one-off overflow rules these replace are gone; the playhead's fix from step 56 stays, as it is about layout.
+
+Checked: the crawl passes on the three phones (no box wider than its sheet, no sideways shift after focusing every control, no scroll area chaining, the page never scrolling); by touch, the Inspector, Devices and the Console scroll down, the device cards and the wave sideways, the Graph pans, a trim edge and a selection drag, a beat added on the lane; a desktop at 1400 by 900 lays out as before, every box in the same place at the same size. 229 tests; the build. Not checked: iOS Safari itself, its momentum and bounce.
+
 ## Not built yet, or open
 
 | Item | Status |

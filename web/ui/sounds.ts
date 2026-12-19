@@ -17,6 +17,7 @@ import { followClip, type Mark } from "../sources/clip.ts";
 import { levelInputs } from "../sources/levels.ts";
 import { markWords, plainName } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
+import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
 
 /** The largest file taken, and the most of a sound used. */
 /** The largest file read, in bytes: a song as an MP3 is often over 10 MB, and only its first minute is kept. */
@@ -460,15 +461,25 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     note.textContent = store?.memory ? "Kept for this visit only: this browser can't store sounds." : "This browser may clear them if space runs low.";
   };
   /** The chosen sound's clip, brought into view: on a phone it is below the drawer's fold (45.L4). */
-  const reveal = () => $<HTMLElement>(".clip").scrollIntoView({ block: "nearest" });
+  const reveal = () => revealIn($<HTMLElement>(".clip"));
   // On a phone, a sound chosen opens on its own, the list put away until ‹ Sounds
   // (the owner's mockup, docs/mockups/sound-focus.html); a larger screen shows both.
+  // Open on a phone, it is a sheet (ui/shell.ts): the title bar, then the
+  // editor, itself a sheet whose body scrolls above its jobs.
+  const phone = window.matchMedia(PHONE);
+  const fill = () => {
+    const on = phone.matches && container.dataset.open !== undefined;
+    sheet(container, null, on);
+    sheet($<HTMLElement>(".clip"), $<HTMLElement>(".clip-body"), on);
+  };
+  phone.addEventListener("change", fill);
   const open = (on: boolean) => {
     if (on) container.dataset.open = document.body.dataset.soundOpen = "";
     else {
       delete container.dataset.open;
       delete document.body.dataset.soundOpen;
     }
+    fill();
   };
   $<HTMLButtonElement>(".back").addEventListener("click", () => {
     open(false);

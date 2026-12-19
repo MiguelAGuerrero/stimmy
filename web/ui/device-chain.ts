@@ -171,9 +171,9 @@ export function renderDeviceChain(container: HTMLElement, name: string, chain: C
   const updates: (() => void)[] = [];
   container.replaceChildren();
 
-  const chips = el("nav", "chips");
+  const chips = el("nav", "chips scroll-x");
   chips.setAttribute("aria-label", "Jump to");
-  const strip = el("div", "strip");
+  const strip = el("div", "strip scroll-x");
   // Why an edit was refused, in words, where a phone shows it (39.M2).
   const status = el("p", "chain-status");
   status.setAttribute("role", "status");
@@ -211,7 +211,7 @@ export function renderDeviceChain(container: HTMLElement, name: string, chain: C
   const inputsFrame = el("section", "frame");
   inputsFrame.setAttribute("aria-label", "Inputs");
   inputsFrame.append(el("header", "", el("b", "", "Inputs"), el("span", "from", `what ${hooks.label} is given`)));
-  const inputCards = el("div", "cards");
+  const inputCards = el("div", "cards scroll-x");
   for (const input of chain.inputs) {
     const now = el("span", "now");
     const card = el("article", "card", el("b", "name", input.input), el("div", "head", shapeTag(input.input), now), ...outputs(input.input, input.outputs), ...feeds(input.feeds));
@@ -265,7 +265,7 @@ export function renderDeviceChain(container: HTMLElement, name: string, chain: C
     header.append(el("b", "", frame.from === "own" ? hooks.label : frame.name), el("span", "from", from));
     if (frame.about !== undefined) header.append(el("span", "about", frame.about));
     section.append(header);
-    const cards = el("div", "cards");
+    const cards = el("div", "cards scroll-x");
     for (const device of frame.devices) cards.append(card(device, frame.assigned));
     section.append(cards);
     addFrame(frame.from === "own" ? hooks.label : frame.name, colour, section);

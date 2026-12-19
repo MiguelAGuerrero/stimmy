@@ -39,7 +39,7 @@ import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
 import { addPoint, drawStroke, followLoudness, laneOf, movePoint, rangeOfWord, removePoint, withLane, type LevelLane, type LevelPoint } from "../sources/levels.ts";
-import { PHONE } from "./shell.ts";
+import { PHONE, reveal as revealIn } from "./shell.ts";
 import { inputNames, markWords, plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
 export interface ClipHost {
@@ -107,7 +107,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const FOLLOWS = inputNames("level")[0];
   const glyph = (word: string) => `<span style="color:${SHAPE_COLOURS[shapeOf(word)]}">${SHAPE_GLYPHS[shapeOf(word)]}</span>`;
   const labelOf = (word: string) => wordOf(word)?.label ?? word;
+  // The body is a sheet's scroll area on a phone (ui/shell.ts); the tools below it stay put.
   container.innerHTML = `
+    <div class="clip-body">
     <div class="mark-bar" role="toolbar" aria-label="Sound editor">
       <div role="group" aria-label="Transport">
         ${tool("play", "▶", "Play", "Play the selection, or from the cursor (Space)")}
@@ -145,12 +147,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       </span>
       <span class="drives" aria-live="off"></span>
     </div>
-    <div class="chips" role="radiogroup" aria-label="The lane to edit">
+    <div class="chips scroll-x" role="radiogroup" aria-label="The lane to edit">
       ${inputNames().map((word) => `<button type="button" role="radio" aria-checked="false" class="chip" data-word="${word}" style="--shape:${SHAPE_COLOURS[shapeOf(word)]}">${glyph(word)} ${labelOf(word)}</button>`).join("")}
     </div>
     <div class="clip-grid">
       <span class="lane-name wave-name" aria-hidden="true"></span>
-      <div class="scroller" tabindex="0" role="application" aria-roledescription="clip editor"
+      <div class="scroller scroll-x" tabindex="0" role="application" aria-roledescription="clip editor"
         aria-label="Marks. Arrows move the cursor, H adds a beat, N starts or ends a hold. Enter chooses the mark at the cursor; then Tab moves between marks and level points, Enter edits it, Delete removes it, Escape lets it go. Space plays">
         <div class="track">
           <canvas class="wave-lane" aria-hidden="true"></canvas>
@@ -171,6 +173,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     <button type="button" class="record-pad" hidden>Touch for a beat, hold for a hold</button>
     <div class="detail" hidden></div>
     <ol class="mark-list visually-hidden" aria-label="The marks"></ol>
+    </div>
     <nav class="clip-tools" aria-label="Tools">
       <button type="button" data-tool="trim" aria-pressed="false"><span aria-hidden="true">✂</span>Trim</button>
       <button type="button" data-tool="lanes" aria-pressed="false"><span aria-hidden="true">≡</span>Lanes<em class="lanes-count"></em></button>
@@ -440,7 +443,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     setTool(recordButton, "■", "Stop recording");
     recordButton.setAttribute("aria-pressed", "true");
     pad.hidden = false;
-    pad.scrollIntoView({ block: "nearest" });
+    revealIn(pad);
     host.say("Recording: play along on the pad, or with H and N. Your marks replace the old ones.");
     const it = recording;
     await host.play(record, 0, finish);
@@ -1053,7 +1056,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     return false;
   };
   /** A newly chosen mark or point: its detail is brought into view, as a finger may have chosen it below the fold (46.M4). */
-  const reveal = () => detail.scrollIntoView({ block: "nearest" });
+  const reveal = () => revealIn(detail);
   const removeChosenPoint = () => {
     if (record === undefined || chosenPoint === undefined) return;
     const { word, index } = chosenPoint;

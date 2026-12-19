@@ -52,9 +52,69 @@ const SPLITS = {
   bottom: { variable: "--bottom", start: 240, min: 120, max: 640 },
 } as const;
 
+// ---- Sheets ------------------------------------------------------------------
+//
+// Every panel, drawer and sheet scrolls by one contract (web/index.html, "Sheets"):
+//   .sheet         a flex column that never scrolls itself; a header and a footer keep their size
+//   .sheet-scroll  its one scroll area: down only, never sideways, its end never scrolling the page
+//   .scroll-x      wide content that scrolls sideways in its own box (a wave, the device chain)
+//   .scroll-pan    a surface panned both ways (the Graph)
+// A new panel opts in with the classes; a sheet that is one only on a phone
+// takes them with `sheet()`. The shell keeps every scroll area from being moved
+// sideways by focus or a script, and `reveal()` brings a thing into view
+// without scrolling anything else.
+
+/**
+ * Make `element` a sheet whose scroll area is `scroll` (null when its body is
+ * a sheet itself), or, with `on` false, stop it being one.
+ */
+export function sheet(element: HTMLElement, scroll: HTMLElement | null, on = true): void {
+  element.classList.toggle("sheet", on);
+  scroll?.classList.toggle("sheet-scroll", on);
+}
+
+/** The scroll area `element` is in: the nearest box around it that scrolls down. */
+const scrollAreaOf = (element: HTMLElement): HTMLElement | undefined => {
+  for (let box = element.parentElement; box !== null && box !== document.body; box = box.parentElement) {
+    const { overflowY } = getComputedStyle(box);
+    if ((overflowY === "auto" || overflowY === "scroll") && box.scrollHeight > box.clientHeight) return box;
+  }
+  return undefined;
+};
+
+/**
+ * Bring `element` into view in its own scroll area, up or down only. Unlike
+ * `scrollIntoView`, no other box moves: not a box around it, not the page, and
+ * nothing sideways.
+ */
+export function reveal(element: HTMLElement): void {
+  const area = scrollAreaOf(element);
+  if (area === undefined) return;
+  const box = element.getBoundingClientRect();
+  const view = area.getBoundingClientRect();
+  const top = view.top + area.clientTop;
+  const bottom = top + area.clientHeight;
+  if (box.top < top) area.scrollTop -= top - box.top;
+  else if (box.bottom > bottom) area.scrollTop += Math.min(box.bottom - bottom, box.top - top);
+}
+
+/**
+ * Keep every sheet's scroll area where a finger would: a scroll area clips
+ * sideways, but focus or a script can still move it, leaving its content
+ * shifted part off screen. Whatever moves one sideways, it goes back.
+ */
+function pinSheets(root: HTMLElement): void {
+  root.addEventListener("scroll", (event) => {
+    const box = event.target;
+    if (!(box instanceof HTMLElement) || box.scrollLeft === 0) return;
+    if (box.matches(".sheet-scroll") || (box.closest(".sheet-scroll, .sheet") !== null && getComputedStyle(box).overflowX === "hidden")) box.scrollLeft = 0;
+  }, { capture: true, passive: true });
+}
+
 /** Attach the shell to the page. `onChange` is called whenever what shows changes, not on attaching. */
 export function attachShell(root: HTMLElement, initial: Mode, onChange: () => void): Shell {
   const phone = window.matchMedia(PHONE);
+  pinSheets(root);
   const panel = (name: string) => root.querySelector<HTMLElement>(`[data-panel="${name}"]`)!;
   let mode: Mode = initial;
   /** The centre's tab and the dock's tab, on a desktop. */

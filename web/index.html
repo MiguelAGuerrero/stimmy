@@ -48,7 +48,25 @@
       .tabs button[aria-selected="true"] { border-bottom-color: #5568d8; opacity: 1; }
       .panel { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
       .panel > h2 { flex: none; margin: 0; padding: 7px 12px; font: 600 12px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.6; border-bottom: 1px solid var(--line); }
-      .panel .body { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 12px; }
+      .panel .body { padding: 4px 12px 12px; }
+      /* Sheets (step 57): every panel, drawer and sheet scrolls one way, by one contract.
+           .sheet         a flex column that never scrolls itself: a header and a footer keep their size
+           .sheet-scroll  its one scroll area: down only, never sideways, and its end never scrolls the page
+           .scroll-x      wide content (a wave, the device chain) scrolls sideways in its own box, never widening the sheet
+           .scroll-pan    a surface panned both ways (the Graph)
+         Nothing inside a scroll area can widen it: it clips sideways (a finger cannot move it),
+         ui/shell.ts puts it back if focus or a script does, and media, fields and tables keep to its width.
+         Bring something into view with reveal() from ui/shell.ts, never scrollIntoView, which scrolls every box around it, the page too. */
+      html, body { overscroll-behavior: none; }
+      .sheet { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+      .sheet > :not(.sheet-scroll, .sheet) { flex: none; }
+      .sheet > :is(.sheet-scroll, .sheet) { flex: 1 1 auto; min-height: 0; }
+      .sheet-scroll > * { flex-shrink: 0; }
+      .sheet-scroll { min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: break-word; }
+      .sheet-scroll :where(img, svg, video, canvas, input, select, textarea, table, pre) { max-width: 100%; }
+      .scroll-x { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+      .scroll-pan { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
+      .sheet-scroll :is(.scroll-x, .scroll-pan) :where(img, svg, video, canvas, table, pre) { max-width: none; }
       #hierarchy { grid-area: left; border-right: 1px solid var(--line); }
       #inspectorDock { grid-area: right; border-left: 1px solid var(--line); }
       #dock { grid-area: dock; border-top: 1px solid var(--line); }
@@ -134,13 +152,13 @@
       /* One row: the title, the legend (scrolled sideways where it does not fit), Fit and close. */
       #patch > header { display: flex; align-items: center; gap: 4px 8px; padding: 0 calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); }
       #patch .patch-title { margin: 0; font: 600 15px system-ui, sans-serif; white-space: nowrap; }
-      #patch .patch-legend { display: flex; flex: 1 1 auto; min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+      #patch .patch-legend { display: flex; flex: 1 1 auto; gap: 6px; scrollbar-width: none; }
       #patch .patch-fit { min-height: 44px; padding: 6px 12px; font-size: 13px; background: rgba(20, 20, 30, 0.8); border: 1px solid #343a5c; border-radius: 6px; }
       #patch .patch-fit[aria-pressed="true"] { background: #3a4378; border-color: #5568d8; }
       #patch .patch-legend span { flex: none; white-space: nowrap; padding: 2px 8px; font-size: 12px; border: 1px solid; border-radius: 10px; }
       #patch .patch-close { width: 44px; height: 44px; font-size: 20px; background: none; border: 0; }
       #patch .patch-hint { margin: 2px calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left)); font-size: 12px; opacity: 0.7; }
-      #patch .patch-body { flex: 1; overflow: auto; touch-action: pan-x pan-y; }
+      #patch .patch-body { flex: 1; }
       /* Landscape on a phone: the hint keeps to one line. */
       @media (max-height: 500px) { #patch .patch-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; } }
       .patch-canvas { position: relative; }
@@ -166,7 +184,7 @@
       .patch-box.near { background: #1c2038; }
       .patch-box[aria-pressed="true"] { background: #3a4378; }
       .patch-box.source[aria-pressed="false"] i { opacity: 0.5; }
-      .patch-detail { max-height: 38%; overflow: auto; padding: 8px calc(14px + env(safe-area-inset-right)) 12px 14px;
+      .patch-detail { max-height: 38%; padding: 8px calc(14px + env(safe-area-inset-right)) 12px 14px;
         background: rgba(16, 16, 24, 0.97); border-top: 1px solid #343a5c; }
       .patch-detail header { display: flex; align-items: center; gap: 8px; }
       .patch-detail h3 { flex: 1; margin: 2px 0; font-size: 15px; }
@@ -180,7 +198,7 @@
       /* What the panels hold. */
       .panel h3 { margin: 8px 0; font-size: 15px; }
       .panel h4 { margin: 14px 0 4px; font: 600 12px system-ui, sans-serif; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.04em; }
-      .panel .row { display: grid; grid-template-columns: 5.5em 1fr 3em; align-items: center; gap: 8px; margin: 6px 0; }
+      .panel .row { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) 3em; align-items: center; gap: 8px; margin: 6px 0; }
       .panel .pair { display: flex; gap: 16px; margin: 6px 0; }
       .panel .check { display: flex; gap: 8px; align-items: baseline; margin: 10px 0; }
       .panel .hint { margin: 6px 0; font-size: 12px; opacity: 0.6; }
@@ -212,7 +230,7 @@
       details.modulation .edit { flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 12px; }
       .pad-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
       /* An input's word: its name, its shape in the shape's colour, and what it is for. */
-      #inspector .row { grid-template-columns: 8.5em 1fr 3em; }
+      #inspector .row { grid-template-columns: 8.5em minmax(0, 1fr) 3em; }
       .word { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
       .word small { flex-basis: 100%; font-size: 11px; opacity: 0.6; }
       .pad-row .word small { flex-basis: auto; }
@@ -225,16 +243,16 @@
       ul.routes li { margin: 3px 0; }
 
       /* The device chain (ui/device-chain.ts). */
-      .chain .chips { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; background: var(--panel); scrollbar-width: none; }
+      .chain .chips { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; padding: 6px 0; background: var(--panel); scrollbar-width: none; }
       .chain .chips .chip { flex: none; padding: 3px 10px; font-size: 12px; background: none; border: 1px solid; border-radius: 12px; }
-      .chain .strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; }
+      .chain .strip { display: flex; gap: 10px; padding-bottom: 6px; scroll-snap-type: x proximity; }
       .chain .frame { flex: none; display: flex; flex-direction: column; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 6px; scroll-snap-align: start;
         border: 1px solid var(--frame); border-top-width: 3px; border-radius: 8px; }
       .chain .frame.off .cards { opacity: 0.45; }
       .chain .frame > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: 6px; font-size: 13px; }
       .chain .from, .chain .about { font-size: 11px; opacity: 0.6; }
       .chain .about { flex-basis: 100%; }
-      .chain .cards { display: flex; align-items: flex-start; gap: 6px; overflow-x: auto; }
+      .chain .cards { display: flex; align-items: flex-start; gap: 6px; }
       .chain .card { flex: none; width: 168px; box-sizing: border-box; padding: 6px 8px; font-size: 12px; background: #12121c; border: 1px solid #23263a; border-radius: 6px; }
       .chain .card.found { animation: found 1.2s ease-out; }
       @keyframes found { from { border-color: #fff; box-shadow: 0 0 0 2px #5568d8; } }
@@ -271,7 +289,8 @@
       @media (max-width: 799px), (max-height: 500px) {
         #dock > .body:has(> .timeline:not([hidden])) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
         #dock > .body > .timeline { flex: 0 0 45%; height: auto; }
-        #dock > .body > #console { flex: 1; min-height: 0; overflow: auto; }
+        /* The one sheet whose body splits: the Console is its scroll area, by the sheet contract's rules. */
+        #dock > .body > #console { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
       }
       .console-bar { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 6px 0; background: var(--panel); font-size: 12px; }
       .console-bar .clear { padding: 4px 10px; background: #1c1f30; border: 1px solid #343a5c; border-radius: 6px; }
@@ -291,7 +310,7 @@
       ul.items .about { flex-basis: 100%; opacity: 0.6; }
       details.debug { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 6px; }
       details.debug summary { cursor: pointer; font: 600 12px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
-      #data { margin: 6px 0 8px; white-space: pre; overflow-x: auto; font: 11px ui-monospace, Menlo, Consolas, monospace; }
+      #data { margin: 6px 0 8px; white-space: pre; font: 11px ui-monospace, Menlo, Consolas, monospace; }
       /* The Sounds panel (ui/sounds.ts). */
       .sounds { position: relative; }
       .sounds.dropping { outline: 2px dashed #8a9aff; outline-offset: -4px; }
@@ -355,7 +374,7 @@
       .clip-grid { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); grid-template-rows: 72px 44px 44px; gap: 2px 6px; }
       .lane-name { align-self: center; touch-action: pan-y; font-size: 11px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .wave-name { grid-row: 1; opacity: 0.6; }
-      .clip-grid .scroller { grid-column: 2; grid-row: 1 / -1; overflow-x: auto; overflow-y: hidden; background: #0e0f18; border: 1px solid #23263a; border-radius: 6px; }
+      .clip-grid .scroller { grid-column: 2; grid-row: 1 / -1; background: #0e0f18; border: 1px solid #23263a; border-radius: 6px; }
       .clip-grid .scroller:focus-visible { outline: 2px solid #8a9aff; outline-offset: 1px; }
       .clip-grid .track { display: grid; grid-template-rows: 72px 44px 44px; gap: 2px; width: 100%; }
       .clip-grid canvas { display: block; width: 100%; height: 100%; }
@@ -386,17 +405,15 @@
       .preview-back { min-height: 48px; padding: 0 22px; font-size: 16px; color: #e8ebff; background: #1c1f30e0; border: 1px solid #4a5280; border-radius: 24px; }
       @media (max-width: 799px), (max-height: 500px) {
         .sounds[data-open] > :not(.clip-top, .clip) { display: none !important; }
-        /* An open sound fills the screen, its own context: the list stays in the drawer (the owner's choice). */
-        .sounds[data-open] { position: fixed; inset: 0; z-index: 20; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; background: var(--panel);
+        /* An open sound fills the screen, its own context: the list stays in the drawer (the owner's choice).
+           It is a sheet (ui/sounds.ts marks it): its title bar on top, its jobs at the foot, and between them its body scrolls. */
+        .sounds[data-open] { position: fixed; inset: 0; z-index: 20; background: var(--panel);
           padding: env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); }
-        .sounds[data-open] .clip-top { display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 3; min-height: 52px; margin: 0 -12px 8px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+        .sounds[data-open] .clip-top { display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0 -12px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
         .sounds .clip-top .preview { margin-left: auto; min-height: 40px; flex: none; }
-        .sounds[data-open] { display: flex; flex-direction: column; }
         /* In the drawer, only the list: a sound is edited full-screen. */
         .sounds:not([data-open]) > .clip { display: none !important; }
-        .sounds[data-open] .clip { min-width: 0; flex: 1 0 auto; }
-        /* The jobs at the foot of the screen, and the room above them for the wave and the lane. */
-        .sounds[data-open] .clip-tools { margin-top: auto; }
+        .sounds[data-open] .clip-body { padding: 8px 0 10px; }
         .sounds[data-open] .clip[data-tool="view"] .wave-lane { height: 220px; }
         .sounds[data-open] .clip[data-tool="trim"] .wave-lane { height: 180px; }
         .sounds[data-open] .clip .wave-lane { height: 80px; }
@@ -407,7 +424,7 @@
         body[data-sound-open] #dock { z-index: 25; }
         .sounds .clip-top .back { min-height: 40px; color: #8a9aff; background: none; border: 0; padding: 0 4px; font-size: 15px; }
         .clip-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .clip-tools { display: grid; grid-template-columns: repeat(3, 1fr); position: sticky; bottom: 0; z-index: 2; margin: 10px -4px 0; background: #0d0d15; border-top: 1px solid #262a3d; }
+        .clip-tools { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 -4px; background: #0d0d15; border-top: 1px solid #262a3d; }
         .sounds .clip-tools button { display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 58px; background: none; border: 0; border-top: 2px solid transparent; border-radius: 0; font-size: 12px; opacity: 0.8; }
         .clip-tools button > span { font-size: 18px; }
         .clip-tools em { font-style: normal; font-size: 10px; opacity: 0.75; }
@@ -435,15 +452,14 @@
         .clip[data-tool="trim"] .mark-bar button:not([data-for~="trim"]),
         .clip[data-tool="lanes"] .mark-bar button:not([data-for~="lanes"]),
         .clip[data-tool="heard"] .mark-bar button:not([data-for~="heard"]) { display: none; }
-        .clip .chips { flex-wrap: nowrap; overflow-x: auto; }
-        /* Wave first, then what the job needs, then its buttons; the jobs along the bottom. */
-        .sounds .clip:not([hidden]) { display: flex; flex-direction: column; }
-        .clip > .chips { order: 1; }
-        .clip > .clip-grid { order: 2; }
-        .clip > :is(.selection-bar, .detail, .clip-note, .lane-rows, .heard-rows) { order: 3; }
-        .clip > .mark-bar { order: 4; }
-        .clip > .record-pad { order: 5; }
-        .clip > .clip-tools { order: 9; }
+        .clip .chips { flex-wrap: nowrap; }
+        /* Wave first, then what the job needs, then its buttons; the jobs along the bottom, below the body. */
+        .clip-body { display: flex; flex-direction: column; }
+        .clip-body > .chips { order: 1; }
+        .clip-body > .clip-grid { order: 2; }
+        .clip-body > :is(.selection-bar, .detail, .clip-note, .lane-rows, .heard-rows) { order: 3; }
+        .clip-body > .mark-bar { order: 4; }
+        .clip-body > .record-pad { order: 5; }
         .sounds .clip .chip { flex: none; min-height: 36px; }
       }
       .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -469,9 +485,9 @@
         <span class="frame-time" data-transport="meter" title="Time between frames, and time spent stepping the scene"></span>
       </div>
     </header>
-    <aside id="hierarchy" class="panel" data-panel="hierarchy" aria-label="Hierarchy">
+    <aside id="hierarchy" class="panel sheet" data-panel="hierarchy" aria-label="Hierarchy">
       <h2>Hierarchy</h2>
-      <div class="body" id="hierarchyRows"></div>
+      <div class="body sheet-scroll" id="hierarchyRows"></div>
       <div class="split" data-split="left" aria-hidden="true"></div>
     </aside>
     <main id="centre">
@@ -485,28 +501,28 @@
         <section id="patch" data-panel="graph" aria-label="Graph" hidden>
           <header>
             <h2 class="patch-title"></h2>
-            <div class="patch-legend"></div>
+            <div class="patch-legend scroll-x"></div>
             <button type="button" class="patch-fit" aria-pressed="false">Fit</button>
             <button type="button" class="patch-close" data-close aria-label="Close the graph">×</button>
           </header>
           <p class="patch-hint"></p>
-          <div class="patch-body"></div>
-          <section class="patch-detail" aria-label="Parts" hidden></section>
+          <div class="patch-body scroll-pan"></div>
+          <section class="patch-detail sheet-scroll" aria-label="Parts" hidden></section>
         </section>
       </div>
     </main>
-    <aside id="inspectorDock" class="panel" data-panel="inspector" aria-label="Inspector">
+    <aside id="inspectorDock" class="panel sheet" data-panel="inspector" aria-label="Inspector">
       <h2>Inspector</h2>
-      <div class="body">
+      <div class="body sheet-scroll">
         <div id="inspector"></div>
         <details class="debug" id="debugFold">
           <summary>Debug</summary>
-          <pre id="data"></pre>
+          <pre id="data" class="scroll-x"></pre>
         </details>
       </div>
       <div class="split" data-split="right" aria-hidden="true"></div>
     </aside>
-    <section id="dock" class="panel" data-panel="dock" aria-label="Dock">
+    <section id="dock" class="panel sheet" data-panel="dock" aria-label="Dock">
       <nav class="tabs" role="tablist" aria-label="Dock">
         <button type="button" role="tab" data-dock="devices">Devices</button>
         <button type="button" role="tab" data-dock="timeline">Timeline</button>
@@ -514,7 +530,7 @@
         <button type="button" role="tab" data-dock="project">Project</button>
         <button type="button" role="tab" data-dock="sounds">Sounds</button>
       </nav>
-      <div class="body">
+      <div class="body sheet-scroll">
         <div data-panel="devices" id="devices" class="chain"></div>
         <div data-panel="timeline" class="timeline"><canvas id="timeline" role="img" aria-label="Timeline: the selected entity's last 8 seconds of its properties, the scene's events and its states" aria-describedby="timelineSummary"></canvas><p id="timelineSummary" class="visually-hidden"></p></div>
         <div data-panel="console" id="console"></div>
