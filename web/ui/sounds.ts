@@ -14,7 +14,7 @@ import { monoSamples, peaksOf, trimmed, type Player } from "../audio/player.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { followClip, type Mark } from "../sources/clip.ts";
-import { levelInputs } from "../sources/levels.ts";
+import { levelInputs, thinLanes } from "../sources/levels.ts";
 import { markWords, plainName } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
@@ -636,7 +636,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   void opening.then(
     async (opened) => {
       store = opened;
-      sounds = await store.list();
+      // Lanes drawn or followed before step 63 are dense: each is simplified to a few points with curves, and kept so.
+      sounds = (await store.list()).map((record) => {
+        const levels = record.levels === undefined ? undefined : thinLanes(record.levels);
+        if (levels === undefined || levels === record.levels) return record;
+        const thinned = { ...record, levels };
+        void store!.put(thinned).catch(() => undefined);
+        return thinned;
+      });
       chosen = sounds.at(-1)?.id;
       kept();
       importButton.disabled = false;

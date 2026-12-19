@@ -391,6 +391,16 @@
       .detail .which { font-weight: 600; }
       .detail input { width: 4.6em; padding: 4px; font-size: 13px; }
       .detail .delete { margin-left: auto; }
+      /* A segment's curve, one of five (step 63). */
+      .detail .curves { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; }
+      .detail .curve { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; padding: 6px 0 4px; border-radius: 8px; font-size: 11px; color: var(--dim, #8a8fa8); }
+      .detail .curve svg { width: 40px; height: 24px; }
+      .detail .curve[aria-checked="true"] { color: #6bdfb0; border-color: #6bdfb0; background: #163028; }
+      .detail .details { display: flex; width: 100%; }
+      .detail .details button { flex: 1; min-height: 40px; border-radius: 0; }
+      .detail .details button:first-child { border-radius: 8px 0 0 8px; }
+      .detail .details button:last-child { border-radius: 0 8px 8px 0; }
+      .detail .details button[aria-checked="true"] { background: #2b3258; border-color: #8a9aff; color: #fff; }
       /* The sound editor's lanes by input, and, on a phone, its jobs (docs/mockups/sound-focus.html). */
       .clip-top, .clip-tools, .lane-rows, .heard-rows, .clip-note { display: none; }
       .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
@@ -452,6 +462,8 @@
         .clip[data-tool="trim"] .mark-bar button:not([data-for~="trim"]),
         .clip[data-tool="lanes"] .mark-bar button:not([data-for~="lanes"]),
         .clip[data-tool="heard"] .mark-bar button:not([data-for~="heard"]) { display: none; }
+        /* A level lane's toolbar has only a level's tools: the wand and recording make beats and holds. */
+        .clip[data-tool="lanes"]:is([data-shape="level"], [data-shape="direction"]) .mark-bar :is(.wand, .record) { display: none; }
         .clip .chips { flex-wrap: nowrap; }
         /* Wave first, then what the job needs, then its buttons; the jobs along the bottom, below the body. */
         .clip-body { display: flex; flex-direction: column; }

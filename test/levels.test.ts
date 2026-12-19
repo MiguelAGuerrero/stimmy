@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addPoint, checkLevels, drawStroke, followLoudness, levelAt, levelInputs, movePoint, removePoint, withLane } from "../web/sources/levels.ts";
+import { addPoint, checkLevels, DENSE, ease, followLoudness, levelAt, levelInputs, movePoint, removePoint, setCurve, simplify, thinLanes, withLane, type LevelPoint } from "../web/sources/levels.ts";
 import { volumeCurve } from "../web/sources/analyse.ts";
 
 const ramp = [
@@ -26,23 +26,43 @@ test("lanes are checked: their word's shape and range, times inside the clip and
 
 test("points are added, moved between their neighbours, and removed, within the word's range", () => {
   const added = addPoint(ramp, "mod", 1, 2, 2);
-  assert.deepEqual(added, [{ at: 0.5, value: 0 }, { at: 1, value: 1 }, { at: 1.5, value: 1 }]);
-  assert.deepEqual(addPoint(ramp, "bend", 1.5, -3, 2).at(-1), { at: 1.5, value: -1 }, "replaces the point at that time");
-  assert.deepEqual(movePoint(added, "mod", 1, 9, 0.25, 2)[1], { at: 1.49, value: 0.25 });
+  assert.deepEqual(added, [{ at: 0.5, value: 0 }, { at: 1, value: 1, curve: "smooth" }, { at: 1.5, value: 1 }], "a new point's segment is smooth");
+  assert.deepEqual(addPoint(setCurve(ramp, 1, "step"), "bend", 1.5, -3, 2).at(-1), { at: 1.5, value: -1, curve: "step" }, "replaces the point at that time, keeping its curve");
+  assert.deepEqual(movePoint(added, "mod", 1, 9, 0.25, 2)[1], { at: 1.49, value: 0.25, curve: "smooth" }, "a moved point keeps its curve");
   assert.deepEqual(removePoint(added, 1), ramp);
   assert.deepEqual(withLane([{ word: "mod", points: ramp }], "mod", []), []);
   assert.deepEqual(checkLevels([{ word: "mod", points: addPoint([], "mod", 5, 0.5, 2.3456) }], 2.3456), []);
 });
 
-test("a stroke replaces the points over the time it covers", () => {
-  const before = [{ at: 0, value: 0.2 }, { at: 1, value: 0.2 }, { at: 2, value: 0.2 }];
-  const stroke = Array.from({ length: 21 }, (_, i) => ({ at: 0.5 + i * 0.05, value: 0.9 }));
-  const drawn = drawStroke(before, "mod", stroke, 2);
-  assert.equal(drawn[0]!.at, 0);
-  assert.equal(drawn.at(-1)!.at, 2);
-  assert.ok(!drawn.some((p) => p.at === 1 && p.value === 0.2), "the point under the stroke is gone");
-  assert.deepEqual(checkLevels([{ word: "mod", points: drawn }], 2), []);
-  assert.equal(levelAt(drawn, 1), 0.9);
+test("each segment has a curve: linear, ease in, ease out, smooth or step", () => {
+  const at = (curve: Parameters<typeof setCurve>[2], t: number) => levelAt(setCurve(ramp, 0, curve), t)!;
+  assert.equal(at("linear", 0.75), 0.25);
+  assert.ok(at("in", 0.75) < 0.25, "ease in starts slow");
+  assert.ok(at("out", 0.75) > 0.25, "ease out starts fast");
+  assert.equal(at("smooth", 1), 0.5, "smooth is half way at half time");
+  assert.ok(at("smooth", 0.6) < 0.1 && at("smooth", 1.4) > 0.9);
+  assert.equal(at("step", 1.49), 0, "step holds");
+  assert.equal(at("step", 1.5), 1, "then jumps at the next point");
+  for (const curve of ["linear", "in", "out", "smooth", "step"] as const) assert.equal(ease(curve, 1), 1);
+  assert.deepEqual(checkLevels([{ word: "mod", points: setCurve(ramp, 0, "smooth") }], 2), []);
+  assert.equal(checkLevels([{ word: "mod", points: [{ at: 0, value: 0, curve: "wobbly" as "linear" }] }], 2).length, 1);
+});
+
+test("a dense lane is simplified to a few points with curves, close to what it was", () => {
+  // A smooth rise drawn as 100 points, then flat.
+  const dense: LevelPoint[] = Array.from({ length: 101 }, (_, i) => {
+    const f = Math.min(1, i / 50);
+    return { at: i / 50, value: Math.round(f * f * (3 - 2 * f) * 100) / 100 };
+  });
+  const few = simplify(dense, "mod");
+  assert.ok(few.length <= 4, `${few.length} points`);
+  assert.equal(few[0]!.curve, "smooth");
+  for (const p of dense) assert.ok(Math.abs(levelAt(few, p.at)! - p.value) <= 0.06 + 1e-9, `${p.at}`);
+  assert.deepEqual(checkLevels([{ word: "mod", points: few }], 2), []);
+  // Only dense lanes are thinned; a lane already few is left as it is.
+  const lanes = [{ word: "mod", points: ramp }];
+  assert.equal(thinLanes(lanes), lanes);
+  assert.ok(thinLanes([{ word: "mod", points: dense }])[0]!.points.length <= DENSE);
 });
 
 test("the follower: points that rise and fall with the sound's volume, thinned", () => {
@@ -58,8 +78,10 @@ test("the follower: points that rise and fall with the sound's volume, thinned",
   assert.equal(points[0]!.at, 0);
   assert.ok(levelAt(points, 0.2)! < 0.05);
   assert.ok(levelAt(points, 0.75)! > 0.9);
-  assert.ok(Math.abs(levelAt(points, 1.5)! - 0.25) < 0.05);
-  assert.ok(points.length < 20, `thinned to ${points.length} points`);
+  assert.ok(Math.abs(levelAt(points, 1.5)! - 0.25) < 0.07);
+  assert.ok(points.length <= 8, `thinned to ${points.length} points`);
+  assert.ok(followLoudness(volumeCurve(samples, rate), 2, "few").length <= points.length);
+  assert.ok(followLoudness(volumeCurve(samples, rate), 2, "many").length >= points.length);
 });
 
 test("the follower ends on the sound's own end, even when its length is not a round number", () => {

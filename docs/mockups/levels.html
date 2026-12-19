@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of a simpler level lane for phones (the Lanes job of the
+  sound editor, docs/mockups/sound-focus.html). A level is a few key points
+  you add and delete, and each stretch between two points has a curve you
+  choose. Not the app: nothing is edited, the sound and values are invented.
+  The small script only draws the frames from the data below.
+
+  As built (step 63): as drawn, except that Follow loudness applies at once
+  and its Few, Some and Many stay in the detail, with Undo, instead of
+  Cancel and Use these points; and Add point has no separate Delete button
+  (the chosen point's detail has it).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy sounds: level lanes as points and curves (mockup)</title>
+<style>
+  :root {
+    --bg: #07070c; --panel: #0d0d15; --panel2: #161824; --tile: #1c1f30; --line: #262a3d; --text: #d8d8e0; --dim: #8a8fa8;
+    --accent: #8a9aff; --moment: #ff8c9a; --span: #7fb0ff; --level: #6bdfb0; --direction: #ffc46b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 14px system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  .lede { max-width: 1100px; color: var(--dim); font-size: 13px; line-height: 1.5; margin: 0 0 20px; }
+  .lede b { color: var(--text); }
+  .row { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  figure { margin: 0; width: 390px; }
+  figcaption { margin-top: 12px; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { position: relative; width: 390px; height: 780px; overflow: hidden; border: 1px solid #333; border-radius: 36px; background: var(--bg); display: flex; flex-direction: column; }
+  .status { height: 44px; flex: none; }
+  .top { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+  .top .name { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .back { color: var(--accent); font-size: 15px; }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid #2e3250; background: var(--tile); color: var(--text); font-size: 15px; }
+  .icon-btn.off { opacity: 0.35; }
+  .body { position: relative; flex: 1; overflow: hidden; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); }
+  .chips { display: flex; gap: 8px; overflow: hidden; flex: none; }
+  .chip { padding: 8px 12px; border-radius: 18px; background: var(--tile); border: 1px solid #2e3250; font-size: 13px; white-space: nowrap; }
+  .chip.on { border-color: var(--level); color: var(--level); background: #163028; }
+  .wave { position: relative; height: 54px; border-radius: 8px; background: #0e0f18; border: 1px solid #23263a; overflow: hidden; flex: none; }
+  .wave svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ticks { position: absolute; top: 2px; left: 6px; right: 6px; display: flex; justify-content: space-between; font-size: 10px; color: #ffffff50; }
+  .lane { position: relative; height: 200px; border-radius: 8px; background: #12131f; border: 1px solid #23263a; flex: none; overflow: hidden; }
+  .lane svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lane .hint { position: absolute; left: 10px; top: 7px; font-size: 11px; color: var(--dim); }
+  .lane .scale { position: absolute; right: 8px; font-size: 10px; color: #ffffff40; }
+  .note { font-size: 12px; color: var(--dim); line-height: 1.4; }
+  .bar { display: flex; gap: 8px; flex: none; }
+  .tool { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 58px; border-radius: 10px; background: var(--tile); border: 1px solid #2e3250; font-size: 12px; text-align: center; line-height: 1.2; }
+  .tool .i { font-size: 18px; }
+  .tool.on { background: #2b3258; border-color: var(--accent); }
+  .tool.off { opacity: 0.35; }
+  .tool.del { color: var(--moment); }
+  .card { padding: 10px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; flex: none; }
+  .card .line { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+  .card h4 { margin: 0; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; }
+  .card h4 span { color: var(--dim); font-weight: 400; }
+  .pill { padding: 6px 10px; border-radius: 6px; background: var(--tile); border: 1px solid #4a5280; font: 15px ui-monospace, Menlo, monospace; }
+  .curves { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .curve { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 6px; border-radius: 8px; background: var(--tile); border: 1px solid #2e3250; font-size: 11px; color: var(--dim); }
+  .curve svg { width: 44px; height: 28px; }
+  .curve.on { border-color: var(--level); color: var(--level); background: #163028; }
+  .seg { display: flex; border: 1px solid #2e3250; border-radius: 8px; overflow: hidden; }
+  .seg span { flex: 1; text-align: center; padding: 9px 0; font-size: 13px; background: var(--tile); border-left: 1px solid #2e3250; }
+  .seg span:first-child { border-left: 0; }
+  .seg span.on { background: #2b3258; color: #fff; }
+  .primary { display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 10px; background: #2b3258; border: 1px solid var(--accent); font-size: 14px; }
+  .jobs { display: grid; grid-template-columns: repeat(3, 1fr); height: 64px; padding-bottom: 6px; flex: none; background: var(--panel); border-top: 1px solid var(--line); }
+  .jobs span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--dim); border-top: 2px solid transparent; }
+  .jobs span i { font-style: normal; font-size: 19px; }
+  .jobs span.on { color: #fff; border-top-color: var(--accent); background: #171a2c; }
+  .jobs span em { font-style: normal; font-size: 10px; color: var(--dim); }
+  .summary { max-width: 1100px; margin-top: 28px; color: var(--dim); font-size: 13px; line-height: 1.55; }
+  .summary b { color: var(--text); }
+</style>
+</head>
+<body>
+<h1>Level lanes: a few points, a curve between each</h1>
+<p class="lede">
+  <b>What changes.</b> Today a level lane is a dense polyline: a drawn stroke or Follow loudness leaves a dot every few hundredths of a second, so there is nothing sensible to grab.
+  Here a level is <b>a handful of key points</b>. Tap the lane to add one, tap one to choose it, drag it to move it, Delete to remove it.
+  The stretch between two points is a <b>segment</b>, and each segment carries <b>a curve</b>: linear, ease in, ease out, smooth (S) or step. Tap a segment's diamond to change it.
+  Follow loudness gives a few points with curves fitted, not one per hop. Wand and Record make beats and holds, so they leave the level's toolbar.
+</p>
+
+<div class="row" id="frames"></div>
+
+<div class="summary">
+  <b>Not shown, and open:</b> freehand drawing (kept behind a "Draw" tool, then thinned to a few points, or dropped?); a tension knob per curve (beyond the five shapes); whether the curve choice belongs to the segment after a point, as here, or to the point.
+</div>
+
+<script>
+// Time runs 0 to 3.7 s across the lane; a level runs 0 to 1 up the lane.
+const W = 364, H = 198, LEN = 3.7;
+const x = (t) => 10 + (t / LEN) * (W - 20);
+const y = (v) => H - 18 - v * (H - 48);
+
+// A segment's path from (a) to (b), by its curve.
+function seg(a, b, curve) {
+  const [x0, y0, x1, y1] = [x(a.at), y(a.value), x(b.at), y(b.value)];
+  const mx = (x0 + x1) / 2;
+  switch (curve) {
+    case "linear": return `L${x1} ${y1}`;
+    case "in": return `C${x0 + (x1 - x0) * 0.42} ${y0} ${x1} ${y1} ${x1} ${y1}`;
+    case "out": return `C${x0} ${y0} ${x0 + (x1 - x0) * 0.58} ${y1} ${x1} ${y1}`;
+    case "smooth": return `C${mx} ${y0} ${mx} ${y1} ${x1} ${y1}`;
+    case "step": return `L${x1} ${y0} L${x1} ${y1}`;
+  }
+}
+// The point half way along a segment, where its diamond sits.
+function middle(a, b, curve) {
+  const [x0, y0, x1, y1] = [x(a.at), y(a.value), x(b.at), y(b.value)];
+  if (curve === "step") return [(x0 + x1) / 2, y0];
+  // The curve's own controls, as in seg(), and its point at t = 0.5.
+  const c = { linear: [x0, y0, x1, y1], in: [x0 + (x1 - x0) * 0.42, y0, x1, y1], out: [x0, y0, x0 + (x1 - x0) * 0.58, y1], smooth: [(x0 + x1) / 2, y0, (x0 + x1) / 2, y1] }[curve];
+  return [(x0 + 3 * c[0] + 3 * c[2] + x1) / 8, (y0 + 3 * c[1] + 3 * c[3] + y1) / 8];
+}
+const ICON = {
+  linear: "M4 24 L40 4", in: "M4 24 C19 24 40 4 40 4", out: "M4 24 C4 24 25 4 40 4",
+  smooth: "M4 24 C22 24 22 4 40 4", step: "M4 24 L40 24 L40 4",
+};
+const NAME = { linear: "Linear", in: "Ease in", out: "Ease out", smooth: "Smooth", step: "Step" };
+
+function lane(points, { chosenPoint, chosenSeg, ghost, hint, playhead } = {}) {
+  let d = `M0 ${y(points[0].value)} L${x(points[0].at)} ${y(points[0].value)}`;
+  for (let i = 1; i < points.length; i++) d += " " + seg(points[i - 1], points[i], points[i - 1].curve);
+  d += ` L${W} ${y(points.at(-1).value)}`;
+  const fill = `${d} L${W} ${H} L0 ${H} Z`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`;
+  for (const v of [0, 0.5, 1]) s += `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#ffffff10" />`;
+  if (ghost) s += `<path d="${ghost}" stroke="#9aa3d6" stroke-opacity="0.35" stroke-width="1" fill="none" />`;
+  if (playhead !== undefined) s += `<line x1="${x(playhead)}" x2="${x(playhead)}" y1="0" y2="${H}" stroke="#fff" stroke-width="1.5" />`;
+  s += `<path d="${fill}" fill="#6bdfb0" fill-opacity="0.12" />`;
+  for (let i = 1; i < points.length; i++) {
+    if (i - 1 !== chosenSeg) continue;
+    s += `<path d="M${x(points[i - 1].at)} ${y(points[i - 1].value)} ${seg(points[i - 1], points[i], points[i - 1].curve)}" stroke="#fff" stroke-width="6" stroke-opacity="0.18" fill="none" />`;
+  }
+  s += `<path d="${d}" stroke="#6bdfb0" stroke-width="2.2" fill="none" />`;
+  for (let i = 1; i < points.length; i++) {
+    const [mx, my] = middle(points[i - 1], points[i], points[i - 1].curve);
+    const on = i - 1 === chosenSeg;
+    s += `<rect x="${mx - 5}" y="${my - 5}" width="10" height="10" transform="rotate(45 ${mx} ${my})" fill="${on ? "#fff" : "#12131f"}" stroke="${on ? "#fff" : "#6bdfb0"}" stroke-width="1.5" />`;
+  }
+  points.forEach((p, i) => {
+    const on = i === chosenPoint;
+    if (on) s += `<line x1="${x(p.at)}" x2="${x(p.at)}" y1="0" y2="${H}" stroke="#ffffffb0" stroke-dasharray="4 3" />`;
+    s += `<circle cx="${x(p.at)}" cy="${y(p.value)}" r="${on ? 10 : 8}" fill="${on ? "#fff" : "#6bdfb0"}" stroke="#12131f" stroke-width="2.5" />`;
+  });
+  s += `</svg>`;
+  s += `<span class="scale" style="top:${y(1) - 7}px">1</span><span class="scale" style="top:${y(0) - 7}px">0</span>`;
+  if (hint) s += `<span class="hint">${hint}</span>`;
+  return `<div class="lane">${s}</div>`;
+}
+
+const WAVE = `<div class="wave"><svg viewBox="0 0 360 100" preserveAspectRatio="none">
+  <rect x="0" y="49" width="360" height="2" fill="#9aa3d6" opacity="0.5" />
+  <path fill="#9aa3d6" opacity="0.85" d="M8 50 L18 44 L30 22 L60 26 L90 30 L120 24 L150 14 L170 10 L190 16 L215 30 L240 40 L270 45 L300 48 L360 49 L360 51 L300 52 L270 55 L240 60 L215 70 L190 84 L170 90 L150 86 L120 76 L90 70 L60 74 L30 78 L18 56 Z" />
+  <path d="M4 92 L28 70 C60 70 70 70 90 72 C120 74 140 34 168 32 L168 32 L226 32 L226 86 C290 86 330 92 356 92" stroke="#6bdfb0" stroke-width="1.6" fill="none" vector-effect="non-scaling-stroke" opacity="0.9"/>
+  <rect x="166" y="0" width="1.5" height="100" fill="#fff" />
+</svg><div class="ticks"><span>0</span><span>1</span><span>2</span><span>3</span><span>3.7</span></div></div>`;
+const CHIPS = `<div class="chips"><span class="chip">▲ beat</span><span class="chip">▬ hold</span><span class="chip on">◢ amount</span><span class="chip">◢ build-up</span><span class="chip">◢ pressure</span></div>`;
+const TOP = `<div class="status"></div><div class="top"><span class="back">‹ Sounds</span><span class="name">New Project</span><button class="icon-btn">↶</button><button class="icon-btn off">↷</button><button class="icon-btn">▶ Preview</button></div>`;
+const JOBS = `<div class="jobs"><span><i>✂</i>Trim</span><span class="on"><i>≡</i>Lanes<em>5 inputs</em></span><span><i>◉</i>Heard by<em>2 entities</em></span></div>`;
+const tool = (i, label, cls = "") => `<div class="tool ${cls}"><span class="i">${i}</span>${label}</div>`;
+
+// The amount lane: four points, a different curve after each.
+const POINTS = [
+  { at: 0.15, value: 0.1, curve: "out" },
+  { at: 0.6, value: 0.62, curve: "smooth" },
+  { at: 1.75, value: 0.85, curve: "step" },
+  { at: 2.4, value: 0.2, curve: "in" },
+  { at: 3.6, value: 0.05 },
+];
+
+const frames = [
+  {
+    body: `${CHIPS}${WAVE}${lane(POINTS, { hint: "tap to add a point · tap a ◆ to change its curve", playhead: 1.7 })}
+      <div class="bar">${tool("▶", "Play")}${tool("＋", "Add at ▏")}${tool("⌫", "Delete", "off")}${tool("∿", "Follow loudness")}</div>
+      <div class="note">5 points · 4 curves. Nothing chosen.</div>`,
+    caption: `<b>1. The lane.</b> Five points and the four segments between them, each with its curve: ease out, smooth, step, ease in. The dots are big enough to touch and few enough to read. The toolbar has only what a level needs: Add puts a point under the playhead at the lane's current value; Delete wakes up when something is chosen.`,
+  },
+  {
+    body: `${CHIPS}${WAVE}${lane(POINTS, { chosenPoint: 1, hint: "drag to move · ‹ › to step through" })}
+      <div class="card">
+        <h4>Point 2 of 5 <span>‹ ›</span></h4>
+        <div class="line"><span>At</span><span class="pill">0.60 s</span></div>
+        <div class="line"><span>Value</span><span class="pill">0.62</span></div>
+      </div>
+      <div class="bar">${tool("▶", "Play")}${tool("＋", "Add at ▏")}${tool("⌫", "Delete", "del")}${tool("∿", "Follow loudness")}</div>`,
+    caption: `<b>2. A point chosen.</b> Tap a dot: it lights, a guide shows its time, and its time and value can be typed. Drag to move it between its neighbours. Delete removes it, and its two segments join with the curve of the one before.`,
+  },
+  {
+    body: `${CHIPS}${WAVE}${lane(POINTS, { chosenSeg: 1, hint: "segment 0.60 s → 1.75 s" })}
+      <div class="card">
+        <h4>Curve from 0.60 s to 1.75 s <span>‹ ›</span></h4>
+        <div class="curves">${["linear", "in", "out", "smooth", "step"].map((c) => `<div class="curve ${c === "smooth" ? "on" : ""}"><svg viewBox="0 0 44 28"><path d="${ICON[c]}" stroke="currentColor" stroke-width="2" fill="none"/></svg>${NAME[c]}</div>`).join("")}</div>
+      </div>
+      <div class="bar">${tool("▶", "Play")}${tool("＋", "Add at ▏")}${tool("⌫", "Delete", "off")}${tool("∿", "Follow loudness")}</div>`,
+    caption: `<b>3. A segment chosen.</b> Tap a segment's diamond (or the line itself) to pick its curve from five. Step holds the value, then jumps at the next point, for a level that should switch rather than glide. A new point's segment starts as Smooth.`,
+  },
+  {
+    body: `${CHIPS}${WAVE}${lane([
+        { at: 0.1, value: 0.05, curve: "out" },
+        { at: 0.35, value: 0.55, curve: "smooth" },
+        { at: 1.2, value: 0.5, curve: "smooth" },
+        { at: 1.9, value: 0.92, curve: "in" },
+        { at: 3.1, value: 0.08, curve: "linear" },
+        { at: 3.6, value: 0.02 },
+      ], { hint: "from the sound's loudness", ghost: "M10 186 L20 170 L36 100 L80 92 L130 98 L170 84 L200 60 L230 46 L250 40 L270 66 L300 110 L330 160 L354 180" })}
+      <div class="card">
+        <h4>Follow loudness <span>6 points</span></h4>
+        <div class="seg"><span>Few</span><span class="on">Some</span><span>Many</span></div>
+        <div class="note">The faint line is the loudness itself; the points follow its shape with curves chosen to fit. It replaces amount's points.</div>
+        <div class="bar"><div class="primary" style="flex:1;background:var(--tile);border-color:#2e3250">Cancel</div><div class="primary" style="flex:2">Use these points</div></div>
+      </div>`,
+    caption: `<b>4. Follow loudness</b> gives a few points, not one per hop: the sound's loudness is shown faint behind them, and Few, Some or Many sets how closely they follow. The result is an ordinary lane, edited as in 1 to 3.`,
+  },
+];
+
+document.getElementById("frames").innerHTML = frames.map((f) => `
+  <figure><div class="phone">${TOP}<div class="body">${f.body}</div>${JOBS}</div><figcaption>${f.caption}</figcaption></figure>`).join("");
+</script>
+</body>
+</html>

@@ -1138,6 +1138,16 @@ The circle is now a **disc** and a **halo**: a ring 24 px outside the disc's edg
 In the page: the Inspector lists the component properties and writes an edit into the component it belongs to (`withProperty`); it names an entity by what it is made of ("disc + ring", `lookOf`). The Hierarchy's colour, the scene view's framing, the selection mark and the hit test read the entity's first component (`bodyOf`).
 
 Checked: on a phone, taps grow and light the circle with its halo, a steady four excites it and the hold still shrinks it; the sound editor's Preview still plays; no errors. 251 tests.
+### Step 63: level lanes as a few points with curves (the owner's ask)
+
+The owner found a level lane hard to use: drawing or Follow loudness left a dot every few hundredths of a second, and they expected "a simple add/delete interface by default where I can assign different curves". The mockup, `docs/mockups/levels.html`, came first; the owner's choices after it: thin the lanes kept before. Where I chose: freehand drawing is gone rather than kept behind a tool, and the curves are five shapes with no tension knob.
+
+- **A curve per segment.** A point carries `curve`, the curve of the segment after it: `linear`, `in`, `out`, `smooth` or `step` (`web/sources/levels.ts`). `levelAt` eases between points by it; a point without one is linear, so lanes kept before read as they did. A point added by hand starts smooth; a moved point keeps its curve, and trimming keeps them too.
+- **Editing.** Touch empty lane to add a point; touch a dot to choose it, drag it to move it, Delete to remove it. Each segment has a diamond half way along; touching it chooses the segment, and the detail offers its five curves as pictures. A drag across empty lane does nothing. **Add point** in the toolbar adds one at the cursor or playhead, at the lane's value there. On a phone, a level lane's toolbar no longer shows the Wand and Record, which make beats and holds.
+- **Simplifying.** `simplify` turns a dense lane into a few points: from each kept point, the farthest point (within 256) that one of the five curves follows to within a share of the range, then a kept point that one curve over both its segments makes unneeded is dropped. Follow loudness simplifies the sound's loudness this way, to **Few**, **Some** (the first) or **Many** (12%, 6% or 3% of the range), chosen in the detail after it follows; a choice there replaces the lane in the same Undo step.
+- **Lanes kept before.** When the sounds are opened, a lane of more than 16 points is simplified to Some and kept so (`thinLanes`, in `web/ui/sounds.ts`). A seeded 80-point lane became 4 points with curves.
+
+Found, not changed: on a phone, an open sound fills the screen and hides the Sounds panel's status line, so its messages and their Undo buttons do not show there. The follower's detail therefore lives in the clip editor's own detail card. Checked: on a phone, Follow loudness on the wind-up gives 5 points (6 with Many); a diamond chooses Step and the lane holds then jumps; a touch adds a smooth point; on a desktop the toolbar and lanes work as before. 252 tests, with steps 60 to 62 merged in.
 
 ### Step 63: inputs with a default, and link blend modes (expressions plan, step 3)
 
