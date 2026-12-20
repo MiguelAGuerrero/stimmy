@@ -156,6 +156,7 @@ The line they draw is ours: **material** (loops, sounds) and **how it is played*
 
 The effects are one pure module, `web/sources/fx.ts`. It hears every act and gives its own back on the shared clock.
 - **Echo** repeats acts half a beat apart, each 0.55 as strong.
+  - **As built (step 110):** each echo also sounds further away. It sends more of itself to a shared reverb (35% for the first, up to 85%), and loses more of its top (a low-pass from 9 kHz, 0.7 lower each time). The echoes melt into a tail instead of stabbing again at full brightness. Roll's repeats stay dry.
 - **Roll** repeats a live hold every quarter beat, and rolls each loop with `rollOf`, which slips back on release.
 
 An effect's acts are marked `effect`, so loops record only what the person did. The ring's menu keeps its per-loop effects.

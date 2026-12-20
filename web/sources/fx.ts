@@ -18,6 +18,26 @@
 import { isLoopOwner, type Act, type Target } from "../acts.ts";
 import { FADED } from "./loop.ts";
 
+/**
+ * How the `k`th echo sounds (1 the first): each further one sends more of
+ * itself to the reverb (`wet`, 0 to 1) and loses more of its top (`cutoff`, a
+ * low-pass in hertz), as a tape echo does, so the echoes melt into a tail
+ * rather than stab again at full brightness.
+ */
+export function echoColour(k: number): { wet: number; cutoff: number } {
+  if (k <= 0) return { wet: 0, cutoff: ECHO_BRIGHT };
+  return { wet: Math.min(ECHO_WET_MAX, ECHO_WET + ECHO_WET_STEP * (k - 1)), cutoff: ECHO_CUTOFF * Math.pow(ECHO_DARKEN, k - 1) };
+}
+/** The first echo's send to the reverb, what each further one adds, and the most. */
+export const ECHO_WET = 0.35;
+export const ECHO_WET_STEP = 0.12;
+export const ECHO_WET_MAX = 0.85;
+/** The first echo's low-pass, and how much lower each further one is. */
+export const ECHO_CUTOFF = 9000;
+export const ECHO_DARKEN = 0.7;
+/** Not filtered at all. */
+const ECHO_BRIGHT = 22050;
+
 /** Beats between an act and its echo. */
 export const ECHO_GAP = 0.5;
 /** How strong each echo is, of the one before. */
@@ -88,6 +108,7 @@ export function hear(fx: Fx, act: Act, now: number): void {
         down: act.down,
         owner: `${act.owner} echo ${k}`,
         effect: true,
+        echo: k,
         ...(act.down ? { value: strength } : {}),
       });
     }
@@ -150,7 +171,7 @@ export function echoOut(fx: Fx, acts: readonly { act: Act; at: number }[], gap =
     for (let k = 1; k <= ECHOES; k++) {
       const strength = (act.value ?? 1) * Math.pow(ECHO_FEEDBACK, k);
       if (act.down && strength < FADED) break;
-      schedule(fx, at + k * gap, { target: act.target, down: act.down, owner: `${act.owner} echo ${k}`, effect: true, ...(act.down ? { value: strength } : {}) });
+      schedule(fx, at + k * gap, { target: act.target, down: act.down, owner: `${act.owner} echo ${k}`, effect: true, echo: k, ...(act.down ? { value: strength } : {}) });
     }
   }
 }

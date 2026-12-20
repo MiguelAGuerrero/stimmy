@@ -175,17 +175,17 @@ const hand = createHand();
  * started or stopped (web/acts.ts), so a loop can record it. A source is
  * named by kind: `sound:<id>`.
  */
-const acts = createActs(hand, (name, down, value, effect) => {
+const acts = createActs(hand, (name, down, value, effect, echo) => {
   const source = parseSoundSource(name);
   if (source === undefined) return;
   const { id } = source;
   // A slice plays its stretch over what plays, whoever starts it.
   if (source.slice !== undefined) {
-    if (down) sounds?.playSlice(id, source.slice, value);
+    if (down) sounds?.playSlice(id, source.slice, value, echo);
     return;
   }
   if (effect) {
-    if (down) sounds?.hit(id, value);
+    if (down) sounds?.hit(id, value, echo);
   } else if (down) sounds?.restart(id, value);
   else sounds?.stop(id);
 });

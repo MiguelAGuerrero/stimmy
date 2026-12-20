@@ -1671,6 +1671,23 @@ Checked: type check, 352 tests, build. On an emulated iPhone, with the example s
 - XY read "speed ×2 · fade 26%" at the top right; Slices showed the waveform with its pad; Trigs opened from the card.
 - Holding the ring opened Mix with the loop chosen. No page errors.
 
+### Step 110: echoes with a little reverb
+
+The owner found the echoes choppy: each was the sound struck again, dry and as bright as the first. Now each echo sounds a little further away than the one before.
+- **Which echo:** an echo's act says which it is (`Act.echo`, 1 the first; web/acts.ts). The acts pass it to the sound as it starts.
+- **Its colour:** `echoColour(k)` (pure, `web/sources/fx.ts`) gives each echo's reverb send and low-pass.
+  - The send: 35% for the first echo, 12% more for each further one, at most 85%.
+  - The low-pass: 9 kHz for the first, 0.7 lower each time (6.3, 4.4, 3.1, 2.2 kHz).
+- **The reverb** (`web/audio/player.ts`): a voice with a `Space` runs through its low-pass, then splits. One path goes straight out, a little quieter the wetter it is; the other goes to one shared convolver.
+  - The convolver's impulse is `impulse()`: 1.8 s of noise dying away, two channels that differ for width, 12 ms before the room answers.
+  - The noise is seeded, so the room is the same every time.
+- **What stays dry:** what the person plays, loops, and Roll's repeats. Echo Out's echoes get the reverb too.
+
+Checked: type check, 354 tests (2 new), build. On an emulated iPhone, with the example sound:
+- A slice pad tapped with Echo off made 1 voice, no filter and no reverb.
+- With Echo on, it made 6 voices: one convolver, and low-passes at 9000, 6300, 4410, 3087 and 2161 Hz.
+- No page errors. A headless browser cannot listen, so how it sounds is for the owner to judge.
+
 ## Not built yet, or open
 
 | Item | Status |

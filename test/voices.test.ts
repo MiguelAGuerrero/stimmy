@@ -147,3 +147,15 @@ test("a voice at half speed moves through its sound half as fast, its source tol
   assert.ok(Math.abs(slow.position() - 2) < 1e-9, "2 s at half speed is 1 s of sound");
   assert.equal(slow.rate, 0.5);
 });
+
+test("the reverb's impulse: the same every time, wide, dying away to silence", async () => {
+  const { impulse } = await import("../web/audio/player.ts");
+  const [left, right] = impulse(8000);
+  assert.deepEqual(impulse(8000)[0], left);
+  assert.notDeepEqual(left, right);
+  assert.equal(left!.length, Math.round(8000 * 1.8));
+  const energy = (from: number, to: number) => left!.slice(from, to).reduce((sum, v) => sum + v * v, 0);
+  assert.ok(energy(100, 2000) > 10 * energy(8000, 9900));
+  assert.ok(Math.abs(left!.at(-1)!) < 1e-4);
+  assert.equal(left![0], 0);
+});

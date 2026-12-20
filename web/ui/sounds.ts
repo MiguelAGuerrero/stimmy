@@ -10,7 +10,8 @@
 // the page shows it as a generator on each word it marks.
 
 import { inMemory, type SoundRecord, type SoundStore } from "../audio/store.ts";
-import { monoSamples, peaksOf, trimmed, type Player, type Span } from "../audio/player.ts";
+import { monoSamples, peaksOf, trimmed, type Player, type Space, type Span } from "../audio/player.ts";
+import { echoColour } from "../sources/fx.ts";
 import { marksIn, partOf, type Part } from "../sources/trim.ts";
 import { slicesOf } from "../sources/slices.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
@@ -169,13 +170,13 @@ export interface Sounds {
    */
   restart(id: string, strength?: number): void;
   /** Sound it once more over what plays, at a strength: an effect's start (an echo, a roll), never stopping a looping sound. */
-  hit(id: string, strength?: number): void;
+  hit(id: string, strength?: number, echo?: number): void;
   /** A sound's slices: from each beat to the next (web/sources/slices.ts). */
   slices(id: string): readonly Part[];
   /** A sound's waveform: its peaks over its length in seconds. */
   waveOf(id: string): { readonly peaks: readonly number[]; readonly length: number } | undefined;
   /** Play slice `n` of a sound over what plays, with the marks in it. */
-  playSlice(id: string, n: number, strength?: number): void;
+  playSlice(id: string, n: number, strength?: number, echo?: number): void;
   stop(id: string): void;
 }
 
@@ -407,7 +408,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
    * the sound is set to, unless `loop` says otherwise (recording along). It
    * plays the sound's part (a trimmed sound's), or `range` (a selection heard).
    */
-  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false, loop = record.loop ?? false, range?: Span, strength = 1, rate = 1) => {
+  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false, loop = record.loop ?? false, range?: Span, strength = 1, rate = 1, space?: Space) => {
     // Before anything is awaited, while still inside the touch that asked: iOS starts audio only there.
     player.unlock();
     if (choose) chosen = record.id;
@@ -425,7 +426,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         ended?.();
         show();
         hooks.changed();
-      }, from, overlap, loop, strength, rate);
+      }, from, overlap, loop, strength, rate, space);
       hintSilent();
       // A sound nothing listens to plays but moves nothing: say so (47.L4).
       const words = wordsOf(record);
@@ -875,14 +876,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const record = sounds.find((sound) => sound.id === id);
       return record === undefined ? undefined : { peaks: record.peaks, length: record.length };
     },
-    playSlice(id, n, strength = 1) {
+    playSlice(id, n, strength = 1, echo = 0) {
       const record = sounds.find((sound) => sound.id === id);
       const slice = record === undefined ? undefined : slicesOf(record.marks, partOf(record))[n];
-      if (record !== undefined && slice !== undefined) void play(record, slice.start, undefined, false, true, false, slice, strength);
+      if (record !== undefined && slice !== undefined) void play(record, slice.start, undefined, false, true, false, slice, strength, 1, echo > 0 ? echoColour(echo) : undefined);
     },
-    hit(id, strength = 1) {
+    hit(id, strength = 1, echo = 0) {
       const record = sounds.find((sound) => sound.id === id);
-      if (record !== undefined) void play(record, 0, undefined, false, true, false, undefined, strength);
+      if (record !== undefined) void play(record, 0, undefined, false, true, false, undefined, strength, 1, echo > 0 ? echoColour(echo) : undefined);
     },
     stop(id) {
       player.stop(id);

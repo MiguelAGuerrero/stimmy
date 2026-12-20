@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createActs, type Act } from "../web/acts.ts";
 import { createHand } from "../web/ui/hand.ts";
-import { createFx, due, ECHO_FEEDBACK, ECHO_GAP, ECHOES, hear, passes, ROLL, setRoll } from "../web/sources/fx.ts";
+import { createFx, due, ECHO_FEEDBACK, ECHO_GAP, ECHOES, echoColour, hear, passes, ROLL, setRoll } from "../web/sources/fx.ts";
 import { advance, close, play, record, reshape, rollOf, startRecording, type Loop } from "../web/sources/loop.ts";
 
 const hold = (down: boolean, value?: number, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner, ...(value === undefined ? {} : { value }) });
@@ -200,4 +200,18 @@ test("XY: across the pad, speeds in steps from half to double; a loop at a rate 
   assert.equal(advance(playing, 0.32).length, 2, "0.64 beats of the loop in 0.32 of the clock");
   reshape(playing, loop, 0.32);
   assert.ok(Math.abs(playing.position - 0.32) < 1e-9);
+});
+
+test("echo: each echo says which it is, and each further one is wetter and darker, never past the most", () => {
+  const fx = createFx();
+  fx.echo = true;
+  hear(fx, hold(true), 0);
+  const echoes = due(fx, 100).filter((a) => a.down);
+  assert.deepEqual(echoes.map((a) => a.echo), echoes.map((_, i) => i + 1));
+  assert.deepEqual(echoColour(0).wet, 0);
+  for (let k = 1; k < 8; k++) {
+    const [now, next] = [echoColour(k), echoColour(k + 1)];
+    assert.ok(next.wet >= now.wet && next.wet <= 0.85 && now.wet > 0);
+    assert.ok(next.cutoff < now.cutoff);
+  }
 });

@@ -31,6 +31,16 @@ export interface Span {
   readonly end: number;
 }
 
+/**
+ * Where a voice sounds: `wet` (0 to 1) of it goes to the shared reverb as well
+ * as straight out, and `cutoff` (hertz) takes its top off, both before the
+ * split. An echo sounds further away the further it is (web/sources/fx.ts).
+ */
+export interface Space {
+  readonly wet: number;
+  readonly cutoff: number;
+}
+
 export interface Player {
   /**
    * Make the audio ready to sound. Call it at once in a touch or click, before
@@ -45,9 +55,10 @@ export interface Player {
    * already playing; without, they fade out under it. `ended` is told when
    * this voice ends by itself. With `loop`, it plays from the part's start
    * again each time it reaches its end, and ends only when stopped. `strength`
-   * (0 to 1) is its loudness; `rate` its speed (½, half as fast, lower as tape).
+   * (0 to 1) is its loudness; `rate` its speed (½, half as fast, lower as tape);
+   * `space`, how far away it sounds (dry and close unless said).
    */
-  play(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from?: number, overlap?: boolean, loop?: boolean, strength?: number, rate?: number): Playing;
+  play(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from?: number, overlap?: boolean, loop?: boolean, strength?: number, rate?: number, space?: Space): Playing;
   /** Stop every voice of `id`. */
   stop(id: string): void;
   /** The newest voice of `id`, if any plays: its playhead is the one shown. */
@@ -113,6 +124,20 @@ export function createPlayer(): Player {
     if (context.state !== "running" && !document.hidden && !held) void context.resume();
     return context;
   };
+  /** The shared reverb, made with the audio: one convolver every wet voice sends to. */
+  let reverb: { ctx: AudioContext; input: AudioNode } | undefined;
+  const reverbOf = (ctx: AudioContext): AudioNode => {
+    if (reverb?.ctx !== ctx) {
+      const convolver = ctx.createConvolver();
+      const channels = impulse(ctx.sampleRate);
+      const buffer = ctx.createBuffer(channels.length, channels[0]!.length, ctx.sampleRate);
+      channels.forEach((samples, c) => buffer.getChannelData(c).set(samples));
+      convolver.buffer = buffer;
+      convolver.connect(ctx.destination);
+      reverb = { ctx, input: convolver };
+    }
+    return reverb.input;
+  };
   /** One silent sample, played in a gesture: older iOS starts audio only for something played in it. */
   const silence = (ctx: AudioContext) => {
     const node = ctx.createBufferSource();
@@ -149,9 +174,9 @@ export function createPlayer(): Player {
     void old.close().catch(() => undefined);
     silence(audio());
     // Every voice plays on, as many as there were.
-    for (const entry of playing) if (entry.playing.loop || entry.at < entry.part.end) start(entry.id, entry.buffer, entry.part, entry.ended, entry.at, true, entry.playing.loop, entry.gain.gain.value, entry.playing.rate);
+    for (const entry of playing) if (entry.playing.loop || entry.at < entry.part.end) start(entry.id, entry.buffer, entry.part, entry.ended, entry.at, true, entry.playing.loop, entry.gain.gain.value, entry.playing.rate, entry.space);
   };
-  interface Entry { id: string; node: AudioBufferSourceNode; gain: GainNode; playing: Playing; buffer: AudioBuffer; part: Span; ended: () => void }
+  interface Entry { id: string; node: AudioBufferSourceNode; gain: GainNode; playing: Playing; buffer: AudioBuffer; part: Span; ended: () => void; space?: Space }
   /** Every voice playing, oldest first. */
   const voices: Entry[] = [];
 
@@ -169,7 +194,7 @@ export function createPlayer(): Player {
     for (const entry of voices.filter((v) => v.id === id)) silenceVoice(entry, fade);
   };
 
-  function start(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from = part.start, overlap = false, loop = false, strength = 1, rate = 1): Playing {
+  function start(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from = part.start, overlap = false, loop = false, strength = 1, rate = 1, space?: Space): Playing {
     const { start: first, end: last } = part;
     const length = last - first;
     from = Math.min(Math.max(from, first), last);
@@ -188,7 +213,21 @@ export function createPlayer(): Player {
     node.playbackRate.value = rate;
     const gain = ctx.createGain();
     gain.gain.value = Math.min(1, Math.max(0, strength));
-    node.connect(gain).connect(ctx.destination);
+    if (space === undefined || (space.wet <= 0 && space.cutoff >= ctx.sampleRate / 2)) node.connect(gain).connect(ctx.destination);
+    else {
+      // Darker first, then out both ways: straight, a little quieter the wetter it is, and to the reverb.
+      const tone = ctx.createBiquadFilter();
+      tone.type = "lowpass";
+      tone.frequency.value = Math.min(space.cutoff, ctx.sampleRate / 2);
+      tone.Q.value = 0.5;
+      node.connect(tone).connect(gain);
+      const dry = ctx.createGain();
+      dry.gain.value = 1 - space.wet / 2;
+      gain.connect(dry).connect(ctx.destination);
+      const send = ctx.createGain();
+      send.gain.value = space.wet;
+      gain.connect(send).connect(reverbOf(ctx));
+    }
     const begun = ctx.currentTime;
     if (loop) {
       node.loop = true;
@@ -200,7 +239,7 @@ export function createPlayer(): Player {
       id, start: first, end: last, from, loop, travelled, rate,
       position: () => first + (loop && length > 0 ? travelled() % length : Math.min(travelled(), length)),
     };
-    const entry: Entry = { id, node, gain, playing, buffer, part, ended };
+    const entry: Entry = { id, node, gain, playing, buffer, part, ended, ...(space === undefined ? {} : { space }) };
     node.onended = () => {
       const at = voices.indexOf(entry);
       if (at < 0) return;
@@ -262,6 +301,37 @@ export function createPlayer(): Player {
 }
 
 /** The mono mix of `buffer`'s first `length` seconds, for analysis. */
+/** The reverb's length, in seconds, and how fast it dies (its level falls by e every 1/REVERB_DECAY seconds). */
+export const REVERB_SECONDS = 1.8;
+export const REVERB_DECAY = 3.2;
+
+/**
+ * The reverb's impulse: a room heard as noise that dies away, two channels
+ * that differ so it sounds wide, after a short gap before the room answers.
+ * The noise comes from a fixed seed, so the room is the same every time.
+ */
+export function impulse(sampleRate: number, seconds = REVERB_SECONDS, decay = REVERB_DECAY): Float32Array[] {
+  const length = Math.max(1, Math.round(sampleRate * seconds));
+  const gap = Math.round(sampleRate * 0.012);
+  let seed = 0x2545f491;
+  const noise = () => {
+    // xorshift32: the same noise on every run.
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return ((seed >>> 0) / 0xffffffff) * 2 - 1;
+  };
+  return [0, 1].map(() => {
+    const samples = new Float32Array(length);
+    for (let i = gap; i < length; i++) {
+      const t = (i - gap) / sampleRate;
+      // Dies away, and a little faster at the very end, so it ends in silence rather than a cut.
+      samples[i] = noise() * Math.exp(-decay * t) * Math.min(1, (length - i) / (sampleRate * 0.1));
+    }
+    return samples;
+  });
+}
+
 export function monoSamples(buffer: AudioBuffer, length: number): Float32Array {
   const count = Math.min(buffer.length, Math.round(length * buffer.sampleRate));
   const out = new Float32Array(count);

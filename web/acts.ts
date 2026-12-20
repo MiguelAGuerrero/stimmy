@@ -25,6 +25,8 @@ export interface Act {
   readonly owner: string;
   /** Made by an effect (an echo, a roll's repeat), not by the person: no loop records it, no effect hears it (web/sources/fx.ts). */
   readonly effect?: boolean;
+  /** Which echo this is (1 the first), for an echo: further ones sound further away (`echoColour` in web/sources/fx.ts). */
+  readonly echo?: number;
 }
 
 /** Owners that are loops, whose acts are never recorded (the feedback guard). */
@@ -46,12 +48,13 @@ export interface Acts {
 }
 
 /**
- * Acts on `hand` and on the sources: `source(name, down, value, effect)`
+ * Acts on `hand` and on the sources: `source(name, down, value, effect, echo)`
  * starts or stops the source called `name`, a start at its strength (a loop
  * fading starts a sound quieter); an effect's start sounds it once more,
- * over what plays, never stopping a looping sound.
+ * over what plays, never stopping a looping sound; `echo` says which echo it
+ * is (0, none).
  */
-export function createActs(hand: Hand, source: (name: string, down: boolean, value: number, effect: boolean) => void): Acts {
+export function createActs(hand: Hand, source: (name: string, down: boolean, value: number, effect: boolean, echo: number) => void): Acts {
   const listeners = new Set<(act: Act) => void>();
   let passes: ((act: Act) => boolean) | undefined;
   const apply = (act: Act) => {
@@ -59,7 +62,7 @@ export function createActs(hand: Hand, source: (name: string, down: boolean, val
     if (passes !== undefined && !passes(act)) {
       // Held back: not done, but still heard (a loop records what the person did).
     } else if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down, act.value);
-    else source(target.source, act.down, act.value ?? 1, act.effect === true);
+    else source(target.source, act.down, act.value ?? 1, act.effect === true, act.echo ?? 0);
     for (const listener of listeners) listener(act);
   };
   return {
