@@ -1760,6 +1760,21 @@ Checked: type check, 382 tests (5 new), build. On an emulated iPhone, with touch
 - A flick showed "Loop 1 gone · Undo", and Undo brought it back.
 - No page errors.
 
+### Step 115: the sound editor's tools as a toolbar, the wand on the lane in view, and the scene strip back (docs/mockups/sound-toolbar.html)
+
+The owner, of the phone sound editor's grid of tiles: "some of these should be traditional editor toolbar tools". They chose, from the mockup: Undo and Redo in the title bar and Clear all behind ⋯; the tools as icons only, named by a long press; Add point stays a button. Then: "merge Follow loudness into the wand, and call it something more descriptive", the wand to work on the lane in view only; and "restore the small preview panel": the strip of the scene over the editor (step 55, given up in step 56).
+
+- **Title bar** (phone): ‹, the sound's name, Undo, Redo, ⋯ and Preview. ⋯ holds **Clear all edits** (red, "Undo restores"). Under 430 px the back button is the chevron alone. The clip editor owns the buttons (`titleTools`) and moves Undo and Redo between the title bar and its toolbar as the screen crosses the phone's width; the sounds panel places them.
+- **Toolbar** (phone): one row of 34 px icons in groups split by rules, under the lanes: Play, Speed (its setting, 1× ½× ¼×), Loop | Select and Hand as one switch (Trim) | Add point or Add beat, Marker, Snap (a magnet) | zoom at the right end. A group with nothing for the job is put away (`:has`). Under 360 px the icons are 28 px, so Trim's ten still fit on one line at 320 px.
+- **Actions**, in words, a row of their own: Trim, Silence, Apply (Trim); Find beats and Record (a beat lane); Find holds and Record (a hold lane); Trace loudness (a level lane, Few/Some/Many after it, as before). A direction lane has none.
+- **A long press names a tool** (a light chip above it, "Snap · on"), and the click it would have made is let go. A mouse keeps the tooltip; a screen reader the label.
+- **The wand**: one button for the lane in focus, phone and desktop. On a beat lane it puts in the beats `suggestMarks` finds and leaves the holds; on a hold lane the other way round, renamed to the lane's input; on a level lane it is the follower. Finding nothing changes nothing and says so. **Follow loudness is gone** as a button.
+- **Icons**: the toolbar's are line drawings in `web/ui/icons.ts` (undo, redo, more, flag, magnet, zoom, fit, select, hand, trim, silence, apply, wand, record, clear), with `iconMarkup` for templates; the glyphs (↶ ⌫ ⌖ …) are gone.
+- **The scene strip**: an open sound starts below a strip of the scene (17% of the height, 88 to 150 px); the app's top bar steps aside while it is open. The sheet says it covers the rest (`data-covers`), and the shell's `covering()` reads that, so the scene is framed into the strip. On a phone on its side the sound takes the screen, as before. Preview is unchanged.
+- The desktop keeps its slim toolbar: the groups are re-sorted (Transport, Tools, Edit, Place, Zoom, Actions) and the wand is named for the chosen lane.
+
+Checked: type check, 382 tests, build. In Chromium as an iPhone 13: View, Trim, a beat lane, a level lane and ⋯ (screens as the mockup); three beats added then Find beats left one beat and the hold; Find holds on the example found none and changed nothing; a long press on Snap showed "Snap · on" without switching it; Preview hid the strip and came back. At 320 px the toolbar fits on one line; on an iPhone 13 on its side, no strip and no sideways overflow; a desktop. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

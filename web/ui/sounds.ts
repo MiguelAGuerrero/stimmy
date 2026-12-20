@@ -199,7 +199,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     </div>
     <ul class="sound-list"></ul>
     <div class="clip-top">
-      <button type="button" class="back">‹ Sounds</button>
+      <button type="button" class="back" aria-label="Back to Sounds">‹<span class="back-word"> Sounds</span></button>
       <span class="clip-title"></span>
       <button type="button" class="preview" title="Play it over the whole scene">▶ Preview</button>
     </div>
@@ -561,9 +561,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   };
   phone.addEventListener("change", fill);
   const open = (on: boolean) => {
-    if (on) container.dataset.open = document.body.dataset.soundOpen = "";
+    // Open, it covers the drawer and leaves a strip of the scene above it: the shell frames the scene into that strip.
+    if (on) container.dataset.open = container.dataset.covers = document.body.dataset.soundOpen = "";
     else {
       delete container.dataset.open;
+      delete container.dataset.covers;
       delete document.body.dataset.soundOpen;
     }
     fill();
@@ -709,6 +711,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     say,
     heardBy: hooks.heardBy,
   });
+  // Undo, Redo and ⋯ in the title bar, before Preview (on a phone; the title bar shows only there).
+  $<HTMLElement>(".clip-top").insertBefore(editor.titleTools, $<HTMLElement>(".clip-top .preview"));
 
   /** The playhead moves on its own frames while a sound plays and the panel shows. */
   let animating = false;

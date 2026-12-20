@@ -47,6 +47,7 @@ import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from ".
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
 import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, moveGroup, movePoint, rangeOfWord, removePoint, removePoints, segmentValue, setCurve, setCurves, setWobble, withLane, wobbleOf, WOBBLE_KNOBS, type Curve, type Detail, type LevelLane, type LevelPoint, type Wobble } from "../sources/levels.ts";
 import { PHONE, reveal as revealIn } from "./shell.ts";
+import { iconMarkup, isIcon } from "./icons.ts";
 import { inputNames, markWords, plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
 export interface ClipHost {
@@ -72,6 +73,8 @@ export interface ClipEditor {
   draw(): void;
   /** Redraw the playhead and the cursor only: while a sound plays, each frame. */
   drawHead(): void;
+  /** Undo, Redo and the ⋯ menu, for the sound's title bar on a phone. */
+  readonly titleTools: HTMLElement;
 }
 
 const ZOOMS = [1, 2, 4, 8];
@@ -122,9 +125,11 @@ const describe = (mark: Mark) =>
   isSpan(mark) ? `${plainName(mark.word)} ${mark.start.toFixed(2)} to ${mark.end.toFixed(2)} s` : `${plainName(mark.word)} at ${mark.at.toFixed(2)} s`;
 
 export function createClipEditor(container: HTMLElement, player: Player, host: ClipHost): ClipEditor {
-  /** A toolbar button: an icon, and a label that a narrow screen hides (the tooltip and the name stay). */
+  /** A toolbar button's face: an icon by name (ui/icons.ts), or a few characters (Speed's 1×). */
+  const face = (icon: string) => (isIcon(icon) ? iconMarkup(icon) : icon);
+  /** A toolbar button: an icon, and a label that a phone hides (the tooltip, a long press and the name stay). */
   const tool = (name: string, icon: string, label: string, tip: string, toggle = false) =>
-    `<button type="button" class="${name}" title="${tip}" aria-label="${label}"${toggle ? ` aria-pressed="false"` : ""} tabindex="-1"><span class="icon" aria-hidden="true">${icon}</span><span class="label">${label}</span></button>`;
+    `<button type="button" class="${name}" title="${tip}" aria-label="${label}"${toggle ? ` aria-pressed="false"` : ""} tabindex="-1"><span class="icon" aria-hidden="true" data-face="${icon}">${face(icon)}</span><span class="label">${label}</span></button>`;
   // The lanes, read from the inputs the scene defines, never by name
   // (docs/signals-plan.md): marks for its first moment and first span, and a
   // drawn lane for each level and direction.
@@ -141,38 +146,37 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   container.innerHTML = `
     <div class="clip-body">
     <div class="mark-bar" role="toolbar" aria-label="Sound editor">
-      <div role="group" aria-label="Transport">
-        ${tool("play", "▶", "Play", "Play the selection, or from the cursor (Space)")}
+      <div role="group" class="transport-tools" aria-label="Transport">
+        ${tool("play", "play", "Play", "Play the selection, or from the cursor (Space)")}
         ${tool("speed", "1×", "Speed", "Playback speed in the editor: 1×, ½×, ¼×, to place marks precisely (slower is lower, as tape)")}
-        ${tool("loop-toggle", "⟳", "Loop", "Loop: when it ends it plays again from the start, its marks with it, until stopped; its pad starts and stops it", true)}
+        ${tool("loop-toggle", "loop", "Loop", "Loop: when it ends it plays again from the start, its marks with it, until stopped; its pad starts and stops it", true)}
       </div>
-      <div role="group" aria-label="Tools">
-        ${tool("select-tool", "⬚", "Select", "Select tool: drag across the wave to select a part", true)}
-        ${tool("hand-tool", "✋", "Hand", "Hand tool: drag the wave to scroll", true)}
+      <div role="group" class="wave-tools" aria-label="Tools">
+        ${tool("select-tool", "select", "Select", "Select tool: drag across the wave to select a part", true)}
+        ${tool("hand-tool", "hand", "Hand", "Hand tool: drag the wave to scroll", true)}
       </div>
-      <div role="group" aria-label="Edit">
-        ${tool("undo", "↶", "Undo", "Undo (Ctrl+Z)")}
-        ${tool("redo", "↷", "Redo", "Redo (Ctrl+Shift+Z)")}
-        ${tool("clear-all", "⌫", "Clear all", "Clear all edits: marks, levels, markers and trim (Undo brings them back)")}
+      <div role="group" class="edit-tools" aria-label="Edit">
+        ${tool("undo", "undo", "Undo", "Undo (Ctrl+Z)")}
+        ${tool("redo", "redo", "Redo", "Redo (Ctrl+Shift+Z)")}
+        ${tool("clear-all", "clear", "Clear all", "Clear all edits: marks, levels, markers and trim (Undo brings them back)")}
       </div>
-      <div role="group" aria-label="Audio">
-        ${tool("trim", "✂", "Trim", "Trim to selection: only the selected part plays; the rest is kept, to widen it again")}
-        ${tool("trim-silence", "⇥⇤", "Trim silence", "Narrow the part to the sound within its quiet start and end")}
-        ${tool("apply-trim", "✓", "Apply", "Apply the trim: cut the audio, marks and levels outside the part, for good")}
+      <div role="group" class="place-tools" aria-label="Place">
+        ${tool("levels-toggle", "level", "Levels", "Show the level lanes", true)}
+        ${tool("add-point", "add", "Add point", "Add a point to the level at the cursor or playhead")}
+        ${tool("marker", "flag", "Marker", "Add a time marker at the playhead or cursor, or take away the one there (M)")}
+        ${tool("snap", "magnet", "Snap", "Snap to markers: beats, hold edges, level points and trim handles dragged near a marker land on it", true)}
       </div>
-      <div role="group" aria-label="Marks">
-        ${tool("wand", "✨", "Wand", "Mark it again from its loudness")}
-        ${tool("record", "●", "Record", "Record marks by playing along", true)}
-        ${tool("levels-toggle", "◢", "Levels", "Show the level lanes", true)}
-        ${tool("add-point", "＋", "Add point", "Add a point to the level at the cursor or playhead")}
-        ${tool("follow", "∿", "Follow loudness", "Draw amount from the sound's own loudness")}
-        ${tool("marker", "⚑", "Marker", "Add a time marker at the playhead or cursor, or take away the one there (M)")}
-        ${tool("snap", "⌖", "Snap", "Snap: beats, hold edges, level points and trim handles dragged near a marker land on it", true)}
+      <div role="group" class="zoom-tools" aria-label="Zoom">
+        ${tool("out", "zoomOut", "Zoom out", "Zoom out")}
+        ${tool("in", "zoomIn", "Zoom in", "Zoom in")}
+        ${tool("fit", "fit", "Fit", "Zoom to fit the whole sound")}
       </div>
-      <div role="group" aria-label="Zoom">
-        ${tool("out", "−", "Zoom out", "Zoom out")}
-        ${tool("in", "+", "Zoom in", "Zoom in")}
-        ${tool("fit", "⤢", "Fit", "Zoom to fit the whole sound")}
+      <div role="group" class="job-actions" aria-label="Actions">
+        ${tool("wand", "wand", "Find beats", "Find beats: put beats where the sound hits, from its loudness")}
+        ${tool("record", "record", "Record", "Record marks by playing along", true)}
+        ${tool("trim", "trim", "Trim", "Trim to selection: only the selected part plays; the rest is kept, to widen it again")}
+        ${tool("trim-silence", "silence", "Silence", "Trim silence: narrow the part to the sound within its quiet start and end")}
+        ${tool("apply-trim", "apply", "Apply", "Apply the trim: cut the audio, marks and levels outside the part, for good")}
       </div>
     </div>
     <div class="selection-bar">
@@ -242,14 +246,107 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const toolbar = $<HTMLElement>(".mark-bar");
   // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
   const JOBS: Record<string, string> = {
-    play: "view trim lanes heard", speed: "view trim lanes", "loop-toggle": "view trim lanes heard", undo: "view trim lanes heard", redo: "view trim lanes heard",
-    trim: "trim", "trim-silence": "trim", "apply-trim": "trim", "clear-all": "view trim lanes", "select-tool": "trim", "hand-tool": "trim",
-    wand: "lanes", record: "lanes", follow: "lanes", "add-point": "lanes", marker: "view trim lanes", snap: "trim lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
+    play: "view trim lanes heard", speed: "view trim lanes", "loop-toggle": "view trim lanes heard",
+    trim: "trim", "trim-silence": "trim", "apply-trim": "trim", "select-tool": "trim", "hand-tool": "trim",
+    wand: "lanes", record: "lanes", "add-point": "lanes", marker: "view trim lanes", snap: "trim lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
+  // On a phone, Undo and Redo stand in the sound's title bar, and Clear all
+  // behind its ⋯ menu (docs/mockups/sound-toolbar.html); a larger screen keeps
+  // them in the toolbar. The title bar is the sounds panel's: it places these.
+  const titleTools = document.createElement("div");
+  titleTools.className = "title-tools";
+  titleTools.innerHTML = `<button type="button" class="more" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">${iconMarkup("more")}</button>
+    <div class="more-menu" role="menu" hidden><button type="button" role="menuitem" class="clear-all-item">${iconMarkup("clear")}<span>Clear all edits</span><small>Undo restores</small></button></div>`;
+  const moreButton = titleTools.querySelector<HTMLButtonElement>(".more")!;
+  const moreMenu = titleTools.querySelector<HTMLElement>(".more-menu")!;
+  const clearItem = titleTools.querySelector<HTMLButtonElement>(".clear-all-item")!;
+  const showMore = (on: boolean) => {
+    moreMenu.hidden = !on;
+    moreButton.setAttribute("aria-expanded", String(on));
+    if (on) {
+      clearItem.disabled = clearButton.disabled;
+      clearItem.focus();
+    }
+  };
+  moreButton.addEventListener("click", () => showMore(moreMenu.hidden !== false));
+  clearItem.addEventListener("click", () => {
+    showMore(false);
+    clearButton.click();
+  });
+  moreMenu.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    showMore(false);
+    moreButton.focus();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (moreMenu.hidden === false && !titleTools.contains(event.target as Node)) showMore(false);
+  });
+  const editTools = $<HTMLElement>(".edit-tools");
+  const placeEditTools = () => {
+    const phoneNow = window.matchMedia(PHONE).matches;
+    if (phoneNow) titleTools.prepend(undoButton, redoButton);
+    else editTools.prepend(undoButton, redoButton);
+    undoButton.tabIndex = redoButton.tabIndex = phoneNow ? 0 : -1;
+    showMore(false);
+  };
+  window.matchMedia(PHONE).addEventListener("change", placeEditTools);
+  placeEditTools();
+  // A long press on a tool names it, on a phone, where its words are hidden
+  // (a mouse has the tooltip). The click that would follow is let go.
+  const tip = document.createElement("div");
+  tip.className = "tool-tip";
+  tip.hidden = true;
+  tip.setAttribute("aria-hidden", "true");
+  document.body.append(tip);
+  let tipTimer: ReturnType<typeof setTimeout> | undefined;
+  let tipFrom: { x: number; y: number } | undefined;
+  let tipShown = false;
+  const hideTip = () => {
+    clearTimeout(tipTimer);
+    tipTimer = undefined;
+    tipFrom = undefined;
+    tip.hidden = true;
+  };
+  for (const bar of [toolbar, titleTools]) {
+    bar.addEventListener("pointerdown", (event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>("button");
+      if (event.pointerType !== "touch" || button === null) return;
+      hideTip();
+      tipShown = false;
+      tipFrom = { x: event.clientX, y: event.clientY };
+      tipTimer = setTimeout(() => {
+        const pressed = button.getAttribute("aria-pressed");
+        tip.textContent = `${button.getAttribute("aria-label") ?? ""}${pressed === null ? "" : pressed === "true" ? " · on" : " · off"}`;
+        tip.hidden = false;
+        const box = button.getBoundingClientRect();
+        const left = Math.min(Math.max(8, box.left + box.width / 2 - tip.offsetWidth / 2), window.innerWidth - tip.offsetWidth - 8);
+        tip.style.transform = `translate(${left}px, ${Math.max(8, box.top - tip.offsetHeight - 8)}px)`;
+        tipShown = true;
+      }, 450);
+    });
+    bar.addEventListener("pointermove", (event) => {
+      if (tipFrom !== undefined && !tipShown && Math.hypot(event.clientX - tipFrom.x, event.clientY - tipFrom.y) > 10) hideTip();
+    });
+    for (const end of ["pointerup", "pointercancel", "pointerleave"] as const) bar.addEventListener(end, () => {
+      clearTimeout(tipTimer);
+      if (tipShown) setTimeout(() => (tip.hidden = true), 900);
+    });
+    bar.addEventListener("click", (event) => {
+      if (!tipShown) return;
+      tipShown = false;
+      event.stopPropagation();
+      event.preventDefault();
+    }, true);
+    bar.addEventListener("contextmenu", (event) => event.preventDefault());
+  }
   /** A toolbar button's icon and label, changed together. */
   const setTool = (button: HTMLButtonElement, icon: string, label: string) => {
-    button.querySelector(".icon")!.textContent = icon;
+    const shown = button.querySelector<HTMLElement>(".icon")!;
+    if (shown.dataset.face !== icon) {
+      shown.innerHTML = face(icon);
+      shown.dataset.face = icon;
+    }
     button.querySelector(".label")!.textContent = label;
     button.setAttribute("aria-label", label);
   };
@@ -293,15 +390,30 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   let levelsShown = false;
   const levelCanvases = [...container.querySelectorAll<HTMLCanvasElement>("canvas.level")];
   const levelsToggle = $<HTMLButtonElement>(".levels-toggle");
-  const followButton = $<HTMLButtonElement>(".follow");
   const addPointButton = $<HTMLButtonElement>(".add-point");
   // Shown with the level lanes; the add button also with a beat lane, as "Add beat".
-  followButton.hidden = true;
   addPointButton.hidden = true;
+  /**
+   * The wand works on the lane in focus, from the sound's loudness, and says
+   * what it will do there: beats where it hits, holds where it rings, or the
+   * level traced (the follower). A direction lane has nothing to find.
+   */
+  const WAND: Record<string, { label: string; tip: string } | undefined> = {
+    moment: { label: "Find beats", tip: "Find beats: put beats where the sound hits, from its loudness. Holds stay" },
+    span: { label: "Find holds", tip: "Find holds: put holds where the sound rings, from its loudness. Beats stay" },
+    level: { label: "Trace loudness", tip: "Trace loudness: draw this level from the sound's own loudness" },
+  };
+  const showWand = (word: string) => {
+    const it = WAND[shapeOf(word)];
+    wandButton.hidden = it === undefined;
+    if (it === undefined) return;
+    setTool(wandButton, "wand", it.label);
+    wandButton.title = it.tip;
+  };
   const showAdd = (word: string) => {
     const beat = shapeOf(word) === "moment";
     addPointButton.hidden = !beat && (!levelsShown || !LEVELS.includes(word));
-    setTool(addPointButton, "＋", beat ? "Add beat" : "Add point");
+    setTool(addPointButton, "add", beat ? "Add beat" : "Add point");
     addPointButton.title = beat ? "Add a beat at the cursor or playhead (H)" : "Add a point to the level at the cursor or playhead";
   };
   let zoom = 0;
@@ -414,14 +526,23 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   redoButton.addEventListener("click", redo);
   wandButton.addEventListener("click", async () => {
     if (record === undefined || recording !== undefined) return;
+    const word = focus;
+    const shape = shapeOf(word);
+    if (shape === "level") return void follow("some", false);
+    if (shape !== "moment" && shape !== "span") return;
     const it = record;
     const buffer = await host.buffer(it);
     // Another sound chosen while this one decoded: its marks are not written onto that one (46.L4).
     if (record?.id !== it.id) return;
-    const marks = suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), WORDS);
+    // Only the lane in focus is marked again: beats leave holds alone, and the other way round.
+    const found = suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), WORDS)
+      .filter((mark) => isSpan(mark) === (shape === "span"))
+      .map((mark) => ({ ...mark, word }));
+    const kind = shape === "span" ? "holds" : "beats";
+    if (found.length === 0) return host.say(`No ${kind} found in ${it.name}: it is too quiet or too even.`);
     chosen = undefined;
-    change(marks, true, true);
-    host.say(`The wand marked ${it.name}.`, undoAction());
+    change([...it.marks.filter((mark) => mark.word !== word), ...found], it.auto, true);
+    host.say(`Found ${found.length} ${found.length === 1 ? kind.slice(0, -1) : kind} in ${it.name}.`, undoAction());
   });
   const zoomTo = (level: number) => {
     const middle = (scroller.scrollLeft + scroller.clientWidth / 2) / Math.max(1, track.clientWidth);
@@ -458,7 +579,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** While recording, only the pad and the keys play along: the lanes, the wand, the follower and Undo wait (46.L3). */
   const live = (on: boolean) => {
     wandButton.disabled = !on;
-    followButton.disabled = !on;
     if (on) updateUndo();
     else {
       undoButton.disabled = true;
@@ -482,7 +602,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     live(true);
     if (it.down !== undefined) it.presses.push({ down: it.down.at, up: player.playing(record.id) ? now() : it.heard, by: it.down.by });
     const marks = recordedMarks(it.presses, record.length, WORDS);
-    setTool(recordButton, "●", "Record");
+    setTool(recordButton, "record", "Record");
     recordButton.setAttribute("aria-pressed", "false");
     pad.hidden = true;
     pad.classList.remove("down");
@@ -510,7 +630,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     recording = { presses: [], started: false, heard: 0 };
     live(false);
-    setTool(recordButton, "■", "Stop recording");
+    setTool(recordButton, "stop", "Stop recording");
     recordButton.setAttribute("aria-pressed", "true");
     pad.hidden = false;
     revealIn(pad);
@@ -938,7 +1058,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const showLevels = (on: boolean) => {
     levelsShown = on;
     levelsToggle.setAttribute("aria-pressed", String(on));
-    followButton.hidden = !on || (job !== "" && shapeOf(focus) !== "level");
     showAdd(focus);
     for (const el of container.querySelectorAll<HTMLElement>("canvas.level, .level-name")) el.hidden = !on;
     const rows = `72px 44px 44px${on ? " 56px 56px 56px" : ""}`;
@@ -1016,7 +1135,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     host.say(`${plainName(onto)} follows the loudness of ${it.name}: ${points.length} points.`, undoAction());
     updateUndo();
   };
-  followButton.addEventListener("click", () => void follow("some", false));
+
   /** The detail of a lane just followed: how closely it follows, Few, Some or Many. */
   const showFollowDetail = (): boolean => {
     const it = justFollowed;
@@ -1703,8 +1822,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       host.stop(record);
       return;
     }
-    const icon = playing === undefined ? "▶" : "■";
-    if (playButton.querySelector(".icon")!.textContent !== icon) setTool(playButton, icon, playing === undefined ? "Play" : "Stop");
+    const icon = playing === undefined ? "play" : "stop";
+    if (playButton.querySelector<HTMLElement>(".icon")!.dataset.face !== icon) setTool(playButton, icon, playing === undefined ? "Play" : "Stop");
     if (playing !== undefined) {
       const at = playing.position();
       // A new play is brought into view; after that it is followed across the edge, unless scrolled away from.
@@ -1829,7 +1948,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const mark = chosen === undefined ? undefined : record?.marks[chosen];
     if (mark !== undefined && mark.word !== word) chosen = undefined;
     if (chosenPoint !== undefined && chosenPoint.word !== word) chosenPoint = undefined;
-    followButton.hidden = !levelsShown || (job !== "" && shape !== "level");
+    showWand(word);
     showAdd(word);
     showDetail();
     draw();
@@ -2089,6 +2208,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   let shownLevels: readonly LevelLane[] | undefined;
 
   return {
+    titleTools,
     show(next) {
       const switched = next?.id !== record?.id;
       if (recording !== undefined && record !== undefined && (switched || (recording.started && player.playing(record.id) === undefined))) {

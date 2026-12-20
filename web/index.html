@@ -759,24 +759,42 @@
       .mark-bar .trim .icon, .mark-bar .trim-silence .icon { color: #ffd35a; }
       /* Icon-only where the icon says it: play, the tools, undo and redo, zoom. */
       .mark-bar :is(.play, .select-tool, .hand-tool, .undo, .redo, .out, .in, .fit) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-      /* On a phone, a grid of labelled tiles, four a row (the owner's choice): the
-         tools in two rows, then the Select/Hand switch and zoom on one line. */
+      /* A tool's name, from a long press (ui/clip-editor.ts). */
+      .tool-tip { position: fixed; left: 0; top: 0; z-index: 60; padding: 6px 10px; border-radius: 8px; background: #e8ebff; color: #10121c; font-size: 12px; font-weight: 500; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 18px #000a; }
+      .mark-bar .icon svg.icon { width: 18px; height: 18px; vertical-align: middle; }
+      .mark-bar .speed .icon { font-size: 13px; font-weight: 600; }
+      /* On a phone, an editor's toolbar (docs/mockups/sound-toolbar.html, the owner's choice):
+         one row of icons in groups, named by a long press, over a row of worded actions,
+         what the job is for. Undo and Redo stand in the title bar, Clear all behind its ⋯. */
       @media (max-width: 799px), (max-height: 500px) {
-        .mark-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; }
-        .mark-bar [role="group"] { display: contents; }
-        .mark-bar button { flex-direction: column; gap: 3px; min-height: 54px; padding: 4px 2px; background: #1c1f30; border-color: #2e3250; }
-        /* A switch that is on (Loop, Levels, Select, Hand) shows it, over the phone's plain buttons and over the hover a tap leaves behind. */
+        .mark-bar { position: relative; isolation: isolate; flex-wrap: wrap; gap: 8px 0; padding: 0; background: none; border: 0; }
+        .mark-bar::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: 44px; box-sizing: border-box; background: #151726; border: 1px solid #23263a; border-radius: var(--r2); }
+        .mark-bar [role="group"] { align-items: center; height: 44px; gap: 0; padding: 0 2px; }
+        .mark-bar .transport-tools { border-left: 0; }
+        .mark-bar .zoom-tools { margin-left: auto; }
+        .mark-bar .edit-tools { display: none; }
+        .mark-bar [role="group"]:not(.job-actions) button { width: 34px; min-width: 0; height: 36px; min-height: 36px; padding: 0; }
+        .mark-bar [role="group"]:not(.job-actions) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .mark-bar .icon svg.icon { width: 20px; height: 20px; }
+        /* Select and Hand: one switch, only one on. */
+        .mark-bar .wave-tools button { width: 32px; }
+        .mark-bar .wave-tools { margin: 0 4px; padding: 2px; height: 36px; border-radius: 8px; background: #0d0e16; }
+        /* A narrow phone (320 px): the row still fits on one line, Trim's ten tools included. */
+        @media (max-width: 359px) {
+          .mark-bar [role="group"] { padding: 0 1px; }
+          .mark-bar [role="group"]:not(.job-actions) button, .mark-bar .wave-tools button { width: 28px; }
+          .mark-bar .wave-tools { margin: 0 2px; padding: 1px; }
+        }
+        /* The job's own actions, in words, a row of their own. */
+        .mark-bar .job-actions { order: 2; flex-basis: 100%; height: auto; gap: 8px; padding: 0; border: 0; }
+        .mark-bar .job-actions button { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 0 8px; gap: 8px; background: #1c1f30; border-color: #2e3250; border-radius: var(--r2); }
+        .mark-bar .job-actions .label { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .mark-bar .wand .icon { color: #ffd35a; }
+        .mark-bar .record:not([aria-pressed="true"]) .icon { color: #ff8c9a; }
+        /* A switch that is on (Loop, Snap, Select, Hand) shows it, over the hover a tap leaves behind. */
         .mark-bar button[aria-pressed="true"], .mark-bar button[aria-pressed="true"]:hover:not(:disabled) { background: #2b3258; border-color: #8a9aff; color: #dfe4ff; }
-        .mark-bar .icon { font-size: 18px; }
-        .mark-bar .label { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-        .mark-bar :is(.play, .undo, .redo) .label { position: static; width: auto; height: auto; clip-path: none; }
-        .mark-bar .follow { order: 1; grid-column: 1 / -1; flex-direction: row; min-height: 44px; }
-        /* The last line: the tools as a two-way switch, and zoom. */
-        .mark-bar [aria-label="Tools"], .mark-bar [aria-label="Zoom"] { order: 2; grid-column: span 2; display: flex; gap: 0; padding: 0; border: 0; }
-        .mark-bar [aria-label="Tools"] button, .mark-bar [aria-label="Zoom"] button { flex: 1; flex-direction: row; min-height: 40px; border-radius: 0; }
-        .mark-bar [aria-label="Tools"] button:first-child, .mark-bar [aria-label="Zoom"] button:first-child { border-radius: 6px 0 0 6px; }
-        .mark-bar [aria-label="Tools"] button:last-child, .mark-bar [aria-label="Zoom"] button:last-child { border-radius: 0 6px 6px 0; }
-        .mark-bar [aria-label="Tools"] .label { position: static; width: auto; height: auto; clip-path: none; }
+        .mark-bar button:hover:not(:disabled):not([aria-pressed="true"]) { background: transparent; border-color: transparent; }
+        .mark-bar .job-actions button:hover:not(:disabled):not([aria-pressed="true"]) { background: #1c1f30; border-color: #2e3250; }
         .selection-bar .bar-name { display: none; }
         .selection-bar input { width: 4.6em; }
       }
@@ -848,7 +866,7 @@
         .sounds[data-open] { position: fixed; inset: 0; z-index: 20; background: var(--panel);
           padding: env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); }
         .sounds[data-open] .clip-top { display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0 -12px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
-        .sounds .clip-top .preview { margin-left: auto; min-height: 40px; flex: none; }
+        .sounds .clip-top .preview { margin-left: 4px; min-height: 40px; flex: none; }
         /* In the drawer, only the list: a sound is edited full-screen. */
         .sounds:not([data-open]) > .clip { display: none !important; }
         .sounds[data-open] .clip-body { padding: 8px 0 10px; }
@@ -857,10 +875,33 @@
         .sounds[data-open] .clip .wave-lane { height: 80px; }
         .sounds[data-open] .clip .track .lane { height: 150px; }
         .sounds[data-open] .clip-tools { padding-bottom: env(safe-area-inset-bottom); }
+        /* A strip of the scene stays in view over the open sound (the owner's choice, after
+           docs/mockups/sound-focus.html), so a beat is seen as it plays; Preview gives it the whole screen.
+           The app's top bar steps aside for it; the sheet tells the shell it covers the rest (data-covers). */
+        :root { --strip: calc(env(safe-area-inset-top) + clamp(88px, 17vh, 150px)); }
+        /* On its side a phone has no height to spare: the sound takes the screen, as before, and Preview shows the scene. */
+        @media (max-height: 500px) { :root { --strip: 0px; } .sounds[data-open] { padding-top: env(safe-area-inset-top); border-radius: 0; border-top: 0; } }
+        body[data-sound-open]:not([data-preview]) #topbar { display: none; }
+        body[data-sound-open] #centre { top: 0; }
+        .sounds[data-open] { top: var(--strip); padding-top: 0; border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
+        .sounds[data-open] .clip-top { border-radius: 14px 14px 0 0; }
+        /* The title bar's edit actions: Undo, Redo, and ⋯ with Clear all. */
+        .title-tools { position: relative; display: flex; align-items: center; margin-left: auto; }
+        .sounds .clip-top .title-tools button { display: inline-flex; align-items: center; justify-content: center; width: 40px; min-width: 0; height: 40px; min-height: 0; padding: 0; background: none; border: 0; border-radius: var(--r1); }
+        .sounds .clip-top .title-tools button:disabled { opacity: 0.3; }
+        .sounds .clip-top .title-tools button[aria-expanded="true"] { background: #23263a; }
+        .title-tools .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        .title-tools svg.icon { width: 20px; height: 20px; }
+        .more-menu { position: absolute; top: 44px; right: 0; z-index: 5; min-width: 240px; padding: 6px; border-radius: 12px; background: #1c1f30; border: 1px solid #3a4066; box-shadow: 0 16px 40px #000c; }
+        .sounds .clip-top .more-menu button { display: flex; width: 100%; height: 44px; justify-content: flex-start; gap: 10px; padding: 0 10px; color: #ff8c9a; font-size: 14px; }
+        .more-menu small { margin-left: auto; color: var(--dim); font-size: 11px; }
+        .sounds .clip-top .more-menu button:disabled { color: var(--faint); opacity: 1; }
         body[data-preview] :is(#hierarchy, #inspectorDock, #dock, #tabbar) { display: none !important; }
         /* The drawer holding an open sound comes above the top bar, so the sound has the whole screen. */
         body[data-sound-open] #dock { z-index: 25; }
-        .sounds .clip-top .back { min-height: 40px; color: #8a9aff; background: none; border: 0; padding: 0 4px; font-size: 15px; }
+        .sounds .clip-top .back { flex: none; white-space: nowrap; min-height: 40px; color: #8a9aff; background: none; border: 0; padding: 0 4px; font-size: 15px; }
+        /* A narrow phone keeps the back chevron alone, so the sound's name has room beside the edit actions. */
+        @media (max-width: 429px) { .sounds .clip-top .back-word { display: none; } .sounds .clip-top .back { font-size: 22px; padding: 0 8px 0 0; } }
         .clip-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .clip-tools { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 -4px; background: #0d0d15; border-top: 1px solid #262a3d; }
         .sounds .clip-tools button { display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 58px; background: none; border: 0; border-top: 2px solid transparent; border-radius: 0; font-size: 12px; opacity: 0.8; }
@@ -890,16 +931,22 @@
         .clip[data-tool="trim"] .mark-bar button:not([data-for~="trim"]),
         .clip[data-tool="lanes"] .mark-bar button:not([data-for~="lanes"]),
         .clip[data-tool="heard"] .mark-bar button:not([data-for~="heard"]) { display: none; }
-        /* A level lane's toolbar has only a level's tools: the wand and recording make beats and holds. */
-        .clip[data-tool="lanes"]:is([data-shape="level"], [data-shape="direction"]) .mark-bar :is(.wand, .record) { display: none; }
+        /* A group with nothing for the job in hand is put away, its rule with it. */
+        .clip[data-tool="view"] .mark-bar [role="group"]:not(:has(> [data-for~="view"]:not([hidden]))),
+        .clip[data-tool="trim"] .mark-bar [role="group"]:not(:has(> [data-for~="trim"]:not([hidden]))),
+        .clip[data-tool="lanes"] .mark-bar [role="group"]:not(:has(> [data-for~="lanes"]:not([hidden]))),
+        .clip[data-tool="heard"] .mark-bar [role="group"]:not(:has(> [data-for~="heard"]:not([hidden]))) { display: none; }
+        /* Recording plays along in beats and holds: a level lane has the wand alone (Trace loudness), a direction neither. */
+        .clip[data-tool="lanes"]:is([data-shape="level"], [data-shape="direction"]) .mark-bar .record,
+        .clip[data-tool="lanes"][data-shape="direction"] .mark-bar .job-actions { display: none; }
         .clip .chips { flex-wrap: nowrap; }
-        /* Wave first, then what the job needs, then its buttons; the jobs along the bottom, below the body. */
+        /* Wave first, then its buttons, then what the job needs; the jobs along the bottom, below the body. */
         .clip-body { display: flex; flex-direction: column; }
         .clip-body > .chips { order: 1; }
         .clip-body > .clip-grid { order: 2; }
-        .clip-body > :is(.selection-bar, .detail, .clip-note, .lane-rows, .heard-rows) { order: 3; }
-        .clip-body > .mark-bar { order: 4; }
-        .clip-body > .record-pad { order: 5; }
+        .clip-body > .mark-bar { order: 3; }
+        .clip-body > .record-pad { order: 4; }
+        .clip-body > :is(.selection-bar, .detail, .clip-note, .lane-rows, .heard-rows) { order: 5; }
         .sounds .clip .chip { flex: none; min-height: 36px; }
       }
       .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
