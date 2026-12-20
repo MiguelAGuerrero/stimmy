@@ -398,7 +398,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
    * the sound is set to, unless `loop` says otherwise (recording along). It
    * plays the sound's part (a trimmed sound's), or `range` (a selection heard).
    */
-  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false, loop = record.loop ?? false, range?: Span, strength = 1) => {
+  const play = async (record: SoundRecord, from = 0, ended?: () => void, choose = true, overlap = false, loop = record.loop ?? false, range?: Span, strength = 1, rate = 1) => {
     // Before anything is awaited, while still inside the touch that asked: iOS starts audio only there.
     player.unlock();
     if (choose) chosen = record.id;
@@ -416,7 +416,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         ended?.();
         show();
         hooks.changed();
-      }, from, overlap, loop, strength);
+      }, from, overlap, loop, strength, rate);
       hintSilent();
       // A sound nothing listens to plays but moves nothing: say so (47.L4).
       const words = wordsOf(record);
@@ -689,7 +689,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   const editor = createClipEditor($<HTMLElement>(".clip"), player, {
     buffer: bufferOf,
-    play: (record, from, ended, loop, range) => play(record, from, ended, true, false, loop, range),
+    play: (record, from, ended, loop, range, rate) => play(record, from, ended, true, false, loop, range, 1, rate),
     stop: (record) => {
       player.stop(record.id);
       show();

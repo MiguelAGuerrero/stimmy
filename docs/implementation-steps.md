@@ -1452,6 +1452,10 @@ The owner: "proceed to implementing the rest of the rich interactive environment
 
 The owner: "let's add time markers in the sound editor so that you can see where, just for reference, and allow snapping". A sound keeps its **time markers** (`markers` on `SoundRecord`, in the file's seconds, in order; `toggleMarker`, `snapTo` in `web/sources/markers.ts`). **⚑ Marker** (and the M key) adds one at the playhead or the cursor, or takes away the one there; each is one Undo step. They are drawn over every lane as a dashed yellow line with a flag at the top. **Snap** (on by default) lands what is dragged within 12 px of a marker on it: a beat placed or moved, a hold drawn or its edges, a level point, a trim handle. Not yet: dragging a marker, naming one, or snapping to beats of the tempo. Checked: type check, 309 tests, build; on an emulated phone, markers at 0.50 and 1.00 s, and a touch on the beat lane just past 1.00 s placed the beat at 1.00 s.
 
+### Step 96: playback speed in the sound editor, for placing marks precisely (the owner's ask)
+
+The owner: "also have playback speed for precise mark placement". The sound editor's **Speed** button goes 1×, ½×, ¼× (and is lit when slowed). The editor's own playback plays at it: Play, a touch on the wave, Record along, and switching Loop while playing; switched while playing, the sound goes on from where it is at the new speed. Pads, Preview and loops in Play stay at 1×. A voice has a `rate` (`web/audio/player.ts`: the source's playback rate, and its position moving at that speed), so the playhead, the marks it gives the scene, and Record along, which times presses by the sound's position, all follow the slowed sound: a beat tapped at ¼× lands where it was heard. Web Audio slows as tape does, so slower is lower. Checked: type check, 310 tests, build; on an emulated phone, the 2 s wind-up played for 2.0 s at 1× and 8.0 s at ¼×.
+
 ## Not built yet, or open
 
 | Item | Status |

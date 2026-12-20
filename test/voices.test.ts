@@ -7,6 +7,7 @@ class FakeParam { value = 1; setValueAtTime() {} linearRampToValueAtTime() {} }
 class FakeSource {
   buffer: unknown;
   loop = false;
+  playbackRate = { value: 1 };
   loopStart = 0;
   loopEnd = 0;
   onended: (() => void) | null = null;
@@ -134,4 +135,15 @@ test("a voice plays its part of the buffer: from its start, to its end; looping,
   assert.ok(Math.abs(round.position() - 1.5) < 1e-9, "2.5 + 1 s goes round to 1.5");
   assert.ok(Math.abs(round.travelled() - 2.5) < 1e-9, "2.5 s into its part");
   void ctx;
+});
+
+test("a voice at half speed moves through its sound half as fast, its source told so", () => {
+  const player = createPlayer();
+  started.length = 0;
+  const slow = player.play("a", { duration: 4 } as AudioBuffer, { start: 0, end: 4 }, () => undefined, 1, false, false, 1, 0.5);
+  assert.equal(started.at(-1)!.playbackRate.value, 0.5);
+  const t0 = FakeContext.last!.currentTime;
+  FakeContext.last!.currentTime = t0 + 2;
+  assert.ok(Math.abs(slow.position() - 2) < 1e-9, "2 s at half speed is 1 s of sound");
+  assert.equal(slow.rate, 0.5);
 });

@@ -56,7 +56,7 @@ export interface ClipHost {
    * loops if the sound is set to, unless `loop` says otherwise. It plays the
    * sound's part, or `range` (a selection, heard even outside the part).
    */
-  play(record: SoundRecord, from: number, ended?: () => void, loop?: boolean, range?: { start: number; end: number }): Promise<void>;
+  play(record: SoundRecord, from: number, ended?: () => void, loop?: boolean, range?: { start: number; end: number }, rate?: number): Promise<void>;
   stop(record: SoundRecord): void;
   /** Keep the changed record, and show it. */
   save(record: SoundRecord): void;
@@ -143,6 +143,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     <div class="mark-bar" role="toolbar" aria-label="Sound editor">
       <div role="group" aria-label="Transport">
         ${tool("play", "▶", "Play", "Play the selection, or from the cursor (Space)")}
+        ${tool("speed", "1×", "Speed", "Playback speed in the editor: 1×, ½×, ¼×, to place marks precisely (slower is lower, as tape)")}
         ${tool("loop-toggle", "⟳", "Loop", "Loop: when it ends it plays again from the start, its marks with it, until stopped; its pad starts and stops it", true)}
       </div>
       <div role="group" aria-label="Tools">
@@ -239,7 +240,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const toolbar = $<HTMLElement>(".mark-bar");
   // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
   const JOBS: Record<string, string> = {
-    play: "view trim lanes heard", "loop-toggle": "view trim lanes heard", undo: "view trim lanes heard", redo: "view trim lanes heard",
+    play: "view trim lanes heard", speed: "view trim lanes", "loop-toggle": "view trim lanes heard", undo: "view trim lanes heard", redo: "view trim lanes heard",
     trim: "trim", "trim-silence": "trim", "apply-trim": "trim", "select-tool": "trim", "hand-tool": "trim",
     wand: "lanes", record: "lanes", follow: "lanes", "add-point": "lanes", marker: "view trim lanes", snap: "trim lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
   };
@@ -513,7 +514,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     host.say("Recording: play along on the pad, or with H and N. Your marks replace the old ones.");
     const it = recording;
     // Recording along plays it once, looping or not: the marks are of one pass.
-    await host.play(record, 0, finish, false);
+    await host.play(record, 0, finish, false, undefined, speed);
     it.started = true;
     // It could not play: nothing to record along with.
     if (recording === it && player.playing(record.id) === undefined) finish();
@@ -597,7 +598,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     // A selection plays as it is, even outside the part (to hear what widening it would bring); else the part, from the cursor within it.
     const part = partOf(record);
     const from = selection?.start ?? (cursor < part.start || cursor >= part.end ? part.start : cursor);
-    void host.play(record, from, undefined, undefined, selection).then(() => {
+    void host.play(record, from, undefined, undefined, selection, speed).then(() => {
       playTo = selection === undefined || record === undefined ? undefined : { play: player.playing(record.id), at: selection.end };
     });
   });
@@ -802,7 +803,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     // A touch: the cursor goes there and it plays; outside the selection, the selection goes.
     cursor = g.t;
     if (selection !== undefined && (g.t < selection.start || g.t > selection.end)) select(undefined);
-    void host.play(record, cursor);
+    void host.play(record, cursor, undefined, undefined, undefined, speed);
   };
   waveCanvas.addEventListener("pointerup", waveEnd);
   waveCanvas.addEventListener("pointercancel", waveEnd);
@@ -946,6 +947,23 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     snapButton.setAttribute("aria-pressed", String(snapping));
     host.say(snapping ? "Snapping to markers." : "Snapping off.");
   });
+  // The editor's playback speed: slower to place marks precisely. Pads, Preview and loops play at 1×.
+  const SPEEDS = [1, 0.5, 0.25] as const;
+  const SPEED_TEXT: Record<number, string> = { 1: "1×", 0.5: "½×", 0.25: "¼×" };
+  let speed: number = 1;
+  const speedButton = $<HTMLButtonElement>(".speed");
+  speedButton.setAttribute("aria-pressed", "false");
+  speedButton.setAttribute("aria-label", "Speed 1×");
+  speedButton.addEventListener("click", () => {
+    speed = SPEEDS[(SPEEDS.indexOf(speed as (typeof SPEEDS)[number]) + 1) % SPEEDS.length]!;
+    setTool(speedButton, SPEED_TEXT[speed]!, "Speed");
+    speedButton.setAttribute("aria-label", `Speed ${SPEED_TEXT[speed]}`);
+    speedButton.setAttribute("aria-pressed", String(speed !== 1));
+    host.say(speed === 1 ? "Playing at full speed." : `Playing at ${SPEED_TEXT[speed]} speed, lower as tape: marks land where you hear them.`);
+    // Playing, it goes on from where it is at the new speed.
+    const playing = record && player.playing(record.id);
+    if (record !== undefined && playing !== undefined && recording === undefined) void host.play(record, playing.position(), undefined, undefined, selection, speed);
+  });
   const loopToggle = $<HTMLButtonElement>(".loop-toggle");
   loopToggle.addEventListener("click", () => {
     if (record === undefined || recording !== undefined) return;
@@ -954,7 +972,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     host.save(next);
     host.say(next.loop ? `${next.name} loops: it plays round until stopped, and its pad starts and stops it.` : `${next.name} plays once.`);
     // Playing, it goes on from where it is, looping now or not.
-    if (playing !== undefined) void host.play(next, playing.position());
+    if (playing !== undefined) void host.play(next, playing.position(), undefined, undefined, undefined, playing.rate);
   });
   const describePoint = (word: string, p: LevelPoint) => `${plainName(word)} ${p.value.toFixed(2)} at ${p.at.toFixed(2)} s`;
 
