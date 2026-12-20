@@ -160,3 +160,12 @@ The effects are one pure module, `web/sources/fx.ts`. It hears every act and giv
 
 An effect's acts are marked `effect`, so loops record only what the person did. The ring's menu keeps its per-loop effects.
 
+**As built (steps 104 to 107):** the rest of the mockup.
+- **Echo Out** (a ring's menu): a loop stops into echoes of its last beat, a beat apart.
+- **Stems**: chips per input or sound. In a ring's menu they act on that loop; in the FX row, on every loop (a mute group).
+- **Conditional trigs**: a ring's menu opens Trigs, where each mark can play always, 1 of 2, every 4th, not 1st, in a fill (FX row's Fill) or on a seeded 50%. Acts carry a `mark` from close.
+- **Slices**: the FX row's Slices; each beat of a sound is a pad playing to the next beat, as a source `sound:<id>#<n>` that loops and effects can start.
+- **The XY pad**: the FX row's ✛ XY. Across is speed in steps, up is fade; it snaps back on lifting unless 🔒 Keep.
+
+The mockup's gestures changed where they would have taken a tap from something that already had one: Trigs and Slices open from menus rather than from holding a ring or a pad.
+

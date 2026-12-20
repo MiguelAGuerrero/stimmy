@@ -1623,6 +1623,28 @@ Checked: type check, 351 tests (1 new), build. On an emulated iPhone with the ex
 - A loop of it replayed it, and its stem read "wind-up 1".
 - No page errors.
 
+### Step 107: the XY pad (the rest of docs/mockups/dj.html, 4)
+
+- **✛ XY**, in the FX row, turns the scene above the controls into a pad for every loop, as on a Kaoss Pad:
+  - **Across** sets the speed, in steps of ½, ¾, 1, 1.5 and 2.
+  - **Up** sets how fast the loops fade, up to 30% a pass; the bottom fifth is steady.
+  - A readout shows "speed ×2 · fade 16%", and a puck follows the finger.
+- **Lifting** puts each loop back as it was: its fade, and its place in step with the shared clock.
+- **🔒 Keep** leaves the loops where the pad put them. Turning Keep off puts them back as they were before.
+- Hiding the FX row hides the pad. Leaving Play hides it too.
+- **Pure** (`web/sources/loop.ts`): `LoopPlay.rate` (advance moves `dt × rate`), `RATES` and `rateAt`. A loop at another rate drifts until `reshape` puts it back in step.
+- The pad is drawn in the scene's own layer, under the controls, and ends where they begin, so all of it can be reached.
+
+Differs from the mockup: the pad acts on every loop, not on chosen rings.
+
+Checked: type check, 352 tests (1 new), build. On an emulated iPhone, a 3-beat loop:
+- The top right read "speed ×2 · fade 16%" and the ring read "fading"; the bottom left read "speed ×0.5 · fade 0%".
+- Lifting read "×1 · 0%". Kept, ×2 stayed after lifting; unkept, ×1 again.
+- The FX toggle stayed reachable, and hiding the row hid the pad.
+- No page errors.
+
+That completes docs/mockups/dj.html: momentary or latched (99), roll (103), Echo Out (104), the XY pad (107), slices (106), conditional trigs (105) and stems (104).
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -1642,6 +1664,6 @@ Checked: type check, 351 tests (1 new), build. On an emulated iPhone with the ex
 | Event times finer than a step | Sounds are read at each step's own time (step 59); taps still land on a frame's first step. Needs gestures to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | A folded Debug section in the Inspector (step 41) |
-| Operations on signals over time: echo, propagation, a shared clock, decay, halve and double (docs/loops-plan.md) | Loops of the person's acts (step 74), a shared clock (81), decay and halve/double (94), momentary or latched (99), the FX row with Roll and Echo on loops and live input (103) built; Echo Out on one loop, the XY pad, slices, conditions and stems proposed (docs/mockups/dj.html) |
+| Operations on signals over time: echo, propagation, a shared clock, decay, halve and double (docs/loops-plan.md) | Loops of the person's acts (step 74), a shared clock (81), decay and halve/double (94), momentary or latched (99), the FX row with Roll and Echo on loops and live input (103), Echo Out and stems (104), conditional trigs (105), slices (106) and the XY pad (107) built: all of docs/mockups/dj.html (docs/mockups/dj.html) |
 | Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in the page; the Graph shows them on the scene's inputs (step 65) |
 | The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true while breathing is assigned. With breathing unassigned the page rests (step 22) |

@@ -190,3 +190,14 @@ test("slices: each beat starts a slice that runs to the next, the last to the pa
   assert.deepEqual(parseSoundSource("sound:abc"), { id: "abc" });
   assert.equal(parseSoundSource("metronome"), undefined);
 });
+
+test("XY: across the pad, speeds in steps from half to double; a loop at a rate moves that much faster, and reshape puts it back in step", async () => {
+  const { rateAt } = await import("../web/sources/loop.ts");
+  assert.deepEqual([0, 0.3, 0.5, 0.7, 1].map(rateAt), [0.5, 0.75, 1, 1.5, 2]);
+  const loop: Loop = { acts: [{ ...hold(true), at: 0.5 }, { ...hold(false), at: 0.6 }], length: 2, origin: 0 };
+  const playing = play(loop, 1, 0);
+  playing.rate = 2;
+  assert.equal(advance(playing, 0.32).length, 2, "0.64 beats of the loop in 0.32 of the clock");
+  reshape(playing, loop, 0.32);
+  assert.ok(Math.abs(playing.position - 0.32) < 1e-9);
+});

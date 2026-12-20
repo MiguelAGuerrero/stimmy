@@ -168,6 +168,7 @@
       .fx-row[hidden] { display: none; }
       .fx-row button { pointer-events: auto; flex: 1 1 0; min-width: 52px; min-height: 52px; padding: 0 8px; border-radius: 12px; background: #1c1f30e6; border: 1px solid #2e3250; color: #d8d8e0; font-size: 15px;
         touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      .fx-row .xy { white-space: nowrap; }
       .fx-row .roll, .fx-row .echo { flex-grow: 1.4; border-color: #4a5280; }
       .fx-row button:disabled { opacity: 0.35; }
       .fx-row button[aria-pressed="true"], .fx-row button[aria-pressed="true"]:hover:not(:disabled) { background: #2b3070; border-color: #8f96ff; color: #fff; }
@@ -181,6 +182,19 @@
       .fx-row .slice-pad small { font-size: 10px; color: #a8acc4; }
       .fx-row .slice-pad:active { background: #4a3f1c; border-color: #ffd35a; }
       .slice-none { margin: 0; padding: 6px 8px; border-radius: 8px; background: #0b0c14cc; font-size: 12px; color: #a8acc4; }
+      /* The XY pad: the scene as a pad for every loop, under the controls (web/ui/looper.ts). */
+      .xy-pad { position: fixed; inset: 0; z-index: 1; touch-action: none; border-bottom: 1px solid #4a5280; background: radial-gradient(circle at 50% 45%, #1e244833, #07070caa);
+        background-image: linear-gradient(#ffffff10 1px, transparent 1px), linear-gradient(90deg, #ffffff10 1px, transparent 1px); background-size: 20% 25%; }
+      .xy-pad[hidden] { display: none; }
+      body:not([data-mode="play"]) .xy-pad { display: none; }
+      .xy-label { position: absolute; padding: 2px 8px; border-radius: 8px; background: #0b0c14cc; color: #c8ccff; font-size: 12px; pointer-events: none; }
+      .xy-label.left { left: 10px; top: 55%; } .xy-label.right { right: 10px; top: 55%; }
+      .xy-label.top { top: calc(64px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); } .xy-label.bottom { bottom: 8px; left: 50%; transform: translateX(-50%); }
+      .xy-readout { position: absolute; top: 40%; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 10px; background: #0b0c14dd; color: #fff; font: 600 15px ui-monospace, Menlo, monospace; pointer-events: none; white-space: nowrap; }
+      .xy-puck { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; border: 2px solid #c8ccff; background: #8f96ff44; box-shadow: 0 0 24px #8f96ff; pointer-events: none; }
+      .xy-puck[hidden] { display: none; }
+      .xy-lock { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); min-height: 44px; padding: 0 12px; border-radius: 10px; background: #1c1f30e6; border: 1px solid #2e3250; color: #d8d8e0; }
+      .xy-lock[aria-pressed="true"] { background: #2b3070; border-color: #8f96ff; color: #fff; }
       .fx-hint { position: absolute; left: 4px; top: 0; padding: 1px 6px; border-radius: 6px; background: #0b0c14cc; font-size: 11px; color: #a8acc4; pointer-events: none; }
       .tempo-cells { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; height: 22px; }
       .tempo-cells span { border-radius: 3px; background: #1a1c2acc; }

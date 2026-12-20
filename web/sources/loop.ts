@@ -131,6 +131,8 @@ export interface LoopPlay {
   count: number;
   /** A fill is held: marks set to "fill" play. */
   fill: boolean;
+  /** How fast it plays against the shared clock: 1, in step. Any other rate drifts until `reshape` puts it back in step. */
+  rate: number;
 }
 
 /** What a loop's passes give now, as a share of their strength. */
@@ -208,7 +210,7 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
  * that is its beginning.
  */
 export function play(loop: Loop, n: number, now = loop.origin): LoopPlay {
-  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map(), decay: 0, pass: 0, faded: false, silenced: new Set(), conditions: new Map(), count: 0, fill: false };
+  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map(), decay: 0, pass: 0, faded: false, silenced: new Set(), conditions: new Map(), count: 0, fill: false, rate: 1 };
 }
 
 /**
@@ -241,7 +243,7 @@ export function advance(play: LoopPlay, dt: number): Act[] {
   if (play.faded) return [];
   const { acts, length } = play.loop;
   const from = play.position;
-  let to = from + dt;
+  let to = from + dt * play.rate;
   const due: Act[] = [];
   const take = (a: number, b: number, end: boolean) => {
     const level = levelOf(play);
@@ -363,6 +365,12 @@ export function stemsOf(loop: Loop): Target[] {
   for (const act of (loop.made ?? loop).acts) if (!seen.has(targetKey(act.target))) seen.set(targetKey(act.target), act.target);
   return [...seen.values()];
 }
+
+/** XY rates across a pad, slowest to fastest: halving and doubling the speed, with the steps between. */
+export const RATES = [0.5, 0.75, 1, 1.5, 2] as const;
+
+/** The rate at `x` across a pad, from 0 (left) to 1 (right), in steps. */
+export const rateAt = (x: number): number => RATES[Math.min(RATES.length - 1, Math.max(0, Math.floor(x * RATES.length)))]!;
 
 /** Mute or play one stem of a loop; muting lets go of what it holds there (the acts returned). */
 export function silence(play: LoopPlay, target: Target, muted: boolean): Act[] {

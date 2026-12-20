@@ -28,7 +28,7 @@
 // Loops are live only.
 
 import type { Acts, Target } from "../acts.ts";
-import { advance, close, CONDITIONS, lastActs, type Condition, letGo, levelOf, marksOf, play, record, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, startRecording, type Loop, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
+import { advance, close, CONDITIONS, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, record, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, startRecording, type Loop, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { busy, createFx, due, echoOut, hear, passes, pending, ROLL, setRoll } from "../sources/fx.ts";
 import { alignAdaptive, bpm, sixteenthOf, SIXTEENTH, BEATS_PER_BAR, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
@@ -211,6 +211,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   /** Slices: a sound's beats as pads, each playing to the next beat (web/sources/slices.ts). */
   const sliceRow = Object.assign(document.createElement("div"), { className: "slice-row", hidden: true });
   fxRow.append(sliceRow);
+  const xyFx = fxButton("xy", "✛ XY", "XY pad: the scene becomes a pad for every loop, across for its speed, up for how fast it fades");
+  xyFx.setAttribute("aria-pressed", "false");
   /** Mute groups: every loop's stems, a chip mutes that part in every loop. */
   const fxStems = Object.assign(document.createElement("div"), { className: "loop-stems fx-stems" });
   fxRow.append(fxStems);
@@ -220,6 +222,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     fxRow.hidden = !fxRow.hidden;
     fxToggle.setAttribute("aria-pressed", String(!fxRow.hidden));
     fxToggle.setAttribute("aria-label", fxRow.hidden ? "Effects: show the row of effects" : "Effects: hide the row of effects");
+    // The XY pad goes with the row that opened it.
+    if (fxRow.hidden && !xy.hidden) xyFx.click();
   });
   /** Tap tempo's taps, in the page's seconds. */
   const taps: number[] = [];
@@ -504,6 +508,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     ring.element.remove();
     rings.splice(rings.indexOf(ring), 1);
     rolled.delete(ring);
+    xyKept.delete(ring);
     if (chosen === ring) closeMenu();
   };
   const openMenu = (ring: Ring) => {
@@ -684,6 +689,109 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       sliceRow.append(group);
     }
   };
+  // The XY pad (Kaoss-style): with XY on, the scene is a pad for every loop.
+  // Across sets its speed, in steps from half to double; up sets how fast it
+  // fades. Lifting puts each loop back as it was, in step with the clock;
+  // 🔒 keeps where the finger left them.
+  const XY_FADE = 0.3;
+  const xy = Object.assign(document.createElement("div"), { className: "xy-pad", hidden: true });
+  xy.innerHTML = `<span class="xy-label left">½ speed</span><span class="xy-label right">×2 speed</span><span class="xy-label top">fades fast</span><span class="xy-label bottom">steady</span><span class="xy-readout"></span><i class="xy-puck" hidden></i>`;
+  const xyLock = Object.assign(document.createElement("button"), { type: "button", className: "xy-lock", textContent: "🔒 Keep" });
+  xyLock.setAttribute("aria-pressed", "false");
+  xyLock.setAttribute("aria-label", "Keep: lifting leaves the loops where the pad put them");
+  xy.append(xyLock);
+  // Beside the looper, in the same layer as the scene: under the controls, over the scene.
+  container.before(xy);
+  const xyReadout = xy.querySelector<HTMLElement>(".xy-readout")!;
+  const xyPuck = xy.querySelector<HTMLElement>(".xy-puck")!;
+  let xyKeep = false;
+  /** Each loop as it was before the finger came down, to put back on lifting. */
+  let xyBefore: Map<Ring, { decay: number; pass: number; rate: number }> | undefined;
+  let xyPointer: number | undefined;
+  /** Kept: each loop as it was before the pad first moved it, to put back when no longer kept. */
+  const xyKept = new Map<Ring, { decay: number; pass: number; rate: number }>();
+  const xyText = (rate: number, fade: number) => `speed ×${+rate.toFixed(2)} · fade ${Math.round(fade * 100)}%`;
+  const xyShow = () => {
+    const first = playing()[0];
+    xyReadout.textContent = first === undefined ? "Record a loop: the pad plays with it" : xyText(first.play.rate, first.play.decay);
+  };
+  const xyAt = (event: PointerEvent) => {
+    const box = xy.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+    const y = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height));
+    xyPuck.hidden = false;
+    xyPuck.style.left = `${x * 100}%`;
+    xyPuck.style.top = `${y * 100}%`;
+    const rate = rateAt(x);
+    // The bottom fifth is steady: no fade.
+    const fade = Math.max(0, (0.8 - y) / 0.8) * XY_FADE;
+    for (const ring of playing()) {
+      ring.play.rate = rate;
+      if (Math.abs(ring.play.decay - fade) > 0.005) setDecay(ring.play, fade);
+    }
+    xyShow();
+  };
+  xy.addEventListener("pointerdown", (event) => {
+    if (event.target !== xy && !(event.target as Element).classList?.contains("xy-label")) return;
+    if (xyPointer !== undefined) return;
+    xyPointer = event.pointerId;
+    xy.setPointerCapture(event.pointerId);
+    xyBefore = new Map(playing().map((ring) => [ring, { decay: ring.play.decay, pass: ring.play.pass, rate: ring.play.rate }]));
+    xyAt(event);
+  });
+  xy.addEventListener("pointermove", (event) => {
+    if (event.pointerId === xyPointer) xyAt(event);
+  });
+  const xyLift = (event: PointerEvent) => {
+    if (event.pointerId !== xyPointer) return;
+    xyPointer = undefined;
+    xyPuck.hidden = true;
+    if (xyKeep && xyBefore !== undefined) for (const [ring, was] of xyBefore) if (!xyKept.has(ring)) xyKept.set(ring, was);
+    if (!xyKeep && xyBefore !== undefined) {
+      for (const [ring, was] of xyBefore) {
+        if (!alive(ring)) continue;
+        ring.play.decay = was.decay;
+        ring.play.pass = was.pass;
+        ring.play.rate = was.rate;
+        // Back in step: where the shared clock says it would be.
+        if (was.rate === 1) reshapeRing(ring, ring.play.loop);
+      }
+    }
+    xyBefore = undefined;
+    xyShow();
+    show();
+  };
+  xy.addEventListener("pointerup", xyLift);
+  xy.addEventListener("pointercancel", xyLift);
+  xyLock.addEventListener("click", () => {
+    xyKeep = !xyKeep;
+    xyLock.setAttribute("aria-pressed", String(xyKeep));
+    // No longer kept: each loop as it was before the pad moved it, in step again.
+    if (!xyKeep) {
+      for (const [ring, was] of xyKept) {
+        if (!alive(ring)) continue;
+        ring.play.decay = was.decay;
+        ring.play.pass = was.pass;
+        ring.play.rate = was.rate;
+        reshapeRing(ring, ring.play.loop);
+      }
+      xyKept.clear();
+      xyShow();
+      show();
+    }
+  });
+  /** The pad ends where the controls begin: all of it can be reached. */
+  const xyFit = () => {
+    if (!xy.hidden) xy.style.bottom = `${Math.max(0, window.innerHeight - container.getBoundingClientRect().top)}px`;
+  };
+  new ResizeObserver(xyFit).observe(container);
+  window.addEventListener("resize", xyFit);
+  xyFx.addEventListener("click", () => {
+    xy.hidden = !xy.hidden;
+    xyFit();
+    xyFx.setAttribute("aria-pressed", String(!xy.hidden));
+    xyShow();
+  });
   /** A fill held: marks whose trig is "fill" play. Loops made meanwhile join it. */
   let filling = false;
   const setFill = (on: boolean) => {
@@ -812,6 +920,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     active: () => recording !== undefined || rings.length > 0 || busy(fx),
     leave() {
       closeMenu();
+      xy.hidden = true;
+      xyFx.setAttribute("aria-pressed", "false");
       if (recording?.start !== undefined) closeNow(now());
       else if (recording !== undefined) stopRecording();
       showAll();
