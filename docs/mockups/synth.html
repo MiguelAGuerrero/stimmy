@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<!--
+  A mockup of a synthesizer in the Sounds panel, phone first: make a sound
+  rather than import one. Two kinds, one editor: a Shot (one sound: a blip, a
+  chime, a whoosh) and a Phrase (notes in a scale, on a step grid, played by a
+  voice). Both are baked into a clip and kept with the imported sounds; the
+  recipe is kept too, to edit later and, one day, to play live.
+
+  Unlike the other mockups, the two editors here are a working sketch: the
+  sounds are real (Web Audio), and Keep downloads a WAV that today's app can
+  import. The first and last screens are static. Effects are folded: the next
+  step, not this one. The screenshot in this folder was taken from it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy sounds: a synthesizer (mockup)</title>
+<meta name="claude:search" content="A phone-first mockup of a small synthesizer for making sound effects and short melodic phrases. Tap a pad, drag sliders for tone, pitch and envelope, roll dice for new sounds, and draw notes on a step grid in a scale. Dark editor screens side by side, like a tiny DAW or sfxr-style sound maker.">
+<style>
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+    --r1: 6px; --r2: 10px;
+    --t-label: 11px; --t-body: 13px; --t-title: 15px;
+    --bg: #07080d; --panel: #0d0e16; --raised: #141623; --line: #23263a; --line2: #2f3350;
+    --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080;
+    --accent: #7f95ff; --note: #6bdfb0; --shot: #ffc46b; --moment: #ffb36b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 32px; background: #05060a; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 var(--s2); font-size: 22px; font-weight: 600; }
+  .lead { max-width: 1000px; margin: 0 0 var(--s6); color: var(--dim); font-size: 14px; }
+  .lead b { color: var(--text); }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  figure { margin: 0; width: 360px; max-width: 100%; }
+  figcaption { margin-top: var(--s3); color: var(--dim); font-size: 12.5px; }
+  figcaption b { color: var(--text); }
+  .live { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #163028; color: var(--note); font-size: 10px; font-weight: 600; letter-spacing: .04em; vertical-align: 1px; }
+  section.notes { max-width: 1000px; margin-top: 40px; color: var(--dim); font-size: 13.5px; }
+  section.notes h2 { color: var(--text); font-size: 16px; margin: 24px 0 8px; }
+  section.notes li { margin: 4px 0; }
+  section.notes b { color: var(--text); }
+  @media (max-width: 500px) { body { padding: 12px; } .row { gap: 24px; } }
+
+  /* ---------------------------------------------------------------- the phone */
+  .phone { position: relative; width: 360px; max-width: 100%; height: 740px; overflow: hidden; background: var(--bg); border: 1px solid #1c1f30; border-radius: 28px; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: center; gap: var(--s2); height: 52px; padding: 0 var(--s3); border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+  .top .title { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top .title small { margin-left: var(--s1); color: var(--dim); font-weight: 400; font-size: var(--t-body); }
+  .back { color: var(--accent); font-size: var(--t-body); background: none; border: 0; padding: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .ibtn { display: inline-grid; place-items: center; min-width: 36px; height: 36px; padding: 0 var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); color: var(--text); font-size: 14px; }
+  .ibtn.primary { background: #1d2140; border-color: var(--accent); }
+  .ibtn.on { background: #163028; border-color: var(--note); color: var(--note); }
+  .body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s3) var(--s4) var(--s6); background: var(--panel); }
+  .tabs { display: grid; grid-template-columns: repeat(6, 1fr); height: 56px; border-top: 1px solid var(--line); background: var(--panel); flex: none; }
+  .tabs span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--faint); font-size: 10px; border-top: 2px solid transparent; }
+  .tabs span i { font-style: normal; font-size: 16px; }
+  .tabs span.on { color: var(--text); border-top-color: var(--accent); }
+
+  /* ---------------------------------------------------------------- pieces */
+  .seg { display: flex; border: 1px solid var(--line2); border-radius: var(--r1); overflow: hidden; }
+  .seg button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border: 0; border-left: 1px solid var(--line2); background: var(--raised); color: var(--dim); font-size: var(--t-body); }
+  .seg button:first-child { border-left: 0; }
+  .seg button.on { background: #1d2140; color: var(--text); }
+  .seg.small button { height: 30px; font-size: 12px; }
+  .section { display: flex; align-items: center; gap: var(--s2); height: 32px; margin-top: var(--s3); color: var(--dim); font-size: var(--t-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .section .grow { flex: 1; }
+  .section .aside { color: var(--faint); font-weight: 400; letter-spacing: 0; text-transform: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { height: 32px; padding: 0 var(--s3); border-radius: 16px; border: 1px solid var(--line2); background: var(--raised); color: var(--text); font-size: 12.5px; }
+  .chip.on { border-color: var(--shot); color: var(--shot); background: #2a2212; }
+  .chip.act { border-color: var(--accent); color: var(--accent); background: #151a33; }
+  .wave { position: relative; height: 64px; margin-top: var(--s3); border-radius: var(--r2); background: #0a0b12; border: 1px solid var(--line); overflow: hidden; }
+  .wave svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .wave .len { position: absolute; right: 6px; top: 4px; font: 10px ui-monospace, monospace; color: var(--faint); }
+  .pad { display: grid; place-items: center; width: 100%; height: 96px; margin-top: var(--s3); border-radius: 14px; border: 1px solid #4a4020; background: radial-gradient(circle at 50% 40%, #3a2f14, #1a160c 70%); color: var(--shot); font-size: 13px; touch-action: manipulation; user-select: none; }
+  .pad:active, .pad.hit { background: radial-gradient(circle at 50% 40%, #6a5420, #2a220f 70%); }
+  .pad b { display: block; font-size: 22px; text-align: center; }
+  .slider { display: grid; grid-template-columns: 64px 1fr 58px; align-items: center; gap: var(--s2); height: 40px; }
+  .slider label { color: var(--dim); font-size: 12.5px; }
+  .slider output { font: 12px ui-monospace, monospace; color: var(--text); text-align: right; }
+  input[type=range] { width: 100%; height: 32px; margin: 0; background: none; -webkit-appearance: none; appearance: none; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #23263a; }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: #23263a; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--text); border: 3px solid #1d2140; }
+  input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--text); border: 3px solid #1d2140; }
+  .env { width: 100%; height: 72px; margin-top: var(--s1); border-radius: var(--r2); background: #0a0b12; border: 1px solid var(--line); }
+  .folded { display: flex; align-items: center; justify-content: space-between; height: 44px; margin-top: var(--s4); padding: 0 var(--s3); border-radius: var(--r2); border: 1px dashed var(--line2); color: var(--faint); font-size: 12.5px; }
+  .folded b { color: var(--dim); font-weight: 500; }
+  .hint { margin-top: var(--s2); color: var(--faint); font-size: 12px; }
+  select { height: 32px; padding: 0 var(--s2); border-radius: var(--r1); border: 1px solid var(--line2); background: var(--raised); color: var(--text); font: inherit; font-size: 12.5px; }
+  .line { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s2); }
+  .line .grow { flex: 1; }
+  .line label { color: var(--dim); font-size: 12.5px; }
+
+  /* The step grid: 8 rows of a scale, 8 steps a page, two pages. */
+  .grid { display: grid; grid-template-columns: 34px 1fr; margin-top: var(--s2); }
+  .names div { height: 36px; display: flex; align-items: center; font: 11px ui-monospace, monospace; color: var(--faint); }
+  .names div.root { color: var(--dim); }
+  .cells { position: relative; height: 288px; border-radius: var(--r1); background: #0a0b12; border: 1px solid var(--line); overflow: hidden; touch-action: none; }
+  .band { position: absolute; left: 0; right: 0; height: 36px; border-top: 1px solid #ffffff08; }
+  .band.root { background: #ffffff06; }
+  .col { position: absolute; top: 0; bottom: 0; border-left: 1px solid #ffffff0a; }
+  .col.beat { border-left-color: #ffffff1c; }
+  .noteb { position: absolute; height: 30px; margin-top: 3px; border-radius: 5px; background: color-mix(in srgb, var(--note) 70%, #000); border: 1px solid var(--note); box-shadow: 0 0 10px #6bdfb040; pointer-events: none; }
+  .noteb::after { content: ""; position: absolute; right: 3px; top: 8px; bottom: 8px; width: 2px; border-radius: 1px; background: #0008; }
+  .noteb.cut { border-right-style: dashed; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .playhead { position: absolute; top: 0; bottom: 0; background: #ffffff14; border-left: 2px solid #fff; pointer-events: none; display: none; }
+  .stepnums { display: grid; grid-template-columns: repeat(8, 1fr); margin-left: 34px; font: 10px ui-monospace, monospace; color: var(--faint); }
+  .stepnums span { padding-left: 4px; }
+
+  .toast { position: absolute; left: 16px; right: 16px; bottom: 16px; padding: 10px 12px; border-radius: var(--r2); background: #1d2140; border: 1px solid var(--accent); font-size: 12.5px; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: none; }
+
+  /* The static screens */
+  .list .item { display: flex; align-items: center; gap: var(--s3); height: 56px; border-bottom: 1px solid var(--line); }
+  .list .glyph { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r1); background: var(--raised); color: var(--dim); }
+  .list .item .grow { flex: 1; min-width: 0; }
+  .list .item small { display: block; color: var(--faint); font-size: 11.5px; }
+  .badge { padding: 1px 6px; border-radius: 8px; background: #2a2212; color: var(--shot); font-size: 10px; margin-left: 4px; }
+  .badge.n { background: #163028; color: var(--note); }
+  .shade { position: absolute; inset: 0; background: #000a; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--s4) var(--s4) var(--s6); border-radius: 16px 16px 0 0; background: var(--raised); border-top: 1px solid var(--line2); box-shadow: 0 -20px 40px #000a; display: flex; flex-direction: column; gap: var(--s3); }
+  .sheet h4 { margin: 0; font-size: var(--t-title); display: flex; justify-content: space-between; align-items: center; }
+  .sheet h4 small { color: var(--dim); font-weight: 400; font-size: 12px; }
+  .opt { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border-radius: var(--r2); background: #0d0e16; border: 1px solid var(--line2); }
+  .opt i { font-style: normal; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r2); font-size: 18px; }
+  .opt b { display: block; font-weight: 600; }
+  .opt small { color: var(--dim); font-size: 12px; }
+  .field { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 var(--s3); border-radius: var(--r1); border: 1px solid var(--line2); background: #0a0b12; }
+  .field em { color: var(--dim); font-style: normal; font-size: 12px; }
+  .check { display: flex; align-items: flex-start; gap: var(--s2); font-size: 12.5px; }
+  .check .box { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 4px; background: var(--accent); color: #0b0c13; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+  .check .box.off { background: none; border: 1px solid var(--line2); }
+  .check small { display: block; color: var(--faint); }
+  .big { height: 48px; border-radius: var(--r2); border: 1px solid var(--accent); background: #1d2140; font-weight: 600; font-size: 14px; }
+  .later { opacity: .5; }
+</style>
+</head>
+<body>
+<h1>Sounds: make one, don't only import it</h1>
+<p class="lead">
+  <b>New</b> in the Sounds panel offers <b>Import</b>, as now, beside <b>Make a shot</b> and <b>Make a phrase</b>.
+  A <b>shot</b> is one sound shaped by a handful of sliders, started from a preset or the dice. A <b>phrase</b> is notes on a step grid,
+  always in a scale so nothing sounds wrong, played by a <b>voice</b>: any preset, or any shot you made. <b>Keep</b> bakes it into a clip
+  that sits with the imported sounds, already marked, with its recipe kept so it can be opened and changed again.
+  <br><br>
+  The two middle screens <b>work</b>: tap the pad, drag the sliders, draw notes and press ▶. <b>Keep</b> bakes the clip and plays it back, and downloads it as a WAV to import into today's app (where the browser allows downloads).
+</p>
+
+<div class="row">
+
+  <!-- 1. The Sounds panel, New -->
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="title">Sounds <small>3</small></span><button class="ibtn primary">＋ New</button></div>
+      <div class="body list">
+        <div class="item"><span class="glyph">〰</span><span class="grow">Wind-up<small>2.0 s · example · 4 marks</small></span><span class="ibtn">▶</span></div>
+        <div class="item"><span class="glyph">〰</span><span class="grow">Rain on a tin roof<small>18.7 s · imported · 9 marks</small></span><span class="ibtn">▶</span></div>
+        <div class="item"><span class="glyph" style="color:var(--note)">♪</span><span class="grow">Rising pluck <span class="badge n">phrase</span><small>2.6 s · made · 6 marks</small></span><span class="ibtn">▶</span></div>
+      </div>
+      <div class="tabs"><span><i>⌂</i>Scene</span><span><i>☰</i>Hierarchy</span><span><i>◧</i>Inspector</span><span><i>⋈</i>Graph</span><span class="on"><i>♫</i>Sounds</span><span><i>▶</i>Play</span></div>
+      <div class="shade"></div>
+      <div class="sheet">
+        <h4>New sound <small>Cancel</small></h4>
+        <div class="opt"><i style="background:#1a1d2e;color:var(--dim)">⤒</i><span><b>Import a file</b><small>An audio file from this device, as now</small></span></div>
+        <div class="opt"><i style="background:#2a2212;color:var(--shot)">✦</i><span><b>Make a shot</b><small>One sound: a blip, a chime, a pop, a whoosh</small></span></div>
+        <div class="opt"><i style="background:#163028;color:var(--note)">♪</i><span><b>Make a phrase</b><small>Notes in a scale, on a grid, played by a voice</small></span></div>
+      </div>
+    </div>
+    <figcaption><b>1. New.</b> The head's Import becomes <b>＋ New</b>, a sheet of three. Made sounds sit in the same list as imported ones, tagged <i>shot</i> or <i>phrase</i>; the soundboard, marks, trim and loops treat them alike.</figcaption>
+  </figure>
+
+  <!-- 2. The shot editor (live) -->
+  <figure>
+    <div class="phone" id="ed-shot"></div>
+    <figcaption><b>2. A shot.</b><span class="live">WORKS</span> The pad plays it. Start from a <b>preset</b>, roll the <b>dice</b> for a new one, or <b>mutate</b> for a near neighbour. Three groups, each a few sliders: <b>Tone</b> (the wave and how bright), <b>Pitch</b> (where it starts, how far it slides, a wobble) and <b>Shape</b> (attack, decay, hold, release, drawn above them). The wave under the pad is the clip Keep would bake.</figcaption>
+  </figure>
+
+  <!-- 3. The phrase editor (live) -->
+  <figure>
+    <div class="phone" id="ed-phrase"></div>
+    <figcaption><b>3. A phrase.</b><span class="live">WORKS</span> Rows are the notes of a <b>scale</b> (pentatonic first, so any tap sounds good), columns are steps of the tempo: tap to place, drag right to hold, tap again to remove; more than one note in a column is a chord. The <b>voice</b> is any preset or any shot: pick <i>This shot</i> to hear screen 2's sound play the phrase. Same switch at the top: one editor, two kinds.</figcaption>
+  </figure>
+
+  <!-- 4. Keep -->
+  <figure>
+    <div class="phone">
+      <div class="top"><button class="back">‹ Sounds</button><span class="title">Phrase</span><span class="ibtn">▶</span><span class="ibtn primary">Keep</span></div>
+      <div class="body">
+        <div class="seg"><button>✦ Shot</button><button class="on">♪ Phrase</button></div>
+        <div class="wave" style="height:64px"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><path fill="#6bdfb0" opacity=".7" d="M0 20 L1 6 L5 16 L12 19 L13 8 L17 16 L24 19 L25 4 L29 15 L37 19 L38 7 L42 16 L50 19 L51 3 L55 15 L62 19 L75 2 L80 14 L90 19 L100 20 L90 21 L80 26 L75 38 L62 21 L55 25 L51 37 L50 21 L42 24 L38 33 L37 21 L29 25 L25 36 L24 21 L17 24 L13 32 L12 21 L5 24 L1 34 Z"/></svg></div>
+      </div>
+      <div class="shade"></div>
+      <div class="sheet">
+        <h4>Keep as a sound <small>Cancel</small></h4>
+        <div class="field"><span>Rising pluck</span><em>name</em></div>
+        <div class="field"><span style="font:13px ui-monospace,monospace">2.0 s <span style="color:var(--faint)">+ 0.6 s tail</span></span><em>1 bar at 120</em></div>
+        <div class="check"><span class="box">✓</span><span>Mark each note as a beat<small>Exact, from the notes: no wand needed. A held note is a hold.</small></span></div>
+        <div class="check"><span class="box">✓</span><span>Keep the recipe<small>Open it again from the list to change the notes or the voice, and Keep again.</small></span></div>
+        <div class="check"><span class="box off"></span><span>Loop when played<small>Without its tail, so it repeats on the bar.</small></span></div>
+        <div class="check later"><span class="box off"></span><span>Play it live from the scene<small>Later: the recipe as a voice the scene's notes drive, instead of a clip.</small></span></div>
+        <button class="big">Add to Sounds</button>
+      </div>
+    </div>
+    <figcaption><b>4. Keep.</b> Renders the sound offline (Web Audio's <code>OfflineAudioContext</code>), stores it as a WAV with the imported ones, and marks it from the notes, not by guessing. The recipe is plain data beside the clip: the first step towards playing it live.</figcaption>
+  </figure>
+</div>
+
+<section class="notes">
+  <h2>What this decides</h2>
+  <ul>
+    <li><b>One editor, two kinds.</b> A shot is a voice played once; a phrase is a voice played by notes. The voice (Tone, Pitch, Shape) is the same data in both, so anything learned on one works on the other.</li>
+    <li><b>Hand-rolled on Web Audio, no library.</b> An oscillator or noise, a low-pass filter, a gain envelope, a pitch slide and a wobble: about two hundred lines, as in this page. The app already writes WAVs (<code>wavFile</code>) and has a reverb. ZzFX's idea is borrowed: a sound is a short list of numbers.</li>
+    <li><b>Baked now, live later.</b> Keep stores a clip, so everything that works on sounds today works on these. The recipe kept beside it is what a live voice would read.</li>
+    <li><b>Phone first.</b> A step grid in a scale, 8 steps a page with big cells, rather than a piano roll. Sliders, not knobs.</li>
+    <li><b>Effects next.</b> Filter, delay and reverb as a folded section on both kinds, after the synth itself.</li>
+  </ul>
+  <h2>Open questions</h2>
+  <ul>
+    <li><b>Phrase length:</b> one bar of 16 steps here. Also 2 and 4 bars, and steps of a sixteenth or an eighth?</li>
+    <li><b>Tempo:</b> the project's tempo (step 81), or the phrase's own, as here?</li>
+    <li><b>Notes' strength:</b> every note the same here. A velocity per note (drag up and down on it) is easy to add.</li>
+    <li><b>Presets:</b> are these nine the right first set for feel-good sounds?</li>
+  </ul>
+</section>
+
+<script>
+"use strict";
+// ======================================================================
+// The voice: one note of a sound, on any AudioContext (live or offline).
+// p: the recipe, plain numbers; t: when; f: Hz; hold: seconds until release.
+// ======================================================================
+const noiseCache = new WeakMap();
+function noise(ctx) {
+  let b = noiseCache.get(ctx);
+  if (!b) {
+    b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = b.getChannelData(0);
+    let s = 22222; // a fixed seed, so a bake is the same every time
+    for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = s / 1073741823.5 - 1; }
+    noiseCache.set(ctx, b);
+  }
+  return b;
+}
+function voice(ctx, dest, p, t, f, hold, vel = 1) {
+  const a = Math.max(p.a, 0.002), d = Math.max(p.d, 0.005), r = Math.max(p.r, 0.01);
+  const rel = t + Math.max(hold, 0.01), end = rel + r;
+  const peak = p.level * vel, sus = peak * p.s;
+  const env = (x) => x <= a ? peak * x / a : sus + (peak - sus) * Math.exp(-(x - a) / (d / 3));
+  const amp = ctx.createGain();
+  amp.gain.setValueAtTime(0, t);
+  if (rel - t <= a) amp.gain.linearRampToValueAtTime(env(rel - t), rel);
+  else { amp.gain.linearRampToValueAtTime(peak, t + a); amp.gain.setTargetAtTime(sus, t + a, d / 3); amp.gain.setValueAtTime(env(rel - t), rel); }
+  amp.gain.linearRampToValueAtTime(0, end);
+
+  const filt = ctx.createBiquadFilter();
+  filt.type = "lowpass"; filt.Q.value = p.edge; filt.frequency.setValueAtTime(p.bright, t);
+  let src, param, base;
+  if (p.wave === "noise") { src = ctx.createBufferSource(); src.buffer = noise(ctx); src.loop = true; param = filt.frequency; base = p.bright; }
+  else { src = ctx.createOscillator(); src.type = p.wave; src.frequency.setValueAtTime(f, t); param = src.frequency; base = f; }
+  if (p.slide) param.exponentialRampToValueAtTime(Math.min(20000, Math.max(20, base * 2 ** (p.slide / 12))), t + a + d);
+  let lfo;
+  if (p.wob > 0) {
+    lfo = ctx.createOscillator(); lfo.frequency.value = p.rate;
+    const depth = ctx.createGain(); depth.gain.value = base * (2 ** (p.wob / 12) - 1);
+    lfo.connect(depth).connect(param); lfo.start(t); lfo.stop(end + 0.05);
+  }
+  src.connect(filt).connect(amp).connect(dest);
+  src.start(t); src.stop(end + 0.05);
+  return end;
+}
+const lengthOf = (p) => Math.max(p.a, 0.002) + Math.max(p.d, 0.005) + p.hold + Math.max(p.r, 0.01);
+
+// The presets: each a recipe. Pitch is a MIDI note.
+const BASE = { wave: "sine", note: 69, slide: 0, wob: 0, rate: 6, bright: 8000, edge: 1, a: 0.005, d: 0.2, s: 0, hold: 0, r: 0.1, level: 0.6 };
+const PRESETS = {
+  Blip:   { wave: "square", note: 81, slide: 12, a: 0.003, d: 0.07, r: 0.04, bright: 5000, level: 0.35 },
+  Chime:  { wave: "sine", note: 88, d: 1.1, r: 0.4, wob: 0.12, rate: 5 },
+  Pop:    { wave: "sine", note: 62, slide: -24, a: 0.002, d: 0.06, r: 0.03, level: 0.8 },
+  Bubble: { wave: "sine", note: 70, slide: 19, wob: 0.6, rate: 18, d: 0.14, r: 0.05 },
+  Whoosh: { wave: "noise", bright: 600, slide: 30, edge: 4, a: 0.25, d: 0.35, r: 0.3, level: 0.7 },
+  Laser:  { wave: "sawtooth", note: 91, slide: -36, a: 0.002, d: 0.25, r: 0.05, bright: 6000, level: 0.35 },
+  Pluck:  { wave: "triangle", note: 69, d: 0.35, r: 0.15, bright: 3000, level: 0.7 },
+  Pad:    { wave: "sawtooth", note: 57, a: 0.25, d: 0.5, s: 0.6, hold: 0.4, r: 0.7, bright: 1400, wob: 0.08, rate: 4, level: 0.3 },
+  Bass:   { wave: "square", note: 45, d: 0.25, s: 0.4, hold: 0.1, r: 0.1, bright: 800, edge: 4, level: 0.4 },
+};
+const preset = (name) => ({ ...BASE, ...PRESETS[name] });
+const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+const noteName = (m) => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+
+// The sliders: each a key of the recipe, its range, and how it reads.
+const LOG = (lo, hi) => ({ to: (v) => Math.log(v / lo) / Math.log(hi / lo), from: (x) => lo * (hi / lo) ** x });
+const LIN = (lo, hi) => ({ to: (v) => (v - lo) / (hi - lo), from: (x) => lo + x * (hi - lo) });
+const SLIDERS = {
+  bright: { label: "Bright", ...LOG(150, 12000), show: (v) => v >= 1000 ? (v / 1000).toFixed(1) + " k" : Math.round(v) + "" },
+  edge:   { label: "Edge", ...LIN(0.5, 15), show: (v) => v.toFixed(1) },
+  note:   { label: "Start", ...LIN(33, 100), step: 1, show: (v) => noteName(Math.round(v)) },
+  slide:  { label: "Slide", ...LIN(-36, 36), step: 1, show: (v) => (v > 0 ? "+" : "") + Math.round(v) + " st" },
+  wob:    { label: "Wobble", ...LIN(0, 1), show: (v) => v ? "±" + v.toFixed(2) : "off" },
+  rate:   { label: "Speed", ...LOG(1, 24), show: (v) => v.toFixed(1) + " Hz" },
+  a:      { label: "Attack", ...LOG(0.002, 1), show: (v) => ms(v) },
+  d:      { label: "Decay", ...LOG(0.005, 2), show: (v) => ms(v) },
+  s:      { label: "Sustain", ...LIN(0, 1), show: (v) => Math.round(v * 100) + "%" },
+  hold:   { label: "Hold", ...LIN(0, 1.5), show: (v) => ms(v) },
+  r:      { label: "Release", ...LOG(0.01, 2), show: (v) => ms(v) },
+  level:  { label: "Level", ...LIN(0, 1), show: (v) => Math.round(v * 100) + "%" },
+};
+function ms(v) { return v < 1 ? Math.round(v * 1000) + " ms" : v.toFixed(2) + " s"; }
+
+// ======================================================================
+// Audio: one live context, made on the first touch (phones insist).
+// ======================================================================
+let ctx = null, out = null;
+function live() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    out = ctx.createDynamicsCompressor(); out.threshold.value = -10; out.connect(ctx.destination);
+  }
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+const RATE = 44100;
+async function bake(events, seconds) {
+  const oc = new OfflineAudioContext(1, Math.max(1, Math.ceil(seconds * RATE)), RATE);
+  const o = oc.createGain(); o.gain.value = 0.9; o.connect(oc.destination);
+  for (const e of events) voice(oc, o, e.p, e.t, e.f, e.hold, e.vel);
+  return oc.startRendering();
+}
+function wavePath(buffer, n = 200) {
+  const d = buffer.getChannelData(0), step = Math.max(1, Math.floor(d.length / n));
+  let peak = 0.0001; const peaks = [];
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * step; j < Math.min(d.length, (i + 1) * step); j++) m = Math.max(m, Math.abs(d[j])); peaks.push(m); peak = Math.max(peak, m); }
+  const top = peaks.map((v, i) => `${(i / (n - 1) * 100).toFixed(2)} ${(20 - v / peak * 18).toFixed(2)}`);
+  const bot = peaks.map((v, i) => `${(i / (n - 1) * 100).toFixed(2)} ${(20 + v / peak * 18).toFixed(2)}`).reverse();
+  return `M${top.join(" L")} L${bot.join(" L")} Z`;
+}
+function wav(buffer) {
+  const d = buffer.getChannelData(0), n = d.length, view = new DataView(new ArrayBuffer(44 + n * 2));
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); view.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, buffer.sampleRate, true); view.setUint32(28, buffer.sampleRate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true); str(36, "data"); view.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 0x7fff, true);
+  return new Blob([view], { type: "audio/wav" });
+}
+
+// ======================================================================
+// The editor: one per phone, switching between Shot and Phrase.
+// Screen 3's "This shot" voice reads screen 2's shot.
+// ======================================================================
+const SCALES = { Pentatonic: [0, 2, 4, 7, 9], Major: [0, 2, 4, 5, 7, 9, 11], Minor: [0, 2, 3, 5, 7, 8, 10], Dreamy: [0, 2, 4, 6, 7, 9, 11] };
+const ROWS = 8, STEPS = 16, PAGE = 8;
+const editors = [];
+
+function makeEditor(root, mode) {
+  const st = {
+    mode, presetName: "Chime", shot: preset("Chime"),
+    voiceName: "Pluck", scale: "Pentatonic", key: 0, octave: 4, tempo: 120, page: 0,
+    notes: [{ step: 0, row: 0, len: 1 }, { step: 2, row: 2, len: 1 }, { step: 4, row: 4, len: 1 }, { step: 6, row: 5, len: 2 }, { step: 8, row: 3, len: 1 }, { step: 10, row: 4, len: 1 }, { step: 12, row: 7, len: 4 }],
+  };
+  editors.push(st);
+  root.innerHTML = `
+    <div class="top"><button class="back">‹ Sounds</button><span class="title" data-k="title"></span>
+      <button class="ibtn" data-k="play" aria-label="Play">▶</button><button class="ibtn primary" data-k="keep">Keep</button></div>
+    <div class="body">
+      <div class="seg"><button data-mode="shot">✦ Shot</button><button data-mode="phrase">♪ Phrase</button></div>
+      <div data-k="shotBody">
+        <button class="pad" data-k="pad"><span><b>✦</b>tap to hear it</span></button>
+        <div class="wave"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><path data-k="shotWave" fill="#ffc46b" opacity=".75"/></svg><span class="len" data-k="shotLen"></span></div>
+        <div class="section">Start from<span class="grow"></span></div>
+        <div class="chips" data-k="presets"></div>
+        <div class="chips" style="margin-top:6px"><button class="chip act" data-k="dice">⚄ Dice</button><button class="chip act" data-k="mutate">≈ Mutate</button></div>
+        <div class="section">Tone</div>
+        <div class="seg small" data-k="waves"></div>
+        <div data-k="tone"></div>
+        <div class="section">Pitch</div>
+        <div data-k="pitch"></div>
+        <div class="section">Shape<span class="grow"></span><span class="aside" data-k="shapeLen"></span></div>
+        <svg class="env" viewBox="0 0 300 72" preserveAspectRatio="none"><path data-k="envFill" fill="#ffc46b22"/><path data-k="envLine" fill="none" stroke="#ffc46b" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+        <div data-k="shape"></div>
+        <div class="folded"><b>Effects</b><span>filter · delay · reverb — next</span></div>
+      </div>
+      <div data-k="phraseBody">
+        <div class="line"><label>Voice</label><select data-k="voice"></select><span class="grow"></span><label>Tempo</label><select data-k="tempo"></select></div>
+        <div class="line"><label>Scale</label><select data-k="scale"></select><select data-k="key"></select><span class="grow"></span>
+          <button class="ibtn" data-k="down" aria-label="Octave down">−</button><span data-k="oct" style="font:12px ui-monospace,monospace;color:var(--dim);white-space:nowrap"></span><button class="ibtn" data-k="up" aria-label="Octave up">＋</button></div>
+        <div class="line"><div class="seg small grow" data-k="pages"><button data-page="0">Steps 1–8</button><button data-page="1">9–16</button></div><button class="chip act" data-k="clear">Clear</button></div>
+        <div class="stepnums" data-k="nums" style="margin-top:8px"></div>
+        <div class="grid"><div class="names" data-k="names"></div><div class="cells" data-k="cells"></div></div>
+        <div class="hint">Tap to place a note · drag right to hold it · tap a note to remove it</div>
+        <div class="wave"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><path data-k="phraseWave" fill="#6bdfb0" opacity=".75"/></svg><span class="len" data-k="phraseLen"></span></div>
+        <div class="folded"><b>Effects</b><span>filter · delay · reverb — next</span></div>
+      </div>
+    </div>
+    <div class="toast" data-k="toast"></div>`;
+  const $ = (k) => root.querySelector(`[data-k="${k}"]`);
+
+  // ---- Shot ------------------------------------------------------------
+  const sliders = {};
+  function slider(key, into) {
+    const def = SLIDERS[key], row = document.createElement("div");
+    row.className = "slider";
+    row.innerHTML = `<label>${def.label}</label><input type="range" min="0" max="1000"><output></output>`;
+    const input = row.querySelector("input"), outp = row.querySelector("output");
+    input.addEventListener("input", () => {
+      let v = def.from(input.value / 1000); if (def.step) v = Math.round(v);
+      st.shot[key] = v; st.presetName = null; outp.textContent = def.show(v); shotChanged(); voicesChanged();
+    });
+    input.addEventListener("change", () => playShot());
+    sliders[key] = { set: () => { input.value = Math.round(def.to(st.shot[key]) * 1000); outp.textContent = def.show(st.shot[key]); } };
+    into.append(row);
+  }
+  ["bright", "edge"].forEach((k) => slider(k, $("tone")));
+  ["note", "slide", "wob", "rate"].forEach((k) => slider(k, $("pitch")));
+  ["a", "d", "s", "hold", "r", "level"].forEach((k) => slider(k, $("shape")));
+  for (const w of ["sine", "triangle", "square", "sawtooth", "noise"]) {
+    const b = document.createElement("button"); b.dataset.wave = w;
+    b.textContent = { sine: "∿ Sine", triangle: "⋀ Tri", square: "⊓ Sq", sawtooth: "⩘ Saw", noise: "⁂ Noise" }[w];
+    b.addEventListener("click", () => { st.shot.wave = w; st.presetName = null; syncShot(); playShot(); });
+    $("waves").append(b);
+  }
+  for (const name of Object.keys(PRESETS)) {
+    const b = document.createElement("button"); b.className = "chip"; b.textContent = name; b.dataset.preset = name;
+    b.addEventListener("click", () => { st.presetName = name; st.shot = preset(name); syncShot(); playShot(); });
+    $("presets").append(b);
+  }
+  const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
+  $("dice").addEventListener("click", () => {
+    const waves = ["sine", "sine", "triangle", "square", "sawtooth", "noise"];
+    st.shot = { ...BASE, wave: waves[Math.floor(Math.random() * waves.length)], note: Math.round(rnd(48, 96)), slide: Math.random() < 0.6 ? Math.round(rnd(-30, 30)) : 0,
+      wob: Math.random() < 0.3 ? rnd(0.05, 0.8) : 0, rate: rnd(3, 20), bright: SLIDERS.bright.from(rnd(0.4, 1)), edge: rnd(0.5, 6),
+      a: SLIDERS.a.from(rnd(0, 0.5)), d: SLIDERS.d.from(rnd(0.3, 0.85)), s: Math.random() < 0.3 ? rnd(0.2, 0.7) : 0, hold: Math.random() < 0.3 ? rnd(0, 0.4) : 0, r: SLIDERS.r.from(rnd(0.1, 0.6)), level: 0.5 };
+    st.presetName = null; syncShot(); playShot();
+  });
+  $("mutate").addEventListener("click", () => {
+    for (const k of Object.keys(SLIDERS)) {
+      if (k === "level") continue;
+      const def = SLIDERS[k]; let x = Math.min(1, Math.max(0, def.to(st.shot[k]) + rnd(-0.07, 0.07)));
+      st.shot[k] = def.step ? Math.round(def.from(x)) : def.from(x);
+    }
+    st.presetName = null; syncShot(); playShot();
+  });
+  function playShot() { const c = live(); voice(c, out, st.shot, c.currentTime + 0.01, hz(st.shot.note), st.shot.a + st.shot.d + st.shot.hold); }
+  const pad = $("pad");
+  pad.addEventListener("pointerdown", (e) => { e.preventDefault(); playShot(); pad.classList.add("hit"); setTimeout(() => pad.classList.remove("hit"), 120); });
+
+  function syncShot() {
+    for (const k in sliders) sliders[k].set();
+    root.querySelectorAll("[data-wave]").forEach((b) => b.classList.toggle("on", b.dataset.wave === st.shot.wave));
+    root.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("on", b.dataset.preset === st.presetName));
+    shotChanged(); voicesChanged();
+  }
+  let shotTimer = 0;
+  function shotChanged() {
+    const p = st.shot, T = lengthOf(p), x = (v) => (v / T * 300).toFixed(1), H = 66, y = (v) => (70 - v * H).toFixed(1);
+    const a = Math.max(p.a, 0.002), d = Math.max(p.d, 0.005);
+    const pts = `M0 70 L${x(a)} ${y(1)} L${x(a + d)} ${y(p.s)} L${x(a + d + p.hold)} ${y(p.s)} L300 70`;
+    $("envLine").setAttribute("d", pts); $("envFill").setAttribute("d", pts + " Z");
+    $("shapeLen").textContent = ms(T);
+    $("title").innerHTML = `${st.presetName || "My shot"} <small>shot</small>`;
+    clearTimeout(shotTimer);
+    shotTimer = setTimeout(async () => {
+      const buf = await bake([{ p, t: 0, f: hz(p.note), hold: a + d + p.hold }], T + 0.05);
+      $("shotWave").setAttribute("d", wavePath(buf)); $("shotLen").textContent = T.toFixed(2) + " s";
+    }, 120);
+  }
+
+  // ---- Phrase ----------------------------------------------------------
+  function voiceRecipe() {
+    if (st.voiceName === "This shot") return editors[0].shot;
+    return preset(st.voiceName);
+  }
+  function voicesChanged() { editors.forEach((e) => e.refreshVoices && e.refreshVoices()); }
+  st.refreshVoices = () => { if (st.voiceName === "This shot") phraseChanged(); };
+  const sel = (k, options, value, on) => {
+    const s = $(k); s.innerHTML = options.map(([v, l]) => `<option value="${v}">${l}</option>`).join(""); s.value = value;
+    s.addEventListener("change", () => on(s.value));
+  };
+  sel("voice", [["This shot", "This shot"], ...Object.keys(PRESETS).map((n) => [n, n])], st.voiceName, (v) => { st.voiceName = v; phraseChanged(); });
+  sel("tempo", [80, 90, 100, 110, 120, 130, 140].map((v) => [v, v + " bpm"]), st.tempo, (v) => { st.tempo = +v; phraseChanged(); });
+  sel("scale", Object.keys(SCALES).map((n) => [n, n]), st.scale, (v) => { st.scale = v; drawGrid(); phraseChanged(); });
+  sel("key", NAMES.map((n, i) => [i, n]), st.key, (v) => { st.key = +v; drawGrid(); phraseChanged(); });
+  $("down").addEventListener("click", () => { st.octave = Math.max(1, st.octave - 1); drawGrid(); phraseChanged(); });
+  $("up").addEventListener("click", () => { st.octave = Math.min(7, st.octave + 1); drawGrid(); phraseChanged(); });
+  $("clear").addEventListener("click", () => { st.notes = []; drawNotes(); phraseChanged(); });
+  root.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("click", () => { st.page = +b.dataset.page; drawGrid(); }));
+
+  const midiOf = (row) => { const sc = SCALES[st.scale]; return 12 * (st.octave + 1) + st.key + sc[row % sc.length] + 12 * Math.floor(row / sc.length); };
+  const stepSeconds = () => 60 / st.tempo / 4;
+  const cells = $("cells");
+  function drawGrid() {
+    const sc = SCALES[st.scale];
+    $("names").innerHTML = Array.from({ length: ROWS }, (_, i) => ROWS - 1 - i).map((r) => `<div class="${r % sc.length === 0 ? "root" : ""}">${noteName(midiOf(r))}</div>`).join("");
+    $("oct").textContent = "oct " + st.octave;
+    $("nums").innerHTML = Array.from({ length: PAGE }, (_, i) => `<span>${st.page * PAGE + i + 1}</span>`).join("");
+    root.querySelectorAll("[data-page]").forEach((b) => b.classList.toggle("on", +b.dataset.page === st.page));
+    let html = "";
+    for (let i = 0; i < ROWS; i++) { const r = ROWS - 1 - i; html += `<div class="band ${r % sc.length === 0 ? "root" : ""}" style="top:${i * 36}px"></div>`; }
+    for (let c = 1; c < PAGE; c++) html += `<div class="col ${c % 4 === 0 ? "beat" : ""}" style="left:${c / PAGE * 100}%"></div>`;
+    html += `<div class="playhead" data-k="head" style="width:${100 / PAGE}%"></div>`;
+    cells.innerHTML = html + `<div data-k="noteLayer"></div>`;
+    drawNotes();
+  }
+  function drawNotes() {
+    const from = st.page * PAGE, to = from + PAGE;
+    $("noteLayer").innerHTML = st.notes.filter((n) => n.step < to && n.step + n.len > from).map((n) => {
+      const s = Math.max(n.step, from), e = Math.min(n.step + n.len, to);
+      return `<div class="noteb ${n.step + n.len > to ? "cut" : ""}" style="left:calc(${(s - from) / PAGE * 100}% + 2px);width:calc(${(e - s) / PAGE * 100}% - 4px);top:${(ROWS - 1 - n.row) * 36}px"></div>`;
+    }).join("");
+  }
+  const cellAt = (e) => {
+    const b = cells.getBoundingClientRect();
+    const col = Math.min(PAGE - 1, Math.max(0, Math.floor((e.clientX - b.left) / b.width * PAGE)));
+    const row = ROWS - 1 - Math.min(ROWS - 1, Math.max(0, Math.floor((e.clientY - b.top) / b.height * ROWS)));
+    return { step: st.page * PAGE + col, row };
+  };
+  let drag = null;
+  cells.addEventListener("pointerdown", (e) => {
+    live(); cells.setPointerCapture(e.pointerId);
+    const { step, row } = cellAt(e);
+    const hit = st.notes.find((n) => n.row === row && step >= n.step && step < n.step + n.len);
+    if (hit) drag = { note: hit, startStep: step, moved: false, created: false };
+    else {
+      const note = { step, row, len: 1 }; st.notes.push(note); drag = { note, startStep: step, moved: false, created: true };
+      const c = ctx; voice(c, out, voiceRecipe(), c.currentTime + 0.01, hz(midiOf(row)), stepSeconds());
+    }
+    drawNotes();
+  });
+  cells.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const { step } = cellAt(e);
+    if (step !== drag.startStep) drag.moved = true;
+    if (drag.moved) {
+      const end = Math.max(drag.note.step + 1, Math.min(STEPS, step + 1));
+      const free = st.notes.filter((n) => n !== drag.note && n.row === drag.note.row && n.step > drag.note.step).reduce((m, n) => Math.min(m, n.step), STEPS);
+      drag.note.len = Math.min(end, free) - drag.note.step; drawNotes();
+    }
+  });
+  cells.addEventListener("pointerup", () => {
+    if (!drag) return;
+    if (!drag.created && !drag.moved) st.notes = st.notes.filter((n) => n !== drag.note);
+    drag = null; drawNotes(); phraseChanged();
+  });
+
+  const phraseEvents = () => {
+    const p = voiceRecipe(), ss = stepSeconds();
+    return st.notes.map((n) => ({ p, t: n.step * ss, f: hz(midiOf(n.row)), hold: n.len * ss * 0.92 }));
+  };
+  const phraseLength = () => STEPS * stepSeconds() + Math.max(voiceRecipe().r, 0.01) + 0.05;
+  let phraseTimer = 0;
+  function phraseChanged() {
+    clearTimeout(phraseTimer);
+    phraseTimer = setTimeout(async () => {
+      const buf = await bake(phraseEvents(), phraseLength());
+      $("phraseWave").setAttribute("d", wavePath(buf, 260));
+      $("phraseLen").textContent = (STEPS * stepSeconds()).toFixed(1) + " s + " + Math.max(voiceRecipe().r, 0.01).toFixed(1) + " s tail";
+    }, 150);
+  }
+
+  // ---- Play: the shot once, or the phrase looped with a playhead --------
+  let playing = false, timer = 0, nextStep = 0, nextTime = 0, queue = [];
+  function tick() {
+    const ss = stepSeconds(), p = voiceRecipe();
+    while (nextTime < ctx.currentTime + 0.12) {
+      for (const n of st.notes) if (n.step === nextStep) voice(ctx, out, p, nextTime, hz(midiOf(n.row)), n.len * ss * 0.92);
+      queue.push({ t: nextTime, step: nextStep });
+      nextStep = (nextStep + 1) % STEPS; nextTime += ss;
+    }
+  }
+  function frame() {
+    if (!playing) return;
+    while (queue.length > 1 && queue[1].t <= ctx.currentTime) queue.shift();
+    const head = $("head"), cur = queue[0];
+    if (head && cur && cur.t <= ctx.currentTime) {
+      const inPage = cur.step >= st.page * PAGE && cur.step < (st.page + 1) * PAGE;
+      head.style.display = inPage ? "block" : "none";
+      head.style.left = (cur.step - st.page * PAGE) / PAGE * 100 + "%";
+    }
+    requestAnimationFrame(frame);
+  }
+  function stop() { playing = false; clearInterval(timer); $("play").textContent = "▶"; $("play").classList.remove("on"); const h = $("head"); if (h) h.style.display = "none"; }
+  $("play").addEventListener("click", () => {
+    live();
+    if (st.mode === "shot") { playShot(); return; }
+    if (playing) return stop();
+    playing = true; nextStep = 0; nextTime = ctx.currentTime + 0.05; queue = [];
+    tick(); timer = setInterval(tick, 25); requestAnimationFrame(frame);
+    $("play").textContent = "■"; $("play").classList.add("on");
+  });
+
+  // ---- Keep: bake and download, the stand-in for "Add to Sounds" --------
+  $("keep").addEventListener("click", async () => {
+    let buf, name;
+    if (st.mode === "shot") { const p = st.shot; buf = await bake([{ p, t: 0, f: hz(p.note), hold: p.a + p.d + p.hold }], lengthOf(p) + 0.05); name = (st.presetName || "My shot").toLowerCase(); }
+    else { buf = await bake(phraseEvents(), phraseLength()); name = "phrase-" + st.voiceName.toLowerCase().replace(/\s+/g, "-"); }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(wav(buf)); a.download = name + ".wav";
+    document.body.append(a); a.click(); a.remove();
+    const c = live(), src = c.createBufferSource(); src.buffer = buf; src.connect(out); src.start();
+    toast(`Baked ${buf.duration.toFixed(2)} s and playing the clip. ${name}.wav downloads where the browser allows; Import it in today's app.`);
+  });
+  function toast(text) { const t = $("toast"); t.textContent = text; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3200); }
+
+  // ---- The switch ------------------------------------------------------
+  function setMode(m) {
+    if (playing) stop();
+    st.mode = m;
+    root.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
+    $("shotBody").style.display = m === "shot" ? "" : "none";
+    $("phraseBody").style.display = m === "phrase" ? "" : "none";
+    if (m === "shot") shotChanged(); else { $("title").innerHTML = `Phrase <small>${st.voiceName}</small>`; phraseChanged(); }
+  }
+  root.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  $("voice").addEventListener("change", () => { $("title").innerHTML = `Phrase <small>${st.voiceName}</small>`; });
+  syncShot(); drawGrid(); setMode(mode);
+}
+
+makeEditor(document.getElementById("ed-shot"), "shot");
+makeEditor(document.getElementById("ed-phrase"), "phrase");
+</script>
+</body>
+</html>
