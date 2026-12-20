@@ -9,8 +9,9 @@
 //
 // Relationships tried: emission at a rate (a stream of moments from a
 // turning phase), spawn with carried values (each spark keeps the direction
-// it was given), motion over a life (speed × time, and gravity × time²), and
-// scatter without randomness (a fast phase read at the moment of spawning).
+// it was given), motion over a life (speed × time, and gravity × time²),
+// scatter without randomness (a fast phase read at the moment of spawning),
+// and a streak (a line turned back along the way it was thrown).
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
@@ -61,6 +62,8 @@ export const SPARK = {
   components: {
     spark: { kind: "disc", properties: { radius: { rest: 0 }, x: { rest: 0, range: { min: -800, max: 800 } }, y: { rest: 60, range: { min: -800, max: 800 } }, ...colour("fill", 0.85, 0.16, 0) } },
     sparkGlow: { kind: "glow", parent: "spark", anchor: "edge", properties: { strength: { rest: 0 }, spread: { rest: 8 }, ...colour("fill", 0.8, 0.18, 0) } },
+    // A streak behind it, pointing back the way it was thrown, shortening as it fades.
+    streak: { kind: "line", parent: "spark", properties: { length: { rest: 0 }, width: { rest: 1.5 }, alpha: { rest: 0.6 }, ...colour("fill", 0.85, 0.14, 0) } },
   },
   properties: {},
   nodes: {
@@ -80,6 +83,9 @@ export const SPARK = {
     velocity: { op: "add", a: "paced", b: 160 },
     distance: { op: "multiply", a: "velocity", b: "t" },
     ...around("flight", "tilt", 0.75, "distance"),
+    // Back the way it was thrown, in degrees: its tilt, plus three quarters of a turn, plus a half.
+    headingTurns: { op: "add", a: "tilt", b: 1.25 },
+    heading: { op: "multiply", a: "headingTurns", b: 360 },
     // Gravity: 300 px/s², down.
     t2: { op: "multiply", a: "t", b: "t" },
     fall: { op: "multiply", a: "t2", b: 150 },
@@ -91,6 +97,9 @@ export const SPARK = {
     { from: "remaining", to: "sparkGlow.strength", scale: 0.8 },
     { from: "h", to: "spark.fill.h", scale: 1 },
     { from: "h", to: "sparkGlow.fill.h", scale: 1 },
+    { from: "heading", to: "streak.angle", scale: 1 },
+    { from: "remaining", to: "streak.length", scale: 16 },
+    { from: "h", to: "streak.fill.h", scale: 1 },
   ],
   exposes: {
     properties: [],

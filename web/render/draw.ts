@@ -48,6 +48,8 @@ function partValues(part: Part, values: Readonly<Record<string, number>>, place:
   for (const [name, value] of Object.entries(values)) if (name.startsWith(prefix)) own[name.slice(prefix.length)] = value;
   for (const name of part.lengths) if (own[name] !== undefined) own[name] *= place.scale;
   own[part.reach] = place.reach;
+  // Its turn as laid out: its parents' added to its own.
+  own.angle = place.angle;
   return { values: own, at: { x: at.x + place.x, y: at.y + place.y } };
 }
 

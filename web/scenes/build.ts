@@ -1,9 +1,10 @@
 // What the study scenes share, written as data. The functions here write
 // primitive nodes, as presets do; they live with the scenes because each is
-// a stand-in for something the core does not have yet: an entity definition
-// cannot repeat a block of nodes, number its copies, or name an expression
-// of its own (docs/visuals-gaps.md, "Written by hand"). Each scene file
-// holds only data and calls of these.
+// a stand-in for something the core does not have yet: an integrator
+// (`turning`), sine and cosine (`around`), scattered values (`scatter`) and
+// emission at a rate (`every`) (docs/visuals-gaps.md, "Written by hand").
+// Copies are no longer written by hand: a definition repeats a block
+// (`repeats`), and a placement repeats in a pattern (`repeat`), step 101.
 
 import type { Feeds, NodeDefinition } from "../../src/scene/index.ts";
 

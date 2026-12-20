@@ -139,10 +139,13 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   // Header: what it is, its name, and its components as icons.
   const header = el("div", "inspector-head");
   const parts = el("small", "entity-parts");
-  for (const [component, use] of Object.entries(definition.components ?? {})) {
-    const mark = icon(componentIcon(use.kind));
-    parts.append(el("span", "", mark));
-    (parts.lastChild as HTMLElement).title = component;
+  // One icon a kind, counted where there are several (a repeat makes many).
+  const byKind = new Map<string, string[]>();
+  for (const [component, use] of Object.entries(definition.components ?? {})) byKind.set(use.kind, [...(byKind.get(use.kind) ?? []), component]);
+  for (const [kind, components] of byKind) {
+    const part = el("span", "", icon(componentIcon(kind)), ...(components.length > 1 ? [`×${components.length}`] : []));
+    part.title = components.length > 4 ? `${components.length} ${kind}s` : components.join(", ");
+    parts.append(part);
   }
   if (hooks.parentLabel !== undefined) parts.append(el("span", "", `in ${hooks.parentLabel}`));
   header.append(el("span", "entity-glyph", icon("entity")), el("div", "", el("h3", "entity-name", hooks.label), parts));

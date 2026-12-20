@@ -6,10 +6,13 @@
 // Every shape is a signed distance field in CSS pixels, drawn on a square just
 // large enough for it, centred where the entity is placed. Layers keep the
 // old single shader's look: glows and rings add light (layer 0 and 1), and a
-// disc's body is laid over them (layer 2).
+// disc's body is laid over them (layer 2). Lines add light like rings
+// (layer 1); polygons are bodies like discs (layer 2). A shape's `angle` is
+// its turn in degrees, clockwise on the screen, as laid out (its parents'
+// turns added).
 
 import * as THREE from "three/webgpu";
-import { abs, exp, float, length, max, positionWorld, smoothstep, uniform } from "three/tsl";
+import { abs, atan, clamp, cos, dot, exp, float, fract, length, max, min, PI, positionWorld, sin, smoothstep, TWO_PI, uniform } from "three/tsl";
 import { oklchToLinear } from "./colour.ts";
 import type { Position } from "../../src/scene/index.ts";
 
@@ -131,5 +134,91 @@ function ring(): Shape {
   };
 }
 
+/**
+ * A filled shape with straight sides, a corner pointing up at turn 0: each
+ * side runs from a corner (at `radius`) to the point between two corners,
+ * which a polygon has at its apothem and a star draws in by `star`. The
+ * distance is measured along the ray from the centre: exact on the edge,
+ * which is all a soft 1 px edge needs.
+ */
+function polygon(): Shape {
+  const centre = uniform(new THREE.Vector3());
+  const radius = uniform(0);
+  const sides = uniform(6);
+  const star = uniform(0);
+  const turn = uniform(0);
+  const alpha = uniform(1);
+  const fill = uniform(new THREE.Color());
+  const p = positionWorld.xy.sub(centre.xy);
+  // Clockwise from up, on a world whose y points up, less its own turn.
+  const theta = atan(p.x, p.y).sub(turn);
+  const sector = TWO_PI.div(sides);
+  const f = fract(theta.div(sector));
+  // From the nearest corner, 0 to half a sector.
+  const a = min(f, f.oneMinus()).mul(sector);
+  const half = sector.mul(0.5);
+  const inner = radius.mul(cos(PI.div(sides))).mul(star.oneMinus());
+  // Where the ray at `a` meets the side from (radius, 0) to (inner, half), in the corner's frame.
+  const across = inner.mul(sin(half));
+  const edge = radius.mul(across).div(across.mul(cos(a)).sub(sin(a).mul(inner.mul(cos(half)).sub(radius))));
+  const distance = length(p).sub(edge);
+  const inside = smoothstep(float(1), float(-1), distance);
+  const body = layer(fill, inside.mul(alpha), THREE.NormalBlending, 2);
+  return {
+    objects: [body],
+    update(values, at) {
+      radius.value = values.radius!;
+      sides.value = Math.max(3, Math.round(values.sides!));
+      star.value = Math.min(0.95, Math.max(0, values.star!));
+      turn.value = ((values.angle ?? 0) * Math.PI) / 180;
+      alpha.value = values.alpha!;
+      setFill(fill, values);
+      centre.value.set(at.x, -at.y, 0);
+      put(body, at, values.radius! + 2);
+    },
+    show(on) {
+      body.visible = on;
+    },
+  };
+}
+
+/**
+ * A straight stroke from its place, `length` along its turn (0 points right,
+ * clockwise on the screen), `width` thick with round ends, and a soft glow
+ * about it; its light adds, so crossing lines mix like lights.
+ */
+function line(): Shape {
+  const start = uniform(new THREE.Vector3());
+  const direction = uniform(new THREE.Vector2(1, 0));
+  const long = uniform(0);
+  const width = uniform(2);
+  const alpha = uniform(1);
+  const fill = uniform(new THREE.Color());
+  const p = positionWorld.xy.sub(start.xy);
+  const along = clamp(dot(p, direction), 0, long);
+  const away = length(p.sub(direction.mul(along))).sub(width.mul(0.5));
+  const stroke = smoothstep(float(1), float(-1), away).add(exp(max(away, 0).div(width.mul(2).add(4)).negate()).mul(0.35));
+  const mesh = layer(fill.mul(stroke.mul(alpha)), undefined, THREE.AdditiveBlending, 1);
+  return {
+    objects: [mesh],
+    update(values, at) {
+      const turn = ((values.angle ?? 0) * Math.PI) / 180;
+      const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
+      long.value = values.length!;
+      width.value = values.width!;
+      alpha.value = values.alpha!;
+      setFill(fill, values);
+      start.value.set(at.x, -at.y, 0);
+      // The world's y points up.
+      direction.value.set(dx, -dy);
+      const half = values.length! / 2;
+      put(mesh, { x: at.x + dx * half, y: at.y + dy * half }, half + values.width! * 2 + 40);
+    },
+    show(on) {
+      mesh.visible = on;
+    },
+  };
+}
+
 /** How each component kind is drawn, by its name. */
-export const SHAPES: Readonly<Record<string, () => Shape>> = { disc, ring, glow };
+export const SHAPES: Readonly<Record<string, () => Shape>> = { disc, ring, glow, line, polygon };

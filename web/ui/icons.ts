@@ -3,7 +3,7 @@
 // for what kind of thing a row is, so the row needs no sentence to say it.
 //
 //   icon(name)          one, as an <svg> to place
-//   componentIcon(kind) a component kind's (disc, glow, ring)
+//   componentIcon(kind) a component kind's (disc, glow, ring, line, polygon)
 //   propertyIcon(key)   a property's, by what it is (size, colour, brightness)
 //   expressionIcon(id)  a library expression's, by its name
 //   shapeIcon(shape)    an input shape's (moment, span, level)
@@ -15,6 +15,9 @@ const PATHS = {
   disc: '<circle cx="10" cy="10" r="6.5" fill="currentColor" fill-opacity=".25"/>',
   glow: '<circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/>',
   halo: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="4.5" stroke-opacity=".4"/>',
+  line: '<path d="M4 16L16 4"/><circle cx="4" cy="16" r="1.5" fill="currentColor"/>',
+  polygon: '<path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z" fill="currentColor" fill-opacity=".25"/>',
+  turn: '<path d="M15.5 10A5.5 5.5 0 1 1 10 4.5h3"/><path d="M11 2.5l2 2-2 2"/>',
   pool: '<circle cx="7" cy="10" r="4"/><circle cx="13" cy="10" r="4" stroke-dasharray="2 1.6"/>',
   size: '<path d="M4 16L16 4M11 4h5v5M9 16H4v-5"/>',
   colour: '<path d="M10 3c3 3.6 5 6.3 5 8.6A5 5 0 0 1 5 11.6C5 9.3 7 6.6 10 3z"/>',
@@ -83,6 +86,7 @@ export function icon(name: IconName, className = ""): SVGSVGElement {
 export function componentIcon(kind: string): IconName {
   if (kind === "disc" || kind === "glow") return kind;
   if (kind === "ring") return "halo";
+  if (kind === "line" || kind === "polygon") return kind;
   return "entity";
 }
 
@@ -91,6 +95,8 @@ export function propertyIcon(property: string, type?: string): IconName {
   const parts = property.split(".");
   const key = parts[parts.length - 1]!;
   if (type === "colour" || parts.includes("fill") || ["l", "c", "h"].includes(key)) return "colour";
+  if (key === "angle") return "turn";
+  if (key === "sides" || key === "star") return "polygon";
   if (key === "radius" || type === "length") return "size";
   if (key === "strength") return "bright";
   if (key === "alpha") return "alpha";

@@ -5,7 +5,8 @@
 // `disc` gives the entity properties `disc.radius`, `disc.fill.h` ...
 //
 // Every component also has a place relative to its entity: `x` and `y` in CSS
-// pixels and a `scale`. A kind also says what code outside it may ask about:
+// pixels, a `scale` and an `angle` (degrees, clockwise); a component nested in
+// another is placed, scaled and turned in its parent's frame. A kind also says what code outside it may ask about:
 // its reach (how far it extends, for a touch, a frame or a nested component),
 // its colours and its glyph, so nothing else names a kind or its properties.
 // The engine knows nothing of drawing: the renderer (web/render/shapes.ts)
@@ -18,6 +19,7 @@ export const PLACE: Readonly<Record<string, PropertyKind>> = {
   x: { type: "length", rest: 0, label: "across", about: "across from the entity's centre" },
   y: { type: "length", rest: 0, label: "down", about: "down from the entity's centre" },
   scale: { type: "number", rest: 1, range: { min: 0, max: 10 }, about: "its lengths, multiplied" },
+  angle: { type: "angle", rest: 0, label: "turn", about: "its turn in degrees, clockwise; what is nested in it turns with it" },
 };
 
 /** A colour in OKLCH, one property per channel: lightness, chroma, and hue in degrees (it wraps). */
@@ -63,5 +65,32 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     colours: ["fill"],
     colourLabels: { fill: "colour" },
     glyph: "✺",
+  },
+  line: {
+    about: "a straight stroke with a soft glow: from its place, `length` along its turn (0 points right), `width` thick; where lines cross, their light adds",
+    properties: {
+      length: { type: "length", rest: 80, range: { min: 0, max: 2000 }, about: "from its place to its end, along its turn" },
+      width: { type: "length", rest: 2, range: { min: 0.5, max: 200 }, about: "how thick it is" },
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", about: "how visible it is" },
+      ...colour("fill", 0.812, 0.086, 258.2),
+    },
+    reach: "length",
+    colours: ["fill"],
+    colourLabels: { fill: "colour" },
+    glyph: "╱",
+  },
+  polygon: {
+    about: "a filled shape with straight sides: a triangle, a hexagon …; a star when its points are drawn in; at turn 0 a corner points up",
+    properties: {
+      radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to a corner" },
+      sides: { type: "number", rest: 6, range: { min: 3, max: 12 }, about: "how many sides (corners, for a star): rounded to a whole number" },
+      star: { type: "amount", rest: 0, range: { min: 0, max: 0.95 }, about: "how far between the corners are drawn in: 0 a polygon, toward 1 a sharp star" },
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", about: "how visible it is" },
+      ...colour("fill", 0.812, 0.086, 258.2),
+    },
+    reach: "radius",
+    colours: ["fill"],
+    colourLabels: { fill: "colour" },
+    glyph: "⬡",
   },
 };

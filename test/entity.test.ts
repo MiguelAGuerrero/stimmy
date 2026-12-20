@@ -185,7 +185,7 @@ test("every kind's roles name its own properties: its reach a length, each colou
 
 test("layout, reach and colour are read from the kinds, never from a property's name", () => {
   const at = layout(CIRCLE, {}, LIBRARY);
-  assert.deepEqual(at.disc, { x: 0, y: 0, scale: 1, reach: 80 }, "at rest");
+  assert.deepEqual(at.disc, { x: 0, y: 0, scale: 1, angle: 0, reach: 80 }, "at rest");
   assert.equal(reachOf(CIRCLE, {}, LIBRARY), 104, "the halo reaches farthest");
   assert.equal(reachOf(CIRCLE, { "halo.radius": 0, "disc.radius": 90, "disc.x": 30, "disc.y": 40, "disc.scale": 2 }, LIBRARY), 50 + 180);
   assert.deepEqual(colourOf(CIRCLE, { "disc.fill.l": 0.5, "disc.fill.c": 0.1, "disc.fill.h": 20 }, LIBRARY), { l: 0.5, c: 0.1, h: 20 });
@@ -199,8 +199,8 @@ test("a nested component moves and scales with its parent; anchored at the edge,
     rim: { kind: "ring", parent: "body", anchor: "edge", properties: { radius: { rest: 5 } } },
   } };
   const at = layout(nested, { "body.x": 20, "body.scale": 2 }, LIBRARY);
-  assert.deepEqual(at.moon, { x: 220, y: 0, scale: 2, reach: 20 }, "moved and scaled with the body");
-  assert.deepEqual(at.rim, { x: 20, y: 0, scale: 2, reach: 110 }, "5 px beyond the body's edge, scaled");
+  assert.deepEqual(at.moon, { x: 220, y: 0, scale: 2, angle: 0, reach: 20 }, "moved and scaled with the body");
+  assert.deepEqual(at.rim, { x: 20, y: 0, scale: 2, angle: 0, reach: 110 }, "5 px beyond the body's edge, scaled");
   assert.doesNotThrow(() => instantiate(nested, [], LIBRARY));
   assert.throws(() => instantiate({ ...nested, components: { rim: { kind: "ring", parent: "body" }, body: { kind: "disc" } } }, [], LIBRARY), /not an earlier component/);
   assert.throws(() => instantiate({ ...nested, components: { body: { kind: "disc", anchor: "edge" } } }, [], LIBRARY), /nested in nothing/);

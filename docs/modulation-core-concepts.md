@@ -59,6 +59,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (entities as data, step 26):** a component is now called an entity and is defined as plain data (`src/scene/entity.ts`): properties, nodes, links, assignable behaviours and the surface. Presets, phases and behaviours are referred to by name with their settings; states use XState's words (`initial`, `states`, `on`) and compile into a `group`. `instantiate` builds the entity through a registry (`LIBRARY` in `src/library/registry.ts`). The circle (`web/entities/circle.ts`) is one JSON-safe object.
 
+> **As built (repeats and a turn, step 102):** a definition may repeat a block of components, nodes and links (`repeats`), and a scene may repeat a placement in a hex, a ring or a grid (`repeat`); both are expanded to plain data before anything is built, each copy reading its number (`@index`, `@share`, or the parameters `index`, `share`, `out`, `around`). Every component has a turn (`angle`) that its nested components follow, as a transform's rotation does in Unity and Unreal. See `docs/visuals-gaps.md`.
+
 > **As built (the scene, step 27):** a scene is plain data too (`src/scene/scene.ts`): entities by name, each with its definition and assigned behaviours. `stepScene` steps every entity on its own inputs, then collects their events, tagged with the entity. Entities do not read each other during a step, so the order they step in does not matter.
 
 > **As built (inputs on the surface, step 28):** an entity may declare the inputs it reads, each with its range, so an editor can offer them. Definitions are edited while running: the scene rebuilds the entity and carries over every unchanged node's memory.

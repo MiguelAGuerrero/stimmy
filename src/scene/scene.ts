@@ -41,7 +41,7 @@
 // changes the result.
 
 import { carryState, compile, createState, isSettled, step, type Source, type State } from "../core/index.ts";
-import { buildRack, instantiate, isMapping, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
+import { buildRack, expandRepeats, instantiate, isMapping, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, nextToWake, stepInstance, wake, type Pool } from "./pool.ts";
 import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
@@ -67,7 +67,27 @@ export interface Placement {
   readonly label?: string;
   /** What feeds its parameters here, in place of its definition's; null for none. */
   readonly feeds?: Feeds | null;
+  /** Placed many times, in a pattern (`PlacementRepeat`): each copy an entity of its own. */
+  readonly repeat?: PlacementRepeat;
 }
+
+/**
+ * A placement made many times, in a pattern round its position
+ * (docs/visuals-gaps.md, point 1): a hexagonal field `rings` deep, a ring of
+ * `count` at `radius`, or a grid. Each copy is an entity of its own, named
+ * "<name> 1", "<name> 2" ..., so a tap lands on one copy and a broadcast
+ * reaches them all. Each copy is told where it is, as parameters it may
+ * expose and its feeds give: `index` (0 to count − 1), `share` (index /
+ * count), `out` (0 at the middle to 1 at the edge) and `around` (its
+ * direction from the middle, a share of a turn clockwise from the right).
+ */
+export type PlacementRepeat =
+  | { readonly layout: "hex"; readonly rings: number; readonly gap: number }
+  | { readonly layout: "ring"; readonly count: number; readonly radius: number }
+  | { readonly layout: "grid"; readonly columns: number; readonly rows: number; readonly gap: number };
+
+/** What each copy of a repeated placement is told, by parameter name. */
+export const COPY_PARAMETERS = ["index", "share", "out", "around"] as const;
 
 /**
  * An entity made many times: `size` instances, each live for `life` seconds
@@ -207,7 +227,8 @@ function hearsOf(definition: EntityDefinition, feed: Patch | undefined, racks: r
   return [...heard];
 }
 
-function live(placement: Placement, registry: Registry, state?: (patch: Entity["patch"]) => State, feedState?: (patch: Patch) => State, name = "an entity"): LiveEntity {
+function live(written: Placement, registry: Registry, state?: (patch: Entity["patch"]) => State, feedState?: (patch: Patch) => State, name = "an entity"): LiveEntity {
+  const placement = written.definition.repeats === undefined ? written : { ...written, definition: expandRepeats(written.definition) };
   const entity = instantiate(placement.definition, placement.racks, registry);
   const feeds = feedsOf(placement);
   let feed: LiveEntity["feed"];
@@ -387,7 +408,9 @@ function checkInputs(definition: SceneDefinition, registry: Registry): void {
 }
 
 /** The scene `definition`, running: every entity built and given a fresh state, every pool made. */
-export function createScene(definition: SceneDefinition, registry: Registry): Scene {
+export function createScene(written: SceneDefinition, registry: Registry): Scene {
+  // Repeats made first: from here on every placement and definition is plain.
+  const definition = expandScene(written);
   // Names first: a name that is both would otherwise be misread by the checks below.
   checkNames(definition);
   checkTree(definition.entities);
@@ -628,4 +651,88 @@ export function isSceneSettled(scene: Scene): boolean {
     for (const instance of pool.instances) if (isLive(pool, instance)) return false;
   }
   return true;
+}
+
+// ---------------------------------------------------------------- repeats
+
+/** Rounded to a thousandth: copies' places and values stay readable. */
+const thousandth = (v: number) => Math.round(v * 1000) / 1000;
+
+/** Where each copy of a pattern goes, from the placement's position, and what it is told. */
+function patternOf(repeat: PlacementRepeat): { x: number; y: number; out: number; around: number }[] {
+  const at = (x: number, y: number, out: number) => ({ x: thousandth(x), y: thousandth(y), out: thousandth(out), around: thousandth(x === 0 && y === 0 ? 0 : ((Math.atan2(y, x) / (2 * Math.PI)) + 1) % 1) });
+  const whole = (v: number, what: string) => {
+    if (!Number.isInteger(v) || v < 0) throw new Error(`a repeated placement's ${what} is ${v}: it must be a whole number`);
+  };
+  if (repeat.layout === "hex") {
+    whole(repeat.rings, "rings");
+    const out: ReturnType<typeof patternOf> = [];
+    // Axial coordinates (q, r): rows across, each half a gap along from the last.
+    for (let r = -repeat.rings; r <= repeat.rings; r++) {
+      for (let q = Math.max(-repeat.rings, -r - repeat.rings); q <= Math.min(repeat.rings, -r + repeat.rings); q++) {
+        const ring = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+        out.push(at(repeat.gap * (q + r / 2), repeat.gap * (Math.sqrt(3) / 2) * r, repeat.rings === 0 ? 0 : ring / repeat.rings));
+      }
+    }
+    return out;
+  }
+  if (repeat.layout === "ring") {
+    whole(repeat.count, "count");
+    return Array.from({ length: repeat.count }, (_, i) => {
+      const turn = (2 * Math.PI * i) / repeat.count;
+      return at(repeat.radius * Math.cos(turn), repeat.radius * Math.sin(turn), 1);
+    });
+  }
+  whole(repeat.columns, "columns");
+  whole(repeat.rows, "rows");
+  const out: ReturnType<typeof patternOf> = [];
+  const [cx, cy] = [(repeat.columns - 1) / 2, (repeat.rows - 1) / 2];
+  const far = Math.hypot(cx, cy) || 1;
+  for (let row = 0; row < repeat.rows; row++) for (let column = 0; column < repeat.columns; column++) out.push(at(repeat.gap * (column - cx), repeat.gap * (row - cy), Math.hypot(column - cx, row - cy) / far));
+  return out;
+}
+
+/**
+ * The scene's placements with their repeats made: a placement with a
+ * `repeat` becomes one plain placement a copy, named "<name> 1" ..., placed in
+ * its pattern round its position and told where it is (`COPY_PARAMETERS`) by
+ * constants added to its feeds, for the parameters its definition exposes.
+ * Others are left as they are.
+ */
+export function expandPlacements(entities: Readonly<Record<string, Placement>>): Record<string, Placement> {
+  const out: Record<string, Placement> = {};
+  for (const [name, placement] of Object.entries(entities)) {
+    if (placement.repeat === undefined) {
+      out[name] = placement;
+      continue;
+    }
+    const { repeat, ...plain } = placement;
+    const pattern = patternOf(repeat);
+    const exposed = placement.definition.exposes.parameters ?? {};
+    const told = COPY_PARAMETERS.filter((parameter) => Object.hasOwn(exposed, parameter));
+    const base = feedsOf(placement) ?? { nodes: {}, gives: {} };
+    pattern.forEach((place, index) => {
+      const values: Record<(typeof COPY_PARAMETERS)[number], number> = { index, share: thousandth(index / pattern.length), out: place.out, around: place.around };
+      const copyName = `${name} ${index + 1}`;
+      if (Object.hasOwn(entities, copyName)) throw new Error(`the repeated placement "${name}" makes "${copyName}", which the scene already has`);
+      out[copyName] = {
+        ...plain,
+        position: { x: thousandth(placement.position.x + place.x), y: thousandth(placement.position.y + place.y) },
+        ...(placement.label === undefined ? {} : { label: `${placement.label} ${index + 1}` }),
+        feeds: told.length === 0 ? (placement.feeds ?? placement.definition.feeds ?? null) : {
+          ...base,
+          nodes: { ...base.nodes, ...Object.fromEntries(told.map((parameter) => [`copy ${parameter}`, { op: "constant", value: values[parameter] }])) },
+          gives: { ...base.gives, ...Object.fromEntries(told.map((parameter) => [parameter, `copy ${parameter}`])) },
+        },
+      };
+    });
+  }
+  return out;
+}
+
+/** The scene with every repeat made: placements' (`expandPlacements`) and definitions' (`expandRepeats`). */
+export function expandScene(definition: SceneDefinition): SceneDefinition {
+  const entities = Object.fromEntries(Object.entries(expandPlacements(definition.entities)).map(([name, placement]) => [name, { ...placement, definition: expandRepeats(placement.definition) }]));
+  const templates = definition.templates === undefined ? undefined : Object.fromEntries(Object.entries(definition.templates).map(([name, template]) => [name, { ...template, definition: expandRepeats(template.definition) }]));
+  return { ...definition, entities, ...(templates === undefined ? {} : { templates }) };
 }

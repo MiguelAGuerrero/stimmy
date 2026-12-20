@@ -31,7 +31,7 @@ import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { chosenScene, pickScene, SCENES } from "./scenes/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity } from "../src/scene/index.ts";
+import { isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -85,6 +85,8 @@ camera.position.z = 1;
 const sceneName = chosenScene();
 const SCENE = SCENES[sceneName]!.scene;
 const world = createScene(SCENE, LIBRARY);
+/** The scene with its repeats made: each entity's placement as written, for a reset, copies included. */
+const PLACED = expandScene(SCENE).entities;
 // The app reads the inputs the scene defines, never a fixed list (docs/signals-plan.md).
 useInputs(world.inputs);
 /** The entity the inspector, the racks panel and the keys act on. */
@@ -455,8 +457,8 @@ function showPanels(): void {
         return error instanceof Error ? error.message : String(error);
       }
     },
-    original: SCENE.entities[name]!.definition,
-    home: SCENE.entities[name]!.position,
+    original: PLACED[name]!.definition,
+    home: PLACED[name]!.position,
     setPosition: (position) => {
       moveEntity(world, name, position);
       needsDraw = true;

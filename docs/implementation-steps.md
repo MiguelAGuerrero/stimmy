@@ -1512,6 +1512,19 @@ The owner reported that pressing the loop's controls offered the browser's text 
 
 Checked: type check, tests, build; on an emulated iPhone in Play, the Loop button, a ring, its length, the tempo bar, the grid button, a pad and Edit all read `user-select: none`, inputs read `text`; a drag from the tempo bar across a ring selected nothing; the browser menu was blocked on the tempo bar while a ring's right click still opened its menu; no page errors. Not checked: a real iPhone's long press (the emulator has no callout).
 
+### Step 102: repeats with an index; line and polygon kinds; a turn on every component (the owner's ask: the first two of docs/visuals-gaps.md)
+
+The owner chose: repeats of both kinds, components first; a line with a length and a width and a polygon with sides and a radius; a turn on every component that nested ones follow, as in Unity and Unreal; and the studies rewritten where it helps.
+
+- **A turn** (`PLACE.angle`): degrees, clockwise on the screen. `layout` turns a child's offset by its parent's angle and scale, and adds the angles, so a nested component is carried round.
+- **Kinds** (`src/library/components.ts`, `web/render/shapes.ts`): `line` (length, width, alpha, fill; drawn as light, round ends) and `polygon` (radius, sides 3 to 12, a star inset, alpha, fill; drawn solid, a corner up at rest). Icons for both and for a turn.
+- **Repeats in a definition** (`EntityDefinition.repeats`, `expandRepeats` in `src/scene/entity.ts`): a block of components, nodes and links copied `count` times before the entity is built; copies named `<block> <n>` and `<block> <n> <name>`; `@index`, `@share` and `@count` read as numbers in the copy's nodes and links. Plain data in, plain data out.
+- **Repeats of a placement** (`Placement.repeat`, `expandPlacements` and `expandScene` in `src/scene/scene.ts`): hex, ring or grid; each copy told its `index`, `share`, `out` and `around` as constant feeds, if its definition exposes them. `createScene` expands first; the editor reads the expanded scene.
+- **Studies** (`web/scenes/`): the mandala (spokes, triangles, spinning stars, diamonds on three turning wheels), orbitals (one block of three planets), the light show (lights and beams from the ball), tessellation (61 hexagons from one hex repeat, turning with the wave) and particles (streaks) rewritten; the loops and per-tile feeds are gone.
+- **Inspector**: the header groups components by kind with a count.
+
+Checked: type check, tests (7 new in `test/repeats.test.ts`: a nested turn, the new kinds, naming, placing by turns, refusals, hex, ring and grid, a scene of repeated tiles), build; in Node every study builds and runs (the heaviest at 9% of a step); on an emulated phone each study at rest, held and tapped, and the Inspector, Graph, Timeline and Hierarchy on every scene, with no page errors. Open: draw order is still by kind, not by the scene.
+
 ## Not built yet, or open
 
 | Item | Status |

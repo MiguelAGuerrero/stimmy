@@ -37,15 +37,15 @@ The scenes hold data, as entity files must, but six helpers in `web/scenes/build
 | `around` | **polar placement**: a point at an angle and a radius. Built from two waves (the core has a 0-to-1 wave, not sine and cosine) | 9 a point |
 | `scatter` | **noise**: values that look random. A fast phase at an odd rate, read at the moment of spawning (the core has no randomness, by design) | 5 |
 | `every` | **emission at a rate**: a stream of moments. A turning phase whose saw falls | 7 |
-| (loops in the scene files) | **arrays**: n copies a share of a turn apart (petals, glints, planets), or a grid of tiles. A definition cannot repeat a block, number its copies or name an expression of its own | the mandala: 36 petals, about 1200 nodes |
-| (placement feeds) | **an index per instance**: each tile is told its distance and angle by a constant in its placement's feeds, the only way one copy can differ | 2 a tile |
+| (loops in the scene files) | **arrays**: n copies a share of a turn apart (petals, glints, planets), or a grid of tiles. A definition cannot repeat a block, number its copies or name an expression of its own | the mandala: 36 petals, about 1200 nodes. *Gone in step 102: repeats* |
+| (placement feeds) | **an index per instance**: each tile is told its distance and angle by a constant in its placement's feeds, the only way one copy can differ | 2 a tile. *Gone in step 102: a placement's repeat tells each copy* |
 
 ## Faked, or impossible
 
 | Wanted | What happened |
 |---|---|
-| Lines, beams, polygons, petals, stars, hexagons | Only circles. The tessellation's hexagons are circles on a hex grid; the light show has no beams; the mandala's petals are dots |
-| Rotation | No component has an angle, so nothing can spin in place; rotation only moves things round a centre |
+| Lines, beams, polygons, petals, stars, hexagons | Only circles. The tessellation's hexagons are circles on a hex grid; the light show has no beams; the mandala's petals are dots. *Built in step 102: line and polygon kinds* |
+| Rotation | No component has an angle, so nothing can spin in place; rotation only moves things round a centre. *Built in step 102: every component has a turn* |
 | Opacity of a disc | A disc has no alpha: a spark fades by shrinking. Only a ring has `alpha` |
 | Draw order | The renderer layers by kind (rings, then discs, then glows), whatever the scene's order. A dark disc for the pond hid every ripple, so the pond is a faint glow |
 | A background | The canvas is black; a scene cannot set its colour or a gradient |
@@ -61,8 +61,8 @@ The scenes hold data, as entity files must, but six helpers in `web/scenes/build
 
 Ranked by how much they would open up, against how much they cost the core's rules (pure, data only, no randomness).
 
-1. **Arrays: a component or a placement repeated n times, each told its index.** The mandala, the tessellation, the glints, the planets and the lights are all "n of these, each a little different". One feature: a `repeat: { count, as: "i" }` on a component (or a placement), with `i` and `i / count` readable by its links. It would remove most of the loops and the per-tile feeds, and the 9-node `around` per copy.
-2. **Shape kinds: a line (from, to, width) and a polygon (sides, radius, angle), with an angle on every component.** Beams, hexagons, petals, stars, spokes, and spinning in place. Each is a kind in `src/library/components.ts` and a shape in the renderer; the engine needs nothing new.
+1. **Built (step 102).** **Arrays: a component or a placement repeated n times, each told its index.** The mandala, the tessellation, the glints, the planets and the lights are all "n of these, each a little different". One feature: a `repeat: { count, as: "i" }` on a component (or a placement), with `i` and `i / count` readable by its links. It would remove most of the loops and the per-tile feeds, and the 9-node `around` per copy.
+2. **Built (step 102).** **Shape kinds: a line (from, to, width) and a polygon (sides, radius, angle), with an angle on every component.** Beams, hexagons, petals, stars, spokes, and spinning in place. Each is a kind in `src/library/components.ts` and a shape in the renderer; the engine needs nothing new.
 3. **A few core operations.** An integrator (accumulate a rate: phases, drifting values), sine and cosine (or polar placement as a place: angle and distance besides x and y), and a hash of a number to a scattered value (deterministic, so the core stays pure: noise from the instance's index and time). Each replaces a helper above.
 4. **Rendering of the scene, not only of shapes.** Draw order by the scene (a `layer` per component), opacity on every kind, a background, and trails (a fading feedback buffer as a scene setting). Trails alone would change the light show and the particles most of all.
 5. **Places as inputs.** A touch's x and y (and its pressure, already an input) given to the entity it lands on, so a ripple starts where the finger is and a light follows it.
@@ -75,3 +75,19 @@ Smaller: events carrying parameters; a scene's size in units of the screen; the 
 ## As built (step 100)
 
 Six scenes in `web/scenes/`, listed in `web/scenes/index.ts`. The page runs the scene named in the address (`?scene=mandala`), else the last one picked (kept in local storage), else the circle. Picking one reloads the page on it, so every panel starts afresh. On a desktop the scenes are the first list of the Project panel; on a phone, which has no Project panel, a Scene menu at the top of the Hierarchy drawer. The circle scene is unchanged. No change to the engine.
+
+## As built (step 102): repeats, lines, polygons and a turn
+
+The first two of the ranked list, as the owner chose: repeats of both kinds (components first), a line with a length and a width, a polygon with sides and a radius (and a star inset), and a turn on every component that nested components follow, as in Unity and Unreal.
+
+- **A turn on every component** (`PLACE.angle`, `src/library/components.ts`): degrees, clockwise on the screen. `layout` (`src/scene/entity.ts`) composes the parent's frame: a child's offset is turned by its parent's angle and scaled by its parent's scale, and the angles add. A component nested in a turning one is carried round with it.
+- **Line** (`line`): `length`, `width`, `alpha` and a `fill`. Drawn as light (it adds, like a glow), with round ends and a soft halo; at a turn of 0 it points right, from its place.
+- **Polygon** (`polygon`): `radius`, `sides` (3 to 12, rounded), `star` (0 is a plain polygon, towards 1 a sharp star), `alpha` and a `fill`. Drawn solid; at a turn of 0 a corner points up.
+- **A component block repeated** (`EntityDefinition.repeats`): `{count, components, nodes, links}` per block, expanded to plain data before the entity is built (`expandRepeats`). A copy's names take the block's name and its number (`petal 3`, `petal 3 arm`, and their properties `petal 3.x`); inside the block, `@index`, `@share` and `@count` read as that copy's numbers wherever a node or link writes one. A block's components may nest in the entity's own (a wheel) or in each other.
+- **A placement repeated** (`Placement.repeat`): a hex of `rings`, a ring of `count` at a `radius`, or a grid of `columns` and `rows`, each a `gap` apart. The copies are entities named `tile 1`, `tile 2` ...; each is told its `index`, `share`, `out` (its distance from the middle, 0 to 1) and `around` (its direction, a share of a turn), but only those of them its definition exposes as parameters. `expandScene` expands both kinds before a scene is built; the editor reads the expanded scene.
+- **The studies, rewritten where it helped.** The mandala: 12 spokes and three wheels of triangles, five-point stars spinning in place, and diamonds, each wheel one turning invisible disc its petals nest in. Orbitals: one `planet` block of three, its orbit, arm, planet and moon from the copy's index. The light show: five lights and eight beams from the mirror ball, the beams turning with the ball. Tessellation: 61 hexagons from one placement's hex repeat, each turning as the wave passes. Particles: each spark trails a streak along its heading. Ripples is unchanged.
+- **The Inspector's header** groups an entity's components by kind with a count (`○ ×40`), so an entity of 76 components still reads.
+
+Cost: the mandala now draws 76 components (1927 nodes, 0.35 ms a step); the tessellation 0.73 ms, 9% of a step's budget.
+
+Still open, in order: an integrator, sine and cosine and a hash (`turning`, `around`, `scatter` and `every` remain in `build.ts`); draw order by the scene rather than by kind (a solid polygon is drawn under every light, whatever the order); opacity on a disc; trails; places as inputs; delayed and group routes; bursts; fields. The editor still lists 61 tiles as 61 entities.

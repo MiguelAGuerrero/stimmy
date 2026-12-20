@@ -248,6 +248,27 @@ export interface ComponentUse {
   readonly anchor?: "centre" | "edge";
 }
 
+/**
+ * A block of components, nodes and links made `count` times
+ * (docs/visuals-gaps.md, point 1). Each copy's names get the block's name
+ * and the copy's number: in a block "petal", a component "petal" becomes
+ * "petal 1", "petal 2" ... (its properties "petal 1.x" ...), and any other
+ * name, a component "arm" or a node "turn", "petal 1 arm", "petal 1 turn"
+ * .... A name the block
+ * does not define (the entity's own nodes, parameters and components) is
+ * left as it is, so every copy can read the same clock or nest in the same
+ * component. Three values tell copies apart, wherever a reference may be:
+ * "@index" (0 to count − 1), "@share" (index / count, a share of a turn) and
+ * "@count". Expanded to plain components, nodes and links before anything
+ * else reads the definition (`expandRepeats`).
+ */
+export interface RepeatDefinition {
+  readonly count: number;
+  readonly components?: Readonly<Record<string, ComponentUse>>;
+  readonly nodes?: Readonly<Record<string, NodeDefinition>>;
+  readonly links?: readonly Link[];
+}
+
 /** An entity as plain data. */
 export interface EntityDefinition {
   /**
@@ -257,6 +278,8 @@ export interface EntityDefinition {
    * They are exposed without being listed.
    */
   readonly components?: Readonly<Record<string, ComponentUse>>;
+  /** Blocks made many times, by name (`RepeatDefinition`): their copies come after `components`, in order. */
+  readonly repeats?: Readonly<Record<string, RepeatDefinition>>;
   /** Properties of its own, besides its components'. */
   readonly properties: Readonly<Record<string, Property>>;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
@@ -488,32 +511,41 @@ export function propertiesOfComponents(definition: EntityDefinition, registry: R
   return out;
 }
 
-/** Where a component is drawn, from its entity's centre: its offset, its scale, and how far it reaches. */
+/** Where a component is drawn, from its entity's centre: its offset, its scale, its turn in degrees clockwise, and how far it reaches. */
 export interface ComponentPlace {
   readonly x: number;
   readonly y: number;
   readonly scale: number;
+  readonly angle: number;
   readonly reach: number;
 }
 
 /**
  * Where each of an entity's components is, from the values it exposes
  * (a value missing is taken at its rest). A component's reach is its kind's
- * reach property times its scale. Pure: the renderer, a touch and a frame
- * all read it, and none of them names a kind or a property.
+ * reach property times its scale. A nested component is placed in its
+ * parent's frame, as in Unity and Unreal: its offset turned by the parent's
+ * angle and scaled by its scale, and its own angle added to the parent's.
+ * Pure: the renderer, a touch and a frame all read it, and none of them
+ * names a kind or a property.
  */
 export function layout(definition: EntityDefinition, values: Readonly<Record<string, number>>, registry: Registry): Record<string, ComponentPlace> {
   const out: Record<string, ComponentPlace> = {};
   for (const [name, use] of Object.entries(definition.components ?? {})) {
     const properties = componentProperties(use, registry);
     const value = (key: string) => values[`${name}.${key}`] ?? properties[key]?.rest ?? 0;
-    const parent = use.parent === undefined ? { x: 0, y: 0, scale: 1, reach: 0 } : out[use.parent];
+    const parent = use.parent === undefined ? { x: 0, y: 0, scale: 1, angle: 0, reach: 0 } : out[use.parent];
     if (parent === undefined) throw new Error(`the component "${name}" is nested in "${use.parent}", which is not an earlier component`);
     const scale = parent.scale * value("scale");
+    // Clockwise on the screen, whose y points down.
+    const turn = (parent.angle * Math.PI) / 180;
+    const [cos, sin] = parent.angle === 0 ? [1, 0] : [Math.cos(turn), Math.sin(turn)];
+    const [dx, dy] = [value("x") * parent.scale, value("y") * parent.scale];
     out[name] = {
-      x: parent.x + value("x") * parent.scale,
-      y: parent.y + value("y") * parent.scale,
+      x: parent.x + dx * cos - dy * sin,
+      y: parent.y + dx * sin + dy * cos,
       scale,
+      angle: parent.angle + value("angle"),
       reach: (use.anchor === "edge" ? parent.reach : 0) + value(componentKind(use, registry).reach) * scale,
     };
   }
@@ -579,7 +611,8 @@ function checkNesting(definition: EntityDefinition): void {
  * The entity `definition`, running: its nodes built, and the racks named
  * in `assigned` (in the order they are listed in the definition) assigned.
  */
-export function instantiate(definition: EntityDefinition, assigned: readonly string[], registry: Registry): Entity {
+export function instantiate(written: EntityDefinition, assigned: readonly string[], registry: Registry): Entity {
+  const definition = expandRepeats(written);
   const available = definition.racks ?? {};
   for (const name of assigned) {
     if (!Object.hasOwn(available, name)) throw new Error(`the entity has no rack "${name}"`);
@@ -667,4 +700,61 @@ export function checkEntity(entity: Entity): void {
 /** The exposed properties' values in `state`: all a renderer should read. */
 export function exposedValues(entity: Entity, state: State): Record<string, number> {
   return Object.fromEntries(entity.exposes.properties.map((name) => [name, state.values[name]!]));
+}
+
+// ---------------------------------------------------------------- repeats
+
+/** The three values that tell a repeat's copies apart, by the name a definition writes. */
+const COPY_VALUES = ["@index", "@share", "@count"] as const;
+
+/**
+ * The definition with its repeats made: each block's components, nodes and
+ * links copied `count` times, each copy's own names numbered from 1 (see
+ * `RepeatDefinition`) and its
+ * "@index", "@share" and "@count" written as numbers. Copies' components come
+ * after the definition's own, block by block. A definition without repeats is
+ * returned as it is, so expanding twice changes nothing.
+ */
+export function expandRepeats(definition: EntityDefinition): EntityDefinition {
+  const repeats = definition.repeats;
+  if (repeats === undefined) return definition;
+  const components: Record<string, ComponentUse> = { ...(definition.components ?? {}) };
+  const nodes: Record<string, NodeDefinition> = { ...definition.nodes };
+  const links: Link[] = [...definition.links];
+  for (const [block, repeat] of Object.entries(repeats)) {
+    if (!Number.isInteger(repeat.count) || repeat.count < 1) throw new Error(`the repeat "${block}" is made ${repeat.count} times: it must be a whole number, 1 or more`);
+    const own = [...Object.keys(repeat.components ?? {}), ...Object.keys(repeat.nodes ?? {})];
+    for (let i = 0; i < repeat.count; i++) {
+      const values: Record<string, number> = { "@index": i, "@share": i / repeat.count, "@count": repeat.count };
+      // The copy's name for one of the block's names: "<block> <n>" for the name the block shares, else "<block> <n> <name>".
+      const own1 = (local: string) => (local === block ? `${block} ${i + 1}` : `${block} ${i + 1} ${local}`);
+      const rename = (name: string): string => {
+        for (const local of own) {
+          if (name === local) return own1(local);
+          if (name.startsWith(`${local}.`)) return `${own1(local)}${name.slice(local.length)}`;
+        }
+        return name;
+      };
+      // Every reference in a copy: a copy value becomes its number, a name of the block its numbered name.
+      const copy = (value: unknown): unknown => {
+        if (typeof value === "string") return (COPY_VALUES as readonly string[]).includes(value) ? values[value] : rename(value);
+        if (Array.isArray(value)) return value.map(copy);
+        if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, copy(inner)]));
+        return value;
+      };
+      for (const [name, use] of Object.entries(repeat.components ?? {})) {
+        const made = rename(name);
+        if (Object.hasOwn(components, made)) throw new Error(`the repeat "${block}" makes the component "${made}", which the entity already has`);
+        components[made] = { ...use, ...(use.parent === undefined ? {} : { parent: rename(use.parent) }) };
+      }
+      for (const [name, node] of Object.entries(repeat.nodes ?? {})) {
+        const made = rename(name);
+        if (Object.hasOwn(nodes, made)) throw new Error(`the repeat "${block}" makes the node "${made}", which the entity already has`);
+        nodes[made] = copy(node) as NodeDefinition;
+      }
+      for (const link of repeat.links ?? []) links.push(copy(link) as Link);
+    }
+  }
+  const { repeats: _made, ...rest } = definition;
+  return { ...rest, components, nodes, links };
 }
