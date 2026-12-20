@@ -1766,6 +1766,25 @@ The editor's half of B, as the owner chose (editing a copy edits them all). The 
 
 Checked: type check, tests (1 new: moving a copy moves the group), build; on an emulated phone, the tessellation's Hierarchy shows one row, a tap on a tile watches it, the Inspector moves the whole field 80 px, and the eye hides it; every scene at rest, held and tapped, and the panels, with no page errors.
 
+### Step 116: the synthesizer, a shot (docs/synth-plan.md, mockup docs/mockups/synth.html)
+
+The owner wanted to try kinds of sound without importing files: a small studio in Sounds whose results are kept in the project. Their answers: shots and phrases both, baked for now with the recipe kept for live later, phone first, effects after, no library needed (my recommendation, taken), and a mockup first; then "Shot, then Phrase; push to main".
+- **The voice** (`web/audio/synth.ts`): a recipe of plain numbers (wave or noise, bright and edge of a low-pass filter, start note, slide, wobble and its speed, attack, decay, sustain, hold, release, level), each knob with its range, scale and reading; nine presets; `dice` and `mutate`, given their randomness (the tests seed it); `envelopeAt`, which `voice` schedules exactly; `bake`, offline, with a gentle limiter.
+- **A note's strength** scales its loudness and its brightness, and is the strength of its marks: the owner's parity of sound and picture (docs/synth-plan.md).
+- **The editor** (`web/ui/synth.ts`): a sheet over everything on a phone, at the right on a desktop. A pad to hear it, the clip Keep would bake drawn under it, presets, Dice and Mutate, then Tone, Pitch and Shape, the envelope drawn above its sliders.
+- **Keep** names it and adds it to Sounds as a WAV, marked a beat at its start (and a hold if it is held), with `made` (its recipe) on the record. **Remake** in the clip editor's title bar opens it again; Keep then replaces its audio and marks.
+- The player gives its audio (`Player.audio`) so the synthesizer sounds through the same context, unlocked by the same touch.
+
+### Step 117: the synthesizer, a phrase (docs/synth-plan.md)
+
+- **The phrase** (`web/sources/phrase.ts`, pure): 8 rows of a scale (pentatonic, major, minor, dreamy) from a key and octave, 16 sixteenths a bar over 1, 2 or 4 bars, at the project's tempo. Each note has a step, a row, a length and a strength. Placing, stretching up to the next note on the row, a column's strength, and changing the bars are functions, tested.
+- **Its marks come from its notes**, as the owner asked: a beat at each start, at the strongest note there, and a hold over each note longer than a step, overlapping holds merged (spans of one word may not overlap). Checked with `checkMarks`.
+- **The grid**: 8 steps a page (cells about 40 px on a phone), ‹ › through the pages; tap to place (heard at once), drag right to hold, tap a note to remove it. A **strength lane** under it; a softer note is drawn fainter. ▶ loops it with a playhead, scheduled ahead on the audio clock and reading the tempo each time. The voice is a preset or **My shot**, which follows the shot as it changes.
+- **Keep** offers Loop when played: the phrase is then cut on the bar, without its tail.
+- Built differently from the mockup: Make beside Import instead of a New sheet of three (As built in the plan).
+
+Checked: type check, 396 tests (13 new), build; on an emulated iPhone, Make opens the shot, a preset and the dice, Phrase, a note drawn and stretched, a strength set, 2 bars, ▶ with the playhead, Keep as "pluck phrase", marked (7 beats, 2 holds) and listed, Remake reopening it as the phrase; on a desktop, a shot kept from the side sheet; no page errors. The sound itself was not listened to in the headless browser: it was heard in the mockup, whose voice is the same code.
+
 ## Not built yet, or open
 
 | Item | Status |

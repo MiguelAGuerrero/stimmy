@@ -7,6 +7,7 @@
 import type { Mark } from "../sources/clip.ts";
 import type { LevelLane } from "../sources/levels.ts";
 import type { Part } from "../sources/trim.ts";
+import type { Made } from "../sources/phrase.ts";
 
 export interface SoundRecord {
   readonly id: string;
@@ -30,6 +31,8 @@ export interface SoundRecord {
   readonly markers?: readonly number[];
   /** Whether it plays round and round, its marks with it, until stopped (a pad then starts and stops it). Missing: once. */
   readonly loop?: boolean;
+  /** What it was made from, if it was made in the synthesizer rather than imported: opened again to change it (docs/synth-plan.md). */
+  readonly made?: Made;
   /** Whether the marks are the wand's, untouched. */
   readonly auto: boolean;
   /**

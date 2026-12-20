@@ -650,6 +650,7 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     transport.setPaused(false);
     return { said: "The scene was paused: it plays again.", undo: () => transport.setPaused(true) };
   },
+  period: () => metronome.settings.period!.value,
   changed: () => {
     soundboard?.update();
     // Only a change of names or words rebuilds the panels: a sound

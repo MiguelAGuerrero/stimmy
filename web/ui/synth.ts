@@ -1,0 +1,598 @@
+// The synthesizer's editor (docs/synth-plan.md, mockup docs/mockups/synth.html):
+// one editor, two kinds. A shot is one sound, shaped by a few knobs in three
+// groups (Tone, Pitch, Shape), started from a preset, the dice, or a mutation
+// of what is there. A phrase is notes on a step grid in a scale, at the
+// project's tempo, played by a voice: a preset, or the shot beside it. Under
+// the grid, a strength lane: how hard each step's notes are, which is both how
+// loud they sound and how strongly their marks move the scene.
+//
+// Keep bakes it offline into a clip, marked from its notes, and hands it to
+// the Sounds panel with its recipe, so it can be opened again and kept again.
+//
+// It fills the screen on a phone and stands at the right on a larger one, a
+// sheet by the sheet contract (ui/shell.ts).
+
+import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, knobPosition, knobValue, mutate, noteName, PRESETS, shotHold, shotLength, shotNotes, voice, WAVES, type Knob, type Recipe, type Wave } from "../audio/synth.ts";
+import { BAR_CHOICES, midiOf, newPhrase, noteAt, phraseBars, phraseLength, phraseNotes, placeNote, ROWS, SCALES, setStrength, stepSeconds, stepsOf, stretchNote, withBars, GATE, type Bars, type Made, type Note, type Phrase, type Scale } from "../sources/phrase.ts";
+import { icon } from "./icons.ts";
+import { sheet } from "./shell.ts";
+
+/** Steps shown at once: half a bar, so cells are big enough for a finger. */
+export const PAGE = 8;
+/** The voice option that plays the phrase with the shot beside it. */
+const SHOT_VOICE = "shot";
+
+export interface SynthHooks {
+  /** The live audio, readied: call inside a touch. */
+  audio(): AudioContext;
+  /** The project's beat, in seconds. */
+  period(): number;
+  /** Keep a baked sound, in place of `replace` if given. Resolves true once kept. */
+  keep(sound: { name: string; buffer: AudioBuffer; made: Made; loop: boolean; replace?: string }): Promise<boolean>;
+  /** The editor closed: focus goes back to the list. */
+  closed(): void;
+}
+
+export interface Synth {
+  /** Open on a new sound of `kind`, or on a made sound to change it. */
+  open(kind: Made["kind"], from?: { made: Made; id: string; name: string }): void;
+  close(): void;
+  isOpen(): boolean;
+}
+
+const WAVE_LABELS: Record<Wave, string> = { sine: "Sine", triangle: "Tri", square: "Square", sawtooth: "Saw", noise: "Noise" };
+
+/** A path of the clip's loudness, mirrored about the middle, in a 100 × 40 box. */
+function wavePath(buffer: AudioBuffer, count = 200): string {
+  const data = buffer.getChannelData(0);
+  const size = Math.max(1, Math.floor(data.length / count));
+  const peaks: number[] = [];
+  let loudest = 1e-6;
+  for (let i = 0; i < count; i++) {
+    let top = 0;
+    for (let j = i * size; j < Math.min(data.length, (i + 1) * size); j++) top = Math.max(top, Math.abs(data[j]!));
+    peaks.push(top);
+    loudest = Math.max(loudest, top);
+  }
+  const x = (i: number) => ((i / (count - 1)) * 100).toFixed(2);
+  const upper = peaks.map((p, i) => `${x(i)} ${(20 - (p / loudest) * 18).toFixed(2)}`);
+  const lower = peaks.map((p, i) => `${x(i)} ${(20 + (p / loudest) * 18).toFixed(2)}`).reverse();
+  return `M${upper.join(" L")} L${lower.join(" L")} Z`;
+}
+
+/** Each live context's output: a gentle limiter, so chords auditioned do not clip. */
+const outputs = new WeakMap<AudioContext, AudioNode>();
+function outputOf(ctx: AudioContext): AudioNode {
+  let out = outputs.get(ctx);
+  if (out === undefined) {
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -8;
+    limit.ratio.value = 8;
+    limit.connect(ctx.destination);
+    outputs.set(ctx, (out = limit));
+  }
+  return out;
+}
+
+export function createSynth(hooks: SynthHooks): Synth {
+  const root = document.createElement("section");
+  root.className = "synth";
+  root.hidden = true;
+  root.setAttribute("aria-label", "Make a sound");
+  root.innerHTML = `
+    <div class="synth-top">
+      <button type="button" class="back">‹ Sounds</button>
+      <span class="synth-title"></span>
+      <button type="button" class="play icon-button" aria-label="Play"></button>
+      <button type="button" class="keep">Keep</button>
+    </div>
+    <div class="synth-body">
+      <div class="seg kind" role="radiogroup" aria-label="Kind">
+        <button type="button" role="radio" data-kind="shot">✦ Shot</button>
+        <button type="button" role="radio" data-kind="phrase">♪ Phrase</button>
+      </div>
+      <div class="shot-part">
+        <button type="button" class="pad"><span>✦</span>Tap to hear it</button>
+        <div class="synth-wave"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="shot-wave"/></svg><span class="len shot-len"></span></div>
+        <h4>Start from</h4>
+        <div class="chips presets"></div>
+        <div class="chips"><button type="button" class="chip act dice">⚄ Dice</button><button type="button" class="chip act mutate">≈ Mutate</button></div>
+        <h4>Tone</h4>
+        <div class="seg small waves" role="radiogroup" aria-label="Wave"></div>
+        <div class="knobs tone"></div>
+        <h4>Pitch</h4>
+        <div class="knobs pitch"></div>
+        <h4>Shape <span class="aside shape-len"></span></h4>
+        <svg class="env" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"><path class="env-fill"/><path class="env-line"/></svg>
+        <div class="knobs shape"></div>
+      </div>
+      <div class="phrase-part">
+        <div class="synth-line"><label>Voice <select class="voice"></select></label><span class="grow"></span><span class="tempo"></span></div>
+        <div class="synth-line"><label>Scale <select class="scale"></select></label><select class="key" aria-label="Key"></select></div>
+        <div class="synth-line"><span>Bars</span><div class="seg small bars" role="radiogroup" aria-label="Bars"></div><span class="grow"></span>
+          <button type="button" class="icon-button octave-down" aria-label="Octave down">−</button><span class="octave"></span><button type="button" class="icon-button octave-up" aria-label="Octave up">+</button></div>
+        <div class="synth-line pages"><button type="button" class="icon-button page-back" aria-label="Earlier steps">‹</button><span class="page"></span><button type="button" class="icon-button page-on" aria-label="Later steps">›</button><span class="grow"></span><button type="button" class="chip act clear">Clear</button></div>
+        <div class="step-grid">
+          <div class="names"></div>
+          <div class="cells" role="grid" aria-label="Notes: tap to place, drag right to hold, tap a note to remove it"></div>
+          <span class="lane-label">Strength</span>
+          <div class="strengths" aria-label="Strength of each step's notes: drag up or down"></div>
+        </div>
+        <p class="synth-hint">Tap to place a note · drag right to hold it · tap a note to remove it. Strength sets how loud a step is, and how hard the scene feels it.</p>
+        <div class="synth-wave"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="phrase-wave"/></svg><span class="len phrase-len"></span></div>
+      </div>
+      <div class="folded"><b>Effects</b><span>filter · delay · reverb: next</span></div>
+    </div>
+    <form class="synth-keep" hidden>
+      <h4>Keep as a sound</h4>
+      <label class="keep-name"><span>Name</span><input class="name" required maxlength="60" autocomplete="off"></label>
+      <label class="keep-check loop-check"><input type="checkbox" class="loop"><span>Loop when played<small>Cut on the bar, so it repeats in time.</small></span></label>
+      <p class="keep-note">Marked from its notes: a beat at each, a hold for each long one, at its strength. Its recipe is kept, to open and change again.</p>
+      <div class="keep-actions"><button type="button" class="cancel">Cancel</button><button type="submit" class="add">Add to Sounds</button></div>
+    </form>`;
+  document.body.append(root);
+  const $ = <T extends Element>(selector: string) => root.querySelector<T>(selector)!;
+  sheet(root, $<HTMLElement>(".synth-body"));
+  const playButton = $<HTMLButtonElement>(".play");
+
+  let kind: Made["kind"] = "shot";
+  let shot: Recipe = PRESETS.Chime!;
+  let presetName: string | undefined = "Chime";
+  let phrase: Phrase = newPhrase();
+  let page = 0;
+  /** The made sound being changed, if any: Keep replaces it. */
+  let editing: { id: string; name: string } | undefined;
+
+  // ---- The shot ------------------------------------------------------------
+
+  const knobs = new Map<Knob, () => void>();
+  for (const [group, keys] of Object.entries(GROUPS)) {
+    for (const knob of keys) {
+      const row = document.createElement("label");
+      row.className = "knob";
+      row.dataset.knob = knob;
+      row.innerHTML = `<span>${KNOBS[knob].label}</span><input type="range" min="0" max="1000"><output></output>`;
+      const input = row.querySelector("input")!;
+      const output = row.querySelector("output")!;
+      input.addEventListener("input", () => {
+        shot = { ...shot, [knob]: knobValue(knob, +input.value / 1000) };
+        presetName = undefined;
+        output.textContent = KNOBS[knob].show(shot[knob]);
+        shotChanged();
+      });
+      input.addEventListener("change", () => playShot());
+      knobs.set(knob, () => {
+        input.value = String(Math.round(knobPosition(knob, shot[knob]) * 1000));
+        output.textContent = KNOBS[knob].show(shot[knob]);
+      });
+      $<HTMLElement>(`.knobs.${group}`).append(row);
+    }
+  }
+  for (const wave of WAVES) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: WAVE_LABELS[wave] });
+    button.setAttribute("role", "radio");
+    button.dataset.wave = wave;
+    button.addEventListener("click", () => {
+      shot = { ...shot, wave };
+      presetName = undefined;
+      syncShot();
+      playShot();
+    });
+    $<HTMLElement>(".waves").append(button);
+  }
+  for (const name of Object.keys(PRESETS)) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "chip", textContent: name });
+    button.dataset.preset = name;
+    button.addEventListener("click", () => {
+      shot = PRESETS[name]!;
+      presetName = name;
+      syncShot();
+      playShot();
+    });
+    $<HTMLElement>(".presets").append(button);
+  }
+  $<HTMLButtonElement>(".dice").addEventListener("click", () => {
+    shot = dice(Math.random);
+    presetName = undefined;
+    syncShot();
+    playShot();
+  });
+  $<HTMLButtonElement>(".mutate").addEventListener("click", () => {
+    shot = mutate(shot, Math.random);
+    presetName = undefined;
+    syncShot();
+    playShot();
+  });
+
+  const live = () => {
+    const ctx = hooks.audio();
+    return { ctx, out: outputOf(ctx) };
+  };
+  const playShot = () => {
+    const { ctx, out } = live();
+    const [note] = shotNotes(shot);
+    voice(ctx, out, shot, { ...note!, at: ctx.currentTime + 0.01 });
+  };
+  const pad = $<HTMLButtonElement>(".pad");
+  // On touch-down, not on lifting: a pad is played like one.
+  pad.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    playShot();
+    pad.classList.add("hit");
+    window.setTimeout(() => pad.classList.remove("hit"), 120);
+  });
+  pad.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      playShot();
+    }
+  });
+
+  /** Bake the clip a little after the last change, to draw what Keep would keep. */
+  const later = (draw: () => Promise<void>) => {
+    let timer = 0;
+    return () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void draw().catch(() => undefined), 150);
+    };
+  };
+  const drawShotWave = later(async () => {
+    const buffer = await bake(shot, shotNotes(shot), shotLength(shot) + 0.05);
+    $<SVGPathElement>(".shot-wave").setAttribute("d", wavePath(buffer));
+    $<HTMLElement>(".shot-len").textContent = `${shotLength(shot).toFixed(2)} s`;
+  });
+  const shotChanged = () => {
+    const total = shotLength(shot);
+    const hold = shotHold(shot);
+    const points: string[] = [];
+    for (let i = 0; i <= 120; i++) {
+      const t = (i / 120) * total;
+      points.push(`${((t / total) * 300).toFixed(1)} ${(70 - envelopeAt(shot, t, hold) * 66).toFixed(1)}`);
+    }
+    const line = `M${points.join(" L")}`;
+    $<SVGPathElement>(".env-line").setAttribute("d", line);
+    $<SVGPathElement>(".env-fill").setAttribute("d", `${line} L300 70 L0 70 Z`);
+    $<HTMLElement>(".shape-len").textContent = KNOBS.hold.show(total);
+    root.querySelectorAll<HTMLElement>("[data-preset]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === presetName)));
+    // The pitch has no meaning for noise: its slide moves the filter instead.
+    root.querySelector<HTMLElement>('[data-knob="note"]')!.hidden = shot.wave === "noise";
+    if (phrase.voiceName === SHOT_VOICE) {
+      phrase = { ...phrase, voice: shot };
+      drawPhraseWave();
+    }
+    title();
+    drawShotWave();
+  };
+  const syncShot = () => {
+    for (const set of knobs.values()) set();
+    root.querySelectorAll<HTMLElement>("[data-wave]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.wave === shot.wave)));
+    shotChanged();
+  };
+
+  // ---- The phrase ----------------------------------------------------------
+
+  const select = (selector: string, options: readonly (readonly [string, string])[], on: (value: string) => void) => {
+    const element = $<HTMLSelectElement>(selector);
+    element.innerHTML = "";
+    for (const [value, label] of options) element.append(new Option(label, value));
+    element.addEventListener("change", () => on(element.value));
+    return element;
+  };
+  const voiceSelect = select(".voice", [[SHOT_VOICE, "My shot"], ...Object.keys(PRESETS).map((name) => [name, name] as const)], (value) => {
+    phrase = { ...phrase, voiceName: value, voice: value === SHOT_VOICE ? shot : PRESETS[value]! };
+    phraseChanged();
+  });
+  const scaleSelect = select(".scale", Object.keys(SCALES).map((name) => [name, name] as const), (value) => {
+    phrase = { ...phrase, scale: value as Scale };
+    phraseChanged();
+  });
+  const keySelect = select(".key", Array.from({ length: 12 }, (_, i) => [String(i), keyName(i)] as const), (value) => {
+    phrase = { ...phrase, key: +value };
+    phraseChanged();
+  });
+  for (const bars of BAR_CHOICES) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: String(bars) });
+    button.setAttribute("role", "radio");
+    button.dataset.bars = String(bars);
+    button.addEventListener("click", () => {
+      phrase = withBars(phrase, bars as Bars);
+      page = Math.min(page, pages() - 1);
+      phraseChanged();
+    });
+    $<HTMLElement>(".bars").append(button);
+  }
+  $<HTMLButtonElement>(".octave-down").addEventListener("click", () => {
+    phrase = { ...phrase, octave: Math.max(1, phrase.octave - 1) };
+    phraseChanged();
+  });
+  $<HTMLButtonElement>(".octave-up").addEventListener("click", () => {
+    phrase = { ...phrase, octave: Math.min(7, phrase.octave + 1) };
+    phraseChanged();
+  });
+  $<HTMLButtonElement>(".clear").addEventListener("click", () => {
+    phrase = { ...phrase, notes: [] };
+    phraseChanged();
+  });
+  const pages = () => stepsOf(phrase) / PAGE;
+  $<HTMLButtonElement>(".page-back").addEventListener("click", () => {
+    page = Math.max(0, page - 1);
+    drawGrid();
+  });
+  $<HTMLButtonElement>(".page-on").addEventListener("click", () => {
+    page = Math.min(pages() - 1, page + 1);
+    drawGrid();
+  });
+
+  const cells = $<HTMLElement>(".cells");
+  const strengths = $<HTMLElement>(".strengths");
+  const head = document.createElement("div");
+  head.className = "playhead";
+  head.hidden = true;
+  const drawGrid = () => {
+    const scale = SCALES[phrase.scale];
+    const root_ = (row: number) => row % scale.length === 0;
+    $<HTMLElement>(".names").innerHTML = Array.from({ length: ROWS }, (_, i) => ROWS - 1 - i)
+      .map((row) => `<span class="${root_(row) ? "root" : ""}">${noteName(midiOf(phrase, row))}</span>`)
+      .join("");
+    const from = page * PAGE;
+    const to = from + PAGE;
+    let html = "";
+    for (let i = 0; i < ROWS; i++) html += `<div class="band${root_(ROWS - 1 - i) ? " root" : ""}" style="top:${(i / ROWS) * 100}%"></div>`;
+    for (let c = 0; c < PAGE; c++) html += `<div class="col${(from + c) % 4 === 0 ? " beat" : ""}" style="left:${(c / PAGE) * 100}%"><span>${from + c + 1}</span></div>`;
+    for (const note of phrase.notes) {
+      if (note.step >= to || note.step + note.length <= from) continue;
+      const start = Math.max(note.step, from);
+      const end = Math.min(note.step + note.length, to);
+      html += `<div class="note${note.step + note.length > to ? " cut" : ""}${note.step < from ? " cont" : ""}" style="left:${((start - from) / PAGE) * 100}%;width:${((end - start) / PAGE) * 100}%;top:${((ROWS - 1 - note.row) / ROWS) * 100}%;--s:${0.35 + 0.65 * note.strength}"></div>`;
+    }
+    cells.innerHTML = html;
+    cells.append(head);
+    // The strength lane: each step's strongest note starting there.
+    let lane = "";
+    for (let c = 0; c < PAGE; c++) {
+      const starting = phrase.notes.filter((note) => note.step === from + c);
+      const strength = starting.reduce((most, note) => Math.max(most, note.strength), 0);
+      lane += `<div class="strength" style="left:${(c / PAGE) * 100}%">${starting.length > 0 ? `<i style="height:${strength * 100}%"></i>` : ""}</div>`;
+    }
+    strengths.innerHTML = lane;
+    $<HTMLElement>(".page").textContent = `Bar ${Math.floor(from / 16) + 1} · steps ${from + 1}–${to}`;
+    $<HTMLButtonElement>(".page-back").disabled = page === 0;
+    $<HTMLButtonElement>(".page-on").disabled = page >= pages() - 1;
+  };
+
+  const cellOf = (event: PointerEvent) => {
+    const box = cells.getBoundingClientRect();
+    const column = Math.min(PAGE - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * PAGE)));
+    const row = ROWS - 1 - Math.min(ROWS - 1, Math.max(0, Math.floor(((event.clientY - box.top) / box.height) * ROWS)));
+    return { step: page * PAGE + column, row };
+  };
+  let drag: { note: Note; from: number; moved: boolean; made: boolean } | undefined;
+  const sound = (row: number, strength: number) => {
+    const { ctx, out } = live();
+    voice(ctx, out, phrase.voice, { at: ctx.currentTime + 0.01, frequency: hertz(midiOf(phrase, row)), hold: stepSeconds(hooks.period()) * 2 * GATE, strength });
+  };
+  cells.addEventListener("pointerdown", (event) => {
+    if (event.button > 0) return;
+    cells.setPointerCapture(event.pointerId);
+    const { step, row } = cellOf(event);
+    const hit = noteAt(phrase.notes, step, row);
+    if (hit !== undefined) drag = { note: hit, from: step, moved: false, made: false };
+    else {
+      const notes = placeNote(phrase.notes, step, row);
+      const note = notes.at(-1)!;
+      phrase = { ...phrase, notes };
+      drag = { note, from: step, moved: false, made: true };
+      sound(row, note.strength);
+      drawGrid();
+    }
+  });
+  cells.addEventListener("pointermove", (event) => {
+    if (drag === undefined) return;
+    const { step } = cellOf(event);
+    if (step !== drag.from) drag.moved = true;
+    if (!drag.moved) return;
+    const notes = stretchNote(phrase.notes, drag.note, Math.max(step, drag.note.step), stepsOf(phrase));
+    drag.note = notes.find((note) => note.step === drag!.note.step && note.row === drag!.note.row)!;
+    phrase = { ...phrase, notes };
+    drawGrid();
+  });
+  const endDrag = () => {
+    if (drag === undefined) return;
+    if (!drag.made && !drag.moved) phrase = { ...phrase, notes: phrase.notes.filter((note) => note !== drag!.note) };
+    drag = undefined;
+    phraseChanged();
+  };
+  cells.addEventListener("pointerup", endDrag);
+  cells.addEventListener("pointercancel", endDrag);
+
+  let lane: number | undefined;
+  const strengthAt = (event: PointerEvent) => {
+    const box = strengths.getBoundingClientRect();
+    const column = Math.min(PAGE - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * PAGE)));
+    return { step: page * PAGE + column, strength: Math.round(Math.min(1, Math.max(0.05, 1 - (event.clientY - box.top) / box.height)) * 20) / 20 };
+  };
+  strengths.addEventListener("pointerdown", (event) => {
+    strengths.setPointerCapture(event.pointerId);
+    lane = event.pointerId;
+    const { step, strength } = strengthAt(event);
+    phrase = { ...phrase, notes: setStrength(phrase.notes, step, strength) };
+    drawGrid();
+  });
+  strengths.addEventListener("pointermove", (event) => {
+    if (lane !== event.pointerId) return;
+    const { step, strength } = strengthAt(event);
+    phrase = { ...phrase, notes: setStrength(phrase.notes, step, strength) };
+    drawGrid();
+  });
+  const endLane = () => {
+    if (lane === undefined) return;
+    lane = undefined;
+    phraseChanged();
+  };
+  strengths.addEventListener("pointerup", endLane);
+  strengths.addEventListener("pointercancel", endLane);
+
+  const drawPhraseWave = later(async () => {
+    const period = hooks.period();
+    const buffer = await bake(phrase.voice, phraseNotes(phrase, period), phraseLength(phrase, period));
+    $<SVGPathElement>(".phrase-wave").setAttribute("d", wavePath(buffer, 260));
+    $<HTMLElement>(".phrase-len").textContent = `${phraseBars(phrase, period).toFixed(1)} s + ${Math.max(phrase.voice.release, 0.01).toFixed(1)} s tail`;
+  });
+  const phraseChanged = () => {
+    voiceSelect.value = phrase.voiceName;
+    scaleSelect.value = phrase.scale;
+    keySelect.value = String(phrase.key);
+    $<HTMLElement>(".octave").textContent = `oct ${phrase.octave}`;
+    root.querySelectorAll<HTMLElement>("[data-bars]").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.bars! === phrase.bars)));
+    $<HTMLElement>(".tempo").textContent = `♩ ${Math.round(60 / hooks.period())} · the project's tempo`;
+    title();
+    drawGrid();
+    drawPhraseWave();
+  };
+
+  // ---- Playing: the shot once, the phrase round and round ------------------
+
+  let playing: { timer: number; next: number; at: number; queue: { at: number; step: number }[]; frame: number } | undefined;
+  const stop = () => {
+    if (playing === undefined) return;
+    window.clearInterval(playing.timer);
+    cancelAnimationFrame(playing.frame);
+    playing = undefined;
+    head.hidden = true;
+    showPlay();
+  };
+  const showPlay = () => {
+    playButton.replaceChildren(icon(playing === undefined ? "play" : "stop"));
+    playButton.setAttribute("aria-label", playing === undefined ? "Play" : "Stop");
+    playButton.setAttribute("aria-pressed", String(playing !== undefined));
+  };
+  const tick = () => {
+    if (playing === undefined) return;
+    const { ctx, out } = live();
+    // The tempo is read each time, so a change in the top bar is heard at once.
+    const step = stepSeconds(hooks.period());
+    const steps = stepsOf(phrase);
+    while (playing.at < ctx.currentTime + 0.12) {
+      for (const note of phrase.notes) {
+        if (note.step === playing.next) voice(ctx, out, phrase.voice, { at: playing.at, frequency: hertz(midiOf(phrase, note.row)), hold: note.length * step * GATE, strength: note.strength });
+      }
+      playing.queue.push({ at: playing.at, step: playing.next });
+      playing.next = (playing.next + 1) % steps;
+      playing.at += step;
+    }
+  };
+  const follow = () => {
+    if (playing === undefined) return;
+    const now = hooks.audio().currentTime;
+    while (playing.queue.length > 1 && playing.queue[1]!.at <= now) playing.queue.shift();
+    const current = playing.queue[0];
+    if (current !== undefined && current.at <= now) {
+      const column = current.step - page * PAGE;
+      head.hidden = column < 0 || column >= PAGE;
+      head.style.left = `${(column / PAGE) * 100}%`;
+    }
+    playing.frame = requestAnimationFrame(follow);
+  };
+  playButton.addEventListener("click", () => {
+    if (kind === "shot") return playShot();
+    if (playing !== undefined) return stop();
+    const { ctx } = live();
+    playing = { timer: 0, next: 0, at: ctx.currentTime + 0.05, queue: [], frame: 0 };
+    tick();
+    playing.timer = window.setInterval(tick, 25);
+    playing.frame = requestAnimationFrame(follow);
+    showPlay();
+  });
+
+  // ---- Kind, title, opening and closing ------------------------------------
+
+  const title = () => {
+    const name = editing?.name ?? (kind === "shot" ? presetName ?? "My shot" : "Phrase");
+    $<HTMLElement>(".synth-title").innerHTML = `<b></b> <small></small>`;
+    $<HTMLElement>(".synth-title b").textContent = name;
+    $<HTMLElement>(".synth-title small").textContent = kind === "shot" ? "shot" : `phrase · ${phrase.voiceName === SHOT_VOICE ? "my shot" : phrase.voiceName}`;
+  };
+  const setKind = (next: Made["kind"]) => {
+    stop();
+    kind = next;
+    root.dataset.kind = next;
+    root.querySelectorAll<HTMLElement>("[data-kind]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.kind === next)));
+    if (next === "shot") syncShot();
+    else phraseChanged();
+    showPlay();
+  };
+  root.querySelectorAll<HTMLElement>("[data-kind]").forEach((b) => b.addEventListener("click", () => setKind(b.dataset.kind as Made["kind"])));
+
+  // Keep: a small form over the foot, then bake and hand over.
+  const form = $<HTMLFormElement>(".synth-keep");
+  const nameInput = $<HTMLInputElement>(".name");
+  const loopInput = $<HTMLInputElement>(".loop");
+  $<HTMLButtonElement>(".keep").addEventListener("click", () => {
+    stop();
+    nameInput.value = editing?.name ?? (kind === "shot" ? (presetName ?? "shot").toLowerCase() : `${phrase.voiceName === SHOT_VOICE ? "shot" : phrase.voiceName.toLowerCase()} phrase`);
+    $<HTMLElement>(".loop-check").hidden = kind !== "phrase";
+    form.hidden = false;
+    nameInput.focus();
+    nameInput.select();
+  });
+  $<HTMLButtonElement>(".cancel").addEventListener("click", () => {
+    form.hidden = true;
+    $<HTMLButtonElement>(".keep").focus();
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void (async () => {
+      const add = $<HTMLButtonElement>(".add");
+      add.disabled = true;
+      add.textContent = "Baking…";
+      try {
+        const period = hooks.period();
+        const loop = kind === "phrase" && loopInput.checked;
+        const buffer = kind === "shot" ? await bake(shot, shotNotes(shot), shotLength(shot) + 0.05) : await bake(phrase.voice, phraseNotes(phrase, period), phraseLength(phrase, period, loop));
+        const made: Made = kind === "shot" ? { kind, voice: shot, ...(presetName === undefined ? {} : { preset: presetName }) } : { kind, phrase };
+        const kept = await hooks.keep({ name: nameInput.value.trim() || "made", buffer, made, loop, ...(editing === undefined ? {} : { replace: editing.id }) });
+        if (kept) close();
+      } finally {
+        add.disabled = false;
+        add.textContent = "Add to Sounds";
+      }
+    })();
+  });
+
+  const close = () => {
+    if (root.hidden) return;
+    stop();
+    form.hidden = true;
+    root.hidden = true;
+    delete document.body.dataset.synthOpen;
+    hooks.closed();
+  };
+  $<HTMLButtonElement>(".back").addEventListener("click", close);
+  root.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!form.hidden) form.hidden = true;
+    else close();
+  });
+
+  return {
+    open(next, from) {
+      editing = from === undefined ? undefined : { id: from.id, name: from.name };
+      // A recipe read back from storage is made safe first.
+      if (from?.made.kind === "shot") {
+        shot = clampRecipe(from.made.voice);
+        presetName = from.made.preset;
+      } else if (from?.made.kind === "phrase") {
+        phrase = { ...from.made.phrase, voice: clampRecipe(from.made.phrase.voice) };
+        if (phrase.voiceName === SHOT_VOICE) shot = phrase.voice;
+      } else if (next === "phrase") phrase = newPhrase(phrase.voiceName === SHOT_VOICE ? "Pluck" : phrase.voiceName);
+      page = 0;
+      form.hidden = true;
+      root.hidden = false;
+      document.body.dataset.synthOpen = "";
+      setKind(next);
+      $<HTMLButtonElement>(`[data-kind="${next}"]`).focus();
+    },
+    close,
+    isOpen: () => !root.hidden,
+  };
+}

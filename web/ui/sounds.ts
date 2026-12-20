@@ -22,6 +22,8 @@ import { markWords, plainName, SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
 import { icon } from "./icons.ts";
+import { createSynth } from "./synth.ts";
+import { phraseMarks, shotMarks, type Made } from "../sources/phrase.ts";
 
 /** The largest file taken, and the most of a sound used. */
 /** The largest file read, in bytes: a song as an MP3 is often over 10 MB, and only its first minute is kept. */
@@ -145,6 +147,8 @@ export interface SoundsHooks {
   beforePlay(): { said: string; undo(): void } | undefined;
   /** The list, or what plays, changed: the panels that show sounds as generators redraw. */
   changed(): void;
+  /** The project's beat, in seconds: a phrase made in the synthesizer keeps to it. */
+  period(): number;
 }
 
 /** The page's view of the sounds: what they give this frame, and each one as a generator. */
@@ -183,6 +187,7 @@ export interface Sounds {
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
   container.innerHTML = `
     <div class="sounds-bar">
+      <button type="button" class="make" title="Make a sound in the synthesizer">Make</button>
       <button type="button" class="import icon-button" aria-label="Import a sound" title="Import a sound"></button>
       <input type="file" accept="${ACCEPT}" hidden>
       <p class="status" role="status"></p>
@@ -194,6 +199,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       <p>Sounds can move the circle.</p>
       <div class="empty-actions">
         <button type="button" class="import-too">Import</button>
+        <button type="button" class="make-too">Make one</button>
         <button type="button" class="example">Wind-up</button>
       </div>
     </div>
@@ -201,6 +207,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     <div class="clip-top">
       <button type="button" class="back">‹ Sounds</button>
       <span class="clip-title"></span>
+      <button type="button" class="remake" title="Open it in the synthesizer to change it" hidden>Remake</button>
       <button type="button" class="preview" title="Play it over the whole scene">▶ Preview</button>
     </div>
     <div class="clip" hidden></div>`;
@@ -397,6 +404,84 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       { word: span, start: 0, end: 1.2, strength: 1 },
       { word: moment, at: 1.2, strength: 1 },
     ]);
+  });
+
+  // ---- Making -----------------------------------------------------------
+
+  /**
+   * Keep a sound made in the synthesizer: as a WAV, marked from its notes (so
+   * the scene feels each note as hard as it is heard), with what it was made
+   * from. In place of `replace`, if given: its name and levels stay, its
+   * audio, marks and part are new.
+   */
+  const keepMade = async ({ name, buffer, made, loop, replace }: { name: string; buffer: AudioBuffer; made: Made; loop: boolean; replace?: string }): Promise<boolean> => {
+    if (store === undefined) return false;
+    const samples = monoSamples(buffer, buffer.duration);
+    const length = buffer.duration;
+    const words = markWords();
+    const marks = made.kind === "shot" ? shotMarks(made.voice, words) : phraseMarks(made.phrase, hooks.period(), words, length);
+    const previous = replace === undefined ? undefined : sounds.find((sound) => sound.id === replace);
+    const fresh = {
+      bytes: new Blob([wavFile(samples, buffer.sampleRate)], { type: "audio/wav" }),
+      length,
+      peaks: peaksOf(samples),
+      marks,
+      made,
+      auto: false,
+      ...(loop ? { loop } : {}),
+    };
+    let record: SoundRecord;
+    if (previous !== undefined) {
+      const { part: _part, markers: _markers, loop: _loop, ...rest } = previous;
+      record = { ...rest, ...fresh, name };
+    } else record = { id: crypto.randomUUID(), name, ...fresh, added: Date.now() };
+    try {
+      await store.put(record);
+    } catch {
+      say(`Couldn't keep ${name}: this device's storage may be full.`);
+      return false;
+    }
+    if (previous !== undefined) {
+      player.stop(record.id);
+      sounds = sounds.map((sound) => (sound.id === record.id ? record : sound));
+    } else sounds.push(record);
+    buffers.set(record.id, Promise.resolve(buffer));
+    chosen = record.id;
+    open(true);
+    say(`${name} ${previous === undefined ? "kept" : "changed"}, marked from its notes.`);
+    show();
+    reveal();
+    hooks.changed();
+    return true;
+  };
+  const synth = createSynth({
+    audio: () => {
+      // A paused scene plays again, as it does for any sound.
+      const resumed = hooks.beforePlay();
+      if (resumed !== undefined) say(resumed.said);
+      return player.audio();
+    },
+    period: hooks.period,
+    keep: keepMade,
+    closed: () => {
+      if (chosen !== undefined && container.dataset.open !== undefined) $<HTMLButtonElement>(".remake").focus();
+      else $<HTMLButtonElement>(".make").focus();
+    },
+  });
+  for (const selector of [".make", ".make-too"]) {
+    $<HTMLButtonElement>(selector).addEventListener("click", () => {
+      player.unlock();
+      synth.open("shot");
+    });
+  }
+  $<HTMLButtonElement>(".make").prepend(icon("add"));
+  $<HTMLButtonElement>(".make-too").prepend(icon("add"));
+  $<HTMLButtonElement>(".remake").addEventListener("click", () => {
+    const record = sounds.find((sound) => sound.id === chosen);
+    if (record?.made === undefined) return;
+    player.unlock();
+    player.stop(record.id);
+    synth.open(record.made.kind, { made: record.made, id: record.id, name: record.name });
   });
 
   // ---- Playing and deleting --------------------------------------------
@@ -645,6 +730,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     kept();
     if (chosen === undefined) open(false);
     $<HTMLElement>(".clip-title").textContent = sounds.find((sound) => sound.id === chosen)?.name ?? "";
+    $<HTMLButtonElement>(".remake").hidden = sounds.find((sound) => sound.id === chosen)?.made === undefined;
     $<HTMLElement>(".empty").hidden = sounds.length > 0;
     for (const id of rows.keys()) if (!sounds.some((sound) => sound.id === id)) {
       rows.get(id)!.row.remove();
@@ -672,7 +758,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const part = partOf(record);
       // A trimmed sound plays its part: that is its length; the rest, kept, is said too.
       const length = record.part === undefined ? lengthText(record.length) : `${lengthText(part.end - part.start)} of ${lengthText(record.length)}`;
-      const said = `${length} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
+      const said = `${length}${record.made === undefined ? "" : ` · made: ${record.made.kind}`} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
       if (about.dataset.said !== said || about.dataset.peaks !== String(record.peaks.length)) {
         about.dataset.said = said;
         about.dataset.peaks = String(record.peaks.length);

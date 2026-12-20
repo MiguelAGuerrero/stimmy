@@ -47,6 +47,8 @@ export interface Player {
    * anything is awaited: iOS starts audio only inside the gesture itself.
    */
   unlock(): void;
+  /** The audio itself, readied as `unlock` does: for sounds made live (the synthesizer). */
+  audio(): AudioContext;
   /** Decode a file into audio, refusing what the browser cannot read. */
   decode(bytes: Blob): Promise<AudioBuffer>;
   /**
@@ -251,6 +253,11 @@ export function createPlayer(): Player {
   }
 
   return {
+    audio: () => {
+      const ctx = audio();
+      wake();
+      return ctx;
+    },
     unlock: () => {
       audio();
       wake();
