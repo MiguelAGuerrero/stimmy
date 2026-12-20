@@ -1643,7 +1643,7 @@ Checked: type check, 352 tests (1 new), build. On an emulated iPhone, a 3-beat l
 - The FX toggle stayed reachable, and hiding the row hid the pad.
 - No page errors.
 
-That completes docs/mockups/dj.html: momentary or latched (99), roll (103), Echo Out (104), the XY pad (107), slices (106), conditional trigs (105) and stems (104).
+That completes docs/mockups/dj.html: momentary or latched (99), roll (103), Echo Out (104), the XY pad (108), slices (107), conditional trigs (106) and stems (104).
 
 ### Step 109: Mix, the loops and the effects in a view of their own (docs/mockups/mix.html)
 
