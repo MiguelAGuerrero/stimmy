@@ -661,11 +661,12 @@ const thousandth = (v: number) => Math.round(v * 1000) / 1000;
 /** Where each copy of a pattern goes, from the placement's position, and what it is told. */
 function patternOf(repeat: PlacementRepeat): { x: number; y: number; out: number; around: number }[] {
   const at = (x: number, y: number, out: number) => ({ x: thousandth(x), y: thousandth(y), out: thousandth(out), around: thousandth(x === 0 && y === 0 ? 0 : ((Math.atan2(y, x) / (2 * Math.PI)) + 1) % 1) });
-  const whole = (v: number, what: string) => {
-    if (!Number.isInteger(v) || v < 0) throw new Error(`a repeated placement's ${what} is ${v}: it must be a whole number`);
+  // Rings may be 0 (the middle alone); a count, columns or rows of 0 would make nothing.
+  const whole = (v: number, what: string, least = 1) => {
+    if (!Number.isInteger(v) || v < least) throw new Error(`a repeated placement's ${what} is ${v}: it must be a whole number, ${least} or more`);
   };
   if (repeat.layout === "hex") {
-    whole(repeat.rings, "rings");
+    whole(repeat.rings, "rings", 0);
     const out: ReturnType<typeof patternOf> = [];
     // Axial coordinates (q, r): rows across, each half a gap along from the last.
     for (let r = -repeat.rings; r <= repeat.rings; r++) {
@@ -719,19 +720,36 @@ export function expandPlacements(entities: Readonly<Record<string, Placement>>):
         ...plain,
         position: { x: thousandth(placement.position.x + place.x), y: thousandth(placement.position.y + place.y) },
         ...(placement.label === undefined ? {} : { label: `${placement.label} ${index + 1}` }),
-        feeds: told.length === 0 ? (placement.feeds ?? placement.definition.feeds ?? null) : {
+        // Told nothing: its feeds as written (none written: its definition's, still followed).
+        ...(told.length === 0 ? {} : { feeds: {
           ...base,
           nodes: { ...base.nodes, ...Object.fromEntries(told.map((parameter) => [`copy ${parameter}`, { op: "constant", value: values[parameter] }])) },
           gives: { ...base.gives, ...Object.fromEntries(told.map((parameter) => [parameter, `copy ${parameter}`])) },
-        },
+        } }),
       };
     });
   }
   return out;
 }
 
-/** The scene with every repeat made: placements' (`expandPlacements`) and definitions' (`expandRepeats`). */
+/**
+ * The scene with every repeat made: placements' (`expandPlacements`) and
+ * definitions' (`expandRepeats`, one expanded definition shared by every
+ * copy). A repeated placement's own name is gone once its copies are made,
+ * so a parent or a route that names it is refused: name a copy ("tile 1").
+ * Naming every copy at once waits for copies to run as one group
+ * (docs/performance-plan.md, B).
+ */
 export function expandScene(definition: SceneDefinition): SceneDefinition {
+  const repeated = new Set(Object.entries(definition.entities).filter(([, placement]) => placement.repeat !== undefined).map(([name]) => name));
+  const refuse = (what: string, name: string) => {
+    if (repeated.has(name)) throw new Error(`${what} names "${name}", which is repeated: name one of its copies ("${name} 1" ...)`);
+  };
+  for (const [name, placement] of Object.entries(definition.entities)) if (placement.parent !== undefined) refuse(`the placement "${name}"`, placement.parent);
+  for (const route of definition.routes ?? []) {
+    refuse("a route", route.from);
+    if ("give" in route) refuse("a route", route.give.to);
+  }
   const entities = Object.fromEntries(Object.entries(expandPlacements(definition.entities)).map(([name, placement]) => [name, { ...placement, definition: expandRepeats(placement.definition) }]));
   const templates = definition.templates === undefined ? undefined : Object.fromEntries(Object.entries(definition.templates).map(([name, template]) => [name, { ...template, definition: expandRepeats(template.definition) }]));
   return { ...definition, entities, ...(templates === undefined ? {} : { templates }) };

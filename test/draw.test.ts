@@ -8,11 +8,10 @@ import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene } from "../web/render/draw.ts";
-import { ROW, SHAPES } from "../web/render/shapes.ts";
+import { KINDS, ROW, SHAPES } from "../web/render/shapes.ts";
 import { TESSELLATION } from "../web/scenes/tessellation.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
-const KINDS = Object.keys(SHAPES);
 
 /** The drawn rows: each one's kind, x, and size of its square. */
 function rows(stage: THREE.Scene, count: number): { kind: string; x: number; extent: number }[] {
@@ -67,4 +66,41 @@ test("grows past its first size, and one mesh still draws them all", () => {
   drawing.sync(createScene(field, LIBRARY));
   assert.equal(drawing.count, 469);
   assert.ok(rows(stage, 469).every((r) => r.kind === "polygon" && r.extent > 0));
+});
+
+// The audit of steps 102 and 105 (step 111).
+
+test("an entity and a template's instance never share a key: \"spark 0\" is drawn beside the template \"spark\"", () => {
+  const stage = new THREE.Scene();
+  const drawing = drawScene(stage);
+  const running = createScene({
+    ...scene({ "spark 0": { definition: LAYERED, racks: [], position: { x: 0, y: 0 } } }),
+    templates: { spark: { definition: LAYERED, racks: [], position: { x: 0, y: 0 }, size: 2, life: 1 } },
+  }, LIBRARY);
+  drawing.sync(running);
+  drawing.sync(running);
+  assert.equal(drawing.count, 4, "the entity's four components; the instances are not live");
+});
+
+test("within a layer, rows follow the scene's order, and follow it again when it changes", () => {
+  const stage = new THREE.Scene();
+  const drawing = drawScene(stage);
+  const one: EntityDefinition = { ...LAYERED, components: { disc: { kind: "disc" } } };
+  const running = createScene(scene({
+    a: { definition: one, racks: [], position: { x: 10, y: 0 } },
+    b: { definition: one, racks: [], position: { x: 20, y: 0 } },
+  }), LIBRARY);
+  drawing.sync(running);
+  assert.deepEqual(rows(stage, 2).map((r) => r.x), [10, 20]);
+  drawing.sync({ ...running, entities: { b: running.entities.b!, a: running.entities.a! } });
+  assert.deepEqual(rows(stage, 2).map((r) => r.x), [20, 10]);
+});
+
+test("hue and turn reach the GPU wrapped into one turn", () => {
+  const out = new Float32Array(ROW);
+  SHAPES.polygon!.pack({ "fill.l": 0.5, "fill.c": 0.1, "fill.h": 725, radius: 10, sides: 6, star: 0, alpha: 1, angle: 765 }, 0, 0, out, 0);
+  assert.ok(Math.abs(out[6]! - 5) < 1e-4, `hue ${out[6]}`);
+  assert.ok(Math.abs(out[11]! - Math.PI / 4) < 1e-5, `turn ${out[11]}`);
+  SHAPES.disc!.pack({ "fill.l": 0.5, "fill.c": 0.1, "fill.h": -30, radius: 10 }, 0, 0, out, 0);
+  assert.ok(Math.abs(out[6]! - 330) < 1e-4, `hue ${out[6]}`);
 });

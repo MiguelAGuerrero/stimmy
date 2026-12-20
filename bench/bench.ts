@@ -4,9 +4,11 @@
 // engine or the renderer reports what it gained. Run with `npm run bench`;
 // `npm run bench -- quick` stops at 469 copies.
 //
-// The drawing is measured on the CPU only: bringing the shapes up to date
-// with the scene (`sync`). The GPU's share needs a browser. Draw calls are
-// the meshes left visible after a sync.
+// The drawing is measured on the CPU only, and only its first half: `pack`
+// is bringing the shapes' rows up to date with the scene (`sync`). Not
+// measured here: three's own work in `renderer.render`, the upload of the
+// rows, and the GPU, which need a browser. `meshes` counts the visible
+// meshes that draw at least one instance: each is one draw call.
 
 import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
@@ -42,9 +44,11 @@ function measure(label: string, definition: SceneDefinition, times: number): voi
   const stage = new THREE.Scene();
   const drawing = drawScene(stage);
   const sync = time(() => drawing.sync(scene), times);
-  let calls = 0;
+  let meshes = 0;
   stage.traverseVisible((object) => {
-    if ((object as THREE.Mesh).isMesh) calls++;
+    const mesh = object as THREE.Mesh;
+    const instances = (mesh.geometry as THREE.InstancedBufferGeometry | undefined)?.instanceCount;
+    if (mesh.isMesh && instances !== 0) meshes++;
   });
   let nodes = 0;
   for (const live of Object.values(scene.entities)) nodes += Object.keys(live.state.nodes).length;
@@ -56,12 +60,12 @@ function measure(label: string, definition: SceneDefinition, times: number): voi
     `${step.toFixed(2)} ms`.padStart(10),
     `${((step / BUDGET) * 100).toFixed(0)}%`.padStart(6),
     `${sync.toFixed(2)} ms`.padStart(10),
-    String(calls).padStart(6),
+    String(meshes).padStart(6),
   ];
   console.log(row.join(" "));
 }
 
 const quick = process.argv.includes("quick");
-console.log(["scene".padEnd(14), "copies".padStart(6), "nodes".padStart(8), "build".padStart(9), "step".padStart(10), "budget".padStart(6), "sync".padStart(10), "calls".padStart(6)].join(" "));
+console.log(["scene".padEnd(14), "copies".padStart(6), "nodes".padStart(8), "build".padStart(9), "step".padStart(10), "budget".padStart(6), "pack".padStart(10), "meshes".padStart(6)].join(" "));
 for (const [name, entry] of Object.entries(SCENES)) measure(name, entry.scene, 200);
 for (const rings of quick ? [12] : [12, 18, 25]) measure(`tiles ×${3 * rings * (rings + 1) + 1}`, field(rings), rings > 12 ? 30 : 100);

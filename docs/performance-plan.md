@@ -159,4 +159,8 @@ Decisions, with my recommendation first:
 | Drawing on the CPU, 1,951 tiles | 12.5 ms | 3.6 ms |
 | Submitting 1,951 tiles to the GPU | (9.7 ms for 1,027) | 0.6 ms |
 
-What is left of the drawing's cost is per entity (each entity's values gathered, its components laid out): lanes (B) remove it. The engine's step is unchanged: A is next.
+The drawing figures are the bench's `pack` column: the CPU's packing of rows only, not three's own `render`, the upload or the GPU (step 111 labelled the column so); the submitting figure was measured in a browser. What is left of the drawing's cost is per entity (each entity's values gathered, its components laid out): lanes (B) remove it. The engine's step is unchanged: A is next.
+
+## As built (step 111): the audit's fixes
+
+An audit of steps 102 and 105, all its findings fixed. What bears on this plan: copies of a repeated placement now **share one expanded definition** (the first thing lanes need); entities and template instances are kept apart in the renderer; draw order follows the scene's order each frame; only the rows drawn are uploaded; and the bench's columns say what they measure (`pack`, `meshes`). A parent or route that names a repeated placement is refused until copies run as one group (B).
