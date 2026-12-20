@@ -27,15 +27,15 @@
 // held back.
 // Loops are live only.
 
-import type { Acts } from "../acts.ts";
-import { advance, close, letGo, levelOf, marksOf, play, record, reshape, resize, rollOf, setDecay, startRecording, type Loop, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
+import type { Acts, Target } from "../acts.ts";
+import { advance, close, lastActs, letGo, levelOf, marksOf, play, record, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, startRecording, type Loop, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
 import { momentary, type Undo } from "./momentary.ts";
-import { busy, createFx, due, hear, passes, ROLL, setRoll } from "../sources/fx.ts";
+import { busy, createFx, due, echoOut, hear, passes, pending, ROLL, setRoll } from "../sources/fx.ts";
 import { alignAdaptive, bpm, sixteenthOf, SIXTEENTH, BEATS_PER_BAR, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
 
 /** Each grid's colour on a ring's beat dots: eighths plain, sixteenths and triplets told apart. */
 const GRID_COLOURS: Readonly<Record<string, string>> = { "1/8": "#8a9aff", "1/16": "#6bdfb0", "1/3": "#ffc46b" };
-import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
+import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
 /** Milliseconds a ring is held before it offers its menu. */
 const HOLD_FOR = 500;
@@ -53,6 +53,8 @@ const SVG = "http://www.w3.org/2000/svg";
 const R = 27;
 
 export interface LooperHooks {
+  /** A source's name for people: a sound's own name for `sound:<id>`. */
+  readonly sourceName?: (source: string) => string;
   /** Seconds a beat: the metronome's period. */
   readonly period: () => number;
   /** Set it, from tap tempo. */
@@ -127,7 +129,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   let recording: Recording | undefined;
   let unlisten: (() => void) | undefined;
   let count = 0;
-  interface Ring { play: LoopPlay; element: HTMLButtonElement; svg: SVGSVGElement; head: SVGCircleElement; trail: SVGPathElement; length: HTMLSpanElement }
+  interface Ring { play: LoopPlay; element: HTMLButtonElement; svg: SVGSVGElement; head: SVGCircleElement; trail: SVGPathElement; length: HTMLSpanElement; echoing?: boolean }
   const rings: Ring[] = [];
 
   const button = document.createElement("button");
@@ -144,7 +146,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const fade = Object.assign(document.createElement("button"), { type: "button", className: "fade" });
   halve.setAttribute("aria-label", "Halve: play its first half, twice as often. Hold for only while held");
   double.setAttribute("aria-label", "Double: play twice as much, half as often. Hold for only while held");
-  menu.append(mute, halve, double, fade, remove);
+  const echoOutButton = Object.assign(document.createElement("button"), { type: "button", textContent: "Echo out", className: "echo-out" });
+  echoOutButton.setAttribute("aria-label", "Echo out: stop it softly, its last beat echoing a beat apart, weaker each time, until it is gone");
+  /** The ring's stems: a chip per input or sound it acts on, tapped to mute just that part. */
+  const stems = Object.assign(document.createElement("div"), { className: "loop-stems" });
+  menu.append(mute, halve, double, fade, echoOutButton, remove, stems);
   /** The recording's ring, while recording. */
   const draft = document.createElement("div");
   draft.className = "loop-ring recording";
@@ -184,6 +190,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   rollFx.setAttribute("aria-pressed", "false");
   echoFx.setAttribute("aria-pressed", "false");
   fxRow.append(Object.assign(document.createElement("span"), { className: "fx-hint", textContent: "tap keeps · hold: only while held" }));
+  /** Mute groups: every loop's stems, a chip mutes that part in every loop. */
+  const fxStems = Object.assign(document.createElement("div"), { className: "loop-stems fx-stems" });
+  fxRow.append(fxStems);
   bar.append(tempo, cells, grid, fxToggle);
   container.append(hint, menu, fxRow, bar, strip);
   fxToggle.addEventListener("click", () => {
@@ -301,7 +310,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     element.addEventListener("pointercancel", cancel);
     element.addEventListener("click", () => {
       cancel();
-      if (opened) return;
+      if (opened || ring.echoing) return;
       menu.hidden = true;
       setMuted(ring, !ring.play.muted);
     });
@@ -319,8 +328,48 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     ring.svg.append(ring.trail, ring.head);
     ring.length.textContent = `${beatsText(loop.length)}♩`;
   };
+  /** A stem's name and colour: an input's glyph and plain name, or a sound's name. */
+  const stemLabel = (target: Target) => {
+    if ("entity" in target) {
+      const shape = wordOf(target.input)?.shape ?? "moment";
+      return { text: `${SHAPE_GLYPHS[shape]} ${plainName(target.input)}`, colour: SHAPE_COLOURS[shape] };
+    }
+    return { text: `● ${hooks.sourceName?.(target.source) ?? target.source}`, colour: SOURCE_COLOUR };
+  };
+  /**
+   * Chips for the stems of `among` into `into`: tapped, a stem is muted in
+   * every one of them that plays it (a mute group when there are several),
+   * or played again if all had it muted.
+   */
+  const showStems = (into: HTMLElement, among: readonly Ring[]) => {
+    const targets = new Map<string, Target>();
+    for (const ring of among) for (const target of stemsOf(ring.play.loop)) targets.set(targetKey(target), target);
+    const look = [...targets.keys()].map((key) => `${key}${among.every((r) => !stemsOf(r.play.loop).some((t) => targetKey(t) === key) || r.play.silenced.has(key)) ? "-" : "+"}`).join("|") + among.length;
+    if (into.dataset.look === look) return;
+    into.dataset.look = look;
+    into.replaceChildren();
+    into.hidden = targets.size === 0;
+    for (const [key, target] of targets) {
+      const having = among.filter((r) => stemsOf(r.play.loop).some((t) => targetKey(t) === key));
+      const off = having.every((r) => r.play.silenced.has(key));
+      const { text, colour } = stemLabel(target);
+      const chip = Object.assign(document.createElement("button"), { type: "button", className: "stem", textContent: text });
+      chip.style.setProperty("--stem", colour);
+      chip.classList.toggle("off", off);
+      chip.setAttribute("aria-pressed", String(!off));
+      chip.setAttribute("aria-label", `${text.slice(2)}: ${off ? "muted, tap to play it" : "playing, tap to mute just this part"}${among.length > 1 ? " in every loop" : ""}`);
+      chip.addEventListener("click", () => {
+        for (const ring of having) for (const act of silence(ring.play, target, !off)) acts.apply(act);
+        into.dataset.look = "";
+        if (chosen !== undefined) showMenu(chosen);
+        showAll();
+      });
+      into.append(chip);
+    }
+  };
   /** The menu's buttons as the ring now is: what it can still do, and its fade. */
   const showMenu = (ring: Ring) => {
+    showStems(stems, [ring]);
     mute.textContent = ring.play.muted ? "Unmute" : "Mute";
     halve.disabled = resize(ring.play.loop, 0.5) === undefined;
     double.disabled = resize(ring.play.loop, 2) === undefined;
@@ -402,6 +451,18 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       if (chosen === ring) showMenu(ring);
     };
   });
+  echoOutButton.addEventListener("click", () => {
+    const ring = chosen;
+    if (ring === undefined) return;
+    closeMenu();
+    if (!ring.play.muted) echoOut(fx, lastActs(ring.play, 1, now()));
+    // It stops now; its echoes carry on, and the ring goes when they are gone.
+    setMuted(ring, true);
+    ring.echoing = true;
+    ring.element.classList.add("echoing");
+    ring.element.setAttribute("aria-disabled", "true");
+    if (!pending(fx, ring.play.owner)) removeRing(ring);
+  });
   remove.addEventListener("click", () => {
     if (chosen !== undefined) removeRing(chosen);
     closeMenu();
@@ -421,7 +482,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const rolled = new Map<Ring, Loop>();
   const rollOn = () => {
     for (const act of setRoll(fx, ROLL)) acts.apply(act);
-    for (const ring of rings) {
+    for (const ring of playing()) {
       if (rolled.has(ring)) continue;
       rolled.set(ring, ring.play.loop);
       reshapeRing(ring, rollOf(ring.play, ROLL, now()));
@@ -452,8 +513,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     };
   });
   /** Do `change` to every loop that can take it; the undo puts each back as it was. */
+  /** The rings still playing: not echoing out. */
+  const playing = () => rings.filter((ring) => !ring.echoing);
   const everyLoop = (change: (ring: Ring) => Undo | undefined): Undo | undefined => {
-    const undos = rings.map(change).filter((undo): undo is Undo => undo !== undefined);
+    const undos = playing().map(change).filter((undo): undo is Undo => undo !== undefined);
     show();
     if (undos.length === 0) return undefined;
     return () => {
@@ -510,6 +573,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const fade = first === undefined ? FADES[0] : (FADES.find((f) => Math.abs(f.decay - first.play.decay) < 1e-9) ?? FADES[0]);
     const muted = rings.length > 0 && rings.every((ring) => ring.play.muted);
     const look = `${fx.roll} ${fx.echo} ${rings.length} ${fade.name} ${muted} ${rings.map((r) => r.play.loop.length).join()}`;
+    showStems(fxStems, playing());
     if (look === fxDrawn) return;
     fxDrawn = look;
     rollFx.setAttribute("aria-pressed", String(fx.roll !== undefined));
@@ -591,6 +655,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         if (ring.play.faded) removeRing(ring);
       }
       for (const act of due(fx, beats)) acts.apply(act);
+      for (const ring of [...rings]) if (ring.echoing && !pending(fx, ring.play.owner)) removeRing(ring);
     },
     update() {
       // Steps have caught up with this frame: the clock is read from here.

@@ -135,6 +135,29 @@ export function setRoll(fx: Fx, length: number | undefined): Act[] {
   return acts;
 }
 
+/** Beats between the echoes of Echo Out: a loop stopped softly. */
+export const ECHO_OUT_GAP = 1;
+
+/**
+ * Echo Out: each of `acts` (done at `at` on the shared clock) comes again
+ * every `gap` beats after, ECHO_FEEDBACK weaker each time, until too weak to
+ * hear. Stopping a loop becomes a fade, never a cut.
+ */
+export function echoOut(fx: Fx, acts: readonly { act: Act; at: number }[], gap = ECHO_OUT_GAP): void {
+  for (const { act, at } of acts) {
+    // A source's stop would stop the echoes of its start.
+    if (!act.down && !("entity" in act.target)) continue;
+    for (let k = 1; k <= ECHOES; k++) {
+      const strength = (act.value ?? 1) * Math.pow(ECHO_FEEDBACK, k);
+      if (act.down && strength < FADED) break;
+      schedule(fx, at + k * gap, { target: act.target, down: act.down, owner: `${act.owner} echo ${k}`, effect: true, ...(act.down ? { value: strength } : {}) });
+    }
+  }
+}
+
+/** Whether echoes of acts by owners starting with `prefix` are still to come. */
+export const pending = (fx: Fx, prefix: string): boolean => fx.queue.some((s) => s.act.owner.startsWith(prefix));
+
 /** Whether an act is done now: a hold's change of strength waits while a roll has it let go. */
 export function passes(fx: Fx, act: Act): boolean {
   if (act.effect === true || !act.down || !("entity" in act.target)) return true;
