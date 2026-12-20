@@ -5,8 +5,10 @@
   The owner's choices: Undo and Redo go to the title bar, and Clear all into
   its ⋯ menu; the toolbar is one row of icons, each named by its tooltip, a
   long press and its accessible label; Add point stays a button that adds at
-  the cursor. What a job is for (Trim, Wand, Record, Follow loudness) keeps
-  its words, as a row of actions under the lane. Phone only: the wide editor
+  the cursor. What a job is for (Trim, Record, the wand) keeps its words, as a
+  row of actions under the lane. The wand and Follow loudness are one button,
+  which works on the lane in view and says what it will do there: Find beats,
+  Find holds, Trace loudness. Phone only: the wide editor
   already has a slim toolbar. Not the app: nothing runs, the waveform and
   times are invented. The screenshot in this folder was taken from it.
 -->
@@ -72,6 +74,7 @@
   .act { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; border-radius: 10px; background: var(--tile); border: 1px solid #2e3250; font-size: 14px; white-space: nowrap; }
   .act.y svg { color: var(--handle); }
   .act.rec svg { color: var(--moment); }
+  .act .sub { font-size: 11px; color: var(--dim); }
   .act.primary { background: #2b3258; border-color: var(--accent); }
 
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -238,13 +241,13 @@
           <div class="g end"><span class="ib"><svg class="i"><use href="#i-zoomout"/></svg></span><span class="ib"><svg class="i"><use href="#i-zoomin"/></svg></span><span class="ib"><svg class="i"><use href="#i-fit"/></svg></span></div>
         </div>
         <div class="acts">
-          <span class="act"><svg class="i" style="color:var(--handle)"><use href="#i-wand"/></svg>Wand</span>
+          <span class="act"><svg class="i" style="color:var(--handle)"><use href="#i-wand"/></svg>Find beats</span>
           <span class="act rec"><svg class="i"><use href="#i-rec"/></svg>Record</span>
         </div>
       </div>
       <div class="jobs"><span><i>✂</i>Trim</span><span class="on"><i>≡</i>Lanes</span><span><i>◉</i>Heard by</span></div>
     </div>
-    <figcaption><b>3. Lanes, a beat lane.</b> The toolbar is the same in every lane: transport · <b>Add beat</b> (at the cursor or playhead), Marker, Snap · zoom. Speed shows what it is set to (½×). Wand and Record make marks of their own, so they are actions with words.</figcaption>
+    <figcaption><b>3. Lanes, a beat lane.</b> The toolbar is the same in every lane: transport · <b>Add beat</b> (at the cursor or playhead), Marker, Snap · zoom. Speed shows what it is set to (½×). <b>Find beats</b> is the wand: it reads the sound's loudness and puts beats where it hits. It now marks only the lane in view, so finding beats leaves your holds alone; on the hold lane it reads <b>Find holds</b>.</figcaption>
   </figure>
 
   <!-- 4. Lanes, level, long press on Snap -->
@@ -265,11 +268,13 @@
           <span class="finger" style="left:180px;top:4px"></span>
           <span class="tip" style="left:118px;top:-38px">Snap to markers · on</span>
         </div>
-        <div class="acts"><span class="act"><svg class="i" style="color:var(--level)"><use href="#i-follow"/></svg>Follow loudness</span></div>
+        <div class="acts"><span class="act"><svg class="i" style="color:var(--handle)"><use href="#i-wand"/></svg>Trace loudness</span></div>
+        <div class="seg" style="align-self:stretch"><span class="ib" style="flex:1;width:auto;font-size:13px">Few</span><span class="ib" style="flex:1;width:auto;font-size:13px;background:#2b3258;box-shadow:inset 0 0 0 1px var(--accent)">Some</span><span class="ib" style="flex:1;width:auto;font-size:13px">Many</span></div>
+        <div class="note">Traced: 7 points follow the sound's loudness. Few, Some or Many traces it again, as one Undo.</div>
       </div>
       <div class="jobs"><span><i>✂</i>Trim</span><span class="on"><i>≡</i>Lanes</span><span><i>◉</i>Heard by</span></div>
     </div>
-    <figcaption><b>4. Lanes, a level lane, the same lane as Before.</b> Holding a tool names it (here Snap, and whether it is on); a mouse gets the same name as a tooltip, and a screen reader gets it as the label. The lane has about 60 pixels more room. Heard by keeps only Play and Loop.</figcaption>
+    <figcaption><b>4. Lanes, a level lane, the same lane as Before.</b> Follow loudness is gone: the same wand reads <b>Trace loudness</b> here and draws the lane from the sound's loudness, with Few, Some or Many after it. Holding a tool names it (here Snap, and whether it is on); a mouse gets the same name as a tooltip, and a screen reader gets it as the label. The lane has about 60 pixels more room. Heard by keeps only Play and Loop.</figcaption>
   </figure>
 </div>
 </body>
