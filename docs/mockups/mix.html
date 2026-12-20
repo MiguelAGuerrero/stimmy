@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of Mix: the loops and the effects moved out of Play into a
+  view of their own (docs/loops-plan.md, "Mix"). Play keeps the scene, the
+  pads and one Loop button; everything else (tempo, rings' menus, the FX row,
+  Trigs, slices, the XY pad) lives in Mix, a sheet over the lower part of the
+  screen with the scene still live above it. Not the app: nothing runs, the
+  loops and marks are invented. The screenshot in this folder was taken from it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: Mix, a view of its own (mockup)</title>
+<style>
+  :root { --bg: #07070c; --sheet: #0d0e16; --tile: #151724; --line: #262a3d; --text: #e4e6f0; --dim: #8a8fa8; --accent: #8f96ff; --moment: #ff8c9a; --span: #7fb0ff; --source: #ffd35a; --rec: #ff5c6c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 14px system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  .lede { margin: 0 0 22px; color: var(--dim); max-width: 920px; line-height: 1.45; }
+  .row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; width: 330px; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { position: relative; width: 330px; height: 640px; overflow: hidden; border: 1px solid #333; border-radius: 32px; background: radial-gradient(circle at 50% 30%, #1d2233 0, #0b0d15 48%, var(--bg) 70%); }
+  .tag { position: absolute; top: 16px; left: 16px; z-index: 5; padding: 5px 10px; border-radius: 12px; background: #1e2448; color: #c8d0ff; font-size: 12px; }
+  .edit { position: absolute; top: 14px; right: 14px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+  .circle { position: absolute; left: 95px; top: 130px; width: 140px; height: 140px; border-radius: 50%; background: #c5c8f4; box-shadow: 0 0 70px 30px #232a44; }
+  .circle.small { left: 115px; top: 70px; width: 100px; height: 100px; }
+  .finger { position: absolute; width: 40px; height: 40px; border-radius: 50%; border: 2px solid #ffffffcc; background: #ffffff26; }
+  /* Play: one quiet strip, then the pads. */
+  .strip { position: absolute; left: 14px; right: 14px; bottom: 92px; display: flex; gap: 10px; align-items: center; }
+  .round { width: 52px; height: 52px; flex: none; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #12131ccc; border: 1px solid #2e3250; color: var(--dim); font-size: 10px; }
+  .round i { font-style: normal; font-size: 16px; line-height: 1; color: var(--text); }
+  .mini { width: 34px; height: 34px; flex: none; }
+  .mini svg { width: 34px; height: 34px; display: block; }
+  .mixbtn { margin-left: auto; height: 44px; padding: 0 14px; border-radius: 22px; display: flex; align-items: center; gap: 8px; background: #12131ccc; border: 1px solid #2e3250; font-size: 13px; }
+  .mixbtn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .pads { position: absolute; left: 14px; right: 14px; bottom: 16px; display: flex; gap: 8px; }
+  .pad { flex: 1; height: 60px; border-radius: 14px; background: var(--tile); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 13px; }
+  /* Mix: a sheet over the lower part, the scene live above it. */
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; top: 230px; background: var(--sheet); border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; padding: 10px 14px 14px; }
+  .sheet.tall { top: 200px; }
+  .grab { width: 40px; height: 4px; border-radius: 2px; background: #3a3f5c; margin: 0 auto 10px; }
+  .head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .head b { font-size: 16px; font-weight: 600; }
+  .chip { height: 32px; padding: 0 10px; border-radius: 16px; display: inline-flex; align-items: center; gap: 6px; background: var(--tile); border: 1px solid var(--line); font-size: 12px; color: var(--dim); }
+  .chip.on { border-color: var(--accent); color: #dfe2ff; background: #1e2246; }
+  .close { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--tile); border: 1px solid var(--line); color: var(--dim); }
+  .tabs { display: flex; padding: 3px; gap: 3px; border-radius: 12px; background: #090a10; border: 1px solid var(--line); margin-bottom: 12px; }
+  .tabs span { flex: 1; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--dim); }
+  .tabs span.on { background: #23264a; color: #fff; }
+  .hint { font-size: 11px; color: var(--dim); margin: 0 0 8px; }
+  /* Loops tab. */
+  .loop { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: var(--tile); border: 1px solid var(--line); margin-bottom: 8px; }
+  .loop.sel { border-color: var(--accent); background: #171a30; }
+  .loop .info { flex: 1; min-width: 0; font-size: 13px; }
+  .loop .info small { display: block; color: var(--dim); font-size: 11px; margin-top: 2px; }
+  .loop .m { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: #0d0e16; border: 1px solid var(--line); font-size: 14px; color: var(--dim); }
+  .tools { display: flex; gap: 6px; margin: 2px 0 8px; }
+  .tools span { flex: 1; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: #0d0e16; border: 1px solid var(--line); font-size: 13px; }
+  .tools span.warn { color: #ff8c9a; border-color: #4a2630; }
+  .stems { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .stem { height: 30px; padding: 0 10px; border-radius: 15px; display: inline-flex; align-items: center; font-size: 12px; border: 1.5px solid; background: #0d0e16; }
+  .stem.off { border-style: dashed; opacity: 0.45; text-decoration: line-through; }
+  .more { display: flex; justify-content: space-between; align-items: center; height: 40px; padding: 0 12px; border-radius: 10px; background: #0d0e16; border: 1px solid var(--line); font-size: 13px; color: var(--dim); }
+  /* Effects tab. */
+  .fxgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .fx { height: 78px; border-radius: 16px; background: var(--tile); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 15px; }
+  .fx small { font-size: 10px; color: var(--dim); }
+  .fx.on { background: #23264a; border-color: var(--accent); }
+  .fx.held { background: #343a80; border-color: #d0d4ff; box-shadow: 0 0 18px #8f96ff66; }
+  .label { font-size: 11px; color: var(--dim); margin: 4px 0 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .seg { display: flex; gap: 6px; margin-bottom: 10px; }
+  .seg span { flex: 1; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: #0d0e16; border: 1px solid var(--line); font-size: 13px; }
+  /* XY tab. */
+  .xy { position: relative; height: 296px; border-radius: 18px; border: 1px solid #2e3350; background: linear-gradient(#ffffff0a 1px, transparent 1px) 0 0 / 100% 25%, linear-gradient(90deg, #ffffff0a 1px, transparent 1px) 0 0 / 20% 100%, #0a0b13; }
+  .xy .ax { position: absolute; font-size: 11px; color: var(--dim); }
+  .xy .puck { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; border: 2px solid #d0d4ff; background: #8f96ff44; box-shadow: 0 0 26px #8f96ff; }
+  .xy .read { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; background: #000c; font: 600 12px ui-monospace, Menlo, monospace; white-space: nowrap; }
+  /* Slices tab. */
+  .sound { margin-bottom: 12px; }
+  .sound .name { font-size: 12px; color: var(--source); margin-bottom: 6px; }
+  .wave { position: relative; height: 92px; border-radius: 12px; background: #0a0b13; border: 1px solid var(--line); overflow: hidden; display: flex; }
+  .wave svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .seg2 { position: relative; flex: 1; border-right: 1px solid #ffd35a55; display: flex; align-items: flex-start; padding: 6px; font-size: 12px; }
+  .seg2:last-child { border-right: 0; }
+  .seg2.lit { background: #ffd35a22; box-shadow: inset 0 0 0 1.5px var(--source); }
+  /* Trigs. */
+  .big { display: block; margin: 0 auto 10px; width: 190px; height: 190px; }
+  .conds { display: flex; flex-wrap: wrap; gap: 6px; }
+  .conds span { height: 34px; padding: 0 12px; border-radius: 17px; display: inline-flex; align-items: center; background: var(--tile); border: 1px solid var(--line); font-size: 13px; }
+  .conds span.on { background: #23264a; border-color: var(--accent); color: #fff; }
+  .back { color: var(--dim); font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Mix: the loops and the effects in a view of their own</h1>
+<p class="lede">Play gets quiet again: the scene, the pads, a <b>Loop</b> button with small rings beside it, and one <b>Mix</b> button. Everything else (tempo and grid, each loop's menu, stems, Trigs, the FX pads, Slices, the XY pad) moves into <b>Mix</b>: a sheet over the lower part of the screen, with the scene still live and touchable above it, so one hand can hold an effect while the other plays. Four tabs keep each screen to one job: <b>Loops</b>, <b>Effects</b>, <b>XY</b>, <b>Slices</b>. Effects act on the chosen loops, or all of them when none is chosen. Every control keeps the step 99 rule: a tap keeps it, a hold lasts until you lift.</p>
+
+<div class="row">
+
+<!-- 1. Play, quiet -->
+<figure>
+  <div class="phone">
+    <span class="tag">1 · Play</span>
+    <span class="edit">✎ Edit</span>
+    <div class="circle"></div>
+    <div class="strip">
+      <span class="round"><i>●</i>Loop</span>
+      <span class="mini"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" stroke="#2e3250" stroke-width="5" fill="none"/><path d="M32 6 A26 26 0 0 1 58 32" stroke="#ff8c9a" stroke-width="5" fill="none"/><circle cx="58" cy="32" r="6" fill="#fff"/></svg></span>
+      <span class="mini"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" stroke="#2e3250" stroke-width="5" fill="none"/><path d="M32 6 A26 26 0 0 1 32 58" stroke="#ffd35a" stroke-width="5" fill="none"/><circle cx="32" cy="58" r="6" fill="#fff"/></svg></span>
+      <span class="mixbtn"><span class="dot"></span>Mix</span>
+    </div>
+    <div class="pads"><span class="pad">wind-up</span><span class="pad">knock</span><span class="pad">tap</span></div>
+  </div>
+  <figcaption><b>Play, quiet.</b> The scene, the pads, Loop and its rings, small. One button, <b>Mix</b>, opens the rest; its dot lights while an effect is on. No tempo bar, no FX row, no menus over the scene. A tap on a ring still mutes it.</figcaption>
+</figure>
+
+<!-- 2. Mix · Loops -->
+<figure>
+  <div class="phone">
+    <span class="tag">2 · Mix · Loops</span>
+    <div class="circle small"></div>
+    <div class="finger" style="left:150px; top:110px"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="head"><b>Mix</b><span class="chip">60 BPM</span><span class="chip on">grid auto</span><span class="close">✕</span></div>
+      <div class="tabs"><span class="on">Loops</span><span>Effects</span><span>XY</span><span>Slices</span></div>
+      <div class="loop sel">
+        <span class="mini"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" stroke="#2e3250" stroke-width="5" fill="none"/><path d="M32 6 A26 26 0 0 1 58 32" stroke="#ff8c9a" stroke-width="5" fill="none"/></svg></span>
+        <span class="info">Loop 1 · 4♩<small>beat, hold, wind-up</small></span>
+        <span class="m">🔊</span>
+      </div>
+      <div class="tools"><span>½</span><span>×2</span><span>Fade</span><span>Echo out</span><span class="warn">✕</span></div>
+      <div class="stems"><span class="stem" style="border-color:var(--moment)">▲ beat</span><span class="stem off" style="border-color:var(--span)">▬ hold</span><span class="stem" style="border-color:var(--source)">● wind-up</span></div>
+      <div class="more">Trigs: when each mark plays<span>›</span></div>
+      <div class="loop" style="margin-top:8px">
+        <span class="mini"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" stroke="#2e3250" stroke-width="5" fill="none"/><path d="M32 6 A26 26 0 0 1 32 58" stroke="#ffd35a" stroke-width="5" fill="none"/></svg></span>
+        <span class="info">Loop 2 · 2♩<small>wind-up · fading slow</small></span>
+        <span class="m">🔇</span>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>Loops.</b> Each loop is a card: its ring, its length, what it plays, a mute. Tap a card to choose it: its tools open under it (½, ×2, Fade, Echo out, remove), its stems as chips, and <b>Trigs ›</b>. Tempo and grid sit in the header. The scene stays live above: here a finger plays it while the sheet is open.</figcaption>
+</figure>
+
+<!-- 3. Mix · Effects -->
+<figure>
+  <div class="phone">
+    <span class="tag">3 · Mix · Effects</span>
+    <div class="circle small"></div>
+    <div class="finger" style="left:180px; top:95px"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="head"><b>Mix</b><span class="chip">60 BPM</span><span class="chip on">grid auto</span><span class="close">✕</span></div>
+      <div class="tabs"><span>Loops</span><span class="on">Effects</span><span>XY</span><span>Slices</span></div>
+      <p class="hint">Tap keeps it on · hold: only while held · on every loop and on what you play</p>
+      <div class="fxgrid">
+        <span class="fx held">Roll<small>¼ beat repeats</small></span>
+        <span class="fx on">Echo<small>½ beat · fading</small></span>
+        <span class="fx">Fill<small>fill trigs play</small></span>
+      </div>
+      <div class="label">Every loop</div>
+      <div class="seg"><span>½</span><span>×2</span><span>Fade off</span><span>Mute</span></div>
+      <div class="label">Mute groups</div>
+      <div class="stems"><span class="stem" style="border-color:var(--moment)">▲ beat</span><span class="stem" style="border-color:var(--span)">▬ hold</span><span class="stem off" style="border-color:var(--source)">● wind-up</span></div>
+    </div>
+  </div>
+  <figcaption><b>Effects.</b> Three big pads for what you play with: <b>Roll</b> (held here, lit), <b>Echo</b> (kept on), <b>Fill</b>. Below, smaller, what acts on every loop at once, and the mute groups. One hand holds Roll, the other taps the scene above.</figcaption>
+</figure>
+
+<!-- 4. Mix · XY -->
+<figure>
+  <div class="phone">
+    <span class="tag">4 · Mix · XY</span>
+    <div class="circle small"></div>
+    <div class="sheet tall">
+      <div class="grab"></div>
+      <div class="head"><b>Mix</b><span class="chip">60 BPM</span><span class="chip">🔒 Keep</span><span class="close">✕</span></div>
+      <div class="tabs"><span>Loops</span><span>Effects</span><span class="on">XY</span><span>Slices</span></div>
+      <div class="xy">
+        <span class="read">speed ×1.5 · fade 18%</span>
+        <span class="ax" style="left:10px; top:48%">½</span>
+        <span class="ax" style="right:10px; top:48%">×2</span>
+        <span class="ax" style="left:50%; top:36px; transform:translateX(-50%)">fades fast</span>
+        <span class="ax" style="left:50%; bottom:8px; transform:translateX(-50%)">steady</span>
+        <span class="puck" style="left:72%; top:40%"></span>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>XY.</b> The tab is the pad: across is speed in steps from ½ to ×2, up is how fast the loops fade. Lift and they snap back; <b>🔒 Keep</b> in the header leaves them. The pad never covers the scene or the controls: it is its own space.</figcaption>
+</figure>
+
+<!-- 5. Mix · Slices -->
+<figure>
+  <div class="phone">
+    <span class="tag">5 · Mix · Slices</span>
+    <div class="circle small"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="head"><b>Mix</b><span class="chip">60 BPM</span><span class="chip on">grid auto</span><span class="close">✕</span></div>
+      <div class="tabs"><span>Loops</span><span>Effects</span><span>XY</span><span class="on">Slices</span></div>
+      <div class="sound">
+        <div class="name">wind-up</div>
+        <div class="wave">
+          <svg viewBox="0 0 300 92" preserveAspectRatio="none"><path d="M0 46 L20 40 L30 52 L45 30 L60 60 L80 36 L100 56 L120 24 L140 66 L160 30 L180 60 L200 18 L220 74 L240 34 L260 58 L280 42 L300 46" stroke="#ffd35a55" stroke-width="2" fill="none"/></svg>
+          <span class="seg2">1</span><span class="seg2 lit">2</span><span class="seg2">3</span><span class="seg2">4</span>
+        </div>
+      </div>
+      <div class="sound">
+        <div class="name">knock</div>
+        <div class="wave">
+          <svg viewBox="0 0 300 92" preserveAspectRatio="none"><path d="M0 46 L40 20 L60 70 L90 46 L150 46 L170 16 L190 76 L220 46 L300 46" stroke="#ffd35a55" stroke-width="2" fill="none"/></svg>
+          <span class="seg2">1</span><span class="seg2">2</span>
+        </div>
+      </div>
+      <p class="hint">Each beat you marked starts a slice. Tap one to play it to the next beat.</p>
+    </div>
+  </div>
+  <figcaption><b>Slices.</b> Each sound with beats is its waveform, cut at its beats; each piece is a pad (2 is playing). Seeing the wave makes it plain what a slice will sound like, where the earlier row of numbered buttons did not.</figcaption>
+</figure>
+
+<!-- 6. Trigs -->
+<figure>
+  <div class="phone">
+    <span class="tag">6 · Mix · Loops › Trigs</span>
+    <div class="circle small"></div>
+    <div class="sheet tall">
+      <div class="grab"></div>
+      <div class="head"><span class="back">‹ Loop 1</span><b style="margin-left:6px">Trigs</b><span class="chip" style="margin-left:auto">pass 3 of 4</span></div>
+      <svg class="big" viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="26" stroke="#2e3250" stroke-width="2" fill="#12131c"/>
+        <circle cx="32" cy="6" r="3.4" fill="#ff8c9a"/>
+        <circle cx="58" cy="32" r="3.4" fill="#12131c" stroke="#ff8c9a" stroke-width="1.4" stroke-dasharray="1.6 1"/>
+        <circle cx="58" cy="32" r="5.6" fill="none" stroke="#fff" stroke-width="1"/>
+        <text x="46" y="33" font-size="3.4" fill="#c8ccff" text-anchor="middle">1 of 2</text>
+        <circle cx="32" cy="58" r="3.4" fill="#ffd35a"/>
+        <circle cx="6" cy="32" r="3.4" fill="#7fb0ff"/>
+        <line x1="32" y1="32" x2="50" y2="14" stroke="#ffffff55" stroke-width="1"/>
+      </svg>
+      <p class="hint">Touch a mark, then when it plays:</p>
+      <div class="conds"><span>always</span><span class="on">1 of 2</span><span>every 4th</span><span>not 1st</span><span>fill</span><span>50%</span></div>
+    </div>
+  </div>
+  <figcaption><b>Trigs</b>, opened from a loop's card: the loop large, with its playhead, a mark chosen (outlined), and when it plays. ‹ goes back to the loops. It takes the whole sheet, so the ring is big enough to touch.</figcaption>
+</figure>
+
+</div>
+</body>
+</html>

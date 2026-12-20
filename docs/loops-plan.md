@@ -169,3 +169,16 @@ An effect's acts are marked `effect`, so loops record only what the person did. 
 
 The mockup's gestures changed where they would have taken a tap from something that already had one: Trigs and Slices open from menus rather than from holding a ring or a pad.
 
+## Mix: the loops and the effects in a view of their own (proposed)
+
+The owner found Play cluttered once every effect was in. The proposal is to keep Play quiet and move the rest into a view of its own.
+- **Play keeps:** the scene, the pads, Loop with small rings, and one **Mix** button.
+- **Mix:** a sheet over the lower part of the screen. The scene stays live and touchable above it.
+- **Its tabs:**
+  - **Loops:** cards; a chosen one opens its tools, stems and Trigs.
+  - **Effects:** Roll, Echo, Fill; every-loop tools; mute groups.
+  - **XY:** the tab is the pad.
+  - **Slices:** each sound's waveform, cut at its beats.
+
+Mockup: `docs/mockups/mix.html`, screenshot `docs/mockups/mix.png`.
+
