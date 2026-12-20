@@ -724,6 +724,17 @@ export function exposedValues(entity: Entity, state: State): Record<string, numb
 const COPY_VALUES = ["@index", "@share", "@count"] as const;
 
 /**
+ * Fields whose text is a name from the library or the core, not a reference
+ * to a node: an op, a preset, a phase, an expression, a curve, a wave's
+ * shape, a comparison, a link's blend, and a state machine's first state.
+ * A repeat leaves them as written, whatever a block calls its nodes.
+ */
+const NAME_FIELDS = new Set(["op", "preset", "phase", "expression", "curve", "shape", "test", "blend", "initial"]);
+
+/** Each definition's repeats made, kept by the definition: plain data that is never changed, so every caller and every copy of a placement shares one expanded definition. */
+const expanded = new WeakMap<EntityDefinition, EntityDefinition>();
+
+/**
  * The definition with its repeats made: each block's components, nodes and
  * links copied `count` times, each copy's own names numbered from 1 (see
  * `RepeatDefinition`) and its
@@ -732,8 +743,14 @@ const COPY_VALUES = ["@index", "@share", "@count"] as const;
  * returned as it is, so expanding twice changes nothing.
  */
 export function expandRepeats(definition: EntityDefinition): EntityDefinition {
-  const repeats = definition.repeats;
-  if (repeats === undefined) return definition;
+  if (definition.repeats === undefined) return definition;
+  let made = expanded.get(definition);
+  if (made === undefined) expanded.set(definition, (made = expand(definition)));
+  return made;
+}
+
+function expand(definition: EntityDefinition): EntityDefinition {
+  const repeats = definition.repeats!;
   const components: Record<string, ComponentUse> = { ...(definition.components ?? {}) };
   const nodes: Record<string, NodeDefinition> = { ...definition.nodes };
   const links: Link[] = [...definition.links];
@@ -751,11 +768,20 @@ export function expandRepeats(definition: EntityDefinition): EntityDefinition {
         }
         return name;
       };
-      // Every reference in a copy: a copy value becomes its number, a name of the block its numbered name.
-      const copy = (value: unknown): unknown => {
-        if (typeof value === "string") return (COPY_VALUES as readonly string[]).includes(value) ? values[value] : rename(value);
-        if (Array.isArray(value)) return value.map(copy);
-        if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, copy(inner)]));
+      // Every reference in a copy: a copy value becomes its number, a name of
+      // the block its numbered name. Names from the library (NAME_FIELDS) are
+      // left alone. In a state machine's `on`, the keys are its triggers
+      // (references, but "done") and the values are states (names).
+      const copy = (value: unknown, field?: string): unknown => {
+        if (typeof value === "string") {
+          if (field !== undefined && NAME_FIELDS.has(field)) return value;
+          return (COPY_VALUES as readonly string[]).includes(value) ? values[value] : rename(value);
+        }
+        if (Array.isArray(value)) return value.map((inner) => copy(inner));
+        if (value !== null && typeof value === "object") {
+          if (field === "on") return Object.fromEntries(Object.entries(value).map(([trigger, state]) => [trigger === "done" ? trigger : rename(trigger), state]));
+          return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, copy(inner, key)]));
+        }
         return value;
       };
       for (const [name, use] of Object.entries(repeat.components ?? {})) {

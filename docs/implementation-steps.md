@@ -1688,6 +1688,27 @@ Checked: type check, 354 tests (2 new), build. On an emulated iPhone, with the e
 - With Echo on, it made 6 voices: one convolver, and low-passes at 9000, 6300, 4410, 3087 and 2161 Hz.
 - No page errors. A headless browser cannot listen, so how it sounds is for the owner to judge.
 
+### Step 111: the audit of steps 102 and 105, fixed (the owner's ask)
+
+The owner asked for one audit review of the latest two steps (repeats, turns, lines and polygons; the bench and the one-call renderer), then for every finding to be fixed. The reviewer read the code fresh, proved most findings with scripts, and found the rest sound (parent frames, placement patterns, the shapes' geometry, premultiplied blending, the GPU colour conversion). Fixed, each with a test:
+
+- **"Reset changes" on a fresh load** (orbitals, the light show, the mandala): repeats were expanded twice, into two objects, and the Inspector saw a change. `expandRepeats` now keeps each definition's expansion (by identity, as compiled patches are kept), so every caller and **every copy of a placement shares one expanded definition** (50 copies made 50 before).
+- **Repeats renamed names, not only references**: a block's node called `add` renamed the op `add` of another node, and a state machine's triggers (the keys of `on`) were never renamed. Now ops, presets, phases, expressions, curves, wave shapes, tests, blends and a machine's first state keep their names; triggers are renamed (but `done`), the states they lead to are not.
+- **A template's instances and a repeated placement's copies shared keys in the renderer** ("spark 1" and instance 1 of "spark"): one hid the other and both were rebuilt every frame. Keys now say which they are.
+- **`feeds: null` on a repeated placement was lost**, and the copies stopped following the definition's own feeds. Copies told nothing keep their feeds as written.
+- **A repeated placement's own name** is gone once its copies are made: a parent or a route that names it is now refused with a clear error ("name one of its copies"), as the owner chose; naming every copy waits for copies as lanes. A count, columns or rows of 0 are refused (rings 0 is the middle alone).
+- **A polygon shrunk to nothing** divided nothing by nothing in the shader: guarded, and faded out below a pixel, so at radius or scale 0 it covers nothing (checked on the GPU: a glow beneath is left exactly as it was).
+- **Hue and turn reach the GPU wrapped into one turn**: clocks only grow, and 32-bit sine and cosine are exact only near zero.
+- **Star spikes**: a polygon's edge was measured along the ray from its centre, which along a spike shrank the soft edge below a pixel. It is now the distance to the side (the ray's distance times the cosine to the side's normal), worked out without derivatives, which WGSL refuses in a shader that branches by kind.
+- **Draw order within a layer follows the scene's order** each frame (it followed the order first seen); a change of order puts the rows in order again.
+- **The renderer reads the scene's own registry**, not the library's; the kind list is exported from `shapes.ts` for the renderer and the test.
+- **Only the rows drawn are uploaded**, not the whole buffer.
+- **The bench says what it measures**: `pack` is the CPU's packing of rows only (not three's `render`, the upload or the GPU); `meshes` counts meshes that draw. The before-and-after figures of step 105 compare that packing; the "submitting to the GPU" figure came from a browser.
+
+Approved as it is: the cache of component properties (a memo of a pure function on data never changed, as `compiled` in `src/core/graph.ts`); the reviewer suggests resolving properties once when an entity is built, in the compiled engine.
+
+Checked: type check, tests (7 new: 4 in `test/repeats.test.ts`, 3 in `test/draw.test.ts`), build; the reviewer's proof scripts now show the fixed behaviour; in a browser, every scene read back from an offscreen target gives the same pixels on WebGPU and WebGL2 (polygons light about 0.1% more pixels, the new edge); on an emulated phone, no "Reset changes" in the Inspector on a fresh load of any study (the build before showed it in three), each scene at rest, held and tapped, and the panels, with no page errors. Not measured: the bench's step times vary by about 30% between runs on this container, so this step reports no speed change (it changes no step).
+
 ## Not built yet, or open
 
 | Item | Status |

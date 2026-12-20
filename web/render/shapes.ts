@@ -48,6 +48,13 @@ export interface ShapeKind {
   shade(p: Node<"vec2">, colour: Node<"vec4">, own: Node<"vec4">): Node<"vec4">;
 }
 
+/**
+ * An angle wrapped into one turn, [0, `turn`): angles that only grow (a
+ * clock's) reach the GPU small, as 32-bit floats, where sine and cosine are
+ * exact only near zero.
+ */
+const wrap = (angle: number, turn: number): number => ((angle % turn) + turn) % turn;
+
 /** A row's place, its colour as three OKLCH values (`fill.l` ...), and alpha. */
 function head(out: Float32Array, o: number, x: number, y: number, extent: number, values: Values, alpha: number): void {
   out[o] = x;
@@ -55,7 +62,7 @@ function head(out: Float32Array, o: number, x: number, y: number, extent: number
   out[o + 2] = extent;
   out[o + 4] = values["fill.l"]!;
   out[o + 5] = values["fill.c"]!;
-  out[o + 6] = values["fill.h"]!;
+  out[o + 6] = wrap(values["fill.h"]!, 360);
   out[o + 7] = alpha;
 }
 
@@ -130,12 +137,17 @@ const polygon: ShapeKind = {
     out[o + 8] = values.radius!;
     out[o + 9] = Math.max(3, Math.round(values.sides!));
     out[o + 10] = Math.min(0.95, Math.max(0, values.star!));
-    out[o + 11] = ((values.angle ?? 0) * Math.PI) / 180;
+    out[o + 11] = wrap(((values.angle ?? 0) * Math.PI) / 180, 2 * Math.PI);
   },
   shade(p, colour, own) {
-    const [radius, sides, star, turn] = [own.x, own.y, own.z, own.w];
-    // Clockwise from up, on a world whose y points up, less its own turn.
-    const theta = atan(p.x, p.y).sub(turn);
+    // A polygon shrunk to nothing would divide nothing by nothing: work it
+    // out a thousandth of a pixel across, and fade it out below a pixel
+    // (`fade`), so that at 0 it covers nothing, soft edge and all.
+    const [radius, sides, star, turn] = [max(own.x, 1e-3), own.y, own.z, own.w];
+    const fade = clamp(own.x, 0, 1);
+    // Clockwise from up, on a world whose y points up, less its own turn;
+    // nudged off the very centre, where the angle is undefined.
+    const theta = atan(p.x, p.y.add(1e-6)).sub(turn);
     const sector = TWO_PI.div(sides);
     const f = fract(theta.div(sector));
     // From the nearest corner, 0 to half a sector.
@@ -145,7 +157,15 @@ const polygon: ShapeKind = {
     // Where the ray at `a` meets the side from (radius, 0) to (inner, half), in the corner's frame.
     const across = inner.mul(sin(half));
     const edge = radius.mul(across).div(across.mul(cos(a)).sub(sin(a).mul(inner.mul(cos(half)).sub(radius))));
-    const cover = inside(length(p).sub(edge)).mul(colour.a);
+    // The distance along the ray, made the distance to the side: times the
+    // cosine between the ray and the side's normal. Along a star's spike the
+    // two differ most, and the soft edge would shrink below a pixel and
+    // alias. (No derivatives: the shader branches by kind, and WGSL allows
+    // them only where every pixel takes the same branch.)
+    const side = vec2(inner.mul(cos(half)).sub(radius), inner.mul(sin(half)));
+    const normal = vec2(side.y.negate(), side.x).div(max(length(side), 1e-6));
+    const facing = abs(dot(vec2(cos(a), sin(a)), normal));
+    const cover = inside(length(p).sub(edge).mul(facing)).mul(colour.a).mul(fade);
     return body(colour, cover);
   },
 };
@@ -180,5 +200,8 @@ const line: ShapeKind = {
   },
 };
 
-/** How each component kind is drawn, by its name. Its place in this list is its number in the shader. */
+/** How each component kind is drawn, by its name. */
 export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon };
+
+/** The kinds in the shader's order: a row's fourth number is a kind's place here. */
+export const KINDS: readonly string[] = Object.keys(SHAPES);

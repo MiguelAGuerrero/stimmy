@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createScene, expandPlacements, expandRepeats, instantiate, layout, stepScene, type EntityDefinition, type Placement } from "../src/scene/index.ts";
+import { createScene, expandPlacements, expandRepeats, expandScene, instantiate, layout, stepScene, type EntityDefinition, type Placement } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 
 const empty = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } as const;
@@ -123,4 +123,72 @@ test("in a scene, each copy is its own entity: told its place, hearing its own t
   stepScene(scene, [], 1 / 120);
   const radii = Object.values(scene.entities).map((live) => live.state.nodes["tile.radius"]!.output).sort();
   assert.deepEqual(radii, [40, 50, 50, 50, 50, 50, 50], "the middle 40 (out 0), the ring 50 (out 1)");
+});
+
+// The audit of steps 102 and 105 (step 111).
+
+test("a repeat renames references only: ops, phases and curves keep their names, a state machine's triggers are renamed", () => {
+  const def: EntityDefinition = {
+    ...empty,
+    repeats: {
+      p: {
+        count: 2,
+        nodes: {
+          // Named like an op, a phase and a curve: the names must not follow them.
+          add: { op: "add", a: 1, b: 2 },
+          hold: { op: "multiply", a: "add", b: 1 },
+          easeOut: { op: "constant", value: 0 },
+          hit: { op: "compare", a: "add", test: ">", b: 2 },
+          lamp: {
+            initial: "idle",
+            states: {
+              idle: { phase: { phase: "hold", value: 0 }, on: { hit: "lit" } },
+              lit: { phase: { phase: "ramp", to: 1, duration: 1, curve: "easeOut" }, on: { done: "idle" } },
+            },
+          },
+        },
+      },
+    },
+  };
+  const made = expandRepeats(def).nodes;
+  assert.deepEqual(made["p 1 add"], { op: "add", a: 1, b: 2 });
+  assert.deepEqual(made["p 2 hold"], { op: "multiply", a: "p 2 add", b: 1 });
+  const lamp = made["p 2 lamp"] as { initial: string; states: Record<string, { phase: Record<string, unknown>; on: Record<string, string> }> };
+  assert.equal(lamp.initial, "idle", "a state's name");
+  assert.deepEqual(lamp.states.idle!.on, { "p 2 hit": "lit" }, "the trigger renamed, the state it goes to not");
+  assert.deepEqual(lamp.states.idle!.phase, { phase: "hold", value: 0 }, "a phase's name");
+  assert.equal(lamp.states.lit!.phase.curve, "easeOut", "a curve's name");
+  assert.deepEqual(lamp.states.lit!.on, { done: "idle" });
+  // And it builds: every copy's machine reads its own trigger.
+  instantiate(def, [], LIBRARY);
+});
+
+test("a definition's repeats are made once: every copy and every caller shares one expanded definition", () => {
+  const def: EntityDefinition = { ...empty, repeats: { dot: { count: 3, components: { dot: { kind: "disc" } } } } };
+  assert.equal(expandRepeats(def), expandRepeats(def));
+  const scene = { entities: { many: { definition: def, racks: [], position: { x: 0, y: 0 }, repeat: { layout: "ring", count: 5, radius: 40 } } } } as const;
+  const placed = expandScene(scene).entities;
+  const running = createScene(scene, LIBRARY).entities;
+  assert.equal(new Set(Object.values(placed).map((p) => p.definition)).size, 1, "one definition for five copies");
+  // What the editor keeps as the original is what runs (no "Reset changes" on a fresh load).
+  for (const name of Object.keys(running)) assert.equal(running[name]!.definition, placed[name]!.definition, name);
+});
+
+test("a repeated placement told nothing keeps its feeds as written: none stays none, and the definition's are still followed", () => {
+  const plain: EntityDefinition = { ...TILE, exposes: { properties: [], events: {} }, feeds: { nodes: { k: { op: "constant", value: 1 } }, gives: {} } };
+  const none = expandPlacements({ t: { definition: plain, racks: [], position: { x: 0, y: 0 }, feeds: null, repeat: { layout: "ring", count: 2, radius: 10 } } });
+  assert.equal(none["t 1"]!.feeds, null);
+  const unwritten = expandPlacements({ t: { definition: plain, racks: [], position: { x: 0, y: 0 }, repeat: { layout: "ring", count: 2, radius: 10 } } });
+  assert.equal(Object.hasOwn(unwritten["t 1"]!, "feeds"), false, "the definition's feeds, read where they are");
+});
+
+test("a repeated placement refuses a count of 0, and a parent or a route that names it", () => {
+  const at = { x: 0, y: 0 };
+  assert.throws(() => expandPlacements({ t: { definition: TILE, racks: [], position: at, repeat: { layout: "ring", count: 0, radius: 10 } } }), /count is 0/);
+  assert.throws(() => expandPlacements({ t: { definition: TILE, racks: [], position: at, repeat: { layout: "grid", columns: 0, rows: 2, gap: 1 } } }), /columns is 0/);
+  assert.equal(Object.keys(expandPlacements({ t: { definition: TILE, racks: [], position: at, repeat: { layout: "hex", rings: 0, gap: 1 } } })).length, 1, "rings 0: the middle alone");
+  const repeated = { definition: TILE, racks: [], position: at, repeat: { layout: "ring", count: 2, radius: 10 } } as const;
+  assert.throws(() => expandScene({ entities: { t: repeated, moon: { definition: TILE, racks: [], position: at, parent: "t" } } }), /"t", which is repeated: name one of its copies/);
+  assert.throws(() => expandScene({ entities: { t: repeated }, routes: [{ from: "t", on: "x", give: { to: "t 1", input: "hit", value: 1 } }] }), /a route names "t"/);
+  assert.doesNotThrow(() => expandScene({ entities: { t: repeated, moon: { definition: TILE, racks: [], position: at, parent: "t 1" } } }));
 });

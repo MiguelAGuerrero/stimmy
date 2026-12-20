@@ -22,10 +22,9 @@
 
 import * as THREE from "three/webgpu";
 import { attribute, Fn, If, positionGeometry, varying, vec3, vec4 } from "three/tsl";
-import { LIBRARY } from "../../src/library/index.ts";
-import { componentKind, exposedValues, isLive, layout, type ComponentPlace, type Entity, type EntityDefinition, type Position, type Scene } from "../../src/scene/index.ts";
+import { componentKind, exposedValues, isLive, layout, type ComponentPlace, type Entity, type EntityDefinition, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
-import { ROW, SHAPES, type ShapeKind } from "./shapes.ts";
+import { KINDS, ROW, SHAPES, type ShapeKind } from "./shapes.ts";
 
 export interface SceneDrawing {
   /**
@@ -36,9 +35,6 @@ export interface SceneDrawing {
   /** How many components the last sync drew. */
   readonly count: number;
 }
-
-/** The kinds in the shader's order: a row's fourth number. */
-const KINDS = Object.keys(SHAPES);
 
 /** One component, as drawn: its shape, where its values come from, and a record they are copied into. */
 interface Part {
@@ -60,6 +56,8 @@ interface Drawn {
   readonly parts: readonly Part[];
   /** The sync that last saw it, and whether it is shown at that sync. */
   frame: number;
+  /** Its place in the scene's order at that sync: entities, then template instances. */
+  seq: number;
   on: boolean;
   values: Readonly<Record<string, number>>;
   places: Readonly<Record<string, ComponentPlace>>;
@@ -67,9 +65,9 @@ interface Drawn {
 }
 
 /** How the kind `name` is drawn, checked against what the entity exposes under `prefix`: every property the kind has. */
-function shapeOf(entity: Entity, name: string, prefix: string): ShapeKind {
+function shapeOf(entity: Entity, name: string, prefix: string, registry: Registry): ShapeKind {
   const shape = Object.hasOwn(SHAPES, name) ? SHAPES[name] : undefined;
-  const kind = Object.hasOwn(LIBRARY.components ?? {}, name) ? LIBRARY.components![name] : undefined;
+  const kind = Object.hasOwn(registry.components ?? {}, name) ? registry.components![name] : undefined;
   if (shape === undefined || kind === undefined) throw new Error(`no component kind is drawn as "${name}"`);
   for (const property of Object.keys(kind.properties)) {
     if (!entity.exposes.properties.includes(prefix + property)) throw new Error(`a ${name} draws "${prefix + property}", which the entity does not expose`);
@@ -77,10 +75,10 @@ function shapeOf(entity: Entity, name: string, prefix: string): ShapeKind {
   return shape;
 }
 
-function partsOf(entity: Entity, definition: EntityDefinition): Part[] {
+function partsOf(entity: Entity, definition: EntityDefinition, registry: Registry): Part[] {
   return Object.entries(definition.components ?? {}).map(([component, use]) => {
-    const kind = componentKind(use, LIBRARY);
-    const shape = shapeOf(entity, use.kind, `${component}.`);
+    const kind = componentKind(use, registry);
+    const shape = shapeOf(entity, use.kind, `${component}.`, registry);
     return {
       shape,
       kind: KINDS.indexOf(use.kind),
@@ -182,14 +180,24 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   let frame = 0;
   let count = 0;
 
-  /** What `key` draws, made on first use, and again if its definition changed (the editor rebuilt it). */
+  let seq = 0;
+  let registry: Registry;
+  /**
+   * What `key` draws, made on first use, and again if its definition changed
+   * (the editor rebuilt it). Keys tell entities and template instances apart
+   * with a character names do not hold, so "spark 1" the entity and instance
+   * 1 of the template "spark" never meet. A change of place in the scene's
+   * order puts everything in order again.
+   */
   const see = (key: string, entity: Entity, definition: EntityDefinition): Drawn => {
     let seen = drawn.get(key);
     if (seen === undefined || seen.definition !== definition) {
-      seen = { definition, parts: partsOf(entity, definition), frame, on: false, values: {}, places: {}, at: { x: 0, y: 0 } };
+      seen = { definition, parts: partsOf(entity, definition, registry), frame, seq, on: false, values: {}, places: {}, at: { x: 0, y: 0 } };
       drawn.set(key, seen);
       changed = true;
     }
+    if (seen.seq !== seq) changed = true;
+    seen.seq = seq++;
     seen.frame = frame;
     return seen;
   };
@@ -197,14 +205,14 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     seen.on = on;
     if (!on) return;
     seen.values = values();
-    seen.places = layout(seen.definition, seen.values, LIBRARY);
+    seen.places = layout(seen.definition, seen.values, registry);
     seen.at = at;
   };
   const sort = () => {
     order = [];
     for (const seen of drawn.values()) for (const part of seen.parts) order.push({ drawn: seen, part });
-    // Stable: within a layer, the order things were first seen in, which is the scene's.
-    order.sort((a, b) => a.part.layer - b.part.layer);
+    // By layer, then the scene's order; within one entity, its components' order (stable).
+    order.sort((a, b) => a.part.layer - b.part.layer || a.drawn.seq - b.drawn.seq);
     changed = false;
   };
 
@@ -214,14 +222,16 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     },
     sync(scene, shown = () => true) {
       frame++;
+      seq = 0;
+      registry = scene.registry;
       for (const [name, live] of Object.entries(scene.entities)) {
-        give(see(name, live.entity, live.definition), shown(name), () => exposedValues(live.entity, live.state), scene.placed[name]!);
+        give(see(`entity\u0000${name}`, live.entity, live.definition), shown(name), () => exposedValues(live.entity, live.state), scene.placed[name]!);
       }
       for (const [name, template] of Object.entries(scene.templates)) {
         template.pool.instances.forEach((instance, i) => {
           const parent = template.parents[i];
           const on = isLive(template.pool, instance) && (parent === undefined || shown(parent));
-          give(see(`${name} ${i}`, template.entity, template.definition), on, () => exposedValues(template.entity, instance.state), template.placed[i]!);
+          give(see(`template\u0000${name}\u0000${i}`, template.entity, template.definition), on, () => exposedValues(template.entity, instance.state), template.placed[i]!);
         });
       }
       if (changed) {
@@ -246,6 +256,9 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         count++;
       }
       drawing.geometry.instanceCount = count;
+      // Upload the rows drawn, not the whole buffer.
+      drawing.buffer.clearUpdateRanges();
+      drawing.buffer.addUpdateRange(0, count * ROW);
       drawing.buffer.needsUpdate = true;
     },
   };

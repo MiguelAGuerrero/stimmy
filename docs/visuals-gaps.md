@@ -91,3 +91,7 @@ The first two of the ranked list, as the owner chose: repeats of both kinds (com
 Cost: the mandala now draws 76 components (1927 nodes, 0.35 ms a step); the tessellation 0.73 ms, 9% of a step's budget.
 
 Still open, in order: an integrator, sine and cosine and a hash (`turning`, `around`, `scatter` and `every` remain in `build.ts`); draw order (*step 105: a component may set its `layer`; by default still by kind, and within a layer in the scene's order*); opacity on a disc; trails; places as inputs; delayed and group routes; bursts; fields. The editor still lists 61 tiles as 61 entities.
+
+## As built (step 111): the audit's fixes to repeats and shapes
+
+Repeats rename references only: a block's node may be called like an op, a phase or a curve, and a state machine's triggers are renamed with their nodes. Every copy of a repeated placement shares one expanded definition. A parent or a route may not name a repeated placement, only one of its copies; a count of 0 is refused. A polygon at radius or scale 0 draws nothing; its edge is the distance to its side, so a sharp star's spikes stay smooth.
