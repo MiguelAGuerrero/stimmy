@@ -246,6 +246,11 @@ export interface ComponentUse {
   readonly parent?: string;
   /** Where its reach is measured from: the parent's centre (the default) or its edge. */
   readonly anchor?: "centre" | "edge";
+  /**
+   * Where a renderer draws it among the others: higher is drawn later, over
+   * what is beneath. None: its kind's own layer. The engine does not read it.
+   */
+  readonly layer?: number;
 }
 
 /**
@@ -483,8 +488,19 @@ export function componentKind(use: ComponentUse, registry: Registry): ComponentK
   return kind;
 }
 
+/** Each component's properties, kept by its use and registry: `layout` reads them every frame. Both are plain data that is never changed, so a use's properties never change either. */
+const propertiesKept = new WeakMap<Registry, WeakMap<ComponentUse, Readonly<Record<string, PropertyKind>>>>();
+
 /** Every property a component has, its kind's and its place, by its own name ("radius"), as it is used. */
-export function componentProperties(use: ComponentUse, registry: Registry): Record<string, PropertyKind> {
+export function componentProperties(use: ComponentUse, registry: Registry): Readonly<Record<string, PropertyKind>> {
+  let byUse = propertiesKept.get(registry);
+  if (byUse === undefined) propertiesKept.set(registry, (byUse = new WeakMap()));
+  let kept = byUse.get(use);
+  if (kept === undefined) byUse.set(use, (kept = propertiesOf(use, registry)));
+  return kept;
+}
+
+function propertiesOf(use: ComponentUse, registry: Registry): Record<string, PropertyKind> {
   const all = { ...componentKind(use, registry).properties, ...(registry.place ?? {}) };
   const out: Record<string, PropertyKind> = {};
   for (const key of Object.keys(use.properties ?? {})) {

@@ -1549,6 +1549,22 @@ Checked: type check, 344 tests (9 new in `test/fx.test.ts`), build. On an emulat
 - A 3-beat loop read .25 beats while Roll was held and 3 again on lifting; ½ made it 1.5; Mute muted it.
 - No page errors.
 
+### Step 105: a bench, and every shape in one draw call (docs/performance-plan.md, steps 1 and C)
+
+The owner, after the performance plan: defer spread; make the architecture performant and maintainable, aligned with best practice in graphics; the bench and the drawing first, then the engine.
+
+- **The bench** (`npm run bench`, `bench/bench.ts`): for each scene and for the tessellation's tile in fields of 469, 1,027 and 1,951 copies, the build, a step, its share of the budget, a frame's drawing on the CPU (`sync`) and the draw calls. Runs in Node.
+- **One instanced mesh draws everything** (`web/render/draw.ts`): each component is a row of an instance buffer (place, colour, four numbers of its kind's own), written in draw order each frame, hidden ones left out; the square is placed by its row in the vertex shader and shaded by its kind in one shader every kind shares. One draw call, whatever the scene (89 in the mandala and 1,951 for 1,951 tiles before).
+- **Premultiplied colour** (`web/render/shapes.ts`): a body gives its colour times its cover and its cover as alpha; light gives its colour and no alpha. One blend, premultiplied "over", does both, so kinds no longer need meshes of their own. Three blends in linear light before converting to sRGB, so it is exact.
+- **Draw order**: by layer, then the scene's order. A kind has a layer (rings and lines 1, discs and polygons 2, glows 3, as before); a component may set its own (`layer` on its use, which the engine does not read).
+- **Colour on the GPU** (`web/render/colour-node.ts`): OKLCH to linear RGB in the vertex shader, with the same gamut rule as `colour.ts`, which stays as the reference. It was a third of the drawing's CPU time.
+- **Less work a frame**: each component's property names worked out once, not scanned every frame (the mandala's drawing was quadratic in its components); `componentProperties` kept per use (`src/scene/entity.ts`), as compiled patches are.
+- **Shape kinds as data**: a kind is `{ layer, pack, shade }`; adding one is one entry in `SHAPES`.
+
+Measured (bench, desktop CPU): drawing 1,951 tiles 12.5 ms → 3.6 ms; the mandala 3.8 ms → 0.5 ms; draw calls 1 in every scene; submitting 1,951 tiles to the GPU 0.6 ms (1,027 took 9.7 ms before). The engine's step is unchanged; it is the next step (the plan's A).
+
+Checked: type check, tests (3 new in `test/draw.test.ts`: order by layer and a component's own layer, hidden entities left out, growth past the first buffer), build; in a browser, the same scenes read back from an offscreen target give the same pixels on WebGPU and WebGL2, and the same as the old renderer to within 4 edge pixels in 90,000 (this caught `where`, a reserved word in WGSL, as an attribute name); each scene on an emulated phone at rest, held and tapped, and the panels, with no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

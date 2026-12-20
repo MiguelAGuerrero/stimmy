@@ -6,6 +6,7 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "dev": "vite web",
+    "bench": "node bench/bench.ts",
     "build": "vite build web --outDir ../dist --emptyOutDir --base ./ --manifest asset-manifest.json"
   },
   "devDependencies": {

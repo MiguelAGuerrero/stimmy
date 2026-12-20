@@ -90,4 +90,4 @@ The first two of the ranked list, as the owner chose: repeats of both kinds (com
 
 Cost: the mandala now draws 76 components (1927 nodes, 0.35 ms a step); the tessellation 0.73 ms, 9% of a step's budget.
 
-Still open, in order: an integrator, sine and cosine and a hash (`turning`, `around`, `scatter` and `every` remain in `build.ts`); draw order by the scene rather than by kind (a solid polygon is drawn under every light, whatever the order); opacity on a disc; trails; places as inputs; delayed and group routes; bursts; fields. The editor still lists 61 tiles as 61 entities.
+Still open, in order: an integrator, sine and cosine and a hash (`turning`, `around`, `scatter` and `every` remain in `build.ts`); draw order (*step 105: a component may set its `layer`; by default still by kind, and within a layer in the scene's order*); opacity on a disc; trails; places as inputs; delayed and group routes; bursts; fields. The editor still lists 61 tiles as 61 entities.

@@ -1,18 +1,31 @@
-// Drawing a scene: the shapes of each entity and template instance, made the
-// first time it is drawn and kept. An entity is made of components
-// (docs/model-review.md, point 7), each drawn as its kind's shape from the
-// component's own properties ("disc.radius" is the disc's radius), where
-// `layout` (src/scene/entity.ts) places it: moved and scaled with its parent
-// if it is nested, its reach measured from its parent's edge if anchored
-// there. The renderer names no kind and no property: a kind's reach and its
-// lengths come from the kind. A template instance is shown only while it is
-// live, so the number of rings drawn is set by the scene's template, not by
-// the renderer.
+// Drawing a scene: every component of every entity and live template
+// instance, as one instance of one mesh, drawn in one call (docs/performance-plan.md, C).
+//
+// An entity is made of components (docs/model-review.md, point 7), each drawn
+// as its kind's shape (shapes.ts) from the component's own properties
+// ("disc.radius" is the disc's radius), where `layout` (src/scene/entity.ts)
+// places it: moved, turned and scaled with its parent if it is nested, its
+// reach measured from its parent's edge if anchored there. Each frame, `sync`
+// writes one row a component into an instance buffer, in draw order, and
+// tells the mesh how many rows to draw. A component not shown (its entity
+// hidden, its instance not live) is left out, so the rows stay packed.
+//
+// Draw order: by layer (the kind's, unless the component sets `layer`), then
+// in the scene's order (entities, then template instances), then in the
+// entity's order of components. One blend, premultiplied "over", draws bodies
+// and light alike (shapes.ts), so order is the only thing that differs
+// between kinds.
+//
+// The renderer names no kind and no property: a kind's reach and its lengths
+// come from the kind, its look from shapes.ts. Each component's properties are
+// looked up once, when it is first drawn, not on every frame.
 
-import type * as THREE from "three/webgpu";
+import * as THREE from "three/webgpu";
+import { attribute, Fn, If, positionGeometry, varying, vec3, vec4 } from "three/tsl";
 import { LIBRARY } from "../../src/library/index.ts";
 import { componentKind, exposedValues, isLive, layout, type ComponentPlace, type Entity, type EntityDefinition, type Position, type Scene } from "../../src/scene/index.ts";
-import { SHAPES, type Shape } from "./shapes.ts";
+import { oklchToLinearNode } from "./colour-node.ts";
+import { ROW, SHAPES, type ShapeKind } from "./shapes.ts";
 
 export interface SceneDrawing {
   /**
@@ -20,78 +33,220 @@ export interface SceneDrawing {
    * to is not drawn, nor are the template instances it spawned.
    */
   sync(scene: Scene, shown?: (entity: string) => boolean): void;
+  /** How many components the last sync drew. */
+  readonly count: number;
 }
 
-/** One component's shape: its name, its kind's reach property, and its other lengths, which its scale multiplies. */
+/** The kinds in the shader's order: a row's fourth number. */
+const KINDS = Object.keys(SHAPES);
+
+/** One component, as drawn: its shape, where its values come from, and a record they are copied into. */
 interface Part {
-  readonly shape: Shape;
+  readonly shape: ShapeKind;
+  readonly kind: number;
+  readonly layer: number;
   readonly component: string;
+  /** Its own names and the entity's names for them: ["radius", "disc.radius"] ... */
+  readonly names: readonly (readonly [string, string])[];
   readonly reach: string;
   readonly lengths: readonly string[];
+  /** Its values this frame, as the shape reads them; reused. */
+  readonly own: Record<string, number>;
+}
+
+/** An entity or instance, as drawn: its parts, and what this frame gives them. */
+interface Drawn {
+  readonly definition: EntityDefinition;
+  readonly parts: readonly Part[];
+  /** The sync that last saw it, and whether it is shown at that sync. */
+  frame: number;
+  on: boolean;
+  values: Readonly<Record<string, number>>;
+  places: Readonly<Record<string, ComponentPlace>>;
+  at: Position;
 }
 
 /** How the kind `name` is drawn, checked against what the entity exposes under `prefix`: every property the kind has. */
-function makerOf(entity: Entity, name: string, prefix: string): () => Shape {
-  const make = Object.hasOwn(SHAPES, name) ? SHAPES[name] : undefined;
+function shapeOf(entity: Entity, name: string, prefix: string): ShapeKind {
+  const shape = Object.hasOwn(SHAPES, name) ? SHAPES[name] : undefined;
   const kind = Object.hasOwn(LIBRARY.components ?? {}, name) ? LIBRARY.components![name] : undefined;
-  if (make === undefined || kind === undefined) throw new Error(`no component kind is drawn as "${name}"`);
+  if (shape === undefined || kind === undefined) throw new Error(`no component kind is drawn as "${name}"`);
   for (const property of Object.keys(kind.properties)) {
     if (!entity.exposes.properties.includes(prefix + property)) throw new Error(`a ${name} draws "${prefix + property}", which the entity does not expose`);
   }
-  return make;
+  return shape;
 }
 
-/** The values one part is drawn with: its own, unprefixed; its reach as laid out, its other lengths scaled; and where it sits. */
-function partValues(part: Part, values: Readonly<Record<string, number>>, place: ComponentPlace, at: Position): { values: Record<string, number>; at: Position } {
-  const prefix = `${part.component}.`;
-  const own: Record<string, number> = {};
-  for (const [name, value] of Object.entries(values)) if (name.startsWith(prefix)) own[name.slice(prefix.length)] = value;
-  for (const name of part.lengths) if (own[name] !== undefined) own[name] *= place.scale;
+function partsOf(entity: Entity, definition: EntityDefinition): Part[] {
+  return Object.entries(definition.components ?? {}).map(([component, use]) => {
+    const kind = componentKind(use, LIBRARY);
+    const shape = shapeOf(entity, use.kind, `${component}.`);
+    return {
+      shape,
+      kind: KINDS.indexOf(use.kind),
+      layer: use.layer ?? shape.layer,
+      component,
+      names: Object.keys(kind.properties).map((name) => [name, `${component}.${name}`] as const),
+      reach: kind.reach,
+      lengths: Object.entries(kind.properties).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name),
+      own: {},
+    };
+  });
+}
+
+/** The values one part is drawn with: its own, unprefixed; its other lengths scaled; its reach as laid out; its turn. */
+function partValues(part: Part, values: Readonly<Record<string, number>>, place: ComponentPlace): Record<string, number> {
+  const own = part.own;
+  for (const [name, full] of part.names) own[name] = values[full]!;
+  for (const name of part.lengths) own[name]! *= place.scale;
   own[part.reach] = place.reach;
   // Its turn as laid out: its parents' added to its own.
   own.angle = place.angle;
-  return { values: own, at: { x: at.x + place.x, y: at.y + place.y } };
+  return own;
+}
+
+/**
+ * The instance attributes are named `shape...`: plain names such as `where`
+ * are reserved words in WGSL, WebGPU's shader language.
+ *
+ * The one mesh every shape is drawn on: a unit square, made once per row of
+ * the instance buffer, moved and sized by its row in the vertex shader, and
+ * coloured by its kind's shape in the fragment shader.
+ */
+function batch(capacity: number): { mesh: THREE.Mesh; rows: Float32Array; buffer: THREE.InstancedInterleavedBuffer; geometry: THREE.InstancedBufferGeometry } {
+  const square = new THREE.PlaneGeometry(1, 1);
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.index = square.index;
+  geometry.setAttribute("position", square.getAttribute("position"));
+  const rows = new Float32Array(capacity * ROW);
+  const buffer = new THREE.InstancedInterleavedBuffer(rows, ROW, 1);
+  buffer.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute("shapePlace", new THREE.InterleavedBufferAttribute(buffer, 4, 0));
+  geometry.setAttribute("shapeColour", new THREE.InterleavedBufferAttribute(buffer, 4, 4));
+  geometry.setAttribute("shapeOwn", new THREE.InterleavedBufferAttribute(buffer, 4, 8));
+  geometry.instanceCount = 0;
+  const mesh = new THREE.Mesh(geometry, material());
+  mesh.frustumCulled = false;
+  return { mesh, rows, buffer, geometry };
+}
+
+let shared: THREE.MeshBasicNodeMaterial | undefined;
+
+/** The shader every kind shares, made once: a row's square in the vertex stage, its kind's shape in the fragment stage. */
+function material(): THREE.MeshBasicNodeMaterial {
+  if (shared !== undefined) return shared;
+  const where = attribute<"vec4">("shapePlace", "vec4");
+  const lcha = attribute<"vec4">("shapeColour", "vec4");
+  // OKLCH to linear RGB once a corner, in the vertex stage, not once a pixel.
+  const colour = vec4(varying(oklchToLinearNode(lcha.xyz)), lcha.w);
+  const own = attribute<"vec4">("shapeOwn", "vec4");
+  // The square reaches `extent` each way from the row's centre.
+  const offset = positionGeometry.xy.mul(where.z.mul(2));
+  const p = varying(offset);
+  const shade = Fn(() => {
+    const out = vec4(0).toVar();
+    const kind = where.w;
+    let chain: ReturnType<typeof If> | undefined;
+    KINDS.forEach((name, i) => {
+      const draw = () => {
+        out.assign(SHAPES[name]!.shade(p, colour, own));
+      };
+      const is = kind.lessThan(i + 0.5);
+      chain = chain === undefined ? If(is, draw) : chain.ElseIf(is, draw);
+    });
+    return out;
+  })();
+  const made = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false });
+  made.positionNode = vec3(where.xy.add(offset), 0);
+  made.colorNode = shade.rgb;
+  made.opacityNode = shade.a;
+  // Premultiplied "over": a body covers by its alpha; light, with none, adds.
+  made.blending = THREE.CustomBlending;
+  made.blendEquation = THREE.AddEquation;
+  made.blendSrc = THREE.OneFactor;
+  made.blendDst = THREE.OneMinusSrcAlphaFactor;
+  made.blendSrcAlpha = THREE.OneFactor;
+  made.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  shared = made;
+  return made;
 }
 
 export function drawScene(stage: THREE.Scene): SceneDrawing {
-  const made = new Map<string, readonly Part[]>();
-  /** The parts kept under `key`, made on first use. */
-  const partsFor = (key: string, entity: Entity, definition: EntityDefinition): readonly Part[] => {
-    let parts = made.get(key);
-    if (parts === undefined) {
-      parts = Object.entries(definition.components ?? {}).map(([component, use]) => {
-        const kind = componentKind(use, LIBRARY);
-        const lengths = Object.entries(kind.properties).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name);
-        const shape = makerOf(entity, use.kind, `${component}.`)();
-        stage.add(...shape.objects);
-        return { shape, component, reach: kind.reach, lengths };
-      });
-      made.set(key, parts);
+  let drawing = batch(256);
+  stage.add(drawing.mesh);
+  /** Everything drawn so far, by key: an entity's name, or a template's name and an instance's number. */
+  const drawn = new Map<string, Drawn>();
+  /** Every part of everything drawn, in draw order; made again when a part is added. */
+  let order: { readonly drawn: Drawn; readonly part: Part }[] = [];
+  let changed = false;
+  let frame = 0;
+  let count = 0;
+
+  /** What `key` draws, made on first use, and again if its definition changed (the editor rebuilt it). */
+  const see = (key: string, entity: Entity, definition: EntityDefinition): Drawn => {
+    let seen = drawn.get(key);
+    if (seen === undefined || seen.definition !== definition) {
+      seen = { definition, parts: partsOf(entity, definition), frame, on: false, values: {}, places: {}, at: { x: 0, y: 0 } };
+      drawn.set(key, seen);
+      changed = true;
     }
-    return parts;
+    seen.frame = frame;
+    return seen;
   };
-  const draw = (parts: readonly Part[], definition: EntityDefinition, on: boolean, values: () => Readonly<Record<string, number>>, at: Position) => {
-    const all = on ? values() : {};
-    const places = on ? layout(definition, all, LIBRARY) : {};
-    for (const part of parts) {
-      part.shape.show(on);
-      if (!on) continue;
-      const own = partValues(part, all, places[part.component]!, at);
-      part.shape.update(own.values, own.at);
-    }
+  const give = (seen: Drawn, on: boolean, values: () => Readonly<Record<string, number>>, at: Position) => {
+    seen.on = on;
+    if (!on) return;
+    seen.values = values();
+    seen.places = layout(seen.definition, seen.values, LIBRARY);
+    seen.at = at;
   };
+  const sort = () => {
+    order = [];
+    for (const seen of drawn.values()) for (const part of seen.parts) order.push({ drawn: seen, part });
+    // Stable: within a layer, the order things were first seen in, which is the scene's.
+    order.sort((a, b) => a.part.layer - b.part.layer);
+    changed = false;
+  };
+
   return {
+    get count() {
+      return count;
+    },
     sync(scene, shown = () => true) {
+      frame++;
       for (const [name, live] of Object.entries(scene.entities)) {
-        draw(partsFor(name, live.entity, live.definition), live.definition, shown(name), () => exposedValues(live.entity, live.state), scene.placed[name]!);
+        give(see(name, live.entity, live.definition), shown(name), () => exposedValues(live.entity, live.state), scene.placed[name]!);
       }
       for (const [name, template] of Object.entries(scene.templates)) {
         template.pool.instances.forEach((instance, i) => {
           const parent = template.parents[i];
           const on = isLive(template.pool, instance) && (parent === undefined || shown(parent));
-          draw(partsFor(`${name} ${i}`, template.entity, template.definition), template.definition, on, () => exposedValues(template.entity, instance.state), template.placed[i]!);
+          give(see(`${name} ${i}`, template.entity, template.definition), on, () => exposedValues(template.entity, instance.state), template.placed[i]!);
         });
       }
+      if (changed) {
+        // Forget what the scene no longer has, then put the rest in order.
+        for (const [key, seen] of drawn) if (seen.frame !== frame) drawn.delete(key);
+        sort();
+      }
+      if (order.length * ROW > drawing.rows.length) {
+        stage.remove(drawing.mesh);
+        drawing.geometry.dispose();
+        drawing = batch(Math.max(order.length, drawing.rows.length / ROW) * 2);
+        stage.add(drawing.mesh);
+      }
+      const rows = drawing.rows;
+      count = 0;
+      for (const { drawn: seen, part } of order) {
+        if (seen.frame !== frame || !seen.on) continue;
+        const place = seen.places[part.component]!;
+        const o = count * ROW;
+        part.shape.pack(partValues(part, seen.values, place), seen.at.x + place.x, seen.at.y + place.y, rows, o);
+        rows[o + 3] = part.kind;
+        count++;
+      }
+      drawing.geometry.instanceCount = count;
+      drawing.buffer.needsUpdate = true;
     },
   };
 }

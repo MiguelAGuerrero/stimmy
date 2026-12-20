@@ -16,7 +16,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 10. `docs/loops-plan.md`: loops in Play (built, step 74; aligned to a tempo, step 81, mockup `docs/mockups/tempo.html`; decay per pass and halve/double, step 94; momentary or latched, step 99; the FX row with Roll and Echo, step 103; the rest of the next stage, from DJ tools, proposed): the person's acts captured and played back as a source, the first of a set of operations on signals over time, with a mockup in `docs/mockups/loops.html`.
 11. `docs/mappings-plan.md`: mappings, an input straight to a component's properties in a mode (set, nudge, toggle, hold), after DAWs' MIDI mapping (built, step 97; snap to the beat not yet), with a mockup in `docs/mockups/mappings.html`.
 12. `docs/visuals-gaps.md`: six visual studies (orbitals, particles, light show, tessellation, ripples, mandala) made only from disc, ring and glow, and a ranked list of what the core needs for rich audio-visual scenes (step 100); the first two built: repeats, line and polygon kinds, and a turn on every component (step 102).
-13. `docs/performance-plan.md`: scenes of thousands of copies on a phone, after Unity's DOTS, Unreal's Mass and Niagara, DAWs and lighting consoles: a compiled engine over arrays, copies as lanes with shared nodes, instanced drawing, and **spread** (a signal that travels through copies in an order, as a ripple from a tap), with today's costs measured (proposed).
+13. `docs/performance-plan.md`: scenes of thousands of copies on a phone, after Unity's DOTS, Unreal's Mass and Niagara, DAWs and lighting consoles: a compiled engine over arrays, copies as lanes with shared nodes, instanced drawing, and **spread** (a signal that travels through copies in an order, as a ripple from a tap), with today's costs measured (being built: the bench and one draw call for every shape, step 105; spread deferred).
 
 ## Layout
 
@@ -36,7 +36,7 @@ web/                     the app: one consumer of the engine
   acts.ts                what the person does (holds, sources started), in one place, so loops can record it
   sources/               metronome and holder; a loop of acts (loop), tempo and the adaptive grid (tempo), effects on acts live and looped: echo and roll (fx); a sound's marks (clip), editing them (marks), its levels (levels), trimming it: a part kept, Apply to cut (trim), time markers to snap to (markers) and the wand that suggests marks (analyse)
   audio/                 imported sounds: kept in IndexedDB, played with Web Audio in a pool of voices, once or looping; the example wind-up
-  render/                shapes (disc, ring), drawing a scene one shape per entity, colour conversion
+  render/                shapes (one entry a kind: layer, pack, shade), drawing a scene as one instanced mesh in one call, colour conversion (CPU reference, and in the shader)
   ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, transport, timeline, console, project, the Graph (graph-view, its model entity-graph), sounds, the clip editor, the soundboard and the looper
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data
@@ -44,6 +44,7 @@ web/                     the app: one consumer of the engine
   stepper.ts             the engine's clock: 120 fixed steps a second, the remainder carried
   main.ts                the page: runs the scene, frame loop, editor wiring, debug panel
 test/                    node --test, TypeScript run directly
+bench/                   npm run bench: what a step and a frame's drawing cost, by scene and at scale
 ```
 
 Each folder of `src/` has an `index.ts`, its public entry. Code outside a folder imports from that `index.ts`, never from a file inside it. `web/` and `test/` import from `src/core`, `src/library` and `src/scene`. The core's compiler uses three library responses (`adsr`, `transition`, `limitRate`) for link shorthand; presets import only the core's types.
@@ -68,6 +69,7 @@ Each folder of `src/` has an `index.ts`, its public entry. Code outside a folder
 - `npm run typecheck`
 - `npm run dev`: the page with Vite
 - `npm run build`: static site in `dist/`, relative paths
+- `npm run bench`: the engine's step and the drawing's cost, by scene and up to 1,951 copies (docs/performance-plan.md); run it before and after a change to the engine or the renderer
 
 Before committing: type check, tests, build, and check the page in a headless browser emulating a phone.
 

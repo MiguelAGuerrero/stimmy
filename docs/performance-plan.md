@@ -2,7 +2,7 @@
 
 The owner's direction after step 102: before going further, align with best practice for scenes of **n items** (petals, tiles, particles), which the owner always wants, so that the architecture is set up for performance. And let a signal **travel** through them, not reach every copy at once: tap the middle of a particle field and the nearest particles answer first, the answer spreading outwards; or some other order decides who answers, and when.
 
-Status: **proposed**, for the owner to approve. Nothing built. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
+Status: **being built**: the bench and the drawing (C) are in, step 105. The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
 
 ## Where it stands: measured
 
@@ -79,7 +79,7 @@ One instanced mesh for each kind (disc, ring, glow, line, polygon), with per-cop
 
 The same pass can fix **draw order**, still by kind today: a `layer` per component, sorted once.
 
-### D. Signals that travel: spread
+### D. Signals that travel: spread (deferred by the owner)
 
 A **spread** says in what order a group of copies hears a signal, and how fast it travels. It is set where a group hears an input, on its feeds, as a lighting console sets phase spread on an effect for a selection. Feeds stay as they are (nodes, and the parameters they give); a spread is said per input they read:
 
@@ -124,7 +124,7 @@ Each builds on the last and is shipped on its own, with the measures re-run:
 2. **A**: the compiled engine over arrays, proven against the present one.
 3. **C**: instanced drawing, with draw order by layer. Done before B because it is independent of the engine, and draw calls are the phone's likely first wall.
 4. **B**: lanes and shared nodes; the Hierarchy's `tile ×61`.
-5. **D**: spread, with where the finger lands as an input. A tessellation and a particle field that ripple from a tap.
+5. **D**, deferred: spread, with where the finger lands as an input.
 6. **E**, only if the measures ask for it.
 
 ## Test of success
@@ -133,12 +133,30 @@ Each builds on the last and is shipped on its own, with the measures re-run:
 - On this container's desktop CPU, as the measure each step reports: 2,000 copies step in **under 1.5 ms** (38 ms today), bringing shapes up to date takes **under 1 ms**, and a frame is **5 draw calls or fewer**, one per kind.
 - Every scene gives **the same values** as today's engine, step by step (tests), and replays exactly.
 - No change to how definitions are written: the studies and the circle run unchanged.
-- A tap in the middle of a field ripples outwards, nearest first, at a set speed.
 
-## For the owner
+## Decided
+
+After the plan, the owner chose: spread deferred; **the bench and the drawing first** (step 3 before step 2), then the engine; and **one Hierarchy row for a repeated placement** (`tile ×61`) when copies become lanes.
+
+## For the owner (as first proposed)
 
 Decisions, with my recommendation first:
 
 1. **Where a spread is set.** On the feed, where a group hears an input (recommended: each group can hear one input in its own order). Or on the input, so every listener gets the same order.
 2. **The order of the steps.** Drawing (C) before lanes (B), as above (recommended). Or the ripple (D) sooner, on today's engine, for scenes of up to about 100 copies, and the speed afterwards.
 3. **The Hierarchy** shows a repeated placement as one row with a count (recommended), not a row a copy.
+
+## As built (step 105): the bench and the drawing
+
+- **Step 1, the bench**: `npm run bench` (`bench/bench.ts`), in Node: build, step, budget, drawing (`sync`) and draw calls, for each scene and for 469, 1,027 and 1,951 tiles.
+- **C, drawing**: one instanced mesh and one shader for every kind (`web/render/draw.ts`, `shapes.ts`): a row a component, written in draw order, premultiplied colour so bodies and light share one blend, OKLCH converted in the vertex shader (`colour-node.ts`). Draw order by layer (the kind's, or the component's `layer`), then the scene's order.
+
+| | Before | After |
+|---|---:|---:|
+| Draw calls, mandala | 89 | 1 |
+| Draw calls, 1,951 tiles | 1,951 | 1 |
+| Drawing on the CPU, mandala | 3.8 ms | 0.5 ms |
+| Drawing on the CPU, 1,951 tiles | 12.5 ms | 3.6 ms |
+| Submitting 1,951 tiles to the GPU | (9.7 ms for 1,027) | 0.6 ms |
+
+What is left of the drawing's cost is per entity (each entity's values gathered, its components laid out): lanes (B) remove it. The engine's step is unchanged: A is next.
