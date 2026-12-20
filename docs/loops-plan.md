@@ -185,3 +185,18 @@ Mockup: `docs/mockups/mix.html`, screenshot `docs/mockups/mix.png`.
 
 **As built (step 109):** as drawn. Choosing a loop card scopes Roll, the loop tools, XY and Fade to that loop; with none chosen, they act on every loop, and the Effects tab says which. Live input is always rolled and echoed. A ring hold opens Mix with that loop chosen. The strip hides while Mix is open, so ● Loop is reached by closing it. The ring menu, the FX row, the tempo bar and the overlaid XY pad are gone.
 
+## Loops in the scene (proposed)
+
+The owner found the loops unintuitive: "a config rather than something that exists in the play environment". A loop was a ring in a strip, and everything done to it happened in Mix's cards and buttons. Their answers: always listening, rather than arming a button; a mockup first, with the forms a loop could take compared.
+
+- **Always listening:** play freely. The last bar or two shows as a faint ribbon above the pads. **Keep** (or a two-finger tap) turns it into a loop, its length fitted to the beat.
+- **A loop is an orb in the scene**, where it was played. Its marks ride its rim.
+  - **Tap** mutes it.
+  - **Drag** places it: full strength in the middle, quieter towards the edge.
+  - **Pinch** doubles or halves it, momentary or latched.
+  - **Flick it away** to echo it out.
+  - **Hold** opens Mix with it chosen.
+- The alternatives compared: the same gestures on the strip's rings, or a looper-pedal lane per loop.
+
+Mockup: `docs/mockups/loop-objects.html`, screenshot `docs/mockups/loop-objects.png`.
+

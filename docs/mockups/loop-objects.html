@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of loops that live in Play rather than in a sheet of
+  settings (docs/loops-plan.md, "Loops in the scene"). Row 1 compares three
+  forms a loop could take; row 2 walks the recommended one: always listening,
+  Keep turns what you just played into an orb in the scene, and the orb is
+  touched directly. Not the app: nothing runs, the loops are invented. The
+  screenshot in this folder was taken from it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: loops in the scene (mockup)</title>
+<style>
+  :root { --bg: #07070c; --tile: #151724; --line: #262a3d; --text: #e4e6f0; --dim: #8a8fa8; --accent: #8f96ff; --moment: #ff8c9a; --source: #ffd35a; --keep: #7cf0c0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 14px system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  h2 { margin: 30px 0 4px; font-size: 16px; font-weight: 600; }
+  .lede { margin: 0 0 18px; color: var(--dim); max-width: 980px; line-height: 1.45; }
+  .row { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
+  figure { margin: 0; width: 300px; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { position: relative; width: 300px; height: 580px; overflow: hidden; border: 1px solid #333; border-radius: 30px; background: radial-gradient(circle at 50% 34%, #1d2233 0, #0b0d15 48%, var(--bg) 70%); }
+  .phone.rec { border-color: #3a7a62; }
+  .tag { position: absolute; top: 14px; left: 14px; z-index: 5; padding: 5px 10px; border-radius: 12px; background: #1e2448; color: #c8d0ff; font-size: 12px; }
+  .tag.best { background: #173d31; color: #b8f5dc; }
+  .edit { position: absolute; top: 12px; right: 12px; padding: 7px 11px; border-radius: 10px; border: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+  .circle { position: absolute; left: 90px; top: 150px; width: 120px; height: 120px; border-radius: 50%; background: #c5c8f4; box-shadow: 0 0 60px 26px #232a44; }
+  .finger { position: absolute; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ffffffcc; background: #ffffff26; }
+  .finger.ghost { opacity: 0.45; border-style: dashed; }
+  .pads { position: absolute; left: 12px; right: 12px; bottom: 14px; display: flex; gap: 8px; }
+  .pad { flex: 1; height: 54px; border-radius: 14px; background: var(--tile); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  .mixbtn { position: absolute; right: 12px; bottom: 80px; height: 38px; padding: 0 12px; border-radius: 19px; display: flex; align-items: center; gap: 7px; background: #12131ccc; border: 1px solid #2e3250; font-size: 12px; }
+  .mixbtn .dot { width: 6px; height: 6px; border-radius: 50%; background: #3a3f5c; }
+  /* An orb: a loop in the scene. Its marks ride its rim; a playhead sweeps. */
+  .orb { position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; }
+  .orb svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .orb .len { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #dfe2ff; }
+  .orb.dim { opacity: 0.35; }
+  .orb.small { width: 54px; height: 54px; margin: -27px 0 0 -27px; }
+  .orb.big { width: 104px; height: 104px; margin: -52px 0 0 -52px; }
+  .label { position: absolute; padding: 4px 9px; border-radius: 9px; background: #000c; font: 600 12px ui-monospace, Menlo, monospace; white-space: nowrap; transform: translateX(-50%); }
+  /* Always listening: what you just played, as a faint ribbon along the bottom of the scene. */
+  .ribbon { position: absolute; left: 12px; right: 12px; bottom: 132px; height: 34px; }
+  .ribbon svg { width: 100%; height: 100%; display: block; }
+  .keep { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); height: 40px; padding: 0 16px; border-radius: 20px; display: flex; align-items: center; gap: 8px; background: #10231c; border: 1px solid #3a7a62; color: #c9f7e4; font-size: 13px; }
+  .keep.hot { background: #1a4a39; border-color: var(--keep); box-shadow: 0 0 22px #7cf0c066; }
+  .keep i { font-style: normal; font-size: 15px; }
+  .arrow { position: absolute; color: #ffffffaa; font-size: 26px; }
+  .note { position: absolute; left: 12px; right: 12px; top: 60px; text-align: center; font-size: 12px; color: var(--dim); }
+  .edge { position: absolute; inset: 0; border-radius: 30px; box-shadow: inset 0 0 0 2px #ff8c9a55, inset 0 0 60px #ff8c9a22; pointer-events: none; }
+  .zone { position: absolute; border-radius: 50%; border: 1px dashed #ffffff22; }
+  /* Strip (option B) and lane (option C). */
+  .strip { position: absolute; left: 12px; right: 12px; bottom: 80px; display: flex; gap: 10px; align-items: center; }
+  .round { width: 48px; height: 48px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #12131ccc; border: 1px solid #2e3250; color: var(--dim); font-size: 11px; }
+  .mini { width: 48px; height: 48px; flex: none; position: relative; }
+  .mini svg { width: 48px; height: 48px; }
+  .lane { position: absolute; left: 12px; right: 12px; bottom: 80px; }
+  .lane .track { position: relative; height: 40px; margin-bottom: 6px; border-radius: 10px; background: #0d0e16; border: 1px solid var(--line); overflow: hidden; }
+  .lane .track .mark { position: absolute; top: 9px; width: 4px; height: 20px; border-radius: 2px; }
+  .lane .track .head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+  .lane .track .name { position: absolute; left: 8px; top: 12px; font-size: 11px; color: var(--dim); }
+</style>
+</head>
+<body>
+<h1>Loops in the scene (mockup)</h1>
+<p class="lede">Today a loop is a small ring in a strip, and everything you do to it happens in Mix's cards and buttons: it reads as settings. Here a loop exists in Play itself. The app always listens, <b>Keep</b> turns what you just played into a loop, and the loop is something you touch where it is. Mix stays for the deeper tools (trigs, stems, slices, the XY pad).</p>
+
+<h2>1 · What a loop could be</h2>
+<div class="row">
+  <figure>
+    <div class="phone rec">
+      <span class="tag best">A · orbs (recommended)</span>
+      <div class="circle"></div>
+      <div class="orb" style="left: 72px; top: 330px"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#8f96ff14" stroke="#8f96ff" stroke-width="2"/><circle cx="32" cy="6" r="4" fill="#ff8c9a"/><circle cx="58" cy="32" r="4" fill="#ff8c9a"/><circle cx="14" cy="50" r="4" fill="#ffd35a"/><line x1="32" y1="32" x2="50" y2="14" stroke="#fff" stroke-width="2"/></svg><span class="len">4♩</span></div>
+      <div class="orb small" style="left: 228px; top: 96px"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#7cf0c014" stroke="#7cf0c0" stroke-width="2"/><circle cx="32" cy="6" r="5" fill="#ff8c9a"/><circle cx="32" cy="58" r="5" fill="#ff8c9a"/><line x1="32" y1="32" x2="14" y2="48" stroke="#fff" stroke-width="2"/></svg><span class="len">2♩</span></div>
+      <div class="keep"><i>⟲</i> Keep</div>
+      <div class="mixbtn"><span class="dot"></span>Mix</div>
+      <div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div>
+    </div>
+    <figcaption><b>Each loop is an orb in the scene</b>, where you played it. Its taps ride its rim and light as the playhead passes. You touch it: tap, drag, pinch, flick. Its place means something: nearer the middle is louder.</figcaption>
+  </figure>
+  <figure>
+    <div class="phone">
+      <span class="tag">B · gestural strip</span>
+      <div class="circle"></div>
+      <div class="strip">
+        <div class="round">Keep</div>
+        <div class="mini"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#8f96ff" stroke-width="3"/><circle cx="32" cy="6" r="5" fill="#ff8c9a"/><circle cx="14" cy="50" r="5" fill="#ffd35a"/></svg></div>
+        <div class="mini"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#7cf0c0" stroke-width="3"/><circle cx="32" cy="6" r="5" fill="#ff8c9a"/></svg></div>
+      </div>
+      <div class="finger" style="left: 104px; top: 470px"></div><div class="finger ghost" style="left: 128px; top: 440px"></div>
+      <span class="label" style="left: 150px; top: 412px">pinch: ×2</span>
+      <div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div>
+    </div>
+    <figcaption><b>The rings stay in the strip</b>, but take the same gestures. Less to learn about where things are; but small targets under a thumb, and the scene above has nothing to do with them.</figcaption>
+  </figure>
+  <figure>
+    <div class="phone">
+      <span class="tag">C · looper-pedal lane</span>
+      <div class="circle"></div>
+      <div class="lane">
+        <div class="track"><span class="name">1</span><span class="mark" style="left: 30%; background: #ff8c9a"></span><span class="mark" style="left: 55%; background: #ff8c9a"></span><span class="mark" style="left: 80%; background: #ffd35a"></span><span class="head" style="left: 64%"></span></div>
+        <div class="track"><span class="name">2</span><span class="mark" style="left: 25%; background: #ff8c9a"></span><span class="mark" style="left: 75%; background: #ff8c9a"></span><span class="head" style="left: 40%"></span></div>
+      </div>
+      <div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div>
+    </div>
+    <figcaption><b>A lane per loop</b>, its taps passing a playhead, as a looper pedal or a DAW clip. Precise, and familiar to musicians; but it is a timeline, closer to the settings feel than the others.</figcaption>
+  </figure>
+</div>
+
+<h2>2 · The recommended one, step by step</h2>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <span class="tag">Play, listening</span>
+      <div class="circle"></div>
+      <div class="finger" style="left: 130px; top: 200px"></div>
+      <div class="ribbon"><svg viewBox="0 0 276 34" preserveAspectRatio="none">
+        <rect x="0" y="0" width="276" height="34" rx="10" fill="#ffffff06"/>
+        <line x1="138" y1="4" x2="138" y2="30" stroke="#ffffff22" stroke-dasharray="2 3"/>
+        <rect x="40" y="10" width="5" height="14" rx="2" fill="#ff8c9a55"/><rect x="92" y="10" width="5" height="14" rx="2" fill="#ff8c9a77"/>
+        <rect x="150" y="10" width="5" height="14" rx="2" fill="#ff8c9a"/><rect x="196" y="10" width="38" height="14" rx="4" fill="#7fb0ff"/><rect x="252" y="10" width="5" height="14" rx="2" fill="#ffd35a"/>
+      </svg></div>
+      <div class="keep"><i>⟲</i> Keep</div>
+      <div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div>
+    </div>
+    <figcaption><b>Nothing to arm.</b> Play freely. What you did in the last bar or two shows as a faint ribbon above the pads, older taps fading to the left. <b>Keep</b> appears once there is something to keep.</figcaption>
+  </figure>
+  <figure>
+    <div class="phone">
+      <span class="tag">Keep</span>
+      <div class="circle"></div>
+      <div class="ribbon" style="opacity: 0.25"><svg viewBox="0 0 276 34" preserveAspectRatio="none"><rect x="0" y="0" width="276" height="34" rx="10" fill="#ffffff06"/></svg></div>
+      <div class="arrow" style="left: 132px; top: 300px">↑</div>
+      <div class="orb" style="left: 150px; top: 270px"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#7cf0c022" stroke="#7cf0c0" stroke-width="2.5"/><circle cx="32" cy="6" r="4" fill="#ff8c9a"/><circle cx="58" cy="32" r="4" fill="#ff8c9a"/><path d="M 52 50 A 26 26 0 0 1 32 58" stroke="#7fb0ff" stroke-width="5" fill="none"/><circle cx="8" cy="40" r="4" fill="#ffd35a"/><line x1="32" y1="32" x2="32" y2="10" stroke="#fff" stroke-width="2"/></svg><span class="len">4♩</span></div>
+      <div class="keep hot"><i>⟲</i> Keep</div>
+      <div class="note" style="top: 96px">or a two-finger tap anywhere</div>
+      <div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div>
+    </div>
+    <figcaption><b>The last phrase lifts out of the ribbon</b> and becomes an orb where you played, its length fitted to the beat (the adaptive grid). It plays at once, in step. Keep again, later, makes another.</figcaption>
+  </figure>
+  <figure>
+    <div class="phone">
+      <span class="tag">Tap · drag</span>
+      <div class="circle"></div>
+      <div class="zone" style="left: 30px; top: 90px; width: 240px; height: 240px"></div>
+      <div class="orb dim" style="left: 86px; top: 380px"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#8f96ff" stroke-width="2"/><circle cx="32" cy="6" r="4" fill="#ff8c9a"/><circle cx="14" cy="50" r="4" fill="#ffd35a"/></svg><span class="len">🔇</span></div>
+      <span class="label" style="left: 86px; top: 424px">tap: mute</span>
+      <div class="orb" style="left: 236px; top: 140px; opacity: 0.6"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#7cf0c014" stroke="#7cf0c0" stroke-width="2"/><circle cx="32" cy="6" r="4" fill="#ff8c9a"/><circle cx="58" cy="32" r="4" fill="#ff8c9a"/></svg><span class="len">4♩</span></div>
+      <div class="finger" style="left: 217px; top: 121px"></div>
+      <span class="arrow" style="left: 190px; top: 200px">↗</span>
+      <span class="label" style="left: 230px; top: 186px">60% · quieter</span>
+      <div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div>
+    </div>
+    <figcaption><b>Tap an orb</b> to mute or unmute it. <b>Drag it</b> to place it: in the middle it is at full strength, and it gets quieter towards the edge. Arranging the scene is mixing it.</figcaption>
+  </figure>
+  <figure>
+    <div class="phone">
+      <span class="tag">Pinch</span>
+      <div class="circle"></div>
+      <div class="orb big" style="left: 150px; top: 330px"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="#7cf0c014" stroke="#7cf0c0" stroke-width="2"/><circle cx="32" cy="6" r="3" fill="#ff8c9a"/><circle cx="58" cy="32" r="3" fill="#ff8c9a"/><circle cx="32" cy="58" r="3" fill="#ff8c9a"/><circle cx="6" cy="32" r="3" fill="#ff8c9a"/></svg><span class="len">8♩</span></div>
+      <div class="finger" style="left: 70px; top: 380px"></div><div class="finger" style="left: 194px; top: 252px"></div>
+      <span class="label" style="left: 150px; top: 404px">×2 · held: only while held</span>
+      <div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div>
+    </div>
+    <figcaption><b>Pinch out</b> doubles it (more of it, half as often); <b>pinch in</b> halves it. The orb grows or shrinks with it. Lift at once and it stays; hold the pinch and it goes back when you let go, the momentary or latched rule.</figcaption>
+  </figure>
+  <figure>
+    <div class="phone">
+      <span class="tag">Flick · hold</span>
+      <div class="circle"></div>
+      <div class="edge"></div>
+      <div class="orb" style="left: 262px; top: 420px; opacity: 0.5"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#8f96ff" stroke-width="2"/></svg></div>
+      <div class="orb small" style="left: 286px; top: 446px; opacity: 0.25"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#8f96ff" stroke-width="2"/></svg></div>
+      <span class="arrow" style="left: 210px; top: 372px">↘</span>
+      <span class="label" style="left: 196px; top: 470px">flick away: echo out</span>
+      <div class="orb" style="left: 64px; top: 104px"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="none" stroke="#ffffff55" stroke-width="2" stroke-dasharray="120 80"/><circle cx="32" cy="32" r="26" fill="#7cf0c014" stroke="#7cf0c0" stroke-width="2"/></svg></div>
+      <span class="label" style="left: 100px; top: 150px">hold: Mix on this loop</span>
+      <div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div>
+    </div>
+    <figcaption><b>Flick it off the screen</b> and it leaves in echoes, a soft stop. <b>Hold it</b> to open Mix with it chosen, for trigs, stems and the rest. Undo brings a flicked loop back.</figcaption>
+  </figure>
+</div>
+</body>
+</html>
