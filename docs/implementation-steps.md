@@ -1781,6 +1781,12 @@ The owner, of the phone sound editor's grid of tiles: "some of these should be t
 
 Checked: type check, 382 tests, build. In Chromium as an iPhone 13: View, Trim, a beat lane, a level lane and ⋯ (screens as the mockup); three beats added then Find beats left one beat and the hold; Find holds on the example found none and changed nothing; a long press on Snap showed "Snap · on" without switching it; Preview hid the strip and came back. At 320 px the toolbar fits on one line; on an iPhone 13 on its side, no strip and no sideways overflow; a desktop. No page errors.
 
+### Step 117: drawing read from the lanes (docs/performance-plan.md)
+
+The owner said proceed with the recommendation: the drawing, the tessellation's largest cost after lanes. Each thing drawn now keeps its values and its components' places and has them written over each frame, instead of making new ones: `exposedInto` (src/scene/scene.ts) reads a copy's exposed values straight from its group's columns, and `layout` writes into kept places. `pack` for 1,951 tiles went from 5.2 to 2.7 ms; the rows are the same to the bit (a new test draws a field with lanes and without and compares every row).
+
+Checked: type check, tests (1 new), build, bench before and after; on an emulated phone, every scene at rest, held and tapped, the panels, and the tessellation's group row, Inspector and move, with no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
