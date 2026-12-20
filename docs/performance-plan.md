@@ -2,7 +2,7 @@
 
 The owner's direction after step 102: before going further, align with best practice for scenes of **n items** (petals, tiles, particles), which the owner always wants, so that the architecture is set up for performance. And let a signal **travel** through them, not reach every copy at once: tap the middle of a particle field and the nearest particles answer first, the answer spreading outwards; or some other order decides who answers, and when.
 
-Status: **being built**: the bench and the drawing (C) are in, step 105. The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
+Status: **being built**: the bench and the drawing (C) are in, step 105; the compiled engine (A), step 112. The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
 
 ## Where it stands: measured
 
@@ -164,3 +164,21 @@ The drawing figures are the bench's `pack` column: the CPU's packing of rows onl
 ## As built (step 111): the audit's fixes
 
 An audit of steps 102 and 105, all its findings fixed. What bears on this plan: copies of a repeated placement now **share one expanded definition** (the first thing lanes need); entities and template instances are kept apart in the renderer; draw order follows the scene's order each frame; only the rows drawn are uploaded; and the bench's columns say what they measure (`pack`, `meshes`). A parent or route that names a repeated placement is refused until copies run as one group (B).
+
+## As built (step 112): the compiled engine
+
+A is in, in a first form: **closures bound to one State**, not typed arrays. `step` compiles a patch once more for each state it steps (`src/core/bind.ts`): every node becomes a small function holding the very objects it reads and writes, every source a cell with an `output` (a node's own entry, a constant, an input filled at the start of the step, a phase flag read live, and inside a group its age, `from` and local nodes). A step runs through an array of these functions: nothing is looked up by name, and nothing is made (the old step made a closure for every node, and two for every group's phase, on every step).
+
+Why not arrays yet: `State`'s shape (`nodes` by name, each an object) is read in about 40 places outside the core (the Inspector, the Graph, the debug panel, events, feeds, tests). Arrays belong with lanes (B), where copies share one program and their memory becomes columns; changing `State` twice would ripple twice. So `State` is unchanged here, and the rule it already had now matters: its node entries are updated in place and never replaced. A state given a new `nodes` object (as `carryState` and loading make) is bound again.
+
+The old engine stays, as `referenceStep`. `test/compiled.test.ts` steps every patch the page's scenes run, and one that uses every kind of node, through both, from the same start through the same held, pulsed and changing inputs and changing step lengths, and requires identical states at every step: the same floating-point operations in the same order, so identical to the bit.
+
+| Measured (bench, this container) | Before | After |
+|---|---|---|
+| The engine's step, 469 tiles | 8.8 ms (105% of a step's budget) | 2.6 ms (31%) |
+| 1,027 tiles | 19.5 ms | 8.9 ms |
+| 1,951 tiles | 45 ms | 26 ms |
+| The tessellation, the mandala | 0.56, 0.39 ms | 0.22, 0.19 ms |
+
+Short of the plan's 5 to 10 times, and of its test (2,000 copies in 1.5 ms). A profile of 1,951 tiles says why, and where next: a third of the step is now the scene around the engine, done once a copy (what each copy hears, its feeds stepped and merged, its events gathered, each a new object every step), and the cost of a node grows with the field, from about 105 ns at 469 copies to about 260 ns at 1,951: 100,000 separate objects no longer fit the CPU's caches. Both are what B removes: copies as lanes of one program, their memory in columns, the scene's per-copy work done once for all of them.
+

@@ -1709,6 +1709,16 @@ Approved as it is: the cache of component properties (a memo of a pure function 
 
 Checked: type check, tests (7 new: 4 in `test/repeats.test.ts`, 3 in `test/draw.test.ts`), build; the reviewer's proof scripts now show the fixed behaviour; in a browser, every scene read back from an offscreen target gives the same pixels on WebGPU and WebGL2 (polygons light about 0.1% more pixels, the new edge); on an emulated phone, no "Reset changes" in the Inspector on a fresh load of any study (the build before showed it in three), each scene at rest, held and tapped, and the panels, with no page errors. Not measured: the bench's step times vary by about 30% between runs on this container, so this step reports no speed change (it changes no step).
 
+### Step 112: the compiled engine (docs/performance-plan.md, A)
+
+The owner said proceed with the plan's next step: the engine, which the bench showed was the limit (469 tiles took more than a step's budget). `step` now compiles a patch for the state it steps (`src/core/bind.ts`): each node a function bound to the objects it reads and writes, each source a cell, so a step looks nothing up by name and makes nothing. The plan said arrays; `State` keeps its shape instead, because about 40 places outside the core read it by name, and arrays come with lanes (B), where `State` must change anyway. Its node entries must be updated in place and never replaced (as before, now relied on); a new `nodes` object is bound again.
+
+The old step stays as `referenceStep`, and the new is held to it bit for bit: every patch of every scene, and one with every kind of node, stepped through both with held, pulsed and changing inputs and changing step lengths (`test/compiled.test.ts`); a deliberate change to one op fails it.
+
+Measured (`npm run bench`): 469 tiles from 8.8 to 2.6 ms a step (within the 8.3 ms budget), 1,027 from 19.5 to 8.9 ms, 1,951 from 45 to 26 ms; the studies about twice as fast. The plan's test (2,000 copies in 1.5 ms) is not met: a profile puts a third of what is left in the scene's work for each copy, and the rest in 100,000 node objects outgrowing the caches; lanes (B) are next for both (As built in the plan).
+
+Checked: type check, tests (3 new tests plus one for each scene), build, bench before and after; on an emulated phone, every scene at rest, held and tapped, and the panels, with no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

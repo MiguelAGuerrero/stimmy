@@ -13,6 +13,7 @@
 
 import type { Patch } from "./link.ts";
 import { compile, evaluate, NEVER, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
+import { runnerFor, runStep } from "./bind.ts";
 
 /** The state a group keeps; its phases keep none. */
 export interface GroupState {
@@ -254,8 +255,27 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
 /**
  * Advance `state` by `dt` seconds for the given input values and return the
  * property values. An input that no value was supplied for counts as zero.
+ *
+ * The patch is compiled for this state (bind.ts) on its first step and kept:
+ * a step then runs functions bound to the state's own node entries, so update
+ * those in place and never replace them; a state with a new `nodes` object is
+ * bound again.
  */
 export function step(
+  patch: Patch,
+  state: State,
+  inputs: Readonly<Record<string, number>>,
+  dt: number,
+): Record<string, number> {
+  return runStep(runnerFor(compile(patch), state), state, inputs, dt);
+}
+
+/**
+ * `step` as plainly as it can be written: every node read by name, one at a
+ * time. Slow; it is the reference the compiled `step` is held to, value for
+ * value (test/compiled.test.ts).
+ */
+export function referenceStep(
   patch: Patch,
   state: State,
   inputs: Readonly<Record<string, number>>,

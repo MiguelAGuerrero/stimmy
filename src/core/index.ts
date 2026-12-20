@@ -3,7 +3,8 @@
 //
 //   graph.ts  node types, references and the compiler
 //   link.ts   patches (properties, links, nodes) and resolve
-//   step.ts   State, createState, step, carryState, isSettled
+//   step.ts   State, createState, step, carryState, isSettled; referenceStep
+//   bind.ts   the step compiled for one State: functions bound to its entries
 //
 // The compiler expands link envelopes, transitions and maxRate with three
 // library responses (adsr, transition, limitRate); presets import only the
