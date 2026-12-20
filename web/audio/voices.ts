@@ -33,7 +33,7 @@ export interface Heard {
 }
 
 /** The loudest one voice is: several together stay well under full scale. */
-export const MAX_GAIN = 0.25;
+export const MAX_GAIN = 0.3;
 /** At most this many voices sound at once; any more in a scene stay silent. */
 export const MAX_VOICES = 8;
 /** Seconds a value takes to glide most of the way to a new one. */
@@ -64,6 +64,8 @@ export interface SceneVoices {
   sync(scene: Scene, shown?: (entity: string) => boolean): void;
   /** How many voices sounded at the last sync. */
   readonly count: number;
+  /** Whether the scene has voices the browser will not yet let sound: it waits for a first touch. */
+  readonly waiting: boolean;
 }
 
 interface Playing {
@@ -80,10 +82,13 @@ interface Playing {
 }
 
 /**
- * Voices played on the audio `audio` gives, made only once a scene has one
- * (so a scene without voices never asks for the audio).
+ * Voices played on the audio `current` gives, once a gesture has made it: a
+ * browser lets audio start only in a touch, a click or a key, so until then
+ * the scene's voices wait (`waiting`), and the page unlocks the audio on the
+ * next touch. If the player makes the audio anew (web/audio/player.ts,
+ * renew), the voices follow it.
  */
-export function createVoices(audio: () => AudioContext): SceneVoices {
+export function createVoices(current: () => AudioContext | undefined): SceneVoices {
   let ctx: AudioContext | undefined;
   let master: GainNode | undefined;
   let noiseBuffer: AudioBuffer | undefined;
@@ -94,6 +99,8 @@ export function createVoices(audio: () => AudioContext): SceneVoices {
   const own: Record<string, number> = {};
   let frame = 0;
   let count = 0;
+  /** Whether the last sync found voices to play, sounding or not. */
+  let wanted = false;
 
   const make = (c: AudioContext): Playing => {
     const osc = c.createOscillator();
@@ -120,7 +127,8 @@ export function createVoices(audio: () => AudioContext): SceneVoices {
     return { osc, noise, tone, hiss, filter, out, lfo, depth, wave: "sine", frame };
   };
   const end = (voice: Playing) => {
-    const now = ctx!.currentTime;
+    if (ctx === undefined || ctx.state === "closed") return;
+    const now = ctx.currentTime;
     voice.out.gain.setTargetAtTime(0, now, GLIDE);
     for (const node of [voice.osc, voice.noise, voice.lfo]) node.stop(now + GLIDE * 8);
     voice.osc.onended = () => voice.out.disconnect();
@@ -145,16 +153,19 @@ export function createVoices(audio: () => AudioContext): SceneVoices {
     get count() {
       return count;
     },
+    get waiting() {
+      return wanted && (ctx === undefined || ctx.state !== "running");
+    },
     sync(scene, shown = () => true) {
       frame++;
       count = 0;
-      for (const name in scene.entities) {
-        const live = scene.entities[name]!;
-        let names = definitions.get(live.definition);
-        if (names === undefined) definitions.set(live.definition, (names = voicesOf(live.definition, scene)));
-        if (names.length === 0 || !shown(name)) continue;
-        if (ctx === undefined) {
-          ctx = audio();
+      wanted = false;
+      const now = current();
+      if (now !== ctx) {
+        // Made, or made anew: start again on it; the old voices went with the old audio.
+        playing.clear();
+        ctx = now;
+        if (ctx !== undefined) {
           master = ctx.createGain();
           master.connect(ctx.destination);
           noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -163,13 +174,21 @@ export function createVoices(audio: () => AudioContext): SceneVoices {
           let seed = 22222;
           for (let i = 0; i < samples.length; i++) {
             seed = (seed * 1103515245 + 12345) % 2147483648;
-            samples[i] = (seed / 1073741824) - 1;
+            samples[i] = seed / 1073741824 - 1;
           }
         }
+      }
+      for (const name in scene.entities) {
+        const live = scene.entities[name]!;
+        let names = definitions.get(live.definition);
+        if (names === undefined) definitions.set(live.definition, (names = voicesOf(live.definition, scene)));
+        if (names.length === 0 || !shown(name)) continue;
+        wanted = true;
+        if (ctx === undefined || ctx.state === "closed") continue;
         let values = kept.get(name);
         if (values === undefined) kept.set(name, (values = {}));
         exposedInto(scene, name, values);
-        const now = ctx.currentTime;
+        const at = ctx.currentTime;
         for (const component of names) {
           if (count >= MAX_VOICES) break;
           const key = `${name}\u0000${component}`;
@@ -179,7 +198,7 @@ export function createVoices(audio: () => AudioContext): SceneVoices {
           const prefix = `${component}.`;
           for (const property in own) delete own[property];
           for (const full in values) if (full.startsWith(prefix)) own[full.slice(prefix.length)] = values[full]!;
-          shape(voice, heard(own), now);
+          shape(voice, heard(own), at);
           count++;
         }
       }

@@ -294,6 +294,7 @@ function frame(now: number): void {
       needsDraw = false;
       drawing.sync(world, shownInScene);
       voices.sync(world, shownInScene);
+      hearHint.hidden = !voices.waiting;
       renderer.render(stage, camera);
       markSelection();
       showData(0);
@@ -347,6 +348,7 @@ function frame(now: number): void {
   // Each shape reads only what its entity exposes, where it is placed.
   drawing.sync(world, shownInScene);
   voices.sync(world, shownInScene);
+  hearHint.hidden = !voices.waiting;
   renderer.render(stage, camera);
   markSelection();
   looper.update();
@@ -590,7 +592,13 @@ function showPatch(): void {
 
 const player = createPlayer();
 // The scene's voices, heard as its shapes are drawn: each frame, from what each entity exposes.
-const voices = createVoices(() => player.audio());
+const voices = createVoices(() => player.current());
+const hearHint = document.querySelector<HTMLElement>("#hearHint")!;
+// A scene with voices waits for a first touch to sound: browsers start audio only in one.
+// iOS starts it as a finger lifts, not as it lands.
+for (const type of ["touchend", "pointerup", "click", "keydown"]) {
+  document.addEventListener(type, () => voices.waiting && player.unlock(), { capture: true, passive: true });
+}
 
 /**
  * The tempo, as the metronome's period in seconds: set from the top bar and

@@ -10,6 +10,8 @@ The owner's aim: a relationship between audio and visual, not audio simply feedi
 - **Hum**, a scene (`web/scenes/hum.ts`): the circle with a voice nested in its disc. The links and behaviours that move the disc move the voice: breathing swells both; a tap (energy) grows the disc and makes the hum louder and brighter; a hold (heat) shrinks the disc and drops the hum a fifth, darker and wobbling; excitement swings the hue and the pitch together.
 - The Inspector, Graph and Hierarchy need nothing new: a voice's properties are listed with what moves them (heat, energy, excitement), and can be linked, mapped and moved by behaviours as any other.
 
+**As built (step 124), the owner's report "I don't hear a hum":** the audio was asked for on the first frame, outside a touch; browsers refuse that, and the player then made the audio anew in the next touch, leaving the voices on the closed one, silent. Now the voices wait for audio a gesture has made (`player.current()`), the page unlocks it on the first touch, and "Tap anywhere to hear the scene" shows over the scene until then. Hum was also too quiet and too low for a phone's speaker (147 Hz, about −34 dB): it is now a warm sawtooth on D4 (294 Hz), louder at rest, and a tap opens its filter from 900 Hz to about 4.7 kHz and lifts it two semitones.
+
 Not yet: a voice in a template instance or a repeated placement's copies beyond the 8; a note struck by an event (a voice is a held tone, not yet a pluck); pan from its place; effects.
 
 ## Next: re-architecting how sounds meet the scene (to discuss)

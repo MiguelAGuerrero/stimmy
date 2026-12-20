@@ -19,32 +19,36 @@ const HUMMING_CIRCLE = {
   ...CIRCLE,
   components: {
     ...CIRCLE.components,
-    // A soft triangle tone on D3, quiet at rest. Nested in the disc, so the
-    // disc's behaviours (breathing, excitement) may move it too.
+    // A warm sawtooth hum on D4, heard as soon as the scene opens (after the
+    // first touch, which browsers ask for): high and rich enough for a phone's
+    // speaker, filtered soft at rest. Nested in the disc, so the disc's
+    // behaviours (breathing, excitement) may move it too.
     voice: {
       kind: "voice",
       parent: "disc",
       properties: {
-        level: { rest: 0.3 },
-        note: { rest: 50 },
-        bright: { rest: 700 },
+        level: { rest: 0.5 },
+        note: { rest: 62 },
+        bright: { rest: 900 },
+        wave: { rest: 3 },
       },
     },
   },
   links: [
     ...CIRCLE.links,
     // Energy: louder and brighter, as the disc grows and glows.
-    { from: "energy", to: "voice.level", scale: 0.45 },
-    { from: "energy", to: "voice.bright", scale: 2600 },
+    { from: "energy", to: "voice.level", scale: 0.5 },
+    { from: "energy", to: "voice.bright", scale: 4000 },
+    { from: "energy", to: "voice.note", scale: 2 },
     // Heat: lower, darker and wobbling, as the disc shrinks and trembles.
     { from: "heat", to: "voice.note", scale: -7 },
-    { from: "heat", to: "voice.bright", scale: -400 },
+    { from: "heat", to: "voice.bright", scale: -450 },
     { from: "heat", to: "voice.wobble", scale: 0.5 },
   ],
   racks: {
     ...CIRCLE.racks,
     // The breath moves the hum's loudness with the disc's size.
-    breathing: { ...CIRCLE.racks.breathing, moves: [...CIRCLE.racks.breathing.moves, { to: "voice.level", scale: 0.08 }] },
+    breathing: { ...CIRCLE.racks.breathing, moves: [...CIRCLE.racks.breathing.moves, { to: "voice.level", scale: 0.15 }] },
     // Excited, the pitch swings with the hue: 60 degrees of hue to 3 semitones.
     excitement: { ...CIRCLE.racks.excitement, moves: [...CIRCLE.racks.excitement.moves, { to: "voice.note", scale: 0.05 }] },
   },

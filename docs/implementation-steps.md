@@ -1857,6 +1857,12 @@ The owner: switching scenes is a project-level act, and finding it in the Hierar
 
 Checked: type check, 404 tests, build; on an emulated iPhone 13, a 340 px phone and a desktop, the name and caret fit beside the transport, picking Hum reloads on it, hidden in Play; no page errors.
 
+### Step 124: Hum heard (docs/sound-component-plan.md)
+
+The owner heard no hum, and a tap changed nothing. The voices asked for the audio on the first frame, outside a touch; the browser refused, the player made the audio anew on the next touch (its fix for stuck audio, step 71), and the voices stayed on the closed one. Now the player tells the audio only if a gesture made it (`current()`), the voices wait for it, the page unlocks it on the first touch, lift or key while a scene's voices wait, and "Tap anywhere to hear the scene" shows until then. Hum is retuned for a phone's speaker: a sawtooth on D4, louder at rest (0.5), a tap opening the filter to about 4.7 kHz and lifting it two semitones, the breath moving its loudness more.
+
+Checked: type check, 404 tests, build; in headless Chromium with the browser's gesture rule, the hint shows at open, the first touch starts the hum (RMS about 0.047, from 0), a tap on the circle sets the filter's target to 4.7 kHz, a hold moves it; no page errors (before: "AudioContext is closed" and silence).
+
 ## Not built yet, or open
 
 | Item | Status |

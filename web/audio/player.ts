@@ -49,6 +49,12 @@ export interface Player {
   unlock(): void;
   /** The audio itself, readied as `unlock` does: for sounds made live (the synthesizer). */
   audio(): AudioContext;
+  /**
+   * The audio if a gesture has made it, without making or waking it: for what
+   * sounds every frame (the scene's voices), which must not ask for audio
+   * outside a gesture, where a browser refuses it.
+   */
+  current(): AudioContext | undefined;
   /** Decode a file into audio, refusing what the browser cannot read. */
   decode(bytes: Blob): Promise<AudioBuffer>;
   /**
@@ -262,6 +268,7 @@ export function createPlayer(): Player {
       audio();
       wake();
     },
+    current: () => context,
     async decode(bytes) {
       return audio().decodeAudioData(await bytes.arrayBuffer());
     },
