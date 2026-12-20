@@ -1,0 +1,144 @@
+# Many copies, and signals that travel: the plan
+
+The owner's direction after step 102: before going further, align with best practice for scenes of **n items** (petals, tiles, particles), which the owner always wants, so that the architecture is set up for performance. And let a signal **travel** through them, not reach every copy at once: tap the middle of a particle field and the nearest particles answer first, the answer spreading outwards; or some other order decides who answers, and when.
+
+Status: **proposed**, for the owner to approve. Nothing built. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
+
+## Where it stands: measured
+
+Measured on this container's desktop CPU, the tessellation's tile repeated in a larger hex field (`expandScene`, then 120 steps), and its drawing in headless Chromium (WebGPU). A phone is roughly 3 to 5 times slower.
+
+**The engine** (Node, one step at 120 Hz; the budget is 8.3 ms a step, and a frame at 60 Hz takes two):
+
+| Copies | Nodes | Build | One step | Of the budget | Per copy | Memory |
+|---:|---:|---:|---:|---:|---:|---:|
+| 61 | 3,172 | 46 ms | 0.88 ms | 11% | 14 µs | 13 MB |
+| 469 | 24,388 | 205 ms | 8.8 ms | 105% | 19 µs | 48 MB |
+| 1,027 | 53,404 | 321 ms | 19 ms | 230% | 19 µs | 101 MB |
+| 1,951 | 101,452 | 609 ms | 38 ms | 453% | 19 µs | 253 MB |
+| 4,921 | 255,892 | 1.5 s | 114 ms | 1,368% | 23 µs | 1.1 GB |
+
+So the engine fills a step at about **450 copies on a desktop, 100 to 150 on a phone**. Where the time goes (a profile of 469 copies): 32% walking the step's lists, 17% dispatching each node, 15% evaluating it, 6% looking up state by name, 6% collecting garbage. Almost none of it is the arithmetic itself. Each step makes a small function for every node (`get` in `stepNode`), looks every value up by a string, and keeps each node's memory in an object of its own.
+
+**The drawing** (per frame, the CPU's share; the GPU's share is not measured headless):
+
+| Scene | Meshes, and draw calls | Bringing shapes up to date | Submitting the frame |
+|---|---:|---:|---:|
+| Mandala, 76 components in one entity | 89 | 3.6 ms | 1.1 ms |
+| 61 tiles | 61 | 0.6 ms | 0.8 ms |
+| 469 tiles | 469 | 2.5 ms | 4.5 ms |
+| 1,027 tiles | 1,027 | 6.5 ms | 9.7 ms |
+
+Every component is a mesh with its own material and its own draw call. Bringing shapes up to date scans all of an entity's values once for each of its components, so it grows with the square of an entity's size: the mandala's 76 components cost more than 469 separate tiles.
+
+**What is the same for every copy.** Of the tile's 14 own nodes, 8 come out the same in every tile (the clock, the pace, the hue's span); only 6 depend on where the tile is. Today all 14 are worked out 61 times.
+
+**Already in line with best practice**, and kept: definitions as plain data, expanded before anything runs (as Unity's prefabs and Unreal's construction scripts are); a fixed step, its remainder carried, as game engines and DAWs do; pools reserved up front and recycled; the core pure and deterministic, so a scene replays exactly.
+
+## How others do it
+
+| | Many copies of one thing | Memory | Drawing | Order and time across copies |
+|---|---|---|---|---|
+| **Unity** (DOTS: Entities, Burst, Entities Graphics) | Entities of one *archetype*, processed by systems in chunks | One array per component type in each chunk (structure of arrays) | GPU instancing; the BatchRendererGroup draws thousands of entities in a few calls | Left to the system's code; the VFX Graph reads each particle's index and spawn time |
+| **Unreal** (Mass, Niagara, instanced meshes) | Mass: entities as *fragments* in archetype chunks, run by processors. Niagara: an emitter's particles as one set | Niagara keeps each attribute in its own array and runs its script over all particles at once, in SIMD lanes on the CPU or on the GPU | Instanced Static Meshes (HISM): one draw for many copies | Niagara's particles read their index, age and spawn time; a delay is time read with an offset |
+| **DAWs and synths** (polyphony, SuperCollider, Csound, Max `poly~`) | Voices: one instrument patch run for each note | Many plug-ins process several voices together in SIMD | | **Control rate**: modulation is worked out once per block (64 samples, say), the audio every sample. A delay line keeps a history and reads it later |
+| **Lighting consoles** (grandMA, ETC) | A *selection* of fixtures runs one *effect* | | | **Phase spread** across the selection, in *selection order*; *wings* mirror it, *groups* and *blocks* repeat it. This is the owner's ripple, as a standard tool |
+| **TouchDesigner** | Instancing: one geometry, one row of channels a copy | Channels as arrays | Instanced on the GPU | Each instance reads its row, and a time offset from it |
+
+Three things everyone agrees on:
+
+1. **One definition, many lanes.** Copies are not separate programs. The program runs once over arrays of values, one lane a copy. A value the copies share is worked out once (a shader's *uniform*); only what differs is worked out per lane (a shader's *varying*).
+2. **Draw many copies in one call**, from arrays of per-copy values (centre, size, colour, turn).
+3. **Travel is time read with an offset, not messages sent later.** A wave across a field gives each copy a delay worked out from its place (its distance, its index), and the copy reads the signal as it was that long ago. A lighting console's phase spread, a Niagara ripple and a DSP delay line all work this way. Nothing is queued per copy, so it costs one history per signal, not one message per copy.
+
+## The plan
+
+### A. The engine runs a compiled program over arrays
+
+Compile a patch once into a flat program: each node gets a numbered slot, each op reads slots by number, and memory lives in typed arrays (`Float64Array`), not one object per node. No function is made during a step, and nothing is looked up by name. The core stays pure: the program is plain data, the state is still all its memory, and the same steps give the same numbers.
+
+`State` keeps its meaning (all memory, nothing else) but changes its shape: arrays and a table from names to slots. The debug panel, the Graph and the Inspector read values through that table, by name, as now.
+
+The present engine stays as the **reference**: tests run scenes through both and compare every value, step by step, so the new engine is proven to give the same results.
+
+Expected: 5 to 10 times faster per node, with no change to any definition.
+
+### B. Copies run as lanes of one program
+
+A repeated placement (a hex, ring or grid) and a template's pool run as **one program over n lanes**: each slot holds n values, one a copy, and an op runs as a loop over them. Before the loop, the compiler sorts nodes into **shared** (reading nothing that differs between copies: worked out once) and **per lane**. In the tessellation, 8 of 14 nodes would be worked out once instead of 61 times.
+
+What a copy is told (its index, its share, `out`, `around`) and what is aimed at one copy (a tap on one tile) are per-lane values; what is broadcast to all (a sound) is shared.
+
+This is how Niagara, Unity's chunks and a synth's voices work. It also answers what an editor does with 61 tiles: the Hierarchy shows **one row, `tile ×61`**, and the Inspector shows the definition, with a copy picked to watch.
+
+Expected: with A, 2,000 copies in about 1 ms a step on a desktop, so a few ms on a phone.
+
+### C. Draw each kind in one call
+
+One instanced mesh for each kind (disc, ring, glow, line, polygon), with per-copy values in GPU buffers: centre, size, colour, turn, and the kind's own (sides, star, width). Draw calls become the number of kinds, not the number of components. The values go straight from the engine's lanes into the buffers, with each property's place worked out once, not scanned for every frame.
+
+The same pass can fix **draw order**, still by kind today: a `layer` per component, sorted once.
+
+### D. Signals that travel: spread
+
+A **spread** says in what order a group of copies hears a signal, and how fast it travels. It is set where a group hears an input, on its feeds, as a lighting console sets phase spread on an effect for a selection. Feeds stay as they are (nodes, and the parameters they give); a spread is said per input they read:
+
+```ts
+feeds: {
+  nodes: { hitGate: { preset: "gate", input: "hit" }, ... },
+  gives: { energy: "lively", ... },
+  spread: {
+    hit:  { by: "distance", from: "touch", speed: 600 },   // px a second
+    beat: { by: "index", step: 0.04 },                     // s between copies
+  },
+}
+```
+
+- **By** what it orders the copies:
+  - `distance` from a point (where the finger landed, or the middle);
+  - `index` (the order they were made);
+  - `out` and `around` (rings outward, a sweep round);
+  - `shuffle` (a fixed scattered order, from a hash of the index, so a scene still replays exactly);
+  - any parameter of the copy.
+- **How fast**: a speed (px a second) for distance, or a step (seconds a copy) for an order. A `reverse` (inward), and `wings` (outward from the middle of the order, mirrored), as consoles have.
+- **How it works** (the standard way, from point 3 above): the scene keeps each spread input's recent history (2 seconds at 120 steps a second is 240 numbers). Each copy reads it as it was, delayed by its place in the order. A moment (a tap) then reaches each copy once, later for the far ones; a span (a hold) reaches them in turn and lets go in turn. The cost is one history per input, whatever the number of copies.
+
+Spread needs **where the finger landed** as an input: item 5 of `docs/visuals-gaps.md`, built with this step.
+
+Not in this step: spread on a whole scene's entities by name, and routes with a delay (`docs/visuals-gaps.md`, 6). Both fall out of the same history later.
+
+### E. Control rate: measured first, not built
+
+DAWs work out slow modulation less often than audio. Here, after A to C, a scene of thousands of copies should already fit, so a control rate (some nodes worked out every 2nd or 4th step) is kept as a fallback. Build it only if the measures below say it is needed.
+
+### F. Later, not now
+
+- **A worker**: running the engine off the page's main thread. GitHub Pages cannot send the headers shared memory needs, so it would hand arrays across each frame. Worth it only if the page itself is busy.
+- **The GPU**: tens of thousands of particles want a compute shader (Niagara's GPU emitters). Lanes over typed arrays are exactly what one would run, so B keeps that door open without walking through it.
+
+## Steps
+
+Each builds on the last and is shipped on its own, with the measures re-run:
+
+1. **A bench, kept.** `npm run bench` runs the scenes above at 61, 469, 1,027 and 1,951 copies and prints a table, so every step reports its gain.
+2. **A**: the compiled engine over arrays, proven against the present one.
+3. **C**: instanced drawing, with draw order by layer. Done before B because it is independent of the engine, and draw calls are the phone's likely first wall.
+4. **B**: lanes and shared nodes; the Hierarchy's `tile ×61`.
+5. **D**: spread, with where the finger lands as an input. A tessellation and a particle field that ripple from a tap.
+6. **E**, only if the measures ask for it.
+
+## Test of success
+
+- **2,000 tiles at 60 frames a second on a mid-range phone**, playing a sound and answering taps.
+- On this container's desktop CPU, as the measure each step reports: 2,000 copies step in **under 1.5 ms** (38 ms today), bringing shapes up to date takes **under 1 ms**, and a frame is **5 draw calls or fewer**, one per kind.
+- Every scene gives **the same values** as today's engine, step by step (tests), and replays exactly.
+- No change to how definitions are written: the studies and the circle run unchanged.
+- A tap in the middle of a field ripples outwards, nearest first, at a set speed.
+
+## For the owner
+
+Decisions, with my recommendation first:
+
+1. **Where a spread is set.** On the feed, where a group hears an input (recommended: each group can hear one input in its own order). Or on the input, so every listener gets the same order.
+2. **The order of the steps.** Drawing (C) before lanes (B), as above (recommended). Or the ripple (D) sooner, on today's engine, for scenes of up to about 100 copies, and the speed afterwards.
+3. **The Hierarchy** shows a repeated placement as one row with a count (recommended), not a row a copy.
