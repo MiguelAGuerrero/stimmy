@@ -1787,6 +1787,14 @@ The owner said proceed with the recommendation: the drawing, the tessellation's 
 
 Checked: type check, tests (1 new), build, bench before and after; on an emulated phone, every scene at rest, held and tapped, the panels, and the tessellation's group row, Inspector and move, with no page errors.
 
+### Step 118: pools as lanes (docs/performance-plan.md)
+
+The owner said go ahead with pools. A template's pool keeps its instances as lanes of one program, each instance's state a read-only view of its lane. The lanes gained a mask (only live instances step; the rest keep everything) and a time a lane (an instance's clock moves only while it lives); a pool's lanes share nothing. The scene steps all of a pool's live instances at once and reads their events from the columns, in order. The bench gained a row, 2,000 sparks all live: from 7.9 to 1.6 ms a step.
+
+Held to the reference: every template in the scenes, instances woken at random, each lane equal to the same instance stepped alone while it lives, at every step (`test/lanes.test.ts`); ignoring the mask fails it.
+
+Checked: type check, tests (1 new), build, bench before and after; on an emulated phone, every scene at rest, held and tapped (the particles pour and burst), and the panels, with no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -47,7 +47,8 @@ export interface LaneNode {
 
 /** All the memory of n copies: as `State`, a column where State has a number. */
 export interface LaneState {
-  time: number;
+  /** Seconds each copy has stepped: the same for all unless some rest while others step (a pool). */
+  readonly times: Float64Array;
   readonly count: number;
   readonly nodes: Readonly<Record<string, LaneNode>>;
   /** Each link's contribution, a lane each. */
@@ -58,6 +59,12 @@ export interface LaneState {
 
 type Run = () => void;
 
+/** What every bound loop reads at a step: its length, and which lanes step (all if null). */
+interface Clock {
+  dt: number;
+  mask: Uint8Array | null;
+}
+
 /** n copies of a patch, stepping as one. */
 export interface Lanes {
   /** Each copy's patch, alike but for constants. */
@@ -67,9 +74,18 @@ export interface Lanes {
   readonly inputs: Readonly<Record<string, Float64Array>>;
   /** The nodes that come out the same in every copy. */
   readonly shared: ReadonlySet<string>;
-  /** @internal */ readonly clock: { dt: number };
+  /** @internal */ readonly clock: Clock;
   /** @internal */ readonly run: readonly Run[];
   /** @internal */ readonly finish: readonly Run[];
+}
+
+export interface LaneOptions {
+  /**
+   * Work out nodes that cannot differ between copies once (true by default).
+   * Lanes that rest while others step (a pool's instances) must not share:
+   * each one's memory moves only while it steps.
+   */
+  readonly share?: boolean;
 }
 
 /** Thrown when copies cannot run as lanes: they differ in more than their constants. */
@@ -83,7 +99,7 @@ const shapeOf = (node: Node) => JSON.stringify(node.op === "constant" ? { op: "c
  * ones if absent). Throws `LanesDiffer` if they differ in more than their
  * constants' values.
  */
-export function createLanes(patches: readonly Patch[], states?: readonly State[]): Lanes {
+export function createLanes(patches: readonly Patch[], states?: readonly State[], options: LaneOptions = {}): Lanes {
   const count = patches.length;
   if (count === 0) throw new LanesDiffer("no copies");
   const programs = patches.map(compile);
@@ -116,6 +132,7 @@ export function createLanes(patches: readonly Patch[], states?: readonly State[]
   });
   const differs = (source: Source) =>
     source.kind === "input" || (source.kind === "node" && varying.has(source.id)) || (source.kind === "phase" && varying.has(source.group));
+  if (options.share === false) for (const entry of first.order) varying.add(entry.id);
   for (let changed = true; changed; ) {
     changed = false;
     for (const entry of first.order) {
@@ -164,7 +181,7 @@ export function createLanes(patches: readonly Patch[], states?: readonly State[]
     nodes[id] = lane;
   }
   const state: LaneState = {
-    time: starts[0]!.time,
+    times: Float64Array.from(starts, (s) => s.time),
     count,
     nodes,
     links: first.links.map((_, l) => Float64Array.from(starts, (s) => s.links[l]!.contribution)),
@@ -189,7 +206,7 @@ function readsOf(entry: CompiledNode): Source[] {
 function bindLanes(patches: readonly Patch[], state: LaneState, varying: ReadonlySet<string>, constants: ReadonlyMap<string, Float64Array>): Lanes {
   const program = compile(patches[0]!);
   const count = state.count;
-  const clock = { dt: 0 };
+  const clock: Clock = { dt: 0, mask: null };
   const inputs: Record<string, Float64Array> = {};
   // A group's phase flags: a column a (group, phase) read somewhere, kept up to date by the group.
   const flagColumns = new Map<string, Map<number, Float64Array>>();
@@ -240,8 +257,9 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         const limit = node.limit ?? Infinity;
         const limited = node.limit !== undefined;
         run.push(() => {
+          const mask = clock.mask;
           const dt = clock.dt;
-          for (let i = 0; i < n; i++) {
+          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
             const reset = R[i * sr]! !== 0;
             flag[i] = reset ? 1 : 0;
             const age = reset ? dt : out[i]! + dt;
@@ -254,7 +272,8 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         const { values: W, stride: sw } = col("when");
         const { values: V, stride: sv } = col("value");
         run.push(() => {
-          for (let i = 0; i < n; i++) if (W[i * sw]! !== 0) out[i] = V[i * sv]!;
+          const mask = clock.mask;
+          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) if (W[i * sw]! !== 0) out[i] = V[i * sv]!;
         });
         break;
       }
@@ -262,7 +281,8 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         const { values: X, stride: sx } = col("x");
         const flag = lane.flag!;
         finish.push(() => {
-          for (let i = 0; i < n; i++) {
+          const mask = clock.mask;
+          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
             const value = X[i * sx]!;
             flag[i] = value !== out[i] ? 1 : 0;
             out[i] = value;
@@ -276,12 +296,13 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         const events = lane.events!;
         const held = lane.held!;
         run.push(() => {
-          const now = state.time - clock.dt;
-          for (let i = 0; i < n; i++) {
+          const mask = clock.mask;
+          const times = state.times;
+          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
             if (W[i * sw]! !== 0) {
               const base = i * size;
               events.copyWithin(base + 1, base, base + size - 1);
-              events[base] = now;
+              events[base] = times[i]! - clock.dt;
               if (held[i]! < size) held[i]!++;
             }
             out[i] = held[i]!;
@@ -300,9 +321,10 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         const { index, limit } = node;
         const never = limit ?? NEVER;
         run.push(() => {
-          for (let i = 0; i < n; i++) {
+          const mask = clock.mask;
+          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
             const time = index < held[i * hs]! ? events[i * hs * size + index]! : undefined;
-            const value = time === undefined ? NaN : state.time - time;
+            const value = time === undefined ? NaN : state.times[i]! - time;
             if (Number.isFinite(value)) {
               age[i] = limit === undefined ? value : Math.min(value, limit);
               has[i] = 1;
@@ -317,18 +339,19 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
       }
       case "group": {
         const at = run.length;
-        run.push(() => {});
+        run.push(() => {
+          const mask = clock.mask;});
         groups.push(() => (run[at] = bindGroup(entry, lane, n, outer, clock, flagColumns.get(entry.id))));
         break;
       }
       case "constant": {
         // A constant that differs between copies: each lane its own value.
         const values = constants.get(entry.id);
-        run.push(values === undefined ? memorylessLoop(node, col, out, n) : () => out.set(values));
+        run.push(values === undefined ? memorylessLoop(node, col, out, n, clock) : () => out.set(values));
         break;
       }
       default:
-        run.push(memorylessLoop(node, col, out, n));
+        run.push(memorylessLoop(node, col, out, n, clock));
     }
   }
   for (const group of groups) group();
@@ -336,47 +359,53 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
     const contribution = state.links[l]!;
     const { values, stride } = nodeColumn(link.output);
     finish.push(() => {
-      for (let i = 0; i < count; i++) contribution[i] = values[i * stride]!;
+      const mask = clock.mask;
+      for (let i = 0; i < count; i++) if (mask === null || mask[i] !== 0) contribution[i] = values[i * stride]!;
     });
   });
   for (const property of program.properties) {
     const wanted = state.wanted[property.name]!;
     const { values, stride } = outer(property.wanted);
     finish.push(() => {
-      for (let i = 0; i < count; i++) wanted[i] = values[i * stride]!;
+      const mask = clock.mask;
+      for (let i = 0; i < count; i++) if (mask === null || mask[i] !== 0) wanted[i] = values[i * stride]!;
     });
   }
   return { patches, state, inputs, shared: new Set(program.order.map((e) => e.id).filter((id) => !varying.has(id))), clock, run, finish };
 }
 
 /** A memoryless node over n lanes, as `evaluate`. */
-function memorylessLoop(node: Node, col: (field: string) => Column, out: Float64Array, n: number): Run {
+function memorylessLoop(node: Node, col: (field: string) => Column, out: Float64Array, n: number, clock: Clock): Run {
   switch (node.op) {
     case "constant": {
       const value = node.value;
       return () => {
-        for (let i = 0; i < n; i++) out[i] = value;
+        const mask = clock.mask;
+        for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) out[i] = value;
       };
     }
     case "add": {
       const { values: A, stride: sa } = col("a");
       const { values: B, stride: sb } = col("b");
       return () => {
-        for (let i = 0; i < n; i++) out[i] = A[i * sa]! + B[i * sb]!;
+        const mask = clock.mask;
+        for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) out[i] = A[i * sa]! + B[i * sb]!;
       };
     }
     case "multiply": {
       const { values: A, stride: sa } = col("a");
       const { values: B, stride: sb } = col("b");
       return () => {
-        for (let i = 0; i < n; i++) out[i] = A[i * sa]! * B[i * sb]!;
+        const mask = clock.mask;
+        for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) out[i] = A[i * sa]! * B[i * sb]!;
       };
     }
     case "divide": {
       const { values: A, stride: sa } = col("a");
       const { values: B, stride: sb } = col("b");
       return () => {
-        for (let i = 0; i < n; i++) {
+        const mask = clock.mask;
+        for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
           const b = B[i * sb]!;
           out[i] = b === 0 ? 0 : A[i * sa]! / b;
         }
@@ -387,7 +416,8 @@ function memorylessLoop(node: Node, col: (field: string) => Column, out: Float64
       const { values: L, stride: sl } = col("min");
       const { values: H, stride: sh } = col("max");
       return () => {
-        for (let i = 0; i < n; i++) out[i] = Math.min(H[i * sh]!, Math.max(L[i * sl]!, X[i * sx]!));
+        const mask = clock.mask;
+        for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) out[i] = Math.min(H[i * sh]!, Math.max(L[i * sl]!, X[i * sx]!));
       };
     }
     case "compare": {
@@ -395,21 +425,24 @@ function memorylessLoop(node: Node, col: (field: string) => Column, out: Float64
       const { values: B, stride: sb } = col("b");
       const test = node.test;
       return () => {
-        for (let i = 0; i < n; i++) out[i] = compare(A[i * sa]!, test, B[i * sb]!);
+        const mask = clock.mask;
+        for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) out[i] = compare(A[i * sa]!, test, B[i * sb]!);
       };
     }
     case "curve": {
       const { values: X, stride: sx } = col("x");
       const curve = CURVES[node.curve];
       return () => {
-        for (let i = 0; i < n; i++) out[i] = curve(X[i * sx]!);
+        const mask = clock.mask;
+        for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) out[i] = curve(X[i * sx]!);
       };
     }
     case "wave": {
       const { values: X, stride: sx } = col("x");
       const shape = SHAPES[node.shape];
       return () => {
-        for (let i = 0; i < n; i++) {
+        const mask = clock.mask;
+        for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
           const x = X[i * sx]!;
           out[i] = Number.isFinite(x) ? shape(x - Math.floor(x)) : 0.5;
         }
@@ -420,7 +453,8 @@ function memorylessLoop(node: Node, col: (field: string) => Column, out: Float64
       const { values: B, stride: sb } = col("b");
       const { values: T, stride: st } = col("t");
       return () => {
-        for (let i = 0; i < n; i++) {
+        const mask = clock.mask;
+        for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
           const t = T[i * st]!;
           out[i] = A[i * sa]! * (1 - t) + B[i * sb]! * t;
         }
@@ -524,7 +558,7 @@ function bindGroup(
   lane: LaneNode,
   n: number,
   outer: (source: Source) => Column,
-  clock: { dt: number },
+  clock: Clock,
   flags: ReadonlyMap<number, Float64Array> | undefined,
 ): Run {
   const group: CompiledGroup = entry.group!;
@@ -568,7 +602,9 @@ function bindGroup(
   const holding = lane.holding!;
   return () => {
     const dt = clock.dt;
+    const mask = clock.mask;
     for (let i = 0; i < n; i++) {
+      if (mask !== null && mask[i] === 0) continue;
       let phase = phaseOf[i]!;
       let gsAge = ages[i]!;
       let gsFrom = froms[i]!;
@@ -602,9 +638,13 @@ function bindGroup(
 }
 
 /** Step every copy by `dt`, each with its lane of `lanes.inputs`, as `referenceStep` steps one. */
-export function stepLanes(lanes: Lanes, dt: number): void {
-  lanes.state.time += dt;
+export function stepLanes(lanes: Lanes, dt: number, live?: Uint8Array): void {
+  // A lane at rest keeps everything, its time too; a shared node cannot tell lanes apart.
+  if (live !== undefined && lanes.shared.size > 0) throw new Error("lanes that share nodes step all together: make them with share: false");
+  const times = lanes.state.times;
+  for (let i = 0; i < times.length; i++) if (live === undefined || live[i] !== 0) times[i]! += dt;
   lanes.clock.dt = dt;
+  lanes.clock.mask = live ?? null;
   const run = lanes.run;
   for (let k = 0; k < run.length; k++) run[k]!();
   const finish = lanes.finish;
@@ -697,7 +737,7 @@ export function laneSnapshot(lanes: Lanes, lane: number): State {
     wanted[name] = state.wanted[name]![lane]!;
     values[name] = nodes[name]!.output;
   }
-  return { time: state.time, nodes, links, wanted, values };
+  return { time: state.times[lane]!, nodes, links, wanted, values };
 }
 
 /**
@@ -729,7 +769,7 @@ export function laneView(lanes: Lanes, lane: number): State {
   const wanted = record(names, (name) => isProperty.has(name), (name) => state.wanted[name]![lane]!);
   return {
     get time() {
-      return state.time;
+      return state.times[lane]!;
     },
     set time(_) {
       readOnly("time")();
@@ -751,7 +791,7 @@ export function laneView(lanes: Lanes, lane: number): State {
  * The lanes for new patches (one a copy), continuing from `lanes`: each copy
  * carries its memory over as `carryState` does for one.
  */
-export function carryLanes(lanes: Lanes, patches: readonly Patch[]): Lanes {
+export function carryLanes(lanes: Lanes, patches: readonly Patch[], options: LaneOptions = {}): Lanes {
   if (patches.length !== lanes.patches.length) throw new LanesDiffer("a different number of copies");
-  return createLanes(patches, patches.map((patch, i) => carryState(lanes.patches[i]!, laneSnapshot(lanes, i), patch)));
+  return createLanes(patches, patches.map((patch, i) => carryState(lanes.patches[i]!, laneSnapshot(lanes, i), patch)), options);
 }

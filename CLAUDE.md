@@ -16,7 +16,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 10. `docs/loops-plan.md`: loops in Play (built, step 74; aligned to a tempo, step 81, mockup `docs/mockups/tempo.html`; decay per pass and halve/double, step 94; momentary or latched, step 99; the FX row with Roll and Echo, step 103; Echo Out, stems, conditional trigs, slices and the XY pad, steps 104 and 106 to 108: all of `docs/mockups/dj.html`; moved into a view of their own, Mix, step 109, mockup `docs/mockups/mix.html`; always listening, with each loop an orb in the scene, step 114, mockup `docs/mockups/loop-objects.html`): the person's acts captured and played back as a source, the first of a set of operations on signals over time, with a mockup in `docs/mockups/loops.html`.
 11. `docs/mappings-plan.md`: mappings, an input straight to a component's properties in a mode (set, nudge, toggle, hold), after DAWs' MIDI mapping (built, step 97; snap to the beat not yet), with a mockup in `docs/mockups/mappings.html`.
 12. `docs/visuals-gaps.md`: six visual studies (orbitals, particles, light show, tessellation, ripples, mandala) made only from disc, ring and glow, and a ranked list of what the core needs for rich audio-visual scenes (step 100); the first two built: repeats, line and polygon kinds, and a turn on every component (step 102).
-13. `docs/performance-plan.md`: scenes of thousands of copies on a phone, after Unity's DOTS, Unreal's Mass and Niagara, DAWs and lighting consoles: a compiled engine over arrays, copies as lanes with shared nodes, instanced drawing, and **spread** (a signal that travels through copies in an order, as a ripple from a tap), with today's costs measured (being built: the bench and one draw call for every shape, step 105; the compiled engine, step 112, held to the old as `referenceStep`; a repeated placement's copies as lanes of one program, step 113, and one Hierarchy row for them, `tile ×61`, editing and moving them all, step 115; drawing read from the lanes, step 117; pools as lanes next; spread deferred).
+13. `docs/performance-plan.md`: scenes of thousands of copies on a phone, after Unity's DOTS, Unreal's Mass and Niagara, DAWs and lighting consoles: a compiled engine over arrays, copies as lanes with shared nodes, instanced drawing, and **spread** (a signal that travels through copies in an order, as a ripple from a tap), with today's costs measured (being built: the bench and one draw call for every shape, step 105; the compiled engine, step 112, held to the old as `referenceStep`; a repeated placement's copies as lanes of one program, step 113, and one Hierarchy row for them, `tile ×61`, editing and moving them all, step 115; drawing read from the lanes, step 117; pools as lanes, step 118; spread deferred).
 
 ## Layout
 
@@ -69,7 +69,7 @@ Each folder of `src/` has an `index.ts`, its public entry. Code outside a folder
 - `npm run typecheck`
 - `npm run dev`: the page with Vite
 - `npm run build`: static site in `dist/`, relative paths
-- `npm run bench`: the engine's step and the drawing's cost, by scene and up to 1,951 copies (docs/performance-plan.md); run it before and after a change to the engine or the renderer
+- `npm run bench`: the engine's step and the drawing's cost, by scene, up to 1,951 copies and 2,000 pooled sparks (docs/performance-plan.md); run it before and after a change to the engine or the renderer
 
 Before committing: type check, tests, build, and check the page in a headless browser emulating a phone.
 

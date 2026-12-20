@@ -45,7 +45,7 @@
 import { carryLanes, carryState, compile, createLanes, createState, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Source, type State } from "../core/index.ts";
 import { buildRack, expandRepeats, instantiate, isMapping, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
-import { createPool, isLive, nextToWake, stepInstance, wake, type Pool } from "./pool.ts";
+import { createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
 import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
 import { mergeBy, rangeOfShape, reaches, shapingPatch, SHAPES, SIGNAL, type InputDefinitions, type Signal } from "./inputs.ts";
 import type { Patch } from "../core/index.ts";
@@ -763,12 +763,17 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
   for (const name in scene.templates) {
     const template = scene.templates[name]!;
     const { pool } = template;
+    // Every live instance steps at once, as lanes; then each announces, in order.
+    stepPool(pool, dt);
     for (let i = 0; i < pool.instances.length; i++) {
       const instance = pool.instances[i]!;
-      if (!isLive(pool, instance)) continue;
-      stepInstance(pool, instance, dt);
-      if (template.rules.length > 0) {
-        for (const event of collectEvents(instance.state, template.rules)) events.push({ ...event, time, entity: name, instance: i });
+      // Those that stepped: the pool marks them.
+      if (pool.live[instance.lane] === 0) continue;
+      for (const rule of template.rules) {
+        if (laneOutput(pool.lanes, rule.when, instance.lane) === 0) continue;
+        const values: Record<string, number> = {};
+        for (const as in rule.carry ?? {}) values[as] = laneOutput(pool.lanes, rule.carry![as]!, instance.lane);
+        events.push({ name: rule.name, time, values, entity: name, instance: i });
       }
       if (!isLive(pool, instance)) ended.push({ entity: name, instance: i, name: ENDED, time, values: {} });
     }
