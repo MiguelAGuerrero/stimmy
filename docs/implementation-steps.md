@@ -1549,6 +1549,24 @@ Checked: type check, 344 tests (9 new in `test/fx.test.ts`), build. On an emulat
 - A 3-beat loop read .25 beats while Roll was held and 3 again on lifting; ½ made it 1.5; Mute muted it.
 - No page errors.
 
+### Step 104: Echo Out and stems (the rest of docs/mockups/dj.html, 3 and 7)
+
+- **Echo Out**, in a ring's menu: the loop stops at once, and its last beat carries on as echoes a beat apart, each 0.55 as strong, until too weak to hear. The ring pulses dimly meanwhile and removes itself when the last echo has sounded. Stopping becomes a fade, never a cut.
+  - `lastActs` (`web/sources/loop.ts`): a loop's acts in its last beat, with when each was done on the shared clock.
+  - `echoOut` and `pending` (`web/sources/fx.ts`) schedule the echoes and say when none are left.
+- **Stems**: a chip per input or sound a loop acts on, in its ring's menu. Tapped, that part is muted (dashed, struck through) and the rest plays on.
+  - In the FX row, the same chips act on every loop at once: a mute group.
+  - `stemsOf`, `silence` and `targetKey` (`web/sources/loop.ts`); `LoopPlay.silenced`. Muting a stem lets go of what it held.
+  - A sound's chip carries its name, through the looper's new `sourceName` hook.
+- The ring's menu became a panel above the FX row, so with FX open it no longer opens underneath the row.
+
+Checked: type check, 346 tests (2 new in `test/fx.test.ts`), build. On an emulated iPhone, a loop of a tap and the wind-up pad:
+- The menu showed "▲ beat (hit)" and "● wind-up".
+- With the wind-up's stem on, the sound started once in 2.5 s; with it muted, none.
+- The FX row's mute group showed the wind-up as off.
+- After Echo out the ring pulsed, and 7 s later it was gone.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -110,3 +110,40 @@ test("a loop roll repeats the next stretch from where it is, and slips back to w
   reshape(playing, loop, 1.6);
   assert.ok(Math.abs(playing.position - 1.6) < 1e-9, "where the loop would have been");
 });
+
+test("stems: a muted stem's acts are not done, the rest play on; muting lets go of what it held there", async () => {
+  const { silence, stemsOf } = await import("../web/sources/loop.ts");
+  const loop: Loop = {
+    acts: [
+      { ...hold(true), at: 0.1 },
+      { ...pad(true), at: 0.2 },
+      { ...hold(false), at: 0.5 },
+    ],
+    length: 1,
+    origin: 0,
+  };
+  assert.deepEqual(stemsOf(loop).map((t) => ("entity" in t ? t.input : t.source)), ["hit", "sound:a"]);
+  const playing = play(loop, 1, 0);
+  advance(playing, 0.15);
+  assert.equal(playing.held.size, 1);
+  const released = silence(playing, { entity: "circle", input: "hit" }, true);
+  assert.deepEqual(brief(released), ["up loop 1 pointer 1"]);
+  const next = advance(playing, 1);
+  assert.deepEqual(next.map((a) => ("entity" in a.target ? a.target.input : a.target.source)), ["sound:a"]);
+});
+
+test("Echo Out: a loop's last beat echoes a beat apart, weaker each time; then nothing is pending", async () => {
+  const { lastActs } = await import("../web/sources/loop.ts");
+  const { echoOut, pending, ECHO_OUT_GAP } = await import("../web/sources/fx.ts");
+  const loop: Loop = { acts: [{ ...hold(true), at: 0.5 }, { ...hold(false), at: 0.6 }, { ...hold(true), at: 1.5 }, { ...hold(false), at: 1.6 }], length: 2, origin: 0 };
+  const playing = play(loop, 1, 0);
+  advance(playing, 1.8);
+  const last = lastActs(playing, 1, 10);
+  assert.deepEqual(last.map((x) => `${x.act.down ? "down" : "up"} ${x.at.toFixed(1)}`), ["down 9.7", "up 9.8"]);
+  const fx = createFx();
+  echoOut(fx, last);
+  assert.ok(pending(fx, "loop 1 "));
+  assert.deepEqual(brief(due(fx, 9.7 + ECHO_OUT_GAP)), [`down loop 1 pointer 1 echo 1 ${ECHO_FEEDBACK.toFixed(3)}`]);
+  due(fx, 100);
+  assert.equal(pending(fx, "loop 1 "), false);
+});

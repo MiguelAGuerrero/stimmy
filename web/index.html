@@ -180,7 +180,14 @@
       .tempo-cells span.now { background: #8a9aff; }
       .loop-hint { margin: 0 0 6px; font-size: 13px; color: #8a8fa8; text-shadow: 0 1px 4px #000; }
       .loop-hint b { color: #d8d8e0; font-weight: 500; }
-      .loop-menu { position: absolute; display: flex; gap: 6px; width: max-content; }
+      .loop-menu { position: absolute; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 8px; border-radius: 14px; background: #0b0c14f2; border: 1px solid #2e3250; box-shadow: 0 6px 24px #000a; }
+      /* Stems: a chip per input or sound a loop acts on; off, that part is muted (web/ui/looper.ts). */
+      .loop-stems { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+      .loop-stems[hidden] { display: none; }
+      .loop-stems .stem { pointer-events: auto; flex: none; min-width: 0; min-height: 36px; padding: 0 10px; border-radius: 18px; background: #12131ce6; border: 1.5px solid var(--stem); color: #e8ebff; font-size: 13px; }
+      .loop-stems .stem.off { border-style: dashed; color: #8a8ea8; text-decoration: line-through; opacity: 0.7; }
+      .loop-ring.echoing { opacity: 0.45; animation: echoing 1s ease-in-out infinite alternate; }
+      @keyframes echoing { to { opacity: 0.15; } }
       .loop-menu button { min-height: 44px; padding: 0 10px; border-radius: 10px; background: #1c1f30; border: 1px solid #2e3250; color: #d8d8e0; font-size: 14px; }
       .loop-menu .remove { color: #ff8c9a; border-color: #5a2a35; }
       .loop-menu button:disabled { opacity: 0.35; }

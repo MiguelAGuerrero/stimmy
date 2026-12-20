@@ -184,6 +184,10 @@ const acts = createActs(hand, (name, down, value, effect) => {
 });
 /** Loops of what the person did, in Play (ui/looper.ts): stepped with the scene. */
 const looper = attachLooper(document.querySelector("#looper")!, acts, {
+  sourceName: (source) => {
+    const id = /^sound:(.+)$/.exec(source)?.[1];
+    return sounds?.list().find((sound) => sound.id === id)?.name ?? source;
+  },
   // The tempo is the metronome's: one beat a period.
   period: () => sources.find((source) => source.name === "metronome")!.settings.period!.value,
   setPeriod: (period) => {

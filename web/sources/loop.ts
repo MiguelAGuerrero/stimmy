@@ -89,6 +89,8 @@ export interface LoopPlay {
   pass: number;
   /** Faded out by its decay: it gives nothing more, and is to be removed. */
   faded: boolean;
+  /** Stems muted: the targets (`targetKey`) whose acts it does not do, the rest playing on. */
+  readonly silenced: Set<string>;
 }
 
 /** What a loop's passes give now, as a share of their strength. */
@@ -165,7 +167,7 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
  * that is its beginning.
  */
 export function play(loop: Loop, n: number, now = loop.origin): LoopPlay {
-  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map(), decay: 0, pass: 0, faded: false };
+  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map(), decay: 0, pass: 0, faded: false, silenced: new Set() };
 }
 
 /**
@@ -195,7 +197,7 @@ export function advance(play: LoopPlay, dt: number): Act[] {
   const due: Act[] = [];
   const take = (a: number, b: number, end: boolean) => {
     const level = levelOf(play);
-    for (const act of acts) if (act.at >= a && (act.at < b || (end && act.at <= b))) due.push(as(play, act, level));
+    for (const act of acts) if (act.at >= a && (act.at < b || (end && act.at <= b)) && !play.silenced.has(targetKey(act.target))) due.push(as(play, act, level));
   };
   if (to < length) {
     take(from, to, false);
@@ -301,6 +303,51 @@ export function rollOf(play: LoopPlay, length: number, now: number): Loop {
   }
   for (const act of open.values()) acts.push({ target: act.target, owner: act.owner, down: false, at: length });
   return { acts, length, origin: now };
+}
+
+/** A target as a key, whoever acts on it: what a stem is. */
+export const targetKey = (target: Target): string => ("entity" in target ? `e\u0000${target.entity}\u0000${target.input}` : `s\u0000${target.source}`);
+
+/** What a loop acts on, each once, in the order first acted on: its stems. */
+export function stemsOf(loop: Loop): Target[] {
+  const seen = new Map<string, Target>();
+  for (const act of (loop.made ?? loop).acts) if (!seen.has(targetKey(act.target))) seen.set(targetKey(act.target), act.target);
+  return [...seen.values()];
+}
+
+/** Mute or play one stem of a loop; muting lets go of what it holds there (the acts returned). */
+export function silence(play: LoopPlay, target: Target, muted: boolean): Act[] {
+  const key = targetKey(target);
+  if (!muted) {
+    play.silenced.delete(key);
+    return [];
+  }
+  play.silenced.add(key);
+  const released: Act[] = [];
+  for (const [k, act] of play.held) {
+    if (targetKey(act.target) !== key) continue;
+    play.held.delete(k);
+    released.push({ ...act, down: false });
+  }
+  return released;
+}
+
+/**
+ * The acts of a loop's last `span` beats before where it is, each with when
+ * it was done on the shared clock (`now` being where it is): what Echo Out
+ * echoes. Stems muted are left out.
+ */
+export function lastActs(play: LoopPlay, span: number, now: number): { act: Act; at: number }[] {
+  const { loop, position } = play;
+  const out: { act: Act; at: number }[] = [];
+  const within = Math.min(span, loop.length);
+  for (const k of [1, 0]) {
+    for (const act of loop.acts) {
+      const ago = position + k * loop.length - act.at;
+      if (ago > 0 && ago <= within + 1e-9 && !play.silenced.has(targetKey(act.target))) out.push({ act: as(play, act, levelOf(play)), at: now - ago });
+    }
+  }
+  return out.sort((a, b) => a.at - b.at);
 }
 
 /** Let go of everything a loop holds: for muting it, or removing it. */
