@@ -3,7 +3,7 @@
 // for what kind of thing a row is, so the row needs no sentence to say it.
 //
 //   icon(name)          one, as an <svg> to place
-//   componentIcon(kind) a component kind's (disc, glow, ring, line, polygon)
+//   componentIcon(kind) a component kind's (disc, glow, ring, line, polygon, voice)
 //   propertyIcon(key)   a property's, by what it is (size, colour, brightness)
 //   expressionIcon(id)  a library expression's, by its name
 //   shapeIcon(shape)    an input shape's (moment, span, level)
@@ -17,6 +17,7 @@ const PATHS = {
   halo: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="4.5" stroke-opacity=".4"/>',
   line: '<path d="M4 16L16 4"/><circle cx="4" cy="16" r="1.5" fill="currentColor"/>',
   polygon: '<path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z" fill="currentColor" fill-opacity=".25"/>',
+  voice: '<path d="M3 8h3l4-3.5v11L6 12H3z" fill="currentColor" fill-opacity=".25"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5M15.5 5a7 7 0 0 1 0 10"/>',
   turn: '<path d="M15.5 10A5.5 5.5 0 1 1 10 4.5h3"/><path d="M11 2.5l2 2-2 2"/>',
   pool: '<circle cx="7" cy="10" r="4"/><circle cx="13" cy="10" r="4" stroke-dasharray="2 1.6"/>',
   size: '<path d="M4 16L16 4M11 4h5v5M9 16H4v-5"/>',
@@ -113,7 +114,7 @@ export function iconMarkup(name: IconName): string {
 export function componentIcon(kind: string): IconName {
   if (kind === "disc" || kind === "glow") return kind;
   if (kind === "ring") return "halo";
-  if (kind === "line" || kind === "polygon") return kind;
+  if (kind === "line" || kind === "polygon" || kind === "voice") return kind;
   return "entity";
 }
 

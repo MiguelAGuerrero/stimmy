@@ -11,6 +11,12 @@
 // its colours and its glyph, so nothing else names a kind or its properties.
 // The engine knows nothing of drawing: the renderer (web/render/shapes.ts)
 // draws each kind, by its name, from these properties.
+//
+// A kind may be heard rather than seen: a `voice` is a sound that plays for
+// as long as its entity is in the scene, its pitch, loudness and brightness
+// properties like a disc's radius, so whatever moves the entity can move its
+// sound, and one state can shape both (docs/sound-component-plan.md). The
+// audio renderer (web/audio/voices.ts) plays it; the drawing leaves it out.
 
 import type { ComponentKind, PropertyKind } from "../scene/index.ts";
 
@@ -92,5 +98,19 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     colours: ["fill"],
     colourLabels: { fill: "colour" },
     glyph: "⬡",
+  },
+  voice: {
+    about: "a sound that plays while its entity is in the scene: a tone (or noise) through a low-pass filter, silent at rest; move its loudness, pitch and brightness as you would a disc's size",
+    properties: {
+      level: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "loudness", about: "how loud it is: 0 silent" },
+      note: { type: "number", rest: 57, range: { min: 24, max: 96 }, label: "pitch", about: "its pitch, as a MIDI note (60 is middle C, 69 is A4); between notes it glides" },
+      bright: { type: "number", rest: 1200, range: { min: 100, max: 12000 }, label: "brightness", about: "the filter's cutoff, in hertz: low is dark and soft, high is bright" },
+      edge: { type: "number", rest: 1, range: { min: 0.5, max: 15 }, about: "the filter's resonance: a ring at the cutoff" },
+      wobble: { type: "number", rest: 0, range: { min: 0, max: 2 }, about: "a wobble of the pitch, ± semitones: 0, none" },
+      rate: { type: "number", rest: 5, range: { min: 0.2, max: 24 }, label: "wobble speed", about: "the wobble's speed, in hertz" },
+      wave: { type: "number", rest: 1, range: { min: 0, max: 4 }, about: "its tone: 0 sine, 1 triangle, 2 square, 3 sawtooth, 4 noise; rounded to a whole number" },
+    },
+    heard: true,
+    glyph: "♪",
   },
 };

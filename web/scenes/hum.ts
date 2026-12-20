@@ -1,0 +1,58 @@
+// Hum: the circle with a voice (docs/sound-component-plan.md). Its sound is a
+// component like its disc, moved by the same parameters and behaviours, so
+// the picture and the sound are two renderings of one state rather than one
+// feeding the other:
+//
+//   breathing   the disc swells and the hum swells with it
+//   a tap       energy: the disc grows and glows; the hum gets louder and brighter
+//   a hold      heat: the disc shrinks and trembles; the hum drops, darkens and wobbles
+//   excitement  a bar of four beats: the hue swings, and the pitch swings with it
+//
+// Plain data: the circle's definition, with a voice added to its components,
+// links and behaviours.
+
+import type { SceneDefinition } from "../../src/scene/index.ts";
+import { CIRCLE } from "../entities/circle.ts";
+import { DEFAULT_INPUTS } from "../vocabulary.ts";
+
+const HUMMING_CIRCLE = {
+  ...CIRCLE,
+  components: {
+    ...CIRCLE.components,
+    // A soft triangle tone on D3, quiet at rest. Nested in the disc, so the
+    // disc's behaviours (breathing, excitement) may move it too.
+    voice: {
+      kind: "voice",
+      parent: "disc",
+      properties: {
+        level: { rest: 0.3 },
+        note: { rest: 50 },
+        bright: { rest: 700 },
+      },
+    },
+  },
+  links: [
+    ...CIRCLE.links,
+    // Energy: louder and brighter, as the disc grows and glows.
+    { from: "energy", to: "voice.level", scale: 0.45 },
+    { from: "energy", to: "voice.bright", scale: 2600 },
+    // Heat: lower, darker and wobbling, as the disc shrinks and trembles.
+    { from: "heat", to: "voice.note", scale: -7 },
+    { from: "heat", to: "voice.bright", scale: -400 },
+    { from: "heat", to: "voice.wobble", scale: 0.5 },
+  ],
+  racks: {
+    ...CIRCLE.racks,
+    // The breath moves the hum's loudness with the disc's size.
+    breathing: { ...CIRCLE.racks.breathing, moves: [...CIRCLE.racks.breathing.moves, { to: "voice.level", scale: 0.08 }] },
+    // Excited, the pitch swings with the hue: 60 degrees of hue to 3 semitones.
+    excitement: { ...CIRCLE.racks.excitement, moves: [...CIRCLE.racks.excitement.moves, { to: "voice.note", scale: 0.05 }] },
+  },
+} as const;
+
+export const HUM = {
+  inputs: DEFAULT_INPUTS,
+  entities: {
+    circle: { definition: HUMMING_CIRCLE, racks: ["breathing", "redness", "shake", "excitement"], position: { x: 0, y: 0 } },
+  },
+} as const satisfies SceneDefinition;

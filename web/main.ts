@@ -41,6 +41,7 @@ import { createActs, soundSource } from "./acts.ts";
 import { parseSoundSource } from "./sources/slices.ts";
 import { attachLooper } from "./ui/looper.ts";
 import { createPlayer } from "./audio/player.ts";
+import { createVoices } from "./audio/voices.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
 
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
@@ -288,6 +289,7 @@ function frame(now: number): void {
     if (needsDraw) {
       needsDraw = false;
       drawing.sync(world, shownInScene);
+      voices.sync(world, shownInScene);
       renderer.render(stage, camera);
       markSelection();
       showData(0);
@@ -340,6 +342,7 @@ function frame(now: number): void {
   const t1 = performance.now();
   // Each shape reads only what its entity exposes, where it is placed.
   drawing.sync(world, shownInScene);
+  voices.sync(world, shownInScene);
   renderer.render(stage, camera);
   markSelection();
   looper.update();
@@ -582,6 +585,8 @@ function showPatch(): void {
 }
 
 const player = createPlayer();
+// The scene's voices, heard as its shapes are drawn: each frame, from what each entity exposes.
+const voices = createVoices(() => player.audio());
 
 /**
  * The tempo, as the metronome's period in seconds: set from the top bar and

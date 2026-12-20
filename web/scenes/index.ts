@@ -15,6 +15,7 @@ import { LIGHT_SHOW } from "./light-show.ts";
 import { TESSELLATION } from "./tessellation.ts";
 import { RIPPLES } from "./ripples.ts";
 import { MANDALA } from "./mandala.ts";
+import { HUM } from "./hum.ts";
 
 export interface SceneEntry {
   readonly label: string;
@@ -30,6 +31,7 @@ export const SCENES: Readonly<Record<string, SceneEntry>> = {
   lights: { label: "Light show", about: "coloured lights crossing and mixing: tap to step the colours, hold to gather them", scene: LIGHT_SHOW },
   tessellation: { label: "Tessellation", about: "a field of hexagonal tiles with a wave across it: tap a tile, play a sound for all", scene: TESSELLATION },
   ripples: { label: "Ripples", about: "a pond: tap for a ripple, hold for rain", scene: RIPPLES },
+  hum: { label: "Hum", about: "the circle with a voice: its sound breathes, brightens and drops with it; tap, hold, a bar of four beats", scene: HUM },
   mandala: { label: "Mandala", about: "rings of petals turning against each other: tap to bloom, hold to close", scene: MANDALA },
 };
 

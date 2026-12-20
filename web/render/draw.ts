@@ -77,7 +77,8 @@ function shapeOf(entity: Entity, name: string, prefix: string, registry: Registr
 }
 
 function partsOf(entity: Entity, definition: EntityDefinition, registry: Registry): Part[] {
-  return Object.entries(definition.components ?? {}).map(([component, use]) => {
+  // A kind that is heard (a voice) is played by web/audio/voices.ts, not drawn.
+  return Object.entries(definition.components ?? {}).filter(([, use]) => componentKind(use, registry).heard !== true).map(([component, use]) => {
     const kind = componentKind(use, registry);
     const shape = shapeOf(entity, use.kind, `${component}.`, registry);
     return {
@@ -86,7 +87,7 @@ function partsOf(entity: Entity, definition: EntityDefinition, registry: Registr
       layer: use.layer ?? shape.layer,
       component,
       names: Object.keys(kind.properties).map((name) => [name, `${component}.${name}`] as const),
-      reach: kind.reach,
+      reach: kind.reach!,
       lengths: Object.entries(kind.properties).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name),
       own: {},
     };

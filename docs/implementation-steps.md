@@ -1840,6 +1840,17 @@ The owner wanted to try kinds of sound without importing files: a small studio i
 
 Checked: type check, 396 tests (13 new), build; on an emulated iPhone, Make opens the shot, a preset and the dice, Phrase, a note drawn and stretched, a strength set, 2 bars, ▶ with the playhead, Keep as "pluck phrase", marked (7 beats, 2 holds) and listed, Remake reopening it as the phrase; on a desktop, a shot kept from the side sheet; no page errors. The sound itself was not listened to in the headless browser: it was heard in the mockup, whose voice is the same code.
 
+### Step 122: sound as a component (docs/sound-component-plan.md)
+
+The owner's aim: a relationship between audio and visual, not audio only feeding the engine. A sound becomes a component, rendered by an audio renderer as a disc is drawn.
+
+- **`voice`**, a component kind heard rather than seen (`heard: true`, no reach): loudness (silent at rest), pitch as a MIDI note, brightness and edge (a low-pass filter), a wobble and its speed, and its wave. The engine knows nothing of sound; the drawing leaves heard kinds out.
+- **The audio renderer** (`web/audio/voices.ts`), synced each frame beside the drawing: an oscillator or fixed noise, filter and gain a voice, every value gliding over 30 ms; hidden or removed entities fade out; at most 8 voices, each at most a quarter of full scale; held with the transport's pause.
+- **Hum**, a scene: the circle with a voice nested in its disc, moved by the same links and behaviours as the disc: breathing swells both, a tap brightens and louds it, a hold drops it a fifth, darker and wobbling, as the disc shrinks; excitement swings pitch with hue.
+- The Inspector lists the voice's properties with what moves them; no new UI.
+
+Checked: type check, 404 tests (3 new: the kind, what properties sound like, a hold lowering pitch as it shrinks the disc), build, bench (no change; Hum 0.01 ms a step); on an emulated iPhone, Hum plays 147 Hz (D3) after a tap and 98 Hz while held, the Inspector shows the voice; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

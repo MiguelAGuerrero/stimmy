@@ -1,0 +1,22 @@
+# Sound as a component
+
+The owner's aim: a relationship between audio and visual, not audio simply feeding signals into the engine. "A shrink action in a component might shape the synth itself." Everything is an entity, so a sound should be part of one: a component, rendered by an audio renderer as a disc is rendered by the drawing.
+
+## As built (step 122)
+
+- **`voice`, a component kind** (`src/library/components.ts`): level (loudness, 0 at rest: silent), note (pitch, as a MIDI note; it glides), bright (the low-pass cutoff), edge (its resonance), wobble and rate (a vibrato), and wave (sine, triangle, square, sawtooth, noise; rounded). Like every component it has a place (x, y, scale, angle), not yet heard.
+- **A kind may be heard** (`ComponentKind.heard`, `src/scene/entity.ts`): it has no reach, the drawing leaves it out, and the audio renderer plays it. The engine knows nothing of sound, as it knows nothing of drawing.
+- **The audio renderer** (`web/audio/voices.ts`): each frame, beside the drawing's sync, every voice of every shown entity is an oscillator (or fixed noise) through a filter and a gain, every value gliding to its target over 30 ms so a step does not click. A hidden or removed entity fades out. At most 8 voices sound at once; one voice is at most a quarter of full scale. The transport's pause holds it, as it holds every sound.
+- **Hum**, a scene (`web/scenes/hum.ts`): the circle with a voice nested in its disc. The links and behaviours that move the disc move the voice: breathing swells both; a tap (energy) grows the disc and makes the hum louder and brighter; a hold (heat) shrinks the disc and drops the hum a fifth, darker and wobbling; excitement swings the hue and the pitch together.
+- The Inspector, Graph and Hierarchy need nothing new: a voice's properties are listed with what moves them (heat, energy, excitement), and can be linked, mapped and moved by behaviours as any other.
+
+Not yet: a voice in a template instance or a repeated placement's copies beyond the 8; a note struck by an event (a voice is a held tone, not yet a pluck); pan from its place; effects.
+
+## Next: re-architecting how sounds meet the scene (to discuss)
+
+Today an imported or made sound is a clip outside the scene whose marks are broadcast as inputs: audio feeds the engine. With voices in, the questions for the owner are how the rest of sound joins the scene as entities:
+
+1. **A clip as a component**: a `clip` kind (which sound, playing, its rate and loudness as properties), so a sound playing is part of an entity, its marks that entity's own events, and its loudness and rate movable by the entity's state (a wind-down slows the loop as it dims the scene).
+2. **Routes that carry levels and states**, not only moments, so one entity's state (a conductor's mood, the synth's wind-up) leans the rest of the scene continuously.
+3. **A conductor**: an ordinary entity with states and no shape, whose states (wind down, anticipation) the scene follows; and the gesture that winds a synth up as that entity's feed.
+4. **Channels** (docs/channels-plan.md) as the delivery of a clip's marks, now an entity's events by name (kick, snare, crash) rather than scene-wide words.

@@ -97,6 +97,8 @@ Today's `$` substitution stays, for settings only.
 
 **As built (step 68):** the glow is its own kind, nested in the disc at its edge; the disc draws only its body. Not yet: a nested component taking its parent's colour, so the glow repeats the disc's colour links.
 
+
+**As built (step 122):** a kind may be heard rather than seen. `voice` is a component like a disc, with typed properties (loudness, pitch, brightness ...), played by an audio renderer (`web/audio/voices.ts`) as shapes are drawn, so what moves an entity can move its sound (docs/sound-component-plan.md).
 ### 8. How a link combines with others: blend modes
 
 **What they do.** Unity's Animator layers are override or additive. Bitwig's modulation is added to the knob's value, and the target's range clips the sum. Photoshop and the shader editors offer blend modes. Each tool lets the author choose how two influences on one value combine.

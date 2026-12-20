@@ -19,6 +19,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 13. `docs/performance-plan.md`: scenes of thousands of copies on a phone, after Unity's DOTS, Unreal's Mass and Niagara, DAWs and lighting consoles: a compiled engine over arrays, copies as lanes with shared nodes, instanced drawing, and **spread** (a signal that travels through copies in an order, as a ripple from a tap), with today's costs measured (being built: the bench and one draw call for every shape, step 105; the compiled engine, step 112, held to the old as `referenceStep`; a repeated placement's copies as lanes of one program, step 113, and one Hierarchy row for them, `tile ×61`, editing and moving them all, step 115; drawing read from the lanes, step 117; pools as lanes, step 118; spread deferred).
 14. `docs/synth-plan.md`: sounds made in the Sounds panel rather than imported: a shot (one voice, from presets, dice or mutate) or a phrase (notes on a step grid in a scale, at the project's tempo), baked into a clip marked from its notes, each note's strength both its loudness and its marks' strength, with its recipe kept (built, steps 120 and 121; effects next), mockup `docs/mockups/synth.html`.
 15. `docs/channels-plan.md`: channels, named streams of one kind (kick, snare, crash as beats) that sounds send on and feeds and mappings listen to (proposed, not built), with a mockup in `docs/mockups/channels.html`.
+16. `docs/sound-component-plan.md`: sound as a component: a `voice` kind heard rather than seen, played by an audio renderer from the entity's properties, so one state shapes both picture and sound (built, step 122, scene Hum); next, how imported and made sounds join the scene as entities (to discuss).
 
 ## Layout
 
@@ -28,7 +29,7 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   library/presets/       presets by how they work: generators, detectors, responses, phases
   library/racks/         library racks (breathing)
   library/expressions/   built-in expressions as data (ramp, pulse)
-  library/components.ts  component kinds (disc, ring, glow, line, polygon): each property with its type, rest and range; every component's place
+  library/components.ts  component kinds (disc, ring, glow, line, polygon, and voice, heard): each property with its type, rest and range; every component's place
   library/registry.ts    LIBRARY: the names entity definitions use
   scene/                 entities (definitions as data, instantiate, surface), expressions, the scene and its step, routes, racks, events, pools
 web/                     the app: one consumer of the engine
@@ -37,12 +38,12 @@ web/                     the app: one consumer of the engine
   bindings.ts            what a tap, a hold and each key give, and how strong a touch is from its properties, as data
   acts.ts                what the person does (holds, sources started), in one place, so loops can record it
   sources/               metronome and holder; a loop of acts (loop), always listening for Keep (listen), tempo and the adaptive grid (tempo), effects on acts live and looped: echo and roll (fx); a sound's marks (clip), editing them (marks), its levels (levels), trimming it: a part kept, Apply to cut (trim), time markers to snap to (markers), slices from its beats (slices), the wand that suggests marks (analyse), and a made phrase's notes and their marks (phrase)
-  audio/                 imported sounds: kept in IndexedDB, played with Web Audio in a pool of voices, once or looping; the example wind-up; the synthesizer's voice and baking (synth)
+  audio/                 imported sounds: kept in IndexedDB, played with Web Audio in a pool of voices, once or looping; the example wind-up; the synthesizer's voice and baking (synth); the scene's voice components played each frame (voices)
   render/                shapes (one entry a kind: layer, pack, shade), drawing a scene as one instanced mesh in one call, colour conversion (CPU reference, and in the shader)
   ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, transport, timeline, console, project, the Graph (graph-view, its model entity-graph), sounds, the clip editor, the synthesizer (synth), the soundboard, and the looper (the ribbon, swiped up into a rehearsal, an orb per loop in the scene) with its Mix sheet (loops, effects, XY, slices)
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data
-  scenes/                the scenes the page can run (index.ts) and picks between: the circle and six visual studies, with the helpers they need (build.ts)
+  scenes/                the scenes the page can run (index.ts) and picks between: the circle, six visual studies and Hum (the circle with a voice), with the helpers they need (build.ts)
   stepper.ts             the engine's clock: 120 fixed steps a second, the remainder carried
   main.ts                the page: runs the scene, frame loop, editor wiring, debug panel
 test/                    node --test, TypeScript run directly

@@ -222,8 +222,13 @@ export interface PropertyKind extends Property {
 export interface ComponentKind {
   readonly about: string;
   readonly properties: Readonly<Record<string, PropertyKind>>;
-  /** Its length that says how far it reaches from its centre ("radius"): what a touch, a frame and a nested component measure. */
-  readonly reach: string;
+  /** Its length that says how far it reaches from its centre ("radius"): what a touch, a frame and a nested component measure. A kind that is heard has none. */
+  readonly reach?: string;
+  /**
+   * Heard rather than seen: the audio renderer plays it from its properties
+   * (web/audio/voices.ts), the drawing leaves it out, and it reaches nowhere.
+   */
+  readonly heard?: boolean;
   /** Its colours, each three of its properties, "<name>.l", ".c" and ".h" (OKLCH); the first is its colour. */
   readonly colours?: readonly string[];
   /** A character that stands for it in a list. */
@@ -566,7 +571,8 @@ export function layout(
     const x = parent.x + dx * cos - dy * sin;
     const y = parent.y + dx * sin + dy * cos;
     const angle = parent.angle + value("angle");
-    const reach = (use.anchor === "edge" ? parent.reach : 0) + value(componentKind(use, registry).reach) * scale;
+    const kind = componentKind(use, registry);
+    const reach = kind.reach === undefined ? 0 : (use.anchor === "edge" ? parent.reach : 0) + value(kind.reach) * scale;
     const kept = into?.[name] as { -readonly [K in keyof ComponentPlace]: ComponentPlace[K] } | undefined;
     if (kept === undefined) out[name] = { x, y, scale, angle, reach };
     else {

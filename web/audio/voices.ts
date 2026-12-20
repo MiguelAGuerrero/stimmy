@@ -1,0 +1,194 @@
+// Playing a scene's voices: every `voice` component (src/library/components.ts)
+// of every entity, as a sound that plays while its entity is in the scene,
+// shaped each frame by its properties as the drawing shapes a disc by its
+// radius (docs/sound-component-plan.md). What moves the entity moves its
+// sound: a shrink that lowers the pitch, a mood that brightens it, are links
+// and racks like any other, so the sound and the picture are two renderings
+// of one state.
+//
+// A voice is an oscillator (or looped noise) through a low-pass filter and a
+// gain, its pitch wobbled by a slow oscillator. Each frame every value glides
+// to its target over a few milliseconds, so a property that steps does not
+// click. An entity hidden in the editor, or gone, falls silent. The sound is
+// held with the transport's pause, as every sound is: the player suspends the
+// audio (web/audio/player.ts).
+//
+// `heard` is pure: what a voice's properties mean in hertz and gain. The rest
+// needs Web Audio.
+
+import { componentKind, exposedInto, type EntityDefinition, type Scene } from "../../src/scene/index.ts";
+import { hertz, WAVES, type Wave } from "./synth.ts";
+
+/** What a voice sounds like, in Web Audio's terms. */
+export interface Heard {
+  readonly frequency: number;
+  /** 0 to MAX_GAIN. */
+  readonly gain: number;
+  readonly cutoff: number;
+  readonly q: number;
+  readonly wave: Wave;
+  /** The wobble's depth, in cents. */
+  readonly wobble: number;
+  readonly rate: number;
+}
+
+/** The loudest one voice is: several together stay well under full scale. */
+export const MAX_GAIN = 0.25;
+/** At most this many voices sound at once; any more in a scene stay silent. */
+export const MAX_VOICES = 8;
+/** Seconds a value takes to glide most of the way to a new one. */
+export const GLIDE = 0.03;
+
+const clamp = (v: number, min: number, max: number) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min);
+
+/** What a voice's own properties (level, note, bright, edge, wobble, rate, wave) sound like. */
+export function heard(own: Readonly<Record<string, number>>): Heard {
+  return {
+    frequency: hertz(clamp(own.note ?? 57, 0, 127)),
+    gain: clamp(own.level ?? 0, 0, 1) ** 2 * MAX_GAIN,
+    cutoff: clamp(own.bright ?? 1200, 20, 20000),
+    q: clamp(own.edge ?? 1, 0.0001, 30),
+    wave: WAVES[Math.round(clamp(own.wave ?? 1, 0, WAVES.length - 1))]!,
+    wobble: clamp(own.wobble ?? 0, 0, 12) * 100,
+    rate: clamp(own.rate ?? 5, 0.01, 50),
+  };
+}
+
+/** The voice components of a definition, by name. */
+export function voicesOf(definition: EntityDefinition, scene: Scene): string[] {
+  return Object.entries(definition.components ?? {}).filter(([, use]) => componentKind(use, scene.registry).heard === true).map(([name]) => name);
+}
+
+export interface SceneVoices {
+  /** Bring every voice up to date with the scene. An entity `shown` says no to is silent. */
+  sync(scene: Scene, shown?: (entity: string) => boolean): void;
+  /** How many voices sounded at the last sync. */
+  readonly count: number;
+}
+
+interface Playing {
+  readonly osc: OscillatorNode;
+  readonly noise: AudioBufferSourceNode;
+  readonly tone: GainNode;
+  readonly hiss: GainNode;
+  readonly filter: BiquadFilterNode;
+  readonly out: GainNode;
+  readonly lfo: OscillatorNode;
+  readonly depth: GainNode;
+  wave: Wave;
+  frame: number;
+}
+
+/**
+ * Voices played on the audio `audio` gives, made only once a scene has one
+ * (so a scene without voices never asks for the audio).
+ */
+export function createVoices(audio: () => AudioContext): SceneVoices {
+  let ctx: AudioContext | undefined;
+  let master: GainNode | undefined;
+  let noiseBuffer: AudioBuffer | undefined;
+  const playing = new Map<string, Playing>();
+  const definitions = new WeakMap<EntityDefinition, string[]>();
+  /** Each entity's values, kept and written over each frame. */
+  const kept = new Map<string, Record<string, number>>();
+  const own: Record<string, number> = {};
+  let frame = 0;
+  let count = 0;
+
+  const make = (c: AudioContext): Playing => {
+    const osc = c.createOscillator();
+    const noise = c.createBufferSource();
+    noise.buffer = noiseBuffer!;
+    noise.loop = true;
+    const tone = c.createGain();
+    const hiss = c.createGain();
+    hiss.gain.value = 0;
+    const filter = c.createBiquadFilter();
+    filter.type = "lowpass";
+    const out = c.createGain();
+    out.gain.value = 0;
+    const lfo = c.createOscillator();
+    const depth = c.createGain();
+    depth.gain.value = 0;
+    lfo.connect(depth).connect(osc.detune);
+    osc.connect(tone).connect(filter);
+    noise.connect(hiss).connect(filter);
+    filter.connect(out).connect(master!);
+    osc.start();
+    noise.start();
+    lfo.start();
+    return { osc, noise, tone, hiss, filter, out, lfo, depth, wave: "sine", frame };
+  };
+  const end = (voice: Playing) => {
+    const now = ctx!.currentTime;
+    voice.out.gain.setTargetAtTime(0, now, GLIDE);
+    for (const node of [voice.osc, voice.noise, voice.lfo]) node.stop(now + GLIDE * 8);
+    voice.osc.onended = () => voice.out.disconnect();
+  };
+  const shape = (voice: Playing, h: Heard, now: number) => {
+    voice.osc.frequency.setTargetAtTime(h.frequency, now, GLIDE);
+    voice.filter.frequency.setTargetAtTime(h.cutoff, now, GLIDE);
+    voice.filter.Q.setTargetAtTime(h.q, now, GLIDE);
+    voice.out.gain.setTargetAtTime(h.gain, now, GLIDE);
+    voice.depth.gain.setTargetAtTime(h.wobble, now, GLIDE);
+    voice.lfo.frequency.setTargetAtTime(h.rate, now, GLIDE);
+    if (h.wave !== voice.wave) {
+      voice.wave = h.wave;
+      const noisy = h.wave === "noise";
+      if (!noisy) voice.osc.type = h.wave;
+      voice.tone.gain.setTargetAtTime(noisy ? 0 : 1, now, GLIDE);
+      voice.hiss.gain.setTargetAtTime(noisy ? 1 : 0, now, GLIDE);
+    }
+  };
+
+  return {
+    get count() {
+      return count;
+    },
+    sync(scene, shown = () => true) {
+      frame++;
+      count = 0;
+      for (const name in scene.entities) {
+        const live = scene.entities[name]!;
+        let names = definitions.get(live.definition);
+        if (names === undefined) definitions.set(live.definition, (names = voicesOf(live.definition, scene)));
+        if (names.length === 0 || !shown(name)) continue;
+        if (ctx === undefined) {
+          ctx = audio();
+          master = ctx.createGain();
+          master.connect(ctx.destination);
+          noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+          // Fixed noise, not random: the same hiss every time (a simple LCG).
+          const samples = noiseBuffer.getChannelData(0);
+          let seed = 22222;
+          for (let i = 0; i < samples.length; i++) {
+            seed = (seed * 1103515245 + 12345) % 2147483648;
+            samples[i] = (seed / 1073741824) - 1;
+          }
+        }
+        let values = kept.get(name);
+        if (values === undefined) kept.set(name, (values = {}));
+        exposedInto(scene, name, values);
+        const now = ctx.currentTime;
+        for (const component of names) {
+          if (count >= MAX_VOICES) break;
+          const key = `${name}\u0000${component}`;
+          let voice = playing.get(key);
+          if (voice === undefined) playing.set(key, (voice = make(ctx)));
+          voice.frame = frame;
+          const prefix = `${component}.`;
+          for (const property in own) delete own[property];
+          for (const full in values) if (full.startsWith(prefix)) own[full.slice(prefix.length)] = values[full]!;
+          shape(voice, heard(own), now);
+          count++;
+        }
+      }
+      // Whatever was not heard this frame (gone, hidden, over the limit) fades out.
+      for (const [key, voice] of playing) {
+        if (voice.frame === frame) continue;
+        end(voice);
+        playing.delete(key);
+      }
+    },
+  };
+}
