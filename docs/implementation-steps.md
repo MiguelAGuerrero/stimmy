@@ -1503,6 +1503,15 @@ The owner: scenes of different kinds (orbitals, particles, light shows, tessella
 
 Checked: type check, 328 tests (7 new in `test/scenes.test.ts`: each scene builds and runs), build; each scene on an emulated phone at rest, held and tapped, and the picker on a phone and a desktop, with no page errors.
 
+### Step 101: no browser selection or callout on the app's controls (the owner's report)
+
+The owner reported that pressing the loop's controls offered the browser's text selection and lost the focus. A long press is the app's own (a ring's menu, a held effect, drags), but iOS read it as selecting text: the selection and its callout took the focus away mid-gesture. Earlier fixes covered only some controls (the sound editor, the pads, the loop menu).
+
+- `web/index.html`: one rule at the root. No text selection, no long-press callout and no tap flash anywhere in the app. Typing fields, `contenteditable`, the Console's text and anything marked `.selectable` opt back in; buttons inside those stay unselectable.
+- `web/main.ts`: a long press or right click shows no browser menu, except on those same opt-ins. A ring's own menu still opens on a right click.
+
+Checked: type check, tests, build; on an emulated iPhone in Play, the Loop button, a ring, its length, the tempo bar, the grid button, a pad and Edit all read `user-select: none`, inputs read `text`; a drag from the tempo bar across a ring selected nothing; the browser menu was blocked on the tempo bar while a ring's right click still opened its menu; no page errors. Not checked: a real iPhone's long press (the emulator has no callout).
+
 ## Not built yet, or open
 
 | Item | Status |

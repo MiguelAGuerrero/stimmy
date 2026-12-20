@@ -587,6 +587,12 @@ const installed = window.matchMedia("(display-mode: standalone)").matches;
 /** Whether the Graph showed, and on a phone, when last looked at: only its showing draws it again (review finding 36.M5). */
 let shown = "";
 decorateIcons(document);
+// A long press or right click on the app's controls is the app's own (a ring's
+// menu, a hold): no browser menu. Typing and the Console keep theirs.
+document.addEventListener("contextmenu", (event) => {
+  const target = event.target as Element | null;
+  if (target?.closest?.("input, textarea, select, [contenteditable], #console, .selectable") == null) event.preventDefault();
+});
 const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
