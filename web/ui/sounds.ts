@@ -172,6 +172,8 @@ export interface Sounds {
   hit(id: string, strength?: number): void;
   /** A sound's slices: from each beat to the next (web/sources/slices.ts). */
   slices(id: string): readonly Part[];
+  /** A sound's waveform: its peaks over its length in seconds. */
+  waveOf(id: string): { readonly peaks: readonly number[]; readonly length: number } | undefined;
   /** Play slice `n` of a sound over what plays, with the marks in it. */
   playSlice(id: string, n: number, strength?: number): void;
   stop(id: string): void;
@@ -868,6 +870,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     slices(id) {
       const record = sounds.find((sound) => sound.id === id);
       return record === undefined ? [] : slicesOf(record.marks, partOf(record));
+    },
+    waveOf(id) {
+      const record = sounds.find((sound) => sound.id === id);
+      return record === undefined ? undefined : { peaks: record.peaks, length: record.length };
     },
     playSlice(id, n, strength = 1) {
       const record = sounds.find((sound) => sound.id === id);

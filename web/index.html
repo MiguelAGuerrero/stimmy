@@ -151,85 +151,100 @@
       .loop-ring.muted { opacity: 0.35; }
       .loop-ring.held { outline: 2px solid #ff5c6c; outline-offset: 2px; }
       .loop-ring.recording { pointer-events: none; }
-      /* The tempo bar: the tempo (tap tempo), one measure in sixteenths, the grid. */
-      .tempo-bar { display: flex; align-items: center; gap: 8px; max-width: 520px; padding: 0 4px 6px; }
-      .tempo-bar button { pointer-events: auto; flex: none; min-height: 44px; border-radius: 10px; background: #12131ccc; border: 1px solid #2e3250; color: #d8d8e0; }
-      .tempo-bar .tempo-tap { min-width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; font-variant-numeric: tabular-nums; }
-      .tempo-bar .tempo-tap b { font: 600 15px ui-monospace, Menlo, monospace; }
-      .tempo-bar .tempo-tap small { font-size: 10px; color: #8a8fa8; }
-      .tempo-bar .tempo-tap.tapping { border: 2px solid #8a9aff; background: #1e2448; }
-      .tempo-bar .tempo-grid { padding: 0 10px; background: #1e2448cc; border-color: #8a9aff; color: #c8d0ff; font-size: 13px; }
-      .tempo-bar .tempo-grid.off { background: #12131ccc; border-color: #2e3250; color: #8a8fa8; }
-      /* FX: the toggle on the tempo bar, and the row of effects above it (web/ui/looper.ts, web/sources/fx.ts). */
-      .tempo-bar .fx-toggle { min-width: 52px; padding: 0 10px; font-weight: 600; letter-spacing: 0.04em; }
-      .tempo-bar .fx-toggle[aria-pressed="true"] { border-color: #8a9aff; color: #c8d0ff; }
-      .tempo-bar .fx-toggle.on { background: #3a3f8f; border-color: #8f96ff; color: #fff; }
-      .fx-row { position: relative; display: flex; flex-wrap: wrap; gap: 6px; max-width: 520px; padding: 16px 4px 8px; }
-      .fx-row[hidden] { display: none; }
-      .fx-row button { pointer-events: auto; flex: 1 1 0; min-width: 52px; min-height: 52px; padding: 0 8px; border-radius: 12px; background: #1c1f30e6; border: 1px solid #2e3250; color: #d8d8e0; font-size: 15px;
-        touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-      .fx-row .xy { white-space: nowrap; }
-      .fx-row .roll, .fx-row .echo { flex-grow: 1.4; border-color: #4a5280; }
-      .fx-row button:disabled { opacity: 0.35; }
-      .fx-row button[aria-pressed="true"], .fx-row button[aria-pressed="true"]:hover:not(:disabled) { background: #2b3070; border-color: #8f96ff; color: #fff; }
-      .fx-row button.holding, .fx-row button.holding:hover { background: #3a3f8f; border-color: #c8ccff; color: #fff; }
-      .fx-row .slice-row, .fx-row .fx-stems { flex-basis: 100%; }
-      .slice-row { display: flex; flex-direction: column; gap: 6px; }
-      .slice-row[hidden] { display: none; }
-      .slice-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-      .slice-name { flex-basis: 100%; font-size: 12px; color: #ffd35a; text-shadow: 0 1px 2px #000; }
-      .fx-row .slice-pad { flex: 1 1 0; min-width: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; border-color: #6b5a2a; }
-      .fx-row .slice-pad small { font-size: 10px; color: #a8acc4; }
-      .fx-row .slice-pad:active { background: #4a3f1c; border-color: #ffd35a; }
-      .slice-none { margin: 0; padding: 6px 8px; border-radius: 8px; background: #0b0c14cc; font-size: 12px; color: #a8acc4; }
-      /* The XY pad: the scene as a pad for every loop, under the controls (web/ui/looper.ts). */
-      .xy-pad { position: fixed; inset: 0; z-index: 1; touch-action: none; border-bottom: 1px solid #4a5280; background: radial-gradient(circle at 50% 45%, #1e244833, #07070caa);
-        background-image: linear-gradient(#ffffff10 1px, transparent 1px), linear-gradient(90deg, #ffffff10 1px, transparent 1px); background-size: 20% 25%; }
-      .xy-pad[hidden] { display: none; }
-      body:not([data-mode="play"]) .xy-pad { display: none; }
-      .xy-label { position: absolute; padding: 2px 8px; border-radius: 8px; background: #0b0c14cc; color: #c8ccff; font-size: 12px; pointer-events: none; }
-      .xy-label.left { left: 10px; top: 55%; } .xy-label.right { right: 10px; top: 55%; }
-      .xy-label.top { top: calc(64px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); } .xy-label.bottom { bottom: 8px; left: 50%; transform: translateX(-50%); }
-      .xy-readout { position: absolute; top: 40%; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 10px; background: #0b0c14dd; color: #fff; font: 600 15px ui-monospace, Menlo, monospace; pointer-events: none; white-space: nowrap; }
-      .xy-puck { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; border: 2px solid #c8ccff; background: #8f96ff44; box-shadow: 0 0 24px #8f96ff; pointer-events: none; }
-      .xy-puck[hidden] { display: none; }
-      .xy-lock { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + env(safe-area-inset-top)); min-height: 44px; padding: 0 12px; border-radius: 10px; background: #1c1f30e6; border: 1px solid #2e3250; color: #d8d8e0; }
-      .xy-lock[aria-pressed="true"] { background: #2b3070; border-color: #8f96ff; color: #fff; }
-      .fx-hint { position: absolute; left: 4px; top: 0; padding: 1px 6px; border-radius: 6px; background: #0b0c14cc; font-size: 11px; color: #a8acc4; pointer-events: none; }
-      .tempo-cells { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; height: 22px; }
-      .tempo-cells span { border-radius: 3px; background: #1a1c2acc; }
-      .tempo-cells span.beat { background: #2a2e48cc; }
-      .tempo-cells span.one { background: #3a3f66cc; }
-      .tempo-cells span.now { background: #8a9aff; }
-      .loop-hint { margin: 0 0 6px; font-size: 13px; color: #8a8fa8; text-shadow: 0 1px 4px #000; }
-      .loop-hint b { color: #d8d8e0; font-weight: 500; }
-      .loop-menu { position: absolute; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 8px; border-radius: 14px; background: #0b0c14f2; border: 1px solid #2e3250; box-shadow: 0 6px 24px #000a; }
-      /* Stems: a chip per input or sound a loop acts on; off, that part is muted (web/ui/looper.ts). */
-      .loop-stems { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-      .loop-stems[hidden] { display: none; }
-      .loop-stems .stem { pointer-events: auto; flex: none; min-width: 0; min-height: 36px; padding: 0 10px; border-radius: 18px; background: #12131ce6; border: 1.5px solid var(--stem); color: #e8ebff; font-size: 13px; }
-      .loop-stems .stem.off { border-style: dashed; color: #8a8ea8; text-decoration: line-through; opacity: 0.7; }
-      /* Trigs: the ring drawn large, a mark touched, then when it plays (conditional trigs). */
-      .loop-trigs { flex-basis: 100%; display: flex; gap: 10px; align-items: center; }
-      .loop-trigs[hidden] { display: none; }
-      .trigs-ring { flex: none; width: 168px; height: 168px; }
-      .trigs-ring .trig { cursor: pointer; }
-      .trigs-side { flex: 1; min-width: 0; }
-      .trigs-say { margin: 0 0 6px; font-size: 12px; color: #a8acc4; }
-      .trigs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-      .loop-menu .trig-chip { min-height: 36px; padding: 0 10px; border-radius: 18px; font-size: 13px; }
-      .loop-menu .trig-chip[aria-pressed="true"], .loop-menu .trig-chip[aria-pressed="true"]:hover:not(:disabled) { background: #2b3070; border-color: #8f96ff; color: #fff; }
-      .loop-menu .trigs-button[aria-expanded="true"] { border-color: #8f96ff; color: #fff; }
       .loop-ring.echoing { opacity: 0.45; animation: echoing 1s ease-in-out infinite alternate; }
       @keyframes echoing { to { opacity: 0.15; } }
-      .loop-menu button { min-height: 44px; padding: 0 10px; border-radius: 10px; background: #1c1f30; border: 1px solid #2e3250; color: #d8d8e0; font-size: 14px; }
-      .loop-menu .remove { color: #ff8c9a; border-color: #5a2a35; }
-      .loop-menu button:disabled { opacity: 0.35; }
-      .loop-menu .halve, .loop-menu .double { min-width: 44px; padding: 0 8px; font-size: 16px; }
-      /* Momentary or latched (web/ui/momentary.ts): no scroll may steal a hold; held, it is lit until the finger lifts. */
-      .loop-menu button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-      .loop-menu button.holding, .loop-menu button.holding:hover { background: #3a3f8f; border-color: #8f96ff; color: #fff; }
-      .loop-menu::after { content: "tap keeps · hold: only while held"; position: absolute; left: 0; bottom: 100%; margin-bottom: 4px; padding: 2px 6px; border-radius: 6px; background: #0b0c14cc; font-size: 11px; color: #8a8ea8; white-space: nowrap; pointer-events: none; }
+      .loop-hint { margin: 0 0 6px; font-size: 13px; color: #8a8fa8; text-shadow: 0 1px 4px #000; }
+      .loop-hint b { color: #d8d8e0; font-weight: 500; }
+      /* Play stays quiet: the loops' rings small, and one Mix button at the end of the strip. */
+      .loop-strip .loop-ring:not(.recording) { width: 48px; height: 48px; }
+      .loop-strip .loop-ring .loop-length { font-size: 10px; }
+      .mix-button { flex: none; height: 44px; margin-left: 6px; padding: 0 14px; border-radius: 22px; display: inline-flex; align-items: center; gap: 8px; background: #12131ccc; border: 1px solid #2e3250; color: #d8d8e0; font-size: 14px; }
+      .mix-button .mix-dot { width: 7px; height: 7px; border-radius: 50%; background: #3a3f5c; }
+      .mix-button.on .mix-dot { background: #8f96ff; box-shadow: 0 0 8px #8f96ff; }
+
+      /* Mix (web/ui/looper.ts, docs/mockups/mix.html): a sheet of its own over the lower part of the
+         screen, the scene live above it. Tabs: Loops, Effects, XY, Slices. */
+      body:not([data-mode="play"]) .mix { display: none !important; }
+      .mix { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; top: 34%; box-sizing: border-box; padding: 8px calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+        background: #0d0e16f7; border-top: 1px solid #262a3d; border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px #000a; color: #e4e6f0; }
+      .mix[hidden] { display: none; }
+      @media (max-height: 500px) { .mix { top: 0; left: 42%; border-radius: 22px 0 0 0; border-left: 1px solid #262a3d; } }
+      .mix-grab { width: 40px; height: 4px; border-radius: 2px; background: #3a3f5c; margin: 0 auto 8px; }
+      .mix-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+      .mix-title { font-size: 16px; font-weight: 600; margin-right: 2px; }
+      .mix-chip { height: 34px; padding: 0 12px; border-radius: 17px; display: inline-flex; align-items: center; gap: 6px; background: #151724; border: 1px solid #262a3d; color: #a8acc4; font-size: 13px; font-variant-numeric: tabular-nums; }
+      .mix-chip.on, .mix-chip[aria-pressed="true"] { border-color: #8f96ff; color: #dfe2ff; background: #1e2246; }
+      .mix-chip.tapping { border: 2px solid #8a9aff; background: #1e2448; color: #fff; }
+      .mix-head [hidden] { display: none; }
+      .mix-close { margin-left: auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #151724; border: 1px solid #262a3d; color: #a8acc4; font-size: 15px; }
+      .mix-tabs { display: flex; gap: 3px; padding: 3px; border-radius: 12px; background: #090a10; border: 1px solid #262a3d; margin-bottom: 10px; }
+      .mix-tab { flex: 1; height: 36px; border: 0; border-radius: 9px; background: none; color: #8a8fa8; font-size: 14px; }
+      .mix-tab.on, .mix-tab.on:hover { background: #23264a; color: #fff; }
+      .mix-body { display: flex; flex-direction: column; }
+      .mix-body[data-tab="xy"] { overflow: hidden; }
+      .mix-panel[hidden] { display: none !important; }
+      .mix-hint { margin: 0 0 8px; font-size: 12px; color: #8a8fa8; }
+      .mix-label { margin: 6px 0 6px; font-size: 11px; color: #8a8fa8; text-transform: uppercase; letter-spacing: 0.06em; }
+      .mix-empty { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: #151724; color: #a8acc4; font-size: 13px; line-height: 1.4; }
+      /* Every control in Mix: no scroll may steal a hold; held, it is lit until the finger lifts (web/ui/momentary.ts). */
+      .mix button { touch-action: manipulation; }
+      .mix :is(.tool-row, .every-row, .fx-grid) button { touch-action: none; }
+      .mix button:disabled { opacity: 0.35; }
+      .mix button.holding, .mix button.holding:hover { background: #343a80 !important; border-color: #d0d4ff !important; color: #fff; box-shadow: 0 0 18px #8f96ff66; }
+      /* Loops: a card per loop; the chosen one's tools under it. */
+      .loop-card { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 10px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; margin-bottom: 8px; cursor: pointer; }
+      .loop-card.sel { border-color: #8f96ff; background: #171a30; }
+      .loop-card.muted .card-ring { opacity: 0.35; }
+      .loop-card.echoing { opacity: 0.5; animation: echoing 1s ease-in-out infinite alternate; }
+      .card-ring { flex: none; width: 40px; height: 40px; }
+      .card-info { flex: 1; min-width: 0; font-size: 14px; }
+      .card-info small { display: block; margin-top: 2px; color: #8a8fa8; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .card-mute { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: #0d0e16; border: 1px solid #262a3d; font-size: 16px; }
+      .card-mute[aria-pressed="true"] { border-color: #5a2a35; }
+      .loop-tools { margin: -2px 0 10px; }
+      .tool-row, .every-row { display: flex; gap: 6px; margin-bottom: 8px; }
+      .tool-row button, .every-row button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px; border-radius: 10px; background: #0d0e16; border: 1px solid #262a3d; color: #e4e6f0; font-size: 14px; white-space: nowrap; }
+      .tool-row .echo-out { flex-grow: 1.6; }
+      .tool-row .remove { color: #ff8c9a; border-color: #4a2630; }
+      .trigs-link { width: 100%; min-height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 0 12px; border-radius: 10px; background: #0d0e16; border: 1px solid #262a3d; color: #a8acc4; font-size: 13px; }
+      /* Stems: a chip per input or sound a loop acts on; off, that part is muted. */
+      .loop-stems { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+      .loop-stems[hidden] { display: none; }
+      .loop-stems .stem { min-height: 34px; padding: 0 11px; border-radius: 17px; background: #0d0e16; border: 1.5px solid var(--stem); color: #e8ebff; font-size: 13px; }
+      .loop-stems .stem.off { border-style: dashed; color: #8a8ea8; text-decoration: line-through; opacity: 0.55; }
+      /* Trigs: the chosen loop large, a mark touched, then when it plays. */
+      .trigs-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+      .trigs-head b { font-size: 15px; }
+      .trigs-back { min-height: 40px; padding: 0 10px; border-radius: 10px; background: #151724; border: 1px solid #262a3d; color: #a8acc4; font-size: 13px; }
+      .trigs-pass { margin-left: auto; }
+      .trigs-ring { display: block; width: min(200px, 60vw); height: min(200px, 60vw); margin: 0 auto 8px; flex: none; }
+      .trigs-ring .trig { cursor: pointer; }
+      .trigs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .trig-chip { min-height: 38px; padding: 0 13px; border-radius: 19px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; font-size: 13px; }
+      .trig-chip[aria-pressed="true"], .trig-chip[aria-pressed="true"]:hover:not(:disabled) { background: #23264a; border-color: #8f96ff; color: #fff; }
+      /* Effects: three big pads, then what acts on the loops, then the mute groups. */
+      .fx-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
+      .fx-pad { min-height: 84px; border-radius: 16px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 16px; }
+      .fx-pad small { font-size: 11px; color: #8a8fa8; }
+      .fx-pad[aria-pressed="true"], .fx-pad[aria-pressed="true"]:hover:not(:disabled) { background: #23264a; border-color: #8f96ff; }
+      /* XY: the tab is the pad. */
+      .xy-panel { flex: 1 1 auto; display: flex; min-height: 160px; }
+      .xy-pad { position: relative; flex: 1; touch-action: none; border-radius: 18px; border: 1px solid #2e3350; cursor: crosshair;
+        background: linear-gradient(#ffffff0c 1px, transparent 1px) 0 0 / 100% 25%, linear-gradient(90deg, #ffffff0c 1px, transparent 1px) 0 0 / 20% 100%, #0a0b13; }
+      .xy-label { position: absolute; color: #8a8fa8; font-size: 12px; pointer-events: none; }
+      .xy-label.left { left: 10px; top: 50%; } .xy-label.right { right: 10px; top: 50%; }
+      .xy-label.top { top: 40px; left: 50%; transform: translateX(-50%); } .xy-label.bottom { bottom: 8px; left: 50%; transform: translateX(-50%); }
+      .xy-readout { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; background: #000c; color: #fff; font: 600 13px ui-monospace, Menlo, monospace; pointer-events: none; white-space: nowrap; }
+      .xy-puck { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; border: 2px solid #d0d4ff; background: #8f96ff44; box-shadow: 0 0 26px #8f96ff; pointer-events: none; }
+      .xy-puck[hidden] { display: none; }
+      /* Slices: each sound's waveform, cut at its beats; each piece a pad. */
+      .slice-sound { margin-bottom: 12px; }
+      .slice-name { margin: 0 0 6px; font-size: 12px; color: #ffd35a; }
+      .slice-wave { position: relative; height: 92px; border-radius: 12px; background: #0a0b13; border: 1px solid #262a3d; overflow: hidden; }
+      .slice-wave svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .slice-pad { position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; align-items: flex-start; padding: 6px; border: 0; border-right: 1px solid #ffd35a55; border-radius: 0; background: none; color: #e4e6f0; font-size: 12px; touch-action: none; }
+      .slice-pad:last-child { border-right: 0; }
+      .slice-pad.lit, .slice-pad:active { background: #ffd35a26; box-shadow: inset 0 0 0 1.5px #ffd35a; }
       /* A fading loop fades as it plays: --level is the share of strength its passes still give. */
       .loop-ring.fading:not(.muted) { opacity: calc(0.3 + 0.7 * var(--level, 1)); }
       .board-pad { position: relative; flex: 1 1 var(--pad); min-width: 0; display: flex; }

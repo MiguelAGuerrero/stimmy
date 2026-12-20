@@ -1645,6 +1645,32 @@ Checked: type check, 352 tests (1 new), build. On an emulated iPhone, a 3-beat l
 
 That completes docs/mockups/dj.html: momentary or latched (99), roll (103), Echo Out (104), the XY pad (107), slices (106), conditional trigs (105) and stems (104).
 
+### Step 109: Mix, the loops and the effects in a view of their own (docs/mockups/mix.html)
+
+The owner found Play cluttered once every effect was in, and asked for a view of its own with a simpler look.
+- **Play keeps** the scene, the pads, ● Loop with small rings, and one **Mix** button. A dot on Mix glows while an effect is on.
+  - A ring tap mutes it, as before.
+  - A ring hold (or a right-click) opens Mix with that loop chosen.
+- **Mix** is a sheet over the lower two thirds of the screen (a side panel in landscape). The scene stays live above it. Its head holds the tempo (tap it), the grid, and ✕. The strip is hidden while Mix is open.
+- **Its four tabs:**
+  - **Loops:** a card per loop, with its ring, length, what it plays, and a mute.
+    - Choosing a card opens its tools under it: ½, ×2, Fade, Echo out, remove, its stems, and a link to Trigs.
+    - Trigs shows the chosen loop large: touch a mark, then choose when it plays.
+  - **Effects:** three big pads (Roll, Echo, Fill), then ½, ×2, Fade and Mute for the loops, then the mute groups.
+  - **XY:** the tab is the pad; Keep sits in the head.
+  - **Slices:** each sound's waveform, cut at its beats; each piece is a pad.
+- **Choosing scopes:** with a card chosen, Roll, the loop tools, XY and Fade act on that loop alone, and the label says "Loop 1 (chosen in Loops)". With none chosen, they act on every loop. Live input is always rolled and echoed.
+- Every control keeps the momentary or latched rule (step 99).
+- The ring menu, the FX row, the tempo bar and the overlaid XY pad are gone. Their parts moved into Mix unchanged (`web/ui/looper.ts`; styles in `web/index.html`). `sounds.waveOf` gives Slices its waveform.
+
+Checked: type check, 352 tests, build. On an emulated iPhone, with the example sound and a loop of two slice taps:
+- Play showed only Loop, the ring and Mix; Mix opened with its tabs, and ✕ brought the strip back.
+- Choosing the card showed its tools.
+- The loop played 2 starts in 4 s, and 11 with Echo on. One live tap with Echo on gave 6; a pad held under Roll gave 6 in 1.5 s.
+- With the card chosen, Effects read "Loop 1 (chosen in Loops)", and Mute silenced it (0 starts).
+- XY read "speed ×2 · fade 26%" at the top right; Slices showed the waveform with its pad; Trigs opened from the card.
+- Holding the ring opened Mix with the loop chosen. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

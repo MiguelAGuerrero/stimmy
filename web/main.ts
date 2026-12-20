@@ -196,7 +196,10 @@ const looper = attachLooper(document.querySelector("#looper")!, acts, {
     const sound = sounds?.list().find((it) => it.id === source?.id)?.name ?? name;
     return source?.slice === undefined ? sound : `${sound} ${source.slice + 1}`;
   },
-  sliceable: () => (sounds?.list() ?? []).map(({ id, name }) => ({ id, name, slices: sounds!.slices(id) })).filter((sound) => sound.slices.length > 0),
+  sliceable: () =>
+    (sounds?.list() ?? [])
+      .map(({ id, name }) => ({ id, name, slices: sounds!.slices(id), ...(sounds!.waveOf(id) ?? { peaks: [], length: 1 }) }))
+      .filter((sound) => sound.slices.length > 0),
   // The tempo is the metronome's: one beat a period.
   period: () => sources.find((source) => source.name === "metronome")!.settings.period!.value,
   setPeriod: (period) => {
