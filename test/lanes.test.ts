@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { carryLanes, createLanes, createState, laneSnapshot, laneView, lanesSettled, isSettled, LanesDiffer, referenceStep, stepLanes, type Patch, type State } from "../src/core/index.ts";
-import { createScene, isSceneSettled, replaceEntity, stepScene } from "../src/scene/index.ts";
+import { createScene, isSceneSettled, moveEntity, replaceEntity, stepScene } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { TESSELLATION } from "../web/scenes/tessellation.ts";
@@ -144,4 +144,16 @@ test("changing one copy changes them all, and they carry on as lanes", () => {
   assert.equal(scene.copies["tile 3"]!.group, "tile");
   assert.deepStrictEqual({ ...scene.entities["tile 7"]!.state.values }, before);
   assert.equal(scene.entities["tile 7"]!.state.time, scene.time);
+});
+
+test("moving one copy moves the whole group, its pattern kept", () => {
+  const scene = createScene({ ...TESSELLATION, entities: { tile: { ...TESSELLATION.entities.tile, label: "Tile" } } }, LIBRARY);
+  assert.equal(scene.groups.tile!.label, "Tile");
+  const before = Object.fromEntries(scene.groups.tile!.copies.map((copy) => [copy, scene.placed[copy]!]));
+  const three = scene.entities["tile 3"]!.position;
+  moveEntity(scene, "tile 3", { x: three.x + 10, y: three.y - 5 });
+  for (const copy of scene.groups.tile!.copies) {
+    assert.ok(Math.abs(scene.placed[copy]!.x - before[copy]!.x - 10) < 1e-9 && Math.abs(scene.placed[copy]!.y - before[copy]!.y + 5) < 1e-9, copy);
+  }
+  assert.deepStrictEqual(scene.entities["tile 3"]!.position, { x: three.x + 10, y: three.y - 5 });
 });

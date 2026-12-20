@@ -128,7 +128,7 @@ Each slice is the least that works, checked on a phone and a desktop, and review
    - Edit/Play, and the scene view in its own panel.
    - The existing Inspector moves to the right, Debug to the Console tab, and the patch view to the Graph tab.
    - The toolbar chips and the sheet go.
-2. **Done (step 37).** **The Hierarchy.** The tree, two-way selection, show/hide, meters, and template instances under their spawner.
+2. **Done (step 37).** **The Hierarchy.** The tree, two-way selection, show/hide, meters, and template instances under their spawner. **As built (step 115):** a repeated placement whose copies run as lanes is one row, `tile ×61`, selecting the copy being watched; edits and moves go to every copy (docs/performance-plan.md, B).
 3. **Done (step 38).** **The Inspector.** Header, Transform, modulation bars, inputs with pads, and events.
 4. **Done (step 39).** **The device chain.**
    - Inputs with their generators, racks with their switches, and device cards with their kind, preset, reads, settings and outputs.

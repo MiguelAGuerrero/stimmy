@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of keeping a loop by gesture, with a rehearsal before it is
+  kept (docs/loops-plan.md, "Keep by gesture, with a rehearsal"). Not the app:
+  nothing runs, the loops are invented. The screenshot in this folder was
+  taken from it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: keep by gesture, with a rehearsal (mockup)</title>
+<style>
+  :root { --bg: #07070c; --tile: #151724; --line: #262a3d; --text: #e4e6f0; --dim: #8a8fa8; --accent: #8f96ff; --moment: #ff8c9a; --source: #ffd35a; --keep: #7cf0c0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 14px system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  h2 { margin: 30px 0 4px; font-size: 16px; font-weight: 600; }
+  .lede { margin: 0 0 18px; color: var(--dim); max-width: 980px; line-height: 1.45; }
+  .row { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
+  figure { margin: 0; width: 300px; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { position: relative; width: 300px; height: 580px; overflow: hidden; border: 1px solid #333; border-radius: 30px; background: radial-gradient(circle at 50% 34%, #1d2233 0, #0b0d15 48%, var(--bg) 70%); }
+  .phone.rec { border-color: #3a7a62; }
+  .tag { position: absolute; top: 14px; left: 14px; z-index: 5; padding: 5px 10px; border-radius: 12px; background: #1e2448; color: #c8d0ff; font-size: 12px; }
+  .tag.best { background: #173d31; color: #b8f5dc; }
+  .edit { position: absolute; top: 12px; right: 12px; padding: 7px 11px; border-radius: 10px; border: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+  .circle { position: absolute; left: 90px; top: 150px; width: 120px; height: 120px; border-radius: 50%; background: #c5c8f4; box-shadow: 0 0 60px 26px #232a44; }
+  .finger { position: absolute; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ffffffcc; background: #ffffff26; }
+  .finger.ghost { opacity: 0.45; border-style: dashed; }
+  .pads { position: absolute; left: 12px; right: 12px; bottom: 14px; display: flex; gap: 8px; }
+  .pad { flex: 1; height: 54px; border-radius: 14px; background: var(--tile); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  .mixbtn { position: absolute; right: 12px; bottom: 80px; height: 38px; padding: 0 12px; border-radius: 19px; display: flex; align-items: center; gap: 7px; background: #12131ccc; border: 1px solid #2e3250; font-size: 12px; }
+  .mixbtn .dot { width: 6px; height: 6px; border-radius: 50%; background: #3a3f5c; }
+  /* An orb: a loop in the scene. Its marks ride its rim; a playhead sweeps. */
+  .orb { position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; }
+  .orb svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .orb .len { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #dfe2ff; }
+  .orb.dim { opacity: 0.35; }
+  .orb.small { width: 54px; height: 54px; margin: -27px 0 0 -27px; }
+  .orb.big { width: 104px; height: 104px; margin: -52px 0 0 -52px; }
+  .label { position: absolute; padding: 4px 9px; border-radius: 9px; background: #000c; font: 600 12px ui-monospace, Menlo, monospace; white-space: nowrap; transform: translateX(-50%); }
+  /* Always listening: what you just played, as a faint ribbon along the bottom of the scene. */
+  .ribbon { position: absolute; left: 12px; right: 12px; bottom: 132px; height: 34px; }
+  .ribbon svg { width: 100%; height: 100%; display: block; }
+  .keep { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); height: 40px; padding: 0 16px; border-radius: 20px; display: flex; align-items: center; gap: 8px; background: #10231c; border: 1px solid #3a7a62; color: #c9f7e4; font-size: 13px; }
+  .keep.hot { background: #1a4a39; border-color: var(--keep); box-shadow: 0 0 22px #7cf0c066; }
+  .keep i { font-style: normal; font-size: 15px; }
+  .arrow { position: absolute; color: #ffffffaa; font-size: 26px; }
+  .note { position: absolute; left: 12px; right: 12px; top: 60px; text-align: center; font-size: 12px; color: var(--dim); }
+  .edge { position: absolute; inset: 0; border-radius: 30px; box-shadow: inset 0 0 0 2px #ff8c9a55, inset 0 0 60px #ff8c9a22; pointer-events: none; }
+  .zone { position: absolute; border-radius: 50%; border: 1px dashed #ffffff22; }
+  /* Strip (option B) and lane (option C). */
+  .strip { position: absolute; left: 12px; right: 12px; bottom: 80px; display: flex; gap: 10px; align-items: center; }
+  .round { width: 48px; height: 48px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #12131ccc; border: 1px solid #2e3250; color: var(--dim); font-size: 11px; }
+  .mini { width: 48px; height: 48px; flex: none; position: relative; }
+  .mini svg { width: 48px; height: 48px; }
+  .lane { position: absolute; left: 12px; right: 12px; bottom: 80px; }
+  .lane .track { position: relative; height: 40px; margin-bottom: 6px; border-radius: 10px; background: #0d0e16; border: 1px solid var(--line); overflow: hidden; }
+  .lane .track .mark { position: absolute; top: 9px; width: 4px; height: 20px; border-radius: 2px; }
+  .lane .track .head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+  .lane .track .name { position: absolute; left: 8px; top: 12px; font-size: 11px; color: var(--dim); }
+
+  .ghost svg circle.track { stroke-dasharray: 5 4; }
+  .ghost { filter: drop-shadow(0 0 14px #7cf0c066); }
+  .lane { position: absolute; left: 12px; right: 12px; bottom: 132px; height: 92px; border-radius: 14px; background: #0d0e16f0; border: 1px solid #2c5a49; padding: 8px 10px; }
+  .lane .top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #9fcfbc; margin-bottom: 6px; }
+  .lane .top b { color: #e4fff4; font-weight: 600; }
+  .lane .track2 { position: relative; height: 40px; border-radius: 8px; background: #ffffff08; }
+  .lane .mk { position: absolute; top: 8px; width: 4px; height: 24px; border-radius: 2px; }
+  .lane .handle { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -6px; border-radius: 4px; background: #7cf0c0; box-shadow: 0 0 10px #7cf0c088; }
+  .lane .out { position: absolute; top: 0; bottom: 0; background: #00000088; }
+  .lane .ph { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+  .lane .chips { display: flex; gap: 6px; margin-top: 6px; font-size: 11px; color: var(--dim); }
+  .lane .chips span { padding: 2px 8px; border-radius: 9px; border: 1px solid var(--line); }
+  .lane .chips span.on { border-color: var(--keep); color: #e4fff4; }
+  .say { position: absolute; left: 12px; right: 12px; top: 64px; text-align: center; font-size: 12px; color: #c9f7e4; }
+  .drop { position: absolute; left: 50%; transform: translateX(-50%); bottom: 236px; padding: 4px 10px; border-radius: 10px; border: 1px dashed #ff8c9a88; color: #ff8c9a; font-size: 11px; }
+  .inset { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+  .alt { width: 300px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line); background: #0b0c14; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  .alt b { color: var(--text); display: block; margin-bottom: 4px; }
+  .alt.pick { border-color: #3a7a62; }
+</style>
+</head>
+<body>
+<h1>Keep by gesture, with a rehearsal (mockup)</h1>
+<p class="lede">Keeping a loop with no button: a gesture lifts what you just played into the scene as a <b>ghost</b>, which loops so you can hear it before it is kept. Shape it, then flick it into the scene to keep it or drag it back down to throw it away. Everything else about orbs stays as built (step 114). The gesture is the open choice: the flow is drawn with a swipe up from the ribbon, and two others are below.</p>
+<div class="row">
+  <figure><div class="phone"><span class="tag">Play, listening</span><div class="circle"></div><div class="ribbon" style="opacity:1"><svg viewBox="0 0 276 34" preserveAspectRatio="none"><rect x="0" y="0" width="276" height="34" rx="10" fill="#ffffff06"/><rect x="40" y="10" width="5" height="14" rx="2" fill="#ff8c9a55"/><rect x="132" y="10" width="5" height="14" rx="2" fill="#ff8c9a"/><rect x="168" y="10" width="5" height="14" rx="2" fill="#ff8c9a"/><rect x="204" y="10" width="5" height="14" rx="2" fill="#ff8c9a"/><rect x="240" y="10" width="5" height="14" rx="2" fill="#ffd35a"/></svg></div><div class="finger" style="left:128px;top:412px"></div><span class="arrow" style="left:138px;top:368px">↑</span><div class="say" style="top:96px">swipe up from what you just played</div><div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div></div><figcaption><b>Nothing to arm, no button.</b> The ribbon shows what you just played. <b>Swipe up from it</b> to lift the last phrase into the scene.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">Rehearsal</span><div class="circle"></div><div class="orb  ghost" style="left: 150px; top: 250px"><svg viewBox="0 0 64 64"><circle class="track" cx="32" cy="32" r="26" fill="#7cf0c010" stroke="#7cf0c0" stroke-width="2.5"/><circle cx="32" cy="6" r="4" fill="#ff8c9a"/><circle cx="58" cy="32" r="4" fill="#ff8c9a"/><circle cx="32" cy="58" r="4" fill="#ff8c9a"/><circle cx="6" cy="32" r="4" fill="#ffd35a"/><line x1="32" y1="32" x2="50" y2="14" stroke="#fff" stroke-width="2"/></svg><span class="len">4♩</span></div><div class="finger" style="left:131px;top:231px"></div><div class="lane"><div class="top"><b>Rehearsing · 4♩</b><span>plays in step · play over it</span></div>
+<div class="track2"><div class="out" style="left:0;width:8%"></div><div class="out" style="right:0;width:6%"></div>
+<span class="mk" style="left:12%;background:#ff8c9a"></span><span class="mk" style="left:34%;background:#ff8c9a"></span><span class="mk" style="left:56%;background:#ff8c9a"></span><span class="mk" style="left:78%;background:#ffd35a"></span>
+<span class="handle" style="left:8%"></span><span class="handle" style="left:94%"></span><span class="ph" style="left:47%"></span></div>
+<div class="chips"><span>2♩</span><span class="on">4♩</span><span>8♩</span><span>grid auto</span></div></div><div class="say">a ghost: heard, not kept yet</div><div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div></div><figcaption><b>The phrase loops back as a ghost orb</b>, dashed, in step with the beat, while the ribbon opens into a lane. Nothing is kept yet: you hear it, and can play over it to compare.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">Shape it</span><div class="circle"></div><div class="orb  ghost" style="left: 150px; top: 250px"><svg viewBox="0 0 64 64"><circle class="track" cx="32" cy="32" r="26" fill="#7cf0c010" stroke="#7cf0c0" stroke-width="2.5"/><circle cx="32" cy="6" r="4" fill="#ff8c9a"/><circle cx="58" cy="32" r="4" fill="#ff8c9a"/><circle cx="32" cy="58" r="4" fill="#ff8c9a"/><circle cx="6" cy="32" r="4" fill="#ffd35a"/><line x1="32" y1="32" x2="50" y2="14" stroke="#fff" stroke-width="2"/></svg><span class="len">8♩</span></div><div class="lane" style="height:92px"><div class="top"><b>Rehearsing · 8♩</b><span>start nudged ‹</span></div><div class="track2"><div class="out" style="left:0;width:3%"></div><span class="mk" style="left:6%;background:#ff8c9a"></span><span class="mk" style="left:18%;background:#ff8c9a"></span><span class="mk" style="left:30%;background:#ff8c9a"></span><span class="mk" style="left:42%;background:#ffd35a"></span><span class="mk" style="left:56%;background:#ff8c9a"></span><span class="mk" style="left:68%;background:#ff8c9a"></span><span class="mk" style="left:80%;background:#ff8c9a"></span><span class="mk" style="left:92%;background:#ffd35a"></span><span class="handle" style="left:3%"></span><span class="handle" style="left:100%"></span><span class="ph" style="left:22%"></span></div><div class="chips"><span>4♩</span><span class="on">8♩</span><span>16♩</span><span>grid auto</span></div></div><div class="finger" style="left:16px;top:348px"></div><div class="finger" style="left:100px;top:210px"></div><div class="finger ghost" style="left:200px;top:300px"></div><span class="label" style="left:150px;top:300px">pinch the ghost: ×2</span><div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div></div><figcaption><b>Drag a handle</b> in the lane to nudge where it starts or ends; <b>pinch the ghost</b> to halve or double it; the chips say the length. It keeps playing as you change it.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">Keep</span><div class="circle"></div><div class="orb " style="left: 220px; top: 150px"><svg viewBox="0 0 64 64"><circle class="track" cx="32" cy="32" r="26" fill="#7cf0c01a" stroke="#7cf0c0" stroke-width="2.5"/><circle cx="32" cy="6" r="4" fill="#ff8c9a"/><circle cx="58" cy="32" r="4" fill="#ff8c9a"/><circle cx="32" cy="58" r="4" fill="#ff8c9a"/><circle cx="6" cy="32" r="4" fill="#ffd35a"/><line x1="32" y1="32" x2="50" y2="14" stroke="#fff" stroke-width="2"/></svg><span class="len">4♩</span></div><span class="arrow" style="left:178px;top:200px">↗</span><div class="finger" style="left:201px;top:131px"></div><div class="ribbon" style="opacity:0.25"><svg viewBox="0 0 276 34" preserveAspectRatio="none"><rect x="0" y="0" width="276" height="34" rx="10" fill="#ffffff06"/><rect x="40" y="10" width="5" height="14" rx="2" fill="#ff8c9a55"/><rect x="132" y="10" width="5" height="14" rx="2" fill="#ff8c9a"/><rect x="168" y="10" width="5" height="14" rx="2" fill="#ff8c9a"/><rect x="204" y="10" width="5" height="14" rx="2" fill="#ff8c9a"/><rect x="240" y="10" width="5" height="14" rx="2" fill="#ffd35a"/></svg></div><div class="say">flick it into the scene: kept, there</div><div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div></div><figcaption><b>Flick the ghost up into the scene</b> (or drag it and let go): it turns solid where it lands, at the loudness of that place, and the lane closes.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">Or throw it away</span><div class="circle"></div><div class="orb ghost" style="left:150px;top:420px;opacity:.4"><svg viewBox="0 0 64 64"><circle class="track" cx="32" cy="32" r="26" fill="none" stroke="#ff8c9a" stroke-width="2.5"/></svg></div><span class="arrow" style="left:140px;top:360px">↓</span><div class="ribbon" style="opacity:0.6"><svg viewBox="0 0 276 34" preserveAspectRatio="none"><rect x="0" y="0" width="276" height="34" rx="10" fill="#ffffff06"/><rect x="40" y="10" width="5" height="14" rx="2" fill="#ff8c9a55"/><rect x="132" y="10" width="5" height="14" rx="2" fill="#ff8c9a"/><rect x="168" y="10" width="5" height="14" rx="2" fill="#ff8c9a"/><rect x="204" y="10" width="5" height="14" rx="2" fill="#ff8c9a"/><rect x="240" y="10" width="5" height="14" rx="2" fill="#ffd35a"/></svg></div><div class="say" style="color:#ff8c9a">drag it back down: gone, nothing kept</div><div class="pads"><div class="pad">wind-up</div><div class="pad">bell</div><div class="pad">pop</div></div></div><figcaption><b>Drag it back down into the ribbon</b> and it is gone. Playing on, or swiping up again, rehearses the newer phrase instead.</figcaption></figure>
+</div>
+<h2>The gesture that lifts the phrase: to choose</h2>
+<div class="inset">
+  <div class="alt pick"><b>Swipe up from the ribbon (drawn above)</b>You pull what you just played out of where it is shown. Taps on the scene never conflict with it; it needs the ribbon in reach of a thumb, which it is.</div>
+  <div class="alt"><b>Two-finger tap on the scene</b>Anywhere, quick. But two fingers already play two taps on whatever is under them: those taps would have to be taken back out of the phrase.</div>
+  <div class="alt"><b>Long press where nothing is touchable</b>Natural on phones. But a scene full of copies may have little empty space, and a long press on something already means a hold.</div>
+</div>
+</body>
+</html>

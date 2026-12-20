@@ -1760,7 +1760,13 @@ Checked: type check, 382 tests (5 new), build. On an emulated iPhone, with touch
 - A flick showed "Loop 1 gone · Undo", and Undo brought it back.
 - No page errors.
 
-### Step 115: the sound editor's tools as a toolbar, the wand on the lane in view, and the scene strip back (docs/mockups/sound-toolbar.html)
+### Step 115: copies as lanes, the editor (docs/performance-plan.md, B)
+
+The editor's half of B, as the owner chose (editing a copy edits them all). The Hierarchy shows a repeated placement as **one row, `tile ×61`**, after Niagara's emitter and a prefab, with the copy being watched beside it: a touch selects it, and a tap on a tile in the scene changes which. The meter and colour are the watched copy's; the eye hides the whole group. The Inspector heads a copy as `tile ×61`, "watching tile 33", and moving it (position, or reset) moves every copy by the same amount (`moveEntity` on a copy), keeping the pattern. A group carries its placement's label.
+
+Checked: type check, tests (1 new: moving a copy moves the group), build; on an emulated phone, the tessellation's Hierarchy shows one row, a tap on a tile watches it, the Inspector moves the whole field 80 px, and the eye hides it; every scene at rest, held and tapped, and the panels, with no page errors.
+
+### Step 116: the sound editor's tools as a toolbar, the wand on the lane in view, and the scene strip back (docs/mockups/sound-toolbar.html)
 
 The owner, of the phone sound editor's grid of tiles: "some of these should be traditional editor toolbar tools". They chose, from the mockup: Undo and Redo in the title bar and Clear all behind ⋯; the tools as icons only, named by a long press; Add point stays a button. Then: "merge Follow loudness into the wand, and call it something more descriptive", the wand to work on the lane in view only; and "restore the small preview panel": the strip of the scene over the editor (step 55, given up in step 56).
 

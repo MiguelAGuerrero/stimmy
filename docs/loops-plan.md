@@ -208,3 +208,14 @@ Two changes from the mockup:
 - A pinch held over a second goes back, rather than over 300 ms: a pinch runs on after it crosses its threshold.
 - The two-finger tap to Keep is not built.
 
+
+## Keep by gesture, with a rehearsal (proposed)
+
+The owner asked for keeping a loop to be "gesture based with a rehearsal view". Their answers: the gesture is for keeping a loop, and the rehearsal is an audition before keeping. Which gesture is open.
+- **A gesture lifts the phrase** into the scene; there is no Keep button. The flow is drawn with a swipe up from the ribbon. A two-finger tap and a long press on empty space are the alternatives.
+- **Rehearsal:** the phrase loops back as a ghost orb (dashed), in step, and nothing is kept yet. The ribbon opens into a lane.
+  - Drag a handle in the lane to nudge where the loop starts or ends.
+  - Pinch the ghost to halve or double it.
+- **Flick it up into the scene** to keep it where it lands, or **drag it back down** to throw it away.
+
+Mockup: `docs/mockups/rehearse.html`, screenshot `docs/mockups/rehearse.png`.

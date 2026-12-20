@@ -427,7 +427,10 @@ const hidden = new Set<string>();
 /** Whether the scene view draws an entity: in Play every one; in Edit, not one hidden or under one hidden. */
 function shownInScene(name: string): boolean {
   if (shell.mode === "play") return true;
-  for (let at: string | undefined = name; at !== undefined; at = world.entities[at]!.parent) if (hidden.has(at)) return false;
+  for (let at: string | undefined = name; at !== undefined; at = world.entities[at]!.parent) {
+    // A copy is hidden with its group too.
+    if (hidden.has(at) || (world.copies[at] !== undefined && hidden.has(world.copies[at]!.group))) return false;
+  }
   return true;
 }
 /** What the editor calls an entity. */
@@ -449,8 +452,11 @@ function showPanels(): void {
   });
   const name = selected;
   const modulation = modulations(name, live, LIBRARY);
+  const copy = world.copies[name];
+  const group = copy === undefined ? undefined : world.groups[copy.group]!;
   inspector = renderInspector(inspectorPanel, name, live, {
-    label: labelOf(name),
+    label: group === undefined ? labelOf(name) : `${group.label ?? copy!.group} ×${group.copies.length}`,
+    ...(group === undefined ? {} : { group: { count: group.copies.length, watching: labelOf(name) } }),
     ...(live.parent === undefined ? {} : { parentLabel: labelOf(live.parent) }),
     gestures: GESTURES,
     pad: (input, down, owner) => acts.hand.set(name, input, owner, down),
