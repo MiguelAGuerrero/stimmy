@@ -65,6 +65,23 @@ const PATHS = {
   console: '<rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M6 8l2.5 2L6 12M10 12h4"/>',
   project: '<path d="M3 6a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
   scene: '<rect x="2.5" y="4" width="15" height="12" rx="2"/><circle cx="10" cy="10" r="3"/>',
+  // The sound editor's toolbar (docs/mockups/sound-toolbar.html).
+  undo: '<path d="M7 4L3.5 7.5 7 11"/><path d="M3.5 7.5H12a4.5 4.5 0 0 1 0 9H8"/>',
+  redo: '<path d="M13 4l3.5 3.5L13 11"/><path d="M16.5 7.5H8a4.5 4.5 0 0 0 0 9h4"/>',
+  more: '<circle cx="4.5" cy="10" r="1.3" fill="currentColor"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor"/>',
+  flag: '<path d="M5 17.5V3"/><path d="M5 3.5h9.5l-2.5 3.5 2.5 3.5H5" fill="currentColor" fill-opacity=".3"/>',
+  magnet: '<path d="M4 3.5v6.5a6 6 0 0 0 12 0V3.5h-3.5V10a2.5 2.5 0 0 1-5 0V3.5z"/><path d="M4 7h3.5M12.5 7H16"/>',
+  zoomOut: '<circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5L17 17M6 8.5h5"/>',
+  zoomIn: '<circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5L17 17M6 8.5h5M8.5 6v5"/>',
+  fit: '<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/><path d="M7 10h6" stroke-opacity=".5"/>',
+  select: '<rect x="3.5" y="5" width="13" height="10" rx="1" stroke-dasharray="2.2 1.8"/><path d="M10 3v14"/>',
+  hand: '<path d="M7 10V4.5a1.2 1.2 0 0 1 2.4 0V9M9.4 9V3.5a1.2 1.2 0 0 1 2.4 0V9M11.8 9V4.5a1.2 1.2 0 0 1 2.4 0V11c0 3.5-2 6-5 6-2 0-3-1-4.3-3L3.5 11a1.2 1.2 0 0 1 2-1.3L7 11.5"/>',
+  trim: '<circle cx="5.5" cy="14.5" r="2.5"/><circle cx="14.5" cy="14.5" r="2.5"/><path d="M7.3 12.7L15 3M12.7 12.7L5 3"/>',
+  silence: '<path d="M2 10h3M15 10h3M5 6v8M15 6v8"/><path d="M8 7v6M10 5v10M12 7v6"/>',
+  apply: '<path d="M4 10.5l4 4 8-9"/>',
+  wand: '<path d="M3.5 16.5l9-9"/><path d="M14 2.5v3M12.5 4h3M16.5 7.5v2M15.5 8.5h2M9 2.5v2M8 3.5h2"/>',
+  record: '<circle cx="10" cy="10" r="5" fill="currentColor"/>',
+  clear: '<path d="M7 5h10v10H7l-4.5-5z"/><path d="M10 8l4 4M14 8l-4 4"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -80,6 +97,16 @@ export function icon(name: IconName, className = ""): SVGSVGElement {
   svg.setAttribute("focusable", "false");
   svg.innerHTML = PATHS[name];
   return svg;
+}
+
+/** Whether `name` is one of the icons. */
+export function isIcon(name: string): name is IconName {
+  return Object.hasOwn(PATHS, name);
+}
+
+/** An icon as markup, for a template: the same drawing as `icon`. */
+export function iconMarkup(name: IconName): string {
+  return `<svg viewBox="0 0 20 20" class="icon" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`;
 }
 
 /** A component kind's icon. */

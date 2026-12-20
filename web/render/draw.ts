@@ -22,7 +22,7 @@
 
 import * as THREE from "three/webgpu";
 import { attribute, Fn, If, positionGeometry, varying, vec3, vec4 } from "three/tsl";
-import { componentKind, exposedValues, isLive, layout, type ComponentPlace, type Entity, type EntityDefinition, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
+import { componentKind, exposedInto, isLive, layout, type ComponentPlace, type Entity, type EntityDefinition, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
 import { KINDS, ROW, SHAPES, type ShapeKind } from "./shapes.ts";
 
@@ -59,8 +59,9 @@ interface Drawn {
   /** Its place in the scene's order at that sync: entities, then template instances. */
   seq: number;
   on: boolean;
-  values: Readonly<Record<string, number>>;
-  places: Readonly<Record<string, ComponentPlace>>;
+  /** Its values and its components' places this frame: kept, and written over each frame. */
+  values: Record<string, number>;
+  readonly places: Record<string, ComponentPlace>;
   at: Position;
 }
 
@@ -201,11 +202,11 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     seen.frame = frame;
     return seen;
   };
-  const give = (seen: Drawn, on: boolean, values: () => Readonly<Record<string, number>>, at: Position) => {
+  const give = (seen: Drawn, on: boolean, values: (into: Record<string, number>) => Record<string, number>, at: Position) => {
     seen.on = on;
     if (!on) return;
-    seen.values = values();
-    seen.places = layout(seen.definition, seen.values, registry);
+    seen.values = values(seen.values);
+    layout(seen.definition, seen.values, registry, seen.places);
     seen.at = at;
   };
   const sort = () => {
@@ -224,14 +225,18 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       frame++;
       seq = 0;
       registry = scene.registry;
-      for (const [name, live] of Object.entries(scene.entities)) {
-        give(see(`entity\u0000${name}`, live.entity, live.definition), shown(name), () => exposedValues(live.entity, live.state), scene.placed[name]!);
+      for (const name in scene.entities) {
+        const live = scene.entities[name]!;
+        give(see(`entity\u0000${name}`, live.entity, live.definition), shown(name), (into) => exposedInto(scene, name, into), scene.placed[name]!);
       }
       for (const [name, template] of Object.entries(scene.templates)) {
         template.pool.instances.forEach((instance, i) => {
           const parent = template.parents[i];
           const on = isLive(template.pool, instance) && (parent === undefined || shown(parent));
-          give(see(`template\u0000${name}\u0000${i}`, template.entity, template.definition), on, () => exposedValues(template.entity, instance.state), template.placed[i]!);
+          give(see(`template\u0000${name}\u0000${i}`, template.entity, template.definition), on, (into) => {
+            for (const property of template.entity.exposes.properties) into[property] = instance.state.values[property]!;
+            return into;
+          }, template.placed[i]!);
         });
       }
       if (changed) {

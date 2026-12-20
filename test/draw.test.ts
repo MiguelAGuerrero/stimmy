@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
+import { createScene, stepScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene } from "../web/render/draw.ts";
 import { KINDS, ROW, SHAPES } from "../web/render/shapes.ts";
 import { TESSELLATION } from "../web/scenes/tessellation.ts";
@@ -103,4 +103,22 @@ test("hue and turn reach the GPU wrapped into one turn", () => {
   assert.ok(Math.abs(out[11]! - Math.PI / 4) < 1e-5, `turn ${out[11]}`);
   SHAPES.disc!.pack({ "fill.l": 0.5, "fill.c": 0.1, "fill.h": -30, radius: 10 }, 0, 0, out, 0);
   assert.ok(Math.abs(out[6]! - 330) < 1e-4, `hue ${out[6]}`);
+});
+
+test("a group's copies draw the same rows read from their columns as read one by one", () => {
+  const field = { ...TESSELLATION, entities: { tile: { ...TESSELLATION.entities.tile, repeat: { layout: "hex" as const, rings: 3, gap: 30 } } } };
+  const all = (lanes: boolean) => {
+    const world = createScene(field, LIBRARY, { lanes });
+    for (let i = 0; i < 90; i++) stepScene(world, [{ input: "note", value: 1 }, ...(i === 10 ? [{ input: "hit", value: 1, to: ["tile 5"] }] : [])], 1 / 120);
+    const stage = new THREE.Scene();
+    const drawing = drawScene(stage);
+    drawing.sync(world);
+    drawing.sync(world);
+    const mesh = stage.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh;
+    const data = (mesh.geometry.getAttribute("shapePlace") as THREE.InterleavedBufferAttribute).data.array as Float32Array;
+    return Array.from(data.subarray(0, drawing.count * ROW));
+  };
+  const laned = all(true);
+  assert.ok(laned.length > 0);
+  assert.deepStrictEqual(laned, all(false));
 });

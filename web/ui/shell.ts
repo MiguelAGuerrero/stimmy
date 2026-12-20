@@ -289,7 +289,9 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     showing,
     covering() {
       if (mode === "play" || !phone.matches || drawer === null || drawer === "graph") return undefined;
-      const box = panel(isDock(drawer) ? "dock" : drawer).getBoundingClientRect();
+      // A sheet in the drawer that stands over more than it (an open sound) says so with data-covers.
+      const holder = panel(isDock(drawer) ? "dock" : drawer);
+      const box = (holder.querySelector<HTMLElement>("[data-covers]") ?? holder).getBoundingClientRect();
       // A drawer put away (a sound previewing over the whole scene) covers nothing.
       return box.height === 0 ? undefined : box;
     },

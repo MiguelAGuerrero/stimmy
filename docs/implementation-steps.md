@@ -1766,16 +1766,37 @@ The editor's half of B, as the owner chose (editing a copy edits them all). The 
 
 Checked: type check, tests (1 new: moving a copy moves the group), build; on an emulated phone, the tessellation's Hierarchy shows one row, a tap on a tile watches it, the Inspector moves the whole field 80 px, and the eye hides it; every scene at rest, held and tapped, and the panels, with no page errors.
 
-### Step 116: the synthesizer, a shot (docs/synth-plan.md, mockup docs/mockups/synth.html)
+### Step 116: the sound editor's tools as a toolbar, the wand on the lane in view, and the scene strip back (docs/mockups/sound-toolbar.html)
+
+The owner, of the phone sound editor's grid of tiles: "some of these should be traditional editor toolbar tools". They chose, from the mockup: Undo and Redo in the title bar and Clear all behind ⋯; the tools as icons only, named by a long press; Add point stays a button. Then: "merge Follow loudness into the wand, and call it something more descriptive", the wand to work on the lane in view only; and "restore the small preview panel": the strip of the scene over the editor (step 55, given up in step 56).
+
+- **Title bar** (phone): ‹, the sound's name, Undo, Redo, ⋯ and Preview. ⋯ holds **Clear all edits** (red, "Undo restores"). Under 430 px the back button is the chevron alone. The clip editor owns the buttons (`titleTools`) and moves Undo and Redo between the title bar and its toolbar as the screen crosses the phone's width; the sounds panel places them.
+- **Toolbar** (phone): one row of 34 px icons in groups split by rules, under the lanes: Play, Speed (its setting, 1× ½× ¼×), Loop | Select and Hand as one switch (Trim) | Add point or Add beat, Marker, Snap (a magnet) | zoom at the right end. A group with nothing for the job is put away (`:has`). Under 360 px the icons are 28 px, so Trim's ten still fit on one line at 320 px.
+- **Actions**, in words, a row of their own: Trim, Silence, Apply (Trim); Find beats and Record (a beat lane); Find holds and Record (a hold lane); Trace loudness (a level lane, Few/Some/Many after it, as before). A direction lane has none.
+- **A long press names a tool** (a light chip above it, "Snap · on"), and the click it would have made is let go. A mouse keeps the tooltip; a screen reader the label.
+- **The wand**: one button for the lane in focus, phone and desktop. On a beat lane it puts in the beats `suggestMarks` finds and leaves the holds; on a hold lane the other way round, renamed to the lane's input; on a level lane it is the follower. Finding nothing changes nothing and says so. **Follow loudness is gone** as a button.
+- **Icons**: the toolbar's are line drawings in `web/ui/icons.ts` (undo, redo, more, flag, magnet, zoom, fit, select, hand, trim, silence, apply, wand, record, clear), with `iconMarkup` for templates; the glyphs (↶ ⌫ ⌖ …) are gone.
+- **The scene strip**: an open sound starts below a strip of the scene (17% of the height, 88 to 150 px); the app's top bar steps aside while it is open. The sheet says it covers the rest (`data-covers`), and the shell's `covering()` reads that, so the scene is framed into the strip. On a phone on its side the sound takes the screen, as before. Preview is unchanged.
+- The desktop keeps its slim toolbar: the groups are re-sorted (Transport, Tools, Edit, Place, Zoom, Actions) and the wand is named for the chosen lane.
+
+Checked: type check, 382 tests, build. In Chromium as an iPhone 13: View, Trim, a beat lane, a level lane and ⋯ (screens as the mockup); three beats added then Find beats left one beat and the hold; Find holds on the example found none and changed nothing; a long press on Snap showed "Snap · on" without switching it; Preview hid the strip and came back. At 320 px the toolbar fits on one line; on an iPhone 13 on its side, no strip and no sideways overflow; a desktop. No page errors.
+
+### Step 117: drawing read from the lanes (docs/performance-plan.md)
+
+The owner said proceed with the recommendation: the drawing, the tessellation's largest cost after lanes. Each thing drawn now keeps its values and its components' places and has them written over each frame, instead of making new ones: `exposedInto` (src/scene/scene.ts) reads a copy's exposed values straight from its group's columns, and `layout` writes into kept places. `pack` for 1,951 tiles went from 5.2 to 2.7 ms; the rows are the same to the bit (a new test draws a field with lanes and without and compares every row).
+
+Checked: type check, tests (1 new), build, bench before and after; on an emulated phone, every scene at rest, held and tapped, the panels, and the tessellation's group row, Inspector and move, with no page errors.
+
+### Step 118: the synthesizer, a shot (docs/synth-plan.md, mockup docs/mockups/synth.html)
 
 The owner wanted to try kinds of sound without importing files: a small studio in Sounds whose results are kept in the project. Their answers: shots and phrases both, baked for now with the recipe kept for live later, phone first, effects after, no library needed (my recommendation, taken), and a mockup first; then "Shot, then Phrase; push to main".
 - **The voice** (`web/audio/synth.ts`): a recipe of plain numbers (wave or noise, bright and edge of a low-pass filter, start note, slide, wobble and its speed, attack, decay, sustain, hold, release, level), each knob with its range, scale and reading; nine presets; `dice` and `mutate`, given their randomness (the tests seed it); `envelopeAt`, which `voice` schedules exactly; `bake`, offline, with a gentle limiter.
 - **A note's strength** scales its loudness and its brightness, and is the strength of its marks: the owner's parity of sound and picture (docs/synth-plan.md).
 - **The editor** (`web/ui/synth.ts`): a sheet over everything on a phone, at the right on a desktop. A pad to hear it, the clip Keep would bake drawn under it, presets, Dice and Mutate, then Tone, Pitch and Shape, the envelope drawn above its sliders.
-- **Keep** names it and adds it to Sounds as a WAV, marked a beat at its start (and a hold if it is held), with `made` (its recipe) on the record. **Remake** in the clip editor's title bar opens it again; Keep then replaces its audio and marks.
+- **Keep** names it and adds it to Sounds as a WAV, marked a beat at its start (and a hold if it is held), with `made` (its recipe) on the record. **Remake** (✎) in the clip editor's title bar opens it again; Keep then replaces its audio and marks.
 - The player gives its audio (`Player.audio`) so the synthesizer sounds through the same context, unlocked by the same touch.
 
-### Step 117: the synthesizer, a phrase (docs/synth-plan.md)
+### Step 119: the synthesizer, a phrase (docs/synth-plan.md)
 
 - **The phrase** (`web/sources/phrase.ts`, pure): 8 rows of a scale (pentatonic, major, minor, dreamy) from a key and octave, 16 sixteenths a bar over 1, 2 or 4 bars, at the project's tempo. Each note has a step, a row, a length and a strength. Placing, stretching up to the next note on the row, a column's strength, and changing the bars are functions, tested.
 - **Its marks come from its notes**, as the owner asked: a beat at each start, at the strongest note there, and a hold over each note longer than a step, overlapping holds merged (spans of one word may not overlap). Checked with `checkMarks`.

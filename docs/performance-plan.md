@@ -2,7 +2,7 @@
 
 The owner's direction after step 102: before going further, align with best practice for scenes of **n items** (petals, tiles, particles), which the owner always wants, so that the architecture is set up for performance. And let a signal **travel** through them, not reach every copy at once: tap the middle of a particle field and the nearest particles answer first, the answer spreading outwards; or some other order decides who answers, and when.
 
-Status: **being built**: the bench and the drawing (C) are in, step 105; the compiled engine (A), step 112; copies as lanes (B), steps 113 (the engine) and 115 (the editor). The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
+Status: **being built**: the bench and the drawing (C) are in, step 105; the compiled engine (A), step 112; copies as lanes (B), steps 113 (the engine) and 115 (the editor); drawing read from the lanes, step 117. The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
 
 ## Where it stands: measured
 
@@ -205,4 +205,15 @@ The plan's test was 2,000 copies in 1.5 ms: 2.3 ms, close. What is left is the s
 The other half of B, as the owner chose. In the **Hierarchy** a group is **one row, `tile ×61`**, with the copy being watched beside it; a touch selects that copy (the one last picked in the scene, else the first). Its meter and colour are the watched copy's (reading all 1,951 copies each frame would cost what lanes saved); its eye hides every copy; what belongs to any copy is listed under the row. The **Inspector** heads a copy as the group (`tile ×61`, "watching tile 33") and its edits go to every copy (step 113). **Moving** a copy, by its position fields or reset, moves the whole group by the same amount (`moveEntity`), so the pattern keeps its shape.
 
 Not changed: a route or a parent still names one copy ("tile 3"), not the group; naming the group waits until something needs it. Pools are the next lanes, on their own.
+
+## As built (step 117): drawing read from the lanes
+
+The drawing's time went on making things: every frame, every copy's values copied through its view into a new object, its components laid out into new objects, and the garbage collected. Now each thing drawn keeps its values and its places from frame to frame and has them written over: `exposedInto(scene, name, into)` (src/scene) fills a kept record with what an entity exposes, straight from its group's columns if it is a copy (a group keeps each exposed property's column), and `layout` takes places to write into. The renderer still names no kind and reads only surfaces.
+
+| Measured (bench, `pack`) | Before | After |
+|---|---|---|
+| 1,951 tiles | 5.2 ms | 2.7 ms |
+| 469 tiles | 1.2 ms | 0.7 ms |
+
+The same rows to the bit: `test/draw.test.ts` draws a field with lanes and without and compares every row. Short of the plan's 1 ms: what is left is laying out each copy's components one by one on the CPU; laying a group out in one pass over its columns, or on the GPU, is the next gain if a phone asks for it.
 

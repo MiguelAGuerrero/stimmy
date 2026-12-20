@@ -545,8 +545,14 @@ export interface ComponentPlace {
  * Pure: the renderer, a touch and a frame all read it, and none of them
  * names a kind or a property.
  */
-export function layout(definition: EntityDefinition, values: Readonly<Record<string, number>>, registry: Registry): Record<string, ComponentPlace> {
-  const out: Record<string, ComponentPlace> = {};
+export function layout(
+  definition: EntityDefinition,
+  values: Readonly<Record<string, number>>,
+  registry: Registry,
+  /** Places to write into, kept by a caller that lays out every frame (the renderer), so nothing is made. */
+  into?: Record<string, ComponentPlace>,
+): Record<string, ComponentPlace> {
+  const out: Record<string, ComponentPlace> = into ?? {};
   for (const [name, use] of Object.entries(definition.components ?? {})) {
     const properties = componentProperties(use, registry);
     const value = (key: string) => values[`${name}.${key}`] ?? properties[key]?.rest ?? 0;
@@ -557,13 +563,19 @@ export function layout(definition: EntityDefinition, values: Readonly<Record<str
     const turn = (parent.angle * Math.PI) / 180;
     const [cos, sin] = parent.angle === 0 ? [1, 0] : [Math.cos(turn), Math.sin(turn)];
     const [dx, dy] = [value("x") * parent.scale, value("y") * parent.scale];
-    out[name] = {
-      x: parent.x + dx * cos - dy * sin,
-      y: parent.y + dx * sin + dy * cos,
-      scale,
-      angle: parent.angle + value("angle"),
-      reach: (use.anchor === "edge" ? parent.reach : 0) + value(componentKind(use, registry).reach) * scale,
-    };
+    const x = parent.x + dx * cos - dy * sin;
+    const y = parent.y + dx * sin + dy * cos;
+    const angle = parent.angle + value("angle");
+    const reach = (use.anchor === "edge" ? parent.reach : 0) + value(componentKind(use, registry).reach) * scale;
+    const kept = into?.[name] as { -readonly [K in keyof ComponentPlace]: ComponentPlace[K] } | undefined;
+    if (kept === undefined) out[name] = { x, y, scale, angle, reach };
+    else {
+      kept.x = x;
+      kept.y = y;
+      kept.scale = scale;
+      kept.angle = angle;
+      kept.reach = reach;
+    }
   }
   return out;
 }
