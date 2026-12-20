@@ -1525,6 +1525,30 @@ The owner chose: repeats of both kinds, components first; a line with a length a
 
 Checked: type check, tests (7 new in `test/repeats.test.ts`: a nested turn, the new kinds, naming, placing by turns, refusals, hex, ring and grid, a scene of repeated tiles), build; in Node every study builds and runs (the heaviest at 9% of a step); on an emulated phone each study at rest, held and tapped, and the Inspector, Graph, Timeline and Hierarchy on every scene, with no page errors. Open: draw order is still by kind, not by the scene.
 
+### Step 103: the FX row in Play: effects on the loops and on what you play now (the owner's ask)
+
+The owner found the effects hidden: they sat in a ring's menu, opened by a hold, and only acted on loops. They asked for effects you engage with while you play. Choices: **an FX toggle, then a surface**; effects act on **loops and live input**.
+
+- **FX** on the tempo bar shows a row of effect pads above it. FX lights while Roll or Echo is on. Every pad is momentary or latched (step 99): a tap keeps it, a hold lasts until you lift.
+  - **Roll**:
+    - Every loop repeats its next quarter beat (DJ software's loop roll). Turned off, each loop slips back to where it would have been, so it stays in time.
+    - A hold you start while rolling repeats on and off every quarter beat until you let go; a pad repeats until the roll ends (an MPC's note repeat).
+  - **Echo**: every tap and hold, yours and the loops', comes again half a beat later at 0.55 of the strength, until it is too weak to hear (5 echoes). A sound echoes quieter, over what plays.
+  - **½, ×2, Fade, Mute**: the ring menu's effects, on every loop at once.
+- **Pure** (`web/sources/fx.ts`): `hear`, `due`, `setRoll`, `passes`. An effect hears every act and gives its own back on the loops' shared clock. Loops roll with `rollOf` (`web/sources/loop.ts`), played by `reshape`, whose kept origin gives the slip for free.
+- **Acts** (`web/acts.ts`):
+  - An act an effect made is marked `effect`. No loop records it and no effect hears it: a loop records what the person did, and the effects act on it again only if still on.
+  - A `gate` holds a hold's change of strength back while a roll has it let go, so a moving finger does not cancel the roll's off beats.
+  - An effect's start on a sound plays it once more (`sounds.hit`), never stopping a looping sound.
+
+Differs from the choice's sketch: the pads stay beside the FX row rather than being swapped for it, since live input includes the pads. Echo is half a beat apart rather than the mockup's beat, to sit with Roll's quarter. Not built yet: the XY pad, Echo Out on one loop, slices, conditional trigs, stems.
+
+Checked: type check, 344 tests (9 new in `test/fx.test.ts`), build. On an emulated iPhone, with sound starts counted:
+- With Echo on, one pad press gave 5 more starts about 0.5 s apart (60 BPM).
+- With Roll latched, a pad started every 0.25 s, and stopped when Roll was turned off.
+- A 3-beat loop read .25 beats while Roll was held and 3 again on lifting; ½ made it 1.5; Mute muted it.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -1544,6 +1568,6 @@ Checked: type check, tests (7 new in `test/repeats.test.ts`: a nested turn, the 
 | Event times finer than a step | Sounds are read at each step's own time (step 59); taps still land on a frame's first step. Needs gestures to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | A folded Debug section in the Inspector (step 41) |
-| Operations on signals over time: echo, propagation, a shared clock, decay, halve and double (docs/loops-plan.md) | Loops of the person's acts (step 74), a shared clock (81), decay and halve/double (94), momentary or latched (99) built; roll, Echo Out, the XY pad, slices, conditions and stems proposed (docs/mockups/dj.html) |
+| Operations on signals over time: echo, propagation, a shared clock, decay, halve and double (docs/loops-plan.md) | Loops of the person's acts (step 74), a shared clock (81), decay and halve/double (94), momentary or latched (99), the FX row with Roll and Echo on loops and live input (103) built; Echo Out on one loop, the XY pad, slices, conditions and stems proposed (docs/mockups/dj.html) |
 | Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in the page; the Graph shows them on the scene's inputs (step 65) |
 | The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true while breathing is assigned. With breathing unassigned the page rests (step 22) |

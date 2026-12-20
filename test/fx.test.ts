@@ -1,0 +1,112 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createActs, type Act } from "../web/acts.ts";
+import { createHand } from "../web/ui/hand.ts";
+import { createFx, due, ECHO_FEEDBACK, ECHO_GAP, ECHOES, hear, passes, ROLL, setRoll } from "../web/sources/fx.ts";
+import { advance, close, play, record, reshape, rollOf, startRecording, type Loop } from "../web/sources/loop.ts";
+
+const hold = (down: boolean, value?: number, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner, ...(value === undefined ? {} : { value }) });
+const pad = (down: boolean): Act => ({ target: { source: "sound:a" }, down, owner: "pad" });
+const brief = (acts: readonly Act[]) => acts.map((a) => `${a.down ? "down" : "up"} ${a.owner}${a.down && a.value !== undefined ? ` ${a.value.toFixed(3)}` : ""}`);
+
+test("echo: a tap comes again half a beat apart, weaker each time, until too weak to hear", () => {
+  const fx = createFx();
+  fx.echo = true;
+  hear(fx, hold(true), 0);
+  hear(fx, hold(false), 0.1);
+  assert.deepEqual(brief(due(fx, ECHO_GAP)), [`down pointer 1 echo 1 ${ECHO_FEEDBACK.toFixed(3)}`]);
+  assert.deepEqual(brief(due(fx, ECHO_GAP + 0.1)), ["up pointer 1 echo 1"]);
+  const rest = due(fx, 100);
+  assert.equal(rest.filter((a) => a.down).length, ECHOES - 1);
+  assert.ok(rest.every((a) => a.effect === true));
+  assert.equal(fx.queue.length, 0);
+});
+
+test("echo: what an effect made is not echoed; a hold started under echo has its stops echoed even once echo is off", () => {
+  const fx = createFx();
+  fx.echo = true;
+  hear(fx, { ...hold(true), effect: true }, 0);
+  assert.equal(fx.queue.length, 0);
+  hear(fx, hold(true), 0);
+  fx.echo = false;
+  hear(fx, hold(false), 1);
+  const acts = due(fx, 100);
+  assert.equal(acts.filter((a) => !a.down).length, ECHOES, "every echoed start is let go");
+});
+
+test("echo: a pad's start echoes, its stop does not", () => {
+  const fx = createFx();
+  fx.echo = true;
+  hear(fx, pad(true), 0);
+  hear(fx, pad(false), 0.2);
+  assert.ok(due(fx, 100).every((a) => a.down));
+});
+
+test("roll: a hold repeats on and off every quarter beat until let go; its changes of strength wait for the next on", () => {
+  const fx = createFx();
+  setRoll(fx, ROLL);
+  hear(fx, hold(true, 0.8), 0);
+  assert.deepEqual(brief(due(fx, ROLL / 2)), ["up pointer 1"]);
+  assert.equal(passes(fx, hold(true, 0.5)), false, "held back while off");
+  hear(fx, hold(true, 0.5), ROLL * 0.6);
+  assert.deepEqual(brief(due(fx, ROLL)), ["down pointer 1 0.500"]);
+  assert.equal(passes(fx, hold(true, 0.5)), true);
+  hear(fx, hold(false), ROLL * 1.2);
+  assert.deepEqual(due(fx, ROLL * 3), []);
+});
+
+test("roll: ending it while a hold is let go by the roll holds it down again", () => {
+  const fx = createFx();
+  setRoll(fx, ROLL);
+  hear(fx, hold(true), 0);
+  due(fx, ROLL / 2);
+  assert.deepEqual(brief(setRoll(fx, undefined)), ["down pointer 1"]);
+  assert.equal(fx.repeats.size, 0);
+});
+
+test("roll: a loop's acts are not repeated here (loops roll on their own)", () => {
+  const fx = createFx();
+  setRoll(fx, ROLL);
+  hear(fx, hold(true, 1, "loop 1 pointer 1"), 0);
+  assert.equal(fx.repeats.size, 0);
+});
+
+test("the gate holds an act back from the hand, yet listeners hear it", () => {
+  const hand = createHand();
+  const acts = createActs(hand, () => {});
+  const heard: Act[] = [];
+  acts.listen((act) => heard.push(act));
+  acts.gate((act) => act.down === false);
+  acts.apply(hold(true));
+  assert.equal(hand.read("circle", "hit"), 0);
+  assert.equal(heard.length, 1);
+});
+
+test("a loop never records what an effect made", () => {
+  const recording = startRecording();
+  record(recording, { ...hold(true), effect: true }, 0);
+  assert.equal(close(recording, 1), undefined);
+});
+
+test("a loop roll repeats the next stretch from where it is, and slips back to where the loop would have been", () => {
+  const loop: Loop = {
+    acts: [
+      { ...hold(true), at: 0.1 },
+      { ...hold(false), at: 0.2 },
+      { ...hold(true), at: 1.1 },
+      { ...hold(false), at: 1.5 },
+    ],
+    length: 2,
+    origin: 0,
+  };
+  const playing = play(loop, 1, 0);
+  advance(playing, 1);
+  const roll = rollOf(playing, 0.25, 1);
+  assert.equal(roll.length, 0.25);
+  // The hold from 1.1 to 1.5 is cut at the roll's end.
+  assert.deepEqual(roll.acts.map((a) => `${a.down ? "down" : "up"} ${a.at.toFixed(2)}`), ["down 0.10", "up 0.25"]);
+  reshape(playing, roll, 1);
+  for (let i = 0; i < 6; i++) advance(playing, 0.1);
+  reshape(playing, loop, 1.6);
+  assert.ok(Math.abs(playing.position - 1.6) < 1e-9, "where the loop would have been");
+});

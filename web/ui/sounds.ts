@@ -167,6 +167,8 @@ export interface Sounds {
    * fading starts it quieter.
    */
   restart(id: string, strength?: number): void;
+  /** Sound it once more over what plays, at a strength: an effect's start (an echo, a roll), never stopping a looping sound. */
+  hit(id: string, strength?: number): void;
   stop(id: string): void;
 }
 
@@ -857,6 +859,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         show();
         hooks.changed();
       } else void play(record, 0, undefined, false, true, record.loop ?? false, undefined, strength);
+    },
+    hit(id, strength = 1) {
+      const record = sounds.find((sound) => sound.id === id);
+      if (record !== undefined) void play(record, 0, undefined, false, true, false, undefined, strength);
     },
     stop(id) {
       player.stop(id);

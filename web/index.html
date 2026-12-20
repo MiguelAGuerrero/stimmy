@@ -160,6 +160,19 @@
       .tempo-bar .tempo-tap.tapping { border: 2px solid #8a9aff; background: #1e2448; }
       .tempo-bar .tempo-grid { padding: 0 10px; background: #1e2448cc; border-color: #8a9aff; color: #c8d0ff; font-size: 13px; }
       .tempo-bar .tempo-grid.off { background: #12131ccc; border-color: #2e3250; color: #8a8fa8; }
+      /* FX: the toggle on the tempo bar, and the row of effects above it (web/ui/looper.ts, web/sources/fx.ts). */
+      .tempo-bar .fx-toggle { min-width: 52px; padding: 0 10px; font-weight: 600; letter-spacing: 0.04em; }
+      .tempo-bar .fx-toggle[aria-pressed="true"] { border-color: #8a9aff; color: #c8d0ff; }
+      .tempo-bar .fx-toggle.on { background: #3a3f8f; border-color: #8f96ff; color: #fff; }
+      .fx-row { position: relative; display: flex; flex-wrap: wrap; gap: 6px; max-width: 520px; padding: 16px 4px 8px; }
+      .fx-row[hidden] { display: none; }
+      .fx-row button { pointer-events: auto; flex: 1 1 0; min-width: 52px; min-height: 52px; padding: 0 8px; border-radius: 12px; background: #1c1f30e6; border: 1px solid #2e3250; color: #d8d8e0; font-size: 15px;
+        touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      .fx-row .roll, .fx-row .echo { flex-grow: 1.4; border-color: #4a5280; }
+      .fx-row button:disabled { opacity: 0.35; }
+      .fx-row button[aria-pressed="true"], .fx-row button[aria-pressed="true"]:hover:not(:disabled) { background: #2b3070; border-color: #8f96ff; color: #fff; }
+      .fx-row button.holding, .fx-row button.holding:hover { background: #3a3f8f; border-color: #c8ccff; color: #fff; }
+      .fx-hint { position: absolute; left: 4px; top: 0; padding: 1px 6px; border-radius: 6px; background: #0b0c14cc; font-size: 11px; color: #a8acc4; pointer-events: none; }
       .tempo-cells { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; height: 22px; }
       .tempo-cells span { border-radius: 3px; background: #1a1c2acc; }
       .tempo-cells span.beat { background: #2a2e48cc; }

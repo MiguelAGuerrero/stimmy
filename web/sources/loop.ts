@@ -106,9 +106,9 @@ export function startRecording(): Recording {
   return { acts: [] };
 }
 
-/** Keep an act done at `now` (seconds, the caller's clock). A loop's own acts are not kept. */
+/** Keep an act done at `now` (seconds, the caller's clock). A loop's own acts are not kept, nor what an effect made. */
 export function record(recording: Recording, act: Act, now: number): void {
-  if (isLoopOwner(act.owner)) return;
+  if (isLoopOwner(act.owner) || act.effect === true) return;
   // Waiting: a stop is not a beginning (a finger lifting that was down before).
   if (recording.start === undefined && !act.down) return;
   recording.start ??= now;
@@ -274,6 +274,33 @@ export function reshape(play: LoopPlay, loop: Loop, now: number): Act[] {
   play.loop = loop;
   play.position = wrap(now - loop.origin, loop.length);
   return released;
+}
+
+/**
+ * A roll of `play`: the next `length` beats of what it plays from where it is,
+ * over and over, starting at `now` on the shared clock (DJ software's loop
+ * roll). A hold still down at its end is let go there. Played with `reshape`;
+ * reshaping back to the loop it rolled lands where the loop would have been
+ * all along (slip), since the loop's origin never moved.
+ */
+export function rollOf(play: LoopPlay, length: number, now: number): Loop {
+  const { loop, position } = play;
+  const acts: TimedAct[] = [];
+  for (let k = 0; k * loop.length < position + length + loop.length; k++) {
+    for (const act of loop.acts) {
+      const at = act.at + k * loop.length - position;
+      if (at >= -1e-9 && at < length - 1e-9) acts.push({ ...act, at: Math.max(0, at) });
+    }
+  }
+  acts.sort((a, b) => a.at - b.at);
+  const open = new Map<string, TimedAct>();
+  for (const act of acts) {
+    const key = keyOf(act.target, act.owner);
+    if (act.down) open.set(key, act);
+    else open.delete(key);
+  }
+  for (const act of open.values()) acts.push({ target: act.target, owner: act.owner, down: false, at: length });
+  return { acts, length, origin: now };
 }
 
 /** Let go of everything a loop holds: for muting it, or removing it. */

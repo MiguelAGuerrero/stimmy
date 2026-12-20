@@ -23,6 +23,8 @@ export interface Act {
   readonly value?: number;
   /** Who does it: a finger ("pointer 1"), a key ("key f"), a pad, or a loop ("loop 2 pointer 1"). */
   readonly owner: string;
+  /** Made by an effect (an echo, a roll's repeat), not by the person: no loop records it, no effect hears it (web/sources/fx.ts). */
+  readonly effect?: boolean;
 }
 
 /** Owners that are loops, whose acts are never recorded (the feedback guard). */
@@ -35,23 +37,29 @@ export const soundSource = (id: string) => `sound:${id}`;
 export interface Acts {
   /** Do an act and tell those who listen. */
   apply(act: Act): void;
-  /** Hear every act, after it is applied. Returns a function that stops listening. */
+  /** Hear every act, after it is applied (or held back by the gate). Returns a function that stops listening. */
   listen(listener: (act: Act) => void): () => void;
+  /** Hold some acts back from the hand and the sources, still told to listeners: a roll's off beats (web/sources/fx.ts). */
+  gate(passes: ((act: Act) => boolean) | undefined): void;
   /** A Hand whose holds are acts, for the gestures, the keys and the pads. Reading is the hand's own. */
   readonly hand: Hand;
 }
 
 /**
- * Acts on `hand` and on the sources: `source(name, down, value)` starts or
- * stops the source called `name`, a start at its strength (a loop fading
- * starts a sound quieter).
+ * Acts on `hand` and on the sources: `source(name, down, value, effect)`
+ * starts or stops the source called `name`, a start at its strength (a loop
+ * fading starts a sound quieter); an effect's start sounds it once more,
+ * over what plays, never stopping a looping sound.
  */
-export function createActs(hand: Hand, source: (name: string, down: boolean, value: number) => void): Acts {
+export function createActs(hand: Hand, source: (name: string, down: boolean, value: number, effect: boolean) => void): Acts {
   const listeners = new Set<(act: Act) => void>();
+  let passes: ((act: Act) => boolean) | undefined;
   const apply = (act: Act) => {
     const target = act.target;
-    if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down, act.value);
-    else source(target.source, act.down, act.value ?? 1);
+    if (passes !== undefined && !passes(act)) {
+      // Held back: not done, but still heard (a loop records what the person did).
+    } else if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down, act.value);
+    else source(target.source, act.down, act.value ?? 1, act.effect === true);
     for (const listener of listeners) listener(act);
   };
   return {
@@ -59,6 +67,9 @@ export function createActs(hand: Hand, source: (name: string, down: boolean, val
     listen(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    gate(gate) {
+      passes = gate;
     },
     hand: {
       set: (entity, input, owner, down, value) => apply({ target: { entity, input }, down, owner, ...(value === undefined ? {} : { value }) }),

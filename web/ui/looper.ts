@@ -28,8 +28,9 @@
 // Loops are live only.
 
 import type { Acts } from "../acts.ts";
-import { advance, close, letGo, levelOf, marksOf, play, record, reshape, resize, setDecay, startRecording, type Loop, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
+import { advance, close, letGo, levelOf, marksOf, play, record, reshape, resize, rollOf, setDecay, startRecording, type Loop, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
 import { momentary, type Undo } from "./momentary.ts";
+import { busy, createFx, due, hear, passes, ROLL, setRoll } from "../sources/fx.ts";
 import { alignAdaptive, bpm, sixteenthOf, SIXTEENTH, BEATS_PER_BAR, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
 
 /** Each grid's colour on a ring's beat dots: eighths plain, sixteenths and triplets told apart. */
@@ -161,8 +162,35 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     return cell;
   });
   const grid = Object.assign(document.createElement("button"), { type: "button", className: "tempo-grid" });
-  bar.append(tempo, cells, grid);
-  container.append(hint, menu, bar, strip);
+  // FX: a toggle on the tempo bar shows the row of effects, for every loop
+  // and for what the person does now (web/sources/fx.ts). Each is momentary
+  // or latched (./momentary.ts).
+  const fxToggle = Object.assign(document.createElement("button"), { type: "button", className: "fx-toggle", textContent: "FX" });
+  fxToggle.setAttribute("aria-pressed", "false");
+  fxToggle.setAttribute("aria-label", "Effects: show the row of effects");
+  const fxRow = Object.assign(document.createElement("div"), { className: "fx-row", hidden: true });
+  const fxButton = (name: string, text: string, label: string) => {
+    const it = Object.assign(document.createElement("button"), { type: "button", className: name, textContent: text });
+    it.setAttribute("aria-label", `${label}. Tap to keep, hold for only while held`);
+    fxRow.append(it);
+    return it;
+  };
+  const rollFx = fxButton("roll", "Roll", "Roll: loops repeat their next quarter beat, and a hold repeats every quarter beat");
+  const echoFx = fxButton("echo", "Echo", "Echo: every tap and hold, yours and the loops', comes again half a beat later, weaker each time");
+  const halveFx = fxButton("halve", "½", "Halve every loop");
+  const doubleFx = fxButton("double", "×2", "Double every loop");
+  const fadeFx = fxButton("fade", "Fade", "Fade every loop: off, slow, fast");
+  const muteFx = fxButton("mute", "Mute", "Mute every loop");
+  rollFx.setAttribute("aria-pressed", "false");
+  echoFx.setAttribute("aria-pressed", "false");
+  fxRow.append(Object.assign(document.createElement("span"), { className: "fx-hint", textContent: "tap keeps · hold: only while held" }));
+  bar.append(tempo, cells, grid, fxToggle);
+  container.append(hint, menu, fxRow, bar, strip);
+  fxToggle.addEventListener("click", () => {
+    fxRow.hidden = !fxRow.hidden;
+    fxToggle.setAttribute("aria-pressed", String(!fxRow.hidden));
+    fxToggle.setAttribute("aria-label", fxRow.hidden ? "Effects: show the row of effects" : "Effects: hide the row of effects");
+  });
   /** Tap tempo's taps, in the page's seconds. */
   const taps: number[] = [];
   const tapped = () => {
@@ -343,6 +371,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     for (const act of letGo(ring.play)) acts.apply(act);
     ring.element.remove();
     rings.splice(rings.indexOf(ring), 1);
+    rolled.delete(ring);
     if (chosen === ring) closeMenu();
   };
   const openMenu = (ring: Ring) => {
@@ -382,6 +411,118 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   window.addEventListener("pointerdown", (event) => {
     if (!menu.hidden && !menu.contains(event.target as Node) && !(chosen?.element.contains(event.target as Node) ?? false)) closeMenu();
   }, { capture: true });
+
+  // The effects (web/sources/fx.ts): they hear every act, the person's and
+  // the loops', and give theirs back on the shared clock.
+  const fx = createFx();
+  acts.listen((act) => hear(fx, act, now()));
+  acts.gate((act) => passes(fx, act));
+  /** Rings rolling, with the loop each rolled from, to slip back to. */
+  const rolled = new Map<Ring, Loop>();
+  const rollOn = () => {
+    for (const act of setRoll(fx, ROLL)) acts.apply(act);
+    for (const ring of rings) {
+      if (rolled.has(ring)) continue;
+      rolled.set(ring, ring.play.loop);
+      reshapeRing(ring, rollOf(ring.play, ROLL, now()));
+    }
+    show();
+  };
+  const rollOff = () => {
+    for (const act of setRoll(fx, undefined)) acts.apply(act);
+    for (const [ring, loop] of rolled) if (alive(ring)) reshapeRing(ring, loop);
+    rolled.clear();
+    show();
+  };
+  momentary(rollFx, () => {
+    if (fx.roll === undefined) {
+      rollOn();
+      return rollOff;
+    }
+    rollOff();
+    return rollOn;
+  });
+  momentary(echoFx, () => {
+    const was = fx.echo;
+    fx.echo = !was;
+    show();
+    return () => {
+      fx.echo = was;
+      show();
+    };
+  });
+  /** Do `change` to every loop that can take it; the undo puts each back as it was. */
+  const everyLoop = (change: (ring: Ring) => Undo | undefined): Undo | undefined => {
+    const undos = rings.map(change).filter((undo): undo is Undo => undo !== undefined);
+    show();
+    if (undos.length === 0) return undefined;
+    return () => {
+      for (const undo of undos) undo();
+      show();
+    };
+  };
+  const resizeEvery = (factor: number) =>
+    everyLoop((ring) => {
+      // A rolling loop is resized when it slips back: what it rolled from changes.
+      const from = rolled.get(ring);
+      if (from !== undefined) {
+        const loop = resize(from, factor);
+        if (loop === undefined) return undefined;
+        rolled.set(ring, loop);
+        return () => alive(ring) && rolled.has(ring) && rolled.set(ring, from);
+      }
+      const loop = resize(ring.play.loop, factor);
+      if (loop === undefined) return undefined;
+      const before = ring.play.loop;
+      reshapeRing(ring, loop);
+      return () => alive(ring) && reshapeRing(ring, before);
+    });
+  momentary(halveFx, () => resizeEvery(0.5));
+  momentary(doubleFx, () => resizeEvery(2));
+  momentary(fadeFx, () => {
+    const first = rings[0];
+    if (first === undefined) return undefined;
+    const current = FADES.findIndex((f) => Math.abs(f.decay - first.play.decay) < 1e-9);
+    const next = FADES[(Math.max(0, current) + 1) % FADES.length]!.decay;
+    return everyLoop((ring) => {
+      const { decay, pass } = ring.play;
+      setDecay(ring.play, next);
+      return () => {
+        if (!alive(ring)) return;
+        ring.play.decay = decay;
+        ring.play.pass = pass;
+      };
+    });
+  });
+  momentary(muteFx, () => {
+    const muting = rings.some((ring) => !ring.play.muted);
+    return everyLoop((ring) => {
+      const was = ring.play.muted;
+      if (was === muting) return undefined;
+      setMuted(ring, muting);
+      return () => alive(ring) && setMuted(ring, was);
+    });
+  });
+  /** The FX row as things are: what is on, and what there is to act on. */
+  let fxDrawn = "";
+  const showFx = () => {
+    const first = rings[0];
+    const fade = first === undefined ? FADES[0] : (FADES.find((f) => Math.abs(f.decay - first.play.decay) < 1e-9) ?? FADES[0]);
+    const muted = rings.length > 0 && rings.every((ring) => ring.play.muted);
+    const look = `${fx.roll} ${fx.echo} ${rings.length} ${fade.name} ${muted} ${rings.map((r) => r.play.loop.length).join()}`;
+    if (look === fxDrawn) return;
+    fxDrawn = look;
+    rollFx.setAttribute("aria-pressed", String(fx.roll !== undefined));
+    echoFx.setAttribute("aria-pressed", String(fx.echo));
+    const none = rings.length === 0;
+    halveFx.disabled = none || rings.every((ring) => resize(rolled.get(ring) ?? ring.play.loop, 0.5) === undefined);
+    doubleFx.disabled = none || rings.every((ring) => resize(rolled.get(ring) ?? ring.play.loop, 2) === undefined);
+    fadeFx.disabled = none;
+    muteFx.disabled = none;
+    fadeFx.textContent = `Fade ${fade.name}`;
+    muteFx.textContent = muted ? "Unmute" : "Mute";
+    fxToggle.classList.toggle("on", fx.roll !== undefined || fx.echo);
+  };
 
   let drawn = "";
   const show = () => {
@@ -436,6 +577,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const showAll = () => {
     show();
     showBar();
+    showFx();
   };
   showAll();
 
@@ -448,6 +590,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         // Faded out by its decay: it ends by itself.
         if (ring.play.faded) removeRing(ring);
       }
+      for (const act of due(fx, beats)) acts.apply(act);
     },
     update() {
       // Steps have caught up with this frame: the clock is read from here.
@@ -455,7 +598,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       showAll();
     },
     // Armed counts: the clock must run from the press. A muted loop keeps its time, so it counts too.
-    active: () => recording !== undefined || rings.length > 0,
+    active: () => recording !== undefined || rings.length > 0 || busy(fx),
     leave() {
       closeMenu();
       if (recording?.start !== undefined) closeNow(now());

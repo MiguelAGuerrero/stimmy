@@ -151,3 +151,12 @@ The line they draw is ours: **material** (loops, sounds) and **how it is played*
 - Keeping a loop: saving it as a sound without audio, which the Sounds list could show.
 - Binding a gesture to Loop (a two-finger hold, say).
 - The other operations: echo, propagation, ramps on a repeat's period.
+
+**As built (step 103):** the effects left the ring's menu for a row of their own. **FX** on the tempo bar shows Roll, Echo, ½, ×2, Fade and Mute. Each is momentary or latched, and acts on every loop and on what the person plays now.
+
+The effects are one pure module, `web/sources/fx.ts`. It hears every act and gives its own back on the shared clock.
+- **Echo** repeats acts half a beat apart, each 0.55 as strong.
+- **Roll** repeats a live hold every quarter beat, and rolls each loop with `rollOf`, which slips back on release.
+
+An effect's acts are marked `effect`, so loops record only what the person did. The ring's menu keeps its per-loop effects.
+
