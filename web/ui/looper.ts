@@ -55,6 +55,8 @@ const R = 27;
 export interface LooperHooks {
   /** A source's name for people: a sound's own name for `sound:<id>`. */
   readonly sourceName?: (source: string) => string;
+  /** The sounds that have slices (a beat or more), each with its slices in seconds. */
+  readonly sliceable?: () => readonly { readonly id: string; readonly name: string; readonly slices: readonly { readonly start: number; readonly end: number }[] }[];
   /** Seconds a beat: the metronome's period. */
   readonly period: () => number;
   /** Set it, from tap tempo. */
@@ -204,6 +206,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   rollFx.setAttribute("aria-pressed", "false");
   echoFx.setAttribute("aria-pressed", "false");
   fxRow.append(Object.assign(document.createElement("span"), { className: "fx-hint", textContent: "tap keeps · hold: only while held" }));
+  const slicesFx = fxButton("slices", "Slices", "Slices: a pad for each beat of each sound, playing to the next beat");
+  slicesFx.setAttribute("aria-pressed", "false");
+  /** Slices: a sound's beats as pads, each playing to the next beat (web/sources/slices.ts). */
+  const sliceRow = Object.assign(document.createElement("div"), { className: "slice-row", hidden: true });
+  fxRow.append(sliceRow);
   /** Mute groups: every loop's stems, a chip mutes that part in every loop. */
   const fxStems = Object.assign(document.createElement("div"), { className: "loop-stems fx-stems" });
   fxRow.append(fxStems);
@@ -638,6 +645,45 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       };
     });
   });
+  slicesFx.addEventListener("click", () => {
+    sliceRow.hidden = !sliceRow.hidden;
+    slicesFx.setAttribute("aria-pressed", String(!sliceRow.hidden));
+    sliceRow.dataset.look = "";
+    showSlices();
+  });
+  const showSlices = () => {
+    if (sliceRow.hidden) return;
+    const sounds = hooks.sliceable?.() ?? [];
+    const look = sounds.map((sound) => `${sound.id}:${sound.name}:${sound.slices.map((x) => x.start.toFixed(3)).join(",")}`).join("|");
+    if (sliceRow.dataset.look === look) return;
+    sliceRow.dataset.look = look;
+    sliceRow.replaceChildren();
+    if (sounds.length === 0) {
+      sliceRow.append(Object.assign(document.createElement("p"), { className: "slice-none", textContent: "No sound has beats yet: mark beats on a sound in Edit, and each becomes a slice." }));
+      return;
+    }
+    for (const sound of sounds) {
+      const group = Object.assign(document.createElement("div"), { className: "slice-group" });
+      group.append(Object.assign(document.createElement("span"), { className: "slice-name", textContent: sound.name }));
+      sound.slices.forEach((slice, n) => {
+        const pad = Object.assign(document.createElement("button"), { type: "button", className: "slice-pad" });
+        pad.innerHTML = `<b>${n + 1}</b><small>${slice.start.toFixed(2)} s</small>`;
+        pad.setAttribute("aria-label", `${sound.name}, slice ${n + 1}: from ${slice.start.toFixed(2)} to ${slice.end.toFixed(2)} seconds`);
+        const fire = () => acts.apply({ target: { source: `sound:${sound.id}#${n}` }, down: true, owner: "pad" });
+        // Played as the finger comes down, as a pad is; a key's click has no press.
+        pad.addEventListener("pointerdown", (event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          fire();
+        });
+        pad.addEventListener("click", (event) => {
+          if (event.detail === 0) fire();
+        });
+        group.append(pad);
+      });
+      sliceRow.append(group);
+    }
+  };
   /** A fill held: marks whose trig is "fill" play. Loops made meanwhile join it. */
   let filling = false;
   const setFill = (on: boolean) => {
@@ -667,6 +713,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const muted = rings.length > 0 && rings.every((ring) => ring.play.muted);
     const look = `${fx.roll} ${fx.echo} ${filling} ${rings.length} ${fade.name} ${muted} ${rings.map((r) => r.play.loop.length).join()}`;
     showStems(fxStems, playing());
+    showSlices();
     if (look === fxDrawn) return;
     fxDrawn = look;
     rollFx.setAttribute("aria-pressed", String(fx.roll !== undefined));

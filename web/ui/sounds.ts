@@ -11,7 +11,8 @@
 
 import { inMemory, type SoundRecord, type SoundStore } from "../audio/store.ts";
 import { monoSamples, peaksOf, trimmed, type Player, type Span } from "../audio/player.ts";
-import { marksIn, partOf } from "../sources/trim.ts";
+import { marksIn, partOf, type Part } from "../sources/trim.ts";
+import { slicesOf } from "../sources/slices.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { followClip, type Mark } from "../sources/clip.ts";
@@ -169,6 +170,10 @@ export interface Sounds {
   restart(id: string, strength?: number): void;
   /** Sound it once more over what plays, at a strength: an effect's start (an echo, a roll), never stopping a looping sound. */
   hit(id: string, strength?: number): void;
+  /** A sound's slices: from each beat to the next (web/sources/slices.ts). */
+  slices(id: string): readonly Part[];
+  /** Play slice `n` of a sound over what plays, with the marks in it. */
+  playSlice(id: string, n: number, strength?: number): void;
   stop(id: string): void;
 }
 
@@ -859,6 +864,15 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         show();
         hooks.changed();
       } else void play(record, 0, undefined, false, true, record.loop ?? false, undefined, strength);
+    },
+    slices(id) {
+      const record = sounds.find((sound) => sound.id === id);
+      return record === undefined ? [] : slicesOf(record.marks, partOf(record));
+    },
+    playSlice(id, n, strength = 1) {
+      const record = sounds.find((sound) => sound.id === id);
+      const slice = record === undefined ? undefined : slicesOf(record.marks, partOf(record))[n];
+      if (record !== undefined && slice !== undefined) void play(record, slice.start, undefined, false, true, false, slice, strength);
     },
     hit(id, strength = 1) {
       const record = sounds.find((sound) => sound.id === id);

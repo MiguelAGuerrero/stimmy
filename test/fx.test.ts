@@ -174,3 +174,19 @@ test("conditional trigs: marks given at close; each condition plays on its passe
   assert.equal(names(advance(playing, 0.1)), "", "into pass 1: the hold's start is skipped");
   assert.equal(names(advance(playing, 0.8)), "hit up,pad down", "pass 1: the hold's starts are skipped, its stop is not");
 });
+
+test("slices: each beat starts a slice that runs to the next, the last to the part's end; sources name them", async () => {
+  const { slicesOf, parseSoundSource, sliceSource } = await import("../web/sources/slices.ts");
+  const marks = [
+    { word: "hit", at: 0.9, strength: 1 },
+    { word: "hit", at: 0.1, strength: 1 },
+    { word: "hit", at: 0.105, strength: 1 },
+    { word: "note", start: 0.2, end: 0.6, strength: 1 },
+    { word: "hit", at: 1.5, strength: 1 },
+  ];
+  assert.deepEqual(slicesOf(marks, { start: 0, end: 2 }), [{ start: 0.1, end: 0.9 }, { start: 0.9, end: 1.5 }, { start: 1.5, end: 2 }]);
+  assert.deepEqual(slicesOf(marks, { start: 0.5, end: 1.2 }), [{ start: 0.9, end: 1.2 }], "within the part that plays");
+  assert.deepEqual(parseSoundSource(sliceSource("abc", 2)), { id: "abc", slice: 2 });
+  assert.deepEqual(parseSoundSource("sound:abc"), { id: "abc" });
+  assert.equal(parseSoundSource("metronome"), undefined);
+});

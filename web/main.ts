@@ -38,6 +38,7 @@ import { attachSounds, type Sounds } from "./ui/sounds.ts";
 import { useInputs } from "./vocabulary.ts";
 import { attachSoundboard, type Soundboard } from "./ui/soundboard.ts";
 import { createActs, soundSource } from "./acts.ts";
+import { parseSoundSource } from "./sources/slices.ts";
 import { attachLooper } from "./ui/looper.ts";
 import { createPlayer } from "./audio/player.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
@@ -175,8 +176,14 @@ const hand = createHand();
  * named by kind: `sound:<id>`.
  */
 const acts = createActs(hand, (name, down, value, effect) => {
-  const id = /^sound:(.+)$/.exec(name)?.[1];
-  if (id === undefined) return;
+  const source = parseSoundSource(name);
+  if (source === undefined) return;
+  const { id } = source;
+  // A slice plays its stretch over what plays, whoever starts it.
+  if (source.slice !== undefined) {
+    if (down) sounds?.playSlice(id, source.slice, value);
+    return;
+  }
   if (effect) {
     if (down) sounds?.hit(id, value);
   } else if (down) sounds?.restart(id, value);
@@ -184,10 +191,12 @@ const acts = createActs(hand, (name, down, value, effect) => {
 });
 /** Loops of what the person did, in Play (ui/looper.ts): stepped with the scene. */
 const looper = attachLooper(document.querySelector("#looper")!, acts, {
-  sourceName: (source) => {
-    const id = /^sound:(.+)$/.exec(source)?.[1];
-    return sounds?.list().find((sound) => sound.id === id)?.name ?? source;
+  sourceName: (name) => {
+    const source = parseSoundSource(name);
+    const sound = sounds?.list().find((it) => it.id === source?.id)?.name ?? name;
+    return source?.slice === undefined ? sound : `${sound} ${source.slice + 1}`;
   },
+  sliceable: () => (sounds?.list() ?? []).map(({ id, name }) => ({ id, name, slices: sounds!.slices(id) })).filter((sound) => sound.slices.length > 0),
   // The tempo is the metronome's: one beat a period.
   period: () => sources.find((source) => source.name === "metronome")!.settings.period!.value,
   setPeriod: (period) => {

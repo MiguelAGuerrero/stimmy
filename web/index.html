@@ -172,6 +172,15 @@
       .fx-row button:disabled { opacity: 0.35; }
       .fx-row button[aria-pressed="true"], .fx-row button[aria-pressed="true"]:hover:not(:disabled) { background: #2b3070; border-color: #8f96ff; color: #fff; }
       .fx-row button.holding, .fx-row button.holding:hover { background: #3a3f8f; border-color: #c8ccff; color: #fff; }
+      .fx-row .slice-row, .fx-row .fx-stems { flex-basis: 100%; }
+      .slice-row { display: flex; flex-direction: column; gap: 6px; }
+      .slice-row[hidden] { display: none; }
+      .slice-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      .slice-name { flex-basis: 100%; font-size: 12px; color: #ffd35a; text-shadow: 0 1px 2px #000; }
+      .fx-row .slice-pad { flex: 1 1 0; min-width: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; border-color: #6b5a2a; }
+      .fx-row .slice-pad small { font-size: 10px; color: #a8acc4; }
+      .fx-row .slice-pad:active { background: #4a3f1c; border-color: #ffd35a; }
+      .slice-none { margin: 0; padding: 6px 8px; border-radius: 8px; background: #0b0c14cc; font-size: 12px; color: #a8acc4; }
       .fx-hint { position: absolute; left: 4px; top: 0; padding: 1px 6px; border-radius: 6px; background: #0b0c14cc; font-size: 11px; color: #a8acc4; pointer-events: none; }
       .tempo-cells { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; height: 22px; }
       .tempo-cells span { border-radius: 3px; background: #1a1c2acc; }
