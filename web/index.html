@@ -186,6 +186,17 @@
       .loop-stems[hidden] { display: none; }
       .loop-stems .stem { pointer-events: auto; flex: none; min-width: 0; min-height: 36px; padding: 0 10px; border-radius: 18px; background: #12131ce6; border: 1.5px solid var(--stem); color: #e8ebff; font-size: 13px; }
       .loop-stems .stem.off { border-style: dashed; color: #8a8ea8; text-decoration: line-through; opacity: 0.7; }
+      /* Trigs: the ring drawn large, a mark touched, then when it plays (conditional trigs). */
+      .loop-trigs { flex-basis: 100%; display: flex; gap: 10px; align-items: center; }
+      .loop-trigs[hidden] { display: none; }
+      .trigs-ring { flex: none; width: 168px; height: 168px; }
+      .trigs-ring .trig { cursor: pointer; }
+      .trigs-side { flex: 1; min-width: 0; }
+      .trigs-say { margin: 0 0 6px; font-size: 12px; color: #a8acc4; }
+      .trigs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .loop-menu .trig-chip { min-height: 36px; padding: 0 10px; border-radius: 18px; font-size: 13px; }
+      .loop-menu .trig-chip[aria-pressed="true"], .loop-menu .trig-chip[aria-pressed="true"]:hover:not(:disabled) { background: #2b3070; border-color: #8f96ff; color: #fff; }
+      .loop-menu .trigs-button[aria-expanded="true"] { border-color: #8f96ff; color: #fff; }
       .loop-ring.echoing { opacity: 0.45; animation: echoing 1s ease-in-out infinite alternate; }
       @keyframes echoing { to { opacity: 0.15; } }
       .loop-menu button { min-height: 44px; padding: 0 10px; border-radius: 10px; background: #1c1f30; border: 1px solid #2e3250; color: #d8d8e0; font-size: 14px; }

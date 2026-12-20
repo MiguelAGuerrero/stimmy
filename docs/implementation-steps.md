@@ -1583,6 +1583,32 @@ Measured (bench, desktop CPU): drawing 1,951 tiles 12.5 ms → 3.6 ms; the manda
 
 Checked: type check, tests (3 new in `test/draw.test.ts`: order by layer and a component's own layer, hidden entities left out, growth past the first buffer), build; in a browser, the same scenes read back from an offscreen target give the same pixels on WebGPU and WebGL2, and the same as the old renderer to within 4 edge pixels in 90,000 (this caught `where`, a reserved word in WGSL, as an attribute name); each scene on an emulated phone at rest, held and tapped, and the panels, with no page errors.
 
+### Step 105: conditional trigs and Fill (the rest of docs/mockups/dj.html, 6)
+
+A loop can vary from pass to pass, the same way every time (after Elektron's conditional trigs).
+
+- **Trigs**, in a ring's menu, opens the loop drawn large with a dot for each mark. Touch a mark, then choose when it plays:
+  - always
+  - 1 of 2
+  - every 4th
+  - not 1st
+  - fill
+  - 50%, seeded, so the same passes every time
+- A mark with a condition is drawn hollow and dashed, with its condition beside it. The middle shows "pass n of 4".
+- **Fill**, in the FX row, is momentary or latched: while it is on, marks set to "fill" play.
+- **Pure** (`web/sources/loop.ts`):
+  - `close` gives each act a `mark`: a hold's start, its changes of strength and its stop share one, so halving, doubling and rolling keep it.
+  - `playsOn(condition, pass, mark, fill)` decides.
+  - `LoopPlay` keeps `conditions`, `count` (passes from 0, whatever the decay) and `fill`.
+  - A condition gates starts only: a stop always plays, so a hold never stays down.
+
+Differs from the mockup: Trigs opens in the ring's menu, not by opening the ring itself, so that a tap on a ring still mutes it.
+
+Checked: type check, 347 tests (1 new), build. On an emulated iPhone, a 2-beat loop of a tap and the wind-up pad:
+- Trigs showed 3 marks; the wind-up's mark set to 1 of 2 read "1 of 2", and it started 2 times in 8 s (4 passes).
+- Set to fill, it played none in 4 s; with Fill latched in the FX row, 2.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

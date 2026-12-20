@@ -28,7 +28,7 @@
 // Loops are live only.
 
 import type { Acts, Target } from "../acts.ts";
-import { advance, close, lastActs, letGo, levelOf, marksOf, play, record, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, startRecording, type Loop, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
+import { advance, close, CONDITIONS, lastActs, type Condition, letGo, levelOf, marksOf, play, record, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, startRecording, type Loop, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { busy, createFx, due, echoOut, hear, passes, pending, ROLL, setRoll } from "../sources/fx.ts";
 import { alignAdaptive, bpm, sixteenthOf, SIXTEENTH, BEATS_PER_BAR, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
@@ -150,7 +150,19 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   echoOutButton.setAttribute("aria-label", "Echo out: stop it softly, its last beat echoing a beat apart, weaker each time, until it is gone");
   /** The ring's stems: a chip per input or sound it acts on, tapped to mute just that part. */
   const stems = Object.assign(document.createElement("div"), { className: "loop-stems" });
-  menu.append(mute, halve, double, fade, echoOutButton, remove, stems);
+  const trigsButton = Object.assign(document.createElement("button"), { type: "button", textContent: "Trigs", className: "trigs-button" });
+  trigsButton.setAttribute("aria-expanded", "false");
+  trigsButton.setAttribute("aria-label", "Trigs: choose when each mark plays, pass by pass");
+  /** Conditional trigs: the ring drawn large, a mark touched, then when it plays. */
+  const trigs = Object.assign(document.createElement("div"), { className: "loop-trigs", hidden: true });
+  const trigsRing = document.createElementNS(SVG, "svg");
+  trigsRing.setAttribute("viewBox", "0 0 64 64");
+  trigsRing.setAttribute("class", "trigs-ring");
+  const trigsChips = Object.assign(document.createElement("div"), { className: "trigs-chips" });
+  const trigsSay = Object.assign(document.createElement("p"), { className: "trigs-say" });
+  trigs.append(trigsRing, Object.assign(document.createElement("div"), { className: "trigs-side" }));
+  trigs.lastElementChild!.append(trigsSay, trigsChips);
+  menu.append(mute, halve, double, fade, echoOutButton, trigsButton, remove, stems, trigs);
   /** The recording's ring, while recording. */
   const draft = document.createElement("div");
   draft.className = "loop-ring recording";
@@ -187,6 +199,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const doubleFx = fxButton("double", "×2", "Double every loop");
   const fadeFx = fxButton("fade", "Fade", "Fade every loop: off, slow, fast");
   const muteFx = fxButton("mute", "Mute", "Mute every loop");
+  const fillFx = fxButton("fill", "Fill", "Fill: marks set to play in a fill play now");
+  fillFx.setAttribute("aria-pressed", "false");
   rollFx.setAttribute("aria-pressed", "false");
   echoFx.setAttribute("aria-pressed", "false");
   fxRow.append(Object.assign(document.createElement("span"), { className: "fx-hint", textContent: "tap keeps · hold: only while held" }));
@@ -290,6 +304,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     head.setAttribute("fill", "#fff");
     const length = Object.assign(document.createElement("span"), { className: "loop-length" });
     element.append(svg, length);
+    playing.fill = filling;
     const ring: Ring = { play: playing, element, svg, head, trail, length };
     drawRing(ring);
     rings.push(ring);
@@ -367,6 +382,67 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       into.append(chip);
     }
   };
+  /** The mark chosen in Trigs. */
+  let trigMark: number | undefined;
+  const conditionName = (c: Condition) => CONDITIONS.find((x) => x.condition === c)!.name;
+  /** Trigs for `ring`: its starts as dots to touch, the chosen one's conditions as chips. */
+  const showTrigs = (ring: Ring) => {
+    const { loop, conditions } = ring.play;
+    const starts = loop.acts.filter((act) => act.down && act.mark !== undefined);
+    const marks = [...new Set(starts.map((act) => act.mark!))];
+    if (trigMark === undefined || !marks.includes(trigMark)) trigMark = marks[0];
+    let svg = `<circle cx="32" cy="32" r="${R}" stroke="#2e3250" stroke-width="2" fill="#12131c"/>`;
+    const seen = new Set<number>();
+    for (const act of starts) {
+      const mark = act.mark!;
+      const [x, y] = point(act.at / loop.length, R);
+      const colour = "entity" in act.target ? SHAPE_COLOURS[wordOf(act.target.input)?.shape ?? "moment"] : SOURCE_COLOUR;
+      const condition = conditions.get(mark) ?? "always";
+      const chosenHere = mark === trigMark;
+      svg += `<g data-mark="${mark}" class="trig${chosenHere ? " chosen" : ""}">`;
+      svg += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="7" fill="transparent"/>`;
+      if (chosenHere) svg += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="5.5" fill="none" stroke="#fff" stroke-width="1"/>`;
+      svg += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="3.4" fill="${condition === "always" ? colour : "#12131c"}" stroke="${colour}" stroke-width="1.4"${condition === "always" ? "" : ` stroke-dasharray="1.6 1"`}/>`;
+      if (condition !== "always" && !seen.has(mark)) {
+        const [lx, ly] = point(act.at / loop.length, R - 13);
+        svg += `<text x="${lx.toFixed(2)}" y="${(ly + 1.2).toFixed(2)}" font-size="3.4" fill="#c8ccff" text-anchor="middle">${conditionName(condition)}</text>`;
+      }
+      seen.add(mark);
+      svg += `</g>`;
+    }
+    svg += `<text x="32" y="33.5" font-size="4" fill="#8a8ea8" text-anchor="middle">pass ${(ring.play.count % 4) + 1} of 4</text>`;
+    trigsRing.innerHTML = svg;
+    const chosenCondition = trigMark === undefined ? undefined : (conditions.get(trigMark) ?? "always");
+    trigsSay.textContent = trigMark === undefined ? "No marks to set." : "Touch a mark, then when it plays:";
+    if (trigsChips.dataset.look !== `${trigMark} ${chosenCondition}`) {
+      trigsChips.dataset.look = `${trigMark} ${chosenCondition}`;
+      trigsChips.replaceChildren(
+        ...CONDITIONS.map(({ condition, name }) => {
+          const chip = Object.assign(document.createElement("button"), { type: "button", className: "trig-chip", textContent: name });
+          chip.disabled = trigMark === undefined;
+          chip.setAttribute("aria-pressed", String(condition === chosenCondition));
+          chip.addEventListener("click", () => {
+            if (trigMark === undefined) return;
+            if (condition === "always") ring.play.conditions.delete(trigMark);
+            else ring.play.conditions.set(trigMark, condition);
+            showTrigs(ring);
+          });
+          return chip;
+        }),
+      );
+    }
+  };
+  trigsRing.addEventListener("click", (event) => {
+    const mark = (event.target as Element).closest?.("[data-mark]")?.getAttribute("data-mark");
+    if (mark == null || chosen === undefined) return;
+    trigMark = Number(mark);
+    showTrigs(chosen);
+  });
+  trigsButton.addEventListener("click", () => {
+    trigs.hidden = !trigs.hidden;
+    trigsButton.setAttribute("aria-expanded", String(!trigs.hidden));
+    if (chosen !== undefined && !trigs.hidden) showTrigs(chosen);
+  });
   /** The menu's buttons as the ring now is: what it can still do, and its fade. */
   const showMenu = (ring: Ring) => {
     showStems(stems, [ring]);
@@ -424,6 +500,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     if (chosen === ring) closeMenu();
   };
   const openMenu = (ring: Ring) => {
+    if (chosen !== ring) {
+      trigs.hidden = true;
+      trigsButton.setAttribute("aria-expanded", "false");
+      trigMark = undefined;
+    }
     chosen = ring;
     showMenu(ring);
     menu.hidden = false;
@@ -557,6 +638,18 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       };
     });
   });
+  /** A fill held: marks whose trig is "fill" play. Loops made meanwhile join it. */
+  let filling = false;
+  const setFill = (on: boolean) => {
+    filling = on;
+    for (const ring of rings) ring.play.fill = on;
+    show();
+  };
+  momentary(fillFx, () => {
+    const was = filling;
+    setFill(!was);
+    return () => setFill(was);
+  });
   momentary(muteFx, () => {
     const muting = rings.some((ring) => !ring.play.muted);
     return everyLoop((ring) => {
@@ -572,11 +665,12 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const first = rings[0];
     const fade = first === undefined ? FADES[0] : (FADES.find((f) => Math.abs(f.decay - first.play.decay) < 1e-9) ?? FADES[0]);
     const muted = rings.length > 0 && rings.every((ring) => ring.play.muted);
-    const look = `${fx.roll} ${fx.echo} ${rings.length} ${fade.name} ${muted} ${rings.map((r) => r.play.loop.length).join()}`;
+    const look = `${fx.roll} ${fx.echo} ${filling} ${rings.length} ${fade.name} ${muted} ${rings.map((r) => r.play.loop.length).join()}`;
     showStems(fxStems, playing());
     if (look === fxDrawn) return;
     fxDrawn = look;
     rollFx.setAttribute("aria-pressed", String(fx.roll !== undefined));
+    fillFx.setAttribute("aria-pressed", String(filling));
     echoFx.setAttribute("aria-pressed", String(fx.echo));
     const none = rings.length === 0;
     halveFx.disabled = none || rings.every((ring) => resize(rolled.get(ring) ?? ring.play.loop, 0.5) === undefined);
@@ -604,6 +698,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         "aria-label",
         state === "idle" ? "Record a loop" : state === "armed" ? "Waiting for your first touch: press to cancel" : "Recording: press to close the loop",
       );
+    }
+    // Trigs open: its pass counter moves on, drawn when the pass changes.
+    if (!trigs.hidden && chosen !== undefined && trigs.dataset.count !== `${chosen.play.count}`) {
+      trigs.dataset.count = `${chosen.play.count}`;
+      showTrigs(chosen);
     }
     if (recording?.start !== undefined) draft.innerHTML = `<svg viewBox="0 0 64 64">${ringMarks(recording.acts, Math.max(elapsed, 0.001), true)}</svg>`;
     for (const ring of rings) {

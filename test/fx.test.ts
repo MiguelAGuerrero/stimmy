@@ -147,3 +147,30 @@ test("Echo Out: a loop's last beat echoes a beat apart, weaker each time; then n
   due(fx, 100);
   assert.equal(pending(fx, "loop 1 "), false);
 });
+
+test("conditional trigs: marks given at close; each condition plays on its passes; a stop always plays", async () => {
+  const { playsOn } = await import("../web/sources/loop.ts");
+  const recording = startRecording();
+  record(recording, hold(true), 0);
+  record(recording, hold(true, 0.5), 0.05);
+  record(recording, hold(false), 0.1);
+  record(recording, pad(true), 0.5);
+  const loop = close(recording, 1)!;
+  assert.deepEqual(loop.acts.map((a) => a.mark), [0, 0, 0, 1]);
+  const passes = (c: Parameters<typeof playsOn>[0]) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => (playsOn(c, n, 0, false) ? 1 : 0)).join("");
+  assert.equal(passes("always"), "11111111");
+  assert.equal(passes("1:2"), "10101010");
+  assert.equal(passes("4th"), "00010001");
+  assert.equal(passes("not1st"), "01111111");
+  assert.equal(passes("fill"), "00000000");
+  assert.equal(passes("half"), passes("half"), "seeded: the same every time");
+  const half = passes("half");
+  assert.ok(half.includes("1") && half.includes("0"));
+  // In a loop: mark 0 on 1 of 2.
+  const playing = play(loop, 1, 0);
+  playing.conditions.set(0, "1:2");
+  const names = (acts: readonly Act[]) => acts.map((a) => `${"entity" in a.target ? "hit" : "pad"} ${a.down ? "down" : "up"}`).join(",");
+  assert.equal(names(advance(playing, 0.95)), "hit down,hit down,hit up,pad down");
+  assert.equal(names(advance(playing, 0.1)), "", "into pass 1: the hold's start is skipped");
+  assert.equal(names(advance(playing, 0.8)), "hit up,pad down", "pass 1: the hold's starts are skipped, its stop is not");
+});

@@ -31,6 +31,40 @@ import { isLoopOwner, LOOP_OWNER, type Act, type Target } from "../acts.ts";
 /** An act at a time from the loop's start. */
 export interface TimedAct extends Act {
   readonly at: number;
+  /** Which mark of the loop it belongs to: a hold's start, its changes and its stop share one. Given at close. */
+  readonly mark?: number;
+}
+
+/**
+ * When a mark plays, pass by pass (Elektron's conditional trigs): on every
+ * pass, on 1 of 2, on every 4th, on all but the 1st, only during a fill
+ * (held), or on half the passes, the same half every time (seeded).
+ */
+export type Condition = "always" | "1:2" | "4th" | "not1st" | "fill" | "half";
+export const CONDITIONS: readonly { readonly condition: Condition; readonly name: string }[] = [
+  { condition: "always", name: "always" },
+  { condition: "1:2", name: "1 of 2" },
+  { condition: "4th", name: "every 4th" },
+  { condition: "not1st", name: "not 1st" },
+  { condition: "fill", name: "fill" },
+  { condition: "half", name: "50%" },
+];
+
+/** Whether a mark with `condition` plays on pass `count` (from 0) of its loop. Pure: the same pass, the same answer. */
+export function playsOn(condition: Condition, count: number, mark: number, fill: boolean): boolean {
+  switch (condition) {
+    case "always": return true;
+    case "1:2": return count % 2 === 0;
+    case "4th": return count % 4 === 3;
+    case "not1st": return count > 0;
+    case "fill": return fill;
+    case "half": {
+      // A fixed hash of the pass and the mark: even chance, repeated exactly.
+      let h = (Math.imul(count + 1, 0x9e3779b1) ^ Math.imul(mark + 1, 0x85ebca77)) >>> 0;
+      h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
+      return ((h ^ (h >>> 12)) & 1) === 0;
+    }
+  }
 }
 // An act keeps its value, so a soft act replays soft.
 
@@ -91,6 +125,12 @@ export interface LoopPlay {
   faded: boolean;
   /** Stems muted: the targets (`targetKey`) whose acts it does not do, the rest playing on. */
   readonly silenced: Set<string>;
+  /** When each mark plays, by mark; missing, always. */
+  readonly conditions: Map<number, Condition>;
+  /** Passes played since it began, counted from 0 whatever its decay: what conditions read. */
+  count: number;
+  /** A fill is held: marks set to "fill" play. */
+  fill: boolean;
 }
 
 /** What a loop's passes give now, as a share of their strength. */
@@ -122,16 +162,17 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
   if (recording.start === undefined || recording.acts.length === 0) return undefined;
   const start = recording.start;
   // The acts kept: a stop needs its start; given again while down is a change of strength.
-  const kept: { act: TimedAct; votes: boolean; startedAt?: number }[] = [];
+  const kept: { act: TimedAct; votes: boolean; startedAt?: number; mark: number }[] = [];
   const down = new Map<string, number>();
+  let marks = 0;
   for (const act of recording.acts) {
     const key = keyOf(act.target, act.owner);
     if (act.down) {
       const again = down.has(key);
       if (!again) down.set(key, kept.length);
-      kept.push({ act, votes: !again });
+      kept.push({ act, votes: !again, mark: again ? kept[down.get(key)!]!.mark : marks++ });
     } else if (down.has(key)) {
-      kept.push({ act, votes: false, startedAt: down.get(key)! });
+      kept.push({ act, votes: false, startedAt: down.get(key)!, mark: kept[down.get(key)!]!.mark });
       down.delete(key);
     }
   }
@@ -147,11 +188,11 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
   const acts: TimedAct[] = kept.map((k, i) => {
     // A stop never comes before its own start, wherever the two landed.
     const t = k.startedAt === undefined ? at(i) : Math.max(at(i), at(k.startedAt));
-    return { ...k.act, at: within(t) };
+    return { ...k.act, at: within(t), mark: k.mark };
   });
   // A hold still down is let go at the end. A source started plays out: it is
   // not stopped, as a finger lifting from a pad does not stop its sound.
-  for (const i of down.values()) if ("entity" in kept[i]!.act.target) acts.push({ ...kept[i]!.act, down: false, at: length });
+  for (const i of down.values()) if ("entity" in kept[i]!.act.target) acts.push({ ...kept[i]!.act, down: false, at: length, mark: kept[i]!.mark });
   // In order of time; acts that land together keep the order they came in (a tap's start before its stop).
   acts.sort((a, b) => a.at - b.at);
   if (placed?.grids === undefined) return { acts, length, origin };
@@ -167,7 +208,7 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
  * that is its beginning.
  */
 export function play(loop: Loop, n: number, now = loop.origin): LoopPlay {
-  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map(), decay: 0, pass: 0, faded: false, silenced: new Set() };
+  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map(), decay: 0, pass: 0, faded: false, silenced: new Set(), conditions: new Map(), count: 0, fill: false };
 }
 
 /**
@@ -189,6 +230,13 @@ function track(play: LoopPlay, act: Act): void {
  * start of the stretch counts; one at its end waits for the next. The holds
  * let go at the very end of the loop come before it wraps.
  */
+/** Whether an act plays on this pass by its mark's condition. A stop always does: a hold must never stay down. */
+const plays = (play: LoopPlay, act: TimedAct): boolean => {
+  if (!act.down || act.mark === undefined) return true;
+  const condition = play.conditions.get(act.mark);
+  return condition === undefined || playsOn(condition, play.count, act.mark, play.fill);
+};
+
 export function advance(play: LoopPlay, dt: number): Act[] {
   if (play.faded) return [];
   const { acts, length } = play.loop;
@@ -197,7 +245,7 @@ export function advance(play: LoopPlay, dt: number): Act[] {
   const due: Act[] = [];
   const take = (a: number, b: number, end: boolean) => {
     const level = levelOf(play);
-    for (const act of acts) if (act.at >= a && (act.at < b || (end && act.at <= b)) && !play.silenced.has(targetKey(act.target))) due.push(as(play, act, level));
+    for (const act of acts) if (act.at >= a && (act.at < b || (end && act.at <= b)) && !play.silenced.has(targetKey(act.target)) && plays(play, act)) due.push(as(play, act, level));
   };
   if (to < length) {
     take(from, to, false);
@@ -205,6 +253,7 @@ export function advance(play: LoopPlay, dt: number): Act[] {
     // Several passes in one stretch are not expected (a step is far shorter than a loop); one wrap is taken.
     take(from, length, true);
     to = (to - length) % length;
+    play.count++;
     if (play.decay > 0) play.pass++;
     // Faded below hearing: what it holds is let go, and it ends.
     if (play.decay > 0 && levelOf(play) < FADED) {
