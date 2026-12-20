@@ -2,7 +2,7 @@
 
 The owner's direction after step 102: before going further, align with best practice for scenes of **n items** (petals, tiles, particles), which the owner always wants, so that the architecture is set up for performance. And let a signal **travel** through them, not reach every copy at once: tap the middle of a particle field and the nearest particles answer first, the answer spreading outwards; or some other order decides who answers, and when.
 
-Status: **being built**: the bench and the drawing (C) are in, step 105; the compiled engine (A), step 112; copies as lanes (B, its engine half), step 113. The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
+Status: **being built**: the bench and the drawing (C) are in, step 105; the compiled engine (A), step 112; copies as lanes (B), steps 113 (the engine) and 115 (the editor). The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
 
 ## Where it stands: measured
 
@@ -199,4 +199,10 @@ Held to the reference: `test/lanes.test.ts` steps the tessellation's copies as l
 | 1,951 tiles | 26 ms | 2.3 ms (45 ms before step 112: about 20 times faster) |
 
 The plan's test was 2,000 copies in 1.5 ms: 2.3 ms, close. What is left is the scene's work done copy by copy outside the engine: what each copy hears from the signals (`gather`), its inputs shaped, an object of inputs a copy each step. **Not changed**: drawing, whose cost for 1,951 tiles (about 5 ms, the bench's `pack`) is laying out each copy's components from its values; reading the values straight from the columns into the rows, once a group, is the next gain there.
+
+## As built (step 115): copies as lanes, the editor
+
+The other half of B, as the owner chose. In the **Hierarchy** a group is **one row, `tile ×61`**, with the copy being watched beside it; a touch selects that copy (the one last picked in the scene, else the first). Its meter and colour are the watched copy's (reading all 1,951 copies each frame would cost what lanes saved); its eye hides every copy; what belongs to any copy is listed under the row. The **Inspector** heads a copy as the group (`tile ×61`, "watching tile 33") and its edits go to every copy (step 113). **Moving** a copy, by its position fields or reset, moves the whole group by the same amount (`moveEntity`), so the pattern keeps its shape.
+
+Not changed: a route or a parent still names one copy ("tile 3"), not the group; naming the group waits until something needs it. Pools are the next lanes, on their own.
 

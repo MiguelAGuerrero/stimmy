@@ -41,6 +41,8 @@ export interface InspectorHooks {
   /** What the editor calls the entity, and the entity it belongs to, if any. */
   readonly label: string;
   readonly parentLabel?: string;
+  /** For a copy in a group: how many copies, and which is watched. Edits change every copy; moving one moves them all. */
+  readonly group?: { readonly count: number; readonly watching: string };
   /** The inputs given by gesture, which get a pad in place of a slider. */
   readonly gestures: readonly string[];
   /** A slider's current value. */
@@ -148,6 +150,11 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     parts.append(part);
   }
   if (hooks.parentLabel !== undefined) parts.append(el("span", "", `in ${hooks.parentLabel}`));
+  if (hooks.group !== undefined) {
+    const watching = el("span", "", `watching ${hooks.group.watching}`);
+    watching.title = `Edits change all ${hooks.group.count} copies; moving it moves them all. Tap a copy in the scene to watch it.`;
+    parts.append(watching);
+  }
   header.append(el("span", "entity-glyph", icon("entity")), el("div", "", el("h3", "entity-name", hooks.label), parts));
   header.title = [lookOf(definition) ?? "no shape", ...(hooks.label === name ? [] : [`“${name}” in the scene`])].join(" · ");
   container.append(header);

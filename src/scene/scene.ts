@@ -157,6 +157,8 @@ export interface LiveTemplate {
  * `state` (and its feeds') in `entities` is a view of its lane.
  */
 export interface LiveGroup {
+  /** What the editor calls the group, if not its name: the repeated placement's label. */
+  readonly label?: string;
   /** The copies' names, in lane order. */
   readonly copies: readonly string[];
   readonly lanes: Lanes;
@@ -472,7 +474,7 @@ export function createScene(written: SceneDefinition, registry: Registry, option
       if (placement.repeat === undefined) continue;
       const copies: string[] = [];
       for (let k = 1; Object.hasOwn(entities, `${name} ${k}`); k++) copies.push(`${name} ${k}`);
-      group(scene, name, copies);
+      group(scene, name, copies, undefined, placement.label);
     }
   }
   place(scene);
@@ -484,7 +486,7 @@ export function createScene(written: SceneDefinition, registry: Registry, option
  * else from their own states. Copies that cannot be lanes (they differ in
  * more than constants, or only some have feeds) run alone, as any entity.
  */
-function group(scene: Scene, name: string, copies: readonly string[], from?: LiveGroup): void {
+function group(scene: Scene, name: string, copies: readonly string[], from?: LiveGroup, label = from?.label): void {
   const lives = copies.map((copy) => scene.entities[copy]!);
   const withFeeds = lives.filter((live) => live.feed !== undefined).length;
   if (copies.length < 2 || (withFeeds !== 0 && withFeeds !== lives.length)) return;
@@ -501,7 +503,7 @@ function group(scene: Scene, name: string, copies: readonly string[], from?: Liv
     if (error instanceof LanesDiffer) return;
     throw error;
   }
-  scene.groups[name] = { copies, lanes, ...(feed === undefined ? {} : { feed }) };
+  scene.groups[name] = { ...(label === undefined ? {} : { label }), copies, lanes, ...(feed === undefined ? {} : { feed }) };
   copies.forEach((copy, lane) => {
     scene.copies[copy] = { group: name, lane };
     const live = scene.entities[copy]!;
@@ -578,13 +580,29 @@ function rebuilt(scene: Scene, name: string, before: LiveEntity, definition: Ent
   return live(placement, scene.registry, (patch) => carryState(before.entity.patch, before.state, patch), feedState, name);
 }
 
-/** Move the entity `name` to `position`, relative to its parent; its children move with it. */
+/**
+ * Move the entity `name` to `position`, relative to its parent; its children
+ * move with it. A copy in a group moves the whole group: every copy by the
+ * same amount, so the pattern keeps its shape.
+ */
 export function moveEntity(scene: Scene, name: string, position: Position): LiveEntity {
   const before = find(scene, name);
   checkPosition(name, position);
-  const moved = (scene.entities[name] = { ...before, position });
+  const copy = Object.hasOwn(scene.copies, name) ? scene.copies[name] : undefined;
+  if (copy === undefined) {
+    scene.entities[name] = { ...before, position };
+  } else {
+    const dx = position.x - before.position.x;
+    const dy = position.y - before.position.y;
+    for (const one of scene.groups[copy.group]!.copies) {
+      const live = scene.entities[one]!;
+      const moved = one === name ? position : { x: live.position.x + dx, y: live.position.y + dy };
+      checkPosition(one, moved);
+      scene.entities[one] = { ...live, position: moved };
+    }
+  }
   place(scene);
-  return moved;
+  return scene.entities[name]!;
 }
 
 /** Change which racks the entity `name` has while the scene runs (see `replaceEntity`). */

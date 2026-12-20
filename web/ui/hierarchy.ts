@@ -8,6 +8,12 @@
 // how many of its instances that entity has live, of how many it can have
 // ("ring 2 of 4"). A template is not selectable: its instances come and go.
 //
+// A repeated placement whose copies run as one group (docs/performance-plan.md,
+// B) is one row, "tile ×61", after Niagara's emitter and a prefab: a touch
+// selects the copy being watched (the one last picked, else the first), and
+// the Inspector's edits go to every copy. Its meter and colour are the watched
+// copy's; its eye hides them all. What belongs to any copy is listed under it.
+//
 // It reads entities through their surfaces and their definitions (data), as
 // the renderer does.
 
@@ -18,7 +24,7 @@ export interface HierarchyHooks {
   /** Where component kinds are found: their glyphs and colours. */
   readonly registry: Registry;
   readonly select: (name: string) => void;
-  /** The eye was pressed: hide the entity, or show it again. */
+  /** The eye was pressed: hide the entity (or the group, by its name), or show it again. */
   readonly setHidden: (name: string, hidden: boolean) => void;
 }
 
@@ -73,13 +79,23 @@ function meter(): { root: HTMLElement; set(level: number): void } {
 export function renderHierarchy(container: HTMLElement, world: Scene, selected: string, hidden: ReadonlySet<string>, hooks: HierarchyHooks): Hierarchy {
   const updates: ((world: Scene) => void)[] = [];
   const names = Object.keys(world.entities);
-  const children = (parent: string | undefined) => names.filter((name) => world.entities[name]!.parent === parent);
+  /** A copy in a group, other than its first, has no row: its group's row stands for it. */
+  const listed = (name: string) => world.copies[name] === undefined || world.copies[name]!.lane === 0;
+  /** A group's copies, or the entity alone. */
+  const members = (name: string) => (world.copies[name] === undefined ? [name] : world.groups[world.copies[name]!.group]!.copies);
+  const children = (parent: string | undefined) => names.filter((name) => listed(name) && world.entities[name]!.parent === parent);
   /** The templates each entity's, or template's, routes spawn. */
   const spawns = (name: string) => [...new Set(world.routes.flatMap((route) => (route.from === name && "spawn" in route ? [route.spawn] : [])))];
 
-  const entityRow = (name: string, hiddenBy?: string): HTMLLIElement => {
+  const entityRow = (first: string, hiddenBy?: string): HTMLLIElement => {
+    const copy = world.copies[first];
+    const group = copy === undefined ? undefined : world.groups[copy.group]!;
+    // A group's row selects, and shows, the copy watched: the selected one if it is a copy, else the first.
+    const name = group !== undefined && group.copies.includes(selected) ? selected : first;
+    // What the eye hides: the entity, or the whole group.
+    const key = copy === undefined ? first : copy.group;
     const live = world.entities[name]!;
-    const label = live.label ?? name;
+    const label = group === undefined ? live.label ?? name : `${group.label ?? copy!.group} ×${group.copies.length}`;
     const row = el("li", "");
     // A child of a hidden entity is hidden with it: dimmed, and saying so (37.M1).
     if (hiddenBy !== undefined) {
@@ -96,17 +112,21 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     const glyph = el("span", "glyph");
     glyph.append(icon("entity"));
     pick.append(glyph, el("span", "label", label));
+    if (group !== undefined) {
+      pick.title = `${group.copies.length} copies, running as one: edits change them all`;
+      if (name === selected) pick.append(el("span", "count", live.label ?? name));
+    }
     pick.addEventListener("click", () => hooks.select(name));
     const level = meter();
     const eye = el("button", "eye");
-    eye.append(icon(hidden.has(name) ? "eyeOff" : "eye"));
+    eye.append(icon(hidden.has(key) ? "eyeOff" : "eye"));
     eye.type = "button";
-    eye.dataset.key = `eye:${name}`;
-    eye.setAttribute("aria-pressed", String(hidden.has(name)));
+    eye.dataset.key = `eye:${key}`;
+    eye.setAttribute("aria-pressed", String(hidden.has(key)));
     eye.setAttribute("aria-label", `Hide ${label} in the scene view`);
-    eye.title = hidden.has(name) ? "Hidden while editing" : "Shown";
-    eye.addEventListener("click", () => hooks.setHidden(name, !hidden.has(name)));
-    if (hidden.has(name)) row.classList.add("hidden");
+    eye.title = hidden.has(key) ? "Hidden while editing" : "Shown";
+    eye.addEventListener("click", () => hooks.setHidden(key, !hidden.has(key)));
+    if (hidden.has(key)) row.classList.add("hidden");
     line.append(pick, level.root, eye);
     row.append(line);
     let tint: string | undefined;
@@ -118,9 +138,11 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     });
 
     const below = el("ul", "");
-    const hides = hidden.has(name) ? label : hiddenBy;
-    for (const template of spawns(name)) below.append(templateRow(template, name, new Set()));
-    for (const child of children(name)) below.append(entityRow(child, hides));
+    const hides = hidden.has(key) ? label : hiddenBy;
+    for (const member of members(first)) {
+      for (const template of spawns(member)) below.append(templateRow(template, member, new Set()));
+      for (const child of children(member)) below.append(entityRow(child, hides));
+    }
     if (below.childElementCount > 0) row.append(below);
     return row;
   };

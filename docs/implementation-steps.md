@@ -1760,6 +1760,12 @@ Checked: type check, 382 tests (5 new), build. On an emulated iPhone, with touch
 - A flick showed "Loop 1 gone · Undo", and Undo brought it back.
 - No page errors.
 
+### Step 115: copies as lanes, the editor (docs/performance-plan.md, B)
+
+The editor's half of B, as the owner chose (editing a copy edits them all). The Hierarchy shows a repeated placement as **one row, `tile ×61`**, after Niagara's emitter and a prefab, with the copy being watched beside it: a touch selects it, and a tap on a tile in the scene changes which. The meter and colour are the watched copy's; the eye hides the whole group. The Inspector heads a copy as `tile ×61`, "watching tile 33", and moving it (position, or reset) moves every copy by the same amount (`moveEntity` on a copy), keeping the pattern. A group carries its placement's label.
+
+Checked: type check, tests (1 new: moving a copy moves the group), build; on an emulated phone, the tessellation's Hierarchy shows one row, a tap on a tile watches it, the Inspector moves the whole field 80 px, and the eye hides it; every scene at rest, held and tapped, and the panels, with no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
