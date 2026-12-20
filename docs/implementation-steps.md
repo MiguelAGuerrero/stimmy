@@ -1851,6 +1851,12 @@ The owner's aim: a relationship between audio and visual, not audio only feeding
 
 Checked: type check, 404 tests (3 new: the kind, what properties sound like, a hold lowering pitch as it shrinks the disc), build, bench (no change; Hum 0.01 ms a step); on an emulated iPhone, Hum plays 147 Hz (D3) after a tap and 98 Hz while held, the Inspector shows the voice; no page errors.
 
+### Step 123: the scene menu in the top bar
+
+The owner: switching scenes is a project-level act, and finding it in the Hierarchy or the Project panel was not intuitive. The top bar's "stimmy" gives way to the running scene's name with a caret, beside Play mode and the transport; a tap opens the phone's own picker (a native menu lies unseen over the name), and picking reloads on that scene as the Project panel's list does. Edit only: Play hides the bar but its mode button. The Hierarchy's phone-only scene menu is gone; the Project panel's list stays.
+
+Checked: type check, 404 tests, build; on an emulated iPhone 13, a 340 px phone and a desktop, the name and caret fit beside the transport, picking Hum reloads on it, hidden in Play; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

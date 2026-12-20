@@ -247,12 +247,16 @@ const format = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >
 const timeline = createTimeline(document.querySelector<HTMLCanvasElement>("#timeline")!, document.querySelector<HTMLElement>("#timelineSummary")!);
 /** The entity and lanes the Timeline was last set up with: a new entity starts it afresh, new lanes keep those that survive. */
 let lanesShown = { name: "", lanes: "" };
-// On a phone, the Hierarchy's scene menu does what the Project panel's list does.
+// The top bar's scene menu, beside the transport, does what the Project panel's list does.
 {
   const pick = document.querySelector<HTMLSelectElement>("#scenePick")!;
-  for (const [name, entry] of Object.entries(SCENES)) pick.append(new Option(entry.label, name, false, name === sceneName));
+  for (const [name, entry] of Object.entries(SCENES)) {
+    const option = new Option(entry.label, name, false, name === sceneName);
+    option.title = entry.about;
+    pick.append(option);
+  }
+  document.querySelector<HTMLElement>("#sceneLabel")!.textContent = SCENES[sceneName]!.label;
   pick.addEventListener("change", () => pickScene(pick.value));
-  pick.closest("label")!.hidden = false;
 }
 const project = attachProject(document.querySelector<HTMLElement>("#project")!, LIBRARY, (name) => select(name), {
   current: sceneName,

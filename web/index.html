@@ -37,7 +37,15 @@
       #topbar { grid-area: top; display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: var(--top);
         padding: env(safe-area-inset-top) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
         background: var(--panel); border-bottom: 1px solid var(--line); }
-      #topbar .brand { font-size: var(--t-title); font-weight: 600; }
+      /* The scene running, and a menu to switch to another (Edit only: Play hides the bar but its mode button). */
+      /* The scene running, and a menu to switch to another (Edit only: Play hides the bar but its mode button).
+         The name shows; the native menu lies over it, unseen, so a tap opens the phone's own picker. */
+      #topbar .scene-menu { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 40vw; height: 32px; padding: 0 var(--s2);
+        font-size: var(--t-title); font-weight: 600; border: 1px solid transparent; border-radius: var(--r1); cursor: pointer; }
+      #topbar .scene-menu span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      #topbar .scene-menu::after { content: ""; flex: none; width: 6px; height: 6px; margin-top: -3px; border: solid var(--dim); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+      #topbar .scene-menu:hover, #topbar .scene-menu:focus-within { border-color: var(--line2); background: var(--raised); }
+      #topbar .scene-menu select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
       #topbar .selected { margin-right: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; opacity: 0.6; }
       .transport { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
       .transport button { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); }
@@ -50,8 +58,8 @@
       .transport .frame-time { min-width: 9.5em; white-space: nowrap; opacity: 0.6; }
       .transport > * { flex: none; }
       #mode { flex: none; display: inline-flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s3); font-size: var(--t-body); white-space: nowrap; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); }
-      /* A narrow phone: the brand gives way, so the transport and the selection fit on one line. */
-      @media (max-width: 359px) { #topbar .brand { display: none; } #topbar { gap: 6px; } #mode { padding: 0 10px; } }
+      /* A narrow phone: the scene menu narrows, so the transport and the selection fit on one line. */
+      @media (max-width: 359px) { #topbar .scene-menu { max-width: 28vw; } #topbar { gap: 6px; } #mode { padding: 0 10px; } }
       #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #sceneView { position: relative; flex: 1; min-height: 0; }
       .selection-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }
@@ -316,9 +324,6 @@
       .tree .by-parent > .row-line .eye { opacity: 0.4; }
       .row-line .eye[aria-pressed="true"] { color: #ff8c9a; opacity: 1; }
       /* The scene menu: a phone has no Project panel, so the Hierarchy carries the scenes. */
-      .scene-pick { display: none; align-items: center; gap: var(--s2); padding: 0 var(--s4) var(--s2); font-size: var(--t-label); color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; }
-      .scene-pick select { flex: 1; min-height: 44px; padding: 0 var(--s3); background: var(--raised); color: inherit; border: 1px solid var(--line2); border-radius: var(--r1); font: inherit; font-size: var(--t-body); text-transform: none; letter-spacing: 0; }
-      @media (max-width: 799px), (max-height: 500px) { .scene-pick:not([hidden]) { display: flex; } }
       @media (max-width: 799px), (max-height: 500px) { .row-line { grid-template-columns: minmax(0, 1fr) 56px 44px; } .row-line .pick, .row-line .eye { min-height: var(--row); } .row-line .eye { width: 44px; height: 44px; } }
       .meter { position: relative; height: 4px; overflow: hidden; background: #1c1f30; border-radius: 2px; }
       .meter i { position: absolute; inset: 0; background: #6bdfb0; transform: scaleX(0); transform-origin: left; }
@@ -1080,7 +1085,7 @@
   <body data-mode="edit">
     <header id="topbar">
       <button type="button" id="mode" data-mode-toggle>Play mode</button>
-      <span class="brand">stimmy</span>
+      <label class="scene-menu" title="Switch scene"><span id="sceneLabel"></span><select id="scenePick" aria-label="Scene"></select></label>
       <span class="selected" id="selected"></span>
       <div class="transport" role="group" aria-label="Transport">
         <button type="button" data-transport="play" aria-pressed="false">❚❚</button>
@@ -1092,7 +1097,6 @@
     </header>
     <aside id="hierarchy" class="panel sheet" data-panel="hierarchy" aria-label="Hierarchy">
       <h2 data-icon="tree">Hierarchy</h2>
-      <label class="scene-pick" hidden><span>Scene</span><select id="scenePick"></select></label>
       <div class="body sheet-scroll" id="hierarchyRows"></div>
       <div class="split" data-split="left" aria-hidden="true"></div>
     </aside>
