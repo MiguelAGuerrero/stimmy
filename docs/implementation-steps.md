@@ -1583,7 +1583,7 @@ Measured (bench, desktop CPU): drawing 1,951 tiles 12.5 ms → 3.6 ms; the manda
 
 Checked: type check, tests (3 new in `test/draw.test.ts`: order by layer and a component's own layer, hidden entities left out, growth past the first buffer), build; in a browser, the same scenes read back from an offscreen target give the same pixels on WebGPU and WebGL2, and the same as the old renderer to within 4 edge pixels in 90,000 (this caught `where`, a reserved word in WGSL, as an attribute name); each scene on an emulated phone at rest, held and tapped, and the panels, with no page errors.
 
-### Step 105: conditional trigs and Fill (the rest of docs/mockups/dj.html, 6)
+### Step 106: conditional trigs and Fill (the rest of docs/mockups/dj.html, 6)
 
 A loop can vary from pass to pass, the same way every time (after Elektron's conditional trigs).
 
