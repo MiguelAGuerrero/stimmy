@@ -312,7 +312,7 @@ test("a route's action, carried value, spawned inputs and given number are check
   const bad = (route: object, pattern: RegExp) => assert.throws(() => createScene(ringed([route as never]), LIBRARY), pattern);
   bad({ from: "circle", on: "hit" }, /must either spawn or give/);
   bad({ from: "circle", on: "hit", spawn: "ring", give: { to: "circle", input: "hit", value: 1 } }, /must either spawn or give/);
-  bad({ from: "circle", on: "hit", give: { to: "circle", input: "mod", value: "frm" } }, /gives "frm", which "hit" does not carry/);
+  bad({ from: "circle", on: "hit", give: { to: "circle", input: "note", value: "frm" } }, /gives "frm", which "hit" does not carry/);
   bad({ from: "circle", on: "beat", spawn: "ring" }, /spawns "ring", which takes "from", but "beat" does not carry it/);
   bad({ from: "circle", on: "hit", give: { to: "circle", input: "energy", value: 2 } }, /gives 2, outside "energy"'s range 0 to 1/);
   // The page's ring takes its colour too: a plain hit does not carry it.

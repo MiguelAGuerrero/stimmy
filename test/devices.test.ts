@@ -11,7 +11,7 @@ const chain = deviceChain("circle", CIRCLE, ["breathing"], LIBRARY);
 const find = (id: string) => chain.frames.flatMap((f) => f.devices).find((d) => d.id === id)!;
 
 test("frames: the entity's own, then each rack it offers, assigned or not", () => {
-  assert.deepEqual(chain.frames.map((f) => [f.name, f.from, f.assigned]), [["circle", "own", true], ["breathing", "library", true], ["redness", "library", false], ["shake", "library", false], ["excitement", "library", false]]);
+  assert.deepEqual(chain.frames.map((f) => [f.name, f.from, f.assigned]), [["circle", "own", true], ["rise", "library", false], ["breathing", "library", true], ["redness", "library", false], ["shake", "library", false], ["excitement", "library", false]]);
 });
 
 test("each device has its kind, what it is, what it reads, and its settings", () => {

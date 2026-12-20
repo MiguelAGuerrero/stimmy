@@ -1456,6 +1456,20 @@ The owner: "let's add time markers in the sound editor so that you can see where
 
 The owner: "also have playback speed for precise mark placement". The sound editor's **Speed** button goes 1×, ½×, ¼× (and is lit when slowed). The editor's own playback plays at it: Play, a touch on the wave, Record along, and switching Loop while playing; switched while playing, the sound goes on from where it is at the new speed. Pads, Preview and loops in Play stay at 1×. A voice has a `rate` (`web/audio/player.ts`: the source's playback rate, and its position moving at that speed), so the playhead, the marks it gives the scene, and Record along, which times presses by the sound's position, all follow the slowed sound: a beat tapped at ¼× lands where it was heard. Web Audio slows as tape does, so slower is lower. Checked: type check, 310 tests, build; on an emulated phone, the 2 s wind-up played for 2.0 s at 1× and 8.0 s at ¼×.
 
+### Step 97: mappings: an input straight to properties, in a mode (the owner's ask, from DAW and DJ practice)
+
+The owner asked for signals that edit a component's properties directly. Set against DAWs and DJ controllers, inputs driving changes was already the right model; four things were missing, and this step adds three of them: a mapping can target any property directly, it is seen and removed in the Inspector, and it has a mode. Built as the mockup `docs/mockups/mappings.html` showed, with the owner's defaults; the decisions, the mode table and what is not built are in `docs/mappings-plan.md`.
+
+- **A new blend, set** (`src/core/link.ts`, `graph.ts`): a link that replaces a property's rest with its offset plus its value, before adds, multiplies and mixes. The last set wins.
+- **A mapping is a form of rack** (`src/scene/entity.ts`): an input word, a mode (set, nudge, toggle, hold), a glide, an amount, and targets each with its own range. Built from primitives; assigned and removed like a rack. The scene hears its input once it is assigned.
+- **The example**: the circle's **rise** mapping: build-up sets the disc's size from 80 to 135 and its colour from light blue to red at once. It replaces the feed node that made build-up shrink the disc.
+- **The Inspector** (`web/ui/mappings.ts`): a Mappings section of cards (From, Mode, glide, To with ranges or colour ends, + Target, Learn, Now, Remove); + Mapping from the inputs as chips; Learn, which outlines every property to tap; a tag in the mapping's colour on each property it sets. Feeds are listed read-only beside them.
+- **Devices** (`web/ui/devices.ts`): a mapping is one device of its own kind.
+
+Not built: snap to the beat (needs the tempo grid, which lives in the page), feeds as mappings and parameters as macros, a mapping narrowed to one sound, and the Graph drawing a set apart from an add.
+
+Checked: type check, 318 tests (8 new in `test/mappings.test.ts`), build; the Inspector on an emulated phone (open a card, + Mapping, Learn, Done) and on a desktop, with no page errors; on the page's scene, build-up 0, ½ and 1 give the disc size 86, 112 and 135 and a colour from light blue through violet to red.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -1463,7 +1477,8 @@ The owner: "also have playback speed for precise mark placement". The sound edit
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |
-| Property *set* and *push* inputs; spring response; wrapping ranges | *Set* is a link that mixes toward a value at full weight (step 64). *Push*, spring and wrapping are not built |
+| Property *set* and *push* inputs; spring response; wrapping ranges | *Set* is a link that mixes toward a value at full weight (step 64), and a blend of its own that mappings use (step 97); a mapping's *nudge* pushes. Spring and wrapping are not built |
+| Mappings: snap to the beat, feeds as mappings, parameters as macros, one sound only (docs/mappings-plan.md) | Mappings with set, nudge, toggle and hold built (step 97); these are not |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (the swing behaviour's `amount`: calm, excited, settle), readable anywhere as `"excitement.amount=excited"` (step 88) |
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |

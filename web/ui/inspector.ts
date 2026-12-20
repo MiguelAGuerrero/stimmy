@@ -27,7 +27,7 @@
 
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { componentIcon, expressionIcon, icon, propertyIcon, shapeIcon, type IconName } from "./icons.ts";
-import { componentKind, isBehaviour, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
+import { componentKind, isBehaviour, isMapping, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
 import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
@@ -35,6 +35,7 @@ import { el } from "./dom.ts";
 import { addBehaviour, behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
+import { addMapping, wordName, feedRowsOf, learn, learningFor, mappable, mappingCard, mappingsIn, sets, toggleTarget, withMapping, type MappingContext } from "./mappings.ts";
 
 export interface InspectorHooks {
   /** What the editor calls the entity, and the entity it belongs to, if any. */
@@ -147,6 +148,23 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   header.append(el("span", "entity-glyph", icon("entity")), el("div", "", el("h3", "entity-name", hooks.label), parts));
   header.title = [lookOf(definition) ?? "no shape", ...(hooks.label === name ? [] : [`“${name}” in the scene`])].join(" · ");
   container.append(header);
+  // Learning a mapping: tap the properties it should change (docs/mockups/mappings.html, 3).
+  const learnUse = (() => {
+    const which = learningFor(name);
+    const use = which === undefined ? undefined : definition.racks?.[which];
+    return which !== undefined && use !== undefined && isMapping(use) ? { which, use } : undefined;
+  })();
+  if (learnUse !== undefined) {
+    const done = el("button", "reset", "Done");
+    done.type = "button";
+    done.addEventListener("click", () => {
+      learn(name, undefined);
+      hooks.change(definition, live.racks);
+    });
+    const banner = el("div", "learn-banner", icon("learn"), el("span", "", "Map ", el("b", "", wordName(learnUse.use.map)), ": tap what it changes"), done);
+    banner.setAttribute("role", "status");
+    container.append(banner);
+  }
   // Why an edit was refused, in words a phone shows (28.4).
   const status = el("p", "inspector-status");
   status.setAttribute("role", "status");
@@ -192,6 +210,27 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   });
   place.append(home);
   container.append(place);
+
+  // Its mappings: an input straight to properties, in a mode (docs/mappings-plan.md).
+  // Under Position, as one mapping may reach several components; its feeds below them, as rows.
+  if (!openCards.has(name)) openCards.set(name, new Set());
+  const mappingContext: MappingContext = {
+    name, live, registry: hooks.registry, change: hooks.change,
+    isOpen: (card) => openCards.get(name)!.has(card),
+    setOpen: (card, on) => (on ? openCards.get(name)!.add(card) : openCards.get(name)!.delete(card)),
+  };
+  const learning = learningFor(name);
+  const learned = learning === undefined ? undefined : definition.racks?.[learning];
+  if (learning !== undefined && (learned === undefined || !isMapping(learned))) learn(name, undefined);
+  const mappings = mappingsIn(definition);
+  container.append(heading("map", "Mappings"));
+  for (const [mapping, use] of mappings) {
+    const card = mappingCard(mapping, use, mappingContext);
+    container.append(card.element);
+    updates.push(card.update);
+  }
+  for (const row of feedRowsOf(live, hooks.registry)) container.append(row);
+  container.append(addMapping(mappingContext));
 
   // Its components, each with its properties, its behaviours and + Add.
   const colour = (group: string) =>
@@ -257,6 +296,26 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   /** A tag for what moves a property: a behaviour (its icon, and a tap opens its card) or a parameter. */
   const tagFor = (link: Modulation, property: string) => {
     const amount = el("span", "amount");
+    const mapped = Object.hasOwn(racks, link.group) && isMapping(racks[link.group]!) ? link.group : undefined;
+    if (mapped !== undefined) {
+      // A mapping sets the value: its tag is outlined, and a tap opens its card.
+      const chip = el("span", "tag map-tag", icon("map"), el("span", "", wordName((racks[mapped] as { map: string }).map)), amount);
+      chip.style.setProperty("--c", SHAPE_COLOURS[(racks[mapped] as { shape?: keyof typeof SHAPE_COLOURS }).shape ?? "level"]);
+      chip.title = `${mapped} sets ${property}`;
+      chip.setAttribute("role", "button");
+      chip.tabIndex = 0;
+      chip.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        mappingContext.setOpen(`map:${mapped}`, true);
+        const card = container.querySelector<HTMLDetailsElement>(`details.mapping[data-mapping="${CSS.escape(mapped)}"]`);
+        if (card !== null) {
+          card.open = true;
+          requestAnimationFrame(() => reveal(card));
+        }
+      });
+      return { chip, amount };
+    }
     const behaviour = behaviourOf(link.group);
     const use = behaviour === undefined ? undefined : racks[behaviour];
     const mark = icon(use !== undefined && isBehaviour(use) ? expressionIcon(use.behaviour) : "param");
@@ -278,6 +337,11 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       });
     }
     return { chip, amount };
+  };
+  /** Where a mapping's link starts: its target's value at 0. */
+  const offsetOf = (link: Modulation) => {
+    const use = racks[link.group];
+    return use !== undefined && isMapping(use) ? use.targets.find((t) => t.to === link.to)?.from ?? 0 : 0;
   };
   /** Rest and range as fields, for `property`, labelled `prefix` if there are several. */
   const fieldsFor = (property: string, spec: Property, prefix = "") => {
@@ -344,7 +408,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       for (const { tag, links } of groups.values()) {
         const most = Math.max(...links.map((link) => Math.abs(now.state.links[link.link]?.contribution ?? 0)));
         const first = links[0]!;
-        tag.amount.textContent = first.blend === "mix" ? `${Math.round(100 * Math.min(most, 1))}%` : (most === 0 ? "" : `±${format(most)}`);
+        tag.amount.textContent = first.blend === "set" ? `${Math.round(100 * Math.min(Math.max(now.state.nodes[first.group]?.output ?? 0, 0), 1))}%` : first.blend === "mix" ? `${Math.round(100 * Math.min(most, 1))}%` : (most === 0 ? "" : `±${format(most)}`);
         tag.chip.classList.toggle("quiet", most < 1e-6);
       }
     });
@@ -401,7 +465,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
         const amount = chips[i]!;
         // An add shows what it adds; a multiply, its factor; a mix, how far toward its value.
         amount.amount.textContent =
-          link.blend === "multiply" ? `×${format(1 + c)}` : link.blend === "mix" ? `→${format(link.toward!)} ${Math.round(100 * Math.min(Math.max(c, 0), 1))}%` : (c >= 0 ? "+" : "") + format(c);
+          link.blend === "set" ? `= ${format(offsetOf(link) + c)}` : link.blend === "multiply" ? `×${format(1 + c)}` : link.blend === "mix" ? `→${format(link.toward!)} ${Math.round(100 * Math.min(Math.max(c, 0), 1))}%` : (c >= 0 ? "+" : "") + format(c);
         amount.chip.classList.toggle("quiet", Math.abs(c) < 1e-6);
         // Only adds stack on the bar; the marker shows where the rest have taken it.
         if (range === undefined || link.blend !== "add") {
@@ -432,6 +496,23 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     section.insertBefore(addBehaviour(component, context), nested);
   }
   if (loose.childElementCount > 1) container.append(loose);
+  // Learning: every property row is outlined; a tap sets it, or stops setting it.
+  if (learnUse !== undefined) {
+    container.classList.add("learning");
+    const knobs = mappable(live, hooks.registry);
+    for (const row of container.querySelectorAll<HTMLDetailsElement>("details.modulation[data-property]")) {
+      const knob = knobs.find((k) => k.property === row.dataset.property);
+      if (knob === undefined) continue;
+      row.classList.add(sets(learnUse.use, knob) ? "learned" : "learnable");
+      row.querySelector("summary")!.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const racksNow = live.racks.includes(learnUse.which) ? live.racks : [...live.racks, learnUse.which];
+        const refused = hooks.change(withMapping(definition, learnUse.which, toggleTarget(learnUse.use, knob)), racksNow);
+        if (refused !== undefined) status.textContent = refused;
+      }, { capture: true });
+    }
+  } else container.classList.remove("learning");
   if (revealNext !== undefined) {
     const card = container.querySelector<HTMLElement>(`details.behaviour[data-behaviour="${CSS.escape(revealNext)}"]`);
     revealNext = undefined;

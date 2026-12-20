@@ -41,7 +41,7 @@
 // changes the result.
 
 import { carryState, compile, createState, isSettled, step, type Source, type State } from "../core/index.ts";
-import { buildRack, instantiate, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
+import { buildRack, instantiate, isMapping, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, nextToWake, stepInstance, wake, type Pool } from "./pool.ts";
 import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
@@ -195,10 +195,16 @@ function checkFeeds(who: string, feeds: Feeds, definition: EntityDefinition, pat
   }
 }
 
-/** What an entity listens to: its parameters, and the scene's inputs its feeds read. */
-function hearsOf(definition: EntityDefinition, feed: Patch | undefined): string[] {
-  const own = Object.keys(definition.exposes.parameters ?? {});
-  return [...own, ...(feed === undefined ? [] : inputsRead(feed).filter((name) => !own.includes(name)))];
+/** What an entity listens to: its parameters, the scene's inputs its feeds read, and those its assigned mappings hear. */
+function hearsOf(definition: EntityDefinition, feed: Patch | undefined, racks: readonly string[]): string[] {
+  const parameters = Object.keys(definition.exposes.parameters ?? {});
+  const heard = new Set(parameters);
+  for (const name of feed === undefined ? [] : inputsRead(feed)) heard.add(name);
+  for (const rack of racks) {
+    const use = definition.racks?.[rack];
+    if (use !== undefined && isMapping(use)) heard.add(use.map);
+  }
+  return [...heard];
 }
 
 function live(placement: Placement, registry: Registry, state?: (patch: Entity["patch"]) => State, feedState?: (patch: Patch) => State, name = "an entity"): LiveEntity {
@@ -221,7 +227,7 @@ function live(placement: Placement, registry: Registry, state?: (patch: Entity["
     rules: eventRules(entity),
     state: state === undefined ? createState(entity.patch) : state(entity.patch),
     ...(feeds === undefined ? {} : { feeds, feed }),
-    hears: hearsOf(placement.definition, feed?.patch),
+    hears: hearsOf(placement.definition, feed?.patch, placement.racks),
   };
 }
 
@@ -290,13 +296,13 @@ function possibleEvents(definition: EntityDefinition, registry: Registry): Possi
     for (const [name, event] of Object.entries(all ?? {})) events.set(name, Object.keys(event.carry ?? {}));
   };
   add(definition.exposes.events);
-  for (const rack of Object.values(definition.racks ?? {})) add("rack" in rack ? buildRack(rack, registry).events : rack.events);
+  for (const rack of Object.values(definition.racks ?? {})) add("rack" in rack ? buildRack(rack, registry).events : "map" in rack ? undefined : rack.events);
   return events;
 }
 
 /** What a route may name: entities and templates, by their definitions. */
 interface Named {
-  readonly entities: Readonly<Record<string, { readonly definition: EntityDefinition; readonly feeds?: Feeds | null }>>;
+  readonly entities: Readonly<Record<string, { readonly definition: EntityDefinition; readonly feeds?: Feeds | null; readonly racks?: readonly string[] }>>;
   readonly templates: Readonly<Record<string, { readonly definition: EntityDefinition }>>;
 }
 
@@ -327,7 +333,7 @@ function checkRoute(route: Route, named: Named, eventsOf: (name: string) => Poss
     if (target === undefined) throw new Error(`${what} gives to "${to}", which is not an entity`);
     const inputs = target.definition.exposes.parameters;
     const feeds = feedsOf(target);
-    const hears = hearsOf(target.definition, feeds === undefined ? undefined : feedPatch(feeds, registry));
+    const hears = hearsOf(target.definition, feeds === undefined ? undefined : feedPatch(feeds, registry), target.racks ?? []);
     if ((inputs !== undefined || feeds !== undefined) && !hears.includes(input)) throw new Error(`${what} gives "${input}", which "${to}" does not take`);
     if (typeof value === "string") {
       if (!carried.includes(value)) throw new Error(`${what} gives "${value}", which "${route.on}" does not carry`);
@@ -439,7 +445,7 @@ export function replaceEntity(
   const before = find(scene, name);
   const definition = change.definition ?? before.definition;
   if (change.definition !== undefined) {
-    const named: Named = { entities: { ...scene.entities, [name]: { definition } }, templates: scene.templates };
+    const named: Named = { entities: { ...scene.entities, [name]: { definition, racks: change.racks ?? before.racks } }, templates: scene.templates };
     const eventsOf = eventsBy(named, scene.registry);
     for (const route of scene.routes) {
       if (route.from === name || ("give" in route && route.give.to === name)) checkRoute(route, named, eventsOf, scene.registry);

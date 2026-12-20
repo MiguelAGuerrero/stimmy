@@ -16,7 +16,7 @@
 
 import { propertiesOfComponents, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 
-export type DeviceKind = "generator" | "detector" | "response" | "state machine" | "primitive" | "behaviour";
+export type DeviceKind = "generator" | "detector" | "response" | "state machine" | "primitive" | "behaviour" | "mapping";
 
 /** A place in an entity definition: the keys and indices down to a number. */
 export type Path = readonly (string | number)[];
@@ -113,7 +113,7 @@ export function deviceChain(name: string, definition: EntityDefinition, assigned
   for (const [rackName, rack] of racks) {
     if (isRecord(rack.nodes)) for (const id of Object.keys(rack.nodes)) known.add(id);
     if (typeof rack.id === "string") known.add(rack.id);
-    if (typeof rack.behaviour === "string") known.add(rackName);
+    if (typeof rack.behaviour === "string" || typeof rack.map === "string") known.add(rackName);
   }
 
   // Every link that can feed a property, with where its amount lives.
@@ -125,6 +125,9 @@ export function deviceChain(name: string, definition: EntityDefinition, assigned
     }
     if (typeof rack.behaviour === "string" && Array.isArray(rack.moves)) {
       (rack.moves as Record_[]).forEach((move, i) => links.push({ from: rackName, to: String(move.to), amount: typeof move.scale === "number" ? move.scale : 1, path: ["racks", rackName, "moves", i, "scale"] }));
+    }
+    if (typeof rack.map === "string" && Array.isArray(rack.targets)) {
+      (rack.targets as Record_[]).forEach((target, i) => links.push({ from: rackName, to: String(target.to), amount: Number(target.at) - Number(target.from), path: ["racks", rackName, "targets", i, "at"] }));
     }
     if (typeof rack.rack === "string" && isRecord(rack.drives) && typeof rack.id === "string") {
       for (const [to, amount] of Object.entries(rack.drives)) if (typeof amount === "number") links.push({ from: rack.id, to, amount, path: ["racks", rackName, "drives", to] });
@@ -159,7 +162,17 @@ export function deviceChain(name: string, definition: EntityDefinition, assigned
   const frames: Frame[] = [{ name, from: "own", assigned: true, devices: devicesOf(definition.nodes as Record_, ["nodes"]) }];
   for (const [rackName, rack] of racks) {
     const about = typeof rack.about === "string" ? { about: rack.about } : {};
-    if (typeof rack.behaviour === "string") {
+    if (typeof rack.map === "string") {
+      // A mapping: one device, reading its input; its settings its glide and amount.
+      readsOf.set(rackName, [rack.map]);
+      const numbers = (["glide", "amount"] as const).filter((key) => typeof rack[key] === "number");
+      const one: Device = {
+        id: rackName, kind: "mapping", what: String(rack.mode ?? "set"), reads: [rack.map],
+        settings: numbers.map((key) => ({ label: key, value: rack[key] as number, path: ["racks", rackName, key] })),
+        outputs: outputsOf(rackName), feeds: [],
+      };
+      frames.push({ name: rackName, from: "library", ...about, assigned: assigned.includes(rackName), devices: [one] });
+    } else if (typeof rack.behaviour === "string") {
       // A behaviour: one device, its settings the expression's knobs.
       const knobs = isRecord(rack.knobs) ? rack.knobs : {};
       const reads = isRecord(rack.in) ? Object.values(rack.in).map((ref) => resolve(String(ref), known) ?? String(ref)) : [];

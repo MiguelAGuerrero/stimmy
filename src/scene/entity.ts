@@ -32,6 +32,7 @@
 import { compose, type Rack } from "./rack.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
+import type { Shape } from "./inputs.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
 
 // ---------------------------------------------------------------- the surface
@@ -151,9 +152,56 @@ export interface BehaviourUse {
   readonly events?: Readonly<Record<string, ExposedEvent>>;
 }
 
-export type RackDefinition = OwnRack | RackUse | BehaviourUse;
+/**
+ * How a mapping's input acts on its targets (docs/mappings-plan.md), after a
+ * DAW's controller mapping:
+ *
+ *   set     each target follows the input across its range (a level, a
+ *           direction); a moment or a span puts it at its strength's place,
+ *           where it stays
+ *   nudge   moves it along its range: by `amount` times the strength at each
+ *           moment, at `amount` per second while a span or level is on (a
+ *           direction says which way)
+ *   toggle  flips it between the ends of its range each time the input comes
+ *           on (a level: crosses ½)
+ *   hold    at the end of its range while the input is on, back when it lets
+ *           go; a moment holds for the glide (at least ¼ s), then comes back
+ *           over as long again
+ */
+export type MappingMode = "set" | "nudge" | "toggle" | "hold";
+
+/** A property a mapping sets, and the range the input spans on it: at 0 `from`, at 1 `at`. */
+export interface MappingTarget {
+  readonly to: string;
+  readonly from: number;
+  readonly at: number;
+}
+
+/**
+ * A mapping: one of the scene's inputs, straight to properties, each over a
+ * range of its own, in a mode. It sets the properties' base: links and
+ * behaviours act on top. Assigned and removed as a rack; its node is the
+ * rack's name, its position in the ranges (0 to 1).
+ */
+export interface MappingUse {
+  /** The input it hears. */
+  readonly map: string;
+  /** The input's shape, as the scene defines it. A level if absent. */
+  readonly shape?: Shape;
+  /** Set if absent. */
+  readonly mode?: MappingMode;
+  /** For a nudge: how far a moment moves it, or how far it moves in a second. ¼ if absent. */
+  readonly amount?: number;
+  /** Seconds it takes each target to reach a new value. At once if absent. */
+  readonly glide?: number;
+  readonly about?: string;
+  readonly targets: readonly MappingTarget[];
+}
+
+export type RackDefinition = OwnRack | RackUse | BehaviourUse | MappingUse;
 
 export const isBehaviour = (rack: RackDefinition): rack is BehaviourUse => "behaviour" in rack;
+export const isMapping = (rack: RackDefinition): rack is MappingUse => "map" in rack;
 
 /** What a property is, for an editor and a renderer: a length in pixels, an amount from 0 to 1, an angle in degrees (it wraps), or a plain number. */
 export type PropertyType = "length" | "amount" | "angle" | "number";
@@ -326,6 +374,7 @@ export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>
 
 /** A rack definition, built; a behaviour's node is named `name`. */
 export function buildRack(definition: RackDefinition, registry: Registry, name = "behaviour"): Rack {
+  if (isMapping(definition)) return buildMapping(definition, name);
   if (isBehaviour(definition)) {
     const use: ExpressionUse = { expression: definition.behaviour, ...(definition.in === undefined ? {} : { in: definition.in }), ...(definition.knobs === undefined ? {} : { knobs: definition.knobs }) };
     const outputs = Object.keys(expressionOf(use, registry).outputs);
@@ -341,6 +390,66 @@ export function buildRack(definition: RackDefinition, registry: Registry, name =
     return lookup("rack", registry.racks, definition.rack, settings)(settings, registry);
   }
   return { nodes: buildNodes(definition.nodes, registry), links: definition.links, events: definition.events };
+}
+
+/**
+ * A mapping as nodes and links: `name` is its position in its targets'
+ * ranges, 0 to 1, worked out from its input by its mode; each target is set
+ * to `from` plus that position times the range, eased by the glide.
+ */
+function buildMapping(use: MappingUse, name: string): Rack {
+  const input = use.map;
+  const shape = use.shape ?? "level";
+  const mode = use.mode ?? "set";
+  const amount = use.amount ?? 0.25;
+  const glide = use.glide ?? 0;
+  const at = (part: string) => `${name}.${part}`;
+  const nodes: Record<string, Node> = {};
+  // Its strength, 0 to 1; a direction's place, 0 to 1 with rest in the middle.
+  nodes[at("strength")] = { op: "clamp", x: input, min: 0, max: 1 };
+  if (shape === "direction") {
+    nodes[at("half")] = { op: "multiply", a: input, b: 0.5 };
+    nodes[at("place")] = { op: "add", a: at("half"), b: 0.5 };
+    nodes[at("strength")] = { op: "clamp", x: at("place"), min: 0, max: 1 };
+  }
+  // When it comes on: above 0, or a level above ½.
+  const threshold = shape === "level" ? 0.5 : 0;
+  Object.assign(nodes, {
+    [at("on")]: { op: "compare", a: input, test: ">", b: threshold },
+    [at("was")]: { op: "previous", x: at("on") },
+    [at("rose")]: { op: "compare", a: at("on"), test: ">", b: at("was") },
+  } satisfies Record<string, Node>);
+  const moment = shape === "moment";
+  if (mode === "set") {
+    if (moment || shape === "span") nodes[name] = { op: "latch", value: at("strength"), when: at("rose"), initial: 0 };
+    else nodes[name] = { op: "add", a: at("strength"), b: 0 };
+  } else if (mode === "nudge") {
+    nodes[at("dt")] = { op: "age", reset: 1 };
+    nodes[at("rate")] = shape === "direction" ? { op: "multiply", a: input, b: amount } : { op: "multiply", a: at("strength"), b: amount };
+    nodes[at("by")] = moment ? { op: "add", a: at("rate"), b: 0 } : { op: "multiply", a: at("rate"), b: at("dt") };
+    nodes[at("last")] = { op: "previous", x: name };
+    nodes[at("sum")] = { op: "add", a: at("last"), b: at("by") };
+    nodes[name] = { op: "clamp", x: at("sum"), min: 0, max: 1 };
+  } else if (mode === "toggle") {
+    nodes[at("last")] = { op: "previous", x: name };
+    nodes[at("flip")] = { op: "multiply", a: at("last"), b: -1 };
+    nodes[at("other")] = { op: "add", a: at("flip"), b: 1 };
+    nodes[name] = { op: "mix", a: at("last"), b: at("other"), t: at("rose") };
+  } else if (moment) {
+    // Held for the glide (at least ¼ s), then back over as long again.
+    const back = Math.max(glide, 0.25);
+    nodes[at("since")] = { op: "age", reset: at("rose") };
+    nodes[at("fired")] = { op: "latch", value: 1, when: at("rose"), initial: 0 };
+    nodes[at("left")] = { op: "multiply", a: at("since"), b: -1 / back };
+    nodes[at("fall")] = { op: "add", a: at("left"), b: 2 };
+    nodes[at("held")] = { op: "clamp", x: at("fall"), min: 0, max: 1 };
+    nodes[name] = { op: "multiply", a: at("held"), b: at("fired") };
+  } else {
+    nodes[name] = { op: "add", a: at("on"), b: 0 };
+  }
+  const transition = glide > 0 && !(mode === "hold" && moment) ? { transition: { duration: glide, curve: "easeOut" as const } } : {};
+  const links: Link[] = use.targets.map((target) => ({ from: name, to: target.to, scale: target.at - target.from, blend: "set", offset: target.from, ...transition }));
+  return { nodes, links };
 }
 
 /** A component's kind, from the registry. */

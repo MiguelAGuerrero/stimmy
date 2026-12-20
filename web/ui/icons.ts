@@ -46,6 +46,8 @@ const PATHS = {
   play: '<path d="M6 4l10 6-10 6z" fill="currentColor"/>',
   pause: '<path d="M6.5 4v12M13.5 4v12" stroke-width="3"/>',
   stop: '<rect x="5" y="5" width="10" height="10" rx="1.5" fill="currentColor"/>',
+  map: '<circle cx="4.5" cy="10" r="2.2"/><path d="M6.7 10h5M11.7 10l3.8-4.5M11.7 10l3.8 4.5"/><circle cx="16" cy="5" r="1.4" fill="currentColor"/><circle cx="16" cy="15" r="1.4" fill="currentColor"/>',
+  learn: '<circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.5" fill="currentColor"/>',
   step: '<path d="M4 4l8 6-8 6z" fill="currentColor"/><path d="M15 4v12" stroke-width="2"/>',
   edit: '<path d="M4 16l1-4 8-8 3 3-8 8z"/>',
   metro: '<path d="M7 3h6l3 14H4z"/><path d="M10 13l4-7"/>',

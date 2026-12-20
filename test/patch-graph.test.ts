@@ -18,7 +18,7 @@ test("every compiled node of the patch is a part of exactly one box", () => {
 });
 
 test("the groups are the entity, then its assigned racks, and each named node is in its own", () => {
-  assert.deepEqual(graph.groups, ["circle", "breathing", "redness", "shake", "excitement"]);
+  assert.deepEqual(graph.groups, ["circle", "rise", "breathing", "redness", "shake", "excitement"]);
   // A behaviour's nodes are in its group, their type its expression.
   assert.equal(box("node:redness.amount")?.group, "redness");
   assert.equal(box("node:redness.amount")?.type, "tint");

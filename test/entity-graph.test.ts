@@ -17,10 +17,10 @@ test("feed rows: each parameter with the inputs it reads and the parts it goes t
   const energy = rows.find((r) => r.parameter === "energy")!;
   assert.ok(energy.causes.includes("hit"));
   assert.ok(energy.parts.some((p) => p.kind === "expression" && p.name === "pulse"), "energy goes through the pulse");
-  const size = rows.find((r) => r.parameter === "size")!;
-  assert.deepEqual(size.parts.map((p) => [p.kind, p.name]), [["op", "× −1"]], "a feed with no expression or preset shows its step");
+  const beat = rows.find((r) => r.parameter === "beat")!;
+  assert.deepEqual(beat.parts.map((p) => [p.kind, p.name]), [["op", "× 1"]], "a feed with no expression or preset shows its step");
   assert.ok(!rows.flatMap((r) => r.parts).some((p) => p.name === "gate"), "a gate is quiet");
-  assert.equal(size.parts[0]!.label, "reversed", "a step in words");
+  assert.equal(beat.parts[0]!.label, "as it is", "a step in words");
   const named = feedRows(circle, LIBRARY).flatMap((r) => r.parts);
   assert.ok(named.some((p) => p.name === "pulse" && p.label === "a pulse"), "an expression by its label");
   assert.ok(named.some((p) => p.name === "swell" && p.label === "builds while held"));

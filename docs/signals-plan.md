@@ -137,3 +137,5 @@ With the core design adopted, steps 1 to 3 are in `src/scene` (definitions, deli
 1. **The metronome and the holder** would tap and hold every entity that listens to `hit` and `note`, not only the circle. Is that right, as with sounds? *Recommended:* yes, one rule for every means without a selector.
 2. **Defaults with no shaping**, so nothing changes until an input is given some. *Recommended*, so step 3 changes nothing you can feel until you choose to.
 3. **The core design** above: adopt it, or some of it? *Recommended:* 1 to 5 now, as they are what the steps need; 6 and 7 as decisions about form, built later.
+
+**As built (step 97): mappings.** Besides a feed, an input can now reach a component's properties directly through a mapping: a rack that hears one input word and sets its targets, each over its own range, in a mode (set, nudge, toggle, hold). It hears a broadcast as a feed does, once assigned. See `docs/mappings-plan.md`.

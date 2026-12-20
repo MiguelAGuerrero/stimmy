@@ -345,7 +345,10 @@ export function compile(patch: Patch): Compiled {
     if ((link.blend === "mix") !== (link.toward !== undefined)) {
       throw new Error(`Link from "${link.from}" to "${link.to}": a mix says what it moves toward, and only a mix does`);
     }
-    if (link.blend !== undefined && link.blend !== "add" && link.blend !== "multiply" && link.blend !== "mix") {
+    if (link.offset !== undefined && link.blend !== "set") {
+      throw new Error(`Link from "${link.from}" to "${link.to}": only a set has an offset`);
+    }
+    if (link.blend !== undefined && link.blend !== "set" && link.blend !== "add" && link.blend !== "multiply" && link.blend !== "mix") {
       throw new Error(`Link from "${link.from}" to "${link.to}" has an unknown blend "${String(link.blend)}"`);
     }
     if (link.envelope !== undefined && link.transition !== undefined) {
@@ -369,13 +372,18 @@ export function compile(patch: Patch): Compiled {
   });
 
   // Each property is a chain of nodes ending in a node with its own name:
-  // rest plus each added link's output, times each multiplying one, moved
+  // rest, or the last setting link's offset plus its output; plus each added link's output, times each multiplying one, moved
   // toward each mixing one's value, then its range, then its maximum rate.
   // `wanted` is rest or a node just added, so it resolves now as it would later.
   const properties: CompiledProperty[] = [];
   for (const [name, property] of Object.entries(patch.properties)) {
     let sum: Ref = property.rest;
     const blendOf = (i: number) => patch.links[i]!.blend ?? "add";
+    links.forEach((link, i) => {
+      if (link.to !== name || blendOf(i) !== "set") return;
+      nodes.set(`${name}.set ${i}`, { op: "add", a: patch.links[i]!.offset ?? 0, b: link.output });
+      sum = `${name}.set ${i}`;
+    });
     links.forEach((link, i) => {
       if (link.to !== name || blendOf(i) !== "add") return;
       nodes.set(`${name}.sum ${i}`, { op: "add", a: sum, b: link.output });

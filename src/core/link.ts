@@ -27,15 +27,20 @@ export interface Range {
  * How a link's amount (its value times its scale) combines with the others
  * on its property (docs/model-review.md, point 8):
  *
+ *   set       replaces the rest: `offset` plus the amount. A property's base,
+ *             as a mapped knob sets it (docs/mappings-plan.md); the others
+ *             act on top of it. Where several set one property, the last
+ *             written wins
  *   add       added to the rest (the default)
  *   multiply  the sum so far times 1 + amount: an amount of 0 changes nothing,
  *             -1 takes it to 0, 1 doubles it
  *   mix       the value so far moved toward `toward` by the amount, held to
  *             0 to 1: at 1 it is `toward`, whatever else acted on it
  *
- * Adds come first, then multiplies, then mixes, each in the order written.
+ * Sets come first, then adds, then multiplies, then mixes, each in the order
+ * written.
  */
-export type Blend = "add" | "multiply" | "mix";
+export type Blend = "set" | "add" | "multiply" | "mix";
 
 /**
  * How strongly, and in which direction, a value moves one property. `from`
@@ -49,6 +54,8 @@ export interface Link {
   readonly blend?: Blend;
   /** For a mix: the value it moves the property toward. */
   readonly toward?: number;
+  /** For a set: what the property is at an amount of 0. 0 if absent. */
+  readonly offset?: number;
   /**
    * How a change in this input's influence arrives. Instant if absent.
    * Only `step` uses this.

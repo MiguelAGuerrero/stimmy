@@ -81,7 +81,7 @@ export const CIRCLE = {
   // What feeds its parameters by default, from the scene's inputs: placed
   // with it, and replaceable by the scene (docs/expressions-plan.md).
   feeds: {
-    about: "a tap pulses its energy, as hard as the tap; the amount slider adds to it; a hold builds its heat; the build-up slider makes it smaller",
+    about: "a tap pulses its energy, as hard as the tap; the amount slider adds to it; a hold builds its heat",
     // One simple expression per input: the richness comes from how the
     // inputs are played (their timing and intensity), not from here.
     nodes: {
@@ -92,16 +92,30 @@ export const CIRCLE = {
       lively: { op: "add", a: "pulse.amount", b: "expression" },
       // A hold: heat builds slowly, and on release springs back past calm.
       swell: { expression: "swell", in: { hold: "note" } },
-      // The build-up slider makes it smaller.
-      smaller: { op: "multiply", a: "mod", b: -1 },
       struck: { op: "multiply", a: "hit", b: 1 },
     },
-    gives: { energy: "lively", heat: "swell.amount", size: "smaller", beat: "struck" },
+    gives: { energy: "lively", heat: "swell.amount", beat: "struck" },
   },
   // Its behaviours: library behaviours (src/library/expressions) added to
   // the disc, each with what drives it and what it moves, the disc or what
   // hangs off it. Assigned and removed as racks.
   racks: {
+    // A mapping (docs/mappings-plan.md): a build-up, from the slider or any
+    // sound that marks one, sets the disc's size and colour at once: from
+    // its rest at 0 to 135 px and red at 1, eased over 0.1 s. Breathing and
+    // the rest act on top of it.
+    rise: {
+      map: "mod",
+      shape: "level",
+      mode: "set",
+      glide: 0.1,
+      targets: [
+        { to: "disc.radius", from: 80, at: 135 },
+        { to: "disc.fill.l", from: 0.812, at: 0.66 },
+        { to: "disc.fill.c", from: 0.086, at: 0.2 },
+        { to: "disc.fill.h", from: 258.2, at: 385 },
+      ],
+    },
     // One slow cycle every 4.5 seconds: the circle swells 6.4 px and glows a little.
     breathing: {
       behaviour: "breathes",
