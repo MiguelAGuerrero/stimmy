@@ -1869,6 +1869,12 @@ The owner, hearing Hum after a reload: the hum did not stop on leaving Play. Ask
 
 Checked: type check, 404 tests, build; in headless Chromium with the browser's gesture rule: silent in Edit even after a touch, no hint there; entering Play sounds at once (RMS 0.043); back in Edit 0; Play again 0.059; no page errors.
 
+### Step 126: plucked notes on a voice (docs/sound-component-plan.md)
+
+The owner chose plucked notes next (the clip as a component deferred). A voice's use names the events of its entity that strike it (`strikes`); the audio renderer plucks a note at each: the voice's wave at its pitch and brightness then, through its own filter, 5 ms up and fading over `ring` seconds, as loud as `strike` and the event's strength. Two properties join the kind: `strike` (how loud a pluck is) and `ring` (how long it fades). Events reach the renderer from the page's step loop, beside the Console; only in Play, as the held tone. Hum gains a chime an octave above the hum, silent until each tap plucks it, lowered and darkened by a hold and swung by excitement.
+
+Checked: type check, 405 tests (1 new: the chime is struck by the circle's hit, which a tap announces), build; in headless Chromium in Play, a tap on the circle plucks a 587 Hz (D5) note, the output's peak rising from 0.10 to 0.42; the hum still silent in Edit; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

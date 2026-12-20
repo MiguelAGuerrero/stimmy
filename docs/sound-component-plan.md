@@ -14,7 +14,9 @@ The owner's aim: a relationship between audio and visual, not audio simply feedi
 
 **As built (step 125):** voices sound in Play only, and not while the transport is paused (the owner's ask): back in Edit the hum goes quiet, though the scene still moves. Entering Play by a touch starts the audio at once, with no second tap.
 
-Not yet: a voice in a template instance or a repeated placement's copies beyond the 8; a note struck by an event (a voice is a held tone, not yet a pluck); pan from its place; effects.
+**As built (step 126), plucked notes:** a voice may be struck. Its use names the events of its entity that strike it (`strikes: ["hit"]`, read by the renderer only, as `layer` is), and at each one the audio renderer plucks a note: the voice's wave, at its pitch and brightness at that moment, through its own filter, from a 5 ms attack to silence over `ring` seconds, as loud as `strike` (and the event's `strength`, if it carries one). Its held tone is still `level`, so a voice at level 0 is only plucked. In Hum, a chime an octave above the hum is plucked by every tap, and the circle's state tunes it: a hold lowers it a fifth and darkens it, excitement swings it.
+
+Not yet: a voice in a template instance or a repeated placement's copies beyond the 8; pan from its place; effects.
 
 ## Next: re-architecting how sounds meet the scene (to discuss)
 

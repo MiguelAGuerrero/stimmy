@@ -383,6 +383,7 @@ function stepOnce(behind: number): void {
   const { events, routed } = stepScene(world, signals, dt);
   if (shell.showing("graph")) graphView.step(dt);
   for (const event of events) {
+    voices.strike(world, event, heardInScene);
     const its = routed.filter((r) => r.event === event);
     const reached = its.some((r) => !("instance" in r) && r.route.give.to === selected);
     const did = its

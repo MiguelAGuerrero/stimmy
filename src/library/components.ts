@@ -100,7 +100,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     glyph: "⬡",
   },
   voice: {
-    about: "a sound that plays while its entity is in the scene: a tone (or noise) through a low-pass filter, silent at rest; move its loudness, pitch and brightness as you would a disc's size",
+    about: "a sound that plays while its entity is in the scene: a tone (or noise) through a low-pass filter, silent at rest, and a note plucked at each event that strikes it; move its loudness, pitch and brightness as you would a disc's size",
     properties: {
       level: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "loudness", about: "how loud it is: 0 silent" },
       note: { type: "number", rest: 57, range: { min: 24, max: 96 }, label: "pitch", about: "its pitch, as a MIDI note (60 is middle C, 69 is A4); between notes it glides" },
@@ -109,6 +109,8 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       wobble: { type: "number", rest: 0, range: { min: 0, max: 2 }, about: "a wobble of the pitch, ± semitones: 0, none" },
       rate: { type: "number", rest: 5, range: { min: 0.2, max: 24 }, label: "wobble speed", about: "the wobble's speed, in hertz" },
       wave: { type: "number", rest: 1, range: { min: 0, max: 4 }, about: "its tone: 0 sine, 1 triangle, 2 square, 3 sawtooth, 4 noise; rounded to a whole number" },
+      strike: { type: "amount", rest: 0.8, range: { min: 0, max: 1 }, label: "pluck", about: "how loud a struck note is: the voice is struck by the events its use names (`strikes`), at its pitch and brightness" },
+      ring: { type: "number", rest: 0.6, range: { min: 0.05, max: 4 }, about: "seconds a struck note takes to fade" },
     },
     heard: true,
     glyph: "♪",

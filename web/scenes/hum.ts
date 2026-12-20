@@ -4,7 +4,8 @@
 // feeding the other:
 //
 //   breathing   the disc swells and the hum swells with it
-//   a tap       energy: the disc grows and glows; the hum gets louder and brighter
+//   a tap       energy: the disc grows and glows; the hum gets louder and brighter,
+//               and a chime is plucked an octave above it
 //   a hold      heat: the disc shrinks and trembles; the hum drops, darkens and wobbles
 //   excitement  a bar of four beats: the hue swings, and the pitch swings with it
 //
@@ -33,6 +34,22 @@ const HUMMING_CIRCLE = {
         wave: { rest: 3 },
       },
     },
+    // A chime an octave above the hum, silent until struck: each tap plucks
+    // it, at whatever pitch the circle's state gives it then (a hold lowers
+    // it with the hum, excitement swings it).
+    chime: {
+      kind: "voice",
+      parent: "disc",
+      strikes: ["hit"],
+      properties: {
+        level: { rest: 0 },
+        note: { rest: 74 },
+        wave: { rest: 1 },
+        bright: { rest: 3200 },
+        strike: { rest: 0.75 },
+        ring: { rest: 1.4 },
+      },
+    },
   },
   links: [
     ...CIRCLE.links,
@@ -44,13 +61,16 @@ const HUMMING_CIRCLE = {
     { from: "heat", to: "voice.note", scale: -7 },
     { from: "heat", to: "voice.bright", scale: -450 },
     { from: "heat", to: "voice.wobble", scale: 0.5 },
+    // The chime follows the hum down as the circle tenses, and darkens.
+    { from: "heat", to: "chime.note", scale: -7 },
+    { from: "heat", to: "chime.bright", scale: -1500 },
   ],
   racks: {
     ...CIRCLE.racks,
     // The breath moves the hum's loudness with the disc's size.
     breathing: { ...CIRCLE.racks.breathing, moves: [...CIRCLE.racks.breathing.moves, { to: "voice.level", scale: 0.15 }] },
     // Excited, the pitch swings with the hue: 60 degrees of hue to 3 semitones.
-    excitement: { ...CIRCLE.racks.excitement, moves: [...CIRCLE.racks.excitement.moves, { to: "voice.note", scale: 0.05 }] },
+    excitement: { ...CIRCLE.racks.excitement, moves: [...CIRCLE.racks.excitement.moves, { to: "voice.note", scale: 0.05 }, { to: "chime.note", scale: 0.05 }] },
   },
 } as const;
 

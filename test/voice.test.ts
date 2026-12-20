@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createScene, stepScene } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { HUM } from "../web/scenes/hum.ts";
-import { heard, MAX_GAIN, voicesOf } from "../web/audio/voices.ts";
+import { heard, MAX_GAIN, MAX_STRIKE, voicesOf } from "../web/audio/voices.ts";
 
 const voiceOf = (scene: ReturnType<typeof createScene>): Record<string, number> => {
   const v = scene.entities.circle!.entity;
@@ -15,9 +15,9 @@ const voiceOf = (scene: ReturnType<typeof createScene>): Record<string, number> 
 
 test("a voice is a component: heard, reaching nowhere, exposed as properties", () => {
   const scene = createScene(HUM, LIBRARY);
-  assert.deepEqual(voicesOf(scene.entities.circle!.definition, scene), ["voice"]);
+  assert.deepEqual(voicesOf(scene.entities.circle!.definition, scene), ["voice", "chime"]);
   const own = voiceOf(scene);
-  for (const p of ["level", "note", "bright", "edge", "wobble", "rate", "wave"]) assert.ok(p in own, p);
+  for (const p of ["level", "note", "bright", "edge", "wobble", "rate", "wave", "strike", "ring"]) assert.ok(p in own, p);
 });
 
 test("what a voice's properties sound like", () => {
@@ -40,4 +40,20 @@ test("one state shapes the sound and the picture: a hold lowers the hum as it sh
   assert.ok(held.radius! < calm.radius!, "the disc shrank");
   assert.ok(held.note! < calm.note!, "the pitch dropped");
   assert.ok(held.wobble! > calm.wobble!, "the pitch wobbles");
+});
+
+test("a voice is struck by its entity's events: Hum's chime by every tap", () => {
+  const scene = createScene(HUM, LIBRARY);
+  const live = scene.entities.circle!;
+  const chime = live.definition.components!.chime!;
+  assert.deepEqual(chime.strikes, ["hit"]);
+  for (const event of chime.strikes!) assert.ok(Object.hasOwn(live.entity.exposes.events, event), `the circle announces "${event}"`);
+  const h = heard({ strike: 1, ring: 1.4 });
+  assert.equal(h.strike, MAX_STRIKE);
+  assert.equal(h.ring, 1.4);
+  assert.equal(heard({ strike: 0 }).strike, 0);
+  // A tap announces the hit that strikes it.
+  const { events } = stepScene(scene, [{ input: "hit", value: 1 }], 1 / 120);
+  const later = [events, ...Array.from({ length: 4 }, () => stepScene(scene, [], 1 / 120).events)].flat();
+  assert.ok(later.some((e) => e.entity === "circle" && e.name === "hit"), "a tap is a hit");
 });

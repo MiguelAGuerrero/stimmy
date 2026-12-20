@@ -16,7 +16,7 @@
 // `heard` is pure: what a voice's properties mean in hertz and gain. The rest
 // needs Web Audio.
 
-import { componentKind, exposedInto, type EntityDefinition, type Scene } from "../../src/scene/index.ts";
+import { componentKind, exposedInto, type EntityDefinition, type Scene, type SceneEvent } from "../../src/scene/index.ts";
 import { hertz, WAVES, type Wave } from "./synth.ts";
 
 /** What a voice sounds like, in Web Audio's terms. */
@@ -30,10 +30,15 @@ export interface Heard {
   /** The wobble's depth, in cents. */
   readonly wobble: number;
   readonly rate: number;
+  /** A struck note's peak gain, 0 to MAX_STRIKE, and the seconds it takes to fade. */
+  readonly strike: number;
+  readonly ring: number;
 }
 
 /** The loudest one voice is: several together stay well under full scale. */
 export const MAX_GAIN = 0.3;
+/** The loudest one struck note is, at full strength. */
+export const MAX_STRIKE = 0.3;
 /** At most this many voices sound at once; any more in a scene stay silent. */
 export const MAX_VOICES = 8;
 /** Seconds a value takes to glide most of the way to a new one. */
@@ -51,6 +56,8 @@ export function heard(own: Readonly<Record<string, number>>): Heard {
     wave: WAVES[Math.round(clamp(own.wave ?? 1, 0, WAVES.length - 1))]!,
     wobble: clamp(own.wobble ?? 0, 0, 12) * 100,
     rate: clamp(own.rate ?? 5, 0.01, 50),
+    strike: clamp(own.strike ?? 0.8, 0, 1) ** 2 * MAX_STRIKE,
+    ring: clamp(own.ring ?? 0.6, 0.02, 10),
   };
 }
 
@@ -66,6 +73,12 @@ export interface SceneVoices {
   readonly count: number;
   /** Whether the scene has voices the browser will not yet let sound: it waits for a first touch. */
   readonly waiting: boolean;
+  /**
+   * An event happened: pluck every voice of its entity that it strikes, at
+   * the voice's pitch and brightness now, as loud as the event's `strength`
+   * if it carries one. Not if the entity is not `heard`.
+   */
+  strike(scene: Scene, event: SceneEvent, heard?: (entity: string) => boolean): void;
 }
 
 interface Playing {
@@ -149,7 +162,63 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     }
   };
 
+  /** Pluck one note: the voice's wave through its own filter, from a quick attack to silence over its ring. */
+  const pluck = (h: Heard, strength: number) => {
+    const c = ctx!;
+    const at = c.currentTime;
+    const source: AudioScheduledSourceNode = h.wave === "noise" ? c.createBufferSource() : c.createOscillator();
+    if (source instanceof OscillatorNode) {
+      source.type = h.wave as OscillatorType;
+      source.frequency.value = h.frequency;
+    } else (source as AudioBufferSourceNode).buffer = noiseBuffer!;
+    const filter = c.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = h.cutoff;
+    filter.Q.value = h.q;
+    const env = c.createGain();
+    const peak = h.strike * Math.min(1, Math.max(0, strength));
+    env.gain.setValueAtTime(0, at);
+    env.gain.linearRampToValueAtTime(peak, at + 0.005);
+    // To a thousandth over `ring`: a time constant a sixth of it.
+    env.gain.setTargetAtTime(0, at + 0.005, h.ring / 6.9);
+    source.connect(filter).connect(env).connect(master!);
+    source.start(at);
+    source.stop(at + 0.005 + h.ring * 1.2);
+    source.onended = () => env.disconnect();
+  };
+  const strikes = new WeakMap<EntityDefinition, Map<string, string[]>>();
+  /** For each event name, the voices of `definition` it strikes. */
+  const struckBy = (definition: EntityDefinition, scene: Scene): Map<string, string[]> => {
+    let map = strikes.get(definition);
+    if (map === undefined) {
+      map = new Map();
+      for (const name of voicesOf(definition, scene)) {
+        for (const event of definition.components![name]!.strikes ?? []) map.set(event, [...(map.get(event) ?? []), name]);
+      }
+      strikes.set(definition, map);
+    }
+    return map;
+  };
+
   return {
+    strike(scene, event, heardBy = () => true) {
+      if (ctx === undefined || ctx.state !== "running" || master === undefined) return;
+      if (event.instance !== undefined || !heardBy(event.entity)) return;
+      const live = scene.entities[event.entity];
+      if (live === undefined) return;
+      const struck = struckBy(live.definition, scene).get(event.name);
+      if (struck === undefined) return;
+      let values = kept.get(event.entity);
+      if (values === undefined) kept.set(event.entity, (values = {}));
+      exposedInto(scene, event.entity, values);
+      const strength = event.values.strength ?? 1;
+      for (const component of struck) {
+        const prefix = `${component}.`;
+        const its: Record<string, number> = {};
+        for (const full in values) if (full.startsWith(prefix)) its[full.slice(prefix.length)] = values[full]!;
+        pluck(heard(its), strength);
+      }
+    },
     get count() {
       return count;
     },

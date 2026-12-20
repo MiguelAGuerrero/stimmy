@@ -256,6 +256,11 @@ export interface ComponentUse {
    * what is beneath. None: its kind's own layer. The engine does not read it.
    */
   readonly layer?: number;
+  /**
+   * Events of its entity that strike it: a heard component plays a note at
+   * each (a voice's pluck, web/audio/voices.ts). The engine does not read it.
+   */
+  readonly strikes?: readonly string[];
 }
 
 /**
