@@ -1609,7 +1609,7 @@ Checked: type check, 347 tests (1 new), build. On an emulated iPhone, a 2-beat l
 - Set to fill, it played none in 4 s; with Fill latched in the FX row, 2.
 - No page errors.
 
-### Step 106: slices, a sound's beats as cue points (the rest of docs/mockups/dj.html, 5)
+### Step 107: slices, a sound's beats as cue points (the rest of docs/mockups/dj.html, 5)
 
 - **Slices**, in the FX row, shows a pad for each beat of each sound that has beats, grouped under the sound's name. A pad plays from its beat to the next beat (the last to the end of the part that plays), with the marks in that stretch, over whatever plays. A sound with no beats says to mark some in Edit.
 - A slice is a source of its own, `sound:<id>#<n>`. So a loop records and replays it, Echo and Roll repeat it, and stems name it ("wind-up 1").
@@ -1623,7 +1623,7 @@ Checked: type check, 351 tests (1 new), build. On an emulated iPhone with the ex
 - A loop of it replayed it, and its stem read "wind-up 1".
 - No page errors.
 
-### Step 107: the XY pad (the rest of docs/mockups/dj.html, 4)
+### Step 108: the XY pad (the rest of docs/mockups/dj.html, 4)
 
 - **✛ XY**, in the FX row, turns the scene above the controls into a pad for every loop, as on a Kaoss Pad:
   - **Across** sets the speed, in steps of ½, ¾, 1, 1.5 and 2.
