@@ -29,7 +29,7 @@ import { renderInspector, type Inspector } from "./ui/inspector.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { SCENE } from "./scene.ts";
+import { chosenScene, pickScene, SCENES } from "./scenes/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { isLive, createScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
@@ -81,11 +81,14 @@ camera.position.z = 1;
 // The editor acts on one entity at a time, the selected one: a touch selects
 // what it lands on. It changes its racks and its definition while it runs
 // (see `rebuild`).
+// Which scene: the one picked in the Project panel, or named in the address (scenes/index.ts).
+const sceneName = chosenScene();
+const SCENE = SCENES[sceneName]!.scene;
 const world = createScene(SCENE, LIBRARY);
 // The app reads the inputs the scene defines, never a fixed list (docs/signals-plan.md).
 useInputs(world.inputs);
 /** The entity the inspector, the racks panel and the keys act on. */
-let selected = "circle";
+let selected = Object.keys(world.entities)[0]!;
 // The selected entity as it runs, for the debug panel; refreshed when it is
 // rebuilt or another is selected.
 let entity = world.entities[selected]!.entity;
@@ -222,7 +225,18 @@ const format = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >
 const timeline = createTimeline(document.querySelector<HTMLCanvasElement>("#timeline")!, document.querySelector<HTMLElement>("#timelineSummary")!);
 /** The entity and lanes the Timeline was last set up with: a new entity starts it afresh, new lanes keep those that survive. */
 let lanesShown = { name: "", lanes: "" };
-const project = attachProject(document.querySelector<HTMLElement>("#project")!, LIBRARY, (name) => select(name));
+// On a phone, the Hierarchy's scene menu does what the Project panel's list does.
+{
+  const pick = document.querySelector<HTMLSelectElement>("#scenePick")!;
+  for (const [name, entry] of Object.entries(SCENES)) pick.append(new Option(entry.label, name, false, name === sceneName));
+  pick.addEventListener("change", () => pickScene(pick.value));
+  pick.closest("label")!.hidden = false;
+}
+const project = attachProject(document.querySelector<HTMLElement>("#project")!, LIBRARY, (name) => select(name), {
+  current: sceneName,
+  all: Object.entries(SCENES).map(([name, entry]) => ({ name, label: entry.label, about: entry.about })),
+  pick: pickScene,
+});
 const console_ = createConsole(
   document.querySelector<HTMLElement>("#console")!,
   [
@@ -441,8 +455,8 @@ function showPanels(): void {
         return error instanceof Error ? error.message : String(error);
       }
     },
-    original: SCENE.entities[name as keyof typeof SCENE.entities].definition,
-    home: SCENE.entities[name as keyof typeof SCENE.entities].position,
+    original: SCENE.entities[name]!.definition,
+    home: SCENE.entities[name]!.position,
     setPosition: (position) => {
       moveEntity(world, name, position);
       needsDraw = true;

@@ -1493,6 +1493,16 @@ Differs from the mockup: a quick tap latches, rather than a double tap or a slid
 
 Checked: type check, 321 tests (2 new in `test/momentary.test.ts`), build; on an emulated iPhone, a loop of 5 beats, a tap on ½ gave 2.5 and kept it; ×2 held gave 5, lit, and gave 2.5 again on lifting; Mute and Fade held came back on lifting; Enter on Fade latched it to slow; no page errors.
 
+### Step 100: six visual studies from disc, ring and glow, and what the core needs (the owner's ask)
+
+The owner: scenes of different kinds (orbitals, particles, light shows, tessellations) to play with visual relationships, made only from today's components, to find what the core needs for rich audio-visual experiences. Six studies (orbitals, particles, a light show, a tessellation, ripples, a mandala), each answering a tap, a hold, build-up and sounds; the findings and a ranked design list in `docs/visuals-gaps.md`.
+
+- **The scenes** (`web/scenes/`): data, with six helpers in `build.ts` that write nodes for what the core lacks (an integrator, polar placement, scatter, emission at a rate) and loops for copies (the core has no arrays). No change to the engine.
+- **Picking a scene**: the Project panel's first list on a desktop; a Scene menu at the top of the Hierarchy on a phone. The page runs the scene in the address (`?scene=`), else the last picked, else the circle, and reloads on a pick.
+- **Found**: composition, nesting, spawning with carried values and additive light hold up; the engine runs the heaviest study (61 entities) at 8% of a step's budget. Missing, ranked: arrays with an index, line and polygon kinds with an angle, an integrator, sine and cosine and a hash, draw order and opacity and trails, touch places as inputs, delayed and group routes, bursts, fields.
+
+Checked: type check, 328 tests (7 new in `test/scenes.test.ts`: each scene builds and runs), build; each scene on an emulated phone at rest, held and tapped, and the picker on a phone and a desktop, with no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

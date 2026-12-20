@@ -1,0 +1,53 @@
+// The scenes the page can run, by name, and which one it runs: the one named
+// in the address (?scene=orbitals), else the last one picked, else the
+// circle. Picking one in the Project panel keeps it and reloads the page,
+// so every panel starts afresh on it (docs/visuals-gaps.md).
+//
+// The circle is the scene the editor was built on. The others are studies
+// of visual relationships made from the same three component kinds (disc,
+// ring, glow), to find what the core needs for richer audio-visual scenes.
+
+import type { SceneDefinition } from "../../src/scene/index.ts";
+import { SCENE } from "../scene.ts";
+import { ORBITALS } from "./orbitals.ts";
+import { PARTICLES } from "./particles.ts";
+import { LIGHT_SHOW } from "./light-show.ts";
+import { TESSELLATION } from "./tessellation.ts";
+import { RIPPLES } from "./ripples.ts";
+import { MANDALA } from "./mandala.ts";
+
+export interface SceneEntry {
+  readonly label: string;
+  /** What it shows, and what to try. */
+  readonly about: string;
+  readonly scene: SceneDefinition;
+}
+
+export const SCENES: Readonly<Record<string, SceneEntry>> = {
+  circle: { label: "Circle", about: "the circle, its small circle and rings: tap, hold, a bar of four beats", scene: SCENE },
+  orbitals: { label: "Orbitals", about: "a sun, planets and moons: tap to speed them, hold to draw them in, build-up to widen", scene: ORBITALS },
+  particles: { label: "Particles", about: "a fountain of sparks: hold to pour, tap for a burst", scene: PARTICLES },
+  lights: { label: "Light show", about: "coloured lights crossing and mixing: tap to step the colours, hold to gather them", scene: LIGHT_SHOW },
+  tessellation: { label: "Tessellation", about: "a field of hexagonal tiles with a wave across it: tap a tile, play a sound for all", scene: TESSELLATION },
+  ripples: { label: "Ripples", about: "a pond: tap for a ripple, hold for rain", scene: RIPPLES },
+  mandala: { label: "Mandala", about: "rings of petals turning against each other: tap to bloom, hold to close", scene: MANDALA },
+};
+
+const KEPT = "stimmy.scene";
+
+/** The scene to run: the address's, else the last picked, else the circle. */
+export function chosenScene(): string {
+  const asked = new URLSearchParams(location.search).get("scene");
+  if (asked !== null && Object.hasOwn(SCENES, asked)) return asked;
+  let kept: string | null = null;
+  try { kept = localStorage.getItem(KEPT); } catch { /* storage refused: the circle */ }
+  return kept !== null && Object.hasOwn(SCENES, kept) ? kept : "circle";
+}
+
+/** Run `name` from now on: kept, and the page reloaded on it. */
+export function pickScene(name: string): void {
+  try { localStorage.setItem(KEPT, name); } catch { /* storage refused: the address carries it */ }
+  const url = new URL(location.href);
+  url.searchParams.set("scene", name);
+  location.href = url.toString();
+}

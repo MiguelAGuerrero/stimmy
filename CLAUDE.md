@@ -15,6 +15,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 9. `docs/expressions-plan.md`: expressions as functions (nodes with their own inputs and outputs) that wire together and open to show their inside; the Graph as the editor, with the library docked (being built: steps 1 to 4 are in), with a mockup in `docs/mockups/expressions.html`; the Graph as the editor is designed after DAWs' modulation in `docs/mockups/graph-daw.html`, which supersedes the earlier Graph mockups. `docs/model-review.md` reviews that model against Unity, Unreal, Blender and DAWs.
 10. `docs/loops-plan.md`: loops in Play (built, step 74; aligned to a tempo, step 81, mockup `docs/mockups/tempo.html`; decay per pass and halve/double, step 94; momentary or latched, step 99; the rest of the next stage, from DJ tools, proposed): the person's acts captured and played back as a source, the first of a set of operations on signals over time, with a mockup in `docs/mockups/loops.html`.
 11. `docs/mappings-plan.md`: mappings, an input straight to a component's properties in a mode (set, nudge, toggle, hold), after DAWs' MIDI mapping (built, step 97; snap to the beat not yet), with a mockup in `docs/mockups/mappings.html`.
+12. `docs/visuals-gaps.md`: six visual studies (orbitals, particles, light show, tessellation, ripples, mandala) made only from disc, ring and glow, and a ranked list of what the core needs for rich audio-visual scenes (step 100).
 
 ## Layout
 
@@ -38,6 +39,7 @@ web/                     the app: one consumer of the engine
   ui/                    the editor: shell (docked panels, drawers, Edit/Play), hand, gestures, hierarchy, inspector, transport, timeline, console, project, the Graph (graph-view, its model entity-graph), sounds, the clip editor, the soundboard and the looper
   public/                PWA manifest, icons, service worker
   scene.ts               the page's scene, as plain data
+  scenes/                the scenes the page can run (index.ts) and picks between: the circle and six visual studies, with the helpers they need (build.ts)
   stepper.ts             the engine's clock: 120 fixed steps a second, the remainder carried
   main.ts                the page: runs the scene, frame loop, editor wiring, debug panel
 test/                    node --test, TypeScript run directly

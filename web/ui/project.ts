@@ -1,6 +1,7 @@
 // The Project panel, after Unity's Project panel, Unreal's Content Browser
 // and a DAW's browser: what the scene is made from. Read-only.
 //
+//   scenes      the scenes the page can run; picking one runs it
 //   entities    the running scene's entities: their shape, the racks assigned
 //               to them and those offered but not assigned; the selected one
 //               marked; choosing one selects it
@@ -30,7 +31,14 @@ export function racksLine(offered: readonly string[], assigned: readonly string[
   return [on.length ? `racks: ${on.join(", ")}` : "no racks assigned", ...(off.length ? [`offered: ${off.join(", ")}`] : [])].join(" · ");
 }
 
-export function attachProject(container: HTMLElement, registry: Registry, select: (entity: string) => void): Project {
+/** The scenes the page can run, the one it runs, and how to run another. */
+export interface SceneChoice {
+  readonly current: string;
+  readonly all: readonly { readonly name: string; readonly label: string; readonly about: string }[];
+  readonly pick: (name: string) => void;
+}
+
+export function attachProject(container: HTMLElement, registry: Registry, select: (entity: string) => void, scenes?: SceneChoice): Project {
   const section = (title: string, ...items: HTMLElement[]) => el("section", "", el("h4", "", title), el("ul", "items", ...items));
   const item = (name: string, kind: string, about: string) => el("li", "", el("b", "", name), el("span", "kind-of", kind), el("span", "about", about));
 
@@ -40,10 +48,19 @@ export function attachProject(container: HTMLElement, registry: Registry, select
   const presets = kinds.map((kind) =>
     section(`${kind[0]!.toUpperCase()}${kind.slice(1)}s`, ...Object.entries(registry.presets).filter(([, entry]) => entry.kind === kind).map(([name, entry]) => item(name, kind, entry.settings.join(", ")))));
   const phases = section("Phases", ...Object.entries(registry.phases).map(([name, entry]) => item(name, "phase", entry.settings.join(", "))));
+  // The scenes: picking one runs it, afresh.
+  const sceneList = el("section", "scenes", el("h4", "", "Scenes"), el("ul", "items", ...(scenes?.all ?? []).map((scene) => {
+    const pick = el("button", "", scene.label);
+    pick.type = "button";
+    pick.dataset.scene = scene.name;
+    if (scene.name === scenes!.current) pick.setAttribute("aria-current", "true");
+    else pick.addEventListener("click", () => scenes!.pick(scene.name));
+    return el("li", scene.name === scenes!.current ? "current" : "", pick, el("span", "about", scene.about));
+  })));
   const entities = el("section", "", el("h4", "", "Entities"));
   const templates = el("section", "", el("h4", "", "Templates"));
   container.replaceChildren(
-    el("div", "project", entities, templates, racks, ...presets, phases),
+    el("div", "project", ...(scenes === undefined ? [] : [sceneList]), entities, templates, racks, ...presets, phases),
   );
 
   let shown = "";

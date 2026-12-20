@@ -201,6 +201,10 @@
       .tree .hidden > .row-line .pick { opacity: 0.4; }
       .tree .by-parent > .row-line .eye { opacity: 0.4; }
       .row-line .eye[aria-pressed="true"] { color: #ff8c9a; opacity: 1; }
+      /* The scene menu: a phone has no Project panel, so the Hierarchy carries the scenes. */
+      .scene-pick { display: none; align-items: center; gap: var(--s2); padding: 0 var(--s4) var(--s2); font-size: var(--t-label); color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; }
+      .scene-pick select { flex: 1; min-height: 44px; padding: 0 var(--s3); background: var(--raised); color: inherit; border: 1px solid var(--line2); border-radius: var(--r1); font: inherit; font-size: var(--t-body); text-transform: none; letter-spacing: 0; }
+      @media (max-width: 799px), (max-height: 500px) { .scene-pick:not([hidden]) { display: flex; } }
       @media (max-width: 799px), (max-height: 500px) { .row-line { grid-template-columns: minmax(0, 1fr) 56px 44px; } .row-line .pick, .row-line .eye { min-height: var(--row); } .row-line .eye { width: 44px; height: 44px; } }
       .meter { position: relative; height: 4px; overflow: hidden; background: #1c1f30; border-radius: 2px; }
       .meter i { position: absolute; inset: 0; background: #6bdfb0; transform: scaleX(0); transform-origin: left; }
@@ -835,6 +839,7 @@
     </header>
     <aside id="hierarchy" class="panel sheet" data-panel="hierarchy" aria-label="Hierarchy">
       <h2 data-icon="tree">Hierarchy</h2>
+      <label class="scene-pick" hidden><span>Scene</span><select id="scenePick"></select></label>
       <div class="body sheet-scroll" id="hierarchyRows"></div>
       <div class="split" data-split="left" aria-hidden="true"></div>
     </aside>
