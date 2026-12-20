@@ -1,0 +1,70 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { Act } from "../web/acts.ts";
+import { canKeep, FULL_WITHIN, hear, keep, levelAt, LISTEN_SPAN, phraseStart, QUIETEST, startListening } from "../web/sources/listen.ts";
+import { advance, play } from "../web/sources/loop.ts";
+
+const tap = (down: boolean, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner });
+/** Taps at each beat given, each let go a tenth of a beat later. */
+const taps = (listening: ReturnType<typeof startListening>, beats: number[]) => {
+  for (const b of beats) {
+    hear(listening, tap(true), b);
+    hear(listening, tap(false), b + 0.1);
+  }
+};
+
+test("listening keeps what the person did, never a loop's acts or an effect's, and forgets past its span", () => {
+  const listening = startListening();
+  hear(listening, tap(true, "loop 1 pointer 1"), 0);
+  hear(listening, { ...tap(true), effect: true }, 0);
+  assert.equal(listening.acts.length, 0);
+  assert.equal(canKeep(listening, 0), false);
+  taps(listening, [1]);
+  taps(listening, [1 + LISTEN_SPAN + 1]);
+  assert.deepEqual(listening.acts.map((it) => it.at), [LISTEN_SPAN + 2, LISTEN_SPAN + 2.1]);
+});
+
+test("the phrase begins after the last silence of two beats or more", () => {
+  const listening = startListening();
+  taps(listening, [0, 1, 5, 6, 7]);
+  assert.equal(phraseStart(listening, 7.5), 5);
+});
+
+test("Keep in time ends the loop there; kept late, it ends one pulse after the last start; what was kept is forgotten", () => {
+  const inTime = startListening();
+  taps(inTime, [0, 1, 2, 3]);
+  const loop = keep(inTime, 4)!;
+  assert.equal(loop.length, 4);
+  assert.deepEqual(loop.acts.filter((a) => a.down).map((a) => a.at), [0, 1, 2, 3]);
+  assert.equal(inTime.acts.length, 0);
+  assert.equal(keep(inTime, 4), undefined);
+
+  const late = startListening();
+  taps(late, [0, 1, 2, 3]);
+  // Pressed a while after the phrase: its silence is not kept.
+  assert.equal(keep(late, 6.5)!.length, 4);
+
+  const one = startListening();
+  taps(one, [2]);
+  // One start: its pulse is a beat, so pressed at once it still loops a beat.
+  assert.equal(keep(one, 2.3)!.length, 1);
+});
+
+test("an orb plays full in the middle, quieter towards the edge, and never quieter than the quietest", () => {
+  assert.equal(levelAt(0), 1);
+  assert.equal(levelAt(FULL_WITHIN), 1);
+  assert.ok(levelAt(0.7) < 1 && levelAt(0.7) > QUIETEST);
+  assert.ok(Math.abs(levelAt(1) - QUIETEST) < 1e-9);
+  assert.ok(Math.abs(levelAt(3) - QUIETEST) < 1e-9);
+});
+
+test("a loop's gain makes its starts weaker, and never fades it out", () => {
+  const listening = startListening();
+  taps(listening, [0, 1]);
+  const playing = play(keep(listening, 2)!, 1, 0);
+  playing.gain = 0.5;
+  const starts = [...advance(playing, 1.99), ...advance(playing, 1.99), ...advance(playing, 1.99)].filter((a) => a.down);
+  assert.ok(starts.length >= 4);
+  assert.ok(starts.every((a) => a.value === 0.5));
+  assert.equal(playing.faded, false);
+});

@@ -1729,6 +1729,37 @@ Measured (`npm run bench`): 1,951 tiles step in 2.3 ms (26 ms after step 112, 45
 
 Checked: type check, tests (7 new), build, bench before and after; on an emulated phone, every scene at rest, held and tapped, the panels, and an edit to one tile's radius in the Inspector shrinking every tile, with no page errors.
 
+### Step 114: loops in the scene, always listening (docs/mockups/loop-objects.html)
+
+The owner found the loops unintuitive: "a config rather than something that exists in the play environment". Their answers: always listening, a mockup first, then "proceed" with the orbs. Two defaults I proposed went in with that: only an orb's rim takes touches, and where it sits sets how loud it is.
+- **Always listening** (`web/sources/listen.ts`, pure):
+  - `hear` keeps the person's acts for 16 beats; loops' acts and effects' are not kept.
+  - `phraseStart` is the start after the last silence of 2 beats or more.
+  - `keep` turns that phrase into a loop, aligned as before. Pressed in time (¾ to 1½ of the phrase's pulse after its last start), the loop ends there. Pressed earlier or later, it ends one pulse after the last start, so a pause before pressing is not kept as silence. What was kept is forgotten.
+- **Play:** the ● Loop button, its armed and recording states and the strip's rings are gone.
+  - **A ribbon** above the pads shows the last 8 beats heard. The phrase Keep would take is brighter, and "Play, then Keep to loop what you just did" shows while it is empty.
+  - **Keep** sits in the middle and Mix at the right. Keep lights when there is something to keep.
+- **An orb per loop**, in a layer over the scene and under the controls. It is placed where the scene was touched during the phrase, or at the nearest clear spot.
+  - Its rim carries the marks and a playhead. Only the rim (a 22-unit stroke) takes touches; a tap in its middle reaches the scene.
+  - **Tap** mutes it. **Hold** opens Mix with it chosen. **Drag** places it: full strength within 45% of the way to the edge, then down to 15% (`levelAt`; `LoopPlay.gain` scales its starts and never fades it out).
+  - **Pinch**, with a second finger anywhere, doubles or halves it. Let go within a second it stays; held longer, it goes back.
+  - **Flick it away**, or drag it off the scene, and it echoes out. "Loop n gone · Undo" is offered for 6 s, and brings it back with its fade, trigs and stems.
+  - A wheel, + and −, Enter and Delete do the same from a mouse or keys.
+  - It grows with its length and fades with its gain and decay.
+- The finger on an orb is followed at the window, not by pointer capture: capture on an SVG circle did not hold for touch, and the orb stopped moving once the finger left the rim. The orb carries `touch-action: none` for the same reason.
+- Mix is unchanged; its cards still list the loops.
+- Not built: the mockup's two-finger tap to Keep.
+
+Checked: type check, 382 tests (5 new), build. On an emulated iPhone, with touches sent through CDP:
+- Keep started disabled with the hint shown, and was ready after four taps on the circle.
+- Keep made a 5-beat orb (the taps were slow) where the taps were, and cleared the ribbon.
+- A rim tap muted it; a tap in its middle reached the scene (the ribbon heard it), and the orb stayed unmuted.
+- Dragged to the edge, it read "at 15%".
+- A quick pinch out doubled it and stayed. A pinch in halved it, and held for 2 s it went back on lifting.
+- Holding opened Mix with it chosen.
+- A flick showed "Loop 1 gone · Undo", and Undo brought it back.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

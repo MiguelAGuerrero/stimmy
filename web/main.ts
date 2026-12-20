@@ -191,6 +191,7 @@ const acts = createActs(hand, (name, down, value, effect, echo) => {
 });
 /** Loops of what the person did, in Play (ui/looper.ts): stepped with the scene. */
 const looper = attachLooper(document.querySelector("#looper")!, acts, {
+  scene: document.querySelector<HTMLElement>("#view") ?? undefined,
   sourceName: (name) => {
     const source = parseSoundSource(name);
     const sound = sounds?.list().find((it) => it.id === source?.id)?.name ?? name;

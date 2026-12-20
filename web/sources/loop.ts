@@ -133,6 +133,8 @@ export interface LoopPlay {
   fill: boolean;
   /** How fast it plays against the shared clock: 1, in step. Any other rate drifts until `reshape` puts it back in step. */
   rate: number;
+  /** How loud it plays, 0 to 1, apart from its decay: where its orb sits in the scene (web/sources/listen.ts, `levelAt`). */
+  gain: number;
 }
 
 /** What a loop's passes give now, as a share of their strength. */
@@ -210,7 +212,7 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
  * that is its beginning.
  */
 export function play(loop: Loop, n: number, now = loop.origin): LoopPlay {
-  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map(), decay: 0, pass: 0, faded: false, silenced: new Set(), conditions: new Map(), count: 0, fill: false, rate: 1 };
+  return { loop, owner: `${LOOP_OWNER}${n} `, position: wrap(now - loop.origin, loop.length), muted: false, held: new Map(), decay: 0, pass: 0, faded: false, silenced: new Set(), conditions: new Map(), count: 0, fill: false, rate: 1, gain: 1 };
 }
 
 /**
@@ -246,7 +248,8 @@ export function advance(play: LoopPlay, dt: number): Act[] {
   let to = from + dt * play.rate;
   const due: Act[] = [];
   const take = (a: number, b: number, end: boolean) => {
-    const level = levelOf(play);
+    // Its gain is not its decay: a quiet orb never fades out by itself.
+    const level = levelOf(play) * play.gain;
     for (const act of acts) if (act.at >= a && (act.at < b || (end && act.at <= b)) && !play.silenced.has(targetKey(act.target)) && plays(play, act)) due.push(as(play, act, level));
   };
   if (to < length) {

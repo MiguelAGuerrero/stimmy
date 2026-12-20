@@ -185,7 +185,7 @@ Mockup: `docs/mockups/mix.html`, screenshot `docs/mockups/mix.png`.
 
 **As built (step 109):** as drawn. Choosing a loop card scopes Roll, the loop tools, XY and Fade to that loop; with none chosen, they act on every loop, and the Effects tab says which. Live input is always rolled and echoed. A ring hold opens Mix with that loop chosen. The strip hides while Mix is open, so ● Loop is reached by closing it. The ring menu, the FX row, the tempo bar and the overlaid XY pad are gone.
 
-## Loops in the scene (proposed)
+## Loops in the scene
 
 The owner found the loops unintuitive: "a config rather than something that exists in the play environment". A loop was a ring in a strip, and everything done to it happened in Mix's cards and buttons. Their answers: always listening, rather than arming a button; a mockup first, with the forms a loop could take compared.
 
@@ -199,4 +199,12 @@ The owner found the loops unintuitive: "a config rather than something that exis
 - The alternatives compared: the same gestures on the strip's rings, or a looper-pedal lane per loop.
 
 Mockup: `docs/mockups/loop-objects.html`, screenshot `docs/mockups/loop-objects.png`.
+
+**As built (step 114):** the orbs (A), always listening, as drawn, with two defaults:
+- Only an orb's rim takes touches; its middle is the scene's.
+- Where it sits sets how loud it is: full within 45% of the way to the edge, then down to 15%.
+
+Two changes from the mockup:
+- A pinch held over a second goes back, rather than over 300 ms: a pinch runs on after it crosses its threshold.
+- The two-finger tap to Keep is not built.
 
