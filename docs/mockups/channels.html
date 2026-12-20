@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of channels (docs/channels-plan.md): named streams, each of
+  one kind, that a sound's marks are sent on and an entity's feeds and
+  mappings listen to. The owner's case: a drum loop whose kick, snare and
+  crash are all marked "hit" today, so nothing can tell them apart.
+
+  The owner asked for the mockup before answering the open questions, so it
+  draws the recommended answers: a channel lives in the scene, shared (any
+  sound can send on it); it has one kind, fixed; a channel routed nowhere also
+  counts as its kind's default channel ("snare" is still a "hit"), so marking
+  a loop in detail never makes a scene go quiet; sounds only for now (keys,
+  taps and loops later).
+
+  Not the app: nothing runs, the waveform, marks and values are invented.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: channels (mockup)</title>
+<style>
+  :root {
+    --bg: #07070c; --panel: #0d0d15; --panel2: #161824; --tile: #1c1f30; --line: #262a3d; --text: #d8d8e0; --dim: #8a8fa8;
+    --accent: #8a9aff; --moment: #ff8c9a; --span: #7fb0ff; --level: #6bdfb0; --lean: #ffc46b;
+    --kick: #ff6b7d; --snare: #ffb36b; --crash: #ffe36b; --hit: #ff8c9a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 14px system-ui, sans-serif; }
+  h1 { margin: 0 0 6px; font-size: 18px; }
+  h2 { margin: 34px 0 6px; font-size: 15px; }
+  .lede { margin: 0 0 22px; max-width: 980px; color: var(--dim); line-height: 1.5; }
+  .lede b { color: var(--text); font-weight: 600; }
+  .row { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  figure { margin: 0; width: 390px; }
+  figcaption { margin-top: 12px; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { position: relative; width: 390px; height: 780px; overflow: hidden; border: 1px solid #333; border-radius: 36px; background: var(--panel); display: flex; flex-direction: column; }
+  .status { height: 44px; flex: none; }
+  .top { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 14px; border-bottom: 1px solid var(--line); flex: none; }
+  .top .back { color: var(--accent); font-size: 15px; }
+  .top .name { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top .btn { padding: 7px 12px; border-radius: 8px; border: 1px solid #4a5280; font-size: 13px; }
+  .body { flex: 1; overflow: hidden; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; position: relative; }
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); height: 62px; padding-bottom: 6px; flex: none; background: var(--panel); border-top: 1px solid var(--line); }
+  .tabs span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--dim); border-top: 2px solid transparent; }
+  .tabs span i { font-style: normal; font-size: 16px; }
+  .tabs span.on { color: #fff; border-top-color: var(--accent); background: #171a2c; }
+
+  /* The waveform, with every channel's marks over it. */
+  .wave { position: relative; height: 70px; border-radius: 8px; background: #0e0f18; border: 1px solid #23263a; overflow: hidden; flex: none; }
+  .wave svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; left: 41%; }
+  .tick { position: absolute; width: 2px; margin-left: -1px; opacity: 0.85; }
+
+  /* A channel lane: its header (colour, name, kind, where it goes), then its marks. */
+  .lane { border-radius: 8px; background: #12131f; border: 1px solid #23263a; flex: none; overflow: hidden; }
+  .lane.on { border-color: var(--accent); box-shadow: 0 0 0 1px #8a9aff55; }
+  .lh { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-bottom: 1px solid #1d2032; font-size: 13px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .lh b { font-weight: 600; }
+  .kind { font-size: 11px; color: var(--dim); padding: 2px 7px; border-radius: 10px; border: 1px solid #2e3250; }
+  .goes { margin-left: auto; font-size: 11px; color: var(--dim); white-space: nowrap; }
+  .goes.fallback { color: #8a8fa8aa; font-style: italic; }
+  .marks { position: relative; height: 46px; }
+  .mk { position: absolute; top: 8px; bottom: 8px; width: 2px; }
+  .mk::after { content: ""; position: absolute; left: -5px; bottom: -2px; border: 6px solid transparent; border-bottom: 9px solid currentColor; border-top: 0; }
+  .lane .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #ffffff70; left: 41%; }
+  .add { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border-radius: 8px; border: 1px dashed #3a4066; color: var(--accent); font-size: 13px; flex: none; }
+  .acts { display: flex; gap: 8px; flex: none; margin-top: auto; }
+  .act { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 44px; border-radius: 10px; background: var(--tile); border: 1px solid #2e3250; font-size: 13px; white-space: nowrap; }
+  .act small { color: var(--dim); font-size: 11px; }
+
+  /* A sheet over the editor. */
+  .scrim { position: absolute; inset: 0; background: #000a; z-index: 2; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 10px 16px 20px; border-radius: 18px 18px 0 0; background: #151726; border-top: 1px solid #3a4066; display: flex; flex-direction: column; gap: 12px; }
+  .grab { width: 40px; height: 4px; border-radius: 2px; background: #3a4066; margin: 0 auto 2px; }
+  .sheet h3 { margin: 0; font-size: 16px; }
+  .label { font-size: 12px; color: var(--dim); margin-bottom: -6px; }
+  .input { display: flex; align-items: center; height: 44px; padding: 0 12px; border-radius: 8px; background: var(--tile); border: 1px solid var(--accent); font-size: 16px; }
+  .input .caret { width: 1.5px; height: 20px; background: var(--accent); margin-left: 1px; }
+  .kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .kinds span { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--tile); border: 1px solid #2e3250; font-size: 13px; }
+  .kinds span small { color: var(--dim); font-size: 11px; }
+  .kinds span.on { background: #2b3258; border-color: var(--accent); }
+  .existing { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 16px; background: var(--tile); border: 1px solid #2e3250; font-size: 12px; white-space: nowrap; }
+  .chip.on { background: #2b3258; border-color: var(--accent); }
+  .note { font-size: 12px; color: var(--dim); line-height: 1.45; }
+  .primary { display: flex; align-items: center; justify-content: center; height: 46px; border-radius: 10px; background: #2b3258; border: 1px solid var(--accent); font-size: 15px; font-weight: 600; }
+
+  /* The Inspector: feeds, each from a channel. */
+  .ihead { display: flex; align-items: center; gap: 10px; padding: 4px 2px 8px; border-bottom: 1px solid var(--line); }
+  .ihead .glyph { width: 30px; height: 30px; border-radius: 8px; background: #1c1f30; display: flex; align-items: center; justify-content: center; color: #c9a0ff; }
+  .ihead h3 { margin: 0; font-size: 16px; }
+  .ihead small { color: var(--dim); font-size: 12px; }
+  .sec { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+  .sec::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .feed { display: grid; grid-template-columns: 1fr 22px 1fr; align-items: center; gap: 6px; padding: 8px; border-radius: 10px; background: #12131f; border: 1px solid #23263a; }
+  .feed.on { border-color: var(--accent); }
+  .src, .dst { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .src .chip { align-self: flex-start; }
+  .src small, .dst small { color: var(--dim); font-size: 11px; }
+  .arrow { color: var(--dim); text-align: center; }
+  .dst b { font-weight: 600; font-size: 13px; }
+  .meter { height: 4px; border-radius: 2px; background: #23263a; overflow: hidden; }
+  .meter i { display: block; height: 100%; }
+  .picker { position: absolute; left: 12px; right: 12px; top: 250px; z-index: 3; padding: 8px; border-radius: 12px; background: #1c1f30; border: 1px solid #3a4066; box-shadow: 0 16px 40px #000c; display: flex; flex-direction: column; gap: 2px; }
+  .picker .grp { font-size: 11px; color: var(--dim); padding: 6px 8px 2px; }
+  .picker .opt { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: 8px; font-size: 14px; }
+  .picker .opt.on { background: #2b3258; }
+  .picker .opt small { margin-left: auto; color: var(--dim); font-size: 11px; }
+  .picker .opt .meter { width: 46px; }
+
+  /* The channels as a patch bay: who sends on each, who listens. */
+  .bay { display: flex; flex-direction: column; gap: 6px; }
+  .ch { padding: 10px; border-radius: 10px; background: #12131f; border: 1px solid #23263a; display: flex; flex-direction: column; gap: 6px; }
+  .ch .t { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .ch .t b { font-weight: 600; }
+  .ch .t .meter { margin-left: auto; width: 60px; }
+  .ch .io { display: grid; grid-template-columns: 52px 1fr; gap: 4px 8px; font-size: 12px; color: var(--dim); }
+  .ch .io span:nth-child(even) { color: var(--text); }
+  .ch.default { opacity: 0.8; }
+  .ch .fall { font-size: 11px; color: var(--dim); font-style: italic; }
+</style>
+</head>
+<body>
+<h1>Channels: one sound, several streams, each wired to its own reaction</h1>
+<p class="lede">
+  Today a sound's marks are words, and the drum loop's kick, snare and crash are all <b>hit</b>. With channels,
+  <b>kinds</b> stay the six words (a beat, a hold, an amount, a lean ...) and <b>channels</b> are named streams of one
+  kind: <b>kick</b>, <b>snare</b> and <b>crash</b> are three beat channels. A sound's lanes send on channels; an entity's
+  feeds and mappings listen to one. Each kind keeps a channel of its own name (<b>hit</b>, <b>note</b> ...), so every scene
+  and sound plays as today, and a channel routed nowhere still counts as its kind's (a snare is still a hit).
+  After a DAW's drum rack, where each pad has its own chain, and General MIDI's drum map, where each drum has its own note.
+</p>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="wf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#5a6aa8"/><stop offset="1" stop-color="#2e3866"/></linearGradient>
+  </defs>
+</svg>
+
+<div class="row">
+
+  <!-- 1. The sound editor: a lane a channel. -->
+  <figure>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="back">‹ Sounds</span><span class="name">drum loop</span><span class="btn">▶ Preview</span></div>
+      <div class="body">
+        <div class="wave">
+          <svg viewBox="0 0 366 70" preserveAspectRatio="none">
+            <path fill="url(#wf)" d="M0 35 L6 20 L10 50 L14 35 L30 35 L34 12 L38 58 L42 35 L60 35 L64 26 L68 44 L72 35 L92 35 L96 8 L100 62 L104 35 L122 35 L126 22 L130 48 L134 35 L154 35 L158 14 L162 56 L166 35 L184 35 L188 6 L192 64 L196 35 L214 35 L218 24 L222 46 L226 35 L246 35 L250 12 L254 58 L258 35 L276 35 L280 26 L284 44 L288 35 L306 35 L310 10 L314 60 L318 35 L336 35 L340 22 L344 48 L348 35 L366 35 Z"/>
+          </svg>
+          <!-- Every channel's marks over the wave, in its colour. -->
+          <span class="tick" style="left:2%;top:0;bottom:0;background:var(--kick)"></span>
+          <span class="tick" style="left:26%;top:0;bottom:0;background:var(--kick)"></span>
+          <span class="tick" style="left:51%;top:0;bottom:0;background:var(--kick)"></span>
+          <span class="tick" style="left:76%;top:0;bottom:0;background:var(--kick)"></span>
+          <span class="tick" style="left:14%;top:20%;bottom:20%;background:var(--snare)"></span>
+          <span class="tick" style="left:39%;top:20%;bottom:20%;background:var(--snare)"></span>
+          <span class="tick" style="left:64%;top:20%;bottom:20%;background:var(--snare)"></span>
+          <span class="tick" style="left:89%;top:20%;bottom:20%;background:var(--snare)"></span>
+          <span class="tick" style="left:2%;top:0;height:12px;background:var(--crash)"></span>
+          <span class="tick" style="left:51%;top:0;height:12px;background:var(--crash)"></span>
+          <span class="head"></span>
+        </div>
+
+        <div class="lane">
+          <div class="lh"><span class="dot" style="background:var(--kick)"></span><b>kick</b><span class="kind">beat</span><span class="goes">→ tile ×61 · swell</span></div>
+          <div class="marks" style="color:var(--kick)">
+            <span class="mk" style="left:2%;background:var(--kick)"></span><span class="mk" style="left:26%;background:var(--kick)"></span>
+            <span class="mk" style="left:51%;background:var(--kick)"></span><span class="mk" style="left:76%;background:var(--kick)"></span>
+            <span class="playhead"></span>
+          </div>
+        </div>
+        <div class="lane on">
+          <div class="lh"><span class="dot" style="background:var(--snare)"></span><b>snare</b><span class="kind">beat</span><span class="goes">→ tile ×61 · flash</span></div>
+          <div class="marks" style="color:var(--snare)">
+            <span class="mk" style="left:14%;background:var(--snare)"></span><span class="mk" style="left:39%;background:var(--snare)"></span>
+            <span class="mk" style="left:64%;background:var(--snare)"></span><span class="mk" style="left:89%;background:var(--snare)"></span>
+            <span class="playhead"></span>
+          </div>
+        </div>
+        <div class="lane">
+          <div class="lh"><span class="dot" style="background:var(--crash)"></span><b>crash</b><span class="kind">beat</span><span class="goes fallback">not routed: counts as hit</span></div>
+          <div class="marks" style="color:var(--crash)">
+            <span class="mk" style="left:2%;background:var(--crash)"></span><span class="mk" style="left:51%;background:var(--crash)"></span>
+            <span class="playhead"></span>
+          </div>
+        </div>
+        <div class="add">＋ Channel</div>
+        <div class="acts">
+          <div class="act">✦ Find beats <small>in snare</small></div>
+          <div class="act">● Record</div>
+        </div>
+      </div>
+      <div class="tabs"><span><i>✂</i>Trim</span><span class="on"><i>≡</i>Mark</span><span><i>⌁</i>Levels</span><span><i>⚑</i>Markers</span><span><i>▦</i>Slices</span></div>
+    </div>
+    <figcaption><b>1. The sound editor: a lane a channel.</b> The drum loop has three beat channels, each its own lane and colour, all over the waveform. A lane's header says where it goes ("→ tile ×61 · flash"), or that it is routed nowhere and still counts as <i>hit</i>. The wand works on the lane in view ("Find beats in snare"). Today's one <i>hit</i> lane is the same thing: the hit channel.</figcaption>
+  </figure>
+
+  <!-- 2. Adding a channel. -->
+  <figure>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="back">‹ Sounds</span><span class="name">drum loop</span><span class="btn">▶ Preview</span></div>
+      <div class="body">
+        <div class="wave" style="opacity:.5"></div>
+        <div class="lane" style="opacity:.5"><div class="lh"><span class="dot" style="background:var(--kick)"></span><b>kick</b><span class="kind">beat</span></div><div class="marks"></div></div>
+        <div class="lane" style="opacity:.5"><div class="lh"><span class="dot" style="background:var(--snare)"></span><b>snare</b><span class="kind">beat</span></div><div class="marks"></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <h3>Add a channel</h3>
+        <div class="label">Use one the scene has</div>
+        <div class="existing">
+          <span class="chip"><span class="dot" style="background:var(--hit)"></span>hit</span>
+          <span class="chip"><span class="dot" style="background:var(--kick)"></span>kick</span>
+          <span class="chip"><span class="dot" style="background:var(--snare)"></span>snare</span>
+          <span class="chip"><span class="dot" style="background:var(--span)"></span>note</span>
+          <span class="chip"><span class="dot" style="background:#9be08a"></span>bass</span>
+          <span class="chip"><span class="dot" style="background:var(--level)"></span>expression</span>
+        </div>
+        <div class="label">Or make one</div>
+        <div class="input">crash<span class="caret"></span></div>
+        <div class="label">Of the kind</div>
+        <div class="kinds">
+          <span class="on">beat<small>a moment</small></span>
+          <span>hold<small>a start and an end</small></span>
+          <span>amount<small>a level</small></span>
+          <span>build-up<small>a level</small></span>
+          <span>pressure<small>while held</small></span>
+          <span>lean<small>either way</small></span>
+        </div>
+        <p class="note">A channel is the scene's: any sound can send on <b style="color:var(--text)">crash</b>, and anything in the scene can listen to it. Until something does, it counts as <b style="color:var(--text)">hit</b>, so nothing goes quiet. Its kind is fixed.</p>
+        <div class="primary">Add crash</div>
+      </div>
+    </div>
+    <figcaption><b>2. Adding a channel.</b> Pick one the scene has (a second drum loop sends its snare on the same <i>snare</i>), or name a new one and choose its kind. The kind decides how its marks are drawn and what it can drive. Nothing to wire before it plays: unrouted, it falls back to its kind's channel.</figcaption>
+  </figure>
+
+  <!-- 3. The Inspector: each feed from a channel. -->
+  <figure>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="back" style="color:var(--text);font-weight:600">stimmy</span><span class="name" style="color:var(--dim);font-weight:400">tile 33</span><span class="btn">▶ Play</span></div>
+      <div class="body">
+        <div class="ihead"><span class="glyph">⬡</span><div><h3>tile ×61</h3><small>watching tile 33 · polygon</small></div></div>
+        <div class="sec">Feeds · what moves it</div>
+        <div class="feed">
+          <div class="src"><span class="chip"><span class="dot" style="background:var(--kick)"></span>kick</span><small>beat</small></div>
+          <div class="arrow">→</div>
+          <div class="dst"><b>swell</b><div class="meter"><i style="width:62%;background:var(--kick)"></i></div></div>
+        </div>
+        <div class="feed on">
+          <div class="src"><span class="chip on"><span class="dot" style="background:var(--snare)"></span>snare ▾</span><small>beat</small></div>
+          <div class="arrow">→</div>
+          <div class="dst"><b>flash</b><div class="meter"><i style="width:30%;background:var(--snare)"></i></div></div>
+        </div>
+        <div class="feed">
+          <div class="src"><span class="chip"><span class="dot" style="background:var(--hit)"></span>hit</span><small>beat · every beat routed nowhere</small></div>
+          <div class="arrow">→</div>
+          <div class="dst"><b>energy</b><div class="meter"><i style="width:45%;background:var(--hit)"></i></div></div>
+        </div>
+        <div class="feed">
+          <div class="src"><span class="chip"><span class="dot" style="background:var(--span)"></span>note</span><small>hold · your finger on it</small></div>
+          <div class="arrow">→</div>
+          <div class="dst"><b>heat</b><div class="meter"><i style="width:0%"></i></div></div>
+        </div>
+        <div class="sec">Mappings · straight to a property</div>
+        <div class="feed">
+          <div class="src"><span class="chip"><span class="dot" style="background:var(--crash)"></span>crash</span><small>beat · toggle</small></div>
+          <div class="arrow">→</div>
+          <div class="dst"><b>polygon.sides</b><small>6 ↔ 3</small></div>
+        </div>
+
+        <div class="picker">
+          <div class="grp">Beat channels</div>
+          <div class="opt"><span class="dot" style="background:var(--hit)"></span>hit<small>default</small><div class="meter"><i style="width:45%;background:var(--hit)"></i></div></div>
+          <div class="opt"><span class="dot" style="background:var(--kick)"></span>kick<small>drum loop</small><div class="meter"><i style="width:62%;background:var(--kick)"></i></div></div>
+          <div class="opt on"><span class="dot" style="background:var(--snare)"></span>snare<small>drum loop, break</small><div class="meter"><i style="width:30%;background:var(--snare)"></i></div></div>
+          <div class="opt"><span class="dot" style="background:var(--crash)"></span>crash<small>drum loop</small><div class="meter"><i style="width:0%"></i></div></div>
+          <div class="grp">Only beats can drive a beat's feed</div>
+        </div>
+      </div>
+      <div class="tabs"><span><i>☰</i>Hierarchy</span><span class="on"><i>⚙</i>Inspector</span><span><i>⌘</i>Graph</span><span><i>≋</i>Timeline</span><span><i>♪</i>Sounds</span></div>
+    </div>
+    <figcaption><b>3. The Inspector: each feed listens to a channel.</b> What moved it by word now moves it by channel: the kick swells the tiles, the snare flashes them, every other beat still gives energy, the finger still heats. Tap a channel to change it: the picker lists the channels of the feed's kind, with who sends on each and a live meter. A mapping (crash toggles the sides) picks a channel the same way.</figcaption>
+  </figure>
+
+  <!-- 4. The scene's channels as a patch bay. -->
+  <figure>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="back">‹ Project</span><span class="name">Channels</span><span class="btn">＋ New</span></div>
+      <div class="body">
+        <div class="bay">
+          <div class="ch">
+            <div class="t"><span class="dot" style="background:var(--kick)"></span><b>kick</b><span class="kind">beat</span><div class="meter"><i style="width:62%;background:var(--kick)"></i></div></div>
+            <div class="io"><span>from</span><span>drum loop</span><span>to</span><span>tile ×61 · swell</span></div>
+          </div>
+          <div class="ch">
+            <div class="t"><span class="dot" style="background:var(--snare)"></span><b>snare</b><span class="kind">beat</span><div class="meter"><i style="width:30%;background:var(--snare)"></i></div></div>
+            <div class="io"><span>from</span><span>drum loop, break</span><span>to</span><span>tile ×61 · flash</span></div>
+          </div>
+          <div class="ch">
+            <div class="t"><span class="dot" style="background:var(--crash)"></span><b>crash</b><span class="kind">beat</span><div class="meter"><i style="width:0%"></i></div></div>
+            <div class="io"><span>from</span><span>drum loop</span><span>to</span><span>tile ×61 · polygon.sides (toggle)</span></div>
+          </div>
+          <div class="ch">
+            <div class="t"><span class="dot" style="background:#9be08a"></span><b>bass</b><span class="kind">hold</span><div class="meter"><i style="width:80%;background:#9be08a"></i></div></div>
+            <div class="io"><span>from</span><span>bassline</span><span>to</span><span>—</span></div>
+            <div class="fall">routed nowhere: counts as note</div>
+          </div>
+          <div class="ch default">
+            <div class="t"><span class="dot" style="background:var(--hit)"></span><b>hit</b><span class="kind">beat · default</span><div class="meter"><i style="width:45%;background:var(--hit)"></i></div></div>
+            <div class="io"><span>from</span><span>metronome, taps, and every beat routed nowhere</span><span>to</span><span>tile ×61 · energy, circle · energy</span></div>
+          </div>
+          <div class="ch default">
+            <div class="t"><span class="dot" style="background:var(--span)"></span><b>note</b><span class="kind">hold · default</span><div class="meter"><i style="width:0%"></i></div></div>
+            <div class="io"><span>from</span><span>holds, the bass</span><span>to</span><span>tile ×61 · heat</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tabs"><span><i>☰</i>Hierarchy</span><span><i>⚙</i>Inspector</span><span><i>⌘</i>Graph</span><span><i>≋</i>Timeline</span><span class="on"><i>♪</i>Sounds</span></div>
+    </div>
+    <figcaption><b>4. The scene's channels, as a patch bay.</b> Every channel with its kind, a live meter, who sends on it and who listens: the mixer's routing view, for checking that the snare reaches the flash. The six defaults stay at the bottom, each saying what falls back to it. Rename a channel here and every sound and feed follows.</figcaption>
+  </figure>
+</div>
+
+<h2>What stays as it is</h2>
+<p class="lede">
+  The engine already lets a scene define its own inputs, each of a shape, and nothing in the app is written for the six
+  words (docs/signals-plan.md): a channel is a scene input whose shape is its kind. What is new is where a person makes
+  and uses them: a sound's marks keyed by channel, making one from the sound editor, the fallback to the kind's channel,
+  and the picker in feeds and mappings. A finger still goes to what it touches; keys, taps and loops sending on channels
+  come later.
+</p>
+</body>
+</html>
