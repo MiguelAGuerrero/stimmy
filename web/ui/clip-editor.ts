@@ -41,7 +41,7 @@ import { inMemory, type SoundRecord } from "../audio/store.ts";
 import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
 import { wavFile } from "../audio/example.ts";
 import { snapTo, toggleMarker } from "../sources/markers.ts";
-import { cutSamples, partOf, quietEnds, setPart, SHORTEST_SOUND, trimLevels, trimMarks, type Part } from "../sources/trim.ts";
+import { cutSamples, hasEdits, partOf, quietEnds, setPart, SHORTEST_SOUND, trimLevels, trimMarks, type Part } from "../sources/trim.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
@@ -153,6 +153,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       <div role="group" aria-label="Edit">
         ${tool("undo", "↶", "Undo", "Undo (Ctrl+Z)")}
         ${tool("redo", "↷", "Redo", "Redo (Ctrl+Shift+Z)")}
+        ${tool("clear-all", "⌫", "Clear all", "Clear all edits: marks, levels, markers and trim (Undo brings them back)")}
       </div>
       <div role="group" aria-label="Audio">
         ${tool("trim", "✂", "Trim", "Trim to selection: only the selected part plays; the rest is kept, to widen it again")}
@@ -232,6 +233,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const handButton = $<HTMLButtonElement>(".hand-tool");
   const trimButton = $<HTMLButtonElement>(".trim");
   const applyButton = $<HTMLButtonElement>(".apply-trim");
+  const clearButton = $<HTMLButtonElement>(".clear-all");
   const silenceButton = $<HTMLButtonElement>(".trim-silence");
   const fitButton = $<HTMLButtonElement>(".fit");
   const selStart = $<HTMLInputElement>(".sel-start");
@@ -241,7 +243,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
   const JOBS: Record<string, string> = {
     play: "view trim lanes heard", speed: "view trim lanes", "loop-toggle": "view trim lanes heard", undo: "view trim lanes heard", redo: "view trim lanes heard",
-    trim: "trim", "trim-silence": "trim", "apply-trim": "trim", "select-tool": "trim", "hand-tool": "trim",
+    trim: "trim", "trim-silence": "trim", "apply-trim": "trim", "clear-all": "view trim lanes", "select-tool": "trim", "hand-tool": "trim",
     wand: "lanes", record: "lanes", follow: "lanes", "add-point": "lanes", marker: "view trim lanes", snap: "trim lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
@@ -464,6 +466,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       trimButton.disabled = true;
       silenceButton.disabled = true;
       applyButton.disabled = true;
+      clearButton.disabled = true;
       chosen = undefined;
       chosenPoint = undefined;
       showDetail();
@@ -673,6 +676,22 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   };
   trimButton.addEventListener("click", () => {
     if (selection !== undefined) narrow(selection.start, selection.end, "Trimmed");
+  });
+  // Clear all: every edit of the sound at once (marks, levels, time markers,
+  // the part kept), one Undo step. Its Loop setting stays, and so does what
+  // ✓ Apply already cut: that audio is gone.
+  clearButton.addEventListener("click", () => {
+    if (record === undefined || recording !== undefined || !hasEdits(record)) return;
+    push(now_());
+    host.stop(record);
+    selection = undefined;
+    chosen = undefined;
+    chosenPoint = undefined;
+    cursor = 0;
+    host.save({ ...record, marks: [], levels: [], markers: [], part: undefined, auto: false });
+    showDetail();
+    host.say(`Cleared all edits of ${record.name}: marks, levels, markers and trim.`, undoAction());
+    updateUndo();
   });
   applyButton.addEventListener("click", () => {
     const part = record?.part;
@@ -2053,6 +2072,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     trimButton.disabled = busy || selection === undefined;
     silenceButton.disabled = busy;
     applyButton.disabled = busy || record!.part === undefined;
+    clearButton.disabled = busy || !hasEdits(record!);
     roving();
   };
 

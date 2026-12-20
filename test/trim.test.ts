@@ -74,3 +74,13 @@ test("the marks heard in a part: moments within it, holds cut at its edges, none
   ]);
   assert.equal(marksIn(marks, { start: 0, end: 4 })[0], marks[0], "a mark inside is the same mark");
 });
+
+test("Clear all has something to clear when any of marks, levels, markers or a part is there", async () => {
+  const { hasEdits } = await import("../web/sources/trim.ts");
+  assert.equal(hasEdits({ marks: [] }), false);
+  assert.equal(hasEdits({ marks: [], levels: [], markers: [], part: undefined }), false);
+  assert.equal(hasEdits({ marks: [{}] }), true);
+  assert.equal(hasEdits({ marks: [], levels: [{}] }), true);
+  assert.equal(hasEdits({ marks: [], markers: [0.5] }), true);
+  assert.equal(hasEdits({ marks: [], part: { start: 0.2, end: 1 } }), true);
+});

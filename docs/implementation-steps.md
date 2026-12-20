@@ -1470,6 +1470,14 @@ Not built: snap to the beat (needs the tempo grid, which lives in the page), fee
 
 Checked: type check, 318 tests (8 new in `test/mappings.test.ts`), build; the Inspector on an emulated phone (open a card, + Mapping, Learn, Done) and on a desktop, with no page errors; on the page's scene, build-up 0, ½ and 1 give the disc size 86, 112 and 135 and a colour from light blue through violet to red.
 
+### Step 98: Clear all in the sound editor (the owner's ask)
+
+The owner asked for one button that removes every edit of a sound. **⌫ Clear all**, next to Undo and Redo in the sound editor, empties the marks, the levels and the time markers, and plays the whole sound again (the part kept is dropped). It is one Undo step: ↶ or the status line's Undo brings everything back. It keeps the sound's Loop setting, which is a setting rather than an edit, and it cannot bring back audio already cut with ✓ Apply. It is greyed when there is nothing to clear, and while recording.
+
+- `hasEdits` (`web/sources/trim.ts`) says whether there is anything to clear.
+
+Checked: type check, 319 tests (1 new in `test/trim.test.ts`), build; on an emulated iPhone, two markers and three marks set, Clear all left none (and greyed itself), Undo brought all three marks back, no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -142,3 +142,7 @@ export function cutSamples(samples: Float32Array, rate: number, start: number, e
   }
   return out;
 }
+
+/** Whether a sound has any edit Clear all would take away: marks, levels, time markers or a part kept. */
+export const hasEdits = (sound: { readonly marks: readonly unknown[]; readonly levels?: readonly unknown[] | undefined; readonly markers?: readonly number[] | undefined; readonly part?: Part | undefined }): boolean =>
+  sound.marks.length > 0 || (sound.levels?.length ?? 0) > 0 || (sound.markers?.length ?? 0) > 0 || sound.part !== undefined;
