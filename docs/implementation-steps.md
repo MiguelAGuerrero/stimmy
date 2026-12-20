@@ -1787,7 +1787,41 @@ The owner said proceed with the recommendation: the drawing, the tessellation's 
 
 Checked: type check, tests (1 new), build, bench before and after; on an emulated phone, every scene at rest, held and tapped, the panels, and the tessellation's group row, Inspector and move, with no page errors.
 
-### Step 118: the synthesizer, a shot (docs/synth-plan.md, mockup docs/mockups/synth.html)
+### Step 118: pools as lanes (docs/performance-plan.md)
+
+The owner said go ahead with pools. A template's pool keeps its instances as lanes of one program, each instance's state a read-only view of its lane. The lanes gained a mask (only live instances step; the rest keep everything) and a time a lane (an instance's clock moves only while it lives); a pool's lanes share nothing. The scene steps all of a pool's live instances at once and reads their events from the columns, in order. The bench gained a row, 2,000 sparks all live: from 7.9 to 1.6 ms a step.
+
+Held to the reference: every template in the scenes, instances woken at random, each lane equal to the same instance stepped alone while it lives, at every step (`test/lanes.test.ts`); ignoring the mask fails it.
+
+Checked: type check, tests (1 new), build, bench before and after; on an emulated phone, every scene at rest, held and tapped (the particles pour and burst), and the panels, with no page errors.
+
+### Step 119: keep by gesture, with a rehearsal (docs/mockups/rehearse.html)
+
+The owner asked for keeping a loop to be "gesture based with a rehearsal view". Their choices: an audition before keeping, and a swipe up from the ribbon as the gesture.
+- **No Keep button.** The ribbon is the control. With something to keep it glows, and an arrow at its right rises.
+  - **Swipe up** from it (24 px) to lift the phrase: the finger carries a ghost orb into the scene.
+  - Let go in the scene and the ghost rests there. Let go back over the ribbon and nothing is lifted.
+  - A tap on the ribbon nudges it, saying swipe. Enter lifts the phrase to where it was played.
+- **The ghost** has a dashed rim and plays the phrase in step and heard, under a loop's owner (`loop 0`), so nothing listens to it as the person's. It is not kept.
+- **The lane** replaces the ribbon while rehearsing. It shows the phrase's marks with two handles, start and end, a quarter beat at a time (arrow keys too); what is cut off is shaded.
+  - Chips: ½, the length, ×2, and the grid.
+  - A pinch on the ghost halves or doubles it, and always stays.
+  - Moving a handle rebuilds the loop from the phrase (`loopOf` in `web/sources/listen.ts`), resized by the pinches since.
+- **Keep or throw away:**
+  - Drag the ghost and let go in the scene, or flick it up (it carries on a little), and it is kept there as an orb, playing on in step.
+  - Drag it back down over the lane, or flick it down, and it is gone.
+  - Enter keeps it; Escape or Delete throws it away.
+  - Leaving Play throws it away.
+- **Pure** (`web/sources/listen.ts`): `phraseOf` reads the phrase without forgetting it. `loopOf(phrase, start, end, align)` cuts it between two beats: it begins at the first start inside, and a start on the end itself is left for the next pass. `keep` is the two together.
+
+Checked: type check, 386 tests (1 new), build. On an emulated iPhone, after four taps:
+- The ribbon read ready. A swipe up gave a ghost and the lane ("Rehearsing · 4♩"); its playhead moved, and the scene reacted to the ghost's taps.
+- Dragging the end handle in made it 3 beats, and ×2 made 6.
+- A tap on the ghost kept nothing. A flick up kept it (one orb) and closed the lane.
+- A second rehearsal, dragged down over the lane, was thrown away. A tap on the ribbon lifted nothing.
+- Enter on the ribbon rehearsed, and Enter on the ghost kept it. No page errors.
+
+### Step 120: the synthesizer, a shot (docs/synth-plan.md, mockup docs/mockups/synth.html)
 
 The owner wanted to try kinds of sound without importing files: a small studio in Sounds whose results are kept in the project. Their answers: shots and phrases both, baked for now with the recipe kept for live later, phone first, effects after, no library needed (my recommendation, taken), and a mockup first; then "Shot, then Phrase; push to main".
 - **The voice** (`web/audio/synth.ts`): a recipe of plain numbers (wave or noise, bright and edge of a low-pass filter, start note, slide, wobble and its speed, attack, decay, sustain, hold, release, level), each knob with its range, scale and reading; nine presets; `dice` and `mutate`, given their randomness (the tests seed it); `envelopeAt`, which `voice` schedules exactly; `bake`, offline, with a gentle limiter.
@@ -1796,7 +1830,7 @@ The owner wanted to try kinds of sound without importing files: a small studio i
 - **Keep** names it and adds it to Sounds as a WAV, marked a beat at its start (and a hold if it is held), with `made` (its recipe) on the record. **Remake** (✎) in the clip editor's title bar opens it again; Keep then replaces its audio and marks.
 - The player gives its audio (`Player.audio`) so the synthesizer sounds through the same context, unlocked by the same touch.
 
-### Step 119: the synthesizer, a phrase (docs/synth-plan.md)
+### Step 121: the synthesizer, a phrase (docs/synth-plan.md)
 
 - **The phrase** (`web/sources/phrase.ts`, pure): 8 rows of a scale (pentatonic, major, minor, dreamy) from a key and octave, 16 sixteenths a bar over 1, 2 or 4 bars, at the project's tempo. Each note has a step, a row, a length and a strength. Placing, stretching up to the next note on the row, a column's strength, and changing the bars are functions, tested.
 - **Its marks come from its notes**, as the owner asked: a beat at each start, at the strongest note there, and a hold over each note longer than a step, overlapping holds merged (spans of one word may not overlap). Checked with `checkMarks`.

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { carryLanes, createLanes, createState, laneSnapshot, laneView, lanesSettled, isSettled, LanesDiffer, referenceStep, stepLanes, type Patch, type State } from "../src/core/index.ts";
-import { createScene, isSceneSettled, moveEntity, replaceEntity, stepScene } from "../src/scene/index.ts";
+import { createPool, createScene, isLive, isSceneSettled, moveEntity, replaceEntity, stepPool, stepScene, wake } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { TESSELLATION } from "../web/scenes/tessellation.ts";
@@ -156,4 +156,30 @@ test("moving one copy moves the whole group, its pattern kept", () => {
     assert.ok(Math.abs(scene.placed[copy]!.x - before[copy]!.x - 10) < 1e-9 && Math.abs(scene.placed[copy]!.y - before[copy]!.y + 5) < 1e-9, copy);
   }
   assert.deepStrictEqual(scene.entities["tile 3"]!.position, { x: three.x + 10, y: three.y - 5 });
+});
+
+test("a pool's instances, as lanes, match each stepped alone while it lives", () => {
+  for (const [name, entry] of Object.entries(SCENES)) {
+    const scene = createScene(entry.scene, LIBRARY);
+    for (const [template, live] of Object.entries(scene.templates)) {
+      const patch = live.pool.patch;
+      const pool = createPool(patch, 6, 0.4);
+      const alone: State[] = pool.instances.map(() => createState(patch));
+      const next = random(9);
+      const inputs = Object.keys(pool.lanes.inputs).filter((input) => input !== "wake");
+      for (let i = 0; i < 400; i++) {
+        if (next() < 0.06) wake(pool, Object.fromEntries(inputs.map((input) => [input, next() * 2 - 0.5])));
+        const r = next();
+        const dt = r < 0.9 ? 1 / 120 : 1 / 30;
+        // What each live instance steps on, before the pool clears its wake.
+        const given = pool.instances.map((instance) => (isLive(pool, instance) ? { ...instance.inputs } : undefined));
+        stepPool(pool, dt);
+        given.forEach((inputs, k) => {
+          if (inputs !== undefined) referenceStep(patch, alone[k]!, inputs, dt);
+        });
+        pool.instances.forEach((instance, k) => assert.deepStrictEqual(laneSnapshot(pool.lanes, instance.lane), alone[k], `${name} ${template} ${k} differs at step ${i}`));
+      }
+      assert.ok(pool.wakes > 0);
+    }
+  }
 });

@@ -28,13 +28,13 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 
 ## Steps
 
-1. **Done (step 118).** The shot: the voice, presets, dice and mutate, the editor, Keep and Remake.
-2. **Done (step 119).** The phrase: the grid, scales, keys, octaves, 1 to 4 bars at the project's tempo, a strength lane, its marks from its notes, loop cut on the bar.
+1. **Done (step 120).** The shot: the voice, presets, dice and mutate, the editor, Keep and Remake.
+2. **Done (step 121).** The phrase: the grid, scales, keys, octaves, 1 to 4 bars at the project's tempo, a strength lane, its marks from its notes, loop cut on the bar.
 3. **Next.** Effects: filter, delay and reverb on both kinds.
 4. **Then.** A build-up lane on a phrase (a level, as the clip editor's levels) that shapes the voice and is baked as the sound's level.
 5. **Later.** Live: a made sound's recipe played as a voice by the scene's words instead of a baked clip.
 
-**As built (steps 118 and 119):**
+**As built (steps 120 and 121):**
 - The mockup's New sheet of three became a **Make** button beside Import (and **Make one** in the empty panel), opening the editor on a shot with its Shot/Phrase switch: one control fewer, the same choices.
 - The strength lane sets the strength of every note starting at a step, a column at a time: a chord's notes share one strength.
 - A softer note is darker as well as quieter: its filter falls by up to 1.5 octaves (`SOFT_OCTAVES`).

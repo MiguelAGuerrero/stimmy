@@ -2,7 +2,7 @@
 
 The owner's direction after step 102: before going further, align with best practice for scenes of **n items** (petals, tiles, particles), which the owner always wants, so that the architecture is set up for performance. And let a signal **travel** through them, not reach every copy at once: tap the middle of a particle field and the nearest particles answer first, the answer spreading outwards; or some other order decides who answers, and when.
 
-Status: **being built**: the bench and the drawing (C) are in, step 105; the compiled engine (A), step 112; copies as lanes (B), steps 113 (the engine) and 115 (the editor); drawing read from the lanes, step 117. The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
+Status: **being built**: the bench and the drawing (C) are in, step 105; the compiled engine (A), step 112; copies as lanes (B), steps 113 (the engine) and 115 (the editor); drawing read from the lanes, step 117; pools as lanes, step 118. The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
 
 ## Where it stands: measured
 
@@ -216,4 +216,21 @@ The drawing's time went on making things: every frame, every copy's values copie
 | 469 tiles | 1.2 ms | 0.7 ms |
 
 The same rows to the bit: `test/draw.test.ts` draws a field with lanes and without and compares every row. Short of the plan's 1 ms: what is left is laying out each copy's components one by one on the CPU; laying a group out in one pass over its columns, or on the GPU, is the next gain if a phone asks for it.
+
+## As built (step 118): pools as lanes
+
+The owner chose pools next. A template's pool now keeps its instances as lanes of one program (`src/scene/pool.ts`), each instance's `state` a read-only view of its lane, as copies' are. Two things differ from a group of copies, and the lanes gained both:
+
+- **Only live instances step.** `stepLanes` takes a mask of the lanes that step; the rest keep everything. The scene steps every live instance of a pool at once (`stepPool`), then reads each one's events from the columns, in order, as before.
+- **Each instance keeps its own clock.** An instance's time moves only while it lives, so `LaneState` holds a time a lane (`times`), which copies stepped together keep equal.
+
+Nothing is shared between a pool's lanes (`createLanes(..., { share: false })`): a node that reads nothing that differs between instances still remembers differently in each, since each moves only while it lives. Stepping with a mask refuses lanes that share.
+
+Held to the reference: `test/lanes.test.ts` wakes instances of every template in the scenes at random, with random starting values, and requires each instance's lane to match the same instance stepped alone with `referenceStep` only while it lives, at every step; ignoring the mask fails it.
+
+| Measured (bench) | Before | After |
+|---|---|---|
+| 2,000 sparks, every one live (`sparks ×2000`, a new row) | 7.9 ms | 1.6 ms |
+
+The tiles are not slowed by the mask's check (within this container's noise, about 30%).
 

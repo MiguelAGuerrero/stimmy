@@ -12,13 +12,20 @@
 //     the instance's whole life. The input "wake" is 1 on its first step only;
 //     the patch must restart itself on it, since its state is reused.
 //   - Only live instances are stepped. A resting one keeps its last values.
+//
+// The instances run as lanes of one program (core/lanes.ts,
+// docs/performance-plan.md): their memory in columns, stepped together, the
+// resting ones left out by a mask. Each instance's `state` is a read-only view
+// of its lane. Nothing is shared between lanes: each moves only while it lives.
 
 import type { Patch } from "../core/index.ts";
-import { createState, step, type State } from "../core/index.ts";
+import { createLanes, createState, laneView, stepLanes, type Lanes, type State } from "../core/index.ts";
 
 export interface Instance {
-  /** The instance's memory: a state of the pool's patch. */
-  state: State;
+  /** Its lane in the pool's lanes. */
+  readonly lane: number;
+  /** The instance's memory, as a state of the pool's patch: a read-only view of its lane. */
+  readonly state: State;
   /** Seconds since it was woken; not below the lifetime means resting. */
   age: number;
   /** The inputs it was woken with, held for its whole life. */
@@ -38,21 +45,27 @@ export interface Pool {
   readonly instances: Instance[];
   /** How many times any instance has been woken. */
   wakes: number;
+  /** Every instance's memory, as lanes. */
+  readonly lanes: Lanes;
+  /** Which lanes step: kept, and written before each step. */
+  readonly live: Uint8Array;
 }
 
 /** A pool of `size` resting instances of `patch`. */
 export function createPool(patch: Patch, size: number, lifetime: number): Pool {
   if (!(Number.isInteger(size) && size >= 1)) throw new Error(`A pool needs a size of 1 or more, not ${size}`);
   if (!(lifetime > 0)) throw new Error(`A pool needs a lifetime above 0, not ${lifetime}`);
-  const instances = Array.from({ length: size }, (): Instance => ({
-    state: createState(patch),
+  const lanes = createLanes(Array.from({ length: size }, () => patch), Array.from({ length: size }, () => createState(patch)), { share: false });
+  const instances = Array.from({ length: size }, (_, lane): Instance => ({
+    lane,
+    state: laneView(lanes, lane),
     age: lifetime,
     start: {},
     inputs: {},
     woken: false,
     wakeCount: 0,
   }));
-  return { patch, lifetime, instances, wakes: 0 };
+  return { patch, lifetime, instances, wakes: 0, lanes, live: new Uint8Array(size) };
 }
 
 export const isLive = (pool: Pool, instance: Instance): boolean => instance.age < pool.lifetime;
@@ -88,16 +101,34 @@ export function wake(pool: Pool, start: Readonly<Record<string, number>>): numbe
   return chosen;
 }
 
-/** Step one instance by `dt` seconds, if it is live, with its starting values as inputs. */
-export function stepInstance(pool: Pool, instance: Instance, dt: number): void {
-  if (!isLive(pool, instance)) return;
-  step(pool.patch, instance.state, instance.inputs, dt);
-  instance.inputs.wake = 0;
-  instance.woken = false;
-  instance.age += dt;
+/** Step the instances `live` marks (each live), by `dt` seconds, with their starting values as inputs. */
+function stepMarked(pool: Pool, dt: number): void {
+  const { lanes, live } = pool;
+  let any = false;
+  for (const instance of pool.instances) {
+    if (live[instance.lane] === 0) continue;
+    any = true;
+    for (const input in lanes.inputs) lanes.inputs[input]![instance.lane] = instance.inputs[input] ?? 0;
+  }
+  if (!any) return;
+  stepLanes(lanes, dt, live);
+  for (const instance of pool.instances) {
+    if (live[instance.lane] === 0) continue;
+    instance.inputs.wake = 0;
+    instance.woken = false;
+    instance.age += dt;
+  }
 }
 
-/** Step every live instance by `dt` seconds, with its starting values as inputs. */
+/** Step one instance by `dt` seconds, if it is live, with its starting values as inputs. */
+export function stepInstance(pool: Pool, instance: Instance, dt: number): void {
+  pool.live.fill(0);
+  if (isLive(pool, instance)) pool.live[instance.lane] = 1;
+  stepMarked(pool, dt);
+}
+
+/** Step every live instance by `dt` seconds, with its starting values as inputs: all at once, as lanes. */
 export function stepPool(pool: Pool, dt: number): void {
-  for (const instance of pool.instances) stepInstance(pool, instance, dt);
+  for (const instance of pool.instances) pool.live[instance.lane] = isLive(pool, instance) ? 1 : 0;
+  stepMarked(pool, dt);
 }
