@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of the rest of the next stage of loops in Play, from DJ
+  tools and DAWs (docs/loops-plan.md, "The next stage"): momentary or latched
+  as the rule for every effect, loop roll with slip, Echo Out, an XY pad,
+  slices of a sound, conditional trigs and stems. Built so far: the shared
+  clock (step 81), decay and halve/double (step 94); these are proposed.
+  Not the app: nothing runs, the times and marks are invented. The
+  screenshot in this folder was taken from it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: the rest of the DJ stage (mockup)</title>
+<style>
+  :root { --bg: #07070c; --tile: #12131d; --text: #d8d8e0; --dim: #8a8fa8; --moment: #ff8c9a; --span: #7fb0ff; --source: #ffd35a; --rec: #ff5c6c; --beat: #8a9aff; --level: #6bdfb0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 14px system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  .lede { margin: 0 0 22px; color: var(--dim); max-width: 900px; line-height: 1.45; }
+  .row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; width: 330px; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  figcaption code { font: 12px ui-monospace, Menlo, monospace; color: #c8d0ff; }
+  .phone { position: relative; width: 330px; height: 600px; overflow: hidden; border: 1px solid #333; border-radius: 32px; background: radial-gradient(circle at 50% 38%, #1d2233 0, #0b0d15 52%, var(--bg) 70%); }
+  .tag { position: absolute; top: 16px; left: 16px; padding: 5px 10px; border-radius: 12px; background: #1e2448; color: #c8d0ff; font-size: 12px; }
+  .circle { position: absolute; left: 90px; top: 120px; width: 150px; height: 150px; border-radius: 50%; background: #c5c8f4; box-shadow: 0 0 70px 30px #232a44; }
+  .finger { position: absolute; width: 42px; height: 42px; border-radius: 50%; border: 2px solid #ffffffcc; background: #ffffff26; }
+  .strip { position: absolute; left: 12px; right: 12px; bottom: 96px; display: flex; gap: 10px; align-items: center; }
+  .loopbtn { width: 58px; height: 58px; flex: none; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #12131c; border: 1px solid #2e3250; color: var(--dim); font-size: 10px; }
+  .loopbtn i { font-style: normal; font-size: 20px; line-height: 1; }
+  .ring { position: relative; width: 58px; height: 58px; flex: none; }
+  .ring svg { width: 58px; height: 58px; display: block; }
+  .ring .len { position: absolute; left: 0; right: 0; top: 22px; text-align: center; font: 10px ui-monospace, Menlo, monospace; color: var(--dim); }
+  .ring.held { outline: 2px solid #ffffffaa; outline-offset: 3px; border-radius: 50%; }
+  .badge { position: absolute; right: -6px; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: #1e2448; border: 1px solid var(--beat); font-size: 11px; display: flex; align-items: center; justify-content: center; }
+  .menu { position: absolute; left: 12px; bottom: 166px; display: flex; gap: 6px; flex-wrap: wrap; width: 306px; }
+  .menu span { padding: 11px 10px; border-radius: 10px; background: #1c1f30; border: 1px solid #2e3250; font-size: 13px; }
+  .menu span.on { background: #2b3258; border-color: var(--beat); color: #dfe4ff; }
+  .menu span.held { background: #3a4378; border-color: #c8d0ff; }
+  .pads { position: absolute; left: 12px; right: 12px; bottom: 14px; display: flex; gap: 8px; }
+  .pad { flex: 1; height: 68px; border-radius: 12px; background: var(--tile); border: 1px solid #262a3d; padding: 8px 10px; display: flex; flex-direction: column; justify-content: flex-end; font-size: 13px; }
+  .pad small { color: var(--dim); font-size: 11px; }
+  .say { position: absolute; left: 16px; right: 16px; top: 300px; text-align: center; font-size: 13px; color: var(--dim); }
+  .say b { color: var(--text); font-weight: 500; }
+  /* The XY pad. */
+  .xy { position: absolute; left: 12px; right: 12px; top: 56px; bottom: 170px; border-radius: 18px; border: 1px dashed #3a3f66; background: repeating-linear-gradient(90deg, #ffffff07 0 1px, transparent 1px 25%), repeating-linear-gradient(0deg, #ffffff07 0 1px, transparent 1px 25%); }
+  .xy .axis { position: absolute; font-size: 11px; color: var(--dim); }
+  .xy .dot { position: absolute; width: 46px; height: 46px; border-radius: 50%; border: 2px solid #fff; background: #8a9aff44; box-shadow: 0 0 30px #8a9aff88; }
+  .xy .read { position: absolute; padding: 4px 8px; border-radius: 8px; background: #000c; font: 12px ui-monospace, Menlo, monospace; }
+  /* Slices. */
+  .slices { position: absolute; left: 12px; right: 12px; bottom: 96px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .slice { height: 64px; border-radius: 10px; background: #12131d; border: 1px solid #262a3d; position: relative; overflow: hidden; font-size: 11px; padding: 5px 7px; color: var(--dim); }
+  .slice b { color: var(--text); font-weight: 500; display: block; }
+  .slice svg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 30px; }
+  .slice.lit { border-color: var(--source); background: #2a2410; }
+  .wave { position: absolute; left: 12px; right: 12px; bottom: 176px; height: 70px; border-radius: 10px; background: #0e0f18; border: 1px solid #262a3d; }
+  /* A ring opened large: conditional trigs. */
+  .big { position: absolute; left: 55px; top: 70px; width: 220px; height: 220px; }
+  .chips { position: absolute; left: 12px; right: 12px; bottom: 166px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .chips span { padding: 9px 11px; border-radius: 18px; background: #1c1f30; border: 1px solid #2e3250; font-size: 13px; }
+  .chips span.on { background: #2b1a22; border-color: var(--moment); color: #ffd0d6; }
+  .stems span.off { opacity: 0.4; text-decoration: line-through; }
+</style>
+</head>
+<body>
+<h1>The rest of the DJ stage, proposed</h1>
+<p class="lede">The plan's split stays: <b>material</b> (loops, sounds) and <b>how it is played</b> (roll, echo, rate, decay, slices, conditions, stems). Every effect follows one gesture rule, <b>momentary or latched</b>. Each is a few basic operations on acts and their strengths (repeat, gate, scale, delay, read from a mark). None is written for sounds or for the circle. Built: tempo and the grid (step 81), decay and ½ / ×2 (step 94). Everything below is a sketch.</p>
+
+<div class="row">
+
+<!-- 1. Momentary or latched -->
+<figure>
+  <div class="phone">
+    <span class="tag">1 · momentary or latched</span>
+    <div class="circle"></div>
+    <div class="menu"><span>Mute</span><span class="held">½ held</span><span>×2</span><span class="on">Fade slow 🔒</span><span>Remove</span></div>
+    <div class="finger" style="left: 88px; bottom: 170px;"></div>
+    <div class="strip">
+      <div class="loopbtn"><i>●</i>Loop</div>
+      <div class="ring held"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#2e3250" stroke-width="3" fill="#12131c"/><path d="M32 5 A27 27 0 0 1 59 32" stroke="#ffffff60" stroke-width="3" fill="none"/><line x1="32" y1="9" x2="32" y2="1" stroke="#ff8c9a" stroke-width="2.5"/><line x1="59" y1="32" x2="55" y2="32" stroke="#ff8c9a" stroke-width="2.5"/><circle cx="59" cy="32" r="4.5" fill="#fff"/></svg><span class="len">2♩</span></div>
+      <div class="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#2e3250" stroke-width="3" fill="#12131c"/><path d="M50 12 A27 27 0 0 1 32 59" stroke="#7fb0ff" stroke-width="5" fill="none"/></svg><span class="len">4♩</span><span class="badge">🔒</span></div>
+    </div>
+    <div class="pads"><div class="pad">knock<small>tap</small></div><div class="pad">wind-up<small>⟳ loops</small></div></div>
+  </div>
+  <figcaption><b>One rule for every effect.</b> Hold an effect and it acts while your finger is down; lift, and the loop is as it was. Double-tap it, or slide onto 🔒, and it stays on. Here ½ is held (the 4♩ loop plays 2♩ until you lift) and Fade is locked. A gate whose control is the finger: <code>while held</code> or <code>latched</code>.</figcaption>
+</figure>
+
+<!-- 2. Loop roll with slip -->
+<figure>
+  <div class="phone">
+    <span class="tag">2 · roll, with slip</span>
+    <div class="circle" style="transform: scale(1.08);"></div>
+    <div class="say"><b>Rolling the last ¼ beat.</b> Let go and it carries on where it would have been.</div>
+    <div class="finger" style="left: 84px; bottom: 104px;"></div>
+    <div class="strip">
+      <div class="loopbtn"><i>●</i>Loop</div>
+      <div class="ring held"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#2e3250" stroke-width="3" fill="#12131c"/>
+        <path d="M51 13 A27 27 0 0 1 59 32" stroke="#ffd35a" stroke-width="6" fill="none"/>
+        <circle cx="59" cy="32" r="4.5" fill="#fff"/>
+        <circle cx="32" cy="59" r="4" fill="none" stroke="#ffffff90" stroke-width="1.5" stroke-dasharray="2 2"/>
+        <line x1="32" y1="9" x2="32" y2="1" stroke="#ff8c9a" stroke-width="2.5"/><line x1="55" y1="18" x2="58" y2="15" stroke="#ff8c9a" stroke-width="2.5"/></svg><span class="len">¼↻</span></div>
+      <div class="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#2e3250" stroke-width="3" fill="#12131c"/><path d="M14 52 A27 27 0 0 1 5 32" stroke="#7fb0ff" stroke-width="5" fill="none"/></svg><span class="len">4♩</span></div>
+    </div>
+    <div class="pads"><div class="pad">knock<small>tap</small></div><div class="pad">wind-up<small>⟳ loops</small></div></div>
+  </div>
+  <figcaption><b>Loop roll.</b> Press and hold a ring: its last ¼ beat (yellow) repeats under your finger while a ghost playhead (dashed) goes on round. Let go and it jumps to the ghost, so the loop is still in time. Slide up while holding for ⅛ or 1/16. For regulation this is a stutter you can always leave. <code>buffer the last stretch, repeat it, slip</code>.</figcaption>
+</figure>
+
+<!-- 3. Echo Out -->
+<figure>
+  <div class="phone">
+    <span class="tag">3 · echo out</span>
+    <div class="circle" style="opacity: .55;"></div>
+    <div class="circle" style="opacity: .25; transform: scale(1.18);"></div>
+    <div class="circle" style="opacity: .1; transform: scale(1.36);"></div>
+    <div class="menu"><span>Mute</span><span>½</span><span>×2</span><span>Fade off</span><span class="on">Echo out</span><span>Remove</span></div>
+    <div class="strip">
+      <div class="loopbtn"><i>●</i>Loop</div>
+      <div class="ring held"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#2e3250" stroke-width="3" fill="#12131c"/>
+        <line x1="32" y1="9" x2="32" y2="1" stroke="#ff8c9a" stroke-width="2.5" opacity="1"/>
+        <line x1="51" y1="13" x2="55" y2="9" stroke="#ff8c9a" stroke-width="2.5" opacity=".55"/>
+        <line x1="59" y1="32" x2="55" y2="32" stroke="#ff8c9a" stroke-width="2.5" opacity=".3"/>
+        <line x1="51" y1="51" x2="55" y2="55" stroke="#ff8c9a" stroke-width="2.5" opacity=".15"/></svg><span class="len">echo</span></div>
+    </div>
+    <div class="pads"><div class="pad">knock<small>tap</small></div><div class="pad">wind-up<small>⟳ loops</small></div></div>
+  </div>
+  <figcaption><b>Echo Out.</b> Stop a loop softly: its acts carry on as echoes a beat apart, each a little weaker, until they're gone and the ring removes itself. You can also echo a single live tap: hold Echo, then tap. Stopping becomes a fade, never a cut. <code>split, delay one beat, scale ×0.55, feed back</code>, which reuses decay's operations.</figcaption>
+</figure>
+
+<!-- 4. XY pad -->
+<figure>
+  <div class="phone">
+    <span class="tag">4 · XY pad</span>
+    <div class="circle" style="left: 115px; top: 150px; width: 100px; height: 100px; opacity: .5;"></div>
+    <div class="xy">
+      <span class="axis" style="left: 10px; bottom: 8px;">½ rate</span>
+      <span class="axis" style="right: 10px; bottom: 8px;">×2 rate</span>
+      <span class="axis" style="left: 10px; top: 8px;">fades fast</span>
+      <span class="axis" style="left: 10px; top: 50%;">steady</span>
+      <div class="dot" style="left: 190px; top: 90px;"></div>
+      <span class="read" style="left: 150px; top: 146px;">rate ×1.5 · fade 18%</span>
+    </div>
+    <div class="strip">
+      <div class="loopbtn" style="background:#1e2448; border-color: var(--beat); color:#c8d0ff;"><i>✛</i>XY</div>
+      <div class="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#8a9aff" stroke-width="3" fill="#12131c"/><line x1="32" y1="9" x2="32" y2="1" stroke="#ff8c9a" stroke-width="2.5"/></svg><span class="len">2♩</span></div>
+      <div class="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#8a9aff" stroke-width="3" fill="#12131c"/><path d="M50 12 A27 27 0 0 1 32 59" stroke="#7fb0ff" stroke-width="5" fill="none"/></svg><span class="len">4♩</span></div>
+    </div>
+    <div class="pads"><div class="pad">knock<small>tap</small></div><div class="pad">wind-up<small>⟳ loops</small></div></div>
+  </div>
+  <figcaption><b>An XY pad.</b> With XY on, the empty scene becomes a Kaoss-style pad for the chosen rings (outlined). Across sets their rate, in steps of ½ to ×2 on the grid; up sets how fast they fade. Lift and they snap back (momentary); 🔒 keeps them. Two knobs driven by one finger's place: the same <code>touch properties</code> as strength (step 76), mapped to loop operations rather than to the circle.</figcaption>
+</figure>
+
+<!-- 5. Slices -->
+<figure>
+  <div class="phone">
+    <span class="tag">5 · slices, hot cues</span>
+    <div class="circle" style="top: 80px;"></div>
+    <div class="wave"><svg viewBox="0 0 306 70" width="100%" height="70"><path d="M0 35 L20 30 L30 12 L40 50 L60 35 L76 33 L84 6 L92 60 L110 35 L150 34 L160 10 L170 58 L190 35 L228 34 L236 4 L244 64 L262 38 L306 35" stroke="#8a9aff" fill="none"/><line x1="30" y1="0" x2="30" y2="70" stroke="#ff8c9a"/><line x1="84" y1="0" x2="84" y2="70" stroke="#ff8c9a"/><line x1="160" y1="0" x2="160" y2="70" stroke="#ff8c9a"/><line x1="236" y1="0" x2="236" y2="70" stroke="#ff8c9a"/><rect x="160" y="0" width="76" height="70" fill="#ffd35a22"/></svg></div>
+    <div class="slices">
+      <div class="slice"><b>1</b>0.12 s</div><div class="slice"><b>2</b>0.34 s</div><div class="slice lit"><b>3</b>0.66 s</div><div class="slice"><b>4</b>0.97 s</div>
+    </div>
+    <div class="pads"><div class="pad" style="border-color: var(--source);">wind-up<small>sliced · 4</small></div><div class="pad">knock<small>tap</small></div></div>
+  </div>
+  <figcaption><b>Slicer.</b> A sound's beats become its slices: hold its pad and it opens into one pad per slice. Tap one to play from that beat to the next, along with the marks in that stretch. Tap them in a loop and the loop replays them. The marks you already drew are the cue points. <code>play a part, read from a mark</code>, which reuses step 93's part.</figcaption>
+</figure>
+
+<!-- 6. Conditional trigs -->
+<figure>
+  <div class="phone">
+    <span class="tag">6 · conditional trigs</span>
+    <svg class="big" viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#2e3250" stroke-width="2" fill="#12131c"/>
+      <line x1="32" y1="9" x2="32" y2="1" stroke="#ff8c9a" stroke-width="2"/>
+      <line x1="55" y1="32" x2="63" y2="32" stroke="#ff8c9a" stroke-width="2"/>
+      <line x1="32" y1="55" x2="32" y2="63" stroke="#ff8c9a" stroke-width="2" opacity=".5"/>
+      <circle cx="32" cy="59" r="5" fill="none" stroke="#fff" stroke-width="1"/>
+      <line x1="9" y1="32" x2="1" y2="32" stroke="#ff8c9a" stroke-width="2"/>
+      <text x="32" y="35" text-anchor="middle" font-size="5" fill="#8a8fa8">pass 3 of 4</text>
+      <text x="36" y="52" font-size="3.6" fill="#ffd0d6">1 of 2</text></svg>
+    <div class="chips"><span>always</span><span class="on">1 of 2</span><span>every 4th</span><span>not 1st</span><span>fill</span><span>50% (seeded)</span></div>
+    <div class="strip">
+      <div class="loopbtn"><i>●</i>Loop</div>
+      <div class="ring held"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#2e3250" stroke-width="3" fill="#12131c"/><line x1="32" y1="9" x2="32" y2="1" stroke="#ff8c9a" stroke-width="2.5"/></svg><span class="len">4♩</span></div>
+    </div>
+    <div class="pads"><div class="pad">knock<small>tap</small></div><div class="pad">wind-up<small>⟳ loops</small></div></div>
+  </div>
+  <figcaption><b>Conditional trigs.</b> Open a ring large and touch a mark: choose when it plays, on <i>every pass</i>, <i>1 of 2</i>, <i>every 4th</i>, <i>not the 1st</i>, or only during a <i>fill</i> (held). The loop varies from pass to pass, but the same way every time. "50%" uses a fixed seed, so even chance repeats. <code>a gate on the pass count</code>, the count decay already keeps.</figcaption>
+</figure>
+
+<!-- 7. Stems -->
+<figure>
+  <div class="phone">
+    <span class="tag">7 · stems, mute groups</span>
+    <div class="circle"></div>
+    <div class="chips stems" style="bottom: 166px;"><span style="border-color: var(--moment);">▲ beat</span><span class="off" style="border-color: var(--span);">▬ hold</span><span style="border-color: var(--source);">● wind-up</span><span>✛ small circle</span></div>
+    <div class="strip">
+      <div class="loopbtn"><i>●</i>Loop</div>
+      <div class="ring held"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#2e3250" stroke-width="3" fill="#12131c"/>
+        <line x1="32" y1="9" x2="32" y2="1" stroke="#ff8c9a" stroke-width="2.5"/>
+        <path d="M51 13 A27 27 0 0 1 59 40" stroke="#7fb0ff" stroke-width="5" fill="none" opacity=".25"/>
+        <circle cx="10" cy="44" r="4" fill="#ffd35a"/></svg><span class="len">4♩</span></div>
+      <div class="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" stroke="#2e3250" stroke-width="3" fill="#12131c"/><line x1="32" y1="9" x2="32" y2="1" stroke="#ff8c9a" stroke-width="2.5"/></svg><span class="len">2♩</span></div>
+    </div>
+    <div class="pads"><div class="pad">knock<small>tap</small></div><div class="pad">wind-up<small>⟳ loops</small></div></div>
+  </div>
+  <figcaption><b>Stems.</b> A ring's acts, grouped by what they act on: each input and each source gets a chip. Tap one to mute just that part of the loop and keep the rest (here the holds are out, the beat and the wind-up stay). Grouped across rings, a chip mutes that input in every loop: a mute group. <code>a gate per target</code>, on the targets acts already carry.</figcaption>
+</figure>
+
+</div>
+</body>
+</html>

@@ -134,6 +134,8 @@ DJ software and live loopers have settled most of these questions. What they tea
 | **Conditional trigs** | Elektron's "1 of 2", "every 4th pass", Fill | loops that vary over passes, still deterministic | a gate on the pass count |
 | **Stems, mute groups** | Serato Stems, djay's Neural Mix, Traktor's Remix Decks | mute one input in a loop (its taps), keep the rest | a gate per input |
 
+**Mockup of the rest** (momentary or latched, roll with slip, Echo Out, the XY pad, slices, conditional trigs, stems): `docs/mockups/dj.html`, screenshot `docs/mockups/dj.png`.
+
 The line they draw is ours: **material** (loops, sounds) and **how it is played** (roll, echo, halve, decay, sync), with **momentary or latched** as the gesture rule across all of it. For regulation, the ones that return to calm matter most: slip (let go and you are back), decay (things fade by themselves), Echo Out (stopping is a soft fade).
 
 **Next, in order:** (1) a shared clock with quantize and tap tempo, so stacked loops agree (built, step 81); (2) decay per pass (built, step 94); (3) halve and double on a ring's hold menu, for wind-ups and wind-downs (built, step 94); (4) momentary or latched as the rule for every effect after.
