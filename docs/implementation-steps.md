@@ -1863,6 +1863,12 @@ The owner heard no hum, and a tap changed nothing. The voices asked for the audi
 
 Checked: type check, 404 tests, build; in headless Chromium with the browser's gesture rule, the hint shows at open, the first touch starts the hum (RMS about 0.047, from 0), a tap on the circle sets the filter's target to 4.7 kHz, a hold moves it; no page errors (before: "AudioContext is closed" and silence).
 
+### Step 125: voices in Play only
+
+The owner, hearing Hum after a reload: the hum did not stop on leaving Play. Asked when it should stop, they chose leaving Play mode and pausing. An entity's voices now sound only in Play, while the transport runs, and the entity shown; out of Play they fade and are let go, and come back on entering Play again. Entering Play by a touch also unlocks the audio, so the hum starts with no second tap (not when the installed app opens in Play, before any touch).
+
+Checked: type check, 404 tests, build; in headless Chromium with the browser's gesture rule: silent in Edit even after a touch, no hint there; entering Play sounds at once (RMS 0.043); back in Edit 0; Play again 0.059; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -12,6 +12,8 @@ The owner's aim: a relationship between audio and visual, not audio simply feedi
 
 **As built (step 124), the owner's report "I don't hear a hum":** the audio was asked for on the first frame, outside a touch; browsers refuse that, and the player then made the audio anew in the next touch, leaving the voices on the closed one, silent. Now the voices wait for audio a gesture has made (`player.current()`), the page unlocks it on the first touch, and "Tap anywhere to hear the scene" shows over the scene until then. Hum was also too quiet and too low for a phone's speaker (147 Hz, about −34 dB): it is now a warm sawtooth on D4 (294 Hz), louder at rest, and a tap opens its filter from 900 Hz to about 4.7 kHz and lifts it two semitones.
 
+**As built (step 125):** voices sound in Play only, and not while the transport is paused (the owner's ask): back in Edit the hum goes quiet, though the scene still moves. Entering Play by a touch starts the audio at once, with no second tap.
+
 Not yet: a voice in a template instance or a repeated placement's copies beyond the 8; a note struck by an event (a voice is a held tone, not yet a pluck); pan from its place; effects.
 
 ## Next: re-architecting how sounds meet the scene (to discuss)

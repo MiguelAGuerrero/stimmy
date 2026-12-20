@@ -41,7 +41,7 @@ import { createActs, soundSource } from "./acts.ts";
 import { parseSoundSource } from "./sources/slices.ts";
 import { attachLooper } from "./ui/looper.ts";
 import { createPlayer } from "./audio/player.ts";
-import { createVoices } from "./audio/voices.ts";
+import { createVoices, voicesOf } from "./audio/voices.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
 
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
@@ -293,7 +293,7 @@ function frame(now: number): void {
     if (needsDraw) {
       needsDraw = false;
       drawing.sync(world, shownInScene);
-      voices.sync(world, shownInScene);
+      voices.sync(world, heardInScene);
       hearHint.hidden = !voices.waiting;
       renderer.render(stage, camera);
       markSelection();
@@ -347,7 +347,7 @@ function frame(now: number): void {
   const t1 = performance.now();
   // Each shape reads only what its entity exposes, where it is placed.
   drawing.sync(world, shownInScene);
-  voices.sync(world, shownInScene);
+  voices.sync(world, heardInScene);
   hearHint.hidden = !voices.waiting;
   renderer.render(stage, camera);
   markSelection();
@@ -594,6 +594,8 @@ const player = createPlayer();
 // The scene's voices, heard as its shapes are drawn: each frame, from what each entity exposes.
 const voices = createVoices(() => player.current());
 const hearHint = document.querySelector<HTMLElement>("#hearHint")!;
+/** Whether an entity's voices sound: in Play only, while the transport runs, and the entity shown (the owner's ask). */
+const heardInScene = (name: string) => shell.mode === "play" && !transport.paused && shownInScene(name);
 // A scene with voices waits for a first touch to sound: browsers start audio only in one.
 // iOS starts it as a finger lifts, not as it lands.
 for (const type of ["touchend", "pointerup", "click", "keydown"]) {
@@ -642,6 +644,9 @@ const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode === "play") soundboard?.entered();
   else looper.leave();
+  // Entering Play by a touch: a scene with voices may start its sound in it, with no second tap
+  // (not when the installed app opens in Play, where no touch has happened yet).
+  if (shell.mode === "play" && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false && Object.values(world.entities).some((live) => voicesOf(live.definition, world).length > 0)) player.unlock();
   // Only the Graph's own showing, and the layout, change what it draws.
   const now = `${shell.showing("graph")}${window.matchMedia(PHONE).matches ? " phone" : ""}`;
   if (now !== shown) {
