@@ -23,7 +23,7 @@
 //   the detail     the chosen mark's times and strength, to type, and delete
 //
 // The lanes are one focusable region: ← → move the cursor (Shift: by a
-// tenth), H adds a beat, N starts or ends a hold, Enter chooses the mark at
+// tenth), H adds a beat, N starts or ends a hold, M adds or takes away a time marker. Enter chooses the mark at
 // the cursor; then Tab moves between the marks and the shown levels' points,
 // Enter edits the chosen one, Escape lets it go. With nothing chosen, Tab
 // leaves, so passing by costs one press. Delete removes, Space plays or
@@ -40,6 +40,7 @@
 import { inMemory, type SoundRecord } from "../audio/store.ts";
 import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
 import { wavFile } from "../audio/example.ts";
+import { snapTo, toggleMarker } from "../sources/markers.ts";
 import { cutSamples, partOf, quietEnds, setPart, SHORTEST_SOUND, trimLevels, trimMarks, type Part } from "../sources/trim.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
@@ -108,6 +109,8 @@ interface Before {
   readonly selection?: Selection;
   /** The part that played (a trim kept the rest): undone with the step. */
   readonly part?: Part | undefined;
+  /** The time markers: undone with the step. */
+  readonly markers?: readonly number[] | undefined;
 }
 /** A part of a sound, in seconds. */
 interface Selection {
@@ -161,6 +164,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         ${tool("levels-toggle", "◢", "Levels", "Show the level lanes", true)}
         ${tool("add-point", "＋", "Add point", "Add a point to the level at the cursor or playhead")}
         ${tool("follow", "∿", "Follow loudness", "Draw amount from the sound's own loudness")}
+        ${tool("marker", "⚑", "Marker", "Add a time marker at the playhead or cursor, or take away the one there (M)")}
+        ${tool("snap", "⌖", "Snap", "Snap: beats, hold edges, level points and trim handles dragged near a marker land on it", true)}
       </div>
       <div role="group" aria-label="Zoom">
         ${tool("out", "−", "Zoom out", "Zoom out")}
@@ -183,7 +188,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     <div class="clip-grid">
       <span class="lane-name wave-name" aria-hidden="true"></span>
       <div class="scroller scroll-x" tabindex="0" role="application" aria-roledescription="clip editor"
-        aria-label="Marks. Arrows move the cursor, H adds a beat, N starts or ends a hold. Enter chooses the mark at the cursor; then Tab moves between marks and level points, Enter edits it, Delete removes it, Escape lets it go. Space plays">
+        aria-label="Marks. Arrows move the cursor, H adds a beat, N starts or ends a hold, M adds or takes away a time marker. Enter chooses the mark at the cursor; then Tab moves between marks and level points, Enter edits it, Delete removes it, Escape lets it go. Space plays">
         <div class="track">
           <canvas class="wave-lane" aria-hidden="true"></canvas>
           <canvas class="lane moments" aria-hidden="true"></canvas>
@@ -236,7 +241,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const JOBS: Record<string, string> = {
     play: "view trim lanes heard", "loop-toggle": "view trim lanes heard", undo: "view trim lanes heard", redo: "view trim lanes heard",
     trim: "trim", "trim-silence": "trim", "apply-trim": "trim", "select-tool": "trim", "hand-tool": "trim",
-    wand: "lanes", record: "lanes", follow: "lanes", "add-point": "lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
+    wand: "lanes", record: "lanes", follow: "lanes", "add-point": "lanes", marker: "view trim lanes", snap: "trim lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
   /** A toolbar button's icon and label, changed together. */
@@ -318,6 +323,14 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   let recording: { presses: Press[]; down?: { at: number; by: Press["by"] }; started: boolean; heard: number } | undefined;
 
   const width = () => track.clientWidth;
+  /** Whether dragged things snap to the time markers. */
+  let snapping = true;
+  /** Within this many pixels of a marker, a time dragged lands on it. */
+  const SNAP_PX = 12;
+  /** `t` on the nearest time marker within reach, with snapping on; else as it is. */
+  const snapped = (t: number) => (snapping && record?.markers?.length ? snapTo(record.markers, t, (SNAP_PX / Math.max(1, width())) * record.length) : t);
+  /** The time under `clientX`, snapped to a marker within reach. */
+  const snapAt = (clientX: number) => snapped(timeAt(clientX));
   const timeAt = (clientX: number) => {
     const rect = track.getBoundingClientRect();
     return Math.min(record!.length, Math.max(0, ((clientX - rect.left) / rect.width) * record!.length));
@@ -341,7 +354,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (stack?.at(-1) !== before) return;
     if (JSON.stringify(before.marks) === JSON.stringify(record!.marks) && JSON.stringify(before.levels) === JSON.stringify(record!.levels ?? [])) stack.pop();
   };
-  const now_ = (): Before => ({ marks: record!.marks, levels: record!.levels ?? [], auto: record!.auto, part: record!.part });
+  const now_ = (): Before => ({ marks: record!.marks, levels: record!.levels ?? [], auto: record!.auto, part: record!.part, markers: record!.markers });
   /** Keep `marks` as the sound's, with the old ones kept for Undo. */
   const change = (marks: readonly Mark[] | undefined, auto = false, quiet = false) => {
     if (record === undefined || marks === undefined) return false;
@@ -363,12 +376,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     other.set(it.id, stack);
     chosen = undefined;
     chosenPoint = undefined;
-    const { marks, levels, auto, audio, part } = step;
+    const { marks, levels, auto, audio, part, markers } = step;
     if (audio !== undefined) {
       host.stop(it);
       selection = step.selection !== undefined && audio.length > it.length ? step.selection : undefined;
     }
-    host.save({ ...it, marks, levels, auto, part, ...(audio ?? {}) });
+    host.save({ ...it, marks, levels, auto, part, markers: markers ?? [], ...(audio ?? {}) });
   };
   const undo = () => {
     const before = record && undos.get(record.id)?.pop();
@@ -722,7 +735,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   let waveGesture: { id: number; x: number; t: number; moved: boolean; scroll: number; edge?: "start" | "end"; last?: number } | undefined;
   /** A trim handle follows the finger at `clientX`; a handle stops SHORTEST_SOUND short of the other. */
   const dragEdge = (edge: "start" | "end", clientX: number) => {
-    const t = round(timeAt(clientX));
+    const t = round(snapAt(clientX));
     const { start, end } = edges();
     select(edge === "start" ? { start: Math.min(t, end - SHORTEST_SOUND), end } : { start, end: Math.max(t, start + SHORTEST_SOUND) });
   };
@@ -853,7 +866,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
           gesture.pushed = push({ ...now_(), marks: gesture.start });
         }
       }
-      const t = timeAt(event.clientX);
+      const t = snapAt(event.clientX);
       const found = gesture.found;
       if (found === undefined && span) {
         // A drag across empty space makes a hold, shown as it is drawn.
@@ -884,7 +897,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
           draw();
         } else if (event.type === "pointerup") {
           // A beat is placed on lift, so a touch that became a scroll adds none.
-          addBeat(it.t);
+          addBeat(snapped(it.t));
         }
       }
       updateUndo();
@@ -914,6 +927,25 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     draw();
   };
   levelsToggle.addEventListener("click", () => showLevels(!levelsShown));
+  const markerButton = $<HTMLButtonElement>(".marker");
+  const snapButton = $<HTMLButtonElement>(".snap");
+  snapButton.setAttribute("aria-pressed", "true");
+  /** Add a time marker at the playhead or cursor, or take away the one there. */
+  const toggleMarkerHere = () => {
+    if (record === undefined || recording !== undefined) return;
+    const at = player.playing(record.id)?.position() ?? cursor;
+    const markers = toggleMarker(record.markers ?? [], at, record.length);
+    push(now_());
+    host.save({ ...record, markers });
+    host.say(markers.length < (record.markers?.length ?? 0) + 1 ? `Marker at ${seconds(at)} taken away.` : `Marker at ${seconds(at)}.`);
+    updateUndo();
+  };
+  markerButton.addEventListener("click", toggleMarkerHere);
+  snapButton.addEventListener("click", () => {
+    snapping = !snapping;
+    snapButton.setAttribute("aria-pressed", String(snapping));
+    host.say(snapping ? "Snapping to markers." : "Snapping off.");
+  });
   const loopToggle = $<HTMLButtonElement>(".loop-toggle");
   loopToggle.addEventListener("click", () => {
     if (record === undefined || recording !== undefined) return;
@@ -1114,7 +1146,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         return;
       }
       // A point dragged: between its neighbours, to the height of the finger.
-      const at = timeAt(event.clientX);
+      const at = snapAt(event.clientX);
       const value = valueAt(canvas, word, event.clientY);
       saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, gesture.found!, at, value, record.length)));
     });
@@ -1223,6 +1255,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       cursor = Math.round(cursor * 100) / 100;
       keepInView(cursor, false);
       host.say(seconds(cursor));
+    } else if (key === "m") {
+      toggleMarkerHere();
     } else if (key === "h") {
       addBeat(cursor);
     } else if (key === "n") {
@@ -1662,6 +1696,19 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (document.activeElement === scroller) {
       g.fillStyle = "#ffffff80";
       for (let y = 0; y < h; y += 6) g.fillRect(xOf(cursor) - left - 0.5, y, 1, 3);
+    }
+    // The time markers: a dashed line through every lane, a flag at the top.
+    for (const m of record.markers ?? []) {
+      const x = xOf(m) - left;
+      if (x < -8 || x > w + 8) continue;
+      g.fillStyle = "#ffd35a90";
+      for (let y = 0; y < h; y += 8) g.fillRect(x - 0.5, y, 1, 5);
+      g.fillStyle = "#ffd35a";
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x + 8, 4);
+      g.lineTo(x, 8);
+      g.fill();
     }
     // The alignment guide: a dashed line through the wave and the lanes at the
     // chosen mark or point, with its time, so it can be lined up with the sound.

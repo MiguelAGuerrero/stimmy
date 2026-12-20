@@ -69,3 +69,15 @@ test("at a sound's end that is not a round number, marks reach the end and stay 
   assert.equal((addMoment([], "hit", 5, length)!.at(-1) as { at: number }).at, length);
   assert.equal((moveEdge(addSpan([], "note", 1, 2, length)!, 0, "end", 9, length)![0] as { end: number }).end, length);
 });
+
+test("time markers: added in order, taken away when added again, snapped to within reach", async () => {
+  const { toggleMarker, snapTo } = await import("../web/sources/markers.ts");
+  let markers = toggleMarker([], 1.5, 4);
+  markers = toggleMarker(markers, 0.5, 4);
+  markers = toggleMarker(markers, 9, 4);
+  assert.deepEqual(markers, [0.5, 1.5, 4], "in order, kept within the sound");
+  assert.deepEqual(toggleMarker(markers, 1.51, 4), [0.5, 4], "the one there is taken away");
+  assert.equal(snapTo(markers, 1.45, 0.1), 1.5);
+  assert.equal(snapTo(markers, 1.3, 0.1), 1.3, "out of reach: as it is");
+  assert.equal(snapTo(markers, 0.95, 0.5), 0.5, "the nearest");
+});

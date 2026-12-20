@@ -26,6 +26,8 @@ export interface SoundRecord {
    * it for good (web/sources/trim.ts).
    */
   readonly part?: Part | undefined;
+  /** Time markers, in the file's seconds, in order: reference lines to see where and to snap to (web/sources/markers.ts). */
+  readonly markers?: readonly number[];
   /** Whether it plays round and round, its marks with it, until stopped (a pad then starts and stops it). Missing: once. */
   readonly loop?: boolean;
   /** Whether the marks are the wand's, untouched. */
