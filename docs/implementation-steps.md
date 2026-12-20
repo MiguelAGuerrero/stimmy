@@ -1478,6 +1478,21 @@ The owner asked for one button that removes every edit of a sound. **⌫ Clear a
 
 Checked: type check, 319 tests (1 new in `test/trim.test.ts`), build; on an emulated iPhone, two markers and three marks set, Clear all left none (and greyed itself), Undo brought all three marks back, no page errors.
 
+### Step 99: momentary or latched, the gesture rule for every effect (the plan's next stage, (4); mockup docs/mockups/dj.html, 1)
+
+Every effect on a loop now follows one rule, after Pioneer's Pad FX and the Kaoss Pad's Hold. Pressing an effect turns it on at once. A quick tap keeps it on (latched), as a tap always did. Held for 300 ms or more, it lasts only until the finger lifts, and then the ring is exactly as it was. A held button is lit, and a line above the ring's menu says "tap keeps · hold: only while held". Enter or Space latches.
+
+- `momentary(button, apply)` (`web/ui/momentary.ts`) is the rule, written once. `apply` acts and returns how to undo itself, or nothing when it could not act. Any later effect (roll, echo, the XY pad) uses the same helper.
+- In the ring's menu, Mute, ½, ×2 and Fade are momentary or latched; Remove is not.
+  - A held ½ or ×2 puts the loop it played back, in step with the clock.
+  - A held Fade puts back its decay and how far it had faded.
+  - A held Mute plays the loop again.
+  - Mute no longer closes the menu.
+
+Differs from the mockup: a quick tap latches, rather than a double tap or a slide onto 🔒, because a tap already latched and a momentary tap would be too short to hear.
+
+Checked: type check, 321 tests (2 new in `test/momentary.test.ts`), build; on an emulated iPhone, a loop of 5 beats, a tap on ½ gave 2.5 and kept it; ×2 held gave 5, lit, and gave 2.5 again on lifting; Mute and Fade held came back on lifting; Enter on Fade latched it to slow; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -1497,6 +1512,6 @@ Checked: type check, 319 tests (1 new in `test/trim.test.ts`), build; on an emul
 | Event times finer than a step | Sounds are read at each step's own time (step 59); taps still land on a frame's first step. Needs gestures to carry their own timestamps |
 | Tap trigger mode: a tap could use a one-shot attack instead of the cut-able one | Open |
 | Debug panel layout on phones | A folded Debug section in the Inspector (step 41) |
-| Operations on signals over time: echo, propagation, a shared clock, decay, halve and double (docs/loops-plan.md) | Loops of the person's acts built (step 74); the rest proposed |
+| Operations on signals over time: echo, propagation, a shared clock, decay, halve and double (docs/loops-plan.md) | Loops of the person's acts (step 74), a shared clock (81), decay and halve/double (94), momentary or latched (99) built; roll, Echo Out, the XY pad, slices, conditions and stems proposed (docs/mockups/dj.html) |
 | Sources that read the engine (closed loop), more source kinds, sources saved with a patch | Not built. Sources are open loop and defined in the page; the Graph shows them on the scene's inputs (step 65) |
 | The page never rests while breathing | The breath oscillator's clock never stops, so `isSettled` is never true while breathing is assigned. With breathing unassigned the page rests (step 22) |

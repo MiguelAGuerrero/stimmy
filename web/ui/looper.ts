@@ -10,7 +10,9 @@
 //               started). A tap mutes or unmutes it; held, it offers Mute,
 //               ½ and ×2 (halve and double: a wind-up, a wind-down), Fade
 //               (off, slow, fast: each pass weaker, until it ends by itself;
-//               set again, it is whole again) and Remove
+//               set again, it is whole again) and Remove. Mute, ½, ×2 and
+//               Fade are momentary or latched (./momentary.ts): a tap keeps
+//               the change, held it lasts only until the finger lifts
 //
 // Above them, the tempo bar: the tempo (tapped three times or more, it sets
 // the tempo from the gaps), one measure in sixteenths with the current one
@@ -26,7 +28,8 @@
 // Loops are live only.
 
 import type { Acts } from "../acts.ts";
-import { advance, close, letGo, levelOf, marksOf, play, record, reshape, resize, setDecay, startRecording, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
+import { advance, close, letGo, levelOf, marksOf, play, record, reshape, resize, setDecay, startRecording, type Loop, type LoopPlay, type Recording, type TimedAct } from "../sources/loop.ts";
+import { momentary, type Undo } from "./momentary.ts";
 import { alignAdaptive, bpm, sixteenthOf, SIXTEENTH, BEATS_PER_BAR, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
 
 /** Each grid's colour on a ring's beat dots: eighths plain, sixteenths and triplets told apart. */
@@ -138,8 +141,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const halve = Object.assign(document.createElement("button"), { type: "button", textContent: "½", className: "halve" });
   const double = Object.assign(document.createElement("button"), { type: "button", textContent: "×2", className: "double" });
   const fade = Object.assign(document.createElement("button"), { type: "button", className: "fade" });
-  halve.setAttribute("aria-label", "Halve: play its first half, twice as often");
-  double.setAttribute("aria-label", "Double: play twice as much, half as often");
+  halve.setAttribute("aria-label", "Halve: play its first half, twice as often. Hold for only while held");
+  double.setAttribute("aria-label", "Double: play twice as much, half as often. Hold for only while held");
   menu.append(mute, halve, double, fade, remove);
   /** The recording's ring, while recording. */
   const draft = document.createElement("div");
@@ -295,25 +298,45 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     double.disabled = resize(ring.play.loop, 2) === undefined;
     const current = FADES.find((f) => Math.abs(f.decay - ring.play.decay) < 1e-9) ?? FADES[0];
     fade.textContent = `Fade ${current.name}`;
-    fade.setAttribute("aria-label", `Fade ${current.name}: tap for ${FADES[(FADES.indexOf(current) + 1) % FADES.length]!.name}. A fading loop is weaker each pass and ends by itself`);
+    fade.setAttribute("aria-label", `Fade ${current.name}: tap for ${FADES[(FADES.indexOf(current) + 1) % FADES.length]!.name}. A fading loop is weaker each pass and ends by itself. Hold for only while held`);
   };
-  /** Halve or double a ring's loop, in step with the clock; what it held is let go. */
-  const resizeRing = (ring: Ring, factor: number) => {
-    const loop = resize(ring.play.loop, factor);
-    if (loop === undefined) return;
+  /** Play `loop` on a ring in step with the clock; what it held is let go. */
+  const reshapeRing = (ring: Ring, loop: Loop) => {
     for (const act of reshape(ring.play, loop, now())) acts.apply(act);
     drawRing(ring);
-    showMenu(ring);
+    if (chosen === ring) showMenu(ring);
     show();
   };
-  halve.addEventListener("click", () => chosen && resizeRing(chosen, 0.5));
-  double.addEventListener("click", () => chosen && resizeRing(chosen, 2));
-  fade.addEventListener("click", () => {
-    if (chosen === undefined) return;
-    const current = FADES.findIndex((f) => Math.abs(f.decay - chosen!.play.decay) < 1e-9);
-    setDecay(chosen.play, FADES[(Math.max(0, current) + 1) % FADES.length]!.decay);
-    showMenu(chosen);
+  // Each effect is momentary or latched (web/ui/momentary.ts): a tap keeps
+  // it; held, it lasts until the finger lifts, and the ring is as it was.
+  // Each returns how to undo itself, on the ring it was applied to.
+  const alive = (ring: Ring) => rings.includes(ring);
+  /** Halve or double the chosen ring's loop. */
+  const resizeChosen = (factor: number): Undo | undefined => {
+    const ring = chosen;
+    const loop = ring && resize(ring.play.loop, factor);
+    if (ring === undefined || loop === undefined) return undefined;
+    const before = ring.play.loop;
+    reshapeRing(ring, loop);
+    return () => alive(ring) && reshapeRing(ring, before);
+  };
+  momentary(halve, () => resizeChosen(0.5));
+  momentary(double, () => resizeChosen(2));
+  momentary(fade, () => {
+    const ring = chosen;
+    if (ring === undefined) return undefined;
+    const { decay, pass } = ring.play;
+    const current = FADES.findIndex((f) => Math.abs(f.decay - decay) < 1e-9);
+    setDecay(ring.play, FADES[(Math.max(0, current) + 1) % FADES.length]!.decay);
+    if (chosen === ring) showMenu(ring);
     show();
+    return () => {
+      if (!alive(ring)) return;
+      ring.play.decay = decay;
+      ring.play.pass = pass;
+      if (chosen === ring) showMenu(ring);
+      show();
+    };
   });
   /** Take a ring away: what it holds is let go. */
   const removeRing = (ring: Ring) => {
@@ -338,9 +361,17 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     chosen = undefined;
     for (const r of rings) r.element.classList.remove("held");
   };
-  mute.addEventListener("click", () => {
-    if (chosen !== undefined) setMuted(chosen, !chosen.play.muted);
-    closeMenu();
+  momentary(mute, () => {
+    const ring = chosen;
+    if (ring === undefined) return undefined;
+    const was = ring.play.muted;
+    setMuted(ring, !was);
+    if (chosen === ring) showMenu(ring);
+    return () => {
+      if (!alive(ring)) return;
+      setMuted(ring, was);
+      if (chosen === ring) showMenu(ring);
+    };
   });
   remove.addEventListener("click", () => {
     if (chosen !== undefined) removeRing(chosen);
