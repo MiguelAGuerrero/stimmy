@@ -8,6 +8,8 @@
 //   phrase   what Keep would take: the acts since the last silence of
 //            PHRASE_GAP beats or more, so an old idea and a new one are not
 //            run together
+//   phraseOf the phrase as it would be kept, to rehearse; loopOf makes it a
+//            loop between two beats, which the rehearsal's handles move
 //   keep     the phrase as a loop. Pressed in time (from three quarters to
 //            one and a half of the phrase's pulse after its last start), the
 //            loop ends there, as closing a loop on the beat did; earlier or
@@ -65,25 +67,51 @@ export function phraseStart(listening: Listening, now: number): number | undefin
 /** Whether there is anything for Keep to take. */
 export const canKeep = (listening: Listening, now: number): boolean => phraseStart(listening, now) !== undefined;
 
-/**
- * Turn the phrase into a loop, aligned by `align` if given, and forget it.
- * Nothing to keep: undefined, and nothing is forgotten.
- */
-export function keep(listening: Listening, now: number, align?: Align): Loop | undefined {
+/** A phrase taken from what was heard: its acts at their beats, where it begins, and where Keep would end it. */
+export interface Phrase {
+  readonly acts: readonly { readonly act: Act; readonly at: number }[];
+  readonly from: number;
+  readonly end: number;
+}
+
+/** The phrase Keep would take at `now`, without forgetting it. None: nothing to keep. */
+export function phraseOf(listening: Listening, now: number): Phrase | undefined {
   const from = phraseStart(listening, now);
   if (from === undefined) return undefined;
-  const taken = listening.acts.filter((it) => it.at >= from);
-  const starts = taken.filter((it) => it.act.down).map((it) => it.at);
+  const acts = listening.acts.filter((it) => it.at >= from);
+  const starts = acts.filter((it) => it.act.down).map((it) => it.at);
   // The phrase's own gap between starts: its pulse.
   const gap = starts.length > 1 ? (starts.at(-1)! - starts[0]!) / (starts.length - 1) : ONE_START_GAP;
   const last = starts.at(-1)!;
   // In time: about one pulse after the last start, as closing a loop on the beat was. Earlier or later, one pulse after it.
   const since = now - last;
   const end = since >= gap * 0.75 && since <= gap * 1.5 ? now : last + gap;
-  const recording: Recording = { start: from, acts: taken.filter((it) => it.at <= end).map(({ act, at }) => ({ ...act, at: at - from })) };
-  const loop = close(recording, end, align);
+  return { acts, from, end };
+}
+
+/**
+ * A phrase as a loop from `start` to `end` (beats on the shared clock): the
+ * acts between, beginning at the first start at or after `start`, so a loop
+ * never begins with silence; a start on the end itself is the next pass's,
+ * left out; a stop whose start was cut off is dropped.
+ * Rehearsing, the handles move these. No start between: undefined.
+ */
+export function loopOf(phrase: Phrase, start: number, end: number, align?: Align): Loop | undefined {
+  const first = phrase.acts.find((it) => it.act.down && it.at >= start && it.at < end)?.at;
+  if (first === undefined) return undefined;
+  const recording: Recording = { start: first, acts: phrase.acts.filter((it) => it.at >= first && (it.at < end || (!it.act.down && it.at <= end))).map(({ act, at }) => ({ ...act, at: at - first })) };
+  return close(recording, end, align);
+}
+
+/**
+ * Turn the phrase into a loop, aligned by `align` if given, and forget it.
+ * Nothing to keep: undefined, and nothing is forgotten.
+ */
+export function keep(listening: Listening, now: number, align?: Align): Loop | undefined {
+  const phrase = phraseOf(listening, now);
+  if (phrase === undefined) return undefined;
   listening.acts.length = 0;
-  return loop;
+  return loopOf(phrase, phrase.from, phrase.end, align);
 }
 
 /**

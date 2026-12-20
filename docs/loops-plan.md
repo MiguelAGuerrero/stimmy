@@ -209,7 +209,7 @@ Two changes from the mockup:
 - The two-finger tap to Keep is not built.
 
 
-## Keep by gesture, with a rehearsal (proposed)
+## Keep by gesture, with a rehearsal
 
 The owner asked for keeping a loop to be "gesture based with a rehearsal view". Their answers: the gesture is for keeping a loop, and the rehearsal is an audition before keeping. Which gesture is open.
 - **A gesture lifts the phrase** into the scene; there is no Keep button. The flow is drawn with a swipe up from the ribbon. A two-finger tap and a long press on empty space are the alternatives.
@@ -219,3 +219,9 @@ The owner asked for keeping a loop to be "gesture based with a rehearsal view". 
 - **Flick it up into the scene** to keep it where it lands, or **drag it back down** to throw it away.
 
 Mockup: `docs/mockups/rehearse.html`, screenshot `docs/mockups/rehearse.png`.
+
+**As built (step 119):** as drawn, with the swipe up from the ribbon. Where it differs or adds:
+- The lane says "↑ keep · ↓ throw away" to fit a phone.
+- A pinch on the ghost always stays.
+- Enter and Escape keep it or throw it away.
+- Leaving Play throws a rehearsal away.

@@ -5,8 +5,13 @@
 // Play stays quiet (docs/mockups/loop-objects.html). It is always listening
 // (web/sources/listen.ts): nothing is armed.
 //   the ribbon  what you just did, faint above the pads, older to the left;
-//               the phrase Keep would take is the brighter part
-//   Keep        turns that phrase into a loop, fitted to the beat
+//               the phrase a swipe would take is the brighter part. Swiped
+//               up, that phrase lifts into the scene as a ghost
+//   a ghost     the phrase rehearsed (docs/mockups/rehearse.html): it loops,
+//               in step and heard, but is not kept. The ribbon opens into a
+//               lane whose handles move where it starts and ends; a pinch
+//               halves or doubles it. Flicked up or dragged into the scene,
+//               it is kept there, an orb; dragged back down, it is gone
 //   an orb      each loop, in the scene where you played it: a playhead going
 //               round its rim, a mark for each act (a tick for a moment, an
 //               arc for a hold, a dot for a source started). Only its rim is
@@ -44,7 +49,7 @@
 
 import type { Acts, Target } from "../acts.ts";
 import { advance, CONDITIONS, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
-import { canKeep, forget, hear as listenTo, keep as keepPhrase, levelAt, phraseStart, startListening } from "../sources/listen.ts";
+import { canKeep, forget, hear as listenTo, levelAt, loopOf, phraseOf, phraseStart, startListening, type Phrase } from "../sources/listen.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { busy, createFx, due, echoOut, hear, passes, pending, ROLL, setRoll } from "../sources/fx.ts";
 import { alignAdaptive, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
@@ -66,6 +71,8 @@ const PINCH_IN = 0.74;
 const PINCH_HELD = 1000;
 /** Beats of the ribbon: what is shown of what was heard. */
 const RIBBON = 8;
+/** Pixels a finger moves up from the ribbon before the phrase lifts. */
+const LIFT_FROM = 24;
 /** Seconds Undo is offered after a loop is flicked away. */
 const UNDO_FOR = 6;
 /** How fast a loop can fade: the share of strength each pass loses. Slow ends after about 28 passes, fast after about 8. */
@@ -210,19 +217,46 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   ribbon.setAttribute("viewBox", "0 0 160 24");
   ribbon.setAttribute("preserveAspectRatio", "none");
   ribbon.setAttribute("aria-hidden", "true");
-  const ribbonHint = el("p", "loop-hint", "Play, then Keep to loop what you just did");
+  const ribbonHint = el("p", "loop-hint", "Play, then swipe up here to loop it");
   const strip = el("div", "loop-strip");
-  const keepButton = el("button", "keep-button");
-  keepButton.innerHTML = `<i aria-hidden="true">⟲</i><span>Keep</span>`;
   const undoButton = el("button", "loop-undo");
   undoButton.hidden = true;
   const mixButton = el("button", "mix-button");
   mixButton.innerHTML = `<i class="mix-dot" aria-hidden="true"></i><span>Mix</span>`;
   mixButton.setAttribute("aria-label", "Mix: the loops and the effects");
-  strip.append(undoButton, keepButton, mixButton);
+  strip.append(undoButton, mixButton);
   const ribbonBox = el("div", "loop-ribbon-box");
+  ribbonBox.tabIndex = 0;
+  ribbonBox.setAttribute("role", "button");
   ribbonBox.append(ribbon, ribbonHint);
-  container.append(ribbonBox, strip);
+  // Rehearsing: the ribbon opens into a lane, the phrase between two handles.
+  const lane = el("div", "loop-lane");
+  lane.hidden = true;
+  const laneTop = el("div", "lane-top");
+  const laneTitle = el("b", "lane-title");
+  const laneSay = el("span", "lane-say", "↑ keep · ↓ throw away");
+  laneSay.setAttribute("title", "Flick it up into the scene to keep it; drag it back down to throw it away");
+  laneTop.append(laneTitle, laneSay);
+  const laneTrack = el("div", "lane-track");
+  const laneMarks = el("div", "lane-marks");
+  const outBefore = el("div", "lane-out");
+  const outAfter = el("div", "lane-out");
+  const startHandle = el("button", "lane-handle start");
+  const endHandle = el("button", "lane-handle end");
+  startHandle.setAttribute("aria-label", "Where the loop starts: drag, or use the arrow keys");
+  endHandle.setAttribute("aria-label", "Where the loop ends: drag, or use the arrow keys");
+  const laneHead = el("span", "lane-head");
+  laneTrack.append(laneMarks, outBefore, outAfter, laneHead, startHandle, endHandle);
+  const laneChips = el("div", "lane-chips");
+  const laneHalve = el("button", "lane-chip", "½");
+  const laneLength = el("span", "lane-chip length");
+  const laneDouble = el("button", "lane-chip", "×2");
+  const laneGrid = el("button", "lane-chip grid");
+  laneHalve.setAttribute("aria-label", "Halve it");
+  laneDouble.setAttribute("aria-label", "Double it");
+  laneChips.append(laneHalve, laneLength, laneDouble, laneGrid);
+  lane.append(laneTop, laneTrack, laneChips);
+  container.append(ribbonBox, lane, strip);
   /** The orbs' layer: the scene's, under the controls. */
   const layer = el("div", "loop-orbs");
   container.before(layer);
@@ -409,26 +443,16 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     touches.push({ x: event.clientX - box.left, y: event.clientY - box.top, at: now() });
     if (touches.length > 64) touches.shift();
   }, { capture: true });
-  const doKeep = (at: number) => {
-    const from = phraseStart(listening, at);
+  /** The grid the loops land on, if it is on. */
+  const alignNow = () => {
     const tolerance = toleranceAt(hooks.period());
-    const loop = keepPhrase(listening, at, aligned ? { place: (times, votes) => alignAdaptive(times, votes, tolerance), beat: 1 } : undefined);
-    if (loop === undefined || from === undefined) return;
-    // Where it was played: the middle of the touches on the scene in the phrase.
-    const near = touches.filter((t) => t.at >= from - 0.05);
-    const where = near.length === 0 ? undefined : { x: near.reduce((sum, t) => sum + t.x, 0) / near.length, y: near.reduce((sum, t) => sum + t.y, 0) / near.length };
-    addRing(play(loop, ++count, at), where);
+    return aligned ? { place: (times: readonly number[], votes: readonly boolean[]) => alignAdaptive(times, votes, tolerance), beat: 1 } : undefined;
   };
-  // Pressed as the finger comes down, so a loop ends on the beat it was meant to.
-  keepButton.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    doKeep(now());
-  });
-  // A key's Enter or Space arrives as a click with no pointer.
-  keepButton.addEventListener("click", (event) => {
-    if (event.detail === 0) doKeep(now());
-  });
+  /** Where it was played: the middle of the touches on the scene since `from`. */
+  const playedAt = (from: number) => {
+    const near = touches.filter((t) => t.at >= from - 0.05);
+    return near.length === 0 ? undefined : { x: near.reduce((sum, t) => sum + t.x, 0) / near.length, y: near.reduce((sum, t) => sum + t.y, 0) / near.length };
+  };
 
   // ---- Loops ----
   /** The loop chosen in Mix: its tools open, and the effects act on it alone. None: they act on every loop. */
@@ -510,7 +534,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     ring.play.gain = gainAt(x, y);
   };
 
-  const addRing = (playing: LoopPlay, where?: { x: number; y: number }) => {
+  /** An orb and its card, not yet in the scene. */
+  const makeOrb = (playing: LoopPlay) => {
     const element = el("div", "loop-orb");
     element.tabIndex = 0;
     element.setAttribute("role", "button");
@@ -541,6 +566,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     card.append(cardSvg, cardInfo, cardMute);
     const ring: Ring = { play: playing, element, svg, head, trail, length, x: 0.5, y: 0.5, card, cardSvg, cardHead, cardInfo, cardMute, n: count };
     drawRing(ring);
+    return { ring, rim };
+  };
+  const addRing = (playing: LoopPlay, where?: { x: number; y: number }) => {
+    const { ring, rim } = makeOrb(playing);
+    const { element, card, cardMute } = ring;
     measure();
     const spot = placeFor(where, orbSize(ring));
     moveTo(ring, spot.x, spot.y);
@@ -586,6 +616,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     held: boolean;
     timer: number | undefined;
     pinch?: { id: number; from: number; at: { x: number; y: number }; done?: { undo: Undo; at: number } };
+    /** Pulled up out of the ribbon: let go in the scene, the ghost rests there to be rehearsed. */
+    lifting?: boolean;
   }
   let touch: Touch | undefined;
   const local = (event: PointerEvent) => {
@@ -604,7 +636,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         ring, id: event.pointerId, from: p, orbFrom: { x: ring.x * area.w, y: ring.y * area.h }, at: performance.now(),
         last: [{ ...p, t: performance.now() }], dragged: false, held: false,
         timer: window.setTimeout(() => {
-          if (touch?.ring !== ring || touch.dragged || touch.pinch !== undefined) return;
+          if (touch?.ring !== ring || touch.dragged || touch.pinch !== undefined || isGhost(ring)) return;
           touch.held = true;
           openOn(ring);
         }, HOLD_FOR),
@@ -614,7 +646,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     rim.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       if (touch?.ring === ring) window.clearTimeout(touch.timer);
-      openOn(ring);
+      if (!isGhost(ring)) openOn(ring);
     });
     // A wheel over it doubles (up) or halves (down), and stays.
     let wheeled = 0;
@@ -627,7 +659,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     }, { passive: false });
     ring.element.addEventListener("keydown", (event) => {
       if (event.target !== ring.element || ring.echoing) return;
-      if (event.key === "Enter" || event.key === " ") setMuted(ring, !ring.play.muted);
+      if (isGhost(ring) && (event.key === "Enter" || event.key === " ")) keepGhost();
+      else if (isGhost(ring) && (event.key === "Delete" || event.key === "Backspace" || event.key === "Escape")) throwGhost();
+      else if (event.key === "Enter" || event.key === " ") setMuted(ring, !ring.play.muted);
       else if (event.key === "+" || event.key === "=") resizeRing(ring, 2);
       else if (event.key === "-") resizeRing(ring, 0.5);
       else if (event.key === "Delete" || event.key === "Backspace") flickAway(ring, 0, 1);
@@ -659,6 +693,19 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   }, { capture: true });
   // The finger on an orb, followed wherever it goes: off the rim, and off the orb.
   window.addEventListener("pointermove", (event) => {
+    if (swipe !== undefined && event.pointerId === swipe.id) {
+      const p = local(event);
+      // Up out of the ribbon: the phrase lifts, and the finger carries its ghost.
+      if (swipe.y - p.y > LIFT_FROM) {
+        swipe = undefined;
+        const ghost = startRehearsal(now(), p);
+        if (ghost !== undefined) {
+          touch = { ring: ghost, id: event.pointerId, from: p, orbFrom: p, at: performance.now(), last: [{ ...p, t: performance.now() }], dragged: true, held: false, timer: undefined, lifting: true };
+          ghost.element.classList.add("touched", "dragging");
+        }
+      }
+      return;
+    }
     if (touch === undefined) return;
     if (touch.pinch !== undefined && event.pointerId === touch.pinch.id) {
       event.stopPropagation();
@@ -695,9 +742,14 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     window.clearTimeout(t.timer);
     ring.element.classList.remove("touched", "dragging");
     if (t.pinch !== undefined) return pinchEnd(t);
-    if (t.held || event.type === "pointercancel") return;
+    if (t.held) return;
+    if (event.type === "pointercancel") {
+      if (t.lifting && isGhost(ring)) throwGhost();
+      return;
+    }
     if (!t.dragged) {
-      setMuted(ring, !ring.play.muted);
+      if (isGhost(ring)) nudgeSay();
+      else setMuted(ring, !ring.play.muted);
       return;
     }
     // How fast it was moving as it was let go: over the last tenth of a second, a pause before lifting counting as still.
@@ -707,6 +759,25 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const end = t.last.at(-1)!;
     const dt = Math.max(16, at - first.t);
     const speed = Math.hypot(end.x - first.x, end.y - first.y) / dt;
+    if (isGhost(ring)) {
+      const vy = (end.y - first.y) / dt;
+      // Below the scene is the lane: back where it came from.
+      const down = ring.y > 1;
+      if (t.lifting) {
+        if (down) throwGhost();
+        else {
+          const spot = clampTo(ring.x * area.w, ring.y * area.h, orbSize(ring) / 2);
+          moveTo(ring, spot.x, spot.y);
+          showAll();
+        }
+      } else if (down || (speed > FLICK && vy > 0)) throwGhost();
+      else {
+        // Kept where it lands; a flick carries it on a little.
+        const carry = speed > FLICK ? 120 : 0;
+        keepGhost({ x: ring.x * area.w + ((end.x - first.x) / dt) * carry, y: ring.y * area.h + vy * carry });
+      }
+      return;
+    }
     const off = ring.x < 0 || ring.x > 1 || ring.y < 0 || ring.y > 1;
     if (speed > FLICK || off) {
       flickAway(ring, (end.x - first.x) / dt, (end.y - first.y) / dt);
@@ -735,7 +806,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   /** Let go of a pinch: at once, what it did stays; held, it goes back (momentary or latched). */
   const pinchEnd = (t: Touch) => {
     const done = t.pinch?.done;
-    if (done !== undefined && performance.now() - done.at >= PINCH_HELD) done.undo();
+    if (done !== undefined && !isGhost(t.ring) && performance.now() - done.at >= PINCH_HELD) done.undo();
     showAll();
   };
 
@@ -806,6 +877,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   // a tap keeps it; held, it lasts until the finger lifts, and the loop is
   // as it was. Each returns how to undo itself, on the loop it changed.
   const resizeRing = (ring: Ring, factor: number): Undo | undefined => {
+    if (isGhost(ring)) return resizeGhost(factor);
     // A rolling loop is resized when it slips back: what it rolled from changes.
     const from = rolled.get(ring);
     if (from !== undefined) {
@@ -970,6 +1042,219 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     trigsOpen = false;
     setTab("loops");
   });
+
+  // ---- Rehearsal: the phrase lifted as a ghost, heard before it is kept ----
+  interface Rehearsal {
+    ring: Ring;
+    phrase: Phrase;
+    /** Where it starts and ends, in beats on the shared clock: the lane's handles. */
+    start: number;
+    end: number;
+    /** Halved or doubled since: what its loop is resized by. */
+    factor: number;
+  }
+  let rehearsal: Rehearsal | undefined;
+  /** A swipe begun on the ribbon, not yet up far enough to lift. */
+  let swipe: { id: number; y: number } | undefined;
+  const isGhost = (ring: Ring) => rehearsal?.ring === ring;
+  /** The ghost's loop as its handles and pinches say. None: no start between the handles. */
+  const ghostLoop = (r: Rehearsal) => {
+    const base = loopOf(r.phrase, r.start, r.end, alignNow());
+    return base === undefined || r.factor === 1 ? base : (resize(base, r.factor) ?? base);
+  };
+  const startRehearsal = (at: number, where?: { x: number; y: number }): Ring | undefined => {
+    const phrase = phraseOf(listening, at);
+    const loop = phrase === undefined ? undefined : loopOf(phrase, phrase.from, phrase.end, alignNow());
+    if (phrase === undefined || loop === undefined) return undefined;
+    if (rehearsal !== undefined) throwGhost();
+    // Taken: the ribbon starts again from here.
+    listening.acts.length = 0;
+    // A loop's owner, so nothing listens to it as the person's, and it is heard as any loop is.
+    const { ring, rim } = makeOrb(play(loop, 0, at));
+    ring.element.classList.add("ghost");
+    rehearsal = { ring, phrase, start: phrase.from, end: phrase.end, factor: 1 };
+    measure();
+    const spot = where ?? playedAt(phrase.from) ?? { x: area.w / 2, y: area.h / 2 };
+    moveTo(ring, spot.x / area.w, spot.y / area.h);
+    layer.append(ring.element);
+    orbGestures(ring, rim);
+    laneLook = "";
+    showAll();
+    return ring;
+  };
+  /** End the rehearsal: what the ghost holds is let go, and it leaves the scene. */
+  const endRehearsal = () => {
+    const r = rehearsal;
+    if (r === undefined) return undefined;
+    rehearsal = undefined;
+    for (const act of letGo(r.ring.play)) acts.apply(act);
+    r.ring.element.remove();
+    if (touch?.ring === r.ring) touch = undefined;
+    showAll();
+    return r;
+  };
+  /** Keep the ghost: an orb where it is (or `at`, in the layer's pixels), playing on in step. */
+  const keepGhost = (at?: { x: number; y: number }) => {
+    const r = endRehearsal();
+    if (r === undefined) return;
+    addRing(play(r.ring.play.loop, ++count, now()), at ?? { x: r.ring.x * area.w, y: r.ring.y * area.h });
+  };
+  /** Throw the ghost away: nothing is kept. */
+  const throwGhost = () => {
+    const r = endRehearsal();
+    r?.ring.element.remove();
+  };
+  const resizeGhost = (factor: number): Undo | undefined => {
+    const r = rehearsal;
+    if (r === undefined) return undefined;
+    const was = r.factor;
+    r.factor = was * factor;
+    const loop = ghostLoop(r);
+    if (loop === undefined || (r.factor !== 1 && resize(loopOf(r.phrase, r.start, r.end, alignNow())!, r.factor) === undefined)) {
+      r.factor = was;
+      return undefined;
+    }
+    reshapeRing(r.ring, loop);
+    return () => {
+      if (rehearsal !== r) return;
+      r.factor = was;
+      const back = ghostLoop(r);
+      if (back !== undefined) reshapeRing(r.ring, back);
+    };
+  };
+  /** A tap on the ghost: say what it wants. */
+  const nudgeSay = () => {
+    laneSay.classList.remove("nudge");
+    void laneSay.offsetWidth;
+    laneSay.classList.add("nudge");
+  };
+  // The ribbon: swiped up, the phrase lifts; Enter lifts it to where it was played.
+  ribbonBox.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || rehearsal !== undefined) return;
+    event.preventDefault();
+    swipe = { id: event.pointerId, y: local(event).y };
+  });
+  window.addEventListener("pointerup", (event) => {
+    if (swipe?.id !== event.pointerId) return;
+    swipe = undefined;
+    // A tap: a swipe was wanted.
+    ribbonBox.classList.remove("nudge");
+    void ribbonBox.offsetWidth;
+    ribbonBox.classList.add("nudge");
+  }, { capture: true });
+  ribbonBox.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    startRehearsal(now())?.element.focus();
+  });
+  // The lane's handles: where the loop starts and ends, a quarter beat at a time.
+  const handleDrag = (handle: HTMLButtonElement, which: "start" | "end") => {
+    const setTo = (t: number) => {
+      const r = rehearsal;
+      if (r === undefined) return;
+      const was = r[which];
+      const snapped = r.phrase.from + Math.round((t - r.phrase.from) * 4) / 4;
+      r[which] = which === "start" ? Math.min(Math.max(snapped, r.phrase.from), r.end - 0.25) : Math.max(snapped, r.start + 0.25);
+      if (r[which] === was) return;
+      const loop = ghostLoop(r);
+      if (loop === undefined) {
+        r[which] = was;
+        return;
+      }
+      reshapeRing(r.ring, loop);
+      laneLook = "";
+      showAll();
+    };
+    const timeAt = (event: PointerEvent) => {
+      const box = laneTrack.getBoundingClientRect();
+      return laneFrom + Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * laneSpan;
+    };
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      handle.setPointerCapture(event.pointerId);
+    });
+    handle.addEventListener("pointermove", (event) => {
+      if (handle.hasPointerCapture(event.pointerId)) setTo(timeAt(event));
+    });
+    handle.addEventListener("keydown", (event) => {
+      const r = rehearsal;
+      if (r === undefined || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+      event.preventDefault();
+      setTo(r[which] + (event.key === "ArrowLeft" ? -0.25 : 0.25));
+    });
+  };
+  handleDrag(startHandle, "start");
+  handleDrag(endHandle, "end");
+  laneHalve.addEventListener("click", () => {
+    resizeGhost(0.5);
+    showAll();
+  });
+  laneDouble.addEventListener("click", () => {
+    resizeGhost(2);
+    showAll();
+  });
+  laneGrid.addEventListener("click", () => {
+    aligned = !aligned;
+    const r = rehearsal;
+    const loop = r === undefined ? undefined : ghostLoop(r);
+    if (r !== undefined && loop !== undefined) reshapeRing(r.ring, loop);
+    laneLook = "";
+    showAll();
+  });
+  /** What the lane shows: from where, over how many beats. */
+  let laneFrom = 0;
+  let laneSpan = 4;
+  let laneLook = "";
+  const showLane = () => {
+    const r = rehearsal;
+    lane.hidden = r === undefined;
+    ribbonBox.hidden = r !== undefined;
+    if (r === undefined) return;
+    const { phrase } = r;
+    const kept = phrase.end - phrase.from;
+    laneFrom = phrase.from;
+    laneSpan = Math.min(16, Math.max(2, kept * 1.5, kept + 2, r.end - phrase.from + 1));
+    const pct = (t: number) => `${(((t - laneFrom) / laneSpan) * 100).toFixed(2)}%`;
+    const loop = r.ring.play.loop;
+    const look = `${r.start} ${r.end} ${r.factor} ${loop.length} ${aligned} ${laneSpan}`;
+    if (look !== laneLook) {
+      laneLook = look;
+      laneMarks.replaceChildren();
+      phrase.acts.forEach(({ act, at }, i) => {
+        if (!act.down) return;
+        const mark = el("span", "lane-mark");
+        const colour = "entity" in act.target ? SHAPE_COLOURS[wordOf(act.target.input)?.shape ?? "moment"] : SOURCE_COLOUR;
+        mark.style.left = pct(at);
+        mark.style.background = colour;
+        // A hold: as long as it was held.
+        const target = act.target;
+        if ("entity" in target && (wordOf(target.input)?.shape ?? "moment") === "span") {
+          const stop = phrase.acts.slice(i + 1).find((it) => !it.act.down && it.act.owner === act.owner && "entity" in it.act.target && it.act.target.entity === target.entity && it.act.target.input === target.input);
+          if (stop !== undefined) mark.style.width = `calc(${pct(stop.at)} - ${pct(at)})`;
+        }
+        mark.classList.toggle("out", at < r.start || at > r.end);
+        laneMarks.append(mark);
+      });
+      outBefore.style.left = "0";
+      outBefore.style.width = pct(r.start);
+      outAfter.style.left = pct(r.end);
+      outAfter.style.right = "0";
+      startHandle.style.left = pct(r.start);
+      endHandle.style.left = pct(r.end);
+      laneTitle.textContent = `Rehearsing · ${beatsText(loop.length)}♩`;
+      laneLength.textContent = `${beatsText(loop.length)}♩`;
+      laneHalve.disabled = resize(loop, 0.5) === undefined;
+      laneDouble.disabled = resize(loop, 2) === undefined;
+      laneGrid.textContent = aligned ? "grid auto" : "grid off";
+      laneGrid.classList.toggle("on", aligned);
+    }
+    // The playhead: where the ghost is, from its first start.
+    const first = phrase.acts.find((it) => it.act.down && it.at >= r.start)?.at ?? r.start;
+    // Doubled past its end, it plays the phrase again: the playhead goes round between the handles.
+    laneHead.style.left = pct(first + (r.ring.play.position % Math.max(0.25, r.end - first)));
+  };
 
   // ---- Effects (web/sources/fx.ts): they hear every act, the person's and
   // the loops', and give theirs back on the shared clock. ----
@@ -1225,15 +1510,15 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     });
     ribbon.innerHTML = svg;
     const any = canKeep(listening, at);
-    keepButton.disabled = !any;
-    keepButton.classList.toggle("ready", any);
-    keepButton.setAttribute("aria-label", any ? "Keep: loop what you just played" : "Keep: play something first, then keep it as a loop");
+    ribbonBox.classList.toggle("ready", any);
+    ribbonBox.setAttribute("aria-label", any ? "What you just played: swipe up (or press Enter) to rehearse it as a loop" : "What you just played: play something, then swipe up here to loop it");
     ribbonHint.hidden = any || rings.length > 0;
   };
   const show = () => {
     if (!container.hidden) showRibbon();
+    showLane();
     const { w, h } = measure();
-    for (const ring of rings) {
+    for (const ring of rehearsal === undefined ? rings : [...rings, rehearsal.ring]) {
       const { position, loop, muted, decay } = ring.play;
       ring.element.classList.toggle("muted", muted);
       ring.card.classList.toggle("muted", muted);
@@ -1257,6 +1542,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       ring.head.setAttribute("cx", x.toFixed(2));
       ring.head.setAttribute("cy", y.toFixed(2));
       ring.trail.setAttribute("d", f > 0.01 ? arc(Math.max(0, f - 0.15), f, R) : "");
+      if (isGhost(ring)) {
+        ring.element.setAttribute("aria-label", `Rehearsing a ${+loop.length.toFixed(3)}-beat loop, not kept yet: flick it up into the scene (or press Enter) to keep it, drag it back down (or press Escape) to throw it away, pinch to halve or double`);
+        continue;
+      }
       if (sheet.hidden) continue;
       ring.cardHead.setAttribute("cx", x.toFixed(2));
       ring.cardHead.setAttribute("cy", y.toFixed(2));
@@ -1348,6 +1637,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         // Faded out by its decay: it ends by itself.
         if (ring.play.faded) removeRing(ring);
       }
+      if (rehearsal !== undefined) for (const act of advance(rehearsal.ring.play, d)) acts.apply(act);
       for (const act of due(fx, beats)) acts.apply(act);
       for (const ring of [...rings]) if (ring.echoing && !pending(fx, ring.play.owner)) removeRing(ring);
     },
@@ -1357,8 +1647,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       showAll();
     },
     // Heard lately counts: the ribbon moves on, and the clock must run under what Keep may take. A muted loop keeps its time, so it counts too.
-    active: () => rings.length > 0 || busy(fx) || heardLately(),
+    active: () => rings.length > 0 || busy(fx) || heardLately() || rehearsal !== undefined,
+    // Leaving Play: a rehearsal is thrown away, as nothing was kept.
     leave() {
+      throwGhost();
       closeMix();
       showAll();
     },

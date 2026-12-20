@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Act } from "../web/acts.ts";
-import { canKeep, FULL_WITHIN, hear, keep, levelAt, LISTEN_SPAN, phraseStart, QUIETEST, startListening } from "../web/sources/listen.ts";
+import { canKeep, FULL_WITHIN, hear, keep, levelAt, LISTEN_SPAN, loopOf, phraseOf, phraseStart, QUIETEST, startListening } from "../web/sources/listen.ts";
 import { advance, play } from "../web/sources/loop.ts";
 
 const tap = (down: boolean, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner });
@@ -67,4 +67,20 @@ test("a loop's gain makes its starts weaker, and never fades it out", () => {
   assert.ok(starts.length >= 4);
   assert.ok(starts.every((a) => a.value === 0.5));
   assert.equal(playing.faded, false);
+});
+
+test("rehearsing: the phrase is read without being forgotten, and its handles cut where the loop starts and ends", () => {
+  const listening = startListening();
+  taps(listening, [0, 1, 2, 3]);
+  const phrase = phraseOf(listening, 4)!;
+  assert.equal(listening.acts.length, 8);
+  assert.deepEqual([phrase.from, phrase.end], [0, 4]);
+  // The start moved past the first tap: the loop begins at the second, never with silence.
+  const later = loopOf(phrase, 0.5, 4)!;
+  assert.deepEqual(later.acts.filter((a) => a.down).map((a) => a.at), [0, 1, 2]);
+  assert.equal(later.length, 3);
+  // The end moved in: the last tap is left out.
+  assert.deepEqual(loopOf(phrase, 0, 3)!.acts.filter((a) => a.down).length, 3);
+  // No start between the handles: nothing.
+  assert.equal(loopOf(phrase, 3.5, 4), undefined);
 });
