@@ -5,6 +5,7 @@
 //   link.ts   patches (properties, links, nodes) and resolve
 //   step.ts   State, createState, step, carryState, isSettled; referenceStep
 //   bind.ts   the step compiled for one State: functions bound to its entries
+//   lanes.ts  n copies of a patch stepped as one: columns, shared nodes
 //
 // The compiler expands link envelopes, transitions and maxRate with three
 // library responses (adsr, transition, limitRate); presets import only the
@@ -13,3 +14,4 @@
 export * from "./graph.ts";
 export * from "./link.ts";
 export * from "./step.ts";
+export * from "./lanes.ts";

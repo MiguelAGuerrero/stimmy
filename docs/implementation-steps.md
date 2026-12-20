@@ -1719,6 +1719,16 @@ Measured (`npm run bench`): 469 tiles from 8.8 to 2.6 ms a step (within the 8.3 
 
 Checked: type check, tests (3 new tests plus one for each scene), build, bench before and after; on an emulated phone, every scene at rest, held and tapped, and the panels, with no page errors.
 
+### Step 113: copies as lanes, the engine (docs/performance-plan.md, B)
+
+The owner said proceed, and chose: **editing a copy edits them all** (the picked copy is only watched), **the engine first, then the editor** (the Hierarchy's `tile ×61` row and moving the group come next), and **template pools later**. A repeated placement's copies now run as lanes of one program (`src/core/lanes.ts`): each node a column of numbers, one a copy, in typed arrays, run as one loop; a node that reads nothing that differs between copies is shared, worked out once (13 of the tile's 52). The scene keeps each copy as an entity by name, whose state is a read-only view of its lane, so taps on one tile, routes and every panel work as before; changing one copy rebuilds them all and each carries its memory on. Copies that differ in more than constants run alone, as before.
+
+Held to the reference, copy by copy and step by step (`test/lanes.test.ts`), and a scene with lanes to the same scene without (`createScene(definition, registry, { lanes: false })`): identical steps, events and states. A deliberate break of the shared-node rule fails it.
+
+Measured (`npm run bench`): 1,951 tiles step in 2.3 ms (26 ms after step 112, 45 ms before it), 469 in 0.6 ms. The plan's 1.5 ms is close; the rest is the scene's per-copy bookkeeping (what each copy hears). The drawing is unchanged (about 5 ms for 1,951 tiles, laying out each copy).
+
+Checked: type check, tests (7 new), build, bench before and after; on an emulated phone, every scene at rest, held and tapped, the panels, and an edit to one tile's radius in the Inspector shrinking every tile, with no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

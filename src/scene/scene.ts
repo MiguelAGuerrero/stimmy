@@ -27,7 +27,9 @@
 //   2. step      `stepScene` delivers the signals, and what routes gave last
 //                step, to every entity that listens; shapes each input that
 //                has shaping; steps each entity's feeds, then the entity, in
-//                the order listed; then every live instance of every template
+//                the order listed (a repeated placement's copies together,
+//                as lanes of one program: core/lanes.ts); then every live
+//                instance of every template
 //   3. events    it collects every entity's and instance's events, tagged with
 //                who announced them; an instance whose life is up announces
 //                "ended", and so, a step later, does one a spawn cut short
@@ -40,7 +42,7 @@
 // No entity reads another during a step, so the order of phase 2 never
 // changes the result.
 
-import { carryState, compile, createState, isSettled, step, type Source, type State } from "../core/index.ts";
+import { carryLanes, carryState, compile, createLanes, createState, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Source, type State } from "../core/index.ts";
 import { buildRack, expandRepeats, instantiate, isMapping, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, nextToWake, stepInstance, wake, type Pool } from "./pool.ts";
@@ -149,8 +151,25 @@ export interface LiveTemplate {
   readonly placed: Position[];
 }
 
+/**
+ * The copies of a repeated placement, running as lanes of one program
+ * (docs/performance-plan.md, B): their patches step as one, and each copy's
+ * `state` (and its feeds') in `entities` is a view of its lane.
+ */
+export interface LiveGroup {
+  /** The copies' names, in lane order. */
+  readonly copies: readonly string[];
+  readonly lanes: Lanes;
+  /** Their feeds, as lanes, if they have any. */
+  readonly feed?: Lanes;
+}
+
 export interface Scene {
   readonly registry: Registry;
+  /** Each repeated placement whose copies run as lanes, by its name. */
+  readonly groups: Record<string, LiveGroup>;
+  /** Each copy in a group: the group and its lane. */
+  readonly copies: Record<string, { readonly group: string; readonly lane: number }>;
   /** In the order the definition lists them, which is the order they step in. */
   readonly entities: Record<string, LiveEntity>;
   readonly templates: Readonly<Record<string, LiveTemplate>>;
@@ -407,8 +426,14 @@ function checkInputs(definition: SceneDefinition, registry: Registry): void {
   }
 }
 
+/** How a scene runs; for tests that compare one way with another. */
+export interface SceneOptions {
+  /** Run a repeated placement's copies as lanes of one program (true by default). */
+  readonly lanes?: boolean;
+}
+
 /** The scene `definition`, running: every entity built and given a fresh state, every pool made. */
-export function createScene(written: SceneDefinition, registry: Registry): Scene {
+export function createScene(written: SceneDefinition, registry: Registry, options: SceneOptions = {}): Scene {
   // Repeats made first: from here on every placement and definition is plain.
   const definition = expandScene(written);
   // Names first: a name that is both would otherwise be misread by the checks below.
@@ -441,9 +466,51 @@ export function createScene(written: SceneDefinition, registry: Registry): Scene
       placed: pool.instances.map(() => template.position),
     };
   }
-  const scene: Scene = { registry, entities, templates, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, cut: [], time: 0, placed: {} };
+  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, cut: [], time: 0, placed: {} };
+  if (options.lanes !== false) {
+    for (const [name, placement] of Object.entries(written.entities)) {
+      if (placement.repeat === undefined) continue;
+      const copies: string[] = [];
+      for (let k = 1; Object.hasOwn(entities, `${name} ${k}`); k++) copies.push(`${name} ${k}`);
+      group(scene, name, copies);
+    }
+  }
   place(scene);
   return scene;
+}
+
+/**
+ * Run `copies` as lanes, carrying on from `from` (lanes they ran as before),
+ * else from their own states. Copies that cannot be lanes (they differ in
+ * more than constants, or only some have feeds) run alone, as any entity.
+ */
+function group(scene: Scene, name: string, copies: readonly string[], from?: LiveGroup): void {
+  const lives = copies.map((copy) => scene.entities[copy]!);
+  const withFeeds = lives.filter((live) => live.feed !== undefined).length;
+  if (copies.length < 2 || (withFeeds !== 0 && withFeeds !== lives.length)) return;
+  let lanes: Lanes;
+  let feed: Lanes | undefined;
+  try {
+    const patches = lives.map((live) => live.entity.patch);
+    const feeds = withFeeds === 0 ? undefined : lives.map((live) => live.feed!.patch);
+    lanes = from === undefined ? createLanes(patches, lives.map((live) => live.state)) : carryLanes(from.lanes, patches);
+    if (feeds !== undefined) {
+      feed = from?.feed === undefined ? createLanes(feeds, lives.map((live) => live.feed!.state)) : carryLanes(from.feed, feeds);
+    }
+  } catch (error) {
+    if (error instanceof LanesDiffer) return;
+    throw error;
+  }
+  scene.groups[name] = { copies, lanes, ...(feed === undefined ? {} : { feed }) };
+  copies.forEach((copy, lane) => {
+    scene.copies[copy] = { group: name, lane };
+    const live = scene.entities[copy]!;
+    scene.entities[copy] = {
+      ...live,
+      state: laneView(lanes, lane),
+      ...(feed === undefined ? {} : { feed: { patch: live.feed!.patch, state: laneView(feed, lane) } }),
+    };
+  });
 }
 
 function find(scene: Scene, name: string): LiveEntity {
@@ -466,24 +533,49 @@ export function replaceEntity(
   change: { readonly definition?: EntityDefinition; readonly racks?: readonly string[] },
 ): LiveEntity {
   const before = find(scene, name);
-  const definition = change.definition ?? before.definition;
-  if (change.definition !== undefined) {
-    const named: Named = { entities: { ...scene.entities, [name]: { definition, racks: change.racks ?? before.racks } }, templates: scene.templates };
-    const eventsOf = eventsBy(named, scene.registry);
-    for (const route of scene.routes) {
-      if (route.from === name || ("give" in route && route.give.to === name)) checkRoute(route, named, eventsOf, scene.registry);
+  const copy = Object.hasOwn(scene.copies, name) ? scene.copies[name] : undefined;
+  if (copy !== undefined) {
+    // A copy in a group: the change is made to every copy, which run on as lanes.
+    const running = scene.groups[copy.group]!;
+    const changed = { ...change, racks: change.racks ?? before.racks };
+    const others = running.copies;
+    for (const one of others) checkReplace(scene, one, scene.entities[one]!, changed.definition ?? scene.entities[one]!.definition, changed.racks);
+    delete scene.groups[copy.group];
+    for (const one of others) {
+      delete scene.copies[one];
+      scene.entities[one] = rebuilt(scene, one, scene.entities[one]!, changed.definition ?? scene.entities[one]!.definition, changed.racks, false);
     }
+    group(scene, copy.group, others, running);
+    return scene.entities[name]!;
   }
+  const definition = change.definition ?? before.definition;
+  checkReplace(scene, name, before, definition, change.racks ?? before.racks);
+  return (scene.entities[name] = rebuilt(scene, name, before, definition, change.racks ?? before.racks, true));
+}
+
+/** Check a new definition for `name` against the routes that name it. */
+function checkReplace(scene: Scene, name: string, before: LiveEntity, definition: EntityDefinition, racks: readonly string[]): void {
+  if (definition === before.definition) return;
+  const named: Named = { entities: { ...scene.entities, [name]: { definition, racks } }, templates: scene.templates };
+  const eventsOf = eventsBy(named, scene.registry);
+  for (const route of scene.routes) {
+    if (route.from === name || ("give" in route && route.give.to === name)) checkRoute(route, named, eventsOf, scene.registry);
+  }
+}
+
+/** `before` built again with `definition` and `racks`; its memory carried over, or (for a copy, whose group carries it) fresh. */
+function rebuilt(scene: Scene, name: string, before: LiveEntity, definition: EntityDefinition, racks: readonly string[], carry: boolean): LiveEntity {
   const placement: Placement = {
     definition,
-    racks: change.racks ?? before.racks,
+    racks,
     position: before.position,
     ...(before.parent === undefined ? {} : { parent: before.parent }),
     ...(before.label === undefined ? {} : { label: before.label }),
     ...(before.placedFeeds === undefined ? {} : { feeds: before.placedFeeds }),
   };
+  if (!carry) return live(placement, scene.registry, undefined, undefined, name);
   const feedState = before.feed === undefined ? undefined : (patch: Patch) => carryState(before.feed!.patch, before.feed!.state, patch);
-  return (scene.entities[name] = live(placement, scene.registry, (patch) => carryState(before.entity.patch, before.state, patch), feedState, name));
+  return live(placement, scene.registry, (patch) => carryState(before.entity.patch, before.state, patch), feedState, name);
 }
 
 /** Move the entity `name` to `position`, relative to its parent; its children move with it. */
@@ -547,6 +639,53 @@ function shapeOfParameter(parameter: Parameter | undefined): "direction" | "leve
   return parameter !== undefined && parameter.min < 0 ? "direction" : "level";
 }
 
+/**
+ * Phase 2 for a group: each copy's inputs shaped and written into its lane,
+ * its feeds stepped as lanes and merged into its parameters (as `fed`), then
+ * the copies stepped as lanes.
+ */
+function stepGroup(scene: Scene, group: LiveGroup, heard: Record<string, Record<string, number>>, dt: number): void {
+  const { lanes, feed } = group;
+  const first = scene.entities[group.copies[0]!]!;
+  const parameters = first.definition.exposes.parameters ?? {};
+  const gives = first.feeds === undefined ? [] : Object.entries(first.feeds.gives).map(([parameter, node]) => ({ parameter, node, shape: shapeOfParameter(parameters[parameter]) }));
+  const entityInputs = Object.entries(lanes.inputs);
+  const feedInputs = feed === undefined ? [] : Object.entries(feed.inputs);
+  const shaped: Record<string, number>[] = [];
+  group.copies.forEach((name, lane) => {
+    const inputs = shape(scene, name, heard[name] ?? NO_INPUTS, dt);
+    shaped.push(inputs);
+    for (const [input, column] of feedInputs) column[lane] = inputs[input] ?? 0;
+  });
+  if (feed !== undefined) stepLanes(feed, dt);
+  shaped.forEach((inputs, lane) => {
+    for (const [input, column] of entityInputs) {
+      let value = inputs[input];
+      for (const give of gives) if (give.parameter === input) value = mergeBy(give.shape, value, laneOutput(feed!, give.node, lane));
+      column[lane] = value ?? 0;
+    }
+  });
+  stepLanes(lanes, dt);
+}
+
+/** The events of a group's copies, in lane order, each copy's in rule order: only the rules that fire in some lane are read lane by lane. */
+function groupEvents(group: LiveGroup, rules: readonly EventRule[], time: number, events: SceneEvent[]): void {
+  const { lanes } = group;
+  const firing = rules.filter((rule) => {
+    const when = lanes.state.nodes[rule.when]!;
+    return when.output.some((v) => v !== 0);
+  });
+  if (firing.length === 0) return;
+  for (let lane = 0; lane < group.copies.length; lane++) {
+    for (const rule of firing) {
+      if (laneOutput(lanes, rule.when, lane) === 0) continue;
+      const values: Record<string, number> = {};
+      for (const as in rule.carry ?? {}) values[as] = laneOutput(lanes, rule.carry![as]!, lane);
+      events.push({ name: rule.name, time, values, entity: group.copies[lane]! });
+    }
+  }
+}
+
 /** `inputs`, with what the entity's feeds give, stepped on them, merged into its parameters. */
 function fed(entity: LiveEntity, inputs: Record<string, number>, dt: number): Record<string, number> {
   const { patch, state } = entity.feed!;
@@ -575,15 +714,24 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
   scene.time += dt;
   const time = scene.time;
   const events: SceneEvent[] = [];
+  const copies = scene.copies;
   for (const name in scene.entities) {
+    if (Object.hasOwn(copies, name)) continue;
     const entity = scene.entities[name]!;
     const inputs = shape(scene, name, heard[name] ?? NO_INPUTS, dt);
     step(entity.entity.patch, entity.state, entity.feed === undefined ? inputs : fed(entity, inputs, dt), dt);
   }
+  for (const name in scene.groups) stepGroup(scene, scene.groups[name]!, heard, dt);
   for (const name in scene.entities) {
     const entity = scene.entities[name]!;
     if (entity.rules.length === 0) continue;
-    for (const event of collectEvents(entity.state, entity.rules)) events.push({ ...event, time, entity: name });
+    const copy = Object.hasOwn(copies, name) ? copies[name]! : undefined;
+    if (copy === undefined) {
+      for (const event of collectEvents(entity.state, entity.rules)) events.push({ ...event, time, entity: name });
+    } else if (copy.lane === 0) {
+      // A group's copies are listed together, in lane order: their events, copy by copy, when the first comes.
+      groupEvents(scene.groups[copy.group]!, entity.rules, time, events);
+    }
   }
   // Each live instance steps, then announces its events, on its last step too; and "ended" once its life is up.
   const ended: SceneEvent[] = [];
@@ -642,8 +790,13 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
 export function isSceneSettled(scene: Scene): boolean {
   if (scene.pending.length > 0 || scene.cut.length > 0) return false;
   for (const name in scene.entities) {
+    if (Object.hasOwn(scene.copies, name)) continue;
     const entity = scene.entities[name]!;
     if (!isSettled(entity.state) || (entity.feed !== undefined && !isSettled(entity.feed.state))) return false;
+  }
+  for (const name in scene.groups) {
+    const group = scene.groups[name]!;
+    if (!lanesSettled(group.lanes) || (group.feed !== undefined && !lanesSettled(group.feed))) return false;
   }
   for (const name in scene.shaped) for (const input in scene.shaped[name]) if (!isSettled(scene.shaped[name]![input]!.state)) return false;
   for (const name in scene.templates) {

@@ -2,7 +2,7 @@
 
 The owner's direction after step 102: before going further, align with best practice for scenes of **n items** (petals, tiles, particles), which the owner always wants, so that the architecture is set up for performance. And let a signal **travel** through them, not reach every copy at once: tap the middle of a particle field and the nearest particles answer first, the answer spreading outwards; or some other order decides who answers, and when.
 
-Status: **being built**: the bench and the drawing (C) are in, step 105; the compiled engine (A), step 112. The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
+Status: **being built**: the bench and the drawing (C) are in, step 105; the compiled engine (A), step 112; copies as lanes (B, its engine half), step 113. The owner deferred spread (D) after reading the plan: "something to consider for later". The work now is A to C: performance and maintainability, aligned with best practice in graphics. Scale chosen: **thousands** of shapes on a phone (1,000 to 5,000), without simulating on the GPU.
 
 ## Where it stands: measured
 
@@ -181,4 +181,22 @@ The old engine stays, as `referenceStep`. `test/compiled.test.ts` steps every pa
 | The tessellation, the mandala | 0.56, 0.39 ms | 0.22, 0.19 ms |
 
 Short of the plan's 5 to 10 times, and of its test (2,000 copies in 1.5 ms). A profile of 1,951 tiles says why, and where next: a third of the step is now the scene around the engine, done once a copy (what each copy hears, its feeds stepped and merged, its events gathered, each a new object every step), and the cost of a node grows with the field, from about 105 ns at 469 copies to about 260 ns at 1,951: 100,000 separate objects no longer fit the CPU's caches. Both are what B removes: copies as lanes of one program, their memory in columns, the scene's per-copy work done once for all of them.
+
+## As built (step 113): copies as lanes, the engine
+
+B in two halves, as the owner chose: the engine first (this step), then the editor (the Hierarchy's one row, `tile ×61`, and moving the group). The owner also chose that **editing a copy edits them all**, like a prefab or an emitter, and that template pools become lanes later, on their own.
+
+`src/core/lanes.ts` steps n copies of a patch as one: each node a column, a number a copy, run as one loop over the copies. Copies must be alike but for their constant nodes' values (a repeated placement's copies are: they differ only in what they are told, through constants in their feeds); copies that differ in more throw `LanesDiffer`, and the scene runs them alone. A node that reads no input, no constant that differs and no node that does is **shared**: one number, worked out once. In the tessellation's tile, 13 of its 52 nodes are shared (the clock, the pace, the hue's span, and what follows from them alone); its feeds' 40 are all per copy, since they read the copy's own place and the finger. Memory is in typed arrays: an age's count, a group's phase, `from` and level, a history's events, each a column.
+
+The scene runs each repeated placement's copies as a **group** (`scene.groups`, and `scene.copies` from a copy to its group and lane). Each copy is still an entity of the scene by name, so a tap on one tile, the routes, the Hierarchy and the panels work as before: its `state` is a **view of its lane**, a `State` read live by name (each node it gives is a fresh copy, so the views are read-only). A step shapes each copy's inputs as before, writes them into its lane, steps the feeds as lanes, merges what they give into the parameters as `fed` does, and steps the copies as lanes; events are read from the columns, copy by copy, in the order they always came. `replaceEntity` on a copy rebuilds every copy and carries each one's memory, so an edit in the Inspector changes all the tiles and they carry on where they were.
+
+Held to the reference: `test/lanes.test.ts` steps the tessellation's copies as lanes and each alone with `referenceStep`, through inputs broadcast and aimed at single copies, and the patch with every kind of node with copies that differ in a constant or not, and requires every copy identical at every step; and a scene run with lanes and without (`createScene(..., { lanes: false })`) gives identical steps, events and states.
+
+| Measured (bench, this container) | Step 112 | Step 113 |
+|---|---|---|
+| The engine's step, 469 tiles | 2.6 ms | 0.6 ms (7% of a step's budget) |
+| 1,027 tiles | 8.9 ms | 1.3 ms |
+| 1,951 tiles | 26 ms | 2.3 ms (45 ms before step 112: about 20 times faster) |
+
+The plan's test was 2,000 copies in 1.5 ms: 2.3 ms, close. What is left is the scene's work done copy by copy outside the engine: what each copy hears from the signals (`gather`), its inputs shaped, an object of inputs a copy each step. **Not changed**: drawing, whose cost for 1,951 tiles (about 5 ms, the bench's `pack`) is laying out each copy's components from its values; reading the values straight from the columns into the rows, once a group, is the next gain there.
 
