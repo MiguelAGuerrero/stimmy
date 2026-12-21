@@ -1,6 +1,7 @@
 // The synthesizer's editor (docs/synth-plan.md, mockup docs/mockups/synth.html):
-// one editor, two kinds. A shot is one sound, shaped by a few knobs in three
-// groups (Tone, Pitch, Shape), started from a preset, the dice, or a mutation
+// one editor, two kinds. A shot is one sound: a starting note and one to
+// three layers, picked by tabs, each shaped by a few knobs in four groups
+// (Tone, Pitch, Unison, Shape); started from a preset, the dice, or a mutation
 // of what is there. A phrase is notes on a step grid in a scale, at the
 // project's tempo, played by a voice: a preset, or the shot beside it. Under
 // the grid, a strength lane: how hard each step's notes are, which is both how
@@ -12,7 +13,7 @@
 // It fills the screen on a phone and stands at the right on a larger one, a
 // sheet by the sheet contract (ui/shell.ts).
 
-import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, knobPosition, knobValue, mutate, noteName, PRESETS, shotHold, shotLength, shotNotes, voice, WAVES, type Knob, type Recipe, type Wave } from "../audio/synth.ts";
+import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, knobPosition, noteName, knobValue, layerHold, longestRelease, MAX_LAYERS, mutate, PRESET_FAMILIES, PRESETS, shotLength, shotNotes, voice, WAVES, type Layer, type LayerKnob, type Recipe, type Wave } from "../audio/synth.ts";
 import { BAR_CHOICES, midiOf, newPhrase, noteAt, phraseBars, phraseLength, phraseNotes, placeNote, ROWS, SCALES, setStrength, stepSeconds, stepsOf, stretchNote, withBars, GATE, type Bars, type Made, type Note, type Phrase, type Scale } from "../sources/phrase.ts";
 import { icon } from "./icons.ts";
 import { sheet } from "./shell.ts";
@@ -60,14 +61,17 @@ function wavePath(buffer: AudioBuffer, count = 200): string {
   return `M${upper.join(" L")} L${lower.join(" L")} Z`;
 }
 
-/** Each live context's output: a gentle limiter, so chords auditioned do not clip. */
+/** Each live context's output: a limiter that acts only near full scale, so chords auditioned do not clip and drums keep most of their punch. */
 const outputs = new WeakMap<AudioContext, AudioNode>();
 function outputOf(ctx: AudioContext): AudioNode {
   let out = outputs.get(ctx);
   if (out === undefined) {
     const limit = ctx.createDynamicsCompressor();
-    limit.threshold.value = -8;
-    limit.ratio.value = 8;
+    limit.threshold.value = -3;
+    limit.knee.value = 0;
+    limit.ratio.value = 20;
+    limit.attack.value = 0.001;
+    limit.release.value = 0.1;
     limit.connect(ctx.destination);
     outputs.set(ctx, (out = limit));
   }
@@ -95,16 +99,22 @@ export function createSynth(hooks: SynthHooks): Synth {
         <button type="button" class="pad"><span>✦</span>Tap to hear it</button>
         <div class="synth-wave"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="shot-wave"/></svg><span class="len shot-len"></span></div>
         <h4>Start from</h4>
-        <div class="chips presets"></div>
+        <div class="presets"></div>
         <div class="chips"><button type="button" class="chip act dice">⚄ Dice</button><button type="button" class="chip act mutate">≈ Mutate</button></div>
+        <div class="knobs" data-group="sound"></div>
+        <h4>Layers <span class="aside">each note sounds them all</span></h4>
+        <div class="synth-line layer-line"><div class="seg small layers grow" role="radiogroup" aria-label="Layer"></div>
+          <button type="button" class="icon-button add-layer" aria-label="Add a layer">+</button><button type="button" class="icon-button remove-layer" aria-label="Remove this layer">−</button></div>
         <h4>Tone</h4>
         <div class="seg small waves" role="radiogroup" aria-label="Wave"></div>
-        <div class="knobs tone"></div>
+        <div class="knobs" data-group="tone"></div>
         <h4>Pitch</h4>
-        <div class="knobs pitch"></div>
+        <div class="knobs" data-group="pitch"></div>
+        <h4 class="unison-head">Unison <span class="aside">copies, spread in pitch</span></h4>
+        <div class="knobs" data-group="unison"></div>
         <h4>Shape <span class="aside shape-len"></span></h4>
-        <svg class="env" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"><path class="env-fill"/><path class="env-line"/></svg>
-        <div class="knobs shape"></div>
+        <svg class="env" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"><path class="env-others"/><path class="env-fill"/><path class="env-line"/></svg>
+        <div class="knobs" data-group="shape"></div>
       </div>
       <div class="phrase-part">
         <div class="synth-line"><label>Voice <select class="voice"></select></label><span class="grow"></span><span class="tempo"></span></div>
@@ -138,6 +148,11 @@ export function createSynth(hooks: SynthHooks): Synth {
   let kind: Made["kind"] = "shot";
   let shot: Recipe = PRESETS.Chime!;
   let presetName: string | undefined = "Chime";
+  /** The layer the knobs show, from 0. */
+  let layer = 0;
+  const current = (): Layer => shot.layers[layer]!;
+  /** The shot with the shown layer changed. */
+  const withCurrent = (change: Partial<Layer>): Recipe => ({ ...shot, layers: shot.layers.map((l, i) => (i === layer ? { ...l, ...change } : l)) });
   let phrase: Phrase = newPhrase();
   let page = 0;
   /** The made sound being changed, if any: Keep replaces it. */
@@ -145,55 +160,100 @@ export function createSynth(hooks: SynthHooks): Synth {
 
   // ---- The shot ------------------------------------------------------------
 
-  const knobs = new Map<Knob, () => void>();
+  const knobs: (() => void)[] = [];
+  /** A slider row for a knob: `read` and `write` reach the value it shows. */
+  const knobRow = (knob: LayerKnob | "note", container: HTMLElement, read: () => number, write: (value: number) => void) => {
+    const row = document.createElement("label");
+    row.className = "knob";
+    row.dataset.knob = knob;
+    row.innerHTML = `<span>${KNOBS[knob].label}</span><input type="range" min="0" max="1000"><output></output>`;
+    const input = row.querySelector("input")!;
+    const output = row.querySelector("output")!;
+    input.addEventListener("input", () => {
+      write(knobValue(knob, +input.value / 1000));
+      presetName = undefined;
+      output.textContent = KNOBS[knob].show(read());
+      shotChanged();
+    });
+    input.addEventListener("change", () => playShot());
+    knobs.push(() => {
+      input.value = String(Math.round(knobPosition(knob, read()) * 1000));
+      output.textContent = KNOBS[knob].show(read());
+    });
+    container.append(row);
+  };
+  knobRow("note", $<HTMLElement>('.knobs[data-group="sound"]'), () => shot.note, (note) => (shot = { ...shot, note }));
   for (const [group, keys] of Object.entries(GROUPS)) {
-    for (const knob of keys) {
-      const row = document.createElement("label");
-      row.className = "knob";
-      row.dataset.knob = knob;
-      row.innerHTML = `<span>${KNOBS[knob].label}</span><input type="range" min="0" max="1000"><output></output>`;
-      const input = row.querySelector("input")!;
-      const output = row.querySelector("output")!;
-      input.addEventListener("input", () => {
-        shot = { ...shot, [knob]: knobValue(knob, +input.value / 1000) };
-        presetName = undefined;
-        output.textContent = KNOBS[knob].show(shot[knob]);
-        shotChanged();
-      });
-      input.addEventListener("change", () => playShot());
-      knobs.set(knob, () => {
-        input.value = String(Math.round(knobPosition(knob, shot[knob]) * 1000));
-        output.textContent = KNOBS[knob].show(shot[knob]);
-      });
-      $<HTMLElement>(`.knobs.${group}`).append(row);
-    }
+    for (const knob of keys) knobRow(knob, $<HTMLElement>(`.knobs[data-group="${group}"]`), () => current()[knob], (value) => (shot = withCurrent({ [knob]: value })));
   }
+  const layerTabs = $<HTMLElement>(".layers");
+  const drawLayerTabs = () => {
+    layerTabs.innerHTML = "";
+    shot.layers.forEach((l, i) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: `${i + 1} · ${WAVE_LABELS[l.wave]}` });
+      button.setAttribute("role", "radio");
+      button.setAttribute("aria-checked", String(i === layer));
+      button.addEventListener("click", () => {
+        layer = i;
+        syncShot();
+      });
+      layerTabs.append(button);
+    });
+    $<HTMLButtonElement>(".add-layer").disabled = shot.layers.length >= MAX_LAYERS;
+    $<HTMLButtonElement>(".remove-layer").disabled = shot.layers.length <= 1;
+  };
+  // A new layer starts as a copy of the one shown, an octave up and quieter, so it is heard at once and blends.
+  $<HTMLButtonElement>(".add-layer").addEventListener("click", () => {
+    if (shot.layers.length >= MAX_LAYERS) return;
+    const from = current();
+    const added: Layer = { ...from, offset: Math.min(KNOBS.offset.max, from.offset + 12), level: Math.round(from.level * 50) / 100 };
+    shot = { ...shot, layers: [...shot.layers, added] };
+    layer = shot.layers.length - 1;
+    presetName = undefined;
+    syncShot();
+    playShot();
+  });
+  $<HTMLButtonElement>(".remove-layer").addEventListener("click", () => {
+    if (shot.layers.length <= 1) return;
+    shot = { ...shot, layers: shot.layers.filter((_, i) => i !== layer) };
+    layer = Math.min(layer, shot.layers.length - 1);
+    presetName = undefined;
+    syncShot();
+    playShot();
+  });
   for (const wave of WAVES) {
     const button = Object.assign(document.createElement("button"), { type: "button", textContent: WAVE_LABELS[wave] });
     button.setAttribute("role", "radio");
     button.dataset.wave = wave;
     button.addEventListener("click", () => {
-      shot = { ...shot, wave };
+      shot = withCurrent({ wave });
       presetName = undefined;
       syncShot();
       playShot();
     });
     $<HTMLElement>(".waves").append(button);
   }
-  for (const name of Object.keys(PRESETS)) {
-    const button = Object.assign(document.createElement("button"), { type: "button", className: "chip", textContent: name });
-    button.dataset.preset = name;
-    button.addEventListener("click", () => {
-      shot = PRESETS[name]!;
-      presetName = name;
-      syncShot();
-      playShot();
-    });
-    $<HTMLElement>(".presets").append(button);
+  for (const [family, presets] of Object.entries(PRESET_FAMILIES)) {
+    const chips = Object.assign(document.createElement("div"), { className: "chips" });
+    chips.append(Object.assign(document.createElement("span"), { className: "family", textContent: family }));
+    for (const name of Object.keys(presets)) {
+      const button = Object.assign(document.createElement("button"), { type: "button", className: "chip", textContent: name });
+      button.dataset.preset = name;
+      button.addEventListener("click", () => {
+        shot = PRESETS[name]!;
+        presetName = name;
+        layer = 0;
+        syncShot();
+        playShot();
+      });
+      chips.append(button);
+    }
+    $<HTMLElement>(".presets").append(chips);
   }
   $<HTMLButtonElement>(".dice").addEventListener("click", () => {
     shot = dice(Math.random);
     presetName = undefined;
+    layer = 0;
     syncShot();
     playShot();
   });
@@ -241,21 +301,32 @@ export function createSynth(hooks: SynthHooks): Synth {
     $<SVGPathElement>(".shot-wave").setAttribute("d", wavePath(buffer));
     $<HTMLElement>(".shot-len").textContent = `${shotLength(shot).toFixed(2)} s`;
   });
-  const shotChanged = () => {
-    const total = shotLength(shot);
-    const hold = shotHold(shot);
+  /** An envelope's line over `total` seconds, a shot's: each layer let go after its own attack, decay and hold. */
+  const envelopeLine = (l: Layer, total: number) => {
     const points: string[] = [];
     for (let i = 0; i <= 120; i++) {
       const t = (i / 120) * total;
-      points.push(`${((t / total) * 300).toFixed(1)} ${(70 - envelopeAt(shot, t, hold) * 66).toFixed(1)}`);
+      points.push(`${((t / total) * 300).toFixed(1)} ${(70 - envelopeAt(l, t, layerHold(l)) * 66).toFixed(1)}`);
     }
-    const line = `M${points.join(" L")}`;
+    return `M${points.join(" L")}`;
+  };
+  const shotChanged = () => {
+    const total = shotLength(shot);
+    const l = current();
+    const line = envelopeLine(l, total);
     $<SVGPathElement>(".env-line").setAttribute("d", line);
     $<SVGPathElement>(".env-fill").setAttribute("d", `${line} L300 70 L0 70 Z`);
+    // The other layers faintly behind, on the same time, so lengths compare at a glance.
+    $<SVGPathElement>(".env-others").setAttribute("d", shot.layers.filter((_, i) => i !== layer).map((other) => envelopeLine(other, total)).join(" "));
     $<HTMLElement>(".shape-len").textContent = KNOBS.hold.show(total);
     root.querySelectorAll<HTMLElement>("[data-preset]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === presetName)));
-    // The pitch has no meaning for noise: its slide moves the filter instead.
-    root.querySelector<HTMLElement>('[data-knob="note"]')!.hidden = shot.wave === "noise";
+    // Noise has no pitch: its slide moves the filter, and it has no offset or unison.
+    const noise = l.wave === "noise";
+    for (const knob of ["offset", "fine", "voices"] as const) root.querySelector<HTMLElement>(`[data-knob="${knob}"]`)!.hidden = noise;
+    root.querySelector<HTMLElement>('[data-knob="spread"]')!.hidden = noise || l.voices <= 1;
+    $<HTMLElement>(".unison-head").hidden = noise;
+    root.querySelector<HTMLElement>('[data-knob="note"]')!.hidden = shot.layers.every((other) => other.wave === "noise");
+    drawLayerTabs();
     if (phrase.voiceName === SHOT_VOICE) {
       phrase = { ...phrase, voice: shot };
       drawPhraseWave();
@@ -264,8 +335,9 @@ export function createSynth(hooks: SynthHooks): Synth {
     drawShotWave();
   };
   const syncShot = () => {
-    for (const set of knobs.values()) set();
-    root.querySelectorAll<HTMLElement>("[data-wave]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.wave === shot.wave)));
+    layer = Math.min(layer, shot.layers.length - 1);
+    for (const set of knobs) set();
+    root.querySelectorAll<HTMLElement>("[data-wave]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.wave === current().wave)));
     shotChanged();
   };
 
@@ -436,7 +508,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     const period = hooks.period();
     const buffer = await bake(phrase.voice, phraseNotes(phrase, period), phraseLength(phrase, period));
     $<SVGPathElement>(".phrase-wave").setAttribute("d", wavePath(buffer, 260));
-    $<HTMLElement>(".phrase-len").textContent = `${phraseBars(phrase, period).toFixed(1)} s + ${Math.max(phrase.voice.release, 0.01).toFixed(1)} s tail`;
+    $<HTMLElement>(".phrase-len").textContent = `${phraseBars(phrase, period).toFixed(1)} s + ${longestRelease(phrase.voice).toFixed(1)} s tail`;
   });
   const phraseChanged = () => {
     voiceSelect.value = phrase.voiceName;
@@ -580,6 +652,7 @@ export function createSynth(hooks: SynthHooks): Synth {
       // A recipe read back from storage is made safe first.
       if (from?.made.kind === "shot") {
         shot = clampRecipe(from.made.voice);
+        layer = 0;
         presetName = from.made.preset;
       } else if (from?.made.kind === "phrase") {
         phrase = { ...from.made.phrase, voice: clampRecipe(from.made.phrase.voice) };

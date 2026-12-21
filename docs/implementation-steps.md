@@ -1929,6 +1929,30 @@ Checked: type check, 416 tests (10 new: the K-weighting's coefficients at 48 kHz
 - The gains survived a reload, and opening Even out again offered nothing to change.
 - On a desktop, the sheet stands at the right. No page errors.
 
+### Step 130: the synthesizer's layers and unison (docs/synth-plan.md)
+
+The owner asked what the synthesizer lacked for production sounds (808s, claps, leads, pads), chose layers first, and chose the stacked layers of workstations (Omnisphere, Phase Plant) and drum synths' tone and noise parts over a shared filter with a mod matrix, with unison alongside.
+- **A sound** (`Recipe`, `web/audio/synth.ts`) is now a starting note and 1 to 3 **layers**. Each layer is the whole voice it was before: wave, filter, slide, wobble, envelope, level. It adds:
+  - **Offset** (semitones) and **Fine** (cents) from the note.
+  - **Voices** (1 to 7 copies) and **Spread** (cents): unison. The copies are evenly detuned, at 1/√n each, and start out of phase by the golden ratio of a cycle, so a stack does not spike at its start (`unisonCents`, `unisonPhase`).
+- **Each layer keeps its own length.** In a shot, each layer is let go after its own attack, decay and hold: `Voicing.hold` is now optional, and a shot's note leaves it out. A shot lasts until its longest layer fades. Its hold mark ends where the last held layer is let go. A phrase's tail is its longest release.
+- **Old sounds:** a recipe kept before layers (one voice's knobs and a note) reads back through `clampRecipe` as one layer, at offset 0 with one voice. All nine old presets bake sample-for-sample the same as before (checked in Chromium against the previous `synth.ts`).
+- **Presets** are in families: **Soft** (the first nine), **Drums** (Kick, 808, Snare, Clap, Hat) and **Synths** (Supersaw, Wide pad, Sub, Reese). The dice roll 1 to 3 layers, later ones at an octave, a fifth or two octaves, sometimes in unison. Mutate nudges the note and every layer.
+- **The editor:** Start stands above the layers. Under it are the layer tabs (`1 · Saw`), + and −:
+  - A new layer copies the one shown, an octave up, at half its level.
+  - The knobs (Tone, Pitch, Unison, Shape) are the shown layer's.
+  - The envelope draws the other layers dashed behind, on the same time.
+  - Noise hides Offset, Fine and Unison, and one voice hides Spread.
+- **A bake no longer goes through a compressor.** Chrome's compressor flattened a kick's first milliseconds to a third of their height (0.9 to 0.25). A bake now renders clean and is turned down as a whole only if it passes the ceiling, 0.9 (`ceilingScale`). Short sounds kept before keep their audio, but a Remake bakes them louder and punchier than before. The live audition's limiter now acts only near full scale.
+- **Fixed in passing:** the Hierarchy's `.shape` badge style also caught the synthesizer's Shape sliders (`knobs shape`), boxing them in a white border. The slider groups are now `data-group`.
+
+Checked: type check, 409 tests (4 new: layers made safe, the old recipe read back as one layer, unison's spread and phases, the ceiling; 3 reworked for layers), build. On an emulated iPhone:
+- Picked Supersaw: 3 layer tabs, with unison on the first.
+- Picked Kick: on its noise layer the click's envelope shows over the body's, dashed.
+- Kept the Supersaw and opened it again with Remake: its 3 layers came back.
+- No page errors.
+- In Chromium, every new preset bakes with no NaN, peaks 0.4 to 0.9 (the Kick at 0.87).
+
 ## Not built yet, or open
 
 | Item | Status |
