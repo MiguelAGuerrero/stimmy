@@ -1,19 +1,16 @@
-// The phone Inspector, a level at a time (docs/mockups/inspector-drill.html):
+// The phone Inspector's crumb bar (docs/mockups/inspector-drill.html), and
+// where the Inspector is for each entity.
 //
-//   entity      its parts as tiles: Position, each component, Mappings, Inputs, Events
-//   part        one of Position, Mappings, Inputs, Events
-//   component   one component: its properties, each on a slider, and its behaviours
-//   property    one property alone
+// Since step 157 the Inspector is a list of lanes in folders
+// (docs/mockups/lanes.html, ui/inspector.ts), so it no longer goes a level at
+// a time: the bar names the entity alone, its menu the scene's tree, with
+// pick beside it. The levels below remain for what is in view: a folder
+// opened, or a component picked in the scene, is the component the scene's
+// outline rings (`componentInView`).
 //
-// A crumb bar along the drawer's top says where it is: `circle ▾ › disc ▾ › size ▾`.
-// A crumb's name goes up to that level; its ▾ is a menu of its neighbours (the
-// scene's entities as a tree; the entity's components and parts; the
-// component's properties), so a sibling is two taps away. ‹ › step through the
-// components. The pick button (ui/pick.ts) goes from a touch in the scene to
-// the component under it.
-//
+// A crumb's name goes up to that level; its ▾ is a menu of its neighbours.
 // The level is kept by entity, so a rebuild, or coming back to an entity,
-// keeps the place. A desktop shows the whole Inspector and no crumbs.
+// keeps the place. A desktop shows no crumbs.
 
 import { el } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";

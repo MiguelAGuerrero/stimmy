@@ -212,7 +212,18 @@ export interface PropertyKind extends Property {
   /** What a person calls it, in plain words ("size" for a radius): the editor shows it rather than its name. */
   readonly label?: string;
   readonly about?: string;
+  /**
+   * Where the Inspector shows it (docs/mockups/lanes.html, after Unity and
+   * Unreal): what a person looks for, not where it is stored. Shape when not said.
+   */
+  readonly section?: PropertySection;
+  /** Rarely changed: under its section's Advanced fold, as Unreal's Details panel folds a category's rare properties. */
+  readonly advanced?: boolean;
 }
+
+/** The Inspector's sections, in its order: where it is, its form, how it looks, how it sounds. */
+export type PropertySection = "transform" | "shape" | "appearance" | "sound";
+export const SECTIONS: readonly PropertySection[] = ["transform", "shape", "appearance", "sound"];
 
 /**
  * A kind of component (a disc, a ring): every property it can render, and
@@ -530,7 +541,7 @@ export function propertiesOfComponents(definition: EntityDefinition, registry: R
     for (const [key, kind] of Object.entries(componentProperties(use, registry))) {
       const id = `${name}.${key}`;
       if (Object.hasOwn(definition.properties, id)) throw new Error(`the property "${id}" is both its own and its component's`);
-      const { type: _, about: __, label: ___, ...property } = kind;
+      const { type: _, about: __, label: ___, section: ____, advanced: _____, ...property } = kind;
       out[id] = property;
     }
   }

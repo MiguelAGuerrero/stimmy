@@ -51,6 +51,8 @@ export interface PickHooks {
   readonly changed: (on: boolean) => void;
   /** How far down the view shows, in its px: above any drawer. */
   readonly bottom: () => number;
+  /** What a touch passes through to, never a pick: the tray, whose driver answers armed lanes. */
+  readonly through?: (target: Node) => boolean;
 }
 
 export interface Pick {
@@ -147,7 +149,7 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
   };
 
   view.addEventListener("pointerdown", (event) => {
-    if (!on || banner.contains(event.target as Node) || list.contains(event.target as Node)) return;
+    if (!on || banner.contains(event.target as Node) || list.contains(event.target as Node) || hooks.through?.(event.target as Node) === true) return;
     // The touch is a pick, not a tap: the scene's gestures never hear of it.
     event.stopPropagation();
     event.preventDefault();

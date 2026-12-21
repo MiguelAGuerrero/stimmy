@@ -22,10 +22,10 @@ import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { attachTransport, clock } from "./ui/transport.ts";
 import { STEP, stepsFor } from "./stepper.ts";
 import { createTimeline, type TimelineProperty } from "./ui/timeline.ts";
-import { knobPages } from "./ui/entity-graph.ts";
+import { knobPages, type Knob } from "./ui/entity-graph.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
-import { openBehaviour, renderInspector, type Inspector } from "./ui/inspector.ts";
+import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { byUse, link, MOTIONS, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
@@ -481,6 +481,8 @@ const phone = window.matchMedia(PHONE);
 phone.addEventListener("change", () => showPanels());
 /** Pick in the scene (ui/pick.ts), from the phone's crumbs: attached once the scene view is. */
 let pickControl: Pick | undefined;
+/** The lanes armed in the Inspector, by entity (`armLanes`). */
+let lanesArmed: { entity: string; targets: readonly ArmTarget[] } = { entity: "", targets: [] };
 const inspectorPanel = document.querySelector<HTMLElement>("#inspector")!;
 let inspector: Inspector | undefined;
 let hierarchy: Hierarchy | undefined;
@@ -575,7 +577,9 @@ function showPanels(): void {
     setDefinition: (definition) => rebuild(name, { definition }),
     definitionNow: () => world.entities[name]!.definition,
     announce: (text, before) => say(text, before === undefined ? [] : [{ label: "Undo", run: () => undo(name, before) }]),
-    ...(tray?.current === undefined ? {} : { linking: { label: tray.current.label, link: (property: string) => linkTo(name, property.split(".")[0]!, property) } }),
+    ...(tray?.current === undefined ? {} : { linking: { label: tray.current.label, link: (component: string, property?: string) => linkTo(name, [{ component, ...(property === undefined ? {} : { property }) }]) } }),
+    armed: lanesArmed.entity === name ? lanesArmed.targets : [],
+    arm: (targets) => armLanes(name, targets),
     registry: LIBRARY,
     change: (definition, racks) => {
       try {
@@ -745,6 +749,7 @@ const shell = attachShell(document.body, arrivingMode() ?? (installed ? "play" :
   if (shell.mode !== "play") looper.leave();
   else {
     tray?.disarm();
+    if (lanesArmed.targets.length > 0) armLanes("", []);
     pickControl?.set(false);
   }
   // Entering Play by a touch: a scene with voices may start its sound in it, with no second tap
@@ -1003,6 +1008,7 @@ pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
   spots,
   choose: (spot) => {
     setLevel(spot.entity, { at: "component", component: spot.component });
+    focusComponent(spot.entity, spot.component);
     if (spot.entity !== selected) select(spot.entity);
     else showPanels();
     markShown = "";
@@ -1012,6 +1018,7 @@ pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
     showPanels();
     needsDraw = true;
   },
+  through: (target) => tray?.element.contains(target) === true,
   bottom: () => {
     const box = canvas.getBoundingClientRect();
     const drawer = shell.covering();
@@ -1075,12 +1082,14 @@ function propertyLabel(live: LiveEntity, property: string): string {
   return property;
 }
 /**
- * Link what is armed to `component` of `entity`: to `property` alone, or to
- * what the motion usually moves on a whole shape. A message if it cannot be.
+ * Link what is armed to `targets` of `entity`, each a property alone or a
+ * whole shape (what the motion usually moves on it), all on one behaviour: one
+ * pulse moves every lane armed (docs/mockups/lanes.html, 4). A message if it
+ * cannot be.
  */
-function linkTo(entity: string, component: string, property?: string): string | undefined {
-  const armed = tray?.current;
-  if (armed === undefined) return undefined;
+function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | undefined = tray?.current): string | undefined {
+  if (armed === undefined || targets.length === 0) return undefined;
+  const component = targets[0]!.component;
   const live = world.entities[entity]!;
   let driver: Driver = armed.driver;
   if (driver.kind === "shared" && entity !== armedFrom) {
@@ -1093,12 +1102,16 @@ function linkTo(entity: string, component: string, property?: string): string | 
   const sharedUse = driver.kind === "shared" ? live.definition.racks?.[driver.rack] : undefined;
   const behaviour = sharedUse !== undefined && isBehaviour(sharedUse) ? sharedUse.behaviour : useOf(driver, defaults)?.behaviour;
   if (behaviour === undefined) return `${armed.label} needs a beat or a hold to play it, and the scene has none`;
-  const knobs = knobPages(live, LIBRARY).flatMap((page) => page.knobs);
+  const knobs = knobPages(live, LIBRARY, true).flatMap((page) => page.knobs);
   const components = live.definition.components ?? {};
-  const targets = property !== undefined
-    ? knobs.filter((knob) => (knob.channels ?? [knob.property]).includes(property))
-    : usualProperties(behaviour, component, components[component]?.kind ?? "", knobs, Object.entries(components).filter(([, use]) => use.parent === component).map(([name, use]) => ({ component: name, kind: use.kind })));
-  const made = link(live.definition, live.racks, driver, component, targets, rackName(armed), defaults);
+  const chosen: Knob[] = [];
+  for (const target of targets) {
+    const found = target.property !== undefined
+      ? knobs.filter((knob) => (knob.channels ?? [knob.property]).includes(target.property!))
+      : usualProperties(behaviour, target.component, components[target.component]?.kind ?? "", knobs, Object.entries(components).filter(([, use]) => use.parent === target.component).map(([name, use]) => ({ component: name, kind: use.kind })));
+    for (const knob of found) if (!chosen.includes(knob)) chosen.push(knob);
+  }
+  const made = link(live.definition, live.racks, driver, component, chosen, rackName(armed), defaults);
   if (made === undefined) return driver.kind === "shared" ? `${driver.rack} already moves that` : `${armed.label} has nothing to move on ${component}`;
   const before = { definition: live.definition, racks: [...live.racks] };
   try {
@@ -1107,6 +1120,7 @@ function linkTo(entity: string, component: string, property?: string): string | 
     return error instanceof Error ? error.message : String(error);
   }
   if (armed.chip.group !== "here") used(armed.chip.key);
+  lanesArmed = { entity: "", targets: [] };
   tray!.disarm();
   const rack = made.rack;
   say(`${rack} → ${made.moved.map((p) => propertyLabel(world.entities[entity]!, p)).join(", ")}`, [
@@ -1176,10 +1190,22 @@ tray = attachTray(sceneView, {
   armed: (armed) => {
     armedFrom = selected;
     toast.hidden = true;
+    // Lanes armed first: the driver tapped links them all at once (docs/mockups/lanes.html, 3 and 4).
+    if (armed !== undefined && lanesArmed.targets.length > 0) {
+      const entity = lanesArmed.entity;
+      const refused = linkTo(entity, lanesArmed.targets, armed);
+      if (refused !== undefined) say(refused);
+      lanesArmed = { entity: "", targets: [] };
+      tray!.element.classList.remove("answering");
+      tray!.disarm();
+      pickControl?.aim(undefined);
+      showPanels();
+      return;
+    }
     pickControl?.aim(armed === undefined ? undefined : {
       text: `${armed.label}: touch a shape, or a property`,
       choose: (spot) => {
-        const refused = linkTo(spot.entity, spot.component);
+        const refused = linkTo(spot.entity, [{ component: spot.component }]);
         if (refused !== undefined) say(refused);
       },
       cancel: () => tray!.disarm(),
@@ -1187,6 +1213,29 @@ tray = attachTray(sceneView, {
     showPanels();
   },
 });
+/**
+ * The lanes armed in the Inspector, as tracks are armed to record: the next
+ * driver tapped in the tray links them (docs/mockups/lanes.html, 3 and 4).
+ * One entity's at a time; a touch on one of its shapes arms that shape too.
+ */
+function armLanes(entity: string, targets: readonly ArmTarget[]): void {
+  lanesArmed = { entity, targets };
+  const on = targets.length > 0;
+  tray?.element.classList.toggle("answering", on);
+  if (on) tray?.disarm();
+  const live = world.entities[entity];
+  const named = (target: ArmTarget) => (target.property === undefined || live === undefined ? target.component : propertyLabel(live, target.property));
+  pickControl?.aim(!on ? undefined : {
+    text: targets.length === 1 ? `${named(targets[0]!)}: pick what moves it` : `${targets.length} armed: pick what moves them`,
+    choose: (spot) => {
+      if (spot.entity !== lanesArmed.entity) return say(`Tap a driver below the scene; ${labelOf(spot.entity)} is not the one armed`);
+      const has = lanesArmed.targets.some((t) => t.component === spot.component && t.property === undefined);
+      armLanes(entity, has ? lanesArmed.targets.filter((t) => !(t.component === spot.component && t.property === undefined)) : [...lanesArmed.targets, { component: spot.component }]);
+    },
+    cancel: () => armLanes(entity, []),
+  });
+  showPanels();
+}
 /** Keep the tray above any drawer over the scene. */
 let trayAt = "";
 function placeTray(): void {
@@ -1199,7 +1248,10 @@ function placeTray(): void {
   trayAt = key;
   tray!.element.style.bottom = `${lift}px`;
   tray!.element.hidden = !shown;
-  if (!shown) tray!.disarm();
+  if (!shown) {
+    tray!.disarm();
+    if (lanesArmed.targets.length > 0) setTimeout(() => armLanes("", []));
+  }
 }
 
 /** How far the scene view reaches from the scene's origin now, in CSS px: to the nearer edge each way, above any drawer. */
@@ -1259,6 +1311,12 @@ await renderer.init();
 function select(name: string): void {
   if (name === selected) return;
   selected = name;
+  // Lanes are armed on one entity: choosing another puts them down.
+  if (lanesArmed.targets.length > 0 && lanesArmed.entity !== name) {
+    lanesArmed = { entity: "", targets: [] };
+    tray?.element.classList.remove("answering");
+    pickControl?.aim(undefined);
+  }
   entity = world.entities[name]!.entity;
   patch = entity.patch;
   state = world.entities[name]!.state;

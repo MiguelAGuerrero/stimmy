@@ -93,6 +93,8 @@ The debug panel's remaining text (timing, and node values that the Graph does no
 
 **As built (step 154): [mockups/links.html](mockups/links.html), link in two touches.** A tray of drivers under the scene in Edit (motions, inputs, sounds), then a touch on a shape (its usual properties) or a property row. Behaviours are tags on what they move: dragged for how much, tapped to open; their cards show only when opened, and + Behaviour is gone. Step 155 added the rest: a tag swiped up or down unlinks, a tag held switches between moving by an amount and setting the value (a mapping), every such edit has Undo, and the tray puts the chips used most first.
 
+**As built (step 157): [mockups/lanes.html](mockups/lanes.html), the Inspector as lanes in sections.** The Inspector is a list of lanes, like MIDI tracks: the entity's Transform first, folded; a folder a component, its lanes inside under Transform, Shape, Appearance and Sound (each property's `section` in its kind, rare ones under Advanced, after Unity's components and Unreal's Details categories); Mappings, Inputs and Events at the foot. A lane is a folded row (name, dots of what moves it, value, trace, arm); a tap opens it to its rest and its links, each with an amount slider and ✕. Arming lanes then tapping a driver links them all on one behaviour; a folder's arm, the whole shape. Filters All, Moving, Changed and a search. It replaces the phone's drill-down tiles and levels; the crumb keeps the entity and pick.
+
 ### The Inspector: the entity
 
 1. **Header:** an enable box, the entity's name, its shape and its parent.

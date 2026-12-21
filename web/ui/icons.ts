@@ -41,6 +41,7 @@ const PATHS = {
   ramp: '<path d="M3 15h3l8-10h3"/>',
   expression: '<path d="M7 4c-2 0-2 2-2 3s-1 3-2 3c1 0 2 2 2 3s0 3 2 3M13 4c2 0 2 2 2 3s1 3 2 3c-1 0-2 2-2 3s0 3-2 3"/>',
   add: '<path d="M10 4v12M4 10h12"/>',
+  link: '<path d="M8.5 11.5l3-3"/><path d="M9 6l1.5-1.5a3 3 0 0 1 4.2 4.2L13 10.5"/><path d="M11 14l-1.5 1.5a3 3 0 0 1-4.2-4.2L7 9.5"/>',
   x: '<path d="M5 5l10 10M15 5L5 15"/>',
   reset: '<path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M4 3v3h3"/>',
   eye: '<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/>',
