@@ -164,7 +164,7 @@ export function setRoll(fx: Fx, length: number | undefined): Act[] {
 /**
  * Stop rolling one thing the person did: `target` under `owner` repeats no
  * more. A sound gives no release of its own, so on a zone kept rolling (the
- * pad, step 150) the finger lifting ends its roll.
+ * pad, step 151) the finger lifting ends its roll.
  */
 export function endRepeat(fx: Fx, target: Target, owner: string): void {
   fx.repeats.delete(keyOf(target, owner));

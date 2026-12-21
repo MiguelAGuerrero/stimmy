@@ -20,7 +20,8 @@
 //   a ring       a looping zone's loop, its playhead going round. Dragged
 //                across, it plays slower or faster (½ to ×2); up and down,
 //                stronger or softer; down off its zone, it echoes out, with
-//                Undo in the zone. Tapped, it is muted or played again. Its
+//                Undo in the zone. Tapped, it is muted or played again. Held
+//                still, it opens the loop editor (./loop-editor.ts). Its
 //                ⋯ opens Mix on it
 //   ⋯            at the end of the modifiers: Mix, on every loop
 //
@@ -50,8 +51,9 @@
 
 import { soundSource, type Acts, type Target } from "../acts.ts";
 import { advance, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
-import { catchAct, caught, ontoBeat, periodFor, pulseOf, retime, startCatch, type Catch } from "../sources/catch.ts";
+import { catchAct, caught, ontoBar, periodFor, pulseOf, retime, startCatch, type Catch } from "../sources/catch.ts";
 import { momentary, type Undo } from "./momentary.ts";
+import { createLoopEditor, LONG_PRESS } from "./loop-editor.ts";
 import { busy, createFx, due, echoOut, endRepeat, hear, passes, pending, ROLL, setRoll } from "../sources/fx.ts";
 import { alignAdaptive, BEATS_PER_BAR, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
 import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
@@ -294,12 +296,14 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const fade = el("button", "fade");
   const echoOutButton = el("button", "echo-out", "Echo out");
   const remove = el("button", "remove", "✕");
+  const editButton = el("button", "edit", "Edit");
+  editButton.setAttribute("aria-label", "Edit: its hits on a grid, to move, stretch, quantize and set its length");
   halve.setAttribute("aria-label", "Halve: play its first half, twice as often. Hold for only while held");
   double.setAttribute("aria-label", "Double: play twice as much, half as often. Hold for only while held");
   echoOutButton.setAttribute("aria-label", "Echo out: stop it softly, its last beat echoing a beat apart, weaker each time, until it is gone");
   remove.setAttribute("aria-label", "Remove this loop");
   const toolRow = el("div", "tool-row");
-  toolRow.append(halve, double, fade, echoOutButton, remove);
+  toolRow.append(editButton, halve, double, fade, echoOutButton, remove);
   const stems = el("div", "loop-stems");
   const trigsLink = el("button", "trigs-link");
   trigsLink.innerHTML = `<span>Trigs: when each mark plays</span><span aria-hidden="true">›</span>`;
@@ -387,6 +391,32 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     showAll();
   };
   closeButton.addEventListener("click", closeMix);
+
+  // ---- The loop editor: a sheet of its own, as Mix is ----
+  const editor = createLoopEditor({
+    rows: () => playing().map((ring) => ({ id: ring.n, name: ring.name, play: ring.play, locked: rolled.has(ring) })),
+    set: (row, loop, conditions) => {
+      const ring = rings.find((r) => r.n === row.id);
+      if (ring === undefined) return;
+      reshapeRing(ring, loop);
+      ring.play.conditions.clear();
+      for (const [mark, condition] of conditions) ring.play.conditions.set(mark, condition);
+      showAll();
+    },
+    holds: (target) => "entity" in target && wordOf(target.input)?.shape === "span",
+    colour: (target) => stemLabel(target).colour,
+    closed: () => {
+      container.hidden = false;
+      showAll();
+    },
+  });
+  editor.element.hidden = true;
+  container.before(editor.element);
+  const openEditor = (ring: Ring) => {
+    if (!sheet.hidden) closeMix();
+    container.hidden = true;
+    editor.open(ring.n);
+  };
 
   /** Tap tempo's taps, in the page's seconds. */
   const taps: number[] = [];
@@ -672,7 +702,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
    * else looping and the grid on, the beat follows the presses' own pulse, so
    * the loop's length lands on whole beats, with no gap at the end and no
    * overlap, and then on whole bars. What was caught is re-timed to the new beat, and the clock moved
-   * so its first press is on one.
+   * so its first press is on a bar's 1.
    */
   const followTempo = (c: Catch, at: number): number => {
     const pulse = pulseOf(c);
@@ -682,7 +712,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const found = periodFor(pulse, old);
     // Close enough: the tempo stays, but the beat still moves onto the first press.
     const next = Math.abs(found / old - 1) < 0.02 ? old : found;
-    const shift = ontoBeat(at - (at - first.at) / (next / old));
+    // Onto a bar line (step 150), so its first hit is the bar's 1, as loops are whole bars.
+    const shift = ontoBar(at - (at - first.at) / (next / old), BEATS_PER_BAR);
     retime(c, at, next / old, shift);
     beats = at + shift;
     wallAt = seconds();
@@ -728,7 +759,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     }
   };
   /**
-   * Roll and Echo kept on single zones (the owner's request, step 150): a tap
+   * Roll and Echo kept on single zones (the owner's request, step 151): a tap
    * on Roll or Echo arms it, and each zone tapped then has it until tapped
    * again while armed, as an insert on one channel of a desk.
    */
@@ -864,7 +895,15 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       event.preventDefault();
       event.stopPropagation();
       button.setPointerCapture(event.pointerId);
-      bend = { id: event.pointerId, x: event.clientX, y: event.clientY, rate: ring.play.rate, gain: ring.play.gain, dragged: false, leaving: false };
+      const id = event.pointerId;
+      bend = { id, x: event.clientX, y: event.clientY, rate: ring.play.rate, gain: ring.play.gain, dragged: false, leaving: false };
+      // Held still: the loop editor opens, and lifting does nothing more.
+      window.setTimeout(() => {
+        if (bend === undefined || bend.id !== id || bend.dragged || zone.ring !== ring || !alive(ring) || ring.echoing) return;
+        bend = undefined;
+        if (button.hasPointerCapture(id)) button.releasePointerCapture(id);
+        openEditor(ring);
+      }, LONG_PRESS);
     });
     button.addEventListener("pointermove", (event) => {
       const ring = zone.ring;
@@ -1037,6 +1076,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   });
   remove.addEventListener("click", () => {
     if (chosen !== undefined) removeRing(chosen);
+  });
+  editButton.addEventListener("click", () => {
+    if (chosen !== undefined && !chosen.echoing) openEditor(chosen);
   });
 
   /** A stem's name and colour: an input's glyph and plain name, or a sound's name. */
@@ -1415,7 +1457,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       ring.head.setAttribute("cx", x.toFixed(2));
       ring.head.setAttribute("cy", y.toFixed(2));
       ring.trail.setAttribute("d", f > 0.01 ? arc(Math.max(0, f - 0.15), f, R) : "");
-      zone.ringButton.setAttribute("aria-label", `${zone.thing.name}'s loop, ${beatsText(loop.length)} beats, speed ×${+rate.toFixed(2)}, at ${Math.round(gain * 100)}%${muted ? ", muted" : ""}${decay > 0 ? `, fading, at ${Math.round(level * 100)}%` : ""}: tap to ${muted ? "unmute" : "mute"}, drag across for speed, up and down for strength, down off the zone to let it go`);
+      zone.ringButton.setAttribute("aria-label", `${zone.thing.name}'s loop, ${beatsText(loop.length)} beats, speed ×${+rate.toFixed(2)}, at ${Math.round(gain * 100)}%${muted ? ", muted" : ""}${decay > 0 ? `, fading, at ${Math.round(level * 100)}%` : ""}: tap to ${muted ? "unmute" : "mute"}, hold still to edit it, drag across for speed, up and down for strength, down off the zone to let it go`);
       zone.element.setAttribute("aria-label", `${zone.thing.name}, looping: press to play over it`);
       if (sheet.hidden) continue;
       ring.cardHead.setAttribute("cx", x.toFixed(2));
@@ -1534,6 +1576,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       // Steps have caught up with this frame: the clock is read from here.
       wallAt = seconds();
       showAll();
+      editor.update();
     },
     // While catching, the clock must run under what is caught. A muted loop keeps its time, so it counts too.
     active: () => rings.length > 0 || busy(fx) || catching !== undefined,
@@ -1545,6 +1588,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       endEcho();
       for (const zone of zones.values()) for (const owner of [...zone.presses.keys()]) liftZone(zone, owner);
       arming = undefined;
+      editor.close();
       closeMix();
       showAll();
     },
@@ -1565,6 +1609,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       kept.echo.clear();
       applyRoll();
       applyEcho();
+      editor.close();
       showAll();
     },
   };

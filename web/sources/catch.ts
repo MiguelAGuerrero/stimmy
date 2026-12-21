@@ -79,6 +79,8 @@ export function retime(caught: Catch, now: number, factor: number, shift = 0): v
 
 /** How far to move the clock so `from` falls on a whole beat. */
 export const ontoBeat = (from: number): number => Math.round(from) - from;
+/** How far to move the clock so `from` falls on a bar line, bars of `bar` beats: the first loop's first hit is a bar's 1. */
+export const ontoBar = (from: number, bar: number): number => Math.round(from / bar) * bar - from;
 
 /**
  * A loop of `acts` from their first start to `end`: never with silence at its
