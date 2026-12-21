@@ -2001,6 +2001,26 @@ On an emulated iPhone:
 - Settle hides while Sweep is off, and High-pass renames the knob Cutoff.
 - No page errors.
 
+### Step 133: Even out matches, every sound, before and after side by side (the owner's report)
+
+The owner, after trying steps 129 and 131: "I didn't really perceive a difference with the first application, and it only considered 2 samples out of 4 that I had. ... a before and after that are side by side rather than viewed off from each other." The other two were made with Make; asked, the owner chose to include them, and said lowering the volume, or a normalization technique, is fine.
+- **Why there was little to hear:** sound effects usually come as loud as a file goes, with peaks at about −0.1 dB. A gain may not lift a peak past −1 dB, so the quiet-sounding ones (a click, a knock) could not be lifted, and the loud ones (a pad, a whoosh) came down only to the middle. Four such sounds, 14 dB apart, ended 9 dB apart.
+- **They now meet where every one can reach** (`meetingOf`): the middle, unless a sound's peak allows it no lift that far. Then it is the loudest level all can reach, so they truly match and the set plays quieter, never more than 12 dB under the middle. A gain may lower a sound up to 24 dB (`LEAST`), and still lift it 12 at most. The four sounds end 0.2 dB apart: the pad −15.5 dB, the click −1. The sheet says where they meet and why the set plays quieter.
+- **Every sound**: made sounds join imported ones, each row saying which. A sound remade in the synthesizer drops its gain and dip, as its audio is new.
+- **Side by side** (the Before/After switch is gone):
+  - The overview is two columns, **Before** and **After**, a bar per sound on one scale, the meeting level dashed in both.
+  - **Play the set before** and **Play the set after** sit side by side.
+  - Each row is two halves, each its own ▶, level and bar, so a sound is heard as it is and then as it will be with two taps. Its gain slider is below.
+  - **Tame** shows the waveform as it is above the waveform as it will be, each with its own ▶ and playhead.
+- Gains not set by hand are suggested again whenever a dip is kept, from the meeting level found again.
+
+Checked: type check, 428 tests (1 new: four sounds as loud as a file goes meet at −19.6 LUFS within 2.5 dB; with room they meet at the middle; one that cannot be lifted takes the set at most 12 dB under), build. On an emulated iPhone 13, with a click, a pad (both peaking at −0.1 dB), rain with a clap, and a chime made with Make:
+- Even out measured 4 sounds: 14 dB apart → 0.2 dB, meeting at −19.6 LUFS.
+- The pad's Before played at a gain of 1.000, its After at 0.168.
+- Play the set after showed as playing.
+- Rain tamed (down 14.3 dB) was lifted +7.0 dB to meet the rest. After Apply, opening again offered nothing to change.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
