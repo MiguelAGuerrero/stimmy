@@ -1885,7 +1885,7 @@ The owner's report, with a screenshot of a rehearsal: "It will loop, the head wi
   - Once a loop is kept, the tempo is set; later phrases fit to it.
   - The lane's playhead now shows the loop as it plays, rather than going round between the handles.
 
-Checked: type check, 388 tests (1 new: the report's taps now loop as 4 starts half a beat apart in 2 beats), build. On an emulated iPhone, the example sound's pad was pressed four times 0.4 s apart at 60 BPM and lifted:
+Checked: type check, 406 tests (1 new: the report's taps now loop as 4 starts half a beat apart in 2 beats), build. On an emulated iPhone, the example sound's pad was pressed four times 0.4 s apart at 60 BPM and lifted:
 - The tempo became 113 BPM. The headless clock runs slow, so not the 150 its own timing would give.
 - The loop played 10 starts in 5 s, one about every beat, with no gap.
 - No page errors.
