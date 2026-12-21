@@ -82,6 +82,7 @@ const PATHS = {
   apply: '<path d="M4 10.5l4 4 8-9"/>',
   wand: '<path d="M3.5 16.5l9-9"/><path d="M14 2.5v3M12.5 4h3M16.5 7.5v2M15.5 8.5h2M9 2.5v2M8 3.5h2"/>',
   record: '<circle cx="10" cy="10" r="5" fill="currentColor"/>',
+  even: '<path d="M4 4v12M10 7v6M16 5v10" stroke-opacity=".45"/><path d="M2 10h16"/>',
   clear: '<path d="M7 5h10v10H7l-4.5-5z"/><path d="M10 8l4 4M14 8l-4 4"/>',
 } as const;
 

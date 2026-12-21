@@ -865,6 +865,44 @@
       .synth-keep .keep-actions button { height: 48px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--panel); }
       .synth-keep .keep-actions .add { border-color: var(--accent); background: #1d2140; font-weight: 600; }
 
+      /* Even out (ui/even-out.ts): the synthesizer's sheet, with a chart, a row per sound and a footer. */
+      .even-out .play-set { display: inline-flex; align-items: center; gap: var(--s1); min-height: 40px; padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); }
+      .even-out .play-set .icon { width: 14px; height: 14px; }
+      .even-out .play-set[aria-pressed="true"] { border-color: #6bdfb0; color: #6bdfb0; background: #163028; }
+      .even-out .seg.when { margin-top: var(--s1); }
+      .even-chart { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--r2); background: var(--well); }
+      .even-chart .grid { stroke: #ffffff10; }
+      .even-chart .tick { fill: var(--faint); font: 9px ui-monospace, monospace; text-anchor: middle; }
+      .even-chart .middle { stroke: var(--text); stroke-dasharray: 3 3; opacity: .6; }
+      .even-chart .middle-label { fill: var(--dim); font-size: 9px; }
+      .even-chart .name { fill: var(--dim); font-size: 10.5px; }
+      .even-chart .move { stroke: var(--accent); stroke-width: 2; }
+      .even-chart .now { fill: var(--well); stroke: var(--accent); stroke-width: 1.5; }
+      .even-chart .then { fill: var(--accent); }
+      .even-rows { margin: 0; padding: 0; list-style: none; }
+      .even-rows li { padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+      .even-head { display: flex; align-items: center; gap: var(--s2); }
+      .even-name { flex: 1; min-width: 0; }
+      .even-name .title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+      .even-name small { display: block; color: var(--faint); font-size: 11.5px; }
+      .even-name .held { color: #ff8a7a; }
+      .even-name .held[hidden] { display: none; }
+      .even-out .hear { display: inline-grid; place-items: center; flex: none; }
+      .even-out .hear:disabled { opacity: .35; }
+      .even-gain { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: var(--s2); min-height: 36px; }
+      .even-gain input { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); }
+      .even-gain output { font: 12px ui-monospace, monospace; color: var(--dim); text-align: right; }
+      .even-gain output[data-way="up"] { color: #6bdfb0; }
+      .even-gain output[data-way="down"] { color: #ffc46b; }
+      .even-foot { display: grid; grid-template-columns: 1fr 2fr; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+      .even-foot button { height: 48px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); }
+      .even-foot .apply { border-color: var(--accent); background: #1d2140; font-weight: 600; }
+      .even-foot .apply:disabled { opacity: .5; }
+      .sounds .sounds-bar .even { order: 1; display: inline-flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s3); }
+      .sounds .sounds-bar .even[hidden] { display: none; }
+      .sounds .sounds-bar .even:not([hidden]) { margin-left: auto; }
+      .sounds .sounds-bar .even:not([hidden]) + .make { margin-left: 0; }
+
       /* Each sound's summary: a picture of it over time (summaryStrip, ui/sounds.ts). */
       ul.sound-list .strip { display: block; width: 100%; height: 34px; border-radius: 4px; background: #0e0f18; }
       ul.sound-list .strip-words { opacity: 0.65; }

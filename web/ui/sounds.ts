@@ -24,6 +24,8 @@ import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
 import { icon } from "./icons.ts";
 import { createSynth } from "./synth.ts";
 import { phraseMarks, shotMarks, type Made } from "../sources/phrase.ts";
+import { amplitude } from "../sources/loudness.ts";
+import { createEvenOut, gainOf } from "./even-out.ts";
 
 /** The largest file taken, and the most of a sound used. */
 /** The largest file read, in bytes: a song as an MP3 is often over 10 MB, and only its first minute is kept. */
@@ -187,6 +189,7 @@ export interface Sounds {
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
   container.innerHTML = `
     <div class="sounds-bar">
+      <button type="button" class="even" title="Even out: bring the imported sounds close in loudness" hidden>Even out</button>
       <button type="button" class="make" title="Make a sound in the synthesizer">Make</button>
       <button type="button" class="import icon-button" aria-label="Import a sound" title="Import a sound"></button>
       <input type="file" accept="${ACCEPT}" hidden>
@@ -231,6 +234,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   /** Decoded sounds, so a second play starts at once. */
   const buffers = new Map<string, Promise<AudioBuffer>>();
   let removed: { record: SoundRecord; timer: number } | undefined;
+  /** The sounds Even out levels: the imported ones, not those made in the synthesizer. */
+  const imported = () => sounds.filter((sound) => sound.made === undefined);
+  const evenButton = $<HTMLButtonElement>(".even");
 
   const say = (text: string, ...actions: { label: string; act: () => void }[]): HTMLButtonElement[] => {
     status.replaceChildren(text);
@@ -508,11 +514,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         resumed?.undo();
         return;
       }
+      // Its gain (Even out) on what is heard only: its marks give the scene what they did.
       player.play(record.id, buffer, range ?? partOf(record), () => {
         ended?.();
         show();
         hooks.changed();
-      }, from, overlap, loop, strength, rate, space);
+      }, from, overlap, loop, strength * amplitude(gainOf(record)), rate, space);
       hintSilent();
       // A sound nothing listens to plays but moves nothing: say so (47.L4).
       const words = wordsOf(record);
@@ -735,6 +742,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     $<HTMLElement>(".clip-title").textContent = sounds.find((sound) => sound.id === chosen)?.name ?? "";
     $<HTMLButtonElement>(".remake").hidden = sounds.find((sound) => sound.id === chosen)?.made === undefined;
     $<HTMLElement>(".empty").hidden = sounds.length > 0;
+    // Evening out needs a set: two imported sounds at least.
+    evenButton.hidden = imported().length < 2;
     for (const id of rows.keys()) if (!sounds.some((sound) => sound.id === id)) {
       rows.get(id)!.row.remove();
       rows.delete(id);
@@ -761,12 +770,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const part = partOf(record);
       // A trimmed sound plays its part: that is its length; the rest, kept, is said too.
       const length = record.part === undefined ? lengthText(record.length) : `${lengthText(part.end - part.start)} of ${lengthText(record.length)}`;
-      const said = `${length}${record.made === undefined ? "" : ` · made: ${record.made.kind}`} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
+      const gain = gainOf(record);
+      const evened = gain === 0 ? "" : ` · ${gain > 0 ? "+" : "−"}${Math.abs(gain).toFixed(1)} dB`;
+      const said = `${length}${evened}${record.made === undefined ? "" : ` · made: ${record.made.kind}`} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
       if (about.dataset.said !== said || about.dataset.peaks !== String(record.peaks.length)) {
         about.dataset.said = said;
         about.dataset.peaks = String(record.peaks.length);
         about.innerHTML = `${summaryStrip(record)}<span class="strip-words"></span><span class="visually-hidden"></span>`;
-        about.querySelector(".strip-words")!.textContent = `${length}${drives}`;
+        about.querySelector(".strip-words")!.textContent = `${length}${evened}${drives}`;
         about.querySelector(".visually-hidden")!.textContent = said;
       }
       del.setAttribute("aria-label", `Delete ${label}`);
@@ -798,6 +809,45 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     say,
     heardBy: hooks.heardBy,
   });
+  // ---- Even out ----------------------------------------------------------
+
+  evenButton.prepend(icon("even"));
+  const evenOut = createEvenOut({
+    sounds: imported,
+    label: (id) => labelled().get(id) ?? sounds.find((sound) => sound.id === id)?.name ?? "",
+    buffer: bufferOf,
+    hear: (record, gain, ended) => void play({ ...record, gain }, 0, ended, false, false, false),
+    stop: (record) => {
+      player.stop(record.id);
+      show();
+      hooks.changed();
+    },
+    apply(gains) {
+      const before = new Map(sounds.filter((sound) => gains.has(sound.id)).map((sound) => [sound.id, sound.gain]));
+      const setGains = (next: ReadonlyMap<string, number | undefined>) => {
+        for (const sound of sounds) {
+          if (!next.has(sound.id)) continue;
+          const { gain: _gain, ...rest } = sound;
+          const gain = next.get(sound.id);
+          save(gain === undefined || gain === 0 ? rest : { ...rest, gain });
+        }
+      };
+      setGains(gains);
+      say(`Evened out ${gains.size} sound${gains.size === 1 ? "" : "s"}: only how loud they play changed.`, {
+        label: "Undo",
+        act: () => {
+          setGains(before);
+          say("Levels put back.");
+        },
+      });
+    },
+    closed: () => evenButton.focus(),
+  });
+  evenButton.addEventListener("click", () => {
+    player.unlock();
+    evenOut.open();
+  });
+
   // Undo, Redo and ⋯ in the title bar, before Preview (on a phone; the title bar shows only there).
   $<HTMLElement>(".clip-top").insertBefore(editor.titleTools, $<HTMLElement>(".clip-top .preview"));
 
