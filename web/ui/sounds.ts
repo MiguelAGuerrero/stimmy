@@ -25,6 +25,7 @@ import { icon } from "./icons.ts";
 import { createSynth } from "./synth.ts";
 import { phraseMarks, shotMarks, type Made } from "../sources/phrase.ts";
 import { amplitude } from "../sources/loudness.ts";
+import { applyDip, checkDip, type DipPoint } from "../sources/tame.ts";
 import { createEvenOut, gainOf } from "./even-out.ts";
 
 /** The largest file taken, and the most of a sound used. */
@@ -272,6 +273,18 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     }
     return buffer;
   };
+  /** Each decoded sound's audio as heard, its loud parts tamed (Even out): kept while the audio and the dip are the same. */
+  const tamedAudio = new WeakMap<AudioBuffer, { dip: readonly DipPoint[]; buffer: AudioBuffer }>();
+  const heardOf = (buffer: AudioBuffer, dip: readonly DipPoint[] | undefined): AudioBuffer => {
+    if (dip === undefined || dip.length === 0) return buffer;
+    const kept = tamedAudio.get(buffer);
+    if (kept?.dip === dip) return kept.buffer;
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
+    const out = new AudioBuffer({ length: buffer.length, numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
+    applyDip(channels, buffer.sampleRate, dip).forEach((data, c) => out.copyToChannel(data as Float32Array<ArrayBuffer>, c));
+    tamedAudio.set(buffer, { dip, buffer: out });
+    return out;
+  };
   // A page put away lets its decoded audio go.
   window.addEventListener("pagehide", () => {
     for (const id of buffers.keys()) if (player.playing(id) === undefined) buffers.delete(id);
@@ -514,8 +527,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         resumed?.undo();
         return;
       }
-      // Its gain (Even out) on what is heard only: its marks give the scene what they did.
-      player.play(record.id, buffer, range ?? partOf(record), () => {
+      // Its gain and its dip (Even out) on what is heard only: its marks give the scene what they did.
+      player.play(record.id, heardOf(buffer, record.dip), range ?? partOf(record), () => {
         ended?.();
         show();
         hooks.changed();
@@ -771,7 +784,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       // A trimmed sound plays its part: that is its length; the rest, kept, is said too.
       const length = record.part === undefined ? lengthText(record.length) : `${lengthText(part.end - part.start)} of ${lengthText(record.length)}`;
       const gain = gainOf(record);
-      const evened = gain === 0 ? "" : ` · ${gain > 0 ? "+" : "−"}${Math.abs(gain).toFixed(1)} dB`;
+      const evened = `${gain === 0 ? "" : ` · ${gain > 0 ? "+" : "−"}${Math.abs(gain).toFixed(1)} dB`}${record.dip === undefined ? "" : " · tamed"}`;
       const said = `${length}${evened}${record.made === undefined ? "" : ` · made: ${record.made.kind}`} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
       if (about.dataset.said !== said || about.dataset.peaks !== String(record.peaks.length)) {
         about.dataset.said = said;
@@ -816,27 +829,31 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     sounds: imported,
     label: (id) => labelled().get(id) ?? sounds.find((sound) => sound.id === id)?.name ?? "",
     buffer: bufferOf,
-    hear: (record, gain, ended) => void play({ ...record, gain }, 0, ended, false, false, false),
+    hear: (sound, ended) => void play(sound, 0, ended, false, false, false),
     stop: (record) => {
       player.stop(record.id);
       show();
       hooks.changed();
     },
-    apply(gains) {
-      const before = new Map(sounds.filter((sound) => gains.has(sound.id)).map((sound) => [sound.id, sound.gain]));
-      const setGains = (next: ReadonlyMap<string, number | undefined>) => {
+    position: (id) => player.playing(id)?.position(),
+    apply(changes) {
+      const before = new Map(sounds.filter((sound) => changes.has(sound.id)).map((sound) => [sound.id, { gain: gainOf(sound), dip: sound.dip }]));
+      const keepAll = (next: ReadonlyMap<string, { gain: number; dip: readonly DipPoint[] | undefined }>) => {
         for (const sound of sounds) {
-          if (!next.has(sound.id)) continue;
-          const { gain: _gain, ...rest } = sound;
-          const gain = next.get(sound.id);
-          save(gain === undefined || gain === 0 ? rest : { ...rest, gain });
+          const change = next.get(sound.id);
+          if (change === undefined) continue;
+          // Stopped, so it is heard as it is now when played again.
+          player.stop(sound.id);
+          const { gain: _gain, dip: _dip, ...rest } = sound;
+          save({ ...rest, ...(change.gain === 0 ? {} : { gain: change.gain }), ...(change.dip === undefined ? {} : { dip: change.dip }) });
         }
       };
-      setGains(gains);
-      say(`Evened out ${gains.size} sound${gains.size === 1 ? "" : "s"}: only how loud they play changed.`, {
+      keepAll(changes);
+      const tamedCount = [...changes.values()].filter((change) => change.dip !== undefined).length;
+      say(`Evened out ${changes.size} sound${changes.size === 1 ? "" : "s"}${tamedCount > 0 ? `, ${tamedCount} tamed` : ""}: only how they sound changed.`, {
         label: "Undo",
         act: () => {
-          setGains(before);
+          keepAll(before);
           say("Levels put back.");
         },
       });
@@ -879,7 +896,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     async (opened) => {
       store = opened;
       // Lanes drawn or followed before step 63 are dense: each is simplified to a few points with curves, and kept so.
-      sounds = (await store.list()).map((record) => {
+      sounds = (await store.list()).map((stored) => {
+        // Even out's dip, made safe: points in order, no deeper than it may go.
+        const { dip: storedDip, ...plain } = stored;
+        const dip = checkDip(storedDip);
+        const record: SoundRecord = dip === undefined ? plain : { ...plain, dip };
         const levels = record.levels === undefined ? undefined : thinLanes(record.levels);
         if (levels === undefined || levels === record.levels) return record;
         const thinned = { ...record, levels };

@@ -8,6 +8,7 @@ import type { Mark } from "../sources/clip.ts";
 import type { LevelLane } from "../sources/levels.ts";
 import type { Part } from "../sources/trim.ts";
 import type { Made } from "../sources/phrase.ts";
+import type { DipPoint } from "../sources/tame.ts";
 
 export interface SoundRecord {
   readonly id: string;
@@ -37,6 +38,11 @@ export interface SoundRecord {
    * to what is heard only, never to its marks. Missing: 0.
    */
   readonly gain?: number;
+  /**
+   * Its loud parts tamed (Even out): a dip in dB over the file's seconds,
+   * applied to what is heard as it plays (web/sources/tame.ts). Missing: none.
+   */
+  readonly dip?: readonly DipPoint[];
   /** What it was made from, if it was made in the synthesizer rather than imported: opened again to change it (docs/synth-plan.md). */
   readonly made?: Made;
   /** Whether the marks are the wand's, untouched. */
