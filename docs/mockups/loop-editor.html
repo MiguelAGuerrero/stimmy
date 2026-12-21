@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of the loop editor: a piano roll of one recorded loop, after
+  FL Studio, opened with a long press on the loop's ring (docs/loop-editor-plan.md).
+  Not the app: the loops, sounds and numbers are invented. The rolls are drawn
+  by the small script at the end, from the data in it, so that every frame
+  uses the same geometry.
+  The owner's answers (2026-12-21): hits land a bit early or late, and the
+  loop's length is off; a piano roll of a loop; a long press on its ring;
+  next, automation lanes.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: the loop editor (mockup)</title>
+<style>
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+    --r1: 6px; --r2: 10px;
+    --t-label: 11px; --t-body: 13px; --t-title: 15px;
+    --bg: #07080d; --panel: #0d0e16; --raised: #141623; --line: #23263a; --line2: #2f3350;
+    --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080;
+    --accent: #7f95ff; --keep: #7cf0c0; --warn: #ffb36b;
+    --k1: #ffc46b; --k2: #b08cff; --k3: #6bdfb0; --k4: #ff8c9a; --k5: #6bc4ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #05060a; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 var(--s2); font-size: 22px; font-weight: 600; }
+  h2 { margin: 40px 0 var(--s2); font-size: 16px; font-weight: 600; }
+  .lead { max-width: 1040px; margin: 0 0 var(--s6); color: var(--dim); font-size: 14px; }
+  .lead b { color: var(--text); }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  figure { margin: 0; width: 320px; }
+  figcaption { margin-top: var(--s3); color: var(--dim); font-size: 12.5px; }
+  figcaption b { color: var(--text); }
+
+  .phone { position: relative; width: 320px; height: 660px; overflow: hidden; background: var(--bg); border: 1px solid #1c1f30; border-radius: 28px; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: center; gap: var(--s2); height: 48px; padding: 0 var(--s3); border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+  .top .mode { height: 28px; padding: 0 var(--s3); display: flex; align-items: center; border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); font-size: 12px; }
+  .top .title { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; }
+  .top .title small { margin-left: var(--s1); color: var(--dim); font-weight: 400; font-size: 12px; }
+  .ibtn { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 8px; border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); color: var(--text); font-size: 12px; }
+  .ibtn.on { background: #1e2448; border-color: var(--accent); }
+  .ibtn.go { background: var(--accent); border-color: var(--accent); color: #0b0d18; font-weight: 600; }
+  .scene { height: 120px; flex: none; display: grid; place-items: center; background: radial-gradient(circle at 50% 50%, #1b2740 0, #000 62%); }
+  .scene i { width: 56px; height: 56px; border-radius: 50%; background: #a4c4fa; box-shadow: 0 0 34px #7fa8ff55; }
+
+  /* Play: the pad */
+  .play { position: relative; flex: 1; background: radial-gradient(circle at 50% 22%, #1d2233 0, #0b0d15 45%, var(--bg) 70%); }
+  .pz { position: absolute; left: 10px; right: 10px; top: 150px; bottom: 64px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 8px; }
+  .z { position: relative; border-radius: 16px; border: 1px solid #2e3350; background: #0b0d18cc; padding: 8px 10px; font-size: 12px; color: #c8ccff; }
+  .z small { display: block; color: var(--dim); font-size: 10px; }
+  .z.loop { border-color: var(--keep); background: #0f2a22cc; }
+  .ring { position: absolute; right: 10px; bottom: 10px; width: 46px; height: 46px; }
+  .press { position: absolute; right: 2px; bottom: 2px; width: 62px; height: 62px; border-radius: 50%; border: 2px solid var(--keep); box-shadow: 0 0 0 8px #7cf0c022, 0 0 24px #7cf0c066; }
+  .tip { position: absolute; left: 50%; transform: translateX(-50%); bottom: 76px; white-space: nowrap; padding: 6px 10px; border-radius: 10px; background: #1e2448; border: 1px solid var(--accent); font-size: 11.5px; z-index: 3; }
+  .mods { position: absolute; left: 10px; right: 10px; bottom: 12px; height: 40px; display: flex; gap: 6px; }
+  .mods span { flex: 1; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line2); color: var(--dim); font-size: 12px; }
+
+  /* the editor's sheet */
+  .sheet { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line2); border-radius: 16px 16px 0 0; }
+  .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line2); margin: 6px auto 0; flex: none; }
+  .sheet-head { display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s3); flex: none; }
+  .sheet-head b { font-size: var(--t-title); font-weight: 600; }
+  .sheet-head .sw { width: 10px; height: 10px; border-radius: 50%; background: var(--keep); }
+  .sheet-head small { color: var(--dim); font-size: 12px; }
+  .sheet-head .grow { flex: 1; }
+  .tools { display: flex; gap: 6px; padding: 0 var(--s3) var(--s2); flex: none; overflow: hidden; }
+  .chip { flex: none; height: 28px; padding: 0 9px; display: flex; align-items: center; gap: 5px; border-radius: 14px; border: 1px solid var(--line2); font-size: 11.5px; color: var(--dim); background: var(--raised); }
+  .chip b { color: var(--text); font-weight: 600; }
+  .chip.on { background: #1e2448; border-color: var(--accent); color: var(--text); }
+  .chip.warn { border-color: var(--warn); color: var(--warn); }
+  .chip.warn b { color: var(--warn); }
+  .roll { position: relative; flex: none; margin: 0 var(--s3); }
+  .body { flex: 1; min-height: 0; overflow: hidden; }
+
+  /* roll pieces, placed by the script */
+  .lab { position: absolute; left: 0; width: 60px; display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text); white-space: nowrap; overflow: hidden; }
+  .lab i { width: 14px; height: 14px; border-radius: 4px; flex: none; display: grid; place-items: center; font-size: 9px; font-style: normal; color: #0b0d18; font-weight: 700; }
+  .lane { position: absolute; border-bottom: 1px solid var(--line); background: #0a0b12; }
+  .gl { position: absolute; top: 0; bottom: 0; width: 1px; background: #191c2b; }
+  .gl.beat { background: #2a2e46; }
+  .gl.bar { background: #3d4366; }
+  .ruler { position: absolute; height: 20px; font-size: 10px; color: var(--faint); }
+  .ruler span { position: absolute; top: 3px; transform: translateX(3px); }
+  .ruler span.bar { color: var(--dim); font-weight: 600; }
+  .endh { position: absolute; top: 0; width: 14px; margin-left: -7px; display: flex; justify-content: center; }
+  .endh::before { content: ""; width: 2px; height: 100%; background: var(--keep); }
+  .endh::after { content: ""; position: absolute; top: 0; width: 12px; height: 12px; border-radius: 3px; background: var(--keep); }
+  .endh.warn::before { background: var(--warn); }
+  .endh.warn::after { background: var(--warn); }
+  .past { position: absolute; background: repeating-linear-gradient(135deg, #0000 0 5px, #ffffff08 5px 7px), #05060acc; }
+  .blk { position: absolute; border-radius: 4px; border: 1px solid #0006; }
+  .blk.sel { outline: 2px solid #fff; outline-offset: 1px; }
+  .blk.drag { box-shadow: 0 6px 14px #000c; transform: translateY(-3px); }
+  .blk .edge { position: absolute; right: -3px; top: 2px; bottom: 2px; width: 6px; border-radius: 3px; background: #fff; }
+  .blk .step { position: absolute; top: 0; bottom: 0; width: 1px; background: #0008; }
+  .ghost { position: absolute; border-radius: 4px; border: 1px dashed; background: none; opacity: .55; }
+  .arrow { position: absolute; height: 1px; background: var(--dim); opacity: .7; }
+  .head { position: absolute; top: 0; width: 2px; background: #fff; box-shadow: 0 0 6px #fff8; }
+  .vel { position: absolute; width: 6px; border-radius: 2px 2px 0 0; }
+  .vel.sel { outline: 2px solid #fff; }
+  .lanehead { position: absolute; left: 0; font-size: 10px; color: var(--faint); letter-spacing: .05em; text-transform: uppercase; }
+  .pop { position: absolute; z-index: 4; padding: 10px; border-radius: 12px; background: #1e2448; border: 1px solid var(--accent); box-shadow: 0 10px 30px #000c; font-size: 12px; }
+  .pop .sl { position: relative; height: 4px; border-radius: 2px; background: var(--line2); margin: 12px 2px 10px; }
+  .pop .sl b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+  .pop .sl i { position: absolute; top: -6px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; }
+  .pop .rowb { display: flex; gap: 6px; }
+  .bar2 { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 12px; background: #1e2448; border: 1px solid var(--accent); font-size: 12px; box-shadow: 0 10px 30px #000c; z-index: 4; }
+  .bar2 .grow { flex: 1; color: var(--dim); font-size: 11.5px; }
+  .toast { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 10px 12px; border-radius: 12px; background: #173d31; color: #b8f5dc; font-size: 12px; z-index: 4; }
+  .auto { position: absolute; }
+  .note { margin: 0 var(--s3); color: var(--faint); font-size: 11px; }
+
+  table { border-collapse: collapse; max-width: 1040px; margin-top: var(--s3); font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 600; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<h1>The loop editor</h1>
+<p class="lead">A loop that came out wrong is fixed where it plays, not recorded again. A <b>long press on a loop's ring</b> opens it as a <b>piano roll</b>, after FL Studio: one row for each shape or sound it plays, each hit a block. You drag hits onto the beat, stretch holds, set the loop's <b>length</b>, and <b>Quantize</b> with a strength so the feel can stay. The loop keeps playing, so each change is heard on the next pass. Next, <b>automation lanes</b>: a curve under the notes that drives a component's property as the loop plays.</p>
+
+<h2>1 · Open it, and see what's off</h2>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="mode">Play</span><span class="title">Circle <small>Drums · 92</small></span><span class="ibtn">⋯</span></div>
+      <div class="play">
+        <div class="scene" style="background:none;height:140px"><i></i></div>
+        <div class="pz">
+          <div class="z loop">Kick<small>sound</small><svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#2e3350" stroke-width="5"/><circle cx="32" cy="32" r="26" fill="none" stroke="#7cf0c0" stroke-width="5" stroke-dasharray="40 200" transform="rotate(-90 32 32)"/></svg><span class="press"></span></div>
+          <div class="z">Snare<small>sound</small></div>
+          <div class="z">Circle<small>shape</small></div>
+          <div class="z">Hat<small>sound</small></div>
+        </div>
+        <div class="tip">Hold still · Edit loop 1</div>
+        <div class="mods"><span>Drums</span><span>● Loop</span><span>Roll</span><span>Echo</span><span>⋯</span></div>
+      </div>
+    </div>
+    <figcaption><b>A long press on a ring</b> (about half a second, the finger still) opens its loop. A tap still mutes it, and a drag still changes its speed, its level or lets it go. In Mix, a chosen loop's tools also have <b>Edit</b>.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="mode">Play</span><span class="title">Circle <small>Drums · 92</small></span><span class="ibtn">⋯</span></div>
+      <div class="scene"><i></i></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="sheet-head"><span class="sw"></span><b>Loop 1</b><small>3 stems</small><span class="grow"></span><span class="ibtn">↶</span><span class="ibtn go">Done</span></div>
+        <div class="tools"><span class="chip on">Snap <b>1/16</b></span><span class="chip">Quantize</span><span class="chip warn">Length <b>5</b></span><span class="chip on">◌ Ghosts</span></div>
+        <div class="body"><div class="roll" id="r1"></div></div>
+      </div>
+    </div>
+    <figcaption><b>What was played, as it plays.</b> The ruler counts beats and bars; the green handle is the loop's end. The length shows in amber when it isn't whole bars: here 5 beats, from a Loop button let go late. The two snare hits sit just off the grid, early and late. A hold (Circle) is a long block, its steps where its strength changed. Under the rows, each hit's <b>strength</b>.</figcaption>
+  </figure>
+</div>
+
+<h2>2 · Fix it</h2>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="mode">Play</span><span class="title">Circle <small>Drums · 92</small></span><span class="ibtn">⋯</span></div>
+      <div class="scene"><i></i></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="sheet-head"><span class="sw"></span><b>Loop 1</b><small>3 stems</small><span class="grow"></span><span class="ibtn">↶</span><span class="ibtn go">Done</span></div>
+        <div class="tools"><span class="chip on">Snap <b>1/16</b></span><span class="chip">Quantize</span><span class="chip warn">Length <b>5</b></span><span class="chip on">◌ Ghosts</span></div>
+        <div class="body"><div class="roll" id="r2"></div></div>
+      </div>
+    </div>
+    <figcaption><b>Drag a hit</b> and it snaps to the grid; its dashed ghost stays where it was played. <b>Drag a hold's white edge</b> to make it last longer or shorter. <b>Tap an empty step</b> for a new hit at the row's last strength.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="mode">Play</span><span class="title">Circle <small>Drums · 92</small></span><span class="ibtn">⋯</span></div>
+      <div class="scene"><i></i></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="sheet-head"><span class="sw"></span><b>Loop 1</b><small>3 stems</small><span class="grow"></span><span class="ibtn">↶</span><span class="ibtn go">Done</span></div>
+        <div class="tools"><span class="chip on">Snap <b>1/16</b></span><span class="chip on">Quantize <b>75%</b></span><span class="chip">Length <b>4</b></span><span class="chip on">◌ Ghosts</span></div>
+        <div class="body" style="position:relative">
+          <div class="roll" id="r3"></div>
+          <div class="pop" style="left:110px;top:240px;width:180px">Quantize every hit<div class="sl"><b style="width:75%"></b><i style="left:75%"></i></div><div class="rowb"><span class="chip">50%</span><span class="chip on">75%</span><span class="chip">100%</span></div></div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>Quantize</b> moves the chosen hits, or every hit, toward the grid: 100% onto it, 75% most of the way, so a little swing stays. <b>Length</b> − and + change it a beat at a time, or drag the end handle: at 4 beats the loop is a bar again, and what falls past the end is greyed until Done rather than lost.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="mode">Play</span><span class="title">Circle <small>Drums · 92</small></span><span class="ibtn">⋯</span></div>
+      <div class="scene"><i></i></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="sheet-head"><span class="sw"></span><b>Loop 1</b><small>3 stems</small><span class="grow"></span><span class="ibtn">↶</span><span class="ibtn go">Done</span></div>
+        <div class="tools"><span class="chip">Snap <b>1/16</b></span><span class="chip">Quantize</span><span class="chip">Length <b>4</b></span><span class="chip">◌ Ghosts</span></div>
+        <div class="body" style="position:relative">
+          <div class="roll" id="r4"></div>
+          <div class="bar2"><span class="ibtn">Delete</span><span class="ibtn">Duplicate</span><span class="ibtn">Trig: 1 of 2</span><span class="grow">Snare · 0.62</span></div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>Tap a hit</b> to choose it: Delete, Duplicate (to the next free step) and its Trig, the same conditions Mix already has. Its strength bar is outlined: drag it up or down. <b>Drag the ruler</b> sideways to slide every hit together by a snap step, for a loop that is right but late.</figcaption>
+  </figure>
+</div>
+
+<h2>3 · Next: automation lanes</h2>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="mode">Play</span><span class="title">Circle <small>Drums · 92</small></span><span class="ibtn">⋯</span></div>
+      <div class="scene"><i style="transform:scale(1.25)"></i></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="sheet-head"><span class="sw"></span><b>Loop 1</b><small>3 stems · 1 lane</small><span class="grow"></span><span class="ibtn">↶</span><span class="ibtn go">Done</span></div>
+        <div class="tools"><span class="chip on">Snap <b>1/16</b></span><span class="chip">Quantize</span><span class="chip">Length <b>4</b></span><span class="chip">+ Lane</span></div>
+        <div class="body"><div class="roll" id="r5"></div></div>
+      </div>
+    </div>
+    <figcaption><b>+ Lane</b> adds a curve as long as the loop that drives one target, here <b>Circle · glow · spread</b>, picked from the same short searchable list as links. Points and curve types work as on a sound's level lane, and the wand suggests points from the hits above. It plays as a <i>set</i> mapping, so the scene's own links still work, and it is muted, halved and removed with its loop.</figcaption>
+  </figure>
+
+  <figure style="width:520px">
+    <table>
+      <tr><th>Choice</th><th>Shown</th><th>Why</th></tr>
+      <tr><td>Kind</td><td>Piano roll of one recorded loop</td><td>Holds keep their length and hits keep their strength; a step grid would lose both</td></tr>
+      <tr><td>Open</td><td>Long press on a ring; Edit in Mix</td><td>The ring is the loop's handle; its tap and drags stay as they are</td></tr>
+      <tr><td>While open</td><td>The loop keeps playing</td><td>Each change is heard on the next pass, as FL's piano roll does while looping</td></tr>
+      <tr><td>Snap</td><td>1/8 · 1/16 · 1/3 · Auto · Off</td><td>Auto is each beat's own grid, as recorded</td></tr>
+      <tr><td>Quantize</td><td>Strength 0 to 100%</td><td>Fixes sloppy hits and keeps a deliberate push</td></tr>
+      <tr><td>Length</td><td>− / + a beat; drag the end</td><td>The owner's second problem: loops a beat too long</td></tr>
+      <tr><td>Slide</td><td>Drag the ruler</td><td>A loop that is right but starts late</td></tr>
+      <tr><td>Undo</td><td>In the sheet; the pad's Undo after Done</td><td>Restores the loop as it was before the sheet opened</td></tr>
+      <tr><td>Next</td><td>Automation lanes</td><td>Components, not only sounds, move with the loop</td></tr>
+      <tr><td>Open question</td><td>Grid <i>strict</i>; length rounded to whole bars</td><td>Fix most errors when recording, before the editor is needed</td></tr>
+    </table>
+  </figure>
+</div>
+
+<script>
+// Draws each roll from data: rows (stems), hits in beats, strengths 0 to 1.
+const W = 294, LABEL = 62, RULER = 20, ROW = 46, VEL = 56;
+const ROWS = [
+  { name: "Kick", glyph: "K", colour: "#ffc46b" },
+  { name: "Snare", glyph: "S", colour: "#ff8c9a" },
+  { name: "Circle", glyph: "●", colour: "#6bc4ff" },
+];
+function draw(id, o) {
+  const root = document.getElementById(id);
+  const span = o.view ?? o.length, gw = W - LABEL, px = gw / span, x = (b) => LABEL + b * px;
+  const rows = ROWS.length, laneTop = RULER, laneH = rows * ROW;
+  const add = (cls, style, html = "") => { const d = document.createElement("div"); d.className = cls; Object.assign(d.style, style); d.innerHTML = html; root.append(d); return d; };
+  const autoH = o.auto ? 64 : 0;
+  const velTop = laneTop + laneH + 18;
+  root.style.height = `${velTop + VEL + (o.auto ? autoH + 24 : 0) + 4}px`;
+  // ruler
+  const ruler = add("ruler", { left: `${LABEL}px`, width: `${gw}px`, top: 0 });
+  for (let b = 0; b < span; b++) ruler.insertAdjacentHTML("beforeend", `<span class="${b % 4 === 0 ? "bar" : ""}" style="left:${b * px}px">${b % 4 === 0 ? b / 4 + 1 : `${Math.floor(b / 4) + 1}.${(b % 4) + 1}`}</span>`);
+  if (o.slide) add("arrow", { left: `${x(0.5)}px`, width: `${px}px`, top: "17px", background: "var(--accent)", opacity: 1, height: "2px" });
+  // rows
+  ROWS.forEach((r, i) => {
+    add("lab", { top: `${laneTop + i * ROW}px`, height: `${ROW}px` }, `<i style="background:${r.colour}">${r.glyph}</i>${r.name}`);
+    const lane = add("lane", { left: `${LABEL}px`, width: `${gw}px`, top: `${laneTop + i * ROW}px`, height: `${ROW}px` });
+    for (let s = 0; s < span * 4; s++) lane.insertAdjacentHTML("beforeend", `<div class="gl ${s % 16 === 0 ? "bar" : s % 4 === 0 ? "beat" : ""}" style="left:${s * px / 4}px"></div>`);
+  });
+  // what falls past the end
+  if (o.view && o.view > o.length) add("past", { left: `${x(o.length)}px`, width: `${(o.view - o.length) * px}px`, top: `${laneTop}px`, height: `${laneH}px` });
+  // hits
+  for (const h of o.hits) {
+    const r = ROWS[h.row], top = laneTop + h.row * ROW + 6, ht = ROW - 12, w = Math.max(6, (h.len ?? 0.18) * px);
+    if (o.ghosts && h.played !== undefined && h.played !== h.at) {
+      add("ghost", { left: `${x(h.played)}px`, width: `${w}px`, top: `${top}px`, height: `${ht}px`, borderColor: r.colour });
+      if (h.arrow) add("arrow", { left: `${x(Math.min(h.played, h.at))}px`, width: `${Math.abs(h.at - h.played) * px}px`, top: `${top + ht / 2}px` });
+    }
+    const b = add(`blk ${h.sel ? "sel" : ""} ${h.drag ? "drag" : ""}`, { left: `${x(h.at)}px`, width: `${w}px`, top: `${top}px`, height: `${ht}px`, background: r.colour, opacity: h.past ? 0.3 : 0.45 + 0.55 * h.v });
+    for (const st of h.steps ?? []) b.insertAdjacentHTML("beforeend", `<div class="step" style="left:${st * px}px"></div>`);
+    if (h.edge) b.insertAdjacentHTML("beforeend", `<div class="edge"></div>`);
+  }
+  // end handle and playhead
+  add(`endh ${o.length % 4 ? "warn" : ""}`, { left: `${x(o.length)}px`, top: "0px", height: `${laneTop + laneH}px` });
+  add("head", { left: `${x(o.head)}px`, top: `${laneTop}px`, height: `${laneH}px` });
+  // strength lane
+  add("lanehead", { top: `${velTop - 14}px` }, "Strength");
+  add("lane", { left: `${LABEL}px`, width: `${gw}px`, top: `${velTop}px`, height: `${VEL}px`, borderTop: "1px solid var(--line)" });
+  for (const h of o.hits) if (!h.past) add(`vel ${h.sel ? "sel" : ""}`, { left: `${x(h.at)}px`, top: `${velTop + VEL * (1 - h.v)}px`, height: `${VEL * h.v}px`, background: ROWS[h.row].colour });
+  // automation lane
+  if (o.auto) {
+    const at = velTop + VEL + 22;
+    add("lanehead", { top: `${at - 14}px`, color: "var(--text)" }, `<span style="color:var(--k5)">●</span> Circle · glow · spread`);
+    add("lane", { left: `${LABEL}px`, width: `${gw}px`, top: `${at}px`, height: `${autoH}px`, borderTop: "1px solid var(--line)" });
+    add("lab", { top: `${at}px`, height: `${autoH}px`, color: "var(--faint)", fontSize: "10px" }, "0.2 – 1.4");
+    const pts = o.auto.map(([b, v]) => [x(b), at + autoH * (1 - v)]);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", W); svg.setAttribute("height", at + autoH);
+    svg.setAttribute("class", "auto"); svg.style.left = "0"; svg.style.top = "0"; svg.style.pointerEvents = "none";
+    let d = `M${pts[0][0]},${pts[0][1]}`;
+    for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], m = (a[0] + b[0]) / 2; d += ` C${m},${a[1]} ${m},${b[1]} ${b[0]},${b[1]}`; }
+    const fill = `${d} L${pts.at(-1)[0]},${at + autoH} L${pts[0][0]},${at + autoH} Z`;
+    svg.innerHTML = `<path d="${fill}" fill="#6bc4ff22"/><path d="${d}" fill="none" stroke="#6bc4ff" stroke-width="2"/>` + pts.map(([px_, py]) => `<circle cx="${px_}" cy="${py}" r="4" fill="#0b0d18" stroke="#6bc4ff" stroke-width="2"/>`).join("");
+    root.append(svg);
+    add("head", { left: `${x(o.head)}px`, top: `${at}px`, height: `${autoH}px` });
+  }
+}
+const base = [
+  { row: 0, at: 0, v: 0.9 }, { row: 0, at: 2, v: 0.85 }, { row: 0, at: 2.5, v: 0.6 },
+  { row: 1, at: 1, played: 1, v: 0.8 }, { row: 1, at: 3, played: 3, v: 0.75 },
+  { row: 2, at: 0.5, len: 1.25, steps: [0.5], v: 0.7 },
+];
+// 1: as recorded: snares off, 5 beats, a stray kick past bar 1
+draw("r1", { length: 5, head: 1.6, ghosts: true, hits: [
+  { row: 0, at: 0, v: 0.9 }, { row: 0, at: 2, v: 0.85 }, { row: 0, at: 2.5, v: 0.6 }, { row: 0, at: 4.1, v: 0.5 },
+  { row: 1, at: 0.88, v: 0.8 }, { row: 1, at: 3.14, v: 0.75 },
+  { row: 2, at: 0.5, len: 1.1, steps: [0.5], v: 0.7 },
+] });
+// 2: dragging the first snare onto beat 2, stretching the hold
+draw("r2", { length: 5, head: 2.2, ghosts: true, hits: [
+  { row: 0, at: 0, v: 0.9 }, { row: 0, at: 2, v: 0.85 }, { row: 0, at: 2.5, v: 0.6 }, { row: 0, at: 4.1, v: 0.5 },
+  { row: 1, at: 1, played: 0.88, arrow: true, drag: true, v: 0.8 }, { row: 1, at: 3.14, v: 0.75 },
+  { row: 2, at: 0.5, len: 1.25, steps: [0.5], edge: true, v: 0.7 },
+] });
+// 3: quantized 75%, length 4, the stray kick greyed past the end
+draw("r3", { length: 4, view: 5, head: 2.9, ghosts: true, hits: [
+  { row: 0, at: 0, v: 0.9 }, { row: 0, at: 2, v: 0.85 }, { row: 0, at: 2.5, v: 0.6 }, { row: 0, at: 4.03, past: true, v: 0.5 },
+  { row: 1, at: 1, played: 0.88, v: 0.8 }, { row: 1, at: 3.035, played: 3.14, arrow: true, v: 0.75 },
+  { row: 2, at: 0.5, len: 1.25, steps: [0.5], v: 0.7 },
+] });
+// 4: a snare chosen, the ruler slid
+draw("r4", { length: 4, head: 0.4, slide: true, hits: base.map((h) => (h.row === 1 && h.at === 3 ? { ...h, sel: true, v: 0.62 } : h)) });
+// 5: an automation lane
+draw("r5", { length: 4, head: 2.3, hits: base, auto: [[0, 0.2], [0.5, 0.85], [1.75, 0.35], [2, 0.9], [3, 0.4], [4, 0.2]] });
+</script>
+</body>
+</html>
