@@ -2591,6 +2591,12 @@ The focus bar's levels take a path inside a group (`inner`, the names down to it
 
 Checked: type check, 549 tests, build. On an emulated iPhone 13: a ring of empty rings; a star added beside each; the inner ring opened, its 72 copies ringed, filled with circles, its count opened; back to the group, ring ×84; its bin took it away and the scene was clear; no page errors.
 
+### Step 176: crumbs to go back up (the owner: "There's no clean way to navigate up a component structure")
+
+The focus bar's head is a trail of crumbs, after Unity's and Unreal's hierarchy breadcrumbs: the entity, the group, each path nested in it, then what is open (`canvas › ring ×72 › spiral ×6 › Fill`); every crumb but the last goes back up to it in one tap, and the trail scrolls sideways to keep the last in view. It replaces the back arrow, which went up one level, and the ✕, now the first crumb. A copy touched in the scene shows the paths it sits in, read from its name (`located` in `web/ui/focus.ts`): `canvas › ring ×72 › spiral ×6 › star · copy 12.4`.
+
+Checked: type check, 549 tests, build. On an emulated iPhone 13: Add, a ring, Fill, a nested spiral and its step, back up to the group by its crumb; a star touched, its trail through the spiral, up to the spiral and to nothing chosen; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -59,6 +59,8 @@ export interface FocusHooks {
   readonly part: (component: string) => { readonly rows: readonly PartRow[]; readonly all: number };
   /** Open the Scene drawer, every property, on this component (or the entity). */
   readonly openAll: (component?: string) => void;
+  /** What the chosen entity is called: the first crumb, going back to nothing chosen. */
+  readonly entityLabel: () => string;
   /** The focus moved: the scene redraws what it marks. */
   readonly moved: (focus: Focus) => void;
   /** Take a component or a group away, with what is nested in it and the links on it, and say so; a message if refused. */
@@ -121,22 +123,41 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const definition = hooks.definition();
     return edit(withArrangement(definition, group, root), said, definition);
   };
-  const back = (to: Focus, label: string) => {
-    const b = el("button", "focus-back", icon("back"));
-    b.type = "button";
-    b.setAttribute("aria-label", label);
-    b.title = label;
-    b.addEventListener("click", () => go(to));
-    return b;
+  /**
+   * Where the bar is, as crumbs (after Unity's and Unreal's hierarchy
+   * breadcrumbs): the entity, the group, each path nested in it, then what is
+   * open; every crumb but the last goes back up to it in one tap.
+   */
+  const crumbs = (items: readonly Crumb[], line?: string) => {
+    const nav = el("nav", "focus-crumbs scroll-x");
+    nav.setAttribute("aria-label", "Where you are: tap a step to go back up");
+    items.forEach((crumb, k) => {
+      if (k > 0) nav.append(el("span", "focus-crumb-sep", "›"));
+      if (crumb.to !== undefined && k < items.length - 1) {
+        const b = el("button", "focus-crumb", crumb.label);
+        b.type = "button";
+        b.title = `Back to ${crumb.label}`;
+        const to = crumb.to;
+        b.addEventListener("click", () => go(to));
+        nav.append(b);
+      } else nav.append(el("b", "focus-crumb here", crumb.label));
+    });
+    // The last crumb in view, however deep.
+    requestAnimationFrame(() => (nav.scrollLeft = nav.scrollWidth));
+    const box = el("div", "focus-title focus-where", nav);
+    if (line !== undefined && line !== "") box.append(el("small", "", line));
+    return box;
   };
-  const close = () => {
-    const b = el("button", "focus-back", icon("x"));
-    b.type = "button";
-    b.setAttribute("aria-label", "Choose nothing");
-    b.addEventListener("click", () => go({ at: "none" }));
-    return b;
+  /** The crumbs down to a group's path at `inner`: the entity, the group, each nested path. */
+  const trail = (definition: EntityDefinition, group: string, inner: readonly string[]): Crumb[] => {
+    const root = definition.arrangements?.[group];
+    const out: Crumb[] = [{ label: hooks.entityLabel(), to: { at: "none" } }, { label: groupLabel(definition, group), to: { at: "group", group } }];
+    inner.forEach((key, k) => {
+      const path = root === undefined ? undefined : pathAt(root, inner.slice(0, k + 1));
+      out.push({ label: path === undefined ? key : heldLabel(key, path), to: { at: "group", group, inner: inner.slice(0, k + 1) } });
+    });
+    return out;
   };
-  const title = (name: string, line: string) => el("div", "focus-title", el("b", "", name), el("small", "", line));
   const allLink = (label: string, component?: string) => {
     const b = el("button", "focus-all", label, " ›");
     b.type = "button";
@@ -198,7 +219,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         break;
       }
       case "adding": {
-        head.append(back({ at: "none" }, "Back"), title("Add", "from the library"));
+        head.append(crumbs([{ label: hooks.entityLabel(), to: { at: "none" } }, { label: "Add" }], "from the library"));
         body.append(addPanel({
           definition,
           registry: hooks.registry,
@@ -215,7 +236,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const root = rootOf(group)!;
         const level = levelOf(root, inner)!;
         const top = inner.length === 0;
-        if (top) head.append(close(), title(groupLabel(definition, group), isArrangement(level) && Object.keys(level.each).length === 0 ? "a path, nothing on it yet" : Object.hasOwn(definition.components ?? {}, pathName(group)) ? "a group · its path" : "a group"), bin(group, `Remove ${groupLabel(definition, group)}`));
+        if (top) head.append(crumbs(trail(definition, group, inner), isArrangement(level) && Object.keys(level.each).length === 0 ? "a path, nothing on it yet" : Object.hasOwn(definition.components ?? {}, pathName(group)) ? "a group · its path" : "a group"), bin(group, `Remove ${groupLabel(definition, group)}`));
         else {
           // A path nested in the group: back to the one holding it; its bin takes it off every copy there.
           const up = inner.slice(0, -1);
@@ -225,7 +246,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           takeOff.addEventListener("click", () => {
             if (setRoot(group, takenOffAt(root, up, inner.at(-1)!), `${inner.at(-1)} taken off`) === undefined) go({ at: "group", group, inner: up });
           });
-          head.append(back({ at: "group", group, inner: up }, "Back to what holds it"), title(heldLabel(inner.at(-1)!, level as Made), `in ${[group, ...up].join(" › ")}`), takeOff);
+          head.append(crumbs(trail(definition, group, inner), Object.keys((level as Arrangement).each).length === 0 ? "a path on each copy, nothing on it yet" : "a path on each copy"), takeOff);
         }
         const row = el("div", "focus-chips");
         if (isArrangement(level)) {
@@ -265,7 +286,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const replace = focus.replace;
         const root = rootOf(group)!;
         const level = levelOf(root, inner) as Arrangement;
-        head.append(back({ at: "group", group, inner }, "Back"), title(replace === undefined ? `Fill ${heldLabel(inner.at(-1) ?? group, level)}` : `Change ${replace}`, replace === undefined ? `in ${[group, ...inner].join(" › ")}` : `on each of ${heldLabel(inner.at(-1) ?? group, level)}`));
+        head.append(crumbs([...trail(definition, group, inner), { label: replace === undefined ? "Fill" : `Change ${replace}` }], replace === undefined ? "something more on each copy" : "on each copy"));
         // What fills it sized to its copies (`fitted`): how far apart they are.
         const room = spacing(slotsOf(root, hooks.registry, inner).slots);
         const fit = (made: Made) => fitted(made, room, hooks.registry);
@@ -313,7 +334,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const inner = focus.inner ?? [];
         const root = rootOf(group)!;
         const level = levelOf(root, inner)!;
-        head.append(back({ at: "group", group, inner }, "Back"), title(`Apply to ${inner.length === 0 ? groupLabel(definition, group) : heldLabel(inner.at(-1)!, level as Made)}`, "a step is added and opened"));
+        head.append(crumbs([...trail(definition, group, inner), { label: "Apply" }], "a step is added and opened"));
         body.append(applyStrip(level, ui(group), (next) => {
           const refused = setLevel(group, inner, next, `applied to ${inner.at(-1) ?? group}`);
           // The step just added, opened.
@@ -331,10 +352,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const level = levelOf(root, inner)!;
         const at = focus.step;
         const keep = (next: ArrangementRoot) => setLevel(group, inner, next);
-        const label = inner.length === 0 ? group : heldLabel(inner.at(-1)!, level as Made);
-        head.append(back({ at: "group", group, inner }, "Back"));
+        const here = (label: string) => head.append(crumbs([...trail(definition, group, inner), { label }]));
         if (at === "count" && isArrangement(level)) {
-          head.append(title("count", `of ${label}`));
+          here("count");
           const count = typeof level.count === "number" ? level.count : 12;
           body.append(numberControl({
             label: "count",
@@ -345,7 +365,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             set: (value, final) => (final || ui(group).live ? keep({ ...level, count: Math.max(1, Math.round(value)) }) : undefined),
           }).element);
         } else if (at === "along") {
-          head.append(title("along", `its path, ${group}`));
+          here("along");
           const along = root.path?.along ?? 0;
           body.append(numberControl({
             label: "along",
@@ -362,12 +382,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             },
           }).element, el("p", "focus-hint", "Every copy moved on along the path by this share of it, the count kept."));
         } else if (at === "use" && isEntryUse(level)) {
-          head.append(title(level.use, `on ${group}`));
+          here(level.use);
           body.append(knobRows(level, ui(group), (knobs) => keep({ ...level, knobs }), `focus:${group}`));
         } else if (typeof at === "number" && isArrangement(level)) {
           const steps = level.steps ?? [];
           const step = steps[at]!;
-          head.append(title(isEntryUse(step) ? step.use : verbOf(step, hooks.registry), `on ${inner.length === 0 ? groupLabel(definition, group) : label}`));
+          here(isEntryUse(step) ? step.use : verbOf(step, hooks.registry));
           const set = (changed: Step | undefined) => {
             const next: Arrangement = { ...level, steps: changed === undefined ? steps.filter((_, i) => i !== at) : steps.map((s, i) => (i === at ? changed : s)) };
             const refused = keep(next as ArrangementRoot);
@@ -384,7 +404,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           }, `focus:${group}/${inner.join("/")}/${at}`, true));
         } else {
           // What the group holds, for a root that is a shape or what each copy holds.
-          head.append(title(group, "what it holds"));
+          here("what it holds");
           body.append(madeBody(root as Made, ui(group), (made) => setRoot(group, { ...(made as ArrangementRoot), ...(root.parent === undefined ? {} : { parent: root.parent }), ...(root.path === undefined ? {} : { path: root.path }) }), `focus:${group}`));
         }
         break;
@@ -393,7 +413,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const component = focus.component;
         const use = definition.components?.[component];
         const made = use?.made;
-        head.append(made === undefined ? close() : back({ at: "group", group: made }, `Back to ${made}`), title(made === undefined ? component : copyLabel(component, made), made === undefined ? (use?.kind ?? "") : `in ${groupLabel(definition, made)}`));
+        if (made === undefined) head.append(crumbs([{ label: hooks.entityLabel(), to: { at: "none" } }, { label: component }], use?.kind ?? ""));
+        else {
+          // A copy: the paths it sits in, read from its name, each a crumb to go up to.
+          const root = definition.arrangements?.[made];
+          const found = root === undefined ? undefined : located(root, made, component);
+          head.append(crumbs([...trail(definition, made, found?.inner ?? []), { label: found?.label ?? copyLabel(component, made) }], use?.kind ?? ""));
+        }
         const { rows, all } = hooks.part(component);
         if (rows.length === 0) body.append(el("p", "focus-hint", "Nothing moves it now."));
         else body.append(el("div", "focus-sub", "What moves it"));
@@ -435,4 +461,41 @@ function copyLabel(component: string, group: string): string {
   const match = /^(\d+)(?: (.+))?$/.exec(component.slice(group.length + 1));
   if (match === null) return component;
   return match[2] === undefined || match[2] === group ? `copy ${match[1]}` : `copy ${match[1]} · ${match[2]}`;
+}
+
+/** A crumb: what it says, and where a tap on it goes (none for the last, which is where the bar is). */
+interface Crumb {
+  readonly label: string;
+  readonly to?: Focus;
+}
+
+/**
+ * Where a made component sits in its group, read from its name ("ring 3 ring
+ * 2 star" in the group ring: copy 3's ring, its copy 2's star): the nested
+ * paths down to it, and how it reads ("star · copy 3.2").
+ */
+function located(root: ArrangementRoot, group: string, component: string): { inner: string[]; label: string } | undefined {
+  if (!component.startsWith(`${group} `)) return undefined;
+  let rest = component.slice(group.length + 1);
+  let made: Made | undefined = pathAt(root, []);
+  const inner: string[] = [];
+  const copies: string[] = [];
+  let last = group;
+  while (made !== undefined && isArrangement(made)) {
+    const match = /^(\d+)(?: (.+))?$/.exec(rest);
+    if (match === null) return undefined;
+    copies.push(match[1]!);
+    const after = match[2];
+    if (after === undefined) break;
+    // The longest name the copy holds that the rest begins with.
+    const key: string | undefined = Object.keys(made.each).filter((name) => after === name || after.startsWith(`${name} `)).sort((a, b) => b.length - a.length)[0];
+    if (key === undefined) return undefined;
+    last = key;
+    const held: Made = made.each[key]!;
+    if (!isArrangement(held)) break;
+    inner.push(key);
+    made = held;
+    rest = after.slice(key.length + 1);
+  }
+  return { inner, label: `${last} · copy ${copies.join(".")}` };
 }

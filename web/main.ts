@@ -1457,6 +1457,7 @@ const sceneView = document.querySelector<HTMLElement>("#sceneView")!;
 focusBar = attachFocus({
   registry: LIBRARY,
   definition: () => world.entities[selected]!.definition,
+  entityLabel: () => labelOf(selected),
   change: (definition) => {
     try {
       rebuild(selected, { definition });
