@@ -4,6 +4,7 @@
 //   graph.ts  node types, references and the compiler
 //   link.ts   patches (properties, links, nodes) and resolve
 //   step.ts   State, createState, step, carryState, isSettled; referenceStep
+//   finite.ts finiteInput, keepFinite: no non-finite value read in or kept
 //   bind.ts   the step compiled for one State: functions bound to its entries
 //   lanes.ts  n copies of a patch stepped as one: columns, shared nodes
 //
@@ -14,4 +15,5 @@
 export * from "./graph.ts";
 export * from "./link.ts";
 export * from "./step.ts";
+export * from "./finite.ts";
 export * from "./lanes.ts";

@@ -17,6 +17,7 @@ import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, kno
 import { BAR_CHOICES, midiOf, newPhrase, noteAt, phraseBars, phraseLength, phraseNotes, placeNote, ROWS, SCALES, setStrength, stepSeconds, stepsOf, stretchNote, withBars, GATE, type Bars, type Made, type Note, type Phrase, type Scale } from "../sources/phrase.ts";
 import { icon } from "./icons.ts";
 import { sheet } from "./shell.ts";
+import { masterOf } from "../audio/master.ts";
 
 /** Steps shown at once: half a bar, so cells are big enough for a finger. */
 export const PAGE = 8;
@@ -68,22 +69,8 @@ function wavePath(buffer: AudioBuffer, count = 200): string {
   return `M${upper.join(" L")} L${lower.join(" L")} Z`;
 }
 
-/** Each live context's output: a limiter that acts only near full scale, so chords auditioned do not clip and drums keep most of their punch. */
-const outputs = new WeakMap<AudioContext, AudioNode>();
-function outputOf(ctx: AudioContext): AudioNode {
-  let out = outputs.get(ctx);
-  if (out === undefined) {
-    const limit = ctx.createDynamicsCompressor();
-    limit.threshold.value = -3;
-    limit.knee.value = 0;
-    limit.ratio.value = 20;
-    limit.attack.value = 0.001;
-    limit.release.value = 0.1;
-    limit.connect(ctx.destination);
-    outputs.set(ctx, (out = limit));
-  }
-  return out;
-}
+/** Each live context's output: the master bus and its limiter (audio/master.ts), so chords auditioned do not clip. */
+const outputOf = masterOf;
 
 export function createSynth(hooks: SynthHooks): Synth {
   const root = document.createElement("section");

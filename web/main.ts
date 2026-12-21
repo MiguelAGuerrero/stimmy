@@ -80,8 +80,41 @@ const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 // Opaque, cleared to black: shapes are drawn on squares just large enough for
 // them, and a transparent canvas would show each square as a box against the
 // page's own background.
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: false });
-renderer.setClearColor(0x000000, 1);
+let renderer = makeRenderer();
+
+/**
+ * The renderer, set to recover if the GPU is lost. Phones drop a backgrounded
+ * app's GPU context under memory pressure; the scene lives in the engine, not
+ * on the GPU, so a new renderer on the same canvas draws it again as it was
+ * (docs/architecture-audit.md, finding 4). WebGL waits for the browser to
+ * give the context back; WebGPU asks for a new device at once.
+ */
+function makeRenderer(): THREE.WebGPURenderer {
+  const made = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: false });
+  made.setClearColor(0x000000, 1);
+  made.onDeviceLost = (info: { api: string; message: string }) => {
+    console.warn(`The GPU was lost (${info.api}: ${info.message}); drawing again once it is back.`);
+    void recoverRenderer(made, info.api);
+  };
+  return made;
+}
+
+async function recoverRenderer(lost: THREE.WebGPURenderer, api: string): Promise<void> {
+  if (lost !== renderer) return;
+  if (api === "WebGL") await new Promise((resolve) => canvas.addEventListener("webglcontextrestored", resolve, { once: true }));
+  try {
+    lost.dispose();
+  } catch {
+    // Its context is gone: there may be nothing left to free.
+  }
+  const made = makeRenderer();
+  await made.init();
+  renderer = made;
+  document.body.dataset.gpuRecovered = String(Number(document.body.dataset.gpuRecovered ?? 0) + 1);
+  laidOut = "";
+  resize();
+  needsDraw = true;
+}
 const stage = new THREE.Scene();
 const camera = new THREE.OrthographicCamera();
 camera.position.z = 1;

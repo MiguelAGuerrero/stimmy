@@ -2402,6 +2402,20 @@ Differs from the mockup: the Mappings stay a folder at the foot rather than goin
 
 Checked: type check, 484 tests (7 new: every kind's sections, folders in order and sections in order, a voice with no Transform, Changed, the filters, folded lines, the trace), build. On an emulated iPhone 13: the circle's lanes; disc size opened, its breathing amount typed to 20, ✕ and Undo; its rest typed to 90 and Changed counted 1; the search "bright" found glow brightness; size armed then pulse linked ("pulse → disc size"); halo armed whole then trembles ("trembling → halo size"); pulse armed in the tray then glow's folder touched ("pulse → glow brightness"); hold linked to glow spread, its name held to "hold = 27.0"; a link's name opened its card; pick opened halo's folder; Hum's voice shows Sound and its Advanced fold, no Transform. On a desktop the same lanes, a trace in each. The Mandala builds 92 folders and 674 lanes at the same frame rate as the drill-down did. No page errors.
 
+### Step 158: robustness, the audit's first five fixes
+
+The owner asked to build the first of the next steps in `docs/architecture-audit.md`: fixes 1 to 4 and 11, each one that stops a freeze, a stuck shape or a clipped burst.
+
+- **A refused edit to a copy leaves its group as it was** (finding 1, `replaceEntity` in `src/scene/scene.ts`). Every copy is built aside first; the group is swapped only when all are built, and put back if making the lanes fails. Before, the group was deleted first, and a refused edit to one tile of a study left every later step throwing.
+- **No non-finite value is read in or kept** (finding 2, `src/core/finite.ts`). A step reads an input that is NaN or ±Infinity as 0 (`finiteInput`), in the bound step, the reference step and every column a scene or pool writes into lanes; `gather` does not hear a signal that is not a finite number, so it cannot spoil another merged with it. `previous` and `latch` keep their last finite value (`keepFinite`), the same in all three steps, so a property limited in rate, or any loop through `previous`, recovers on the next good step.
+- **A master bus with a limiter** (finding 3, `web/audio/master.ts`). Every live sound, the reverb, the scene's voices and the synthesizer's audition go out through one gain at about −3 dB and a limiter at −2 dB (ratio 20, 1 ms attack), one per audio context, in place of `ctx.destination`. Offline bakes keep their own ceiling.
+- **The scene comes back after the GPU is lost** (finding 4, `makeRenderer` in `web/main.ts`). On a lost device or context, a new renderer is made on the same canvas (for WebGL once the browser restores the context) and draws the scene as it was; the scene lives in the engine, so nothing is lost. `document.body.dataset.gpuRecovered` counts recoveries.
+- **Plucks capped** (finding 11, `web/audio/voices.ts`). At most 4 struck notes of one voice and 16 in all ring at once, the oldest fading out in 12 ms to make room; two strikes of one voice within 8 ms are one; and once 16 started together (a ripple through many copies) the rest are not made at all. A NaN strength no longer reaches the envelope.
+
+Not done here: scheduling plucks at the step's time belongs with musical time on the audio clock (finding 7).
+
+Checked: type check, 490 tests (6 new: a refused group edit leaves the group stepping and a good edit after it works; NaN and Infinity in the bound and reference steps, a latch and a loop through `previous` recovering; the same in lanes, one lane's NaN leaving the other alone; a NaN signal not spoiling another; every voice reaching the speakers through the master gain and limiter), build. The bench is unchanged within its noise. On an emulated iPhone 13: the circle, Hum and the tessellation run and take taps with no page errors; the circle's WebGL context lost with `WEBGL_lose_context` shows the browser's lost face, and once restored the circle and its halo are drawn again and go on moving.
+
 ## Not built yet, or open
 
 | Item | Status |

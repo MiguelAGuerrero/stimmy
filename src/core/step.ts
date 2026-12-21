@@ -11,6 +11,7 @@
 // randomness. A state saved as JSON and loaded again continues exactly as the
 // original would.
 
+import { finiteInput, keepFinite } from "./finite.ts";
 import type { Patch } from "./link.ts";
 import { compile, evaluate, NEVER, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
 import { runnerFor, runStep } from "./bind.ts";
@@ -141,7 +142,7 @@ function read(source: Source, state: State, inputs: Readonly<Record<string, numb
     case "node":
       return state.nodes[source.id]!.output;
     case "input":
-      return inputs[source.name] ?? 0;
+      return finiteInput(inputs[source.name]);
     case "phase":
       return state.nodes[source.group]!.group!.phase === source.phase ? 1 : 0;
     default:
@@ -217,7 +218,7 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
       break;
     }
     case "latch":
-      if (get("when") !== 0) ns.output = get("value");
+      if (get("when") !== 0) ns.output = keepFinite(get("value"), ns.output);
       break;
     case "previous":
       // Reads the last step; takes its new value at the end of this one.
@@ -288,7 +289,7 @@ export function referenceStep(
   for (const entry of program.order) {
     if (entry.node.op !== "previous") continue;
     const ns = state.nodes[entry.id]!;
-    const value = read(entry.sources.x!, state, inputs);
+    const value = keepFinite(read(entry.sources.x!, state, inputs), ns.output);
     ns.changed = value !== ns.output;
     ns.output = value;
   }

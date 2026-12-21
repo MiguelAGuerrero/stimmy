@@ -17,6 +17,7 @@
 // entries are updated in place and never replaced, as step.ts says, so the
 // binding holds until the State's `nodes` object or the patch changes.
 
+import { finiteInput, keepFinite } from "./finite.ts";
 import { CURVES, NEVER, SHAPES, type Compiled, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
 import type { GroupState, LinkState, NodeState, State } from "./step.ts";
 
@@ -129,7 +130,7 @@ function bind(program: Compiled, state: State): Runner {
         const when = cell("when");
         const value = cell("value");
         run.push(() => {
-          if (when.output !== 0) ns.output = value.output;
+          if (when.output !== 0) ns.output = keepFinite(value.output, ns.output);
         });
         break;
       }
@@ -330,13 +331,13 @@ export function runStep(runner: Runner, state: State, inputs: Readonly<Record<st
   state.time += dt;
   runner.clock.dt = dt;
   const cells = runner.inputs;
-  for (let i = 0; i < cells.length; i++) cells[i]!.cell.output = inputs[cells[i]!.name] ?? 0;
+  for (let i = 0; i < cells.length; i++) cells[i]!.cell.output = finiteInput(inputs[cells[i]!.name]);
   const run = runner.run;
   for (let i = 0; i < run.length; i++) run[i]!();
   const previous = runner.previous;
   for (let i = 0; i < previous.length; i++) {
     const { ns, x } = previous[i]!;
-    const value = x.output;
+    const value = keepFinite(x.output, ns.output);
     ns.changed = value !== ns.output;
     ns.output = value;
   }

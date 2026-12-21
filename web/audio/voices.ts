@@ -18,6 +18,7 @@
 
 import { componentKind, exposedInto, type EntityDefinition, type Scene, type SceneEvent } from "../../src/scene/index.ts";
 import { hertz, WAVES, type Wave } from "./synth.ts";
+import { masterOf } from "./master.ts";
 
 /** What a voice sounds like, in Web Audio's terms. */
 export interface Heard {
@@ -41,6 +42,14 @@ export const MAX_GAIN = 0.3;
 export const MAX_STRIKE = 0.3;
 /** At most this many voices sound at once; any more in a scene stay silent. */
 export const MAX_VOICES = 8;
+/** At most this many struck notes ring at once, and this many of one voice: the oldest makes room (docs/architecture-audit.md, finding 11). */
+export const MAX_PLUCKS = 16;
+export const MAX_PLUCKS_EACH = 4;
+/** Two strikes of one voice closer than this are one: a ripple through copies strikes each once, not a voice twice in a step. */
+export const PLUCK_APART = 0.008;
+/** Seconds a stolen pluck takes to fade, so it does not click. */
+const STEAL_FADE = 0.012;
+
 /** Seconds a value takes to glide most of the way to a new one. */
 export const GLIDE = 0.03;
 
@@ -162,10 +171,35 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     }
   };
 
-  /** Pluck one note: the voice's wave through its own filter, from a quick attack to silence over its ring. */
-  const pluck = (h: Heard, strength: number) => {
+  /** The plucks ringing, oldest first: which voice (entity and component), when each started, and how to stop it. */
+  const ringing: { key: string; at: number; ends: number; env: GainNode; source: AudioScheduledSourceNode }[] = [];
+  const steal = (k: number, now: number) => {
+    const [old] = ringing.splice(k, 1);
+    old!.env.gain.cancelScheduledValues(now);
+    old!.env.gain.setTargetAtTime(0, now, STEAL_FADE / 3);
+    try {
+      old!.source.stop(now + STEAL_FADE);
+    } catch {
+      // Already stopped.
+    }
+  };
+  /** Pluck one note: the voice's wave through its own filter, from a quick attack to silence over its ring. At most MAX_PLUCKS_EACH of `key` and MAX_PLUCKS in all, the oldest stolen. */
+  const pluck = (key: string, h: Heard, strength: number) => {
     const c = ctx!;
     const at = c.currentTime;
+    for (let k = ringing.length - 1; k >= 0; k--) if (ringing[k]!.ends <= at) ringing.splice(k, 1);
+    let mine = 0;
+    let together = 0;
+    for (const one of ringing) {
+      if (at - one.at < PLUCK_APART) together++;
+      if (one.key !== key) continue;
+      if (at - one.at < PLUCK_APART) return;
+      mine++;
+    }
+    // As many as can ring already started together (a ripple through many copies): the rest are not made at all.
+    if (together >= MAX_PLUCKS) return;
+    if (mine >= MAX_PLUCKS_EACH) steal(ringing.findIndex((one) => one.key === key), at);
+    if (ringing.length >= MAX_PLUCKS) steal(0, at);
     const source: AudioScheduledSourceNode = h.wave === "noise" ? c.createBufferSource() : c.createOscillator();
     if (source instanceof OscillatorNode) {
       source.type = h.wave as OscillatorType;
@@ -176,15 +210,17 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     filter.frequency.value = h.cutoff;
     filter.Q.value = h.q;
     const env = c.createGain();
-    const peak = h.strike * Math.min(1, Math.max(0, strength));
+    const peak = h.strike * clamp(strength, 0, 1);
     env.gain.setValueAtTime(0, at);
     env.gain.linearRampToValueAtTime(peak, at + 0.005);
     // To a thousandth over `ring`: a time constant a sixth of it.
     env.gain.setTargetAtTime(0, at + 0.005, h.ring / 6.9);
     source.connect(filter).connect(env).connect(master!);
     source.start(at);
-    source.stop(at + 0.005 + h.ring * 1.2);
+    const ends = at + 0.005 + h.ring * 1.2;
+    source.stop(ends);
     source.onended = () => env.disconnect();
+    ringing.push({ key, at, ends, env, source });
   };
   const strikes = new WeakMap<EntityDefinition, Map<string, string[]>>();
   /** For each event name, the voices of `definition` it strikes. */
@@ -216,7 +252,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
         const prefix = `${component}.`;
         const its: Record<string, number> = {};
         for (const full in values) if (full.startsWith(prefix)) its[full.slice(prefix.length)] = values[full]!;
-        pluck(heard(its), strength);
+        pluck(`${event.entity}\u0000${component}`, heard(its), strength);
       }
     },
     get count() {
@@ -233,10 +269,11 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
       if (now !== ctx) {
         // Made, or made anew: start again on it; the old voices went with the old audio.
         playing.clear();
+        ringing.length = 0;
         ctx = now;
         if (ctx !== undefined) {
           master = ctx.createGain();
-          master.connect(ctx.destination);
+          master.connect(masterOf(ctx));
           noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
           // Fixed noise, not random: the same hiss every time (a simple LCG).
           const samples = noiseBuffer.getChannelData(0);

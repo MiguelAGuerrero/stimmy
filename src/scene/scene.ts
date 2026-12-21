@@ -42,7 +42,7 @@
 // No entity reads another during a step, so the order of phase 2 never
 // changes the result.
 
-import { carryLanes, carryState, compile, createLanes, createState, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Source, type State } from "../core/index.ts";
+import { carryLanes, carryState, compile, createLanes, createState, finiteInput, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Source, type State } from "../core/index.ts";
 import { buildRack, expandRepeats, instantiate, isBehaviour, isMapping, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
@@ -557,12 +557,25 @@ export function replaceEntity(
     const changed = { ...change, racks: change.racks ?? before.racks };
     const others = running.copies;
     for (const one of others) checkReplace(scene, one, scene.entities[one]!, changed.definition ?? scene.entities[one]!.definition, changed.racks);
+    // All or nothing: every copy is built aside first, so a copy that cannot be built leaves the group as it was.
+    const built = others.map((one) => rebuilt(scene, one, scene.entities[one]!, changed.definition ?? scene.entities[one]!.definition, changed.racks, false));
+    const was = { entities: others.map((one) => scene.entities[one]!), copies: others.map((one) => scene.copies[one]!) };
     delete scene.groups[copy.group];
-    for (const one of others) {
+    others.forEach((one, k) => {
       delete scene.copies[one];
-      scene.entities[one] = rebuilt(scene, one, scene.entities[one]!, changed.definition ?? scene.entities[one]!.definition, changed.racks, false);
+      scene.entities[one] = built[k]!;
+    });
+    try {
+      group(scene, copy.group, others, running);
+    } catch (error) {
+      delete scene.groups[copy.group];
+      others.forEach((one, k) => {
+        scene.entities[one] = was.entities[k]!;
+        scene.copies[one] = was.copies[k]!;
+      });
+      scene.groups[copy.group] = running;
+      throw error;
     }
-    group(scene, copy.group, others, running);
     return scene.entities[name]!;
   }
   const definition = change.definition ?? before.definition;
@@ -637,7 +650,8 @@ export function gather(scene: Scene, signals: readonly Signal[]): Record<string,
     const own: Record<string, number> = {};
     if (listens.length > 0) {
       for (const signal of signals) {
-        if (!listens.includes(signal.input) || !reaches(signal, name)) continue;
+        // A signal that is not a finite number is not heard: it would spoil the others merged with it.
+        if (!Number.isFinite(signal.value) || !listens.includes(signal.input) || !reaches(signal, name)) continue;
         const shape = Object.hasOwn(scene.inputs, signal.input) ? scene.inputs[signal.input]!.shape : undefined;
         own[signal.input] = mergeBy(shape, own[signal.input], signal.value);
       }
@@ -688,14 +702,14 @@ function stepGroup(scene: Scene, group: LiveGroup, heard: Record<string, Record<
   group.copies.forEach((name, lane) => {
     const inputs = shape(scene, name, heard[name] ?? NO_INPUTS, dt);
     shaped.push(inputs);
-    for (const [input, column] of feedInputs) column[lane] = inputs[input] ?? 0;
+    for (const [input, column] of feedInputs) column[lane] = finiteInput(inputs[input]);
   });
   if (feed !== undefined) stepLanes(feed, dt);
   shaped.forEach((inputs, lane) => {
     for (const [input, column] of entityInputs) {
       let value = inputs[input];
       for (const give of gives) if (give.parameter === input) value = mergeBy(give.shape, value, laneOutput(feed!, give.node, lane));
-      column[lane] = value ?? 0;
+      column[lane] = finiteInput(value);
     }
   });
   stepLanes(lanes, dt);

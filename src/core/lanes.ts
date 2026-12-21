@@ -16,6 +16,7 @@
 // Inputs are given a lane each: the caller writes `lanes.inputs[name][i]`
 // before a step (every input the patch reads has a column; unwritten, 0).
 
+import { keepFinite } from "./finite.ts";
 import { CURVES, SHAPES, NEVER, compile, type CompiledGroup, type CompiledNode, type Node, type Source } from "./graph.ts";
 import type { Patch } from "./link.ts";
 import { carryState, createState, type GroupState, type LinkState, type NodeState, type State } from "./step.ts";
@@ -273,7 +274,7 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         const { values: V, stride: sv } = col("value");
         run.push(() => {
           const mask = clock.mask;
-          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) if (W[i * sw]! !== 0) out[i] = V[i * sv]!;
+          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) if (W[i * sw]! !== 0) out[i] = keepFinite(V[i * sv]!, out[i]!);
         });
         break;
       }
@@ -283,7 +284,7 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         finish.push(() => {
           const mask = clock.mask;
           for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
-            const value = X[i * sx]!;
+            const value = keepFinite(X[i * sx]!, out[i]!);
             flag[i] = value !== out[i] ? 1 : 0;
             out[i] = value;
           }

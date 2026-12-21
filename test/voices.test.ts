@@ -26,9 +26,16 @@ class FakeContext {
   sampleRate = 44100;
   addEventListener() {}
   createBufferSource() { return new FakeSource(); }
-  createGain() { return { gain: new FakeParam(), connect: (next: unknown) => next }; }
+  /** What each node made connects to, so a test can follow a sound to the speakers. */
+  wires = new Map<object, object>();
+  node<T extends object>(made: T): T & { connect(next: object): object } {
+    const wires = this.wires;
+    return Object.assign(made, { connect(next: object) { wires.set(made, next); return next; } });
+  }
+  createGain() { return this.node({ gain: new FakeParam() }); }
+  createDynamicsCompressor() { return this.node({ threshold: new FakeParam(), knee: new FakeParam(), ratio: new FakeParam(), attack: new FakeParam(), release: new FakeParam() }); }
   createBuffer() { return {}; }
-  get destination() { return {}; }
+  readonly destination = {};
   resume() { return Promise.resolve(); }
   suspend() { return Promise.resolve(); }
 }
@@ -158,4 +165,17 @@ test("the reverb's impulse: the same every time, wide, dying away to silence", a
   assert.ok(energy(100, 2000) > 10 * energy(8000, 9900));
   assert.ok(Math.abs(left!.at(-1)!) < 1e-4);
   assert.equal(left![0], 0);
+});
+
+test("every voice reaches the speakers through the master bus: a gain under full scale, then a limiter", async () => {
+  const { MASTER_GAIN } = await import("../web/audio/master.ts");
+  const player = createPlayer();
+  player.play("m", buffer, TWO, () => {}, 0, true);
+  const ctx = FakeContext.last!;
+  // The limiter is what the speakers hear, and the master gain is what feeds it.
+  const limiter = [...ctx.wires.entries()].find(([, next]) => next === ctx.destination)![0] as { ratio: { value: number } };
+  assert.ok(limiter.ratio.value >= 10);
+  const master = [...ctx.wires.entries()].find(([, next]) => next === limiter)![0] as { gain: { value: number } };
+  assert.equal(master.gain.value, MASTER_GAIN);
+  assert.equal([...ctx.wires.values()].filter((next) => next === ctx.destination).length, 1, "nothing else goes straight out");
 });
