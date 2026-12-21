@@ -2262,6 +2262,15 @@ The owner, on a phone, after step 144: "I lost the ability to assign signals to 
 
 Checked: type check, 453 tests, build. On an emulated iPhone 13: Soft is loaded at the first visit and the list shows its four sounds with their marks; Bubble chosen, then ↑, moves it first (kept as Soft (yours)); Pop unticked under ⋯ leaves the list; All sounds shows all four again, and the Play chip says All sounds. No page errors.
 
+### Step 146: Apply becomes Done; cutting for good moves behind ⋯ (the owner's report)
+
+The owner: Apply "seems to be very confusing because I notice I reach for it when I start trimming. So in my head, I apply the trim. I don't flatten all my results." Their choices: the Trim row's last button confirms rather than cuts, and the cut gets another name, out of the row.
+
+- **✓ Done** (`done-trim`, in place of `apply-trim`) confirms the trim: a selection drawn but not yet trimmed to is trimmed to (as Trim does: nothing cut, one Undo step; a selection the same as the part changes nothing), then, on a phone, the Trim tool closes back to the view. It is offered whenever the editor is not recording.
+- **Cut away the rest** is the old Apply, unchanged in what it does (the audio, marks, levels and dip outside the part deleted for good; Undo brings them back while the sound stays chosen). It is the first item of the sound's ⋯ menu, above Clear all edits, in the menu's red, greyed while the whole sound plays. The status after a trim points there ("⋯ Cut away the rest to delete it for good").
+
+Checked: type check, 453 tests, build. On an emulated iPhone 13: Chime, Trim, a selection drawn from 0.46 to 0.93 s, Done: "Trimmed: plays 0.46 s to 0.93 s", the Trim tool closed to the view. ⋯ showed Cut away the rest and Clear all edits; Cut away the rest left it 0.47 s long with Undo offered. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
