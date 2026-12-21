@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createActs, type Act } from "../web/acts.ts";
 import { createHand } from "../web/ui/hand.ts";
-import { advance, close, letGo, marksOf, play, record, SHORTEST_LOOP, startRecording } from "../web/sources/loop.ts";
+import { advance, close, fitBars, resize, letGo, marksOf, play, record, SHORTEST_LOOP, startRecording } from "../web/sources/loop.ts";
 
 const tap = (down: boolean, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner });
 const pad = (down: boolean): Act => ({ target: { source: "sound:a" }, down, owner: "pad" });
@@ -309,4 +309,58 @@ test("halving plays a loop's first half; doubling brings back the rest, then the
   // A beat's grid follows its beat round.
   const made = { acts: [], length: 2, grids: new Map([[1, "1/16"]]) };
   assert.deepEqual([...windowOf(made, 4).grids!], [[1, "1/16"], [3, "1/16"]]);
+});
+
+test("strict: every start lands on its beat's grid however far off; a release far from a line stays", async () => {
+  const { alignAdaptive } = await import("../web/sources/tempo.ts");
+  // 4.13 is far from every eighth: left as played before, now on the nearest line.
+  let r = alignAdaptive([4, 4.13], [true, true], 0.06, true);
+  assert.ok(r.times.every((t) => Number.isInteger(t * 12)), "on whole ticks");
+  assert.notEqual(r.times[1], 4, "not onto the hit before it");
+  assert.equal(r.times[1], 4.25, "the nearest line of the grid nearest it: a sixteenth");
+  // A release keeps the old rule: only when close.
+  r = alignAdaptive([6, 6.26], [true, false], 0.06, true);
+  assert.deepEqual(r.times, [6, 6.26]);
+});
+
+test("whole bars: a long loop rounds to the nearest bar, dropping the pattern played again past the end", async () => {
+  const { alignAdaptive } = await import("../web/sources/tempo.ts");
+  const align = { place: (t: readonly number[], v: readonly boolean[]) => alignAdaptive(t, v, 0.06, true), beat: 1, bar: 4 };
+  const recording = startRecording();
+  for (const b of [0, 1, 2, 3, 4]) {
+    record(recording, tap(true), b);
+    record(recording, tap(false), b + 0.1);
+  }
+  // Let go late: five beats, a bar and a beat.
+  const loop = close(recording, 5.2, align)!;
+  assert.equal(loop.length, 4);
+  assert.deepEqual(loop.acts.filter((a) => a.down).map((a) => a.at), [0, 1, 2, 3], "the fifth hit is the pattern again, and goes");
+  // Let go early: seven beats is two bars, the end silent.
+  const r2 = startRecording();
+  record(r2, pad(true), 0);
+  record(r2, pad(true), 3);
+  assert.equal(close(r2, 7, align)!.length, 8);
+});
+
+test("whole bars: a hold past a shortened end is let go there", () => {
+  const loop = fitBars({ origin: 0, length: 5, acts: [
+    { ...pad(true), at: 0, mark: 0 },
+    { ...tap(true), at: 3, mark: 1 },
+    { ...tap(true), at: 4.5, mark: 1 },
+    { ...tap(false), at: 4.8, mark: 1 },
+  ] }, 4);
+  assert.equal(loop.length, 4);
+  assert.deepEqual(loop.acts.map((a) => `${a.down ? "down" : "up"} ${a.at}`), ["down 0", "down 3", "up 4"], "its change past the end goes, its stop is at the end");
+});
+
+test("whole bars: a loop of 1 or 2 beats repeats to fill a bar, and ½ brings it back", () => {
+  const short = { origin: 0, length: 2, acts: [{ ...pad(true), at: 0, mark: 0 }, { ...pad(true), at: 1, mark: 1 }] };
+  const loop = fitBars(short, 4);
+  assert.equal(loop.length, 4);
+  assert.deepEqual(loop.acts.map((a) => a.at), [0, 1, 2, 3]);
+  const halved = resize(loop, 0.5)!;
+  assert.equal(halved.length, 2);
+  assert.deepEqual(halved.acts.map((a) => a.at), [0, 1]);
+  // Three beats is no part of a bar: it becomes one, its last beat silent.
+  assert.equal(fitBars({ ...short, length: 3 }, 4).length, 4);
 });

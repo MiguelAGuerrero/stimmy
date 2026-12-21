@@ -84,3 +84,10 @@ test("the first loop follows the pulse: played off the app's beat, it loops with
   assert.equal(loop.length, 2);
   assert.deepEqual(starts, [0, 0.5, 1, 1.5]);
 });
+
+test("the first loop's first hit is a bar's 1: the clock moves onto the nearest bar line", async () => {
+  const { ontoBar } = await import("../web/sources/catch.ts");
+  assert.ok(Math.abs(ontoBar(10.6, 4) - 1.4) < 1e-9);
+  assert.ok(Math.abs(ontoBar(13.1, 4) - -1.1) < 1e-9);
+  assert.equal(ontoBar(8, 4), 0);
+});

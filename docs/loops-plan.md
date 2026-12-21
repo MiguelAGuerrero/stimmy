@@ -117,6 +117,8 @@ Mockup: [mockups/tempo.html](mockups/tempo.html). Loops are timed in beats on on
 
 **As built (step 82): the grid adapts.** Each beat chooses eighths, sixteenths or eighth triplets, whichever fits all its taps best with the plainest preferred; a tap far from every line stays as played; lines are whole ticks, 12 a beat. The button reads grid auto or grid off.
 
+**As built (step 147): strict, and whole bars.** The owner chose both: every hit's start lands on its beat's grid however far off it was played (releases still only when close), and a loop's length is fitted to whole bars: 1 or 2 beats repeat to fill one, others go to the nearest bar, a hit past a shortened end dropped as the pattern played again. The button reads grid on or grid off.
+
 ## The next stage: what DJ tools and loopers teach
 
 DJ software and live loopers have settled most of these questions. What they teach, each as the operations above:
@@ -262,6 +264,7 @@ How it works:
 - **Zones:** one per shape that hears a tap or a hold (a group's copies, `tiles ×61`, are one zone, played all together) and one per sound, in a grid of two (three past six). A press gives a tap; held past a quarter second, a hold, as the scene does. A sound starts as its pad did.
 - **● Loop:** what is played while it is held is caught (`web/sources/catch.ts`). Let go, each zone played becomes its own loop, from its first press to the moment of letting go (`caught`). A quick tap with nothing played latches it until the next tap. The first loop still sets the tempo from its pulse (`pulseOf` counts presses, so a tap turning into a hold, or a group's copies, count once). Catching a zone that already loops replaces its loop.
 - **Roll and Echo:** held, they act on the zones played meanwhile: their live acts and their loops (`fx.rollOnly`, `fx.echoOnly` in `web/sources/fx.ts`). Held with nothing played, or latched by a tap, they act on everything.
+  **As built (step 151):** a tap no longer latches them on everything. It arms them: each zone tapped then keeps Roll or Echo, on that zone only, until tapped again while armed (a hint bar has All and Done; the zone shows ⟳ or ◌; the button says "on 2"). Held, they act as before. A sound kept rolling rolls while its zone is pressed. Loading another kit drops what was kept.
 - **The ring:** a looping zone shows its loop as a ring at its right, the playhead going round. Dragged across, speed in steps from ½ to ×2; up and down, strength (10% to 100%, the loop's `gain`). Dragged down below the zone, its loop echoes out, and the zone offers Undo for 6 seconds. Tapped, it mutes. The badge says the length, or what is bent. Keys: arrows bend it, Enter mutes, Delete lets it go.
 - Halving, doubling, fades, trigs and stems stay in Mix.
 

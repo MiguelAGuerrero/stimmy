@@ -28,6 +28,9 @@ import { phraseMarks, shotMarks, type Made } from "../sources/phrase.ts";
 import { amplitude } from "../sources/loudness.ts";
 import { applyDip, checkDip, type DipPoint } from "../sources/tame.ts";
 import { createEvenOut, gainOf } from "./even-out.ts";
+import { createKits, type Kits, type KitsHooks } from "./kits.ts";
+import { colourOf, kitsWith, padSounds } from "../sources/kits.ts";
+import { bake, PRESETS, shotLength, shotNotes } from "../audio/synth.ts";
 
 /** The largest file taken, and the most of a sound used. */
 /** The largest file read, in bytes: a song as an MP3 is often over 10 MB, and only its first minute is kept. */
@@ -153,6 +156,8 @@ export interface SoundsHooks {
   changed(): void;
   /** The project's beat, in seconds: a phrase made in the synthesizer keeps to it. */
   period(): number;
+  /** What kits need of the page (web/ui/kits.ts): the panel gives them the sounds, and makes the starters'. */
+  readonly kits: Omit<KitsHooks, "sounds" | "bake" | "strip" | "open">;
 }
 
 /** The page's view of the sounds: what they give this frame, and each one as a generator. */
@@ -186,17 +191,20 @@ export interface Sounds {
   /** Play slice `n` of a sound over what plays, with the marks in it. */
   playSlice(id: string, n: number, strength?: number, echo?: number): void;
   stop(id: string): void;
+  /** The kits: the loaded one's sounds are the pad's (web/ui/kits.ts). */
+  readonly kits: Kits;
 }
 
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
   container.innerHTML = `
     <div class="sounds-bar">
-      <button type="button" class="even" title="Even out: bring the sounds close in loudness" hidden>Even out</button>
-      <button type="button" class="make" title="Make a sound in the synthesizer">Make</button>
+      <button type="button" class="even" title="Even out: bring the sounds close in loudness" aria-label="Even out" hidden><span class="label">Even out</span></button>
+      <button type="button" class="make" title="Make a sound in the synthesizer" aria-label="Make a sound"><span class="label">Make</span></button>
       <button type="button" class="import icon-button" aria-label="Import a sound" title="Import a sound"></button>
       <input type="file" accept="${ACCEPT}" hidden>
       <p class="status" role="status"></p>
     </div>
+    <p class="kit-empty" hidden>No sounds in this kit yet: import or make one, or tick some under ⋯.</p>
     <p class="kept" hidden></p>
     <p class="hint" hidden>No sound? Check the silent switch.</p>
     <div class="empty" hidden>
@@ -362,6 +370,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     }
     buffers.set(record.id, Promise.resolve(buffer));
     sounds.push(record);
+    kits.joined(record.id);
     chosen = record.id;
     open(true);
     say(`${name} kept${record.auto ? ", marked by the wand" : ""}.`);
@@ -432,8 +441,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
    * from. In place of `replace`, if given: its name and levels stay, its
    * audio, marks and part are new.
    */
-  const keepMade = async ({ name, buffer, made, loop, replace }: { name: string; buffer: AudioBuffer; made: Made; loop: boolean; replace?: string }): Promise<boolean> => {
-    if (store === undefined) return false;
+  const keepMade = async ({ name, buffer, made, loop, replace, quiet = false }: { name: string; buffer: AudioBuffer; made: Made; loop: boolean; replace?: string; quiet?: boolean }): Promise<string | undefined> => {
+    if (store === undefined) return undefined;
     const samples = monoSamples(buffer, buffer.duration);
     const length = buffer.duration;
     const words = markWords();
@@ -459,20 +468,27 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       await store.put(record);
     } catch {
       say(`Couldn't keep ${name}: this device's storage may be full.`);
-      return false;
+      return undefined;
     }
     if (previous !== undefined) {
       player.stop(record.id);
       sounds = sounds.map((sound) => (sound.id === record.id ? record : sound));
     } else sounds.push(record);
     buffers.set(record.id, Promise.resolve(buffer));
+    // A starter kit's sound (web/ui/kits.ts) is kept quietly: the kit says what it made.
+    if (quiet) {
+      show();
+      hooks.changed();
+      return record.id;
+    }
+    if (previous === undefined) kits.joined(record.id);
     chosen = record.id;
     open(true);
     say(`${name} ${previous === undefined ? "kept" : "changed"}, marked from its notes.`);
     show();
     reveal();
     hooks.changed();
-    return true;
+    return record.id;
   };
   const synth = createSynth({
     audio: () => {
@@ -482,7 +498,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       return player.audio();
     },
     period: hooks.period,
-    keep: keepMade,
+    keep: async (sound) => (await keepMade(sound)) !== undefined,
     closed: () => {
       if (chosen !== undefined && container.dataset.open !== undefined) $<HTMLButtonElement>(".remake").focus();
       else $<HTMLButtonElement>(".make").focus();
@@ -628,13 +644,17 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         return;
       }
       sounds = [...sounds, record].sort((a, b) => a.added - b.added);
+      backInKits();
       chosen = record.id;
       say(`${record.name} is back.`);
       show();
       hooks.changed();
       list.querySelector<HTMLElement>(`li[data-id="${record.id}"] .name`)?.focus();
     };
-    const [undoButton] = say(`${record.name} deleted.`, {
+    const inKits = kitsWith(kits.all(), record.id).filter((kit) => kit.starter === undefined).map((kit) => kit.name);
+    // Out of the person's kits at once, and back in its place with Undo.
+    const backInKits = kits.forget(record.id);
+    const [undoButton] = say(`${record.name} deleted${inKits.length > 0 ? `, and taken out of ${inKits.join(", ")}` : ""}.`, {
       label: "Undo",
       act: () => {
         if (removed?.record === record) void bringBack();
@@ -716,7 +736,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   });
 
   /** Each sound's row, kept from one showing to the next so focus and touches survive (rows are updated, not rebuilt). */
-  const rows = new Map<string, { row: HTMLLIElement; play: HTMLButtonElement; name: HTMLButtonElement; about: HTMLElement; del: HTMLButtonElement }>();
+  const rows = new Map<string, { row: HTMLLIElement; play: HTMLButtonElement; name: HTMLButtonElement; about: HTMLElement; del: HTMLButtonElement; dots: HTMLElement }>();
   const rowOf = (id: string) => {
     let found = rows.get(id);
     if (found !== undefined) return found;
@@ -744,8 +764,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const record = current();
       if (record !== undefined) void remove(record);
     });
-    row.append(play, name, del, about);
-    found = { row, play, name, about, del };
+    // The kits it is in, a dot each in the kit's colour (docs/mockups/kits.html).
+    const dots = Object.assign(document.createElement("span"), { className: "kit-dots" });
+    row.append(play, name, del, about, dots);
+    found = { row, play, name, about, del, dots };
     rows.set(id, found);
     return found;
   };
@@ -756,15 +778,39 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     $<HTMLElement>(".clip-title").textContent = sounds.find((sound) => sound.id === chosen)?.name ?? "";
     $<HTMLButtonElement>(".remake").hidden = sounds.find((sound) => sound.id === chosen)?.made === undefined;
     $<HTMLElement>(".empty").hidden = sounds.length > 0;
-    // Evening out needs a set: two imported sounds at least.
-    evenButton.hidden = sounds.length < 2;
+    // Evening out needs a set: two sounds at least, in the loaded kit if there is one.
+    evenButton.hidden = evenSet().length < 2;
+    evenButton.title = kits.loaded() === undefined ? "Even out: bring the sounds close in loudness" : `Even out: bring ${kits.loaded()!.name}'s sounds close in loudness`;
     for (const id of rows.keys()) if (!sounds.some((sound) => sound.id === id)) {
       rows.get(id)!.row.remove();
       rows.delete(id);
     }
     const labels = labelled();
-    sounds.forEach((record, i) => {
-      const { row, play, name, about, del } = rowOf(record.id);
+    const allKits = kits.all();
+    const kit = kits.loaded();
+    const inView = new Set(padSounds(kit, sounds.map((sound) => sound.id)));
+    $<HTMLElement>(".kit-empty").hidden = kit === undefined || inView.size > 0 || sounds.length === 0;
+    kits.choose(chosen);
+    // Rows in the kit's order, the rest after, hidden.
+    const order = [...padSounds(kit, sounds.map((sound) => sound.id)), ...sounds.map((sound) => sound.id).filter((id) => !inView.has(id))];
+    const byOrder = order.map((id) => sounds.find((sound) => sound.id === id)!);
+    byOrder.forEach((record, i) => {
+      const { row, play, name, about, del, dots } = rowOf(record.id);
+      // Its kits, and whether the loaded kit has it.
+      const its = kitsWith(allKits, record.id);
+      const dotsSaid = its.map((kit) => kit.id).join();
+      if (dots.dataset.said !== dotsSaid) {
+        dots.dataset.said = dotsSaid;
+        dots.replaceChildren(...its.map((kit) => {
+          const dot = document.createElement("i");
+          dot.style.background = colourOf(kit.id);
+          dot.title = kit.name;
+          return dot;
+        }));
+        dots.setAttribute("aria-label", its.length === 0 ? "in no kit" : `in ${its.map((kit) => kit.name).join(", ")}`);
+      }
+      // With a kit loaded, the list is its sounds, in its pad's order.
+      row.hidden = !inView.has(record.id);
       const label = labels.get(record.id) ?? record.name;
       row.className = record.id === chosen ? "chosen" : "";
       const on = player.playing(record.id) !== undefined;
@@ -776,11 +822,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       name.textContent = label;
       name.setAttribute("aria-pressed", String(record.id === chosen));
       const levels = (record.levels ?? []).map((lane) => plainName(lane.word));
-      // Who hears it (47.L8): every entity that listens to its marks, or that nothing does.
+      // Who hears it (47.L8): only whether anything does.
       const words = wordsOf(record);
       const heard = words.length === 0 ? [] : hooks.heardBy(words).map((entity) => entity.label);
-      const drives = words.length === 0 ? "" : ` · ${heard.length === 0 ? "heard by nothing" : `→ ${heard.join(", ")}`}`;
-      // Its summary is a picture of it over time; the words go to a screen reader, and the length and who hears it stay.
+      // What it gives, not who hears it (the owner: a list of every tile was too long); only that nothing hears it is said.
+      const drives = words.length > 0 && heard.length === 0 ? " · heard by nothing" : "";
+      const gives = [...(record.marks.length > 0 ? [marksSummary(record.marks)] : []), ...levels.map((level) => `${level} level`)].join(", ");
+      // Its summary is a picture of it over time, and in words its length, its gain and what it gives.
       const part = partOf(record);
       // A trimmed sound plays its part: that is its length; the rest, kept, is said too.
       const length = record.part === undefined ? lengthText(record.length) : `${lengthText(part.end - part.start)} of ${lengthText(record.length)}`;
@@ -791,13 +839,19 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         about.dataset.said = said;
         about.dataset.peaks = String(record.peaks.length);
         about.innerHTML = `${summaryStrip(record)}<span class="strip-words"></span><span class="visually-hidden"></span>`;
-        about.querySelector(".strip-words")!.textContent = `${length}${evened}${drives}`;
+        about.querySelector(".strip-words")!.textContent = `${length}${evened}${gives === "" ? "" : ` · ${gives}`}${drives}`;
         about.querySelector(".visually-hidden")!.textContent = said;
       }
       del.setAttribute("aria-label", `Delete ${label}`);
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
     });
     editor.show(sounds.find((sound) => sound.id === chosen));
+    // The kits name sounds: their view is drawn again when the names change, not at each play.
+    const names = [...labels].flat().join("\u0001");
+    if (names !== kitsShown) {
+      kitsShown = names;
+      kits.show();
+    }
     // A sound may be playing that was chosen again, or the panel shown again: the playhead follows.
     animate();
   };
@@ -823,12 +877,48 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     say,
     heardBy: hooks.heardBy,
   });
+  // ---- Kits (web/ui/kits.ts) ---------------------------------------------
+
+  const kits = createKits({
+    ...hooks.kits,
+    sounds: () => {
+      const labels = labelled();
+      return sounds.map((sound) => ({ id: sound.id, name: labels.get(sound.id) ?? sound.name }));
+    },
+    // A starter's sound: one of the synthesizer's presets, baked as the synthesizer bakes a shot, kept quietly.
+    async bake(preset, tempo) {
+      const recipe = PRESETS[preset];
+      if (recipe === undefined) return undefined;
+      try {
+        const buffer = await bake(recipe, shotNotes(recipe), shotLength(recipe) + 0.05, { period: 60 / tempo });
+        return await keepMade({ name: preset, buffer, made: { kind: "shot", voice: recipe, preset }, loop: false, quiet: true });
+      } catch {
+        return undefined;
+      }
+    },
+    changed: () => {
+      show();
+      hooks.kits.changed();
+    },
+  });
+  /** The names the kits were last drawn with. */
+  let kitsShown = "";
+  // The kit in the toolbar, first; its settings under the toolbar; the chosen sound's place in it over the list.
+  $<HTMLElement>(".sounds-bar").prepend(kits.bar);
+  $<HTMLElement>(".sounds-bar").after(kits.menu);
+  list.before(kits.tools);
+  /** The sounds Even out hears together: the loaded kit's, or with none, every sound. */
+  const evenSet = () => {
+    const kit = kits.loaded();
+    return kit === undefined ? sounds : sounds.filter((sound) => kit.pad.some((entry) => entry.sound === sound.id));
+  };
+
   // ---- Even out ----------------------------------------------------------
 
   evenButton.prepend(icon("even"));
   const evenOut = createEvenOut({
-    // Every sound, imported or made: they are heard together.
-    sounds: () => sounds,
+    // Every sound, imported or made, in the loaded kit if there is one: they are heard together.
+    sounds: evenSet,
     label: (id) => labelled().get(id) ?? sounds.find((sound) => sound.id === id)?.name ?? "",
     buffer: bufferOf,
     hear: (sound, ended) => void play(sound, 0, ended, false, false, false),
@@ -914,6 +1004,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       importButton.disabled = false;
       show();
       hooks.changed();
+      await kits.ready(opened);
+      show();
     },
   );
 
@@ -1054,5 +1146,6 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       show();
       hooks.changed();
     },
+    kits,
   };
 }

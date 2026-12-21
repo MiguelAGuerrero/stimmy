@@ -181,7 +181,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         ${tool("record", "record", "Record", "Record marks by playing along", true)}
         ${tool("trim", "trim", "Trim", "Trim to selection: only the selected part plays; the rest is kept, to widen it again")}
         ${tool("trim-silence", "silence", "Silence", "Trim silence: narrow the part to the sound within its quiet start and end")}
-        ${tool("apply-trim", "apply", "Apply", "Apply the trim: cut the audio, marks and levels outside the part, for good")}
+        ${tool("done-trim", "apply", "Done", "Done: trim to the selection, if one is drawn, and close Trim. Nothing is cut: the rest is kept, to widen it again")}
       </div>
     </div>
     <div class="selection-bar">
@@ -241,7 +241,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const selectButton = $<HTMLButtonElement>(".select-tool");
   const handButton = $<HTMLButtonElement>(".hand-tool");
   const trimButton = $<HTMLButtonElement>(".trim");
-  const applyButton = $<HTMLButtonElement>(".apply-trim");
+  const doneButton = $<HTMLButtonElement>(".done-trim");
   const clearButton = $<HTMLButtonElement>(".clear-all");
   const silenceButton = $<HTMLButtonElement>(".trim-silence");
   const fitButton = $<HTMLButtonElement>(".fit");
@@ -252,7 +252,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
   const JOBS: Record<string, string> = {
     play: "view trim lanes heard", speed: "view trim lanes", "loop-toggle": "view trim lanes heard",
-    trim: "trim", "trim-silence": "trim", "apply-trim": "trim", "select-tool": "trim", "hand-tool": "trim",
+    trim: "trim", "trim-silence": "trim", "done-trim": "trim", "select-tool": "trim", "hand-tool": "trim",
     wand: "lanes", record: "lanes", "add-point": "lanes", marker: "view trim lanes", snap: "trim lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
@@ -262,22 +262,32 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const titleTools = document.createElement("div");
   titleTools.className = "title-tools";
   titleTools.innerHTML = `<button type="button" class="more" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">${iconMarkup("more")}</button>
-    <div class="more-menu" role="menu" hidden><button type="button" role="menuitem" class="clear-all-item">${iconMarkup("clear")}<span>Clear all edits</span><small>Undo restores</small></button></div>`;
+    <div class="more-menu" role="menu" hidden><button type="button" role="menuitem" class="cut-rest-item">${iconMarkup("trim")}<span>Cut away the rest</span><small>Undo restores</small></button><button type="button" role="menuitem" class="clear-all-item">${iconMarkup("clear")}<span>Clear all edits</span><small>Undo restores</small></button></div>`;
   const moreButton = titleTools.querySelector<HTMLButtonElement>(".more")!;
   const moreMenu = titleTools.querySelector<HTMLElement>(".more-menu")!;
   const clearItem = titleTools.querySelector<HTMLButtonElement>(".clear-all-item")!;
+  // Cut away the rest: the audio outside the trim, for good. Behind ⋯, not in
+  // the Trim row, so the row's confirm (Done) is never mistaken for it.
+  const cutItem = titleTools.querySelector<HTMLButtonElement>(".cut-rest-item")!;
+  cutItem.title = "Delete the audio, marks and levels outside the trim, for good. Undo brings them back until you choose another sound";
   const showMore = (on: boolean) => {
     moreMenu.hidden = !on;
     moreButton.setAttribute("aria-expanded", String(on));
     if (on) {
       clearItem.disabled = clearButton.disabled;
-      clearItem.focus();
+      cutItem.disabled = record === undefined || recording !== undefined || record.part === undefined;
+      (cutItem.disabled ? clearItem : cutItem).focus();
     }
   };
   moreButton.addEventListener("click", () => showMore(moreMenu.hidden !== false));
   clearItem.addEventListener("click", () => {
     showMore(false);
     clearButton.click();
+  });
+  cutItem.addEventListener("click", () => {
+    showMore(false);
+    const part = record?.part;
+    if (part !== undefined) void trim(part.start, part.end, "Cut away the rest");
   });
   moreMenu.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -598,7 +608,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       redoButton.disabled = true;
       trimButton.disabled = true;
       silenceButton.disabled = true;
-      applyButton.disabled = true;
+      doneButton.disabled = true;
       clearButton.disabled = true;
       chosen = undefined;
       chosenPoint = undefined;
@@ -759,7 +769,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     host.say(
       set.part === undefined
         ? `${what}: all of it plays again.`
-        : `${what}: plays ${seconds(part.start)} to ${seconds(part.end)}. The rest is kept: drag a handle out and Trim to widen it, or ✓ Apply to cut it for good.`,
+        : `${what}: plays ${seconds(part.start)} to ${seconds(part.end)}. The rest is kept: drag a handle out and Trim to widen it, or ⋯ Cut away the rest to delete it for good.`,
       undoAction(),
     );
   };
@@ -813,7 +823,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   });
   // Clear all: every edit of the sound at once (marks, levels, time markers,
   // the part kept), one Undo step. Its Loop setting stays, and so does what
-  // ✓ Apply already cut: that audio is gone.
+  // Cut away the rest already deleted: that audio is gone.
   clearButton.addEventListener("click", () => {
     if (record === undefined || recording !== undefined || !hasEdits(record)) return;
     push(now_());
@@ -827,9 +837,15 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     host.say(`Cleared all edits of ${record.name}: marks, levels, markers and trim.`, undoAction());
     updateUndo();
   });
-  applyButton.addEventListener("click", () => {
-    const part = record?.part;
-    if (part !== undefined) void trim(part.start, part.end, "Applied");
+  // Done confirms the trim: a selection drawn but not yet trimmed to is
+  // trimmed to (nothing cut), then, on a phone, Trim closes back to the view.
+  doneButton.addEventListener("click", () => {
+    if (record === undefined || recording !== undefined) return;
+    const part = partOf(record);
+    if (selection !== undefined && (Math.abs(selection.start - part.start) > 1e-6 || Math.abs(selection.end - part.end) > 1e-6)) {
+      narrow(selection.start, selection.end, "Trimmed");
+    }
+    if (job === "trim") setJob("view");
   });
   silenceButton.addEventListener("click", async () => {
     if (record === undefined || recording !== undefined) return;
@@ -2508,7 +2524,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     redoButton.disabled = busy || (redos.get(record!.id)?.length ?? 0) === 0;
     trimButton.disabled = busy || selection === undefined;
     silenceButton.disabled = busy;
-    applyButton.disabled = busy || record!.part === undefined;
+    doneButton.disabled = busy;
     clearButton.disabled = busy || !hasEdits(record!);
     roving();
   };

@@ -2,7 +2,7 @@
 // in the file's own seconds, and keeps the rest: the audio, and the marks
 // and levels outside, unheard, back when the part is widened (`Part`,
 // `partOf`, `setPart`, `marksIn`; the owner's choice, step 92, reverting
-// step 46's cut). Apply then cuts the audio for good, as a traditional
+// step 46's cut). Cut away the rest (the ⋯ menu; Apply until step 148) then cuts the audio for good, as a traditional
 // audio editor's "Trim to selection" does, so the marks and the levels drawn
 // over it move with it: what lay outside goes, what crossed an edge is cut at
 // it, and the rest shifts so the kept part starts at 0. Pure, like the marks'

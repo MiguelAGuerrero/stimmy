@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createActs, type Act } from "../web/acts.ts";
 import { createHand } from "../web/ui/hand.ts";
-import { createFx, due, ECHO_FEEDBACK, ECHO_GAP, ECHOES, echoColour, hear, passes, ROLL, setRoll } from "../web/sources/fx.ts";
+import { createFx, due, endRepeat, ECHO_FEEDBACK, ECHO_GAP, ECHOES, echoColour, hear, passes, ROLL, setRoll } from "../web/sources/fx.ts";
 import { advance, close, play, record, reshape, rollOf, startRecording, type Loop } from "../web/sources/loop.ts";
 
 const hold = (down: boolean, value?: number, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner, ...(value === undefined ? {} : { value }) });
@@ -230,4 +230,23 @@ test("echo and roll held on some zones act on those zones alone", () => {
   hear(fx, { target: { entity: "circle", input: "note" }, down: true, owner: "pad 1" }, 10);
   hear(fx, { target: { source: "sound:bell" }, down: true, owner: "pad" }, 10);
   assert.deepEqual([...fx.repeats.values()].map((r) => ("source" in r.act.target ? r.act.target.source : "")), ["sound:bell"]);
+});
+
+test("roll kept on one zone: only what it lets through repeats, and a sound's roll ends when its finger lifts", () => {
+  const fx = createFx();
+  setRoll(fx, ROLL);
+  fx.rollOnly = (target) => "source" in target && target.source === "sound:kick";
+  hear(fx, { target: { source: "sound:kick" }, down: true, owner: "pad" }, 0);
+  hear(fx, { target: { source: "sound:snare" }, down: true, owner: "pad" }, 0);
+  assert.equal(fx.repeats.size, 1);
+  // A sound gives no release: it would repeat until the roll stops.
+  const until = (end: number) => {
+    const acts: Act[] = [];
+    for (let t = 0; t <= end; t += ROLL / 8) acts.push(...due(fx, t));
+    return acts;
+  };
+  assert.ok(until(ROLL * 2).some((act) => "source" in act.target && act.target.source === "sound:kick" && act.down));
+  endRepeat(fx, { source: "sound:kick" }, "pad");
+  assert.equal(fx.repeats.size, 0);
+  assert.deepEqual(until(ROLL * 4), []);
 });

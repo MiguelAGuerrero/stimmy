@@ -82,9 +82,12 @@ export interface Aligned {
 /**
  * Align times (in beats, on the shared clock). Only those marked as `votes`
  * choose their beat's grid (a tap's start; a release follows); every time is
- * moved to its beat's grid if within `tolerance` beats of a line.
+ * moved to its beat's grid if within `tolerance` beats of a line. `strict`
+ * (the looper's rule since step 147): every vote lands on its grid's nearest
+ * line however far it was; a release or a change of strength still moves only
+ * when close, so a hold keeps about the length it was played.
  */
-export function alignAdaptive(times: readonly number[], votes: readonly boolean[], tolerance: number): Aligned {
+export function alignAdaptive(times: readonly number[], votes: readonly boolean[], tolerance: number, strict = false): Aligned {
   const byBeat = new Map<number, number[]>();
   times.forEach((t, i) => {
     if (!votes[i]) return;
@@ -102,18 +105,19 @@ export function alignAdaptive(times: readonly number[], votes: readonly boolean[
       let score = grid.cost * miss;
       for (const t of taps) {
         const d = Math.abs(t - nearestTick(t, grid) / TICKS);
-        score += d <= tolerance ? d * d : miss;
+        // Strict, a far tap is still moved, so it counts by how far: the grid nearest it wins.
+        score += d <= tolerance || strict ? d * d : miss;
       }
       if (score < bestScore - 1e-12) [best, bestScore] = [grid, score];
     }
     grids.set(beat, best.name);
     chosen.set(beat, best);
   }
-  const placed = times.map((t) => {
+  const placed = times.map((t, i) => {
     // A beat no tap chose (a release after the last tap of its beat) follows the plainest grid.
     const grid = chosen.get(beatOf(t)) ?? GRIDS[0]!;
     const tick = nearestTick(t, grid);
-    return Math.abs(t - tick / TICKS) <= tolerance ? tick / TICKS : t;
+    return (strict && votes[i]) || Math.abs(t - tick / TICKS) <= tolerance ? tick / TICKS : t;
   });
   return { times: placed, grids };
 }

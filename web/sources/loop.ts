@@ -9,7 +9,8 @@
 //            start in the recording is dropped; a hold still down is let go
 //            at the loop's end. Aligned (`Align`), every act is placed on
 //            the shared clock by the caller's rule (the adaptive grid,
-//            web/sources/tempo.ts), and the length rounds to whole beats
+//            web/sources/tempo.ts), and the length rounds to whole beats;
+//            given a bar, to whole bars (`fitBars`)
 //   play     each step gives the acts whose time it passes, wrapping at the
 //            end, in step with the shared clock where the loop began (its
 //            origin); a muted loop keeps its time and gives nothing.
@@ -102,6 +103,8 @@ export interface Loop {
 export interface Align {
   readonly place: (times: readonly number[], votes: readonly boolean[]) => { times: number[]; grids?: ReadonlyMap<number, string> };
   readonly beat: number;
+  /** Beats in a bar: given, the length is then fitted to whole bars (`fitBars`). */
+  readonly bar?: number;
 }
 
 /** `x` modulo `m`, never negative. */
@@ -199,11 +202,69 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
   for (const i of down.values()) if ("entity" in kept[i]!.act.target) acts.push({ ...kept[i]!.act, down: false, at: length, mark: kept[i]!.mark });
   // In order of time; acts that land together keep the order they came in (a tap's start before its stop).
   acts.sort((a, b) => a.at - b.at);
-  if (placed?.grids === undefined) return { acts, length, origin };
-  // Each grid by the loop's own beat.
-  const grids = new Map<number, string>();
-  for (const [beat, grid] of placed.grids) grids.set(Math.round(wrap(beat - origin, length)) % Math.max(1, Math.round(length)), grid);
-  return { acts, length, origin, grids };
+  let loop: Loop = { acts, length, origin };
+  if (placed?.grids !== undefined) {
+    // Each grid by the loop's own beat.
+    const grids = new Map<number, string>();
+    for (const [beat, grid] of placed.grids) grids.set(Math.round(wrap(beat - origin, length)) % Math.max(1, Math.round(length)), grid);
+    loop = { acts, length, origin, grids };
+  }
+  return align?.bar === undefined ? loop : fitBars(loop, align.bar);
+}
+
+/**
+ * A loop fitted to whole bars of `bar` beats (the owner, step 147: loops are
+ * whole bars, so they never slide against the measure).
+ *   shorter than a bar, and a bar is whole copies of it (1 or 2 beats in 4):
+ *     it repeats to fill the bar, and keeps what it was made from, so ½
+ *     brings the short one back
+ *   any other length: the nearest whole number of bars, at least one. Made
+ *     longer, the end is silence; made shorter, a start past the new end is
+ *     the pattern played again and is dropped, with the rest of its mark,
+ *     and a hold still down there is let go at the end
+ */
+export function fitBars(loop: Loop, bar: number): Loop {
+  const eps = 1e-9;
+  if (Math.abs(loop.length / bar - Math.round(loop.length / bar)) < eps && loop.length >= bar - eps) return loop;
+  if (loop.length < bar && Math.abs(bar / loop.length - Math.round(bar / loop.length)) < eps) {
+    const made = loop.made ?? { acts: loop.acts, length: loop.length, ...(loop.grids ? { grids: loop.grids } : {}) };
+    const { acts, grids } = windowOf(made, bar);
+    return { acts, length: bar, origin: loop.origin, made, ...(grids ? { grids } : {}) };
+  }
+  return cut(loop, Math.max(bar, Math.round(loop.length / bar) * bar));
+}
+
+/**
+ * A loop made `length` long. Longer, the end is silence. Shorter, a mark that
+ * starts past the new end goes with the rest of its mark (it is the pattern
+ * played again), a change of strength past it goes, and a hold still down
+ * there is let go at the end.
+ */
+export function cut(loop: Loop, length: number): Loop {
+  const eps = 1e-9;
+  if (length >= loop.length - eps) return { ...loop, length };
+  const gone = new Set<number>();
+  const started = new Set<number>();
+  for (const act of loop.acts) {
+    if (!act.down || act.mark === undefined || started.has(act.mark)) continue;
+    started.add(act.mark);
+    if (act.at >= length - eps) gone.add(act.mark);
+  }
+  const acts: TimedAct[] = [];
+  const open = new Map<string, TimedAct>();
+  for (const act of loop.acts) {
+    if (act.mark !== undefined && gone.has(act.mark)) continue;
+    // A change of strength past the end goes; a stop there is let go at the end.
+    if (act.down && act.at >= length - eps) continue;
+    const key = keyOf(act.target, act.owner);
+    if (act.down) open.set(key, act);
+    else open.delete(key);
+    acts.push(act.at > length ? { ...act, at: length } : act);
+  }
+  for (const act of open.values()) if ("entity" in act.target) acts.push({ ...act, down: false, at: length });
+  acts.sort((a, b) => a.at - b.at);
+  const grids = loop.grids === undefined ? undefined : new Map([...loop.grids].filter(([beat]) => beat < length));
+  return { acts, length, origin: loop.origin, ...(grids ? { grids } : {}) };
 }
 
 /**

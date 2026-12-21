@@ -9,6 +9,7 @@ import type { LevelLane } from "../sources/levels.ts";
 import type { Part } from "../sources/trim.ts";
 import type { Made } from "../sources/phrase.ts";
 import type { DipPoint } from "../sources/tame.ts";
+import type { Kit } from "../sources/kits.ts";
 
 export interface SoundRecord {
   readonly id: string;
@@ -76,10 +77,16 @@ export interface SoundStore {
   persistent(): boolean;
   /** Whether the sounds are kept in memory only, so they go when the page does. */
   readonly memory: boolean;
+  /** The kits (web/sources/kits.ts), as stored: each is checked as it is read. */
+  kits(): Promise<unknown[]>;
+  putKit(kit: Kit): Promise<void>;
+  removeKit(id: string): Promise<void>;
 }
 
 const DATABASE = "stimmy";
 const SOUNDS = "sounds";
+/** Kits, from version 2 (step 144). */
+const KITS = "kits";
 
 const done = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -88,10 +95,10 @@ const done = <T>(request: IDBRequest<T>) =>
   });
 
 /** A write, settled when its transaction commits (or fails, as when storage is full), not when it is queued. */
-const committed = (db: IDBDatabase, write: (store: IDBObjectStore) => void) =>
+const committed = (db: IDBDatabase, write: (store: IDBObjectStore) => void, name = SOUNDS) =>
   new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(SOUNDS, "readwrite");
-    write(transaction.objectStore(SOUNDS));
+    const transaction = db.transaction(name, "readwrite");
+    write(transaction.objectStore(name));
     transaction.oncomplete = () => resolve();
     transaction.onabort = transaction.onerror = () => reject(transaction.error ?? new Error("not kept"));
   });
@@ -102,11 +109,13 @@ const OPEN_FOR = 5000;
 /** Open the database: rejects where IndexedDB cannot be used (some private windows), is blocked, or is slow. */
 function connect(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const opening = indexedDB.open(DATABASE, 1);
+    const opening = indexedDB.open(DATABASE, 2);
     const timer = window.setTimeout(() => reject(new Error("opening the sounds took too long")), OPEN_FOR);
     opening.onupgradeneeded = (event) => {
       // From nothing to version 1: the sounds' store. Later versions add their own steps here.
       if (event.oldVersion < 1) opening.result.createObjectStore(SOUNDS, { keyPath: "id" });
+      // To version 2: the kits' store; the sounds stay as they are.
+      if (event.oldVersion < 2) opening.result.createObjectStore(KITS, { keyPath: "id" });
     };
     // Another tab holds an older version open: wait for the timer rather than hang.
     opening.onblocked = () => undefined;
@@ -163,17 +172,30 @@ export async function openSoundStore(): Promise<SoundStore> {
     async remove(id) {
       await committed(await open(), (sounds) => sounds.delete(id));
     },
+    async kits() {
+      return (await done((await open()).transaction(KITS, "readonly").objectStore(KITS).getAll())) as unknown[];
+    },
+    async putKit(kit) {
+      await committed(await open(), (kits) => kits.put(kit), KITS);
+    },
+    async removeKit(id) {
+      await committed(await open(), (kits) => kits.delete(id), KITS);
+    },
   };
 }
 
 /** A store in memory, for where IndexedDB cannot be used: kept for this visit only. */
 export function memorySoundStore(): SoundStore {
   const records = new Map<string, SoundRecord>();
+  const kits = new Map<string, Kit>();
   return {
     memory: true,
     persistent: () => false,
     list: async () => [...records.values()].sort((a, b) => a.added - b.added),
     put: async (record) => void records.set(record.id, record),
     remove: async (id) => void records.delete(id),
+    kits: async () => [...kits.values()],
+    putKit: async (kit) => void kits.set(kit.id, kit),
+    removeKit: async (id) => void kits.delete(id),
   };
 }

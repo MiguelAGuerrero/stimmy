@@ -2221,6 +2221,115 @@ After `docs/mockups/inspector-drill.html`. Typing a number to see what it does w
 
 Checked: type check, 446 tests, build. On an emulated iPhone 13, every scene: the tiles, a component level and the crumb menus work (the Mandala 93 tiles; "petal" leaves 40, "arm" 36 in the menu); a slider drag changes a glow's spread live and keeps it on release; pick on overlapping glow and disc lists both above the drawer. On a 1280 × 800 desktop: no crumbs, the strip and the full Inspector with sliders, and the Graph's numbers. No page errors.
 
+### Step 144: kits, a session in one tap (the owner's request)
+
+The owner: "As I add more sounds to the sound library, there's no notion of sound sets or groups. This is moving towards like a sound kit or presets that load assets into the play session." Asked, they chose a kit as a full preset (scene, sounds, pad and tempo), kits that point at sounds, one kit loaded at a time, and starter kits. Mockup: `docs/mockups/kits.html`. The owner said "Build and push" without answering its table of choices: built with the mockup's own answers.
+- **A kit** (`web/sources/kits.ts`, pure): a name, a scene, a tempo and a pad, its sounds by id in order, each perhaps marked to start playing. A starter is a scene, a tempo and four of the synthesizer's presets by name. Changing a starter saves a copy, "Soft (yours)"; the starter stays as it came.
+- **Kept** in IndexedDB beside the sounds: the database's version 2 adds a `kits` store (`web/audio/store.ts`), and a store in memory has kits too. The loaded kit's id is kept in local storage (`stimmy.kit`; empty: no kit).
+- **The Sounds panel** (`web/ui/kits.ts`, `web/ui/sounds.ts`) opens on **Kits**, beside **All sounds**: your kits, the three starters (Soft, Drums, Synths) and All sounds (no kit), each a card with its pad in miniature and Load. **+ Kit** keeps what plays now (this scene, the pad's sounds and the tempo) as a new kit, loaded. A card opens its kit: its name, scene and tempo, and its pad as Play shows it, the scene's shapes first, dashed. Tap a sound, then Earlier, Later, Starts playing or Take out; + ticks sounds from the library in or out. Delete kit has Undo, and its sounds stay.
+- **All sounds** shows each sound's kits as dots, and filters by kit or by In no kit.
+- **The pad** plays the scene's shapes, then the loaded kit's sounds in its order (`padSounds`); with no kit, every sound, as before. Its chip, first in the row of modifiers, names the kit; tapped, it opens a sheet of kits, which warns first if loops are playing.
+- **Loading** stops the loops and the sounds playing, sets the kit's tempo and plays the sounds marked to start. A kit on another scene moves the page there (the scene menu already reloads the page) and carries across the reload, in session storage, the mode it was loaded in and what Undo needs. A toast says what loaded and how many loops stopped, with Undo.
+- **A starter is made the first time it is loaded**: each preset baked as the synthesizer bakes a shot, at the starter's tempo, and kept quietly in the library. A starter whose sound was deleted makes it again when loaded.
+- **A new person**, with no sound, no kit and nothing chosen, starts with Soft loaded, so the pad is never empty.
+- **What follows the loaded kit:** the tempo set from the top bar or by tap tempo, and a scene picked from the menu, are kept in it (not in a starter). A sound imported or made joins it (a starter is copied first). Even out hears the loaded kit's sounds together, not the whole library.
+- **A sound deleted** leaves your kits at once, and its Undo puts it back where it was. The status names the kits it left.
+
+**As built**, against the mockup:
+- The pad's order is changed by **Earlier and Later** on a chosen sound, not by dragging: the buttons work the same by finger and by keyboard. Dragging is not built.
+- A sound starts **playing** with its kit (and loops if it is set to loop); the mockup's **latched** is not built.
+- **Undo brings the kit back, not its loops**, and the warning says so.
+- **Choosing several sounds in All sounds and Add to kit…** is not built: a kit's + does this from the kit.
+- A sound a kit names that is not on this device is **left off the pad**, not shown as a grey zone; the kit's own pad shows it as "not on this device".
+- Starter sounds made across a reload (a kit on another scene) start at the first touch, as browsers start audio only in one.
+
+Checked: type check, 453 tests (6 new: the pad plays a kit's sounds in its order, only those on this device, every sound with no kit; one sound in two kits, moved, set to start, taken out; a starter copied under a free name; kits listed yours first; every starter's scene and presets exist; a stored kit made safe), build. In Chromium on an emulated iPhone 13, from an empty library:
+- Soft is loaded at the first visit: its four sounds are made, and the tempo is 70.
+- Bubble moved earlier and set to start: the change is kept as Soft (yours), loaded, and the pad's zones follow its order.
+- In Play, the chip opens the kits; Drums loads Ripples in Play, its four sounds made, with the toast; Undo goes back to Circle and Soft (yours).
+- With no kit and a wind-up kept, + Kit makes Kit 1 with it; a sound made then joins Kit 1; deleting the wind-up takes it out of Kit 1, and Undo puts it back in its place.
+- No page errors. On a desktop the tempo shows 70 and the Sounds tab shows the kit.
+
+### Step 145: kits as a toolbar on the sound list (the owner's report)
+
+The owner, on a phone, after step 144: "I lost the ability to assign signals to sounds. Previously, there was a list with these phase diagrams for each, but now it's opaque." The Sounds panel opened on Kits, which hid the list of sounds with their marks, and a kit's pad showed only names. Asked, the owner said a kit should be "just a group of sounds to be played in a session" that "scopes what I see in the sounds panel ... just a toolbar, not its own separate view", with a toolbar in place of the chips.
+- **No Kits view, no Kits | All sounds switch, no filter chips.** The Sounds panel is the list again, each sound with its marks over its waveform, as before kits.
+- **The kit is in the toolbar** (`web/ui/kits.ts`): a picker before Even out, Make and Import. Choosing a kit loads it, as the pad's chip does, and the list shows its sounds in its pad's order; All sounds shows every sound. The picker also holds the starters and "+ New kit from what plays".
+- **⋯ beside it opens the kit's settings** under the toolbar: name, scene, tempo, its sounds ticked from the library, and Delete kit. With no kit, it offers a new kit from what plays.
+- **The chosen sound's place in the kit is a toolbar over the list:** ↑ and ↓ (earlier, later on the pad), Starts, and Take out. They replace the kit editor's pad grid and its buttons.
+- A sound imported or made while a kit is loaded still joins it, so the kit is the context the list is edited in.
+- The Play chip and picker, loading, starters, the toast and Undo are as in step 144.
+
+Checked: type check, 453 tests, build. On an emulated iPhone 13: Soft is loaded at the first visit and the list shows its four sounds with their marks; Bubble chosen, then ↑, moves it first (kept as Soft (yours)); Pop unticked under ⋯ leaves the list; All sounds shows all four again, and the Play chip says All sounds. No page errors.
+
+### Step 146: the Sounds panel's toolbar in one row (the owner's report)
+
+The owner: the Make button "seems out of place or not polished". It was a bordered text button beside a bare Import icon, and with Even out, the status and the kit picker the bar wrapped, leaving Make alone on a second row.
+- **One row** on a phone, a small phone and a desktop: the kit picker and ⋯ on the left; Even out, Make and Import on the right, one height, border and radius, ⋯ matched to them.
+- **Make is the main action:** the accent's border and fill, its label kept. Even out is an icon on a phone, labelled on a desktop. Each keeps its name for a screen reader.
+- **What the panel says** ("blip kept ...", Undo) is on a row of its own under the toolbar, and takes no room when there is nothing to say.
+
+Checked: build; on an emulated iPhone 13, iPhone SE and a 1280 px desktop, every control of the toolbar sits on one row, 44 px high. No page errors.
+
+### Step 147: loops land strictly on the grid and last whole bars (the owner's request)
+
+The owner: "Sometimes when using the looper, my beats don't come out in sync of what I want them to." Asked, they said hits land a bit early or late and the loop's length is off. A plan for a loop editor was drawn first (`docs/loop-editor-plan.md`, mockup `docs/mockups/loop-editor.html`); of its two open questions the owner decided: "Recording should be strict to grid alignment and loop lengths should be whole bars."
+- **Strict** (`alignAdaptive(…, strict)`, `web/sources/tempo.ts`): with the grid on, every hit's start lands on the nearest line of its beat's grid however far off it was played. Before, a hit further than the tolerance stayed as played. Each beat still chooses eighths, sixteenths or triplets; strict, a far tap counts by its real distance, so the grid nearest it wins rather than the plainest pulling it onto the hit before it. A release or a change of strength still moves only when close to a line, so a hold keeps about the length it was played.
+- **Whole bars** (`fitBars`, `web/sources/loop.ts`, through `Align.bar`): a loop's length, already rounded to whole beats, is fitted to bars of 4. A loop of 1 or 2 beats repeats to fill a bar, keeping what it was made from, so ½ brings the short one back. Any other length goes to the nearest whole bar, at least one: made longer, the end is silent; made shorter, a hit that starts past the new end is the pattern played again and goes with the rest of its mark, and a hold still down there is let go at the end.
+- **Mix's grid** reads grid on or grid off (was grid auto). Off, a loop keeps the timing and length as played, as before.
+
+Checked: type check, 457 tests (4 new: strict starts and loose releases; 5 beats to 4, the fifth hit dropped, 7 to 8; a hold past a shortened end; 2 beats repeated to a bar and halved back, 3 to 4), build. In Chromium on an emulated iPhone 13 (Circle, Soft): five taps on small circle, a little off, ● Loop let go late, gave a 4-beat loop; two taps a beat apart gave a 4-beat loop with a hit on each beat. No page errors.
+
+### Step 148: Apply becomes Done; cutting for good moves behind ⋯ (the owner's report)
+
+The owner: Apply "seems to be very confusing because I notice I reach for it when I start trimming. So in my head, I apply the trim. I don't flatten all my results." Their choices: the Trim row's last button confirms rather than cuts, and the cut gets another name, out of the row.
+
+- **✓ Done** (`done-trim`, in place of `apply-trim`) confirms the trim: a selection drawn but not yet trimmed to is trimmed to (as Trim does: nothing cut, one Undo step; a selection the same as the part changes nothing), then, on a phone, the Trim tool closes back to the view. It is offered whenever the editor is not recording.
+- **Cut away the rest** is the old Apply, unchanged in what it does (the audio, marks, levels and dip outside the part deleted for good; Undo brings them back while the sound stays chosen). It is the first item of the sound's ⋯ menu, above Clear all edits, in the menu's red, greyed while the whole sound plays. The status after a trim points there ("⋯ Cut away the rest to delete it for good").
+
+Checked: type check, 453 tests, build. On an emulated iPhone 13: Chime, Trim, a selection drawn from 0.46 to 0.93 s, Done: "Trimmed: plays 0.46 s to 0.93 s", the Trim tool closed to the view. ⋯ showed Cut away the rest and Clear all edits; Cut away the rest left it 0.47 s long with Undo offered. No page errors.
+
+### Step 149: a sound says what it gives, not who hears it (the owner's report)
+
+The owner, on Tessellation: "I'm not a fan of these really long lists. A sound should just tell what it outputs." Under its waveform each sound listed every entity that hears it: "→ tile 1, tile 2, … tile 61".
+- **Each row now says what the sound gives** (`web/ui/sounds.ts`): its length, its gain if evened out, then its marks counted by word and its level lanes: "2.0 s · 1 hold (note), 1 beat (hit)".
+- **Who hears it is no longer listed.** Only "heard by nothing" is said, when nothing in the scene listens to its marks.
+
+Checked: type check, 457 tests, build. On an emulated iPhone 13 in Tessellation, the wind-up's row reads "2.0 s · 1 hold (note), 1 beat (hit)". No page errors.
+
+### Step 150: the loop editor, a piano roll of the loops playing (the owner's request)
+
+The owner, after step 147's plan (`docs/loop-editor-plan.md`, mockup `docs/mockups/loop-editor.html`): "Proceed."
+- **Opening it:** a ring on the pad held still for 450 ms (`LONG_PRESS`), or **Edit** in Mix's tools for the chosen loop. It is a sheet as Mix is, a little taller, the pad hidden under it and the scene live above; Done closes it. A ring's tap, its drags and Mix are as they were.
+- **Every playing loop is a row** (`web/ui/loop-editor.ts`), not one loop's stems: each zone loops on its own, so lining a kick up with a snare means seeing both. Each row is drawn where it plays on the shared clock, round its own length, so loops line up; a loop shorter than the longest shows again, faintly, after itself, past a hatched line. The row held long opens in hand: the length, slide and strength act on it, and tapping a row's name takes another in hand. A rolling loop is shown and not edited.
+- **A hit** (`hitsOf`, `web/sources/edit.ts`) is what one press made: a group's copies together, and a tap that became a hold as one, so it moves as one. A tap is a short block, a hold as long as held, a sound a dot.
+- **On a lane:** a hit dragged moves on the snap grid, the clock's grid, and its stop follows; a hold's right edge dragged stretches it (at least a sixteenth, never past the loop's end); a tap chooses a hit; an empty step tapped makes a copy of the row's nearest hit there. The drag shows as it goes and applies on lifting.
+- **The toolbar:** Snap 1/8, 1/16 (first), 1/3 or off; Quantize the chosen hit, or every hit of every loop, by 50, 75 or 100%; the row's length − and + a bar (`cut`, `web/sources/loop.ts`: what starts past a new end goes, a hold there is let go at it); ◂ ▸ slide the row's loop a snap step earlier or later (its origin moves: nothing wraps).
+- **The chosen hit:** Delete, Duplicate (to the next free step) and its Trig, the conditions Mix already has, stepped through. Strength: the row in hand's hits as bars under the lanes, dragged up and down; a hold's changes of strength keep their share.
+- **Applied at once** (`reshape`, as halving does), so the loop is heard changed on its next pass. Undo in the sheet steps back through every change made since it opened. Keys: ← and → move the chosen hit a snap step, Delete removes it.
+- **Made editable on opening** (`editable`): a loop repeated to fill a bar (step 147) gets a mark for each copy, so each copy moves on its own, and its trigs are carried across; what it was made from is forgotten, so ½ and ×2 work from the edit.
+- **The first loop's first hit is a bar's 1:** when the first loop sets the tempo, the clock now moves onto a bar line (`ontoBar`, `web/sources/catch.ts`), not only a beat, so the editor's ruler starts where the person started.
+
+**As built**, against the mockup:
+- Rows are loops, not one loop's stems (above).
+- **Ghosts** (where each hit was played) are not built: a loop does not keep its times as played.
+- The length is changed a bar at a time by − and +; dragging the end handle is not built. What falls past a shortened end goes at once, with Undo, rather than being greyed until Done.
+- Slide is ◂ ▸, not a drag of the ruler. The pad's Undo after Done is not built; Undo is in the sheet.
+- Automation lanes are the next stage.
+
+Checked: type check, 464 tests (7 new: editable marks and their trigs; hits of a tap become a hold, a group and a sound; move wrapping and stopping at the end; stretch, remove, copy and strength; quantize by an amount on the clock's grid, snap, slide; cut; the first loop onto a bar line), build. In Chromium on an emulated iPhone 13: a loop of small circle and one of Chime recorded; a long press on small circle's ring opens the editor with both as rows, the first hit at the bar's 1; a hit dragged moves a snap step and is chosen; an empty step tapped adds a copy; + makes it 2 bars and Undo 1 again; Delete, Quantize all and Done work, and the pad comes back. On a 1280 × 800 desktop the editor opens from Mix's Edit. No page errors.
+
+### Step 151: Roll and Echo kept on single sounds, and the pad's scroll bar off the zones (the owner's report)
+
+The owner: "the effects are a little bit awkward to use ... they apply universally across all the sounds, where sometimes I just want to have it applied to a specific sound. Also, scrolling on large lists like this is awkward because the virtual scroll bar overlaps with the cards themselves." Asked, they chose: tap the effect, then tap the sounds; and an effect stays on a sound until removed.
+- **A tap on Roll or Echo arms it** (`web/ui/looper.ts`): the button glows and says "pick", the zones turn dashed, and a hint bar over them says "Tap sounds to roll them; tap again to stop", with All and Done. A zone tapped while armed takes the effect, or loses it, and plays nothing. Done, or the button tapped again, ends choosing.
+- **Kept on a zone until removed:** the zone shows ⟳ (roll) or ◌ (echo) and a brighter border; the button says "on 2". Its live acts and its loop roll or echo, and a loop made on it later rolls too. A sound kept rolling rolls while its zone is pressed and stops when the finger lifts (`endRepeat` in `web/sources/fx.ts`): a sound gives no release, so before it would have repeated until Roll was let go.
+- **Held, Roll and Echo work as before:** on the zones played meanwhile, or with none played, on everything; together with what is kept.
+- Loading another kit drops what was kept: its zones are other sounds.
+- **The scroll bar:** the zones leave 10 px on the right, with a stable gutter, so the bar never lies over them. The modifiers' small labels are shorter ("tap/hold", "hold, play") and cut with an ellipsis rather than spilling into the next button.
+
+Checked: type check, 465 tests (1 new: a roll kept on one zone repeats only it, and its repeat ends when the finger lifts), build. On an emulated iPhone 13 in Play: a tap on Roll shows the hint and "pick"; Bubble tapped shows ⟳; Done leaves Roll saying "on 1"; Echo held is momentary as before; the zones end 10 px before the scroll area's edge. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
