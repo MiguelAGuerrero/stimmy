@@ -227,3 +227,26 @@ Mockup: `docs/mockups/rehearse.html`, screenshot `docs/mockups/rehearse.png`.
 - Leaving Play throws a rehearsal away.
 
 **As built (step 127):** the first loop follows the phrase's tempo. A phrase played off the app's beat looped with a gap, because a loop's length rounds to whole beats. Now, with nothing else looping and the grid on, lifting a phrase sets the tempo from its pulse and moves the beat onto its start, as Ableton's Capture does.
+
+## A performance pad (proposed)
+
+The owner, after the rehearsal: "I kind of expected an interactive surface where gestures drive the looping and modification of each signal, but this just seems like an editor with extra steps." Their answers:
+- **Where:** a performance pad.
+- **What loops:** each signal on its own.
+- **How a loop is made:** hold to loop.
+- **What gestures change:** speed, halve and double, fade and mute, stutter and echo, strength and timing.
+
+The pad:
+- **A zone per signal** the scene listens to: each shape's tap and hold, and each sound. The scene plays dimmed behind it.
+- **One finger plays** the signal.
+- **Hold to loop:** a thumb resting in a zone, while another finger plays, catches that signal. Lifting the thumb loops it at once.
+- **Two fingers change a looping zone:**
+  - Pinch halves or doubles it; a twist sets its speed.
+  - A drag up or down sets its strength; sideways nudges its timing.
+  - Held still, it echoes; a tap mutes it.
+- **Rubbing one finger** stutters it.
+- **A swipe down out of the zone** fades it pass by pass.
+- Every change is momentary or latched.
+- It takes the place of the ribbon, the rehearsal and the orbs. Mix stays.
+
+Mockup: `docs/mockups/perform-pad.html`, screenshot `docs/mockups/perform-pad.png`.

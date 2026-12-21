@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of a performance pad: a zone for each signal the scene
+  listens to, where gestures loop each signal on its own and change it
+  (docs/loops-plan.md, "A performance pad"). Not the app: nothing runs, the
+  zones and loops are invented. The screenshot in this folder was taken from it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: a performance pad (mockup)</title>
+<style>
+  :root { --bg: #07070c; --tile: #151724; --line: #262a3d; --text: #e4e6f0; --dim: #8a8fa8; --accent: #8f96ff; --moment: #ff8c9a; --source: #ffd35a; --keep: #7cf0c0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 14px system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  h2 { margin: 30px 0 4px; font-size: 16px; font-weight: 600; }
+  .lede { margin: 0 0 18px; color: var(--dim); max-width: 980px; line-height: 1.45; }
+  .row { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
+  figure { margin: 0; width: 300px; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { position: relative; width: 300px; height: 580px; overflow: hidden; border: 1px solid #333; border-radius: 30px; background: radial-gradient(circle at 50% 34%, #1d2233 0, #0b0d15 48%, var(--bg) 70%); }
+  .phone.rec { border-color: #3a7a62; }
+  .tag { position: absolute; top: 14px; left: 14px; z-index: 5; padding: 5px 10px; border-radius: 12px; background: #1e2448; color: #c8d0ff; font-size: 12px; }
+  .tag.best { background: #173d31; color: #b8f5dc; }
+  .edit { position: absolute; top: 12px; right: 12px; padding: 7px 11px; border-radius: 10px; border: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+  .circle { position: absolute; left: 90px; top: 150px; width: 120px; height: 120px; border-radius: 50%; background: #c5c8f4; box-shadow: 0 0 60px 26px #232a44; }
+  .finger { position: absolute; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ffffffcc; background: #ffffff26; }
+  .finger.ghost { opacity: 0.45; border-style: dashed; }
+  .pads { position: absolute; left: 12px; right: 12px; bottom: 14px; display: flex; gap: 8px; }
+  .pad { flex: 1; height: 54px; border-radius: 14px; background: var(--tile); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  .mixbtn { position: absolute; right: 12px; bottom: 80px; height: 38px; padding: 0 12px; border-radius: 19px; display: flex; align-items: center; gap: 7px; background: #12131ccc; border: 1px solid #2e3250; font-size: 12px; }
+  .mixbtn .dot { width: 6px; height: 6px; border-radius: 50%; background: #3a3f5c; }
+  /* An orb: a loop in the scene. Its marks ride its rim; a playhead sweeps. */
+  .orb { position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; }
+  .orb svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .orb .len { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #dfe2ff; }
+  .orb.dim { opacity: 0.35; }
+  .orb.small { width: 54px; height: 54px; margin: -27px 0 0 -27px; }
+  .orb.big { width: 104px; height: 104px; margin: -52px 0 0 -52px; }
+  .label { position: absolute; padding: 4px 9px; border-radius: 9px; background: #000c; font: 600 12px ui-monospace, Menlo, monospace; white-space: nowrap; transform: translateX(-50%); }
+  /* Always listening: what you just played, as a faint ribbon along the bottom of the scene. */
+  .ribbon { position: absolute; left: 12px; right: 12px; bottom: 132px; height: 34px; }
+  .ribbon svg { width: 100%; height: 100%; display: block; }
+  .keep { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); height: 40px; padding: 0 16px; border-radius: 20px; display: flex; align-items: center; gap: 8px; background: #10231c; border: 1px solid #3a7a62; color: #c9f7e4; font-size: 13px; }
+  .keep.hot { background: #1a4a39; border-color: var(--keep); box-shadow: 0 0 22px #7cf0c066; }
+  .keep i { font-style: normal; font-size: 15px; }
+  .arrow { position: absolute; color: #ffffffaa; font-size: 26px; }
+  .note { position: absolute; left: 12px; right: 12px; top: 60px; text-align: center; font-size: 12px; color: var(--dim); }
+  .edge { position: absolute; inset: 0; border-radius: 30px; box-shadow: inset 0 0 0 2px #ff8c9a55, inset 0 0 60px #ff8c9a22; pointer-events: none; }
+  .zone { position: absolute; border-radius: 50%; border: 1px dashed #ffffff22; }
+  /* Strip (option B) and lane (option C). */
+  .strip { position: absolute; left: 12px; right: 12px; bottom: 80px; display: flex; gap: 10px; align-items: center; }
+  .round { width: 48px; height: 48px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #12131ccc; border: 1px solid #2e3250; color: var(--dim); font-size: 11px; }
+  .mini { width: 48px; height: 48px; flex: none; position: relative; }
+  .mini svg { width: 48px; height: 48px; }
+  .lane { position: absolute; left: 12px; right: 12px; bottom: 80px; }
+  .lane .track { position: relative; height: 40px; margin-bottom: 6px; border-radius: 10px; background: #0d0e16; border: 1px solid var(--line); overflow: hidden; }
+  .lane .track .mark { position: absolute; top: 9px; width: 4px; height: 20px; border-radius: 2px; }
+  .lane .track .head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+  .lane .track .name { position: absolute; left: 8px; top: 12px; font-size: 11px; color: var(--dim); }
+
+  .padview { position: absolute; left: 10px; right: 10px; top: 56px; bottom: 80px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 8px; }
+  .zone { position: relative; border-radius: 18px; border: 1px solid #2e3350; background: #0b0d18cc; overflow: hidden; }
+  .zone .nm { position: absolute; left: 10px; top: 8px; font-size: 12px; color: #c8ccff; }
+  .zone .nm small { display: block; color: var(--dim); font-size: 10px; margin-top: 1px; }
+  .zone .rg { position: absolute; right: 8px; bottom: 8px; width: 46px; height: 46px; }
+  .zone .rg svg { width: 100%; height: 100%; }
+  .zone.live { border-color: #8f96ff; background: #151a3acc; box-shadow: inset 0 0 30px #8f96ff33; }
+  .zone.rec { border-color: #ff5c6c; background: #2a0f16cc; box-shadow: inset 0 0 30px #ff5c6c44; }
+  .zone.looping { border-color: #7cf0c0; background: #0f2a22cc; }
+  .zone.muted { opacity: 0.4; }
+  .zone .badge { position: absolute; right: 10px; top: 8px; padding: 2px 7px; border-radius: 8px; font: 600 11px ui-monospace, Menlo, monospace; background: #000a; }
+  .zone .bar { position: absolute; left: 10px; bottom: 10px; width: 60px; height: 4px; border-radius: 2px; background: #ffffff22; }
+  .zone .bar i { display: block; height: 100%; border-radius: 2px; background: #7cf0c0; }
+  .finger.s { width: 30px; height: 30px; }
+  .rib { position: absolute; left: 12px; right: 12px; bottom: 22px; display: flex; justify-content: space-between; align-items: center; }
+  .rib span { height: 38px; padding: 0 12px; border-radius: 19px; display: flex; align-items: center; gap: 6px; background: #12131ccc; border: 1px solid #2e3250; font-size: 12px; }
+  .rib span.on { border-color: #8f96ff; color: #dfe2ff; }
+  .scene-dim { position: absolute; inset: 0; background: radial-gradient(circle at 50% 34%, #c5c8f433 0, transparent 30%); }
+  table.cheat { border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  table.cheat td { padding: 6px 14px 6px 0; border-bottom: 1px solid #1c1f30; vertical-align: top; color: var(--dim); }
+  table.cheat td:first-child { color: var(--text); white-space: nowrap; }
+</style>
+</head>
+<body>
+<h1>A performance pad: gestures loop and bend each signal (mockup)</h1>
+<p class="lede">The owner's answers: a performance pad; each signal looped on its own; hold to loop; and speed, halve and double, fade and mute, stutter and echo, strength and timing, all by gesture. The pad takes the place of the ribbon, the rehearsal and the orbs as the way to loop. Mix stays for what gestures do not reach (trigs, slices, the XY pad, the tempo).</p>
+<div class="row">
+  <figure><div class="phone"><span class="tag">Pad</span><div class="scene-dim"></div><div class="padview"><div class="zone live"><span class="nm">circle<small>tap</small></span><div class="finger s" style="left:60px;top:70px"></div></div><div class="zone "><span class="nm">circle<small>hold</small></span></div><div class="zone "><span class="nm">small circle<small>tap</small></span></div><div class="zone "><span class="nm">ring<small>tap</small></span></div><div class="zone "><span class="nm">wind-up<small>sound</small></span></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div></div><figcaption><b>Play → Pad</b>: a zone for each signal the scene listens to: each shape's tap and hold, each sound. The scene plays dimmed behind. <b>A finger in a zone plays that signal</b>, as touching the shape or pad would.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">Hold to loop</span><div class="scene-dim"></div><div class="padview"><div class="zone rec"><span class="nm">circle<small>tap</small></span><span class=badge>beat 3</span><div class=rg><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#ff5c6c" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><circle cx="58" cy="32" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="14" y2="40" stroke="#fff" stroke-width="2.5"/></svg></div><div class="finger" style="left:12px;top:100px"></div><div class="finger s" style="left:90px;top:50px"></div></div><div class="zone "><span class="nm">circle<small>hold</small></span></div><div class="zone "><span class="nm">small circle<small>tap</small></span></div><div class="zone "><span class="nm">ring<small>tap</small></span></div><div class="zone "><span class="nm">wind-up<small>sound</small></span></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div></div><figcaption><b>Rest a thumb in the zone and play with another finger</b>: what you play on that signal is caught, the zone counting beats. Only that signal: each zone loops on its own.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">Lift: it loops</span><div class="scene-dim"></div><div class="padview"><div class="zone looping"><span class="nm">circle<small>tap</small></span><span class=badge>4♩</span><div class=rg><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#7cf0c0" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><circle cx="58" cy="32" r="4.5" fill="#ff8c9a"/><circle cx="32" cy="58" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="46" y2="14" stroke="#fff" stroke-width="2.5"/></svg></div></div><div class="zone "><span class="nm">circle<small>hold</small></span></div><div class="zone "><span class="nm">small circle<small>tap</small></span></div><div class="zone "><span class="nm">ring<small>tap</small></span></div><div class="zone looping"><span class="nm">wind-up<small>sound</small></span><span class=badge>2♩</span><div class=rg><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#ffd35a" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="14" y2="32" stroke="#fff" stroke-width="2.5"/></svg></div></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div></div><figcaption><b>Lift the thumb</b> and the zone loops at once, fitted to the beat (the first loop sets the tempo). Its ring sits in the zone. Each zone has its own loop and length: here the circle's taps over 4 beats, the wind-up over 2.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">Two fingers: shape it</span><div class="scene-dim"></div><div class="padview"><div class="zone looping"><span class="nm">circle<small>tap</small></span><span class=badge>×2 · 8♩</span><div class=rg><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#7cf0c0" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><circle cx="58" cy="32" r="4.5" fill="#ff8c9a"/><circle cx="32" cy="58" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="46" y2="14" stroke="#fff" stroke-width="2.5"/></svg></div><div class="finger s" style="left:20px;top:40px"></div><div class="finger s" style="left:110px;top:110px"></div></div><div class="zone "><span class="nm">circle<small>hold</small></span></div><div class="zone "><span class="nm">small circle<small>tap</small></span></div><div class="zone "><span class="nm">ring<small>tap</small></span></div><div class="zone looping"><span class="nm">wind-up<small>sound</small></span><span class=badge>speed ×1.5</span><div class=rg><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#ffd35a" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="50" y2="20" stroke="#fff" stroke-width="2.5"/></svg></div><div class="finger s" style="left:40px;top:30px"></div><div class="finger s" style="left:95px;top:80px"></div><span class="arrow" style="left:70px;top:40px">↻</span></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div></div><figcaption><b>On a looping zone, two fingers change it</b>, never play it. <b>Pinch</b>: halve or double. <b>Twist</b>: speed, from half to twice. Let go at once and it stays; held, it goes back when you let go.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">Strength · timing</span><div class="scene-dim"></div><div class="padview"><div class="zone looping"><span class="nm">circle<small>tap</small></span><span class=badge>70% · +⅛</span><div class=rg><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#7cf0c0" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><circle cx="58" cy="32" r="4.5" fill="#ff8c9a"/><circle cx="32" cy="58" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="46" y2="14" stroke="#fff" stroke-width="2.5"/></svg></div><div class="bar"><i style="width:70%"></i></div><div class="finger s" style="left:50px;top:60px"></div><div class="finger s" style="left:90px;top:60px"></div><span class="arrow" style="left:70px;top:22px">↕</span><span class="arrow" style="left:120px;top:58px">↔</span></div><div class="zone "><span class="nm">circle<small>hold</small></span></div><div class="zone "><span class="nm">small circle<small>tap</small></span></div><div class="zone "><span class="nm">ring<small>tap</small></span></div><div class="zone "><span class="nm">wind-up<small>sound</small></span></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div></div><figcaption><b>Two fingers dragged up or down</b>: how strong it plays. <b>Sideways</b>: nudge it earlier or later, a sixteenth at a time. The badge says what you set.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">Stutter · echo · mute · fade</span><div class="scene-dim"></div><div class="padview"><div class="zone looping"><span class="nm">circle<small>tap</small></span><span class=badge>rolling ¼</span><div class=rg><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#7cf0c0" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><circle cx="58" cy="32" r="4.5" fill="#ff8c9a"/><circle cx="32" cy="58" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="46" y2="14" stroke="#fff" stroke-width="2.5"/></svg></div><div class="finger s" style="left:60px;top:60px"></div><span class="arrow" style="left:30px;top:60px">⇆</span></div><div class="zone looping"><span class="nm">circle<small>hold</small></span><span class=badge>echo</span><div class=rg><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#7fb0ff" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><circle cx="58" cy="32" r="4.5" fill="#ff8c9a"/><circle cx="32" cy="58" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="46" y2="14" stroke="#fff" stroke-width="2.5"/></svg></div><div class="finger s" style="left:40px;top:60px"></div><div class="finger s" style="left:80px;top:60px"></div></div><div class="zone looping muted"><span class="nm">small circle<small>tap</small></span><span class=badge>muted</span><div class=rg><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#7cf0c0" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><circle cx="58" cy="32" r="4.5" fill="#ff8c9a"/><circle cx="32" cy="58" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="46" y2="14" stroke="#fff" stroke-width="2.5"/></svg></div></div><div class="zone "><span class="nm">ring<small>tap</small></span></div><div class="zone looping"><span class="nm">wind-up<small>sound</small></span><span class=badge>fading</span><div class=rg><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#ffd35a" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="14" y2="32" stroke="#fff" stroke-width="2.5"/></svg></div><span class="arrow" style="left:70px;top:70px">↓</span></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div></div><figcaption><b>Rub one finger</b> back and forth: it stutters (rolls) while you rub. <b>Hold two fingers still</b>: it echoes while held. <b>Two-finger tap</b>: mute. <b>Swipe down out of the zone</b>: it fades away pass by pass; up: it stops fading.</figcaption></figure>
+</div>
+<h2>The gestures, in one place</h2>
+<table class="cheat">
+<tr><td>One finger</td><td>plays the signal: a tap, or a hold for as long as it is held</td></tr>
+<tr><td>Thumb resting + another finger playing</td><td>catches what you play on this signal; lift the thumb and it loops (playing again over a loop replaces it)</td></tr>
+<tr><td>Two-finger pinch</td><td>halve or double</td></tr>
+<tr><td>Two-finger twist</td><td>speed, ½ to ×2</td></tr>
+<tr><td>Two-finger drag up / down</td><td>strength</td></tr>
+<tr><td>Two-finger drag sideways</td><td>timing, a sixteenth at a time</td></tr>
+<tr><td>Two fingers held still</td><td>echo while held</td></tr>
+<tr><td>One finger rubbed back and forth</td><td>stutter (roll) while rubbing</td></tr>
+<tr><td>Two-finger tap</td><td>mute or unmute</td></tr>
+<tr><td>Swipe down out of the zone / up</td><td>fade away pass by pass / stop fading</td></tr>
+</table>
+<p class="lede" style="margin-top:14px">Every change is momentary or latched, as the effects are: lift at once and it stays; hold and it goes back on lifting.</p>
+</body>
+</html>
