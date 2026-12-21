@@ -1890,6 +1890,29 @@ Checked: type check, 406 tests (1 new: the report's taps now loop as 4 starts ha
 - The loop played 10 starts in 5 s, one about every beat, with no gap.
 - No page errors.
 
+### Step 128: the performance pad replaces the looper (docs/loops-plan.md, "A performance pad")
+
+The owner, after the review in `docs/mockups/perform-pad-review.html`: "the pad should replace the looper. Half and double can be in the mix. Also, the mix is awkwardly chipped in the UI, just taking up a line space unnecessarily." Their answers: the pad sits in the lower half with the scene above it; a loop's Mix opens from a small button on its zone.
+- **Play is now the scene above the pad.** The ribbon, the rehearsal, the orbs and the soundboard are gone (`web/ui/soundboard.ts` deleted); sounds are zones.
+- **Three rules:**
+  - A finger on a zone plays it.
+  - Hold a modifier (● Loop, Roll, Echo) and play zones.
+  - Drag a loop's ring.
+- **● Loop catches** what is played while held, and each zone played loops on its own (`web/sources/catch.ts`, replacing `listen.ts`). The first loop sets the tempo as in step 127.
+- **Roll and Echo act on the zones played while they are held,** or on everything (`rollOnly`, `echoOnly` in `web/sources/fx.ts`).
+- **A ring dragged** across bends speed, up and down strength, and down off its zone lets the loop go, with Undo in the zone. Tapped, it mutes.
+- **Mix opens from a zone's ⋯,** chosen on that loop, or from the ⋯ beside the modifiers. Its cards and tools name loops by their zone ("circle's loop").
+
+Checked: type check, 406 tests (6 for catching replace 7 for listening; 1 new for zone-scoped echo and roll), build. On an emulated iPhone:
+- Two zones (circle, small circle) and the modifiers showed under the scene.
+- Holding ● Loop while tapping the circle's zone four times marked it as caught. On letting go, it looped.
+- Dragging its ring right and down read ×2 · 71%. A tap on the ring muted it.
+- Its ⋯ opened Mix with its card chosen.
+- Dragging the ring below the zone let the loop go, and Undo brought it back.
+- Echo held while playing the small circle scoped the echo to that zone. A tap latched Echo; a second tap turned it off.
+- On its side, the pad took the right of the screen.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

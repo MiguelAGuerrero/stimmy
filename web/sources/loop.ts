@@ -133,7 +133,7 @@ export interface LoopPlay {
   fill: boolean;
   /** How fast it plays against the shared clock: 1, in step. Any other rate drifts until `reshape` puts it back in step. */
   rate: number;
-  /** How loud it plays, 0 to 1, apart from its decay: where its orb sits in the scene (web/sources/listen.ts, `levelAt`). */
+  /** How loud it plays, 0 to 1, apart from its decay: its ring on the pad, dragged up and down (web/ui/looper.ts). */
   gain: number;
 }
 

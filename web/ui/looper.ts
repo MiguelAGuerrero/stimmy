@@ -1,28 +1,28 @@
-// The looper: loops of what the person does, played back over and over, and
-// the effects on them and on what is played now (docs/loops-plan.md, mockups
-// docs/mockups/loops.html, docs/mockups/dj.html and docs/mockups/mix.html).
+// The looper: the performance pad in Play, loops of what the person does
+// played back over and over, and the effects on them and on what is played
+// now (docs/loops-plan.md, "The performance pad"; mockup
+// docs/mockups/perform-pad-review.html; Mix after docs/mockups/mix.html).
 //
-// Play stays quiet (docs/mockups/loop-objects.html). It is always listening
-// (web/sources/listen.ts): nothing is armed.
-//   the ribbon  what you just did, faint above the pads, older to the left;
-//               the phrase a swipe would take is the brighter part. Swiped
-//               up, that phrase lifts into the scene as a ghost
-//   a ghost     the phrase rehearsed (docs/mockups/rehearse.html): it loops,
-//               in step and heard, but is not kept. The ribbon opens into a
-//               lane whose handles move where it starts and ends; a pinch
-//               halves or doubles it. Flicked up or dragged into the scene,
-//               it is kept there, an orb; dragged back down, it is gone
-//   an orb      each loop, in the scene where you played it: a playhead going
-//               round its rim, a mark for each act (a tick for a moment, an
-//               arc for a hold, a dot for a source started). Only its rim is
-//               touched; a tap in its middle reaches the scene.
-//                 tap      mute or unmute
-//                 drag     place it: full in the middle, quieter to the edge
-//                 pinch    out doubles, in halves (a second finger anywhere);
-//                          let go at once it stays, held it goes back
-//                 flick    away, or off the scene: it echoes out (Undo)
-//                 hold     Mix, with it chosen
-//   Mix         opens Mix; its dot lights while an effect is on
+// The pad sits under the scene, the scene live above it. Three rules:
+//   a zone       one for each thing the scene can be played with: each shape
+//                (a group of copies, such as tiles ×61, is one) and each
+//                sound. A finger on it plays it: a short press a tap, a long
+//                one a hold, as on the scene itself
+//   a modifier   held, it acts on the zones played meanwhile; tapped, it
+//                stays on until tapped again (latched)
+//                  ● Loop  what is played is caught; let go, each zone played
+//                          loops on its own, fitted to the beat. The first
+//                          loop sets the tempo from its own pulse
+//                  Roll    what is played and those zones' loops repeat
+//                          every quarter beat
+//                  Echo    what is played and those zones' loops echo
+//                with no zone played, Roll and Echo act on everything
+//   a ring       a looping zone's loop, its playhead going round. Dragged
+//                across, it plays slower or faster (½ to ×2); up and down,
+//                stronger or softer; down off its zone, it echoes out, with
+//                Undo in the zone. Tapped, it is muted or played again. Its
+//                ⋯ opens Mix on it
+//   ⋯            at the end of the modifiers: Mix, on every loop
 //
 // Mix is a sheet of its own over the lower part of the screen, the scene live
 // and touchable above it. Its header holds the tempo (tapped three times or
@@ -47,33 +47,30 @@
 // held back.
 // Loops are live only.
 
-import type { Acts, Target } from "../acts.ts";
-import { advance, CONDITIONS, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
-import { canKeep, forget, hear as listenTo, levelAt, loopOf, ontoBeat, periodFor, phraseOf, phraseStart, pulseOf, retime, startListening, type Phrase } from "../sources/listen.ts";
+import { soundSource, type Acts, type Target } from "../acts.ts";
+import { advance, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
+import { catchAct, caught, ontoBeat, periodFor, pulseOf, retime, startCatch, type Catch } from "../sources/catch.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { busy, createFx, due, echoOut, hear, passes, pending, ROLL, setRoll } from "../sources/fx.ts";
 import { alignAdaptive, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
+import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
 /** Each grid's colour on a ring's beat dots: eighths plain, sixteenths and triplets told apart. */
 const GRID_COLOURS: Readonly<Record<string, string>> = { "1/8": "#8a9aff", "1/16": "#6bdfb0", "1/3": "#ffc46b" };
-import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
-
-/** Milliseconds an orb is held before Mix opens on it. */
-const HOLD_FOR = 500;
-/** Pixels a finger moves before a touch on an orb is a drag, not a tap. */
+/** Milliseconds a press on a zone lasts before it is a hold (web/ui/gestures.ts, HOLD_AFTER). */
+const HOLD_FOR = 250;
+/** Milliseconds a modifier is pressed for, at most, to latch it: longer, it lasts only while held. */
+const LATCH_WITHIN = 350;
+/** CSS pixels a ring moves before it is a drag, not a tap. */
 const DRAG_FROM = 8;
-/** A lift this fast, in pixels a millisecond, flicks an orb away. */
-const FLICK = 0.9;
-/** A pinch this far apart, as a share of where it began, doubles; this close, halves. */
-const PINCH_OUT = 1.35;
-const PINCH_IN = 0.74;
-/** A pinch held this long, in milliseconds, after it doubled or halved, goes back when let go. */
-const PINCH_HELD = 1000;
-/** Beats of the ribbon: what is shown of what was heard. */
-const RIBBON = 8;
-/** Pixels a finger moves up from the ribbon before the phrase lifts. */
-const LIFT_FROM = 24;
-/** Seconds Undo is offered after a loop is flicked away. */
+/** CSS pixels across for one step of speed, and down for the whole of strength. */
+const SPEED_STEP = 36;
+const STRENGTH_SPAN = 140;
+/** The softest a ring is dragged down to: below, it would be silent and look gone. */
+const SOFTEST = 0.1;
+/** CSS pixels below its zone a ring is dragged to let its loop go. */
+const LET_GO_BELOW = 14;
+/** Seconds Undo stays in a zone after its loop was let go. */
 const UNDO_FOR = 6;
 /** How fast a loop can fade: the share of strength each pass loses. Slow ends after about 28 passes, fast after about 8. */
 const FADES = [
@@ -81,14 +78,23 @@ const FADES = [
   { name: "slow", decay: 0.1 },
   { name: "fast", decay: 0.3 },
 ] as const;
-/** A ring's length in beats, as shown: whole, or to a sixteenth. */
+/** A length in beats, plainly: "4", "1.5", ".25". */
 const beatsText = (beats: number) => (Number.isInteger(beats) ? String(beats) : beats < 1 ? `${+beats.toFixed(3)}`.replace(/^0/, "") : beats.toFixed(2).replace(/0$/, ""));
-/** The colour of a source started (a sound): the clip editor's handle yellow. */
+/** Sounds' marks on a ring are dots, in the sounds' colour. */
 const SOURCE_COLOUR = "#ffd35a";
 const SVG = "http://www.w3.org/2000/svg";
 const R = 27;
 
+/** A thing the pad plays: a shape (one entity, or a group's copies) or a sound. */
+export type Thing =
+  | { readonly key: string; readonly name: string; readonly entities: readonly string[] }
+  | { readonly key: string; readonly name: string; readonly sound: string };
+
 export interface LooperHooks {
+  /** What the pad plays, in order: each shape the scene can be played with, and each sound. */
+  readonly things: () => readonly Thing[];
+  /** The inputs a tap and a hold give a shape (web/bindings.ts). */
+  readonly touch: { readonly tap: string; readonly hold: string };
   /** A source's name for people: a sound's own name for `sound:<id>`. */
   readonly sourceName?: (source: string) => string;
   /** The sounds that have slices (a beat or more): each with its slices in seconds, and its waveform (peaks over its length). */
@@ -103,18 +109,16 @@ export interface LooperHooks {
   readonly period: () => number;
   /** Set it, from tap tempo. */
   readonly setPeriod: (period: number) => void;
-  /** The scene's surface: where it is touched says where a kept loop's orb goes. */
-  readonly scene?: HTMLElement;
 }
 
 export interface Looper {
   /** Move every loop on by one engine step, doing its acts. */
   step(dt: number): void;
-  /** Draw the ribbon and the orbs again. Cheap: call every frame. */
+  /** Draw the pad and its rings again. Cheap: call every frame. */
   update(): void;
-  /** Whether anything is heard lately or playing, so the page does not rest. */
+  /** Whether anything is playing or being caught, so the page does not rest. */
   active(): boolean;
-  /** Play mode ended: Mix closes. */
+  /** Play mode ended: what is caught is dropped, what is pressed let go, and Mix closes. */
   leave(): void;
 }
 
@@ -171,34 +175,24 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const now = () => beats + (seconds() - wallAt) / hooks.period();
   /** Whether what loops record lands on the adaptive grid. */
   let aligned = true;
-  /** What the person did lately, for Keep. */
-  const listening = startListening();
-  /** Whether anything was heard within the ribbon's span: the clock runs, and the ribbon moves. */
-  const heardLately = () => listening.acts.length > 0 && now() - listening.acts.at(-1)!.at < RIBBON;
-  acts.listen((act) => {
-    // The clock may have rested with the page: it carries on from here.
-    if (rings.length === 0 && !busy(fx) && !heardLately()) wallAt = seconds();
-    listenTo(listening, act, now());
-  });
   let count = 0;
   interface Ring {
     play: LoopPlay;
-    /** Its orb in the scene. */
-    element: HTMLDivElement;
+    /** The zone it loops: its key. */
+    zone: string;
+    /** As people call it: its zone's name. */
+    name: string;
+    /** Its picture in the zone. */
     svg: SVGSVGElement;
     head: SVGCircleElement;
     trail: SVGPathElement;
-    length: HTMLSpanElement;
-    /** Where its orb sits: a share of the scene's width and height. */
-    x: number;
-    y: number;
     /** Its card in Mix's Loops. */
     card: HTMLDivElement;
     cardSvg: SVGSVGElement;
     cardHead: SVGCircleElement;
     cardInfo: HTMLElement;
     cardMute: HTMLButtonElement;
-    /** Its number, as people call it ("Loop 2"). */
+    /** Its number: its owner's ("loop 2 "). */
     n: number;
     echoing?: boolean;
   }
@@ -211,55 +205,27 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     return it;
   };
 
-  // ---- Play: the ribbon, Keep and Mix; the orbs in the scene ----
-  const ribbon = document.createElementNS(SVG, "svg");
-  ribbon.setAttribute("class", "loop-ribbon");
-  ribbon.setAttribute("viewBox", "0 0 160 24");
-  ribbon.setAttribute("preserveAspectRatio", "none");
-  ribbon.setAttribute("aria-hidden", "true");
-  const ribbonHint = el("p", "loop-hint", "Play, then swipe up here to loop it");
-  const strip = el("div", "loop-strip");
-  const undoButton = el("button", "loop-undo");
-  undoButton.hidden = true;
-  const mixButton = el("button", "mix-button");
-  mixButton.innerHTML = `<i class="mix-dot" aria-hidden="true"></i><span>Mix</span>`;
-  mixButton.setAttribute("aria-label", "Mix: the loops and the effects");
-  strip.append(undoButton, mixButton);
-  const ribbonBox = el("div", "loop-ribbon-box");
-  ribbonBox.tabIndex = 0;
-  ribbonBox.setAttribute("role", "button");
-  ribbonBox.append(ribbon, ribbonHint);
-  // Rehearsing: the ribbon opens into a lane, the phrase between two handles.
-  const lane = el("div", "loop-lane");
-  lane.hidden = true;
-  const laneTop = el("div", "lane-top");
-  const laneTitle = el("b", "lane-title");
-  const laneSay = el("span", "lane-say", "↑ keep · ↓ throw away");
-  laneSay.setAttribute("title", "Flick it up into the scene to keep it; drag it back down to throw it away");
-  laneTop.append(laneTitle, laneSay);
-  const laneTrack = el("div", "lane-track");
-  const laneMarks = el("div", "lane-marks");
-  const outBefore = el("div", "lane-out");
-  const outAfter = el("div", "lane-out");
-  const startHandle = el("button", "lane-handle start");
-  const endHandle = el("button", "lane-handle end");
-  startHandle.setAttribute("aria-label", "Where the loop starts: drag, or use the arrow keys");
-  endHandle.setAttribute("aria-label", "Where the loop ends: drag, or use the arrow keys");
-  const laneHead = el("span", "lane-head");
-  laneTrack.append(laneMarks, outBefore, outAfter, laneHead, startHandle, endHandle);
-  const laneChips = el("div", "lane-chips");
-  const laneHalve = el("button", "lane-chip", "½");
-  const laneLength = el("span", "lane-chip length");
-  const laneDouble = el("button", "lane-chip", "×2");
-  const laneGrid = el("button", "lane-chip grid");
-  laneHalve.setAttribute("aria-label", "Halve it");
-  laneDouble.setAttribute("aria-label", "Double it");
-  laneChips.append(laneHalve, laneLength, laneDouble, laneGrid);
-  lane.append(laneTop, laneTrack, laneChips);
-  container.append(ribbonBox, lane, strip);
-  /** The orbs' layer: the scene's, under the controls. */
-  const layer = el("div", "loop-orbs");
-  container.before(layer);
+  // ---- Play: the pad, its zones and its modifiers ----
+  const zonesBox = el("div", "pad-zones");
+  const emptyPad = el("p", "pad-empty", "Nothing to play yet: add a shape that hears a tap, or a sound, in Edit.");
+  const mods = el("div", "pad-mods");
+  const modButton = (name: string, text: string, small: string, label: string) => {
+    const it = el("button", `pad-mod ${name}`);
+    it.innerHTML = `<span>${text}</span><small>${small}</small>`;
+    it.setAttribute("aria-label", label);
+    it.setAttribute("aria-pressed", "false");
+    mods.append(it);
+    return it;
+  };
+  const loopMod = modButton("loop", "● Loop", "hold, play zones", "Loop: hold it and play zones; let go and each zone played loops on its own. Tap to keep catching until tapped again");
+  const rollMod = modButton("roll", "Roll", "hold, play zones", "Roll: hold it and play zones; they and their loops repeat every quarter beat. With no zone played, everything rolls. Tap to keep it on");
+  const echoMod = modButton("echo", "Echo", "hold, play zones", "Echo: hold it and play zones; they and their loops echo. With no zone played, everything echoes. Tap to keep it on");
+  const mixButton = el("button", "pad-mix", "⋯");
+  mixButton.setAttribute("aria-label", "Mix: every loop, the tempo, the grid and the effects");
+  mods.append(mixButton);
+  container.classList.add("sheet");
+  zonesBox.classList.add("sheet-scroll");
+  container.append(emptyPad, zonesBox, mods);
 
   // ---- Mix: a sheet of its own over the lower part, the scene live above ----
   const sheet = el("section", "mix sheet");
@@ -303,7 +269,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   // Loops.
   const loopsPanel = el("div", "mix-panel loops-panel");
   const cards = el("div", "loop-cards");
-  const noLoops = el("p", "mix-empty", "No loops yet. Play something, then press Keep: what you just did loops.");
+  const noLoops = el("p", "mix-empty", "No loops yet. Hold ● Loop on the pad and play zones: let go, and each loops.");
   loopsPanel.append(noLoops, cards);
   /** The chosen loop's tools, under its card. */
   const tools = el("div", "loop-tools");
@@ -404,7 +370,6 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     trigsOpen = false;
     showAll();
   };
-  mixButton.addEventListener("click", () => openMix());
   closeButton.addEventListener("click", closeMix);
 
   /** Tap tempo's taps, in the page's seconds. */
@@ -435,25 +400,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     showAll();
   });
 
-  // ---- Keep: what was just played becomes a loop ----
-  /** Where the person touched the scene lately, in the layer's pixels, at a beat: where a kept loop's orb goes. */
-  const touches: { x: number; y: number; at: number }[] = [];
-  hooks.scene?.addEventListener("pointerdown", (event) => {
-    const box = layer.getBoundingClientRect();
-    touches.push({ x: event.clientX - box.left, y: event.clientY - box.top, at: now() });
-    if (touches.length > 64) touches.shift();
-  }, { capture: true });
   /** The grid the loops land on, if it is on. */
   const alignNow = () => {
     const tolerance = toleranceAt(hooks.period());
     return aligned ? { place: (times: readonly number[], votes: readonly boolean[]) => alignAdaptive(times, votes, tolerance), beat: 1 } : undefined;
   };
-  /** Where it was played: the middle of the touches on the scene since `from`. */
-  const playedAt = (from: number) => {
-    const near = touches.filter((t) => t.at >= from - 0.05);
-    return near.length === 0 ? undefined : { x: near.reduce((sum, t) => sum + t.x, 0) / near.length, y: near.reduce((sum, t) => sum + t.y, 0) / near.length };
-  };
-
   // ---- Loops ----
   /** The loop chosen in Mix: its tools open, and the effects act on it alone. None: they act on every loop. */
   let chosen: Ring | undefined;
@@ -489,70 +440,152 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     if (!sheet.hidden) setTab(tab);
     showAll();
   };
-  // ---- Orbs: where they sit, and what that does ----
-  /** The scene's size in the layer, above the controls: the last seen while they are hidden (Mix open). */
-  let area = { w: 360, h: 560 };
-  const measure = () => {
-    const box = layer.getBoundingClientRect();
-    if (box.width === 0) return area;
-    const controls = container.hidden ? undefined : container.getBoundingClientRect();
-    const bottom = controls === undefined || controls.height === 0 ? area.h : controls.top - box.top - 8;
-    area = { w: box.width, h: Math.max(120, Math.min(box.height, bottom)) };
-    return area;
+  // ---- Zones: one for each thing, played by a finger ----
+  interface Zone {
+    thing: Thing;
+    element: HTMLDivElement;
+    label: HTMLElement;
+    badge: HTMLElement;
+    /** The loop's ring, its handle: shown while it loops. */
+    ringButton: HTMLButtonElement;
+    mix: HTMLButtonElement;
+    undo: HTMLButtonElement;
+    ring?: Ring;
+    /** Fingers (or a key) down on it now, by owner, each with its pending hold. */
+    readonly presses: Map<string, number | undefined>;
+    /** After its loop was let go: how to bring it back, for a while. */
+    undoing?: { run: () => void; timer: number };
+  }
+  const zones = new Map<string, Zone>();
+  /** The zone each target is played on: a shape's entity, or a sound and its slices. */
+  let zoneByEntity = new Map<string, string>();
+  const zoneOf = (target: Target): string | undefined => {
+    if ("entity" in target) return zoneByEntity.get(target.entity);
+    const sound = /^sound:([^#]*)/.exec(target.source)?.[1];
+    return sound === undefined ? undefined : zones.has(`sound:${sound}`) ? `sound:${sound}` : undefined;
   };
-  /** An orb's size in pixels: larger the longer its loop. */
-  const orbSize = (ring: Ring) => Math.round(Math.min(100, Math.max(46, 58 + 10 * Math.log2(ring.play.loop.length / 4))));
-  /** How loud an orb plays where it sits (web/sources/listen.ts). */
-  const gainAt = (x: number, y: number) => {
-    const { w, h } = area;
-    return levelAt(Math.hypot(x * w - w / 2, y * h - h / 2) / (Math.min(w, h) / 2));
-  };
-  const TOP = 56;
-  /** Kept inside the scene, below the top bar. */
-  const clampTo = (px: number, py: number, half: number) => {
-    const { w, h } = area;
-    return { x: Math.min(w - half, Math.max(half, px)) / w, y: Math.min(h - half, Math.max(TOP + half, py)) / h };
-  };
-  /** A place for a new orb: where it was played if that is clear of the others, else the nearest clear spot around the middle. */
-  const placeFor = (where: { x: number; y: number } | undefined, size: number) => {
-    const { w, h } = area;
-    const clear = (px: number, py: number) => rings.every((r) => Math.hypot(r.x * w - px, r.y * h - py) > (size + orbSize(r)) / 2 + 6);
-    if (where !== undefined && clear(where.x, where.y)) return clampTo(where.x, where.y, size / 2);
-    const from = where ?? { x: w / 2, y: h / 2 };
-    for (let k = 1; k < 48; k++) {
-      const angle = k * 2.399;
-      const r = (size * 0.9) * Math.sqrt(k);
-      const px = from.x + r * Math.cos(angle);
-      const py = from.y + r * Math.sin(angle);
-      if (px > size / 2 && px < w - size / 2 && py > TOP + size / 2 && py < h - size / 2 && clear(px, py)) return clampTo(px, py, size / 2);
+  /** A press on a zone, under `owner`: a sound starts; a shape is tapped, then held after HOLD_FOR. */
+  const pressZone = (zone: Zone, owner: string) => {
+    if (zone.presses.has(owner)) return;
+    const thing = zone.thing;
+    touchedWhileHeld(zone);
+    zone.element.classList.add("live");
+    if ("sound" in thing) {
+      acts.apply({ target: { source: soundSource(thing.sound) }, down: true, owner: "pad" });
+      zone.presses.set(owner, undefined);
+      return;
     }
-    return clampTo(from.x, from.y, size / 2);
+    const { tap, hold } = hooks.touch;
+    for (const entity of thing.entities) acts.hand.set(entity, tap, owner, true, 1);
+    zone.presses.set(owner, window.setTimeout(() => {
+      if (!zone.presses.has(owner)) return;
+      zone.presses.set(owner, undefined);
+      for (const entity of thing.entities) {
+        acts.hand.set(entity, tap, owner, false);
+        acts.hand.set(entity, hold, owner, true, 1);
+      }
+    }, HOLD_FOR));
   };
-  const moveTo = (ring: Ring, x: number, y: number) => {
-    ring.x = x;
-    ring.y = y;
-    ring.play.gain = gainAt(x, y);
+  const liftZone = (zone: Zone, owner: string) => {
+    if (!zone.presses.has(owner)) return;
+    window.clearTimeout(zone.presses.get(owner));
+    zone.presses.delete(owner);
+    if (zone.presses.size === 0) zone.element.classList.remove("live");
+    const thing = zone.thing;
+    // A sound plays out, as a pad's does.
+    if ("sound" in thing) return;
+    const { tap, hold } = hooks.touch;
+    for (const entity of thing.entities) {
+      acts.hand.set(entity, tap, owner, false);
+      acts.hand.set(entity, hold, owner, false);
+    }
   };
-
-  /** An orb and its card, not yet in the scene. */
-  const makeOrb = (playing: LoopPlay) => {
-    const element = el("div", "loop-orb");
+  const makeZone = (thing: Thing): Zone => {
+    const element = el("div", "pad-zone");
     element.tabIndex = 0;
     element.setAttribute("role", "button");
+    const label = el("span", "zone-name");
+    const badge = el("span", "zone-badge");
+    badge.hidden = true;
+    const ringButton = el("button", "zone-ring");
+    ringButton.hidden = true;
+    const mix = el("button", "zone-mix", "⋯");
+    mix.hidden = true;
+    const undo = el("button", "zone-undo", "↶ Undo");
+    undo.hidden = true;
+    element.append(label, badge, ringButton, mix, undo);
+    const zone: Zone = { thing, element, label, badge, ringButton, mix, undo, presses: new Map() };
+    // A finger anywhere on it but its buttons plays it, as the finger comes down.
+    element.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || (event.target as Element).closest("button") !== null) return;
+      event.preventDefault();
+      element.setPointerCapture(event.pointerId);
+      pressZone(zone, `pad ${event.pointerId}`);
+    });
+    const lift = (event: PointerEvent) => liftZone(zone, `pad ${event.pointerId}`);
+    element.addEventListener("pointerup", lift);
+    element.addEventListener("pointercancel", lift);
+    element.addEventListener("lostpointercapture", lift);
+    element.addEventListener("contextmenu", (event) => event.preventDefault());
+    // Enter or Space: pressed while the key is down.
+    element.addEventListener("keydown", (event) => {
+      if (event.target !== element || (event.key !== "Enter" && event.key !== " ") || event.repeat) return;
+      event.preventDefault();
+      pressZone(zone, "pad key");
+    });
+    element.addEventListener("keyup", (event) => {
+      if (event.key === "Enter" || event.key === " ") liftZone(zone, "pad key");
+    });
+    mix.addEventListener("click", () => {
+      if (zone.ring !== undefined) openOn(zone.ring);
+    });
+    undo.addEventListener("click", () => zone.undoing?.run());
+    bendGestures(zone);
+    return zone;
+  };
+  /** The zones as the things are now: made, kept or taken away, in order. */
+  let thingsLook = "";
+  const showZones = () => {
+    const things = hooks.things();
+    const look = things.map((t) => `${t.key}\u0000${t.name}\u0000${"sound" in t ? t.sound : t.entities.length}`).join("\u0001");
+    if (look === thingsLook) return;
+    thingsLook = look;
+    const wanted = new Set(things.map((t) => t.key));
+    for (const [key, zone] of zones) {
+      if (wanted.has(key)) continue;
+      for (const owner of [...zone.presses.keys()]) liftZone(zone, owner);
+      if (zone.ring !== undefined) removeRing(zone.ring);
+      zone.element.remove();
+      zones.delete(key);
+    }
+    zoneByEntity = new Map();
+    for (const thing of things) {
+      const zone = zones.get(thing.key) ?? makeZone(thing);
+      zone.thing = thing;
+      zones.set(thing.key, zone);
+      zone.label.innerHTML = "";
+      zone.label.append(thing.name, el("small", "", "sound" in thing ? "sound" : "tap or hold"));
+      if ("entities" in thing) for (const entity of thing.entities) zoneByEntity.set(entity, thing.key);
+      zonesBox.append(zone.element);
+    }
+    // Two across, three for many: as large as they can be.
+    zonesBox.dataset.count = String(things.length);
+    container.style.setProperty("--zone-columns", String(things.length > 6 ? 3 : things.length <= 1 ? 1 : 2));
+    emptyPad.hidden = things.length > 0;
+  };
+
+  // ---- Rings: each zone's loop ----
+  const addRing = (playing: LoopPlay, zone: Zone) => {
+    if (zone.ring !== undefined) removeRing(zone.ring);
+    clearUndo(zone);
     const svg = ringSvg();
-    svg.setAttribute("class", "orb-marks");
+    svg.setAttribute("class", "ring-marks");
     const trail = document.createElementNS(SVG, "path");
     trail.setAttribute("stroke", "#ffffff40");
     trail.setAttribute("stroke-width", "3");
     trail.setAttribute("fill", "none");
     const head = playhead();
-    const length = el("span", "loop-length");
-    // Only the rim is touched: a tap in the middle reaches the scene.
-    const hit = ringSvg();
-    hit.setAttribute("class", "orb-hit");
-    hit.innerHTML = `<circle cx="32" cy="32" r="${R}" fill="none" stroke="transparent" stroke-width="22" pointer-events="stroke"/>`;
-    const rim = hit.firstElementChild as SVGCircleElement;
-    element.append(svg, length, hit);
+    zone.ringButton.replaceChildren(svg);
     playing.fill = filling;
     // Its card in Mix.
     const card = el("div", "loop-card");
@@ -564,20 +597,12 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const cardInfo = el("span", "card-info");
     const cardMute = el("button", "card-mute");
     card.append(cardSvg, cardInfo, cardMute);
-    const ring: Ring = { play: playing, element, svg, head, trail, length, x: 0.5, y: 0.5, card, cardSvg, cardHead, cardInfo, cardMute, n: count };
+    const ring: Ring = { play: playing, zone: zone.thing.key, name: zone.thing.name, svg, head, trail, card, cardSvg, cardHead, cardInfo, cardMute, n: count };
+    zone.ring = ring;
     drawRing(ring);
-    return { ring, rim };
-  };
-  const addRing = (playing: LoopPlay, where?: { x: number; y: number }) => {
-    const { ring, rim } = makeOrb(playing);
-    const { element, card, cardMute } = ring;
-    measure();
-    const spot = placeFor(where, orbSize(ring));
-    moveTo(ring, spot.x, spot.y);
     rings.push(ring);
-    layer.append(element);
-    element.classList.add("born");
-    window.setTimeout(() => element.classList.remove("born"), 600);
+    zone.element.classList.add("born");
+    window.setTimeout(() => zone.element.classList.remove("born"), 600);
     cards.append(card);
     card.addEventListener("click", (event) => {
       if (cardMute.contains(event.target as Node)) return;
@@ -592,257 +617,258 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     cardMute.addEventListener("click", () => {
       if (!ring.echoing) setMuted(ring, !ring.play.muted);
     });
-    orbGestures(ring, rim);
     showAll();
+    return ring;
   };
-
   /** Mix, opened on a loop. */
   const openOn = (ring: Ring) => {
     choose(ring);
     openMix("loops");
   };
 
-  /** The touch on an orb now, if any: one at a time, and a second finger anywhere makes it a pinch. */
-  interface Touch {
-    ring: Ring;
-    id: number;
-    /** Where the finger came down, and the orb's centre then, in the layer's pixels. */
-    from: { x: number; y: number };
-    orbFrom: { x: number; y: number };
-    at: number;
-    /** Where it is now, and lately, for the flick's speed. */
-    last: { x: number; y: number; t: number }[];
-    dragged: boolean;
-    held: boolean;
-    timer: number | undefined;
-    pinch?: { id: number; from: number; at: { x: number; y: number }; done?: { undo: Undo; at: number } };
-    /** Pulled up out of the ribbon: let go in the scene, the ghost rests there to be rehearsed. */
-    lifting?: boolean;
-  }
-  let touch: Touch | undefined;
-  const local = (event: PointerEvent) => {
-    const box = layer.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
-  };
-  const orbGestures = (ring: Ring, rim: SVGCircleElement) => {
-    rim.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || touch !== undefined || ring.echoing) return;
-      event.preventDefault();
-      event.stopPropagation();
-      rim.setPointerCapture(event.pointerId);
-      measure();
-      const p = local(event);
-      touch = {
-        ring, id: event.pointerId, from: p, orbFrom: { x: ring.x * area.w, y: ring.y * area.h }, at: performance.now(),
-        last: [{ ...p, t: performance.now() }], dragged: false, held: false,
-        timer: window.setTimeout(() => {
-          if (touch?.ring !== ring || touch.dragged || touch.pinch !== undefined || isGhost(ring)) return;
-          touch.held = true;
-          openOn(ring);
-        }, HOLD_FOR),
-      };
-      ring.element.classList.add("touched");
-    });
-    rim.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      if (touch?.ring === ring) window.clearTimeout(touch.timer);
-      if (!isGhost(ring)) openOn(ring);
-    });
-    // A wheel over it doubles (up) or halves (down), and stays.
-    let wheeled = 0;
-    rim.addEventListener("wheel", (event) => {
-      event.preventDefault();
-      if (performance.now() - wheeled < 250 || ring.echoing) return;
-      wheeled = performance.now();
-      resizeRing(ring, event.deltaY < 0 ? 2 : 0.5);
-      showAll();
-    }, { passive: false });
-    ring.element.addEventListener("keydown", (event) => {
-      if (event.target !== ring.element || ring.echoing) return;
-      if (isGhost(ring) && (event.key === "Enter" || event.key === " ")) keepGhost();
-      else if (isGhost(ring) && (event.key === "Delete" || event.key === "Backspace" || event.key === "Escape")) throwGhost();
-      else if (event.key === "Enter" || event.key === " ") setMuted(ring, !ring.play.muted);
-      else if (event.key === "+" || event.key === "=") resizeRing(ring, 2);
-      else if (event.key === "-") resizeRing(ring, 0.5);
-      else if (event.key === "Delete" || event.key === "Backspace") flickAway(ring, 0, 1);
-      else return;
-      event.preventDefault();
-      showAll();
-    });
-  };
-  // A second finger, anywhere, while an orb is touched: a pinch. It is the
-  // orb's, never the scene's.
-  const otherFinger = (event: PointerEvent) => {
-    if (touch === undefined || event.pointerId === touch.id) return false;
-    return touch.pinch === undefined || touch.pinch.id === event.pointerId;
-  };
-  window.addEventListener("pointerdown", (event) => {
-    if (!otherFinger(event) || touch === undefined) return;
-    event.preventDefault();
-    event.stopPropagation();
-    window.clearTimeout(touch.timer);
-    const at = local(event);
-    const finger = touch.last.at(-1)!;
-    touch.pinch = { id: event.pointerId, from: Math.max(20, Math.hypot(at.x - finger.x, at.y - finger.y)), at };
-    // A pinch is not a drag: the orb goes back where it was.
-    if (touch.dragged) {
-      touch.dragged = false;
-      touch.ring.x = touch.orbFrom.x / area.w;
-      touch.ring.y = touch.orbFrom.y / area.h;
-    }
-  }, { capture: true });
-  // The finger on an orb, followed wherever it goes: off the rim, and off the orb.
-  window.addEventListener("pointermove", (event) => {
-    if (swipe !== undefined && event.pointerId === swipe.id) {
-      const p = local(event);
-      // Up out of the ribbon: the phrase lifts, and the finger carries its ghost.
-      if (swipe.y - p.y > LIFT_FROM) {
-        swipe = undefined;
-        const ghost = startRehearsal(now(), p);
-        if (ghost !== undefined) {
-          touch = { ring: ghost, id: event.pointerId, from: p, orbFrom: p, at: performance.now(), last: [{ ...p, t: performance.now() }], dragged: true, held: false, timer: undefined, lifting: true };
-          ghost.element.classList.add("touched", "dragging");
-        }
-      }
-      return;
-    }
-    if (touch === undefined) return;
-    if (touch.pinch !== undefined && event.pointerId === touch.pinch.id) {
-      event.stopPropagation();
-      touch.pinch.at = local(event);
-      pinchMove();
-      return;
-    }
-    if (event.pointerId !== touch.id) return;
-    const ring = touch.ring;
-    const p = local(event);
-    touch.last.push({ ...p, t: performance.now() });
-    if (touch.last.length > 6) touch.last.shift();
-    if (touch.pinch !== undefined) return pinchMove();
-    if (!touch.dragged && Math.hypot(p.x - touch.from.x, p.y - touch.from.y) > DRAG_FROM && !touch.held) {
-      touch.dragged = true;
-      window.clearTimeout(touch.timer);
-      ring.element.classList.add("dragging");
-    }
-    if (!touch.dragged) return;
-    // Free while dragged, off the edge too: off the scene, it goes.
-    const { w, h } = area;
-    ring.x = (touch.orbFrom.x + p.x - touch.from.x) / w;
-    ring.y = (touch.orbFrom.y + p.y - touch.from.y) / h;
-    ring.play.gain = gainAt(Math.min(1, Math.max(0, ring.x)), Math.min(1, Math.max(0, ring.y)));
-    show();
-  }, { capture: true });
-  const lift = (event: PointerEvent) => {
-    if (touch === undefined) return;
-    const t = touch;
-    const ring = t.ring;
-    if (t.pinch !== undefined && event.pointerId === t.pinch.id) event.stopPropagation();
-    else if (event.pointerId !== t.id) return;
-    touch = undefined;
-    window.clearTimeout(t.timer);
-    ring.element.classList.remove("touched", "dragging");
-    if (t.pinch !== undefined) return pinchEnd(t);
-    if (t.held) return;
-    if (event.type === "pointercancel") {
-      if (t.lifting && isGhost(ring)) throwGhost();
-      return;
-    }
-    if (!t.dragged) {
-      if (isGhost(ring)) nudgeSay();
-      else setMuted(ring, !ring.play.muted);
-      return;
-    }
-    // How fast it was moving as it was let go: over the last tenth of a second, a pause before lifting counting as still.
-    const at = performance.now();
-    const recent = t.last.filter((q) => q.t >= at - 100);
-    const first = recent[0] ?? t.last.at(-1)!;
-    const end = t.last.at(-1)!;
-    const dt = Math.max(16, at - first.t);
-    const speed = Math.hypot(end.x - first.x, end.y - first.y) / dt;
-    if (isGhost(ring)) {
-      const vy = (end.y - first.y) / dt;
-      // Below the scene is the lane: back where it came from.
-      const down = ring.y > 1;
-      if (t.lifting) {
-        if (down) throwGhost();
-        else {
-          const spot = clampTo(ring.x * area.w, ring.y * area.h, orbSize(ring) / 2);
-          moveTo(ring, spot.x, spot.y);
-          showAll();
-        }
-      } else if (down || (speed > FLICK && vy > 0)) throwGhost();
-      else {
-        // Kept where it lands; a flick carries it on a little.
-        const carry = speed > FLICK ? 120 : 0;
-        keepGhost({ x: ring.x * area.w + ((end.x - first.x) / dt) * carry, y: ring.y * area.h + vy * carry });
-      }
-      return;
-    }
-    const off = ring.x < 0 || ring.x > 1 || ring.y < 0 || ring.y > 1;
-    if (speed > FLICK || off) {
-      flickAway(ring, (end.x - first.x) / dt, (end.y - first.y) / dt);
-      return;
-    }
-    const spot = clampTo(ring.x * area.w, ring.y * area.h, orbSize(ring) / 2);
-    moveTo(ring, spot.x, spot.y);
+  // ---- ● Loop: what is played while it is held is caught; let go, each zone loops ----
+  let catching: (Catch & { zones: Set<string> }) | undefined;
+  acts.listen((act) => {
+    if (catching === undefined) return;
+    catchAct(catching, act, now());
+    const zone = act.down ? zoneOf(act.target) : undefined;
+    if (zone !== undefined && catching.acts.at(-1)?.act === act) catching.zones.add(zone);
+  });
+  const startCatching = () => {
+    // The clock may have rested with the page: it carries on from here.
+    if (rings.length === 0 && !busy(fx)) wallAt = seconds();
+    catching = { ...startCatch(now()), zones: new Set() };
     showAll();
   };
-  window.addEventListener("pointerup", lift, { capture: true });
-  window.addEventListener("pointercancel", lift, { capture: true });
-  const pinchMove = () => {
-    const t = touch;
-    if (t?.pinch === undefined || t.pinch.done !== undefined) return;
-    const finger = t.last.at(-1)!;
-    const ratio = Math.hypot(t.pinch.at.x - finger.x, t.pinch.at.y - finger.y) / t.pinch.from;
-    const factor = ratio >= PINCH_OUT ? 2 : ratio <= PINCH_IN ? 0.5 : undefined;
-    if (factor === undefined) return;
-    const undo = resizeRing(t.ring, factor);
-    if (undo === undefined) return;
-    t.pinch.done = { undo, at: performance.now() };
-    t.ring.element.classList.add("pinched");
-    window.setTimeout(() => t.ring.element.classList.remove("pinched"), 300);
-    showAll();
+  /**
+   * The first loop sets the tempo (as Ableton's Capture does): with nothing
+   * else looping and the grid on, the beat follows the presses' own pulse, so
+   * the loop's length lands on whole beats, with no gap at the end and no
+   * overlap. What was caught is re-timed to the new beat, and the clock moved
+   * so its first press is on one.
+   */
+  const followTempo = (c: Catch, at: number): number => {
+    const pulse = pulseOf(c);
+    const first = c.acts.find((it) => it.act.down);
+    if (!aligned || rings.length > 0 || pulse === undefined || first === undefined) return at;
+    const old = hooks.period();
+    const found = periodFor(pulse, old);
+    // Close enough: the tempo stays, but the beat still moves onto the first press.
+    const next = Math.abs(found / old - 1) < 0.02 ? old : found;
+    const shift = ontoBeat(at - (at - first.at) / (next / old));
+    retime(c, at, next / old, shift);
+    beats = at + shift;
+    wallAt = seconds();
+    if (next !== old) hooks.setPeriod(next);
+    return at + shift;
   };
-  /** Let go of a pinch: at once, what it did stays; held, it goes back (momentary or latched). */
-  const pinchEnd = (t: Touch) => {
-    const done = t.pinch?.done;
-    if (done !== undefined && !isGhost(t.ring) && performance.now() - done.at >= PINCH_HELD) done.undo();
+  /** Let go of ● Loop: each zone played loops on its own, from now. */
+  const stopCatching = () => {
+    const c = catching;
+    if (c === undefined) return;
+    catching = undefined;
+    const at = followTempo(c, now());
+    for (const [key, loop] of caught(c, at, zoneOf, alignNow())) {
+      const zone = zones.get(key);
+      if (zone !== undefined) addRing(play(loop, ++count, at), zone);
+    }
     showAll();
   };
 
-  // ---- Flicked away: echoes out, with Undo for a while ----
-  let undoTimer: number | undefined;
-  let undoing: (() => void) | undefined;
-  undoButton.addEventListener("click", () => {
-    undoing?.();
-    undoing = undefined;
-    undoButton.hidden = true;
-  });
-  const flickAway = (ring: Ring, vx: number, vy: number) => {
-    const before = { loop: rolled.get(ring) ?? ring.play.loop, x: Math.min(1, Math.max(0, ring.x)), y: Math.min(1, Math.max(0, ring.y)), decay: ring.play.decay, conditions: new Map(ring.play.conditions), silenced: new Set(ring.play.silenced) };
-    // It flies on the way it was going, and fades.
-    const speed = Math.hypot(vx, vy) || 1;
-    ring.element.style.setProperty("--fly-x", `${(vx / speed) * 160}px`);
-    ring.element.style.setProperty("--fly-y", `${(vy / speed) * 160}px`);
-    ring.element.classList.add("flown");
-    echoOutRing(ring);
-    window.clearTimeout(undoTimer);
-    undoButton.textContent = `Loop ${ring.n} gone · Undo`;
-    undoButton.setAttribute("aria-label", `Loop ${ring.n} echoed out: undo to bring it back`);
-    undoButton.hidden = false;
-    undoing = () => {
-      if (alive(ring)) removeRing(ring);
-      const again = play(before.loop, ++count, now());
-      setDecay(again, before.decay);
-      for (const [mark, condition] of before.conditions) again.conditions.set(mark, condition);
-      for (const key of before.silenced) again.silenced.add(key);
-      measure();
-      addRing(again, { x: before.x * area.w, y: before.y * area.h });
+  // ---- Modifiers: held, they act on the zones played meanwhile; tapped, they stay on ----
+  interface Held {
+    on: boolean;
+    latched: boolean;
+    /** The zones played while it is on: none, it acts on everything. */
+    readonly zones: Set<string>;
+    pointer?: number;
+    downAt: number;
+  }
+  const held = (): Held => ({ on: false, latched: false, zones: new Set(), downAt: 0 });
+  const loopHeld = held();
+  const rollHeld = held();
+  const echoHeld = held();
+  /** A zone played while a modifier is on joins what it acts on. */
+  const touchedWhileHeld = (zone: Zone) => {
+    const key = zone.thing.key;
+    if (rollHeld.on && !rollHeld.zones.has(key)) {
+      rollHeld.zones.add(key);
+      applyRoll();
+    }
+    if (echoHeld.on && !echoHeld.zones.has(key)) {
+      echoHeld.zones.add(key);
+      applyEcho();
+    }
+  };
+  const inZones = (h: Held) => (h.zones.size === 0 ? undefined : (target: Target) => h.zones.has(zoneOf(target) ?? ""));
+  const applyRoll = () => {
+    rollOff();
+    if (!rollHeld.on) return;
+    const only = inZones(rollHeld);
+    fx.rollOnly = only;
+    rollOn(only === undefined ? playing() : playing().filter((ring) => rollHeld.zones.has(ring.zone)));
+  };
+  const applyEcho = () => {
+    fx.echo = echoHeld.on;
+    fx.echoOnly = echoHeld.on ? inZones(echoHeld) : undefined;
+    showAll();
+  };
+  /** `button` as a modifier: down, it is on; let go soon with nothing played, it stays on until tapped again. */
+  const modifier = (button: HTMLButtonElement, h: Held, start: () => void, stop: () => void) => {
+    const end = () => {
+      h.on = false;
+      h.latched = false;
+      h.zones.clear();
+      stop();
+      showAll();
     };
-    undoTimer = window.setTimeout(() => {
-      undoButton.hidden = true;
-      undoing = undefined;
-    }, UNDO_FOR * 1000);
+    button.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || h.pointer !== undefined) return;
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      if (h.latched) {
+        // Tapped again: off.
+        end();
+        return;
+      }
+      h.pointer = event.pointerId;
+      h.downAt = performance.now();
+      h.on = true;
+      h.zones.clear();
+      start();
+      showAll();
+    });
+    const up = (event: PointerEvent) => {
+      if (event.pointerId !== h.pointer) return;
+      h.pointer = undefined;
+      // A quick tap with nothing played: it stays on.
+      if (event.type === "pointerup" && performance.now() - h.downAt < LATCH_WITHIN && h.zones.size === 0 && (h !== loopHeld || catching?.zones.size === 0)) {
+        h.latched = true;
+        showAll();
+        return;
+      }
+      end();
+    };
+    button.addEventListener("pointerup", up);
+    button.addEventListener("pointercancel", up);
+    // A key's Enter or Space arrives as a click with no pointer: on, then off.
+    button.addEventListener("click", (event) => {
+      if (event.detail !== 0) return;
+      if (h.on) end();
+      else {
+        h.on = true;
+        h.latched = true;
+        h.zones.clear();
+        start();
+        showAll();
+      }
+    });
+    return end;
+  };
+  const endLoop = modifier(loopMod, loopHeld, startCatching, stopCatching);
+  const endRoll = modifier(rollMod, rollHeld, applyRoll, applyRoll);
+  const endEcho = modifier(echoMod, echoHeld, applyEcho, applyEcho);
+  mixButton.addEventListener("click", () => {
+    choose(undefined);
+    openMix();
+  });
+
+  // ---- A ring dragged: across for speed, up and down for strength, off its zone to let it go ----
+  function bendGestures(zone: Zone) {
+    const button = zone.ringButton;
+    let bend: { id: number; x: number; y: number; rate: number; gain: number; dragged: boolean; leaving: boolean } | undefined;
+    button.addEventListener("pointerdown", (event) => {
+      const ring = zone.ring;
+      if (event.button !== 0 || bend !== undefined || ring === undefined || ring.echoing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      button.setPointerCapture(event.pointerId);
+      bend = { id: event.pointerId, x: event.clientX, y: event.clientY, rate: ring.play.rate, gain: ring.play.gain, dragged: false, leaving: false };
+    });
+    button.addEventListener("pointermove", (event) => {
+      const ring = zone.ring;
+      if (bend === undefined || event.pointerId !== bend.id || ring === undefined) return;
+      const dx = event.clientX - bend.x;
+      const dy = event.clientY - bend.y;
+      if (!bend.dragged && Math.hypot(dx, dy) < DRAG_FROM) return;
+      bend.dragged = true;
+      zone.element.classList.add("bending");
+      bend.leaving = event.clientY > zone.element.getBoundingClientRect().bottom + LET_GO_BELOW;
+      zone.element.classList.toggle("leaving", bend.leaving);
+      const from = Math.max(0, RATES.indexOf(bend.rate as (typeof RATES)[number]));
+      ring.play.rate = RATES[Math.min(RATES.length - 1, Math.max(0, from + Math.round(dx / SPEED_STEP)))]!;
+      if (!bend.leaving) ring.play.gain = Math.min(1, Math.max(SOFTEST, bend.gain - dy / STRENGTH_SPAN));
+      showAll();
+    });
+    const up = (event: PointerEvent) => {
+      const ring = zone.ring;
+      const b = bend;
+      if (b === undefined || event.pointerId !== b.id) return;
+      bend = undefined;
+      zone.element.classList.remove("bending", "leaving");
+      if (ring === undefined || !alive(ring)) return;
+      if (!b.dragged) {
+        if (event.type === "pointerup") setMuted(ring, !ring.play.muted);
+        return;
+      }
+      if (b.leaving) {
+        ring.play.rate = b.rate;
+        ring.play.gain = b.gain;
+        letGoRing(ring);
+        return;
+      }
+      // Back to its own speed: in step with the clock again.
+      if (ring.play.rate === 1 && b.rate !== 1) reshapeRing(ring, ring.play.loop);
+      showAll();
+    };
+    button.addEventListener("pointerup", up);
+    button.addEventListener("pointercancel", up);
+    // Keys: Enter mutes; arrows bend; Delete lets it go.
+    button.addEventListener("keydown", (event) => {
+      const ring = zone.ring;
+      if (ring === undefined || ring.echoing) return;
+      const step = RATES.indexOf(ring.play.rate as (typeof RATES)[number]);
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") ring.play.rate = RATES[Math.min(RATES.length - 1, Math.max(0, step + (event.key === "ArrowRight" ? 1 : -1)))]!;
+      else if (event.key === "ArrowUp" || event.key === "ArrowDown") ring.play.gain = Math.min(1, Math.max(SOFTEST, ring.play.gain + (event.key === "ArrowUp" ? 0.1 : -0.1)));
+      else if (event.key === "Delete" || event.key === "Backspace") letGoRing(ring);
+      else return;
+      event.preventDefault();
+      if (ring.play.rate === 1 && step !== RATES.indexOf(1)) reshapeRing(ring, ring.play.loop);
+      showAll();
+    });
+    button.addEventListener("click", (event) => {
+      if (event.detail === 0 && zone.ring !== undefined && !zone.ring.echoing) setMuted(zone.ring, !zone.ring.play.muted);
+    });
+  }
+  const clearUndo = (zone: Zone) => {
+    if (zone.undoing !== undefined) window.clearTimeout(zone.undoing.timer);
+    zone.undoing = undefined;
+    zone.undo.hidden = true;
+  };
+  /** Let a ring's loop go: it echoes out, and its zone offers Undo for a while. */
+  const letGoRing = (ring: Ring) => {
+    const zone = zones.get(ring.zone);
+    const before = { loop: rolled.get(ring) ?? ring.play.loop, decay: ring.play.decay, rate: ring.play.rate, gain: ring.play.gain, conditions: new Map(ring.play.conditions), silenced: new Set(ring.play.silenced) };
+    echoOutRing(ring);
+    if (zone === undefined) return;
+    clearUndo(zone);
+    zone.undo.hidden = false;
+    zone.undo.setAttribute("aria-label", `${zone.thing.name}'s loop echoed out: undo to bring it back`);
+    zone.undoing = {
+      run: () => {
+        clearUndo(zone);
+        if (zone.ring !== undefined && zone.ring.echoing) removeRing(zone.ring);
+        const again = play(before.loop, ++count, now());
+        setDecay(again, before.decay);
+        again.rate = before.rate;
+        again.gain = before.gain;
+        for (const [mark, condition] of before.conditions) again.conditions.set(mark, condition);
+        for (const key of before.silenced) again.silenced.add(key);
+        addRing(again, zone);
+      },
+      timer: window.setTimeout(() => clearUndo(zone), UNDO_FOR * 1000),
+    };
+    showAll();
   };
   /** A ring's marks and length, drawn again when what it plays changes; its playhead stays on top. */
   const drawRing = (ring: Ring) => {
@@ -852,12 +878,15 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     ring.svg.append(ring.trail, ring.head);
     ring.cardSvg.innerHTML = marks;
     ring.cardSvg.append(ring.cardHead);
-    ring.length.textContent = `${beatsText(loop.length)}♩`;
   };
-  /** Take a ring away: what it holds is let go. */
+  /** Take a ring away: what it holds is let go, and its zone plays on its own. */
   const removeRing = (ring: Ring) => {
     for (const act of letGo(ring.play)) acts.apply(act);
-    ring.element.remove();
+    const zone = zones.get(ring.zone);
+    if (zone?.ring === ring) {
+      zone.ring = undefined;
+      zone.ringButton.replaceChildren();
+    }
     ring.card.remove();
     rings.splice(rings.indexOf(ring), 1);
     rolled.delete(ring);
@@ -877,7 +906,6 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   // a tap keeps it; held, it lasts until the finger lifts, and the loop is
   // as it was. Each returns how to undo itself, on the loop it changed.
   const resizeRing = (ring: Ring, factor: number): Undo | undefined => {
-    if (isGhost(ring)) return resizeGhost(factor);
     // A rolling loop is resized when it slips back: what it rolled from changes.
     const from = rolled.get(ring);
     if (from !== undefined) {
@@ -918,9 +946,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     if (!ring.play.muted) echoOut(fx, lastActs(ring.play, 1, now()));
     setMuted(ring, true);
     ring.echoing = true;
-    ring.element.classList.add("echoing");
+    zones.get(ring.zone)?.element.classList.add("echoing");
     ring.card.classList.add("echoing");
-    ring.element.setAttribute("aria-disabled", "true");
     if (chosen === ring) choose(undefined);
     if (!pending(fx, ring.play.owner)) removeRing(ring);
   }
@@ -981,7 +1008,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const starts = loop.acts.filter((act) => act.down && act.mark !== undefined);
     const marks = [...new Set(starts.map((act) => act.mark!))];
     if (trigMark === undefined || !marks.includes(trigMark)) trigMark = marks[0];
-    trigsBack.textContent = `‹ Loop ${ring.n}`;
+    trigsBack.textContent = `‹ ${ring.name}`;
     trigsBack.setAttribute("aria-label", `Back to the loops`);
     trigsPass.textContent = `pass ${(ring.play.count % 4) + 1} of 4`;
     let svg = `<circle cx="32" cy="32" r="${R}" stroke="#2e3250" stroke-width="2" fill="#12131c"/>`;
@@ -1043,243 +1070,6 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     setTab("loops");
   });
 
-  // ---- Rehearsal: the phrase lifted as a ghost, heard before it is kept ----
-  interface Rehearsal {
-    ring: Ring;
-    phrase: Phrase;
-    /** Where it starts and ends, in beats on the shared clock: the lane's handles. */
-    start: number;
-    end: number;
-    /** Halved or doubled since: what its loop is resized by. */
-    factor: number;
-  }
-  let rehearsal: Rehearsal | undefined;
-  /** A swipe begun on the ribbon, not yet up far enough to lift. */
-  let swipe: { id: number; y: number } | undefined;
-  const isGhost = (ring: Ring) => rehearsal?.ring === ring;
-  /** The ghost's loop as its handles and pinches say. None: no start between the handles. */
-  const ghostLoop = (r: Rehearsal) => {
-    const base = loopOf(r.phrase, r.start, r.end, alignNow());
-    return base === undefined || r.factor === 1 ? base : (resize(base, r.factor) ?? base);
-  };
-  /**
-   * The first loop sets the tempo (as Ableton's Capture does): with nothing
-   * else looping and the grid on, the beat follows the phrase's own pulse, so
-   * its length lands on whole beats, with no gap at the end and no overlap.
-   * What was heard is re-timed to the new beat; the clock keeps its place.
-   */
-  const followTempo = (at: number): number => {
-    if (!aligned || rings.length > 0) return at;
-    const phrase = phraseOf(listening, at);
-    const pulse = phrase === undefined ? undefined : pulseOf(phrase);
-    if (phrase === undefined || pulse === undefined) return at;
-    const old = hooks.period();
-    const found = periodFor(pulse, old);
-    // Close enough: the tempo stays, but the beat still moves onto the phrase.
-    const next = Math.abs(found / old - 1) < 0.02 ? old : found;
-    // Nothing else plays to stay in step with: the beat may also move, so the phrase begins on one.
-    const shift = ontoBeat(at - (at - phrase.from) / (next / old));
-    retime(listening, at, next / old, shift);
-    for (const t of touches) t.at = at - (at - t.at) / (next / old) + shift;
-    beats = at + shift;
-    wallAt = seconds();
-    if (next !== old) hooks.setPeriod(next);
-    return at + shift;
-  };
-  const startRehearsal = (asked: number, where?: { x: number; y: number }): Ring | undefined => {
-    const at = followTempo(asked);
-    const phrase = phraseOf(listening, at);
-    const loop = phrase === undefined ? undefined : loopOf(phrase, phrase.from, phrase.end, alignNow());
-    if (phrase === undefined || loop === undefined) return undefined;
-    if (rehearsal !== undefined) throwGhost();
-    // Taken: the ribbon starts again from here.
-    listening.acts.length = 0;
-    // A loop's owner, so nothing listens to it as the person's, and it is heard as any loop is.
-    const { ring, rim } = makeOrb(play(loop, 0, at));
-    ring.element.classList.add("ghost");
-    rehearsal = { ring, phrase, start: phrase.from, end: phrase.end, factor: 1 };
-    measure();
-    const spot = where ?? playedAt(phrase.from) ?? { x: area.w / 2, y: area.h / 2 };
-    moveTo(ring, spot.x / area.w, spot.y / area.h);
-    layer.append(ring.element);
-    orbGestures(ring, rim);
-    laneLook = "";
-    showAll();
-    return ring;
-  };
-  /** End the rehearsal: what the ghost holds is let go, and it leaves the scene. */
-  const endRehearsal = () => {
-    const r = rehearsal;
-    if (r === undefined) return undefined;
-    rehearsal = undefined;
-    for (const act of letGo(r.ring.play)) acts.apply(act);
-    r.ring.element.remove();
-    if (touch?.ring === r.ring) touch = undefined;
-    showAll();
-    return r;
-  };
-  /** Keep the ghost: an orb where it is (or `at`, in the layer's pixels), playing on in step. */
-  const keepGhost = (at?: { x: number; y: number }) => {
-    const r = endRehearsal();
-    if (r === undefined) return;
-    addRing(play(r.ring.play.loop, ++count, now()), at ?? { x: r.ring.x * area.w, y: r.ring.y * area.h });
-  };
-  /** Throw the ghost away: nothing is kept. */
-  const throwGhost = () => {
-    const r = endRehearsal();
-    r?.ring.element.remove();
-  };
-  const resizeGhost = (factor: number): Undo | undefined => {
-    const r = rehearsal;
-    if (r === undefined) return undefined;
-    const was = r.factor;
-    r.factor = was * factor;
-    const loop = ghostLoop(r);
-    if (loop === undefined || (r.factor !== 1 && resize(loopOf(r.phrase, r.start, r.end, alignNow())!, r.factor) === undefined)) {
-      r.factor = was;
-      return undefined;
-    }
-    reshapeRing(r.ring, loop);
-    return () => {
-      if (rehearsal !== r) return;
-      r.factor = was;
-      const back = ghostLoop(r);
-      if (back !== undefined) reshapeRing(r.ring, back);
-    };
-  };
-  /** A tap on the ghost: say what it wants. */
-  const nudgeSay = () => {
-    laneSay.classList.remove("nudge");
-    void laneSay.offsetWidth;
-    laneSay.classList.add("nudge");
-  };
-  // The ribbon: swiped up, the phrase lifts; Enter lifts it to where it was played.
-  ribbonBox.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || rehearsal !== undefined) return;
-    event.preventDefault();
-    swipe = { id: event.pointerId, y: local(event).y };
-  });
-  window.addEventListener("pointerup", (event) => {
-    if (swipe?.id !== event.pointerId) return;
-    swipe = undefined;
-    // A tap: a swipe was wanted.
-    ribbonBox.classList.remove("nudge");
-    void ribbonBox.offsetWidth;
-    ribbonBox.classList.add("nudge");
-  }, { capture: true });
-  ribbonBox.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    startRehearsal(now())?.element.focus();
-  });
-  // The lane's handles: where the loop starts and ends, a quarter beat at a time.
-  const handleDrag = (handle: HTMLButtonElement, which: "start" | "end") => {
-    const setTo = (t: number) => {
-      const r = rehearsal;
-      if (r === undefined) return;
-      const was = r[which];
-      const snapped = r.phrase.from + Math.round((t - r.phrase.from) * 4) / 4;
-      r[which] = which === "start" ? Math.min(Math.max(snapped, r.phrase.from), r.end - 0.25) : Math.max(snapped, r.start + 0.25);
-      if (r[which] === was) return;
-      const loop = ghostLoop(r);
-      if (loop === undefined) {
-        r[which] = was;
-        return;
-      }
-      reshapeRing(r.ring, loop);
-      laneLook = "";
-      showAll();
-    };
-    const timeAt = (event: PointerEvent) => {
-      const box = laneTrack.getBoundingClientRect();
-      return laneFrom + Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * laneSpan;
-    };
-    handle.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      handle.setPointerCapture(event.pointerId);
-    });
-    handle.addEventListener("pointermove", (event) => {
-      if (handle.hasPointerCapture(event.pointerId)) setTo(timeAt(event));
-    });
-    handle.addEventListener("keydown", (event) => {
-      const r = rehearsal;
-      if (r === undefined || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
-      event.preventDefault();
-      setTo(r[which] + (event.key === "ArrowLeft" ? -0.25 : 0.25));
-    });
-  };
-  handleDrag(startHandle, "start");
-  handleDrag(endHandle, "end");
-  laneHalve.addEventListener("click", () => {
-    resizeGhost(0.5);
-    showAll();
-  });
-  laneDouble.addEventListener("click", () => {
-    resizeGhost(2);
-    showAll();
-  });
-  laneGrid.addEventListener("click", () => {
-    aligned = !aligned;
-    const r = rehearsal;
-    const loop = r === undefined ? undefined : ghostLoop(r);
-    if (r !== undefined && loop !== undefined) reshapeRing(r.ring, loop);
-    laneLook = "";
-    showAll();
-  });
-  /** What the lane shows: from where, over how many beats. */
-  let laneFrom = 0;
-  let laneSpan = 4;
-  let laneLook = "";
-  const showLane = () => {
-    const r = rehearsal;
-    lane.hidden = r === undefined;
-    ribbonBox.hidden = r !== undefined;
-    if (r === undefined) return;
-    const { phrase } = r;
-    const kept = phrase.end - phrase.from;
-    laneFrom = phrase.from;
-    laneSpan = Math.min(16, Math.max(2, kept * 1.5, kept + 2, r.end - phrase.from + 1));
-    const pct = (t: number) => `${(((t - laneFrom) / laneSpan) * 100).toFixed(2)}%`;
-    const loop = r.ring.play.loop;
-    const look = `${r.start} ${r.end} ${r.factor} ${loop.length} ${aligned} ${laneSpan}`;
-    if (look !== laneLook) {
-      laneLook = look;
-      laneMarks.replaceChildren();
-      phrase.acts.forEach(({ act, at }, i) => {
-        if (!act.down) return;
-        const mark = el("span", "lane-mark");
-        const colour = "entity" in act.target ? SHAPE_COLOURS[wordOf(act.target.input)?.shape ?? "moment"] : SOURCE_COLOUR;
-        mark.style.left = pct(at);
-        mark.style.background = colour;
-        // A hold: as long as it was held.
-        const target = act.target;
-        if ("entity" in target && (wordOf(target.input)?.shape ?? "moment") === "span") {
-          const stop = phrase.acts.slice(i + 1).find((it) => !it.act.down && it.act.owner === act.owner && "entity" in it.act.target && it.act.target.entity === target.entity && it.act.target.input === target.input);
-          if (stop !== undefined) mark.style.width = `calc(${pct(stop.at)} - ${pct(at)})`;
-        }
-        mark.classList.toggle("out", at < r.start || at > r.end);
-        laneMarks.append(mark);
-      });
-      outBefore.style.left = "0";
-      outBefore.style.width = pct(r.start);
-      outAfter.style.left = pct(r.end);
-      outAfter.style.right = "0";
-      startHandle.style.left = pct(r.start);
-      endHandle.style.left = pct(r.end);
-      laneTitle.textContent = `Rehearsing · ${beatsText(loop.length)}♩`;
-      laneLength.textContent = `${beatsText(loop.length)}♩`;
-      laneHalve.disabled = resize(loop, 0.5) === undefined;
-      laneDouble.disabled = resize(loop, 2) === undefined;
-      laneGrid.textContent = aligned ? "grid auto" : "grid off";
-      laneGrid.classList.toggle("on", aligned);
-    }
-    // The playhead: where the ghost is, from its first start.
-    const first = phrase.acts.find((it) => it.act.down && it.at >= r.start)?.at ?? r.start;
-    laneHead.style.left = pct(Math.min(laneFrom + laneSpan, first + r.ring.play.position));
-  };
-
   // ---- Effects (web/sources/fx.ts): they hear every act, the person's and
   // the loops', and give theirs back on the shared clock. ----
   const fx = createFx();
@@ -1287,9 +1077,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   acts.gate((act) => passes(fx, act));
   /** Rings rolling, with the loop each rolled from, to slip back to. */
   const rolled = new Map<Ring, Loop>();
-  const rollOn = () => {
+  const rollOn = (among: readonly Ring[] = targets()) => {
     for (const act of setRoll(fx, ROLL)) acts.apply(act);
-    for (const ring of targets()) {
+    for (const ring of among) {
       if (rolled.has(ring)) continue;
       rolled.set(ring, ring.play.loop);
       reshapeRing(ring, rollOf(ring.play, ROLL, now()));
@@ -1297,6 +1087,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     showAll();
   };
   const rollOff = () => {
+    fx.rollOnly = undefined;
     for (const act of setRoll(fx, undefined)) acts.apply(act);
     for (const [ring, loop] of rolled) if (alive(ring)) reshapeRing(ring, loop);
     rolled.clear();
@@ -1304,7 +1095,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   };
   momentary(rollFx, () => {
     if (fx.roll === undefined) {
-      rollOn();
+      rollOn(targets());
       return rollOff;
     }
     rollOff();
@@ -1313,6 +1104,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   momentary(echoFx, () => {
     const was = fx.echo;
     fx.echo = !was;
+    fx.echoOnly = undefined;
     showAll();
     return () => {
       fx.echo = was;
@@ -1498,84 +1290,49 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   };
 
   // ---- Drawing ----
-  let drawn = "";
-  /** The ribbon: what was heard over the last RIBBON beats, now at the right; the phrase Keep would take brighter. */
-  const showRibbon = () => {
-    const at = now();
-    forget(listening, at);
-    const from = phraseStart(listening, at);
-    const look = `${Math.round(at * 40)} ${listening.acts.length} ${from}`;
-    if (look === drawn) return;
-    drawn = look;
-    const xOf = (t: number) => Math.max(0, 160 - ((at - t) / RIBBON) * 160);
-    let svg = "";
-    listening.acts.forEach(({ act, at: t }, i) => {
-      if (!act.down || at - t > RIBBON) return;
-      const bright = from !== undefined && t >= from - 1e-9;
-      const opacity = (bright ? 1 : 0.3) * (1 - ((at - t) / RIBBON) * 0.5);
-      if (!("entity" in act.target)) {
-        svg += `<rect x="${(xOf(t) - 1.6).toFixed(2)}" y="8" width="3.2" height="8" rx="1.6" fill="${SOURCE_COLOUR}" opacity="${opacity.toFixed(2)}"/>`;
-        return;
-      }
-      const target = act.target;
-      const shape = wordOf(target.input)?.shape ?? "moment";
-      const colour = SHAPE_COLOURS[shape];
-      if (shape === "span") {
-        // A hold: from its start to its stop, or to now while still down.
-        const stop = listening.acts.slice(i + 1).find((it) => !it.act.down && it.act.owner === act.owner && "entity" in it.act.target && it.act.target.entity === target.entity && it.act.target.input === target.input);
-        const x1 = xOf(t);
-        const x2 = xOf(stop?.at ?? at);
-        if (x2 - x1 > 1.2) {
-          svg += `<rect x="${x1.toFixed(2)}" y="7" width="${(x2 - x1).toFixed(2)}" height="10" rx="2" fill="${colour}" opacity="${opacity.toFixed(2)}"/>`;
-          return;
-        }
-      }
-      svg += `<rect x="${(xOf(t) - 0.8).toFixed(2)}" y="5" width="1.6" height="14" rx="0.8" fill="${colour}" opacity="${opacity.toFixed(2)}"/>`;
-    });
-    ribbon.innerHTML = svg;
-    const any = canKeep(listening, at);
-    ribbonBox.classList.toggle("ready", any);
-    ribbonBox.setAttribute("aria-label", any ? "What you just played: swipe up (or press Enter) to rehearse it as a loop" : "What you just played: play something, then swipe up here to loop it");
-    ribbonHint.hidden = any || rings.length > 0;
-  };
   const show = () => {
-    if (!container.hidden) showRibbon();
-    showLane();
-    const { w, h } = measure();
-    for (const ring of rehearsal === undefined ? rings : [...rings, rehearsal.ring]) {
-      const { position, loop, muted, decay } = ring.play;
-      ring.element.classList.toggle("muted", muted);
-      ring.card.classList.toggle("muted", muted);
-      // A fading loop fades on screen as it does in the scene.
-      const level = levelOf(ring.play);
-      ring.element.style.setProperty("--level", level.toFixed(3));
-      ring.element.classList.toggle("fading", decay > 0);
-      ring.element.setAttribute("aria-label", `Loop ${ring.n}, ${+loop.length.toFixed(3)} beats, at ${Math.round(ring.play.gain * 100)}%${muted ? ", muted" : ""}${decay > 0 ? `, fading, at ${Math.round(level * 100)}%` : ""}: tap its rim to ${muted ? "unmute" : "mute"}, drag to place it (quieter towards the edge), pinch to halve or double, flick away to echo it out, hold for Mix`);
-      // Where it sits, how big, and how loud it looks.
-      const size = orbSize(ring);
-      const place = `${(ring.x * w - size / 2).toFixed(1)}px,${(ring.y * h - size / 2).toFixed(1)}px,${size}`;
-      if (ring.element.dataset.place !== place) {
-        ring.element.dataset.place = place;
-        ring.element.style.setProperty("--x", `${(ring.x * w - size / 2).toFixed(1)}px`);
-        ring.element.style.setProperty("--y", `${(ring.y * h - size / 2).toFixed(1)}px`);
-        ring.element.style.setProperty("--size", `${size}px`);
+    // The things are read only in Play, where the pad shows: in Edit a scene of thousands of copies is not walked each frame.
+    if (document.body.dataset.mode === "play") showZones();
+    for (const zone of zones.values()) {
+      const ring = zone.ring;
+      const key = zone.thing.key;
+      zone.element.classList.toggle("rec", catching?.zones.has(key) === true);
+      zone.element.classList.toggle("looping", ring !== undefined && !ring.echoing);
+      zone.element.classList.toggle("muted", ring?.play.muted === true);
+      zone.element.classList.toggle("rolling", rollHeld.on && (rollHeld.zones.size === 0 ? ring !== undefined : rollHeld.zones.has(key)));
+      zone.element.classList.toggle("echoed", echoHeld.on && (echoHeld.zones.size === 0 ? ring !== undefined : echoHeld.zones.has(key)));
+      zone.ringButton.hidden = ring === undefined;
+      zone.mix.hidden = ring === undefined || ring.echoing === true;
+      zone.mix.setAttribute("aria-label", `Mix on ${zone.thing.name}'s loop: halve, double, fade, trigs, stems`);
+      if (ring === undefined) {
+        zone.badge.hidden = !(catching?.zones.has(key) ?? false);
+        zone.badge.textContent = "● caught";
+        zone.element.setAttribute("aria-label", `${zone.thing.name}: press to play${"sound" in zone.thing ? "" : ", hold to hold"}`);
+        continue;
       }
-      ring.element.style.setProperty("--gain", ring.play.gain.toFixed(3));
+      const { position, loop, muted, decay, rate, gain } = ring.play;
+      const level = levelOf(ring.play);
+      zone.element.style.setProperty("--level", level.toFixed(3));
+      zone.element.style.setProperty("--gain", gain.toFixed(3));
+      // The badge says how it plays: its length, then what is bent.
+      const bent = [rate !== 1 ? `×${+rate.toFixed(2)}` : "", gain < 0.995 ? `${Math.round(gain * 100)}%` : ""].filter(Boolean).join(" · ");
+      const state = ring.echoing ? "echoing out" : muted ? "muted" : catching?.zones.has(key) ? "● caught" : bent || `${beatsText(loop.length)}♩`;
+      zone.badge.hidden = false;
+      if (zone.badge.textContent !== state) zone.badge.textContent = state;
+      zone.badge.classList.toggle("bent", bent !== "" && !muted && !ring.echoing);
       const f = position / loop.length;
       const [x, y] = point(f, R);
       ring.head.setAttribute("cx", x.toFixed(2));
       ring.head.setAttribute("cy", y.toFixed(2));
       ring.trail.setAttribute("d", f > 0.01 ? arc(Math.max(0, f - 0.15), f, R) : "");
-      if (isGhost(ring)) {
-        ring.element.setAttribute("aria-label", `Rehearsing a ${+loop.length.toFixed(3)}-beat loop, not kept yet: flick it up into the scene (or press Enter) to keep it, drag it back down (or press Escape) to throw it away, pinch to halve or double`);
-        continue;
-      }
+      zone.ringButton.setAttribute("aria-label", `${zone.thing.name}'s loop, ${beatsText(loop.length)} beats, speed ×${+rate.toFixed(2)}, at ${Math.round(gain * 100)}%${muted ? ", muted" : ""}${decay > 0 ? `, fading, at ${Math.round(level * 100)}%` : ""}: tap to ${muted ? "unmute" : "mute"}, drag across for speed, up and down for strength, down off the zone to let it go`);
+      zone.element.setAttribute("aria-label", `${zone.thing.name}, looping: press to play over it`);
       if (sheet.hidden) continue;
       ring.cardHead.setAttribute("cx", x.toFixed(2));
       ring.cardHead.setAttribute("cy", y.toFixed(2));
       const what = stemsOf(loop).map((t) => stemLabel(t).text.slice(2)).join(", ");
-      const state = ring.echoing ? "echoing out" : [decay > 0 ? `fading ${fadeOf(ring).name}` : "", ring.play.rate !== 1 ? `speed ×${+ring.play.rate.toFixed(2)}` : ""].filter(Boolean).join(" · ");
-      const info = `Loop ${ring.n} · ${beatsText(loop.length)}♩|${what}${state ? ` · ${state}` : ""}`;
+      const cardState = ring.echoing ? "echoing out" : [decay > 0 ? `fading ${fadeOf(ring).name}` : "", rate !== 1 ? `speed ×${+rate.toFixed(2)}` : "", gain < 0.995 ? `${Math.round(gain * 100)}%` : ""].filter(Boolean).join(" · ");
+      const info = `${ring.name} · ${beatsText(loop.length)}♩|${what}${cardState ? ` · ${cardState}` : ""}`;
       if (ring.cardInfo.dataset.info !== info) {
         ring.cardInfo.dataset.info = info;
         const [top, under] = info.split("|");
@@ -1584,9 +1341,14 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       }
       const mute = muted ? "🔇" : "🔊";
       if (ring.cardMute.textContent !== mute) ring.cardMute.textContent = mute;
-      ring.cardMute.setAttribute("aria-label", muted ? `Loop ${ring.n} is muted: tap to play it` : `Mute loop ${ring.n}`);
+      ring.cardMute.setAttribute("aria-label", muted ? `${ring.name}'s loop is muted: tap to play it` : `Mute ${ring.name}'s loop`);
       ring.cardMute.setAttribute("aria-pressed", String(muted));
-      ring.card.setAttribute("aria-label", `Loop ${ring.n}: ${chosen === ring ? "chosen, the effects act on it alone; tap to let it go" : "tap to choose it"}`);
+      ring.card.setAttribute("aria-label", `${ring.name}'s loop: ${chosen === ring ? "chosen, the effects act on it alone; tap to let it go" : "tap to choose it"}`);
+    }
+    for (const [button, h] of [[loopMod, loopHeld], [rollMod, rollHeld], [echoMod, echoHeld]] as const) {
+      button.classList.toggle("held", h.on);
+      button.classList.toggle("latched", h.latched);
+      button.setAttribute("aria-pressed", String(h.on));
     }
     if (!sheet.hidden && trigsOpen && chosen !== undefined && trigsPanel.dataset.at !== `${chosen.play.count} ${Math.floor((chosen.play.position / chosen.play.loop.length) * 48)}`) {
       trigsPanel.dataset.at = `${chosen.play.count} ${Math.floor((chosen.play.position / chosen.play.loop.length) * 48)}`;
@@ -1598,7 +1360,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const showMix = () => {
     const effectsOn = fx.roll !== undefined || fx.echo || filling || xyKept.size > 0;
     mixButton.classList.toggle("on", effectsOn);
-    mixButton.setAttribute("aria-label", `Mix: the loops and the effects${effectsOn ? " (an effect is on)" : ""}`);
+    mixButton.setAttribute("aria-label", `Mix: every loop, the tempo, the grid and the effects${effectsOn ? " (an effect is on)" : ""}`);
     if (sheet.hidden) return;
     const tapping = taps.length > 0 && seconds() - taps.at(-1)! <= TAP_RESET;
     const tempoNow = Math.round(bpm(hooks.period()));
@@ -1631,7 +1393,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       fade.setAttribute("aria-label", `Fade ${current.name}: tap for ${FADES[(FADES.indexOf(current) + 1) % FADES.length]!.name}. A fading loop is weaker each pass and ends by itself. Hold for only while held`);
     }
     // What acts on the chosen loop, or on every loop.
-    everyLabel.textContent = chosen === undefined ? "Every loop" : `Loop ${chosen.n} (chosen in Loops)`;
+    everyLabel.textContent = chosen === undefined ? "Every loop" : `${chosen.name} (chosen in Loops)`;
     const none = among.length === 0;
     halveFx.disabled = none || among.every((ring) => resize(rolled.get(ring) ?? ring.play.loop, 0.5) === undefined);
     doubleFx.disabled = none || among.every((ring) => resize(rolled.get(ring) ?? ring.play.loop, 2) === undefined);
@@ -1639,7 +1401,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     muteFx.disabled = none;
     fadeFx.textContent = `Fade ${fadeOf(first).name}`;
     muteFx.textContent = !none && among.every((ring) => ring.play.muted) ? "Unmute" : "Mute";
-    const what = chosen === undefined ? "every loop" : `loop ${chosen.n}`;
+    const what = chosen === undefined ? "every loop" : `${chosen.name}'s loop`;
     halveFx.setAttribute("aria-label", `Halve ${what}. Tap to keep, hold for only while held`);
     doubleFx.setAttribute("aria-label", `Double ${what}. Tap to keep, hold for only while held`);
     fadeFx.setAttribute("aria-label", `Fade ${what}: off, slow, fast. Tap to keep, hold for only while held`);
@@ -1661,7 +1423,6 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         // Faded out by its decay: it ends by itself.
         if (ring.play.faded) removeRing(ring);
       }
-      if (rehearsal !== undefined) for (const act of advance(rehearsal.ring.play, d)) acts.apply(act);
       for (const act of due(fx, beats)) acts.apply(act);
       for (const ring of [...rings]) if (ring.echoing && !pending(fx, ring.play.owner)) removeRing(ring);
     },
@@ -1670,11 +1431,15 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       wallAt = seconds();
       showAll();
     },
-    // Heard lately counts: the ribbon moves on, and the clock must run under what Keep may take. A muted loop keeps its time, so it counts too.
-    active: () => rings.length > 0 || busy(fx) || heardLately() || rehearsal !== undefined,
-    // Leaving Play: a rehearsal is thrown away, as nothing was kept.
+    // While catching, the clock must run under what is caught. A muted loop keeps its time, so it counts too.
+    active: () => rings.length > 0 || busy(fx) || catching !== undefined,
+    // Leaving Play: nothing caught is kept, and nothing stays pressed or on.
     leave() {
-      throwGhost();
+      catching = undefined;
+      endLoop();
+      endRoll();
+      endEcho();
+      for (const zone of zones.values()) for (const owner of [...zone.presses.keys()]) liftZone(zone, owner);
       closeMix();
       showAll();
     },
