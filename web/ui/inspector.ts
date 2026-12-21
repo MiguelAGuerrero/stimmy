@@ -159,6 +159,8 @@ const device = (from: string) => from.split(".")[0]!;
 const openCards = new Map<string, Set<string>>();
 /** A behaviour card to bring into view once the Inspector is next built: one just added. */
 let revealNext: string | undefined;
+/** An arrangement just added, brought into view when the inspector is next drawn. */
+let arrangementNext: string | undefined;
 /** What is folded or opened, by entity and by what it is ("folder:disc", "section:disc:shape"): kept across rebuilds. */
 const folds = new Map<string, boolean>();
 /** The lanes opened, by entity. */
@@ -748,6 +750,20 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     bar.append(button);
   }
   bar.append(el("span", "grow"));
+  // Add: the library of shapes, arrangements and compositions, opened and brought into view.
+  let addFolder: HTMLElement | undefined;
+  const addButton = el("button", "filter add-components", icon("add"), "Add");
+  addButton.type = "button";
+  addButton.title = "Add shapes, arrangements and compositions from the library";
+  addButton.addEventListener("click", () => {
+    filter = "all";
+    search = "";
+    field.value = "";
+    setOpen("arr:+", true);
+    refresh();
+    if (addFolder !== undefined) requestAnimationFrame(() => reveal(addFolder!));
+  });
+  bar.append(addButton);
   const find = iconButton("zoomIn", "Find a property", "icon-button find");
   const field = el("input", "lane-search");
   Object.assign(field, { type: "search", placeholder: "Find a property", autocomplete: "off", spellcheck: false, value: search });
@@ -910,12 +926,14 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     reveal: (arrangement) => {
       setOpen(`arr:${arrangement}`, true);
       setOpen("arr:+", false);
+      arrangementNext = arrangement;
     },
   };
   for (const [arrangement, root] of Object.entries(definition.arrangements ?? {})) {
     const id = `arr:${arrangement}`;
     const built = buildFolder(id, "arrange", arrangement, false, { line: arrangementLine(arrangement, root, definition), title: "An arrangement: copies placed by formulas, made when the scene is made" });
     built.element.classList.add("arrangement-folder");
+    built.element.dataset.arrangement = arrangement;
     built.body.append(arrangementPanel(arrangement, root, composing));
     list.append(built.element);
     folders.push({ element: built.element, id, sections: [], sectionsCount: 0, foot: true });
@@ -924,6 +942,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const built = buildFolder("arr:+", "add", "Add from the library", false, { line: "shapes, arrangements, compositions" });
     built.element.classList.add("arrangement-folder");
     built.body.append(addPanel(composing));
+    addFolder = built.element;
     list.append(built.element);
     folders.push({ element: built.element, id: "arr:+", sections: [], sectionsCount: 0, foot: true });
   }
@@ -1133,6 +1152,11 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const which = revealNext;
     revealNext = undefined;
     showCard(which);
+  }
+  if (arrangementNext !== undefined) {
+    const folder = container.querySelector<HTMLElement>(`section.folder[data-arrangement="${CSS.escape(arrangementNext)}"]`);
+    arrangementNext = undefined;
+    if (folder !== null) requestAnimationFrame(() => reveal(folder));
   }
   if (focus !== undefined) {
     const folder = container.querySelector<HTMLElement>(`section.folder[data-component="${CSS.escape(focus)}"]`);

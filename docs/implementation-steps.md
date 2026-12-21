@@ -2463,6 +2463,14 @@ Not yet: keeping an arrangement as an entry of one's own, linked knobs, and a mo
 
 Checked: type check, 508 tests (6 new), build. On an emulated iPhone 13 in Garden: the flower's folder, its knobs; Dice; petals typed to 6 made 29 shapes; tunnel added from the library, with Undo; the circle's lanes unchanged; no page errors.
 
+### Step 163: Add in sight, and an entry's knobs over a copy's values (the owner: "I don't see how to create anything")
+
+- **Add** in the Inspector's bar, beside All, Moving and Changed (`web/ui/inspector.ts`): it opens "Add from the library" and brings it into view. Before, the library was a closed folder at the foot of every component, out of sight on a phone.
+- **What was added is shown:** its folder is opened and brought into view, marked before the change, since the change draws the Inspector again at once.
+- **A knob wins over a value of the same name** (`src/scene/arrange.ts`): spiral's `angle` knob had been read as the copy's angle, 0, so a sunflower added from the library lay along one line. Now a formula reads values handed down, then the entry's knobs over them, its lets, and the copy's numbers over all. Garden was unchanged, since its compositions name no such knob.
+
+Checked: type check, 522 tests (1 new), build. On an emulated iPhone 13 in the circle scene: Add, then sunflower, drew its spiral and opened its folder; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

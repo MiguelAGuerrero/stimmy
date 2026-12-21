@@ -109,14 +109,19 @@ interface Frame {
   readonly scale: number;
 }
 
-/** What formulas read where they are: the knobs of the entry they are in, values handed down, and the copy's numbers (which win). */
+/**
+ * What formulas read where they are: values handed down (a copy's x, y,
+ * angle ... as set so far), the knobs of the entry they are in, which win
+ * over a value of the same name (spiral's `angle` is its knob, not the copy's
+ * turn), its own lets, and the copy's numbers (which win over all).
+ */
 interface Env {
   readonly numbers: Scope;
   readonly knobs: Scope;
   readonly values: Record<string, number>;
 }
 
-const scopeOf = (env: Env, extra: Scope = {}): Scope => ({ ...env.knobs, ...env.values, ...extra, ...env.numbers });
+const scopeOf = (env: Env, extra: Scope = {}): Scope => ({ ...env.values, ...env.knobs, ...extra, ...env.numbers });
 
 /** The registry's entry `name`, or a refusal naming it. */
 export function entryOf(name: string, registry: Registry): LibraryEntry {

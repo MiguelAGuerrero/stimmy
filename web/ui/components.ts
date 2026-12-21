@@ -219,9 +219,10 @@ export function addPanel(context: ComponentsContext): HTMLElement {
   box.append(status);
   const add = (entryName: string, root: ArrangementRoot) => {
     const name = freshName(definition, entryName);
+    // Marked open first: the change redraws the inspector at once.
+    context.reveal(name);
     const refused = context.change(withArrangement(definition, name, root));
     if (refused !== undefined) return void (status.textContent = refused);
-    context.reveal(name);
     context.announce?.(`${name} added`, definition);
   };
   const group = (title: string, items: HTMLElement[]) => {

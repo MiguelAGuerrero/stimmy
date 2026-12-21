@@ -47,6 +47,13 @@ test("an arrangement's copies read their numbers; a ring entry places them round
   assert.equal(out["dots 1 dot"]!.made, "dots");
 });
 
+test("an entry's knob wins over a copy's value of the same name: spiral's angle is its knob, not the copy's turn", () => {
+  const out = Object.values(arrange("s", { use: "sunflower", knobs: { seeds: 20 } }, LIBRARY));
+  const ys = out.map((use) => rest(use, "y")!);
+  assert.ok(ys.some((y) => Math.abs(y) > 1), "seeds spread round, not along one line");
+  near(rest(out[1]!, "y")!, 7.4 * Math.sqrt(1.5) * Math.sin((137.508 * Math.PI) / 180));
+});
+
 test("nested copies are placed in their parent copy's frame, turned and scaled with it, and read parent.*", () => {
   const out = arrange("a", {
     count: 2,

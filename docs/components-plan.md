@@ -180,10 +180,11 @@ This sits with the drill-down Inspector (`docs/mockups/inspector-drill.html`) an
 5. **One library or two.** Recommended: one, shared with expressions, filtered by what an entry makes; the docked library (`docs/expressions-plan.md`) shows compositions as well.
 6. **The formula's language.** Recommended: arithmetic, the copy numbers, the knobs, and `cos`, `sin`, `sqrt`, `mix`, `wave`, `hash`; nothing else until something asks for it.
 
-## As built (steps 160 to 162)
+## As built (steps 160 to 163)
 
 - **Form** (step 160): `form` in `src/library/components.ts`, its presets `FORMS` in `src/library/forms.ts`, drawn in `web/render/shapes.ts`. One `round` for both exponents, as the row has four floats; `points` carries the turn as its fraction.
 - **Formulas and arrangements** (step 161): `src/scene/formula.ts` and `src/scene/arrange.ts`, `EntityDefinition.arrangements`, made into components marked `made` by `expandRepeats` (given the registry). Steps are `{ let?, set }` or `{ use, knobs }`: a step's `let` values are its own, the way an entry names what it works out on the way (the honeycomb's ring and side). Everything is folded: every formula is worked out once; knobs cannot be linked yet (step 6 of the plan).
 - **The library** (step 161): `LibraryEntry` with a `group` (place, turn, vary, shape, composition), `LIBRARY.entries` in `src/library/entries.ts`. It is the registry's own field beside `expressions`, not the expressions' list itself; the editor shows it in Components.
 - **Components** (step 162): `web/ui/components.ts` and its pure edits `web/ui/compose.ts`: an arrangement a folder in the lanes, its knobs, steps and what each copy holds; Dice, Mutate, Open as components, Remove; Add from the library. Keeping an arrangement as an entry of one's own (plan step 5) is not built.
+- **Add in sight** (step 163): an Add button in the Inspector's bar opens the library and brings it into view; what is added opens. In a formula an entry's knobs win over a copy's values of the same name (spiral's `angle`), the copy's numbers over all.
 - **The Garden scene** (`web/scenes/garden.ts`) uses Mandala and Constellation from the library; the mandala study keeps its hand-written repeats, since its petals' links need linked knobs.
