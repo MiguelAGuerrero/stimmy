@@ -2363,9 +2363,20 @@ The owner: the editing is "awkward and all over the place"; "a couple of interac
 - **Sounds as drivers:** each playing sound also gives its words on inputs of its own (`soundInput`: "hit of sound <id>", `web/ui/sounds.ts`), so a link hears that sound alone. Nothing else listens to them.
 - **Tags:** a behaviour's tag on a property shows its amount and is dragged sideways to set it (160 px a span; `grab()` in `web/ui/number.ts` keeps the panels while it moves); a tap opens the behaviour's card. The cards show only when opened, and **+ Behaviour** is gone.
 - **The engine:** an entity now hears the scene inputs its assigned behaviours read (`hearsOf`, `src/scene/scene.ts`), as it did for mappings; a behaviour may move any property of its entity, so one motion is shared (`checkBehaviour`, `src/scene/entity.ts`); a `follows` expression, the plainest motion (`src/library/expressions/index.ts`).
-- **Not built:** swiping a tag away to unlink (the card's ✕ does it), a long press switching a tag to a mapping's set, Undo on the toast, a tray order by use.
+- **Not built:** swiping a tag away to unlink (the card's ✕ does it), a long press switching a tag to a mapping's set, Undo on the toast, a tray order by use. All built in step 155.
 
 Checked: type check, 474 tests (8 new: links, and behaviours played by inputs), build. On an emulated iPhone 13: breathes then the small circle made "breathing 2 → disc size, glow brightness"; hold then trembles armed "trembles, played by hold"; hold then the size row made "hold swell"; the breathing tag dragged 80 px went from ±6.4 to ±46.4; a tag opened its card. On a 1280 × 800 desktop, breathes on the circle, Mandala, Tessellation (every tile, one link) and Hum, and a sound's pulse with the Graph open. No page errors.
+
+### Step 155: the rest of two-touch links: swipe to unlink, hold to set, Undo, the tray by use
+
+The owner: "Build all" of what step 154 left out.
+
+- **Swipe a tag away:** a behaviour's tag dragged up or down past 36 px turns red and says "unlink"; let go, and that motion no longer moves the property (`unlink`, `web/ui/links.ts`); with no move left, the motion goes. A press decides its way at 6 px: sideways sets how much, as before; up or down unlinks.
+- **Hold to set:** a tag held still for 0.55 s switches. A pulse, a swell or a follow played by an input becomes a mapping that sets the property, from its rest to its rest plus the amount (`toSet`: "hold swell" → "hold swell sets", 80 → 120); the mapping's tag held switches back (`toMove`, named by the input's label). A motion that plays on its own, and a colour, say why they cannot.
+- **Undo:** every link made from the tray, every swipe and every switch says what it did along the scene's top, with Undo, which puts the entity's definition and running racks back (`undo`, `web/main.ts`; the Inspector's `announce` hook). A link's toast also keeps Change.
+- **The tray by use:** each link made counts its chip on this device (`localStorage`, `stimmy.tray.uses`); the tray shows the entity's own motions first, then up to six chips used most, then the rest in their groups (`byUse`).
+
+Checked: type check, 477 tests (3 new: hold to set and back, what cannot set, the tray's order), build. On an emulated iPhone 13: hold linked to the disc's size and undone; linked again, held to "hold = 80.0", held back to "hold swell ±40.0", swiped away and undone; breathing held said why it cannot; after a reload, hold came first after the circle's own motions. The earlier checks of every scene, phone and desktop, again. No page errors.
 
 ## Not built yet, or open
 

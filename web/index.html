@@ -861,6 +861,9 @@
       /* A behaviour is a tag on what it moves: its card shows only when a tag, or a toast's Change, opens it. */
       #inspector details.behaviour:not([open]) { display: none; }
       .tag.behaviour-tag.draggable { cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; height: 24px; }
+      .tag.behaviour-tag.leaving { position: relative; z-index: 2; transition: opacity 0.1s; }
+      .tag.behaviour-tag.gone { opacity: 0.5; background: #4a1a24; color: #ffb3bf; box-shadow: 0 0 0 2px #ff5c6c; }
+      .tag.map-tag { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
       .tag.behaviour-tag.drag { background: color-mix(in srgb, var(--c) 40%, transparent); color: #fff; box-shadow: 0 0 0 2px var(--c); }
       details.modulation.learnable > summary { outline: 1px dashed #5568d8; outline-offset: -2px; border-radius: var(--r1); cursor: copy; }
       details.modulation.learned > summary { outline: 1.5px solid var(--accent); outline-offset: -2px; border-radius: var(--r1); background: #151a3a; cursor: pointer; }

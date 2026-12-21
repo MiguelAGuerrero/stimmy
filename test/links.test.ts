@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { instantiate, type EntityDefinition } from "../src/scene/index.ts";
-import { link, linksOn, movesOn, soundInput, unlink, useOf, usualProperties, withAmount } from "../web/ui/links.ts";
+import { byUse, link, linksOn, movesOn, soundInput, toMove, toSet, unlink, useOf, usualProperties, withAmount } from "../web/ui/links.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 
 const size: Knob = { property: "disc.radius", component: "disc", label: "size", type: "length", rest: 80, min: 0, max: 1000 };
@@ -67,4 +67,34 @@ test("a shared motion gains a move, not a rack; linking what it already moves do
   assert.deepEqual(Object.keys(shared.definition.racks!), ["breathing"]);
   assert.equal((shared.definition.racks!.breathing as unknown as { moves: unknown[] }).moves.length, 2);
   assert.equal(link(shared.definition, shared.racks, { kind: "shared", rack: "breathing" }, "disc", [size], "x", defaults), undefined);
+});
+
+test("a long press: a hold's swell becomes a mapping that sets the size from its rest, and back", () => {
+  const made = link(definition, [], { kind: "input", input: "note", shape: "span" }, "disc", [size], "hold swell", defaults)!;
+  const set = toSet(made.definition, made.racks, "hold swell", size, () => "span");
+  assert.ok(typeof set !== "string");
+  assert.deepEqual(set.racks, ["hold swell sets"]);
+  assert.deepEqual(set.definition.racks!["hold swell sets"], { map: "note", shape: "span", mode: "set", targets: [{ to: "disc.radius", from: 80, at: 120 }] });
+  assert.doesNotThrow(() => instantiate(set.definition, set.racks, LIBRARY));
+  const back = toMove(set.definition, set.racks, "hold swell sets", size, (input) => (input === "note" ? "hold" : input));
+  assert.ok(typeof back !== "string");
+  assert.deepEqual(back.racks, ["hold swell"]);
+  assert.deepEqual(back.definition.racks!["hold swell"], { behaviour: "swell", on: "disc", in: { hold: "note" }, moves: [{ to: "disc.radius", scale: 40 }] });
+});
+
+test("a motion that plays on its own cannot set, nor can a colour", () => {
+  const made = link(definition, [], { kind: "motion", motion: "breathes" }, "disc", [size], "breathing", defaults)!;
+  assert.match(toSet(made.definition, made.racks, "breathing", size, () => undefined) as string, /only what an input plays/);
+  const tint = link(definition, [], { kind: "input", input: "mod", shape: "level" }, "disc", [colour], "follows", defaults)!;
+  assert.match(toSet(tint.definition, tint.racks, "follows", colour, () => "level") as string, /colour/);
+});
+
+test("the tray: the entity's own first, then the most used, then the rest in order", () => {
+  const chips = [
+    { key: "here:a", group: "here" }, { key: "motion:breathes", group: "motion" }, { key: "motion:pulse", group: "motion" },
+    { key: "input:note", group: "input" }, { key: "input:mod", group: "input" },
+  ];
+  const ordered = byUse(chips, { "input:mod": 3, "motion:pulse": 1 });
+  assert.deepEqual(ordered.map((c) => c.key), ["here:a", "input:mod", "motion:pulse", "motion:breathes", "input:note"]);
+  assert.deepEqual(ordered.map((c) => c.used ?? false), [false, true, true, false, false]);
 });

@@ -35,7 +35,7 @@ import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
 import { levelOf, renderCrumbs, setLevel, type Level } from "./drill.ts";
 import { fallbackScale, grab, numberControl, type NumberControl } from "./number.ts";
-import { amountSpan, linksOn, withAmount } from "./links.ts";
+import { amountSpan, linksOn, toMove, toSet, unlink, withAmount } from "./links.ts";
 import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
@@ -89,6 +89,8 @@ export interface InspectorHooks {
    * property row is a target, and a touch on one links it. A message if refused.
    */
   readonly linking?: { readonly label: string; readonly link: (property: string) => string | undefined };
+  /** Say what an edit did along the scene's top, with Undo back to `before` if given (docs/mockups/links.html). */
+  readonly announce?: (text: string, before?: { readonly definition: EntityDefinition; readonly racks: readonly string[] }) => void;
   readonly drill?: {
     readonly crumbs: HTMLElement;
     readonly holder: HTMLElement;
@@ -479,9 +481,36 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       chip.title = `${mapped} sets ${property}`;
       chip.setAttribute("role", "button");
       chip.tabIndex = 0;
+      // Held still, it moves by an amount again: a link (web/ui/links.ts, `toMove`).
+      const knob = knobOf.get(property);
+      let held = false;
+      let hold = 0;
+      let at = { x: 0, y: 0 };
+      if (knob !== undefined && knob.channels === undefined) {
+        chip.title += ". Hold to move it by an amount instead";
+        chip.addEventListener("pointerdown", (event) => {
+          held = false;
+          at = { x: event.clientX, y: event.clientY };
+          clearTimeout(hold);
+          hold = window.setTimeout(() => {
+            held = true;
+            const before = { definition, racks: live.racks };
+            const made = toMove(definition, live.racks, mapped, knob, (input) => wordOf(input)?.label ?? input);
+            if (typeof made === "string") return hooks.announce?.(made);
+            const refused = hooks.change(made.definition, made.racks);
+            hooks.announce?.(refused ?? `${made.rack} now moves ${knob.label} by an amount`, refused === undefined ? before : undefined);
+          }, 550);
+        });
+        chip.addEventListener("pointermove", (event) => {
+          if (Math.hypot(event.clientX - at.x, event.clientY - at.y) > 6) clearTimeout(hold);
+        });
+        for (const type of ["pointerup", "pointercancel"]) chip.addEventListener(type, () => clearTimeout(hold));
+        chip.addEventListener("contextmenu", (event) => event.preventDefault());
+      }
       chip.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
+        if (held) return void (held = false);
         mappingContext.setOpen(`map:${mapped}`, true);
         if (drill !== undefined) go({ at: "part", part: "mappings" });
         const card = container.querySelector<HTMLDetailsElement>(`details.mapping[data-mapping="${CSS.escape(mapped)}"]`);
@@ -528,22 +557,47 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
           event.preventDefault();
           event.stopPropagation();
         });
-        let start: { x: number; amount: number; span: number; release?: () => void } | undefined;
+        // A press: a tap opens the card; sideways sets how much; up or down past a finger's width unlinks;
+        // held still, it switches to setting the value (docs/mockups/links.html, 4 and question 3).
+        let start: { x: number; y: number; amount: number; span: number; way?: "amount" | "away"; release?: () => void; held?: boolean } | undefined;
         let frame = 0;
+        let hold = 0;
         let next = tag.amount;
+        const AWAY = 36;
         chip.addEventListener("pointerdown", (event) => {
           if (event.button !== 0) return;
           event.stopPropagation();
           chip.setPointerCapture(event.pointerId);
-          start = { x: event.clientX, amount: tag.amount, span: tag.mixes ? 1 : amountSpan(knob, tag.amount) };
+          start = { x: event.clientX, y: event.clientY, amount: tag.amount, span: tag.mixes ? 1 : amountSpan(knob, tag.amount) };
+          const pressed = start;
+          clearTimeout(hold);
+          hold = window.setTimeout(() => {
+            if (start !== pressed || pressed.way !== undefined) return;
+            pressed.held = true;
+            const before = { definition, racks: live.racks };
+            const made = toSet(definition, live.racks, behaviour, knob, (input) => wordOf(input)?.shape);
+            if (typeof made === "string") return hooks.announce?.(made);
+            const refused = hooks.change(made.definition, made.racks);
+            hooks.announce?.(refused ?? `${behaviour} now sets ${knob.label}: hold the tag again to move it by an amount`, refused === undefined ? before : undefined);
+          }, 550);
         });
         chip.addEventListener("pointermove", (event) => {
-          if (start === undefined) return;
+          if (start === undefined || start.held) return;
           const dx = event.clientX - start.x;
-          if (start.release === undefined) {
-            if (Math.abs(dx) < 6) return;
+          const dy = event.clientY - start.y;
+          if (start.way === undefined) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+            clearTimeout(hold);
+            start.way = Math.abs(dx) >= Math.abs(dy) ? "amount" : "away";
             start.release = grab();
-            chip.classList.add("drag");
+            chip.classList.add(start.way === "amount" ? "drag" : "leaving");
+          }
+          if (start.way === "away") {
+            chip.style.transform = `translateY(${dy}px)`;
+            const gone = Math.abs(dy) >= AWAY;
+            chip.classList.toggle("gone", gone);
+            amount.textContent = gone ? "unlink" : shown(tag.amount);
+            return;
           }
           // 160 px a whole span; a colour's mix keeps to 0 to 1.
           const raw = start.amount + (dx / 160) * start.span;
@@ -556,18 +610,34 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
           });
         });
         const end = (event: PointerEvent) => {
+          clearTimeout(hold);
           if (start === undefined) return;
           const was = start;
           start = undefined;
-          chip.classList.remove("drag");
-          if (was.release === undefined) return go(event);
+          chip.classList.remove("drag", "leaving", "gone");
+          chip.style.transform = "";
+          if (was.held) return;
+          if (was.way === undefined) return go(event);
+          if (was.way === "away") {
+            const gone = Math.abs(event.clientY - was.y) >= AWAY;
+            amount.textContent = shown(tag.amount);
+            was.release!();
+            if (!gone) return;
+            const before = { definition: hooks.definitionNow?.() ?? definition, racks: live.racks };
+            const left = unlink(before.definition, live.racks, behaviour, knob);
+            const refused = hooks.change(left.definition, left.racks);
+            hooks.announce?.(refused ?? `${behaviour} no longer moves ${knob.label}` + (left.racks.includes(behaviour) ? "" : `; ${behaviour} is gone`), refused === undefined ? before : undefined);
+            return;
+          }
           cancelAnimationFrame(frame);
           frame = 0;
           hooks.change(withAmount(hooks.definitionNow?.() ?? definition, behaviour, knob, next), live.racks);
-          was.release();
+          was.release!();
         };
+        chip.addEventListener("contextmenu", (event) => event.preventDefault());
         chip.addEventListener("pointerup", end);
         chip.addEventListener("pointercancel", (event) => {
+          clearTimeout(hold);
           if (start?.release !== undefined) end(event);
           start = undefined;
         });

@@ -27,7 +27,7 @@ import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { openBehaviour, renderInspector, type Inspector } from "./ui/inspector.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
-import { link, MOTIONS, soundInput, useOf, usualProperties, type Driver } from "./ui/links.ts";
+import { byUse, link, MOTIONS, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { closeCrumbMenu, componentInView, setLevel } from "./ui/drill.ts";
@@ -574,6 +574,7 @@ function showPanels(): void {
     setInput: (input, value) => (given[selected]![input] = value),
     setDefinition: (definition) => rebuild(name, { definition }),
     definitionNow: () => world.entities[name]!.definition,
+    announce: (text, before) => say(text, before === undefined ? [] : [{ label: "Undo", run: () => undo(name, before) }]),
     ...(tray?.current === undefined ? {} : { linking: { label: tray.current.label, link: (property: string) => linkTo(name, property.split(".")[0]!, property) } }),
     registry: LIBRARY,
     change: (definition, racks) => {
@@ -1053,7 +1054,8 @@ function trayChips(): TrayChip[] {
     if (heard === undefined) continue;
     chips.push({ key: `sound:${sound.id}`, label: sound.name, icon: "sound", colour: "#ff8c9a", title: `${sound.name}: its ${wordOf(heard.word)?.label ?? heard.word}, this sound's alone`, driver: { kind: "sound", input: soundInput(sound.id, heard.word), shape: heard.shape }, group: "sound" });
   }
-  return chips;
+  // The entity's own motions first, then the chips used most, then the rest.
+  return byUse(chips, usesNow()).map((chip) => (chip.used ? { ...chip, group: "used" as const } : chip));
 }
 /** The entity whose motion a shared chip names: the one selected when it was armed. */
 let armedFrom = "";
@@ -1098,20 +1100,28 @@ function linkTo(entity: string, component: string, property?: string): string | 
     : usualProperties(behaviour, component, components[component]?.kind ?? "", knobs, Object.entries(components).filter(([, use]) => use.parent === component).map(([name, use]) => ({ component: name, kind: use.kind })));
   const made = link(live.definition, live.racks, driver, component, targets, rackName(armed), defaults);
   if (made === undefined) return driver.kind === "shared" ? `${driver.rack} already moves that` : `${armed.label} has nothing to move on ${component}`;
+  const before = { definition: live.definition, racks: [...live.racks] };
   try {
     rebuild(entity, { definition: made.definition, racks: [...made.racks] });
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
+  if (armed.chip.group !== "here") used(armed.chip.key);
   tray!.disarm();
   const rack = made.rack;
-  say(`${rack} → ${made.moved.map((p) => propertyLabel(world.entities[entity]!, p)).join(", ")}`, () => {
-    openBehaviour(entity, rack);
-    if (entity !== selected) select(entity);
-    else showPanels();
-    // On a phone, the Inspector's drawer opens on it.
-    if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
-  });
+  say(`${rack} → ${made.moved.map((p) => propertyLabel(world.entities[entity]!, p)).join(", ")}`, [
+    { label: "Undo", run: () => undo(entity, before) },
+    {
+      label: "Change",
+      run: () => {
+        openBehaviour(entity, rack);
+        if (entity !== selected) select(entity);
+        else showPanels();
+        // On a phone, the Inspector's drawer opens on it.
+        if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
+      },
+    },
+  ]);
   return undefined;
 }
 // What was made, along the scene's top, with Change to open it.
@@ -1119,19 +1129,46 @@ const toast = Object.assign(document.createElement("div"), { className: "link-to
 toast.setAttribute("role", "status");
 sceneView.append(toast);
 let toastTimer = 0;
-function say(text: string, open?: () => void): void {
+function say(text: string, actions: readonly { label: string; run: () => void }[] = []): void {
   toast.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
-  if (open !== undefined) {
-    const change = Object.assign(document.createElement("button"), { type: "button", textContent: "Change" });
-    change.addEventListener("click", () => {
+  for (const action of actions) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: action.label });
+    button.addEventListener("click", () => {
       toast.hidden = true;
-      open();
+      action.run();
     });
-    toast.append(change);
+    toast.append(button);
   }
   toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (toast.hidden = true), 4500);
+  toastTimer = window.setTimeout(() => (toast.hidden = true), actions.length > 0 ? 6000 : 4500);
+}
+/** Put `entity` back as it was before an edit: its definition and the racks it ran. */
+function undo(entity: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }): void {
+  if (world.entities[entity] === undefined) return;
+  try {
+    rebuild(entity, { definition: before.definition, racks: [...before.racks] });
+  } catch (error) {
+    say(error instanceof Error ? error.message : String(error));
+  }
+}
+/** How often each tray chip has made a link, kept on this device: the tray puts the most used first (`byUse`). */
+const USES_KEY = "stimmy.tray.uses";
+function usesNow(): Uses {
+  try {
+    const kept = JSON.parse(localStorage.getItem(USES_KEY) ?? "{}") as unknown;
+    return kept !== null && typeof kept === "object" ? (kept as Uses) : {};
+  } catch {
+    return {};
+  }
+}
+function used(key: string): void {
+  const uses = { ...usesNow(), [key]: (usesNow()[key] ?? 0) + 1 };
+  try {
+    localStorage.setItem(USES_KEY, JSON.stringify(uses));
+  } catch {
+    // Private browsing: the order is for this visit only.
+  }
 }
 let tray: ReturnType<typeof attachTray> | undefined;
 tray = attachTray(sceneView, {

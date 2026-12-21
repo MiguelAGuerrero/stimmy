@@ -14,9 +14,13 @@
 // on a property, that property. Each move's scale is the link's amount, which
 // the tag on the property sets; unlinking the last move takes the rack away.
 //
+// A long press on a tag switches it between moving by an amount and setting
+// the value (`toSet`, `toMove`): an input's pulse, swell or follow becomes a
+// mapping that sets the property across a range from its rest, and back.
+//
 // All pure, for the tests: the tray and the Inspector (web/ui/tray.ts) build DOM.
 
-import { isBehaviour, type BehaviourMove, type BehaviourUse, type EntityDefinition, type Shape } from "../../src/scene/index.ts";
+import { isBehaviour, isMapping, type BehaviourMove, type BehaviourUse, type EntityDefinition, type MappingUse, type Shape } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
 
 /** What a tray chip gives. */
@@ -224,4 +228,81 @@ export function unlink(definition: EntityDefinition, racks: readonly string[], r
 export function amountSpan(knob: Knob, amount: number): number {
   const base = knob.type === "length" && knob.rest > 0 ? knob.rest : knob.min !== undefined && knob.max !== undefined ? knob.max - knob.min : 1;
   return Math.max(base, Math.abs(amount) * 1.5);
+}
+
+/** What each input-played motion reads its input on, and the shape it plays. */
+const PLAYED: Readonly<Record<string, { port: string; shape: Shape }>> = {
+  pulse: { port: "beat", shape: "moment" },
+  swell: { port: "hold", shape: "span" },
+  follows: { port: "value", shape: "level" },
+};
+/** The input-played motion for a shape: a beat pulses, a hold swells, a level or a lean is followed. */
+const PLAYS: Readonly<Record<Shape, string>> = { moment: "pulse", span: "swell", level: "follows", direction: "follows" };
+
+/**
+ * `rack`'s move on `knob` made a mapping that sets it (docs/mockups/links.html,
+ * question 3): across the range from its rest to its rest plus the amount, in
+ * the mode `set`. Only a motion an input plays can; a colour sets from the
+ * Mappings. A message if it cannot.
+ */
+export function toSet(definition: EntityDefinition, racks: readonly string[], rack: string, knob: Knob, shapeOf: (input: string) => Shape | undefined): Linked | string {
+  const use = definition.racks?.[rack];
+  if (use === undefined || !isBehaviour(use)) return `${rack} is not a link`;
+  const played = PLAYED[use.behaviour];
+  const input = played === undefined ? undefined : use.in?.[played.port];
+  if (played === undefined || typeof input !== "string") return `only what an input plays can set a property; ${rack} moves it on its own`;
+  if (knob.channels !== undefined) return "a colour is set from Mappings";
+  const move = use.moves.find((m) => m.to === knob.property);
+  if (move === undefined) return `${rack} does not move ${knob.label}`;
+  const amount = move.scale ?? 1;
+  const kept = unlink(definition, racks, rack, knob);
+  const name = freshRack(kept.definition, `${rack} sets`);
+  const mapping: MappingUse = {
+    map: input,
+    shape: shapeOf(input) ?? played.shape,
+    mode: "set",
+    targets: [{ to: knob.property, from: knob.rest, at: +(knob.rest + amount).toPrecision(4) }],
+  };
+  return { definition: { ...kept.definition, racks: { ...kept.definition.racks, [name]: mapping } }, racks: [...kept.racks, name], rack: name, moved: [knob.property] };
+}
+
+/** A mapping's target `knob` made a link that moves it by an amount again: a pulse, a swell or a follow of its input. A message if it cannot. */
+export function toMove(definition: EntityDefinition, racks: readonly string[], rack: string, knob: Knob, label: (input: string) => string = (input) => input): Linked | string {
+  const use = definition.racks?.[rack];
+  if (use === undefined || !isMapping(use)) return `${rack} is not a mapping`;
+  if (knob.channels !== undefined) return "a colour is set from Mappings";
+  const target = use.targets.find((t) => t.to === knob.property);
+  if (target === undefined) return `${rack} does not set ${knob.label}`;
+  const shape = use.shape ?? "level";
+  const behaviour = PLAYS[shape];
+  const left = use.targets.filter((t) => t !== target);
+  const all = { ...definition.racks };
+  let running = [...racks];
+  if (left.length > 0) all[rack] = { ...use, targets: left };
+  else {
+    delete all[rack];
+    running = running.filter((r) => r !== rack);
+  }
+  const rest = { ...definition, racks: all };
+  const name = freshRack(rest, behaviour === "follows" ? `follows ${label(use.map)}` : `${label(use.map)} ${behaviour}`);
+  const moved: BehaviourUse = { behaviour, on: knob.component, in: { [PLAYED[behaviour]!.port]: use.map }, moves: [{ to: knob.property, scale: +(target.at - target.from).toPrecision(4) }] };
+  return { definition: { ...rest, racks: { ...all, [name]: moved } }, racks: [...running, name], rack: name, moved: [knob.property] };
+}
+
+/** How often each chip has been used, and the tray's order: the most used first (`byUse`). */
+export type Uses = Readonly<Record<string, number>>;
+
+/**
+ * The chips in the tray's order (docs/mockups/links.html, question 2): the
+ * entity's own motions first, then those used most (up to six), then the
+ * rest in their groups. `group` and `key` are all it reads.
+ */
+export function byUse<T extends { readonly key: string; readonly group: string }>(chips: readonly T[], uses: Uses, most = 6): (T & { readonly used?: boolean })[] {
+  const here = chips.filter((chip) => chip.group === "here");
+  const used = chips
+    .filter((chip) => chip.group !== "here" && (uses[chip.key] ?? 0) > 0)
+    .sort((a, b) => (uses[b.key] ?? 0) - (uses[a.key] ?? 0))
+    .slice(0, most);
+  const rest = chips.filter((chip) => chip.group !== "here" && !used.includes(chip));
+  return [...here, ...used.map((chip) => ({ ...chip, used: true })), ...rest];
 }
