@@ -2195,6 +2195,35 @@ Checked: type check, 442 tests (1 new: the crest sits on the curve a quarter swi
 - On a desktop, a point's callout sits above its point.
 - No page errors.
 
+### Step 142: kits, a session in one tap (the owner's request)
+
+The owner: "As I add more sounds to the sound library, there's no notion of sound sets or groups. This is moving towards like a sound kit or presets that load assets into the play session." Asked, they chose a kit as a full preset (scene, sounds, pad and tempo), kits that point at sounds, one kit loaded at a time, and starter kits. Mockup: `docs/mockups/kits.html`. The owner said "Build and push" without answering its table of choices: built with the mockup's own answers.
+- **A kit** (`web/sources/kits.ts`, pure): a name, a scene, a tempo and a pad, its sounds by id in order, each perhaps marked to start playing. A starter is a scene, a tempo and four of the synthesizer's presets by name. Changing a starter saves a copy, "Soft (yours)"; the starter stays as it came.
+- **Kept** in IndexedDB beside the sounds: the database's version 2 adds a `kits` store (`web/audio/store.ts`), and a store in memory has kits too. The loaded kit's id is kept in local storage (`stimmy.kit`; empty: no kit).
+- **The Sounds panel** (`web/ui/kits.ts`, `web/ui/sounds.ts`) opens on **Kits**, beside **All sounds**: your kits, the three starters (Soft, Drums, Synths) and All sounds (no kit), each a card with its pad in miniature and Load. **+ Kit** keeps what plays now (this scene, the pad's sounds and the tempo) as a new kit, loaded. A card opens its kit: its name, scene and tempo, and its pad as Play shows it, the scene's shapes first, dashed. Tap a sound, then Earlier, Later, Starts playing or Take out; + ticks sounds from the library in or out. Delete kit has Undo, and its sounds stay.
+- **All sounds** shows each sound's kits as dots, and filters by kit or by In no kit.
+- **The pad** plays the scene's shapes, then the loaded kit's sounds in its order (`padSounds`); with no kit, every sound, as before. Its chip, first in the row of modifiers, names the kit; tapped, it opens a sheet of kits, which warns first if loops are playing.
+- **Loading** stops the loops and the sounds playing, sets the kit's tempo and plays the sounds marked to start. A kit on another scene moves the page there (the scene menu already reloads the page) and carries across the reload, in session storage, the mode it was loaded in and what Undo needs. A toast says what loaded and how many loops stopped, with Undo.
+- **A starter is made the first time it is loaded**: each preset baked as the synthesizer bakes a shot, at the starter's tempo, and kept quietly in the library. A starter whose sound was deleted makes it again when loaded.
+- **A new person**, with no sound, no kit and nothing chosen, starts with Soft loaded, so the pad is never empty.
+- **What follows the loaded kit:** the tempo set from the top bar or by tap tempo, and a scene picked from the menu, are kept in it (not in a starter). A sound imported or made joins it (a starter is copied first). Even out hears the loaded kit's sounds together, not the whole library.
+- **A sound deleted** leaves your kits at once, and its Undo puts it back where it was. The status names the kits it left.
+
+**As built**, against the mockup:
+- The pad's order is changed by **Earlier and Later** on a chosen sound, not by dragging: the buttons work the same by finger and by keyboard. Dragging is not built.
+- A sound starts **playing** with its kit (and loops if it is set to loop); the mockup's **latched** is not built.
+- **Undo brings the kit back, not its loops**, and the warning says so.
+- **Choosing several sounds in All sounds and Add to kit…** is not built: a kit's + does this from the kit.
+- A sound a kit names that is not on this device is **left off the pad**, not shown as a grey zone; the kit's own pad shows it as "not on this device".
+- Starter sounds made across a reload (a kit on another scene) start at the first touch, as browsers start audio only in one.
+
+Checked: type check, 448 tests (6 new: the pad plays a kit's sounds in its order, only those on this device, every sound with no kit; one sound in two kits, moved, set to start, taken out; a starter copied under a free name; kits listed yours first; every starter's scene and presets exist; a stored kit made safe), build. In Chromium on an emulated iPhone 13, from an empty library:
+- Soft is loaded at the first visit: its four sounds are made, and the tempo is 70.
+- Bubble moved earlier and set to start: the change is kept as Soft (yours), loaded, and the pad's zones follow its order.
+- In Play, the chip opens the kits; Drums loads Ripples in Play, its four sounds made, with the toast; Undo goes back to Circle and Soft (yours).
+- With no kit and a wind-up kept, + Kit makes Kit 1 with it; a sound made then joins Kit 1; deleting the wind-up takes it out of Kit 1, and Undo puts it back in its place.
+- No page errors. On a desktop the tempo shows 70 and the Sounds tab shows the kit.
+
 ## Not built yet, or open
 
 | Item | Status |

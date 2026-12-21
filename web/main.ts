@@ -42,6 +42,8 @@ import { attachLooper, type Thing } from "./ui/looper.ts";
 import { createPlayer } from "./audio/player.ts";
 import { createVoices, voicesOf } from "./audio/voices.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
+import { arrivingMode } from "./ui/kits.ts";
+import { padSounds } from "./sources/kits.ts";
 
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
@@ -191,27 +193,39 @@ const acts = createActs(hand, (name, down, value, effect, echo) => {
 });
 /** Loops of what the person did, in Play (ui/looper.ts): stepped with the scene. */
 const looperElement = document.querySelector<HTMLElement>("#looper")!;
-const looper = attachLooper(looperElement, acts, {
-  // What the pad plays: each shape that hears a tap or a hold (a group's copies as one), then each sound.
-  things: () => {
-    const things: Thing[] = [];
-    const groups = new Set<string>();
-    const { tap, hold } = BINDINGS.touch;
-    for (const [name, live] of Object.entries(world.entities)) {
-      if (!live.hears.includes(tap) && !live.hears.includes(hold)) continue;
-      const copy = world.copies[name];
-      if (copy === undefined) {
-        things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name] });
-        continue;
-      }
-      if (groups.has(copy.group)) continue;
-      groups.add(copy.group);
-      const group = world.groups[copy.group]!;
-      things.push({ key: `group:${copy.group}`, name: `${group.label ?? copy.group} ×${group.copies.length}`, entities: group.copies });
+/** The shapes the pad plays: each that hears a tap or a hold, a group's copies as one. */
+function shapeThings(): Thing[] {
+  const things: Thing[] = [];
+  const groups = new Set<string>();
+  const { tap, hold } = BINDINGS.touch;
+  for (const [name, live] of Object.entries(world.entities)) {
+    if (!live.hears.includes(tap) && !live.hears.includes(hold)) continue;
+    const copy = world.copies[name];
+    if (copy === undefined) {
+      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name] });
+      continue;
     }
-    for (const sound of sounds?.list() ?? []) things.push({ key: `sound:${sound.id}`, name: sound.name, sound: sound.id });
+    if (groups.has(copy.group)) continue;
+    groups.add(copy.group);
+    const group = world.groups[copy.group]!;
+    things.push({ key: `group:${copy.group}`, name: `${group.label ?? copy.group} ×${group.copies.length}`, entities: group.copies });
+  }
+  return things;
+}
+/** Where the loaded kit's chip goes, first among the pad's modifiers: put in place once the Sounds panel makes it. */
+const kitChipSpot = document.createElement("span");
+const looper = attachLooper(looperElement, acts, {
+  // What the pad plays: the shapes, then the loaded kit's sounds in its order, or with no kit, every sound (web/sources/kits.ts).
+  things: () => {
+    const things = shapeThings();
+    const listed = sounds?.list() ?? [];
+    for (const id of padSounds(sounds?.kits.loaded(), listed.map((sound) => sound.id))) {
+      const sound = listed.find((it) => it.id === id)!;
+      things.push({ key: `sound:${sound.id}`, name: sound.name, sound: sound.id });
+    }
     return things;
   },
+  lead: kitChipSpot,
   touch: BINDINGS.touch,
   sourceName: (name) => {
     const source = parseSoundSource(name);
@@ -276,12 +290,17 @@ let lanesShown = { name: "", lanes: "" };
     pick.append(option);
   }
   document.querySelector<HTMLElement>("#sceneLabel")!.textContent = SCENES[sceneName]!.label;
-  pick.addEventListener("change", () => pickScene(pick.value));
+  pick.addEventListener("change", () => void choose(pick.value));
+}
+/** Run another scene: the loaded kit, if it is the person's, keeps it (web/ui/kits.ts). */
+async function choose(name: string): Promise<void> {
+  await sounds?.kits.sceneChosen(name);
+  pickScene(name);
 }
 const project = attachProject(document.querySelector<HTMLElement>("#project")!, LIBRARY, (name) => select(name), {
   current: sceneName,
   all: Object.entries(SCENES).map(([name, entry]) => ({ name, label: entry.label, about: entry.about })),
-  pick: pickScene,
+  pick: (name) => void choose(name),
 });
 const console_ = createConsole(
   document.querySelector<HTMLElement>("#console")!,
@@ -634,6 +653,8 @@ function setTempoPeriod(period: number): void {
   setting.value = +Math.min(Math.max(Math.round(period / setting.step) * setting.step, setting.min), setting.max).toFixed(4);
   const field = patchSection.querySelector<HTMLInputElement>('input[aria-label="metronome period"]');
   if (field !== null) field.value = String(setting.value);
+  // The loaded kit keeps its tempo (web/ui/kits.ts).
+  sounds?.kits.tempoChanged(60 / setting.value);
 }
 
 // The transport, in the top bar (ui/transport.ts).
@@ -660,7 +681,8 @@ document.addEventListener("contextmenu", (event) => {
   const target = event.target as Element | null;
   if (target?.closest?.("input, textarea, select, [contenteditable], #console, .selectable") == null) event.preventDefault();
 });
-const shell = attachShell(document.body, installed ? "play" : "edit", () => {
+// A kit loaded on another scene moved the page there: it opens in the mode it was loaded in.
+const shell = attachShell(document.body, arrivingMode() ?? (installed ? "play" : "edit"), () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode !== "play") looper.leave();
@@ -692,6 +714,43 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     return { said: "The scene was paused: it plays again.", undo: () => transport.setPaused(true) };
   },
   period: () => metronome.settings.period!.value,
+  kits: {
+    scenes: Object.entries(SCENES).map(([name, entry]) => ({ name, label: entry.label })),
+    scene: sceneName,
+    shapes: () => shapeThings().map((thing) => thing.name),
+    tempo: () => 60 / metronome.settings.period!.value,
+    setTempo: (bpm) => {
+      setTempoPeriod(60 / bpm);
+      transport.showTempo();
+    },
+    loops: () => looper.loops(),
+    // Loading a kit on this scene: what plays stops, its tempo is set and its starting sounds play.
+    apply(kit) {
+      looper.clear();
+      for (const sound of sounds?.list() ?? []) if (sound.playing) sounds!.stop(sound.id);
+      if (kit !== undefined) {
+        setTempoPeriod(60 / kit.tempo);
+        transport.showTempo();
+        for (const entry of kit.pad) if (entry.starts) sounds?.restart(entry.sound);
+      }
+      needsDraw = true;
+    },
+    // Across a reload no touch has happened, and audio starts only in one: they start at the first.
+    start(ids) {
+      const go = () => {
+        for (const id of ids) sounds?.restart(id);
+      };
+      if ((navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive) return go();
+      const types = ["pointerup", "keydown"] as const;
+      const once = () => {
+        for (const type of types) document.removeEventListener(type, once, true);
+        go();
+      };
+      for (const type of types) document.addEventListener(type, once, true);
+    },
+    switchScene: pickScene,
+    changed: () => (needsDraw = true),
+  },
   changed: () => {
     // Only a change of names or words rebuilds the panels: a sound
     // starting or stopping is followed in place, so a pad held meanwhile is not let go.
@@ -701,6 +760,8 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     showPanels();
   },
 });
+
+kitChipSpot.replaceWith(sounds.kits.chip);
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {

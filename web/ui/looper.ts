@@ -107,6 +107,8 @@ export interface LooperHooks {
   }[];
   /** Seconds a beat: the metronome's period. */
   readonly period: () => number;
+  /** A control put first in the modifiers' row: the loaded kit's chip (web/ui/kits.ts). */
+  readonly lead?: HTMLElement;
   /** Set it, from tap tempo. */
   readonly setPeriod: (period: number) => void;
 }
@@ -120,6 +122,10 @@ export interface Looper {
   active(): boolean;
   /** Play mode ended: what is caught is dropped, what is pressed let go, and Mix closes. */
   leave(): void;
+  /** How many loops play (not echoing out). */
+  loops(): number;
+  /** Every loop stopped at once, what it held let go, and what is caught dropped: another kit was loaded (web/ui/kits.ts). */
+  clear(): void;
 }
 
 const seconds = () => performance.now() / 1000;
@@ -225,6 +231,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   mods.append(mixButton);
   container.classList.add("sheet");
   zonesBox.classList.add("sheet-scroll");
+  if (hooks.lead !== undefined) mods.prepend(hooks.lead);
   container.append(emptyPad, zonesBox, mods);
 
   // ---- Mix: a sheet of its own over the lower part, the scene live above ----
@@ -1441,6 +1448,19 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       endEcho();
       for (const zone of zones.values()) for (const owner of [...zone.presses.keys()]) liftZone(zone, owner);
       closeMix();
+      showAll();
+    },
+    loops: () => playing().length,
+    clear() {
+      catching = undefined;
+      endLoop();
+      endRoll();
+      endEcho();
+      for (const zone of zones.values()) {
+        for (const owner of [...zone.presses.keys()]) liftZone(zone, owner);
+        clearUndo(zone);
+      }
+      for (const ring of [...rings]) removeRing(ring);
       showAll();
     },
   };
