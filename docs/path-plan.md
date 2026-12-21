@@ -23,6 +23,18 @@ An arrangement's layout is a function of a copy's place along it: `u` from 0 at 
 - **Along**: every copy moved on along the path by a share of it, the count kept, wrapping round; a copy takes the numbers of where it lands (`i`, `t`, `u`), its own `hash` kept. A slider in the group's folder.
 - **Touched in the scene**: the guide, and each copy's centre on it, is what a touch finds (`drawGuides` in `web/main.ts`). A tap selects the path, its group's folder opened; a drag moves the path, live for up to 60 copies, the move undone through the parent's turn and scale. Pick and an aimed driver from the tray take the touch first.
 
+## Filling a path (built, step 171)
+
+The owner: "paths or arrangements automatically infer a dot when that's not the intended design. A path serves as a model for how to lay out other components, which themselves may also be paths." Their choices: a new layout is an empty path, filled later; a group already in the scene, filled in, moves into the path.
+
+- **A layout added is an empty path** (`rootFor` in `web/ui/compose.ts`): twelve copies holding nothing (`each: {}`). It draws nothing in Play; in Edit its guide shows with a hollow **slot** at each copy (`slotsOf` in `src/scene/arrange.ts`), always, since it is all there is to touch.
+- **Fill** (the focus bar's `filling` level, `web/ui/focus.ts`) puts one thing on every copy of the group's innermost path (`filled`): a shape, a composition, another layout as an empty path of six (`emptyPath`), nesting, or a group of the scene, moved in (`movedInto`): no longer a group of its own, held by each copy, edited once.
+- The group's chain reads as levels under its chips: `holds spiral ×6 › star` (`holdings`); Fill goes to the deepest, and what ends the chain is a chip to change it.
+- **Fitted to its slots** (`fitted`): a shape's size a third of the way to the next slot; a nested path or a moved group drawn in by a last step (`set x * k, y * k`) to reach under half way. Only ever smaller.
+- A nested path's guide is drawn inside each copy, fainter (`slotsOf(...).lines`).
+
+Not yet: a nested path's own steps and knobs in the focus bar (they are in All properties ›); a moved group's shapes are not resized, only its places; a copy holding more than one thing.
+
 ## Stage 2 (not built)
 
 Live path shape and live along: the layout's knobs (spread, turn, radius) and `along` as properties links can drive, so a hum breathes a spiral or a motion makes copies flow along it. The layout formulas are worked out once when the scene is built today; this needs them compiled to nodes ("a formula compiled to primitives", docs/components-plan.md).

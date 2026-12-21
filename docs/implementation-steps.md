@@ -2550,6 +2550,12 @@ Not yet: part rows are read once when opened, not live; a link's driver is named
 
 Checked: type check, 541 tests (`copiesActedOn`), build, bench (Garden's step 0.08 ms). On an emulated iPhone 13: circle scene; New scene → Add → circle → ＋ → spiral → its card → back → a copy touched → the turn handle dragged, saved as angle 45 → empty space; Garden's flower chosen by a touch on a phone and at 1400 px; no page errors.
 
+### Step 171: paths filled, not dotted (the owner: "a path serves as a model for how to lay out other components, which themselves may also be paths")
+
+Adding a layout made twelve dots on it; it now makes an empty path, its slots hollow in Edit, and the focus bar's ＋ Fill puts a shape, a composition, another path (nested, to fill in turn) or a group of the scene (moved in) on each copy of its innermost path, sized to the slots. The owner chose an empty path filled later, and a group filled in moving rather than copied. `src/scene/arrange.ts`: `slotsOf` (slots and nested guides), `linesThrough` shared with `guideOf`; `web/ui/compose.ts`: `emptyPath`, `holdings`, `filled`, `emptied`, `movedInto`, `spacing`, `fitted`; `web/ui/focus.ts`: the `filling` level and the holds row; the Add panel's Arrangements now Paths. See `docs/path-plan.md`, "Filling a path".
+
+Checked: type check, 543 tests (an empty path's slots, filling, nesting, moving in, fitting), build. On an emulated iPhone 13: a ring added, 12 slots; filled with a spiral, 72 slots and twelve small spirals; filled with a star; a line added and the ring moved into it, line ×864, holds ring ×12 › spiral ×6 › star; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

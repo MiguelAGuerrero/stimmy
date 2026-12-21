@@ -40,7 +40,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from 
 import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
 import { madeCount, unmade, withArrangement } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, slotsOf, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -1140,6 +1140,10 @@ let guideDragging: string | undefined;
 interface Guide {
   readonly lines: readonly GuidePoint[][];
   readonly centres: readonly GuidePoint[];
+  /** Where nothing is held yet: an empty path's copies, at any depth (docs/path-plan.md, "Filling a path"). */
+  readonly slots: readonly GuidePoint[];
+  /** The paths nested in its copies, each where its copy put it. */
+  readonly inner: readonly GuidePoint[][];
 }
 /** Marks past this many are left out: a field of thousands would bury the guide. */
 const MARKS_UP_TO = 400;
@@ -1148,9 +1152,10 @@ function guidesFor(root: ArrangementRoot): Guide {
   let guide = guideCache.get(root);
   if (guide === undefined) {
     try {
-      guide = { lines: guideOf(root, LIBRARY), centres: copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO) };
+      const { slots, lines: inner } = slotsOf(root, LIBRARY);
+      guide = { lines: guideOf(root, LIBRARY), centres: copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO), slots: slots.slice(0, MARKS_UP_TO), inner };
     } catch {
-      guide = { lines: [], centres: [] };
+      guide = { lines: [], centres: [], slots: [], inner: [] };
     }
     guideCache.set(root, guide);
   }
@@ -1162,9 +1167,10 @@ function drawGuides(): void {
   const on = live !== undefined && roots !== undefined && shell.mode === "edit" && shell.showing("scene") && shownInScene(selected);
   const focus: Focus = focusBar?.focus ?? { at: "none" };
   // Which groups' paths show (docs/mockups/focus-edit.html): the chosen one's, or, with nothing chosen, every one while the Scene panel's lanes show.
-  const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "step" ? focus.group
+  const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "filling" || focus.at === "step" ? focus.group
     : focus.at === "part" ? live?.definition.components?.[focus.component]?.made : undefined;
-  const names = !on ? [] : focusGroup !== undefined ? [focusGroup] : shell.showing("inspector") && focus.at === "none" ? Object.keys(roots) : [];
+  // An empty path always shows in Edit: with nothing drawn on it, its guide is all there is to touch.
+  const names = !on ? [] : focusGroup !== undefined ? [focusGroup] : focus.at !== "none" ? [] : Object.keys(roots).filter((name) => shell.showing("inspector") || guidesFor(roots[name]!).slots.length > 0);
   if (names.length === 0 && focus.at !== "part") {
     if (guidesShown !== "") guideMark.replaceChildren();
     guidesShown = "";
@@ -1174,7 +1180,7 @@ function drawGuides(): void {
   const placed = world.placed[selected]!;
   const places = layout(live!.definition, exposedValues(live!.entity, live!.state), LIBRARY);
   const toScreen = (x: number, y: number) => `${(centre.x + placed.x + x).toFixed(1)} ${(centre.y + placed.y + y).toFixed(1)}`;
-  const drawn: { name: string; lines: string; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] } }[] = [];
+  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] } }[] = [];
   for (const name of names) {
     const root = roots![name];
     if (root === undefined) continue;
@@ -1186,10 +1192,10 @@ function drawGuides(): void {
     const ox = centre.x + placed.x + frame.x;
     const oy = centre.y + placed.y + frame.y;
     const at = (p: GuidePoint) => `${(ox + (p.x * cos - p.y * sin) * frame.scale).toFixed(1)} ${(oy + (p.x * sin + p.y * cos) * frame.scale).toFixed(1)}`;
-    const { lines, centres } = guidesFor(root);
+    const { lines, centres, slots, inner } = guidesFor(root);
     // Each copy's centre, where it lies on the path; the first larger, the path's way read from it.
     const marks = centres.map(at);
-    if (lines.length === 0 && marks.length === 0) continue;
+    if (lines.length === 0 && marks.length === 0 && slots.length === 0) continue;
     // An opened step: the copies it acts on, ringed.
     let acted: string[] = [];
     if (focus.at === "step" && typeof focus.step === "number" && focus.group === name) {
@@ -1200,11 +1206,12 @@ function drawGuides(): void {
     let handles: (typeof drawn)[number]["handles"];
     if ((focus.at === "group" || focus.at === "applying") && focus.group === name && places[pathName(name)] !== undefined) {
       let reach = 0;
-      for (const p of [...lines.flat(), ...centres]) reach = Math.max(reach, Math.hypot(p.x, p.y));
+      for (const p of [...lines.flat(), ...centres, ...slots]) reach = Math.max(reach, Math.hypot(p.x, p.y));
       const r = Math.max(reach * frame.scale, 36) + 22;
       handles = { ox, oy, turn: [ox + r * sin, oy - r * cos], scale: [ox + r * 0.72 * (cos - sin), oy + r * 0.72 * (sin + cos)] };
     }
-    drawn.push({ name, lines: lines.map((line) => `M${line.map(at).join("L")}`).join(""), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }) });
+    const path = (list: readonly GuidePoint[][]) => list.map((line) => `M${line.map(at).join("L")}`).join("");
+    drawn.push({ name, lines: path(lines), inner: path(inner), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }) });
   }
   // A part chosen: ringed where it is.
   let partRing: { at: string; r: number } | undefined;
@@ -1213,7 +1220,7 @@ function drawGuides(): void {
     if (place !== undefined) partRing = { at: toScreen(place.x, place.y), r: Math.max(place.reach, 8) + 5 };
   }
   const bright = focus.at === "step";
-  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}`).join(";");
+  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}`).join(";");
   if (key === guidesShown) return;
   guidesShown = key;
   const svg = (tag: string, attributes: Record<string, string>) => {
@@ -1227,12 +1234,18 @@ function drawGuides(): void {
     return svg("circle", { cx: x, cy: y, class: className, r: className === "first" ? "2.25" : "1.5" });
   };
   const children: Element[] = [];
-  for (const { name, lines, marks, first, acted, handles } of drawn) {
-    const all = first === undefined ? marks : [first, ...marks];
+  for (const { name, lines, inner, slots, marks, first, acted, handles } of drawn) {
+    const all = [...(first === undefined ? marks : [first, ...marks]), ...slots];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
-    const hit = svg("path", { class: "guide-hit", d: lines + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
+    const hit = svg("path", { class: "guide-hit", d: lines + inner + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
     const group = svg("g", { class: `guide${name === guideDragging ? " dragging" : ""}${bright ? " bright" : ""}` });
     group.append(hit, svg("path", { class: "guide-line", d: lines }));
+    if (inner !== "") group.append(svg("path", { class: "guide-line inner", d: inner }));
+    // Where nothing is yet: an empty path's slots, hollow, waiting to be filled.
+    for (const spot of slots) {
+      const [x, y] = xy(spot);
+      group.append(svg("circle", { class: "slot", cx: x, cy: y, r: "4.5" }));
+    }
     for (const spot of acted) {
       const [x, y] = xy(spot);
       group.append(svg("circle", { class: "acted", cx: x, cy: y, r: "9" }));

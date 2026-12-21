@@ -7,7 +7,7 @@
 // take steps), a group repeated, a step moved, switched off or given a
 // selector.
 
-import { entryOf, PATH, PIVOT, isArrangement, isEntryUse, isMadeNode, isShapeMade, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type Registry, type Step } from "../../src/scene/index.ts";
+import { copyCentres, entryOf, PATH, PIVOT, isArrangement, isEntryUse, isMadeNode, isShapeMade, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type Registry, type Step } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
 /** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
@@ -64,10 +64,84 @@ export function openAsComponents(definition: EntityDefinition, name: string): En
   return { ...rest, components, nodes, links, ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
 }
 
-/** What a library entry gives when it is added to an entity: a use of it, or for a step (a place), an arrangement of dots placed by it. */
+/**
+ * What a library entry gives when it is added to an entity: a use of it, or
+ * for a step (a place), an empty path laid out by it, twelve slots holding
+ * nothing until it is filled (`filled`) with a shape, another path or a group.
+ */
 export function rootFor(entryName: string, entry: LibraryEntry): ArrangementRoot {
   if (entry.group === "shape" || entry.group === "composition") return { use: entryName };
-  return { count: 12, steps: [{ use: entryName }], each: { dot: { use: "circle", knobs: { size: 6 } } } };
+  return { count: 12, steps: [{ use: entryName }], each: {} };
+}
+
+/** A path to nest in another's slots: a layout's copies, holding nothing yet. */
+export function emptyPath(entryName: string): Arrangement {
+  return { count: 6, steps: [{ use: entryName }], each: {} };
+}
+
+/** One level of what a group holds, outermost first: an arrangement's count and its layout's name, or what it ends in. */
+export interface Holding {
+  readonly label: string;
+  /** An arrangement holding nothing: where the next fill goes. */
+  readonly empty?: true;
+}
+
+/**
+ * What a group holds, level by level, down the one thing each copy holds: a
+ * ring of spirals of circles is ring ×6, spiral ×8, circle. The chain stops
+ * at an entry's use (a composition is one thing) or where a copy holds more
+ * than one thing.
+ */
+export function holdings(root: ArrangementRoot): Holding[] {
+  const out: Holding[] = [];
+  let made: Made = unrooted(root).made;
+  for (let k = 0; k < 32; k++) {
+    if (!isArrangement(made)) {
+      out.push({ label: childName(made) });
+      break;
+    }
+    const layout = (made.steps ?? []).find((step) => isEntryUse(step) && step.off !== true) as EntryUse | undefined;
+    const held = Object.values(made.each);
+    out.push({ label: `${layout?.use ?? "group"} ×${typeof made.count === "number" ? made.count : "…"}`, ...(held.length === 0 ? { empty: true as const } : {}) });
+    if (held.length !== 1) break;
+    made = held[0]!;
+  }
+  return out;
+}
+
+/** Whether a group's innermost path holds nothing yet. */
+export const holdsNothing = (root: ArrangementRoot): boolean => holdings(root).at(-1)?.empty === true;
+
+/**
+ * A group with `filler` put in its innermost path (docs/path-plan.md,
+ * "Filling a path"): down the one thing each copy holds to the last
+ * arrangement, whose copies then each hold `filler` in place of what they
+ * held. A group that is one shape or one use is returned as it is.
+ */
+export function filled(root: ArrangementRoot, filler: Made, name = childName(filler)): ArrangementRoot {
+  const { made, back } = unrooted(root);
+  const into = (at: Made): Made => {
+    if (!isArrangement(at)) return at;
+    const held = Object.entries(at.each);
+    if (held.length === 1 && isArrangement(held[0]![1])) return { ...at, each: { [held[0]![0]]: into(held[0]![1]) } };
+    return { ...at, each: { [name]: filler } };
+  };
+  if (!isArrangement(made)) return root;
+  return back(into(made) as Arrangement);
+}
+
+/**
+ * The group `source` moved into the group `target`'s innermost path: what it
+ * made, steps and all, held by each of the target's copies, and the source no
+ * longer a group of its own (one thing: editing it inside changes every copy).
+ * Where the source sat, and its path's place, are its own and left behind.
+ */
+export function movedInto(definition: EntityDefinition, target: string, source: string, fit: (made: Made) => Made = (made) => made): EntityDefinition {
+  const arrangements = definition.arrangements ?? {};
+  const into = arrangements[target];
+  const moved = arrangements[source];
+  if (into === undefined || moved === undefined || target === source) throw new Error(`no group to move ${source} into ${target}`);
+  return withArrangement(withArrangement(definition, source, undefined), target, filled(into, fit(unrooted(moved).made), source));
 }
 
 /** The library's entries in a group, by name, in the library's order. */
@@ -172,4 +246,57 @@ export function unmade(definition: EntityDefinition): EntityDefinition {
     nodes: Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id))),
     links: definition.links.filter((link) => !isMadeNode(link.from)),
   };
+}
+
+/** A group with its innermost path holding nothing again: where its slots are, whatever fills them now. */
+export function emptied(root: ArrangementRoot): ArrangementRoot {
+  const { made, back } = unrooted(root);
+  const into = (at: Made): Made => {
+    if (!isArrangement(at)) return at;
+    const held = Object.entries(at.each);
+    if (held.length === 1 && isArrangement(held[0]![1])) return { ...at, each: { [held[0]![0]]: into(held[0]![1]) } };
+    return { ...at, each: {} };
+  };
+  return isArrangement(made) ? back(into(made) as Arrangement) : root;
+}
+
+/** How far apart points are: the mean distance to the nearest other, over the first 200; 0 for fewer than two. */
+export function spacing(points: readonly { readonly x: number; readonly y: number }[]): number {
+  const take = points.slice(0, 200);
+  if (take.length < 2) return 0;
+  let sum = 0;
+  for (const p of take) {
+    let best = Infinity;
+    for (const q of take) if (q !== p) best = Math.min(best, Math.hypot(p.x - q.x, p.y - q.y));
+    sum += Number.isFinite(best) ? best : 0;
+  }
+  return sum / take.length;
+}
+
+/**
+ * What fills a path, sized to its slots `room` apart, so neighbours do not
+ * swallow each other: a shape's size a third of the way to the next slot; a
+ * group (a nested path, or one moved in) drawn in, its copies' places scaled
+ * by a last step, to reach under half way. Only ever made smaller; a room of
+ * 0 (one slot) leaves it as it is.
+ */
+export function fitted(made: Made, room: number, registry: Registry): Made {
+  if (!(room > 0)) return made;
+  if (isEntryUse(made)) {
+    const entry = entryOf(made.use, registry);
+    const spec = entry.knobs?.size;
+    if (entry.group !== "shape" || spec === undefined) return made;
+    const size = Math.round(Math.min(spec.max, Math.max(Math.max(spec.min, 2), room * 0.35)));
+    return { ...made, knobs: { ...(made.knobs ?? {}), size } };
+  }
+  if (!isArrangement(made)) return made;
+  let reach = 0;
+  try {
+    for (const p of copyCentres(made as ArrangementRoot, registry)) reach = Math.max(reach, Math.hypot(p.x, p.y));
+  } catch {
+    return made;
+  }
+  const k = Math.floor(((room * 0.45) / reach) * 1000) / 1000;
+  if (!(reach > 0) || !(k < 1)) return made;
+  return { ...made, steps: [...(made.steps ?? []), { set: { x: `x * ${k}`, y: `y * ${k}` } }] };
 }

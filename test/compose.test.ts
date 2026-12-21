@@ -3,21 +3,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { expandRepeats, isEntryUse, withProperty, type EntityDefinition } from "../src/scene/index.ts";
-import { applyEntry, entriesIn, formulaOf, freshName, madeCount, movedStep, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement } from "../web/ui/compose.ts";
+import { expandRepeats, isEntryUse, slotsOf, withProperty, type EntityDefinition } from "../src/scene/index.ts";
+import { applyEntry, emptied, emptyPath, entriesIn, filled, fitted, spacing, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement } from "../web/ui/compose.ts";
 import { planLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "../web/scenes/garden.ts";
 
 const empty: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
 const made = (definition: EntityDefinition) => expandRepeats(definition, LIBRARY);
 
-test("adding from the library: a composition or a shape as a use, a place as twelve dots placed by it", () => {
+test("adding from the library: a composition or a shape as a use, a place as an empty path of twelve slots", () => {
   const sun = rootFor("sunflower", LIBRARY.entries!.sunflower!);
   assert.deepEqual(sun, { use: "sunflower" });
   const ring = rootFor("ring", LIBRARY.entries!.ring!);
   assert.ok(!isEntryUse(ring) && ring.count === 12);
+  assert.ok(holdsNothing(ring));
   const def = made(withArrangement(empty, "ring", ring));
-  assert.equal(madeCount(def, "ring"), 12);
+  // Nothing drawn: only its path, unseen, and twelve slots where something can go.
+  assert.equal(madeCount(def, "ring"), 0);
+  assert.ok(def.components?.["ring (path)"] !== undefined);
+  assert.equal(slotsOf(ring, LIBRARY).slots.length, 12);
   assert.equal(freshName(def, "ring"), "ring 2");
   assert.equal(freshName(def, "dot"), "dot");
 });
@@ -122,4 +126,50 @@ test("moves made afresh, taken away with their arrangement, kept when opened as 
   assert.equal(Object.keys(kept.components ?? {}).length, 0);
   assert.equal(Object.keys(kept.nodes).length, 0);
   assert.deepEqual(made({ ...kept }).links, swaying.links, "made again from what is kept, the same");
+});
+
+test("filling a path: a shape on each copy, another path nested, a group of the scene moved in", () => {
+  const ring = rootFor("ring", LIBRARY.entries!.ring!);
+  // A shape: each of the twelve slots holds a circle, and none are left.
+  const circles = filled(ring, { use: "circle" });
+  assert.equal(madeCount(made(withArrangement(empty, "r", circles)), "r"), 12);
+  assert.equal(slotsOf(circles, LIBRARY).slots.length, 0);
+  assert.deepEqual(holdings(circles).map((level) => level.label), ["ring ×12", "circle"]);
+  // A path: a ring of empty spirals, its slots six on each, each spiral's guide drawn where its copy is.
+  const spirals = filled(ring, emptyPath("spiral"));
+  assert.deepEqual(holdings(spirals).map((level) => level.label), ["ring ×12", "spiral ×6"]);
+  assert.ok(holdsNothing(spirals));
+  const { slots, lines } = slotsOf(spirals, LIBRARY);
+  assert.equal(slots.length, 72);
+  assert.equal(lines.length >= 12, true);
+  // Filling again goes to the innermost path: 72 circles, a ring of spirals of circles.
+  const full = filled(spirals, { use: "circle" });
+  assert.deepEqual(holdings(full).map((level) => level.label), ["ring ×12", "spiral ×6", "circle"]);
+  assert.equal(madeCount(made(withArrangement(empty, "r", full)), "r"), 72);
+  // A group already in the scene moved in: one thing now, held by every copy; the group of its own gone.
+  const two = withArrangement(withArrangement(empty, "r", ring), "flowers", { use: "circle", path: { x: 80 } });
+  const moved = movedInto(two, "r", "flowers");
+  assert.deepEqual(Object.keys(moved.arrangements ?? {}), ["r"]);
+  assert.deepEqual(moved.arrangements!.r, { ...ring, each: { flowers: { use: "circle" } } });
+  assert.equal(madeCount(made(moved), "r"), 12);
+});
+
+test("what fills a path is fitted to its slots: a shape's size, a nested path's places drawn in", () => {
+  const ring = rootFor("ring", LIBRARY.entries!.ring!);
+  const room = spacing(slotsOf(ring, LIBRARY).slots);
+  assert.ok(room > 10);
+  const star = fitted({ use: "star" }, room, LIBRARY);
+  assert.deepEqual(star, { use: "star", knobs: { size: Math.round(room * 0.35) } });
+  // A spiral on each copy: its copies' places scaled in by a last step, under half way to the next slot.
+  const spiral = fitted(emptyPath("spiral"), room, LIBRARY);
+  const full = filled(ring, spiral);
+  const inner = slotsOf(full, LIBRARY).slots;
+  const centres = slotsOf(ring, LIBRARY).slots;
+  // Each spiral's six slots lie within under half the room of its copy's centre.
+  for (let c = 0; c < 12; c++) for (let k = 0; k < 6; k++) {
+    const p = inner[c * 6 + k]!;
+    assert.ok(Math.hypot(p.x - centres[c]!.x, p.y - centres[c]!.y) <= room * 0.45 + 1e-6);
+  }
+  // The slots, whatever fills them now: emptied gives them back.
+  assert.equal(slotsOf(emptied(filled(full, { use: "circle" })), LIBRARY).slots.length, 72);
 });

@@ -8,24 +8,27 @@
 //   group     a group touched: its count, its steps (or its entry), its path's along, ＋
 //   applying  ＋ on a group: Apply's chips, a step added and opened
 //   step      one of its steps: only that step's knobs, which copies, on, order, ✕
+//   filling   Fill on a group: what its innermost path's copies hold, a shape, another
+//             path (nested) or a group of the scene moved in (docs/path-plan.md)
 //   part      one thing touched again (a copy) or a component of its own: what moves it
 //
 // "All properties ›" opens the Scene drawer (today's lanes) on what is chosen:
 // the escape hatch. The bar is a sheet (web/index.html, "Sheets"): it scrolls
 // within its own height, the scene above it.
 
-import { madeCount, movedStep, repeatGroup, withArrangement } from "./compose.ts";
-import { addPanel, applyStrip, knobRows, madeBody, stepRow, uiFor, verbOf } from "./components.ts";
+import { emptied, emptyPath, entriesIn, filled, fitted, spacing, holdings, holdsNothing, madeCount, movedInto, movedStep, repeatGroup, withArrangement } from "./compose.ts";
+import { addPanel, applyStrip, knobRows, madeBody, pathPreview, stepRow, uiFor, verbOf } from "./components.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
 import { fallbackScale, numberControl } from "./number.ts";
-import { ARRANGEMENT_BUDGET, entryOf, isArrangement, isEntryUse, pathName, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, entryOf, slotsOf, isArrangement, isEntryUse, pathName, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
 
 export type Focus =
   | { readonly at: "none" }
   | { readonly at: "adding" }
   | { readonly at: "group"; readonly group: string }
   | { readonly at: "applying"; readonly group: string }
+  | { readonly at: "filling"; readonly group: string }
   | { readonly at: "step"; readonly group: string; readonly step: number | "count" | "use" | "along" }
   | { readonly at: "part"; readonly component: string };
 
@@ -137,7 +140,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
 
   /** Still names something: a group, step or part an edit or undo took away falls back to what holds it. */
   const valid = (definition: EntityDefinition, at: Focus): Focus => {
-    if (at.at === "group" || at.at === "applying" || at.at === "step") {
+    if (at.at === "group" || at.at === "applying" || at.at === "filling" || at.at === "step") {
       const root = definition.arrangements?.[at.group];
       if (root === undefined) return { at: "none" };
       if (at.at === "step" && typeof at.step === "number" && (!isArrangement(root) || (root.steps ?? [])[at.step] === undefined)) return { at: "group", group: at.group };
@@ -177,7 +180,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       case "group": {
         const group = focus.group;
         const root = rootOf(group)!;
-        head.append(title(groupLabel(definition, group), Object.hasOwn(definition.components ?? {}, pathName(group)) ? "a group · its path" : "a group"), close());
+        head.append(title(groupLabel(definition, group), holdsNothing(root) ? "a path, nothing on it yet" : Object.hasOwn(definition.components ?? {}, pathName(group)) ? "a group · its path" : "a group"), close());
         const row = el("div", "focus-chips");
         if (isArrangement(root)) {
           row.append(chip(`×${typeof root.count === "number" ? root.count : "…"}`, "How many copies", () => go({ at: "step", group, step: "count" })));
@@ -190,6 +193,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         } else if (isEntryUse(root)) {
           row.append(chip(root.use, entryOf(root.use, hooks.registry).about, () => go({ at: "step", group, step: "use" }), "", VERB_COLOURS.layout));
         }
+        // What each copy holds, level by level, down to the innermost path: empty, Fill; else what fills it, to change.
+        const levels = holdings(root);
+        const holds = el("div", "focus-holds");
+        if (levels.length > 1 || levels[0]?.empty === true) {
+          holds.append(el("span", "focus-holds-name", "holds"));
+          // The levels inside the group's own: nested paths, then what ends the chain.
+          const inside = levels.slice(1);
+          const last = levels.at(-1)!;
+          for (const level of last.empty === true ? inside : inside.slice(0, -1)) holds.append(el("span", "focus-level", level.label), el("span", "focus-level-sep", "›"));
+          if (last.empty === true) holds.append(chip("＋ Fill", "Put a shape, another path or a group of the scene on each copy", () => go({ at: "filling", group }), "fill"));
+          else holds.append(chip(last.label, "Change what fills it", () => go({ at: "filling", group })));
+        }
         if (Object.hasOwn(definition.components ?? {}, pathName(group))) row.append(chip(`along ${root.path?.along ?? 0}`, "How far along its path the copies sit", () => go({ at: "step", group, step: "along" }), root.path?.along ? "" : "ghost"));
         row.append(chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group }), "add"));
         const tools = el("div", "focus-tools");
@@ -200,7 +215,45 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           if (setRoot(group, undefined, `${group} removed`) === undefined) go({ at: "none" });
         });
         tools.append(remove);
-        body.append(row, tools);
+        body.append(row, ...(holds.childElementCount > 0 ? [holds] : []), tools);
+        break;
+      }
+      case "filling": {
+        const group = focus.group;
+        const root = rootOf(group)!;
+        const levels = holdings(root);
+        // The innermost path: the last level when it holds nothing, else the one holding what ends the chain.
+        const into = levels.at(-1)?.empty === true ? levels.at(-1)! : (levels.at(-2) ?? levels[0]!);
+        head.append(back({ at: "group", group }, "Back to the group"), title(`Fill ${into.label}`, `in ${group}`));
+        // What fills it sized to its slots (`fitted`): how far apart they are with nothing in them.
+        const room = spacing(slotsOf(emptied(root), hooks.registry).slots);
+        const fit = (made: Made) => fitted(made, room, hooks.registry);
+        const fill = (made: Made, said: string, name?: string) => {
+          if (setRoot(group, filled(root, fit(made), name), said) === undefined) go({ at: "group", group });
+        };
+        const box = el("div", "add-body");
+        const section = (label: string, items: HTMLElement[]) => {
+          if (items.length > 0) box.append(el("div", "sub-h", label), el("div", "chips", ...items));
+        };
+        const libChip = (name: string, about: string, then: () => void, preview?: Element) => {
+          const b = el("button", "chip lib");
+          b.type = "button";
+          b.title = about;
+          if (preview !== undefined) b.append(preview);
+          b.append(name);
+          b.addEventListener("click", then);
+          return b;
+        };
+        section("Shapes", entriesIn(hooks.registry, "shape").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${group} filled with ${name}`))));
+        section("Paths", entriesIn(hooks.registry, "place").map(([name, entry]) => libChip(name, `An empty ${name} on each copy, to fill in turn: ${entry.about}`, () => fill(emptyPath(name), `a ${name} on each of ${group}`), pathPreview(name, hooks.registry))));
+        section("Compositions", entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${group} filled with ${name}`))));
+        // Groups already in the scene, moved in: each copy then holds that group, one thing edited once.
+        const others = Object.keys(definition.arrangements ?? {}).filter((name) => name !== group);
+        section("In the scene", others.map((name) => libChip(groupLabel(definition, name), `Move ${name} into ${group}: each copy holds it`, () => {
+          const before = hooks.definition();
+          if (edit(movedInto(before, group, name, fit), `${name} moved into ${group}`, before) === undefined) go({ at: "group", group });
+        })));
+        body.append(box);
         break;
       }
       case "applying": {

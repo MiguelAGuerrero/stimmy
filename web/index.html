@@ -132,6 +132,14 @@
       .focus-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
       .focus-hint { margin: 8px 0 0; color: var(--faint); font-size: 12px; }
       .focus-tools { display: flex; gap: 14px; margin-top: 10px; }
+      /* What a group's copies hold, level by level (focus.ts): nested paths, then Fill or what fills it. */
+      .focus-holds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
+      .focus-holds-name { color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 2px; }
+      .focus-level { color: var(--dim); }
+      .focus-level-sep { color: var(--faint); }
+      .focus-chip.fill { color: #0b0c12; background: #ffd27a; border-color: #ffd27a; font-weight: 600; }
+      .focus-bar .add-body .chip .path-preview { width: 18px; height: 18px; flex: none; }
+      .focus-bar .add-body .chip .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
       .focus-all { min-height: 32px; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; font-size: 13px; }
       .focus-all.danger { color: #ff9a8a; }
       .focus-sub { margin: 2px 0 4px; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
@@ -158,6 +166,9 @@
       .guide-mark .guide-hit { fill: none; stroke: transparent; stroke-width: 22; stroke-linecap: round; stroke-linejoin: round; pointer-events: stroke; cursor: grab; touch-action: none; }
       .guide-mark .guide.dragging .guide-line { stroke-opacity: 1; stroke-width: 1.5; }
       .guide-mark .guide:hover .guide-line { stroke-opacity: 0.9; }
+      /* Paths nested in a group's copies, fainter than its own; an empty path's slots, hollow, waiting to be filled. */
+      .guide-mark .guide-line.inner { stroke-opacity: 0.35; stroke-width: 0.8; }
+      .guide-mark .slot { fill: none; stroke: #ffd27a; stroke-opacity: 0.8; stroke-width: 1.2; }
       /* Each copy's centre on the guide: a small dot with a thin dark edge, seen over light shapes; the first a little larger. */
       .guide-mark circle { fill: #ffd27a; stroke: #0b0c12; stroke-width: 0.75; paint-order: stroke; pointer-events: none; }
       .selection-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }

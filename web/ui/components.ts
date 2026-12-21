@@ -275,7 +275,7 @@ function arrangementBody(arrangement: Arrangement, ui: Ui, set: (a: Arrangement)
 
 /** Apply: a row of chips for each kind of step; a touch adds it to the group (a lone shape wrapped so it can take it). */
 /** A layout's path in little, drawn on its chip (docs/stack-plan.md, Guides): the shape its copies follow, before it is applied. */
-function pathPreview(name: string, registry: Registry): SVGSVGElement | undefined {
+export function pathPreview(name: string, registry: Registry): SVGSVGElement | undefined {
   let lines;
   try {
     lines = guideOf({ count: 12, steps: [{ use: name }], each: { dot: { kind: "disc" } } } as unknown as ArrangementRoot, registry, 8);
@@ -412,7 +412,7 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     return b;
   };
   group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, "form", () => add(name, rootFor(name, entry)))));
-  group("Arrangements", entriesIn(registry, "place").map(([name, entry]) => chip(name, `12 dots, ${entry.about}`, "arrange", () => add(name, rootFor(name, entry)))));
+  group("Paths", entriesIn(registry, "place").map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
   group("Compositions", entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
   return box;
 }

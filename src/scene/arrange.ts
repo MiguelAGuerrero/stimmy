@@ -607,8 +607,11 @@ export function copyCentres(root: ArrangementRoot, registry: Registry): GuidePoi
 export function guideOf(root: ArrangementRoot, registry: Registry, samples = 16): GuidePoint[][] {
   const path = layoutPath(root, registry, STEADY);
   if (path === undefined || path.unguided) return [];
-  const { count } = path;
-  const at = (index: number) => path.at(index, 0.5);
+  return linesThrough((index) => path.at(index, 0.5), path.count, samples);
+}
+
+/** The lines a layout traces through its copies `at(0)` to `at(count - 1)`, sampled between them, closed when it comes back round, broken where it jumps. */
+function linesThrough(at: (index: number) => GuidePoint, count: number, samples: number): GuidePoint[][] {
   const per = Math.max(2, Math.min(samples, Math.floor(4000 / count)));
   const points: GuidePoint[] = [];
   for (let k = 0; k <= (count - 1) * per; k++) points.push(at(k / per));
@@ -635,4 +638,71 @@ export function guideOf(root: ArrangementRoot, registry: Registry, samples = 16)
   lines.push(line);
   const length = (l: GuidePoint[]) => l.reduce((sum, p, k) => (k === 0 ? 0 : sum + Math.hypot(p.x - l[k - 1]!.x, p.y - l[k - 1]!.y)), 0);
   return lines.filter((l) => l.length >= 2 && length(l) >= 2);
+}
+
+/** Where nothing is held yet, and the paths inside a group: what Edit draws for nested and empty paths. */
+export interface Slots {
+  /** Each copy of an empty path (an arrangement holding nothing), at any depth, at rest, in the group's frame. */
+  readonly slots: GuidePoint[];
+  /** The guides of the paths nested in the group's copies (a ring of spirals: each spiral's), in the group's frame. */
+  readonly lines: GuidePoint[][];
+}
+
+/**
+ * A group's empty slots and nested guides (docs/path-plan.md, "Filling a
+ * path"): its copies worked out as `arrangeAll` places them, moves left out,
+ * down through what each holds. A copy of an arrangement holding nothing is a
+ * slot, where a shape or another path can go; an arrangement inside a copy
+ * draws its own guide there, so a ring of spirals shows each spiral.
+ */
+export function slotsOf(root: ArrangementRoot, registry: Registry): Slots {
+  const { parent: _parent, layer: _layer, path, ...made } = root;
+  const out: Slots = { slots: [], lines: [] };
+  const making = (functions: Functions): Making => ({ registry, root: "slots", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions });
+  const placing = making(FUNCTIONS);
+  const steady = making(STEADY);
+  let visited = 0;
+  const walk = (held: Made, frame: Frame, env: Env, depth: number): void => {
+    for (let k = 0; k < 64 && isEntryUse(held); k++) {
+      const entries = registry.entries ?? {};
+      if (!Object.hasOwn(entries, held.use)) return;
+      const entry = entries[held.use]!;
+      if (makesStep(entry.makes) || isSelectMade(entry.makes)) return;
+      env = { numbers: env.numbers, knobs: knobValues(held.use, entry, held.knobs, scopeOf(env)), values: env.values };
+      held = entry.makes as Made;
+    }
+    if (!isArrangement(held)) return;
+    const count = Math.round(evaluate(held.count, scopeOf(env)));
+    if (!(count >= 1) || (visited += count) > ARRANGEMENT_BUDGET) return;
+    const arrangement = held;
+    const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
+    const parentNumbers = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [`parent.${key}`, value]));
+    const along = depth === 0 && path?.along !== undefined && path.along !== 0 ? path.along * count : 0;
+    const local = (at_: number, hashed: number, by: Making): { frame: Frame; env: Env } => {
+      const numbers = { ...parentNumbers, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth, hash: hashed };
+      const values: Record<string, number> = { ...env.values, x: 0, y: 0, angle: 0, scale: 1 };
+      const copyEnv = { numbers, knobs: env.knobs, values };
+      for (const step of steps) runStep(step, copyEnv, { values, moves: {} }, by);
+      const placed = compose(frame, { x: values.x!, y: values.y!, angle: values.angle!, scale: values.scale! });
+      const handed = Object.fromEntries(Object.entries(values).filter(([key]) => !(FRAME as readonly string[]).includes(key)));
+      return { frame: placed, env: { numbers, knobs: env.knobs, values: handed } };
+    };
+    const empty = Object.keys(arrangement.each).length === 0;
+    for (let i = 0; i < count; i++) {
+      const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
+      const copy = local(at_, hash(i + depth * 7919 + (env.numbers.i ?? 0) * 104729), placing);
+      if (empty) out.slots.push({ x: copy.frame.x, y: copy.frame.y });
+      for (const child of Object.values(arrangement.each)) walk(child, copy.frame, copy.env, depth + 1);
+    }
+    // A nested path's guide, where this copy put it; the top one is the group's own guide.
+    if (depth > 0 && count >= 2 && !steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false)) {
+      out.lines.push(...linesThrough((index) => local(index, 0.5, steady).frame, count, 8));
+    }
+  };
+  try {
+    walk(made as Made, { x: 0, y: 0, angle: 0, scale: 1 }, { numbers: {}, knobs: {}, values: {} }, 0);
+  } catch {
+    // A group that does not make (its own refusal is shown where it is edited) has no slots.
+  }
+  return out;
 }
