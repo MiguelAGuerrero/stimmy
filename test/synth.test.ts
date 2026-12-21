@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
+import { BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
 import { checkMarks } from "../web/sources/clip.ts";
 import { midiOf, newPhrase, noteAt, phraseLength, phraseMarks, phraseNotes, placeNote, setStrength, shotMarks, stepSeconds, stretchNote, withBars, type Phrase } from "../web/sources/phrase.ts";
 
@@ -52,7 +52,10 @@ test("a recipe kept before layers comes back as one layer, at its note, sounding
   const { note, layers } = clampRecipe(old);
   assert.equal(note, 45);
   assert.equal(layers.length, 1);
-  assert.deepEqual(layers[0], { ...LAYER, ...Object.fromEntries(Object.entries(old).filter(([k]) => k !== "note")) });
+  assert.deepEqual(layers[0], { ...LAYER, slideTime: old.attack + old.decay, ...Object.fromEntries(Object.entries(old).filter(([k]) => k !== "note")) });
+  // Its slide over its attack and decay, evenly, as it was then.
+  assert.ok(Math.abs(layers[0]!.slideTime - (old.attack + old.decay)) < 1e-9);
+  assert.equal(layers[0]!.snap, 0);
   // A low-pass that stays put, as every voice had then.
   assert.equal(layers[0]!.filter, "lowpass");
   assert.equal(layers[0]!.sweep, 0);
@@ -199,4 +202,26 @@ test("the dice pick every filter now and then, and sometimes a sweep", () => {
   const rolled = Array.from({ length: 200 }, () => dice(random).layers).flat();
   assert.deepEqual([...new Set(rolled.map((l) => l.filter))].sort(), ["bandpass", "highpass", "lowpass"]);
   assert.ok(rolled.some((l) => l.sweep !== 0) && rolled.some((l) => l.sweep === 0));
+});
+
+test("a slide's shape: even with no snap, early with one, from start to end either way", () => {
+  for (const snap of [0, 0.5, 1]) {
+    assert.equal(slideShape(0, snap), 0);
+    assert.ok(Math.abs(slideShape(1, snap) - 1) < 1e-12);
+    for (let i = 1; i <= 20; i++) assert.ok(slideShape(i / 20, snap) >= slideShape((i - 1) / 20, snap));
+  }
+  assert.equal(slideShape(0.25, 0), 0.25);
+  assert.ok(slideShape(0.25, 1) > 0.8);
+  // A snapped curve runs from the start pitch to the slide's end.
+  const curve = slideCurve(220, -12, 0.7);
+  assert.ok(Math.abs(curve[0]! - 220) < 1e-3);
+  assert.ok(Math.abs(curve.at(-1)! - 110) < 1e-3);
+});
+
+test("a preset's slide lasts its attack and decay unless it says otherwise; the 808 drops fast under a long decay", () => {
+  const pop = PRESETS.Pop!.layers[0]!;
+  assert.ok(Math.abs(pop.slideTime - envelopeSlideTime(pop)) < 1e-12);
+  const body = PRESETS["808"]!.layers[0]!;
+  assert.ok(body.slideTime < 0.1 && body.decay > 1);
+  assert.ok(body.snap > 0);
 });

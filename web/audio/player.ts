@@ -175,7 +175,7 @@ export function createPlayer(): Player {
    * interrupted, is made anew there, and what was playing plays on from where
    * it was. An iPhone can also leave audio saying it is running while its
    * clock stands still (after a file is picked, the owner's report, step
-   * 134): every sound "played" silent, its playhead stuck at its start. Audio
+   * 135): every sound "played" silent, its playhead stuck at its start. Audio
    * found running by a gesture, with its clock where the last gesture saw it
    * a while before, is made anew in the same way.
    */

@@ -2,8 +2,9 @@
 // A sound is a recipe of plain numbers, after ZzFX: a starting note and one to
 // three layers sounded together by every note. A layer is a whole voice: a
 // wave (or noise), a filter (low-, high- or band-pass) whose cutoff can sweep,
-// a pitch that slides and wobbles, and a gain envelope, with an offset from the note and unison (detuned copies of
-// itself). Layers are how one sound holds parts of different lengths and
+// a pitch that slides (over its own time, evenly or with a snap) and wobbles,
+// and a gain envelope, with an offset from the note and unison (detuned copies
+// of itself). Layers are how one sound holds parts of different lengths and
 // colours: a kick's short click over its long body, a snare's tone under its
 // noise, a sub under a stack of saws (the stacked layers of Omnisphere, and of
 // a drum synth's tone and noise parts). A shot is the sound played once; a
@@ -35,8 +36,12 @@ export interface Layer {
   readonly voices: number;
   /** How far apart the copies are, lowest to highest, in cents. */
   readonly spread: number;
-  /** How far the pitch slides over the attack and decay, in semitones; for noise, the filter slides. */
+  /** How far the pitch slides, in semitones; for noise, the filter slides. */
   readonly slide: number;
+  /** Seconds the slide takes: short under a long decay is an 808's drop. Kept before step 134, it was the attack and decay. */
+  readonly slideTime: number;
+  /** The slide's curve, 0 to 1: 0 even (a glide), towards 1 most of the way at once, then easing in (a kick's thump). */
+  readonly snap: number;
   /** A wobble of the pitch, ± semitones; 0, none. */
   readonly wobble: number;
   /** The wobble's speed, in hertz. */
@@ -112,6 +117,8 @@ export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
   voices: { label: "Voices", min: 1, max: MAX_VOICES, whole: true, show: (v) => (Math.round(v) === 1 ? "one" : `${Math.round(v)}`) },
   spread: { label: "Spread", min: 0, max: 100, show: (v) => `${Math.round(v)} ¢` },
   slide: { label: "Slide", min: -36, max: 36, whole: true, show: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} st` },
+  slideTime: { label: "Time", min: 0.005, max: 3, log: true, show: seconds },
+  snap: { label: "Snap", min: 0, max: 1, show: (v) => (v < 0.005 ? "even" : percent(v)) },
   wobble: { label: "Wobble", min: 0, max: 1, show: (v) => (v > 0 ? `±${v.toFixed(2)}` : "off") },
   rate: { label: "Speed", min: 1, max: 24, log: true, show: (v) => `${v.toFixed(1)} Hz` },
   attack: { label: "Attack", min: 0.002, max: 1, log: true, show: seconds },
@@ -125,7 +132,7 @@ export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
 /** Each layer's knobs in their groups, as the editor shows them. Hold is a shot's only. The sound's note stands above the layers. */
 export const GROUPS = {
   tone: ["bright", "edge", "sweep", "sweepTime"],
-  pitch: ["offset", "fine", "slide", "wobble", "rate"],
+  pitch: ["offset", "fine", "slide", "slideTime", "snap", "wobble", "rate"],
   unison: ["voices", "spread"],
   shape: ["attack", "decay", "sustain", "hold", "release", "level"],
 } as const satisfies Record<string, readonly LayerKnob[]>;
@@ -149,12 +156,16 @@ export function knobValue(knob: Knob, position: number): number {
 }
 
 /** A plain layer: a sine at the note, short, alone. */
-export const LAYER: Layer = { wave: "sine", offset: 0, fine: 0, voices: 1, spread: 20, slide: 0, wobble: 0, rate: 6, filter: "lowpass", bright: 8000, edge: 1, sweep: 0, sweepTime: 0.2, attack: 0.005, decay: 0.2, sustain: 0, hold: 0, release: 0.1, level: 0.6 };
+export const LAYER: Layer = { wave: "sine", offset: 0, fine: 0, voices: 1, spread: 20, slide: 0, slideTime: 0.005 + 0.2 /* its attack and decay */, snap: 0, wobble: 0, rate: 6, filter: "lowpass", bright: 8000, edge: 1, sweep: 0, sweepTime: 0.2, attack: 0.005, decay: 0.2, sustain: 0, hold: 0, release: 0.1, level: 0.6 };
 const BASE = LAYER;
+/** The slide's time as it was before it had its own: the attack and decay. */
+export const envelopeSlideTime = (l: Partial<Layer>) => Math.max(l.attack ?? BASE.attack, 0.002) + Math.max(l.decay ?? BASE.decay, 0.005);
+/** A layer over the plain layer, its slide over its attack and decay unless it says otherwise. */
+const layerOf = (layer: Partial<Layer>): Layer => ({ ...BASE, slideTime: envelopeSlideTime(layer), ...layer });
 /** A sound of one layer: `note` and the layer's knobs over the plain layer's. */
-const one = (note: number, layer: Partial<Layer>): Recipe => ({ note, layers: [{ ...BASE, ...layer }] });
+const one = (note: number, layer: Partial<Layer>): Recipe => ({ note, layers: [layerOf(layer)] });
 /** A sound of several layers, each over the plain layer. */
-const stack = (note: number, ...layers: Partial<Layer>[]): Recipe => ({ note, layers: layers.map((layer) => ({ ...BASE, ...layer })) });
+const stack = (note: number, ...layers: Partial<Layer>[]): Recipe => ({ note, layers: layers.map(layerOf) });
 
 /**
  * The voices to start from, by family: short and soft feel-good sounds (one
@@ -174,12 +185,12 @@ export const PRESET_FAMILIES = {
     Bass: one(45, { wave: "square", decay: 0.25, sustain: 0.4, hold: 0.1, release: 0.1, bright: 800, edge: 4, level: 0.4 }),
   },
   Drums: {
-    // A body that sweeps two octaves down in a quarter second, under a click of noise.
-    Kick: stack(40, { offset: 24, slide: -24, attack: 0.002, decay: 0.3, release: 0.05, level: 0.9 }, { wave: "noise", filter: "highpass", bright: 2500, attack: 0.002, decay: 0.012, release: 0.01, level: 0.5 }),
-    // A long sine that sinks a little, a click that falls fast, and a filtered square for the harmonics small speakers can play.
-    "808": stack(36, { slide: -4, attack: 0.002, decay: 1.4, release: 0.2, level: 0.9 }, { wave: "triangle", offset: 19, slide: -19, attack: 0.002, decay: 0.03, release: 0.01, level: 0.45 }, { wave: "square", attack: 0.002, decay: 0.7, release: 0.15, bright: 350, level: 0.2 }),
+    // A body that drops two octaves, most of the way at once, under a click of noise.
+    Kick: stack(40, { offset: 24, slide: -24, slideTime: 0.12, snap: 0.7, attack: 0.002, decay: 0.3, release: 0.05, level: 0.9 }, { wave: "noise", filter: "highpass", bright: 2500, attack: 0.002, decay: 0.012, release: 0.01, level: 0.5 }),
+    // A long sine that drops an octave onto its note in a twentieth of a second, a click that falls faster, and a filtered square for the harmonics small speakers can play.
+    "808": stack(36, { offset: 12, slide: -12, slideTime: 0.05, snap: 0.6, attack: 0.002, decay: 1.4, release: 0.2, level: 0.9 }, { wave: "triangle", offset: 19, slide: -19, slideTime: 0.03, snap: 1, attack: 0.002, decay: 0.03, release: 0.01, level: 0.45 }, { wave: "square", attack: 0.002, decay: 0.7, release: 0.15, bright: 350, level: 0.2 }),
     // A tone that dies before its noise, the noise's lows cut so the two do not blur.
-    Snare: stack(50, { wave: "triangle", slide: -5, attack: 0.002, decay: 0.09, release: 0.03, level: 0.6 }, { wave: "noise", filter: "highpass", bright: 1500, attack: 0.002, decay: 0.2, release: 0.05, level: 0.55 }),
+    Snare: stack(50, { wave: "triangle", slide: -5, slideTime: 0.05, snap: 0.5, attack: 0.002, decay: 0.09, release: 0.03, level: 0.6 }, { wave: "noise", filter: "highpass", bright: 1500, attack: 0.002, decay: 0.2, release: 0.05, level: 0.55 }),
     // A band of noise about 1.2 kHz, with a short high snap on top.
     Clap: stack(60, { wave: "noise", filter: "bandpass", bright: 1200, edge: 2, attack: 0.003, decay: 0.16, release: 0.06, level: 1 }, { wave: "noise", filter: "highpass", bright: 3000, attack: 0.002, decay: 0.025, release: 0.01, level: 0.5 }),
     // Only the top of the noise, over two squares far apart: a metal tick.
@@ -213,7 +224,8 @@ const clampKnob = (knob: Knob, v: unknown, fallback: number) => {
 /** A layer made safe: every knob within its range, a known wave. */
 export function clampLayer(layer: Partial<Layer>): Layer {
   const out: Record<string, unknown> = { wave: WAVES.includes(layer.wave as Wave) ? layer.wave : BASE.wave, filter: FILTERS.includes(layer.filter as FilterType) ? layer.filter : BASE.filter };
-  for (const knob of LAYER_KNOBS) out[knob] = clampKnob(knob, layer[knob], BASE[knob]);
+  // A layer kept before the slide had its own time slid over its attack and decay.
+  for (const knob of LAYER_KNOBS) out[knob] = clampKnob(knob, layer[knob], knob === "slideTime" ? envelopeSlideTime(layer) : BASE[knob]);
   return out as unknown as Layer;
 }
 
@@ -288,6 +300,8 @@ export function dice(random: () => number): Recipe {
       voices: thick ? Math.round(between(2, 5)) : 1,
       spread: thick ? between(10, 40) : 20,
       slide: chance(0.6) ? Math.round(between(-30, 30)) : 0,
+      slideTime: knobValue("slideTime", between(0.2, 0.75)),
+      snap: chance(0.4) ? between(0.3, 1) : 0,
       wobble: chance(0.3) ? between(0.05, 0.8) : 0,
       rate: between(3, 20),
       // Mostly low-pass, as the first voices were; now and then thin or narrow.
@@ -334,6 +348,20 @@ export function unisonCents(voices: number, spread: number): number[] {
  * oscillators do) rather than adding up to a spike, and the same every bake.
  */
 export const unisonPhase = (i: number) => (i * 0.6180339887) % 1;
+
+/** How far along a slide is, 0 to 1, at `x` of its time: even at a snap of 0, and with a snap, most of the way early then easing in. */
+export function slideShape(x: number, snap: number): number {
+  const t = Math.min(1, Math.max(0, x));
+  const k = 8;
+  return (1 - snap) * t + snap * ((1 - Math.exp(-k * t)) / (1 - Math.exp(-k)));
+}
+
+/** A snapped slide's pitch, from `base` hertz over `slide` semitones, as points for `setValueCurveAtTime`. */
+export function slideCurve(base: number, slide: number, snap: number, points = 64): Float32Array {
+  const curve = new Float32Array(points);
+  for (let i = 0; i < points; i++) curve[i] = Math.min(20000, Math.max(20, base * 2 ** ((slide / 12) * slideShape(i / (points - 1), snap))));
+  return curve;
+}
 
 const noises = new WeakMap<BaseAudioContext, AudioBuffer>();
 /** A second of white noise, the same every time (a fixed seed), so a bake is the same every time. */
@@ -404,7 +432,7 @@ function voiceLayer(ctx: BaseAudioContext, out: AudioNode, l: Layer, { at, frequ
     noise.connect(filter);
     noise.start(at, (index * 0.37) % 1);
     sources.push(noise);
-    // Noise has no pitch: its slide and wobble move the filter.
+    // Noise has no pitch: its slide and wobble move the filter, from the cutoff set above.
     pitches.push({ param: filter.frequency, base: bright });
   } else {
     const frequency = note * 2 ** (l.offset / 12 + l.fine / 1200);
@@ -416,7 +444,6 @@ function voiceLayer(ctx: BaseAudioContext, out: AudioNode, l: Layer, { at, frequ
     cents.forEach((detune, i) => {
       const osc = ctx.createOscillator();
       osc.type = l.wave as OscillatorType;
-      osc.frequency.setValueAtTime(frequency, at);
       osc.detune.value = detune;
       osc.connect(share);
       osc.start(at + unisonPhase(i) / frequency);
@@ -425,7 +452,16 @@ function voiceLayer(ctx: BaseAudioContext, out: AudioNode, l: Layer, { at, frequ
     });
   }
   for (const { param, base } of pitches) {
-    if (l.slide !== 0) param.exponentialRampToValueAtTime(Math.min(20000, Math.max(20, base * 2 ** (l.slide / 12))), at + a + d);
+    if (l.wave !== "noise") param.setValueAtTime(base, at);
+    if (l.slide === 0) continue;
+    const time = Math.max(l.slideTime, 0.005);
+    const end = Math.min(20000, Math.max(20, base * 2 ** (l.slide / 12)));
+    // Even, as it always was: an exponential ramp, a glide straight in pitch.
+    if (l.snap <= 0) param.exponentialRampToValueAtTime(end, at + time);
+    else {
+      // With a snap, a curve of points from just after the start, the start itself already set.
+      param.setValueCurveAtTime(slideCurve(base, l.slide, l.snap), at + 1 / ctx.sampleRate, time);
+    }
   }
   if (l.wobble > 0) {
     const lfo = ctx.createOscillator();

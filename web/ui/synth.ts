@@ -345,6 +345,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     root.querySelector<HTMLElement>('[data-knob="spread"]')!.hidden = noise || l.voices <= 1;
     $<HTMLElement>(".unison-head").hidden = noise;
     root.querySelector<HTMLElement>('[data-knob="sweepTime"]')!.hidden = Math.abs(l.sweep) < 0.05;
+    for (const knob of ["slideTime", "snap"] as const) root.querySelector<HTMLElement>(`[data-knob="${knob}"]`)!.hidden = l.slide === 0;
     root.querySelector<HTMLElement>('[data-knob="bright"] span')!.textContent = FILTER_LABELS[l.filter].cutoff;
     root.querySelector<HTMLElement>('[data-knob="note"]')!.hidden = shot.layers.every((other) => other.wave === "noise");
     drawLayerTabs();
