@@ -23,7 +23,7 @@ An arrangement's layout is a function of a copy's place along it: `u` from 0 at 
 - **Along**: every copy moved on along the path by a share of it, the count kept, wrapping round; a copy takes the numbers of where it lands (`i`, `t`, `u`), its own `hash` kept. A slider in the group's folder.
 - **Touched in the scene**: the guide, and each copy's centre on it, is what a touch finds (`drawGuides` in `web/main.ts`). A tap selects the path, its group's folder opened; a drag moves the path, live for up to 60 copies, the move undone through the parent's turn and scale. Pick and an aimed driver from the tray take the touch first.
 
-## Filling a path (built, step 171)
+## Filling a path (built, step 174)
 
 The owner: "paths or arrangements automatically infer a dot when that's not the intended design. A path serves as a model for how to lay out other components, which themselves may also be paths." Their choices: a new layout is an empty path, filled later; a group already in the scene, filled in, moves into the path.
 

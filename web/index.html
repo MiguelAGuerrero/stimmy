@@ -13,7 +13,34 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="stimmy" />
+    <script>
+      // If the page cannot start (its script did not arrive, or stopped on an error), say so with a way out,
+      // rather than an empty editor. Plain, inline and first, so it works when nothing else does.
+      addEventListener("error", function (event) {
+        var root = document.documentElement, script = event.target && event.target.tagName === "SCRIPT";
+        if ("started" in root.dataset || (!script && !event.message) || document.getElementById("noStart")) return;
+        var panel = document.createElement("div");
+        panel.id = "noStart";
+        panel.setAttribute("role", "alert");
+        var line = function (tag, text) { var e = document.createElement(tag); e.textContent = text; panel.append(e); return e; };
+        line("b", "stimmy could not start");
+        line("p", script ? "Part of the app did not download." : event.message);
+        line("button", "Try again").onclick = function () {
+          // Whatever was stored for offline may be what is wrong: fetched afresh. Scenes and sounds are kept elsewhere.
+          var again = function () { location.reload(); };
+          if (navigator.onLine && window.caches) caches.delete("stimmy").then(again, again); else again();
+        };
+        line("button", "Open the circle").onclick = function () {
+          try { localStorage.setItem("stimmy.scene", "circle"); } catch (_) {}
+          location.href = location.pathname + "?scene=circle";
+        };
+        (document.body || root).append(panel);
+      }, true);
+    </script>
     <style>
+      #noStart { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: #07070c; text-align: center; }
+      #noStart p { margin: 0; max-width: 34em; color: #8a90a8; overflow-wrap: anywhere; }
+      #noStart button { min-width: 180px; min-height: 44px; border: 1px solid #2f3350; border-radius: 10px; background: #141623; }
       /* No double-tap zoom anywhere; elements that set their own touch-action keep it. */
       * { touch-action: manipulation; }
       html, body { margin: 0; height: 100%; background: #07070c; color: #d8d8e0; font: 14px system-ui, sans-serif; overflow: hidden; }
@@ -40,7 +67,7 @@
       /* The scene running, and a menu to switch to another (Edit only: Play hides the bar but its mode button). */
       /* The scene running, and a menu to switch to another (Edit only: Play hides the bar but its mode button).
          The name shows; the native menu lies over it, unseen, so a tap opens the phone's own picker. */
-      #topbar .scene-menu { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 40vw; height: 32px; padding: 0 var(--s2);
+      #topbar .scene-menu { position: relative; flex: 0 1 auto; min-width: 48px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 40vw; height: 32px; padding: 0 var(--s2);
         font-size: var(--t-title); font-weight: 600; border: 1px solid transparent; border-radius: var(--r1); cursor: pointer; }
       #topbar .scene-menu span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       #topbar .scene-menu::after { content: ""; flex: none; width: 6px; height: 6px; margin-top: -3px; border: solid var(--dim); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
@@ -49,7 +76,8 @@
       /* A scene of one's own: its undo history (web/main.ts, docs/stack-plan.md). */
       #topbar .doc-tools { flex: none; display: inline-flex; gap: 2px; }
       #topbar .doc-tools[hidden] { display: none; }
-      #topbar .doc-button { width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; background: transparent; color: inherit; border: 1px solid transparent; border-radius: var(--r1); }
+      #topbar .doc-button { flex: none; width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; background: transparent; color: inherit; border: 1px solid transparent; border-radius: var(--r1); }
+      #topbar .doc-button[hidden] { display: none; }
       #topbar .doc-button:disabled { opacity: 0.3; }
       #topbar .doc-button:not(:disabled):hover { border-color: var(--line2); background: var(--raised); }
       body:has(#docTools:not([hidden])) #topbar .selected { visibility: hidden; }
@@ -70,6 +98,8 @@
       body:not([data-mode="play"]) #mode { background: var(--accent); border-color: var(--accent); color: #0b0c12; font-weight: 600; }
       /* Step once is only of use while paused: it leaves the bar while the scene runs, so a phone's bar fits. */
       .transport [data-transport="step"]:disabled { display: none; }
+      /* A phone with a scene of one's own: its bin and history take the clock's place, and a long name shortens. */
+      @media (max-width: 480px) { body:has(#docTools:not([hidden])) :is(.transport .clock, #topbar .selected) { display: none; } #topbar .doc-tools { margin-right: auto; } }
       @media (max-width: 359px) { #topbar .scene-menu { max-width: 28vw; } #topbar { gap: 6px; } #mode { padding: 0 10px; } .transport .clock { display: none; } }
       #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #sceneView { position: relative; flex: 1; min-height: 0; }
@@ -121,6 +151,7 @@
       .focus-title b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
       .focus-title small { color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
       .focus-back { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 18px; background: none; border: 0; color: var(--dim); }
+      .focus-back.danger { color: #ff9a8a; }
       .focus-status { margin: 4px 0 0; color: #ff9a8a; font-size: 12px; }
       .focus-status:empty { display: none; }
       .focus-body { padding-top: 6px; }
@@ -806,7 +837,7 @@
       section.folder { border-bottom: 1px solid var(--line); }
       #inspector :is(section.folder, .lane, details.behaviour, details.mapping) { scroll-margin-top: 56px; }
       section.folder[hidden], .sec[hidden], .lane[hidden] { display: none; }
-      .folder-head { display: grid; grid-template-columns: 16px 20px auto minmax(0, 1fr) auto 40px; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--s2) 0 calc(var(--s3) + var(--depth, 0) * 14px); background: #10121c; cursor: pointer; font-size: var(--t-body); }
+      .folder-head { display: grid; grid-template-columns: 16px 20px auto minmax(0, 1fr) auto 40px 40px; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--s2) 0 calc(var(--s3) + var(--depth, 0) * 14px); background: #10121c; cursor: pointer; font-size: var(--t-body); }
       section.folder.foot .folder-head { grid-template-columns: 16px 20px auto minmax(0, 1fr); padding-right: var(--s3); }
       .folder-head b { font-weight: 600; white-space: nowrap; }
       .folder-head .folder-sub { min-width: 0; overflow: hidden; color: var(--faint); font-size: var(--t-label); white-space: nowrap; text-overflow: ellipsis; }
@@ -835,6 +866,7 @@
       .dots { display: inline-flex; gap: 3px; }
       .dots i { width: 6px; height: 6px; border-radius: 50%; }
       .arm { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; background: none; border: 1px solid transparent; border-radius: 18px; color: var(--faint); }
+      .folder-head > .bin { grid-column: -2; }
       .arm[aria-pressed="true"] { color: #fff; background: #5a2140; border-color: #ff6b9a; box-shadow: 0 0 0 3px #ff6b9a33; }
       .lane.armed > .lane-head, section.folder.armed > .folder-head { background: #2a1424; }
       .lane.open { background: #121526; box-shadow: inset 2px 0 var(--accent); }
@@ -1602,6 +1634,7 @@
     <header id="topbar">
       <button type="button" id="mode" data-mode-toggle>Play mode</button>
       <label class="scene-menu" title="Switch scene"><span id="sceneLabel"></span><select id="scenePick" aria-label="Scene"></select></label>
+      <button type="button" class="doc-button" id="docDelete" aria-label="Delete this scene" title="Delete this scene" hidden data-icon="trash"></button>
       <span class="doc-tools" id="docTools" hidden><button type="button" class="doc-button" id="docUndo" aria-label="Undo" title="Undo" disabled data-icon="undo"></button><button type="button" class="doc-button" id="docRedo" aria-label="Redo" title="Redo" disabled data-icon="redo"></button></span>
       <span class="selected" id="selected"></span>
       <div class="transport" role="group" aria-label="Transport">

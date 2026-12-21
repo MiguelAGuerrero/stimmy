@@ -40,6 +40,7 @@ import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
 import { addMapping, wordName, feedRowsOf, learn, learningFor, mappable, mappingCard, mappingsIn, sets, toggleTarget, withMapping, type MappingContext } from "./mappings.ts";
+import { removeLabel } from "./compose.ts";
 import { addPanel, arrangementLine, arrangementPanel, type ComponentsContext } from "./components.ts";
 import { changed, placeLine, planLanes, SECTION_LABELS, sectionLine, shows, Trace, type LaneFilter, type LanePlan } from "./lanes.ts";
 
@@ -76,6 +77,8 @@ export interface InspectorHooks {
   readonly registry: Registry;
   /** Rebuild the entity with this definition and these racks running; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
+  /** Take a component or an arrangement away, with what is nested in it and the links on it, and say so; a message if refused. */
+  readonly remove?: (name: string) => string | undefined;
   /** The entity's definition as it is now, which a drag's edits have moved on from the one shown. */
   readonly definitionNow?: () => EntityDefinition;
   /** The definition the entity started with, for the reset button and the Changed filter. */
@@ -735,6 +738,18 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     return { element, head, body, sub, toggle, open: () => isOpen(id, openFirst) };
   };
 
+  /** The bin at the end of a folder's head: takes `what` away (Undo brings it back). */
+  const addBin = (head: HTMLElement, what: string, label: string) => {
+    if (hooks.remove === undefined) return;
+    const bin = iconButton("trash", label, "arm bin");
+    bin.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const refused = hooks.remove!(what);
+      if (refused !== undefined) status.textContent = refused;
+    });
+    head.append(bin);
+  };
+
   // Filters: all, what moves, what was changed; and a search by name.
   const bar = el("div", "lane-filters");
   const counts = { all: 0, moving: 0, changed: 0 };
@@ -897,6 +912,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       return dot;
     }));
     built.head.append(dots, arm);
+    // What an arrangement made is taken away on the arrangement's own folder.
+    if (components[component]?.made === undefined) addBin(built.head, component, removeLabel(definition, component));
     if (isArmed(target)) built.element.classList.add("armed");
     const built_sections = folderPlan.sections.map((sectionPlan) => {
       const sid = `section:${component}:${sectionPlan.section}`;
@@ -936,6 +953,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const built = buildFolder(id, "arrange", arrangement, false, { line: arrangementLine(arrangement, root, definition), title: "An arrangement: copies placed by formulas, made when the scene is made" });
     built.element.classList.add("arrangement-folder");
     built.element.dataset.arrangement = arrangement;
+    addBin(built.head, arrangement, `Remove ${arrangement}`);
     built.body.append(arrangementPanel(arrangement, root, composing));
     list.append(built.element);
     folders.push({ element: built.element, id, sections: [], sectionsCount: 0, foot: true });

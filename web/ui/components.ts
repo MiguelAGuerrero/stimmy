@@ -14,7 +14,8 @@
 //                         and what each copy holds, nested
 //   a shape               its kind and its properties' formulas
 //
-// and Open as components (written out as plain components) and Remove. An
+// and Open as components (written out as plain components). Remove is the bin
+// on the folder's head. An
 // edit rebuilds the entity from the changed definition (`change`); a slider
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
@@ -377,11 +378,6 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     const refused = context.change(openAsComponents(definition, name));
     if (refused !== undefined) status.textContent = refused;
     else context.announce?.(`${name} opened as ${madeCount(definition, name)} components`, definition);
-  });
-  button("Remove", "Take it away, and what it made", () => {
-    const refused = context.change(withArrangement(definition, name, undefined));
-    if (refused !== undefined) status.textContent = refused;
-    else context.announce?.(`${name} removed`, definition);
   });
   return el("div", "arrangement-panel", status, el("div", "sub-h", "Apply"), strip, pathBox, body, tools);
 }

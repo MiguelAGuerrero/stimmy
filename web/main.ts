@@ -37,8 +37,8 @@ import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from "./scenes/index.ts";
-import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
-import { madeCount, unmade, withArrangement } from "./ui/compose.ts";
+import { deleteMine, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
+import { madeCount, unmade, nestedCount, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, slotsOf, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
@@ -127,9 +127,20 @@ camera.position.z = 1;
 // what it lands on. It changes its racks and its definition while it runs
 // (see `rebuild`).
 // Which scene: the one picked in the Project panel, or named in the address (scenes/index.ts).
-const sceneName = chosenScene();
+// One that cannot be opened (kept by an older version, or damaged) must not leave the page blank, since it
+// would be opened again every time: the circle opens instead, and says so (below, at the end).
+const opened = ((): { name: string; world: ReturnType<typeof createScene>; refused?: { name: string; why: string } } => {
+  const name = chosenScene();
+  try {
+    return { name, world: createScene(SCENES[name]!.scene, LIBRARY) };
+  } catch (error) {
+    if (name === "circle") throw error;
+    return { name: "circle", world: createScene(SCENES.circle!.scene, LIBRARY), refused: { name, why: error instanceof Error ? error.message : String(error) } };
+  }
+})();
+const sceneName = opened.name;
 const SCENE = SCENES[sceneName]!.scene;
-const world = createScene(SCENE, LIBRARY);
+const world = opened.world;
 /** The scene with its repeats made: each entity's placement as written, for a reset, copies included. */
 const PLACED = expandScene(SCENE, LIBRARY).entities;
 // A scene of one's own (scenes/mine.ts): kept as it is edited, with an undo
@@ -437,14 +448,20 @@ let lanesShown = { name: "", lanes: "" };
       }
       return;
     }
-    if (asked === "~delete") {
-      if (!confirm(`Delete "${SCENES[sceneName]!.label}"? It cannot be brought back.`)) return;
-      deleteMine(sceneName);
-      return void choose("circle");
-    }
+    if (asked === "~delete") return deleteScene();
     void choose(asked);
   });
 }
+/** Delete a scene of the person's own, the one in view unless another is named, and open the circle, where Undo brings it back. */
+function deleteScene(name = sceneName): void {
+  // Only where it could not be kept for Undo is it asked first.
+  if (!stashDeleted(name) && !confirm(`Delete "${SCENES[name]!.label}"? It cannot be brought back.`)) return;
+  deleteMine(name);
+  void choose("circle");
+}
+const docDelete = document.querySelector<HTMLButtonElement>("#docDelete")!;
+docDelete.hidden = !mine;
+docDelete.addEventListener("click", () => deleteScene());
 /** Run another scene: the loaded kit, if it is the person's, keeps it (web/ui/kits.ts). */
 async function choose(name: string, fresh = false): Promise<void> {
   await sounds?.kits.sceneChosen(name);
@@ -732,6 +749,7 @@ function showPanels(): void {
     armed: lanesArmed.entity === name ? lanesArmed.targets : [],
     arm: (targets) => armLanes(name, targets),
     registry: LIBRARY,
+    remove: (component) => removeComponent(name, component),
     change: (definition, racks) => {
       try {
         rebuild(name, { definition, racks: [...racks] });
@@ -1433,6 +1451,7 @@ focusBar = attachFocus({
     }
   },
   announce: (text) => say(text),
+  remove: (name) => removeComponent(selected, name),
   others: () => Object.keys(world.entities)
     .filter((name) => name !== selected && world.copies[name] === undefined && world.entities[name]!.parent === undefined)
     .slice(0, 8)
@@ -1626,7 +1645,7 @@ const toast = Object.assign(document.createElement("div"), { className: "link-to
 toast.setAttribute("role", "status");
 sceneView.append(toast);
 let toastTimer = 0;
-function say(text: string, given: readonly { label: string; run: () => void }[] = []): void {
+function say(text: string, given: readonly { label: string; run: () => void }[] = [], ms?: number): void {
   // A scene of one's own has ↶ in the top bar: its Undo is not repeated here, and what was done is said in a
   // small pill that touches pass through and that soon goes, so the scene stays in view.
   const quiet = !document.querySelector<HTMLElement>("#docTools")!.hidden;
@@ -1643,7 +1662,22 @@ function say(text: string, given: readonly { label: string; run: () => void }[] 
   }
   toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (toast.hidden = true), actions.length > 0 ? 6000 : toast.classList.contains("quiet") ? 1800 : 4500);
+  toastTimer = window.setTimeout(() => (toast.hidden = true), ms ?? (actions.length > 0 ? 6000 : toast.classList.contains("quiet") ? 1800 : 4500));
+}
+/** Take the component or group `name` of `entity` away, with what is nested in it and the links on it, and say so with Undo; a message if refused. */
+function removeComponent(entity: string, name: string): string | undefined {
+  const live = world.entities[entity]!;
+  const before = { definition: live.definition, racks: [...live.racks] };
+  const what = live.definition.components?.[name]?.made ?? name;
+  const nested = what === name && live.definition.arrangements?.[name] === undefined ? nestedCount(live.definition, name) : 0;
+  try {
+    const { definition, racks } = withoutComponent(live.definition, live.racks, name, LIBRARY);
+    rebuild(entity, { definition, racks: [...racks] });
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  say(`${what} removed${nested > 0 ? `, with ${nested} in it` : ""}`, [{ label: "Undo", run: () => undo(entity, before) }]);
+  return undefined;
 }
 /** Put `entity` back as it was before an edit: its definition and the racks it ran. */
 function undo(entity: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }): void {
@@ -1891,6 +1925,15 @@ requestAnimationFrame(frame);
 
 // A new scene: the Scene panel open on its library, so the first thing to do is add to it.
 if (sceneArrived?.add === true && shell.mode === "edit") focusBar.set({ at: "adding" });
+// The scene asked for could not be opened: it is kept as it was, and can be deleted.
+if (opened.refused !== undefined) {
+  const { name, why } = opened.refused;
+  console.error(`the scene "${name}" could not be opened: ${why}`);
+  say(`${SCENES[name]!.label} could not be opened: ${why}`, isMine(name) ? [{ label: "Delete it", run: () => deleteScene(name) }] : [], 20000);
+}
+// A scene was just deleted: said here, with Undo to bring it back and open it.
+const deleted = takeDeleted();
+if (deleted !== undefined) say(`${deleted.entry.label} deleted`, [{ label: "Undo", run: () => void choose(restoreMine(deleted.name, deleted.entry)) }]);
 
 // Offline and installable: the service worker (public/sw.js) stores the page
 // and its files. Only in the built site: in development it would serve stale
@@ -1898,3 +1941,6 @@ if (sceneArrived?.add === true && shell.mode === "edit") focusBar.set({ at: "add
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("no offline support:", error));
 }
+
+// Started: from here an error is the Console's, not the "could not start" panel's (index.html).
+document.documentElement.dataset.started = "";

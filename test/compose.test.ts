@@ -3,10 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { expandRepeats, isEntryUse, slotsOf, withProperty, type EntityDefinition } from "../src/scene/index.ts";
-import { applyEntry, emptied, emptyPath, entriesIn, filled, fitted, spacing, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement } from "../web/ui/compose.ts";
+import { createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, stepScene, withProperty, type EntityDefinition } from "../src/scene/index.ts";
+import { applyEntry, emptied, emptyPath, entriesIn, filled, fitted, spacing, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement, withoutComponent } from "../web/ui/compose.ts";
 import { planLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "../web/scenes/garden.ts";
+import { SCENES } from "../web/scenes/index.ts";
+import { CIRCLE } from "../web/entities/circle.ts";
 
 const empty: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
 const made = (definition: EntityDefinition) => expandRepeats(definition, LIBRARY);
@@ -172,4 +174,54 @@ test("what fills a path is fitted to its slots: a shape's size, a nested path's 
   }
   // The slots, whatever fills them now: emptied gives them back.
   assert.equal(slotsOf(emptied(filled(full, { use: "circle" })), LIBRARY).slots.length, 72);
+});
+
+test("any component of any built-in scene can be taken away, with all its racks running, and the scene still runs", () => {
+  for (const [scene, { scene: written }] of Object.entries(SCENES)) {
+    const first = createScene(written, LIBRARY);
+    for (const entity of Object.keys(first.entities)) {
+      const copy = first.copies[entity];
+      if (copy !== undefined && copy.lane > 0) continue;
+      const names = Object.entries(first.entities[entity]!.definition.components ?? {}).filter(([, use]) => use.made === undefined).map(([name]) => name).slice(0, 4);
+      for (const name of [...names, ...Object.keys(first.entities[entity]!.definition.arrangements ?? {})]) {
+        const world = createScene(written, LIBRARY);
+        const live = world.entities[entity]!;
+        const running = Object.keys(live.definition.racks ?? {});
+        const cut = withoutComponent(live.definition, running, name, LIBRARY);
+        const after = replaceEntity(world, entity, cut);
+        assert.ok(!Object.keys(after.definition.components ?? {}).includes(name), `${scene} ${entity} ${name}`);
+        assert.ok(!Object.keys(after.definition.arrangements ?? {}).includes(name));
+        stepScene(world, [], 1 / 60);
+      }
+    }
+  }
+});
+
+test("taking a component away: what is nested goes, a shared motion stays on what is left, events carry its rest", () => {
+  const halo = withoutComponent(CIRCLE, Object.keys(CIRCLE.racks), "halo", LIBRARY);
+  assert.deepEqual(Object.keys(halo.definition.components!), ["disc", "glow"]);
+  assert.equal(halo.racks.length, Object.keys(CIRCLE.racks).length);
+  assert.ok(!JSON.stringify(halo.definition).includes("halo."));
+  const disc = withoutComponent(CIRCLE, Object.keys(CIRCLE.racks), "disc", LIBRARY);
+  assert.deepEqual(disc.definition.components, {});
+  assert.deepEqual(disc.racks, ["excitement"], "kept for its events; the rest had nothing left to move");
+  assert.equal(disc.definition.exposes.events.hit!.carry!.from, "was disc.radius");
+  assert.deepEqual(disc.definition.nodes["was disc.radius"], { op: "add", a: 80, b: 0 });
+
+  const two: EntityDefinition = { ...empty, components: { a: { kind: "disc" }, b: { kind: "disc" } }, racks: { breath: { behaviour: "breathes", on: "a", moves: [{ to: "a.radius", scale: 3 }, { to: "b.radius", scale: 3 }] } } };
+  const left = withoutComponent(two, ["breath"], "a", LIBRARY);
+  assert.deepEqual(left.definition.racks!.breath, { behaviour: "breathes", on: "b", moves: [{ to: "b.radius", scale: 3 }] });
+  instantiate(left.definition, left.racks, LIBRARY);
+});
+
+test("a group with a link on what it made can be taken away, and a group nested in a component goes with it", () => {
+  const def = made(withArrangement(empty, "s", { use: "circle" }));
+  const linked: EntityDefinition = { ...def, racks: { breath: { behaviour: "breathes", on: "s", moves: [{ to: "s.radius", scale: 3 }] } } };
+  const cut = withoutComponent(linked, ["breath"], "s", LIBRARY);
+  assert.deepEqual([cut.definition.components, cut.definition.racks, cut.racks, cut.definition.arrangements], [{}, {}, [], undefined]);
+  instantiate(cut.definition, cut.racks, LIBRARY);
+  const held = made(withArrangement({ ...empty, components: { hub: { kind: "disc" } } }, "r", { ...filled(rootFor("ring", LIBRARY.entries!.ring!), { use: "circle" }), parent: "hub" }));
+  assert.equal(nestedCount(held, "hub"), 12);
+  const none = withoutComponent(held, [], "hub", LIBRARY).definition;
+  assert.deepEqual([none.components, none.arrangements], [{}, undefined]);
 });

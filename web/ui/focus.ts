@@ -16,7 +16,7 @@
 // the escape hatch. The bar is a sheet (web/index.html, "Sheets"): it scrolls
 // within its own height, the scene above it.
 
-import { emptied, emptyPath, entriesIn, filled, fitted, spacing, holdings, holdsNothing, madeCount, movedInto, movedStep, repeatGroup, withArrangement } from "./compose.ts";
+import { emptied, emptyPath, entriesIn, filled, fitted, spacing, holdings, holdsNothing, madeCount, movedInto, movedStep, removeLabel, repeatGroup, withArrangement } from "./compose.ts";
 import { addPanel, applyStrip, knobRows, madeBody, pathPreview, stepRow, uiFor, verbOf } from "./components.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
@@ -61,6 +61,8 @@ export interface FocusHooks {
   readonly openAll: (component?: string) => void;
   /** The focus moved: the scene redraws what it marks. */
   readonly moved: (focus: Focus) => void;
+  /** Take a component or a group away, with what is nested in it and the links on it, and say so; a message if refused. */
+  readonly remove: (name: string) => string | undefined;
 }
 
 export interface FocusBar {
@@ -107,7 +109,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return refused;
   };
   const rootOf = (group: string) => hooks.definition().arrangements?.[group];
-  const setRoot = (group: string, root: ArrangementRoot | undefined, said?: string) => {
+  const setRoot = (group: string, root: ArrangementRoot, said?: string) => {
     const definition = hooks.definition();
     return edit(withArrangement(definition, group, root), said, definition);
   };
@@ -131,6 +133,23 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const b = el("button", "focus-all", label, " ›");
     b.type = "button";
     b.addEventListener("click", () => hooks.openAll(component));
+    return b;
+  };
+  /** Take `name` (a group or a component) away, then nothing is chosen. */
+  const removes = (b: HTMLButtonElement, name: string) => {
+    b.type = "button";
+    b.addEventListener("click", () => {
+      const refused = hooks.remove(name);
+      if (refused === undefined) go({ at: "none" });
+      else status.textContent = refused;
+    });
+    return b;
+  };
+  /** The bin in the header, for what the header names. */
+  const bin = (name: string, label: string) => {
+    const b = removes(el("button", "focus-back danger", icon("trash")), name);
+    b.setAttribute("aria-label", label);
+    b.title = label;
     return b;
   };
   const groupLabel = (definition: EntityDefinition, group: string) => {
@@ -180,7 +199,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       case "group": {
         const group = focus.group;
         const root = rootOf(group)!;
-        head.append(title(groupLabel(definition, group), holdsNothing(root) ? "a path, nothing on it yet" : Object.hasOwn(definition.components ?? {}, pathName(group)) ? "a group · its path" : "a group"), close());
+        head.append(close(), title(groupLabel(definition, group), holdsNothing(root) ? "a path, nothing on it yet" : Object.hasOwn(definition.components ?? {}, pathName(group)) ? "a group · its path" : "a group"), bin(group, `Remove ${groupLabel(definition, group)}`));
         const row = el("div", "focus-chips");
         if (isArrangement(root)) {
           row.append(chip(`×${typeof root.count === "number" ? root.count : "…"}`, "How many copies", () => go({ at: "step", group, step: "count" })));
@@ -209,12 +228,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         row.append(chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group }), "add"));
         const tools = el("div", "focus-tools");
         tools.append(allLink("All properties", pathName(group)));
-        const remove = el("button", "focus-all danger", "Remove");
-        remove.type = "button";
-        remove.addEventListener("click", () => {
-          if (setRoot(group, undefined, `${group} removed`) === undefined) go({ at: "none" });
-        });
-        tools.append(remove);
         body.append(row, ...(holds.childElementCount > 0 ? [holds] : []), tools);
         break;
       }
@@ -345,7 +358,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const track = el("span", "focus-track", Object.assign(el("i", ""), { style: `width:${(share * 100).toFixed(0)}%` }));
           body.append(el("div", "focus-row", el("span", "focus-name", row.label), track, el("span", `focus-value${row.by === undefined ? "" : " linked"}`, row.by ?? row.value.toFixed(row.max - row.min > 10 ? 0 : 2))));
         }
-        body.append(el("div", "focus-tools", allLink(`All ${all} properties`, component)));
+        const tools = el("div", "focus-tools", allLink(`All ${all} properties`, component));
+        // One of several copies is made by its group, so it is the group that goes: said in words, not a bin beside the copy's name.
+        if (made !== undefined && madeCount(definition, made) > 1) tools.append(removes(el("button", "focus-all danger", `Remove ${groupLabel(definition, made)}`), component));
+        else head.append(bin(component, removeLabel(definition, component)));
+        body.append(tools);
         break;
       }
     }

@@ -2550,11 +2550,40 @@ Not yet: part rows are read once when opened, not live; a link's driver is named
 
 Checked: type check, 541 tests (`copiesActedOn`), build, bench (Garden's step 0.08 ms). On an emulated iPhone 13: circle scene; New scene → Add → circle → ＋ → spiral → its card → back → a copy touched → the turn handle dragged, saved as angle 45 → empty space; Garden's flower chosen by a touch on a phone and at 1400 px; no page errors.
 
-### Step 171: paths filled, not dotted (the owner: "a path serves as a model for how to lay out other components, which themselves may also be paths")
+### Step 171: components taken away (the owner: "There's no way to delete components")
+
+A group had Remove; a component of the entity's own had none, and a group whose shape had a link refused its Remove (the link's behaviour was on what had gone).
+
+- **A bin on the header** (the owner: "Add the delete button to the header itself like a quick action"; not a swipe, which is hidden and competes with scrolling and sliders): in the focus bar for a group or a part, and on each component's and arrangement's folder in the Inspector, replacing the Remove buttons in their bodies. What is nested goes too, and the message says how many. One of several copies is made by its group, so there the button is in words, "Remove circle ×12". Undo as for any edit.
+- **What hung on it** (`withoutComponent` in `web/ui/compose.ts`): links, moves and mapping targets on it go. A behaviour or mapping left with nothing to move goes too, unless it announces events or something reads it. A shared motion stays on what is left.
+- **What read it** reads its rest instead (a node `was disc.radius`), so events still carry what routes need: the circle's disc can go and its rings still spawn.
+
+Not yet: removing a whole entity; removing one copy of a group.
+
+Checked: type check, 544 tests (every group and up to four components of each entity in every built-in scene taken away with all its racks running), build. On an emulated iPhone 13 and at 1400 px: the disc removed and undone, the halo removed in the Inspector; in a new scene on the phone, a linked circle removed and undone; no page errors.
+
+### Step 172: a scene deleted from beside its name (the owner: "scenes can be deleted too. It should be a quick option. So we'll see it with the scene")
+
+A bin beside the scene's name in the top bar, in Edit, for a scene of one's own; it was the last line of the scene menu, behind a question. It deletes at once and opens the circle, where "Scene 1 deleted" offers Undo, which brings the scene back and opens it (`stashDeleted`, `restoreMine` in `web/scenes/mine.ts`: kept over the page's reload). The menu's Delete does the same. Where the browser refuses to keep it for Undo, it asks first. The built-in scenes have no bin. On a phone, a scene of one's own shows no clock, to make room, and a long name shortens.
+
+Checked: type check, tests, build; on emulated phones 390 and 320 px wide and at 1400 px: made, deleted, brought back with what was in it; no page errors.
+
+### Step 173: a kept scene can no longer blank the app (the owner: "The app opens to a blank. I think something broke")
+
+Step 167 made `spiral` a new curve and took its `angle` knob away; a scene of one's own kept with that knob changed could not be opened, and as the last scene is opened again each time, the app would stay blank.
+
+- **Brought forward** (`broughtForward` in `web/scenes/mine.ts`): a spiral with an angle opens as `seeds`, the layout it was made with. `test/kept-names.json` lists every entry, knob and property a kept scene may use; a test fails if one goes from the library.
+- **One bad scene**: if a scene cannot be opened, the circle opens and says which and why, with Delete it; the scene is kept as it was.
+- **Could not start**: an inline script in `web/index.html` shows what went wrong, with Try again and Open the circle, if the page's script does not arrive or stops before the end.
+
+Checked: type check, tests, build; on an emulated iPhone 13: the old spiral opened, a damaged scene fell back to the circle and was deleted from there, the script missing showed the panel.
+
+### Step 174: paths filled, not dotted (the owner: "a path serves as a model for how to lay out other components, which themselves may also be paths")
 
 Adding a layout made twelve dots on it; it now makes an empty path, its slots hollow in Edit, and the focus bar's ＋ Fill puts a shape, a composition, another path (nested, to fill in turn) or a group of the scene (moved in) on each copy of its innermost path, sized to the slots. The owner chose an empty path filled later, and a group filled in moving rather than copied. `src/scene/arrange.ts`: `slotsOf` (slots and nested guides), `linesThrough` shared with `guideOf`; `web/ui/compose.ts`: `emptyPath`, `holdings`, `filled`, `emptied`, `movedInto`, `spacing`, `fitted`; `web/ui/focus.ts`: the `filling` level and the holds row; the Add panel's Arrangements now Paths. See `docs/path-plan.md`, "Filling a path".
 
 Checked: type check, 543 tests (an empty path's slots, filling, nesting, moving in, fitting), build. On an emulated iPhone 13: a ring added, 12 slots; filled with a spiral, 72 slots and twelve small spirals; filled with a star; a line added and the ring moved into it, line ×864, holds ring ×12 › spiral ×6 › star; no page errors.
+
 
 ## Not built yet, or open
 
