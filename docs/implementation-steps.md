@@ -2145,6 +2145,30 @@ On an emulated iPhone:
 - Size hides with the reverb off, and Time and Repeats with the delay off, for a shot and for a phrase's voice.
 - Wide pad plays and is kept. No page errors.
 
+### Step 140: the synthesizer's chorus (docs/synth-plan.md)
+
+The fifth and last slice of production sounds.
+- **Chorus** on the whole sound: **Mix** (0, off) and **Depth**.
+- **How it works:** two copies of the sound, each about 15 ms late, with their delay swayed up to ±6 ms × depth at 0.8 Hz.
+  - One copy goes to each side, swaying in opposite directions.
+  - The pitch wavers apart left and right, so the sound grows wider and thicker.
+- **First in the chain:** the chorus comes before the sends, so the delay echoes it and the room hears it, as on a desk.
+- **Live, its swaying keeps running:** when a sound is replaced or the editor is closed, the swaying is stopped once the longest tail (8 s) has rung out.
+- **Depth hides while the chorus is off**, as the other effects' knobs do.
+- **Presets:**
+  - Keys, new: a triangle with a sine an octave up, chorus 60% and depth 60%, a room of 2.5 s.
+  - Wide pad: chorus 50% and depth 50%, as well as its reverb.
+
+Checked: type check, 441 tests (1 new: the chorus's tail and its presets), build. In Chromium:
+- Sounds without chorus bake as before (largest difference 1.5e-7).
+- With the chorus alone, Keys' sides correlate 0.69, down from 1; the preset as a whole correlates 0.58. No NaN.
+- The difference between the sides changes over time, as the copies sway.
+
+On an emulated iPhone:
+- Keys shows chorus 60% and depth 60%, and Chime shows the chorus off with Depth hidden.
+- A phrase played with the shot's voice shows the shot's effects.
+- The sound plays and is kept. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

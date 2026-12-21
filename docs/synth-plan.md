@@ -37,8 +37,8 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 7. **Done (step 137).** Stereo bakes, with a width per layer spreading its unison copies left and right.
 8. **Done (step 138).** A tempo-synced ping-pong delay on the whole sound: effects are a sound's own, after its layers.
 9. **Done (step 139).** A reverb on the whole sound: a made stereo room that hears the echoes too.
-10. **Next.** Chorus, the last slice of the owner's list.
-11. **Then.** A build-up lane on a phrase (a level, as the clip editor's levels) that shapes the voice and is baked as the sound's level.
+10. **Done (step 140).** A chorus on the whole sound: two swaying copies, one on each side, first in the chain.
+11. **Next.** A build-up lane on a phrase (a level, as the clip editor's levels) that shapes the voice and is baked as the sound's level.
 12. **Later.** Live: a made sound's recipe played as a voice by the scene's words instead of a baked clip.
 
 **As built (steps 120 and 121):**
@@ -83,3 +83,8 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 **As built (step 139), reverb:**
 - An algorithmic room (decaying noise through a convolver), not a recorded one, so there is no file to ship and a bake is the same every time.
 - Two knobs, Mix and Size. Its darkening as it fades and its 15 ms gap are fixed, not knobs.
+
+**As built (step 140), chorus:**
+- Two copies 15 ms late, swayed ±6 ms × depth at a fixed 0.8 Hz, in opposite directions left and right. Rate is not a knob: two knobs, Mix and Depth.
+- First in the chain, so the delay and the room take the chorused sound.
+- Live, the swaying oscillators are stopped 8 s after the chain is replaced or the editor closed.
