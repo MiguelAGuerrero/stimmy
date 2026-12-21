@@ -91,6 +91,8 @@ export const VOICES_PER_SOUND = 6;
 export const VOICES = 24;
 /** Milliseconds audio asked to start in a gesture has to start, before the next gesture makes it anew. */
 const ASKED_FOR = 400;
+/** Milliseconds between two gestures over which running audio whose clock has not moved at all is taken as stuck. */
+const STALLED_FOR = 400;
 
 export function createPlayer(): Player {
   let context: AudioContext | undefined;
@@ -101,6 +103,11 @@ export function createPlayer(): Player {
   let nudging = false;
   /** When a gesture last asked the stopped audio to start again, if it has not started since. */
   let asked: number | undefined;
+  /**
+   * The audio clock as a gesture last saw it running: if the next gesture,
+   * a while later, finds it running and not moved, it is stuck (below).
+   */
+  let clock: { ctx: AudioContext; time: number; wall: number } | undefined;
   /** Whether the page's own listeners are in place: once, whatever audio they serve. */
   let listening = false;
   // Created on first use, which is always a touch or a click: browsers start
@@ -113,6 +120,8 @@ export function createPlayer(): Player {
       context = made;
       made.addEventListener("statechange", () => {
         if (made.state === "running") asked = undefined;
+        // Just started or stopped: its clock is seen afresh.
+        clock = undefined;
       });
       if (!listening) {
         listening = true;
@@ -120,6 +129,7 @@ export function createPlayer(): Player {
         // return: the sound waits with the page.
         document.addEventListener("visibilitychange", () => {
           if (context === undefined) return;
+          clock = undefined;
           if (document.hidden) void context.suspend();
           else if (!held) void context.resume();
         });
@@ -163,10 +173,21 @@ export function createPlayer(): Player {
    * silent and never ending (the owner's bug, step 71). Audio that a gesture
    * asked to start and that has not by the next gesture, or that is
    * interrupted, is made anew there, and what was playing plays on from where
-   * it was.
+   * it was. An iPhone can also leave audio saying it is running while its
+   * clock stands still (after a file is picked, the owner's report, step
+   * 134): every sound "played" silent, its playhead stuck at its start. Audio
+   * found running by a gesture, with its clock where the last gesture saw it
+   * a while before, is made anew in the same way.
    */
   const wake = () => {
-    if (context === undefined || context.state === "running" || document.hidden || held) return;
+    if (context === undefined || document.hidden || held) return;
+    if (context.state === "running") {
+      const now = performance.now();
+      const stalled = clock?.ctx === context && context.currentTime === clock.time && now - clock.wall > STALLED_FOR;
+      if (stalled) return renew();
+      clock = { ctx: context, time: context.currentTime, wall: now };
+      return;
+    }
     const stuck = (context.state as string) === "interrupted" || (asked !== undefined && performance.now() - asked > ASKED_FOR);
     if (stuck) return renew();
     asked = performance.now();
@@ -181,6 +202,7 @@ export function createPlayer(): Player {
     voices.length = 0;
     context = undefined;
     asked = undefined;
+    clock = undefined;
     void old.close().catch(() => undefined);
     silence(audio());
     // Every voice plays on, as many as there were.
