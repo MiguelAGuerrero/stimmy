@@ -2554,7 +2554,7 @@ Checked: type check, 541 tests (`copiesActedOn`), build, bench (Garden's step 0.
 
 A group had Remove; a component of the entity's own had none, and a group whose shape had a link refused its Remove (the link's behaviour was on what had gone).
 
-- **Remove** on a part in the focus bar and at the foot of its folder in the Inspector; what is nested in it goes too, and the button says how many. A copy is made by its group, so on a copy it removes the group, and says so. Undo as for any edit.
+- **A bin on the header** (the owner: "Add the delete button to the header itself like a quick action"; not a swipe, which is hidden and competes with scrolling and sliders): in the focus bar for a group or a part, and on each component's and arrangement's folder in the Inspector, replacing the Remove buttons in their bodies. What is nested goes too, and the message says how many. One of several copies is made by its group, so there the button is in words, "Remove circle ×12". Undo as for any edit.
 - **What hung on it** (`withoutComponent` in `web/ui/compose.ts`): links, moves and mapping targets on it go. A behaviour or mapping left with nothing to move goes too, unless it announces events or something reads it. A shared motion stays on what is left.
 - **What read it** reads its rest instead (a node `was disc.radius`), so events still carry what routes need: the circle's disc can go and its rings still spawn.
 

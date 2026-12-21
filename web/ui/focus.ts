@@ -14,7 +14,7 @@
 // the escape hatch. The bar is a sheet (web/index.html, "Sheets"): it scrolls
 // within its own height, the scene above it.
 
-import { madeCount, nestedCount, movedStep, repeatGroup, withArrangement } from "./compose.ts";
+import { madeCount, movedStep, removeLabel, repeatGroup, withArrangement } from "./compose.ts";
 import { addPanel, applyStrip, knobRows, madeBody, stepRow, uiFor, verbOf } from "./components.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
@@ -133,14 +133,20 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return b;
   };
   /** Take `name` (a group or a component) away, then nothing is chosen. */
-  const removeButton = (name: string, label: string) => {
-    const b = el("button", "focus-all danger", label);
+  const removes = (b: HTMLButtonElement, name: string) => {
     b.type = "button";
     b.addEventListener("click", () => {
       const refused = hooks.remove(name);
       if (refused === undefined) go({ at: "none" });
       else status.textContent = refused;
     });
+    return b;
+  };
+  /** The bin in the header, for what the header names. */
+  const bin = (name: string, label: string) => {
+    const b = removes(el("button", "focus-back danger", icon("trash")), name);
+    b.setAttribute("aria-label", label);
+    b.title = label;
     return b;
   };
   const groupLabel = (definition: EntityDefinition, group: string) => {
@@ -190,7 +196,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       case "group": {
         const group = focus.group;
         const root = rootOf(group)!;
-        head.append(title(groupLabel(definition, group), Object.hasOwn(definition.components ?? {}, pathName(group)) ? "a group · its path" : "a group"), close());
+        head.append(close(), title(groupLabel(definition, group), Object.hasOwn(definition.components ?? {}, pathName(group)) ? "a group · its path" : "a group"), bin(group, `Remove ${groupLabel(definition, group)}`));
         const row = el("div", "focus-chips");
         if (isArrangement(root)) {
           row.append(chip(`×${typeof root.count === "number" ? root.count : "…"}`, "How many copies", () => go({ at: "step", group, step: "count" })));
@@ -206,7 +212,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (Object.hasOwn(definition.components ?? {}, pathName(group))) row.append(chip(`along ${root.path?.along ?? 0}`, "How far along its path the copies sit", () => go({ at: "step", group, step: "along" }), root.path?.along ? "" : "ghost"));
         row.append(chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group }), "add"));
         const tools = el("div", "focus-tools");
-        tools.append(allLink("All properties", pathName(group)), removeButton(group, "Remove"));
+        tools.append(allLink("All properties", pathName(group)));
         body.append(row, tools);
         break;
       }
@@ -299,10 +305,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const track = el("span", "focus-track", Object.assign(el("i", ""), { style: `width:${(share * 100).toFixed(0)}%` }));
           body.append(el("div", "focus-row", el("span", "focus-name", row.label), track, el("span", `focus-value${row.by === undefined ? "" : " linked"}`, row.by ?? row.value.toFixed(row.max - row.min > 10 ? 0 : 2))));
         }
-        // A copy is made by its group, so it is the group that goes.
-        const nested = made === undefined ? nestedCount(definition, component) : 0;
-        const remove = removeButton(component, made !== undefined ? `Remove ${groupLabel(definition, made)}` : nested > 0 ? `Remove, with ${nested} in it` : "Remove");
-        body.append(el("div", "focus-tools", allLink(`All ${all} properties`, component), remove));
+        const tools = el("div", "focus-tools", allLink(`All ${all} properties`, component));
+        // One of several copies is made by its group, so it is the group that goes: said in words, not a bin beside the copy's name.
+        if (made !== undefined && madeCount(definition, made) > 1) tools.append(removes(el("button", "focus-all danger", `Remove ${groupLabel(definition, made)}`), component));
+        else head.append(bin(component, removeLabel(definition, component)));
+        body.append(tools);
         break;
       }
     }

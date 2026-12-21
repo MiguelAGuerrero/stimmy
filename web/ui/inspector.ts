@@ -40,7 +40,7 @@ import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
 import { addMapping, wordName, feedRowsOf, learn, learningFor, mappable, mappingCard, mappingsIn, sets, toggleTarget, withMapping, type MappingContext } from "./mappings.ts";
-import { nestedCount } from "./compose.ts";
+import { removeLabel } from "./compose.ts";
 import { addPanel, arrangementLine, arrangementPanel, type ComponentsContext } from "./components.ts";
 import { changed, placeLine, planLanes, SECTION_LABELS, sectionLine, shows, Trace, type LaneFilter, type LanePlan } from "./lanes.ts";
 
@@ -738,6 +738,18 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     return { element, head, body, sub, toggle, open: () => isOpen(id, openFirst) };
   };
 
+  /** The bin at the end of a folder's head: takes `what` away (Undo brings it back). */
+  const addBin = (head: HTMLElement, what: string, label: string) => {
+    if (hooks.remove === undefined) return;
+    const bin = iconButton("trash", label, "arm bin");
+    bin.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const refused = hooks.remove!(what);
+      if (refused !== undefined) status.textContent = refused;
+    });
+    head.append(bin);
+  };
+
   // Filters: all, what moves, what was changed; and a search by name.
   const bar = el("div", "lane-filters");
   const counts = { all: 0, moving: 0, changed: 0 };
@@ -900,6 +912,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       return dot;
     }));
     built.head.append(dots, arm);
+    // What an arrangement made is taken away on the arrangement's own folder.
+    if (components[component]?.made === undefined) addBin(built.head, component, removeLabel(definition, component));
     if (isArmed(target)) built.element.classList.add("armed");
     const built_sections = folderPlan.sections.map((sectionPlan) => {
       const sid = `section:${component}:${sectionPlan.section}`;
@@ -919,18 +933,6 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       built.body.append(card.element);
       updates.push(card.update);
     }
-    // Taken away here; what an arrangement made is taken away in the arrangement's folder.
-    if (hooks.remove !== undefined && components[component]?.made === undefined) {
-      const nested = nestedCount(definition, component);
-      const remove = el("button", "chip act", nested > 0 ? `Remove, with ${nested} in it` : "Remove");
-      remove.type = "button";
-      remove.title = `Take ${component} away, with what is nested in it and the links on it`;
-      remove.addEventListener("click", () => {
-        const refused = hooks.remove!(component);
-        if (refused !== undefined) status.textContent = refused;
-      });
-      built.body.append(el("div", "chips arrangement-tools component-tools", remove));
-    }
     list.append(built.element);
     folders.push({ element: built.element, id, sections: built_sections, sub: built.sub, sectionsCount: built_sections.length, foot: false });
   });
@@ -940,7 +942,6 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     registry: hooks.registry,
     change: (next) => hooks.change(next, live.racks),
     announce: (text, before) => hooks.announce?.(text, before === undefined ? undefined : { definition: before, racks: live.racks }),
-    ...(hooks.remove === undefined ? {} : { remove: hooks.remove }),
     reveal: (arrangement) => {
       setOpen(`arr:${arrangement}`, true);
       setOpen("arr:+", false);
@@ -952,6 +953,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const built = buildFolder(id, "arrange", arrangement, false, { line: arrangementLine(arrangement, root, definition), title: "An arrangement: copies placed by formulas, made when the scene is made" });
     built.element.classList.add("arrangement-folder");
     built.element.dataset.arrangement = arrangement;
+    addBin(built.head, arrangement, `Remove ${arrangement}`);
     built.body.append(arrangementPanel(arrangement, root, composing));
     list.append(built.element);
     folders.push({ element: built.element, id, sections: [], sectionsCount: 0, foot: true });

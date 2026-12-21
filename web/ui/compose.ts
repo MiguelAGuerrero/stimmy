@@ -63,6 +63,12 @@ export function nestedCount(definition: EntityDefinition, name: string): number 
   return [...goneWith(definition, name).components].filter((c) => c !== name && definition.components![c]!.kind !== PIVOT && definition.components![c]!.kind !== PATH).length;
 }
 
+/** What a button that takes the component `name` away says: "Remove disc, with 2 in it". */
+export function removeLabel(definition: EntityDefinition, name: string): string {
+  const nested = definition.components?.[name]?.made === undefined ? nestedCount(definition, name) : 0;
+  return `Remove ${name}${nested > 0 ? `, with ${nested} in it` : ""}`;
+}
+
 /**
  * The definition without the component or arrangement `name` and what is
  * nested in it, and the racks still running. Links, behaviours' moves and

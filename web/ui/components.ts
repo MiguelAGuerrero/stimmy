@@ -14,7 +14,8 @@
 //                         and what each copy holds, nested
 //   a shape               its kind and its properties' formulas
 //
-// and Open as components (written out as plain components) and Remove. An
+// and Open as components (written out as plain components). Remove is the bin
+// on the folder's head. An
 // edit rebuilds the entity from the changed definition (`change`); a slider
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
@@ -32,8 +33,6 @@ export interface ComponentsContext {
   readonly change: (definition: EntityDefinition) => string | undefined;
   /** Say what an edit did, with Undo back to `before` if given. */
   readonly announce?: (text: string, before?: EntityDefinition) => void;
-  /** Take the arrangement `name` away, with the links on what it made; a message if it was refused. */
-  readonly remove?: (name: string) => string | undefined;
   /** Open the folder of the arrangement `name` once the Inspector is built again. */
   readonly reveal: (name: string) => void;
 }
@@ -379,10 +378,6 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     const refused = context.change(openAsComponents(definition, name));
     if (refused !== undefined) status.textContent = refused;
     else context.announce?.(`${name} opened as ${madeCount(definition, name)} components`, definition);
-  });
-  if (context.remove !== undefined) button("Remove", "Take it away, and what it made", () => {
-    const refused = context.remove!(name);
-    if (refused !== undefined) status.textContent = refused;
   });
   return el("div", "arrangement-panel", status, el("div", "sub-h", "Apply"), strip, pathBox, body, tools);
 }

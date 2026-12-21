@@ -38,7 +38,7 @@ import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from "./scenes/index.ts";
 import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
-import { madeCount, unmade, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { madeCount, unmade, nestedCount, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
@@ -1639,13 +1639,14 @@ function removeComponent(entity: string, name: string): string | undefined {
   const live = world.entities[entity]!;
   const before = { definition: live.definition, racks: [...live.racks] };
   const what = live.definition.components?.[name]?.made ?? name;
+  const nested = what === name && live.definition.arrangements?.[name] === undefined ? nestedCount(live.definition, name) : 0;
   try {
     const { definition, racks } = withoutComponent(live.definition, live.racks, name, LIBRARY);
     rebuild(entity, { definition, racks: [...racks] });
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
-  say(`${what} removed`, [{ label: "Undo", run: () => undo(entity, before) }]);
+  say(`${what} removed${nested > 0 ? `, with ${nested} in it` : ""}`, [{ label: "Undo", run: () => undo(entity, before) }]);
   return undefined;
 }
 /** Put `entity` back as it was before an edit: its definition and the racks it ran. */
