@@ -2070,6 +2070,27 @@ Checked: type check, 432 tests (1 new: the curve keeps its sign, stays within fu
 - Moving it to 60% marks the sound changed.
 - Keep and Remake still work. No page errors.
 
+### Step 137: the synthesizer bakes in stereo, with a width for each layer (docs/synth-plan.md)
+
+The second slice of production sounds.
+- **A bake renders in stereo** (two channels, `bake`). It is turned down past the ceiling by its loudest sample on either side.
+- **Each layer has Width** (in Unison, beside Voices and Spread), 0 to 1. It spreads the layer's unison copies evenly from left to right, lowest copy left (`unisonPan`).
+  - A copy is placed with a gain for each side into a channel merger (`panGains`). In the middle it is full on both sides, as a mono copy is; towards one side it fades out of the other. So width 0 is exactly the sound as it was.
+  - Width hides, like Spread, with one voice or on noise: a single copy has nothing to spread.
+- **Kept as small as it was:** a bake whose two sides are the same (no width anywhere) is kept as a mono WAV (`channelsToKeep`). `wavFile` writes one channel or several, interleaved.
+- **Presets:** Supersaw (80% and 60%), Wide pad (90% and 70%) and Stab (60%). The dice give width to most thick layers.
+- **Still on a phone's one speaker:** the wide presets' two sides stay 0.86 to 0.92 alike, and their middle (left and right averaged) is within a tenth of the same sound with no width. They widen in headphones and do not thin out in mono.
+- **Not changed:** Apply in the clip editor (trimming for good) still writes one channel, as it does for an imported stereo sound. A wide made sound trimmed for good becomes mono.
+
+Checked: type check, 435 tests (3 new: how copies are placed and their gains on each side; one channel or two kept; a two-channel WAV's header and interleaving), build. In Chromium:
+- The nine Soft presets are still sample-for-sample as at step 120.
+- Supersaw, Wide pad and Stab bake in two channels; Chime and Kick bake identical sides.
+
+On an emulated iPhone:
+- The Supersaw shows Width 80%.
+- Kept, it is stored as a two-channel WAV, and a kept Chime as one channel.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
