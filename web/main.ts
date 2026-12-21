@@ -1188,7 +1188,7 @@ function drawGuides(): void {
     it.setAttribute("cx", x!);
     it.setAttribute("cy", y!);
     it.setAttribute("class", className);
-    it.setAttribute("r", className === "first" ? "4" : "3");
+    it.setAttribute("r", className === "first" ? "2.25" : "1.5");
     return it;
   };
   guideMark.replaceChildren(path, ...marks.map((spot) => dot(spot, "copy")), ...starts.map((spot) => dot(spot, "first")));

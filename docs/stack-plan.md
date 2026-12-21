@@ -39,6 +39,6 @@ Saving to a file and importing, sharing between devices, a selector picked by to
 
 ## As built: guides (step 165)
 
-An arrangement's copies are points; the function placing them is a path. `guideOf` (`src/scene/arrange.ts`) samples that path between copies (fractional `i`, `t`, `u`; `hash` steady; moves and steps switched off left out), closes it when it comes round, and breaks it at jumps. Edit draws it under the Scene panel's selection as a dashed line with a dot at the first copy; each Layout chip shows it in little. Not yet: guides for compositions (an entry that makes several arrangements) and for nested groups' inner arrangements, and a guide that follows a knob while it is linked and moving.
+An arrangement's copies are points; the function placing them is a path. `guideOf` (`src/scene/arrange.ts`) samples that path between copies (fractional `i`, `t`, `u`; `hash` steady; moves and steps switched off left out), closes it when it comes round, and breaks it at jumps. Edit draws it under the Scene panel's selection as a thin continuous line; each Layout chip shows it in little. Not yet: guides for compositions (an entry that makes several arrangements) and for nested groups' inner arrangements, and a guide that follows a knob while it is linked and moving.
 
-Each copy's centre is marked on the guide (step 166, `copyCentres`): a ring where the copy sits, the first filled, so where on the path each one lies is read at a glance.
+Each copy's centre is marked on the guide (step 166, `copyCentres`): a small dot where the copy sits, the first a little larger, so where on the path each one lies is read at a glance.

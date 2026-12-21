@@ -2502,7 +2502,7 @@ Checked: type check, tests (3 new for guides), build. On an emulated iPhone 13: 
 ### Step 166: each copy's centre marked on its guide (the owner: "ensure that the center of each component is shown where it lies on the guide line")
 
 - `copyCentres` (`src/scene/arrange.ts`): where each copy of an arrangement sits at rest, worked out as the copies are (its real `hash`, moves left out), sharing `layoutPath` with `guideOf`. On a path layout the marks lie on the guide; jitter moves them off it by as much as it moves the copies.
-- `drawGuides` (`web/main.ts`) marks each centre as a small ring with a dark edge, seen over light shapes, the first copy filled; up to 400 marks a guide.
+- `drawGuides` (`web/main.ts`) marks each centre as a small dot (1.5 px, the first 2.25 px) with a thin dark edge, seen over light shapes; up to 400 marks a guide. The guide itself is a thin continuous line, not dashed (the owner: the dots were too big beside the shapes, and the line should be continuous).
 
 Checked: type check, tests (1 new: the marks are where the copies are made, and on the spiral's line), build. On an emulated iPhone 13: star with spiral, then jitter, 12 marks each on a star's centre; no page errors.
 
