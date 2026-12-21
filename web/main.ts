@@ -38,7 +38,7 @@ import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from "./scenes/index.ts";
 import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
-import { madeCount, unmade, withArrangement } from "./ui/compose.ts";
+import { madeCount, unmade, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
@@ -732,6 +732,7 @@ function showPanels(): void {
     armed: lanesArmed.entity === name ? lanesArmed.targets : [],
     arm: (targets) => armLanes(name, targets),
     registry: LIBRARY,
+    remove: (component) => removeComponent(name, component),
     change: (definition, racks) => {
       try {
         rebuild(name, { definition, racks: [...racks] });
@@ -1420,6 +1421,7 @@ focusBar = attachFocus({
     }
   },
   announce: (text) => say(text),
+  remove: (name) => removeComponent(selected, name),
   others: () => Object.keys(world.entities)
     .filter((name) => name !== selected && world.copies[name] === undefined && world.entities[name]!.parent === undefined)
     .slice(0, 8)
@@ -1631,6 +1633,20 @@ function say(text: string, given: readonly { label: string; run: () => void }[] 
   toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.hidden = true), actions.length > 0 ? 6000 : toast.classList.contains("quiet") ? 1800 : 4500);
+}
+/** Take the component or group `name` of `entity` away, with what is nested in it and the links on it, and say so with Undo; a message if refused. */
+function removeComponent(entity: string, name: string): string | undefined {
+  const live = world.entities[entity]!;
+  const before = { definition: live.definition, racks: [...live.racks] };
+  const what = live.definition.components?.[name]?.made ?? name;
+  try {
+    const { definition, racks } = withoutComponent(live.definition, live.racks, name, LIBRARY);
+    rebuild(entity, { definition, racks: [...racks] });
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  say(`${what} removed`, [{ label: "Undo", run: () => undo(entity, before) }]);
+  return undefined;
 }
 /** Put `entity` back as it was before an edit: its definition and the racks it ran. */
 function undo(entity: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }): void {

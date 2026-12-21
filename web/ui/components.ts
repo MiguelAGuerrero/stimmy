@@ -32,6 +32,8 @@ export interface ComponentsContext {
   readonly change: (definition: EntityDefinition) => string | undefined;
   /** Say what an edit did, with Undo back to `before` if given. */
   readonly announce?: (text: string, before?: EntityDefinition) => void;
+  /** Take the arrangement `name` away, with the links on what it made; a message if it was refused. */
+  readonly remove?: (name: string) => string | undefined;
   /** Open the folder of the arrangement `name` once the Inspector is built again. */
   readonly reveal: (name: string) => void;
 }
@@ -378,10 +380,9 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     if (refused !== undefined) status.textContent = refused;
     else context.announce?.(`${name} opened as ${madeCount(definition, name)} components`, definition);
   });
-  button("Remove", "Take it away, and what it made", () => {
-    const refused = context.change(withArrangement(definition, name, undefined));
+  if (context.remove !== undefined) button("Remove", "Take it away, and what it made", () => {
+    const refused = context.remove!(name);
     if (refused !== undefined) status.textContent = refused;
-    else context.announce?.(`${name} removed`, definition);
   });
   return el("div", "arrangement-panel", status, el("div", "sub-h", "Apply"), strip, pathBox, body, tools);
 }

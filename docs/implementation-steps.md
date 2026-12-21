@@ -2550,6 +2550,18 @@ Not yet: part rows are read once when opened, not live; a link's driver is named
 
 Checked: type check, 541 tests (`copiesActedOn`), build, bench (Garden's step 0.08 ms). On an emulated iPhone 13: circle scene; New scene → Add → circle → ＋ → spiral → its card → back → a copy touched → the turn handle dragged, saved as angle 45 → empty space; Garden's flower chosen by a touch on a phone and at 1400 px; no page errors.
 
+### Step 171: components taken away (the owner: "There's no way to delete components")
+
+A group had Remove; a component of the entity's own had none, and a group whose shape had a link refused its Remove (the link's behaviour was on what had gone).
+
+- **Remove** on a part in the focus bar and at the foot of its folder in the Inspector; what is nested in it goes too, and the button says how many. A copy is made by its group, so on a copy it removes the group, and says so. Undo as for any edit.
+- **What hung on it** (`withoutComponent` in `web/ui/compose.ts`): links, moves and mapping targets on it go. A behaviour or mapping left with nothing to move goes too, unless it announces events or something reads it. A shared motion stays on what is left.
+- **What read it** reads its rest instead (a node `was disc.radius`), so events still carry what routes need: the circle's disc can go and its rings still spawn.
+
+Not yet: removing a whole entity; removing one copy of a group.
+
+Checked: type check, 544 tests (every group and up to four components of each entity in every built-in scene taken away with all its racks running), build. On an emulated iPhone 13 and at 1400 px: the disc removed and undone, the halo removed in the Inspector; in a new scene on the phone, a linked circle removed and undone; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

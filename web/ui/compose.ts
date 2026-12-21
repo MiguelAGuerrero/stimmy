@@ -5,9 +5,9 @@
 // a use's knobs within their ranges; and the stack (docs/stack-plan.md): an
 // entry applied to a group (a step added, or a lone shape wrapped so it can
 // take steps), a group repeated, a step moved, switched off or given a
-// selector.
+// selector. And taking a component or a group away with all that hangs on it.
 
-import { entryOf, PATH, PIVOT, isArrangement, isEntryUse, isMadeNode, isShapeMade, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type Registry, type Step } from "../../src/scene/index.ts";
+import { entryOf, PATH, PIVOT, isArrangement, isBehaviour, isEntryUse, isMadeNode, isMapping, isShapeMade, propertiesOfComponents, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
 /** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
@@ -33,6 +33,122 @@ export function withArrangement(definition: EntityDefinition, name: string, root
   const links = definition.links.filter((link) => !isMadeNode(link.from));
   const { arrangements: _old, ...rest } = definition;
   return { ...rest, components, nodes, links, ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
+}
+
+/**
+ * What goes when the component or arrangement `name` is taken away: it, all
+ * that is nested in it, and what an arrangement made. A made component goes
+ * with its arrangement, which would only make it again.
+ */
+export function goneWith(definition: EntityDefinition, name: string): { components: Set<string>; arrangements: Set<string> } {
+  const all = definition.components ?? {};
+  const components = new Set<string>();
+  const arrangements = new Set<string>();
+  const made = all[name]?.made;
+  if (made !== undefined) arrangements.add(made);
+  else if (Object.hasOwn(all, name)) components.add(name);
+  else if (Object.hasOwn(definition.arrangements ?? {}, name)) arrangements.add(name);
+  for (let size = -1; size !== components.size + arrangements.size; ) {
+    size = components.size + arrangements.size;
+    for (const [component, use] of Object.entries(all)) {
+      if ((use.parent !== undefined && components.has(use.parent)) || (use.made !== undefined && arrangements.has(use.made))) components.add(component);
+    }
+    for (const [group, root] of Object.entries(definition.arrangements ?? {})) if (root.parent !== undefined && components.has(root.parent)) arrangements.add(group);
+  }
+  return { components, arrangements };
+}
+
+/** How many shapes and sounds go with the component `name` when it is taken away, besides itself. */
+export function nestedCount(definition: EntityDefinition, name: string): number {
+  return [...goneWith(definition, name).components].filter((c) => c !== name && definition.components![c]!.kind !== PIVOT && definition.components![c]!.kind !== PATH).length;
+}
+
+/**
+ * The definition without the component or arrangement `name` and what is
+ * nested in it, and the racks still running. Links, behaviours' moves and
+ * mappings' targets on it go; a behaviour or mapping left with nothing to
+ * move goes too, unless it is still needed (it announces events, which a
+ * route may hear, or something reads it). What read one of its properties
+ * reads that property's rest instead, from a node "was <property>", so the
+ * entity's events still carry what they did.
+ */
+export function withoutComponent(written: EntityDefinition, racks: readonly string[], name: string, registry: Registry): { definition: EntityDefinition; racks: readonly string[] } {
+  const gone = goneWith(written, name);
+  const rests = propertiesOfComponents(written, registry);
+  const isGone = (property: string) => Object.hasOwn(rests, property) && gone.components.has(property.split(".")[0]!);
+  let definition = written;
+  for (const group of gone.arrangements) definition = withArrangement(definition, group, undefined);
+  const components = Object.fromEntries(Object.entries(definition.components ?? {}).filter(([component]) => !gone.components.has(component)));
+  const links = definition.links.filter((link) => !isGone(link.to));
+
+  const offered = definition.racks ?? {};
+  /** Whether anything but the rack itself reads its node. */
+  const isRead = (rack: string) => {
+    const others = JSON.stringify([definition.nodes, links, definition.exposes.events, Object.entries(offered).filter(([other]) => other !== rack).map(([, use]) => use)]);
+    return others.includes(`"${rack}.`) || others.includes(`"${rack}"`);
+  };
+  const cut = (rack: string, use: RackDefinition): RackDefinition | undefined => {
+    if (isMapping(use)) {
+      const targets = use.targets.filter((target) => !isGone(target.to));
+      return targets.length === use.targets.length ? use : targets.length > 0 || isRead(rack) ? { ...use, targets } : undefined;
+    }
+    if (isBehaviour(use)) {
+      const moves = use.moves.filter((move) => !isGone(move.to));
+      if (moves.length === use.moves.length && !gone.components.has(use.on)) return use;
+      if (moves.length > 0) {
+        // Still moving another component: it is on that one now.
+        const on = gone.components.has(use.on) ? moves.map((move) => move.to.split(".")[0]!).find((c) => Object.hasOwn(components, c)) ?? Object.keys(components)[0] : use.on;
+        if (on !== undefined) return { ...use, on, moves };
+      }
+      if (moves.length === 0 && use.events === undefined && !isRead(rack)) return undefined;
+      // On no component any more, but still needed: its expression by itself, under the same name.
+      const { behaviour, on: _on, moves: _moves, about, in: given, knobs, events } = use;
+      const own = moves.map((move): Link => {
+        const { to, from, scale, blend, toward } = move;
+        const output = from ?? Object.keys(registry.expressions![behaviour]!.outputs)[0]!;
+        return { from: `${rack}.${output}`, to, scale: scale ?? 1, ...(blend === undefined ? {} : { blend }), ...(toward === undefined ? {} : { toward }) };
+      });
+      return { ...(about === undefined ? {} : { about }), nodes: { [rack]: { expression: behaviour, ...(given === undefined ? {} : { in: given }), ...(knobs === undefined ? {} : { knobs }) } }, links: own, ...(events === undefined ? {} : { events }) };
+    }
+    // A library rack names what it moves in its `drives`: with nothing left there, it goes.
+    if ("rack" in use) {
+      const drives = Object.entries((use.drives ?? {}) as Record<string, number>);
+      const left = drives.filter(([property]) => !isGone(property));
+      if (left.length === drives.length) return use;
+      return left.length > 0 || isRead(rack) ? { ...use, drives: Object.fromEntries(left) } : undefined;
+    }
+    return { ...use, links: use.links.filter((link) => !isGone(link.to)) };
+  };
+  const kept = Object.fromEntries(Object.entries(offered).flatMap(([rack, use]) => {
+    const left = cut(rack, use);
+    return left === undefined ? [] : [[rack, left]];
+  }));
+
+  // What still reads a property that went reads its rest.
+  const was: Record<string, NodeDefinition> = {};
+  const ref = (text: string) => {
+    if (!isGone(text)) return text;
+    was[`was ${text}`] = { op: "add", a: rests[text]!.rest, b: 0 };
+    return `was ${text}`;
+  };
+  const reread = <T>(value: T): T => {
+    if (typeof value === "string") return ref(value) as T;
+    if (Array.isArray(value)) return value.map(reread) as T;
+    if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, inner]) => [ref(key), reread(inner)])) as T;
+    return value;
+  };
+  const read = reread({ nodes: definition.nodes, links, racks: kept, events: definition.exposes.events });
+  return {
+    definition: {
+      ...definition,
+      components,
+      nodes: { ...read.nodes, ...was },
+      links: read.links,
+      ...(definition.racks === undefined ? {} : { racks: read.racks }),
+      exposes: { ...definition.exposes, events: read.events },
+    },
+    racks: racks.filter((rack) => Object.hasOwn(kept, rack)),
+  };
 }
 
 /**

@@ -40,6 +40,7 @@ import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
 import { addMapping, wordName, feedRowsOf, learn, learningFor, mappable, mappingCard, mappingsIn, sets, toggleTarget, withMapping, type MappingContext } from "./mappings.ts";
+import { nestedCount } from "./compose.ts";
 import { addPanel, arrangementLine, arrangementPanel, type ComponentsContext } from "./components.ts";
 import { changed, placeLine, planLanes, SECTION_LABELS, sectionLine, shows, Trace, type LaneFilter, type LanePlan } from "./lanes.ts";
 
@@ -76,6 +77,8 @@ export interface InspectorHooks {
   readonly registry: Registry;
   /** Rebuild the entity with this definition and these racks running; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
+  /** Take a component or an arrangement away, with what is nested in it and the links on it, and say so; a message if refused. */
+  readonly remove?: (name: string) => string | undefined;
   /** The entity's definition as it is now, which a drag's edits have moved on from the one shown. */
   readonly definitionNow?: () => EntityDefinition;
   /** The definition the entity started with, for the reset button and the Changed filter. */
@@ -916,6 +919,18 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       built.body.append(card.element);
       updates.push(card.update);
     }
+    // Taken away here; what an arrangement made is taken away in the arrangement's folder.
+    if (hooks.remove !== undefined && components[component]?.made === undefined) {
+      const nested = nestedCount(definition, component);
+      const remove = el("button", "chip act", nested > 0 ? `Remove, with ${nested} in it` : "Remove");
+      remove.type = "button";
+      remove.title = `Take ${component} away, with what is nested in it and the links on it`;
+      remove.addEventListener("click", () => {
+        const refused = hooks.remove!(component);
+        if (refused !== undefined) status.textContent = refused;
+      });
+      built.body.append(el("div", "chips arrangement-tools component-tools", remove));
+    }
     list.append(built.element);
     folders.push({ element: built.element, id, sections: built_sections, sub: built.sub, sectionsCount: built_sections.length, foot: false });
   });
@@ -925,6 +940,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     registry: hooks.registry,
     change: (next) => hooks.change(next, live.racks),
     announce: (text, before) => hooks.announce?.(text, before === undefined ? undefined : { definition: before, racks: live.racks }),
+    ...(hooks.remove === undefined ? {} : { remove: hooks.remove }),
     reveal: (arrangement) => {
       setOpen(`arr:${arrangement}`, true);
       setOpen("arr:+", false);
