@@ -198,8 +198,8 @@ export interface Sounds {
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
   container.innerHTML = `
     <div class="sounds-bar">
-      <button type="button" class="even" title="Even out: bring the sounds close in loudness" hidden>Even out</button>
-      <button type="button" class="make" title="Make a sound in the synthesizer">Make</button>
+      <button type="button" class="even" title="Even out: bring the sounds close in loudness" aria-label="Even out" hidden><span class="label">Even out</span></button>
+      <button type="button" class="make" title="Make a sound in the synthesizer" aria-label="Make a sound"><span class="label">Make</span></button>
       <button type="button" class="import icon-button" aria-label="Import a sound" title="Import a sound"></button>
       <input type="file" accept="${ACCEPT}" hidden>
       <p class="status" role="status"></p>

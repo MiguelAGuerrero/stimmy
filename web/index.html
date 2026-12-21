@@ -802,9 +802,18 @@
       .sounds { position: relative; }
       .sounds.dropping { outline: 2px dashed #8a9aff; outline-offset: -4px; }
       .sounds button { padding: 6px 12px; background: #1c1f30; border: 1px solid #4a5280; border-radius: 6px; }
-      .sounds-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 0; }
-      .sounds .sounds-bar .make { order: 1; margin-left: auto; display: inline-flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s3); }
-      .sounds .sounds-bar .import { order: 2; padding: 0; }
+      /* The Sounds panel's toolbar, one row: the kit and ⋯ on the left; Even out, Make and Import on the
+         right, one size and look, Make the main one; what it says on a row of its own under it. */
+      .sounds-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; }
+      .sounds .sounds-bar :is(.even, .make, .import) { order: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 10px; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); color: var(--text); font-size: var(--t-body); }
+      .sounds .sounds-bar .import { width: 32px; padding: 0; color: var(--dim); }
+      .sounds .sounds-bar .make { background: #232850; border-color: var(--accent); font-weight: 600; }
+      .sounds .sounds-bar .even { margin-left: auto; }
+      .sounds .sounds-bar .even[hidden] { display: none; }
+      .sounds .sounds-bar .even[hidden] + .make { margin-left: auto; }
+      .sounds .sounds-bar .status { order: 2; flex: 1 0 100%; margin: 0; font-size: 12px; color: var(--dim); }
+      .sounds .sounds-bar .status:empty { display: none; }
+      @media (max-width: 799px) { .sounds .sounds-bar .even { width: 32px; padding: 0; } .sounds .sounds-bar .even .label { display: none; } }
       .sounds:has(.empty:not([hidden])) .sounds-bar .make { display: none; }
       .sounds .clip-top .remake { display: inline-grid; place-items: center; flex: none; width: 40px; min-height: 40px; padding: 0; }
       .sounds .clip-top .remake[hidden] { display: none; }
@@ -994,10 +1003,6 @@
       .tame-parts li { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: var(--r1); background: #10121d; font-size: 12.5px; }
       .tame-parts li em { font: 12px ui-monospace, monospace; font-style: normal; color: #ffc46b; }
       .tame-parts li.none { border-style: dashed; color: var(--faint); }
-      .sounds .sounds-bar .even { order: 1; display: inline-flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s3); }
-      .sounds .sounds-bar .even[hidden] { display: none; }
-      .sounds .sounds-bar .even:not([hidden]) { margin-left: auto; }
-      .sounds .sounds-bar .even:not([hidden]) + .make { margin-left: 0; }
 
       /* Each sound's summary: a picture of it over time (summaryStrip, ui/sounds.ts). */
       ul.sound-list .strip { display: block; width: 100%; height: 34px; border-radius: 4px; background: #0e0f18; }
@@ -1008,9 +1013,9 @@
       ul.sound-list .kit-dots { grid-column: 3; grid-row: 2; display: flex; gap: 3px; justify-content: center; align-self: start; }
       ul.sound-list li[hidden] { display: none; }
       /* The kit in the Sounds panel's toolbar (web/ui/kits.ts): its picker scopes the list and loads it. */
-      .sounds .sounds-bar .kit-bar { order: 0; display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; flex: 0 1 220px; }
+      .sounds .sounds-bar .kit-bar { order: 0; display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 120px; max-width: 280px; }
       .sounds .kit-bar .kit-select { flex: 1; min-width: 0; height: 32px; min-height: 0; padding: 0 var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); color: var(--text); font: inherit; font-weight: 600; }
-      .sounds .kit-bar .kit-menu-button { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; }
+      .sounds .kit-bar .kit-menu-button { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); color: var(--dim); }
       .sounds .kit-bar .kit-menu-button[aria-expanded="true"] { background: #23263a; border-color: var(--accent); }
       .sounds .kit-menu { margin: 0 0 var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); }
       .sounds .kit-menu[hidden], .sounds .kit-tools[hidden], .sounds .kit-empty[hidden] { display: none; }

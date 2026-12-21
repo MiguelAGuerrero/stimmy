@@ -41,10 +41,11 @@
 // Loops are timed in beats on one shared clock, moved on with the scene
 // (`step`), so pausing pauses them, a tempo change speeds them all, and they
 // keep playing in Edit, as the scene does. Acts are timed to the millisecond
-// between steps. With the grid on, what a loop records lands on the nearest
-// line of the grid its beat chose (eighths, sixteenths or triplets, the
-// plainest that fits) and its length on whole beats; a live tap is never
-// held back.
+// between steps. With the grid on, every hit a loop records lands on the
+// nearest line of the grid its beat chose (eighths, sixteenths or triplets,
+// the plainest that fits), however far off it was played, and its length on
+// whole bars (a loop of 1 or 2 beats repeats to fill one); a live tap is
+// never held back.
 // Loops are live only.
 
 import { soundSource, type Acts, type Target } from "../acts.ts";
@@ -52,7 +53,7 @@ import { advance, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, le
 import { catchAct, caught, ontoBeat, periodFor, pulseOf, retime, startCatch, type Catch } from "../sources/catch.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { busy, createFx, due, echoOut, hear, passes, pending, ROLL, setRoll } from "../sources/fx.ts";
-import { alignAdaptive, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
+import { alignAdaptive, BEATS_PER_BAR, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
 import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
 /** Each grid's colour on a ring's beat dots: eighths plain, sixteenths and triplets told apart. */
@@ -410,7 +411,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   /** The grid the loops land on, if it is on. */
   const alignNow = () => {
     const tolerance = toleranceAt(hooks.period());
-    return aligned ? { place: (times: readonly number[], votes: readonly boolean[]) => alignAdaptive(times, votes, tolerance), beat: 1 } : undefined;
+    // Strict, and whole bars (the owner, step 147): every hit on a line, every loop whole bars.
+    return aligned ? { place: (times: readonly number[], votes: readonly boolean[]) => alignAdaptive(times, votes, tolerance, true), beat: 1, bar: BEATS_PER_BAR } : undefined;
   };
   // ---- Loops ----
   /** The loop chosen in Mix: its tools open, and the effects act on it alone. None: they act on every loop. */
@@ -651,7 +653,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
    * The first loop sets the tempo (as Ableton's Capture does): with nothing
    * else looping and the grid on, the beat follows the presses' own pulse, so
    * the loop's length lands on whole beats, with no gap at the end and no
-   * overlap. What was caught is re-timed to the new beat, and the clock moved
+   * overlap, and then on whole bars. What was caught is re-timed to the new beat, and the clock moved
    * so its first press is on one.
    */
   const followTempo = (c: Catch, at: number): number => {
@@ -1384,9 +1386,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     tempo.textContent = tapping ? "tap…" : `${tempoNow} BPM`;
     tempo.classList.toggle("tapping", tapping);
     tempo.setAttribute("aria-label", `Tempo ${tempoNow} beats a minute: tap three times or more to set it`);
-    grid.textContent = aligned ? "grid auto" : "grid off";
+    grid.textContent = aligned ? "grid on" : "grid off";
     grid.classList.toggle("on", aligned);
-    grid.setAttribute("aria-label", aligned ? "Loops land on the grid that fits each beat: eighths, sixteenths or triplets. Tap to turn off" : "Loops keep your timing: tap to land them on a grid");
+    grid.setAttribute("aria-label", aligned ? "Loops land every hit on the grid that fits its beat (eighths, sixteenths or triplets) and last whole bars. Tap to turn off" : "Loops keep your timing: tap to land them on a grid");
     rollFx.setAttribute("aria-pressed", String(fx.roll !== undefined));
     echoFx.setAttribute("aria-pressed", String(fx.echo));
     fillFx.setAttribute("aria-pressed", String(filling));
