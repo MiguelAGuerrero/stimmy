@@ -36,10 +36,9 @@ import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
 import { useInputs } from "./vocabulary.ts";
-import { attachSoundboard, type Soundboard } from "./ui/soundboard.ts";
 import { createActs, soundSource } from "./acts.ts";
 import { parseSoundSource } from "./sources/slices.ts";
-import { attachLooper } from "./ui/looper.ts";
+import { attachLooper, type Thing } from "./ui/looper.ts";
 import { createPlayer } from "./audio/player.ts";
 import { createVoices, voicesOf } from "./audio/voices.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
@@ -191,8 +190,29 @@ const acts = createActs(hand, (name, down, value, effect, echo) => {
   else sounds?.stop(id);
 });
 /** Loops of what the person did, in Play (ui/looper.ts): stepped with the scene. */
-const looper = attachLooper(document.querySelector("#looper")!, acts, {
-  scene: document.querySelector<HTMLElement>("#view") ?? undefined,
+const looperElement = document.querySelector<HTMLElement>("#looper")!;
+const looper = attachLooper(looperElement, acts, {
+  // What the pad plays: each shape that hears a tap or a hold (a group's copies as one), then each sound.
+  things: () => {
+    const things: Thing[] = [];
+    const groups = new Set<string>();
+    const { tap, hold } = BINDINGS.touch;
+    for (const [name, live] of Object.entries(world.entities)) {
+      if (!live.hears.includes(tap) && !live.hears.includes(hold)) continue;
+      const copy = world.copies[name];
+      if (copy === undefined) {
+        things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name] });
+        continue;
+      }
+      if (groups.has(copy.group)) continue;
+      groups.add(copy.group);
+      const group = world.groups[copy.group]!;
+      things.push({ key: `group:${copy.group}`, name: `${group.label ?? copy.group} ×${group.copies.length}`, entities: group.copies });
+    }
+    for (const sound of sounds?.list() ?? []) things.push({ key: `sound:${sound.id}`, name: sound.name, sound: sound.id });
+    return things;
+  },
+  touch: BINDINGS.touch,
   sourceName: (name) => {
     const source = parseSoundSource(name);
     const sound = sounds?.list().find((it) => it.id === source?.id)?.name ?? name;
@@ -643,8 +663,7 @@ document.addEventListener("contextmenu", (event) => {
 const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
-  if (shell.mode === "play") soundboard?.entered();
-  else looper.leave();
+  if (shell.mode !== "play") looper.leave();
   // Entering Play by a touch: a scene with voices may start its sound in it, with no second tap
   // (not when the installed app opens in Play, where no touch has happened yet).
   if (shell.mode === "play" && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false && Object.values(world.entities).some((live) => voicesOf(live.definition, world).length > 0)) player.unlock();
@@ -662,7 +681,6 @@ document.querySelector("#selected")!.textContent = labelOf(selected);
 // Imported sounds, kept on this device; where IndexedDB cannot be used, for this visit.
 /** The sounds as last shown in the panels, so a change rebuilds them only when it shows there. */
 let soundsShown = "";
-let soundboard: Soundboard | undefined;
 sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), player, {
   heardBy: (words) =>
     Object.entries(world.entities)
@@ -675,7 +693,6 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   },
   period: () => metronome.settings.period!.value,
   changed: () => {
-    soundboard?.update();
     // Only a change of names or words rebuilds the panels: a sound
     // starting or stopping is followed in place, so a pad held meanwhile is not let go.
     const now = JSON.stringify(soundGenerators().map(({ playing: _, ...rest }) => rest));
@@ -684,21 +701,6 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     showPanels();
   },
 });
-// In Play mode, the sounds are pads along the bottom of the scene.
-soundboard = attachSoundboard(document.querySelector("#soundboard")!, sounds, (id, down) => acts.apply({ target: { source: soundSource(id) }, down, owner: "pad" }));
-// The looper sits just above the soundboard, whose height changes with its rows.
-{
-  const board = document.querySelector<HTMLElement>("#soundboard")!;
-  const looperElement = document.querySelector<HTMLElement>("#looper")!;
-  const place = () => {
-    const below = !board.hidden && !board.classList.contains("side") && board.offsetHeight > 0;
-    if (below) looperElement.style.setProperty("--board-height", `${board.offsetHeight}px`);
-    else looperElement.style.removeProperty("--board-height");
-  };
-  new ResizeObserver(place).observe(board);
-  new MutationObserver(place).observe(board, { attributes: true, attributeFilter: ["hidden", "class"] });
-  place();
-}
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {
@@ -858,12 +860,19 @@ function markSelection(): void {
 function origin(): { x: number; y: number } {
   const box = canvas.getBoundingClientRect();
   const drawer = shell.covering();
-  const height = drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0);
+  let height = drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0);
+  let width = box.width;
+  // In Play, the pad (ui/looper.ts) takes the lower part, or the right side on a phone on its side: the scene sits in what is left.
+  const pad = shell.mode === "play" ? looperElement.getBoundingClientRect() : undefined;
+  if (pad !== undefined && pad.height > 0) {
+    if (pad.left > box.left + box.width * 0.3) width = Math.max(pad.left - box.left, 0);
+    else height = Math.max(Math.min(height, pad.top - box.top), 0);
+  }
   const at = world.placed[selected]!;
   const margin = reach(selected);
   const keep = (centre: number, offset: number, size: number) =>
     size < 2 * margin ? centre : Math.min(Math.max(centre, margin - offset), size - margin - offset);
-  return { x: keep(box.width / 2, at.x, box.width), y: keep(height / 2, at.y, height) };
+  return { x: keep(width / 2, at.x, width), y: keep(height / 2, at.y, height) };
 }
 
 

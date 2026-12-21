@@ -495,7 +495,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   /**
    * Play `record` from `from`; `choose` makes it the panel's chosen sound (a
-   * pad on the soundboard does not, 48.L5). With `overlap`, over its voices
+   * zone on the pad does not, 48.L5). With `overlap`, over its voices
    * already playing (a pad, a loop); without, it starts again. It loops if
    * the sound is set to, unless `loop` says otherwise (recording along). It
    * plays the sound's part (a trimmed sound's), or `range` (a selection heard).
@@ -995,7 +995,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     },
     value: (id, word) => given.get(id)?.[word] ?? 0,
     playing: (id) => player.playing(id) !== undefined,
-    // Played from elsewhere (the device chain, the soundboard): the panel's chosen sound stays.
+    // Played from elsewhere (the device chain, the pad): the panel's chosen sound stays.
     toggle(id) {
       const record = sounds.find((sound) => sound.id === id);
       if (record !== undefined) void toggle(record, false);
