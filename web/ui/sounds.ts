@@ -822,11 +822,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       name.textContent = label;
       name.setAttribute("aria-pressed", String(record.id === chosen));
       const levels = (record.levels ?? []).map((lane) => plainName(lane.word));
-      // Who hears it (47.L8): every entity that listens to its marks, or that nothing does.
+      // Who hears it (47.L8): only whether anything does.
       const words = wordsOf(record);
       const heard = words.length === 0 ? [] : hooks.heardBy(words).map((entity) => entity.label);
-      const drives = words.length === 0 ? "" : ` · ${heard.length === 0 ? "heard by nothing" : `→ ${heard.join(", ")}`}`;
-      // Its summary is a picture of it over time; the words go to a screen reader, and the length and who hears it stay.
+      // What it gives, not who hears it (the owner: a list of every tile was too long); only that nothing hears it is said.
+      const drives = words.length > 0 && heard.length === 0 ? " · heard by nothing" : "";
+      const gives = [...(record.marks.length > 0 ? [marksSummary(record.marks)] : []), ...levels.map((level) => `${level} level`)].join(", ");
+      // Its summary is a picture of it over time, and in words its length, its gain and what it gives.
       const part = partOf(record);
       // A trimmed sound plays its part: that is its length; the rest, kept, is said too.
       const length = record.part === undefined ? lengthText(record.length) : `${lengthText(part.end - part.start)} of ${lengthText(record.length)}`;
@@ -837,7 +839,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         about.dataset.said = said;
         about.dataset.peaks = String(record.peaks.length);
         about.innerHTML = `${summaryStrip(record)}<span class="strip-words"></span><span class="visually-hidden"></span>`;
-        about.querySelector(".strip-words")!.textContent = `${length}${evened}${drives}`;
+        about.querySelector(".strip-words")!.textContent = `${length}${evened}${gives === "" ? "" : ` · ${gives}`}${drives}`;
         about.querySelector(".visually-hidden")!.textContent = said;
       }
       del.setAttribute("aria-label", `Delete ${label}`);

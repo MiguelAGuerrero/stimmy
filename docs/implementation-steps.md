@@ -2289,6 +2289,14 @@ The owner: Apply "seems to be very confusing because I notice I reach for it whe
 
 Checked: type check, 453 tests, build. On an emulated iPhone 13: Chime, Trim, a selection drawn from 0.46 to 0.93 s, Done: "Trimmed: plays 0.46 s to 0.93 s", the Trim tool closed to the view. ⋯ showed Cut away the rest and Clear all edits; Cut away the rest left it 0.47 s long with Undo offered. No page errors.
 
+### Step 149: a sound says what it gives, not who hears it (the owner's report)
+
+The owner, on Tessellation: "I'm not a fan of these really long lists. A sound should just tell what it outputs." Under its waveform each sound listed every entity that hears it: "→ tile 1, tile 2, … tile 61".
+- **Each row now says what the sound gives** (`web/ui/sounds.ts`): its length, its gain if evened out, then its marks counted by word and its level lanes: "2.0 s · 1 hold (note), 1 beat (hit)".
+- **Who hears it is no longer listed.** Only "heard by nothing" is said, when nothing in the scene listens to its marks.
+
+Checked: type check, 457 tests, build. On an emulated iPhone 13 in Tessellation, the wind-up's row reads "2.0 s · 1 hold (note), 1 beat (hit)". No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
