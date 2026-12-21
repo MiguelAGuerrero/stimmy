@@ -190,7 +190,7 @@ export interface Sounds {
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
   container.innerHTML = `
     <div class="sounds-bar">
-      <button type="button" class="even" title="Even out: bring the imported sounds close in loudness" hidden>Even out</button>
+      <button type="button" class="even" title="Even out: bring the sounds close in loudness" hidden>Even out</button>
       <button type="button" class="make" title="Make a sound in the synthesizer">Make</button>
       <button type="button" class="import icon-button" aria-label="Import a sound" title="Import a sound"></button>
       <input type="file" accept="${ACCEPT}" hidden>
@@ -235,8 +235,6 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   /** Decoded sounds, so a second play starts at once. */
   const buffers = new Map<string, Promise<AudioBuffer>>();
   let removed: { record: SoundRecord; timer: number } | undefined;
-  /** The sounds Even out levels: the imported ones, not those made in the synthesizer. */
-  const imported = () => sounds.filter((sound) => sound.made === undefined);
   const evenButton = $<HTMLButtonElement>(".even");
 
   const say = (text: string, ...actions: { label: string; act: () => void }[]): HTMLButtonElement[] => {
@@ -451,7 +449,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     };
     let record: SoundRecord;
     if (previous !== undefined) {
-      const { part: _part, markers: _markers, loop: _loop, ...rest } = previous;
+      // Its new audio is measured afresh: Even out's gain and dip were for the old.
+      const { part: _part, markers: _markers, loop: _loop, gain: _gain, dip: _dip, ...rest } = previous;
       record = { ...rest, ...fresh, name };
     } else record = { id: crypto.randomUUID(), name, ...fresh, added: Date.now() };
     try {
@@ -756,7 +755,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     $<HTMLButtonElement>(".remake").hidden = sounds.find((sound) => sound.id === chosen)?.made === undefined;
     $<HTMLElement>(".empty").hidden = sounds.length > 0;
     // Evening out needs a set: two imported sounds at least.
-    evenButton.hidden = imported().length < 2;
+    evenButton.hidden = sounds.length < 2;
     for (const id of rows.keys()) if (!sounds.some((sound) => sound.id === id)) {
       rows.get(id)!.row.remove();
       rows.delete(id);
@@ -826,7 +825,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   evenButton.prepend(icon("even"));
   const evenOut = createEvenOut({
-    sounds: imported,
+    // Every sound, imported or made: they are heard together.
+    sounds: () => sounds,
     label: (id) => labelled().get(id) ?? sounds.find((sound) => sound.id === id)?.name ?? "",
     buffer: bufferOf,
     hear: (sound, ended) => void play(sound, 0, ended, false, false, false),

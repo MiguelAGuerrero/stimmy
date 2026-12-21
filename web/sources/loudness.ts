@@ -13,8 +13,12 @@
 //
 // Pure, like the wand: samples in, numbers out.
 
-/** The most a gain moves a sound, either way, in dB: a nudge toward the set, not a remake. */
+/** The most a gain lifts a sound, in dB: a quiet sound is lifted toward the set, not remade. */
 export const MOST = 12;
+/** The most a gain lowers a sound, in dB: further than it lifts, as bringing a loud one down to meet the rest only takes away. */
+export const LEAST = -24;
+/** The most the meeting level may be under the middle, in dB: one sound whose peak allows no lift does not silence the set. */
+export const REACH = 12;
 /** The highest a sound's peak may be played, in dB below full scale: a gain never takes it past, so nothing clips. */
 export const CEILING = -1;
 /** Gains are kept to this step, in dB: finer is not heard. */
@@ -145,13 +149,27 @@ export function middleOf(measures: readonly Measure[]): number | undefined {
   return heard.length % 2 === 1 ? heard[Math.floor(half)]! : (heard[half - 1]! + heard[half]!) / 2;
 }
 
+/**
+ * The level the set meets at, in LUFS: the middle, unless a sound cannot be
+ * lifted that far, its peak already near the ceiling (as most sound effects
+ * come, made as loud as they go). Then it is the loudest level every sound
+ * can reach, so the sounds truly match and the set plays quieter; never more
+ * than REACH under the middle. Undefined with nothing to hear.
+ */
+export function meetingOf(measures: readonly Measure[]): number | undefined {
+  const middle = middleOf(measures);
+  if (middle === undefined) return undefined;
+  const reach = measures.filter((m) => Number.isFinite(m.loudness)).map((m) => m.loudness + Math.min(MOST, headroomOf(m.peak)));
+  return Math.max(middle - REACH, Math.min(middle, ...reach));
+}
+
 /** The most a sound may be lifted before its peak passes the ceiling, in dB, kept to the step. */
 export const headroomOf = (peak: number): number => (peak > 0 ? Math.floor((CEILING - decibels(peak)) / STEP) * STEP : MOST);
 
-/** `gain` kept to what a sound may take: within ±MOST, on the step, and no higher than its headroom. */
+/** `gain` kept to what a sound may take: from LEAST to MOST, on the step, and no higher than its headroom. */
 export function fitGain(gain: number, peak: number): number {
-  const stepped = Math.round(clamp(gain, -MOST, MOST) / STEP) * STEP;
-  return Math.max(-MOST, Math.min(stepped, headroomOf(peak))) + 0;
+  const stepped = Math.round(clamp(gain, LEAST, MOST) / STEP) * STEP;
+  return Math.max(LEAST, Math.min(stepped, headroomOf(peak))) + 0;
 }
 
 /** What Even out suggests for one sound: its gain, and whether its peak held it under what it needed. */
@@ -161,13 +179,13 @@ export interface Suggestion {
 }
 
 /**
- * A gain for each sound toward `middle`: within ±MOST and its headroom, on the
+ * A gain for each sound toward `middle`: from LEAST to MOST, within its headroom, on the
  * step. A sound with nothing to hear is left at 0.
  */
 export function suggest(measures: readonly Measure[], middle: number): Suggestion[] {
   return measures.map(({ loudness, peak }) => {
     if (!Number.isFinite(loudness)) return { gain: 0, held: false };
-    const wanted = Math.round(clamp(middle - loudness, -MOST, MOST) / STEP) * STEP;
+    const wanted = Math.round(clamp(middle - loudness, LEAST, MOST) / STEP) * STEP;
     const gain = fitGain(wanted, peak);
     return { gain, held: gain < wanted };
   });
