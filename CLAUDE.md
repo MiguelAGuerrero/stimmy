@@ -20,6 +20,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 14. `docs/synth-plan.md`: sounds made in the Sounds panel rather than imported: a shot (one voice, from presets, dice or mutate) or a phrase (notes on a step grid in a scale, at the project's tempo), baked into a clip marked from its notes, each note's strength both its loudness and its marks' strength, with its recipe kept (built, steps 120 and 121; effects next), mockup `docs/mockups/synth.html`.
 15. `docs/channels-plan.md`: channels, named streams of one kind (kick, snare, crash as beats) that sounds send on and feeds and mappings listen to (proposed, not built), with a mockup in `docs/mockups/channels.html`.
 16. `docs/sound-component-plan.md`: sound as a component: a `voice` kind heard rather than seen, played by an audio renderer from the entity's properties, so one state shapes both picture and sound (built, step 122, scene Hum); next, how imported and made sounds join the scene as entities (to discuss).
+17. `docs/mockups/even-out.html`: Even out, imported sounds made to feel like one set on request: loudness toward the set's middle as a gain per sound, loud parts of a sound dipped gently, then a small pitch nudge toward a shared key; kept as settings, never rewritten (proposed, not built).
 
 ## Layout
 
