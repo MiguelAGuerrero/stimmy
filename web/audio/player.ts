@@ -63,7 +63,7 @@ export interface Player {
    * already playing; without, they fade out under it. `ended` is told when
    * this voice ends by itself. With `loop`, it plays from the part's start
    * again each time it reaches its end, and ends only when stopped. `strength`
-   * (0 to 1) is its loudness; `rate` its speed (½, half as fast, lower as tape);
+   * is its loudness: 0 to 1, times the sound's own gain (Even out), up to LOUDEST; `rate` its speed (½, half as fast, lower as tape);
    * `space`, how far away it sounds (dry and close unless said).
    */
   play(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from?: number, overlap?: boolean, loop?: boolean, strength?: number, rate?: number, space?: Space): Playing;
@@ -79,6 +79,8 @@ export interface Player {
   nudge(seconds: number): void;
 }
 
+/** The most a voice's strength may be: a strength of 1 lifted by Even out's largest gain, 12 dB. */
+export const LOUDEST = 4;
 /** The fade on stopping, in seconds. */
 const FADE = 0.02;
 /** The fade of a sound played again over itself, in seconds: the old play fades under the new, not cut. */
@@ -220,7 +222,7 @@ export function createPlayer(): Player {
     node.buffer = loop && !whole ? sliced(buffer, first, last) : buffer;
     node.playbackRate.value = rate;
     const gain = ctx.createGain();
-    gain.gain.value = Math.min(1, Math.max(0, strength));
+    gain.gain.value = Math.min(LOUDEST, Math.max(0, strength));
     if (space === undefined || (space.wet <= 0 && space.cutoff >= ctx.sampleRate / 2)) node.connect(gain).connect(ctx.destination);
     else {
       // Darker first, then out both ways: straight, a little quieter the wetter it is, and to the reverb.

@@ -205,7 +205,7 @@ export function clampLayer(layer: Partial<Layer>): Layer {
 /**
  * The recipe, made safe: every knob within its range, a known wave, one to
  * MAX_LAYERS layers. For recipes read back from storage, including those kept
- * before layers (step 128), which were one layer's knobs and a note: they come
+ * before layers (step 130), which were one layer's knobs and a note: they come
  * back as that one layer, and sound as they did.
  */
 export function clampRecipe(recipe: unknown): Recipe {

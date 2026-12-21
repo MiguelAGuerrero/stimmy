@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<!--
+  A mockup of Even out in the Sounds panel, phone first: imported sounds made
+  to feel like one set, on request, without changing their character. Loudness
+  first (one gain per sound, toward the set's middle), then the loud parts of a
+  sound brought down gently (a dip over a section, not the whole sound), then,
+  later, a small pitch nudge toward a shared key.
+
+  Nothing is rewritten: each change is a setting kept with its sound, applied
+  when it plays, and undone by setting it back. No crushing, no saturation, no
+  heavy compression.
+
+  Screens 2 and 3 are a working sketch: five sounds are made in the page (Web
+  Audio), measured as LUFS is (K-weighted, gated), and play before and after.
+  Screens 1 and 4 are static.
+
+  Screens 1 and 2 built in step 129 (web/sources/loudness.ts, web/ui/even-out.ts):
+  the head's button, the chart, a gain slider per sound, Before/After, Play the
+  set, Suggested and Apply with Undo. The list says each sound's gain in its
+  words rather than a level line. Screens 3 and 4 not built.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy sounds: even out (mockup)</title>
+<meta name="claude:search" content="A phone-first mockup of an Even out tool for imported sound effects: measures each sound's perceived loudness, suggests a gain per sound toward the set's middle, gently dips loud sections inside a sound, and later nudges pitch toward a shared key. Dark editor screens side by side with a loudness chart, sliders and before/after playback.">
+<style>
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+    --r1: 6px; --r2: 10px;
+    --t-label: 11px; --t-body: 13px; --t-title: 15px;
+    --bg: #07080d; --panel: #0d0e16; --raised: #141623; --line: #23263a; --line2: #2f3350;
+    --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080;
+    --accent: #7f95ff; --note: #6bdfb0; --shot: #ffc46b; --warn: #ff8a7a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 32px; background: #05060a; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 var(--s2); font-size: 22px; font-weight: 600; }
+  .lead { max-width: 1000px; margin: 0 0 var(--s6); color: var(--dim); font-size: 14px; }
+  .lead b { color: var(--text); }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  figure { margin: 0; width: 360px; max-width: 100%; }
+  figcaption { margin-top: var(--s3); color: var(--dim); font-size: 12.5px; }
+  figcaption b { color: var(--text); }
+  .live { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #163028; color: var(--note); font-size: 10px; font-weight: 600; letter-spacing: .04em; vertical-align: 1px; }
+  .soon { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #1a1d2e; color: var(--dim); font-size: 10px; font-weight: 600; letter-spacing: .04em; vertical-align: 1px; }
+  section.notes { max-width: 1000px; margin-top: 40px; color: var(--dim); font-size: 13.5px; }
+  section.notes h2 { color: var(--text); font-size: 16px; margin: 24px 0 8px; }
+  section.notes li { margin: 4px 0; }
+  section.notes b { color: var(--text); }
+  code { font: 12px ui-monospace, monospace; color: var(--text); }
+  @media (max-width: 500px) { body { padding: 12px; } .row { gap: 24px; } }
+
+  /* ---------------------------------------------------------------- the phone */
+  .phone { position: relative; width: 360px; max-width: 100%; height: 740px; overflow: hidden; background: var(--bg); border: 1px solid #1c1f30; border-radius: 28px; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: center; gap: var(--s2); height: 52px; padding: 0 var(--s3); border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+  .top .title { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top .title small { margin-left: var(--s1); color: var(--dim); font-weight: 400; font-size: var(--t-body); }
+  .back { color: var(--accent); font-size: var(--t-body); background: none; border: 0; padding: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .ibtn { display: inline-grid; place-items: center; min-width: 36px; height: 36px; padding: 0 var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); color: var(--text); font-size: 13px; }
+  .ibtn.primary { background: #1d2140; border-color: var(--accent); }
+  .ibtn.on { background: #163028; border-color: var(--note); color: var(--note); }
+  .ibtn.ring { box-shadow: 0 0 0 3px #7f95ff40; }
+  .body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s3) var(--s4) var(--s6); background: var(--panel); }
+  .foot { flex: none; padding: var(--s3) var(--s4); border-top: 1px solid var(--line); background: var(--panel); }
+  .tabs { display: grid; grid-template-columns: repeat(6, 1fr); height: 56px; border-top: 1px solid var(--line); background: var(--panel); flex: none; }
+  .tabs span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--faint); font-size: 10px; border-top: 2px solid transparent; }
+  .tabs span i { font-style: normal; font-size: 16px; }
+  .tabs span.on { color: var(--text); border-top-color: var(--accent); }
+
+  /* ---------------------------------------------------------------- pieces */
+  .seg { display: flex; border: 1px solid var(--line2); border-radius: var(--r1); overflow: hidden; }
+  .seg button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border: 0; border-left: 1px solid var(--line2); background: var(--raised); color: var(--dim); font-size: var(--t-body); }
+  .seg button:first-child { border-left: 0; }
+  .seg button.on { background: #1d2140; color: var(--text); }
+  .section { display: flex; align-items: center; gap: var(--s2); height: 32px; margin-top: var(--s3); color: var(--dim); font-size: var(--t-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .section .grow { flex: 1; }
+  .section .aside { color: var(--faint); font-weight: 400; letter-spacing: 0; text-transform: none; }
+  .hint { margin-top: var(--s2); color: var(--faint); font-size: 12px; }
+  .line { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s2); }
+  .line .grow { flex: 1; }
+  .chart { display: block; width: 100%; margin-top: var(--s1); border-radius: var(--r2); background: #0a0b12; border: 1px solid var(--line); }
+  .slider { display: grid; grid-template-columns: 1fr 60px; align-items: center; gap: var(--s2); height: 32px; }
+  .slider output { font: 12px ui-monospace, monospace; color: var(--text); text-align: right; }
+  .slider.labelled { grid-template-columns: 112px 1fr 56px; height: 40px; }
+  .slider.labelled label { color: var(--dim); font-size: 12.5px; }
+  input[type=range] { width: 100%; height: 28px; margin: 0; background: none; -webkit-appearance: none; appearance: none; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #23263a; }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: #23263a; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--text); border: 3px solid #1d2140; }
+  input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 3px solid #1d2140; }
+  .big { width: 100%; height: 46px; border-radius: var(--r2); border: 1px solid var(--accent); background: #1d2140; font-weight: 600; font-size: 14px; }
+  .later { opacity: .5; }
+  .tag { padding: 1px 6px; border-radius: 8px; background: #1a1d2e; color: var(--dim); font-size: 10px; margin-left: 4px; white-space: nowrap; }
+  .tag.up { background: #163028; color: var(--note); }
+  .tag.down { background: #2a2212; color: var(--shot); }
+  .tag.warn { background: #2e1715; color: var(--warn); }
+
+  /* The list */
+  .list .item { display: flex; align-items: center; gap: var(--s3); min-height: 56px; border-bottom: 1px solid var(--line); }
+  .list .glyph { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r1); background: var(--raised); color: var(--dim); flex: none; }
+  .list .item .grow { flex: 1; min-width: 0; }
+  .list .item small { display: block; color: var(--faint); font-size: 11.5px; }
+  .meter { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: #1a1d2e; position: relative; }
+  .meter i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; background: var(--dim); }
+  .callout { margin: var(--s2) 0 var(--s3); padding: var(--s3); border-radius: var(--r2); border: 1px solid var(--line2); background: #10121d; color: var(--dim); font-size: 12.5px; }
+  .callout b { color: var(--text); }
+
+  /* Rows of the report */
+  .srow { padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+  .srow .head { display: flex; align-items: center; gap: var(--s2); }
+  .srow .head .name { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .srow .head small { display: block; color: var(--faint); font-size: 11.5px; font-weight: 400; }
+  .srow .play { min-width: 32px; height: 32px; }
+  .srow .head .name small { white-space: normal; }
+  .swatch { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+
+  /* The clip editor */
+  .wavebox { position: relative; margin-top: var(--s2); border-radius: var(--r2); background: #0a0b12; border: 1px solid var(--line); overflow: hidden; }
+  .wavebox svg { display: block; width: 100%; height: 170px; }
+  .wavebox .len { position: absolute; right: 6px; top: 4px; font: 10px ui-monospace, monospace; color: var(--faint); }
+  .wavebox .head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; display: none; pointer-events: none; }
+  .part { display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s3); margin-top: var(--s2); border-radius: var(--r1); border: 1px solid var(--line2); background: #10121d; font-size: 12.5px; }
+  .part .grow { flex: 1; }
+  .part em { font-style: normal; font: 12px ui-monospace, monospace; color: var(--shot); }
+  .toolbar { display: flex; gap: 6px; margin-top: var(--s1); }
+  .toolbar .ibtn { font-size: 12px; }
+
+  /* Pitch */
+  .prow { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+  .prow small { color: var(--faint); font-size: 11.5px; }
+  .prow .nudge { font: 12px ui-monospace, monospace; text-align: right; }
+  .keyrow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: var(--s1); }
+  .chip { height: 30px; padding: 0 var(--s3); border-radius: 15px; border: 1px solid var(--line2); background: var(--raised); color: var(--text); font-size: 12.5px; display: inline-flex; align-items: center; }
+  .chip.on { border-color: var(--accent); color: var(--accent); background: #151a33; }
+
+  .toast { position: absolute; left: 16px; right: 16px; bottom: 76px; padding: 10px 12px; border-radius: var(--r2); background: #1d2140; border: 1px solid var(--accent); font-size: 12.5px; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+<h1>Sounds: even out the set</h1>
+<p class="lead">
+  Imported sounds come from different places, recorded at different levels: one jumps out, another is lost. <b>Even out</b>, on request in the Sounds panel,
+  measures every imported sound the way ears hear it and brings them <b>close to each other</b>, so they feel like they came from one set,
+  while keeping each sound's character. <b>Loudness first</b>: one gain per sound toward the set's middle. Then, inside a sound, <b>loud parts brought down gently</b> where only they stick out.
+  Later, a <b>small pitch nudge</b> toward a shared key for the tonal ones.
+  Nothing is rewritten: every change is a setting kept with the sound, applied when it plays.
+  <br><br>
+  The two middle screens <b>work</b>: five sounds are made in this page at very different levels. Switch <b>Before / After</b>, press ▶ on a row or <b>Play the set</b>, drag a gain; on screen 3, drag the two sliders and hear the thunder come down while the rain stays.
+</p>
+
+<div class="row">
+
+  <!-- 1. The Sounds panel -->
+  <figure>
+    <div class="phone">
+      <div class="top"><span class="title">Sounds <small>5</small></span><span class="ibtn primary ring">⚖ Even out</span><span class="ibtn">Make</span><span class="ibtn">⤒</span></div>
+      <div class="body list">
+        <div class="item"><span class="glyph">〰</span><span class="grow">Door knock<small>1.5 s · imported · 3 marks</small><span class="meter"><i style="width:94%;background:var(--warn)"></i></span></span><span class="ibtn">▶</span></div>
+        <div class="item"><span class="glyph">〰</span><span class="grow">Soft chime<small>2.5 s · imported · 1 mark</small><span class="meter"><i style="width:38%"></i></span></span><span class="ibtn">▶</span></div>
+        <div class="item"><span class="glyph">〰</span><span class="grow">Rain and thunder<small>6.0 s · imported · 5 marks</small><span class="meter"><i style="width:66%"></i></span></span><span class="ibtn">▶</span></div>
+        <div class="item"><span class="glyph">〰</span><span class="grow">Pluck<small>1.5 s · imported · 1 mark</small><span class="meter"><i style="width:78%"></i></span></span><span class="ibtn">▶</span></div>
+        <div class="item"><span class="glyph">〰</span><span class="grow">Low hum<small>3.0 s · imported · loops</small><span class="meter"><i style="width:30%"></i></span></span><span class="ibtn">▶</span></div>
+        <div class="callout">After Even out, each row's line shows how loud it plays, and a tag says what was done: <span class="tag down">−9 dB</span> <span class="tag up">+7 dB</span> <span class="tag">1 part tamed</span>. Tap a tag to open the sound at its setting.</div>
+      </div>
+      <div class="tabs"><span><i>⌂</i>Scene</span><span><i>☰</i>Hierarchy</span><span><i>◧</i>Inspector</span><span><i>⋈</i>Graph</span><span class="on"><i>♫</i>Sounds</span><span><i>▶</i>Play</span></div>
+    </div>
+    <figcaption><b>1. On request.</b> <b>⚖ Even out</b> joins Make and Import in the panel's head. Nothing is measured or changed until it is pressed. Each row gains a thin line: how loud the sound plays, so a stray one is seen at a glance (red: far louder than the rest).</figcaption>
+  </figure>
+
+  <!-- 2. The report (live) -->
+  <figure>
+    <div class="phone" id="report">
+      <div class="top"><button class="back">‹ Sounds</button><span class="title">Even out <small>5 sounds</small></span><button class="ibtn" id="playSet">▶ Play the set</button></div>
+      <div class="body">
+        <div class="seg" id="baSeg"><button data-ba="before">Before</button><button data-ba="after" class="on">After</button></div>
+        <div class="section"><span>Loudness</span><span class="grow"></span><span class="aside" id="spread">measuring…</span></div>
+        <svg class="chart" id="chart" viewBox="0 0 328 150"></svg>
+        <div class="hint">Hollow: as imported. Filled: as it will play. The dashed line is the set's middle, the level every sound moves toward.</div>
+        <div class="section"><span>Each sound</span><span class="grow"></span><span class="aside">drag to keep a sound softer or louder</span></div>
+        <div id="rows"></div>
+        <div class="hint">A gain never pushes a sound's peak past −1 dB, so nothing clips: a sound held back by its peak says so, and Tame (screen 3) brings that peak down to free it.</div>
+      </div>
+      <div class="foot"><button class="big" id="apply">Apply to 5 sounds</button></div>
+      <div class="toast" id="toast"></div>
+    </div>
+    <figcaption><b>2. The set, measured.</b><span class="live">WORKS</span> Every imported sound's <b>loudness as heard</b> (LUFS: weighted the way ears are, quiet stretches left out) and its <b>peak</b>. Each gets one gain toward the set's <b>middle</b>, shown before and after on one chart. Every gain has its own slider, so a sound meant to be soft keeps some of that. <b>Apply</b> keeps the gains with the sounds; Undo puts them back.</figcaption>
+  </figure>
+
+  <!-- 3. Tame loud parts (live) -->
+  <figure>
+    <div class="phone" id="tame">
+      <div class="top"><button class="back">‹ Even out</button><span class="title">Rain and thunder</span><button class="ibtn" id="tamePlay">▶</button></div>
+      <div class="body">
+        <div class="seg" id="tameSeg"><button data-ba="before">Before</button><button data-ba="after" class="on">After</button></div>
+        <div class="wavebox"><svg id="tameWave" viewBox="0 0 328 170" preserveAspectRatio="none"></svg><span class="len">6.0 s</span><span class="head" id="tameHead"></span></div>
+        <div class="hint">Faint: as imported. Bright: as it will play. The amber line is the dip: flat at the top where nothing changes.</div>
+        <div class="section"><span>Tame loud parts</span><span class="grow"></span><span class="aside">only where a part sticks out</span></div>
+        <div class="slider labelled"><label>Louder than the rest by</label><input type="range" id="thr" min="3" max="15" step="0.5" value="6" /><output id="thrOut">6 dB</output></div>
+        <div class="slider labelled"><label>Bring it down</label><input type="range" id="amt" min="0" max="100" step="5" value="75" /><output id="amtOut">75%</output></div>
+        <div id="parts"></div>
+        <div class="hint">Each dip ramps in and out over a fifth of a second, so it is heard as the part being calmer, not as a jump. Drag a part's edges in the clip editor's level lane to change where it starts and ends; the quiet parts are never raised, so their noise is not either.</div>
+      </div>
+      <div class="foot"><button class="big" id="tameDone">Keep</button></div>
+      <div class="toast" id="toast2"></div>
+    </div>
+    <figcaption><b>3. A section, not the whole sound.</b><span class="live">WORKS</span> Rain whose thunder clap is 15 dB louder than the rain. A whole-sound gain would leave the rain too quiet or the thunder too loud. Here only the clap is brought down, by a smooth dip that is kept with the sound like a level lane. Then its gain on screen 2 can lift the whole sound further before its peak stops it.</figcaption>
+  </figure>
+
+  <!-- 4. Pitch (later) -->
+  <figure>
+    <div class="phone">
+      <div class="top"><button class="back">‹ Even out</button><span class="title">Pitch <small>later</small></span><span class="ibtn">▶ Play the set</span></div>
+      <div class="body">
+        <div class="seg"><button>Loudness</button><button class="on">Pitch</button></div>
+        <div class="section"><span>Shared key</span><span class="grow"></span><span class="aside">guessed from the set</span></div>
+        <div class="keyrow"><span class="chip on">D</span><span class="chip">A</span><span class="chip">C</span><span class="chip">Major pentatonic ▾</span></div>
+        <div class="section"><span>Tonal sounds</span><span class="grow"></span><span class="aside">nudged to the nearest note in key</span></div>
+        <div class="prow"><span>Soft chime<br><small>heard as C♯5, +14 ¢ · nearest in key: D5</small></span><span class="nudge" style="color:var(--note)">+86 ¢<br><small>5% shorter</small></span></div>
+        <div class="prow"><span>Pluck<br><small>heard as D3, −22 ¢</small></span><span class="nudge" style="color:var(--note)">+22 ¢<br><small>1% shorter</small></span></div>
+        <div class="prow"><span>Low hum<br><small>heard as A2, in key</small></span><span class="nudge" style="color:var(--faint)">0 ¢</span></div>
+        <div class="section"><span>Left alone</span><span class="grow"></span><span class="aside">no clear pitch</span></div>
+        <div class="prow later"><span>Door knock<br><small>a knock: no note to tune</small></span><span class="nudge">–</span></div>
+        <div class="prow later"><span>Rain and thunder<br><small>noise: no note to tune</small></span><span class="nudge">–</span></div>
+        <div class="callout">At most <b>two semitones</b>, most nudges under one. Played <b>tape-style</b>, a little faster or slower, as Mix's halve and double are: a nudge of +86 ¢ shortens the sound by 5%, and its marks move with it so they still land on its hits.</div>
+      </div>
+      <div class="foot"><button class="big later">Apply to 2 sounds</button></div>
+    </div>
+    <figcaption><b>4. Pitch, next.</b><span class="soon">LATER</span> For sounds with a clear note only: each one's pitch is found, a key is guessed from the set (or picked), and each is nudged to the nearest note in it. The same rule as loudness: small moves, kept as a setting, never rewritten.</figcaption>
+  </figure>
+</div>
+
+<section class="notes">
+  <h2>What this decides</h2>
+  <ul>
+    <li><b>On request, imported sounds only.</b> Even out is a button; nothing changes on import. Made sounds and the scene's voices are left as they are for now.</li>
+    <li><b>Settings, not new audio.</b> A sound keeps its file. Even out stores a <code>gain</code> in dB and, where parts were tamed, a few points of a dip (a level lane, as automation is today) on the <code>SoundRecord</code>. The player applies them on the sound's gain node, before a tap's <code>strength</code>. Undo, a slider or Reset puts any of it back.</li>
+    <li><b>Loudness as heard.</b> Integrated loudness after ITU-R BS.1770 (LUFS): a K-weighting filter, 400 ms blocks, silence and quiet stretches gated out. Not the loudest sample, which is what makes a knock and a pad seem equal when they aren't.</li>
+    <li><b>Toward the set's middle.</b> The target is the median of the set's loudness, so the set agrees with itself and no sound moves far. A gain is capped at ±12 dB and by the sound's peak (never past −1 dBFS).</li>
+    <li><b>Gentle by design.</b> Allowed: a gain, a slow dip over a section, a small pitch nudge. Not used: crushing, saturation, heavy compression or limiting, raising quiet parts.</li>
+    <li><b>The visuals stay.</b> A sound's marks keep their strength: what the scene feels is unchanged, only what you hear.</li>
+  </ul>
+  <h2>Steps</h2>
+  <ol>
+    <li><b>Measure and match loudness</b> (screens 1 and 2): the LUFS measure as a pure function beside <code>web/sources/analyse.ts</code>, a <code>gain</code> on the record, the player applying it, the Even out sheet.</li>
+    <li><b>Tame loud parts</b> (screen 3): the dip found from short-term loudness, kept as points, drawn and edited in the clip editor's level lanes.</li>
+    <li><b>Pitch</b> (screen 4): find a tonal sound's note, guess a key, nudge tape-style with marks moved.</li>
+  </ol>
+  <h2>Chosen by default, to confirm</h2>
+  <ul>
+    <li><b>Target:</b> the middle of the current set, not a fixed level shared by every project.</li>
+    <li><b>Visuals:</b> marks' strength unchanged when a sound's loudness is.</li>
+    <li><b>Applying:</b> all the suggestions at once, each with a slider, one Undo.</li>
+    <li><b>Pitch:</b> tape-style (length changes a little, marks move with it), not a pitch shifter that keeps the length.</li>
+  </ul>
+</section>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const RATE = 44100;
+const db = (x) => 20 * Math.log10(Math.max(x, 1e-9));
+const lin = (d) => Math.pow(10, d / 20);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// ======================================================================
+// Five sounds, made offline at very different levels, standing in for imports.
+// ======================================================================
+function noiseBuffer(ctx, seconds) {
+  const b = ctx.createBuffer(1, Math.ceil(seconds * ctx.sampleRate), ctx.sampleRate), d = b.getChannelData(0);
+  let s = 12345;
+  for (let i = 0; i < d.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; d[i] = s / 0x3fffffff - 1; }
+  return b;
+}
+function env(g, t, peak, a, decay) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + decay); }
+
+const RECIPES = [
+  { name: "Door knock", seconds: 1.5, color: "#ff8a7a", make(c) {
+      for (const t of [0.05, 0.38, 0.62]) {
+        const n = c.createBufferSource(); n.buffer = noiseBuffer(c, 0.3);
+        const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 320; f.Q.value = 1.4;
+        const g = c.createGain(); env(g, t, 7, 0.002, 0.12);
+        n.connect(f).connect(g).connect(c.destination); n.start(t);
+      }
+    } },
+  { name: "Soft chime", seconds: 2.5, color: "#6bdfb0", make(c) {
+      for (const [h, a] of [[1, 1], [2.76, 0.3], [5.4, 0.12]]) {
+        const o = c.createOscillator(); o.frequency.value = 554.37 * h;
+        const g = c.createGain(); env(g, 0.02, 0.06 * a, 0.005, 2.2);
+        o.connect(g).connect(c.destination); o.start(0.02);
+      }
+    } },
+  { name: "Rain and thunder", seconds: 6, color: "#7f95ff", make(c) {
+      const n = c.createBufferSource(); n.buffer = noiseBuffer(c, 6);
+      const hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1200;
+      const g = c.createGain(); g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(0.015, 0.4); g.gain.setValueAtTime(0.015, 5.5); g.gain.linearRampToValueAtTime(0, 6);
+      n.connect(hp).connect(g).connect(c.destination); n.start(0);
+      const t = c.createBufferSource(); t.buffer = noiseBuffer(c, 2);
+      const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 700;
+      const tg = c.createGain(); env(tg, 3.6, 2, 0.03, 1.4);
+      t.connect(lp).connect(tg).connect(c.destination); t.start(3.6);
+    } },
+  { name: "Pluck", seconds: 1.5, color: "#ffc46b", make(c) {
+      const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = 146.83;
+      const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(4000, 0.02); f.frequency.exponentialRampToValueAtTime(300, 0.8);
+      const g = c.createGain(); env(g, 0.02, 0.2, 0.004, 1.2);
+      o.connect(f).connect(g).connect(c.destination); o.start(0.02);
+    } },
+  { name: "Low hum", seconds: 3, color: "#c79bff", make(c) {
+      const o = c.createOscillator(); o.type = "triangle"; o.frequency.value = 110;
+      const g = c.createGain(); g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(0.05, 0.3); g.gain.setValueAtTime(0.05, 2.6); g.gain.linearRampToValueAtTime(0, 3);
+      o.connect(g).connect(c.destination); o.start(0);
+    } },
+];
+
+async function render(seconds, make) {
+  const c = new OfflineAudioContext(1, Math.ceil(seconds * RATE), RATE);
+  make(c);
+  return c.startRendering();
+}
+
+// ======================================================================
+// Loudness as heard (BS.1770): K-weight, mean square in 400 ms blocks,
+// gated at −70 LUFS and then 10 LU under the ungated mean.
+// ======================================================================
+async function kWeighted(buf) {
+  const c = new OfflineAudioContext(1, buf.length, RATE);
+  const s = c.createBufferSource(); s.buffer = buf;
+  const shelf = c.createBiquadFilter(); shelf.type = "highshelf"; shelf.frequency.value = 1500; shelf.gain.value = 4;
+  const hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 38; hp.Q.value = 0.5;
+  s.connect(shelf).connect(hp).connect(c.destination); s.start();
+  return (await c.startRendering()).getChannelData(0);
+}
+/** Mean square of every block of `win` seconds, every `hop` seconds. */
+function blocks(k, win, hop) {
+  const w = Math.round(win * RATE), h = Math.round(hop * RATE), out = [];
+  for (let i = 0; i + w <= k.length; i += h) { let s = 0; for (let j = i; j < i + w; j++) s += k[j] * k[j]; out.push(s / w); }
+  return out;
+}
+const lufsOf = (ms) => -0.691 + 10 * Math.log10(Math.max(ms, 1e-12));
+function integrated(k) {
+  const ms = blocks(k, 0.4, 0.1).filter((m) => lufsOf(m) > -70);
+  if (!ms.length) return -70;
+  const rel = lufsOf(ms.reduce((a, b) => a + b, 0) / ms.length) - 10;
+  const kept = ms.filter((m) => lufsOf(m) > rel);
+  return lufsOf(kept.reduce((a, b) => a + b, 0) / kept.length);
+}
+const peakOf = (d) => { let p = 0; for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i])); return p; };
+
+// ======================================================================
+// The set: measure, suggest a gain each toward the median.
+// ======================================================================
+const sounds = [];
+let middle = 0, mode = "after", ctx = null;
+const live = () => { if (!ctx) ctx = new AudioContext(); if (ctx.state === "suspended") ctx.resume(); return ctx; };
+
+/** The largest gain that keeps the peak under −1 dBFS, and the gain toward the middle within it. */
+function suggest(s) {
+  const room = -1 - db(peakPlayed(s));
+  const want = clamp(middle - lufsPlayed(s), -12, 12);
+  return { gain: Math.min(want, room), capped: want > room + 0.05, room };
+}
+
+/** The loudness as it plays: after a tamed part's dip, if it has one. */
+function lufsPlayed(s) {
+  if (!s.dip) return s.lufs;
+  const n = s.dip.length, k = Float32Array.from(s.k, (v, i) => v * lin(s.dip[Math.min(n - 1, Math.floor(i / s.k.length * n))]));
+  return integrated(k);
+}
+
+/** The peak as it plays: after a tamed part's dip, if it has one. */
+function peakPlayed(s) {
+  if (!s.dip) return s.peak;
+  const d = s.buf.getChannelData(0), n = s.dip.length;
+  let p = 0;
+  for (let i = 0; i < d.length; i += 4) p = Math.max(p, Math.abs(d[i]) * lin(s.dip[Math.min(n - 1, Math.floor(i / d.length * n))]));
+  return p;
+}
+
+async function measure() {
+  for (const r of RECIPES) {
+    const buf = await render(r.seconds, r.make);
+    const k = await kWeighted(buf);
+    sounds.push({ ...r, buf, k, lufs: integrated(k), peak: peakOf(buf.getChannelData(0)), gain: 0, dip: null });
+  }
+  const sorted = sounds.map((s) => s.lufs).sort((a, b) => a - b);
+  middle = sorted[Math.floor(sorted.length / 2)];
+  setupTame();
+  for (const s of sounds) { const g = suggest(s); s.gain = Math.round(g.gain * 2) / 2; }
+  buildRows(); drawChart();
+}
+
+// ---- The chart --------------------------------------------------------
+function drawChart() {
+  const svg = $("chart"), W = 328, H = 150, L = 92, R = 12, top = 14, row = 25;
+  const all = sounds.flatMap((s) => [s.lufs, lufsPlayed(s) + s.gain]).concat(middle);
+  const lo = Math.floor((Math.min(...all) - 3) / 6) * 6, hi = Math.ceil((Math.max(...all) + 3) / 6) * 6;
+  const x = (v) => L + (v - lo) / (hi - lo) * (W - L - R);
+  let g = "";
+  for (let v = lo; v <= hi; v += 6) g += `<line x1="${x(v)}" x2="${x(v)}" y1="${top - 4}" y2="${H - 14}" stroke="#ffffff10"/><text x="${x(v)}" y="${H - 3}" fill="#5a6080" font-size="9" text-anchor="middle" font-family="ui-monospace,monospace">${v}</text>`;
+  g += `<line x1="${x(middle)}" x2="${x(middle)}" y1="${top - 8}" y2="${H - 14}" stroke="#e4e6f0" stroke-dasharray="3 3" opacity=".6"/><text x="${x(middle) + 4}" y="${top - 1}" fill="#8a90a8" font-size="9">middle ${middle.toFixed(1)} LUFS</text>`;
+  sounds.forEach((s, i) => {
+    const y = top + 10 + i * row, a = x(s.lufs), b = x(lufsPlayed(s) + s.gain);
+    g += `<text x="8" y="${y + 3.5}" fill="#8a90a8" font-size="10.5">${s.name}</text>`;
+    g += `<line x1="${a}" x2="${b}" y1="${y}" y2="${y}" stroke="${s.color}" stroke-width="2" opacity="${mode === "after" ? 0.8 : 0.25}"/>`;
+    g += `<circle cx="${a}" cy="${y}" r="4.5" fill="#0a0b12" stroke="${s.color}" stroke-width="1.5" opacity="${mode === "before" ? 1 : 0.5}"/>`;
+    g += `<circle cx="${b}" cy="${y}" r="4.5" fill="${s.color}" opacity="${mode === "after" ? 1 : 0.3}"/>`;
+  });
+  svg.innerHTML = g;
+  const spread = (xs) => Math.max(...xs) - Math.min(...xs);
+  $("spread").textContent = `spread ${spread(sounds.map((s) => s.lufs)).toFixed(0)} dB → ${spread(sounds.map((s) => lufsPlayed(s) + s.gain)).toFixed(1)} dB`;
+}
+
+// ---- The rows ---------------------------------------------------------
+function rowText(s) {
+  const off = lufsPlayed(s) - middle, g = suggest(s);
+  const where = Math.abs(off) < 0.5 ? "at the middle" : `${Math.abs(off).toFixed(1)} dB ${off > 0 ? "over" : "under"} the middle`;
+  let tags = "";
+  if (g.capped) tags += `<span class="tag warn">held by its peak</span>`;
+  if (s.dip) tags += `<span class="tag">1 part tamed</span>`;
+  return `${where} · peak ${db(peakPlayed(s)).toFixed(1)} dB${tags ? " " + tags : ""}`;
+}
+function buildRows() {
+  const rows = $("rows"); rows.innerHTML = "";
+  sounds.forEach((s, i) => {
+    const el = document.createElement("div"); el.className = "srow";
+    el.innerHTML = `<div class="head"><span class="swatch" style="background:${s.color}"></span><span class="name">${s.name}<small id="info${i}"></small></span><button class="ibtn play" data-i="${i}">▶</button></div>
+      <div class="slider"><input type="range" min="-12" max="12" step="0.5" value="${s.gain}" data-i="${i}" /><output id="g${i}"></output></div>`;
+    rows.append(el);
+  });
+  rows.querySelectorAll("button.play").forEach((b) => b.addEventListener("click", () => { stopAll(); play(sounds[+b.dataset.i], 0); }));
+  rows.querySelectorAll("input").forEach((inp) => inp.addEventListener("input", () => {
+    const s = sounds[+inp.dataset.i], room = suggest(s).room;
+    s.gain = Math.min(+inp.value, Math.floor(room * 2) / 2); inp.value = s.gain;
+    updateRows(); drawChart();
+  }));
+  updateRows();
+}
+function updateRows() {
+  sounds.forEach((s, i) => {
+    $("info" + i).innerHTML = rowText(s);
+    const o = $("g" + i); o.textContent = (s.gain > 0 ? "+" : "") + s.gain.toFixed(1) + " dB";
+    o.style.color = s.gain > 0.25 ? "var(--note)" : s.gain < -0.25 ? "var(--shot)" : "var(--dim)";
+  });
+}
+
+// ---- Playing, before or after -----------------------------------------
+let voices = [];
+function stopAll() { for (const v of voices) try { v.stop(); } catch {} voices = []; }
+function play(s, when, seconds, afterOverride) {
+  const c = live(), t = c.currentTime + 0.03 + when;
+  const src = c.createBufferSource(); src.buffer = s.buf;
+  const g = c.createGain();
+  const after = afterOverride ?? mode === "after";
+  const gain = after ? lin(s.gain) : 1;
+  g.gain.setValueAtTime(gain, t);
+  if (after && s.dip) {
+    const curve = s.dip.map((d) => gain * lin(d));
+    g.gain.setValueCurveAtTime(Float32Array.from(curve), t, s.buf.duration);
+  }
+  if (seconds) { g.gain.setValueAtTime(gain, t + seconds - 0.15); g.gain.linearRampToValueAtTime(0, t + seconds); }
+  src.connect(g).connect(c.destination); src.start(t); if (seconds) src.stop(t + seconds + 0.01);
+  voices.push(src);
+  return t;
+}
+$("playSet").addEventListener("click", () => {
+  stopAll(); let at = 0;
+  for (const s of sounds) { const len = Math.min(s.buf.duration, 1.8); play(s, at, len); at += len + 0.1; }
+});
+$("baSeg").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+  mode = b.dataset.ba; $("baSeg").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); drawChart();
+}));
+$("apply").addEventListener("click", () => toast("Kept with each sound: 5 gains. The files are as imported. Undo puts the levels back."));
+function toast(text, id = "toast") { const t = $(id); t.textContent = text; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3000); }
+
+// ======================================================================
+// Tame loud parts: short-term loudness against the sound's body, a dip
+// where it sticks out by more than the threshold, smoothed both ways.
+// ======================================================================
+const HOP = 0.05;
+let tameMode = "after", tameSound = null, tameLoud = [];
+function setupTame() {
+  tameSound = sounds.find((s) => s.name === "Rain and thunder");
+  tameLoud = blocks(tameSound.k, 0.4, HOP).map(lufsOf);
+  // The blocks are centred: pad the start and the end to cover the whole sound.
+  const pad = Math.round(0.2 / HOP);
+  tameLoud = Array(pad).fill(tameLoud[0]).concat(tameLoud, Array(pad).fill(tameLoud.at(-1)));
+  computeDip();
+}
+function computeDip() {
+  const thr = +$("thr").value, amt = +$("amt").value / 100;
+  const audible = tameLoud.filter((v) => v > -70).slice().sort((a, b) => a - b);
+  const body = audible[Math.floor(audible.length / 2)];
+  let dip = tameLoud.map((v) => -Math.max(0, v - body - thr) * amt);
+  // Hold each dip a little either side (a moving minimum), then smooth it: a fifth of a second.
+  const r = Math.round(0.15 / HOP);
+  dip = dip.map((_, i) => Math.min(...dip.slice(Math.max(0, i - r), i + r + 1)));
+  const sm = Math.round(0.1 / HOP);
+  dip = dip.map((_, i) => { const w = dip.slice(Math.max(0, i - sm), i + sm + 1); return w.reduce((a, b) => a + b, 0) / w.length; });
+  tameSound.dip = dip.some((d) => d < -0.3) ? dip : null;
+  tameSound.body = body;
+  $("thrOut").textContent = thr + " dB"; $("amtOut").textContent = Math.round(amt * 100) + "%";
+  drawTame(); listParts();
+  // Taming changes the sound's loudness and peak: its suggested gain follows.
+  if (sounds.every((x) => x.k)) {
+    tameSound.gain = Math.round(suggest(tameSound).gain * 2) / 2;
+    const inp = document.querySelector(`#rows input[data-i="${sounds.indexOf(tameSound)}"]`);
+    if (inp) { inp.value = tameSound.gain; updateRows(); drawChart(); }
+  }
+}
+function drawTame() {
+  const W = 328, H = 170, mid = 98, half = 64, d = tameSound.buf.getChannelData(0), per = Math.floor(d.length / W);
+  const top = (gainAt) => { let up = "", dn = ""; for (let x = 0; x < W; x++) { let p = 0; for (let i = x * per; i < (x + 1) * per; i++) p = Math.max(p, Math.abs(d[i])); p = Math.min(1, p * gainAt(x)); up += ` L${x} ${mid - p * half}`; dn = ` L${x} ${mid + p * half}` + dn; } return `M0 ${mid}${up}${dn} Z`; };
+  const dipAt = (x) => { if (!tameSound.dip) return 0; const i = Math.min(tameSound.dip.length - 1, Math.floor(x / W * tameSound.dip.length)); return tameSound.dip[i]; };
+  let g = `<path d="${top(() => 1)}" fill="#7f95ff" opacity="${tameMode === "after" ? 0.18 : 0.75}"/>`;
+  if (tameMode === "after") g += `<path d="${top((x) => lin(dipAt(x)))}" fill="#7f95ff" opacity=".8"/>`;
+  // The dip line: 0 dB at y=14, −20 dB at y=30·…
+  let line = ""; for (let x = 0; x < W; x += 2) line += `${x ? "L" : "M"}${x} ${14 + Math.min(20, -dipAt(x)) * 1.6}`;
+  g += `<line x1="0" x2="${W}" y1="14" y2="14" stroke="#ffffff12"/><path d="${line}" fill="none" stroke="#ffc46b" stroke-width="2"/>`;
+  $("tameWave").innerHTML = g;
+}
+function listParts() {
+  const out = $("parts"); out.innerHTML = "";
+  if (!tameSound.dip) { out.innerHTML = `<div class="hint">Nothing sticks out by that much: the sound is left as it is.</div>`; return; }
+  let start = -1;
+  const parts = [];
+  tameSound.dip.forEach((v, i) => {
+    if (v < -0.3 && start < 0) start = i;
+    if ((v >= -0.3 || i === tameSound.dip.length - 1) && start >= 0) { parts.push([start, i]); start = -1; }
+  });
+  for (const [a, b] of parts) {
+    const most = Math.min(...tameSound.dip.slice(a, b + 1));
+    const el = document.createElement("div"); el.className = "part";
+    el.innerHTML = `<span class="grow">${(a * HOP).toFixed(1)}–${(b * HOP).toFixed(1)} s · the thunder</span><em>down ${(-most).toFixed(1)} dB</em>`;
+    out.append(el);
+  }
+}
+$("thr").addEventListener("input", computeDip);
+$("amt").addEventListener("input", computeDip);
+$("tameSeg").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+  tameMode = b.dataset.ba; $("tameSeg").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); drawTame();
+}));
+let headRaf = 0;
+$("tamePlay").addEventListener("click", () => {
+  stopAll(); cancelAnimationFrame(headRaf);
+  // Screen 3 plays the sound with only its dip, so the change heard is the tame alone.
+  const s = { ...tameSound, gain: 0 };
+  const t0 = play(s, 0, undefined, tameMode === "after");
+  const head = $("tameHead"), dur = s.buf.duration;
+  const tick = () => { const f = (ctx.currentTime - t0) / dur; if (f > 1) { head.style.display = "none"; return; } if (f >= 0) { head.style.display = "block"; head.style.left = f * 100 + "%"; } headRaf = requestAnimationFrame(tick); };
+  tick();
+});
+$("tameDone").addEventListener("click", () => toast("Kept with Rain and thunder: a dip over the thunder. Its gain can now go higher."));
+
+measure();
+</script>
+</body>
+</html>

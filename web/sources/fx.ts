@@ -69,6 +69,10 @@ export interface Fx {
   readonly repeats: Map<string, Repeat>;
   /** Holds whose starts were echoed, by target and owner: their stops echo too, even once echo is off. */
   readonly echoing: Set<string>;
+  /** Echo only what this lets through (the pad's zones touched with Echo held); missing, everything. */
+  echoOnly?: (target: Target) => boolean;
+  /** Roll only what this lets through; missing, everything. */
+  rollOnly?: (target: Target) => boolean;
 }
 
 export function createFx(): Fx {
@@ -93,9 +97,10 @@ export function hear(fx: Fx, act: Act, now: number): void {
   const key = keyOf(act.target, act.owner);
   const hold = "entity" in act.target;
   // A source's stop is not echoed: it would stop the echoes of its start.
-  const echoes = act.down ? fx.echo : hold && fx.echoing.has(key);
+  const echoOn = fx.echo && (fx.echoOnly?.(act.target) ?? true);
+  const echoes = act.down ? echoOn : hold && fx.echoing.has(key);
   if (hold) {
-    if (act.down && fx.echo) fx.echoing.add(key);
+    if (act.down && echoOn) fx.echoing.add(key);
     else if (!act.down) fx.echoing.delete(key);
   }
   if (echoes) {
@@ -114,7 +119,7 @@ export function hear(fx: Fx, act: Act, now: number): void {
     }
   }
   // Loops roll on their own; only what the person does now repeats here.
-  if (fx.roll !== undefined && !isLoopOwner(act.owner)) {
+  if (fx.roll !== undefined && !isLoopOwner(act.owner) && (fx.rollOnly?.(act.target) ?? true)) {
     const repeat = fx.repeats.get(key);
     // Given again while down is a change of strength: kept for the next repeat, in the same time.
     if (act.down && repeat !== undefined && hold) fx.repeats.set(key, { ...repeat, act });

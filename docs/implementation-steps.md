@@ -1890,7 +1890,46 @@ Checked: type check, 406 tests (1 new: the report's taps now loop as 4 starts ha
 - The loop played 10 starts in 5 s, one about every beat, with no gap.
 - No page errors.
 
-### Step 128: the synthesizer's layers and unison (docs/synth-plan.md)
+### Step 128: the performance pad replaces the looper (docs/loops-plan.md, "A performance pad")
+
+The owner, after the review in `docs/mockups/perform-pad-review.html`: "the pad should replace the looper. Half and double can be in the mix. Also, the mix is awkwardly chipped in the UI, just taking up a line space unnecessarily." Their answers: the pad sits in the lower half with the scene above it; a loop's Mix opens from a small button on its zone.
+- **Play is now the scene above the pad.** The ribbon, the rehearsal, the orbs and the soundboard are gone (`web/ui/soundboard.ts` deleted); sounds are zones.
+- **Three rules:**
+  - A finger on a zone plays it.
+  - Hold a modifier (● Loop, Roll, Echo) and play zones.
+  - Drag a loop's ring.
+- **● Loop catches** what is played while held, and each zone played loops on its own (`web/sources/catch.ts`, replacing `listen.ts`). The first loop sets the tempo as in step 127.
+- **Roll and Echo act on the zones played while they are held,** or on everything (`rollOnly`, `echoOnly` in `web/sources/fx.ts`).
+- **A ring dragged** across bends speed, up and down strength, and down off its zone lets the loop go, with Undo in the zone. Tapped, it mutes.
+- **Mix opens from a zone's ⋯,** chosen on that loop, or from the ⋯ beside the modifiers. Its cards and tools name loops by their zone ("circle's loop").
+
+Checked: type check, 406 tests (6 for catching replace 7 for listening; 1 new for zone-scoped echo and roll), build. On an emulated iPhone:
+- Two zones (circle, small circle) and the modifiers showed under the scene.
+- Holding ● Loop while tapping the circle's zone four times marked it as caught. On letting go, it looped.
+- Dragging its ring right and down read ×2 · 71%. A tap on the ring muted it.
+- Its ⋯ opened Mix with its card chosen.
+- Dragging the ring below the zone let the loop go, and Undo brought it back.
+- Echo held while playing the small circle scoped the echo to that zone. A tap latched Echo; a second tap turned it off.
+- On its side, the pad took the right of the screen.
+- No page errors.
+
+### Step 129: Even out, loudness (docs/mockups/even-out.html)
+
+The owner: imported sound effects are not normalized to one another, some very loud and others very soft. Asked to distill it first, the owner chose loudness first and pitch second, imported sounds only, on request, keeping each sound's character: small tunings (a gain, a gentle dip over a part, a slight pitch nudge), never crushing or heavy processing. The mockup's defaults were approved as they stood: the target is the set's middle, marks keep their strength, all suggestions apply at once with one Undo, pitch later tape-style.
+- **Measured as heard** (`web/sources/loudness.ts`, pure): integrated loudness after ITU-R BS.1770 (LUFS). Each channel is K-weighted, with the filters drawn from the standard's analog prototypes so any sample rate matches it. Mean squares are taken over 400 ms blocks every 100 ms and gated at −70 LUFS and 10 LU under the rest. A sound shorter than a block is one block. The peak is the loudest sample of any channel. Only the part that plays (a trim's) is measured.
+- **One gain each toward the middle** (`suggest`): the middle is the median of the set; each gain is within ±12 dB, on half-dB steps, and never takes the peak past −1 dBFS. A sound its peak held under what it needed says so. A sound with nothing to hear is left at 0.
+- **Kept, not rewritten**: `SoundRecord.gain` (dB, missing 0). The panel's one `play` multiplies a voice's strength by it, so the pad's zones, loops, echoes and the clip editor all hear it. The player's ceiling on a voice's strength rises from 1 to `LOUDEST` (4, +12 dB). Marks are untouched: what the scene feels is unchanged.
+- **The sheet** (`web/ui/even-out.ts`, styled as the synthesizer's): **Even out** in the panel's head, shown once there are two imported sounds (made sounds are left out). Measuring runs one sound at a time and is kept while a sound's audio and part are the same. A chart shows a lane per sound: hollow as it plays now, filled as it will, the middle dashed, the spread before → after. Each row has ▶, where it sits as imported, its peak, and a gain slider capped at its headroom; letting go plays it at the new gain. Before/After picks what ▶ and **Play the set** (each sound up to 1.8 s, one after another) play. **Suggested** puts the suggestions back; **Apply to n sounds** keeps the changed gains, with Undo in the panel's status. Each list row then says its gain (`2.5 s · +12.0 dB`).
+
+Not yet: taming loud parts (screen 3) and pitch (screen 4). Note: the cap of ±12 dB can leave a very quiet sound short of the middle (the test's chime, 21 dB under, lifted 12); taming or a larger cap would go further.
+
+Checked: type check, 416 tests (10 new: the K-weighting's coefficients at 48 kHz, EBU Tech 3341's −23 LUFS sine at 48 and 44.1 kHz, gating, short sounds, the median, caps and headroom), build. On an emulated iPhone 13, three WAVs imported (a knock near full scale, a chime at −28 dB, a hum):
+- Even out showed spread 23 dB → 9.0 dB, knock −2.0 dB, chime +12.0 dB, hum 0.
+- Apply set 2 sounds. A knock at −11.5 dB played at a gain of 0.266, and a chime at +11.5 dB at 3.758: the record's gain reaches the voice.
+- The gains survived a reload, and opening Even out again offered nothing to change.
+- On a desktop, the sheet stands at the right. No page errors.
+
+### Step 130: the synthesizer's layers and unison (docs/synth-plan.md)
 
 The owner asked what the synthesizer lacked for production sounds (808s, claps, leads, pads), chose layers first, and chose the stacked layers of workstations (Omnisphere, Phase Plant) and drum synths' tone and noise parts over a shared filter with a mod matrix, with unison alongside.
 - **A sound** (`Recipe`, `web/audio/synth.ts`) is now a starting note and 1 to 3 **layers**. Each layer is the whole voice it was before: wave, filter, slide, wobble, envelope, level. It adds:

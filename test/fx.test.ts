@@ -215,3 +215,19 @@ test("echo: each echo says which it is, and each further one is wetter and darke
     assert.ok(next.cutoff < now.cutoff);
   }
 });
+
+test("echo and roll held on some zones act on those zones alone", () => {
+  const fx = createFx();
+  fx.echo = true;
+  fx.echoOnly = (target) => "entity" in target && target.entity === "circle";
+  hear(fx, { target: { entity: "circle", input: "hit" }, down: true, owner: "pad 1" }, 0);
+  hear(fx, { target: { entity: "ring", input: "hit" }, down: true, owner: "pad 2" }, 0);
+  const echoed = due(fx, 10);
+  assert.ok(echoed.length > 0);
+  assert.ok(echoed.every((act) => "entity" in act.target && act.target.entity === "circle"));
+  setRoll(fx, 0.25);
+  fx.rollOnly = (target) => "source" in target;
+  hear(fx, { target: { entity: "circle", input: "note" }, down: true, owner: "pad 1" }, 10);
+  hear(fx, { target: { source: "sound:bell" }, down: true, owner: "pad" }, 10);
+  assert.deepEqual([...fx.repeats.values()].map((r) => ("source" in r.act.target ? r.act.target.source : "")), ["sound:bell"]);
+});

@@ -92,7 +92,7 @@ This is the "buffer and repeat" of the wider idea done in the page. When occurre
 - A muted loop keeps the page awake, since its time must keep moving.
 - Acts carry a `value`, their strength (1 unless said): the Hand holds a value per owner and reads the strongest, and a loop replays each act at its recorded value, so a soft tap replays soft.
 - A touch's strength comes from its properties (step 76): the gestures measure `centre` and `rise`, and the binding's `strength` maps them, as data.
-- The looper sits above the soundboard, following its height (`--board-height`); with the board at the side in landscape, at the bottom.
+- The looper sits above the soundboard, following its height (`--board-height`); with the board at the side in landscape, at the bottom. *(Since step 128 the pad replaces both: see "A performance pad".)*
 
 ## Limits, known
 
@@ -228,7 +228,7 @@ Mockup: `docs/mockups/rehearse.html`, screenshot `docs/mockups/rehearse.png`.
 
 **As built (step 127):** the first loop follows the phrase's tempo. A phrase played off the app's beat looped with a gap, because a loop's length rounds to whole beats. Now, with nothing else looping and the grid on, lifting a phrase sets the tempo from its pulse and moves the beat onto its start, as Ableton's Capture does.
 
-## A performance pad (proposed)
+## A performance pad (built, step 128)
 
 The owner, after the rehearsal: "I kind of expected an interactive surface where gestures drive the looping and modification of each signal, but this just seems like an editor with extra steps." Their answers:
 - **Where:** a performance pad.
@@ -252,3 +252,16 @@ The pad:
 Mockup: `docs/mockups/perform-pad.html`, screenshot `docs/mockups/perform-pad.png`.
 
 **Reviewed for ease of use:** `docs/mockups/perform-pad-review.html` cuts the first pad's ten gestures to three rules: a finger on a zone plays it (one zone per thing, a short press a tap, a long one a hold); a held modifier (● Loop, Roll, Echo) acts on the zones touched; a loop's ring is dragged across for speed, up and down for strength, down off the zone to fade it out (Undo), tapped to mute. Halve/double, timing, trigs and stems stay in Mix.
+
+**As built (step 128):** the simplified pad from the review, in `web/ui/looper.ts`, replacing the ribbon, the rehearsal and the orbs. The owner chose:
+- **Where:** in Play, the pad takes the lower part of the screen (the right side on a phone on its side), with the scene above it, still live and touchable. The scene centres itself in what is left (`origin` in `web/main.ts`).
+- **The soundboard is gone.** Each sound is a zone of the pad.
+- **Mix has no row of its own.** A looping zone's ⋯ opens Mix on that loop. A ⋯ at the end of the modifiers opens it on every loop, for the tempo, the grid, the effects and the slices.
+
+How it works:
+- **Zones:** one per shape that hears a tap or a hold (a group's copies, `tiles ×61`, are one zone, played all together) and one per sound, in a grid of two (three past six). A press gives a tap; held past a quarter second, a hold, as the scene does. A sound starts as its pad did.
+- **● Loop:** what is played while it is held is caught (`web/sources/catch.ts`). Let go, each zone played becomes its own loop, from its first press to the moment of letting go (`caught`). A quick tap with nothing played latches it until the next tap. The first loop still sets the tempo from its pulse (`pulseOf` counts presses, so a tap turning into a hold, or a group's copies, count once). Catching a zone that already loops replaces its loop.
+- **Roll and Echo:** held, they act on the zones played meanwhile: their live acts and their loops (`fx.rollOnly`, `fx.echoOnly` in `web/sources/fx.ts`). Held with nothing played, or latched by a tap, they act on everything.
+- **The ring:** a looping zone shows its loop as a ring at its right, the playhead going round. Dragged across, speed in steps from ½ to ×2; up and down, strength (10% to 100%, the loop's `gain`). Dragged down below the zone, its loop echoes out, and the zone offers Undo for 6 seconds. Tapped, it mutes. The badge says the length, or what is bent. Keys: arrows bend it, Enter mutes, Delete lets it go.
+- Halving, doubling, fades, trigs and stems stay in Mix.
+

@@ -31,6 +31,12 @@ export interface SoundRecord {
   readonly markers?: readonly number[];
   /** Whether it plays round and round, its marks with it, until stopped (a pad then starts and stops it). Missing: once. */
   readonly loop?: boolean;
+  /**
+   * How much louder or quieter it plays than its file, in dB: Even out's gain
+   * toward the set's middle (web/sources/loudness.ts). Applied as it plays,
+   * to what is heard only, never to its marks. Missing: 0.
+   */
+  readonly gain?: number;
   /** What it was made from, if it was made in the synthesizer rather than imported: opened again to change it (docs/synth-plan.md). */
   readonly made?: Made;
   /** Whether the marks are the wand's, untouched. */
