@@ -111,6 +111,46 @@
       .link-toast span { flex: 1; min-width: 0; }
       .link-toast button { flex: none; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r1); background: none; color: var(--accent); font-weight: 600; }
       body[data-mode="play"] .tray { display: none; }
+      /* The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): under the scene in Edit, only what is on what was touched. */
+      .focus-bar { flex: none; max-height: min(46vh, 420px); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
+      .focus-bar[hidden] { display: none; }
+      body[data-mode="play"] .focus-bar { display: none; }
+      .focus-head { display: flex; align-items: center; gap: 8px; }
+      .focus-head:empty { display: none; }
+      .focus-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
+      .focus-title b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+      .focus-title small { color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+      .focus-back { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 18px; background: none; border: 0; color: var(--dim); }
+      .focus-status { margin: 4px 0 0; color: #ff9a8a; font-size: 12px; }
+      .focus-status:empty { display: none; }
+      .focus-body { padding-top: 6px; }
+      .focus-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .focus-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 18px; background: var(--raised); border: 1px solid var(--line2); color: inherit; font: inherit; font-size: 13px; white-space: nowrap; }
+      .focus-chip.add { color: var(--accent); border-style: dashed; }
+      .focus-chip.ghost { background: none; color: var(--dim); }
+      .focus-chip.off { opacity: 0.45; text-decoration: line-through; }
+      .focus-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+      .focus-hint { margin: 8px 0 0; color: var(--faint); font-size: 12px; }
+      .focus-tools { display: flex; gap: 14px; margin-top: 10px; }
+      .focus-all { min-height: 32px; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; font-size: 13px; }
+      .focus-all.danger { color: #ff9a8a; }
+      .focus-sub { margin: 2px 0 4px; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
+      .focus-row { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 10px; min-height: 32px; font-size: 13px; }
+      .focus-name { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .focus-track { position: relative; height: 4px; border-radius: 2px; background: var(--line2); overflow: hidden; }
+      .focus-track i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+      .focus-value { text-align: right; font: 12px ui-monospace, monospace; }
+      .focus-value.linked { color: #b08cff; }
+      /* What the bar opens, laid out as in the Scene panel: the stack's card, Apply's rows, the library. */
+      .focus-bar .chain-step { margin: 0; }
+      /* The chosen group's handles, an opened step's copies and a chosen part (main.ts, drawGuides). */
+      .guide-mark .handle { fill: #1d2350; stroke: var(--accent); stroke-width: 1.8; pointer-events: all; cursor: grab; touch-action: none; }
+      .guide-mark .handle.turn, .guide-mark .handle.scale { fill: #0b0c12; }
+      .guide-mark .handle-cross { stroke: #e4e6ff; stroke-width: 1.4; pointer-events: none; }
+      .guide-mark .handle-arm { stroke: var(--accent); stroke-opacity: 0.5; stroke-dasharray: 3 3; pointer-events: none; }
+      .guide-mark .acted { fill: none; stroke: #fff; stroke-opacity: 0.7; stroke-dasharray: 3 3; stroke-width: 1.2; pointer-events: none; }
+      .guide-mark .guide.bright .guide-line { stroke-opacity: 1; stroke-width: 1.6; }
+      .guide-mark .part-ring { fill: none; stroke: var(--accent); stroke-width: 2; pointer-events: none; }
       /* Guides: the path an arrangement lays its copies along (main.ts, drawGuides). */
       .guide-mark { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
       .guide-mark .guide-line { fill: none; stroke: #ffd27a; stroke-opacity: 0.55; stroke-width: 1; stroke-linejoin: round; stroke-linecap: round; }
@@ -863,52 +903,52 @@
       /* Components: an entity's arrangements and the library to add from (web/ui/components.ts). */
       .arrangement-folder > .folder-head svg.kind { color: var(--b1, #ffc46b); }
       .arrangement-panel { padding: var(--s1) var(--s3) var(--s3); }
-      .arrangement-panel .sub-h, .components-add .sub-h { margin: var(--s3) 0 var(--s1); color: var(--faint); font-size: var(--t-label); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-      .arrangement-panel .made-about { margin: var(--s1) 0 var(--s2); color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-      .arrangement-panel .made-about b { color: var(--text); font-weight: 600; }
-      .arrangement-panel .knobs { display: flex; flex-direction: column; gap: 2px; }
-      .arrangement-panel .knob-name { font-size: var(--t-body); }
+      :is(.arrangement-panel, .focus-bar) .sub-h, .components-add .sub-h { margin: var(--s3) 0 var(--s1); color: var(--faint); font-size: var(--t-label); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+      :is(.arrangement-panel, .focus-bar) .made-about { margin: var(--s1) 0 var(--s2); color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+      :is(.arrangement-panel, .focus-bar) .made-about b { color: var(--text); font-weight: 600; }
+      :is(.arrangement-panel, .focus-bar) .knobs { display: flex; flex-direction: column; gap: 2px; }
+      :is(.arrangement-panel, .focus-bar) .knob-name { font-size: var(--t-body); }
       .fixed-badge { margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: #1d2a26; color: var(--b3, #6bdfb0); font-size: 10px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; }
-      .arrangement-panel .chain { display: flex; flex-direction: column; gap: 6px; }
-      .arrangement-panel .chain-step { padding: var(--s1) var(--s2) var(--s2); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); }
-      .arrangement-panel .step-head { display: flex; align-items: center; gap: var(--s2); min-height: 36px; font-size: var(--t-body); }
-      .arrangement-panel .step-verb { flex: none; min-width: 44px; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
-      .arrangement-panel .step-head .grow { flex: 1; }
-      .arrangement-panel .add-step { min-height: 40px; padding: 0 var(--s2); background: transparent; color: var(--accent); border: 1px dashed var(--line2); border-radius: var(--r2); font: inherit; font-size: var(--t-body); }
-      .arrangement-panel .holds { margin: var(--s1) 0 0; padding-left: var(--s3); border-left: 2px solid var(--line); }
-      .arrangement-panel .holds-name { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: var(--t-body); }
-      .arrangement-panel .formula { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: var(--s2); min-height: 40px; font-size: 12px; color: var(--dim); }
-      .arrangement-panel .formula-name { font: 12px ui-monospace, monospace; color: var(--b1, #ffc46b); overflow: hidden; text-overflow: ellipsis; }
-      .arrangement-panel .formula-field { min-width: 0; height: 36px; padding: 0 var(--s2); background: #0a0b12; color: var(--text); border: 1px solid var(--line2); border-radius: var(--r1); font: 13px ui-monospace, monospace; }
-      .arrangement-panel .formula-field[aria-invalid="true"] { border-color: #ff8c9a; }
-      .arrangement-panel .formula .num-why { grid-column: 1 / -1; margin: 0; color: #ff9a8a; font-size: 11.5px; }
-      .arrangement-panel .formula .num-why:empty { display: none; }
+      :is(.arrangement-panel, .focus-bar) .chain { display: flex; flex-direction: column; gap: 6px; }
+      :is(.arrangement-panel, .focus-bar) .chain-step { padding: var(--s1) var(--s2) var(--s2); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); }
+      :is(.arrangement-panel, .focus-bar) .step-head { display: flex; align-items: center; gap: var(--s2); min-height: 36px; font-size: var(--t-body); }
+      :is(.arrangement-panel, .focus-bar) .step-verb { flex: none; min-width: 44px; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
+      :is(.arrangement-panel, .focus-bar) .step-head .grow { flex: 1; }
+      :is(.arrangement-panel, .focus-bar) .add-step { min-height: 40px; padding: 0 var(--s2); background: transparent; color: var(--accent); border: 1px dashed var(--line2); border-radius: var(--r2); font: inherit; font-size: var(--t-body); }
+      :is(.arrangement-panel, .focus-bar) .holds { margin: var(--s1) 0 0; padding-left: var(--s3); border-left: 2px solid var(--line); }
+      :is(.arrangement-panel, .focus-bar) .holds-name { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: var(--t-body); }
+      :is(.arrangement-panel, .focus-bar) .formula { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: var(--s2); min-height: 40px; font-size: 12px; color: var(--dim); }
+      :is(.arrangement-panel, .focus-bar) .formula-name { font: 12px ui-monospace, monospace; color: var(--b1, #ffc46b); overflow: hidden; text-overflow: ellipsis; }
+      :is(.arrangement-panel, .focus-bar) .formula-field { min-width: 0; height: 36px; padding: 0 var(--s2); background: #0a0b12; color: var(--text); border: 1px solid var(--line2); border-radius: var(--r1); font: 13px ui-monospace, monospace; }
+      :is(.arrangement-panel, .focus-bar) .formula-field[aria-invalid="true"] { border-color: #ff8c9a; }
+      :is(.arrangement-panel, .focus-bar) .formula .num-why { grid-column: 1 / -1; margin: 0; color: #ff9a8a; font-size: 11.5px; }
+      :is(.arrangement-panel, .focus-bar) .formula .num-why:empty { display: none; }
       .arrangement-tools { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
       .arrangement-tools .chip { min-height: 40px; padding: 0 var(--s3); background: var(--raised); color: inherit; border: 1px solid var(--line2); border-radius: 20px; font: inherit; font-size: 12.5px; }
       /* The stack (docs/stack-plan.md): Apply's rows of chips, each step a card with on/off, up, down and a selector. */
-      .arrangement-panel .apply { display: flex; flex-direction: column; gap: 4px; }
-      .arrangement-panel .apply-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 2px; }
-      .arrangement-panel .apply-chip .path-preview { width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
-      .arrangement-panel .apply-chip .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
-      .arrangement-panel .apply-name { flex: 0 0 100%; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
-      .arrangement-panel .apply-chip { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); background: var(--raised); color: inherit; border: 1px solid var(--line2); border-radius: 18px; font: inherit; font-size: 12.5px; white-space: nowrap; }
-      .arrangement-panel .apply-chip:active { background: #26305e; border-color: var(--accent); }
-      .arrangement-panel .step-button { min-width: 36px; height: 32px; padding: 0 6px; background: transparent; color: var(--dim); border: 1px solid var(--line2); border-radius: var(--r1); font: inherit; font-size: 13px; }
-      .arrangement-panel .step-button:disabled { opacity: 0.3; }
-      .arrangement-panel .step-toggle { min-width: 40px; height: 32px; padding: 0 6px; background: transparent; color: var(--faint); border: 1px solid var(--line2); border-radius: 16px; font: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-      .arrangement-panel .step-toggle.on { color: var(--b3, #6bdfb0); border-color: #2f6b55; background: #15241f; }
-      .arrangement-panel .step-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; background: none; color: inherit; border: 0; font: inherit; text-align: left; }
-      .arrangement-panel .step-fold b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-      .arrangement-panel .step-fold .sec-chev { flex: none; transition: transform 0.15s; }
-      .arrangement-panel .chain-step.folded .step-fold .sec-chev { transform: rotate(-90deg); }
-      .arrangement-panel .chain-step.folded > :not(.step-head) { display: none; }
-      .arrangement-panel .step-where { flex: none; padding: 1px 6px; border-radius: 8px; background: #1e2440; color: var(--accent); font-size: 11px; }
-      .arrangement-panel .chain-step.off > :not(.step-head) { display: none; }
-      .arrangement-panel .chain-step.off .step-head b { color: var(--faint); text-decoration: line-through; }
-      .arrangement-panel .only-box { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
-      .arrangement-panel .only { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: var(--s2); min-height: 40px; }
-      .arrangement-panel .only-name { color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
-      .arrangement-panel .only-pick { min-width: 0; height: 36px; padding: 0 var(--s2); background: #0a0b12; color: var(--text); border: 1px solid var(--line2); border-radius: var(--r1); font: inherit; font-size: 13px; }
+      :is(.arrangement-panel, .focus-bar) .apply { display: flex; flex-direction: column; gap: 4px; }
+      :is(.arrangement-panel, .focus-bar) .apply-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 2px; }
+      :is(.arrangement-panel, .focus-bar) .apply-chip .path-preview { width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+      :is(.arrangement-panel, .focus-bar) .apply-chip .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+      :is(.arrangement-panel, .focus-bar) .apply-name { flex: 0 0 100%; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
+      :is(.arrangement-panel, .focus-bar) .apply-chip { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); background: var(--raised); color: inherit; border: 1px solid var(--line2); border-radius: 18px; font: inherit; font-size: 12.5px; white-space: nowrap; }
+      :is(.arrangement-panel, .focus-bar) .apply-chip:active { background: #26305e; border-color: var(--accent); }
+      :is(.arrangement-panel, .focus-bar) .step-button { min-width: 36px; height: 32px; padding: 0 6px; background: transparent; color: var(--dim); border: 1px solid var(--line2); border-radius: var(--r1); font: inherit; font-size: 13px; }
+      :is(.arrangement-panel, .focus-bar) .step-button:disabled { opacity: 0.3; }
+      :is(.arrangement-panel, .focus-bar) .step-toggle { min-width: 40px; height: 32px; padding: 0 6px; background: transparent; color: var(--faint); border: 1px solid var(--line2); border-radius: 16px; font: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+      :is(.arrangement-panel, .focus-bar) .step-toggle.on { color: var(--b3, #6bdfb0); border-color: #2f6b55; background: #15241f; }
+      :is(.arrangement-panel, .focus-bar) .step-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; background: none; color: inherit; border: 0; font: inherit; text-align: left; }
+      :is(.arrangement-panel, .focus-bar) .step-fold b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      :is(.arrangement-panel, .focus-bar) .step-fold .sec-chev { flex: none; transition: transform 0.15s; }
+      :is(.arrangement-panel, .focus-bar) .chain-step.folded .step-fold .sec-chev { transform: rotate(-90deg); }
+      :is(.arrangement-panel, .focus-bar) .chain-step.folded > :not(.step-head) { display: none; }
+      :is(.arrangement-panel, .focus-bar) .step-where { flex: none; padding: 1px 6px; border-radius: 8px; background: #1e2440; color: var(--accent); font-size: 11px; }
+      :is(.arrangement-panel, .focus-bar) .chain-step.off > :not(.step-head) { display: none; }
+      :is(.arrangement-panel, .focus-bar) .chain-step.off .step-head b { color: var(--faint); text-decoration: line-through; }
+      :is(.arrangement-panel, .focus-bar) .only-box { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
+      :is(.arrangement-panel, .focus-bar) .only { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: var(--s2); min-height: 40px; }
+      :is(.arrangement-panel, .focus-bar) .only-name { color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
+      :is(.arrangement-panel, .focus-bar) .only-pick { min-width: 0; height: 36px; padding: 0 var(--s2); background: #0a0b12; color: var(--text); border: 1px solid var(--line2); border-radius: var(--r1); font: inherit; font-size: 13px; }
       .components-add { padding: var(--s1) var(--s3) var(--s3); }
       .components-add .chip svg.icon { color: var(--b1, #ffc46b); }
       /* Inputs: pads for gestures, a slider for the rest. */
@@ -1568,7 +1608,7 @@
       </nav>
       <div id="sceneView">
           <div id="hearHint" hidden>Tap anywhere to hear the scene</div>
-        <canvas id="view" aria-label="The scene: touch a circle to select and tap it, keep holding to hold"></canvas>
+        <canvas id="view" aria-label="The scene: in Edit, touch something to choose it and edit it; in Play, touch to play"></canvas>
         <section id="looper" aria-label="The pad: play, loop and bend"></section>
         <section id="patch" class="graph-sheet" data-panel="graph" aria-label="Graph" hidden></section>
       </div>

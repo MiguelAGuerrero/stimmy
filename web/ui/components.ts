@@ -68,16 +68,21 @@ function formulaField(label: string, value: Formula, set: (formula: Formula) => 
 }
 
 /** How the controls are built: the library, and whether a slider changes the picture as it is dragged (a small group) or once let go. */
-interface Ui {
+export interface Ui {
   readonly registry: Registry;
   readonly live: boolean;
+}
+
+/** How a group's controls are built: live while it is small enough to make afresh as a slider moves. */
+export function uiFor(definition: EntityDefinition, name: string, registry: Registry): Ui {
+  return { registry, live: madeCount(definition, name) <= LIVE_UP_TO };
 }
 
 /** The most shapes a group may make and still follow a slider as it is dragged: making it again costs about half a millisecond a shape on a laptop. */
 const LIVE_UP_TO = 60;
 
 /** A row of controls for an entry's knobs, as a use gives them. */
-function knobRows(use: EntryUse, ui: Ui, set: (knobs: Record<string, Formula>) => string | undefined, path: string): HTMLElement {
+export function knobRows(use: EntryUse, ui: Ui, set: (knobs: Record<string, Formula>) => string | undefined, path: string): HTMLElement {
   const entry = entryOf(use.use, ui.registry);
   const box = el("div", "knobs");
   for (const [knob, spec] of Object.entries(entry.knobs ?? {})) {
@@ -139,7 +144,7 @@ function onlyRow(step: Step, ui: Ui, set: (step: Step) => string | undefined, pa
 }
 
 /** What a step does, as its head says it: its entry's group, or set or move. */
-function verbOf(step: Step, registry: Registry): string {
+export function verbOf(step: Step, registry: Registry): string {
   if (isEntryUse(step)) {
     const group = entryOf(step.use, registry).group;
     return group === "place" ? "layout" : group;
@@ -151,7 +156,7 @@ function verbOf(step: Step, registry: Registry): string {
 const openSteps = new Map<string, boolean>();
 
 /** One step of a stack: on or off, up, down, ✕; its knobs or formulas and which copies it acts on, folded under its head. */
-function stepRow(step: Step, ui: Ui, at: { index: number; count: number }, edit: { set: (step: Step | undefined) => string | undefined; move: (by: number) => string | undefined }, path: string): HTMLElement {
+export function stepRow(step: Step, ui: Ui, at: { index: number; count: number }, edit: { set: (step: Step | undefined) => string | undefined; move: (by: number) => string | undefined }, path: string, forceOpen = false): HTMLElement {
   const on = step.off !== true;
   const toggle = smallButton(on ? "on" : "off", on ? "Switch this step off" : "Switch this step on", () => edit.set(switched(step, !on)), `step-toggle${on ? " on" : ""}`);
   toggle.setAttribute("aria-pressed", String(on));
@@ -164,7 +169,7 @@ function stepRow(step: Step, ui: Ui, at: { index: number; count: number }, edit:
   remove.setAttribute("aria-label", "Remove this step");
   remove.addEventListener("click", () => edit.set(undefined));
   const name = isEntryUse(step) ? step.use : "";
-  const open = openSteps.get(path) ?? at.index === at.count - 1;
+  const open = forceOpen || (openSteps.get(path) ?? at.index === at.count - 1);
   const fold = el("button", "step-fold", icon("down", "sec-chev"), el("span", "step-verb", verbOf(step, ui.registry)), el("b", "", name), ...(typeof step.where === "object" ? [el("span", "step-where", step.where.use)] : step.where !== undefined ? [el("span", "step-where", "where …")] : []));
   fold.type = "button";
   fold.setAttribute("aria-expanded", String(open));
@@ -201,7 +206,7 @@ function stepRow(step: Step, ui: Ui, at: { index: number; count: number }, edit:
 }
 
 /** What a copy holds, or a root: an entry's use, an arrangement, or a shape. */
-function madeBody(made: Made, ui: Ui, set: (made: Made) => string | undefined, path: string): HTMLElement {
+export function madeBody(made: Made, ui: Ui, set: (made: Made) => string | undefined, path: string): HTMLElement {
   if (isEntryUse(made)) {
     const entry = entryOf(made.use, ui.registry);
     return el("div", "made", el("p", "made-about", el("b", "", made.use), ` ${entry.about}`), knobRows(made, ui, (knobs) => set({ ...made, knobs }), path));
@@ -218,7 +223,7 @@ function madeBody(made: Made, ui: Ui, set: (made: Made) => string | undefined, p
 }
 
 /** The groups a step can come from, as the stack names them. */
-const STEP_GROUPS = [["place", "Layout"], ["turn", "Turn"], ["vary", "Vary"], ["motion", "Motion"]] as const;
+export const STEP_GROUPS = [["place", "Layout"], ["turn", "Turn"], ["vary", "Vary"], ["motion", "Motion"]] as const;
 
 function arrangementBody(arrangement: Arrangement, ui: Ui, set: (a: Arrangement) => string | undefined, path: string): HTMLElement {
   const box = el("div", "made arrangement");
@@ -295,7 +300,7 @@ function pathPreview(name: string, registry: Registry): SVGSVGElement | undefine
   return svg;
 }
 
-function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void): HTMLElement {
+export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void): HTMLElement {
   const box = el("div", "apply");
   for (const [group, label] of STEP_GROUPS) {
     const row = el("div", "apply-row", el("span", "apply-name", label));

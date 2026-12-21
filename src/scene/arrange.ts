@@ -518,8 +518,8 @@ export interface GuidePoint {
 /** `hash` held at the middle: a guide shows a layout's path, not its scatter. */
 const STEADY: Functions = { ...FUNCTIONS, hash: { fn: () => 0.5 } };
 
-/** An arrangement's layout as a function of a copy's index, its entry uses resolved; undefined for fewer than two copies or what is not an arrangement. */
-function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functions): { count: number; unguided: boolean; at: (index: number, hashed: number) => GuidePoint } | undefined {
+/** An arrangement root resolved: its entry uses followed down to the arrangement, with the knobs they gave; undefined for what is not one. */
+function resolveArrangement(root: ArrangementRoot, registry: Registry, functions: Functions): { arrangement: Arrangement; knobs: Record<string, number>; count: number; making: Making } | undefined {
   const making: Making = { registry, root: "guide", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions };
   const { parent: _parent, layer: _layer, path: _path, ...rest } = root;
   let made = rest as Made;
@@ -532,18 +532,53 @@ function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functi
   }
   if (!isArrangement(made)) return undefined;
   const count = Math.round(evaluate(made.count, scopeOf({ numbers: {}, knobs, values: {} }), functions));
-  if (!(count >= 2)) return undefined;
-  const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
+  return { arrangement: made, knobs, count, making };
+}
+
+/** A copy's numbers at index `at` (fractional between copies) of `count`, its `hash` given. */
+const copyNumbers = (at: number, count: number, hashed: number) => ({ i: at, n: count, t: at / count, u: count > 1 ? at / (count - 1) : 0, depth: 0, hash: hashed });
+
+/** An arrangement's layout as a function of a copy's index, its entry uses resolved; undefined for fewer than two copies or what is not an arrangement. */
+function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functions): { count: number; unguided: boolean; at: (index: number, hashed: number) => GuidePoint } | undefined {
+  const resolved = resolveArrangement(root, registry, functions);
+  if (resolved === undefined || !(resolved.count >= 2)) return undefined;
+  const { arrangement, knobs, count, making } = resolved;
+  const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
   const unguided = steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
   const at = (index: number, hashed: number): GuidePoint => {
-    const numbers = { i: index, n: count, t: index / count, u: index / (count - 1), depth: 0, hash: hashed };
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers, knobs, values };
+    const env = { numbers: copyNumbers(index, count, hashed), knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x!, y: values.y! };
   };
   return { count, unguided, at };
+}
+
+/**
+ * Which of an arrangement's copies its step `index` acts on, one flag a copy
+ * in order (docs/mockups/focus-edit.html, 3: the copies a step acts on, ringed):
+ * none when it is switched off, else those its selector holds for, worked
+ * out after the steps before it. Undefined for what is not an arrangement or
+ * has no such step.
+ */
+export function copiesActedOn(root: ArrangementRoot, index: number, registry: Registry): boolean[] | undefined {
+  const resolved = resolveArrangement(root, registry, FUNCTIONS);
+  if (resolved === undefined) return undefined;
+  const { arrangement, knobs, count, making } = resolved;
+  const steps = arrangement.steps ?? [];
+  const step = steps[index];
+  if (step === undefined) return undefined;
+  if (step.off === true) return Array.from({ length: count }, () => false);
+  const along = (root.path?.along ?? 0) * count;
+  return Array.from({ length: count }, (_, i) => {
+    const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
+    const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
+    const env = { numbers: copyNumbers(at_, count, hash(i)), knobs, values };
+    const doing: Doing = { values, moves: {} };
+    for (const before of steps.slice(0, index)) if (before.off !== true) runStep(before, env, doing, making);
+    return acts(step, env, making);
+  });
 }
 
 /**

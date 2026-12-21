@@ -2533,6 +2533,23 @@ In a scene of one's own, where ↶ and ↷ are in the top bar, an edit's message
 
 Checked: type check, tests, build; on an emulated iPhone 13, Apply showed the pill and the spiral stayed in view; no page errors.
 
+### Step 170: the focus bar (the owner: "Touch always selects, bar replaces the drawer, build it")
+
+The mockup `docs/mockups/focus-edit.html` built. In Edit, under the scene, a bar shows only what is on what was touched (`web/ui/focus.ts`), a level at a time:
+
+| Level | The bar | On the scene |
+|---|---|---|
+| nothing | ＋ Add, a chip per group and per other entity | every group's guide |
+| a group | its count, its steps as chips coloured by verb (off ones struck), its entry, along, ＋ to apply, All properties ›, Remove | its guide, and handles to move, turn and scale its path |
+| a step | that step's card, opened: knobs, on, order, selector | the guide bright, the copies it acts on ringed (`copiesActedOn` in `src/scene/arrange.ts`) |
+| a part | what moves it (motions and links), All N properties › | a ring on it |
+
+A touch in Edit always selects, never plays: on nothing, back to nothing; on a copy, its group, then the copy itself; on a component of the entity's own, that part. The Scene drawer is behind All properties ›. A new scene lands on ＋ Add. The handles write the path's x, y, angle and scale (`root.path`), live for groups of 60 copies or fewer. `web/ui/components.ts` exports its rows (`stepRow`, `madeBody`, `applyStrip`, `uiFor`) for the bar, and its step-card styles cover both.
+
+Not yet: part rows are read once when opened, not live; a link's driver is named only as a motion or by its source's prefix; the path's knobs live and copies flowing along it (path stage 2).
+
+Checked: type check, 541 tests (`copiesActedOn`), build, bench (Garden's step 0.08 ms). On an emulated iPhone 13: circle scene; New scene → Add → circle → ＋ → spiral → its card → back → a copy touched → the turn handle dragged, saved as angle 45 → empty space; Garden's flower chosen by a touch on a phone and at 1400 px; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

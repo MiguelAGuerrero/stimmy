@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENTRIES, LIBRARY } from "../src/library/index.ts";
-import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
+import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, copiesActedOn, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { GARDEN } from "../web/scenes/garden.ts";
 
 /** What an arrangement makes but its path (the unseen component its copies nest in, tested on its own below). */
@@ -329,4 +329,13 @@ test("a link on a path's turn turns every copy, and is kept when the group is ma
     near(places["r 1 d"]!.x, 0, "turned a quarter");
     near(places["r 1 d"]!.y, 10);
   }
+});
+
+test("copiesActedOn: the copies a step's selector holds for; none when it is off", () => {
+  const root = { count: 6, steps: [{ use: "ring" }, { use: "hues", where: { use: "every other" } }], each: { d: { kind: "disc" } } } as unknown as ArrangementRoot;
+  assert.deepEqual(copiesActedOn(root, 0, LIBRARY), [true, true, true, true, true, true]);
+  assert.deepEqual(copiesActedOn(root, 1, LIBRARY), [true, false, true, false, true, false]);
+  const off = { ...root, steps: [{ use: "ring", off: true }] } as unknown as ArrangementRoot;
+  assert.deepEqual(copiesActedOn(off, 0, LIBRARY), [false, false, false, false, false, false]);
+  assert.equal(copiesActedOn(root, 5, LIBRARY), undefined);
 });

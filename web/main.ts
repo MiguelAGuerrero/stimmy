@@ -31,7 +31,8 @@ import { byUse, link, MOTIONS, soundInput, useOf, usualProperties, type Driver, 
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { closeCrumbMenu, componentInView, setLevel } from "./ui/drill.ts";
-import { attachPick, type Pick, type Spot } from "./ui/pick.ts";
+import { attachPick, spotsAt, type Pick, type Spot } from "./ui/pick.ts";
+import { attachFocus, type Focus, type FocusBar, type PartRow } from "./ui/focus.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
@@ -39,7 +40,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from 
 import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
 import { madeCount, unmade, withArrangement } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -203,6 +204,8 @@ showHistory();
 useInputs(world.inputs);
 /** The entity the inspector, the racks panel and the keys act on. */
 let selected = Object.keys(world.entities)[0]!;
+/** The focus bar under the scene (ui/focus.ts): made once the scene view is; what a touch in Edit chooses. */
+let focusBar: FocusBar | undefined;
 // The selected entity as it runs, for the debug panel; refreshed when it is
 // rebuilt or another is selected.
 let entity = world.entities[selected]!.entity;
@@ -606,6 +609,8 @@ function rebuild(name: string, change: { definition?: EntityDefinition; racks?: 
   const live = replaceEntity(world, name, change);
   needsDraw = true;
   edited();
+  guidesShown = "";
+  if (name === selected) refreshFocus();
   if (name !== selected) return;
   entity = live.entity;
   patch = entity.patch;
@@ -1154,17 +1159,25 @@ function guidesFor(root: ArrangementRoot): Guide {
 function drawGuides(): void {
   const live = world.entities[selected];
   const roots = live?.definition.arrangements;
-  const on = live !== undefined && roots !== undefined && shell.mode === "edit" && shell.showing("scene") && shell.showing("inspector") && shownInScene(selected);
-  if (!on) {
+  const on = live !== undefined && roots !== undefined && shell.mode === "edit" && shell.showing("scene") && shownInScene(selected);
+  const focus: Focus = focusBar?.focus ?? { at: "none" };
+  // Which groups' paths show (docs/mockups/focus-edit.html): the chosen one's, or, with nothing chosen, every one while the Scene panel's lanes show.
+  const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "step" ? focus.group
+    : focus.at === "part" ? live?.definition.components?.[focus.component]?.made : undefined;
+  const names = !on ? [] : focusGroup !== undefined ? [focusGroup] : shell.showing("inspector") && focus.at === "none" ? Object.keys(roots) : [];
+  if (names.length === 0 && focus.at !== "part") {
     if (guidesShown !== "") guideMark.replaceChildren();
     guidesShown = "";
     return;
   }
   const centre = origin();
   const placed = world.placed[selected]!;
-  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
-  const drawn: { name: string; lines: string; marks: string[]; first: string | undefined }[] = [];
-  for (const [name, root] of Object.entries(roots)) {
+  const places = layout(live!.definition, exposedValues(live!.entity, live!.state), LIBRARY);
+  const toScreen = (x: number, y: number) => `${(centre.x + placed.x + x).toFixed(1)} ${(centre.y + placed.y + y).toFixed(1)}`;
+  const drawn: { name: string; lines: string; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] } }[] = [];
+  for (const name of names) {
+    const root = roots![name];
+    if (root === undefined) continue;
     // The path's own frame, its place, turn and scale (docs/path-plan.md); a lone shape has none, and sits in its parent's.
     const frame = places[pathName(name)] ?? (root.parent === undefined ? { x: 0, y: 0, angle: 0, scale: 1 } : places[root.parent]);
     if (frame === undefined) continue;
@@ -1177,9 +1190,30 @@ function drawGuides(): void {
     // Each copy's centre, where it lies on the path; the first larger, the path's way read from it.
     const marks = centres.map(at);
     if (lines.length === 0 && marks.length === 0) continue;
-    drawn.push({ name, lines: lines.map((line) => `M${line.map(at).join("L")}`).join(""), marks: marks.slice(1), first: marks[0] });
+    // An opened step: the copies it acts on, ringed.
+    let acted: string[] = [];
+    if (focus.at === "step" && typeof focus.step === "number" && focus.group === name) {
+      const flags = copiesActedOn(root, focus.step, LIBRARY) ?? [];
+      acted = marks.filter((_, i) => flags[i] === true);
+    }
+    // The chosen group's handles: its middle moves it, the round one turns it, the square scales it.
+    let handles: (typeof drawn)[number]["handles"];
+    if ((focus.at === "group" || focus.at === "applying") && focus.group === name && places[pathName(name)] !== undefined) {
+      let reach = 0;
+      for (const p of [...lines.flat(), ...centres]) reach = Math.max(reach, Math.hypot(p.x, p.y));
+      const r = Math.max(reach * frame.scale, 36) + 22;
+      handles = { ox, oy, turn: [ox + r * sin, oy - r * cos], scale: [ox + r * 0.72 * (cos - sin), oy + r * 0.72 * (sin + cos)] };
+    }
+    drawn.push({ name, lines: lines.map((line) => `M${line.map(at).join("L")}`).join(""), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }) });
   }
-  const key = `${guideDragging ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.first}|${d.marks.join()}`).join(";");
+  // A part chosen: ringed where it is.
+  let partRing: { at: string; r: number } | undefined;
+  if (focus.at === "part") {
+    const place = places[focus.component];
+    if (place !== undefined) partRing = { at: toScreen(place.x, place.y), r: Math.max(place.reach, 8) + 5 };
+  }
+  const bright = focus.at === "step";
+  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}`).join(";");
   if (key === guidesShown) return;
   guidesShown = key;
   const svg = (tag: string, attributes: Record<string, string>) => {
@@ -1187,18 +1221,38 @@ function drawGuides(): void {
     for (const [name, value] of Object.entries(attributes)) it.setAttribute(name, value);
     return it;
   };
+  const xy = (spot: string) => spot.split(" ") as [string, string];
   const dot = (spot: string, className: string) => {
-    const [x, y] = spot.split(" ");
-    return svg("circle", { cx: x!, cy: y!, class: className, r: className === "first" ? "2.25" : "1.5" });
+    const [x, y] = xy(spot);
+    return svg("circle", { cx: x, cy: y, class: className, r: className === "first" ? "2.25" : "1.5" });
   };
   const children: Element[] = [];
-  for (const { name, lines, marks, first } of drawn) {
+  for (const { name, lines, marks, first, acted, handles } of drawn) {
     const all = first === undefined ? marks : [first, ...marks];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
     const hit = svg("path", { class: "guide-hit", d: lines + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
-    const group = svg("g", { class: name === guideDragging ? "guide dragging" : "guide" });
-    group.append(hit, svg("path", { class: "guide-line", d: lines }), ...marks.map((spot) => dot(spot, "copy")), ...(first === undefined ? [] : [dot(first, "first")]));
+    const group = svg("g", { class: `guide${name === guideDragging ? " dragging" : ""}${bright ? " bright" : ""}` });
+    group.append(hit, svg("path", { class: "guide-line", d: lines }));
+    for (const spot of acted) {
+      const [x, y] = xy(spot);
+      group.append(svg("circle", { class: "acted", cx: x, cy: y, r: "9" }));
+    }
+    group.append(...marks.map((spot) => dot(spot, "copy")), ...(first === undefined ? [] : [dot(first, "first")]));
+    if (handles !== undefined) {
+      const { ox, oy, turn, scale } = handles;
+      group.append(
+        svg("line", { class: "handle-arm", x1: String(ox), y1: String(oy), x2: String(turn[0]), y2: String(turn[1]) }),
+        svg("circle", { class: "handle move", cx: String(ox), cy: String(oy), r: "10", "data-arrangement": name, "data-handle": "move" }),
+        svg("path", { class: "handle-cross", d: `M${ox - 4} ${oy}h8M${ox} ${oy - 4}v8` }),
+        svg("circle", { class: "handle turn", cx: String(turn[0]), cy: String(turn[1]), r: "8", "data-arrangement": name, "data-handle": "turn" }),
+        svg("rect", { class: "handle scale", x: String(scale[0] - 7), y: String(scale[1] - 7), width: "14", height: "14", rx: "2", "data-arrangement": name, "data-handle": "scale" }),
+      );
+    }
     children.push(group);
+  }
+  if (partRing !== undefined) {
+    const [x, y] = xy(partRing.at);
+    children.push(svg("circle", { class: "part-ring", cx: x, cy: y, r: String(partRing.r) }));
   }
   guideMark.replaceChildren(...children);
 }
@@ -1209,7 +1263,9 @@ function drawGuides(): void {
  * copy with it. Live while the group is small enough to make afresh at once.
  */
 guideMark.addEventListener("pointerdown", (event) => {
-  const name = (event.target as Element).getAttribute?.("data-arrangement");
+  const target = event.target as Element;
+  const name = target.getAttribute?.("data-arrangement");
+  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "move" | "turn" | "scale";
   const live = world.entities[selected];
   const root = name === null || name === undefined ? undefined : live?.definition.arrangements?.[name];
   // Picking, or aiming a driver from the tray: the touch is theirs.
@@ -1218,28 +1274,42 @@ guideMark.addEventListener("pointerdown", (event) => {
   event.stopPropagation();
   const entity = selected;
   const start = { x: event.clientX, y: event.clientY };
-  const from = { x: root.path?.x ?? 0, y: root.path?.y ?? 0 };
+  const from = { x: root.path?.x ?? 0, y: root.path?.y ?? 0, angle: root.path?.angle ?? 0, scale: root.path?.scale ?? 1 };
+  // Where the path's middle is on the screen: what a turn and a scale are about.
+  const box = guideMark.getBoundingClientRect();
+  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  const centre = origin();
+  const frame = places[pathName(name!)] ?? { x: 0, y: 0 };
+  const middle = { x: box.left + centre.x + world.placed[entity]!.x + frame.x, y: box.top + centre.y + world.placed[entity]!.y + frame.y };
   // A move on the screen, in the frame the path sits in: its parent's turn and scale undone.
-  const parent = root.parent === undefined ? undefined : layout(live.definition, exposedValues(live.entity, live.state), LIBRARY)[root.parent];
+  const parent = root.parent === undefined ? undefined : places[root.parent];
   const liveDrag = madeCount(live.definition, name!) <= 60;
   let moved = false;
-  const place = (x: number, y: number, final: boolean) => {
+  const write = (path: { x?: number; y?: number; angle?: number; scale?: number }, final: boolean) => {
     if (!final && !liveDrag) return;
     const now = world.entities[entity]!.definition;
     const current = now.arrangements?.[name!];
     if (current === undefined) return;
     try {
-      rebuild(entity, { definition: withArrangement(now, name!, { ...current, path: { ...current.path, x: Math.round(x), y: Math.round(y) } }) });
+      rebuild(entity, { definition: withArrangement(now, name!, { ...current, path: { ...current.path, ...path } }) });
     } catch (error) {
       console.warn(error);
     }
   };
-  const to = (e: PointerEvent) => {
+  const next = (e: PointerEvent) => {
+    if (handle === "turn") {
+      const a = Math.atan2(e.clientY - middle.y, e.clientX - middle.x) - Math.atan2(start.y - middle.y, start.x - middle.x);
+      return { angle: Math.round(from.angle + (a * 180) / Math.PI) };
+    }
+    if (handle === "scale") {
+      const d = Math.hypot(e.clientX - middle.x, e.clientY - middle.y) / Math.max(Math.hypot(start.x - middle.x, start.y - middle.y), 1);
+      return { scale: Math.round(Math.min(Math.max(from.scale * d, 0.05), 20) * 100) / 100 };
+    }
     const [dx, dy] = [e.clientX - start.x, e.clientY - start.y];
-    if (parent === undefined) return { x: from.x + dx, y: from.y + dy };
+    if (parent === undefined) return { x: Math.round(from.x + dx), y: Math.round(from.y + dy) };
     const turn = (-parent.angle * Math.PI) / 180;
     const [cos, sin] = [Math.cos(turn) / parent.scale, Math.sin(turn) / parent.scale];
-    return { x: from.x + dx * cos - dy * sin, y: from.y + dx * sin + dy * cos };
+    return { x: Math.round(from.x + dx * cos - dy * sin), y: Math.round(from.y + dx * sin + dy * cos) };
   };
   const move = (e: PointerEvent) => {
     if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
@@ -1248,8 +1318,7 @@ guideMark.addEventListener("pointerdown", (event) => {
       guideDragging = name!;
       guidesShown = "";
     }
-    const at = to(e);
-    place(at.x, at.y, false);
+    write(next(e), false);
   };
   const up = (e: PointerEvent) => {
     window.removeEventListener("pointermove", move);
@@ -1257,14 +1326,9 @@ guideMark.addEventListener("pointerdown", (event) => {
     window.removeEventListener("pointercancel", up);
     guideDragging = undefined;
     guidesShown = "";
-    if (moved) {
-      const at = to(e);
-      place(at.x, at.y, true);
-      return;
-    }
-    // A touch: the path selected, its group's folder open.
-    focusComponent(entity, pathName(name!));
-    showPanels();
+    if (moved) return write(next(e), true);
+    // A touch on the line, not a drag: as a touch on the scene there (a copy under it, its group or the copy).
+    if (handle === "line" && entity === selected) chooseAt(e.clientX, e.clientY, name!);
     needsDraw = true;
   };
   window.addEventListener("pointermove", move);
@@ -1273,6 +1337,7 @@ guideMark.addEventListener("pointerdown", (event) => {
 });
 
 function markSelection(): void {
+  placeFocus();
   drawGuides();
   placeTray();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
@@ -1339,6 +1404,102 @@ pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
 // strip under the scene. A chip arms it; a touch on a shape, or on a property
 // row in the Inspector, links it (ui/links.ts), and a toast says what was made.
 const sceneView = document.querySelector<HTMLElement>("#sceneView")!;
+
+// The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): in Edit, a touch
+// in the scene chooses what to edit, and the bar under the scene shows only
+// what is on it. Every property is behind "All properties", the Scene drawer.
+focusBar = attachFocus({
+  registry: LIBRARY,
+  definition: () => world.entities[selected]!.definition,
+  change: (definition) => {
+    try {
+      rebuild(selected, { definition });
+      return undefined;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  },
+  announce: (text) => say(text),
+  others: () => Object.keys(world.entities)
+    .filter((name) => name !== selected && world.copies[name] === undefined && world.entities[name]!.parent === undefined)
+    .slice(0, 8)
+    .map((name) => ({ name, label: labelOf(name) })),
+  chooseEntity: (name) => select(name),
+  part: (component) => {
+    const live = world.entities[selected]!;
+    const use = live.definition.components?.[component];
+    if (use === undefined) return { rows: [], all: 0 };
+    const properties = componentProperties(use, LIBRARY);
+    const values = exposedValues(live.entity, live.state);
+    const rows: PartRow[] = [];
+    for (const [key, spec] of Object.entries(properties)) {
+      const value = values[`${component}.${key}`];
+      if (value === undefined) continue;
+      const link = live.definition.links.find((l) => l.to === `${component}.${key}`);
+      const moving = Math.abs(value - spec.rest) > 1e-3 * Math.max(1, Math.abs(spec.rest));
+      if (!moving && link === undefined) continue;
+      const min = spec.range?.min ?? Math.min(0, spec.rest, value);
+      const max = spec.range?.max ?? Math.max(1, Math.abs(spec.rest) * 2, value);
+      rows.push({ property: key, label: (spec as { label?: string }).label ?? key, value, rest: spec.rest, min, max, ...(link === undefined ? {} : { by: link.from.startsWith("~") ? "motion" : link.from.split("/")[0]! }) });
+    }
+    return { rows, all: Object.keys(properties).length };
+  },
+  openAll: (component) => {
+    if (component !== undefined && world.entities[selected]!.definition.components?.[component] !== undefined) focusComponent(selected, component);
+    if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
+    showPanels();
+  },
+  moved: () => {
+    guidesShown = "";
+    markShown = "";
+    needsDraw = true;
+  },
+});
+document.querySelector<HTMLElement>("#centre")!.append(focusBar.element);
+/** The bar drawn again after an edit or an undo, once no slider is held. */
+function refreshFocus(): void {
+  if (focusBar === undefined) return;
+  if (dragging()) return whenSettled(refreshFocus);
+  focusBar.refresh();
+}
+/** Whether the bar shows: in Edit, under the scene, while no drawer stands over it. */
+let focusShown: boolean | undefined;
+function placeFocus(): void {
+  if (focusBar === undefined) return;
+  const shown = shell.mode === "edit" && shell.showing("scene") && shell.covering() === undefined && !(phone.matches && shell.showing("graph"));
+  if (shown === focusShown) return;
+  focusShown = shown;
+  focusBar.element.hidden = !shown;
+  requestAnimationFrame(() => resize());
+}
+// In Edit a touch in the scene chooses (docs/mockups/focus-edit.html): a group's copy chooses its group, a
+// second touch in it the copy; a thing of its own, that thing; nothing, nothing. Playing is Play's.
+sceneView.addEventListener("pointerdown", (event) => {
+  if (shell.mode !== "edit" || event.target !== canvas || pickControl?.on === true || focusBar === undefined) return;
+  event.stopPropagation();
+  event.preventDefault();
+  const active = document.activeElement;
+  if (active instanceof HTMLInputElement || active instanceof HTMLSelectElement) active.blur();
+  chooseAt(event.clientX, event.clientY);
+}, { capture: true });
+/** What a touch at (x, y) on the page chooses, for the focus bar. */
+function chooseAt(clientX: number, clientY: number, line?: string): void {
+  if (focusBar === undefined) return;
+  const box = sceneView.getBoundingClientRect();
+  const hits = spotsAt(clientX - box.left, clientY - box.top, spots());
+  const hit = hits[0];
+  // Nothing there but a path's line: its group.
+  if (hit === undefined) return focusBar.set(line === undefined ? { at: "none" } : { at: "group", group: line });
+  if (hit.entity !== selected) select(hit.entity);
+  const definition = world.entities[hit.entity]!.definition;
+  const group = definition.components?.[hit.component]?.made;
+  const focus = focusBar.focus;
+  if (group === undefined) return focusBar.set({ at: "part", component: hit.component });
+  const inGroup = ((focus.at === "group" || focus.at === "step" || focus.at === "applying") && focus.group === group)
+    || (focus.at === "part" && definition.components?.[focus.component]?.made === group);
+  focusBar.set(inGroup ? { at: "part", component: hit.component } : { at: "group", group });
+}
+
 /** The colour of each motion's chip and tag. */
 const MOTION_COLOURS: Readonly<Record<string, string>> = { breathes: "#b08cff", tremble: "#ffc46b", pulse: "#ff8c9a", swell: "#6bdfb0", swing: "#7fb0ff", tint: "#ff7a6b" };
 /** What the tray calls a motion, and what a new one is named. */
@@ -1625,6 +1786,7 @@ await renderer.init();
 function select(name: string): void {
   if (name === selected) return;
   selected = name;
+  focusBar?.set({ at: "none" });
   // Lanes are armed on one entity: choosing another puts them down.
   if (lanesArmed.targets.length > 0 && lanesArmed.entity !== name) {
     lanesArmed = { entity: "", targets: [] };
@@ -1715,12 +1877,7 @@ resize();
 requestAnimationFrame(frame);
 
 // A new scene: the Scene panel open on its library, so the first thing to do is add to it.
-if (sceneArrived?.add === true && shell.mode === "edit") {
-  requestAnimationFrame(() => {
-    if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
-    requestAnimationFrame(() => document.querySelector<HTMLElement>("#inspector .add-components")?.click());
-  });
-}
+if (sceneArrived?.add === true && shell.mode === "edit") focusBar.set({ at: "adding" });
 
 // Offline and installable: the service worker (public/sw.js) stores the page
 // and its files. Only in the built site: in development it would serve stale
