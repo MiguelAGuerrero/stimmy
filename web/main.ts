@@ -1452,7 +1452,12 @@ const toast = Object.assign(document.createElement("div"), { className: "link-to
 toast.setAttribute("role", "status");
 sceneView.append(toast);
 let toastTimer = 0;
-function say(text: string, actions: readonly { label: string; run: () => void }[] = []): void {
+function say(text: string, given: readonly { label: string; run: () => void }[] = []): void {
+  // A scene of one's own has ↶ in the top bar: its Undo is not repeated here, and what was done is said in a
+  // small pill that touches pass through and that soon goes, so the scene stays in view.
+  const quiet = !document.querySelector<HTMLElement>("#docTools")!.hidden;
+  const actions = quiet ? given.filter((action) => action.label !== "Undo") : given;
+  toast.classList.toggle("quiet", quiet && actions.length === 0);
   toast.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
   for (const action of actions) {
     const button = Object.assign(document.createElement("button"), { type: "button", textContent: action.label });
@@ -1464,7 +1469,7 @@ function say(text: string, actions: readonly { label: string; run: () => void }[
   }
   toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (toast.hidden = true), actions.length > 0 ? 6000 : 4500);
+  toastTimer = window.setTimeout(() => (toast.hidden = true), actions.length > 0 ? 6000 : toast.classList.contains("quiet") ? 1800 : 4500);
 }
 /** Put `entity` back as it was before an edit: its definition and the racks it ran. */
 function undo(entity: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }): void {

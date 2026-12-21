@@ -2527,6 +2527,12 @@ See docs/path-plan.md. Not yet (stage 2): the layout's knobs and along driven li
 
 Checked: type check, 540 tests (path nesting, its place turning and scaling the copies, along, a link on its turn kept and live, an edit in its lane kept on the arrangement), build, bench (Garden's step 0.13 ms, 0.10 before). On an emulated iPhone 13: spiral of circles; dragged by its line, saved as x 48, y −24; tapped, its folder with along; its lanes with link buttons; no page errors.
 
+### Step 169: what was done said small (the owner: "the undo button is taking valuable preview space")
+
+In a scene of one's own, where ↶ and ↷ are in the top bar, an edit's message ("circle repeated") no longer repeats Undo in a bar across the top of the scene: it is a small pill in the corner, touches passing through it, gone in under two seconds (`say` in `web/main.ts`, `.link-toast.quiet`). Built-in scenes, with no top-bar undo, keep the bar and its Undo.
+
+Checked: type check, tests, build; on an emulated iPhone 13, Apply showed the pill and the spiral stayed in view; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
