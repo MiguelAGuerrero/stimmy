@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENTRIES, LIBRARY } from "../src/library/index.ts";
-import { arrange, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
+import { arrange, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { GARDEN } from "../web/scenes/garden.ts";
 
 const near = (a: number, b: number, why = "") => assert.ok(Math.abs(a - b) < 1e-9, `${why} ${a} ≠ ${b}`);
@@ -250,4 +250,22 @@ test("guideOf: a step switched off is left out of the guide", () => {
   const line = guideOf(on, LIBRARY)[0]!;
   assert.equal(line[line.length - 1]!.x, 50);
   assert.equal(guideOf(off, LIBRARY).length, 0);
+});
+
+test("copyCentres: a mark on each copy, where the copy is made, on its guide", () => {
+  for (const use of ["ring", "spiral", "jitter"]) {
+    const root = placed(use);
+    const marks = copyCentres(root, LIBRARY);
+    const made = Object.values(arrange("g", root, LIBRARY));
+    assert.equal(marks.length, 12, use);
+    marks.forEach((mark, i) => {
+      near(rest(made[i]!, "x") ?? 0, mark.x, `${use} ${i} x`);
+      near(rest(made[i]!, "y") ?? 0, mark.y, `${use} ${i} y`);
+    });
+  }
+  // On the guide: a spiral's copies lie on its path.
+  const line = guideOf(placed("spiral"), LIBRARY)[0]!;
+  for (const mark of copyCentres(placed("spiral"), LIBRARY)) {
+    assert.ok(line.some((p) => Math.hypot(p.x - mark.x, p.y - mark.y) < 1e-6), "on the line");
+  }
 });

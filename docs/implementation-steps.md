@@ -2499,6 +2499,13 @@ Asked: "The layouts should have guide lines generated from the path representing
 
 Checked: type check, tests (3 new for guides), build. On an emulated iPhone 13: the top bar 390 of 390 px; New scene landed in Edit with the library open; circle added, spiral applied, its guide drawn; Play, the pad's grip folding and opening, Edit back from the pad; Garden with no errors.
 
+### Step 166: each copy's centre marked on its guide (the owner: "ensure that the center of each component is shown where it lies on the guide line")
+
+- `copyCentres` (`src/scene/arrange.ts`): where each copy of an arrangement sits at rest, worked out as the copies are (its real `hash`, moves left out), sharing `layoutPath` with `guideOf`. On a path layout the marks lie on the guide; jitter moves them off it by as much as it moves the copies.
+- `drawGuides` (`web/main.ts`) marks each centre as a small ring with a dark edge, seen over light shapes, the first copy filled; up to 400 marks a guide.
+
+Checked: type check, tests (1 new: the marks are where the copies are made, and on the spiral's line), build. On an emulated iPhone 13: star with spiral, then jitter, 12 marks each on a star's centre; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

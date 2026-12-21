@@ -470,6 +470,45 @@ export interface GuidePoint {
 /** `hash` held at the middle: a guide shows a layout's path, not its scatter. */
 const STEADY: Functions = { ...FUNCTIONS, hash: { fn: () => 0.5 } };
 
+/** An arrangement's layout as a function of a copy's index, its entry uses resolved; undefined for fewer than two copies or what is not an arrangement. */
+function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functions): { count: number; at: (index: number, hashed: number) => GuidePoint } | undefined {
+  const making: Making = { registry, root: "guide", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions };
+  const { parent: _parent, layer: _layer, ...rest } = root;
+  let made = rest as Made;
+  let knobs: Record<string, number> = {};
+  for (let k = 0; k < 64 && isEntryUse(made); k++) {
+    const entry = entryOf(made.use, registry);
+    if (makesStep(entry.makes) || isSelectMade(entry.makes)) return undefined;
+    knobs = knobValues(made.use, entry, made.knobs, scopeOf({ numbers: {}, knobs, values: {} }), functions);
+    made = entry.makes as Made;
+  }
+  if (!isArrangement(made)) return undefined;
+  const count = Math.round(evaluate(made.count, scopeOf({ numbers: {}, knobs, values: {} }), functions));
+  if (!(count >= 2)) return undefined;
+  const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
+  const at = (index: number, hashed: number): GuidePoint => {
+    const numbers = { i: index, n: count, t: index / count, u: index / (count - 1), depth: 0, hash: hashed };
+    const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
+    const env = { numbers, knobs, values };
+    const doing: Doing = { values, moves: {} };
+    for (const step of steps) runStep(step, env, doing, making);
+    return { x: values.x!, y: values.y! };
+  };
+  return { count, at };
+}
+
+/**
+ * Where each copy of an arrangement sits, at rest (moves left out), in the
+ * arrangement's frame: the points its guide passes through, marked on it.
+ * Worked out as the copies are, `hash` and all, so a jittered copy's mark is
+ * where it is, off the path by its jitter.
+ */
+export function copyCentres(root: ArrangementRoot, registry: Registry): GuidePoint[] {
+  const path = layoutPath(root, registry, FUNCTIONS);
+  if (path === undefined) return [];
+  return Array.from({ length: path.count }, (_, i) => path.at(i, hash(i)));
+}
+
 /**
  * The path an arrangement's layout traces (docs/stack-plan.md, "Guides"): its
  * steps run for a copy index that moves smoothly from the first copy to the
@@ -481,29 +520,11 @@ const STEADY: Functions = { ...FUNCTIONS, hash: { fn: () => 0.5 } };
  * to see, are left out: a lone shape, or a group of one, has no guide.
  */
 export function guideOf(root: ArrangementRoot, registry: Registry, samples = 16): GuidePoint[][] {
-  const making: Making = { registry, root: "guide", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions: STEADY };
-  const { parent: _parent, layer: _layer, ...rest } = root;
-  let made = rest as Made;
-  let knobs: Record<string, number> = {};
-  for (let k = 0; k < 64 && isEntryUse(made); k++) {
-    const entry = entryOf(made.use, registry);
-    if (makesStep(entry.makes) || isSelectMade(entry.makes)) return [];
-    knobs = knobValues(made.use, entry, made.knobs, scopeOf({ numbers: {}, knobs, values: {} }), STEADY);
-    made = entry.makes as Made;
-  }
-  if (!isArrangement(made)) return [];
-  const count = Math.round(evaluate(made.count, scopeOf({ numbers: {}, knobs, values: {} }), STEADY));
-  if (!(count >= 2)) return [];
-  const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
+  const path = layoutPath(root, registry, STEADY);
+  if (path === undefined) return [];
+  const { count } = path;
+  const at = (index: number) => path.at(index, 0.5);
   const per = Math.max(2, Math.min(samples, Math.floor(4000 / count)));
-  const at = (index: number): GuidePoint => {
-    const numbers = { i: index, n: count, t: index / count, u: index / (count - 1), depth: 0, hash: 0.5 };
-    const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers, knobs, values };
-    const doing: Doing = { values, moves: {} };
-    for (const step of steps) runStep(step, env, doing, making);
-    return { x: values.x!, y: values.y! };
-  };
   const points: GuidePoint[] = [];
   for (let k = 0; k <= (count - 1) * per; k++) points.push(at(k / per));
   // How far apart whole copies are, on average: a step between samples much longer than its share is a jump.

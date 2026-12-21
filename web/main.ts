@@ -39,7 +39,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from 
 import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
 import { unmade } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -1129,18 +1129,25 @@ guideMark.setAttribute("class", "guide-mark");
 guideMark.setAttribute("aria-hidden", "true");
 canvas.after(guideMark);
 let guidesShown = "";
-const guideCache = new WeakMap<ArrangementRoot, readonly GuidePoint[][]>();
-function guidesFor(root: ArrangementRoot): readonly GuidePoint[][] {
-  let lines = guideCache.get(root);
-  if (lines === undefined) {
+/** A guide: its lines, and the copies' centres marked on it. */
+interface Guide {
+  readonly lines: readonly GuidePoint[][];
+  readonly centres: readonly GuidePoint[];
+}
+/** Marks past this many are left out: a field of thousands would bury the guide. */
+const MARKS_UP_TO = 400;
+const guideCache = new WeakMap<ArrangementRoot, Guide>();
+function guidesFor(root: ArrangementRoot): Guide {
+  let guide = guideCache.get(root);
+  if (guide === undefined) {
     try {
-      lines = guideOf(root, LIBRARY);
+      guide = { lines: guideOf(root, LIBRARY), centres: copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO) };
     } catch {
-      lines = [];
+      guide = { lines: [], centres: [] };
     }
-    guideCache.set(root, lines);
+    guideCache.set(root, guide);
   }
-  return lines;
+  return guide;
 }
 function drawGuides(): void {
   const live = world.entities[selected];
@@ -1156,6 +1163,7 @@ function drawGuides(): void {
   const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
   const paths: string[] = [];
   const starts: string[] = [];
+  const marks: string[] = [];
   for (const root of Object.values(roots)) {
     const frame = root.parent === undefined ? { x: 0, y: 0, angle: 0, scale: 1 } : places[root.parent];
     if (frame === undefined) continue;
@@ -1164,25 +1172,26 @@ function drawGuides(): void {
     const ox = centre.x + placed.x + frame.x;
     const oy = centre.y + placed.y + frame.y;
     const at = (p: GuidePoint) => `${(ox + (p.x * cos - p.y * sin) * frame.scale).toFixed(1)} ${(oy + (p.x * sin + p.y * cos) * frame.scale).toFixed(1)}`;
-    const lines = guidesFor(root);
+    const { lines, centres } = guidesFor(root);
     for (const line of lines) paths.push(`M${line.map(at).join("L")}`);
-    // Where the first copy sits: the path's way is read from it.
-    if (lines[0] !== undefined) starts.push(at(lines[0][0]!));
+    // Each copy's centre, where it lies on the path; the first filled, the path's way read from it.
+    centres.forEach((centre, i) => (i === 0 ? starts : marks).push(at(centre)));
   }
-  const key = paths.join("") + starts.join();
+  const key = `${paths.join("")}|${starts.join()}|${marks.join()}`;
   if (key === guidesShown) return;
   guidesShown = key;
   const path = document.createElementNS(SVG, "path");
   path.setAttribute("d", paths.join(""));
-  const dots = starts.map((spot) => {
+  const dot = (spot: string, className: string) => {
     const [x, y] = spot.split(" ");
-    const dot = document.createElementNS(SVG, "circle");
-    dot.setAttribute("cx", x!);
-    dot.setAttribute("cy", y!);
-    dot.setAttribute("r", "3");
-    return dot;
-  });
-  guideMark.replaceChildren(path, ...dots);
+    const it = document.createElementNS(SVG, "circle");
+    it.setAttribute("cx", x!);
+    it.setAttribute("cy", y!);
+    it.setAttribute("class", className);
+    it.setAttribute("r", className === "first" ? "4" : "3");
+    return it;
+  };
+  guideMark.replaceChildren(path, ...marks.map((spot) => dot(spot, "copy")), ...starts.map((spot) => dot(spot, "first")));
 }
 
 function markSelection(): void {
