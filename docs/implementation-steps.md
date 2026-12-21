@@ -2250,6 +2250,15 @@ Checked: type check, 453 tests (6 new: the pad plays a kit's sounds in its order
 - With no kit and a wind-up kept, + Kit makes Kit 1 with it; a sound made then joins Kit 1; deleting the wind-up takes it out of Kit 1, and Undo puts it back in its place.
 - No page errors. On a desktop the tempo shows 70 and the Sounds tab shows the kit.
 
+### Step 145: loops land strictly on the grid and last whole bars (the owner's request)
+
+The owner: "Sometimes when using the looper, my beats don't come out in sync of what I want them to." Asked, they said hits land a bit early or late and the loop's length is off. A plan for a loop editor was drawn first (`docs/loop-editor-plan.md`, mockup `docs/mockups/loop-editor.html`); of its two open questions the owner decided: "Recording should be strict to grid alignment and loop lengths should be whole bars."
+- **Strict** (`alignAdaptive(…, strict)`, `web/sources/tempo.ts`): with the grid on, every hit's start lands on the nearest line of its beat's grid however far off it was played. Before, a hit further than the tolerance stayed as played. Each beat still chooses eighths, sixteenths or triplets; strict, a far tap counts by its real distance, so the grid nearest it wins rather than the plainest pulling it onto the hit before it. A release or a change of strength still moves only when close to a line, so a hold keeps about the length it was played.
+- **Whole bars** (`fitBars`, `web/sources/loop.ts`, through `Align.bar`): a loop's length, already rounded to whole beats, is fitted to bars of 4. A loop of 1 or 2 beats repeats to fill a bar, keeping what it was made from, so ½ brings the short one back. Any other length goes to the nearest whole bar, at least one: made longer, the end is silent; made shorter, a hit that starts past the new end is the pattern played again and goes with the rest of its mark, and a hold still down there is let go at the end.
+- **Mix's grid** reads grid on or grid off (was grid auto). Off, a loop keeps the timing and length as played, as before.
+
+Checked: type check, 457 tests (4 new: strict starts and loose releases; 5 beats to 4, the fifth hit dropped, 7 to 8; a hold past a shortened end; 2 beats repeated to a bar and halved back, 3 to 4), build. In Chromium on an emulated iPhone 13 (Circle, Soft): five taps on small circle, a little off, ● Loop let go late, gave a 4-beat loop; two taps a beat apart gave a 4-beat loop with a hit on each beat. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

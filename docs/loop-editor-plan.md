@@ -63,6 +63,5 @@ This is where "different sounds or components drive signals" comes in. A loop th
 
 ## Open
 
-- **Should recording itself be stricter?** A Grid setting of *strict* (every hit onto the nearest line, nothing left as played) would fix most early or late hits before the editor is even opened. Recommended: yes, as a third Grid choice beside auto and off in Mix's header.
-- **Should a loop's length round to whole bars** when it is within a beat of one? That would fix most length errors at the moment of recording. Recommended: yes, for loops of 3 beats or more.
+- **Recording is now strict, and lengths are whole bars** (decided by the owner, built in step 145): every hit's start lands on its beat's grid, and a loop is fitted to whole bars. The editor is still for what strict snapping gets wrong (a hit on the wrong line) and for shaping a loop by hand.
 - Loops are live only (`docs/loops-plan.md`). An edited loop is lost on reload like any other. Keeping loops in a kit would be its own step.
