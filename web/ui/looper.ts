@@ -411,7 +411,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   /** The grid the loops land on, if it is on. */
   const alignNow = () => {
     const tolerance = toleranceAt(hooks.period());
-    // Strict, and whole bars (the owner, step 145): every hit on a line, every loop whole bars.
+    // Strict, and whole bars (the owner, step 146): every hit on a line, every loop whole bars.
     return aligned ? { place: (times: readonly number[], votes: readonly boolean[]) => alignAdaptive(times, votes, tolerance, true), beat: 1, bar: BEATS_PER_BAR } : undefined;
   };
   // ---- Loops ----

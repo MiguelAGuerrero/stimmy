@@ -2250,7 +2250,19 @@ Checked: type check, 453 tests (6 new: the pad plays a kit's sounds in its order
 - With no kit and a wind-up kept, + Kit makes Kit 1 with it; a sound made then joins Kit 1; deleting the wind-up takes it out of Kit 1, and Undo puts it back in its place.
 - No page errors. On a desktop the tempo shows 70 and the Sounds tab shows the kit.
 
-### Step 145: loops land strictly on the grid and last whole bars (the owner's request)
+### Step 145: kits as a toolbar on the sound list (the owner's report)
+
+The owner, on a phone, after step 144: "I lost the ability to assign signals to sounds. Previously, there was a list with these phase diagrams for each, but now it's opaque." The Sounds panel opened on Kits, which hid the list of sounds with their marks, and a kit's pad showed only names. Asked, the owner said a kit should be "just a group of sounds to be played in a session" that "scopes what I see in the sounds panel ... just a toolbar, not its own separate view", with a toolbar in place of the chips.
+- **No Kits view, no Kits | All sounds switch, no filter chips.** The Sounds panel is the list again, each sound with its marks over its waveform, as before kits.
+- **The kit is in the toolbar** (`web/ui/kits.ts`): a picker before Even out, Make and Import. Choosing a kit loads it, as the pad's chip does, and the list shows its sounds in its pad's order; All sounds shows every sound. The picker also holds the starters and "+ New kit from what plays".
+- **⋯ beside it opens the kit's settings** under the toolbar: name, scene, tempo, its sounds ticked from the library, and Delete kit. With no kit, it offers a new kit from what plays.
+- **The chosen sound's place in the kit is a toolbar over the list:** ↑ and ↓ (earlier, later on the pad), Starts, and Take out. They replace the kit editor's pad grid and its buttons.
+- A sound imported or made while a kit is loaded still joins it, so the kit is the context the list is edited in.
+- The Play chip and picker, loading, starters, the toast and Undo are as in step 144.
+
+Checked: type check, 453 tests, build. On an emulated iPhone 13: Soft is loaded at the first visit and the list shows its four sounds with their marks; Bubble chosen, then ↑, moves it first (kept as Soft (yours)); Pop unticked under ⋯ leaves the list; All sounds shows all four again, and the Play chip says All sounds. No page errors.
+
+### Step 146: loops land strictly on the grid and last whole bars (the owner's request)
 
 The owner: "Sometimes when using the looper, my beats don't come out in sync of what I want them to." Asked, they said hits land a bit early or late and the loop's length is off. A plan for a loop editor was drawn first (`docs/loop-editor-plan.md`, mockup `docs/mockups/loop-editor.html`); of its two open questions the owner decided: "Recording should be strict to grid alignment and loop lengths should be whole bars."
 - **Strict** (`alignAdaptive(…, strict)`, `web/sources/tempo.ts`): with the grid on, every hit's start lands on the nearest line of its beat's grid however far off it was played. Before, a hit further than the tolerance stayed as played. Each beat still chooses eighths, sixteenths or triplets; strict, a far tap counts by its real distance, so the grid nearest it wins rather than the plainest pulling it onto the hit before it. A release or a change of strength still moves only when close to a line, so a hold keeps about the length it was played.

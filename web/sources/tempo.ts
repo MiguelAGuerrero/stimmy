@@ -83,7 +83,7 @@ export interface Aligned {
  * Align times (in beats, on the shared clock). Only those marked as `votes`
  * choose their beat's grid (a tap's start; a release follows); every time is
  * moved to its beat's grid if within `tolerance` beats of a line. `strict`
- * (the looper's rule since step 145): every vote lands on its grid's nearest
+ * (the looper's rule since step 146): every vote lands on its grid's nearest
  * line however far it was; a release or a change of strength still moves only
  * when close, so a hold keeps about the length it was played.
  */
