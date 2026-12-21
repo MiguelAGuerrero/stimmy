@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { driveAt, driveGain, BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
+import { channelsToKeep, panGains, unisonPan, driveAt, driveGain, BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
 import { checkMarks } from "../web/sources/clip.ts";
+import { wavFile } from "../web/audio/example.ts";
 import { midiOf, newPhrase, noteAt, phraseLength, phraseMarks, phraseNotes, placeNote, setStrength, shotMarks, stepSeconds, stretchNote, withBars, type Phrase } from "../web/sources/phrase.ts";
 
 const words = { moment: "hit", span: "note" };
@@ -57,6 +58,7 @@ test("a recipe kept before layers comes back as one layer, at its note, sounding
   assert.ok(Math.abs(layers[0]!.slideTime - (old.attack + old.decay)) < 1e-9);
   assert.equal(layers[0]!.snap, 0);
   assert.equal(layers[0]!.drive, 0);
+  assert.equal(layers[0]!.width, 0);
   // A low-pass that stays put, as every voice had then.
   assert.equal(layers[0]!.filter, "lowpass");
   assert.equal(layers[0]!.sweep, 0);
@@ -239,4 +241,33 @@ test("drive rounds a loud wave off and lifts a quiet one, keeping its sign and s
     // A loud one is squeezed: twice the input is much less than twice the output.
     assert.ok(driveAt(0.8, drive) < 2 * driveAt(0.4, drive));
   }
+});
+
+test("width spreads unison copies evenly from left to right, the middle copy full on both sides", () => {
+  assert.equal(unisonPan(0, 1, 1), 0);
+  assert.deepEqual([0, 1, 2].map((i) => unisonPan(i, 3, 0)), [-0, 0, 0]);
+  assert.deepEqual([0, 1, 2].map((i) => unisonPan(i, 3, 1)), [-1, 0, 1]);
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => unisonPan(i, 5, 0.5)), [-0.5, -0.25, 0, 0.25, 0.5]);
+  assert.deepEqual(panGains(0), [1, 1]);
+  assert.deepEqual(panGains(-1), [1, 0]);
+  assert.deepEqual(panGains(0.5), [0.5, 1]);
+});
+
+test("a bake keeps one channel when its sides are the same, both when they differ", () => {
+  const a = new Float32Array([0.1, -0.2, 0.3]);
+  assert.equal(channelsToKeep([a, new Float32Array(a)]).length, 1);
+  assert.equal(channelsToKeep([a, new Float32Array([0.1, -0.2, 0.31])]).length, 2);
+  assert.ok(Math.abs(ceilingScale([new Float32Array([0.5]), new Float32Array([-1.8])]) - BAKE_CEILING / 1.8) < 1e-6);
+});
+
+test("a WAV of two channels interleaves them and says so in its header", () => {
+  const wav = wavFile([new Float32Array([1, 0]), new Float32Array([-1, 0.5])], 8000);
+  const view = new DataView(wav.buffer);
+  assert.equal(view.getUint16(22, true), 2);
+  assert.equal(view.getUint32(28, true), 8000 * 4);
+  assert.equal(view.getUint16(32, true), 4);
+  assert.equal(view.getUint32(40, true), 8);
+  assert.deepEqual([0, 1, 2, 3].map((i) => view.getInt16(44 + i * 2, true)), [32767, -32767, 0, 16384]);
+  // One channel is as it was.
+  assert.equal(new DataView(wavFile(new Float32Array(3), 8000).buffer).getUint16(22, true), 1);
 });

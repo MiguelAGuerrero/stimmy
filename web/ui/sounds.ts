@@ -23,6 +23,7 @@ import { createClipEditor } from "./clip-editor.ts";
 import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
 import { icon } from "./icons.ts";
 import { createSynth } from "./synth.ts";
+import { channelsToKeep } from "../audio/synth.ts";
 import { phraseMarks, shotMarks, type Made } from "../sources/phrase.ts";
 import { amplitude } from "../sources/loudness.ts";
 import { applyDip, checkDip, type DipPoint } from "../sources/tame.ts";
@@ -439,7 +440,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const marks = made.kind === "shot" ? shotMarks(made.voice, words) : phraseMarks(made.phrase, hooks.period(), words, length);
     const previous = replace === undefined ? undefined : sounds.find((sound) => sound.id === replace);
     const fresh = {
-      bytes: new Blob([wavFile(samples, buffer.sampleRate)], { type: "audio/wav" }),
+      // Stereo if the bake is (a layer with width), mono if its sides are the same.
+      bytes: new Blob([wavFile(channelsToKeep(Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c))), buffer.sampleRate)], { type: "audio/wav" }),
       length,
       peaks: peaksOf(samples),
       marks,

@@ -4,7 +4,8 @@
 // wave (or noise), a filter (low-, high- or band-pass) whose cutoff can sweep,
 // a pitch that slides (over its own time, evenly or with a snap) and wobbles,
 // a gain envelope, and drive after it (saturation), with an offset from the
-// note and unison (detuned copies of itself). Layers are how one sound holds parts of different lengths and
+// note and unison (detuned copies of itself, spread across left and right).
+// Layers are how one sound holds parts of different lengths and
 // colours: a kick's short click over its long body, a snare's tone under its
 // noise, a sub under a stack of saws (the stacked layers of Omnisphere, and of
 // a drum synth's tone and noise parts). A shot is the sound played once; a
@@ -36,6 +37,8 @@ export interface Layer {
   readonly voices: number;
   /** How far apart the copies are, lowest to highest, in cents. */
   readonly spread: number;
+  /** How far the copies are spread across left and right, 0 (all in the middle) to 1 (the outer two hard left and right). */
+  readonly width: number;
   /** How far the pitch slides, in semitones; for noise, the filter slides. */
   readonly slide: number;
   /** Seconds the slide takes: short under a long decay is an 808's drop. Kept before step 134, it was the attack and decay. */
@@ -119,6 +122,7 @@ export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
   fine: { label: "Fine", min: -50, max: 50, show: (v) => (Math.round(v) === 0 ? "0" : `${v > 0 ? "+" : ""}${Math.round(v)} ¢`) },
   voices: { label: "Voices", min: 1, max: MAX_VOICES, whole: true, show: (v) => (Math.round(v) === 1 ? "one" : `${Math.round(v)}`) },
   spread: { label: "Spread", min: 0, max: 100, show: (v) => `${Math.round(v)} ¢` },
+  width: { label: "Width", min: 0, max: 1, show: (v) => (v < 0.005 ? "centre" : percent(v)) },
   slide: { label: "Slide", min: -36, max: 36, whole: true, show: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} st` },
   slideTime: { label: "Time", min: 0.005, max: 3, log: true, show: seconds },
   snap: { label: "Snap", min: 0, max: 1, show: (v) => (v < 0.005 ? "even" : percent(v)) },
@@ -136,7 +140,7 @@ export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
 export const GROUPS = {
   tone: ["bright", "edge", "sweep", "sweepTime", "drive"],
   pitch: ["offset", "fine", "slide", "slideTime", "snap", "wobble", "rate"],
-  unison: ["voices", "spread"],
+  unison: ["voices", "spread", "width"],
   shape: ["attack", "decay", "sustain", "hold", "release", "level"],
 } as const satisfies Record<string, readonly LayerKnob[]>;
 
@@ -159,7 +163,7 @@ export function knobValue(knob: Knob, position: number): number {
 }
 
 /** A plain layer: a sine at the note, short, alone. */
-export const LAYER: Layer = { wave: "sine", offset: 0, fine: 0, voices: 1, spread: 20, slide: 0, slideTime: 0.005 + 0.2 /* its attack and decay */, snap: 0, wobble: 0, rate: 6, filter: "lowpass", bright: 8000, edge: 1, sweep: 0, sweepTime: 0.2, drive: 0, attack: 0.005, decay: 0.2, sustain: 0, hold: 0, release: 0.1, level: 0.6 };
+export const LAYER: Layer = { wave: "sine", offset: 0, fine: 0, voices: 1, spread: 20, width: 0, slide: 0, slideTime: 0.005 + 0.2 /* its attack and decay */, snap: 0, wobble: 0, rate: 6, filter: "lowpass", bright: 8000, edge: 1, sweep: 0, sweepTime: 0.2, drive: 0, attack: 0.005, decay: 0.2, sustain: 0, hold: 0, release: 0.1, level: 0.6 };
 const BASE = LAYER;
 /** The slide's time as it was before it had its own: the attack and decay. */
 export const envelopeSlideTime = (l: Partial<Layer>) => Math.max(l.attack ?? BASE.attack, 0.002) + Math.max(l.decay ?? BASE.decay, 0.005);
@@ -201,15 +205,15 @@ export const PRESET_FAMILIES = {
   },
   Synths: {
     // Seven saws spread wide, five an octave up, and a square an octave down.
-    Supersaw: stack(64, { wave: "sawtooth", voices: 7, spread: 40, bright: 4000, edge: 1.5, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.35 }, { wave: "sawtooth", offset: 12, voices: 5, spread: 30, bright: 4000, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.18 }, { wave: "square", offset: -12, bright: 1200, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.2 }),
+    Supersaw: stack(64, { wave: "sawtooth", voices: 7, spread: 40, width: 0.8, bright: 4000, edge: 1.5, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.35 }, { wave: "sawtooth", offset: 12, voices: 5, spread: 30, width: 0.6, bright: 4000, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.18 }, { wave: "square", offset: -12, bright: 1200, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.2 }),
     // Slow saws spread and wobbling, opening from dark, a triangle an octave up coming in later, a sine an octave down.
-    "Wide pad": stack(57, { wave: "sawtooth", voices: 5, spread: 25, bright: 1600, sweep: -2, sweepTime: 1.5, wobble: 0.05, rate: 4, attack: 0.6, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.25 }, { wave: "triangle", offset: 12, voices: 3, spread: 15, attack: 0.9, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.2 }, { offset: -12, attack: 0.6, decay: 0.8, sustain: 0.8, hold: 0.8, release: 1.2, level: 0.2 }),
+    "Wide pad": stack(57, { wave: "sawtooth", voices: 5, spread: 25, width: 0.9, bright: 1600, sweep: -2, sweepTime: 1.5, wobble: 0.05, rate: 4, attack: 0.6, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.25 }, { wave: "triangle", offset: 12, voices: 3, spread: 15, width: 0.7, attack: 0.9, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.2 }, { offset: -12, attack: 0.6, decay: 0.8, sustain: 0.8, hold: 0.8, release: 1.2, level: 0.2 }),
     // A sine underneath a dark pair of saws.
     Sub: stack(36, { attack: 0.004, decay: 0.2, sustain: 0.8, hold: 0.3, release: 0.12, level: 0.7 }, { wave: "sawtooth", voices: 2, spread: 10, bright: 600, edge: 2, drive: 0.3, attack: 0.004, decay: 0.2, sustain: 0.6, hold: 0.3, release: 0.12, level: 0.25 }),
     // A resonant saw whose filter snaps open on every note and falls back: the squelch of an acid line.
     Acid: one(45, { wave: "sawtooth", bright: 300, edge: 9, sweep: 4, sweepTime: 0.25, drive: 0.35, attack: 0.003, decay: 0.3, sustain: 0.5, hold: 0.15, release: 0.08, level: 0.45 }),
     // Spread saws, and an octave up, bright at the start and closing fast: a chord stab, a pluck lead.
-    Stab: stack(60, { wave: "sawtooth", voices: 5, spread: 25, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.6 }, { wave: "sawtooth", offset: 12, voices: 3, spread: 20, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.3 }),
+    Stab: stack(60, { wave: "sawtooth", voices: 5, spread: 25, width: 0.6, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.6 }, { wave: "sawtooth", offset: 12, voices: 3, spread: 20, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.3 }),
     // Three saws beating against each other through a resonant filter, a sine an octave down.
     Reese: stack(38, { wave: "sawtooth", voices: 3, spread: 30, bright: 900, edge: 3, drive: 0.4, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.35 }, { offset: -12, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.4 }),
   },
@@ -302,6 +306,7 @@ export function dice(random: () => number): Recipe {
       fine: 0,
       voices: thick ? Math.round(between(2, 5)) : 1,
       spread: thick ? between(10, 40) : 20,
+      width: thick && chance(0.6) ? between(0.3, 0.9) : 0,
       slide: chance(0.6) ? Math.round(between(-30, 30)) : 0,
       slideTime: knobValue("slideTime", between(0.2, 0.75)),
       snap: chance(0.4) ? between(0.3, 1) : 0,
@@ -352,6 +357,15 @@ export function unisonCents(voices: number, spread: number): number[] {
  * oscillators do) rather than adding up to a spike, and the same every bake.
  */
 export const unisonPhase = (i: number) => (i * 0.6180339887) % 1;
+
+/** Where each unison copy sits, −1 (left) to 1 (right): spread evenly across `width`, lowest copy left. One copy, or no width, in the middle. */
+export function unisonPan(i: number, voices: number, width: number): number {
+  const n = Math.max(1, Math.round(voices));
+  return n === 1 ? 0 : width * ((2 * i) / (n - 1) - 1);
+}
+
+/** A copy's level on the left and right at `pan`: full on both in the middle, as a mono copy is, and fading out of the far side. */
+export const panGains = (pan: number): [number, number] => [Math.min(1, 1 - pan), Math.min(1, 1 + pan)];
 
 /** How far along a slide is, 0 to 1, at `x` of its time: even at a snap of 0, and with a snap, most of the way early then easing in. */
 export function slideShape(x: number, snap: number): number {
@@ -482,7 +496,18 @@ function voiceLayer(ctx: BaseAudioContext, out: AudioNode, l: Layer, { at, frequ
       const osc = ctx.createOscillator();
       osc.type = l.wave as OscillatorType;
       osc.detune.value = detune;
-      osc.connect(share);
+      const pan = unisonPan(i, cents.length, l.width);
+      if (pan === 0) osc.connect(share);
+      else {
+        // Placed left or right: a gain for each side, merged into two channels.
+        const merge = ctx.createChannelMerger(2);
+        panGains(pan).forEach((level, side) => {
+          const gain = ctx.createGain();
+          gain.gain.value = level;
+          osc.connect(gain).connect(merge, 0, side);
+        });
+        merge.connect(share);
+      }
       osc.start(at + unisonPhase(i) / frequency);
       sources.push(osc);
       pitches.push({ param: osc.frequency, base: frequency });
@@ -522,28 +547,37 @@ const BAKE_GAIN = 0.8;
 export const BAKE_CEILING = 0.9;
 
 /**
- * The scale that brings `data`'s loudest sample down to the ceiling: 1 if it
- * is already under. A whole-clip turn of the volume rather than a limiter, so
- * a drum's first milliseconds keep their punch (a compressor's attack flattens
- * a kick's click to a third of its height).
+ * The scale that brings the loudest sample of `channels` down to the
+ * ceiling: 1 if it is already under. A whole-clip turn of the volume rather
+ * than a limiter, so a drum's first milliseconds keep their punch (a
+ * compressor's attack flattens a kick's click to a third of its height).
  */
-export function ceilingScale(data: Float32Array, ceiling = BAKE_CEILING): number {
+export function ceilingScale(channels: Float32Array | readonly Float32Array[], ceiling = BAKE_CEILING): number {
   let peak = 0;
-  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]!));
+  for (const data of Array.isArray(channels) ? (channels as readonly Float32Array[]) : [channels as Float32Array]) {
+    for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]!));
+  }
   return peak > ceiling ? ceiling / peak : 1;
 }
 
-/** Bake `notes` of `r` into a clip `length` seconds long, offline: mono, at BAKE_RATE, no louder than the ceiling. */
+/** A bake's channels to keep: both if they differ, one if they are the same (a sound with no width is mono, and kept as small as it was). */
+export function channelsToKeep(channels: readonly Float32Array[]): Float32Array[] {
+  const [left, ...rest] = channels;
+  if (left === undefined) return [];
+  return rest.every((other) => other.length === left.length && other.every((v, i) => v === left[i])) ? [left] : [left, ...rest];
+}
+
+/** Bake `notes` of `r` into a clip `length` seconds long, offline: in stereo, at BAKE_RATE, no louder than the ceiling. */
 export async function bake(r: Recipe, notes: readonly Voicing[], length: number): Promise<AudioBuffer> {
-  const ctx = new OfflineAudioContext(1, Math.max(1, Math.ceil(length * BAKE_RATE)), BAKE_RATE);
+  const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(length * BAKE_RATE)), BAKE_RATE);
   const mix = ctx.createGain();
   mix.gain.value = BAKE_GAIN;
   mix.connect(ctx.destination);
   for (const note of notes) voice(ctx, mix, r, note);
   const buffer = await ctx.startRendering();
-  const data = buffer.getChannelData(0);
-  const scale = ceilingScale(data);
-  if (scale < 1) for (let i = 0; i < data.length; i++) data[i]! *= scale;
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
+  const scale = ceilingScale(channels);
+  if (scale < 1) for (const data of channels) for (let i = 0; i < data.length; i++) data[i]! *= scale;
   return buffer;
 }
 

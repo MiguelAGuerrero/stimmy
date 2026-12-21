@@ -49,15 +49,16 @@ const FILTER_LABELS: Record<FilterType, { name: string; cutoff: string }> = {
   bandpass: { name: "Band", cutoff: "Centre" },
 };
 
-/** A path of the clip's loudness, mirrored about the middle, in a 100 × 40 box. */
+/** A path of the clip's loudness (the louder side, in stereo), mirrored about the middle, in a 100 × 40 box. */
 function wavePath(buffer: AudioBuffer, count = 200): string {
-  const data = buffer.getChannelData(0);
-  const size = Math.max(1, Math.floor(data.length / count));
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
+  const length = buffer.length;
+  const size = Math.max(1, Math.floor(length / count));
   const peaks: number[] = [];
   let loudest = 1e-6;
   for (let i = 0; i < count; i++) {
     let top = 0;
-    for (let j = i * size; j < Math.min(data.length, (i + 1) * size); j++) top = Math.max(top, Math.abs(data[j]!));
+    for (const data of channels) for (let j = i * size; j < Math.min(length, (i + 1) * size); j++) top = Math.max(top, Math.abs(data[j]!));
     peaks.push(top);
     loudest = Math.max(loudest, top);
   }
@@ -342,7 +343,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     // Noise has no pitch: its slide moves the filter, and it has no offset or unison.
     const noise = l.wave === "noise";
     for (const knob of ["offset", "fine", "voices"] as const) root.querySelector<HTMLElement>(`[data-knob="${knob}"]`)!.hidden = noise;
-    root.querySelector<HTMLElement>('[data-knob="spread"]')!.hidden = noise || l.voices <= 1;
+    for (const knob of ["spread", "width"] as const) root.querySelector<HTMLElement>(`[data-knob="${knob}"]`)!.hidden = noise || l.voices <= 1;
     $<HTMLElement>(".unison-head").hidden = noise;
     root.querySelector<HTMLElement>('[data-knob="sweepTime"]')!.hidden = Math.abs(l.sweep) < 0.05;
     for (const knob of ["slideTime", "snap"] as const) root.querySelector<HTMLElement>(`[data-knob="${knob}"]`)!.hidden = l.slide === 0;
