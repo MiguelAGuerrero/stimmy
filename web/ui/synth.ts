@@ -143,6 +143,8 @@ export function createSynth(hooks: SynthHooks): Synth {
         <p class="fx-label">Effects · on the whole sound, every layer</p>
         <h4>Delay <span class="aside">echoes in time, left and right</span></h4>
         <div class="knobs" data-group="delay"></div>
+        <h4>Reverb <span class="aside">a room around it</span></h4>
+        <div class="knobs" data-group="reverb"></div>
       </div>
     </div>
     <form class="synth-keep" hidden>
@@ -210,6 +212,12 @@ export function createSynth(hooks: SynthHooks): Synth {
   for (const [group, keys] of Object.entries(FX_GROUPS)) {
     for (const knob of keys) knobRow(knob, $<HTMLElement>(`.knobs[data-group="${group}"]`), () => fxOf()[knob], (value) => setFx({ [knob]: value }));
   }
+  /** An effect that is off shows only its Mix. */
+  const showFx = () => {
+    const fx = fxOf();
+    for (const knob of ["delayTime", "delayFeedback"] as const) root.querySelector<HTMLElement>(`[data-knob="${knob}"]`)!.hidden = fx.delayMix <= 0;
+    root.querySelector<HTMLElement>('[data-knob="reverbSize"]')!.hidden = fx.reverbMix <= 0;
+  };
   const layerTabs = $<HTMLElement>(".layers");
   const drawLayerTabs = () => {
     layerTabs.innerHTML = "";
@@ -373,6 +381,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     root.querySelector<HTMLElement>('[data-knob="bright"] span')!.textContent = FILTER_LABELS[l.filter].cutoff;
     root.querySelector<HTMLElement>('[data-knob="note"]')!.hidden = shot.layers.every((other) => other.wave === "noise");
     drawLayerTabs();
+    showFx();
     if (phrase.voiceName === SHOT_VOICE) {
       phrase = { ...phrase, voice: shot };
       drawPhraseWave();
@@ -559,6 +568,7 @@ export function createSynth(hooks: SynthHooks): Synth {
   });
   const phraseChanged = () => {
     for (const set of knobs) set();
+    showFx();
     voiceSelect.value = phrase.voiceName;
     scaleSelect.value = phrase.scale;
     keySelect.value = String(phrase.key);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DRY, effectsTail, foldTail, delaySeconds, LONGEST_TAIL, channelsToKeep, panGains, unisonPan, driveAt, driveGain, BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
+import { REVERB_GAP, reverbImpulse, DRY, effectsTail, foldTail, delaySeconds, LONGEST_TAIL, channelsToKeep, panGains, unisonPan, driveAt, driveGain, BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
 import { checkMarks } from "../web/sources/clip.ts";
 import { wavFile } from "../web/audio/example.ts";
 import { midiOf, newPhrase, noteAt, phraseLength, phraseMarks, phraseNotes, placeNote, setStrength, shotMarks, stepSeconds, stretchNote, withBars, type Phrase } from "../web/sources/phrase.ts";
@@ -291,7 +291,37 @@ test("a loop's tail is folded onto its start, round and round", () => {
 
 test("effects read back are made safe, and a preset's survive", () => {
   const { fx } = clampRecipe({ layers: [{}], fx: { delayMix: 3, delayTime: 2.6, delayFeedback: 2 } });
-  assert.deepEqual(fx, { delayMix: 1, delayTime: 3, delayFeedback: 0.9 });
+  assert.deepEqual(fx, { ...DRY, delayMix: 1, delayTime: 3, delayFeedback: 0.9 });
   assert.equal(PRESETS.Stab!.fx.delayMix, 0.3);
   assert.deepEqual(mutate(PRESETS.Stab!, seeded(3)).fx, PRESETS.Stab!.fx);
+});
+
+test("the room rings for its size, wide, darkening, the same every time, with the energy of a click", () => {
+  const rate = 8000;
+  const [left, right] = reverbImpulse(1, rate);
+  assert.equal(left.length, Math.round(REVERB_GAP * rate) + rate);
+  assert.equal(left[0], 0);
+  const energy = (d: Float32Array, from: number, to: number) => d.subarray(from, to).reduce((sum, v) => sum + v * v, 0);
+  assert.ok(Math.abs(energy(left, 0, left.length) - 1) < 1e-4);
+  // Falls about 60 dB over its size: the last tenth holds a sliver of the first's energy.
+  assert.ok(energy(left, left.length - 800, left.length) < 1e-4 * energy(left, 120, 920));
+  // Two sides, not one.
+  let same = 0;
+  for (let i = 0; i < left.length; i++) same += left[i]! * right[i]!;
+  assert.ok(Math.abs(same) < 0.2);
+  assert.deepEqual(reverbImpulse(1, rate)[0], left);
+  // Darker late than early: less change from one sample to the next, for its loudness.
+  const roughness = (d: Float32Array, from: number, to: number) => {
+    let change = 0;
+    for (let i = from + 1; i < to; i++) change += (d[i]! - d[i - 1]!) ** 2;
+    return change / energy(d, from, to);
+  };
+  assert.ok(roughness(left, 7000, 8000) < roughness(left, 200, 1200));
+});
+
+test("the tail holds the echoes and then the room", () => {
+  const fx = { ...DRY, reverbMix: 0.3, reverbSize: 2 };
+  assert.ok(Math.abs(effectsTail(fx, 0.5) - (REVERB_GAP + 2 + 0.05)) < 1e-9);
+  const both = { ...fx, delayMix: 0.5, delayTime: 3, delayFeedback: 0 };
+  assert.ok(Math.abs(effectsTail(both, 0.5) - (0.5 + REVERB_GAP + 2 + 0.05)) < 1e-9);
 });

@@ -92,6 +92,10 @@ export interface Effects {
   readonly delayTime: number;
   /** How much of each echo comes back as the next, 0 to 0.9. */
   readonly delayFeedback: number;
+  /** How loud the room is, 0 to 1; 0, no reverb. */
+  readonly reverbMix: number;
+  /** Seconds the room rings until it falls to a thousandth (−60 dB): its size. */
+  readonly reverbSize: number;
 }
 
 /** The delay's times, in beats: 1/16, 1/8, a dotted 1/8, 1/4, a dotted 1/4, 1/2. */
@@ -99,7 +103,7 @@ export const DELAY_BEATS = [0.25, 0.5, 0.75, 1, 1.5, 2] as const;
 const DELAY_NAMES = ["1/16", "1/8", "1/8 ·", "1/4", "1/4 ·", "1/2"];
 
 /** No effects. */
-export const DRY: Effects = { delayMix: 0, delayTime: 2, delayFeedback: 0.35 };
+export const DRY: Effects = { delayMix: 0, delayTime: 2, delayFeedback: 0.35, reverbMix: 0, reverbSize: 1.5 };
 
 export const MAX_LAYERS = 3;
 /** The most copies a layer's unison sounds. */
@@ -157,11 +161,14 @@ export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
   delayMix: { label: "Mix", min: 0, max: 1, show: (v) => (v < 0.005 ? "off" : percent(v)) },
   delayTime: { label: "Time", min: 0, max: DELAY_BEATS.length - 1, whole: true, show: (v) => DELAY_NAMES[Math.round(v)] ?? "" },
   delayFeedback: { label: "Repeats", min: 0, max: 0.9, show: percent },
+  reverbMix: { label: "Mix", min: 0, max: 1, show: (v) => (v < 0.005 ? "off" : percent(v)) },
+  reverbSize: { label: "Size", min: 0.3, max: 6, log: true, show: seconds },
 };
 
 /** The effects' knobs, in their groups, as the editor shows them. */
 export const FX_GROUPS = {
   delay: ["delayMix", "delayTime", "delayFeedback"],
+  reverb: ["reverbMix", "reverbSize"],
 } as const satisfies Record<string, readonly FxKnob[]>;
 export const FX_KNOBS: readonly FxKnob[] = Object.values(FX_GROUPS).flat();
 
@@ -228,23 +235,23 @@ export const PRESET_FAMILIES = {
     // A long sine that drops an octave onto its note in a twentieth of a second, a click that falls faster, and a filtered square for the harmonics small speakers can play.
     "808": stack(36, { offset: 12, slide: -12, slideTime: 0.05, snap: 0.6, drive: 0.5, attack: 0.002, decay: 1.4, release: 0.2, level: 0.9 }, { wave: "triangle", offset: 19, slide: -19, slideTime: 0.03, snap: 1, attack: 0.002, decay: 0.03, release: 0.01, level: 0.45 }, { wave: "square", attack: 0.002, decay: 0.7, release: 0.15, bright: 350, level: 0.2 }),
     // A tone that dies before its noise, the noise's lows cut so the two do not blur.
-    Snare: stack(50, { wave: "triangle", slide: -5, slideTime: 0.05, snap: 0.5, attack: 0.002, decay: 0.09, release: 0.03, level: 0.6 }, { wave: "noise", filter: "highpass", bright: 1500, attack: 0.002, decay: 0.2, release: 0.05, level: 0.55 }),
+    Snare: withFx(stack(50, { wave: "triangle", slide: -5, slideTime: 0.05, snap: 0.5, attack: 0.002, decay: 0.09, release: 0.03, level: 0.6 }, { wave: "noise", filter: "highpass", bright: 1500, attack: 0.002, decay: 0.2, release: 0.05, level: 0.55 }), { reverbMix: 0.15, reverbSize: 0.9 }),
     // A band of noise about 1.2 kHz, with a short high snap on top.
-    Clap: stack(60, { wave: "noise", filter: "bandpass", bright: 1200, edge: 2, attack: 0.003, decay: 0.16, release: 0.06, level: 1 }, { wave: "noise", filter: "highpass", bright: 3000, attack: 0.002, decay: 0.025, release: 0.01, level: 0.5 }),
+    Clap: withFx(stack(60, { wave: "noise", filter: "bandpass", bright: 1200, edge: 2, attack: 0.003, decay: 0.16, release: 0.06, level: 1 }, { wave: "noise", filter: "highpass", bright: 3000, attack: 0.002, decay: 0.025, release: 0.01, level: 0.5 }), { reverbMix: 0.25, reverbSize: 0.8 }),
     // Only the top of the noise, over two squares far apart: a metal tick.
     Hat: stack(60, { wave: "noise", filter: "highpass", bright: 7000, edge: 0.7, attack: 0.002, decay: 0.035, release: 0.02, level: 0.7 }, { wave: "square", offset: 36, attack: 0.002, decay: 0.03, release: 0.02, level: 0.2 }, { wave: "square", offset: 30, fine: 37, attack: 0.002, decay: 0.03, release: 0.02, level: 0.16 }),
   },
   Synths: {
     // Seven saws spread wide, five an octave up, and a square an octave down.
-    Supersaw: stack(64, { wave: "sawtooth", voices: 7, spread: 40, width: 0.8, bright: 4000, edge: 1.5, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.35 }, { wave: "sawtooth", offset: 12, voices: 5, spread: 30, width: 0.6, bright: 4000, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.18 }, { wave: "square", offset: -12, bright: 1200, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.2 }),
+    Supersaw: withFx(stack(64, { wave: "sawtooth", voices: 7, spread: 40, width: 0.8, bright: 4000, edge: 1.5, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.35 }, { wave: "sawtooth", offset: 12, voices: 5, spread: 30, width: 0.6, bright: 4000, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.18 }, { wave: "square", offset: -12, bright: 1200, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.2 }), { reverbMix: 0.25, reverbSize: 2 }),
     // Slow saws spread and wobbling, opening from dark, a triangle an octave up coming in later, a sine an octave down.
-    "Wide pad": stack(57, { wave: "sawtooth", voices: 5, spread: 25, width: 0.9, bright: 1600, sweep: -2, sweepTime: 1.5, wobble: 0.05, rate: 4, attack: 0.6, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.25 }, { wave: "triangle", offset: 12, voices: 3, spread: 15, width: 0.7, attack: 0.9, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.2 }, { offset: -12, attack: 0.6, decay: 0.8, sustain: 0.8, hold: 0.8, release: 1.2, level: 0.2 }),
+    "Wide pad": withFx(stack(57, { wave: "sawtooth", voices: 5, spread: 25, width: 0.9, bright: 1600, sweep: -2, sweepTime: 1.5, wobble: 0.05, rate: 4, attack: 0.6, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.25 }, { wave: "triangle", offset: 12, voices: 3, spread: 15, width: 0.7, attack: 0.9, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.2 }, { offset: -12, attack: 0.6, decay: 0.8, sustain: 0.8, hold: 0.8, release: 1.2, level: 0.2 }), { reverbMix: 0.4, reverbSize: 3.5 }),
     // A sine underneath a dark pair of saws.
     Sub: stack(36, { attack: 0.004, decay: 0.2, sustain: 0.8, hold: 0.3, release: 0.12, level: 0.7 }, { wave: "sawtooth", voices: 2, spread: 10, bright: 600, edge: 2, drive: 0.3, attack: 0.004, decay: 0.2, sustain: 0.6, hold: 0.3, release: 0.12, level: 0.25 }),
     // A resonant saw whose filter snaps open on every note and falls back: the squelch of an acid line.
     Acid: one(45, { wave: "sawtooth", bright: 300, edge: 9, sweep: 4, sweepTime: 0.25, drive: 0.35, attack: 0.003, decay: 0.3, sustain: 0.5, hold: 0.15, release: 0.08, level: 0.45 }, { delayMix: 0.2, delayTime: 2, delayFeedback: 0.3 }),
     // Spread saws, and an octave up, bright at the start and closing fast: a chord stab, a pluck lead.
-    Stab: withFx(stack(60, { wave: "sawtooth", voices: 5, spread: 25, width: 0.6, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.6 }, { wave: "sawtooth", offset: 12, voices: 3, spread: 20, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.3 }), { delayMix: 0.3, delayTime: 2, delayFeedback: 0.4 }),
+    Stab: withFx(stack(60, { wave: "sawtooth", voices: 5, spread: 25, width: 0.6, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.6 }, { wave: "sawtooth", offset: 12, voices: 3, spread: 20, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.3 }), { delayMix: 0.3, delayTime: 2, delayFeedback: 0.4, reverbMix: 0.15, reverbSize: 1.5 }),
     // Three saws beating against each other through a resonant filter, a sine an octave down.
     Reese: stack(38, { wave: "sawtooth", voices: 3, spread: 30, bright: 900, edge: 3, drive: 0.4, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.35 }, { offset: -12, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.4 }),
   },
@@ -615,26 +622,93 @@ const ECHO_DARK = 4000;
 /** Seconds between echoes at a beat of `period` seconds. */
 export const delaySeconds = (fx: Effects, period: number) => DELAY_BEATS[Math.round(fx.delayTime)]! * period;
 
-/** Seconds the effects ring on after the sound: the echoes until they fall below a thousandth (−60 dB). */
+/** Seconds the effects ring on after the sound: the echoes until they fall below a thousandth (−60 dB), and the room after them. */
 export function effectsTail(fx: Effects, period: number): number {
-  if (fx.delayMix <= 0) return 0;
-  const gap = delaySeconds(fx, period);
-  const echoes = fx.delayFeedback <= 0 ? 1 : 1 + Math.max(0, Math.log(0.001 / fx.delayMix) / Math.log(fx.delayFeedback));
-  return Math.min(LONGEST_TAIL, Math.ceil(echoes) * gap + 0.05);
+  let tail = 0;
+  if (fx.delayMix > 0) {
+    const echoes = fx.delayFeedback <= 0 ? 1 : 1 + Math.max(0, Math.log(0.001 / fx.delayMix) / Math.log(fx.delayFeedback));
+    tail += Math.ceil(echoes) * delaySeconds(fx, period);
+  }
+  if (fx.reverbMix > 0) tail += REVERB_GAP + fx.reverbSize;
+  return tail === 0 ? 0 : Math.min(LONGEST_TAIL, tail + 0.05);
+}
+
+/** Seconds of silence before the room answers: the gap that tells the ear how far the walls are. */
+export const REVERB_GAP = 0.015;
+
+/**
+ * A room's answer to a click, for a convolver: left and right, `size`
+ * seconds to fall to a thousandth (−60 dB). Noise, different on each side so
+ * the room is wide, from fixed seeds so a bake is the same every time; it
+ * darkens as it fades (each sample leans more on the last), as air and walls
+ * soak up highs first. Scaled to carry as much energy as the click, so the
+ * room at full mix is about as loud as the sound.
+ */
+export function reverbImpulse(size: number, rate: number): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
+  const gap = Math.round(REVERB_GAP * rate);
+  const length = gap + Math.max(1, Math.round(size * rate));
+  return ([7919, 104729] as const).map((start) => {
+    const data = new Float32Array(length);
+    let seed = start, smooth = 0, energy = 0;
+    for (let i = gap; i < length; i++) {
+      seed = (seed * 16807) % 2147483647;
+      const t = (i - gap) / rate;
+      // From bright to dark: how much of the last sample each one keeps.
+      const lean = Math.min(0.92, 0.2 + 0.7 * (t / size));
+      smooth = lean * smooth + (1 - lean) * (seed / 1073741823.5 - 1);
+      data[i] = smooth * Math.exp((-6.908 * t) / size);
+      energy += data[i]! ** 2;
+    }
+    const scale = 1 / Math.sqrt(Math.max(energy, 1e-12));
+    for (let i = 0; i < length; i++) data[i]! *= scale;
+    return data;
+  }) as [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>];
+}
+
+const rooms = new WeakMap<BaseAudioContext, Map<number, AudioBuffer>>();
+/** A room of `size` for `ctx`, made once and shared. */
+function roomOf(ctx: BaseAudioContext, size: number): AudioBuffer {
+  let made = rooms.get(ctx);
+  if (made === undefined) rooms.set(ctx, (made = new Map()));
+  const key = Math.round(size * 1000);
+  let room = made.get(key);
+  if (room === undefined) {
+    const [left, right] = reverbImpulse(key / 1000, ctx.sampleRate);
+    room = ctx.createBuffer(2, left.length, ctx.sampleRate);
+    room.copyToChannel(left, 0);
+    room.copyToChannel(right, 1);
+    made.set(key, room);
+  }
+  return room;
 }
 
 /**
  * The effects on a whole sound, into `out`: the node to sound its notes into.
  * With every mix at 0 it is `out` itself, so a dry sound is untouched.
  *
- * The delay is a ping-pong: the echoes alternate left and right, each one
- * the feedback's share of the last and darker, after the dry sound, which
- * passes unchanged (a send, as on a mixing desk).
+ * Each effect is a send, as on a mixing desk: the dry sound passes
+ * unchanged and the effect is added. The delay is a ping-pong: the echoes
+ * alternate left and right, each one the feedback's share of the last and
+ * darker. The reverb is a room (`reverbImpulse`) that hears the sound and
+ * its echoes.
  */
 export function effects(ctx: BaseAudioContext, out: AudioNode, fx: Effects, period: number): AudioNode {
-  if (fx.delayMix <= 0) return out;
+  if (fx.delayMix <= 0 && fx.reverbMix <= 0) return out;
   const input = ctx.createGain();
   input.connect(out);
+  // The room hears the sound and its echoes, as a reverb after a delay on a desk does.
+  let room: AudioNode | undefined;
+  if (fx.reverbMix > 0) {
+    const send = ctx.createGain();
+    send.gain.value = fx.reverbMix;
+    const convolver = ctx.createConvolver();
+    convolver.normalize = false;
+    convolver.buffer = roomOf(ctx, fx.reverbSize);
+    send.connect(convolver).connect(out);
+    input.connect(send);
+    room = send;
+  }
+  if (fx.delayMix <= 0) return input;
   const gap = delaySeconds(fx, period);
   // The send takes both sides as one, so the first echo is the whole sound, on the left.
   const send = ctx.createGain();
@@ -659,6 +733,7 @@ export function effects(ctx: BaseAudioContext, out: AudioNode, fx: Effects, peri
   right.connect(sides, 0, 1);
   right.connect(back).connect(dark).connect(left);
   sides.connect(out);
+  if (room !== undefined) sides.connect(room);
   return input;
 }
 
