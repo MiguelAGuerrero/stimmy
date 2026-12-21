@@ -19,7 +19,7 @@
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, entryOf, isArrangement, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, entryOf, guideOf, isArrangement, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl } from "./number.ts";
@@ -269,17 +269,47 @@ function arrangementBody(arrangement: Arrangement, ui: Ui, set: (a: Arrangement)
 }
 
 /** Apply: a row of chips for each kind of step; a touch adds it to the group (a lone shape wrapped so it can take it). */
+/** A layout's path in little, drawn on its chip (docs/stack-plan.md, Guides): the shape its copies follow, before it is applied. */
+function pathPreview(name: string, registry: Registry): SVGSVGElement | undefined {
+  let lines;
+  try {
+    lines = guideOf({ count: 12, steps: [{ use: name }], each: { dot: { kind: "disc" } } } as unknown as ArrangementRoot, registry, 8);
+  } catch {
+    return undefined;
+  }
+  const points = lines.flat();
+  if (points.length < 2) return undefined;
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  const size = Math.max(Math.max(...xs) - left, Math.max(...ys) - top, 1e-6);
+  const [cx, cy] = [(Math.max(...xs) - left) / 2, (Math.max(...ys) - top) / 2];
+  const at = (p: { x: number; y: number }) => `${(10 + ((p.x - left - cx) / size) * 16).toFixed(1)} ${(10 + ((p.y - top - cy) / size) * 16).toFixed(1)}`;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("class", "path-preview");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", lines.map((line) => `M${line.map(at).join("L")}`).join(""));
+  svg.append(path);
+  return svg;
+}
+
 function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void): HTMLElement {
   const box = el("div", "apply");
   for (const [group, label] of STEP_GROUPS) {
-    const row = el("div", "apply-row scroll-x", el("span", "apply-name", label));
+    const row = el("div", "apply-row", el("span", "apply-name", label));
     for (const [name, entry] of entriesIn(ui.registry, group)) {
       const chip = smallButton(name, `${label}: ${entry.about}`, () => apply(applyEntry(root, name, ui.registry)), "chip apply-chip");
+      if (group === "place") {
+        const preview = pathPreview(name, ui.registry);
+        if (preview !== undefined) chip.prepend(preview);
+      }
       row.append(chip);
     }
     box.append(row);
   }
-  const more = el("div", "apply-row scroll-x", el("span", "apply-name", "Group"), smallButton("repeat ×6", "Six of this group round a ring, each with its own steps", repeat, "chip apply-chip"));
+  const more = el("div", "apply-row", el("span", "apply-name", "Group"), smallButton("repeat ×6", "Six of this group round a ring, each with its own steps", repeat, "chip apply-chip"));
   box.append(more);
   return box;
 }

@@ -256,7 +256,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     handle.tabIndex = 0;
     handle.setAttribute("role", "separator");
     handle.setAttribute("aria-orientation", side === "bottom" ? "horizontal" : "vertical");
-    handle.setAttribute("aria-label", side === "right" ? "Inspector width" : "Dock height");
+    handle.setAttribute("aria-label", side === "right" ? "Scene panel width" : "Dock height");
     handle.setAttribute("aria-valuemin", String(split.min));
     handle.setAttribute("aria-valuemax", String(split.max));
     handle.addEventListener("pointerdown", (event) => {

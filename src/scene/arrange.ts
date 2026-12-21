@@ -35,7 +35,7 @@
 // nested in it.
 
 import type { Link, Node, Shape } from "../core/index.ts";
-import { evaluate, hash, type Formula, type Scope } from "./formula.ts";
+import { evaluate, FUNCTIONS, hash, type Formula, type Scope } from "./formula.ts";
 import type { ComponentUse, Registry } from "./entity.ts";
 
 /** A knob of a library entry: its default and range, and whether it is a whole number (a count). */
@@ -183,12 +183,12 @@ export function entryOf(name: string, registry: Registry): LibraryEntry {
 }
 
 /** An entry's knobs as a use gives them: each the use's formula (read in `scope`) or its default, rounded if whole, kept within its range. */
-export function knobValues(name: string, entry: LibraryEntry, given: Readonly<Record<string, Formula>> | undefined, scope: Scope): Record<string, number> {
+export function knobValues(name: string, entry: LibraryEntry, given: Readonly<Record<string, Formula>> | undefined, scope: Scope, functions: Functions = FUNCTIONS): Record<string, number> {
   const knobs = entry.knobs ?? {};
   for (const key of Object.keys(given ?? {})) if (!Object.hasOwn(knobs, key)) throw new Error(`the entry "${name}" has no knob "${key}"`);
   const out: Record<string, number> = {};
   for (const [key, spec] of Object.entries(knobs)) {
-    let value = given !== undefined && Object.hasOwn(given, key) ? evaluate(given[key]!, scope) : spec.default;
+    let value = given !== undefined && Object.hasOwn(given, key) ? evaluate(given[key]!, scope, functions) : spec.default;
     if (spec.whole) value = Math.round(value);
     out[key] = Math.min(spec.max, Math.max(spec.min, value));
   }
@@ -230,7 +230,12 @@ interface Making {
   readonly shared: Map<string, string>;
   /** How many entries deep the expansion is, to refuse an entry that uses itself. */
   uses: number;
+  /** The functions formulas call: the library's, or for a guide, with `hash` held steady. */
+  readonly functions: Functions;
 }
+
+/** The functions a formula may call, by name. */
+type Functions = Readonly<Record<string, { readonly fn: (...a: number[]) => number }>>;
 
 /** A copy's values and the moves its steps asked for, by value name. */
 interface Doing {
@@ -246,9 +251,9 @@ function acts(step: Step, env: Env, making: Making): boolean {
   if (typeof where === "object") {
     const entry = entryOf(where.use, making.registry);
     if (!isSelectMade(entry.makes)) throw new Error(`"${where.use}" is not a selector: use one of the library's select entries in "where"`);
-    return evaluate(entry.makes.where, scopeOf({ numbers: env.numbers, knobs: knobValues(where.use, entry, where.knobs, scopeOf(env)), values: env.values })) !== 0;
+    return evaluate(entry.makes.where, scopeOf({ numbers: env.numbers, knobs: knobValues(where.use, entry, where.knobs, scopeOf(env), making.functions), values: env.values }), making.functions) !== 0;
   }
-  return evaluate(where, scopeOf(env)) !== 0;
+  return evaluate(where, scopeOf(env), making.functions) !== 0;
 }
 
 /** Run one step on a copy's values. */
@@ -258,12 +263,12 @@ function runStep(step: Step, env: Env, doing: Doing, making: Making): void {
     const entry = entryOf(step.use, making.registry);
     if (!makesStep(entry.makes) && !isEntryUse(entry.makes)) throw new Error(`"${step.use}" makes ${isSelectMade(entry.makes) ? "a selector" : `a ${isShapeMade(entry.makes) ? "shape" : "composition"}`}, not a step: ${isSelectMade(entry.makes) ? "use it in a step's \"where\"" : "hold it in \"each\""}`);
     if (++making.uses > 64) throw new Error(`the entry "${step.use}" uses entries 64 deep: it may use itself`);
-    runStep(entry.makes as Step, { numbers: env.numbers, knobs: knobValues(step.use, entry, step.knobs, scopeOf(env)), values: env.values }, doing, making);
+    runStep(entry.makes as Step, { numbers: env.numbers, knobs: knobValues(step.use, entry, step.knobs, scopeOf(env), making.functions), values: env.values }, doing, making);
     making.uses--;
     return;
   }
   const own: Record<string, number> = {};
-  for (const [name, formula] of Object.entries(step.let ?? {})) own[name] = evaluate(formula, scopeOf(env, own));
+  for (const [name, formula] of Object.entries(step.let ?? {})) own[name] = evaluate(formula, scopeOf(env, own), making.functions);
   const taken = (name: string) => {
     if ((COPY_NUMBERS as readonly string[]).includes(name) || name.startsWith("parent.")) throw new Error(`a step ${isMoveStep(step) ? "moves" : "sets"} "${name}", one of a copy's own numbers`);
   };
@@ -281,7 +286,7 @@ function runStep(step: Step, env: Env, doing: Doing, making: Making): void {
   }
   for (const [name, formula] of Object.entries(step.set)) {
     taken(name);
-    env.values[name] = evaluate(formula, scopeOf(env, own));
+    env.values[name] = evaluate(formula, scopeOf(env, own), making.functions);
   }
 }
 
@@ -442,7 +447,7 @@ export interface Arranged {
  * worked out here, once; the components' place and properties are rests.
  */
 export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry): Arranged {
-  const making: Making = { registry, root: name, use, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0 };
+  const making: Making = { registry, root: name, use, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions: FUNCTIONS };
   const { parent, layer: _layer, ...made } = use;
   make(made as Made, name, { frame: { x: 0, y: 0, angle: 0, scale: 1 }, anchor: parent }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making);
   return { components: making.out, nodes: making.nodes, links: making.links };
@@ -455,3 +460,73 @@ export function arrange(name: string, use: ArrangementRoot, registry: Registry):
 
 /** Whether a node of an entity was made by an arrangement's moves (and is made afresh with it). */
 export const isMadeNode = (id: string): boolean => id.startsWith("~");
+
+/** A point of a guide, in the arrangement's frame. */
+export interface GuidePoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** `hash` held at the middle: a guide shows a layout's path, not its scatter. */
+const STEADY: Functions = { ...FUNCTIONS, hash: { fn: () => 0.5 } };
+
+/**
+ * The path an arrangement's layout traces (docs/stack-plan.md, "Guides"): its
+ * steps run for a copy index that moves smoothly from the first copy to the
+ * last, `samples` points between each two, so a spiral shows as the spiral its
+ * copies sit on. The copy's numbers follow the index (t, u); `hash` and its
+ * scatter are held steady, so jitter shows the path under it and scatter none;
+ * moves and steps switched off are left out. The path breaks where it jumps
+ * (a grid's next row). Lines of fewer than two points, or none long enough
+ * to see, are left out: a lone shape, or a group of one, has no guide.
+ */
+export function guideOf(root: ArrangementRoot, registry: Registry, samples = 16): GuidePoint[][] {
+  const making: Making = { registry, root: "guide", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions: STEADY };
+  const { parent: _parent, layer: _layer, ...rest } = root;
+  let made = rest as Made;
+  let knobs: Record<string, number> = {};
+  for (let k = 0; k < 64 && isEntryUse(made); k++) {
+    const entry = entryOf(made.use, registry);
+    if (makesStep(entry.makes) || isSelectMade(entry.makes)) return [];
+    knobs = knobValues(made.use, entry, made.knobs, scopeOf({ numbers: {}, knobs, values: {} }), STEADY);
+    made = entry.makes as Made;
+  }
+  if (!isArrangement(made)) return [];
+  const count = Math.round(evaluate(made.count, scopeOf({ numbers: {}, knobs, values: {} }), STEADY));
+  if (!(count >= 2)) return [];
+  const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
+  const per = Math.max(2, Math.min(samples, Math.floor(4000 / count)));
+  const at = (index: number): GuidePoint => {
+    const numbers = { i: index, n: count, t: index / count, u: index / (count - 1), depth: 0, hash: 0.5 };
+    const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
+    const env = { numbers, knobs, values };
+    const doing: Doing = { values, moves: {} };
+    for (const step of steps) runStep(step, env, doing, making);
+    return { x: values.x!, y: values.y! };
+  };
+  const points: GuidePoint[] = [];
+  for (let k = 0; k <= (count - 1) * per; k++) points.push(at(k / per));
+  // How far apart whole copies are, on average: a step between samples much longer than its share is a jump.
+  let spread = 0;
+  for (let i = per; i < points.length; i += per) spread += Math.hypot(points[i]!.x - points[i - per]!.x, points[i]!.y - points[i - per]!.y);
+  spread /= count - 1;
+  const jump = Math.max(spread * 0.6, 4);
+  // A path that comes back to its start (a ring) is closed: one more copy's way round.
+  const next = at(count);
+  if (Math.hypot(next.x - points[0]!.x, next.y - points[0]!.y) < Math.max(spread * 0.05, 0.5)) {
+    for (let k = (count - 1) * per + 1; k <= count * per; k++) points.push(at(k / per));
+  }
+  const lines: GuidePoint[][] = [];
+  let line: GuidePoint[] = [];
+  for (const point of points) {
+    const last = line[line.length - 1];
+    if (last !== undefined && Math.hypot(point.x - last.x, point.y - last.y) > jump) {
+      lines.push(line);
+      line = [];
+    }
+    line.push(point);
+  }
+  lines.push(line);
+  const length = (l: GuidePoint[]) => l.reduce((sum, p, k) => (k === 0 ? 0 : sum + Math.hypot(p.x - l[k - 1]!.x, p.y - l[k - 1]!.y)), 0);
+  return lines.filter((l) => l.length >= 2 && length(l) >= 2);
+}

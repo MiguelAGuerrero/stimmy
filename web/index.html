@@ -49,7 +49,7 @@
       /* A scene of one's own: its undo history (web/main.ts, docs/stack-plan.md). */
       #topbar .doc-tools { flex: none; display: inline-flex; gap: 2px; }
       #topbar .doc-tools[hidden] { display: none; }
-      #topbar .doc-button { width: 36px; height: 32px; padding: 0; display: inline-grid; place-items: center; background: transparent; color: inherit; border: 1px solid transparent; border-radius: var(--r1); }
+      #topbar .doc-button { width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; background: transparent; color: inherit; border: 1px solid transparent; border-radius: var(--r1); }
       #topbar .doc-button:disabled { opacity: 0.3; }
       #topbar .doc-button:not(:disabled):hover { border-color: var(--line2); background: var(--raised); }
       body:has(#docTools:not([hidden])) #topbar .selected { visibility: hidden; }
@@ -66,7 +66,11 @@
       .transport > * { flex: none; }
       #mode { flex: none; display: inline-flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s3); font-size: var(--t-body); white-space: nowrap; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); }
       /* A narrow phone: the scene menu narrows, so the transport and the selection fit on one line. */
-      @media (max-width: 359px) { #topbar .scene-menu { max-width: 28vw; } #topbar { gap: 6px; } #mode { padding: 0 10px; } }
+      /* Play is where the scene is for: the way there is the accent (Edit's way back is on the pad, ui/looper.ts). */
+      body:not([data-mode="play"]) #mode { background: var(--accent); border-color: var(--accent); color: #0b0c12; font-weight: 600; }
+      /* Step once is only of use while paused: it leaves the bar while the scene runs, so a phone's bar fits. */
+      .transport [data-transport="step"]:disabled { display: none; }
+      @media (max-width: 359px) { #topbar .scene-menu { max-width: 28vw; } #topbar { gap: 6px; } #mode { padding: 0 10px; } .transport .clock { display: none; } }
       #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #sceneView { position: relative; flex: 1; min-height: 0; }
       /* The scene has voices, and the browser waits for a first touch to let them sound (web/audio/voices.ts). */
@@ -105,6 +109,10 @@
       .link-toast span { flex: 1; min-width: 0; }
       .link-toast button { flex: none; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r1); background: none; color: var(--accent); font-weight: 600; }
       body[data-mode="play"] .tray { display: none; }
+      /* Guides: the path an arrangement lays its copies along (main.ts, drawGuides). */
+      .guide-mark { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+      .guide-mark path { fill: none; stroke: #ffd27a; stroke-opacity: 0.6; stroke-width: 1.5; stroke-dasharray: 5 5; stroke-linejoin: round; }
+      .guide-mark circle { fill: #ffd27a; fill-opacity: 0.9; }
       .selection-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }
       canvas#view { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .tabs { display: flex; gap: 2px; flex: none; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -226,6 +234,13 @@
       .pad-mod.loop.held { background: #3a1219; border-color: #ff5c6c; box-shadow: 0 0 18px #ff5c6c66; }
       .pad-mod.latched small::after { content: " · on"; color: #fff; }
       .pad-mix { flex: none; width: 48px; min-height: 50px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 18px; }
+      /* The grip (ui/looper.ts): the zones fold away, the row of modifiers staying, and the scene takes the room. */
+      .pad-grip { flex: none; align-self: center; width: 72px; height: 18px; margin: -6px 0 -2px; padding: 0; background: none; border: 0; display: grid; place-items: center; }
+      .pad-grip::before { content: ""; width: 40px; height: 5px; border-radius: 3px; background: #8a90a8; opacity: 0.7; }
+      #looper.folded { height: auto; top: auto; background: linear-gradient(#0b0c1200, #0b0c12cc 16px); }
+      #looper.folded :is(.pad-zones, .pad-empty, .pad-arm) { display: none !important; }
+      .pad-edit { flex: none; min-width: 56px; min-height: 50px; padding: 0 10px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 13px; }
+      body[data-mode="play"] #topbar { display: none; }
       .pad-mix.on { border-color: #8f96ff; box-shadow: 0 0 10px #8f96ff55; }
 
       /* Mix (web/ui/looper.ts, docs/mockups/mix.html): a sheet of its own over the lower part of the
@@ -865,9 +880,11 @@
       .arrangement-tools .chip { min-height: 40px; padding: 0 var(--s3); background: var(--raised); color: inherit; border: 1px solid var(--line2); border-radius: 20px; font: inherit; font-size: 12.5px; }
       /* The stack (docs/stack-plan.md): Apply's rows of chips, each step a card with on/off, up, down and a selector. */
       .arrangement-panel .apply { display: flex; flex-direction: column; gap: 4px; }
-      .arrangement-panel .apply-row { display: flex; align-items: center; gap: 6px; padding-bottom: 2px; }
-      .arrangement-panel .apply-name { flex: 0 0 56px; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
-      .arrangement-panel .apply-chip { flex: 0 0 auto; min-height: 36px; padding: 0 var(--s3); background: var(--raised); color: inherit; border: 1px solid var(--line2); border-radius: 18px; font: inherit; font-size: 12.5px; white-space: nowrap; }
+      .arrangement-panel .apply-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 2px; }
+      .arrangement-panel .apply-chip .path-preview { width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
+      .arrangement-panel .apply-chip .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+      .arrangement-panel .apply-name { flex: 0 0 100%; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
+      .arrangement-panel .apply-chip { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); background: var(--raised); color: inherit; border: 1px solid var(--line2); border-radius: 18px; font: inherit; font-size: 12.5px; white-space: nowrap; }
       .arrangement-panel .apply-chip:active { background: #26305e; border-color: var(--accent); }
       .arrangement-panel .step-button { min-width: 36px; height: 32px; padding: 0 6px; background: transparent; color: var(--dim); border: 1px solid var(--line2); border-radius: var(--r1); font: inherit; font-size: 13px; }
       .arrangement-panel .step-button:disabled { opacity: 0.3; }
@@ -1539,7 +1556,7 @@
     </header>
     <main id="centre">
       <nav class="tabs" role="tablist" aria-label="Centre">
-        <button type="button" role="tab" data-centre="scene" data-icon="scene">Scene</button>
+        <button type="button" role="tab" data-centre="scene" data-icon="scene">View</button>
         <button type="button" role="tab" data-centre="graph" data-icon="graph">Graph</button>
       </nav>
       <div id="sceneView">
@@ -1549,9 +1566,9 @@
         <section id="patch" class="graph-sheet" data-panel="graph" aria-label="Graph" hidden></section>
       </div>
     </main>
-    <aside id="inspectorDock" class="panel sheet" data-panel="inspector" aria-label="Inspector">
-      <h2 data-icon="inspect">Inspector</h2>
-      <nav id="crumbs" aria-label="Where the Inspector is"></nav>
+    <aside id="inspectorDock" class="panel sheet" data-panel="inspector" aria-label="Scene">
+      <h2 data-icon="inspect">Scene</h2>
+      <nav id="crumbs" aria-label="Where the Scene panel is"></nav>
       <nav class="sheet-scroll" id="hierarchyRows" aria-label="The scene's entities"></nav>
       <div class="body sheet-scroll">
         <div id="inspector"></div>
@@ -1578,7 +1595,7 @@
       <div class="split" data-split="bottom" aria-hidden="true"></div>
     </section>
     <nav id="tabbar" aria-label="Panels">
-      <button type="button" data-drawer="inspector" data-icon="inspect">Inspector</button>
+      <button type="button" data-drawer="inspector" data-icon="inspect">Scene</button>
       <button type="button" data-drawer="graph" data-icon="graph">Graph</button>
       <button type="button" data-drawer="timeline" aria-label="Timeline and Console" data-icon="lanes">Timeline</button>
       <button type="button" data-drawer="sounds" data-icon="sound">Sounds</button>

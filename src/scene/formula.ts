@@ -245,25 +245,25 @@ export type Scope = Readonly<Record<string, number>>;
  * name that is in neither is refused, naming the formula and the names that
  * could have been meant. A result that is not a finite number is refused.
  */
-export function evaluate(formula: Formula, scope: Scope): number {
+export function evaluate(formula: Formula, scope: Scope, functions: Readonly<Record<string, { readonly fn: (...a: number[]) => number }>> = FUNCTIONS): number {
   if (typeof formula === "number") return formula;
-  const value = walk(parseFormula(formula), scope, formula);
+  const value = walk(parseFormula(formula), scope, formula, functions);
   if (!Number.isFinite(value)) throw new Error(`the formula "${formula}" gives ${value}, not a number`);
   return value;
 }
 
-function walk(e: Expr, scope: Scope, text: string): number {
+function walk(e: Expr, scope: Scope, text: string, functions: Readonly<Record<string, { readonly fn: (...a: number[]) => number }>>): number {
   if ("num" in e) return e.num;
   if ("name" in e) {
     if (Object.hasOwn(scope, e.name)) return scope[e.name]!;
     if (Object.hasOwn(CONSTANTS, e.name)) return CONSTANTS[e.name]!;
     throw new Error(`the formula "${text}" reads "${e.name}", which is not known here (it may read ${Object.keys(scope).join(", ")})`);
   }
-  if ("neg" in e) return -walk(e.neg, scope, text);
-  if ("not" in e) return walk(e.not, scope, text) === 0 ? 1 : 0;
+  if ("neg" in e) return -walk(e.neg, scope, text, functions);
+  if ("not" in e) return walk(e.not, scope, text, functions) === 0 ? 1 : 0;
   if ("op" in e) {
-    const a = walk(e.a, scope, text);
-    const b = walk(e.b, scope, text);
+    const a = walk(e.a, scope, text, functions);
+    const b = walk(e.b, scope, text, functions);
     switch (e.op) {
       case "+":
         return a + b;
@@ -297,5 +297,5 @@ function walk(e: Expr, scope: Scope, text: string): number {
         return a !== 0 || b !== 0 ? 1 : 0;
     }
   }
-  return FUNCTIONS[e.call]!.fn(...e.args.map((arg) => walk(arg, scope, text)));
+  return functions[e.call]!.fn(...e.args.map((arg) => walk(arg, scope, text, functions)));
 }

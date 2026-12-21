@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENTRIES, LIBRARY } from "../src/library/index.ts";
-import { arrange, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, type EntityDefinition } from "../src/scene/index.ts";
+import { arrange, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { GARDEN } from "../web/scenes/garden.ts";
 
 const near = (a: number, b: number, why = "") => assert.ok(Math.abs(a - b) < 1e-9, `${why} ${a} ≠ ${b}`);
@@ -222,4 +222,32 @@ test("a lone shape takes its copy's moves of place along the copy's frame: a bob
   const to = Object.fromEntries(out.links.map((link) => [link.to, link.scale]));
   near(to["g 1 inner 1 d.x"]!, -10, "turned a quarter: down the copy is left on the screen, twice as far");
   near(to["g 1 inner 1 d.y"]!, 0);
+});
+
+/** Twelve discs laid out by a place entry, as Apply makes them. */
+const placed = (use: string) => ({ count: 12, steps: [{ use }], each: { dot: { kind: "disc" } } }) as unknown as ArrangementRoot;
+
+test("guideOf: a ring's guide is one closed circle through its copies", () => {
+  const lines = guideOf(placed("ring"), LIBRARY);
+  assert.equal(lines.length, 1);
+  const line = lines[0]!;
+  const first = line[0]!;
+  const last = line[line.length - 1]!;
+  assert.ok(Math.hypot(first.x - last.x, first.y - last.y) < 1, "closed");
+  const radius = Math.hypot(first.x, first.y);
+  for (const p of line) assert.ok(Math.abs(Math.hypot(p.x, p.y) - radius) < 0.5, "on the circle");
+});
+
+test("guideOf: a spiral's guide is continuous, a grid breaks at each row, scatter has none", () => {
+  assert.equal(guideOf(placed("spiral"), LIBRARY).length, 1);
+  assert.ok(guideOf(placed("grid"), LIBRARY).length > 1);
+  assert.equal(guideOf(placed("scatter"), LIBRARY).length, 0);
+});
+
+test("guideOf: a step switched off is left out of the guide", () => {
+  const on: ArrangementRoot = { count: 6, steps: [{ set: { x: "i * 10" } }], each: { kind: "disc" } } as unknown as ArrangementRoot;
+  const off: ArrangementRoot = { count: 6, steps: [{ set: { x: "i * 10" }, off: true }], each: { kind: "disc" } } as unknown as ArrangementRoot;
+  const line = guideOf(on, LIBRARY)[0]!;
+  assert.equal(line[line.length - 1]!.x, 50);
+  assert.equal(guideOf(off, LIBRARY).length, 0);
 });

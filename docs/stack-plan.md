@@ -36,3 +36,7 @@ Saving to a file and importing, sharing between devices, a selector picked by to
 - The motion entry that turns for ever is **rotate**: Turn's **spin** (each copy turned a little more than the last) had the name.
 - Pick (⌖, the Inspector's crumbs) is the touch that selects a group: a made shape opens its group's folder.
 - Rename and Delete are in the scene menu, under New scene, for one's own scene.
+
+## As built: guides (step 165)
+
+An arrangement's copies are points; the function placing them is a path. `guideOf` (`src/scene/arrange.ts`) samples that path between copies (fractional `i`, `t`, `u`; `hash` steady; moves and steps switched off left out), closes it when it comes round, and breaks it at jumps. Edit draws it under the Scene panel's selection as a dashed line with a dot at the first copy; each Layout chip shows it in little. Not yet: guides for compositions (an entry that makes several arrangements) and for nested groups' inner arrangements, and a guide that follows a knob while it is linked and moving.

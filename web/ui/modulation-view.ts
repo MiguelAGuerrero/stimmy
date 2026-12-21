@@ -499,7 +499,7 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
       }
       if (feed !== undefined) box.append(fed);
       if (live.placedFeeds !== undefined) box.append(el("p", "note", "This scene gives it its own way of being fed: that is changed in the scene."));
-      if (range !== undefined) box.append(el("p", "note", `From ${range.min} to ${range.max}. Its slider in the Inspector adds to what feeds it.`));
+      if (range !== undefined) box.append(el("p", "note", `From ${range.min} to ${range.max}. Its slider in the Scene panel adds to what feeds it.`));
     } else if (driver.kind === "node") {
       const written = Object.entries(live.definition.nodes).filter(([id]) => id === driver.key || id.startsWith(`${driver.key}.`)).map(([id, node]) => ({ path: ["nodes", id] as Path, value: node as Json }));
       box.append(numbers(written));

@@ -35,11 +35,11 @@ import { attachPick, type Pick, type Spot } from "./ui/pick.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { BUILT_IN, chosenScene, isMine, pickScene, SCENES } from "./scenes/index.ts";
+import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from "./scenes/index.ts";
 import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
 import { unmade } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -323,6 +323,10 @@ function shapeThings(): Thing[] {
 }
 /** Where the loaded kit's chip goes, first among the pad's modifiers: put in place once the Sounds panel makes it. */
 const kitChipSpot = document.createElement("span");
+/** The way back to Edit, last in the pad's row: in Play the top bar is gone and the pad is the toolbar. */
+const padEdit = Object.assign(document.createElement("button"), { type: "button", className: "pad-edit", textContent: "Edit" });
+padEdit.setAttribute("aria-label", "Edit: show the editor");
+padEdit.addEventListener("click", () => shell.setMode("edit"));
 const looper = attachLooper(looperElement, acts, {
   // What the pad plays: the shapes, then the loaded kit's sounds in its order, or with no kit, every sound (web/sources/kits.ts).
   things: () => {
@@ -335,6 +339,9 @@ const looper = attachLooper(looperElement, acts, {
     return things;
   },
   lead: kitChipSpot,
+  trail: [padEdit],
+  // The scene sits in what the pad leaves: folded, it takes the room back.
+  folded: () => requestAnimationFrame(() => resize()),
   touch: BINDINGS.touch,
   sourceName: (name) => {
     const source = parseSoundSource(name);
@@ -417,7 +424,7 @@ let lanesShown = { name: "", lanes: "" };
   pick.addEventListener("change", () => {
     const asked = pick.value;
     pick.value = sceneName;
-    if (asked === "~new") return void choose(newMine());
+    if (asked === "~new") return void choose(newMine(), true);
     if (asked === "~rename") {
       const label = prompt("Call this scene", SCENES[sceneName]!.label)?.trim();
       if (label) {
@@ -436,9 +443,10 @@ let lanesShown = { name: "", lanes: "" };
   });
 }
 /** Run another scene: the loaded kit, if it is the person's, keeps it (web/ui/kits.ts). */
-async function choose(name: string): Promise<void> {
+async function choose(name: string, fresh = false): Promise<void> {
   await sounds?.kits.sceneChosen(name);
-  pickScene(name);
+  // The mode now carries over; a new scene opens in Edit with the library, to add to it.
+  pickScene(name, fresh ? { mode: "edit", add: true } : { mode: shell.mode });
 }
 const project = attachProject(document.querySelector<HTMLElement>("#project")!, LIBRARY, (name) => select(name), {
   current: sceneName,
@@ -882,7 +890,8 @@ document.addEventListener("contextmenu", (event) => {
   if (target?.closest?.("input, textarea, select, [contenteditable], #console, .selectable") == null) event.preventDefault();
 });
 // A kit loaded on another scene moved the page there: it opens in the mode it was loaded in.
-const shell = attachShell(document.body, arrivingMode() ?? (installed ? "play" : "edit"), () => {
+const sceneArrived = sceneArriving();
+const shell = attachShell(document.body, arrivingMode() ?? sceneArrived?.mode ?? (installed ? "play" : "edit"), () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode !== "play") looper.leave();
@@ -953,7 +962,7 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
       };
       for (const type of types) document.addEventListener(type, once, true);
     },
-    switchScene: pickScene,
+    switchScene: (name: string) => pickScene(name, { mode: shell.mode }),
     changed: () => (needsDraw = true),
   },
   changed: () => {
@@ -1108,7 +1117,76 @@ const selectionMark = Object.assign(document.createElement("div"), { className: 
 selectionMark.setAttribute("aria-hidden", "true");
 canvas.after(selectionMark);
 let markShown = "";
+/**
+ * Guides (docs/stack-plan.md, Guides): the path each of the selected entity's
+ * arrangements lays its copies along, sampled between copies, so a spiral
+ * reads as a spiral and not as dots. Faint, dashed, behind nothing: an SVG
+ * over the scene that touches pass through. Edit only, with the Scene panel.
+ */
+const SVG = "http://www.w3.org/2000/svg";
+const guideMark = document.createElementNS(SVG, "svg");
+guideMark.setAttribute("class", "guide-mark");
+guideMark.setAttribute("aria-hidden", "true");
+canvas.after(guideMark);
+let guidesShown = "";
+const guideCache = new WeakMap<ArrangementRoot, readonly GuidePoint[][]>();
+function guidesFor(root: ArrangementRoot): readonly GuidePoint[][] {
+  let lines = guideCache.get(root);
+  if (lines === undefined) {
+    try {
+      lines = guideOf(root, LIBRARY);
+    } catch {
+      lines = [];
+    }
+    guideCache.set(root, lines);
+  }
+  return lines;
+}
+function drawGuides(): void {
+  const live = world.entities[selected];
+  const roots = live?.definition.arrangements;
+  const on = live !== undefined && roots !== undefined && shell.mode === "edit" && shell.showing("scene") && shell.showing("inspector") && shownInScene(selected);
+  if (!on) {
+    if (guidesShown !== "") guideMark.replaceChildren();
+    guidesShown = "";
+    return;
+  }
+  const centre = origin();
+  const placed = world.placed[selected]!;
+  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  const paths: string[] = [];
+  const starts: string[] = [];
+  for (const root of Object.values(roots)) {
+    const frame = root.parent === undefined ? { x: 0, y: 0, angle: 0, scale: 1 } : places[root.parent];
+    if (frame === undefined) continue;
+    const turn = (frame.angle * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const ox = centre.x + placed.x + frame.x;
+    const oy = centre.y + placed.y + frame.y;
+    const at = (p: GuidePoint) => `${(ox + (p.x * cos - p.y * sin) * frame.scale).toFixed(1)} ${(oy + (p.x * sin + p.y * cos) * frame.scale).toFixed(1)}`;
+    const lines = guidesFor(root);
+    for (const line of lines) paths.push(`M${line.map(at).join("L")}`);
+    // Where the first copy sits: the path's way is read from it.
+    if (lines[0] !== undefined) starts.push(at(lines[0][0]!));
+  }
+  const key = paths.join("") + starts.join();
+  if (key === guidesShown) return;
+  guidesShown = key;
+  const path = document.createElementNS(SVG, "path");
+  path.setAttribute("d", paths.join(""));
+  const dots = starts.map((spot) => {
+    const [x, y] = spot.split(" ");
+    const dot = document.createElementNS(SVG, "circle");
+    dot.setAttribute("cx", x!);
+    dot.setAttribute("cy", y!);
+    dot.setAttribute("r", "3");
+    return dot;
+  });
+  guideMark.replaceChildren(path, ...dots);
+}
+
 function markSelection(): void {
+  drawGuides();
   placeTray();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
   const component = phone.matches && shell.showing("inspector") ? componentInView(selected) : undefined;
@@ -1543,6 +1621,14 @@ for (const element of [canvas, ...document.querySelectorAll<HTMLElement>(".panel
 showPanels();
 resize();
 requestAnimationFrame(frame);
+
+// A new scene: the Scene panel open on its library, so the first thing to do is add to it.
+if (sceneArrived?.add === true && shell.mode === "edit") {
+  requestAnimationFrame(() => {
+    if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("#inspector .add-components")?.click());
+  });
+}
 
 // Offline and installable: the service worker (public/sw.js) stores the page
 // and its files. Only in the built site: in development it would serve stale

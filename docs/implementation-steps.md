@@ -2486,6 +2486,19 @@ Not yet: saving to a file and importing, a selector made by touching copies one 
 
 Checked: type check, 532 tests (11 new: comparisons, selectors and off, pivots and shared nodes, moves running, a lone shape's moves turned into its frame, the stack's edits, kept scenes), build, bench (the built-in scenes unchanged). On an emulated iPhone 13: New scene; Add star; Apply ring, sway, hues; hues only on every other; ↶ and ↷; reloaded, the scene as left; ring's radius dragged, the stars following; face out switched off; pick on a star opened its group; no page errors.
 
+### Step 165: guides, and the pad as Play's toolbar (the owner: "the layouts should have guide lines generated from the path representing the function")
+
+Asked: "The layouts should have guide lines generated from the path representing the function. It's hard to see how spiral to example works because it lays it out discretely." And: rename the Inspector to Scene, Edit as part of the Play toolbar that opens and closes, a new scene in Edit not Play, the clipped top bar and Apply rows, and Play as an accent.
+
+- **Guides** (`guideOf` in `src/scene/arrange.ts`): an arrangement's steps worked out at fractional copy numbers (`i`, `t`, `u` continuous, `hash` held at 0.5, moves and switched-off steps left out), sixteen samples a copy, closed when the next copy lands back on the first, broken where a step jumps (a grid's next row). `evaluate` takes the functions it calls, so the guide's `hash` is steady. Drawn in Edit with the Scene panel showing, for the selected entity's arrangements, as a faint dashed path with a dot at the first copy, in an SVG over the scene (`drawGuides` in `web/main.ts`), turned and scaled with the component it is anchored on. Each Layout chip in Apply carries the path in little (`pathPreview` in `web/ui/components.ts`), so a spiral reads as a spiral before it is applied. A composition (Garden's) has no guide yet: its arrangements are inside an entry.
+- **Apply's rows wrap**, each group's name above its chips, rather than running off the right edge.
+- **The Inspector is the Scene panel** (tab, title, labels); the desktop centre tab once called Scene is **View**.
+- **Play's toolbar is the pad's row**: Edit is its last button (`trail` in `LooperHooks`), the top bar is gone in Play, and a grip above the pad folds its zones away and back (`stimmy.padFolded`), the scene re-centring in the room left.
+- **A new scene opens in Edit**, the Scene panel open on the library (`sceneArriving` in `web/scenes/index.ts`, through `sessionStorage`); any switch of scene keeps the mode it was made in, so the installed app no longer drops into Play.
+- **The top bar fits a phone**: Play is the accent; Step once shows only while paused; undo and redo narrower; the clock gives way under 360 px.
+
+Checked: type check, tests (3 new for guides), build. On an emulated iPhone 13: the top bar 390 of 390 px; New scene landed in Edit with the library open; circle added, spiral applied, its guide drawn; Play, the pad's grip folding and opening, Edit back from the pad; Garden with no errors.
+
 ## Not built yet, or open
 
 | Item | Status |

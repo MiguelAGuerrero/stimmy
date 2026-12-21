@@ -112,6 +112,10 @@ export interface LooperHooks {
   readonly period: () => number;
   /** A control put first in the modifiers' row: the loaded kit's chip (web/ui/kits.ts). */
   readonly lead?: HTMLElement;
+  /** Controls put last in the modifiers' row: the way back to Edit (main.ts). */
+  readonly trail?: readonly HTMLElement[];
+  /** The pad folded or opened by its grip: the scene fills what it leaves. */
+  readonly folded?: (folded: boolean) => void;
   /** Set it, from tap tempo. */
   readonly setPeriod: (period: number) => void;
 }
@@ -250,7 +254,32 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   container.classList.add("sheet");
   zonesBox.classList.add("sheet-scroll");
   if (hooks.lead !== undefined) mods.prepend(hooks.lead);
-  container.append(emptyPad, armHint, zonesBox, mods);
+  if (hooks.trail !== undefined) mods.append(...hooks.trail);
+  // The grip: the zones fold away and back, the row of modifiers staying, so the scene can fill the screen.
+  const FOLD_KEY = "stimmy.padFolded";
+  const grip = el("button", "pad-grip");
+  grip.type = "button";
+  const fold = (folded: boolean) => {
+    container.classList.toggle("folded", folded);
+    grip.setAttribute("aria-expanded", String(!folded));
+    grip.setAttribute("aria-label", folded ? "Open the pad" : "Fold the pad away");
+    grip.title = folded ? "Open the pad" : "Fold the pad away";
+    try {
+      localStorage.setItem(FOLD_KEY, folded ? "1" : "");
+    } catch {
+      // Private browsing: the fold is kept for this visit only.
+    }
+    hooks.folded?.(folded);
+  };
+  grip.addEventListener("click", () => fold(!container.classList.contains("folded")));
+  let foldedBefore = false;
+  try {
+    foldedBefore = localStorage.getItem(FOLD_KEY) === "1";
+  } catch {
+    foldedBefore = false;
+  }
+  container.append(grip, emptyPad, armHint, zonesBox, mods);
+  fold(foldedBefore);
 
   // ---- Mix: a sheet of its own over the lower part, the scene live above ----
   const sheet = el("section", "mix sheet");

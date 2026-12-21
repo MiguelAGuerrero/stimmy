@@ -61,8 +61,31 @@ export function chosenScene(): string {
 }
 
 /** Run `name` from now on: kept, and the page reloaded on it. */
-export function pickScene(name: string): void {
+const ARRIVING = "stimmy.sceneArriving";
+
+/** How a scene is arrived at: the mode it opens in, and whether the library opens to add to it (a new scene). */
+export interface SceneArriving {
+  readonly mode: "edit" | "play";
+  readonly add?: boolean;
+}
+
+/** What the last switch asked of this page, read once: a reload in Play (an installed app) would otherwise lose Edit. */
+export function sceneArriving(): SceneArriving | undefined {
+  try {
+    const raw = sessionStorage.getItem(ARRIVING);
+    sessionStorage.removeItem(ARRIVING);
+    const it = raw === null ? undefined : (JSON.parse(raw) as SceneArriving);
+    return it?.mode === "edit" || it?.mode === "play" ? it : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function pickScene(name: string, arriving?: SceneArriving): void {
   try { localStorage.setItem(KEPT, name); } catch { /* storage refused: the address carries it */ }
+  try {
+    if (arriving !== undefined) sessionStorage.setItem(ARRIVING, JSON.stringify(arriving));
+  } catch { /* storage refused: the page opens as it would */ }
   const url = new URL(location.href);
   url.searchParams.set("scene", name);
   location.href = url.toString();
