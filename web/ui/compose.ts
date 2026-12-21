@@ -7,12 +7,12 @@
 // take steps), a group repeated, a step moved, switched off or given a
 // selector.
 
-import { entryOf, PATH, PIVOT, isArrangement, isEntryUse, isMadeNode, isShapeMade, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type Registry, type Step } from "../../src/scene/index.ts";
+import { entryOf, writtenOut, PATH, PIVOT, isArrangement, isEntryUse, isMadeNode, isShapeMade, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type Registry, type Step } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
-/** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
+/** How many shapes the arrangement `name` makes in this (expanded) definition, as components or a table's rows: its pivots and its path, unseen, are not counted. */
 export function madeCount(definition: EntityDefinition, name: string): number {
-  return Object.values(definition.components ?? {}).filter((use) => use.made === name && use.kind !== PIVOT && use.kind !== PATH).length;
+  return (definition.tables?.[name]?.rows ?? 0) + Object.values(definition.components ?? {}).filter((use) => use.made === name && use.kind !== PIVOT && use.kind !== PATH).length;
 }
 
 /** A name the entity does not use yet, for a component or an arrangement: `base`, else "base 2", "base 3" … */
@@ -31,7 +31,7 @@ export function withArrangement(definition: EntityDefinition, name: string, root
   // What moves made goes too: expanding makes it afresh for the arrangements left.
   const nodes = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
   const links = definition.links.filter((link) => !isMadeNode(link.from));
-  const { arrangements: _old, ...rest } = definition;
+  const { arrangements: _old, tables: _tables, ...rest } = definition;
   return { ...rest, components, nodes, links, ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
 }
 
@@ -40,7 +40,9 @@ export function withArrangement(definition: EntityDefinition, name: string, root
  * the entity's own components, and the arrangement gone. Each can then be
  * changed by itself; nothing makes them again.
  */
-export function openAsComponents(definition: EntityDefinition, name: string): EntityDefinition {
+export function openAsComponents(expanded: EntityDefinition, name: string, registry: Registry): EntityDefinition {
+  // Copies kept as a table (docs/copies-plan.md) are written out as components first.
+  const definition = expanded.tables?.[name] === undefined ? expanded : writtenOut(expanded, registry);
   const components: Record<string, ComponentUse> = {};
   for (const [component, use] of Object.entries(definition.components ?? {})) {
     if (use.made !== name) components[component] = use;
@@ -60,7 +62,7 @@ export function openAsComponents(definition: EntityDefinition, name: string): En
   const links: Link[] = definition.links.filter((link) => !isMadeNode(link.from) || link.from.startsWith(own)).map((link) => ({ ...link, from: rename(link.from) as string }));
   const arrangements = { ...(definition.arrangements ?? {}) };
   delete arrangements[name];
-  const { arrangements: _old, ...rest } = definition;
+  const { arrangements: _old, tables: _tables, ...rest } = definition;
   return { ...rest, components, nodes, links, ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
 }
 
@@ -166,8 +168,9 @@ export function selected(step: Step, where: Formula | EntryUse | undefined): Ste
 /** A definition as written, to keep: what its arrangements made, and the nodes and links their moves run on, left out (expanding makes them again). */
 export function unmade(definition: EntityDefinition): EntityDefinition {
   if (definition.arrangements === undefined) return definition;
+  const { tables: _tables, ...kept } = definition;
   return {
-    ...definition,
+    ...kept,
     components: Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined)),
     nodes: Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id))),
     links: definition.links.filter((link) => !isMadeNode(link.from)),

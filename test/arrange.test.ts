@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENTRIES, LIBRARY } from "../src/library/index.ts";
-import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
+import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, rowPlaces, writtenOut, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { GARDEN } from "../web/scenes/garden.ts";
 
 /** What an arrangement makes but its path (the unseen component its copies nest in, tested on its own below). */
@@ -123,26 +123,35 @@ test("an entity's arrangements are made after its own components, nested in one 
     exposes: { properties: [], events: {} },
   };
   const made = expandRepeats(definition, LIBRARY);
-  assert.deepEqual(Object.keys(made.components!), ["wheel", "petals (path)", "petals 1 p", "petals 2 p", "petals 3 p"]);
+  // Its copies a table, its path the one component it makes (docs/copies-plan.md); written out, as before.
+  assert.deepEqual(Object.keys(made.components!), ["wheel", "petals (path)"]);
+  assert.equal(made.tables!.petals!.rows, 3);
+  assert.equal(made.tables!.petals!.anchor, "petals (path)", "its copies in its path");
+  const out = writtenOut(definition, LIBRARY);
+  assert.deepEqual(Object.keys(out.components!), ["wheel", "petals (path)", "petals 1 p", "petals 2 p", "petals 3 p"]);
+  assert.equal(out.tables, undefined);
   assert.equal(made.components!["petals (path)"]!.parent, "wheel", "its path nests in the wheel");
-  assert.equal(made.components!["petals 1 p"]!.parent, "petals (path)", "its copies in its path");
+  assert.equal(out.components!["petals 1 p"]!.parent, "petals (path)", "its copies in its path");
   assert.equal(expandRepeats(made, LIBRARY), made);
   const changed = expandRepeats({ ...made, arrangements: { petals: { ...definition.arrangements!.petals!, count: 5 } } }, LIBRARY);
-  assert.equal(Object.keys(changed.components!).length, 7, "made afresh, not added to");
+  assert.equal(Object.keys(changed.components!).length, 2, "made afresh, not added to");
+  assert.equal(changed.tables!.petals!.rows, 5);
   assert.throws(() => expandRepeats({ ...definition }), /without a registry/);
   assert.throws(() => expandRepeats({ ...definition, arrangements: { a: { count: 1, each: {}, parent: "nope" } } }, LIBRARY), /not one of the entity's own components/);
   // The wheel turns them all.
   const entity = instantiate(definition, [], LIBRARY);
   const places = layout(expandRepeats(definition, LIBRARY), { "wheel.angle": 90 }, LIBRARY);
-  near(places["petals 1 p"]!.y, 20);
+  near(rowPlaces(expandRepeats(definition, LIBRARY), places, LIBRARY)[0]!.place.y, 20);
   assert.ok(entity.exposes.properties.length >= 0);
 });
 
 test("the Garden scene runs: its mandala and sky made from the library", () => {
   const scene = createScene(GARDEN, LIBRARY);
   const garden = scene.entities.garden!;
-  const parts = Object.keys(expandRepeats(GARDEN.entities.garden.definition, LIBRARY).components!);
-  assert.ok(parts.length > 150, `${parts.length}`);
+  const made = expandRepeats(GARDEN.entities.garden.definition, LIBRARY);
+  const parts = Object.values(made.tables ?? {}).reduce((sum, table) => sum + table.rows, 0);
+  assert.ok(parts > 150, `${parts}`);
+  assert.ok(Object.keys(made.components!).length < 5, "its copies are rows, not components");
   assert.ok(garden !== undefined);
 });
 
@@ -297,9 +306,10 @@ test("a group's path: an unseen component its copies nest in, moving, turning an
     arrangements: { r: { ...root, path: { x: 100, angle: 90, scale: 2 } } as ArrangementRoot },
     properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} },
   };
-  const places = layout(expandRepeats(definition, LIBRARY), {}, LIBRARY);
-  near(places["r 1 d"]!.x, 100);
-  near(places["r 1 d"]!.y, 20);
+  const expanded = expandRepeats(definition, LIBRARY);
+  const first = rowPlaces(expanded, layout(expanded, {}, LIBRARY), LIBRARY)[0]!.place;
+  near(first.x, 100);
+  near(first.y, 20);
   // Along a quarter: four copies, each where the next was; still four.
   const along = arrange("r", { ...root, path: { along: 0.25 } } as ArrangementRoot, LIBRARY);
   assert.equal(Object.keys(along).length, 4);
@@ -325,8 +335,9 @@ test("a link on a path's turn turns every copy, and is kept when the group is ma
     assert.ok(made.links.some((link) => link.to === "r (path).angle"));
     const scene = createScene({ inputs: {}, entities: { e: { definition: made, racks: [], position: { x: 0, y: 0 } } } } as never, LIBRARY);
     stepScene(scene, [], 1 / 120);
-    const places = layout(scene.entities.e!.definition, exposedInto(scene, "e", {}), LIBRARY);
-    near(places["r 1 d"]!.x, 0, "turned a quarter");
-    near(places["r 1 d"]!.y, 10);
+    const at = scene.entities.e!.definition;
+    const first = rowPlaces(at, layout(at, exposedInto(scene, "e", {}), LIBRARY), LIBRARY)[0]!.place;
+    near(first.x, 0, "turned a quarter");
+    near(first.y, 10);
   }
 });

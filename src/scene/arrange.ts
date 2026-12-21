@@ -256,7 +256,21 @@ interface Making {
   uses: number;
   /** The functions formulas call: the library's, or for a guide, with `hash` held steady. */
   readonly functions: Functions;
+  /** Where shapes go when the arrangement is made as a table (`arrangeTable`), not as components. */
+  readonly rows?: Row[];
+  /** Names of components something names (a link's target): a copy with one of these names must be a component. */
+  readonly targeted?: ReadonlySet<string>;
 }
+
+/** A shape made as a row of a copy table: its kind, layer, place in its anchor's frame, and the properties given it. */
+interface Row {
+  readonly kind: string;
+  readonly layer: number | undefined;
+  readonly values: Readonly<Record<string, number>>;
+}
+
+/** Thrown inside a table's making when a copy needs to be a component after all: something moves it, it is heard, or a link names it. */
+class NeedsComponents extends Error {}
 
 /** The functions a formula may call, by name. */
 type Functions = Readonly<Record<string, { readonly fn: (...a: number[]) => number }>>;
@@ -382,7 +396,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   const counted = evaluate(made.count, scopeOf(env));
   const count = Math.round(counted);
   if (!(count >= 1)) throw new Error(`the arrangement "${name}" is made ${counted} times: it must come out 1 or more`);
-  if (Object.keys(making.out).length + count > ARRANGEMENT_BUDGET) throw new Error(`the arrangement "${making.root}" makes more than ${ARRANGEMENT_BUDGET} components`);
+  if (Object.keys(making.out).length + (making.rows?.length ?? 0) + count > ARRANGEMENT_BUDGET) throw new Error(`the arrangement "${making.root}" makes more than ${ARRANGEMENT_BUDGET} components`);
   const parent = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [`parent.${key}`, value]));
   // The top arrangement's copies, moved on along its path: each placed where the copy `along` of the way on was, wrapping round.
   const along = depth === 0 && making.along !== undefined && making.along !== 0 ? making.along * count : 0;
@@ -405,6 +419,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
       inner = { frame: compose(at.frame, local), anchor: at.anchor };
       handedFrame = { moves: Object.fromEntries(FRAME.map((key) => [key, doing.moves[key] ?? []])), outer: at.frame };
     } else if (placeMoves) {
+      if (making.rows !== undefined) throw new NeedsComponents();
       const pivot = `${name} ${i + 1} (pivot)`;
       if (Object.hasOwn(making.out, pivot)) throw new Error(`the arrangement "${making.root}" makes "${pivot}" twice`);
       const placed = compose(at.frame, local);
@@ -423,6 +438,11 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
   if (!Object.hasOwn(kinds, made.kind)) throw new Error(`no component kind is called "${made.kind}"`);
   const kind = kinds[made.kind]!;
   if (Object.hasOwn(making.out, name)) throw new Error(`the arrangement "${making.root}" makes "${name}" twice`);
+  if (making.rows !== undefined) {
+    // A copy is a row unless it must be a component: heard, named by a link, or moved.
+    if (kind.heard === true || making.targeted?.has(name) === true || frameMoves !== undefined) throw new NeedsComponents();
+    for (const [property, list] of Object.entries(moves)) if (Object.hasOwn(kind.properties, property) && list.some((move) => move.amount !== 0)) throw new NeedsComponents();
+  }
   const own = made.properties ?? {};
   const scope = scopeOf(env);
   const ownFrame = Object.fromEntries(FRAME.map((key) => [key, Object.hasOwn(own, key) ? evaluate(own[key]!, scope) : key === "scale" ? 1 : 0])) as unknown as Frame;
@@ -437,6 +457,10 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
   }
   for (const key of FRAME) properties[key] = { rest: placed[key] };
   const layer = made.layer ?? making.use.layer;
+  if (making.rows !== undefined) {
+    making.rows.push({ kind: made.kind, layer, values: Object.fromEntries(Object.entries(properties).map(([key, property]) => [key, property.rest])) });
+    return;
+  }
   making.out[name] = {
     kind: made.kind,
     properties,
@@ -490,6 +514,78 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   make(made as Made, name, { frame: { x: 0, y: 0, angle: 0, scale: 1 }, anchor }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making);
   return { components: making.out, nodes: making.nodes, links: making.links };
 }
+
+/**
+ * An arrangement's copies as one table (docs/copies-plan.md): a row for each
+ * shape a copy holds, in the order `arrangeAll` makes them, each placed in
+ * its anchor's frame (the arrangement's path); a column for each value that
+ * differs between rows, one number for a value every row shares. Every
+ * formula is worked out once, here, exactly as `arrangeAll` works it out.
+ */
+export interface CopyTable {
+  /** The component its rows are placed in: the arrangement's path. */
+  readonly anchor: string;
+  readonly rows: number;
+  /** The kinds its rows are, and each row's, as an index into them. */
+  readonly kinds: readonly string[];
+  readonly kind: Uint16Array;
+  /** Each row's draw layer, NaN where its kind's own is meant. */
+  readonly layer: Float64Array | number;
+  /** By property ("x", "radius", "fill.h" ...): a value a row, or one for all. A row's kind's rest where nothing set it. */
+  readonly values: Readonly<Record<string, Float64Array | number>>;
+}
+
+/**
+ * The arrangement `name` made as a table: its path component (the one
+ * component it makes) and its copies as rows. Undefined where its copies
+ * must be components (`arrangeAll`): what is not a group of copies, a move,
+ * a heard kind, or a copy whose name is in `targeted` (a link names it).
+ */
+export function arrangeTable(name: string, use: ArrangementRoot, registry: Registry, targeted: ReadonlySet<string> = new Set()): { readonly path: Record<string, ComponentUse>; readonly table: CopyTable } | undefined {
+  const { parent, layer: _layer, path, ...made } = use;
+  if (!resolvesToArrangement(made as Made, registry)) return undefined;
+  const rows: Row[] = [];
+  const making: Making = { registry, root: name, use, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions: FUNCTIONS, rows, targeted, ...(path?.along === undefined ? {} : { along: path.along }) };
+  const anchor = pathName(name);
+  making.out[anchor] = {
+    kind: PATH,
+    properties: { x: { rest: path?.x ?? 0 }, y: { rest: path?.y ?? 0 }, angle: { rest: path?.angle ?? 0 }, scale: { rest: path?.scale ?? 1 } },
+    made: name,
+    ...(parent === undefined ? {} : { parent }),
+  };
+  try {
+    make(made as Made, name, { frame: { x: 0, y: 0, angle: 0, scale: 1 }, anchor }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making);
+  } catch (error) {
+    if (error instanceof NeedsComponents) return undefined;
+    throw error;
+  }
+  if (Object.keys(making.out).length !== 1) return undefined;
+  const kinds = [...new Set(rows.map((row) => row.kind))];
+  const kindOf = new Uint16Array(rows.length);
+  rows.forEach((row, i) => (kindOf[i] = kinds.indexOf(row.kind)));
+  const column = (at: (row: Row) => number): Float64Array | number => {
+    const out = new Float64Array(rows.length);
+    let same = true;
+    rows.forEach((row, i) => {
+      out[i] = at(row);
+      if (!Object.is(out[i], out[0])) same = false;
+    });
+    return same && rows.length > 0 ? out[0]! : out;
+  };
+  const rests = Object.fromEntries(kinds.map((kind) => [kind, registry.components![kind]!.properties]));
+  const keys = new Set<string>();
+  for (const kind of kinds) for (const key of Object.keys(rests[kind]!)) keys.add(key);
+  for (const row of rows) for (const key of Object.keys(row.values)) keys.add(key);
+  const values: Record<string, Float64Array | number> = {};
+  for (const key of keys) values[key] = column((row) => row.values[key] ?? rests[row.kind]![key]?.rest ?? 0);
+  return { path: making.out, table: { anchor, rows: rows.length, kinds, kind: kindOf, layer: column((row) => row.layer ?? NaN), values } };
+}
+
+/** Row `row`'s value of `key` in `table`. */
+export const tableValue = (table: CopyTable, key: string, row: number): number => {
+  const column = table.values[key];
+  return column === undefined ? 0 : typeof column === "number" ? column : column[row]!;
+};
 
 /** Whether a made thing is, once its entry uses are followed, an arrangement (copies) rather than one shape. */
 function resolvesToArrangement(made: Made, registry: Registry): boolean {

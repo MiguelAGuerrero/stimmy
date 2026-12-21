@@ -39,7 +39,14 @@ export function spotsAt(x: number, y: number, spots: readonly Spot[]): Spot[] {
     .map((spot) => ({ spot, d: Math.hypot(x - spot.x, y - spot.y) }))
     .filter(({ spot, d }) => spot.reach > 0 && d <= spot.reach + SLOP);
   near.sort((a, b) => Math.abs(a.d - a.spot.reach) - Math.abs(b.d - b.spot.reach));
-  return near.map(({ spot }) => spot);
+  // Each component once, at its nearest: a table's copies are all its group's path (docs/copies-plan.md).
+  const seen = new Set<string>();
+  return near.map(({ spot }) => spot).filter((spot) => {
+    const key = `${spot.entity}\u0000${spot.component}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export interface PickHooks {

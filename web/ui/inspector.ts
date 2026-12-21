@@ -250,6 +250,12 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   // One icon a kind, counted where there are several (a repeat makes many).
   const byKind = new Map<string, string[]>();
   for (const [component, use] of Object.entries(definition.components ?? {})) byKind.set(use.kind, [...(byKind.get(use.kind) ?? []), component]);
+  for (const [arrangement, table] of Object.entries(definition.tables ?? {})) {
+    for (let row = 0; row < table.rows; row++) {
+      const kind = table.kinds[table.kind[row]!]!;
+      byKind.set(kind, [...(byKind.get(kind) ?? []), `${arrangement} ${row + 1}`]);
+    }
+  }
   for (const [kind, components] of byKind) {
     const part = el("span", "", icon(componentIcon(kind)), ...(components.length > 1 ? [`×${components.length}`] : []));
     part.title = components.length > 4 ? `${components.length} ${kind}s` : components.join(", ");

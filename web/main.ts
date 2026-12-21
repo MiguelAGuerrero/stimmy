@@ -39,7 +39,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from 
 import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
 import { madeCount, unmade, withArrangement } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, rowPlaces, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -1307,8 +1307,14 @@ function spots(): Spot[] {
     const at = world.placed[name]!;
     const copy = world.copies[name];
     const label = copy === undefined ? labelOf(name) : `${world.groups[copy.group]!.label ?? copy.group} · ${labelOf(name)}`;
-    for (const [component, place] of Object.entries(layout(live.definition, exposedValues(live.entity, live.state), LIBRARY))) {
+    const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+    for (const [component, place] of Object.entries(places)) {
       out.push({ entity: name, component, label, kind: live.definition.components?.[component]?.kind ?? "", x: centre.x + at.x + place.x, y: centre.y + at.y + place.y, reach: place.reach });
+    }
+    // A table's copy is not a component of its own (docs/copies-plan.md): a touch on it is a touch on its group's path.
+    for (const { arrangement, row, place } of rowPlaces(live.definition, places, LIBRARY)) {
+      const table = live.definition.tables![arrangement]!;
+      out.push({ entity: name, component: table.anchor, label, kind: table.kinds[table.kind[row]!]!, x: centre.x + at.x + place.x, y: centre.y + at.y + place.y, reach: place.reach });
     }
   }
   return out;

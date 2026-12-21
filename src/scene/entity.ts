@@ -29,7 +29,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
-import { arrangeAll, ARRANGEMENT_BUDGET, isMadeNode, PATH, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
+import { arrangeAll, arrangeTable, ARRANGEMENT_BUDGET, isMadeNode, PATH, tableValue, type ArrangementRoot, type CopyTable, type LibraryEntry } from "./arrange.ts";
 import { compose, type Rack } from "./rack.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
@@ -322,6 +322,14 @@ export interface EntityDefinition {
    * definition, so an editor can change them and expand it again.
    */
   readonly arrangements?: Readonly<Record<string, ArrangementRoot>>;
+  /**
+   * Arrangements' copies as tables, by arrangement (docs/copies-plan.md):
+   * made by expanding, never written, and dropped with what arrangements made
+   * when the definition is kept. A table's rows are drawn after its anchor,
+   * the arrangement's path, which is a component; they are not components
+   * and expose nothing.
+   */
+  readonly tables?: Readonly<Record<string, CopyTable>>;
   /** Properties of its own, besides its components'. */
   readonly properties: Readonly<Record<string, Property>>;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
@@ -595,27 +603,62 @@ export function layout(
   for (const [name, use] of Object.entries(definition.components ?? {})) {
     const properties = componentProperties(use, registry);
     const value = (key: string) => values[`${name}.${key}`] ?? properties[key]?.rest ?? 0;
-    const parent = use.parent === undefined ? { x: 0, y: 0, scale: 1, angle: 0, reach: 0 } : out[use.parent];
+    const parent = use.parent === undefined ? ORIGIN : out[use.parent];
     if (parent === undefined) throw new Error(`the component "${name}" is nested in "${use.parent}", which is not an earlier component`);
-    const scale = parent.scale * value("scale");
-    // Clockwise on the screen, whose y points down.
-    const turn = (parent.angle * Math.PI) / 180;
-    const [cos, sin] = parent.angle === 0 ? [1, 0] : [Math.cos(turn), Math.sin(turn)];
-    const [dx, dy] = [value("x") * parent.scale, value("y") * parent.scale];
-    const x = parent.x + dx * cos - dy * sin;
-    const y = parent.y + dx * sin + dy * cos;
-    const angle = parent.angle + value("angle");
     const kind = componentKind(use, registry);
-    const reach = kind.reach === undefined ? 0 : (use.anchor === "edge" ? parent.reach : 0) + value(kind.reach) * scale;
-    const kept = into?.[name] as { -readonly [K in keyof ComponentPlace]: ComponentPlace[K] } | undefined;
-    if (kept === undefined) out[name] = { x, y, scale, angle, reach };
-    else {
-      kept.x = x;
-      kept.y = y;
-      kept.scale = scale;
-      kept.angle = angle;
-      kept.reach = reach;
-    }
+    let kept = into?.[name] as Mutable<ComponentPlace> | undefined;
+    if (kept === undefined) out[name] = kept = { x: 0, y: 0, scale: 1, angle: 0, reach: 0 };
+    placeIn(kept, parent, value("x"), value("y"), value("angle"), value("scale"), kind.reach === undefined ? undefined : value(kind.reach), use.anchor === "edge");
+  }
+  return out;
+}
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+const ORIGIN: ComponentPlace = { x: 0, y: 0, scale: 1, angle: 0, reach: 0 };
+
+/**
+ * `out` set to a thing placed in `parent`'s frame: at (x, y) turned by the
+ * parent's angle and scaled by its scale, its angle added to the parent's,
+ * its reach its own reach value times its scale (plus the parent's, for one
+ * anchored at the edge). One routine for components and a table's rows, so
+ * both are placed by the same arithmetic.
+ */
+function placeIn(out: Mutable<ComponentPlace>, parent: ComponentPlace, x: number, y: number, angle: number, scaled: number, reach: number | undefined, edge: boolean): void {
+  const scale = parent.scale * scaled;
+  // Clockwise on the screen, whose y points down.
+  const turn = (parent.angle * Math.PI) / 180;
+  const [cos, sin] = parent.angle === 0 ? [1, 0] : [Math.cos(turn), Math.sin(turn)];
+  const [dx, dy] = [x * parent.scale, y * parent.scale];
+  const px = parent.x + dx * cos - dy * sin;
+  const py = parent.y + dx * sin + dy * cos;
+  out.x = px;
+  out.y = py;
+  out.scale = scale;
+  out.angle = parent.angle + angle;
+  out.reach = reach === undefined ? 0 : (edge ? parent.reach : 0) + reach * scale;
+}
+
+/**
+ * Where row `row` of `table` is, from its anchor's place (`layout`'s, for
+ * the table's anchor): written into `into` if given, so a caller that lays
+ * out every frame makes nothing.
+ */
+export function placeRow(table: CopyTable, row: number, anchor: ComponentPlace, registry: Registry, into?: ComponentPlace): ComponentPlace {
+  const kind = registry.components?.[table.kinds[table.kind[row]!]!];
+  if (kind === undefined) throw new Error(`no component kind is called "${table.kinds[table.kind[row]!]}"`);
+  const out = (into ?? { x: 0, y: 0, scale: 1, angle: 0, reach: 0 }) as Mutable<ComponentPlace>;
+  placeIn(out, anchor, tableValue(table, "x", row), tableValue(table, "y", row), tableValue(table, "angle", row), tableValue(table, "scale", row), kind.reach === undefined ? undefined : tableValue(table, kind.reach, row), false);
+  return out;
+}
+
+/** Every row of every table of `definition`, placed: its arrangement, row and place, from `places` (`layout`'s). */
+export function rowPlaces(definition: EntityDefinition, places: Readonly<Record<string, ComponentPlace>>, registry: Registry): { arrangement: string; row: number; place: ComponentPlace }[] {
+  const out: { arrangement: string; row: number; place: ComponentPlace }[] = [];
+  for (const [arrangement, table] of Object.entries(definition.tables ?? {})) {
+    const anchor = places[table.anchor];
+    if (anchor === undefined) throw new Error(`the arrangement "${arrangement}"'s rows are placed in "${table.anchor}", which is not a component`);
+    for (let row = 0; row < table.rows; row++) out.push({ arrangement, row, place: placeRow(table, row, anchor, registry) });
   }
   return out;
 }
@@ -623,7 +666,9 @@ export function layout(
 /** How far an entity reaches from its centre: the farthest of its components' reaches, 0 if it has none. */
 export function reachOf(definition: EntityDefinition, values: Readonly<Record<string, number>>, registry: Registry): number {
   let most = 0;
-  for (const place of Object.values(layout(definition, values, registry))) most = Math.max(most, Math.hypot(place.x, place.y) + place.reach);
+  const places = layout(definition, values, registry);
+  for (const place of Object.values(places)) most = Math.max(most, Math.hypot(place.x, place.y) + place.reach);
+  for (const { place } of rowPlaces(definition, places, registry)) most = Math.max(most, Math.hypot(place.x, place.y) + place.reach);
   return most;
 }
 
@@ -826,7 +871,20 @@ const made = new WeakSet<EntityDefinition>();
  * component an arrangement made before (`made`) is dropped first, so an
  * expanded definition whose arrangements were changed is made afresh.
  */
-function expandArrangements(definition: EntityDefinition, registry: Registry): EntityDefinition {
+function expandArrangements(written: EntityDefinition, registry: Registry): EntityDefinition {
+  const { tables: _tables, ...definition } = written;
+  // Every component a link or a rack names (and each name a dot cuts it at): a copy named here stays a component.
+  const targeted = new Set<string>();
+  const named = (value: unknown): void => {
+    if (typeof value === "string") {
+      targeted.add(value);
+      for (let dot = value.indexOf("."); dot > 0; dot = value.indexOf(".", dot + 1)) targeted.add(value.slice(0, dot));
+    } else if (Array.isArray(value)) value.forEach(named);
+    else if (value !== null && typeof value === "object") Object.values(value).forEach(named);
+  };
+  named(definition.links.filter((link) => !isMadeNode(link.from)));
+  named(definition.racks ?? {});
+  const tables: Record<string, CopyTable> = {};
   const components: Record<string, ComponentUse> = Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined));
   // The nodes and links earlier moves made go too: they are made afresh.
   const nodes: Record<string, NodeDefinition> = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
@@ -834,6 +892,18 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   let total = 0;
   for (const [name, root] of Object.entries(definition.arrangements!)) {
     if (root.parent !== undefined && !Object.hasOwn(components, root.parent)) throw new Error(`the arrangement "${name}" is nested in "${root.parent}", which is not one of the entity's own components`);
+    // Its copies as one table where they can be (docs/copies-plan.md), else as components.
+    const tabled = asComponents.has(registry) ? undefined : arrangeTable(name, root, registry, targeted);
+    if (tabled !== undefined) {
+      total += tabled.table.rows + 1;
+      if (total > ARRANGEMENT_BUDGET) throw new Error(`the entity's arrangements make more than ${ARRANGEMENT_BUDGET} components`);
+      for (const [part, use] of Object.entries(tabled.path)) {
+        if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${name}" makes the component "${part}", which the entity already has`);
+        components[part] = use;
+      }
+      tables[name] = tabled.table;
+      continue;
+    }
     const out = arrangeAll(name, root, registry);
     total += Object.keys(out.components).length;
     if (total > ARRANGEMENT_BUDGET) throw new Error(`the entity's arrangements make more than ${ARRANGEMENT_BUDGET} components`);
@@ -844,7 +914,22 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     Object.assign(nodes, out.nodes);
     links.push(...out.links);
   }
-  return { ...definition, components, nodes, links };
+  return { ...definition, components, nodes, links, ...(Object.keys(tables).length === 0 ? {} : { tables }) };
+}
+
+/** Registries that expand every arrangement as components, the way it was before tables (`writtenOut`). */
+const asComponents = new WeakSet<Registry>();
+
+/**
+ * `definition` expanded with every arrangement's copies as components, as
+ * before copy tables (docs/copies-plan.md): the reference tables are held
+ * to, and what Open as components writes out. Not cached.
+ */
+export function writtenOut(definition: EntityDefinition, registry: Registry): EntityDefinition {
+  const reference: Registry = { ...registry };
+  asComponents.add(reference);
+  const { tables: _tables, ...rest } = definition;
+  return expandArrangements(definition.repeats === undefined ? rest : expand(rest), reference);
 }
 
 function expand(definition: EntityDefinition): EntityDefinition {

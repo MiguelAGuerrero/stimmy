@@ -33,7 +33,7 @@ test("changing an arrangement makes it afresh; taking it away takes what it made
 
 test("open as components: what it made kept as plain components, nothing makes them again", () => {
   const def = made(withArrangement(empty, "s", { use: "sunflower", knobs: { seeds: 20 } }));
-  const open = made(openAsComponents(def, "s"));
+  const open = made(openAsComponents(def, "s", LIBRARY));
   assert.equal(Object.keys(open.components!).length, 21, "twenty seeds and the path they sit in");
   assert.ok(Object.values(open.components!).every((use) => use.made === undefined));
   assert.equal(open.arrangements, undefined);
@@ -115,7 +115,7 @@ test("moves made afresh, taken away with their arrangement, kept when opened as 
   const gone = made(withArrangement(swaying, "s", undefined));
   assert.equal(Object.keys(gone.nodes).length, 0);
   assert.equal(gone.links.length, 0);
-  const opened = made(openAsComponents(swaying, "s"));
+  const opened = made(openAsComponents(swaying, "s", LIBRARY));
   assert.ok(Object.keys(opened.nodes).every((id) => id.startsWith("s/")) && opened.links.length === swaying.links.length);
   assert.ok(opened.links.every((link) => Object.hasOwn(opened.nodes, link.from)));
   const kept = unmade(swaying);

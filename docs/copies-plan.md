@@ -1,6 +1,6 @@
 # Copies as a table: arrangements kept as functions, their knobs linked (plan)
 
-Being built: step 1 is in (step 170). This changes how an arrangement (`docs/components-plan.md`) runs, not how it is written or shown.
+Being built: steps 1 and 2 are in (steps 170 and 171). This changes how an arrangement (`docs/components-plan.md`) runs, not how it is written or shown.
 
 ## The owner's words, distilled
 
@@ -99,3 +99,16 @@ Later, each only when something asks: the formulas run in the shader, the knobs 
 - **The functions are given**, as `evaluate`'s are, so a guide's (with `hash` held steady) compiles too.
 - **Held to `evaluate`** (`test/compile-formula.test.ts`): every formula in every library entry, at every copy of its default count (24 where it has none), its knobs at their defaults and any other name it reads (x, y, `parent.t` ...) given a spread value, compiled and evaluated give the same number or the same refusal (`Object.is`); and each operation, constants, slots and refusals on their own.
 - **Measured** (this container, a spiral's x, `spread * sqrt(i) * cos(rad(i * golden) + turn)`): about 50 ns a copy compiled, about 450 ns by name with `evaluate`. Nothing calls it yet: the table (step 2) is its first user.
+
+## As built (step 171): the table, held
+
+- **`arrangeTable`** (`src/scene/arrange.ts`) makes an arrangement as a **`CopyTable`**: its path, the one component it makes, and a row for each shape its copies hold, in the order components were made. Rows are made by the same code that made components (`make` and `shape`, writing a row instead), so every formula is worked out as before, with `evaluate`; compiling them is for live columns (step 3). A table has its kinds and each row's kind, a layer column (NaN for the kind's own), and a column for each value, or one number where every row has the same value.
+- **Expanding** (`expandArrangements`, `src/scene/entity.ts`) gives `EntityDefinition.tables`, by arrangement. The rows are not components: they add no properties to the patch and are not exposed.
+- **Copies stay components** where they must: a copy that a move moves (until step 4), a heard kind (a voice), or a copy that a link or a rack names directly ("a 2 d.radius", which aiming a motion at one copy could make before). Saved scenes with such links keep working. The other arrangements in the same entity are still tables.
+- **Placing**: `layout` and the new `placeRow` share one routine (`placeIn`), so a row is placed in its anchor's place exactly as a component in its parent's. `rowPlaces` lists every row placed, and `reachOf` includes them.
+- **Drawing** (`web/render/draw.ts`): a table's rows are parts drawn right after its anchor, as its components were, their values read from the columns (`rowValues`, as `partValues`) and their place worked out each frame into a kept place, so the path's links still move them all.
+- **The editor**: in pick, a touch on a row is a touch on its group's path, and the pick list shows each component once (`spotsAt`). Aiming a motion at a copy now links the group's path, not that one copy (selectors are the way to reach some copies). `madeCount` counts rows; the Inspector's header counts rows by kind; `unmade` and `withArrangement` drop tables.
+- **The old expansion is kept**, not for tests only as planned: `writtenOut(definition, registry)` makes every arrangement as components, as before. Tests hold tables to it, and **Open as components** writes it out.
+- **Held to the components** (`test/copies.test.ts`): every composition, every place, turn and vary entry as Add makes it, Garden, and a mandala nested in a turned wheel with its path moved, turned, scaled and moved along. Each row's kind, place, reach and every property match its component's, and the packed rows drawn match float for float (`Object.is`), 1,000 rows and more.
+- **Measured** (bench, this container): Garden's patch from 2,808 to 42 (the bench's nodes column counts its properties), its build 22 to 11 ms, its step 0.08 to under 0.01 ms, its packing 0.23 to 0.10 ms; its exposed properties 1,731 to 16. Other scenes, which have no arrangements (the mandala study's copies are hand-written repeats), are unchanged.
+- **Not yet**: the 60-shape limit on a live drag stays until step 3, when a drag changes a knob's value rather than making the table again.

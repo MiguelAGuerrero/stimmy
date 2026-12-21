@@ -20,3 +20,10 @@ test("a touch finds every component it lands on, nearest edge first", () => {
   assert.deepEqual(spotsAt(200 + 25 + 10, 0, spots).map((s) => s.component), ["small"]);
   assert.deepEqual(spotsAt(400, 400, spots), []);
 });
+
+test("a component is found once, at its nearest: a table's copies all touch their group's path", () => {
+  const copies = [spot("flower (path)", 10, 0, 0), spot("flower (path)", 10, 6, 0), spot("disc", 30), spot("flower (path)", 10, -4, 0)];
+  assert.deepEqual(spotsAt(2, 0, copies).map((s) => s.component), ["flower (path)", "disc"]);
+  const other = { ...spot("flower (path)", 10, 0, 0), entity: "other" };
+  assert.equal(spotsAt(2, 0, [...copies, other]).length, 3, "another entity's component of the same name is its own");
+});

@@ -2542,6 +2542,17 @@ See docs/copies-plan.md. Nothing uses it yet; next, step 2: an arrangement made 
 
 Checked: type check, 545 tests, build; a spiral's x about 50 ns a copy compiled, 450 ns by name; on an emulated iPhone 13 the page loads with no errors (nothing in the page changed).
 
+### Step 171: an arrangement's copies as one table (docs/copies-plan.md, step 2; the owner: "go ahead with step 2, keep it on the branch")
+
+- **The table** (`arrangeTable`, `CopyTable`, `src/scene/arrange.ts`): an arrangement's copies kept as rows of one table, a column for each value that differs and one number for each that does not, on `EntityDefinition.tables`; its path the one component it makes. Rows add nothing to the patch.
+- **Placed and drawn as components were**: `layout` and `placeRow` share one routine; the renderer draws a table's rows after its anchor, from the columns (`web/render/draw.ts`).
+- **Components where they must be**: a copy something moves (until step 4), a voice, or a copy a link names. Saved per-copy links keep their copies.
+- **The editor**: pick finds a row's group, once (`web/ui/pick.ts`); a motion aimed at a copy links its group; counts read rows. **Open as components** writes the old expansion out (`writtenOut`).
+
+See docs/copies-plan.md. Next, step 3: knobs as properties, live columns from linked knobs.
+
+Checked: type check, 552 tests (every composition and layout, and Garden, held to the components they made before: places, values and the rows drawn, to the bit), build, bench (Garden: 2,808 properties to 42, build 22 to 11 ms, step 0.08 to under 0.01 ms, packing 0.23 to 0.10 ms; other scenes unchanged). On an emulated iPhone 13: Garden drawn as before; pick on a petal lists `flower (path)` and `sky (path)` once each, and choosing it opens `flower`, `mandala · 53 shapes`; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

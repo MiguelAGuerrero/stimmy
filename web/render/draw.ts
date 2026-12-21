@@ -22,7 +22,7 @@
 
 import * as THREE from "three/webgpu";
 import { attribute, Fn, If, positionGeometry, varying, vec3, vec4 } from "three/tsl";
-import { componentKind, exposedInto, isLive, layout, type ComponentPlace, type Entity, type EntityDefinition, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
+import { componentKind, exposedInto, isLive, layout, placeRow, tableValue, type ComponentPlace, type CopyTable, type Entity, type EntityDefinition, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
 import { KINDS, ROW, SHAPES, type ShapeKind } from "./shapes.ts";
 
@@ -48,6 +48,8 @@ interface Part {
   readonly lengths: readonly string[];
   /** Its values this frame, as the shape reads them; reused. */
   readonly own: Record<string, number>;
+  /** A row of a copy table (docs/copies-plan.md), not a component: its values are the table's, its place worked out from its anchor's into `place`. */
+  readonly row?: { readonly table: CopyTable; readonly index: number; readonly place: ComponentPlace };
 }
 
 /** An entity or instance, as drawn: its parts, and what this frame gives them. */
@@ -77,22 +79,58 @@ function shapeOf(entity: Entity, name: string, prefix: string, registry: Registr
 }
 
 function partsOf(entity: Entity, definition: EntityDefinition, registry: Registry): Part[] {
-  // A kind that is heard (a voice) is played by web/audio/voices.ts, not drawn.
-  // An unseen kind (a pivot) is neither.
-  return Object.entries(definition.components ?? {}).filter(([, use]) => componentKind(use, registry).heard !== true && componentKind(use, registry).unseen !== true).map(([component, use]) => {
+  // A table's rows are drawn where its components would have been: after its anchor, the arrangement's path.
+  const tables = new Map(Object.values(definition.tables ?? {}).map((table) => [table.anchor, table]));
+  const parts: Part[] = [];
+  for (const [component, use] of Object.entries(definition.components ?? {})) {
     const kind = componentKind(use, registry);
-    const shape = shapeOf(entity, use.kind, `${component}.`, registry);
-    return {
-      shape,
-      kind: KINDS.indexOf(use.kind),
-      layer: use.layer ?? shape.layer,
-      component,
-      names: Object.keys(kind.properties).map((name) => [name, `${component}.${name}`] as const),
-      reach: kind.reach!,
-      lengths: Object.entries(kind.properties).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name),
-      own: {},
-    };
-  });
+    // A kind that is heard (a voice) is played by web/audio/voices.ts, not drawn.
+    // An unseen kind (a pivot, a path) is neither.
+    if (kind.heard !== true && kind.unseen !== true) {
+      const shape = shapeOf(entity, use.kind, `${component}.`, registry);
+      parts.push({
+        shape,
+        kind: KINDS.indexOf(use.kind),
+        layer: use.layer ?? shape.layer,
+        component,
+        names: Object.keys(kind.properties).map((name) => [name, `${component}.${name}`] as const),
+        reach: kind.reach!,
+        lengths: Object.entries(kind.properties).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name),
+        own: {},
+      });
+    }
+    const table = tables.get(component);
+    if (table === undefined) continue;
+    for (let index = 0; index < table.rows; index++) {
+      const name = table.kinds[table.kind[index]!]!;
+      const kind = registry.components?.[name];
+      const shape = Object.hasOwn(SHAPES, name) ? SHAPES[name] : undefined;
+      if (kind === undefined || shape === undefined) throw new Error(`no component kind is drawn as "${name}"`);
+      const own = typeof table.layer === "number" ? table.layer : table.layer[index]!;
+      parts.push({
+        shape,
+        kind: KINDS.indexOf(name),
+        layer: Number.isNaN(own) ? shape.layer : own,
+        component,
+        names: Object.keys(kind.properties).map((key) => [key, key] as const),
+        reach: kind.reach!,
+        lengths: Object.entries(kind.properties).filter(([key, p]) => p.type === "length" && key !== kind.reach).map(([key]) => key),
+        own: {},
+        row: { table, index, place: { x: 0, y: 0, scale: 1, angle: 0, reach: 0 } },
+      });
+    }
+  }
+  return parts;
+}
+
+/** The values a table's row is drawn with, as `partValues` gives a component's: from the table's columns. */
+function rowValues(part: Part, table: CopyTable, index: number, place: ComponentPlace): Record<string, number> {
+  const own = part.own;
+  for (const [name] of part.names) own[name] = tableValue(table, name, index);
+  for (const name of part.lengths) own[name]! *= place.scale;
+  own[part.reach] = place.reach;
+  own.angle = place.angle;
+  return own;
 }
 
 /** The values one part is drawn with: its own, unprefixed; its other lengths scaled; its reach as laid out; its turn. */
@@ -256,9 +294,10 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       count = 0;
       for (const { drawn: seen, part } of order) {
         if (seen.frame !== frame || !seen.on) continue;
-        const place = seen.places[part.component]!;
+        const row = part.row;
+        const place = row === undefined ? seen.places[part.component]! : placeRow(row.table, row.index, seen.places[part.component]!, registry, row.place);
         const o = count * ROW;
-        part.shape.pack(partValues(part, seen.values, place), seen.at.x + place.x, seen.at.y + place.y, rows, o);
+        part.shape.pack(row === undefined ? partValues(part, seen.values, place) : rowValues(part, row.table, row.index, place), seen.at.x + place.x, seen.at.y + place.y, rows, o);
         rows[o + 3] = part.kind;
         count++;
       }

@@ -369,7 +369,7 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     button("≈ Mutate", "Every knob nudged a little", () => apply(rollRoot(root, registry, 0.12, Math.random)));
   }
   button("Open as components", "Write what it made out as plain components, each changed by itself; the arrangement goes", () => {
-    const refused = context.change(openAsComponents(definition, name));
+    const refused = context.change(openAsComponents(definition, name, registry));
     if (refused !== undefined) status.textContent = refused;
     else context.announce?.(`${name} opened as ${madeCount(definition, name)} components`, definition);
   });
