@@ -91,7 +91,12 @@ One recommendation, least first. Each step keeps today's Roll and Echo working.
 6. **The level out, through the engine's door.** A generator's step strength as a signal belongs with modulators (Bitwig's Steps), not with notes. It enters the engine as an input, as the metronome's patch does, and reaches a property by a mapping in *set* mode (`docs/mappings-plan.md`). The core stays pure: it never sees a generator, only a value by name, as MetaSounds keeps triggers and floats apart.
 7. **Later, if wanted:** owners as structured records rather than prefixed strings (finding 6); pitch, once sounds can be played at a pitch; generators inside the Graph as small trigger parts (MetaSounds), for those who want to build their own.
 
+**As built (step 158):** steps 1 and 2 above, in `web/sources/generate.ts` and `web/sources/fx.ts`, held to the old effects (`web/sources/fx-reference.ts`) by `test/generate.test.ts`. The measurement for step 4 is in the Inspector's Debug section ("effects late"). Arp is in the library (`ARP`) but not yet on the pad. Not yet built: the chain per zone (step 3), lookahead scheduling (step 4, waiting on the measurement), drawing and Print (step 5), and the level out (step 6).
+
 ## 4. Open, for the owner
+
+The owner took the defaults (step 158): generators on a pad zone first, Print wanted, and timing measured in the first step.
+
 
 - **Where generators live first:** a pad zone's chain (live) or a loop's row (kept). Recommended: the zone, since a loop played back goes through its zones' chains as a DAW clip goes through its track's.
 - **Print:** wanted, or only the live view.

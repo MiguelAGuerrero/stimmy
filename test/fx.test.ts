@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createActs, type Act } from "../web/acts.ts";
 import { createHand } from "../web/ui/hand.ts";
-import { createFx, due, endRepeat, ECHO_FEEDBACK, ECHO_GAP, ECHOES, echoColour, hear, passes, ROLL, setRoll } from "../web/sources/fx.ts";
+import { createFx, due, endRepeat, ECHO_FEEDBACK, ECHO_GAP, ECHOES, echoColour, hear, passes, rolling, ROLL, setRoll, waiting } from "../web/sources/fx.ts";
 import { advance, close, play, record, reshape, rollOf, startRecording, type Loop } from "../web/sources/loop.ts";
 
 const hold = (down: boolean, value?: number, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner, ...(value === undefined ? {} : { value }) });
@@ -19,14 +19,14 @@ test("echo: a tap comes again half a beat apart, weaker each time, until too wea
   const rest = due(fx, 100);
   assert.equal(rest.filter((a) => a.down).length, ECHOES - 1);
   assert.ok(rest.every((a) => a.effect === true));
-  assert.equal(fx.queue.length, 0);
+  assert.equal(waiting(fx), 0);
 });
 
 test("echo: what an effect made is not echoed; a hold started under echo has its stops echoed even once echo is off", () => {
   const fx = createFx();
   fx.echo = true;
   hear(fx, { ...hold(true), effect: true }, 0);
-  assert.equal(fx.queue.length, 0);
+  assert.equal(waiting(fx), 0);
   hear(fx, hold(true), 0);
   fx.echo = false;
   hear(fx, hold(false), 1);
@@ -61,14 +61,14 @@ test("roll: ending it while a hold is let go by the roll holds it down again", (
   hear(fx, hold(true), 0);
   due(fx, ROLL / 2);
   assert.deepEqual(brief(setRoll(fx, undefined)), ["down pointer 1"]);
-  assert.equal(fx.repeats.size, 0);
+  assert.equal(fx.rolling.size, 0);
 });
 
 test("roll: a loop's acts are not repeated here (loops roll on their own)", () => {
   const fx = createFx();
   setRoll(fx, ROLL);
   hear(fx, hold(true, 1, "loop 1 pointer 1"), 0);
-  assert.equal(fx.repeats.size, 0);
+  assert.equal(fx.rolling.size, 0);
 });
 
 test("the gate holds an act back from the hand, yet listeners hear it", () => {
@@ -229,7 +229,7 @@ test("echo and roll held on some zones act on those zones alone", () => {
   fx.rollOnly = (target) => "source" in target;
   hear(fx, { target: { entity: "circle", input: "note" }, down: true, owner: "pad 1" }, 10);
   hear(fx, { target: { source: "sound:bell" }, down: true, owner: "pad" }, 10);
-  assert.deepEqual([...fx.repeats.values()].map((r) => ("source" in r.act.target ? r.act.target.source : "")), ["sound:bell"]);
+  assert.deepEqual(rolling(fx).map((t) => ("source" in t ? t.source : "")), ["sound:bell"]);
 });
 
 test("roll kept on one zone: only what it lets through repeats, and a sound's roll ends when its finger lifts", () => {
@@ -238,7 +238,7 @@ test("roll kept on one zone: only what it lets through repeats, and a sound's ro
   fx.rollOnly = (target) => "source" in target && target.source === "sound:kick";
   hear(fx, { target: { source: "sound:kick" }, down: true, owner: "pad" }, 0);
   hear(fx, { target: { source: "sound:snare" }, down: true, owner: "pad" }, 0);
-  assert.equal(fx.repeats.size, 1);
+  assert.equal(fx.rolling.size, 1);
   // A sound gives no release: it would repeat until the roll stops.
   const until = (end: number) => {
     const acts: Act[] = [];
@@ -247,6 +247,6 @@ test("roll kept on one zone: only what it lets through repeats, and a sound's ro
   };
   assert.ok(until(ROLL * 2).some((act) => "source" in act.target && act.target.source === "sound:kick" && act.down));
   endRepeat(fx, { source: "sound:kick" }, "pad");
-  assert.equal(fx.repeats.size, 0);
+  assert.equal(fx.rolling.size, 0);
   assert.deepEqual(until(ROLL * 4), []);
 });

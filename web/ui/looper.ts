@@ -54,7 +54,7 @@ import { advance, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, le
 import { catchAct, caught, ontoBar, periodFor, pulseOf, retime, startCatch, type Catch } from "../sources/catch.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { createLoopEditor, LONG_PRESS } from "./loop-editor.ts";
-import { busy, createFx, due, echoOut, endRepeat, hear, passes, pending, ROLL, setRoll } from "../sources/fx.ts";
+import { busy, createFx, dueTimed, echoOut, endRepeat, hear, passes, pending, ROLL, setRoll } from "../sources/fx.ts";
 import { alignAdaptive, BEATS_PER_BAR, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
 import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
 
@@ -117,8 +117,13 @@ export interface LooperHooks {
 }
 
 export interface Looper {
-  /** Move every loop on by one engine step, doing its acts. */
-  step(dt: number): void;
+  /**
+   * Move every loop on by one engine step, doing its acts. `behind`: how long
+   * before now this step's time was, for measuring how late generated acts land.
+   */
+  step(dt: number, behind?: number): void;
+  /** How late the effects' acts were done, in milliseconds, over the last ones (docs/generators-research.md, §3.4). */
+  lateness(): { readonly count: number; readonly average: number; readonly worst: number; readonly spread: number };
   /** Draw the pad and its rings again. Cheap: call every frame. */
   update(): void;
   /** Whether anything is playing or being caught, so the page does not rest. */
@@ -132,6 +137,8 @@ export interface Looper {
 }
 
 const seconds = () => performance.now() / 1000;
+/** How many of the effects' acts the lateness is measured over. */
+const LATE_KEPT = 200;
 const point = (f: number, r: number) => {
   const a = f * 2 * Math.PI - Math.PI / 2;
   return [32 + r * Math.cos(a), 32 + r * Math.sin(a)] as const;
@@ -1196,6 +1203,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   // ---- Effects (web/sources/fx.ts): they hear every act, the person's and
   // the loops', and give theirs back on the shared clock. ----
   const fx = createFx();
+  /** How late each of the effects' last acts was done, in milliseconds. */
+  const late: number[] = [];
   acts.listen((act) => hear(fx, act, now()));
   acts.gate((act) => passes(fx, act));
   /** Rings rolling, with the loop each rolled from, to slip back to. */
@@ -1561,7 +1570,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   showAll();
 
   return {
-    step(dt) {
+    step(dt, behind = 0) {
       const d = dt / hooks.period();
       beats += d;
       for (const ring of [...rings]) {
@@ -1569,8 +1578,19 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         // Faded out by its decay: it ends by itself.
         if (ring.play.faded) removeRing(ring);
       }
-      for (const act of due(fx, beats)) acts.apply(act);
+      for (const { act, at } of dueTimed(fx, beats)) {
+        // Done now, at the end of this step, `behind` before the frame: how late, from when it was due.
+        late.push(((beats - at) * hooks.period() + behind) * 1000);
+        if (late.length > LATE_KEPT) late.shift();
+        acts.apply(act);
+      }
       for (const ring of [...rings]) if (ring.echoing && !pending(fx, ring.play.owner)) removeRing(ring);
+    },
+    lateness() {
+      const count = late.length;
+      if (count === 0) return { count, average: 0, worst: 0, spread: 0 };
+      const average = late.reduce((a, b) => a + b, 0) / count;
+      return { count, average, worst: Math.max(...late), spread: Math.max(...late) - Math.min(...late) };
     },
     update() {
       // Steps have caught up with this frame: the clock is read from here.
