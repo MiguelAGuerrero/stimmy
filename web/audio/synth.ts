@@ -1,8 +1,8 @@
 // The synthesizer: a sound made rather than imported (docs/synth-plan.md).
 // A sound is a recipe of plain numbers, after ZzFX: a starting note and one to
 // three layers sounded together by every note. A layer is a whole voice: a
-// wave (or noise), a low-pass filter, a pitch that slides and wobbles, and a
-// gain envelope, with an offset from the note and unison (detuned copies of
+// wave (or noise), a filter (low-, high- or band-pass) whose cutoff can sweep,
+// a pitch that slides and wobbles, and a gain envelope, with an offset from the note and unison (detuned copies of
 // itself). Layers are how one sound holds parts of different lengths and
 // colours: a kick's short click over its long body, a snare's tone under its
 // noise, a sub under a stack of saws (the stacked layers of Omnisphere, and of
@@ -20,6 +20,9 @@
 
 export type Wave = "sine" | "triangle" | "square" | "sawtooth" | "noise";
 export const WAVES: readonly Wave[] = ["sine", "triangle", "square", "sawtooth", "noise"];
+/** The filter's kind: low-pass keeps what is under the cutoff (darker as it falls), high-pass what is over it (thinner as it rises), band-pass a band about it. */
+export type FilterType = "lowpass" | "highpass" | "bandpass";
+export const FILTERS: readonly FilterType[] = ["lowpass", "highpass", "bandpass"];
 
 /** One layer of a sound: a whole voice, pitched from the sound's note. */
 export interface Layer {
@@ -38,10 +41,16 @@ export interface Layer {
   readonly wobble: number;
   /** The wobble's speed, in hertz. */
   readonly rate: number;
-  /** The low-pass filter's cutoff, in hertz: how bright. */
+  /** The filter's kind. */
+  readonly filter: FilterType;
+  /** The filter's cutoff, in hertz: for a low-pass, how bright. */
   readonly bright: number;
   /** The filter's resonance (Q): a ring at the cutoff. */
   readonly edge: number;
+  /** Where the cutoff starts, in octaves from `bright`, settling to it over the sweep time: above, a pluck's bright start; below, a pad opening. 0, none. A harder note sweeps further. */
+  readonly sweep: number;
+  /** Seconds (about) the sweep takes to settle. */
+  readonly sweepTime: number;
   /** Seconds to full loudness. */
   readonly attack: number;
   /** Seconds (about) from full loudness down to the sustain. */
@@ -67,7 +76,7 @@ export const MAX_LAYERS = 3;
 /** The most copies a layer's unison sounds. */
 export const MAX_VOICES = 7;
 
-export type LayerKnob = Exclude<keyof Layer, "wave">;
+export type LayerKnob = Exclude<keyof Layer, "wave" | "filter">;
 /** Every knob: the sound's note, and each layer's. */
 export type Knob = LayerKnob | "note";
 
@@ -95,6 +104,8 @@ const percent = (v: number) => `${Math.round(v * 100)}%`;
 export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
   bright: { label: "Bright", min: 150, max: 12000, log: true, show: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} k` : `${Math.round(v)}`) },
   edge: { label: "Edge", min: 0.5, max: 15, show: (v) => v.toFixed(1) },
+  sweep: { label: "Sweep", min: -4, max: 4, show: (v) => (Math.abs(v) < 0.05 ? "off" : `${v > 0 ? "+" : ""}${v.toFixed(1)} oct`) },
+  sweepTime: { label: "Settle", min: 0.005, max: 2, log: true, show: seconds },
   note: { label: "Start", min: 33, max: 100, whole: true, show: (v) => noteName(Math.round(v)) },
   offset: { label: "Offset", min: -36, max: 36, whole: true, show: (v) => (Math.round(v) === 0 ? "0" : `${v > 0 ? "+" : ""}${Math.round(v)} st`) },
   fine: { label: "Fine", min: -50, max: 50, show: (v) => (Math.round(v) === 0 ? "0" : `${v > 0 ? "+" : ""}${Math.round(v)} ¢`) },
@@ -113,7 +124,7 @@ export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
 
 /** Each layer's knobs in their groups, as the editor shows them. Hold is a shot's only. The sound's note stands above the layers. */
 export const GROUPS = {
-  tone: ["bright", "edge"],
+  tone: ["bright", "edge", "sweep", "sweepTime"],
   pitch: ["offset", "fine", "slide", "wobble", "rate"],
   unison: ["voices", "spread"],
   shape: ["attack", "decay", "sustain", "hold", "release", "level"],
@@ -138,7 +149,7 @@ export function knobValue(knob: Knob, position: number): number {
 }
 
 /** A plain layer: a sine at the note, short, alone. */
-export const LAYER: Layer = { wave: "sine", offset: 0, fine: 0, voices: 1, spread: 20, slide: 0, wobble: 0, rate: 6, bright: 8000, edge: 1, attack: 0.005, decay: 0.2, sustain: 0, hold: 0, release: 0.1, level: 0.6 };
+export const LAYER: Layer = { wave: "sine", offset: 0, fine: 0, voices: 1, spread: 20, slide: 0, wobble: 0, rate: 6, filter: "lowpass", bright: 8000, edge: 1, sweep: 0, sweepTime: 0.2, attack: 0.005, decay: 0.2, sustain: 0, hold: 0, release: 0.1, level: 0.6 };
 const BASE = LAYER;
 /** A sound of one layer: `note` and the layer's knobs over the plain layer's. */
 const one = (note: number, layer: Partial<Layer>): Recipe => ({ note, layers: [{ ...BASE, ...layer }] });
@@ -164,23 +175,27 @@ export const PRESET_FAMILIES = {
   },
   Drums: {
     // A body that sweeps two octaves down in a quarter second, under a click of noise.
-    Kick: stack(40, { offset: 24, slide: -24, attack: 0.002, decay: 0.3, release: 0.05, level: 0.9 }, { wave: "noise", bright: 3500, attack: 0.002, decay: 0.012, release: 0.01, level: 0.45 }),
+    Kick: stack(40, { offset: 24, slide: -24, attack: 0.002, decay: 0.3, release: 0.05, level: 0.9 }, { wave: "noise", filter: "highpass", bright: 2500, attack: 0.002, decay: 0.012, release: 0.01, level: 0.5 }),
     // A long sine that sinks a little, a click that falls fast, and a filtered square for the harmonics small speakers can play.
     "808": stack(36, { slide: -4, attack: 0.002, decay: 1.4, release: 0.2, level: 0.9 }, { wave: "triangle", offset: 19, slide: -19, attack: 0.002, decay: 0.03, release: 0.01, level: 0.45 }, { wave: "square", attack: 0.002, decay: 0.7, release: 0.15, bright: 350, level: 0.2 }),
-    // A tone that dies before its noise.
-    Snare: stack(50, { wave: "triangle", slide: -5, attack: 0.002, decay: 0.09, release: 0.03, level: 0.6 }, { wave: "noise", bright: 7000, attack: 0.002, decay: 0.2, release: 0.05, level: 0.5 }),
-    // Noise ringing about 1.5 kHz, with a short bright snap on top.
-    Clap: stack(60, { wave: "noise", bright: 1500, edge: 3, attack: 0.003, decay: 0.16, release: 0.06, level: 1 }, { wave: "noise", bright: 9000, attack: 0.002, decay: 0.025, release: 0.01, level: 0.5 }),
-    // Bright noise over two squares far apart: a metal tick.
-    Hat: stack(60, { wave: "noise", bright: 12000, edge: 0.7, attack: 0.002, decay: 0.035, release: 0.02, level: 0.6 }, { wave: "square", offset: 36, attack: 0.002, decay: 0.03, release: 0.02, level: 0.2 }, { wave: "square", offset: 30, fine: 37, attack: 0.002, decay: 0.03, release: 0.02, level: 0.16 }),
+    // A tone that dies before its noise, the noise's lows cut so the two do not blur.
+    Snare: stack(50, { wave: "triangle", slide: -5, attack: 0.002, decay: 0.09, release: 0.03, level: 0.6 }, { wave: "noise", filter: "highpass", bright: 1500, attack: 0.002, decay: 0.2, release: 0.05, level: 0.55 }),
+    // A band of noise about 1.2 kHz, with a short high snap on top.
+    Clap: stack(60, { wave: "noise", filter: "bandpass", bright: 1200, edge: 2, attack: 0.003, decay: 0.16, release: 0.06, level: 1 }, { wave: "noise", filter: "highpass", bright: 3000, attack: 0.002, decay: 0.025, release: 0.01, level: 0.5 }),
+    // Only the top of the noise, over two squares far apart: a metal tick.
+    Hat: stack(60, { wave: "noise", filter: "highpass", bright: 7000, edge: 0.7, attack: 0.002, decay: 0.035, release: 0.02, level: 0.7 }, { wave: "square", offset: 36, attack: 0.002, decay: 0.03, release: 0.02, level: 0.2 }, { wave: "square", offset: 30, fine: 37, attack: 0.002, decay: 0.03, release: 0.02, level: 0.16 }),
   },
   Synths: {
     // Seven saws spread wide, five an octave up, and a square an octave down.
     Supersaw: stack(64, { wave: "sawtooth", voices: 7, spread: 40, bright: 4000, edge: 1.5, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.35 }, { wave: "sawtooth", offset: 12, voices: 5, spread: 30, bright: 4000, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.18 }, { wave: "square", offset: -12, bright: 1200, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.2 }),
-    // Slow saws spread and wobbling, a triangle an octave up coming in later, a sine an octave down.
-    "Wide pad": stack(57, { wave: "sawtooth", voices: 5, spread: 25, bright: 1600, wobble: 0.05, rate: 4, attack: 0.6, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.25 }, { wave: "triangle", offset: 12, voices: 3, spread: 15, attack: 0.9, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.2 }, { offset: -12, attack: 0.6, decay: 0.8, sustain: 0.8, hold: 0.8, release: 1.2, level: 0.2 }),
+    // Slow saws spread and wobbling, opening from dark, a triangle an octave up coming in later, a sine an octave down.
+    "Wide pad": stack(57, { wave: "sawtooth", voices: 5, spread: 25, bright: 1600, sweep: -2, sweepTime: 1.5, wobble: 0.05, rate: 4, attack: 0.6, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.25 }, { wave: "triangle", offset: 12, voices: 3, spread: 15, attack: 0.9, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.2 }, { offset: -12, attack: 0.6, decay: 0.8, sustain: 0.8, hold: 0.8, release: 1.2, level: 0.2 }),
     // A sine underneath a dark pair of saws.
     Sub: stack(36, { attack: 0.004, decay: 0.2, sustain: 0.8, hold: 0.3, release: 0.12, level: 0.7 }, { wave: "sawtooth", voices: 2, spread: 10, bright: 600, edge: 2, attack: 0.004, decay: 0.2, sustain: 0.6, hold: 0.3, release: 0.12, level: 0.25 }),
+    // A resonant saw whose filter snaps open on every note and falls back: the squelch of an acid line.
+    Acid: one(45, { wave: "sawtooth", bright: 300, edge: 9, sweep: 4, sweepTime: 0.25, attack: 0.003, decay: 0.3, sustain: 0.5, hold: 0.15, release: 0.08, level: 0.45 }),
+    // Spread saws, and an octave up, bright at the start and closing fast: a chord stab, a pluck lead.
+    Stab: stack(60, { wave: "sawtooth", voices: 5, spread: 25, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.6 }, { wave: "sawtooth", offset: 12, voices: 3, spread: 20, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.3 }),
     // Three saws beating against each other through a resonant filter, a sine an octave down.
     Reese: stack(38, { wave: "sawtooth", voices: 3, spread: 30, bright: 900, edge: 3, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.35 }, { offset: -12, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.4 }),
   },
@@ -197,7 +212,7 @@ const clampKnob = (knob: Knob, v: unknown, fallback: number) => {
 
 /** A layer made safe: every knob within its range, a known wave. */
 export function clampLayer(layer: Partial<Layer>): Layer {
-  const out: Record<string, unknown> = { wave: WAVES.includes(layer.wave as Wave) ? layer.wave : BASE.wave };
+  const out: Record<string, unknown> = { wave: WAVES.includes(layer.wave as Wave) ? layer.wave : BASE.wave, filter: FILTERS.includes(layer.filter as FilterType) ? layer.filter : BASE.filter };
   for (const knob of LAYER_KNOBS) out[knob] = clampKnob(knob, layer[knob], BASE[knob]);
   return out as unknown as Layer;
 }
@@ -275,8 +290,12 @@ export function dice(random: () => number): Recipe {
       slide: chance(0.6) ? Math.round(between(-30, 30)) : 0,
       wobble: chance(0.3) ? between(0.05, 0.8) : 0,
       rate: between(3, 20),
+      // Mostly low-pass, as the first voices were; now and then thin or narrow.
+      filter: chance(0.8) ? "lowpass" : chance(0.6) ? "highpass" : "bandpass",
       bright: knobValue("bright", between(0.4, 1)),
       edge: between(0.5, 6),
+      sweep: chance(0.35) ? between(-2, 4) : 0,
+      sweepTime: knobValue("sweepTime", between(0.3, 0.8)),
       attack: knobValue("attack", between(0, 0.5)),
       decay: knobValue("decay", between(0.3, 0.85)),
       sustain: chance(0.3) ? between(0.2, 0.7) : 0,
@@ -360,12 +379,20 @@ function voiceLayer(ctx: BaseAudioContext, out: AudioNode, l: Layer, { at, frequ
   }
   amp.gain.linearRampToValueAtTime(0, end);
 
-  // A softer note is darker as well as quieter, as a softer touch is.
-  const bright = Math.max(40, l.bright * 2 ** ((Math.min(1, Math.max(0, strength)) - 1) * SOFT_OCTAVES));
+  // A softer note is darker as well as quieter, as a softer touch is: its
+  // low- or band-pass falls (not a high-pass: lowered, it would be fuller),
+  // and its sweep is shorter.
+  const s = Math.min(1, Math.max(0, strength));
+  const bright = l.filter === "highpass" ? l.bright : Math.max(40, l.bright * 2 ** ((s - 1) * SOFT_OCTAVES));
   const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
+  filter.type = l.filter;
   filter.Q.value = l.edge;
   filter.frequency.setValueAtTime(bright, at);
+  // The sweep moves the filter's detune, so it adds to a noise layer's slide and wobble, which move its frequency.
+  if (l.sweep !== 0) {
+    filter.detune.setValueAtTime(l.sweep * 1200 * (0.5 + 0.5 * s), at);
+    filter.detune.setTargetAtTime(0, at, Math.max(l.sweepTime, 0.005) / 3);
+  }
   filter.connect(amp).connect(out);
 
   const sources: AudioScheduledSourceNode[] = [];

@@ -1975,6 +1975,30 @@ Checked: type check, 427 tests (8 new: the clap found and brought down with the 
 - At 50%, the part went down 9.4 dB. Kept, rain read "at the middle once tamed", and the spread was 28 → 4.0 dB.
 - After Apply, the rain played with the dip in its audio (peak 0.297). The list said "tamed".
 - After a reload, it was the same, and Even out offered nothing to change.
+
+### Step 132: the synthesizer's filter types and sweep (docs/synth-plan.md)
+
+The owner deployed step 130 and asked for the next feature: the filter envelope, first on the list.
+- **Each layer's filter** has a kind: **Low-pass**, **High-pass** or **Band**. The cutoff knob is named for the kind: Bright, Cutoff or Centre.
+- **Sweep** (±4 octaves) is where the cutoff starts; **Settle** is about how long it takes to come back to the cutoff.
+  - Above the cutoff, a note starts bright and closes, as a pluck or an acid line does. Below it, a note opens, as a pad does.
+  - It is an attack-free AD filter envelope with its depth as one knob: the least of a synth's filter envelope that makes those sounds.
+- **It moves the filter's `detune`, not its frequency.** So it adds to a noise layer's slide and wobble, which already move the frequency, rather than fighting them for the same control.
+- **Strength:** a softer note sweeps less, from half the sweep at nothing to all of it at full strength: velocity to filter envelope, as on most synths. A high-pass no longer drops its cutoff for a soft note, since a lower cutoff makes a sound fuller, not darker.
+- **Presets:**
+  - The drums use the kinds: the Kick's click, the Snare's noise and the Hat's noise are high-passed; the Clap is a band at 1.2 kHz with a high snap.
+  - The Wide pad opens from two octaves under over 1.5 s.
+  - New synths: **Acid** (a resonant saw snapping open on every note) and **Stab** (spread saws, bright and closing fast).
+  - The dice give a high-pass or band now and then, and a sweep a third of the time.
+- **Old sounds:** a recipe without a kind or a sweep reads back as a low-pass that stays put. The nine first presets still sound sample-for-sample as at step 120 (checked in Chromium, voice against voice).
+
+Checked: type check, 420 tests (1 new: the dice pick every kind and sometimes a sweep; others extended: old recipes read back unswept, kinds and sweeps clamped, mutate keeps the kind), build. In Chromium:
+- Acid's first 60 ms are about 10 times brighter than with no sweep, and by 250 ms they match.
+- Every new preset bakes with no NaN, peaks 0.39 to 0.9.
+
+On an emulated iPhone:
+- The Clap shows Band and Centre 1.2 k; Acid shows Low-pass, Sweep +4.0 oct and Settle 250 ms.
+- Settle hides while Sweep is off, and High-pass renames the knob Cutoff.
 - No page errors.
 
 ## Not built yet, or open
