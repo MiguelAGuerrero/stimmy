@@ -100,7 +100,7 @@ Impact first, then effort. Findings that several areas raised are merged.
 | 28 | A schema version per stored record, migrated in one place | storage | S | low |
 
 The next steps, in order:
-1. **A robustness step:** fixes 1, 2, 3, 4 and 11. All small; each stops a freeze, a stuck entity or a clipped burst a person would notice. **Built, step 158.**
+1. **A robustness step:** fixes 1, 2, 3, 4 and 11. All small; each stops a freeze, a stuck entity or a clipped burst a person would notice. **Built, step 159.**
 2. **The frame's cost:** fixes 5, 12 and 17.
 3. **The document:** fixes 6 and 9, then 8 before anything is saved.
 4. **Time:** fixes 7, 10 and 18.
@@ -117,7 +117,7 @@ The next steps, in order:
 - **Risk:** any refused Inspector or Graph edit on a tile of the six visual studies freezes the page until a reload, and the reload loses every edit (finding 6).
 - **Fix:** build every copy and the new lanes into locals; swap them in only when all succeed. Add a test that a refused group edit leaves the scene stepping.
 
-**As built (step 158):** every copy is built aside, and the group swapped only when all are built; a test holds it.
+**As built (step 159):** every copy is built aside, and the group swapped only when all are built; a test holds it.
 
 ### 2. One non-finite value stays in memory for good
 
@@ -132,7 +132,7 @@ The next steps, in order:
   - `previous` and `latch` keep their last finite value, the same in the bound step, the lanes and the reference step.
   - A NaN test for each memory node.
 
-**As built (step 158):** `finiteInput` and `keepFinite` (`src/core/finite.ts`) in the bound step, the reference step and the lanes; `gather` skips a non-finite signal. A phase group's `from` is not guarded: with its inputs finite, only an overflow inside a patch could reach it.
+**As built (step 159):** `finiteInput` and `keepFinite` (`src/core/finite.ts`) in the bound step, the reference step and the lanes; `gather` skips a non-finite signal. A phase group's `from` is not guarded: with its inputs finite, only an overflow inside a patch could reach it.
 
 ### 3. No master bus, headroom or limiter
 
@@ -147,7 +147,7 @@ The next steps, in order:
   - Everything routes through it.
   - Later, buses for sounds, scene voices and the effects return, each with a gain, after Wwise and FMOD.
 
-**As built (step 158):** `web/audio/master.ts`, a gain of 0.7 (about −3 dB, gentler than the −6 dB proposed, so the app is not suddenly quieter) and a limiter at −2 dB; buses for sounds, voices and effects later.
+**As built (step 159):** `web/audio/master.ts`, a gain of 0.7 (about −3 dB, gentler than the −6 dB proposed, so the app is not suddenly quieter) and a limiter at −2 dB; buses for sounds, voices and effects later.
 
 ### 4. A lost GPU device or WebGL context leaves the scene black
 
@@ -158,7 +158,7 @@ The next steps, in order:
 - **Risk:** iOS and Android drop GPU contexts when a backgrounded PWA is under memory pressure. The person comes back to a black canvas while sound and panels still work.
 - **Fix:** on `onDeviceLost`, dispose the renderer, make a new one and draw the scene again; the scene lives in the engine, so nothing is lost. At least, offer "Tap to restore". Test with `WEBGL_lose_context`.
 
-**As built (step 158):** `makeRenderer` and `recoverRenderer` in `web/main.ts`; checked with `WEBGL_lose_context`. No "Tap to restore" fallback: if a browser never gives the context back, the canvas stays black.
+**As built (step 159):** `makeRenderer` and `recoverRenderer` in `web/main.ts`; checked with `WEBGL_lose_context`. No "Tap to restore" fallback: if a browser never gives the context back, the canvas stays black.
 
 ### 5. Gathering the frame's inputs grows with entities × signals, runs five times a frame, and is never benched
 
@@ -274,7 +274,7 @@ The next steps, in order:
 - **Risk:** a loud, clipped burst (finding 3) and a CPU spike on a phone.
 - **Fix:** at most 4 live plucks per entity and event, and 16 in all, stealing the oldest; one per entity per step; scheduled at the step's time.
 
-**As built (step 158):** 4 per voice, 16 in all, 8 ms apart; still at `currentTime`, not the step's time (finding 7).
+**As built (step 159):** 4 per voice, 16 in all, 8 ms apart; still at `currentTime`, not the step's time (finding 7).
 
 ### 12. The loop never sleeps
 
