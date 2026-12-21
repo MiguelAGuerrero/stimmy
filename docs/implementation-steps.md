@@ -2463,6 +2463,8 @@ Not yet: keeping an arrangement as an entry of one's own, linked knobs, and a mo
 
 Checked: type check, 508 tests (6 new), build. On an emulated iPhone 13 in Garden: the flower's folder, its knobs; Dice; petals typed to 6 made 29 shapes; tunnel added from the library, with Undo; the circle's lanes unchanged; no page errors.
 
+- **Fixed after:** a motion played by an input the entity did not hear yet (trembles by pressure on Ripples' pond) broke the Inspector with "undefined is not an object (evaluating 'e.toFixed')": the Inputs folder drew a slider for the newly heard input, but the page held values only for the inputs each entity heard at start. `giveInputs` (`web/main.ts`) now gives a newly heard input its starting value after every rebuild. Checked by linking each of the six motions to Ripples' pond, alone and played by each input, on an emulated iPhone 13: every one made, no errors.
+
 ## Not built yet, or open
 
 | Item | Status |

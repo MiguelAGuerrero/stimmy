@@ -149,13 +149,22 @@ const drawing = drawScene(stage);
 const GESTURES = played(BINDINGS);
 /** What the inspector's sliders give each entity, by input. */
 const given: Record<string, Record<string, number>> = {};
-for (const [name, live] of Object.entries(world.entities)) {
-  // Everything it hears but gestures: its parameters, and the inputs its feeds read. Each starts at 0, or the nearest its range allows.
+/**
+ * Give `name` a slider value for everything it hears but gestures (its
+ * parameters, and the inputs its feeds and racks read) that it has none for
+ * yet: 0, or the nearest its range allows. Called again after each rebuild,
+ * since a link played by an input (trembles by pressure) makes it hear one more.
+ */
+function giveInputs(name: string): void {
+  const live = world.entities[name]!;
   const parameters = live.entity.exposes.parameters ?? {};
-  given[name] = Object.fromEntries(
-    live.hears.filter((input) => !GESTURES.includes(input)).map((input) => [input, Object.hasOwn(parameters, input) ? Math.min(parameters[input]!.max, Math.max(parameters[input]!.min, 0)) : 0]),
-  );
+  const own = (given[name] ??= {});
+  for (const input of live.hears) {
+    if (GESTURES.includes(input) || Object.hasOwn(own, input)) continue;
+    own[input] = Object.hasOwn(parameters, input) ? Math.min(parameters[input]!.max, Math.max(parameters[input]!.min, 0)) : 0;
+  }
 }
+for (const name of Object.keys(world.entities)) giveInputs(name);
 /**
  * Sources: patches that tap or hold on their own, shown in the device chain
  * as generators on the input they drive. While one is on, it is stepped every
@@ -492,6 +501,7 @@ let shownNodes = named();
  */
 function rebuild(name: string, change: { definition?: EntityDefinition; racks?: string[] }): void {
   const live = replaceEntity(world, name, change);
+  giveInputs(name);
   needsDraw = true;
   if (name !== selected) return;
   entity = live.entity;
@@ -605,7 +615,7 @@ function showPanels(): void {
       "spawn" in route
         ? { text: `${route.on} → spawn ${world.templates[route.spawn]?.label ?? route.spawn}`, live: () => liveCount(route.spawn, name) }
         : { text: `${route.on} → ${labelOf(route.give.to)}.${route.give.input} = ${typeof route.give.value === "number" ? route.give.value : `its ${route.give.value}`}` }),
-    inputValue: (input) => given[selected]![input]!,
+    inputValue: (input) => given[selected]?.[input] ?? 0,
     setInput: (input, value) => (given[selected]![input] = value),
     setDefinition: (definition) => rebuild(name, { definition }),
     definitionNow: () => world.entities[name]!.definition,
