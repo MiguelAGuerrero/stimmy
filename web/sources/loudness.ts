@@ -23,10 +23,10 @@ export const STEP = 0.5;
 export const SILENT = -Infinity;
 
 /** The block loudness is measured over, and how often a block starts, in seconds. */
-const BLOCK = 0.4;
+export const BLOCK = 0.4;
 const HOP = 0.1;
 /** The gates: absolute (silence), and relative to the loudness of what passes it. */
-const ABSOLUTE_GATE = -70;
+export const ABSOLUTE_GATE = -70;
 const RELATIVE_GATE = -10;
 
 /** dB from a linear amplitude, and back. */
@@ -85,7 +85,31 @@ function weighted(samples: Float32Array, rate: number): Float64Array {
   return out;
 }
 
-const lufs = (meanSquare: number) => -0.691 + 10 * Math.log10(meanSquare);
+/** Loudness from a mean square (K-weighted, channels added), in LUFS. */
+export const lufsOf = (meanSquare: number): number => (meanSquare > 0 ? -0.691 + 10 * Math.log10(meanSquare) : -Infinity);
+
+/**
+ * The K-weighted mean square, the channels' added (BS.1770 weighs left and
+ * right alike), of blocks `block` seconds long starting every `hop` seconds:
+ * block `i` runs from `i * hop`. A sound shorter than a block is one block of
+ * its whole length.
+ */
+export function blockSquares(channels: readonly Float32Array[], rate: number, block: number, hop: number): number[] {
+  const length = channels[0]?.length ?? 0;
+  if (length === 0) return [];
+  const size = Math.min(length, Math.round(block * rate));
+  const step = Math.max(1, Math.round(hop * rate));
+  const squares: number[] = [];
+  for (let start = 0; start + size <= length; start += step) squares.push(0);
+  for (const channel of channels) {
+    const k = weighted(channel, rate);
+    // A running sum of squares, so each block is two lookups.
+    const sums = new Float64Array(length + 1);
+    for (let i = 0; i < length; i++) sums[i + 1] = sums[i]! + k[i]! * k[i]!;
+    for (let b = 0; b < squares.length; b++) squares[b]! += (sums[b * step + size]! - sums[b * step]!) / size;
+  }
+  return squares;
+}
 
 /**
  * The integrated loudness of a sound, in LUFS, from its channels (each the
@@ -93,25 +117,11 @@ const lufs = (meanSquare: number) => -0.691 + 10 * Math.log10(meanSquare);
  * whole length, so a click is measured too. SILENT if nothing passes the gate.
  */
 export function loudnessOf(channels: readonly Float32Array[], rate: number): number {
-  const length = channels[0]?.length ?? 0;
-  if (length === 0) return SILENT;
-  const block = Math.min(length, Math.round(BLOCK * rate));
-  const hop = Math.max(1, Math.round(HOP * rate));
-  // Each block's mean square, the channels' added (BS.1770 weighs left and right alike).
-  const squares: number[] = [];
-  for (let start = 0; start + block <= length; start += hop) squares.push(0);
-  for (const channel of channels) {
-    const k = weighted(channel, rate);
-    // A running sum of squares, so each block is two lookups.
-    const sums = new Float64Array(length + 1);
-    for (let i = 0; i < length; i++) sums[i + 1] = sums[i]! + k[i]! * k[i]!;
-    for (let b = 0; b < squares.length; b++) squares[b]! += (sums[b * hop + block]! - sums[b * hop]!) / block;
-  }
-  const audible = squares.filter((square) => square > 0 && lufs(square) > ABSOLUTE_GATE);
+  const audible = blockSquares(channels, rate, BLOCK, HOP).filter((square) => lufsOf(square) > ABSOLUTE_GATE);
   if (audible.length === 0) return SILENT;
-  const gate = lufs(audible.reduce((sum, square) => sum + square, 0) / audible.length) + RELATIVE_GATE;
-  const kept = audible.filter((square) => lufs(square) > gate);
-  return lufs(kept.reduce((sum, square) => sum + square, 0) / kept.length);
+  const gate = lufsOf(audible.reduce((sum, square) => sum + square, 0) / audible.length) + RELATIVE_GATE;
+  const kept = audible.filter((square) => lufsOf(square) > gate);
+  return lufsOf(kept.reduce((sum, square) => sum + square, 0) / kept.length);
 }
 
 /** The loudest sample of any channel, from 0 to 1 (and over, for a file that clips). */

@@ -856,6 +856,25 @@
       .even-foot button { height: 48px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); }
       .even-foot .apply { border-color: var(--accent); background: #1d2140; font-weight: 600; }
       .even-foot .apply:disabled { opacity: .5; }
+      .even-page[hidden] { display: none; }
+      .even-out .tame-open { display: inline-flex; align-items: center; min-height: 32px; margin-top: var(--s1); padding: 0 var(--s3); border: 1px solid var(--accent); border-radius: 16px; background: #151a33; color: var(--accent); font-size: 12.5px; }
+      .even-out .tame-open.done { border-color: #ffc46b; background: #2a2212; color: #ffc46b; }
+      .even-out .tame-open[hidden] { display: none; }
+      .even-out .tame-play { min-width: 40px; height: 40px; }
+      .tame-wave { position: relative; margin-top: var(--s3); border: 1px solid var(--line); border-radius: var(--r2); background: var(--well); overflow: hidden; }
+      .tame-wave svg { display: block; width: 100%; height: 150px; max-width: none; }
+      .tame-wave .raw, .tame-wave .tamed { fill: var(--accent); }
+      .tame-wave .tamed { opacity: .85; }
+      .tame-wave .zero { stroke: #ffffff14; }
+      .tame-wave .dip { fill: none; stroke: #ffc46b; stroke-width: 2; vector-effect: non-scaling-stroke; }
+      .tame-wave .len { position: absolute; bottom: 4px; right: 6px; font: 10px ui-monospace, monospace; color: var(--faint); }
+      .tame-wave .head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+      .tame-wave .head[hidden] { display: none; }
+      .even-out .knob { grid-template-columns: 116px minmax(0, 1fr) 56px; }
+      .tame-parts { margin: var(--s2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s2); }
+      .tame-parts li { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: var(--r1); background: #10121d; font-size: 12.5px; }
+      .tame-parts li em { font: 12px ui-monospace, monospace; font-style: normal; color: #ffc46b; }
+      .tame-parts li.none { border-style: dashed; color: var(--faint); }
       .sounds .sounds-bar .even { order: 1; display: inline-flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s3); }
       .sounds .sounds-bar .even[hidden] { display: none; }
       .sounds .sounds-bar .even:not([hidden]) { margin-left: auto; }

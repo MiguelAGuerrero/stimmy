@@ -31,7 +31,7 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 1. **Done (step 120).** The shot: the voice, presets, dice and mutate, the editor, Keep and Remake.
 2. **Done (step 121).** The phrase: the grid, scales, keys, octaves, 1 to 4 bars at the project's tempo, a strength lane, its marks from its notes, loop cut on the bar.
 3. **Done (step 130).** Layers and unison: a sound is a note and 1 to 3 layers, each a whole voice with its own length, offset and detuned copies (below).
-4. **Done (step 131).** Filter types (low-pass, high-pass, band) and a sweep: the cutoff starts octaves away and settles back.
+4. **Done (step 132).** Filter types (low-pass, high-pass, band) and a sweep: the cutoff starts octaves away and settles back.
 5. **Next.** The rest of what production sounds need (the owner's question after step 127), in rough order of what each adds: a pitch envelope with its own time and curve (an 808's fast drop under a long decay); drive (saturation, so a sub is heard on a phone); then effects: filter, delay, reverb, chorus, and stereo bakes.
 6. **Then.** A build-up lane on a phrase (a level, as the clip editor's levels) that shapes the voice and is baked as the sound's level.
 7. **Later.** Live: a made sound's recipe played as a voice by the scene's words instead of a baked clip.
@@ -52,7 +52,7 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 - Unison is per layer (Voices and Spread). Its copies start out of phase, as a hardware supersaw's free-running oscillators do. Without that, seven saws in phase would spike and then flange.
 - A bake is no longer limited but turned down as a whole past a ceiling, so drums keep their attack (step 130 in the build log).
 
-**As built (step 131), the filter:**
+**As built (step 132), the filter:**
 - The filter envelope is one depth (Sweep, in octaves either way) and one time (Settle), with no attack and no sustain of its own: an AD envelope.
 - A full ADSR for the filter, as on most synths, would add three sliders to every layer on a phone. Every sound the owner named comes from a jump that settles: a pluck or acid line closing, a pad opening.
 - It moves the filter's detune, so it adds to the slide and wobble on noise.

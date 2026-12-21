@@ -41,6 +41,7 @@ import { inMemory, type SoundRecord } from "../audio/store.ts";
 import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
 import { wavFile } from "../audio/example.ts";
 import { snapTo, toggleMarker } from "../sources/markers.ts";
+import { trimDip, type DipPoint } from "../sources/tame.ts";
 import { cutSamples, hasEdits, partOf, quietEnds, setPart, SHORTEST_SOUND, trimLevels, trimMarks, type Part } from "../sources/trim.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
@@ -78,6 +79,8 @@ export interface ClipEditor {
 }
 
 const ZOOMS = [1, 2, 4, 8];
+/** A dip with nothing in it is none. */
+const nonEmpty = <T>(points: readonly T[]) => (points.length === 0 ? undefined : points);
 /** Pixels: a touch this near a mark picks it; a drag must go this far to count. */
 const NEAR = 14;
 /** How near a level point's dot, or a segment's diamond, a touch must be to pick it up, in px. */
@@ -114,6 +117,8 @@ interface Before {
   readonly part?: Part | undefined;
   /** The time markers: undone with the step. */
   readonly markers?: readonly number[] | undefined;
+  /** Even out's dip over loud parts: moved by a trim, and put back with its Undo. */
+  readonly dip?: readonly DipPoint[] | undefined;
 }
 /** A part of a sound, in seconds. */
 interface Selection {
@@ -469,7 +474,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (stack?.at(-1) !== before) return;
     if (JSON.stringify(before.marks) === JSON.stringify(record!.marks) && JSON.stringify(before.levels) === JSON.stringify(record!.levels ?? [])) stack.pop();
   };
-  const now_ = (): Before => ({ marks: record!.marks, levels: record!.levels ?? [], auto: record!.auto, part: record!.part, markers: record!.markers });
+  const now_ = (): Before => ({ marks: record!.marks, levels: record!.levels ?? [], auto: record!.auto, part: record!.part, markers: record!.markers, dip: record!.dip });
   /** Keep `marks` as the sound's, with the old ones kept for Undo. */
   const change = (marks: readonly Mark[] | undefined, auto = false, quiet = false) => {
     if (record === undefined || marks === undefined) return false;
@@ -491,12 +496,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     other.set(it.id, stack);
     chosen = undefined;
     chosenPoint = undefined;
-    const { marks, levels, auto, audio, part, markers } = step;
+    const { marks, levels, auto, audio, part, markers, dip } = step;
     if (audio !== undefined) {
       host.stop(it);
       selection = step.selection !== undefined && audio.length > it.length ? step.selection : undefined;
     }
-    host.save({ ...it, marks, levels, auto, part, markers: markers ?? [], ...(audio ?? {}) });
+    host.save({ ...it, marks, levels, auto, part, markers: markers ?? [], dip, ...(audio ?? {}) });
   };
   const undo = () => {
     const before = record && undos.get(record.id)?.pop();
@@ -789,6 +794,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       peaks: peaksOf(samples),
       marks: trimMarks(it.marks, start, length),
       levels: trimLevels(it.levels ?? [], start, length),
+      dip: it.dip === undefined ? undefined : nonEmpty(trimDip(it.dip, start, length)),
       part: undefined,
     });
     zoomTo(0);
