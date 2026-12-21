@@ -1093,11 +1093,24 @@
       /* A segment's curve, one of six (steps 63, 84): three across on a phone, six on a wide screen. */
       .detail .curves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
       @media (min-width: 560px) { .detail .curves { grid-template-columns: repeat(6, 1fr); } }
-      /* A wobble's knobs: a slider each, its value beside it. */
-      .detail .wobble-knobs { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-      .detail .wobble-knobs label { display: grid; grid-template-columns: 5.5em 1fr 3em; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; }
-      .detail .wobble-knobs input[type="range"] { width: 100%; padding: 0; accent-color: #8a9aff; }
-      .detail .wobble-knobs output { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim, #8a8fa8); }
+      /* A wobble's knobs: a row of chips, each a number dragged sideways or typed after a tap
+         (docs/mockups/lane-controls.html). The ones a handle on the lane is changing light up. */
+      .detail .wobble-knobs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
+      .detail .wobble-knob { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 40px; padding: 0 6px; border-radius: 8px; font-size: 12px; color: var(--dim, #8a8fa8); touch-action: pan-y; cursor: ew-resize; }
+      .detail .wobble-knob b { font: 600 14px ui-monospace, Menlo, monospace; color: var(--text, #e4e6f0); }
+      .detail .wobble-knob input { width: 3.8em; min-height: 30px; padding: 2px 4px; }
+      .detail .wobble-knob.live, .clip[data-shaping="crest"] .wobble-knob:is([data-knob="cycles"], [data-knob="depth"]), .clip[data-shaping="tail"] .wobble-knob[data-knob="damping"] { border-color: #6bdfb0; }
+      .detail .wobble-knob.live b, .clip[data-shaping="crest"] .wobble-knob:is([data-knob="cycles"], [data-knob="depth"]) b, .clip[data-shaping="tail"] .wobble-knob[data-knob="damping"] b { color: #6bdfb0; }
+      /* A level point's callout, over the lane by the point (ui/clip-editor.ts). */
+      .clip-grid { position: relative; }
+      .point-callout { position: absolute; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: #262a40; border: 1px solid #3a4068; box-shadow: 0 6px 18px #000a; }
+      .point-callout[hidden] { display: none; }
+      .point-callout button { min-width: 34px; min-height: 34px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent; font: 600 15px ui-monospace, Menlo, monospace; }
+      .point-callout button.delete { color: #ff8c9a; }
+      .point-callout input { width: 4.2em; min-height: 34px; padding: 2px 4px; border-radius: 7px; font: 600 15px ui-monospace, Menlo, monospace; text-align: center; }
+      .point-callout input.value { color: #6bdfb0; background: #12131f; }
+      .point-callout input.at { width: 3.9em; color: var(--dim, #8a8fa8); background: transparent; border-color: transparent; }
+      .point-callout .unit { margin: 0 2px 0 -2px; color: var(--dim, #8a8fa8); font-size: 12px; }
       .detail .curve { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; padding: 6px 0 4px; border-radius: 8px; font-size: 11px; color: var(--dim, #8a8fa8); }
       .detail .curve svg { width: 40px; height: 24px; }
       .detail .curve[aria-checked="true"] { color: #6bdfb0; border-color: #6bdfb0; background: #163028; }
@@ -1207,6 +1220,21 @@
         .clip-body > .record-pad { order: 4; }
         .clip-body > :is(.selection-bar, .detail, .clip-note, .lane-rows, .heard-rows) { order: 5; }
         .sounds .clip .chip { flex: none; min-height: 36px; }
+        /* The lane never leaves the screen while it is shaped (docs/mockups/lane-controls.html):
+           the curves are one row of icons, named for a screen reader and by their tooltip;
+           on a level lane the wand is an icon in the toolbar, not a row of its own; and the lane
+           and toolbar stay pinned at the top of the sheet while anything taller scrolls under them. */
+        .detail .curves { grid-template-columns: repeat(6, 1fr); gap: 4px; }
+        .detail .curve { min-height: 40px; padding: 0; justify-content: center; }
+        .detail .curve svg { width: 34px; height: 20px; }
+        .detail .curve-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .clip[data-tool="lanes"][data-shape="level"] .mark-bar .zoom-tools { order: 1; }
+        .clip[data-tool="lanes"][data-shape="level"] .mark-bar .job-actions { order: 0; flex-basis: auto; height: 44px; gap: 0; padding: 0 2px; border-left: 1px solid #2e3250; }
+        .clip[data-tool="lanes"][data-shape="level"] .mark-bar .job-actions button,
+        .clip[data-tool="lanes"][data-shape="level"] .mark-bar .job-actions button:hover:not(:disabled):not([aria-pressed="true"]) { flex: none; width: 34px; height: 36px; min-height: 36px; padding: 0; background: transparent; border-color: transparent; }
+        .clip[data-tool="lanes"][data-shape="level"] .mark-bar .job-actions .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .clip[data-tool="lanes"] .clip-grid { position: sticky; top: 0; z-index: 3; background: var(--panel); box-shadow: 0 -8px 0 var(--panel); }
+        .clip[data-tool="lanes"] .mark-bar { position: sticky; top: var(--grid-h, 0px); z-index: 3; background: var(--panel); box-shadow: 0 -4px 0 var(--panel), 0 10px 12px -10px #000; }
       }
       .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       kbd { padding: 1px 5px; font: 11px ui-monospace, Menlo, Consolas, monospace; border: 1px solid #4a5280; border-radius: 4px; opacity: 0.7; }

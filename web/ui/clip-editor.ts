@@ -46,7 +46,7 @@ import { cutSamples, hasEdits, partOf, quietEnds, setPart, SHORTEST_SOUND, trimL
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
-import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, moveGroup, movePoint, rangeOfWord, removePoint, removePoints, segmentValue, setCurve, setCurves, setWobble, withLane, wobbleOf, WOBBLE_KNOBS, type Curve, type Detail, type LevelLane, type LevelPoint, type Wobble } from "../sources/levels.ts";
+import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, moveGroup, movePoint, rangeOfWord, removePoint, removePoints, segmentValue, setCurve, setCurves, setWobble, withLane, nudgeKnob, wobbleFromCrest, wobbleHandles, wobbleOf, WOBBLE_KNOBS, type Curve, type Detail, type LevelLane, type LevelPoint, type Wobble } from "../sources/levels.ts";
 import { PHONE, reveal as revealIn } from "./shell.ts";
 import { iconMarkup, isIcon } from "./icons.ts";
 import { inputNames, markWords, plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
@@ -389,6 +389,14 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   let many: { word: string; indexes: readonly number[]; points: readonly LevelPoint[] } | undefined;
   /** A box being dragged across a level lane, in its canvas's pixels. */
   let box: { word: string; x0: number; y0: number; x1: number; y1: number } | undefined;
+  /**
+   * A wobble's handle being dragged on its lane (docs/mockups/lane-controls.html):
+   * the crest (cycles and depth) or the tail (damping), with the lane as it was
+   * for Undo and the ghost, and where the finger is from the handle.
+   */
+  let shaping: { id: number; word: string; index: number; handle: "crest" | "tail"; before: Before; x: number; y: number; dy: number; moved: boolean } | undefined;
+  /** Pixels a handle is dragged for a step of its knob: all of cycles across about 250 px, all of damping down about 240. */
+  const HANDLE_STEP = { cycles: 8, damping: 3 };
   /** A lane just followed, and how closely: its detail offers Few, Some or Many until it is changed. */
   let justFollowed: { word: string; detail: Detail; points: readonly LevelPoint[] } | undefined;
   /** Whether the level lanes show. */
@@ -1208,6 +1216,27 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const f = curve === "step" ? 0 : ease(curve, 0.5);
     return [(xOf(a.at) + xOf(b.at)) / 2, yOf(word, a.value + (b.value - a.value) * f, h)];
   };
+  /**
+   * The chosen wobble's handles, in its canvas's pixels: its first crest and
+   * its tail, each left out where it would sit on a point (its knob's chip is
+   * the way in there).
+   */
+  const wobbleAt = (word: string, h: number): { index: number; a: LevelPoint; b: LevelPoint; crest?: [number, number]; tail?: [number, number] } | undefined => {
+    if (chosenPoint?.word !== word || !chosenPoint.segment) return undefined;
+    const points = laneOf(levels(), word).points;
+    const [a, b] = [points[chosenPoint.index], points[chosenPoint.index + 1]];
+    if (a === undefined || b === undefined || curveOf(a) !== "wobble") return undefined;
+    const { min, max } = rangeOfWord(word);
+    const handles = wobbleHandles(a, b);
+    const place = ({ f, value }: { f: number; value: number }): [number, number] | undefined => {
+      const xy: [number, number] = [xOf(a.at + (b.at - a.at) * f), yOf(word, Math.min(max, Math.max(min, value)), h)];
+      const near = [a, b].some((p) => Math.hypot(xOf(p.at) - xy[0], yOf(word, p.value, h) - xy[1]) < GRAB);
+      return near ? undefined : xy;
+    };
+    const crest = place(handles.crest);
+    const tail = place(handles.tail);
+    return { index: chosenPoint.index, a, b, ...(crest ? { crest } : {}), ...(tail ? { tail } : {}) };
+  };
   /** A lane's line, curves and all, from the left edge to `w`: a path begun, not stroked. */
   const trace = (g: CanvasRenderingContext2D, word: string, points: readonly LevelPoint[], w: number, h: number) => {
     g.beginPath();
@@ -1254,6 +1283,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const rect = canvas.getBoundingClientRect();
       const x = event.clientX - track.getBoundingClientRect().left;
       const y = event.clientY - rect.top;
+      // The chosen wobble's crest or tail, before anything else: dragged, it shapes the wobble.
+      const wobble = wobbleAt(word, rect.height);
+      const grabbed = (["crest", "tail"] as const)
+        .flatMap((handle) => (wobble?.[handle] ? [{ handle, xy: wobble[handle]!, d: Math.hypot(wobble[handle]![0] - x, wobble[handle]![1] - y) }] : []))
+        .filter(({ d }) => d <= GRAB * 1.5)
+        .sort((p, q) => p.d - q.d)[0];
+      if (wobble !== undefined && grabbed !== undefined) {
+        shaping = { id: event.pointerId, word, index: wobble.index, handle: grabbed.handle, before: now_(), x: event.clientX, y: event.clientY, dy: grabbed.xy[1] - y, moved: false };
+        container.dataset.shaping = grabbed.handle;
+        draw();
+        return;
+      }
       const points = laneOf(levels(), word).points;
       // The nearest dot or diamond within reach: a dot is a point, a diamond the segment after its point.
       let found: { index: number; segment: boolean } | undefined;
@@ -1285,6 +1326,25 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (found?.segment) gesture = undefined;
     });
     canvas.addEventListener("pointermove", (event) => {
+      if (shaping?.id === event.pointerId && record !== undefined) {
+        // The handle follows the finger, from where it was grabbed: the wobble takes the knobs that put it there.
+        const it = shaping;
+        const before = laneOf(it.before.levels, word).points;
+        const [a, b] = [before[it.index], before[it.index + 1]];
+        if (a === undefined || b === undefined) return;
+        // Up and down, the crest reaches the finger (depth); sideways, and the tail up and down, step their knob.
+        const from = wobbleOf(a);
+        const knobs =
+          it.handle === "crest"
+            ? wobbleFromCrest(a, b, from, Math.round((it.x - event.clientX) / HANDLE_STEP.cycles), valueAt(canvas, word, event.clientY + it.dy))
+            : { damping: nudgeKnob("damping", from.damping, Math.round((event.clientY - it.y) / HANDLE_STEP.damping)) };
+        if (!it.moved) {
+          it.moved = true;
+          push(it.before);
+        }
+        saveLevels(withLane(levels(), word, setWobble(laneOf(levels(), word).points, it.index, knobs)));
+        return;
+      }
       if (gesture?.id !== event.pointerId || record === undefined) return;
       if (!gesture.moved && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < MOVED) return;
       const first = !gesture.moved;
@@ -1313,6 +1373,19 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, gesture.found!, at, value, record.length)));
     });
     const end = (event: PointerEvent) => {
+      if (shaping?.id === event.pointerId && record !== undefined) {
+        const it = shaping;
+        shaping = undefined;
+        delete container.dataset.shaping;
+        if (it.moved) {
+          unpush(it.before);
+          const w = wobbleOf(laneOf(levels(), word).points[it.index] ?? { at: 0, value: 0 });
+          host.say(it.handle === "crest" ? `${plainName(word)}'s wobble: ${w.cycles} cycles, depth ${w.depth}.` : `${plainName(word)}'s wobble: damping ${w.damping}.`, undoAction());
+        }
+        updateUndo();
+        draw();
+        return;
+      }
       if (gesture?.id !== event.pointerId || record === undefined) return;
       const it = gesture;
       gesture = undefined;
@@ -1440,7 +1513,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (all.length === 0) return;
       if (chosenStop(all) >= 0) {
         // The chosen one's first field, to type into.
-        detail.querySelector<HTMLInputElement>("input")?.focus();
+        (callout.hidden ? detail : callout).querySelector<HTMLInputElement>("input")?.focus();
         event.preventDefault();
         return;
       }
@@ -1532,7 +1605,21 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     saveLevels(withLane(levels(), word, removePoint(laneOf(levels(), word).points, index)));
     host.say(`${describePoint(word, point)} removed.`, undoAction());
   };
-  /** The chosen level point's detail: its time and value to type, and delete. */
+  /**
+   * The chosen level point's callout, over the lane by the point, as an
+   * iPhone's text callout (docs/mockups/lane-controls.html): its value, a step
+   * down and up, its time, and delete. Nothing opens under the lane, so the
+   * lane stays in view while the point changes.
+   */
+  const callout = document.createElement("div");
+  callout.className = "point-callout";
+  callout.setAttribute("role", "group");
+  callout.hidden = true;
+  $<HTMLElement>(".clip-grid").append(callout);
+  // The toolbar is pinned under the lane on a phone: it is told how tall the lane is.
+  new ResizeObserver(([entry]) => container.style.setProperty("--grid-h", `${Math.round((entry?.target as HTMLElement).offsetHeight)}px`)).observe($<HTMLElement>(".clip-grid"));
+  let calloutKey = "";
+  let calloutRefresh: (() => void)[] = [];
   const showPointDetail = (): boolean => {
     if (chosen !== undefined) chosenPoint = undefined;
     const point = record !== undefined && chosenPoint !== undefined ? laneOf(levels(), chosenPoint.word).points[chosenPoint.index] : undefined;
@@ -1542,36 +1629,86 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     const { word, index } = chosenPoint!;
     if (chosenPoint!.segment) return showCurveDetail(word, index);
-    if (same(`point:${record.id}:${word}:${index}`)) return true;
+    detail.hidden = true;
+    detail.replaceChildren();
+    shownKey = "";
+    callout.hidden = false;
+    const key = `point:${record.id}:${word}:${index}`;
+    if (key === calloutKey) {
+      calloutRefresh.forEach((refresh) => refresh());
+      placeCallout();
+      return true;
+    }
+    calloutKey = key;
+    calloutRefresh = [];
     const current = () => laneOf(levels(), word).points[index] ?? point;
-    const shape = shapeOf(word);
-    const name = document.createElement("span");
-    name.className = "which";
-    name.style.color = SHAPE_COLOURS[shape];
-    name.textContent = `${SHAPE_GLYPHS[shape]} ${plainName(word)}`;
     const { min, max } = rangeOfWord(word);
+    callout.setAttribute("aria-label", `${plainName(word)} point`);
     const set = (at: number, value: number) => {
       if (!Number.isFinite(at) || !Number.isFinite(value)) return showDetail();
       push(now_());
       saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, index, at, value, record!.length)));
+      updateUndo();
     };
-    const del = document.createElement("button");
-    del.type = "button";
-    del.className = "delete";
-    del.textContent = "Delete";
-    del.addEventListener("click", () => {
-      removeChosenPoint();
-      scroller.focus({ preventScroll: true });
-    });
-    detail.hidden = false;
-    detail.replaceChildren(
-      name,
-      number("at", () => current().at, record.length, (at) => set(at, current().value)),
-      number("value", () => current().value, max, (value) => set(current().at, value), min, `from ${min} to ${max}`),
-      del,
+    const button = (text: string, label: string, act: () => void, className = "") => {
+      const it = Object.assign(document.createElement("button"), { type: "button", textContent: text, className });
+      it.setAttribute("aria-label", label);
+      it.addEventListener("click", act);
+      return it;
+    };
+    const field = (label: string, value: () => number, lo: number, hi: number, apply: (v: number) => void, className: string) => {
+      const input = Object.assign(document.createElement("input"), { type: "number", inputMode: "decimal", step: "0.01", min: String(lo), max: String(hi), className });
+      input.setAttribute("aria-label", label);
+      const refresh = () => {
+        if (document.activeElement !== input) input.value = value().toFixed(2);
+      };
+      refresh();
+      calloutRefresh.push(refresh);
+      input.addEventListener("keydown", (event) => event.stopPropagation());
+      input.addEventListener("change", () => {
+        // An emptied or unreadable field changes nothing: it shows the value again (46.M2).
+        const v = input.value.trim() === "" ? NaN : Number(input.value);
+        if (Number.isFinite(v)) apply(v);
+        else refresh();
+      });
+      return input;
+    };
+    const step = (max - min) / 20;
+    callout.replaceChildren(
+      button("−", `Lower, by ${step}`, () => set(current().at, Math.max(min, current().value - step))),
+      field(`value, from ${min} to ${max}`, () => current().value, min, max, (value) => set(current().at, value), "value"),
+      button("+", `Higher, by ${step}`, () => set(current().at, Math.min(max, current().value + step))),
+      field("at, seconds", () => current().at, 0, record.length, (at) => set(at, current().value), "at"),
+      Object.assign(document.createElement("span"), { className: "unit", textContent: "s", ariaHidden: "true" }),
+      button("✕", "Delete", () => {
+        removeChosenPoint();
+        updateUndo();
+        scroller.focus({ preventScroll: true });
+      }, "delete"),
     );
-    reveal();
+    placeCallout();
     return true;
+  };
+  /** The callout over its point: above it, or below it near the lane's top; hidden while the point is scrolled out of view. */
+  const placeCallout = () => {
+    const point = chosenPoint !== undefined && !chosenPoint.segment && levelsShown ? laneOf(levels(), chosenPoint.word).points[chosenPoint.index] : undefined;
+    const canvas = chosenPoint && levelCanvases.find((c) => c.dataset.word === chosenPoint!.word);
+    if (callout.hidden || point === undefined || canvas === undefined || canvas.clientHeight === 0 || record === undefined) {
+      callout.style.visibility = "hidden";
+      return;
+    }
+    const grid = $<HTMLElement>(".clip-grid").getBoundingClientRect();
+    const lane = canvas.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    const x = lane.left + xOf(point.at);
+    const y = lane.top + yOf(chosenPoint!.word, point.value, lane.height);
+    callout.style.visibility = x < view.left - 1 || x > view.right + 1 ? "hidden" : "visible";
+    const w = callout.offsetWidth;
+    const h = callout.offsetHeight;
+    const left = Math.min(Math.max(view.left - grid.left, x - grid.left - w / 2), view.right - grid.left - w);
+    const above = y - grid.top - h - 14;
+    callout.style.left = `${left}px`;
+    callout.style.top = `${above >= 0 ? above : y - grid.top + 14}px`;
   };
   /** Delete the points chosen together, as one Undo step. */
   const removeMany = () => {
@@ -1616,7 +1753,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       button.className = "curve";
       button.dataset.curve = curve;
       button.setAttribute("role", "radio");
-      button.innerHTML = `<svg viewBox="0 0 44 28" aria-hidden="true"><path d="${CURVE_ICONS[curve]}" stroke="currentColor" stroke-width="2" fill="none"/></svg>${CURVE_NAMES[curve]}`;
+      button.innerHTML = `<svg viewBox="0 0 44 28" aria-hidden="true"><path d="${CURVE_ICONS[curve]}" stroke="currentColor" stroke-width="2" fill="none"/></svg><span class="curve-name">${CURVE_NAMES[curve]}</span>`;
       button.addEventListener("click", () => {
         const now = manyNow();
         if (now === undefined) return;
@@ -1659,6 +1796,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     };
     if (key === shownKey && !detail.hidden) {
       mark();
+      // A handle dragged on the lane: the chips follow.
+      refreshers.forEach((refresh) => refresh());
       return true;
     }
     shownKey = key;
@@ -1677,7 +1816,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       button.className = "curve";
       button.dataset.curve = curve;
       button.setAttribute("role", "radio");
-      button.innerHTML = `<svg viewBox="0 0 44 28" aria-hidden="true"><path d="${CURVE_ICONS[curve]}" stroke="currentColor" stroke-width="2" fill="none"/></svg>${CURVE_NAMES[curve]}`;
+      button.innerHTML = `<svg viewBox="0 0 44 28" aria-hidden="true"><path d="${CURVE_ICONS[curve]}" stroke="currentColor" stroke-width="2" fill="none"/></svg><span class="curve-name">${CURVE_NAMES[curve]}</span>`;
       button.addEventListener("click", () => {
         const now = laneOf(levels(), word).points;
         if (now[index] === undefined || curveOf(now[index]!) === curve) return;
@@ -1695,44 +1834,128 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     return true;
   };
   /**
-   * A wobble's knobs, as sliders: cycles, depth and damping. A drag is one
-   * change for Undo, kept as it goes so the line and the scene follow it.
+   * A wobble's knobs, as a row of chips (docs/mockups/lane-controls.html):
+   * each a number dragged sideways to change it, typed after a tap, or
+   * stepped with the arrow keys. A drag is one change for Undo, kept as it
+   * goes so the line and the scene follow it. The handles on the lane do the
+   * same; the chips are the way in where a handle is hidden.
    */
   const wobbleKnobs = (word: string, index: number): HTMLElement => {
     const box = document.createElement("div");
     box.className = "wobble-knobs";
     const now = () => laneOf(levels(), word).points;
     for (const [knob, range] of Object.entries(WOBBLE_KNOBS) as [keyof Wobble, (typeof WOBBLE_KNOBS)[keyof Wobble]][]) {
-      const label = document.createElement("label");
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "wobble-knob";
+      chip.dataset.knob = knob;
+      chip.setAttribute("role", "slider");
+      chip.setAttribute("aria-label", `Wobble ${range.label.toLowerCase()}`);
+      chip.setAttribute("aria-valuemin", String(range.min));
+      chip.setAttribute("aria-valuemax", String(range.max));
+      chip.title = `${range.label}: drag sideways, or tap to type`;
       const name = Object.assign(document.createElement("span"), { textContent: range.label });
-      const shown = Object.assign(document.createElement("output"), { className: "knob-value" });
-      const input = Object.assign(document.createElement("input"), { type: "range", min: String(range.min), max: String(range.max), step: String(range.step) });
+      const shown = document.createElement("b");
+      chip.append(name, shown);
+      const decimals = range.step < 0.1 ? 2 : range.step < 1 ? 1 : 0;
       const value = () => wobbleOf(now()[index] ?? { at: 0, value: 0 })[knob];
-      input.value = String(value());
-      shown.textContent = String(value());
-      input.setAttribute("aria-label", `Wobble ${range.label.toLowerCase()}`);
-      let pushed = false;
-      input.addEventListener("input", () => {
+      const refresh = () => {
+        const v = value();
+        shown.textContent = String(+v.toFixed(decimals));
+        chip.setAttribute("aria-valuenow", String(v));
+      };
+      refresh();
+      refreshers.push(refresh);
+      let pushed: Before | undefined;
+      const set = (v: number) => {
         const points = now();
         if (points[index] === undefined) return;
-        if (!pushed) {
-          push(now_());
-          pushed = true;
-        }
-        saveLevels(withLane(levels(), word, setWobble(points, index, { [knob]: Number(input.value) })));
-        shown.textContent = input.value;
+        const next = +Math.min(range.max, Math.max(range.min, Math.round(v / range.step) * range.step)).toFixed(decimals);
+        if (next === value()) return;
+        if (pushed === undefined) pushed = push(now_());
+        saveLevels(withLane(levels(), word, setWobble(points, index, { [knob]: next })));
+        refresh();
         updateUndo();
+      };
+      const done = () => {
+        if (pushed === undefined) return;
+        unpush(pushed);
+        pushed = undefined;
+        host.say(`${plainName(word)}'s wobble: ${range.label.toLowerCase()} ${shown.textContent}.`, undoAction());
+      };
+      // Dragged sideways: the whole range across about 240 px, a step at a time.
+      const perStep = Math.max(3, 240 / ((range.max - range.min) / range.step));
+      let drag: { id: number; x: number; from: number; moved: boolean } | undefined;
+      chip.addEventListener("pointerdown", (event) => {
+        if (drag !== undefined || chip.querySelector("input")) return;
+        drag = { id: event.pointerId, x: event.clientX, from: value(), moved: false };
+        chip.setPointerCapture(event.pointerId);
       });
-      input.addEventListener("change", () => {
-        pushed = false;
-        host.say(`${plainName(word)}'s wobble: ${range.label.toLowerCase()} ${input.value}.`, undoAction());
+      chip.addEventListener("pointermove", (event) => {
+        if (drag?.id !== event.pointerId) return;
+        const dx = event.clientX - drag.x;
+        if (!drag.moved && Math.abs(dx) < MOVED) return;
+        if (!drag.moved) chip.classList.add("live");
+        drag.moved = true;
+        set(drag.from + Math.round(dx / perStep) * range.step);
       });
-      label.append(name, input, shown);
-      box.append(label);
+      const lift = (event: PointerEvent) => {
+        if (drag?.id !== event.pointerId) return;
+        const it = drag;
+        drag = undefined;
+        chip.classList.remove("live");
+        if (it.moved) done();
+        else if (event.type === "pointerup") type();
+      };
+      chip.addEventListener("pointerup", lift);
+      chip.addEventListener("pointercancel", lift);
+      // Tapped (or Enter): a field in its place, to type the number.
+      const type = () => {
+        const input = Object.assign(document.createElement("input"), { type: "number", inputMode: "decimal", min: String(range.min), max: String(range.max), step: String(range.step), value: shown.textContent ?? "" });
+        input.setAttribute("aria-label", `Wobble ${range.label.toLowerCase()}, from ${range.min} to ${range.max}`);
+        let closed = false;
+        const close = (keep: boolean) => {
+          if (closed) return;
+          closed = true;
+          const v = input.value.trim() === "" ? NaN : Number(input.value);
+          input.replaceWith(shown);
+          if (keep && Number.isFinite(v)) {
+            set(v);
+            done();
+          }
+          chip.focus();
+        };
+        input.addEventListener("keydown", (event) => {
+          event.stopPropagation();
+          if (event.key === "Enter") close(true);
+          else if (event.key === "Escape") close(false);
+        });
+        input.addEventListener("click", (event) => event.stopPropagation());
+        input.addEventListener("blur", () => close(true));
+        shown.replaceWith(input);
+        input.focus();
+        input.select();
+      };
+      chip.addEventListener("keydown", (event) => {
+        if (chip.querySelector("input")) return;
+        const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[event.key];
+        if (by !== undefined) {
+          event.preventDefault();
+          event.stopPropagation();
+          set(value() + by * range.step);
+          done();
+        } else if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          type();
+        }
+      });
+      box.append(chip);
     }
     return box;
   };
   const showDetail = () => {
+    callout.hidden = true;
     if (recording !== undefined) {
       detail.hidden = true;
       detail.replaceChildren();
@@ -1820,6 +2043,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** The playhead and the cursor, over the part of the lanes in view. */
   const drawHead = () => {
     if (record === undefined || width() === 0) return;
+    placeCallout();
     const playing = player.playing(record.id);
     if (playing !== undefined && recording !== undefined) recording.heard = playing.position();
     // A play of the selection stops at its end.
@@ -2125,23 +2349,40 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         hint(g, h, "touch here to add a point");
       } else {
         const chosenHere = chosenPoint?.word === word ? chosenPoint : undefined;
-        // The chosen segment, lit behind the line.
-        if (chosenHere?.segment && points[chosenHere.index + 1] !== undefined) {
-          const pair = [points[chosenHere.index]!, points[chosenHere.index + 1]!];
+        const lit = chosenHere?.segment && points[chosenHere.index + 1] !== undefined ? [points[chosenHere.index]!, points[chosenHere.index + 1]!] : undefined;
+        // While a handle is dragged, the line as it was, faint and dashed, to compare.
+        if (shaping?.word === word && shaping.moved) {
+          trace(g, word, laneOf(shaping.before.levels, word).points, w, h);
+          g.setLineDash([3, 3]);
+          g.strokeStyle = "#ffffff50";
+          g.lineWidth = 1.5;
+          g.stroke();
+          g.setLineDash([]);
+        }
+        // The chosen segment, lit behind the line, and the rest of the line dimmed, so the one being shaped stands out.
+        if (lit !== undefined) {
           g.save();
           g.beginPath();
-          g.rect(xOf(pair[0]!.at), 0, xOf(pair[1]!.at) - xOf(pair[0]!.at), h);
+          g.rect(xOf(lit[0]!.at), 0, xOf(lit[1]!.at) - xOf(lit[0]!.at), h);
           g.clip();
+          g.fillStyle = "#ffffff08";
+          g.fillRect(0, 0, w, h);
           trace(g, word, points, w, h);
-          g.strokeStyle = "#ffffff40";
+          g.strokeStyle = "#ffffff30";
           g.lineWidth = 7;
+          g.stroke();
+          trace(g, word, points, w, h);
+          g.strokeStyle = colour;
+          g.lineWidth = 2.5;
           g.stroke();
           g.restore();
         }
         trace(g, word, points, w, h);
         g.strokeStyle = colour;
+        g.globalAlpha = lit === undefined ? 1 : 0.4;
         g.lineWidth = 2;
         g.stroke();
+        g.globalAlpha = 1;
         // Under a level, filled down to its rest.
         g.lineTo(w, yOf(word, min < 0 ? 0 : min, h));
         g.lineTo(0, yOf(word, min < 0 ? 0 : min, h));
@@ -2176,6 +2417,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
           g.stroke();
         });
       }
+      drawWobble(g, word, w, h, colour);
       // A box being dragged out, to choose the points inside it.
       if (box?.word === word) {
         g.setLineDash([4, 3]);
@@ -2188,6 +2430,76 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         g.setLineDash([]);
       }
     }
+  };
+
+  /**
+   * The chosen wobble's envelope, dashed either side of its centre line, and its
+   * two handles: the crest (◆, cycles and depth) and the tail (●, damping). While
+   * one is dragged, its numbers float above it.
+   */
+  const drawWobble = (g: CanvasRenderingContext2D, word: string, w: number, h: number, colour: string) => {
+    const it = wobbleAt(word, h);
+    if (it === undefined) return;
+    const { a, b } = it;
+    const wob = wobbleOf(a);
+    const { min, max } = rangeOfWord(word);
+    const y = (v: number) => yOf(word, Math.min(max, Math.max(min, v)), h);
+    g.setLineDash([4, 4]);
+    g.strokeStyle = "#ffffff55";
+    g.lineWidth = 1;
+    for (const sign of [1, -1]) {
+      g.beginPath();
+      for (let k = 0; k <= 60; k++) {
+        const f = k / 60;
+        const centre = a.value + (b.value - a.value) * ease("wobble", f);
+        const reach = wob.depth * Math.exp(-wob.damping * f) * (1 - f ** 6);
+        const [px, py] = [xOf(a.at + (b.at - a.at) * f), y(centre + sign * reach)];
+        if (k === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.stroke();
+    }
+    g.setLineDash([]);
+    const held = shaping?.word === word ? shaping.handle : undefined;
+    if (it.crest !== undefined) {
+      const [cx, cy] = it.crest;
+      const r = held === "crest" ? 10 : 8;
+      g.beginPath();
+      g.moveTo(cx, cy - r);
+      g.lineTo(cx + r, cy);
+      g.lineTo(cx, cy + r);
+      g.lineTo(cx - r, cy);
+      g.closePath();
+      g.fillStyle = held === "crest" ? "#fff" : colour;
+      g.fill();
+      g.strokeStyle = "#12131f";
+      g.lineWidth = 2;
+      g.stroke();
+    }
+    if (it.tail !== undefined) {
+      const [tx, ty] = it.tail;
+      g.beginPath();
+      g.arc(tx, ty, held === "tail" ? 9 : 7, 0, Math.PI * 2);
+      g.fillStyle = held === "tail" ? "#fff" : "#12131f";
+      g.fill();
+      g.strokeStyle = colour;
+      g.lineWidth = 2.5;
+      g.stroke();
+    }
+    const at = held === undefined ? undefined : it[held];
+    if (at === undefined) return;
+    const text = held === "crest" ? `depth ${wob.depth.toFixed(2)} · ${wob.cycles} cycles` : `damping ${wob.damping.toFixed(1)}`;
+    g.font = "600 12px ui-monospace, Menlo, monospace";
+    const tw = g.measureText(text).width + 14;
+    const bx = Math.min(Math.max(2, at[0] - tw / 2), w - tw - 2);
+    // Above the handle, or below it near the top, clear of the finger.
+    const by = at[1] - 46 >= 2 ? at[1] - 46 : at[1] + 22;
+    g.fillStyle = "#e9ecf5";
+    g.beginPath();
+    g.roundRect(bx, by, tw, 22, 6);
+    g.fill();
+    g.fillStyle = "#10121c";
+    g.fillText(text, bx + 7, by + 15);
   };
 
   const updateUndo = () => {
