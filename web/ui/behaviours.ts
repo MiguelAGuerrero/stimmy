@@ -25,6 +25,7 @@ import {
 } from "../../src/scene/index.ts";
 import { defaultDepth, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
+import { fallbackScale, numberControl } from "./number.ts";
 import { expressionIcon, icon, propertyIcon, componentIcon } from "./icons.ts";
 
 // ---------------------------------------------------------------- pure
@@ -262,19 +263,25 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
         select.addEventListener("change", () => set({ ...use, knobs: { ...(use.knobs ?? {}), [key]: select.value as Curve } }));
         label.append(select);
       } else if (typeof value === "number") {
-        const input = el("input", "field");
-        Object.assign(input, { type: "number", step: "any", inputMode: "decimal", value: String(value) });
-        input.setAttribute("aria-label", `${name} ${key}`);
-        input.addEventListener("change", () => {
-          const v = input.valueAsNumber;
-          if (!Number.isFinite(v) || (knob.min !== undefined && v < knob.min)) {
-            input.value = String(value);
-            status.textContent = `${key}: ${knob.min === undefined ? "not a number" : `at least ${knob.min}`}`;
-            return;
-          }
-          set({ ...use, knobs: { ...(use.knobs ?? {}), [key]: v } });
+        // A number on a slider between its knob's min and max; a time's track is logarithmic.
+        const time = knob.starts !== undefined || /^seconds/.test(knob.about ?? "");
+        const control = numberControl({
+          label: `${name} ${key}`,
+          key: `${name}:${key}`,
+          value,
+          scale: fallbackScale(value, knob.min, knob.max, time),
+          head: [el("span", "num-name", time ? `${key} (s)` : key)],
+          home: typeof knob.default === "number" ? knob.default : undefined,
+          set: (v) => {
+            if (knob.min !== undefined && v < knob.min) return `at least ${knob.min}`;
+            if (knob.max !== undefined && v > knob.max) return `at most ${knob.max}`;
+            set({ ...use, knobs: { ...(use.knobs ?? {}), [key]: v } });
+            return undefined;
+          },
         });
-        label.append(input);
+        if (knob.about !== undefined) control.element.title = knob.about;
+        knobs.append(control.element);
+        continue;
       } else continue;
       knobs.append(label);
     }
@@ -310,14 +317,24 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
           row.append(swatch);
         } else row.append(el("span", "", `by ${shortNumber(move.scale ?? 1)}`));
       } else {
-        const input = el("input", "field");
-        Object.assign(input, { type: "number", step: "any", inputMode: "decimal", value: String(move.scale ?? 1) });
-        input.setAttribute("aria-label", `${name} moves ${label} by`);
-        input.addEventListener("change", () => {
-          if (!Number.isFinite(input.valueAsNumber)) return;
-          set({ ...use, moves: use.moves.map((m, j) => (j === i ? { ...m, scale: input.valueAsNumber } : m)) });
+        // How much it moves: a scale either way, around 0.
+        const by = move.scale ?? 1;
+        const reach = Math.max(2, 2 * Math.abs(by));
+        const control = numberControl({
+          label: `${name} moves ${label} by`,
+          key: `${name}:by:${move.to}`,
+          value: by,
+          scale: { min: -reach, max: reach },
+          zero: true,
+          sign: true,
+          head: [el("span", "num-name dim", "by")],
+          set: (v) => {
+            set({ ...use, moves: use.moves.map((m, j) => (j === i ? { ...m, scale: v } : m)) });
+            return undefined;
+          },
         });
-        row.append(input);
+        control.element.classList.add("target-num");
+        row.append(control.element);
       }
       const remove = el("button", "rm", icon("x"));
       remove.type = "button";

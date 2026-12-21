@@ -1,0 +1,143 @@
+// Pick: a touch in the scene goes to the component under it, rather than
+// playing a tap (docs/mockups/inspector-drill.html, 5). Turned on by the pick
+// button in the Inspector's crumbs (ui/drill.ts).
+//
+// While it is on, a banner says so along the scene's top, with Done. A touch
+// finds every component under the finger: one goes straight to it; several
+// (the circle's disc, glow and halo sit on each other) are listed by the
+// finger, nearest edge first, each outlined in the scene, and a choice goes
+// there. The touch never reaches the scene's gestures.
+//
+// What is where comes from the page (`spots`): each component's centre on
+// screen and its reach, from the entity's layout, as the renderer draws it.
+
+import { el } from "./dom.ts";
+import { icon, componentIcon } from "./icons.ts";
+
+/** A component on screen: whose, which, where its centre is in the view's px, and how far it reaches. */
+export interface Spot {
+  readonly entity: string;
+  readonly component: string;
+  /** What the editor calls the entity. */
+  readonly label: string;
+  readonly kind: string;
+  readonly x: number;
+  readonly y: number;
+  readonly reach: number;
+}
+
+/** A finger is this much bigger than a point, in px. */
+const SLOP = 12;
+
+/**
+ * The components under (x, y): those whose reach, and a finger's slop, take
+ * them there, nearest edge first, so a ring is found by touching it and a
+ * disc by touching inside it.
+ */
+export function spotsAt(x: number, y: number, spots: readonly Spot[]): Spot[] {
+  const near = spots
+    .map((spot) => ({ spot, d: Math.hypot(x - spot.x, y - spot.y) }))
+    .filter(({ spot, d }) => spot.reach > 0 && d <= spot.reach + SLOP);
+  near.sort((a, b) => Math.abs(a.d - a.spot.reach) - Math.abs(b.d - b.spot.reach));
+  return near.map(({ spot }) => spot);
+}
+
+export interface PickHooks {
+  /** Every component in the scene as it shows now. */
+  readonly spots: () => readonly Spot[];
+  /** Go to this component. */
+  readonly choose: (spot: Spot) => void;
+  /** Pick was turned on or off. */
+  readonly changed: (on: boolean) => void;
+  /** How far down the view shows, in its px: above any drawer. */
+  readonly bottom: () => number;
+}
+
+export interface Pick {
+  readonly on: boolean;
+  set(on: boolean): void;
+}
+
+/** Attach pick to `view`, the scene's box: its banner, its outlines and its list sit over it. */
+export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
+  let on = false;
+  const banner = el("div", "pick-banner", icon("pick"), el("span", "", "Touch what to inspect"));
+  const done = el("button", "pick-done", "Done");
+  done.type = "button";
+  banner.append(done);
+  banner.hidden = true;
+  const layer = el("div", "pick-layer");
+  layer.setAttribute("aria-hidden", "true");
+  const list = el("div", "pick-list");
+  list.setAttribute("role", "menu");
+  list.setAttribute("aria-label", "Under your finger");
+  list.hidden = true;
+  view.append(layer, banner, list);
+
+  const outline = (spot: Spot, first: boolean) => {
+    const ring = el("i", first ? "pick-ring first" : "pick-ring");
+    const size = 2 * spot.reach + 6;
+    ring.style.width = ring.style.height = `${size}px`;
+    ring.style.transform = `translate(${spot.x - size / 2}px, ${spot.y - size / 2}px)`;
+    layer.append(ring);
+  };
+  const clear = () => {
+    layer.replaceChildren();
+    list.hidden = true;
+    list.replaceChildren();
+  };
+  const set = (next: boolean) => {
+    if (next === on) return;
+    on = next;
+    banner.hidden = !on;
+    view.classList.toggle("picking", on);
+    clear();
+    hooks.changed(on);
+  };
+  done.addEventListener("click", () => set(false));
+  /** Go to `spot`: outlined a moment, so the eye finds what was picked. */
+  let fade = 0;
+  const chosen = (spot: Spot) => {
+    clear();
+    outline(spot, true);
+    hooks.choose(spot);
+    clearTimeout(fade);
+    fade = window.setTimeout(() => layer.replaceChildren(), 700);
+  };
+
+  view.addEventListener("pointerdown", (event) => {
+    if (!on || banner.contains(event.target as Node) || list.contains(event.target as Node)) return;
+    // The touch is a pick, not a tap: the scene's gestures never hear of it.
+    event.stopPropagation();
+    event.preventDefault();
+    clear();
+    const box = view.getBoundingClientRect();
+    const [x, y] = [event.clientX - box.left, event.clientY - box.top];
+    const hits = spotsAt(x, y, hooks.spots());
+    if (hits.length === 0) return;
+    if (hits.length === 1) return chosen(hits[0]!);
+    hits.forEach((spot, i) => outline(spot, i === 0));
+    for (const spot of hits.slice(0, 6)) {
+      const item = el("button", "pick-item", icon(componentIcon(spot.kind)), el("span", "", spot.component), el("small", "", spot.label));
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.addEventListener("click", () => chosen(spot));
+      list.append(item);
+    }
+    list.hidden = false;
+    // By the finger: below it if there is room above the drawer, else above it.
+    const width = 220;
+    const height = list.offsetHeight;
+    const bottom = Math.min(hooks.bottom(), box.height);
+    list.style.left = `${Math.max(Math.min(x - width / 2, box.width - width - 8), 8)}px`;
+    // Never over the banner along the top.
+    list.style.top = `${y + 28 + height <= bottom ? y + 28 : Math.max(y - 28 - height, 60)}px`;
+  }, { capture: true });
+
+  return {
+    get on() {
+      return on;
+    },
+    set,
+  };
+}

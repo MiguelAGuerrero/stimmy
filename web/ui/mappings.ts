@@ -20,6 +20,7 @@
 import { isMapping, type EntityDefinition, type LiveEntity, type MappingMode, type MappingTarget, type MappingUse, type Registry } from "../../src/scene/index.ts";
 import { feedRows, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
+import { fallbackScale, numberControl, pairControl } from "./number.ts";
 import { icon, shapeIcon, propertyIcon, expressionIcon } from "./icons.ts";
 import { inputNames, plainName, SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { hexToOklch, hueTowards, oklchToHex } from "../render/colour.ts";
@@ -204,21 +205,21 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
     how.append(modes);
     const numbers = el("div", "knobs");
     const number = (key: "glide" | "amount", value: number, unit: string, title: string) => {
-      const input = el("input", "field");
-      Object.assign(input, { type: "number", step: "any", min: "0", inputMode: "decimal", value: String(value) });
-      input.setAttribute("aria-label", `${mapping} ${key}`);
-      input.addEventListener("change", () => {
-        const v = input.valueAsNumber;
-        if (!Number.isFinite(v) || v < 0) {
-          input.value = String(value);
-          status.textContent = `${key}: at least 0`;
-          return;
-        }
-        set({ ...use, [key]: v });
+      const control = numberControl({
+        label: `${mapping} ${key}`,
+        key: `${mapping}:${key}`,
+        value,
+        // A glide up to 5 s; an amount, a share of each range.
+        scale: key === "glide" ? { min: 0, max: Math.max(5, value) } : { min: 0, max: Math.max(1, value) },
+        head: [el("span", "num-name", unit === "" ? key : `${key} (${unit})`)],
+        set: (v) => {
+          if (v < 0) return "at least 0";
+          set({ ...use, [key]: v });
+          return undefined;
+        },
       });
-      const label = el("label", "knob-field", el("em", "", unit === "" ? key : `${key} (${unit})`), input);
-      label.title = title;
-      numbers.append(label);
+      control.element.title = title;
+      numbers.append(control.element);
     };
     number("glide", use.glide ?? 0, "s", "how long each target takes to reach a new value");
     if (mode === "nudge") number("amount", use.amount ?? 0.25, "", "how far a tap moves it, or how far it moves in a second, as a share of each range");
@@ -255,18 +256,19 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
         ramp.style.background = `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((k) => `oklch(${of[0]!.from + k * (of[0]!.at - of[0]!.from)} ${of[1]!.from + k * (of[1]!.at - of[1]!.from)} ${of[2]!.from + k * (of[2]!.at - of[2]!.from)})`).join(", ")})`;
         ends.append(swatch("from"), ramp, swatch("at"));
       } else {
-        const field = (end: "from" | "at") => {
-          const input = el("input", "field");
-          Object.assign(input, { type: "number", step: "any", inputMode: "decimal", value: String(+of[0]![end].toFixed(3)) });
-          input.setAttribute("aria-label", `${labelOf(knob)} ${end === "from" ? "at 0" : "at 1"}`);
-          input.addEventListener("change", () => {
-            const v = input.valueAsNumber;
-            if (!Number.isFinite(v)) return void (input.value = String(of[0]![end]));
-            set({ ...use, targets: use.targets.map((t) => (t.to === knob.property ? { ...t, [end]: v } : t)) });
-          });
-          return input;
-        };
-        ends.append(field("from"), el("span", "arrow", "→"), field("at"));
+        // Its two ends on one track within the property's range: white at 0, amber at 1.
+        const ends_ = pairControl({
+          label: labelOf(knob),
+          from: of[0]!.from,
+          at: of[0]!.at,
+          scale: fallbackScale(Math.max(Math.abs(of[0]!.from), Math.abs(of[0]!.at)), knob.min ?? Math.min(0, of[0]!.from, of[0]!.at), knob.max),
+          set: (from, at) => {
+            set({ ...use, targets: use.targets.map((t) => (t.to === knob.property ? { ...t, from, at } : t)) });
+            return undefined;
+          },
+        });
+        ends.append(ends_.element);
+        ends.classList.add("pair-ends");
       }
       to.append(el("div", "target map-target", icon(propertyIcon(knob.property, knob.type)), el("span", "", labelOf(knob)), remove, ends));
     }

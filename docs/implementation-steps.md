@@ -2181,6 +2181,20 @@ The owner: "The hierarchy and inspector seem redundant. They feel like they can 
 
 Checked: type check, 430 tests, build. On an emulated iPhone 13: the Inspector drawer shows circle › small circle above the circle's Inspector, a row selects, and Orbitals and Tessellation (one row each, `tile ×61`) show no strip. On a 1280 × 800 desktop: the scene fills the left, the strip and the Inspector on the right, and the circle's Events show "0 / 4" on its spawn. No page errors.
 
+## Step 142: a slider on every number, and the phone Inspector a level at a time
+
+After `docs/mockups/inspector-drill.html`. Typing a number to see what it does was slow, and on a phone the Inspector was one long list seen through a small window.
+
+- **One number control** (`web/ui/number.ts`): a typed field and a slider between the number's min and max, with the ends shown. Where a property's range is the component kind's, the ends are fields too: typing past an end widens it, and a rest typed past the range widens the range. A number with no range gets one around its value (`fallbackScale`), or a time scale for durations. Dragging moves relatively, finer as the finger moves away from the rail (¼ past 44 px, ⅒ past 88 px); arrows step 1% (Shift 10%); a double tap goes home. A property's slider also shows its segments and where its value is now. A two-thumb form (`pairControl`) sets a mapping's from → to.
+- **Live while dragging:** the entity is rebuilt under the finger, and the panels wait (`dragging()`, `whenSettled()`) until the thumb is let go, so the control stays under the finger.
+- **Everywhere:** position (ends at the scene's extent), properties and colour channels, inputs, behaviour knobs and the move's scale, mapping glide, amount and target ends, and the Graph's numbers and source settings. Library expression knobs that are durations got a `max` (`src/library/expressions/index.ts`), so their sliders have a sensible end.
+- **The phone Inspector drills** (`web/ui/drill.ts`): a crumb bar, entity › component › property, replaces the strip and the heading. At the entity level the drawer shows tiles (Position, each component with two live values, Mappings, Inputs, Events); a tile goes a level down. Tapping a crumb goes up; the crumb you are on opens a menu of its neighbours (the entity crumb's menu is the Hierarchy). ‹ › step between components. The desktop keeps the full Inspector.
+- **Search:** with more than 12 components (the Mandala has 93) the tiles and the component menu get a search that narrows them as it is typed.
+- **Pick** (`web/ui/pick.ts`): the crosshair at the end of the crumb bar turns the scene into a picker. A touch selects the entity and component under it; where several overlap, they are outlined and listed by the finger. The component in view is outlined in the scene.
+- **Not built:** a swipe between components, one undo step for a whole drag, pick on the desktop.
+
+Checked: type check, 446 tests, build. On an emulated iPhone 13, every scene: the tiles, a component level and the crumb menus work (the Mandala 93 tiles; "petal" leaves 40, "arm" 36 in the menu); a slider drag changes a glow's spread live and keeps it on release; pick on overlapping glow and disc lists both above the drawer. On a 1280 × 800 desktop: no crumbs, the strip and the full Inspector with sliders, and the Graph's numbers. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

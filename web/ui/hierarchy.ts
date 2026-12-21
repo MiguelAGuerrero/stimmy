@@ -49,8 +49,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return node;
 }
 
-/** Fill `container` with the scene's tree. */
-export function renderHierarchy(container: HTMLElement, world: Scene, selected: string, hidden: ReadonlySet<string>, hooks: HierarchyHooks): Hierarchy {
+/** Fill `container` with the scene's tree; `always` shows it with one row too (the crumb menu, ui/drill.ts). */
+export function renderHierarchy(container: HTMLElement, world: Scene, selected: string, hidden: ReadonlySet<string>, hooks: HierarchyHooks, always = false): Hierarchy {
   const updates: ((world: Scene) => void)[] = [];
   const names = Object.keys(world.entities);
   /** A copy in a group, other than its first, has no row: its group's row stands for it. */
@@ -121,7 +121,7 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
   const key = focused !== null && container.contains(focused) ? focused.dataset.key : undefined;
   container.replaceChildren(tree);
   // One row says nothing the Inspector's header below it does not: the strip shows from two.
-  container.hidden = tree.querySelectorAll("li").length < 2;
+  container.hidden = !always && tree.querySelectorAll("li").length < 2;
   if (key !== undefined) tree.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   const hierarchy = { update: (world: Scene) => updates.forEach((update) => update(world)) };
   hierarchy.update(world);

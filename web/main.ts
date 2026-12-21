@@ -26,12 +26,15 @@ import { knobPages } from "./ui/entity-graph.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { renderInspector, type Inspector } from "./ui/inspector.ts";
+import { dragging, whenSettled } from "./ui/number.ts";
+import { closeCrumbMenu, componentInView, setLevel } from "./ui/drill.ts";
+import { attachPick, type Pick, type Spot } from "./ui/pick.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { chosenScene, pickScene, SCENES } from "./scenes/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity } from "../src/scene/index.ts";
+import { layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -449,6 +452,13 @@ function rebuild(name: string, change: { definition?: EntityDefinition; racks?: 
 // The editor: the panels, built for the selected entity whether or not they
 // show, and kept live only while they do.
 const hierarchyRows = document.querySelector<HTMLElement>("#hierarchyRows")!;
+const crumbBar = document.querySelector<HTMLElement>("#crumbs")!;
+const inspectorDock = document.querySelector<HTMLElement>("#inspectorDock")!;
+/** A phone shows the Inspector a level at a time (ui/drill.ts); turning a phone on its side, or a window narrowing, rebuilds it. */
+const phone = window.matchMedia(PHONE);
+phone.addEventListener("change", () => showPanels());
+/** Pick in the scene (ui/pick.ts), from the phone's crumbs: attached once the scene view is. */
+let pickControl: Pick | undefined;
 const inspectorPanel = document.querySelector<HTMLElement>("#inspector")!;
 let inspector: Inspector | undefined;
 let hierarchy: Hierarchy | undefined;
@@ -477,6 +487,8 @@ function liveCount(template: string, spawner: string): string {
 const labelOf = (name: string) => world.entities[name]!.label ?? name;
 /** Build the panels for the selected entity. */
 function showPanels(): void {
+  // A thumb held on a slider keeps its panel: the entity is rebuilt under it as it moves, the panels once it is let go of.
+  if (dragging()) return whenSettled(showPanels);
   const live = world.entities[selected]!;
   // A pad held from the keyboard is about to be replaced, and would never be
   // let go of. A finger's hold lets go wherever the finger lifts.
@@ -495,6 +507,31 @@ function showPanels(): void {
   const copy = world.copies[name];
   const group = copy === undefined ? undefined : world.groups[copy.group]!;
   inspector = renderInspector(inspectorPanel, name, live, {
+    // A phone: a level at a time, under crumbs; the entity crumb's menu is the scene's tree.
+    ...(phone.matches ? {
+      drill: {
+        crumbs: crumbBar,
+        holder: inspectorDock,
+        tree: (into: HTMLElement) => renderHierarchy(into, world, selected, hidden, {
+          registry: LIBRARY,
+          select: (picked) => {
+            closeCrumbMenu();
+            select(picked);
+          },
+          setHidden: (which, hide) => {
+            if (hide) hidden.add(which);
+            else hidden.delete(which);
+            closeCrumbMenu();
+            showPanels();
+          },
+        }, true),
+        moved: () => {
+          needsDraw = true;
+          markShown = "";
+        },
+        ...(pickControl === undefined ? {} : { pick: { on: pickControl.on, toggle: () => pickControl!.set(!pickControl!.on) } }),
+      },
+    } : {}),
     label: group === undefined ? labelOf(name) : `${group.label ?? copy!.group} ×${group.copies.length}`,
     ...(group === undefined ? {} : { group: { count: group.copies.length, watching: labelOf(name) } }),
     ...(live.parent === undefined ? {} : { parentLabel: labelOf(live.parent) }),
@@ -524,6 +561,7 @@ function showPanels(): void {
     },
     original: PLACED[name]!.definition,
     home: PLACED[name]!.position,
+    extent: sceneExtent(),
     setPosition: (position) => {
       moveEntity(world, name, position);
       needsDraw = true;
@@ -618,6 +656,8 @@ const graphView = createGraph(patchSection, {
 /** Draw the Graph afresh for the selected entity, if it shows. */
 function showPatch(): void {
   if (!shell.showing("graph")) return;
+  // A thumb held on one of its sliders keeps the Graph as it is until it is let go of.
+  if (dragging()) return whenSettled(showPatch);
   graphView.render(window.matchMedia(PHONE).matches);
 }
 
@@ -674,6 +714,7 @@ const shell = attachShell(document.body, installed ? "play" : "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode !== "play") looper.leave();
+  else pickControl?.set(false);
   // Entering Play by a touch: a scene with voices may start its sound in it, with no second tap
   // (not when the installed app opens in Play, where no touch has happened yet).
   if (shell.mode === "play" && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false && Object.values(world.entities).some((live) => voicesOf(live.definition, world).length > 0)) player.unlock();
@@ -848,16 +889,20 @@ selectionMark.setAttribute("aria-hidden", "true");
 canvas.after(selectionMark);
 let markShown = "";
 function markSelection(): void {
-  const on = shell.mode === "edit" && shell.showing("scene") && shownInScene(selected) && Object.keys(world.entities).length > 1;
+  // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
+  const component = phone.matches && shell.showing("inspector") ? componentInView(selected) : undefined;
+  const on = shell.mode === "edit" && shell.showing("scene") && shownInScene(selected) && (Object.keys(world.entities).length > 1 || component !== undefined);
   if (!on) {
     selectionMark.hidden = true;
     markShown = "";
     return;
   }
   const live = world.entities[selected]!;
-  const radius = reachNow(selected) || 24;
+  const place = component === undefined ? undefined : layout(live.definition, exposedValues(live.entity, live.state), LIBRARY)[component];
+  const radius = (place === undefined ? reachNow(selected) : place.reach) || 24;
   const centre = origin();
-  const at = world.placed[selected]!;
+  const placed = world.placed[selected]!;
+  const at = place === undefined ? placed : { x: placed.x + place.x, y: placed.y + place.y };
   const size = Math.round(2 * (radius + 10));
   const key = `${Math.round(centre.x + at.x)} ${Math.round(centre.y + at.y)} ${size}`;
   if (key === markShown) return;
@@ -865,6 +910,50 @@ function markSelection(): void {
   selectionMark.hidden = false;
   selectionMark.style.width = selectionMark.style.height = `${size}px`;
   selectionMark.style.transform = `translate(${centre.x + at.x - size / 2}px, ${centre.y + at.y - size / 2}px)`;
+}
+
+/** Every component in the scene as it shows now, for pick: its centre in the view's px and its reach. */
+function spots(): Spot[] {
+  const centre = origin();
+  const out: Spot[] = [];
+  for (const [name, live] of Object.entries(world.entities)) {
+    if (!shownInScene(name)) continue;
+    const at = world.placed[name]!;
+    const copy = world.copies[name];
+    const label = copy === undefined ? labelOf(name) : `${world.groups[copy.group]!.label ?? copy.group} · ${labelOf(name)}`;
+    for (const [component, place] of Object.entries(layout(live.definition, exposedValues(live.entity, live.state), LIBRARY))) {
+      out.push({ entity: name, component, label, kind: live.definition.components?.[component]?.kind ?? "", x: centre.x + at.x + place.x, y: centre.y + at.y + place.y, reach: place.reach });
+    }
+  }
+  return out;
+}
+pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
+  spots,
+  choose: (spot) => {
+    setLevel(spot.entity, { at: "component", component: spot.component });
+    if (spot.entity !== selected) select(spot.entity);
+    else showPanels();
+    markShown = "";
+    needsDraw = true;
+  },
+  changed: () => {
+    showPanels();
+    needsDraw = true;
+  },
+  bottom: () => {
+    const box = canvas.getBoundingClientRect();
+    const drawer = shell.covering();
+    return (drawer === undefined ? box.bottom : Math.min(box.bottom, drawer.top)) - box.top;
+  },
+});
+
+/** How far the scene view reaches from the scene's origin now, in CSS px: to the nearer edge each way, above any drawer. */
+function sceneExtent(): { x: number; y: number } {
+  const box = canvas.getBoundingClientRect();
+  const centre = origin();
+  const drawer = shell.covering();
+  const bottom = (drawer === undefined ? box.bottom : Math.min(box.bottom, drawer.top)) - box.top;
+  return { x: Math.max(Math.min(centre.x, box.width - centre.x), 0), y: Math.max(Math.min(centre.y, bottom - centre.y), 0) };
 }
 
 function origin(): { x: number; y: number } {
