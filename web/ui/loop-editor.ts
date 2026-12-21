@@ -9,17 +9,21 @@
 //                loop shorter than the longest shows again, faintly, after itself
 //   a block      a hit: a tap short, a hold as long as it was held, a sound a
 //                dot. Dragged, it moves on the snap grid; a hold's right edge
-//                dragged, it lasts longer or shorter. Tapped, it is chosen:
-//                Delete, Duplicate and its trig. An empty step tapped: a copy
-//                of the row's nearest hit there
+//                dragged, it lasts longer or shorter. A finger near a hit
+//                takes it, so a small one is easy to catch. Tapped, it joins
+//                the selection or leaves it: Delete, Duplicate (one) and its
+//                trig. An empty step tapped clears the selection, or with
+//                nothing selected makes a copy of the row's nearest hit there
 //   Strength     the row in hand's hits, each a bar dragged up and down
-//   the toolbar  Snap (1/8, 1/16, 1/3, off), Quantize (the chosen hit, or
-//                every hit of every loop) by an amount, the row's length in
-//                bars, and slide (the row's loop a snap step earlier or later)
+//   the toolbar  Snap (1/8, 1/16, 1/3, off), Quantize by an amount, the
+//                row's length in bars, Select all or none, and nudge ◂ ▸ a
+//                snap step. Nudge and Quantize act on the selection, or on
+//                every hit of every loop when nothing (or everything) is
+//                selected; a whole loop nudged moves on the clock, nothing wrapping
 //
 // Every change is applied at once and can be undone in the sheet, back to how
-// the loops were when it opened. Keys: ← and → move the chosen hit a snap
-// step, Delete removes it.
+// the loops were when it opened; one press is one step back, however many
+// loops it moved. Keys: ← and → nudge, Delete removes the selection.
 
 import type { Target } from "../acts.ts";
 import { copy, editable, hitsOf, move, quantize, remove, slide, snapped, strengthen, stretch, type Hit } from "../sources/edit.ts";
@@ -70,7 +74,11 @@ const AMOUNTS = [0.5, 0.75, 1] as const;
 /** CSS pixels a finger moves on a lane before it is a drag. */
 const DRAG_FROM = 6;
 /** CSS pixels at a hold's right end that stretch it rather than move it. */
-const EDGE = 14;
+const EDGE = 16;
+/** CSS pixels from a hit that a finger still takes it. */
+const GRAB = 22;
+/** Beats a nudge moves with Snap off: a fine step. */
+const FINE = 1 / 24;
 const wrap = (x: number, m: number) => ((x % m) + m) % m;
 
 export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
@@ -104,14 +112,17 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
   shorter.setAttribute("aria-label", "A bar shorter: what starts past the new end goes");
   longer.setAttribute("aria-label", "A bar longer: the end is silent");
   lengthBox.append(shorter, lengthText, longer);
+  const selectChip = el("button", "mix-chip le-select");
+  const nudgeBox = el("span", "le-nudge");
   const earlier = el("button", "mix-chip le-slide", "◂");
   const later = el("button", "mix-chip le-slide", "▸");
-  tools.append(snapChip, quantizeChip, amountChip, lengthBox, earlier, later);
+  nudgeBox.append(earlier, later);
+  tools.append(nudgeBox, selectChip, lengthBox, snapChip, quantizeChip, amountChip);
   const body = el("div", "le-body sheet-scroll");
   const roll = el("div", "le-roll");
   const strengthLabel = el("p", "mix-label le-strength-label");
   const strength = el("div", "le-lane le-strength");
-  const hint = el("p", "mix-hint", "Drag a hit onto the grid · drag a hold's end · tap a hit to choose it · tap an empty step for a copy of the nearest hit");
+  const hint = el("p", "mix-hint", "Tap hits to select them · ◂ ▸ nudge the selection, or everything · drag a hit or a hold's end · tap an empty step for a copy of the nearest hit");
   body.append(roll, strengthLabel, strength, hint);
   const foot = el("div", "le-foot");
   const deleteButton = el("button", "le-delete", "Delete");
@@ -125,12 +136,12 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
   let amount: number = 1;
   /** The row in hand: the length, slide and strength act on it. */
   let current: number | undefined;
-  /** The chosen hit: its row and its marks. */
-  let chosen: { row: number; marks: readonly number[] } | undefined;
+  /** The selected hits: each its row and its marks. */
+  let selected: { row: number; marks: readonly number[] }[] = [];
   /** Loops made editable here, so a loop that changes underneath (halved in Mix, a new ring) is made so again. */
   const ready = new WeakSet<Loop>();
-  /** Undo: each loop as it was before a change. */
-  const undo: { id: number; loop: Loop; conditions: Map<number, Condition> }[] = [];
+  /** Undo: the loops as they were before each change, one entry a change however many loops it touched. */
+  const undo: { id: number; loop: Loop; conditions: Map<number, Condition> }[][] = [];
   /** A drag's picture of a row before it is applied. */
   let preview: { id: number; loop: Loop } | undefined;
 
@@ -150,20 +161,47 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
       hooks.set(row, loop, conditions);
     }
   };
-  /** Apply a change to a row, keeping how it was for Undo. */
-  const change = (row: EditRow, loop: Loop, conditions: ReadonlyMap<number, Condition> = row.play.conditions) => {
-    undo.push({ id: row.id, loop: row.play.loop, conditions: new Map(row.play.conditions) });
-    ready.add(loop);
+  /** Apply changes to rows as one, keeping how they were for one Undo. */
+  const changeAll = (changes: readonly { row: EditRow; loop: Loop; conditions?: ReadonlyMap<number, Condition> }[]) => {
     preview = undefined;
-    hooks.set(row, loop, conditions);
+    const real = changes.filter((c) => c.loop !== c.row.play.loop || c.conditions !== undefined);
+    if (real.length > 0) undo.push(real.map(({ row }) => ({ id: row.id, loop: row.play.loop, conditions: new Map(row.play.conditions) })));
+    for (const { row, loop, conditions } of real) {
+      ready.add(loop);
+      hooks.set(row, loop, conditions ?? row.play.conditions);
+    }
     draw();
   };
+  const change = (row: EditRow, loop: Loop, conditions?: ReadonlyMap<number, Condition>) => changeAll([{ row, loop, ...(conditions ? { conditions } : {}) }]);
   const hitsIn = (row: EditRow) => hitsOf(loopOf(row), hooks.holds);
-  const chosenHit = (): { row: EditRow; hit: Hit } | undefined => {
-    const row = rowOf(chosen?.row);
-    if (row === undefined || chosen === undefined) return undefined;
-    const hit = hitsIn(row).find((h) => h.marks.some((m) => chosen!.marks.includes(m)));
-    return hit === undefined ? undefined : { row, hit };
+  const nudgeStep = () => (snap.step > 0 ? snap.step : FINE);
+  const isSelected = (id: number, hit: Hit) => selected.some((s) => s.row === id && hit.marks.some((m) => s.marks.includes(m)));
+  /** The selected hits as they are now. */
+  const picks = (): { row: EditRow; hit: Hit }[] => {
+    const out: { row: EditRow; hit: Hit }[] = [];
+    for (const s of selected) {
+      const row = rowOf(s.row);
+      const hit = row === undefined || row.locked ? undefined : hitsIn(row).find((h) => h.marks.some((m) => s.marks.includes(m)));
+      if (row !== undefined && hit !== undefined) out.push({ row, hit });
+    }
+    return out;
+  };
+  const toggle = (id: number, hit: Hit) => {
+    selected = isSelected(id, hit) ? selected.filter((s) => !(s.row === id && hit.marks.some((m) => s.marks.includes(m)))) : [...selected, { row: id, marks: hit.marks }];
+  };
+  const editableRows = () => hooks.rows().filter((r) => !r.locked);
+  const hitCount = () => editableRows().reduce((n, row) => n + hitsIn(row).length, 0);
+  /** What nudge and Quantize act on: the selection, or every hit when nothing or everything is selected. */
+  const acted = (): { row: EditRow; hits: Hit[]; whole: boolean }[] => {
+    const chosen = picks();
+    const everything = chosen.length === 0 || chosen.length >= hitCount();
+    return editableRows()
+      .map((row) => {
+        const all = hitsIn(row);
+        const hits = everything ? all : chosen.filter((p) => p.row.id === row.id).map((p) => p.hit);
+        return { row, hits, whole: hits.length === all.length && all.length > 0 };
+      })
+      .filter((it) => it.hits.length > 0);
   };
   /** The view's span: the longest loop, at least a bar. */
   const span = () => Math.max(BEATS_PER_BAR, ...hooks.rows().map((r) => r.play.loop.length));
@@ -177,7 +215,10 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
   const draw = () => {
     const rows = hooks.rows();
     if (current === undefined || rowOf(current) === undefined) current = rows.find((r) => !r.locked)?.id;
-    if (chosen !== undefined && chosenHit() === undefined) chosen = undefined;
+    if (selected.length > 0) {
+      const live = picks();
+      selected = selected.filter((s) => live.some((p) => p.row.id === s.row && p.hit.marks.some((m) => s.marks.includes(m))));
+    }
     const v = span();
     roll.replaceChildren();
     lanes.clear();
@@ -239,7 +280,7 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
       lane.append(again);
     }
     hitsIn(row).forEach((hit, index) => {
-      const isChosen = chosen?.row === row.id && hit.marks.some((m) => chosen!.marks.includes(m));
+      const isChosen = isSelected(row.id, hit);
       const length = hit.to === undefined ? 0 : hit.to - hit.from;
       for (let k = 0; k * loop.length < v - 1e-9; k++) {
         const start = shown(loop, hit.from) + k * loop.length;
@@ -277,7 +318,7 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
       bar.style.left = pct(shown(loop, hit.from), v);
       bar.style.height = `${(hit.value * 100).toFixed(1)}%`;
       bar.style.setProperty("--hit", hooks.colour(hit.target));
-      bar.classList.toggle("sel", chosen?.row === row.id && hit.marks.some((m) => chosen!.marks.includes(m)));
+      bar.classList.toggle("sel", isSelected(row.id, hit));
       bar.dataset.hit = String(index);
       strength.append(bar);
     });
@@ -285,10 +326,13 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
   const drawTools = () => {
     snapChip.innerHTML = `Snap <b>${snap.name}</b>`;
     snapChip.setAttribute("aria-label", `Snap to ${snap.name === "off" ? "nothing" : snap.name}: tap for ${SNAPS[(SNAPS.indexOf(snap) + 1) % SNAPS.length]!.name}`);
-    const picked = chosenHit();
-    quantizeChip.textContent = picked === undefined ? "Quantize all" : "Quantize hit";
-    quantizeChip.disabled = snap.step === 0;
-    quantizeChip.setAttribute("aria-label", `Move ${picked === undefined ? "every hit of every loop" : "the chosen hit"} ${Math.round(amount * 100)}% of the way onto the ${snap.name} grid`);
+    const chosen = picks();
+    const all = hitCount();
+    const everything = chosen.length === 0 || chosen.length >= all;
+    const what = everything ? "every hit of every loop" : chosen.length === 1 ? "the selected hit" : `the ${chosen.length} selected hits`;
+    quantizeChip.textContent = everything ? "Quantize all" : `Quantize ${chosen.length === 1 ? "hit" : chosen.length}`;
+    quantizeChip.disabled = snap.step === 0 || all === 0;
+    quantizeChip.setAttribute("aria-label", `Move ${what} ${Math.round(amount * 100)}% of the way onto the ${snap.name} grid`);
     amountChip.textContent = `${Math.round(amount * 100)}%`;
     amountChip.setAttribute("aria-label", `How far Quantize moves: ${Math.round(amount * 100)}%. Tap to change`);
     const row = rowOf(current);
@@ -296,16 +340,21 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
     lengthText.textContent = row === undefined ? "–" : `${+bars.toFixed(2)} bar${bars === 1 ? "" : "s"}`;
     shorter.disabled = row === undefined || row.play.loop.length <= BEATS_PER_BAR + 1e-9;
     longer.disabled = row === undefined || row.play.loop.length >= 32 - 1e-9;
-    earlier.disabled = later.disabled = row === undefined || snap.step === 0;
-    earlier.setAttribute("aria-label", `${row?.name ?? "The"} loop ${snap.name} earlier`);
-    later.setAttribute("aria-label", `${row?.name ?? "The"} loop ${snap.name} later`);
+    selectChip.textContent = chosen.length > 0 ? "Select none" : "Select all";
+    selectChip.disabled = all === 0;
+    selectChip.setAttribute("aria-label", chosen.length > 0 ? `Select none: ${chosen.length} selected` : "Select every hit of every loop");
+    earlier.disabled = later.disabled = all === 0;
+    earlier.setAttribute("aria-label", `Nudge ${what} ${snap.step > 0 ? snap.name : "a little"} earlier`);
+    later.setAttribute("aria-label", `Nudge ${what} ${snap.step > 0 ? snap.name : "a little"} later`);
     undoButton.disabled = undo.length === 0;
-    foot.hidden = picked === undefined;
-    if (picked !== undefined) {
-      const condition = picked.hit.marks.map((m) => picked.row.play.conditions.get(m)).find((c) => c !== undefined) ?? "always";
+    foot.hidden = chosen.length === 0;
+    if (chosen.length > 0) {
+      const first = chosen[0]!;
+      const condition = first.hit.marks.map((m) => first.row.play.conditions.get(m)).find((c) => c !== undefined) ?? "always";
       trigButton.textContent = `Trig: ${CONDITIONS.find((c) => c.condition === condition)?.name ?? condition}`;
-      trigButton.setAttribute("aria-label", `When it plays: ${condition}. Tap for the next`);
-      chosenText.textContent = `${picked.row.name} · ${Math.round(picked.hit.value * 100)}%`;
+      trigButton.setAttribute("aria-label", `When ${chosen.length === 1 ? "it plays" : "they play"}: ${condition}. Tap for the next`);
+      duplicateButton.disabled = chosen.length !== 1;
+      chosenText.textContent = chosen.length === 1 ? `${first.row.name} · ${Math.round(first.hit.value * 100)}%` : `${chosen.length} selected`;
     }
   };
 
@@ -320,10 +369,21 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
       const box = lane.getBoundingClientRect();
       const v = span();
       const perBeat = box.width / v;
-      const block = (event.target as Element).closest<HTMLElement>(".le-hit[data-hit]");
       const hits = hitsIn(row);
+      // The hit under the finger, or the nearest within reach: a tap is a thin block.
+      let block = (event.target as Element).closest<HTMLElement>(".le-hit[data-hit]");
+      if (block === null) {
+        let best = GRAB;
+        for (const it of lane.querySelectorAll<HTMLElement>(".le-hit[data-hit]")) {
+          const r = it.getBoundingClientRect();
+          const d = event.clientX < r.left ? r.left - event.clientX : event.clientX > r.right ? event.clientX - r.right : 0;
+          if (d < best) [best, block] = [d, it];
+        }
+      }
       const hit = block === null ? undefined : hits[Number(block.dataset.hit)];
-      const stretching = hit !== undefined && block?.dataset.edge === "1" && event.clientX > block.getBoundingClientRect().right - EDGE;
+      // A hold's end: within reach of its right side, on the piece that ends it.
+      const edge = hit === undefined || !hit.hold ? null : lane.querySelector<HTMLElement>(`.le-hit[data-hit="${block!.dataset.hit}"][data-edge]`);
+      const stretching = edge !== null && Math.abs(event.clientX - edge.getBoundingClientRect().right) <= EDGE;
       const x0 = event.clientX;
       let dragged = false;
       const loop = row.play.loop;
@@ -345,7 +405,7 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
         const next = edited(dx);
         if (next !== undefined) {
           preview = { id, loop: next };
-          chosen = { row: id, marks: hit!.marks };
+          if (!isSelected(id, hit!)) selected = [{ row: id, marks: hit!.marks }];
           fillLane(rowOf(id) ?? row, span());
           drawStrength(span());
         }
@@ -366,21 +426,23 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
         }
         if (e.type !== "pointerup") return;
         if (hit !== undefined) {
-          const same = chosen?.row === id && hit.marks.some((m) => chosen!.marks.includes(m));
-          chosen = same ? undefined : { row: id, marks: hit.marks };
+          toggle(id, hit);
           draw();
           return;
         }
-        // An empty step: a copy of the row's nearest hit there.
+        // An empty step: the selection cleared, or with none, a copy of the row's nearest hit there.
+        if (selected.length > 0) {
+          selected = [];
+          draw();
+          return;
+        }
         if (hits.length === 0) return;
         const shownAt = ((e.clientX - box.left) / box.width) * v;
         const at = wrap(shownAt - loop.origin, loop.length);
         const where = snap.step > 0 ? snapped(loop, at, snap.step) : at;
         const near = (h: Hit) => Math.min(wrap(h.from - at, loop.length), wrap(at - h.from, loop.length));
         const nearest = hits.reduce((a, b) => (near(b) < near(a) ? b : a));
-        const made = copy(loop, nearest.marks, where);
-        chosen = { row: id, marks: made.marks };
-        change(live, made.loop);
+        change(live, copy(loop, nearest.marks, where).loop);
       };
       lane.addEventListener("pointermove", moveAt);
       lane.addEventListener("pointerup", end);
@@ -396,7 +458,7 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
     strength.setPointerCapture(event.pointerId);
     const hit = hitsIn(row)[Number(bar.dataset.hit)];
     if (hit === undefined) return;
-    chosen = { row: row.id, marks: hit.marks };
+    selected = [{ row: row.id, marks: hit.marks }];
     const loop = row.play.loop;
     const valueAt = (e: PointerEvent) => {
       const box = strength.getBoundingClientRect();
@@ -435,16 +497,7 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
   });
   quantizeChip.addEventListener("click", () => {
     if (snap.step === 0) return;
-    const picked = chosenHit();
-    if (picked !== undefined) {
-      change(picked.row, quantize(picked.row.play.loop, [picked.hit], snap.step, amount));
-      return;
-    }
-    for (const row of hooks.rows()) {
-      if (row.locked) continue;
-      const next = quantize(row.play.loop, hitsIn(row), snap.step, amount);
-      if (next !== row.play.loop) change(row, next);
-    }
+    changeAll(acted().map(({ row, hits }) => ({ row, loop: quantize(row.play.loop, hits, snap.step, amount) })));
   });
   const resizeBy = (bars: number) => {
     const row = rowOf(current);
@@ -455,73 +508,76 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
   };
   shorter.addEventListener("click", () => resizeBy(-1));
   longer.addEventListener("click", () => resizeBy(1));
-  const slideBy = (sign: number) => {
-    const row = rowOf(current);
-    if (row === undefined || row.locked || snap.step === 0) return;
-    change(row, slide(row.play.loop, sign * snap.step));
+  /** Nudge the selection, or every hit, a snap step: a whole loop moves on the clock, so nothing wraps or is cut. */
+  const nudge = (sign: number) => {
+    const by = sign * nudgeStep();
+    changeAll(acted().map(({ row, hits, whole }) => ({ row, loop: whole ? slide(row.play.loop, by) : hits.reduce((loop, hit) => move(loop, hit.marks, by), row.play.loop) })));
   };
-  earlier.addEventListener("click", () => slideBy(-1));
-  later.addEventListener("click", () => slideBy(1));
+  earlier.addEventListener("click", () => nudge(-1));
+  later.addEventListener("click", () => nudge(1));
+  selectChip.addEventListener("click", () => {
+    selected = selected.length > 0 ? [] : editableRows().flatMap((row) => hitsIn(row).map((hit) => ({ row: row.id, marks: hit.marks })));
+    draw();
+  });
   deleteButton.addEventListener("click", () => {
-    const picked = chosenHit();
-    if (picked === undefined) return;
-    chosen = undefined;
-    change(picked.row, remove(picked.row.play.loop, picked.hit.marks));
+    const chosen = picks();
+    selected = [];
+    const rows = [...new Set(chosen.map((p) => p.row))];
+    changeAll(rows.map((row) => ({ row, loop: chosen.filter((p) => p.row === row).reduce((loop, p) => remove(loop, p.hit.marks), row.play.loop) })));
   });
   duplicateButton.addEventListener("click", () => {
-    const picked = chosenHit();
-    if (picked === undefined) return;
+    const chosen = picks();
+    if (chosen.length !== 1) return;
     // To the next step free of the row's hits.
-    const { row, hit } = picked;
+    const { row, hit } = chosen[0]!;
     const loop = row.play.loop;
     const step = snap.step > 0 ? snap.step : 0.25;
     const taken = hitsIn(row).map((h) => h.from);
     let at = hit.from + step;
     for (let tries = 0; tries < loop.length / step && taken.some((t) => Math.abs(wrap(t - at, loop.length)) < 1e-6); tries++) at += step;
     const made = copy(loop, hit.marks, wrap(at, loop.length));
-    chosen = { row: row.id, marks: made.marks };
+    selected = [{ row: row.id, marks: made.marks }];
     change(row, made.loop);
   });
   trigButton.addEventListener("click", () => {
-    const picked = chosenHit();
-    if (picked === undefined) return;
-    const { row, hit } = picked;
-    const now = hit.marks.map((m) => row.play.conditions.get(m)).find((c) => c !== undefined) ?? "always";
+    const chosen = picks();
+    if (chosen.length === 0) return;
+    const first = chosen[0]!;
+    const now = first.hit.marks.map((m) => first.row.play.conditions.get(m)).find((c) => c !== undefined) ?? "always";
     const next = CONDITIONS[(CONDITIONS.findIndex((c) => c.condition === now) + 1) % CONDITIONS.length]!.condition;
-    const conditions = new Map(row.play.conditions);
-    for (const mark of hit.marks) {
-      if (next === "always") conditions.delete(mark);
-      else conditions.set(mark, next);
-    }
-    change(row, row.play.loop, conditions);
+    const rows = [...new Set(chosen.map((p) => p.row))];
+    changeAll(rows.map((row) => {
+      const conditions = new Map(row.play.conditions);
+      for (const { hit } of chosen.filter((p) => p.row === row)) {
+        for (const mark of hit.marks) {
+          if (next === "always") conditions.delete(mark);
+          else conditions.set(mark, next);
+        }
+      }
+      return { row, loop: row.play.loop, conditions };
+    }));
   });
   undoButton.addEventListener("click", () => {
-    const last = undo.pop();
-    const row = rowOf(last?.id);
-    if (last === undefined || row === undefined) {
-      draw();
-      return;
+    for (const last of undo.pop() ?? []) {
+      const row = rowOf(last.id);
+      if (row === undefined) continue;
+      ready.add(last.loop);
+      hooks.set(row, last.loop, last.conditions);
     }
-    ready.add(last.loop);
-    hooks.set(row, last.loop, last.conditions);
     draw();
   });
   element.addEventListener("keydown", (event) => {
-    const picked = chosenHit();
-    if (picked === undefined || (event.target as Element).closest("button") !== null) return;
-    const step = snap.step > 0 ? snap.step : 0.25;
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") change(picked.row, move(picked.row.play.loop, picked.hit.marks, event.key === "ArrowRight" ? step : -step));
-    else if (event.key === "Delete" || event.key === "Backspace") {
-      chosen = undefined;
-      change(picked.row, remove(picked.row.play.loop, picked.hit.marks));
-    } else return;
+    if ((event.target as Element).closest("button") !== null) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") nudge(event.key === "ArrowRight" ? 1 : -1);
+    else if ((event.key === "Delete" || event.key === "Backspace") && selected.length > 0) deleteButton.click();
+    else return;
     event.preventDefault();
   });
   const close = () => {
     if (element.hidden) return;
     element.hidden = true;
     preview = undefined;
-    chosen = undefined;
+    selected = [];
     undo.length = 0;
     hooks.closed();
   };
@@ -531,7 +587,7 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
     element,
     open(id) {
       undo.length = 0;
-      chosen = undefined;
+      selected = [];
       preview = undefined;
       current = id;
       element.hidden = false;

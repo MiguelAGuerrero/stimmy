@@ -59,6 +59,8 @@ The desktop shows the same sheet, wider. The mouse wheel zooms the grid, and a d
 - Quantize with nothing chosen acts on every hit of every loop.
 - The first loop's first hit is now a bar's 1 (`ontoBar`), so the ruler starts where the person started.
 
+**As built (step 153):** the owner found dragging hard on a phone, so ◂ ▸ **nudge** comes first: the selection (taps add and remove hits, Select all, Select none), or every hit of every loop when nothing or everything is selected; a whole loop nudged moves on the clock. A finger within 22 px of a hit takes it.
+
 ## Automation lanes (next stage)
 
 Under the strength lane, **+ Lane** adds a curve as long as the loop. A lane:
@@ -71,6 +73,8 @@ Under the strength lane, **+ Lane** adds a curve as long as the loop. A lane:
 This is where "different sounds or components drive signals" comes in. A loop then holds both *when* things are hit and *how* the scene moves between the hits.
 
 ## Open
+
+- **Generators** (proposed, [mockups/generators.html](mockups/generators.html)): Roll and Echo made general, after an arpeggiator, so a loop can carry one as a row whose hits show dashed until printed.
 
 - **Recording is now strict, and lengths are whole bars** (decided by the owner, built in step 147): every hit's start lands on its beat's grid, and a loop is fitted to whole bars. The editor is still for what strict snapping gets wrong (a hit on the wrong line) and for shaping a loop by hand.
 - Loops are live only (`docs/loops-plan.md`). An edited loop is lost on reload like any other. Keeping loops in a kit would be its own step.

@@ -56,13 +56,28 @@ export interface PickHooks {
 export interface Pick {
   readonly on: boolean;
   set(on: boolean): void;
+  /**
+   * Aim a driver from the tray (web/ui/tray.ts): the banner says `text`,
+   * everything that can be touched is outlined, and a touch gives `choose`
+   * the component, in place of going there. Undefined puts it down.
+   */
+  aim(aim: Aim | undefined): void;
+}
+
+export interface Aim {
+  readonly text: string;
+  readonly choose: (spot: Spot) => void;
+  /** Cancel was pressed. */
+  readonly cancel: () => void;
 }
 
 /** Attach pick to `view`, the scene's box: its banner, its outlines and its list sit over it. */
 export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
   let on = false;
-  const banner = el("div", "pick-banner", icon("pick"), el("span", "", "Touch what to inspect"));
+  const said = el("span", "", "Touch what to inspect");
+  const banner = el("div", "pick-banner", icon("pick"), said);
   const done = el("button", "pick-done", "Done");
+  let aimed: Aim | undefined;
   done.type = "button";
   banner.append(done);
   banner.hidden = true;
@@ -94,13 +109,39 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
     clear();
     hooks.changed(on);
   };
-  done.addEventListener("click", () => set(false));
+  done.addEventListener("click", () => {
+    if (aimed !== undefined) return aimed.cancel();
+    set(false);
+  });
+  /** Every target, outlined faintly, while a driver is aimed. */
+  const targets = () => {
+    for (const spot of hooks.spots()) {
+      if (spot.reach <= 0) continue;
+      const ring = el("i", "pick-ring target");
+      const size = 2 * spot.reach + 6;
+      ring.style.width = ring.style.height = `${size}px`;
+      ring.style.transform = `translate(${spot.x - size / 2}px, ${spot.y - size / 2}px)`;
+      layer.append(ring);
+    }
+  };
+  const aim = (next: Aim | undefined) => {
+    aimed = next;
+    banner.classList.toggle("aiming", next !== undefined);
+    said.textContent = next?.text ?? "Touch what to inspect";
+    done.textContent = next === undefined ? "Done" : "Cancel";
+    on = next !== undefined;
+    banner.hidden = !on;
+    view.classList.toggle("picking", on);
+    clear();
+    if (next !== undefined) targets();
+  };
   /** Go to `spot`: outlined a moment, so the eye finds what was picked. */
   let fade = 0;
   const chosen = (spot: Spot) => {
     clear();
     outline(spot, true);
-    hooks.choose(spot);
+    if (aimed !== undefined) aimed.choose(spot);
+    else hooks.choose(spot);
     clearTimeout(fade);
     fade = window.setTimeout(() => layer.replaceChildren(), 700);
   };
@@ -114,7 +155,10 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
     const box = view.getBoundingClientRect();
     const [x, y] = [event.clientX - box.left, event.clientY - box.top];
     const hits = spotsAt(x, y, hooks.spots());
-    if (hits.length === 0) return;
+    if (hits.length === 0) {
+      if (aimed !== undefined) targets();
+      return;
+    }
     if (hits.length === 1) return chosen(hits[0]!);
     hits.forEach((spot, i) => outline(spot, i === 0));
     for (const spot of hits.slice(0, 6)) {
@@ -138,6 +182,10 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
     get on() {
       return on;
     },
-    set,
+    set: (next: boolean) => {
+      if (aimed !== undefined) aim(undefined);
+      set(next);
+    },
+    aim,
   };
 }

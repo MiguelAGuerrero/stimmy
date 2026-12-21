@@ -364,3 +364,13 @@ test("whole bars: a loop of 1 or 2 beats repeats to fill a bar, and ½ brings it
   // Three beats is no part of a bar: it becomes one, its last beat silent.
   assert.equal(fitBars({ ...short, length: 3 }, 4).length, 4);
 });
+
+test("a sound pressed twice in a loop is two marks, and both land on the grid", async () => {
+  const { alignAdaptive } = await import("../web/sources/tempo.ts");
+  const align = { place: (t: readonly number[], v: readonly boolean[]) => alignAdaptive(t, v, 0.06, true), beat: 1, bar: 4 };
+  const recording = startRecording();
+  record(recording, pad(true), 0);
+  record(recording, pad(true), 1.93);
+  const loop = close(recording, 4, align)!;
+  assert.deepEqual(loop.acts.map((a) => [a.at, a.mark]), [[0, 0], [2, 1]]);
+});

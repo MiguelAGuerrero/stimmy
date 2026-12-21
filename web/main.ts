@@ -25,7 +25,10 @@ import { createTimeline, type TimelineProperty } from "./ui/timeline.ts";
 import { knobPages } from "./ui/entity-graph.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
-import { renderInspector, type Inspector } from "./ui/inspector.ts";
+import { openBehaviour, renderInspector, type Inspector } from "./ui/inspector.ts";
+import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
+import { byUse, link, MOTIONS, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
+import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { closeCrumbMenu, componentInView, setLevel } from "./ui/drill.ts";
 import { attachPick, type Pick, type Spot } from "./ui/pick.ts";
@@ -34,11 +37,11 @@ import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { chosenScene, pickScene, SCENES } from "./scenes/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
-import { useInputs } from "./vocabulary.ts";
+import { inputNames, markWords, SHAPE_COLOURS, useInputs, wordOf } from "./vocabulary.ts";
 import { createActs, soundSource } from "./acts.ts";
 import { parseSoundSource } from "./sources/slices.ts";
 import { attachLooper, type Thing } from "./ui/looper.ts";
@@ -508,6 +511,7 @@ const labelOf = (name: string) => world.entities[name]!.label ?? name;
 function showPanels(): void {
   // A thumb held on a slider keeps its panel: the entity is rebuilt under it as it moves, the panels once it is let go of.
   if (dragging()) return whenSettled(showPanels);
+  tray?.render();
   const live = world.entities[selected]!;
   // A pad held from the keyboard is about to be replaced, and would never be
   // let go of. A finger's hold lets go wherever the finger lifts.
@@ -569,6 +573,9 @@ function showPanels(): void {
     inputValue: (input) => given[selected]![input]!,
     setInput: (input, value) => (given[selected]![input] = value),
     setDefinition: (definition) => rebuild(name, { definition }),
+    definitionNow: () => world.entities[name]!.definition,
+    announce: (text, before) => say(text, before === undefined ? [] : [{ label: "Undo", run: () => undo(name, before) }]),
+    ...(tray?.current === undefined ? {} : { linking: { label: tray.current.label, link: (property: string) => linkTo(name, property.split(".")[0]!, property) } }),
     registry: LIBRARY,
     change: (definition, racks) => {
       try {
@@ -736,7 +743,10 @@ const shell = attachShell(document.body, arrivingMode() ?? (installed ? "play" :
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode !== "play") looper.leave();
-  else pickControl?.set(false);
+  else {
+    tray?.disarm();
+    pickControl?.set(false);
+  }
   // Entering Play by a touch: a scene with voices may start its sound in it, with no second tap
   // (not when the installed app opens in Play, where no touch has happened yet).
   if (shell.mode === "play" && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false && Object.values(world.entities).some((live) => voicesOf(live.definition, world).length > 0)) player.unlock();
@@ -950,6 +960,7 @@ selectionMark.setAttribute("aria-hidden", "true");
 canvas.after(selectionMark);
 let markShown = "";
 function markSelection(): void {
+  placeTray();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
   const component = phone.matches && shell.showing("inspector") ? componentInView(selected) : undefined;
   const on = shell.mode === "edit" && shell.showing("scene") && shownInScene(selected) && (Object.keys(world.entities).length > 1 || component !== undefined);
@@ -1007,6 +1018,189 @@ pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
     return (drawer === undefined ? box.bottom : Math.min(box.bottom, drawer.top)) - box.top;
   },
 });
+
+// The tray (ui/tray.ts, docs/mockups/links.html): in Edit, every driver in a
+// strip under the scene. A chip arms it; a touch on a shape, or on a property
+// row in the Inspector, links it (ui/links.ts), and a toast says what was made.
+const sceneView = document.querySelector<HTMLElement>("#sceneView")!;
+/** The colour of each motion's chip and tag. */
+const MOTION_COLOURS: Readonly<Record<string, string>> = { breathes: "#b08cff", tremble: "#ffc46b", pulse: "#ff8c9a", swell: "#6bdfb0", swing: "#7fb0ff", tint: "#ff7a6b" };
+/** What the tray calls a motion, and what a new one is named. */
+const MOTION_LABELS: Readonly<Record<string, string>> = { breathes: "breathes", tremble: "trembles", pulse: "pulse", swell: "swell", swing: "swing", tint: "tint" };
+const MOTION_RACKS: Readonly<Record<string, string>> = { breathes: "breathing", tremble: "trembling", pulse: "pulse", swell: "swell", swing: "swing", tint: "tint" };
+/** The sound's word a link hears: its first beat, else its first hold, else a level. */
+function soundWord(words: readonly string[]): { word: string; shape: NonNullable<ReturnType<typeof wordOf>>["shape"] } | undefined {
+  const shaped = words.map((word) => ({ word, shape: wordOf(word)?.shape })).filter((w): w is { word: string; shape: NonNullable<typeof w.shape> } => w.shape !== undefined);
+  return shaped.find((w) => w.shape === "moment") ?? shaped.find((w) => w.shape === "span") ?? shaped[0];
+}
+function trayChips(): TrayChip[] {
+  const chips: TrayChip[] = [];
+  const live = world.entities[selected]!;
+  for (const [rack, use] of Object.entries(live.definition.racks ?? {})) {
+    if (!isBehaviour(use) || !live.racks.includes(rack)) continue;
+    chips.push({ key: `here:${rack}`, label: rack, icon: expressionIcon(use.behaviour), colour: MOTION_COLOURS[use.behaviour] ?? "#b08cff", title: `${rack}, already on ${labelOf(selected)}: share it`, driver: { kind: "shared", rack }, group: "here" });
+  }
+  for (const motion of MOTIONS) {
+    const expression = LIBRARY.expressions?.[motion];
+    if (expression === undefined) continue;
+    chips.push({ key: `motion:${motion}`, label: MOTION_LABELS[motion] ?? motion, icon: expressionIcon(motion), colour: MOTION_COLOURS[motion] ?? "#b08cff", title: expression.about, driver: { kind: "motion", motion }, group: "motion" });
+  }
+  for (const input of inputNames()) {
+    const word = wordOf(input)!;
+    chips.push({ key: `input:${input}`, label: word.label, icon: shapeIcon(word.shape), colour: SHAPE_COLOURS[word.shape], title: `${input}: ${word.meaning}`, driver: { kind: "input", input, shape: word.shape }, group: "input" });
+  }
+  for (const sound of sounds?.list() ?? []) {
+    const heard = soundWord(sound.words);
+    if (heard === undefined) continue;
+    chips.push({ key: `sound:${sound.id}`, label: sound.name, icon: "sound", colour: "#ff8c9a", title: `${sound.name}: its ${wordOf(heard.word)?.label ?? heard.word}, this sound's alone`, driver: { kind: "sound", input: soundInput(sound.id, heard.word), shape: heard.shape }, group: "sound" });
+  }
+  // The entity's own motions first, then the chips used most, then the rest.
+  return byUse(chips, usesNow()).map((chip) => (chip.used ? { ...chip, group: "used" as const } : chip));
+}
+/** The entity whose motion a shared chip names: the one selected when it was armed. */
+let armedFrom = "";
+/** What a new behaviour from `armed` is called. */
+function rackName(armed: Armed): string {
+  const driver = armed.driver;
+  if (driver.kind === "motion") {
+    const base = MOTION_RACKS[driver.motion] ?? driver.motion;
+    return driver.by === undefined ? base : `${base} by ${wordOf(driver.by)?.label ?? driver.by}`;
+  }
+  if (driver.kind === "input" || driver.kind === "sound") return driver.shape === "moment" ? `${armed.chip.label} pulse` : driver.shape === "span" ? `${armed.chip.label} swell` : `follows ${armed.chip.label}`;
+  return armed.chip.label;
+}
+/** What the editor calls a property: its component and its kind's label for it ("disc size"). */
+function propertyLabel(live: LiveEntity, property: string): string {
+  for (const page of knobPages(live, LIBRARY)) for (const knob of page.knobs) if ((knob.channels ?? [knob.property]).includes(property)) return `${page.component} ${knob.label}`;
+  return property;
+}
+/**
+ * Link what is armed to `component` of `entity`: to `property` alone, or to
+ * what the motion usually moves on a whole shape. A message if it cannot be.
+ */
+function linkTo(entity: string, component: string, property?: string): string | undefined {
+  const armed = tray?.current;
+  if (armed === undefined) return undefined;
+  const live = world.entities[entity]!;
+  let driver: Driver = armed.driver;
+  if (driver.kind === "shared" && entity !== armedFrom) {
+    // Entities share nothing but events: a motion touched onto another entity is copied.
+    const use = world.entities[armedFrom]?.definition.racks?.[driver.rack];
+    if (use === undefined || !isBehaviour(use)) return "that motion is gone";
+    driver = { kind: "copy", use: { behaviour: use.behaviour, ...(use.in === undefined ? {} : { in: use.in }), ...(use.knobs === undefined ? {} : { knobs: use.knobs }) } };
+  }
+  const defaults = markWords();
+  const sharedUse = driver.kind === "shared" ? live.definition.racks?.[driver.rack] : undefined;
+  const behaviour = sharedUse !== undefined && isBehaviour(sharedUse) ? sharedUse.behaviour : useOf(driver, defaults)?.behaviour;
+  if (behaviour === undefined) return `${armed.label} needs a beat or a hold to play it, and the scene has none`;
+  const knobs = knobPages(live, LIBRARY).flatMap((page) => page.knobs);
+  const components = live.definition.components ?? {};
+  const targets = property !== undefined
+    ? knobs.filter((knob) => (knob.channels ?? [knob.property]).includes(property))
+    : usualProperties(behaviour, component, components[component]?.kind ?? "", knobs, Object.entries(components).filter(([, use]) => use.parent === component).map(([name, use]) => ({ component: name, kind: use.kind })));
+  const made = link(live.definition, live.racks, driver, component, targets, rackName(armed), defaults);
+  if (made === undefined) return driver.kind === "shared" ? `${driver.rack} already moves that` : `${armed.label} has nothing to move on ${component}`;
+  const before = { definition: live.definition, racks: [...live.racks] };
+  try {
+    rebuild(entity, { definition: made.definition, racks: [...made.racks] });
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  if (armed.chip.group !== "here") used(armed.chip.key);
+  tray!.disarm();
+  const rack = made.rack;
+  say(`${rack} → ${made.moved.map((p) => propertyLabel(world.entities[entity]!, p)).join(", ")}`, [
+    { label: "Undo", run: () => undo(entity, before) },
+    {
+      label: "Change",
+      run: () => {
+        openBehaviour(entity, rack);
+        if (entity !== selected) select(entity);
+        else showPanels();
+        // On a phone, the Inspector's drawer opens on it.
+        if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
+      },
+    },
+  ]);
+  return undefined;
+}
+// What was made, along the scene's top, with Change to open it.
+const toast = Object.assign(document.createElement("div"), { className: "link-toast", hidden: true });
+toast.setAttribute("role", "status");
+sceneView.append(toast);
+let toastTimer = 0;
+function say(text: string, actions: readonly { label: string; run: () => void }[] = []): void {
+  toast.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
+  for (const action of actions) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: action.label });
+    button.addEventListener("click", () => {
+      toast.hidden = true;
+      action.run();
+    });
+    toast.append(button);
+  }
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toast.hidden = true), actions.length > 0 ? 6000 : 4500);
+}
+/** Put `entity` back as it was before an edit: its definition and the racks it ran. */
+function undo(entity: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }): void {
+  if (world.entities[entity] === undefined) return;
+  try {
+    rebuild(entity, { definition: before.definition, racks: [...before.racks] });
+  } catch (error) {
+    say(error instanceof Error ? error.message : String(error));
+  }
+}
+/** How often each tray chip has made a link, kept on this device: the tray puts the most used first (`byUse`). */
+const USES_KEY = "stimmy.tray.uses";
+function usesNow(): Uses {
+  try {
+    const kept = JSON.parse(localStorage.getItem(USES_KEY) ?? "{}") as unknown;
+    return kept !== null && typeof kept === "object" ? (kept as Uses) : {};
+  } catch {
+    return {};
+  }
+}
+function used(key: string): void {
+  const uses = { ...usesNow(), [key]: (usesNow()[key] ?? 0) + 1 };
+  try {
+    localStorage.setItem(USES_KEY, JSON.stringify(uses));
+  } catch {
+    // Private browsing: the order is for this visit only.
+  }
+}
+let tray: ReturnType<typeof attachTray> | undefined;
+tray = attachTray(sceneView, {
+  chips: trayChips,
+  armed: (armed) => {
+    armedFrom = selected;
+    toast.hidden = true;
+    pickControl?.aim(armed === undefined ? undefined : {
+      text: `${armed.label}: touch a shape, or a property`,
+      choose: (spot) => {
+        const refused = linkTo(spot.entity, spot.component);
+        if (refused !== undefined) say(refused);
+      },
+      cancel: () => tray!.disarm(),
+    });
+    showPanels();
+  },
+});
+/** Keep the tray above any drawer over the scene. */
+let trayAt = "";
+function placeTray(): void {
+  const box = sceneView.getBoundingClientRect();
+  const drawer = shell.covering();
+  const lift = drawer === undefined ? 0 : Math.max(box.bottom - drawer.top, 0);
+  const shown = shell.mode === "edit" && shell.showing("scene");
+  const key = `${Math.round(lift)} ${shown}`;
+  if (key === trayAt) return;
+  trayAt = key;
+  tray!.element.style.bottom = `${lift}px`;
+  tray!.element.hidden = !shown;
+  if (!shown) tray!.disarm();
+}
 
 /** How far the scene view reaches from the scene's origin now, in CSS px: to the nearer edge each way, above any drawer. */
 function sceneExtent(): { x: number; y: number } {

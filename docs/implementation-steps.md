@@ -2330,12 +2330,60 @@ The owner: "the effects are a little bit awkward to use ... they apply universal
 
 Checked: type check, 465 tests (1 new: a roll kept on one zone repeats only it, and its repeat ends when the finger lifts), build. On an emulated iPhone 13 in Play: a tap on Roll shows the hint and "pick"; Bubble tapped shows ⟳; Done leaves Roll saying "on 1"; Echo held is momentary as before; the zones end 10 px before the scroll area's edge. No page errors.
 
-### Step 152: no Undo for loading a kit (the owner's report)
+### Step 152: a mark's callout over it, in place of the boxes under the lane (the owner's report)
+
+The owner, of a chosen hold's detail (from, to and strength as big boxes under the lane, then Delete): "the note length is already visually seen in the diagram, so having it such that the input fields surface when you are operating on the edges makes more sense. And that you can just offer a quick summary view rather than these big bulky blocks that are not even laid out properly. Same with strength. And delete is awkward too." Asked, a callout over the mark (`web/ui/clip-editor.ts`), as a level point's (step 141):
+- **One line:** `▬ hold  0.00–1.15 s  strength 1  🗑`, above the mark's lane, over the wave, centred on the part of the mark in view. Nothing opens under the lane.
+- **A field only for the edge worked on:** a touch on a hold's edge, or a drag of it, shows that edge's time as a field (`to [1.41] s`), and the callout follows the edge; a beat dragged shows `at`. A new hold being drawn shows the edge being drawn. A touch on the body goes back to the one line. The times tapped, or Enter on a chosen mark, make them both fields; Escape goes back.
+- **Strength as a chip**, dragged sideways, tapped to type, or stepped with the arrows, one Undo step a change, and said ("hold (note)'s strength 0.75"). The chip is the wobble knobs' (step 141), now one helper for both, `slideChip`.
+- **A bin** in place of the Delete button (a new `trash` icon); Delete and Backspace still remove the chosen mark.
+- On a narrow phone the name gives its room to a field, and with both times as fields the strength chip hides; the callout stays within the lane on an iPhone SE.
+
+Checked: type check, 465 tests, build. On an emulated iPhone 13 and iPhone SE: Pad's hold touched shows the one line; the times tapped show from and to; the strength chip dragged left gives 0.75 and says so with Undo; the end edge dragged shows only `to`, following it; the body touched gives the one line back; Chime's beat shows `0.00 s`, Enter gives the `at` field, the bin removes it. No page errors.
+
+### Step 153: the loop editor nudges the selection, or everything (the owner's report)
+
+The owner: "Dragging the notes is very hard and inconsistent. Also, if we can just use nudgers for that. However, the current nudging does it for all the notes rather than the selection. So there should just be some behavior where you nudge the current selection or nudge them all if nothing is selected or all of them are selected."
+- **A selection** (`web/ui/loop-editor.ts`): a tap on a hit adds it to the selection or takes it out, across loops; **Select all** and **Select none** in the toolbar; an empty step tapped with something selected clears it (with nothing selected it still makes a copy of the row's nearest hit, so a near miss no longer adds a hit while working on a selection).
+- **◂ ▸ nudge**, first in the toolbar: the selection a snap step (a 24th of a beat with Snap off), or every hit of every loop when nothing or everything is selected. A loop whose every hit moves moves on the clock (its origin), so nothing wraps or is cut; a part of one moves its hits (`move`). ← and → do the same. One press is one Undo, however many loops it moved (Undo holds a change across loops as one).
+- **Quantize, Delete and Trig** act on the selection, Quantize on everything when nothing is selected; Duplicate on one hit.
+- **Dragging is easier to start:** a finger within 22 px of a hit takes it (a tap is a thin block), and a hold's end within 16 px of its right side.
+- **A sound pressed again in the same loop is a hit of its own** (`close`, `web/sources/loop.ts`): it was taken as a change of strength on the first press, since a sound has no stop, so it shared that mark and was not put on the grid strictly. It now lands on the grid like any other hit.
+- The toolbar is two rows on a phone: ◂ ▸, Select, the length; Snap, Quantize, its amount.
+
+Checked: type check, 466 tests (1 new: a sound pressed twice is two marks, both on the grid), build. On an emulated iPhone 13 with a loop of small circle and one of Chime: a tap 10 px beside a hit selects it ("Quantize hit"); ▸ moves only it a sixteenth; an empty tap clears the selection; ▸ then moves every hit of both loops; one Undo puts both back; Select all then ◂ moves everything; Chime's second press lands on a sixteenth. No page errors.
+
+### Step 154: link in two touches, a driver then a target (the owner's report)
+
+The owner: the editing is "awkward and all over the place"; "a couple of interactions" should assign a behaviour to a property or a whole component. Built after `docs/mockups/links.html`, with its recommended answers.
+
+- **The tray** (`web/ui/tray.ts`): in Edit, a strip under the scene, kept above any drawer. Its chips: the selected entity's motions (to share one), the library's motions (breathes, trembles, pulse, swell, swing, tint), the scene's inputs by their labels (beat, hold, build-up ...), and the sounds. A search at its start narrows them. A tap arms a chip; a tap on it again, or Cancel, puts it down. An input then a motion arms the motion played by that input ("trembles, played by hold").
+- **Touch 2:** while a chip is armed, pick mode is aimed (`Pick.aim`, `web/ui/pick.ts`): the banner says what is armed, every shape is outlined, and a touch links it; where shapes overlap, the list by the finger chooses. In the Inspector every property row is a target too (`linking` hook).
+- **What a pair writes** (`web/ui/links.ts`, pure, tested): a behaviour, the rack the engine has. On a whole shape a motion moves what it usually moves (`usualProperties`: a size, a glow's brightness, a line's width for a tremble, a colour for swing and tint; breathing also lifts a glow hung on it), at a starting amount (`startingAmount`: breathing 8% of a length's rest, as the circle's 6.4 px). An input becomes a pulse (a beat), a swell (a hold) or `follows` (a level). A motion already on the entity gains a move rather than a second rack; touched onto another entity, it is copied. A toast says what was made, with Change to open it.
+- **Sounds as drivers:** each playing sound also gives its words on inputs of its own (`soundInput`: "hit of sound <id>", `web/ui/sounds.ts`), so a link hears that sound alone. Nothing else listens to them.
+- **Tags:** a behaviour's tag on a property shows its amount and is dragged sideways to set it (160 px a span; `grab()` in `web/ui/number.ts` keeps the panels while it moves); a tap opens the behaviour's card. The cards show only when opened, and **+ Behaviour** is gone.
+- **The engine:** an entity now hears the scene inputs its assigned behaviours read (`hearsOf`, `src/scene/scene.ts`), as it did for mappings; a behaviour may move any property of its entity, so one motion is shared (`checkBehaviour`, `src/scene/entity.ts`); a `follows` expression, the plainest motion (`src/library/expressions/index.ts`).
+- **Not built:** swiping a tag away to unlink (the card's ✕ does it), a long press switching a tag to a mapping's set, Undo on the toast, a tray order by use. All built in step 155.
+
+Checked: type check, 474 tests (8 new: links, and behaviours played by inputs), build. On an emulated iPhone 13: breathes then the small circle made "breathing 2 → disc size, glow brightness"; hold then trembles armed "trembles, played by hold"; hold then the size row made "hold swell"; the breathing tag dragged 80 px went from ±6.4 to ±46.4; a tag opened its card. On a 1280 × 800 desktop, breathes on the circle, Mandala, Tessellation (every tile, one link) and Hum, and a sound's pulse with the Graph open. No page errors.
+
+### Step 155: the rest of two-touch links: swipe to unlink, hold to set, Undo, the tray by use
+
+The owner: "Build all" of what step 154 left out.
+
+- **Swipe a tag away:** a behaviour's tag dragged up or down past 36 px turns red and says "unlink"; let go, and that motion no longer moves the property (`unlink`, `web/ui/links.ts`); with no move left, the motion goes. A press decides its way at 6 px: sideways sets how much, as before; up or down unlinks.
+- **Hold to set:** a tag held still for 0.55 s switches. A pulse, a swell or a follow played by an input becomes a mapping that sets the property, from its rest to its rest plus the amount (`toSet`: "hold swell" → "hold swell sets", 80 → 120); the mapping's tag held switches back (`toMove`, named by the input's label). A motion that plays on its own, and a colour, say why they cannot.
+- **Undo:** every link made from the tray, every swipe and every switch says what it did along the scene's top, with Undo, which puts the entity's definition and running racks back (`undo`, `web/main.ts`; the Inspector's `announce` hook). A link's toast also keeps Change.
+- **The tray by use:** each link made counts its chip on this device (`localStorage`, `stimmy.tray.uses`); the tray shows the entity's own motions first, then up to six chips used most, then the rest in their groups (`byUse`).
+
+Checked: type check, 477 tests (3 new: hold to set and back, what cannot set, the tray's order), build. On an emulated iPhone 13: hold linked to the disc's size and undone; linked again, held to "hold = 80.0", held back to "hold swell ±40.0", swiped away and undone; breathing held said why it cannot; after a reload, hold came first after the circle's own motions. The earlier checks of every scene, phone and desktop, again. No page errors.
+
+### Step 156: no Undo for loading a kit (the owner's report)
 
 The owner: undo messages were obtrusive; switching kits should not offer one. Undo is for deleting or changing something, not for changing what the UI shows.
 
 - **Loading a kit** (`web/ui/kits.ts`) no longer shows a toast with Undo. The chip and the list already say which kit is loaded, and the picker is the way back. A note shows only when loading stopped loops ("Drums loaded · 2 loops stopped"), with no button; the picker's warning no longer promises Undo. A kit on another scene no longer carries the kit it replaced across the reload.
-- **Undo stays** where something is taken away or changed: a kit or a sound deleted, Even out's levels, a sound's edits in the clip editor, the loop editor, and a loop let go from its ring.
+- **Undo stays** where something is taken away or changed: a kit or a sound deleted, a link removed (step 155), Even out's levels, a sound's edits in the clip editor, the loop editor, and a loop let go from its ring.
 
 Checked: type check, 465 tests, build. On an emulated iPhone 13 in Play: loading a kit from the chip shows no toast and no Undo; no page errors. The note when loops stop was not tried in the browser.
 

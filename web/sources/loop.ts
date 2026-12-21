@@ -175,8 +175,10 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
   for (const act of recording.acts) {
     const key = keyOf(act.target, act.owner);
     if (act.down) {
-      const again = down.has(key);
-      if (!again) down.set(key, kept.length);
+      // A source played plays out and has no stop: each press of it is a new mark, and lands on the grid.
+      const held = "entity" in act.target;
+      const again = held && down.has(key);
+      if (!again && held) down.set(key, kept.length);
       kept.push({ act, votes: !again, mark: again ? kept[down.get(key)!]!.mark : marks++ });
     } else if (down.has(key)) {
       kept.push({ act, votes: false, startedAt: down.get(key)!, mark: kept[down.get(key)!]!.mark });

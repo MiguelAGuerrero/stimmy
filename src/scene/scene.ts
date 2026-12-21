@@ -43,7 +43,7 @@
 // changes the result.
 
 import { carryLanes, carryState, compile, createLanes, createState, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Source, type State } from "../core/index.ts";
-import { buildRack, expandRepeats, instantiate, isMapping, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
+import { buildRack, expandRepeats, instantiate, isBehaviour, isMapping, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
 import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
@@ -238,7 +238,7 @@ function checkFeeds(who: string, feeds: Feeds, definition: EntityDefinition, pat
   }
 }
 
-/** What an entity listens to: its parameters, the scene's inputs its feeds read, and those its assigned mappings hear. */
+/** What an entity listens to: its parameters, the scene's inputs its feeds read, and those its assigned mappings and behaviours hear. */
 function hearsOf(definition: EntityDefinition, feed: Patch | undefined, racks: readonly string[]): string[] {
   const parameters = Object.keys(definition.exposes.parameters ?? {});
   const heard = new Set(parameters);
@@ -246,6 +246,15 @@ function hearsOf(definition: EntityDefinition, feed: Patch | undefined, racks: r
   for (const rack of racks) {
     const use = definition.racks?.[rack];
     if (use !== undefined && isMapping(use)) heard.add(use.map);
+    // A behaviour played straight by a scene's input (a hold, a beat, one sound's marks): a bare name
+    // that is none of the entity's own nodes, properties or parameters.
+    if (use !== undefined && isBehaviour(use)) {
+      for (const from of Object.values(use.in ?? {})) {
+        if (typeof from !== "string" || /[.=]/.test(from)) continue;
+        if (Object.hasOwn(definition.nodes ?? {}, from) || Object.hasOwn(definition.properties ?? {}, from) || Object.hasOwn(definition.racks ?? {}, from)) continue;
+        heard.add(from);
+      }
+    }
   }
   return [...heard];
 }

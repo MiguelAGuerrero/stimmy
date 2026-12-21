@@ -20,7 +20,8 @@
 //                  selection and trim silence; the marks' wand, record,
 //                  levels and follower; zoom out, in and to fit
 //   the selection  its start and end, to type, and who hears the sound
-//   the detail     the chosen mark's times and strength, to type, and delete
+//   the callout    over the chosen mark: its times in a line, a field for
+//                  the edge worked on; its strength as a chip; a bin
 //
 // The lanes are one focusable region: ← → move the cursor (Shift: by a
 // tenth), H adds a beat, N starts or ends a hold, M adds or takes away a time marker. Enter chooses the mark at
@@ -1008,6 +1009,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       return;
     }
     chosen = marks.length - 1;
+    markEdge = undefined;
     change(marks, false, true);
     host.say(`${describe(marks.at(-1)!)} added.`);
   };
@@ -1022,6 +1024,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       gesture = { id: event.pointerId, x: event.clientX, t: timeAt(event.clientX), found, moved: false, scroll: scroller.scrollLeft, start: record.marks };
       if (found !== undefined) {
         chosen = found.index;
+        // An edge touched shows its time as a field; the body or a beat, the one line.
+        markEdge = found.part === "start" || found.part === "end" ? found.part : undefined;
         showDetail();
         draw();
       }
@@ -1043,12 +1047,20 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         const marks = addSpan(gesture.start, laneSpan, gesture.t, t, record.length);
         if (marks !== undefined) {
           chosen = marks.length - 1;
+          markEdge = t < gesture.t ? "start" : "end";
           host.save({ ...record, marks, auto: false });
         }
       } else if (found === undefined || found.part === "body") {
         // Elsewhere, a drag scrolls.
         scroller.scrollLeft = gesture.scroll - (event.clientX - gesture.x);
-      } else if (found.part === "at") drag(moveMoment(record.marks, found.index, t, record.length));
+      } else if (found.part === "at") {
+        // A beat dragged shows its time as a field.
+        if (markEdge !== "at") {
+          markEdge = "at";
+          showDetail();
+        }
+        drag(moveMoment(record.marks, found.index, t, record.length));
+      }
       else drag(moveEdge(record.marks, found.index, found.part, t, record.length));
     });
     const end = (event: PointerEvent) => {
@@ -1466,6 +1478,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     cursor = timeOf(stop);
     if ("mark" in stop) {
       chosen = stop.mark;
+      markEdge = undefined;
       chosenPoint = undefined;
       host.say(describe(record!.marks[stop.mark]!));
     } else {
@@ -1528,8 +1541,13 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const all = stops();
       if (all.length === 0) return;
       if (chosenStop(all) >= 0) {
-        // The chosen one's first field, to type into.
-        (callout.hidden ? detail : callout).querySelector<HTMLInputElement>("input")?.focus();
+        // The chosen one's first field, to type into: a mark's times become fields.
+        if (!markCallout.hidden && markEdge === undefined) {
+          const m = record.marks[chosen!];
+          markEdge = m !== undefined && isSpan(m) ? "both" : "at";
+          showDetail();
+        }
+        (markCallout.hidden ? (callout.hidden ? detail : callout) : markCallout).querySelector<HTMLInputElement>("input")?.focus();
         event.preventDefault();
         return;
       }
@@ -1576,29 +1594,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** The detail's fields, each refreshed in place while its mark or point stays chosen (46.M1). */
   let shownKey = "";
   let refreshers: (() => void)[] = [];
-  /** A number field: `label` shows, `unit` (seconds, or a range) is spoken with it (50.L4). */
-  const number = (label: string, value: () => number, max: number, set: (v: number) => void, min = 0, unit = "seconds") => {
-    const field = document.createElement("label");
-    const input = document.createElement("input");
-    input.setAttribute("aria-label", `${label}, ${unit}`);
-    input.type = "number";
-    input.step = "0.01";
-    input.min = String(min);
-    input.max = String(max);
-    const refresh = () => {
-      if (document.activeElement !== input) input.value = value().toFixed(2);
-    };
-    refresh();
-    refreshers.push(refresh);
-    input.addEventListener("change", () => {
-      // An emptied or unreadable field changes nothing: it shows the value again (46.M2).
-      const v = input.value.trim() === "" ? NaN : Number(input.value);
-      if (Number.isFinite(v)) set(v);
-      else input.value = value().toFixed(2);
-    });
-    field.append(label, " ", input, unit === "seconds" ? " s" : "");
-    return field;
-  };
   /** Whether the detail already shows `key`: then its fields are refreshed, not rebuilt. */
   const same = (key: string) => {
     if (key === shownKey && !detail.hidden) {
@@ -1850,6 +1845,119 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     return true;
   };
   /**
+   * A number as a chip (docs/mockups/lane-controls.html): dragged sideways to
+   * change it, the whole range across about 240 px; typed after a tap or
+   * Enter; stepped with the arrow keys. `set` is given each new value as it
+   * goes, rounded to the step; `done` once at the end of a change, with what
+   * shows, for Undo and to say it.
+   */
+  const slideChip = (spec: {
+    className: string;
+    label: string;
+    spoken: string;
+    min: number;
+    max: number;
+    step: number;
+    value: () => number;
+    set: (v: number) => void;
+    done: (shown: string) => void;
+  }) => {
+    const { min, max, step } = spec;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = spec.className;
+    chip.setAttribute("role", "slider");
+    chip.setAttribute("aria-label", spec.spoken);
+    chip.setAttribute("aria-valuemin", String(min));
+    chip.setAttribute("aria-valuemax", String(max));
+    chip.title = `${spec.label}: drag sideways, or tap to type`;
+    const name = Object.assign(document.createElement("span"), { textContent: spec.label });
+    const shown = document.createElement("b");
+    chip.append(name, shown);
+    const decimals = step < 0.1 ? 2 : step < 1 ? 1 : 0;
+    const refresh = () => {
+      const v = spec.value();
+      shown.textContent = String(+v.toFixed(decimals));
+      chip.setAttribute("aria-valuenow", String(v));
+    };
+    refresh();
+    refreshers.push(refresh);
+    const set = (v: number) => {
+      const next = +Math.min(max, Math.max(min, Math.round(v / step) * step)).toFixed(decimals);
+      if (next === spec.value()) return;
+      spec.set(next);
+      refresh();
+    };
+    const done = () => spec.done(shown.textContent ?? "");
+    const perStep = Math.max(3, 240 / ((max - min) / step));
+    let drag: { id: number; x: number; from: number; moved: boolean } | undefined;
+    chip.addEventListener("pointerdown", (event) => {
+      if (drag !== undefined || chip.querySelector("input")) return;
+      drag = { id: event.pointerId, x: event.clientX, from: spec.value(), moved: false };
+      chip.setPointerCapture(event.pointerId);
+    });
+    chip.addEventListener("pointermove", (event) => {
+      if (drag?.id !== event.pointerId) return;
+      const dx = event.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) < MOVED) return;
+      if (!drag.moved) chip.classList.add("live");
+      drag.moved = true;
+      set(drag.from + Math.round(dx / perStep) * step);
+    });
+    const lift = (event: PointerEvent) => {
+      if (drag?.id !== event.pointerId) return;
+      const it = drag;
+      drag = undefined;
+      chip.classList.remove("live");
+      if (it.moved) done();
+      else if (event.type === "pointerup") type();
+    };
+    chip.addEventListener("pointerup", lift);
+    chip.addEventListener("pointercancel", lift);
+    // Tapped (or Enter): a field in its place, to type the number.
+    const type = () => {
+      const input = Object.assign(document.createElement("input"), { type: "number", inputMode: "decimal", min: String(min), max: String(max), step: String(step), value: shown.textContent ?? "" });
+      input.setAttribute("aria-label", `${spec.spoken}, from ${min} to ${max}`);
+      let closed = false;
+      const close = (keep: boolean) => {
+        if (closed) return;
+        closed = true;
+        const v = input.value.trim() === "" ? NaN : Number(input.value);
+        input.replaceWith(shown);
+        if (keep && Number.isFinite(v)) {
+          set(v);
+          done();
+        }
+        chip.focus();
+      };
+      input.addEventListener("keydown", (event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") close(true);
+        else if (event.key === "Escape") close(false);
+      });
+      input.addEventListener("click", (event) => event.stopPropagation());
+      input.addEventListener("blur", () => close(true));
+      shown.replaceWith(input);
+      input.focus();
+      input.select();
+    };
+    chip.addEventListener("keydown", (event) => {
+      if (chip.querySelector("input")) return;
+      const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[event.key];
+      if (by !== undefined) {
+        event.preventDefault();
+        event.stopPropagation();
+        set(spec.value() + by * step);
+        done();
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        event.stopPropagation();
+        type();
+      }
+    });
+    return { chip, refresh };
+  };
+  /**
    * A wobble's knobs, as a row of chips (docs/mockups/lane-controls.html):
    * each a number dragged sideways to change it, typed after a tap, or
    * stepped with the arrow keys. A drag is one change for Undo, kept as it
@@ -1861,117 +1969,191 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     box.className = "wobble-knobs";
     const now = () => laneOf(levels(), word).points;
     for (const [knob, range] of Object.entries(WOBBLE_KNOBS) as [keyof Wobble, (typeof WOBBLE_KNOBS)[keyof Wobble]][]) {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "wobble-knob";
-      chip.dataset.knob = knob;
-      chip.setAttribute("role", "slider");
-      chip.setAttribute("aria-label", `Wobble ${range.label.toLowerCase()}`);
-      chip.setAttribute("aria-valuemin", String(range.min));
-      chip.setAttribute("aria-valuemax", String(range.max));
-      chip.title = `${range.label}: drag sideways, or tap to type`;
-      const name = Object.assign(document.createElement("span"), { textContent: range.label });
-      const shown = document.createElement("b");
-      chip.append(name, shown);
-      const decimals = range.step < 0.1 ? 2 : range.step < 1 ? 1 : 0;
-      const value = () => wobbleOf(now()[index] ?? { at: 0, value: 0 })[knob];
-      const refresh = () => {
-        const v = value();
-        shown.textContent = String(+v.toFixed(decimals));
-        chip.setAttribute("aria-valuenow", String(v));
-      };
-      refresh();
-      refreshers.push(refresh);
       let pushed: Before | undefined;
-      const set = (v: number) => {
-        const points = now();
-        if (points[index] === undefined) return;
-        const next = +Math.min(range.max, Math.max(range.min, Math.round(v / range.step) * range.step)).toFixed(decimals);
-        if (next === value()) return;
-        if (pushed === undefined) pushed = push(now_());
-        saveLevels(withLane(levels(), word, setWobble(points, index, { [knob]: next })));
-        refresh();
-        updateUndo();
-      };
-      const done = () => {
-        if (pushed === undefined) return;
-        unpush(pushed);
-        pushed = undefined;
-        host.say(`${plainName(word)}'s wobble: ${range.label.toLowerCase()} ${shown.textContent}.`, undoAction());
-      };
-      // Dragged sideways: the whole range across about 240 px, a step at a time.
-      const perStep = Math.max(3, 240 / ((range.max - range.min) / range.step));
-      let drag: { id: number; x: number; from: number; moved: boolean } | undefined;
-      chip.addEventListener("pointerdown", (event) => {
-        if (drag !== undefined || chip.querySelector("input")) return;
-        drag = { id: event.pointerId, x: event.clientX, from: value(), moved: false };
-        chip.setPointerCapture(event.pointerId);
-      });
-      chip.addEventListener("pointermove", (event) => {
-        if (drag?.id !== event.pointerId) return;
-        const dx = event.clientX - drag.x;
-        if (!drag.moved && Math.abs(dx) < MOVED) return;
-        if (!drag.moved) chip.classList.add("live");
-        drag.moved = true;
-        set(drag.from + Math.round(dx / perStep) * range.step);
-      });
-      const lift = (event: PointerEvent) => {
-        if (drag?.id !== event.pointerId) return;
-        const it = drag;
-        drag = undefined;
-        chip.classList.remove("live");
-        if (it.moved) done();
-        else if (event.type === "pointerup") type();
-      };
-      chip.addEventListener("pointerup", lift);
-      chip.addEventListener("pointercancel", lift);
-      // Tapped (or Enter): a field in its place, to type the number.
-      const type = () => {
-        const input = Object.assign(document.createElement("input"), { type: "number", inputMode: "decimal", min: String(range.min), max: String(range.max), step: String(range.step), value: shown.textContent ?? "" });
-        input.setAttribute("aria-label", `Wobble ${range.label.toLowerCase()}, from ${range.min} to ${range.max}`);
-        let closed = false;
-        const close = (keep: boolean) => {
-          if (closed) return;
-          closed = true;
-          const v = input.value.trim() === "" ? NaN : Number(input.value);
-          input.replaceWith(shown);
-          if (keep && Number.isFinite(v)) {
-            set(v);
-            done();
-          }
-          chip.focus();
-        };
-        input.addEventListener("keydown", (event) => {
-          event.stopPropagation();
-          if (event.key === "Enter") close(true);
-          else if (event.key === "Escape") close(false);
+      const { chip } = slideChip({
+          ...range,
+          className: "wobble-knob",
+          spoken: `Wobble ${range.label.toLowerCase()}`,
+          value: () => wobbleOf(now()[index] ?? { at: 0, value: 0 })[knob],
+          set: (next) => {
+            const points = now();
+            if (points[index] === undefined) return;
+            if (pushed === undefined) pushed = push(now_());
+            saveLevels(withLane(levels(), word, setWobble(points, index, { [knob]: next })));
+            updateUndo();
+          },
+          done: (shown) => {
+            if (pushed === undefined) return;
+            unpush(pushed);
+            pushed = undefined;
+            host.say(`${plainName(word)}'s wobble: ${range.label.toLowerCase()} ${shown}.`, undoAction());
+          },
         });
-        input.addEventListener("click", (event) => event.stopPropagation());
-        input.addEventListener("blur", () => close(true));
-        shown.replaceWith(input);
-        input.focus();
-        input.select();
-      };
-      chip.addEventListener("keydown", (event) => {
-        if (chip.querySelector("input")) return;
-        const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[event.key];
-        if (by !== undefined) {
-          event.preventDefault();
-          event.stopPropagation();
-          set(value() + by * range.step);
-          done();
-        } else if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          event.stopPropagation();
-          type();
-        }
-      });
+      chip.dataset.knob = knob;
       box.append(chip);
     }
     return box;
   };
+  /**
+   * The chosen mark's callout, over it on its lane, as a level point's: its
+   * name, its times in one line, its strength as a chip and a bin. Its length
+   * shows on the lane already, so its times are a field only while an edge is
+   * worked on, by a drag or a touch on it, or after the times are tapped
+   * (the owner's report, step 152).
+   */
+  const markCallout = document.createElement("div");
+  markCallout.className = "point-callout mark-callout";
+  markCallout.setAttribute("role", "group");
+  markCallout.hidden = true;
+  $<HTMLElement>(".clip-grid").append(markCallout);
+  let markKey = "";
+  /** Which of the chosen mark's times is a field: the edge being worked on, or both; none, the one line. */
+  let markEdge: "start" | "end" | "at" | "both" | undefined;
+  const showMarkCallout = (index: number, mark: Mark) => {
+    const it = record!;
+    markCallout.hidden = false;
+    const shape = isSpan(mark) ? "span" : "moment";
+    const key = `mark:${it.id}:${index}:${shape}:${mark.word}:${markEdge ?? ""}`;
+    if (key === markKey) {
+      refreshers.forEach((refresh) => refresh());
+      placeMarkCallout();
+      return;
+    }
+    markKey = key;
+    refreshers = [];
+    markCallout.classList.toggle("both", markEdge === "both");
+    const current = () => record!.marks[index] ?? mark;
+    const apply = (changes: Parameters<typeof setMark>[2]) => {
+      const marks = setMark(record!.marks, index, changes, record!.length);
+      if (marks === undefined) {
+        const tried = { ...current(), ...changes } as Mark;
+        host.say(checkMarks([tried], record!.length)[0] ?? "That would overlap another mark.");
+        markKey = "";
+        showDetail();
+        return;
+      }
+      change(marks);
+    };
+    markCallout.setAttribute("aria-label", plainName(mark.word));
+    const parts: HTMLElement[] = [];
+    // Its name only in the one line: a field takes its room.
+    if (markEdge === undefined) {
+      const name = Object.assign(document.createElement("span"), { className: "which", textContent: `${SHAPE_GLYPHS[shape]} ${labelOf(mark.word)}` });
+      name.style.color = SHAPE_COLOURS[shape];
+      parts.push(name);
+    }
+    if (markEdge === undefined) {
+      // Its times in one line: a tap makes them fields.
+      const times = Object.assign(document.createElement("button"), { type: "button", className: "times" });
+      const text = () => {
+        const m = current();
+        return isSpan(m) ? `${m.start.toFixed(2)}–${m.end.toFixed(2)} s` : `${m.at.toFixed(2)} s`;
+      };
+      const refresh = () => {
+        times.textContent = text();
+        times.setAttribute("aria-label", `${isSpan(current()) ? "From and to" : "At"}, ${text()}: tap to type`);
+      };
+      refresh();
+      refreshers.push(refresh);
+      times.addEventListener("click", () => {
+        markEdge = isSpan(current()) ? "both" : "at";
+        showDetail();
+        markCallout.querySelector<HTMLInputElement>("input")?.focus();
+      });
+      parts.push(times);
+    } else {
+      const field = (label: "from" | "to" | "at", value: () => number, set: (v: number) => void) => {
+        const input = Object.assign(document.createElement("input"), { type: "number", inputMode: "decimal", step: "0.01", min: "0", max: String(it.length), className: "time" });
+        input.setAttribute("aria-label", `${label}, seconds`);
+        const refresh = () => {
+          if (document.activeElement !== input) input.value = value().toFixed(2);
+        };
+        refresh();
+        refreshers.push(refresh);
+        input.addEventListener("keydown", (event) => {
+          event.stopPropagation();
+          if (event.key === "Escape") {
+            markEdge = undefined;
+            showDetail();
+            scroller.focus({ preventScroll: true });
+          }
+        });
+        input.addEventListener("change", () => {
+          // An emptied or unreadable field changes nothing: it shows the value again (46.M2).
+          const v = input.value.trim() === "" ? NaN : Number(input.value);
+          if (Number.isFinite(v)) set(v);
+          else refresh();
+        });
+        const name = Object.assign(document.createElement("span"), { className: "unit", textContent: label, ariaHidden: "true" });
+        parts.push(name, input);
+        // One "s" after the last time.
+        if (label !== "from" || markEdge === "start") parts.push(Object.assign(document.createElement("span"), { className: "unit", textContent: "s", ariaHidden: "true" }));
+      };
+      const m = current();
+      if (isSpan(m)) {
+        if (markEdge !== "end") field("from", () => (current() as SpanMark).start, (start) => apply({ start }));
+        if (markEdge !== "start") field("to", () => (current() as SpanMark).end, (end) => apply({ end }));
+      } else field("at", () => (current() as MomentMark).at, (at) => apply({ at }));
+    }
+    let pushed: Before | undefined;
+    parts.push(
+      slideChip({
+        className: "strength-chip",
+        label: "strength",
+        spoken: "Strength",
+        min: 0,
+        max: 1,
+        step: 0.05,
+        value: () => current().strength,
+        set: (strength) => {
+          const marks = setMark(record!.marks, index, { strength }, record!.length);
+          if (marks === undefined) return;
+          if (pushed === undefined) pushed = push(now_());
+          drag(marks);
+          updateUndo();
+        },
+        done: (shown) => {
+          if (pushed === undefined) return;
+          unpush(pushed);
+          pushed = undefined;
+          host.say(`${plainName(current().word)}'s strength ${shown}.`, undoAction());
+        },
+      }).chip,
+    );
+    const bin = Object.assign(document.createElement("button"), { type: "button", className: "delete", innerHTML: iconMarkup("trash") });
+    bin.setAttribute("aria-label", `Delete this ${plainName(mark.word)}`);
+    bin.title = "Delete";
+    bin.addEventListener("click", () => {
+      remove(index);
+      scroller.focus({ preventScroll: true });
+    });
+    parts.push(bin);
+    markCallout.replaceChildren(...parts);
+    placeMarkCallout();
+  };
+  /** The mark's callout over the part of it in view: above its lane, over the wave. */
+  const placeMarkCallout = () => {
+    const mark = chosen !== undefined ? record?.marks[chosen] : undefined;
+    if (markCallout.hidden || mark === undefined || record === undefined) return;
+    const lane = (isSpan(mark) ? spanCanvas : momentCanvas).getBoundingClientRect();
+    if (lane.height === 0) return;
+    const grid = $<HTMLElement>(".clip-grid").getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    const [a, b] = isSpan(mark) ? [mark.start, mark.end] : [mark.at, mark.at];
+    const x0 = Math.max(view.left, lane.left + xOf(a));
+    const x1 = Math.min(view.right, lane.left + xOf(b));
+    markCallout.style.visibility = x1 < view.left - 1 || x0 > view.right + 1 ? "hidden" : "visible";
+    const x = markEdge === "start" ? lane.left + xOf(a) : markEdge === "end" ? lane.left + xOf(b) : (x0 + x1) / 2;
+    const w = markCallout.offsetWidth;
+    const h = markCallout.offsetHeight;
+    const left = Math.min(Math.max(view.left - grid.left, x - grid.left - w / 2), view.right - grid.left - w);
+    const above = lane.top - grid.top - h - 6;
+    markCallout.style.left = `${Math.max(0, left)}px`;
+    markCallout.style.top = `${above >= 0 ? above : lane.bottom - grid.top + 6}px`;
+  };
   const showDetail = () => {
     callout.hidden = true;
+    markCallout.hidden = true;
     if (recording !== undefined) {
       detail.hidden = true;
       detail.replaceChildren();
@@ -1982,43 +2164,15 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (showManyDetail()) return;
     if (chosen === undefined && showFollowDetail()) return;
     const mark = record !== undefined && chosen !== undefined ? record.marks[chosen] : undefined;
-    detail.hidden = mark === undefined;
+    detail.hidden = true;
+    detail.replaceChildren();
+    shownKey = "";
     if (mark === undefined || record === undefined) {
-      detail.replaceChildren();
-      shownKey = "";
+      markKey = "";
+      markEdge = undefined;
       return;
     }
-    const index = chosen!;
-    const shape = isSpan(mark) ? "span" : "moment";
-    if (same(`mark:${record.id}:${index}:${shape}:${mark.word}`)) return;
-    const current = () => record!.marks[index] ?? mark;
-    const name = document.createElement("span");
-    name.className = "which";
-    name.style.color = SHAPE_COLOURS[shape];
-    name.textContent = `${SHAPE_GLYPHS[shape]} ${plainName(mark.word)}`;
-    const apply = (changes: Parameters<typeof setMark>[2]) => {
-      const marks = setMark(record!.marks, index, changes, record!.length);
-      if (marks === undefined) {
-        const tried = { ...current(), ...changes } as Mark;
-        host.say(checkMarks([tried], record!.length)[0] ?? "That would overlap another mark.");
-        showDetail();
-        return;
-      }
-      change(marks);
-    };
-    const fields = isSpan(mark)
-      ? [number("from", () => (current() as SpanMark).start, record.length, (start) => apply({ start })), number("to", () => (current() as SpanMark).end, record.length, (end) => apply({ end }))]
-      : [number("at", () => (current() as MomentMark).at, record.length, (at) => apply({ at }))];
-    const del = document.createElement("button");
-    del.type = "button";
-    del.className = "delete";
-    del.textContent = "Delete";
-    del.addEventListener("click", () => {
-      remove(index);
-      scroller.focus({ preventScroll: true });
-    });
-    detail.replaceChildren(name, ...fields, number("strength", () => current().strength, 1, (strength) => apply({ strength }), 0, "from 0 to 1"), del);
-    reveal();
+    showMarkCallout(chosen!, mark);
   };
 
   // ---- Drawing --------------------------------------------------------------
@@ -2060,6 +2214,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const drawHead = () => {
     if (record === undefined || width() === 0) return;
     placeCallout();
+    placeMarkCallout();
     const playing = player.playing(record.id);
     if (playing !== undefined && recording !== undefined) recording.heard = playing.position();
     // A play of the selection stops at its end.

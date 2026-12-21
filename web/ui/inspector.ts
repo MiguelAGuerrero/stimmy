@@ -34,8 +34,9 @@ import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/ind
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
 import { levelOf, renderCrumbs, setLevel, type Level } from "./drill.ts";
-import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
-import { addBehaviour, behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
+import { fallbackScale, grab, numberControl, type NumberControl } from "./number.ts";
+import { amountSpan, linksOn, toMove, toSet, unlink, withAmount } from "./links.ts";
+import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
 import { addMapping, wordName, feedRowsOf, learn, learningFor, mappable, mappingCard, mappingsIn, sets, toggleTarget, withMapping, type MappingContext } from "./mappings.ts";
@@ -68,6 +69,8 @@ export interface InspectorHooks {
   readonly registry: Registry;
   /** Rebuild the entity with this definition and these racks running; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
+  /** The entity's definition as it is now, which a drag's edits have moved on from the one shown. */
+  readonly definitionNow?: () => EntityDefinition;
   /** The definition the entity started with, for the reset button. */
   readonly original: EntityDefinition;
   /** The position was edited: move the entity there. */
@@ -81,6 +84,13 @@ export interface InspectorHooks {
    * `crumbs` is the bar, `holder` the drawer its menus open over, `tree` fills
    * the entity menu with the scene's entities, and `moved` is told of each move.
    */
+  /**
+   * A driver armed in the tray (web/ui/tray.ts, docs/mockups/links.html): every
+   * property row is a target, and a touch on one links it. A message if refused.
+   */
+  readonly linking?: { readonly label: string; readonly link: (property: string) => string | undefined };
+  /** Say what an edit did along the scene's top, with Undo back to `before` if given (docs/mockups/links.html). */
+  readonly announce?: (text: string, before?: { readonly definition: EntityDefinition; readonly racks: readonly string[] }) => void;
   readonly drill?: {
     readonly crumbs: HTMLElement;
     readonly holder: HTMLElement;
@@ -149,6 +159,13 @@ const device = (from: string) => from.split(".")[0]!;
 const openCards = new Map<string, Set<string>>();
 /** A behaviour card to bring into view once the Inspector is next built: one just added. */
 let revealNext: string | undefined;
+
+/** Open the card of the behaviour `rack` of `entity` when the Inspector is next built, and bring it into view: a link just made, its Change. */
+export function openBehaviour(entity: string, rack: string): void {
+  if (!openCards.has(entity)) openCards.set(entity, new Set());
+  openCards.get(entity)!.add(rack);
+  revealNext = rack;
+}
 
 /** Fill `container` with the inspector for the entity `name`. */
 export function renderInspector(container: HTMLElement, name: string, live: LiveEntity, hooks: InspectorHooks): Inspector {
@@ -418,8 +435,11 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   /** A colour's three channels, shown as one row, by its first channel. */
   const colours = new Map<string, Knob>();
   const inColour = new Set<string>();
+  /** Each knob by its property (a colour by its first channel, and by each channel): what a link's tag moves. */
+  const knobOf = new Map<string, Knob>();
   for (const page of knobPages(live, hooks.registry)) {
     for (const knob of page.knobs) {
+      for (const key of knob.channels ?? [knob.property]) knobOf.set(key, knob);
       types.set(knob.property, knob.type);
       if (knob.channels === undefined) labels.set(knob.property, knob.label);
       else {
@@ -461,9 +481,36 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       chip.title = `${mapped} sets ${property}`;
       chip.setAttribute("role", "button");
       chip.tabIndex = 0;
+      // Held still, it moves by an amount again: a link (web/ui/links.ts, `toMove`).
+      const knob = knobOf.get(property);
+      let held = false;
+      let hold = 0;
+      let at = { x: 0, y: 0 };
+      if (knob !== undefined && knob.channels === undefined) {
+        chip.title += ". Hold to move it by an amount instead";
+        chip.addEventListener("pointerdown", (event) => {
+          held = false;
+          at = { x: event.clientX, y: event.clientY };
+          clearTimeout(hold);
+          hold = window.setTimeout(() => {
+            held = true;
+            const before = { definition, racks: live.racks };
+            const made = toMove(definition, live.racks, mapped, knob, (input) => wordOf(input)?.label ?? input);
+            if (typeof made === "string") return hooks.announce?.(made);
+            const refused = hooks.change(made.definition, made.racks);
+            hooks.announce?.(refused ?? `${made.rack} now moves ${knob.label} by an amount`, refused === undefined ? before : undefined);
+          }, 550);
+        });
+        chip.addEventListener("pointermove", (event) => {
+          if (Math.hypot(event.clientX - at.x, event.clientY - at.y) > 6) clearTimeout(hold);
+        });
+        for (const type of ["pointerup", "pointercancel"]) chip.addEventListener(type, () => clearTimeout(hold));
+        chip.addEventListener("contextmenu", (event) => event.preventDefault());
+      }
       chip.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
+        if (held) return void (held = false);
         mappingContext.setOpen(`map:${mapped}`, true);
         if (drill !== undefined) go({ at: "part", part: "mappings" });
         const card = container.querySelector<HTMLDetailsElement>(`details.mapping[data-mapping="${CSS.escape(mapped)}"]`);
@@ -479,22 +526,124 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const mark = icon(use !== undefined && isBehaviour(use) ? expressionIcon(use.behaviour) : "param");
     const chip = el("span", behaviour === undefined ? "tag" : "tag behaviour-tag", mark, el("span", "", behaviour ?? device(link.from)), amount);
     chip.style.setProperty("--c", behaviour === undefined ? "var(--param)" : colour(link.group));
+    let liveAmount = amount;
     chip.title = `${link.from} → ${property}, from ${link.group}` + (link.blend === "add" ? "" : link.blend === "mix" ? `, mixing toward ${format(link.toward!)}` : ", multiplying");
     if (behaviour !== undefined) {
       chip.setAttribute("role", "button");
       chip.tabIndex = 0;
-      chip.setAttribute("aria-label", `open ${behaviour}`);
+      chip.setAttribute("aria-label", `${behaviour}: drag sideways for how much, tap to open`);
+      chip.title += ". Drag sideways for how much; tap to open it";
       const go = (event: Event) => {
         event.preventDefault();
         event.stopPropagation();
         showCard(behaviour);
       };
-      chip.addEventListener("click", go);
       chip.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") go(event);
       });
+      // How much: the tag dragged sideways, as a DAW's modulation ring on a knob (docs/mockups/links.html, 4).
+      const knob = knobOf.get(property);
+      const tag = knob === undefined ? undefined : linksOn(definition, live.racks, knob).find((t) => t.rack === behaviour);
+      if (knob === undefined || tag === undefined) chip.addEventListener("click", go);
+      else {
+        chip.classList.add("draggable");
+        // The tag shows the amount it is set to, which a drag changes; what it adds now is the bar's segment.
+        const shown = (value: number) => (tag.mixes ? `${Math.round(100 * Math.min(Math.abs(value), 1))}%` : `±${format(Math.abs(value))}`);
+        amount.textContent = shown(tag.amount);
+        // The frame's updates write what it adds now into a span no one sees.
+        liveAmount = el("span", "amount");
+        // The press is handled on its own (a tap opens, a drag sets): a click never reaches the row's summary.
+        chip.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        });
+        // A press: a tap opens the card; sideways sets how much; up or down past a finger's width unlinks;
+        // held still, it switches to setting the value (docs/mockups/links.html, 4 and question 3).
+        let start: { x: number; y: number; amount: number; span: number; way?: "amount" | "away"; release?: () => void; held?: boolean } | undefined;
+        let frame = 0;
+        let hold = 0;
+        let next = tag.amount;
+        const AWAY = 36;
+        chip.addEventListener("pointerdown", (event) => {
+          if (event.button !== 0) return;
+          event.stopPropagation();
+          chip.setPointerCapture(event.pointerId);
+          start = { x: event.clientX, y: event.clientY, amount: tag.amount, span: tag.mixes ? 1 : amountSpan(knob, tag.amount) };
+          const pressed = start;
+          clearTimeout(hold);
+          hold = window.setTimeout(() => {
+            if (start !== pressed || pressed.way !== undefined) return;
+            pressed.held = true;
+            const before = { definition, racks: live.racks };
+            const made = toSet(definition, live.racks, behaviour, knob, (input) => wordOf(input)?.shape);
+            if (typeof made === "string") return hooks.announce?.(made);
+            const refused = hooks.change(made.definition, made.racks);
+            hooks.announce?.(refused ?? `${behaviour} now sets ${knob.label}: hold the tag again to move it by an amount`, refused === undefined ? before : undefined);
+          }, 550);
+        });
+        chip.addEventListener("pointermove", (event) => {
+          if (start === undefined || start.held) return;
+          const dx = event.clientX - start.x;
+          const dy = event.clientY - start.y;
+          if (start.way === undefined) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+            clearTimeout(hold);
+            start.way = Math.abs(dx) >= Math.abs(dy) ? "amount" : "away";
+            start.release = grab();
+            chip.classList.add(start.way === "amount" ? "drag" : "leaving");
+          }
+          if (start.way === "away") {
+            chip.style.transform = `translateY(${dy}px)`;
+            const gone = Math.abs(dy) >= AWAY;
+            chip.classList.toggle("gone", gone);
+            amount.textContent = gone ? "unlink" : shown(tag.amount);
+            return;
+          }
+          // 160 px a whole span; a colour's mix keeps to 0 to 1.
+          const raw = start.amount + (dx / 160) * start.span;
+          const value = tag.mixes ? Math.min(Math.max(raw, 0), 1) : raw;
+          next = +value.toPrecision(Math.abs(value) >= 1 ? 3 : 2);
+          amount.textContent = shown(next);
+          if (frame === 0) frame = requestAnimationFrame(() => {
+            frame = 0;
+            hooks.change(withAmount(hooks.definitionNow?.() ?? definition, behaviour, knob, next), live.racks);
+          });
+        });
+        const end = (event: PointerEvent) => {
+          clearTimeout(hold);
+          if (start === undefined) return;
+          const was = start;
+          start = undefined;
+          chip.classList.remove("drag", "leaving", "gone");
+          chip.style.transform = "";
+          if (was.held) return;
+          if (was.way === undefined) return go(event);
+          if (was.way === "away") {
+            const gone = Math.abs(event.clientY - was.y) >= AWAY;
+            amount.textContent = shown(tag.amount);
+            was.release!();
+            if (!gone) return;
+            const before = { definition: hooks.definitionNow?.() ?? definition, racks: live.racks };
+            const left = unlink(before.definition, live.racks, behaviour, knob);
+            const refused = hooks.change(left.definition, left.racks);
+            hooks.announce?.(refused ?? `${behaviour} no longer moves ${knob.label}` + (left.racks.includes(behaviour) ? "" : `; ${behaviour} is gone`), refused === undefined ? before : undefined);
+            return;
+          }
+          cancelAnimationFrame(frame);
+          frame = 0;
+          hooks.change(withAmount(hooks.definitionNow?.() ?? definition, behaviour, knob, next), live.racks);
+          was.release!();
+        };
+        chip.addEventListener("contextmenu", (event) => event.preventDefault());
+        chip.addEventListener("pointerup", end);
+        chip.addEventListener("pointercancel", (event) => {
+          clearTimeout(hold);
+          if (start?.release !== undefined) end(event);
+          start = undefined;
+        });
+      }
     }
-    return { chip, amount };
+    return { chip, amount: liveAmount };
   };
   /** Where a mapping's link starts: its target's value at 0. */
   const offsetOf = (link: Modulation) => {
@@ -650,9 +799,24 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       section.insertBefore(card.element, nested);
       updates.push(card.update);
     }
-    section.insertBefore(addBehaviour(component, context), nested);
   }
   if (loose.childElementCount > 1) container.append(loose);
+  // A driver armed in the tray: every property row is a target, and a touch links it (docs/mockups/links.html, 5).
+  const linking = hooks.linking;
+  if (linking !== undefined) {
+    container.classList.add("linking");
+    for (const row of container.querySelectorAll<HTMLElement>(".modulation[data-property]")) {
+      const property = row.dataset.property!;
+      if (!knobOf.has(property)) continue;
+      row.classList.add("link-target");
+      (row.querySelector("summary") ?? row.querySelector(".num-head"))!.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const refused = linking.link(property);
+        if (refused !== undefined) status.textContent = refused;
+      }, { capture: true });
+    }
+  }
   // Learning: every property row is outlined; a tap sets it, or stops setting it.
   if (learnUse !== undefined) {
     container.classList.add("learning");
@@ -673,6 +837,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   if (revealNext !== undefined) {
     const card = container.querySelector<HTMLElement>(`details.behaviour[data-behaviour="${CSS.escape(revealNext)}"]`);
     revealNext = undefined;
+    const on = card?.closest<HTMLElement>("section.component")?.dataset.component;
+    if (card !== null && drill !== undefined && on !== undefined) go({ at: "component", component: on });
     if (card !== null) requestAnimationFrame(() => reveal(card));
   }
 
