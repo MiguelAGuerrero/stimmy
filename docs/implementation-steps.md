@@ -2055,6 +2055,21 @@ The owner: with a freshly imported sound, playback "would work once, and then wh
 
 Checked: type check, 429 tests, build. In Chromium, with an audio clock made to stand still while saying it ran: the play stayed at 0; the next tap made the audio anew, and the sound went on, 0.51 s in after half a second; taps while the clock ran made nothing anew. On an emulated iPhone 13 the page loads with no errors.
 
+### Step 136: the synthesizer's drive (docs/synth-plan.md)
+
+The owner asked for every remaining slice of production sounds, each deployed as it is done: drive first, then stereo, delay, reverb and chorus.
+- **Each layer has Drive** (0 to 1, in Tone): saturation after its envelope. A tanh curve, the wave pushed into it up to ten times (`driveGain`, `driveAt`), on a `WaveShaperNode` oversampled 4×, so the overtones it adds do not fold back as harsh ones.
+- **After the envelope, not before:** a note's loud start is rounded into overtones and its quiet tail is left nearly clean, as a driven amplifier does. A harder note is driven harder.
+- **About as loud:** the curve is turned down by the square root of how much it lifts a quiet wave. The 808's body measures 0.36 RMS clean and 0.36 at half drive; full drive is a little quieter (0.29).
+- **What it is for on a phone:** at half drive the 808's body (65 Hz) gains a third overtone at 22% of its fundamental, at 196 Hz, which a phone's speaker can play, and a fifth at 7%. The tanh is symmetric, so the overtones are odd ones.
+- **Presets:** the 808 at 50%, Reese 40%, Acid 35%, Sub's saws 30%, Kick 25%. The dice drive a quarter of layers.
+- **Old sounds:** a layer kept before reads back with no drive and no shaper in its path; the nine Soft presets are still sample-for-sample as at step 120.
+
+Checked: type check, 432 tests (1 new: the curve keeps its sign, stays within full scale, lifts a quiet wave and squeezes a loud one; old recipes read back undriven), build. In Chromium: overtones and loudness as above; the driven presets bake with no NaN. On an emulated iPhone:
+- The 808 shows Drive 50% on its body and off on its click.
+- Moving it to 60% marks the sound changed.
+- Keep and Remake still work. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
