@@ -2055,7 +2055,121 @@ The owner: with a freshly imported sound, playback "would work once, and then wh
 
 Checked: type check, 429 tests, build. In Chromium, with an audio clock made to stand still while saying it ran: the play stayed at 0; the next tap made the audio anew, and the sound went on, 0.51 s in after half a second; taps while the clock ran made nothing anew. On an emulated iPhone 13 the page loads with no errors.
 
-### Step 136: the Hierarchy merged into the Inspector (the owner's report)
+### Step 136: the synthesizer's drive (docs/synth-plan.md)
+
+The owner asked for every remaining slice of production sounds, each deployed as it is done: drive first, then stereo, delay, reverb and chorus.
+- **Each layer has Drive** (0 to 1, in Tone): saturation after its envelope. A tanh curve, the wave pushed into it up to ten times (`driveGain`, `driveAt`), on a `WaveShaperNode` oversampled 4×, so the overtones it adds do not fold back as harsh ones.
+- **After the envelope, not before:** a note's loud start is rounded into overtones and its quiet tail is left nearly clean, as a driven amplifier does. A harder note is driven harder.
+- **About as loud:** the curve is turned down by the square root of how much it lifts a quiet wave. The 808's body measures 0.36 RMS clean and 0.36 at half drive; full drive is a little quieter (0.29).
+- **What it is for on a phone:** at half drive the 808's body (65 Hz) gains a third overtone at 22% of its fundamental, at 196 Hz, which a phone's speaker can play, and a fifth at 7%. The tanh is symmetric, so the overtones are odd ones.
+- **Presets:** the 808 at 50%, Reese 40%, Acid 35%, Sub's saws 30%, Kick 25%. The dice drive a quarter of layers.
+- **Old sounds:** a layer kept before reads back with no drive and no shaper in its path; the nine Soft presets are still sample-for-sample as at step 120.
+
+Checked: type check, 432 tests (1 new: the curve keeps its sign, stays within full scale, lifts a quiet wave and squeezes a loud one; old recipes read back undriven), build. In Chromium: overtones and loudness as above; the driven presets bake with no NaN. On an emulated iPhone:
+- The 808 shows Drive 50% on its body and off on its click.
+- Moving it to 60% marks the sound changed.
+- Keep and Remake still work. No page errors.
+
+### Step 137: the synthesizer bakes in stereo, with a width for each layer (docs/synth-plan.md)
+
+The second slice of production sounds.
+- **A bake renders in stereo** (two channels, `bake`). It is turned down past the ceiling by its loudest sample on either side.
+- **Each layer has Width** (in Unison, beside Voices and Spread), 0 to 1. It spreads the layer's unison copies evenly from left to right, lowest copy left (`unisonPan`).
+  - A copy is placed with a gain for each side into a channel merger (`panGains`). In the middle it is full on both sides, as a mono copy is; towards one side it fades out of the other. So width 0 is exactly the sound as it was.
+  - Width hides, like Spread, with one voice or on noise: a single copy has nothing to spread.
+- **Kept as small as it was:** a bake whose two sides are the same (no width anywhere) is kept as a mono WAV (`channelsToKeep`). `wavFile` writes one channel or several, interleaved.
+- **Presets:** Supersaw (80% and 60%), Wide pad (90% and 70%) and Stab (60%). The dice give width to most thick layers.
+- **Still on a phone's one speaker:** the wide presets' two sides stay 0.86 to 0.92 alike, and their middle (left and right averaged) is within a tenth of the same sound with no width. They widen in headphones and do not thin out in mono.
+- **Not changed:** Apply in the clip editor (trimming for good) still writes one channel, as it does for an imported stereo sound. A wide made sound trimmed for good becomes mono.
+
+Checked: type check, 435 tests (3 new: how copies are placed and their gains on each side; one channel or two kept; a two-channel WAV's header and interleaving), build. In Chromium:
+- The nine Soft presets are still sample-for-sample as at step 120.
+- Supersaw, Wide pad and Stab bake in two channels; Chime and Kick bake identical sides.
+
+On an emulated iPhone:
+- The Supersaw shows Width 80%.
+- Kept, it is stored as a two-channel WAV, and a kept Chime as one channel.
+- No page errors.
+
+### Step 138: the synthesizer's delay, the first effect on the whole sound (docs/synth-plan.md)
+
+The third slice of production sounds.
+- **A sound has effects** (`Recipe.fx`), after its layers are mixed: the delay first. Each effect's mix at 0 is no effect at all; the sound is not routed through it.
+- **The delay** (`effects` in `web/audio/synth.ts`):
+  - **Time** is in beats of the project's tempo (1/16, 1/8, dotted 1/8, 1/4, dotted 1/4, 1/2), so echoes land on the grid the loops and phrases use.
+  - **Mix** sets how loud the echoes are; **Repeats** sets how much of each echo comes back as the next, up to 90%.
+  - It is a **ping-pong**: both sides go in as one, the first echo is on the left, and the rest alternate, each darker (a low-pass at 4 kHz in the loop, as tape and analogue delays lose highs).
+  - It is a **send**, as on a mixing desk: the dry sound passes unchanged, and the echoes are added.
+- **The tail:** a bake rings on until its echoes fall below a thousandth (−60 dB), at most 8 s (`effectsTail`).
+  - A shot's clip, and a phrase kept to play once, end there.
+  - A phrase kept to loop stays its bars long, and everything past the bar (its echoes, its last notes' release) is folded back onto its start (`foldTail`), so it is heard as the loop comes round, as a DAW's "wrap the tail" does, rather than cut. A phrase with no effects is cut on the bar as before.
+- **One Effects section for both kinds**, below a rule, marked as on the whole sound:
+  - A shot's effects are the shot's.
+  - A phrase's are those of the voice playing it, a preset's or the shot's (then the shot's change with it).
+  - Choosing a preset brings its effects.
+- **Live:** the pad and the phrase's play go through the same effects. They are made again only when the effects or the tempo change, so the echoes ring on between notes.
+- **Presets:** Stab (dotted 1/8, 30%, repeats 40%) and Acid (dotted 1/8, 20%, 30%). Neither mutate nor the dice change effects.
+- **Old sounds:** a recipe kept before reads back dry. Dry sounds bake as they did before this step (to within one rounding step).
+
+Checked: type check, 438 tests (3 new: the echoes' gap and tail; a loop's tail folded round; effects made safe, a preset's kept, mutate leaving them; old recipes read back dry), build. In Chromium:
+- A click through the delay at 1/4 of a half-second beat, mix 60%, repeats 50%, echoes on the left at 0.5 s, the right at 1 s, then alternating, each half the last.
+- Stab looped over 2 s stays 2 s, its start louder for the wrapped echoes, against 5.05 s played once.
+
+On an emulated iPhone:
+- Stab shows Mix 30%, Time 1/8 · and Repeats 40%, and Chime shows the delay off.
+- The phrase with Stab as its voice shows Stab's delay; it plays, and is kept looped.
+- No page errors.
+
+### Step 139: the synthesizer's reverb (docs/synth-plan.md)
+
+The fourth slice of production sounds.
+- **Reverb** on the whole sound, a send like the delay: **Mix** (0, off) and **Size**, the seconds the room rings until it falls 60 dB (0.3 to 6 s).
+- **The room is made, not recorded** (`reverbImpulse`), for a `ConvolverNode`:
+  - Noise, different on each side, so the room is wide.
+  - From fixed seeds, so a bake is the same every time.
+  - Falling 60 dB over the size, after a 15 ms gap that tells the ear how far the walls are.
+  - Darker as it fades: each sample leans more on the last, as air and walls soak up highs first.
+  - Scaled to the energy of a click, so at full mix the room is about as loud as the sound.
+  - Made once per size and context: a 6 s room takes 14 ms.
+- **The room hears the echoes too**, as a reverb after a delay on a desk does. The tail is the echoes, then the room, at most 8 s.
+- **An effect that is off shows only its Mix:** Time and Repeats hide while the delay is off, and Size while the reverb is off, as Settle hides while Sweep is off.
+- **Presets:** Clap (25%, 0.8 s), Snare (15%, 0.9 s), Supersaw (25%, 2 s), Wide pad (40%, 3.5 s), Stab (15%, 1.5 s, with its delay).
+
+Checked: type check, 440 tests (2 new: the room rings its size, wide, darkening, the same each time, at a click's energy; the tail holds the echoes then the room), build. In Chromium:
+- Sounds without reverb bake as before.
+- The Clap's room is −30 dB at 0.3 s, −54 at 0.6 and gone by 0.9, and fully wide (its sides' correlation −0.02).
+- The reverb presets bake with no NaN.
+
+On an emulated iPhone:
+- Wide pad shows Mix 40% and Size 3.50 s, Clap 25% and 800 ms, Chime off.
+- Size hides with the reverb off, and Time and Repeats with the delay off, for a shot and for a phrase's voice.
+- Wide pad plays and is kept. No page errors.
+
+### Step 140: the synthesizer's chorus (docs/synth-plan.md)
+
+The fifth and last slice of production sounds.
+- **Chorus** on the whole sound: **Mix** (0, off) and **Depth**.
+- **How it works:** two copies of the sound, each about 15 ms late, with their delay swayed up to ±6 ms × depth at 0.8 Hz.
+  - One copy goes to each side, swaying in opposite directions.
+  - The pitch wavers apart left and right, so the sound grows wider and thicker.
+- **First in the chain:** the chorus comes before the sends, so the delay echoes it and the room hears it, as on a desk.
+- **Live, its swaying keeps running:** when a sound is replaced or the editor is closed, the swaying is stopped once the longest tail (8 s) has rung out.
+- **Depth hides while the chorus is off**, as the other effects' knobs do.
+- **Presets:**
+  - Keys, new: a triangle with a sine an octave up, chorus 60% and depth 60%, a room of 2.5 s.
+  - Wide pad: chorus 50% and depth 50%, as well as its reverb.
+
+Checked: type check, 441 tests (1 new: the chorus's tail and its presets), build. In Chromium:
+- Sounds without chorus bake as before (largest difference 1.5e-7).
+- With the chorus alone, Keys' sides correlate 0.69, down from 1; the preset as a whole correlates 0.58. No NaN.
+- The difference between the sides changes over time, as the copies sway.
+
+On an emulated iPhone:
+- Keys shows chorus 60% and depth 60%, and Chime shows the chorus off with Depth hidden.
+- A phrase played with the shot's voice shows the shot's effects.
+- The sound plays and is kept. No page errors.
+
+### Step 141: the Hierarchy merged into the Inspector (the owner's report)
 
 The owner: "The hierarchy and inspector seem redundant. They feel like they can be merged into one view." Asked how, they chose: on both the phone and the desktop; a strip of the scene's entities pinned above the selected entity's Inspector; without the meters, and without template rows.
 - **One panel** (`web/index.html`, `#inspectorDock`): the tree (`#hierarchyRows`, still `renderHierarchy`, `web/ui/hierarchy.ts`) sits between the panel's title and its scroll area. It keeps its size, up to two fifths of the panel, and scrolls on its own past that. With one row it hides: the header below already names the entity.

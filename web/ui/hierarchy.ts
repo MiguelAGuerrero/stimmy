@@ -1,7 +1,7 @@
 // The Hierarchy, after Unity's Hierarchy and a DAW's track list: the scene's
 // entities as a tree, each child under the entity it belongs to. It is pinned
 // at the top of the Inspector, which shows the entity selected in it: one
-// panel, not two (step 136).
+// panel, not two (step 141).
 //
 // With one entity, and nothing under it, the strip hides: the Inspector's
 // header already names it.
