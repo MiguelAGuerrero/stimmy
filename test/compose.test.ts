@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, stepScene, withProperty, type EntityDefinition } from "../src/scene/index.ts";
-import { applyEntry, emptied, emptyPath, entriesIn, filled, fitted, spacing, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement, withoutComponent } from "../web/ui/compose.ts";
+import { addedAt, applyEntry, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, pathAt, spacing, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement, withoutComponent } from "../web/ui/compose.ts";
 import { planLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "../web/scenes/garden.ts";
 import { SCENES } from "../web/scenes/index.ts";
@@ -224,4 +224,27 @@ test("a group with a link on what it made can be taken away, and a group nested 
   assert.equal(nestedCount(held, "hub"), 12);
   const none = withoutComponent(held, [], "hub", LIBRARY).definition;
   assert.deepEqual([none.components, none.arrangements], [{}, undefined]);
+});
+
+test("a path nested in a group is a level of its own: its copies filled beside what they hold, its steps changed, a thing taken off", () => {
+  const ring = filled(rootFor("ring", LIBRARY.entries!.ring!), emptyPath("spiral"), "spiral");
+  // The ring's own copies get a star too, beside each spiral.
+  const both = addedAt(ring, [], { use: "star" });
+  assert.deepEqual(Object.keys(pathAt(both, [])!.each), ["spiral", "star"]);
+  assert.equal(madeCount(made(withArrangement(empty, "r", both)), "r"), 12);
+  // The spiral inside, filled: 72 circles and 12 stars.
+  const full = addedAt(both, ["spiral"], { use: "circle" });
+  assert.equal(madeCount(made(withArrangement(empty, "r", full)), "r"), 84);
+  assert.equal(heldLabel("spiral", pathAt(full, ["spiral"])!), "spiral ×6");
+  // Its count changed where it is; the group around it kept.
+  const fewer = withPathAt(full, ["spiral"], { ...pathAt(full, ["spiral"])!, count: 3 });
+  assert.equal(madeCount(made(withArrangement(empty, "r", fewer)), "r"), 48);
+  // The same thing again gets a name of its own; replacing keeps the name; taking off leaves the rest.
+  assert.deepEqual(Object.keys(pathAt(addedAt(full, [], { use: "star" }), [])!.each), ["spiral", "star", "star 2"]);
+  assert.deepEqual(pathAt(addedAt(full, [], { use: "gear" }, "gear", "star"), [])!.each.star, { use: "gear" });
+  assert.deepEqual(Object.keys(pathAt(takenOffAt(full, [], "star"), [])!.each), ["spiral"]);
+  // A level's copies, whatever they hold: where a fill there goes.
+  assert.equal(slotsOf(full, LIBRARY, ["spiral"]).slots.length, 72);
+  assert.equal(slotsOf(full, LIBRARY, []).slots.length, 12);
+  assert.equal(pathAt(full, ["star"]), undefined);
 });

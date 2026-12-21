@@ -258,12 +258,73 @@ export function filled(root: ArrangementRoot, filler: Made, name = childName(fil
  * longer a group of its own (one thing: editing it inside changes every copy).
  * Where the source sat, and its path's place, are its own and left behind.
  */
-export function movedInto(definition: EntityDefinition, target: string, source: string, fit: (made: Made) => Made = (made) => made): EntityDefinition {
+export function movedInto(definition: EntityDefinition, target: string, source: string, fit: (made: Made) => Made = (made) => made, at?: readonly string[]): EntityDefinition {
   const arrangements = definition.arrangements ?? {};
   const into = arrangements[target];
   const moved = arrangements[source];
   if (into === undefined || moved === undefined || target === source) throw new Error(`no group to move ${source} into ${target}`);
-  return withArrangement(withArrangement(definition, source, undefined), target, filled(into, fit(unrooted(moved).made), source));
+  return withArrangement(withArrangement(definition, source, undefined), target, at === undefined ? filled(into, fit(unrooted(moved).made), source) : addedAt(into, at, fit(unrooted(moved).made), source));
+}
+
+/**
+ * The path inside a group at `keys` (docs/path-plan.md, "Filling a path"):
+ * down what its copies hold, one name a level (`[]` is the group itself, as
+ * an arrangement); undefined where there is no arrangement there.
+ */
+export function pathAt(root: ArrangementRoot, keys: readonly string[]): Arrangement | undefined {
+  let made: Made = unrooted(root).made;
+  for (const key of keys) {
+    if (!isArrangement(made) || !Object.hasOwn(made.each, key)) return undefined;
+    made = made.each[key]!;
+  }
+  return isArrangement(made) ? made : undefined;
+}
+
+/** A group with the path at `keys` changed to `path`; for `[]` the group itself, where it sits and its path's place kept. */
+export function withPathAt(root: ArrangementRoot, keys: readonly string[], path: Arrangement): ArrangementRoot {
+  const { made, back } = unrooted(root);
+  const into = (at: Made, k: number): Made => {
+    if (k === keys.length) return path;
+    if (!isArrangement(at) || !Object.hasOwn(at.each, keys[k]!)) throw new Error(`nothing is held at ${keys.slice(0, k + 1).join(" › ")}`);
+    return { ...at, each: { ...at.each, [keys[k]!]: into(at.each[keys[k]!]!, k + 1) } };
+  };
+  return back(into(made, 0) as Arrangement);
+}
+
+/** A name for something new in a copy: its own, else "name 2", "name 3" … among what the copy already holds. */
+function freshChild(each: Readonly<Record<string, Made>>, base: string): string {
+  if (!Object.hasOwn(each, base)) return base;
+  for (let n = 2; ; n++) if (!Object.hasOwn(each, `${base} ${n}`)) return `${base} ${n}`;
+}
+
+/**
+ * `filler` put on every copy of the path at `keys`, beside what each already
+ * holds (a ring's copies holding a spiral, and a star too), or in place of
+ * the thing named `replace`.
+ */
+export function addedAt(root: ArrangementRoot, keys: readonly string[], filler: Made, name = childName(filler), replace?: string): ArrangementRoot {
+  const path = pathAt(root, keys);
+  if (path === undefined) throw new Error(`no path at ${keys.join(" › ") || "the group"}`);
+  if (replace !== undefined) {
+    const each = Object.fromEntries(Object.entries(path.each).map(([key, held]) => (key === replace ? [key, filler] : [key, held])));
+    return withPathAt(root, keys, { ...path, each });
+  }
+  return withPathAt(root, keys, { ...path, each: { ...path.each, [freshChild(path.each, name)]: filler } });
+}
+
+/** What the copies of the path at `keys` hold, with the thing named `name` taken off. */
+export function takenOffAt(root: ArrangementRoot, keys: readonly string[], name: string): ArrangementRoot {
+  const path = pathAt(root, keys);
+  if (path === undefined) return root;
+  const { [name]: _gone, ...each } = path.each;
+  return withPathAt(root, keys, { ...path, each });
+}
+
+/** How a thing held reads as a chip: a path its layout and count, else its name. */
+export function heldLabel(name: string, made: Made): string {
+  if (!isArrangement(made)) return name;
+  const layout = (made.steps ?? []).find((step) => isEntryUse(step) && step.off !== true) as EntryUse | undefined;
+  return `${layout?.use ?? name} ×${typeof made.count === "number" ? made.count : "…"}`;
 }
 
 /** The library's entries in a group, by name, in the library's order. */

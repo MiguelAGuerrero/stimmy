@@ -16,7 +16,7 @@
 // the escape hatch. The bar is a sheet (web/index.html, "Sheets"): it scrolls
 // within its own height, the scene above it.
 
-import { emptied, emptyPath, entriesIn, filled, fitted, spacing, holdings, holdsNothing, madeCount, movedInto, movedStep, removeLabel, repeatGroup, withArrangement } from "./compose.ts";
+import { addedAt, emptyPath, entriesIn, fitted, heldLabel, madeCount, pathAt, spacing, takenOffAt, withPathAt, movedInto, movedStep, removeLabel, repeatGroup, withArrangement } from "./compose.ts";
 import { addPanel, applyStrip, knobRows, madeBody, pathPreview, stepRow, uiFor, verbOf } from "./components.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
@@ -26,10 +26,10 @@ import { ARRANGEMENT_BUDGET, entryOf, slotsOf, isArrangement, isEntryUse, pathNa
 export type Focus =
   | { readonly at: "none" }
   | { readonly at: "adding" }
-  | { readonly at: "group"; readonly group: string }
-  | { readonly at: "applying"; readonly group: string }
-  | { readonly at: "filling"; readonly group: string }
-  | { readonly at: "step"; readonly group: string; readonly step: number | "count" | "use" | "along" }
+  | { readonly at: "group"; readonly group: string; readonly inner?: readonly string[] }
+  | { readonly at: "applying"; readonly group: string; readonly inner?: readonly string[] }
+  | { readonly at: "filling"; readonly group: string; readonly inner?: readonly string[]; readonly replace?: string }
+  | { readonly at: "step"; readonly group: string; readonly inner?: readonly string[]; readonly step: number | "count" | "use" | "along" }
   | { readonly at: "part"; readonly component: string };
 
 /** A property of the chosen part, as it is now. */
@@ -109,6 +109,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return refused;
   };
   const rootOf = (group: string) => hooks.definition().arrangements?.[group];
+  /** The path the bar is on: the group itself (`[]`), or one nested in its copies. */
+  const levelOf = (root: ArrangementRoot, inner: readonly string[]): ArrangementRoot | undefined => (inner.length === 0 ? root : pathAt(root, inner));
+  /** A change to that path, written back into the group. */
+  const setLevel = (group: string, inner: readonly string[], next: ArrangementRoot, said?: string) => {
+    if (inner.length === 0) return setRoot(group, next, said);
+    if (!isArrangement(next)) return "a nested path stays a path";
+    return setRoot(group, withPathAt(rootOf(group)!, inner, next), said);
+  };
   const setRoot = (group: string, root: ArrangementRoot, said?: string) => {
     const definition = hooks.definition();
     return edit(withArrangement(definition, group, root), said, definition);
@@ -162,7 +170,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (at.at === "group" || at.at === "applying" || at.at === "filling" || at.at === "step") {
       const root = definition.arrangements?.[at.group];
       if (root === undefined) return { at: "none" };
-      if (at.at === "step" && typeof at.step === "number" && (!isArrangement(root) || (root.steps ?? [])[at.step] === undefined)) return { at: "group", group: at.group };
+      const inner = at.inner ?? [];
+      // A nested path taken away (or changed by an undo): back to the group itself.
+      const level = levelOf(root, inner);
+      if (level === undefined || (inner.length > 0 && !isArrangement(level))) return { at: "group", group: at.group };
+      if (at.at === "filling" && (!isArrangement(level) || (at.replace !== undefined && !Object.hasOwn(level.each, at.replace)))) return { at: "group", group: at.group, inner };
+      if (at.at === "step" && typeof at.step === "number" && (!isArrangement(level) || (level.steps ?? [])[at.step] === undefined)) return { at: "group", group: at.group, inner };
     }
     if (at.at === "part" && definition.components?.[at.component] === undefined) return { at: "none" };
     return at;
@@ -198,53 +211,76 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }
       case "group": {
         const group = focus.group;
+        const inner = focus.inner ?? [];
         const root = rootOf(group)!;
-        head.append(close(), title(groupLabel(definition, group), holdsNothing(root) ? "a path, nothing on it yet" : Object.hasOwn(definition.components ?? {}, pathName(group)) ? "a group · its path" : "a group"), bin(group, `Remove ${groupLabel(definition, group)}`));
+        const level = levelOf(root, inner)!;
+        const top = inner.length === 0;
+        if (top) head.append(close(), title(groupLabel(definition, group), isArrangement(level) && Object.keys(level.each).length === 0 ? "a path, nothing on it yet" : Object.hasOwn(definition.components ?? {}, pathName(group)) ? "a group · its path" : "a group"), bin(group, `Remove ${groupLabel(definition, group)}`));
+        else {
+          // A path nested in the group: back to the one holding it; its bin takes it off every copy there.
+          const up = inner.slice(0, -1);
+          const takeOff = el("button", "focus-back danger", icon("trash"));
+          takeOff.type = "button";
+          takeOff.title = takeOff.ariaLabel = `Take ${inner.at(-1)} off every copy`;
+          takeOff.addEventListener("click", () => {
+            if (setRoot(group, takenOffAt(root, up, inner.at(-1)!), `${inner.at(-1)} taken off`) === undefined) go({ at: "group", group, inner: up });
+          });
+          head.append(back({ at: "group", group, inner: up }, "Back to what holds it"), title(heldLabel(inner.at(-1)!, level as Made), `in ${[group, ...up].join(" › ")}`), takeOff);
+        }
         const row = el("div", "focus-chips");
-        if (isArrangement(root)) {
-          row.append(chip(`×${typeof root.count === "number" ? root.count : "…"}`, "How many copies", () => go({ at: "step", group, step: "count" })));
-          (root.steps ?? []).forEach((step, index) => {
+        if (isArrangement(level)) {
+          row.append(chip(`×${typeof level.count === "number" ? level.count : "…"}`, "How many copies", () => go({ at: "step", group, inner, step: "count" })));
+          (level.steps ?? []).forEach((step, index) => {
             const verb = verbOf(step, hooks.registry);
             const name = isEntryUse(step) ? step.use : verb;
             const where = typeof step.where === "object" ? ` · ${step.where.use}` : step.where !== undefined ? " · where …" : "";
-            row.append(chip(`${name}${where}`, `${verb}: open its knobs`, () => go({ at: "step", group, step: index }), step.off === true ? "off" : "", VERB_COLOURS[verb]));
+            row.append(chip(`${name}${where}`, `${verb}: open its knobs`, () => go({ at: "step", group, inner, step: index }), step.off === true ? "off" : "", VERB_COLOURS[verb]));
           });
-        } else if (isEntryUse(root)) {
-          row.append(chip(root.use, entryOf(root.use, hooks.registry).about, () => go({ at: "step", group, step: "use" }), "", VERB_COLOURS.layout));
+        } else if (isEntryUse(level)) {
+          row.append(chip(level.use, entryOf(level.use, hooks.registry).about, () => go({ at: "step", group, step: "use" }), "", VERB_COLOURS.layout));
         }
-        // What each copy holds, level by level, down to the innermost path: empty, Fill; else what fills it, to change.
-        const levels = holdings(root);
+        if (top && Object.hasOwn(definition.components ?? {}, pathName(group))) row.append(chip(`along ${root.path?.along ?? 0}`, "How far along its path the copies sit", () => go({ at: "step", group, step: "along" }), root.path?.along ? "" : "ghost"));
+        row.append(chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
+        // What each copy holds: a nested path opens as a level of its own; a shape, to change or take off; ＋ Fill puts something more on each.
         const holds = el("div", "focus-holds");
-        if (levels.length > 1 || levels[0]?.empty === true) {
+        if (isArrangement(level)) {
           holds.append(el("span", "focus-holds-name", "holds"));
-          // The levels inside the group's own: nested paths, then what ends the chain.
-          const inside = levels.slice(1);
-          const last = levels.at(-1)!;
-          for (const level of last.empty === true ? inside : inside.slice(0, -1)) holds.append(el("span", "focus-level", level.label), el("span", "focus-level-sep", "›"));
-          if (last.empty === true) holds.append(chip("＋ Fill", "Put a shape, another path or a group of the scene on each copy", () => go({ at: "filling", group }), "fill"));
-          else holds.append(chip(last.label, "Change what fills it", () => go({ at: "filling", group })));
+          for (const [key, held] of Object.entries(level.each)) {
+            if (isArrangement(held)) {
+              const empty = Object.keys(held.each).length === 0;
+              holds.append(chip(`${heldLabel(key, held)}${empty ? " · empty" : ""} ›`, `Open ${key}: its copies, its steps, what it holds`, () => go({ at: "group", group, inner: [...inner, key] }), "path"));
+            } else holds.append(chip(key, `Change ${key}, or take it off`, () => go({ at: "filling", group, inner, replace: key })));
+          }
+          const empty = Object.keys(level.each).length === 0;
+          holds.append(chip(empty ? "＋ Fill" : "＋", empty ? "Put a shape, another path or a group of the scene on each copy" : "Put something more on each copy, beside what it holds", () => go({ at: "filling", group, inner }), empty ? "fill" : "add"));
         }
-        if (Object.hasOwn(definition.components ?? {}, pathName(group))) row.append(chip(`along ${root.path?.along ?? 0}`, "How far along its path the copies sit", () => go({ at: "step", group, step: "along" }), root.path?.along ? "" : "ghost"));
-        row.append(chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group }), "add"));
         const tools = el("div", "focus-tools");
-        tools.append(allLink("All properties", pathName(group)));
-        body.append(row, ...(holds.childElementCount > 0 ? [holds] : []), tools);
+        if (top) tools.append(allLink("All properties", pathName(group)));
+        body.append(row, ...(holds.childElementCount > 0 ? [holds] : []), ...(tools.childElementCount > 0 ? [tools] : []));
         break;
       }
       case "filling": {
         const group = focus.group;
+        const inner = focus.inner ?? [];
+        const replace = focus.replace;
         const root = rootOf(group)!;
-        const levels = holdings(root);
-        // The innermost path: the last level when it holds nothing, else the one holding what ends the chain.
-        const into = levels.at(-1)?.empty === true ? levels.at(-1)! : (levels.at(-2) ?? levels[0]!);
-        head.append(back({ at: "group", group }, "Back to the group"), title(`Fill ${into.label}`, `in ${group}`));
-        // What fills it sized to its slots (`fitted`): how far apart they are with nothing in them.
-        const room = spacing(slotsOf(emptied(root), hooks.registry).slots);
+        const level = levelOf(root, inner) as Arrangement;
+        head.append(back({ at: "group", group, inner }, "Back"), title(replace === undefined ? `Fill ${heldLabel(inner.at(-1) ?? group, level)}` : `Change ${replace}`, replace === undefined ? `in ${[group, ...inner].join(" › ")}` : `on each of ${heldLabel(inner.at(-1) ?? group, level)}`));
+        // What fills it sized to its copies (`fitted`): how far apart they are.
+        const room = spacing(slotsOf(root, hooks.registry, inner).slots);
         const fit = (made: Made) => fitted(made, room, hooks.registry);
         const fill = (made: Made, said: string, name?: string) => {
-          if (setRoot(group, filled(root, fit(made), name), said) === undefined) go({ at: "group", group });
+          if (setRoot(group, addedAt(root, inner, fit(made), name, replace), said) === undefined) go({ at: "group", group, inner });
         };
         const box = el("div", "add-body");
+        if (replace !== undefined) {
+          const off = el("button", "focus-all danger", `Take ${replace} off`);
+          off.type = "button";
+          off.addEventListener("click", () => {
+            if (setRoot(group, takenOffAt(root, inner, replace), `${replace} taken off`) === undefined) go({ at: "group", group, inner });
+          });
+          box.append(el("div", "focus-tools", off));
+        }
         const section = (label: string, items: HTMLElement[]) => {
           if (items.length > 0) box.append(el("div", "sub-h", label), el("div", "chips", ...items));
         };
@@ -257,48 +293,56 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           b.addEventListener("click", then);
           return b;
         };
-        section("Shapes", entriesIn(hooks.registry, "shape").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${group} filled with ${name}`))));
-        section("Paths", entriesIn(hooks.registry, "place").map(([name, entry]) => libChip(name, `An empty ${name} on each copy, to fill in turn: ${entry.about}`, () => fill(emptyPath(name), `a ${name} on each of ${group}`), pathPreview(name, hooks.registry))));
-        section("Compositions", entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${group} filled with ${name}`))));
+        const where = heldLabel(inner.at(-1) ?? group, level);
+        section("Shapes", entriesIn(hooks.registry, "shape").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} on each of ${where}`))));
+        section("Paths", entriesIn(hooks.registry, "place").map(([name, entry]) => libChip(name, `An empty ${name} on each copy, to fill in turn: ${entry.about}`, () => fill(emptyPath(name), `a ${name} on each of ${where}`, name), pathPreview(name, hooks.registry))));
+        section("Compositions", entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} on each of ${where}`))));
         // Groups already in the scene, moved in: each copy then holds that group, one thing edited once.
-        const others = Object.keys(definition.arrangements ?? {}).filter((name) => name !== group);
-        section("In the scene", others.map((name) => libChip(groupLabel(definition, name), `Move ${name} into ${group}: each copy holds it`, () => {
-          const before = hooks.definition();
-          if (edit(movedInto(before, group, name, fit), `${name} moved into ${group}`, before) === undefined) go({ at: "group", group });
-        })));
+        if (replace === undefined) {
+          const others = Object.keys(definition.arrangements ?? {}).filter((name) => name !== group);
+          section("In the scene", others.map((name) => libChip(groupLabel(definition, name), `Move ${name} into ${where}: each copy holds it`, () => {
+            const before = hooks.definition();
+            if (edit(movedInto(before, group, name, fit, inner), `${name} moved into ${where}`, before) === undefined) go({ at: "group", group, inner });
+          })));
+        }
         body.append(box);
         break;
       }
       case "applying": {
         const group = focus.group;
+        const inner = focus.inner ?? [];
         const root = rootOf(group)!;
-        head.append(back({ at: "group", group }, "Back to the group"), title(`Apply to ${groupLabel(definition, group)}`, "a step is added and opened"));
-        body.append(applyStrip(root, ui(group), (next) => {
-          const refused = setRoot(group, next, `applied to ${group}`);
+        const level = levelOf(root, inner)!;
+        head.append(back({ at: "group", group, inner }, "Back"), title(`Apply to ${inner.length === 0 ? groupLabel(definition, group) : heldLabel(inner.at(-1)!, level as Made)}`, "a step is added and opened"));
+        body.append(applyStrip(level, ui(group), (next) => {
+          const refused = setLevel(group, inner, next, `applied to ${inner.at(-1) ?? group}`);
           // The step just added, opened.
-          if (refused === undefined) go(isArrangement(next) ? { at: "step", group, step: (next.steps ?? []).length - 1 } : { at: "group", group });
+          if (refused === undefined) go(isArrangement(next) ? { at: "step", group, inner, step: (next.steps ?? []).length - 1 } : { at: "group", group, inner });
           return refused;
         }, () => {
-          if (setRoot(group, repeatGroup(root), `${group} repeated`) === undefined) go({ at: "group", group });
+          if (setLevel(group, inner, repeatGroup(level), `${inner.at(-1) ?? group} repeated`) === undefined) go({ at: "group", group, inner });
         }));
         break;
       }
       case "step": {
         const group = focus.group;
+        const inner = focus.inner ?? [];
         const root = rootOf(group)!;
+        const level = levelOf(root, inner)!;
         const at = focus.step;
-        const keep = (next: ArrangementRoot) => setRoot(group, next);
-        head.append(back({ at: "group", group }, "Back to the group"));
-        if (at === "count" && isArrangement(root)) {
-          head.append(title("count", `of ${group}`));
-          const count = typeof root.count === "number" ? root.count : 12;
+        const keep = (next: ArrangementRoot) => setLevel(group, inner, next);
+        const label = inner.length === 0 ? group : heldLabel(inner.at(-1)!, level as Made);
+        head.append(back({ at: "group", group, inner }, "Back"));
+        if (at === "count" && isArrangement(level)) {
+          head.append(title("count", `of ${label}`));
+          const count = typeof level.count === "number" ? level.count : 12;
           body.append(numberControl({
             label: "count",
             value: count,
             scale: fallbackScale(count, 1, Math.min(ARRANGEMENT_BUDGET, Math.max(64, count * 4))),
-            key: `focus-count:${group}`,
+            key: `focus-count:${group}/${inner.join("/")}`,
             head: [el("span", "knob-name", "count")],
-            set: (value, final) => (final || ui(group).live ? keep({ ...root, count: Math.max(1, Math.round(value)) }) : undefined),
+            set: (value, final) => (final || ui(group).live ? keep({ ...level, count: Math.max(1, Math.round(value)) }) : undefined),
           }).element);
         } else if (at === "along") {
           head.append(title("along", `its path, ${group}`));
@@ -314,34 +358,34 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
               if (!final && !ui(group).live) return undefined;
               const { along: _along, ...rest } = root.path ?? {};
               const next = +(((value % 1) + 1) % 1).toFixed(3);
-              return keep({ ...root, path: next === 0 ? rest : { ...rest, along: next } });
+              return setRoot(group, { ...root, path: next === 0 ? rest : { ...rest, along: next } });
             },
           }).element, el("p", "focus-hint", "Every copy moved on along the path by this share of it, the count kept."));
-        } else if (at === "use" && isEntryUse(root)) {
-          head.append(title(root.use, `on ${group}`));
-          body.append(knobRows(root, ui(group), (knobs) => keep({ ...root, knobs }), `focus:${group}`));
-        } else if (typeof at === "number" && isArrangement(root)) {
-          const steps = root.steps ?? [];
+        } else if (at === "use" && isEntryUse(level)) {
+          head.append(title(level.use, `on ${group}`));
+          body.append(knobRows(level, ui(group), (knobs) => keep({ ...level, knobs }), `focus:${group}`));
+        } else if (typeof at === "number" && isArrangement(level)) {
+          const steps = level.steps ?? [];
           const step = steps[at]!;
-          head.append(title(isEntryUse(step) ? step.use : verbOf(step, hooks.registry), `on ${groupLabel(definition, group)}`));
+          head.append(title(isEntryUse(step) ? step.use : verbOf(step, hooks.registry), `on ${inner.length === 0 ? groupLabel(definition, group) : label}`));
           const set = (changed: Step | undefined) => {
-            const next: Arrangement = { ...root, steps: changed === undefined ? steps.filter((_, i) => i !== at) : steps.map((s, i) => (i === at ? changed : s)) };
+            const next: Arrangement = { ...level, steps: changed === undefined ? steps.filter((_, i) => i !== at) : steps.map((s, i) => (i === at ? changed : s)) };
             const refused = keep(next as ArrangementRoot);
-            if (refused === undefined && changed === undefined) go({ at: "group", group });
+            if (refused === undefined && changed === undefined) go({ at: "group", group, inner });
             return refused;
           };
           body.append(stepRow(step, ui(group), { index: at, count: steps.length }, {
             set,
             move: (by) => {
-              const refused = keep({ ...root, steps: movedStep(steps, at, by) } as ArrangementRoot);
-              if (refused === undefined) go({ at: "step", group, step: Math.min(steps.length - 1, Math.max(0, at + by)) });
+              const refused = keep({ ...level, steps: movedStep(steps, at, by) } as ArrangementRoot);
+              if (refused === undefined) go({ at: "step", group, inner, step: Math.min(steps.length - 1, Math.max(0, at + by)) });
               return refused;
             },
-          }, `focus:${group}/${at}`, true));
+          }, `focus:${group}/${inner.join("/")}/${at}`, true));
         } else {
           // What the group holds, for a root that is a shape or what each copy holds.
           head.append(title(group, "what it holds"));
-          body.append(madeBody(root as Made, ui(group), (made) => keep({ ...(made as ArrangementRoot), ...(root.parent === undefined ? {} : { parent: root.parent }), ...(root.path === undefined ? {} : { path: root.path }) }), `focus:${group}`));
+          body.append(madeBody(root as Made, ui(group), (made) => setRoot(group, { ...(made as ArrangementRoot), ...(root.parent === undefined ? {} : { parent: root.parent }), ...(root.path === undefined ? {} : { path: root.path }) }), `focus:${group}`));
         }
         break;
       }

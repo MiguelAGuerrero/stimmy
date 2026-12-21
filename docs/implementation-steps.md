@@ -2585,6 +2585,12 @@ Adding a layout made twelve dots on it; it now makes an empty path, its slots ho
 Checked: type check, 543 tests (an empty path's slots, filling, nesting, moving in, fitting), build. On an emulated iPhone 13: a ring added, 12 slots; filled with a spiral, 72 slots and twelve small spirals; filled with a star; a line added and the ring moved into it, line ×864, holds ring ×12 › spiral ×6 › star; no page errors.
 
 
+### Step 175: every nested path a level, filled beside what it holds; a removed group's guide cleared (the owner: "Nested paths don't have the ability to be filled", a path already holding a path; "when deleting a path, it doesn't update the preview")
+
+The focus bar's levels take a path inside a group (`inner`, the names down to it): its chips (count, steps, ＋ Apply), its holds row, its Fill, its bin, its copies ringed. Fill adds beside what each copy holds, so a ring's copies can hold a spiral and a star; a shape held opens Change, with Take it off. A deleted group's guide stayed drawn: the overlay was cleared only when its key said something was drawn, and a rebuild forgets the key; it now clears what is there. See `docs/path-plan.md`, "Filling a path".
+
+Checked: type check, 549 tests, build. On an emulated iPhone 13: a ring of empty rings; a star added beside each; the inner ring opened, its 72 copies ringed, filled with circles, its count opened; back to the group, ring ×84; its bin took it away and the scene was clear; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

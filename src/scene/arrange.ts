@@ -653,16 +653,19 @@ export interface Slots {
  * path"): its copies worked out as `arrangeAll` places them, moves left out,
  * down through what each holds. A copy of an arrangement holding nothing is a
  * slot, where a shape or another path can go; an arrangement inside a copy
- * draws its own guide there, so a ring of spirals shows each spiral.
+ * draws its own guide there, so a ring of spirals shows each spiral. With
+ * `at` (the names down to a nested path, `[]` the group), the slots are
+ * that path's copies instead, whatever they hold: where a fill there goes.
  */
-export function slotsOf(root: ArrangementRoot, registry: Registry): Slots {
+export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly string[]): Slots {
   const { parent: _parent, layer: _layer, path, ...made } = root;
   const out: Slots = { slots: [], lines: [] };
   const making = (functions: Functions): Making => ({ registry, root: "slots", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions });
   const placing = making(FUNCTIONS);
   const steady = making(STEADY);
   let visited = 0;
-  const walk = (held: Made, frame: Frame, env: Env, depth: number): void => {
+  const here = (keys: readonly string[]) => at !== undefined && keys.length === at.length && keys.every((key, k) => key === at[k]);
+  const walk = (held: Made, frame: Frame, env: Env, depth: number, keys: readonly string[]): void => {
     for (let k = 0; k < 64 && isEntryUse(held); k++) {
       const entries = registry.entries ?? {};
       if (!Object.hasOwn(entries, held.use)) return;
@@ -691,8 +694,8 @@ export function slotsOf(root: ArrangementRoot, registry: Registry): Slots {
     for (let i = 0; i < count; i++) {
       const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
       const copy = local(at_, hash(i + depth * 7919 + (env.numbers.i ?? 0) * 104729), placing);
-      if (empty) out.slots.push({ x: copy.frame.x, y: copy.frame.y });
-      for (const child of Object.values(arrangement.each)) walk(child, copy.frame, copy.env, depth + 1);
+      if (at === undefined ? empty : here(keys)) out.slots.push({ x: copy.frame.x, y: copy.frame.y });
+      for (const [key, child] of Object.entries(arrangement.each)) walk(child, copy.frame, copy.env, depth + 1, [...keys, key]);
     }
     // A nested path's guide, where this copy put it; the top one is the group's own guide.
     if (depth > 0 && count >= 2 && !steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false)) {
@@ -700,7 +703,7 @@ export function slotsOf(root: ArrangementRoot, registry: Registry): Slots {
     }
   };
   try {
-    walk(made as Made, { x: 0, y: 0, angle: 0, scale: 1 }, { numbers: {}, knobs: {}, values: {} }, 0);
+    walk(made as Made, { x: 0, y: 0, angle: 0, scale: 1 }, { numbers: {}, knobs: {}, values: {} }, 0, []);
   } catch {
     // A group that does not make (its own refusal is shown where it is edited) has no slots.
   }

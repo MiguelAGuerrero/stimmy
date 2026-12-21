@@ -33,7 +33,9 @@ The owner: "paths or arrangements automatically infer a dot when that's not the 
 - **Fitted to its slots** (`fitted`): a shape's size a third of the way to the next slot; a nested path or a moved group drawn in by a last step (`set x * k, y * k`) to reach under half way. Only ever smaller.
 - A nested path's guide is drawn inside each copy, fainter (`slotsOf(...).lines`).
 
-Not yet: a nested path's own steps and knobs in the focus bar (they are in All properties ›); a moved group's shapes are not resized, only its places; a copy holding more than one thing.
+**As built, step 175** (the owner: a path already holding a path had no Fill for its own copies): every path in a group is a level of its own. The holds row lists what each copy holds: a nested path a chip (`spiral ×6 ›`, "· empty" while it is) that opens it, with its own count, steps, ＋ Apply and holds row, its copies ringed in the scene (`slotsOf(root, registry, at)`), its bin taking it off every copy; a shape a chip to change or take off. ＋ Fill puts something *more* on each copy, beside what it holds (`addedAt`; `pathAt`, `withPathAt`, `takenOffAt` in `web/ui/compose.ts`), no longer the deepest path's only thing. A group's guide and slots are cleared from the scene when it is taken away (they stayed drawn: the clearing read the drawn key, which a rebuild had forgotten).
+
+Not yet: a moved group's shapes are not resized, only its places; the fitting step reads "set" on its chip.
 
 ## Stage 2 (not built)
 

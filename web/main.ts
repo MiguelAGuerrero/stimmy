@@ -1179,6 +1179,16 @@ function guidesFor(root: ArrangementRoot): Guide {
   }
   return guide;
 }
+/** A nested path's copies, in the group's frame, kept for the root they were worked out from: drawn every frame while it is chosen. */
+const copiesCache = new WeakMap<ArrangementRoot, Map<string, readonly GuidePoint[]>>();
+function copiesAt(root: ArrangementRoot, inner: readonly string[]): readonly GuidePoint[] {
+  let byPath = copiesCache.get(root);
+  if (byPath === undefined) copiesCache.set(root, (byPath = new Map()));
+  const key = inner.join("\u0000");
+  let points = byPath.get(key);
+  if (points === undefined) byPath.set(key, (points = slotsOf(root, LIBRARY, inner).slots.slice(0, MARKS_UP_TO)));
+  return points;
+}
 function drawGuides(): void {
   const live = world.entities[selected];
   const roots = live?.definition.arrangements;
@@ -1190,7 +1200,8 @@ function drawGuides(): void {
   // An empty path always shows in Edit: with nothing drawn on it, its guide is all there is to touch.
   const names = !on ? [] : focusGroup !== undefined ? [focusGroup] : focus.at !== "none" ? [] : Object.keys(roots).filter((name) => shell.showing("inspector") || guidesFor(roots[name]!).slots.length > 0);
   if (names.length === 0 && focus.at !== "part") {
-    if (guidesShown !== "") guideMark.replaceChildren();
+    // Cleared by what is there, not by the key: a rebuild forgets the key (taking a group away), and its marks must still go.
+    if (guideMark.childElementCount > 0) guideMark.replaceChildren();
     guidesShown = "";
     return;
   }
@@ -1216,13 +1227,17 @@ function drawGuides(): void {
     if (lines.length === 0 && marks.length === 0 && slots.length === 0) continue;
     // An opened step: the copies it acts on, ringed.
     let acted: string[] = [];
-    if (focus.at === "step" && typeof focus.step === "number" && focus.group === name) {
+    const chosenInner = "inner" in focus ? (focus.inner ?? []) : [];
+    if (focus.at === "step" && typeof focus.step === "number" && focus.group === name && chosenInner.length === 0) {
       const flags = copiesActedOn(root, focus.step, LIBRARY) ?? [];
       acted = marks.filter((_, i) => flags[i] === true);
+    } else if (chosenInner.length > 0 && "group" in focus && focus.group === name) {
+      // A nested path chosen: its copies ringed, wherever its holders put them.
+      acted = copiesAt(root, chosenInner).map(at);
     }
     // The chosen group's handles: its middle moves it, the round one turns it, the square scales it.
     let handles: (typeof drawn)[number]["handles"];
-    if ((focus.at === "group" || focus.at === "applying") && focus.group === name && places[pathName(name)] !== undefined) {
+    if ((focus.at === "group" || focus.at === "applying") && focus.group === name && chosenInner.length === 0 && places[pathName(name)] !== undefined) {
       let reach = 0;
       for (const p of [...lines.flat(), ...centres, ...slots]) reach = Math.max(reach, Math.hypot(p.x, p.y));
       const r = Math.max(reach * frame.scale, 36) + 22;
