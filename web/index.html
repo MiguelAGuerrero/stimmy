@@ -76,6 +76,28 @@
       .pick-item:first-child { background: #1d2140; }
       .pick-item small { margin-left: auto; color: var(--faint); font-size: var(--t-label); }
       #sceneView.picking canvas#view { cursor: crosshair; }
+      /* The tray (ui/tray.ts, docs/mockups/links.html): every driver, in Edit, under the scene; a chip armed, then a touch links it. */
+      .tray { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 var(--s3); box-sizing: border-box; background: linear-gradient(#0d0e1600, #0d0e16e6 40%); }
+      .tray[hidden] { display: none; }
+      .tray-find { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 20px; background: var(--raised); border: 1px solid var(--line2); color: var(--dim); }
+      .tray-field { flex: none; width: 110px; height: 36px; padding: 0 var(--s3); border-radius: 18px; background: #0a0b12; border: 1px solid var(--accent); color: var(--text); font-size: 16px; }
+      .tray-field[hidden] { display: none; }
+      .tray-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+      .tray-chips::-webkit-scrollbar { display: none; }
+      .tray-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-radius: 20px; background: var(--raised); border: 1px solid var(--line2); color: var(--text); font-size: 12.5px; white-space: nowrap; }
+      .tray-chip svg { color: var(--c); }
+      .tray-chip.armed { background: color-mix(in srgb, var(--c) 28%, #141623); border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
+      .tray-chip.dim { opacity: 0.45; }
+      .tray-rule { flex: none; width: 1px; height: 24px; background: var(--line2); }
+      .tray-none { color: var(--faint); font-size: var(--t-body); }
+      .pick-banner.aiming { background: #2a2150ee; border: 1px solid #b08cff; color: #efe8ff; }
+      .pick-banner.aiming .pick-done { background: #efe8ff; }
+      .pick-ring.target { border: 2px dashed #b08cffcc; }
+      .link-toast { position: absolute; left: var(--s3); right: var(--s3); top: var(--s3); z-index: 4; display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: var(--s1) var(--s1) var(--s1) var(--s3); box-sizing: border-box; border-radius: var(--r2); background: #171a2af5; border: 1px solid var(--line2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); color: var(--text); font-size: 12.5px; }
+      .link-toast[hidden] { display: none; }
+      .link-toast span { flex: 1; min-width: 0; }
+      .link-toast button { flex: none; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r1); background: none; color: var(--accent); font-weight: 600; }
+      body[data-mode="play"] .tray { display: none; }
       .selection-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }
       canvas#view { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .tabs { display: flex; gap: 2px; flex: none; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -834,6 +856,12 @@
       .learn-banner > span { flex: 1; min-width: 0; }
       .learn-banner b { color: #c99bff; }
       .learn-banner .reset { margin: 0; }
+      /* A driver armed in the tray: every property row is a target (docs/mockups/links.html, 5). */
+      #inspector.linking .link-target > summary, #inspector.linking .link-target > .num > .num-head { outline: 1.5px dashed #b08cffaa; outline-offset: -2px; border-radius: var(--r1); background: #b08cff12; cursor: copy; }
+      /* A behaviour is a tag on what it moves: its card shows only when a tag, or a toast's Change, opens it. */
+      #inspector details.behaviour:not([open]) { display: none; }
+      .tag.behaviour-tag.draggable { cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; height: 24px; }
+      .tag.behaviour-tag.drag { background: color-mix(in srgb, var(--c) 40%, transparent); color: #fff; box-shadow: 0 0 0 2px var(--c); }
       details.modulation.learnable > summary { outline: 1px dashed #5568d8; outline-offset: -2px; border-radius: var(--r1); cursor: copy; }
       details.modulation.learned > summary { outline: 1.5px solid var(--accent); outline-offset: -2px; border-radius: var(--r1); background: #151a3a; cursor: pointer; }
       ol.log { margin: 0; padding: 0; list-style: none; font: 12px ui-monospace, Menlo, Consolas, monospace; }

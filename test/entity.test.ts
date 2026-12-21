@@ -107,11 +107,11 @@ test("a preset is expanded under the key it is written with", () => {
   assert.deepEqual(buildNodes({ g: { preset: "gate", input: "note" } }, LIBRARY), gate("g", "note"));
 });
 
-test("a behaviour is on one of the entity's components, and moves only it and what hangs off it", () => {
+test("a behaviour is on one of the entity's components, and may move any of its properties (a shared motion)", () => {
   const on = (component: string, to: string) => ({ ...CIRCLE, racks: { b: { behaviour: "breathes", on: component, moves: [{ to }] } } }) as EntityDefinition;
   assert.doesNotThrow(() => instantiate(on("disc", "halo.alpha"), ["b"], LIBRARY), "the halo hangs off the disc");
   assert.throws(() => instantiate(on("square", "disc.radius"), ["b"], LIBRARY), /not one of its components/);
-  assert.throws(() => instantiate(on("halo", "disc.radius"), ["b"], LIBRARY), /which is not in it/);
+  assert.doesNotThrow(() => instantiate(on("halo", "disc.radius"), ["b"], LIBRARY), "one motion, shared by the halo and the disc");
   const named = { ...CIRCLE, racks: { b: { behaviour: "breathes", on: "disc", moves: [{ to: "disc.radius", from: "nothing" }] } } } as EntityDefinition;
   assert.throws(() => instantiate(named, ["b"], LIBRARY), /has no output "nothing"/);
 });

@@ -2353,6 +2353,20 @@ The owner: "Dragging the notes is very hard and inconsistent. Also, if we can ju
 
 Checked: type check, 466 tests (1 new: a sound pressed twice is two marks, both on the grid), build. On an emulated iPhone 13 with a loop of small circle and one of Chime: a tap 10 px beside a hit selects it ("Quantize hit"); ▸ moves only it a sixteenth; an empty tap clears the selection; ▸ then moves every hit of both loops; one Undo puts both back; Select all then ◂ moves everything; Chime's second press lands on a sixteenth. No page errors.
 
+### Step 154: link in two touches, a driver then a target (the owner's report)
+
+The owner: the editing is "awkward and all over the place"; "a couple of interactions" should assign a behaviour to a property or a whole component. Built after `docs/mockups/links.html`, with its recommended answers.
+
+- **The tray** (`web/ui/tray.ts`): in Edit, a strip under the scene, kept above any drawer. Its chips: the selected entity's motions (to share one), the library's motions (breathes, trembles, pulse, swell, swing, tint), the scene's inputs by their labels (beat, hold, build-up ...), and the sounds. A search at its start narrows them. A tap arms a chip; a tap on it again, or Cancel, puts it down. An input then a motion arms the motion played by that input ("trembles, played by hold").
+- **Touch 2:** while a chip is armed, pick mode is aimed (`Pick.aim`, `web/ui/pick.ts`): the banner says what is armed, every shape is outlined, and a touch links it; where shapes overlap, the list by the finger chooses. In the Inspector every property row is a target too (`linking` hook).
+- **What a pair writes** (`web/ui/links.ts`, pure, tested): a behaviour, the rack the engine has. On a whole shape a motion moves what it usually moves (`usualProperties`: a size, a glow's brightness, a line's width for a tremble, a colour for swing and tint; breathing also lifts a glow hung on it), at a starting amount (`startingAmount`: breathing 8% of a length's rest, as the circle's 6.4 px). An input becomes a pulse (a beat), a swell (a hold) or `follows` (a level). A motion already on the entity gains a move rather than a second rack; touched onto another entity, it is copied. A toast says what was made, with Change to open it.
+- **Sounds as drivers:** each playing sound also gives its words on inputs of its own (`soundInput`: "hit of sound <id>", `web/ui/sounds.ts`), so a link hears that sound alone. Nothing else listens to them.
+- **Tags:** a behaviour's tag on a property shows its amount and is dragged sideways to set it (160 px a span; `grab()` in `web/ui/number.ts` keeps the panels while it moves); a tap opens the behaviour's card. The cards show only when opened, and **+ Behaviour** is gone.
+- **The engine:** an entity now hears the scene inputs its assigned behaviours read (`hearsOf`, `src/scene/scene.ts`), as it did for mappings; a behaviour may move any property of its entity, so one motion is shared (`checkBehaviour`, `src/scene/entity.ts`); a `follows` expression, the plainest motion (`src/library/expressions/index.ts`).
+- **Not built:** swiping a tag away to unlink (the card's ✕ does it), a long press switching a tag to a mapping's set, Undo on the toast, a tray order by use.
+
+Checked: type check, 474 tests (8 new: links, and behaviours played by inputs), build. On an emulated iPhone 13: breathes then the small circle made "breathing 2 → disc size, glow brightness"; hold then trembles armed "trembles, played by hold"; hold then the size row made "hold swell"; the breathing tag dragged 80 px went from ±6.4 to ±46.4; a tag opened its card. On a 1280 × 800 desktop, breathes on the circle, Mandala, Tessellation (every tile, one link) and Hum, and a sound's pulse with the Graph open. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

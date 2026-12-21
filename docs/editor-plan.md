@@ -91,6 +91,8 @@ The debug panel's remaining text (timing, and node values that the Graph does no
 
 **As built (step 143):** as the mockup, with its recommended answers: pick is a button (the crosshair at the end of the crumb bar), a property is its own level, the drill-down is on the phone only while the sliders are everywhere, and the library's duration knobs got a max. Added: a search over the tiles and the component menu when an entity has more than 12 components. Not built: the swipe between components, one undo step for a drag, pick on the desktop.
 
+**As built (step 154): [mockups/links.html](mockups/links.html), link in two touches.** A tray of drivers under the scene in Edit (motions, inputs, sounds), then a touch on a shape (its usual properties) or a property row. Behaviours are tags on what they move: dragged for how much, tapped to open; their cards show only when opened, and + Behaviour is gone. Not built: swiping a tag to unlink, a tag switched to a mapping's set, Undo on the toast.
+
 ### The Inspector: the entity
 
 1. **Header:** an enable box, the entity's name, its shape and its parent.

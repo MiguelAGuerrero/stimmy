@@ -681,13 +681,15 @@ export function isWithin(definition: EntityDefinition, on: string, component: st
   return at !== undefined && Object.hasOwn(components, on);
 }
 
-/** A behaviour is on one of the entity's components, and moves only it and what is nested in it. */
+/**
+ * A behaviour is on one of the entity's components, where it was first
+ * linked; it may move any property of the entity, so one motion can be shared
+ * by several components (one breathing for the disc and the small dot beside
+ * it), as one LFO turns several knobs (docs/mockups/links.html).
+ */
 function checkBehaviour(definition: EntityDefinition, name: string, behaviour: BehaviourUse): void {
   const components = definition.components ?? {};
   if (!Object.hasOwn(components, behaviour.on)) throw new Error(`the behaviour "${name}" is on "${behaviour.on}", which is not one of its components`);
-  for (const move of behaviour.moves) {
-    if (!isWithin(definition, behaviour.on, move.to.split(".")[0]!)) throw new Error(`the behaviour "${name}" is on "${behaviour.on}" but moves "${move.to}", which is not in it`);
-  }
 }
 
 // ---------------------------------------------------------------- entities

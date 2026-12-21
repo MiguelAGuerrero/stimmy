@@ -43,8 +43,8 @@ test("adding a behaviour to the glow builds, and taking it away leaves the circl
   const built = instantiate(added, ["breathing", "tremble"], LIBRARY);
   assert.ok(built.patch.links.some((l) => l.from === "tremble.amount" && l.to === "glow.strength"));
   assert.deepEqual(withBehaviour(added, "tremble", undefined), { ...CIRCLE, racks: { ...CIRCLE.racks } });
-  // On the glow, it may not move the disc.
-  assert.throws(() => instantiate(withBehaviour(CIRCLE, "t", { ...use, moves: [{ to: "disc.radius" }] }), ["t"], LIBRARY), /not in it/);
+  // On the glow, it may move the disc too: one motion, shared (docs/mockups/links.html).
+  assert.doesNotThrow(() => instantiate(withBehaviour(CIRCLE, "t", { ...use, moves: [{ to: "disc.radius" }] }), ["t"], LIBRARY));
 });
 
 test("the card's example: redness tints while the disc's size, swept over its range, is past its line", () => {

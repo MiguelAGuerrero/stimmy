@@ -9,6 +9,7 @@
 // While a sound plays, its marks drive the entity it targets (`frame`), and
 // the page shows it as a generator on each word it marks.
 
+import { soundInput } from "./links.ts";
 import { inMemory, type SoundRecord, type SoundStore } from "../audio/store.ts";
 import { monoSamples, peaksOf, trimmed, type Player, type Space, type Span } from "../audio/player.ts";
 import { echoColour } from "../sources/fx.ts";
@@ -1086,7 +1087,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         lastLevels.set(record.id, levels);
         const values = { ...marked, ...levels };
         given.set(record.id, values);
-        out.push(values);
+        out.push(ownInputs(record.id, values));
       }
       // A voice that has ended is forgotten.
       for (const playing of following.keys()) if (!alive.has(playing)) following.delete(playing);
@@ -1098,7 +1099,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
           continue;
         }
         given.set(id, values);
-        out.push(values);
+        out.push(ownInputs(id, values));
       }
       return out;
     },
@@ -1148,4 +1149,16 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     },
     kits,
   };
+}
+
+/**
+ * What a sound gives, and the same again on inputs only it gives
+ * (`soundInput`, web/ui/links.ts), so a link from the tray can hear this
+ * sound alone (docs/mockups/links.html, 6). Broadcast as the rest are: only
+ * an entity with such a link listens.
+ */
+function ownInputs(id: string, values: Readonly<Record<string, number>>): Record<string, number> {
+  const out: Record<string, number> = { ...values };
+  for (const [word, value] of Object.entries(values)) out[soundInput(id, word)] = value;
+  return out;
 }
