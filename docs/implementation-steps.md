@@ -2297,6 +2297,17 @@ The owner, on Tessellation: "I'm not a fan of these really long lists. A sound s
 
 Checked: type check, 457 tests, build. On an emulated iPhone 13 in Tessellation, the wind-up's row reads "2.0 s · 1 hold (note), 1 beat (hit)". No page errors.
 
+### Step 150: Roll and Echo kept on single sounds, and the pad's scroll bar off the zones (the owner's report)
+
+The owner: "the effects are a little bit awkward to use ... they apply universally across all the sounds, where sometimes I just want to have it applied to a specific sound. Also, scrolling on large lists like this is awkward because the virtual scroll bar overlaps with the cards themselves." Asked, they chose: tap the effect, then tap the sounds; and an effect stays on a sound until removed.
+- **A tap on Roll or Echo arms it** (`web/ui/looper.ts`): the button glows and says "pick", the zones turn dashed, and a hint bar over them says "Tap sounds to roll them; tap again to stop", with All and Done. A zone tapped while armed takes the effect, or loses it, and plays nothing. Done, or the button tapped again, ends choosing.
+- **Kept on a zone until removed:** the zone shows ⟳ (roll) or ◌ (echo) and a brighter border; the button says "on 2". Its live acts and its loop roll or echo, and a loop made on it later rolls too. A sound kept rolling rolls while its zone is pressed and stops when the finger lifts (`endRepeat` in `web/sources/fx.ts`): a sound gives no release, so before it would have repeated until Roll was let go.
+- **Held, Roll and Echo work as before:** on the zones played meanwhile, or with none played, on everything; together with what is kept.
+- Loading another kit drops what was kept: its zones are other sounds.
+- **The scroll bar:** the zones leave 10 px on the right, with a stable gutter, so the bar never lies over them. The modifiers' small labels are shorter ("tap/hold", "hold, play") and cut with an ellipsis rather than spilling into the next button.
+
+Checked: type check, 458 tests (1 new: a roll kept on one zone repeats only it, and its repeat ends when the finger lifts), build. On an emulated iPhone 13 in Play: a tap on Roll shows the hint and "pick"; Bubble tapped shows ⟳; Done leaves Roll saying "on 1"; Echo held is momentary as before; the zones end 10 px before the scroll area's edge. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

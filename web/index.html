@@ -146,7 +146,17 @@
       @media (max-height: 500px) { #looper { left: auto; top: 0; width: min(46vw, 420px); height: auto; padding-top: calc(60px + env(safe-area-inset-top)); background: linear-gradient(90deg, #0b0c1200, #0b0c12e6 24px); } }
       @media (min-width: 800px) and (min-height: 501px) { #looper { left: 50%; right: auto; width: min(100vw, 720px); transform: translateX(-50%); } }
       .pad-empty { margin: auto; padding: 0 16px; text-align: center; font-size: 13px; color: #8a8fa8; }
-      .pad-zones { display: grid; grid-template-columns: repeat(var(--zone-columns, 2), minmax(0, 1fr)); grid-auto-rows: minmax(64px, 1fr); gap: 8px; align-content: stretch; }
+      /* Room on the right for the scroll bar, so it never lies over the zones (the owner's report, step 150). */
+      .pad-zones { display: grid; grid-template-columns: repeat(var(--zone-columns, 2), minmax(0, 1fr)); grid-auto-rows: minmax(64px, 1fr); gap: 8px; align-content: stretch; padding-right: 10px; scrollbar-gutter: stable; }
+      /* Roll and Echo kept on single zones: a mark on each, and while one is armed, the hint and dashed zones. */
+      .pad-zone.kept-roll, .pad-zone.kept-echo { border-color: #8f96ffaa; }
+      .pad-zone:not([data-fx=""])[data-fx]::after { content: attr(data-fx); position: absolute; left: 12px; bottom: 8px; color: #b8c0ff; font-size: 15px; letter-spacing: 4px; pointer-events: none; }
+      .pad-zone.arming { border-style: dashed; border-color: #8f96ff88; }
+      .pad-arm { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border-radius: 12px; background: #1e2448; border: 1px solid #8f96ff; color: #e4e6f0; font-size: 12px; }
+      .pad-arm[hidden] { display: none; }
+      .pad-arm-text { flex: 1; min-width: 0; }
+      .pad-arm button { flex: none; min-height: 32px; padding: 0 12px; border-radius: 10px; background: #151724; border: 1px solid #3a3f6c; color: #e4e6f0; font-size: 12px; }
+      .pad-arm .pad-arm-done { background: #343a80; border-color: #d0d4ff; }
       .pad-zone { position: relative; min-width: 0; border-radius: 16px; background: #12131cd9; border: 1px solid #262a3d; color: #e4e6f0; touch-action: none; outline: none; overflow: hidden;
         transition: background 0.12s, border-color 0.12s, box-shadow 0.12s; -webkit-touch-callout: none; }
       .pad-zone:focus-visible { box-shadow: 0 0 0 2px #8f96ff; }
@@ -177,7 +187,9 @@
       .zone-undo { font-size: 13px; border-color: #7cf0c0; color: #e4fff4; }
       .pad-mods { display: flex; gap: 8px; }
       .pad-mod { flex: 1; min-width: 0; min-height: 50px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; font-size: 14px; touch-action: none; }
-      .pad-mod small { font-size: 10px; color: #8a8fa8; white-space: nowrap; }
+      .pad-mod small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 10px; color: #8a8fa8; white-space: nowrap; }
+      .pad-mod.arming { background: #343a80; border-color: #d0d4ff; box-shadow: 0 0 18px #8f96ff66; }
+      .pad-mod.kept small { color: #c8d0ff; }
       .pad-mod.loop { flex: 1.5; border-color: #ff5c6c88; }
       .pad-mod.held { background: #343a80; border-color: #d0d4ff; box-shadow: 0 0 18px #8f96ff66; }
       .pad-mod.loop.held { background: #3a1219; border-color: #ff5c6c; box-shadow: 0 0 18px #ff5c6c66; }
