@@ -2046,6 +2046,19 @@ On an emulated iPhone:
 - Chime, which has no slide, hides Time and Snap.
 - Keep and Remake still work. No page errors.
 
+### Step 135: the Sounds panel's messages on a line of their own, and a play's failure explained (the owner's report)
+
+The owner sent a screenshot: "Couldn't play" and a long sound name squeezed into a narrow column left of Even out, Make and Import, and the message said nothing of why.
+- **Where:** the status is now a full-width line under the bar, above the list, and takes no room when it has nothing to say (`.status:empty`). The bar's buttons keep their row. This undoes 45.L4's fixed line: a message coming and going now moves the list by its height, which the owner chose over a cramped column.
+- **What it says:** a play can fail in three places, and each says its own:
+  - its file can't be read from storage (the browser may have cleared it): delete it and import it again;
+  - this browser can't decode its format: convert it to MP3, M4A or WAV and import it again;
+  - the audio didn't start: tap ▶ again, or reload.
+  Reading and decoding are marked where they fail (`PlayFailure`), and `playFailure` words the message.
+- **Caught in checking:** Make and Import were hidden whenever the chosen sound had no lanes: the clip editor's "No lanes yet" row is an `.empty` too, and matched the rule meant for the panel's empty state. The rule now looks only at the panel's own `> .empty`.
+
+Checked: type check, 431 tests, build. On an emulated iPhone, a sound kept with bytes that are not audio says the decode message on its own line under Make and Import.
+
 ## Not built yet, or open
 
 | Item | Status |

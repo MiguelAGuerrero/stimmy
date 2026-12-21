@@ -187,6 +187,23 @@ export interface Sounds {
   stop(id: string): void;
 }
 
+/** Where playing a sound went wrong: reading its file from storage, or decoding its audio. */
+class PlayFailure extends Error {
+  readonly stage: "read" | "decode";
+  constructor(stage: "read" | "decode", cause: unknown) {
+    super(stage, { cause });
+    this.stage = stage;
+  }
+}
+
+/** What to tell the person when a sound would not play: what went wrong, and what to do about it. */
+export function playFailure(name: string, error: unknown): string {
+  const stage = error instanceof PlayFailure ? error.stage : "play";
+  if (stage === "read") return `${name} won't play: its file is missing from this device's storage (the browser may have cleared it). Delete it and import it again.`;
+  if (stage === "decode") return `${name} won't play: this browser can't read its audio format. Convert it to MP3, M4A or WAV and import it again.`;
+  return `${name} won't play: the audio didn't start. Tap ▶ again; if it keeps happening, reload the page.`;
+}
+
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
   container.innerHTML = `
     <div class="sounds-bar">
@@ -194,8 +211,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       <button type="button" class="make" title="Make a sound in the synthesizer">Make</button>
       <button type="button" class="import icon-button" aria-label="Import a sound" title="Import a sound"></button>
       <input type="file" accept="${ACCEPT}" hidden>
-      <p class="status" role="status"></p>
     </div>
+    <p class="status" role="status"></p>
     <p class="kept" hidden></p>
     <p class="hint" hidden>No sound? Check the silent switch.</p>
     <div class="empty" hidden>
@@ -238,7 +255,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   const evenButton = $<HTMLButtonElement>(".even");
 
   const say = (text: string, ...actions: { label: string; act: () => void }[]): HTMLButtonElement[] => {
-    status.replaceChildren(text);
+    // An empty message leaves no text node, so the line takes no room (:empty).
+    if (text === "") status.replaceChildren();
+    else status.replaceChildren(text);
     return actions.map(({ label, act }) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -261,7 +280,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
    */
   const bufferOf = (record: SoundRecord) => {
     let buffer = buffers.get(record.id);
-    if (buffer === undefined) buffer = player.decode(record.bytes).then((decoded) => trimmed(decoded, record.length));
+    if (buffer === undefined) {
+      // Each step's failure is marked with where it happened, so the message can say why (playFailure).
+      buffer = record.bytes.arrayBuffer().then(
+        (bytes) => player.decode(new Blob([bytes])).then((decoded) => trimmed(decoded, record.length), (error) => Promise.reject(new PlayFailure("decode", error))),
+        (error) => Promise.reject(new PlayFailure("read", error)),
+      );
+    }
     // The most recently used last; the oldest that is not playing goes first.
     buffers.delete(record.id);
     buffers.set(record.id, buffer);
@@ -537,10 +562,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const words = wordsOf(record);
       if (words.length > 0 && hooks.heardBy(words).length === 0) say(`Nothing in the scene listens to ${record.name}'s marks.`);
       hooks.changed();
-    } catch {
+    } catch (error) {
       buffers.delete(record.id);
       resumed?.undo();
-      say(`Couldn't play ${record.name}.`);
+      say(playFailure(record.name, error));
     }
     show();
     animate();
