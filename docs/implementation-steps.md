@@ -2262,7 +2262,16 @@ The owner, on a phone, after step 144: "I lost the ability to assign signals to 
 
 Checked: type check, 453 tests, build. On an emulated iPhone 13: Soft is loaded at the first visit and the list shows its four sounds with their marks; Bubble chosen, then ↑, moves it first (kept as Soft (yours)); Pop unticked under ⋯ leaves the list; All sounds shows all four again, and the Play chip says All sounds. No page errors.
 
-### Step 146: loops land strictly on the grid and last whole bars (the owner's request)
+### Step 146: the Sounds panel's toolbar in one row (the owner's report)
+
+The owner: the Make button "seems out of place or not polished". It was a bordered text button beside a bare Import icon, and with Even out, the status and the kit picker the bar wrapped, leaving Make alone on a second row.
+- **One row** on a phone, a small phone and a desktop: the kit picker and ⋯ on the left; Even out, Make and Import on the right, one height, border and radius, ⋯ matched to them.
+- **Make is the main action:** the accent's border and fill, its label kept. Even out is an icon on a phone, labelled on a desktop. Each keeps its name for a screen reader.
+- **What the panel says** ("blip kept ...", Undo) is on a row of its own under the toolbar, and takes no room when there is nothing to say.
+
+Checked: build; on an emulated iPhone 13, iPhone SE and a 1280 px desktop, every control of the toolbar sits on one row, 44 px high. No page errors.
+
+### Step 147: loops land strictly on the grid and last whole bars (the owner's request)
 
 The owner: "Sometimes when using the looper, my beats don't come out in sync of what I want them to." Asked, they said hits land a bit early or late and the loop's length is off. A plan for a loop editor was drawn first (`docs/loop-editor-plan.md`, mockup `docs/mockups/loop-editor.html`); of its two open questions the owner decided: "Recording should be strict to grid alignment and loop lengths should be whole bars."
 - **Strict** (`alignAdaptive(…, strict)`, `web/sources/tempo.ts`): with the grid on, every hit's start lands on the nearest line of its beat's grid however far off it was played. Before, a hit further than the tolerance stayed as played. Each beat still chooses eighths, sixteenths or triplets; strict, a far tap counts by its real distance, so the grid nearest it wins rather than the plainest pulling it onto the hit before it. A release or a change of strength still moves only when close to a line, so a hold keeps about the length it was played.

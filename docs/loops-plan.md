@@ -117,7 +117,7 @@ Mockup: [mockups/tempo.html](mockups/tempo.html). Loops are timed in beats on on
 
 **As built (step 82): the grid adapts.** Each beat chooses eighths, sixteenths or eighth triplets, whichever fits all its taps best with the plainest preferred; a tap far from every line stays as played; lines are whole ticks, 12 a beat. The button reads grid auto or grid off.
 
-**As built (step 146): strict, and whole bars.** The owner chose both: every hit's start lands on its beat's grid however far off it was played (releases still only when close), and a loop's length is fitted to whole bars: 1 or 2 beats repeat to fill one, others go to the nearest bar, a hit past a shortened end dropped as the pattern played again. The button reads grid on or grid off.
+**As built (step 147): strict, and whole bars.** The owner chose both: every hit's start lands on its beat's grid however far off it was played (releases still only when close), and a loop's length is fitted to whole bars: 1 or 2 beats repeat to fill one, others go to the nearest bar, a hit past a shortened end dropped as the pattern played again. The button reads grid on or grid off.
 
 ## The next stage: what DJ tools and loopers teach
 

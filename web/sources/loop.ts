@@ -213,7 +213,7 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
 }
 
 /**
- * A loop fitted to whole bars of `bar` beats (the owner, step 146: loops are
+ * A loop fitted to whole bars of `bar` beats (the owner, step 147: loops are
  * whole bars, so they never slide against the measure).
  *   shorter than a bar, and a bar is whole copies of it (1 or 2 beats in 4):
  *     it repeats to fill the bar, and keeps what it was made from, so ½
