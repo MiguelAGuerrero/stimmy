@@ -7,7 +7,10 @@
 // fading out to make room. Stopping fades out over a few milliseconds, so it
 // does not click. A voice plays a part of its buffer (a trimmed sound's part,
 // or a selection being heard). A sound set to loop plays its part round and
-// round, without a seam, until stopped.
+// round, without a seam, until stopped. Every voice and the reverb go out
+// through the master bus and its limiter (master.ts).
+
+import { masterOf } from "./master.ts";
 
 export interface Playing {
   readonly id: string;
@@ -153,7 +156,7 @@ export function createPlayer(): Player {
       const buffer = ctx.createBuffer(channels.length, channels[0]!.length, ctx.sampleRate);
       channels.forEach((samples, c) => buffer.getChannelData(c).set(samples));
       convolver.buffer = buffer;
-      convolver.connect(ctx.destination);
+      convolver.connect(masterOf(ctx));
       reverb = { ctx, input: convolver };
     }
     return reverb.input;
@@ -245,7 +248,7 @@ export function createPlayer(): Player {
     node.playbackRate.value = rate;
     const gain = ctx.createGain();
     gain.gain.value = Math.min(LOUDEST, Math.max(0, strength));
-    if (space === undefined || (space.wet <= 0 && space.cutoff >= ctx.sampleRate / 2)) node.connect(gain).connect(ctx.destination);
+    if (space === undefined || (space.wet <= 0 && space.cutoff >= ctx.sampleRate / 2)) node.connect(gain).connect(masterOf(ctx));
     else {
       // Darker first, then out both ways: straight, a little quieter the wetter it is, and to the reverb.
       const tone = ctx.createBiquadFilter();
@@ -255,7 +258,7 @@ export function createPlayer(): Player {
       node.connect(tone).connect(gain);
       const dry = ctx.createGain();
       dry.gain.value = 1 - space.wet / 2;
-      gain.connect(dry).connect(ctx.destination);
+      gain.connect(dry).connect(masterOf(ctx));
       const send = ctx.createGain();
       send.gain.value = space.wet;
       gain.connect(send).connect(reverbOf(ctx));

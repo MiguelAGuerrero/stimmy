@@ -2413,7 +2413,21 @@ After the audit (`docs/generators-research.md`), the owner took its defaults: ge
 
 Checked: type check, tests (7 new), build. On an emulated iPhone 13 in Play: Echo armed, Bubble kept (◌, "on 1"), Bubble tapped four times; the Debug section then showed the effects' lateness from 20 echoes. Step 151's check passed again (arming, ⟳ on Bubble, Echo held momentary, no label overflow). Zones do not move while arming. No page errors.
 
-### Step 159: form, one parametric shape
+### Step 159: robustness, the audit's first five fixes
+
+The owner asked to build the first of the next steps in `docs/architecture-audit.md`: fixes 1 to 4 and 11, each one that stops a freeze, a stuck shape or a clipped burst.
+
+- **A refused edit to a copy leaves its group as it was** (finding 1, `replaceEntity` in `src/scene/scene.ts`). Every copy is built aside first; the group is swapped only when all are built, and put back if making the lanes fails. Before, the group was deleted first, and a refused edit to one tile of a study left every later step throwing.
+- **No non-finite value is read in or kept** (finding 2, `src/core/finite.ts`). A step reads an input that is NaN or ±Infinity as 0 (`finiteInput`), in the bound step, the reference step and every column a scene or pool writes into lanes; `gather` does not hear a signal that is not a finite number, so it cannot spoil another merged with it. `previous` and `latch` keep their last finite value (`keepFinite`), the same in all three steps, so a property limited in rate, or any loop through `previous`, recovers on the next good step.
+- **A master bus with a limiter** (finding 3, `web/audio/master.ts`). Every live sound, the reverb, the scene's voices and the synthesizer's audition go out through one gain at about −3 dB and a limiter at −2 dB (ratio 20, 1 ms attack), one per audio context, in place of `ctx.destination`. Offline bakes keep their own ceiling.
+- **The scene comes back after the GPU is lost** (finding 4, `makeRenderer` in `web/main.ts`). On a lost device or context, a new renderer is made on the same canvas (for WebGL once the browser restores the context) and draws the scene as it was; the scene lives in the engine, so nothing is lost. `document.body.dataset.gpuRecovered` counts recoveries.
+- **Plucks capped** (finding 11, `web/audio/voices.ts`). At most 4 struck notes of one voice and 16 in all ring at once, the oldest fading out in 12 ms to make room; two strikes of one voice within 8 ms are one; and once 16 started together (a ripple through many copies) the rest are not made at all. A NaN strength no longer reaches the envelope.
+
+Not done here: scheduling plucks at the step's time belongs with musical time on the audio clock (finding 7).
+
+Checked: type check, 497 tests after merging step 158 (6 new here: a refused group edit leaves the group stepping and a good edit after it works; NaN and Infinity in the bound and reference steps, a latch and a loop through `previous` recovering; the same in lanes, one lane's NaN leaving the other alone; a NaN signal not spoiling another; every voice reaching the speakers through the master gain and limiter), build. The bench is unchanged within its noise. On an emulated iPhone 13: the circle, Hum and the tessellation run and take taps with no page errors; the circle's WebGL context lost with `WEBGL_lose_context` shows the browser's lost face, and once restored the circle and its halo are drawn again and go on moving.
+
+### Step 160: form, one parametric shape
 
 The owner, on making "aesthetically pleasing concepts" quickly: shapes are parametric for now (docs/components-plan.md, question 3). Built after the plan's "Form".
 
@@ -2421,9 +2435,9 @@ The owner, on making "aesthetically pleasing concepts" quickly: shapes are param
 - **Drawn as a distance field** (`web/render/shapes.ts`): the radius along the ray, divided by how steeply the edge runs across it there, so sharp points keep a soft edge of about a pixel. Its farthest radius over a turn (`formPeak`) is worked out on the CPU and kept, so the radius means the same for every form. Its numbers do not fit the row's four floats with its turn, so `points`, a whole number, carries the turn as its fraction.
 - **Differs from the plan:** the superformula's two exponents are one, `round`, for the same reason; every preset was chosen with them equal.
 
-Checked with step 160.
+Checked with step 161.
 
-### Step 160: formulas, arrangements, and the library's entries
+### Step 161: formulas, arrangements, and the library's entries
 
 The owner: "taste is functional expression … ultimately it allows any placement of x, y. We just have tools to make that easier"; counts fixed for now; and recipes "are just pre-built expressions or formulas … part of a larger library and specification". Built after the plan's "The model" and "The library", folded (every formula worked out once).
 
@@ -2436,7 +2450,7 @@ Differs from the plan: knobs are not yet linkable; a count of 1 still numbers it
 
 Checked: type check, 502 tests (18 new: the formula's precedence and refusals, hash, frames composed and values handed down, knobs kept in range, an entry using itself, the budget, every entry expanding, the honeycomb, expanding again after a change, Garden; four for form), build, bench. On an emulated iPhone 13: Garden draws its forms, the mandala turns.
 
-### Step 161: Components in the Inspector
+### Step 162: Components in the Inspector
 
 Built after the plan's "In the Inspector" and the owner's "add it to the Inspector and call it Components".
 
@@ -2460,7 +2474,7 @@ Checked: type check, 508 tests (6 new), build. On an emulated iPhone 13 in Garde
 | Mappings: snap to the beat, feeds as mappings, parameters as macros, one sound only (docs/mappings-plan.md) | Mappings with set, nudge, toggle and hold built (step 97); these are not |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (the swing behaviour's `amount`: calm, excited, settle), readable anywhere as `"excitement.amount=excited"` (step 88) |
-| A formula node: text such as `radius / 80 - 1` that compiles to primitives | Formulas are parsed and worked out once for arrangements (step 160, `src/scene/formula.ts`); compiling one to primitives, so a knob can be linked, is not built |
+| A formula node: text such as `radius / 80 - 1` that compiles to primitives | Formulas are parsed and worked out once for arrangements (step 161, `src/scene/formula.ts`); compiling one to primitives, so a knob can be linked, is not built |
 | A property schema derived from the renderer's shapes | Built as component kinds (step 62): each kind lists its typed properties. Not yet: the engine refusing a link between types that do not fit |
 | Compound shapes | Several components per entity, each drawn (step 62). A smooth union of shapes is still deferred |
 | Event payloads inside the core's `history` node | Events from the events module carry values; the core's `history` still records times only |

@@ -19,7 +19,7 @@
 // of its lane. Nothing is shared between lanes: each moves only while it lives.
 
 import type { Patch } from "../core/index.ts";
-import { createLanes, createState, laneView, stepLanes, type Lanes, type State } from "../core/index.ts";
+import { createLanes, createState, finiteInput, laneView, stepLanes, type Lanes, type State } from "../core/index.ts";
 
 export interface Instance {
   /** Its lane in the pool's lanes. */
@@ -108,7 +108,7 @@ function stepMarked(pool: Pool, dt: number): void {
   for (const instance of pool.instances) {
     if (live[instance.lane] === 0) continue;
     any = true;
-    for (const input in lanes.inputs) lanes.inputs[input]![instance.lane] = instance.inputs[input] ?? 0;
+    for (const input in lanes.inputs) lanes.inputs[input]![instance.lane] = finiteInput(instance.inputs[input]);
   }
   if (!any) return;
   stepLanes(lanes, dt, live);
