@@ -88,6 +88,8 @@ Before committing: type check, tests, build, and check the page in a headless br
 
 ## Branches and deploy
 
-Work on `claude/friendly-heisenberg-c6wyxp` and push to both it and `main`. Every push to `main` runs `.github/workflows/pages.yml`, which tests, builds and publishes to https://miguelaguerrero.github.io/stimmy/.
+Every finished feature or fix lands in `main` without asking the owner: this is their standing approval to push there. Commit on the session's own branch (`claude/friendly-heisenberg-c6wyxp` if it has none), run the checks above, then push to both that branch and `main`, as a fast-forward (merge `origin/main` first if it has moved; never force). The exception: when the owner explicitly asks for something to be staged, keep it on a worktree with a branch of its own, and off `main` until they say so.
+
+Every push to `main` runs `.github/workflows/pages.yml`, which tests, builds and publishes to https://miguelaguerrero.github.io/stimmy/.
 
 The site is an installable app (PWA): `web/public/` holds the manifest, icons and service worker (`sw.js`), copied as they are into `dist/`. The worker reads `dist/asset-manifest.json`, which `npm run build` writes; keep that flag in the build script. It registers only in the built site, so test offline behaviour with `npm run build` and a static server, not `npm run dev`.
