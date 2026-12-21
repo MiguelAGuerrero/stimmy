@@ -2046,6 +2046,15 @@ On an emulated iPhone:
 - Chime, which has no slide, hides Time and Snap.
 - Keep and Remake still work. No page errors.
 
+### Step 135: audio whose clock stands still is made anew (the owner's report)
+
+The owner: with a freshly imported sound, playback "would work once, and then when trying to press play, it doesn't have any audio playback." Their screenshot shows the clip editor with Stop showing and the playhead at 0: the player thought the sound was playing, but the audio clock was not moving. Not reproduced on a device; the likely cause is iOS leaving the audio saying it is running while its clock stands still (after the file picker, which can take the audio for its own preview). Step 71 made the audio anew only when it was `interrupted`, or asked to start and had not, so audio that said it was running was never mended.
+- **Each gesture reads the audio clock** (`wake`, `web/audio/player.ts`): if the audio is running and its clock has not moved at all since a gesture more than 0.4 s before (`STALLED_FOR`), it is stuck, and it is made anew there, as step 71 does. Every voice plays on from where it was heard (its start, if nothing was heard).
+- The clock is read afresh whenever the audio starts or stops, or the page is shown or hidden, so audio just resumed is not taken as stuck.
+- In practice, the first tap after the audio sticks (Stop, or Play again) mends it, and the sound plays.
+
+Checked: type check, 429 tests, build. In Chromium, with an audio clock made to stand still while saying it ran: the play stayed at 0; the next tap made the audio anew, and the sound went on, 0.51 s in after half a second; taps while the clock ran made nothing anew. On an emulated iPhone 13 the page loads with no errors.
+
 ## Not built yet, or open
 
 | Item | Status |

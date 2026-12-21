@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<!--
+  A static mockup of the level lane's controls on a phone, after the owner's
+  report: with a segment chosen, its curve picker and a wobble's three
+  sliders pushed the lane out of view, so a change could not be seen as it
+  was made. Here the controls move onto the lane itself, and what is left
+  fits under it in two short rows, so the lane never scrolls away.
+  Not the app: nothing is edited. The sound and values are invented; the
+  curve is drawn with the lane's own wobble (web/sources/levels.ts,
+  wobbleSwing). The small script only draws the frames from the data below.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy sounds: the lane's controls on the lane (mockup)</title>
+<style>
+  :root {
+    --bg: #07070c; --panel: #0d0d15; --panel2: #161824; --tile: #1c1f30; --line: #262a3d; --line2: #2e3250; --text: #d8d8e0; --dim: #8a8fa8;
+    --accent: #8a9aff; --moment: #ff8c9a; --span: #7fb0ff; --level: #6bdfb0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 14px system-ui, -apple-system, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  .lede { max-width: 1100px; color: var(--dim); font-size: 13px; line-height: 1.5; margin: 0 0 20px; }
+  .lede b, figcaption b, .summary b { color: var(--text); }
+  .row { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  figure { margin: 0; width: 390px; }
+  figcaption { margin-top: 12px; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  figcaption .tag { display: inline-block; padding: 1px 6px; margin-right: 4px; border-radius: 4px; font-size: 11px; font-weight: 600; background: #2b3258; color: #fff; }
+  figcaption .tag.bad { background: #4a1f28; color: var(--moment); }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The phone: the scene above, the sound editor's sheet below, as on the owner's iPhone. */
+  .phone { position: relative; width: 390px; height: 844px; overflow: hidden; border: 1px solid #333; border-radius: 40px; background: #000; display: flex; flex-direction: column; }
+  .scene { height: 205px; flex: none; display: grid; place-items: center; background: radial-gradient(circle at 50% 50%, #18213a 0, #000 62%); }
+  .scene i { width: 150px; height: 150px; border-radius: 50%; background: #a8c4f4; box-shadow: 0 0 0 30px #0000, 0 0 0 31px #ffffff30; }
+  .sheet { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); }
+  .top { display: flex; align-items: center; gap: 4px; height: 50px; padding: 0 10px; border-bottom: 1px solid var(--line); flex: none; }
+  .top .name { flex: 1; font-weight: 600; font-size: 15px; }
+  .top .back { color: var(--accent); font-size: 18px; width: 22px; }
+  .top .ghost { width: 34px; display: grid; place-items: center; color: var(--dim); }
+  .top .preview { height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: 8px; background: var(--tile); font-size: 14px; }
+  .body { position: relative; flex: 1; min-height: 0; overflow: hidden; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .jobs { display: grid; grid-template-columns: repeat(3, 1fr); height: 66px; flex: none; border-top: 1px solid var(--line); }
+  .jobs span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: var(--dim); border-top: 2px solid transparent; }
+  .jobs span em { font-style: normal; font-size: 10px; }
+  .jobs span.on { color: #fff; border-top-color: var(--accent); background: #171a2c; }
+
+  /* The wave and the lane. */
+  .wave { position: relative; height: 40px; border-radius: 8px; background: #0e0f18; border: 1px solid #23263a; overflow: hidden; flex: none; }
+  .lane { position: relative; height: 196px; border-radius: 8px; background: #12131f; border: 1px solid #23263a; flex: none; overflow: visible; }
+  .lane > svg, .wave > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .lane .label { position: absolute; right: 8px; top: 6px; font-size: 11px; color: var(--level); }
+  .ticks { position: absolute; top: 2px; left: 6px; right: 6px; display: flex; justify-content: space-between; font-size: 10px; color: #ffffff50; }
+
+  /* The toolbar, one row: the wand joins it (it was a full-width button). */
+  .bar { display: flex; align-items: center; height: 44px; border: 1px solid var(--line2); border-radius: 10px; background: var(--panel2); flex: none; padding: 0 4px; }
+  .bar b { width: 40px; height: 36px; display: grid; place-items: center; border-radius: 8px; color: var(--text); font-weight: 400; }
+  .bar b.on { background: #2b3258; outline: 1px solid var(--accent); }
+  .bar b.wand { color: #ffc46b; }
+  .bar .sep { width: 1px; height: 26px; background: var(--line2); margin: 0 4px; }
+  .bar .fill { flex: 1; }
+
+  /* The chosen segment's row: six curves as icons, in one row, under the lane. */
+  .curves { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; flex: none; }
+  .curves span { height: 40px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line2); background: var(--tile); color: var(--dim); }
+  .curves span.on { border-color: var(--level); color: var(--level); background: #163028; }
+  .curves svg { width: 34px; height: 20px; }
+  /* Scrub chips: a number you drag sideways, or tap to type. */
+  .chips { display: flex; gap: 6px; flex: none; }
+  .chip { flex: 1; height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel2); font-size: 12px; color: var(--dim); }
+  .chip b { font: 600 14px ui-monospace, Menlo, monospace; color: var(--text); }
+  .chip.live { border-color: var(--level); }
+  .chip.live b { color: var(--level); }
+  .chip .arrows { color: #ffffff40; font-size: 10px; }
+  .which { font-size: 13px; color: var(--level); display: flex; justify-content: space-between; flex: none; }
+  .which span { color: var(--dim); }
+  .note { font-size: 12px; color: var(--dim); line-height: 1.4; }
+
+  /* Today's frame: the detail as it is. */
+  .old-curves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .old-curves span { height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 8px; border: 1px solid var(--line2); background: var(--tile); font-size: 11px; color: var(--dim); }
+  .old-curves span.on { border-color: var(--level); color: var(--level); background: #163028; }
+  .old-curves svg { width: 34px; height: 18px; }
+  .slider { display: grid; grid-template-columns: 5.5em 1fr 3em; align-items: center; gap: 8px; height: 46px; font-size: 13px; }
+  .slider i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--v), #ddd var(--v)); position: relative; }
+  .slider i::after { content: ""; position: absolute; left: calc(var(--v) - 12px); top: -9px; width: 24px; height: 24px; border-radius: 12px; background: #fff; }
+  .slider output { text-align: right; color: var(--dim); }
+  .scrolled { position: absolute; inset: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; transform: translateY(-190px); }
+  .cut { position: absolute; left: 0; right: 0; top: 0; height: 14px; background: linear-gradient(#0d0d15, #0d0d1500); z-index: 2; }
+
+  /* Floating callouts on the lane. */
+  .bubble { position: absolute; transform: translate(-50%, -100%); padding: 5px 9px; border-radius: 8px; background: #e9ecf5; color: #10121c; font: 600 12px ui-monospace, Menlo, monospace; white-space: nowrap; box-shadow: 0 4px 14px #0008; z-index: 3; }
+  .bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: #e9ecf5; }
+  .callout { position: absolute; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: #262a40; border: 1px solid #3a4068; box-shadow: 0 6px 18px #000a; z-index: 3; }
+  .callout b { white-space: nowrap; min-width: 34px; height: 32px; padding: 0 6px; display: grid; place-items: center; border-radius: 7px; font: 600 13px ui-monospace, Menlo, monospace; color: var(--text); }
+  .callout b.v { background: #12131f; color: var(--level); }
+  .callout b.del { color: var(--moment); }
+  .finger { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: #ffffff22; border: 2px solid #ffffff60; z-index: 4; }
+  .pin { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: linear-gradient(#0d0d1500, #0d0d15); }
+  .pinned-shadow { box-shadow: 0 10px 14px -8px #000; position: relative; z-index: 2; background: var(--panel); display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; }
+  .summary { max-width: 1100px; margin-top: 28px; color: var(--dim); font-size: 13px; line-height: 1.55; }
+  .summary h2 { color: var(--text); font-size: 15px; margin: 18px 0 6px; }
+  .summary table { border-collapse: collapse; margin-top: 6px; }
+  .summary td, .summary th { padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .summary th { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>The lane's controls, on the lane</h1>
+<p class="lede">
+  <b>The owner's report:</b> "I can't see the diagram when trying to control it." Choosing a segment showed a 3×2 curve picker and three full-width sliders under the lane. With the scene above, that sheet scrolls, and the curve being shaped leaves the screen.
+  <b>The proposal:</b> each control goes where it acts. A wobble is shaped by handles on its own curve, the curve is chosen from one row of icons right under the lane, and the numbers sit in a single row of chips you drag. The toolbar takes the wand. All of it fits under the lane, so the lane never scrolls, and every change is seen as it is made.
+</p>
+
+<div class="row">
+  <!-- 1. Today -->
+  <figure>
+    <div class="phone">
+      <div class="scene"><i></i></div>
+      <div class="sheet">
+        <div class="top"><span class="back">‹</span><span class="name">sakuyas-world</span><span class="ghost">↶</span><span class="ghost">↷</span><span class="ghost">•••</span><span class="preview">▶ Preview</span></div>
+        <div class="body">
+          <div class="scrolled">
+            <div class="wave"><svg data-wave></svg></div>
+            <div class="lane"><svg data-lane='{"chosen":1}'></svg></div>
+            <div class="bar"><b>▶</b><b>1×</b><b>⟳</b><span class="sep"></span><b>+</b><b>⚑</b><b class="on">⋓</b><span class="fill"></span><b>－</b><b>＋</b><b>⛶</b></div>
+            <div class="bar" style="justify-content:center;gap:10px;color:#fff"><span style="color:#ffc46b">✦</span> Trace loudness</div>
+            <div class="which">◢ amount (expression) from 0.26 s to 3.58 s</div>
+            <div class="old-curves" data-old-curves></div>
+            <div class="slider" style="--v:22%"><span>Cycles</span><i></i><output>4</output></div>
+            <div class="slider" style="--v:30%"><span>Depth</span><i></i><output>0.15</output></div>
+            <div class="slider" style="--v:25%"><span>Damping</span><i></i><output>2</output></div>
+          </div>
+          <div class="cut"></div>
+        </div>
+        <div class="jobs"><span>✂<br>Trim</span><span class="on">≡ Lanes<em>1 input</em></span><span>◉ Heard by<em>2 entities</em></span></div>
+      </div>
+    </div>
+    <figcaption><span class="tag bad">Today</span> The detail is 330 px tall; the sheet has about 450 under its title. Moving a slider means the curve it moves is off the top. The wand's full-width button and the 52 px curve tiles take room that the lane needs.</figcaption>
+  </figure>
+
+  <!-- 2. A segment chosen -->
+  <figure>
+    <div class="phone">
+      <div class="scene"><i></i></div>
+      <div class="sheet">
+        <div class="top"><span class="back">‹</span><span class="name">sakuyas-world</span><span class="ghost">↶</span><span class="ghost">↷</span><span class="ghost">•••</span><span class="preview">▶ Preview</span></div>
+        <div class="body">
+          <div class="wave"><svg data-wave></svg></div>
+          <div class="lane"><span class="label">◢ amount</span><svg data-lane='{"chosen":1,"handles":true}'></svg></div>
+          <div class="bar"><b>▶</b><b>1×</b><b>⟳</b><span class="sep"></span><b>+</b><b>⚑</b><b class="on">⋓</b><b class="wand">✦</b><span class="fill"></span><b>－</b><b>＋</b><b>⛶</b></div>
+          <div class="which">Wobble, 0.26 s → 3.58 s <span>tap a curve to change it</span></div>
+          <div class="curves" data-curves="wobble"></div>
+          <div class="chips">
+            <div class="chip">Cycles <b>4</b><span class="arrows">◂▸</span></div>
+            <div class="chip">Depth <b>0.15</b><span class="arrows">◂▸</span></div>
+            <div class="chip">Damping <b>2</b><span class="arrows">◂▸</span></div>
+          </div>
+        </div>
+        <div class="jobs"><span>✂<br>Trim</span><span class="on">≡ Lanes<em>1 input</em></span><span>◉ Heard by<em>2 entities</em></span></div>
+      </div>
+    </div>
+    <figcaption><span class="tag">1 · Chosen</span> The chosen segment is lit and the rest of the lane is dimmed. Its wobble has <b>two handles on the curve</b>: the first crest (◆) and the envelope's tail (●), with the envelope dashed. Under the lane, <b>one row of six curve icons</b> (40 px, labels in their accessible names) and <b>three scrub chips</b>. The wand moves into the toolbar. Nothing scrolls.</figcaption>
+  </figure>
+
+  <!-- 3. Dragging a handle -->
+  <figure>
+    <div class="phone">
+      <div class="scene"><i></i></div>
+      <div class="sheet">
+        <div class="top"><span class="back">‹</span><span class="name">sakuyas-world</span><span class="ghost">↶</span><span class="ghost">↷</span><span class="ghost">•••</span><span class="preview">▶ Preview</span></div>
+        <div class="body">
+          <div class="wave"><svg data-wave></svg></div>
+          <div class="lane" data-drag><span class="label">◢ amount</span><svg data-lane='{"chosen":1,"handles":true,"wobble":{"cycles":5.5,"depth":0.24,"damping":2},"ghost":true,"live":"crest"}'></svg></div>
+          <div class="bar"><b>▶</b><b>1×</b><b>⟳</b><span class="sep"></span><b>+</b><b>⚑</b><b class="on">⋓</b><b class="wand">✦</b><span class="fill"></span><b>－</b><b>＋</b><b>⛶</b></div>
+          <div class="which">Wobble, 0.26 s → 3.58 s <span>drag the crest: ↕ depth, ↔ cycles</span></div>
+          <div class="curves" data-curves="wobble"></div>
+          <div class="chips">
+            <div class="chip live">Cycles <b>5.5</b><span class="arrows">◂▸</span></div>
+            <div class="chip live">Depth <b>0.24</b><span class="arrows">◂▸</span></div>
+            <div class="chip">Damping <b>2</b><span class="arrows">◂▸</span></div>
+          </div>
+        </div>
+        <div class="jobs"><span>✂<br>Trim</span><span class="on">≡ Lanes<em>1 input</em></span><span>◉ Heard by<em>2 entities</em></span></div>
+      </div>
+    </div>
+    <figcaption><span class="tag">2 · Dragging</span> Drag the crest <b>up or down for depth</b> and <b>sideways for cycles</b> (the crest sits a quarter cycle in, so pulling it toward the start packs more in). Drag the tail <b>up or down for damping</b> (how fast the envelope closes). A bubble above the finger shows the numbers, the old curve stays as a ghost, and the chips light with what changes. One drag is one Undo.</figcaption>
+  </figure>
+
+  <!-- 4. A point chosen -->
+  <figure>
+    <div class="phone">
+      <div class="scene"><i></i></div>
+      <div class="sheet">
+        <div class="top"><span class="back">‹</span><span class="name">sakuyas-world</span><span class="ghost">↶</span><span class="ghost">↷</span><span class="ghost">•••</span><span class="preview">▶ Preview</span></div>
+        <div class="body">
+          <div class="wave"><svg data-wave></svg></div>
+          <div class="lane" data-point><span class="label">◢ amount</span><svg data-lane='{"point":2}'></svg></div>
+          <div class="bar"><b>▶</b><b>1×</b><b>⟳</b><span class="sep"></span><b>+</b><b>⚑</b><b class="on">⋓</b><b class="wand">✦</b><span class="fill"></span><b>－</b><b>＋</b><b>⛶</b></div>
+          <div class="note">A point's value, time and Delete ride above the point, like the text callout on an iPhone. Tap the value to type it; − and + step it by 0.05. Below, the lane stays as it is: nothing opens under it.</div>
+        </div>
+        <div class="jobs"><span>✂<br>Trim</span><span class="on">≡ Lanes<em>1 input</em></span><span>◉ Heard by<em>2 entities</em></span></div>
+      </div>
+    </div>
+    <figcaption><span class="tag">3 · A point</span> The same rule for points: the <b>callout floats over the lane, by the point</b>, and flips below it near the top edge. It holds the value (−, the value, +), its time, and Delete. The space under the lane is free, so the whole sound stays in view.</figcaption>
+  </figure>
+
+  <!-- 5. Pinned fallback -->
+  <figure>
+    <div class="phone">
+      <div class="scene"><i></i></div>
+      <div class="sheet">
+        <div class="top"><span class="back">‹</span><span class="name">sakuyas-world</span><span class="ghost">↶</span><span class="ghost">↷</span><span class="ghost">•••</span><span class="preview">▶ Preview</span></div>
+        <div class="body" style="padding-top:0">
+          <div class="pinned-shadow" style="padding-top:10px">
+            <div class="lane" style="height:150px"><span class="label">◢ amount · pinned</span><svg data-lane='{"chosen":1,"handles":true}'></svg></div>
+            <div class="bar"><b>▶</b><b>1×</b><b>⟳</b><span class="sep"></span><b>+</b><b>⚑</b><b class="on">⋓</b><b class="wand">✦</b><span class="fill"></span><b>－</b><b>＋</b><b>⛶</b></div>
+          </div>
+          <div style="position:relative;flex:1;overflow:hidden;display:flex;flex-direction:column;gap:8px;transform:translateY(-30px)">
+            <div class="which">Trace loudness <span>scrolls under the lane</span></div>
+            <div class="chips"><div class="chip">Few</div><div class="chip live">Some</div><div class="chip">Many</div></div>
+            <div class="note">Anything taller than two rows (Trace loudness's choices, a mark's detail, the lanes' list) scrolls <b>under</b> the lane, which stays pinned at the top of the sheet with the toolbar. The lane shrinks from 196 to 150 px while pinned, and the wave strip hides.</div>
+            <div class="chips"><div class="chip">Undo</div><div class="chip">Done</div></div>
+          </div>
+        </div>
+        <div class="jobs"><span>✂<br>Trim</span><span class="on">≡ Lanes<em>1 input</em></span><span>◉ Heard by<em>2 entities</em></span></div>
+      </div>
+    </div>
+    <figcaption><span class="tag">4 · The safety net</span> For any detail that can't be made to fit, <b>the lane and toolbar are pinned</b> (<code>position: sticky</code> inside the sheet's one <code>.sheet-scroll</code>, keeping the sheet contract) and the rest scrolls under them. Full screen (⛶) stays for close work, but it is not needed to see what you are changing.</figcaption>
+  </figure>
+</div>
+
+<div class="summary">
+  <h2>What moves where</h2>
+  <table>
+    <tr><th>Control</th><th>Today</th><th>Proposed</th></tr>
+    <tr><td>Wobble depth, cycles</td><td>Two sliders under the curve picker</td><td>The crest handle on the curve (↕ depth, ↔ cycles), and chips to scrub or type</td></tr>
+    <tr><td>Wobble damping</td><td>A slider</td><td>The envelope's tail handle (↕), and a chip</td></tr>
+    <tr><td>Curve</td><td>3×2 tiles with labels, 110 px</td><td>One row of six icons, 40 px; names spoken and in a tooltip</td></tr>
+    <tr><td>Point value, time, delete</td><td>The detail under the toolbar</td><td>A callout over the lane, by the point</td></tr>
+    <tr><td>Trace loudness</td><td>A full-width button, 52 px</td><td>The wand in the toolbar; its choices scroll under the pinned lane</td></tr>
+    <tr><td>Anything still too tall</td><td>Pushes the lane out of view</td><td>Scrolls under the lane, pinned with the toolbar</td></tr>
+  </table>
+  <h2>The budget</h2>
+  On the owner's iPhone the sheet has about 450 px between its title and the jobs. Proposed: wave 40, lane 196, toolbar 44, a line 18, curves 40, chips 40, gaps 40: <b>418 px</b>, so nothing scrolls when a segment is chosen.
+  <h2>Choices to make</h2>
+  <b>Handles on the curve or chips alone.</b> Handles are the most direct, as in a synth's envelope or LFO editor. They need care near the lane's edges and on short segments: a handle under 24 px from another is hidden, and its chip is the way in.
+  <b>Dim the other segments.</b> This makes the chosen one clear, at the cost of hiding the rest of the shape a little.
+</div>
+
+<script>
+  // The lane's data: one wobble from 0.26 s to 3.58 s, as on the owner's screen.
+  const LENGTH = 3.6;
+  const POINTS = [
+    { at: 0, value: 0.6, curve: "linear" },
+    { at: 0.26, value: 0.68, curve: "wobble", wobble: { cycles: 4, depth: 0.15, damping: 2 } },
+    { at: 3.58, value: 0.04, curve: "linear" },
+  ];
+  const ICONS = {
+    linear: "M4 24 L40 4", in: "M4 24 C19 24 40 4 40 4", out: "M4 24 C4 24 25 4 40 4",
+    smooth: "M4 24 C22 24 22 4 40 4", step: "M4 24 L40 24 L40 4",
+    wobble: "M4 4 L8 18 L12 8 L16 20 L20 13 L24 22 L28 18 L32 24 L40 24",
+  };
+  const NAMES = { linear: "Linear", in: "Ease in", out: "Ease out", smooth: "Smooth", step: "Step", wobble: "Wobble" };
+  const ease = (f) => 3 * f * f - 2 * f * f * f; // a wobble's centre is smooth
+  const swing = (w, f) => w.depth * Math.exp(-w.damping * f) * (1 - f ** 6) * Math.sin(2 * Math.PI * w.cycles * f);
+  const envelope = (w, f) => w.depth * Math.exp(-w.damping * f) * (1 - f ** 6);
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent?.append(e); return e; };
+
+  function drawLane(svg, opts) {
+    const W = svg.parentElement.clientWidth, H = svg.parentElement.clientHeight;
+    const x = (t) => 6 + (t / LENGTH) * (W - 12);
+    const y = (v) => 18 + (1 - v) * (H - 30);
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const w = { ...POINTS[1].wobble, ...(opts.wobble || {}) };
+    const valueAt = (wob, t) => {
+      for (let i = 0; i < POINTS.length - 1; i++) {
+        const a = POINTS[i], b = POINTS[i + 1];
+        if (t < a.at || t > b.at) continue;
+        const f = (t - a.at) / (b.at - a.at);
+        if (a.curve === "wobble") return a.value + (b.value - a.value) * ease(f) + swing(wob, f);
+        return a.value + (b.value - a.value) * f;
+      }
+      return POINTS.at(-1).value;
+    };
+    const path = (wob, from = 0, to = LENGTH) => {
+      let d = "";
+      for (let i = 0; i <= 300; i++) { const t = from + (to - from) * i / 300; d += `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(valueAt(wob, t)).toFixed(1)}`; }
+      return d;
+    };
+    for (const v of [0.25, 0.5, 0.75]) el("line", { x1: 0, x2: W, y1: y(v), y2: y(v), stroke: "#ffffff0d" }, svg);
+    const chosen = opts.chosen;
+    if (chosen !== undefined) {
+      const a = POINTS[chosen], b = POINTS[chosen + 1];
+      el("rect", { x: x(a.at), y: 0, width: x(b.at) - x(a.at), height: H, fill: "#6bdfb00f" }, svg);
+    }
+    // The fill under the whole lane, then the line: other segments dimmed when one is chosen.
+    el("path", { d: path(w) + `L${x(LENGTH)} ${H} L${x(0)} ${H}Z`, fill: "#6bdfb014" }, svg);
+    if (opts.ghost) el("path", { d: path(POINTS[1].wobble), stroke: "#ffffff40", "stroke-width": 1.5, "stroke-dasharray": "3 3", fill: "none" }, svg);
+    const dim = chosen !== undefined;
+    el("path", { d: path(w), stroke: dim ? "#6bdfb055" : "#6bdfb0", "stroke-width": 2.5, fill: "none" }, svg);
+    if (dim) {
+      const a = POINTS[chosen], b = POINTS[chosen + 1];
+      el("path", { d: path(w, a.at, b.at), stroke: "#6bdfb0", "stroke-width": 3, fill: "none" }, svg);
+    }
+    // Points.
+    POINTS.forEach((p, i) => {
+      const on = opts.point === i;
+      if (on) el("circle", { cx: x(p.at), cy: y(p.value), r: 14, fill: "#6bdfb030" }, svg);
+      el("circle", { cx: x(p.at), cy: y(p.value), r: on ? 7 : 5.5, fill: on ? "#fff" : "#6bdfb0", stroke: "#12131f", "stroke-width": 2 }, svg);
+    });
+    if (opts.handles) {
+      const a = POINTS[1], b = POINTS[2], span = b.at - a.at;
+      const centre = (f) => a.value + (b.value - a.value) * ease(f);
+      // The envelope, dashed, above and below the centre line.
+      for (const sign of [1, -1]) {
+        let d = "";
+        for (let i = 0; i <= 120; i++) { const f = i / 120; d += `${i ? "L" : "M"}${x(a.at + span * f).toFixed(1)} ${y(centre(f) + sign * envelope(w, f)).toFixed(1)}`; }
+        el("path", { d, stroke: "#ffffff50", "stroke-width": 1, "stroke-dasharray": "4 4", fill: "none" }, svg);
+      }
+      // The crest: a quarter cycle in. The tail: where the envelope has closed to a tenth of its depth.
+      const fc = 0.25 / w.cycles;
+      const crest = [x(a.at + span * fc), y(centre(fc) + swing(w, fc))];
+      const ft = Math.min(0.9, Math.log(10) / Math.max(w.damping, 0.3));
+      const tail = [x(a.at + span * ft), y(centre(ft) + envelope(w, ft))];
+      const live = opts.live;
+      el("rect", { x: crest[0] - 8, y: crest[1] - 8, width: 16, height: 16, rx: 2, transform: `rotate(45 ${crest[0]} ${crest[1]})`, fill: live === "crest" ? "#fff" : "#6bdfb0", stroke: "#12131f", "stroke-width": 2 }, svg);
+      el("circle", { cx: tail[0], cy: tail[1], r: 7, fill: "#12131f", stroke: "#6bdfb0", "stroke-width": 2.5 }, svg);
+      const lane = svg.parentElement;
+      if (live === "crest") {
+        const bubble = Object.assign(document.createElement("div"), { className: "bubble", textContent: `depth ${w.depth.toFixed(2)} · ${w.cycles} cycles` });
+        bubble.style.left = `${Math.max(90, crest[0])}px`;
+        bubble.style.top = `${crest[1] - 34}px`;
+        const finger = Object.assign(document.createElement("div"), { className: "finger" });
+        finger.style.left = `${crest[0] + 6}px`;
+        finger.style.top = `${crest[1] + 8}px`;
+        lane.append(bubble, finger);
+      } else {
+        el("text", { x: crest[0] + 12, y: crest[1] + 4, fill: "#8a8fa8", "font-size": 10 }, svg).textContent = "↕ depth ↔ cycles";
+        el("text", { x: tail[0] - 4, y: tail[1] - 14, fill: "#8a8fa8", "font-size": 10, "text-anchor": "end" }, svg).textContent = "↕ damping";
+      }
+    }
+    if (opts.point !== undefined) {
+      const p = POINTS[opts.point];
+      const callout = document.createElement("div");
+      callout.className = "callout";
+      callout.innerHTML = `<b>−</b><b class="v">${p.value.toFixed(2)}</b><b>+</b><b style="color:#8a8fa8;font-weight:400">${p.at.toFixed(2)} s</b><b class="del">✕</b>`;
+      callout.style.left = `${Math.min(W - 120, x(p.at))}px`;
+      callout.style.top = `${y(p.value) - 14}px`;
+      svg.parentElement.append(callout);
+    }
+  }
+
+  function drawWave(svg) {
+    const W = svg.parentElement.clientWidth, H = svg.parentElement.clientHeight;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let d = "";
+    for (let px = 0; px < W; px += 2) {
+      const t = px / W * LENGTH, amp = (t < 1.1 ? 0.9 : 0.9 * Math.exp(-(t - 1.1) * 0.9)) * (0.6 + 0.4 * rnd());
+      d += `M${px} ${H / 2 - amp * H * 0.45}V${H / 2 + amp * H * 0.45}`;
+    }
+    el("path", { d, stroke: "#9aa3e0aa", "stroke-width": 1.2 }, svg);
+  }
+
+  for (const svg of document.querySelectorAll("svg[data-wave]")) drawWave(svg);
+  for (const svg of document.querySelectorAll("svg[data-lane]")) drawLane(svg, JSON.parse(svg.dataset.lane));
+  for (const row of document.querySelectorAll("[data-curves]")) {
+    for (const c of Object.keys(ICONS)) {
+      const s = document.createElement("span");
+      if (c === row.dataset.curves) s.className = "on";
+      s.title = NAMES[c];
+      s.innerHTML = `<svg viewBox="0 0 44 28"><path d="${ICONS[c]}" stroke="currentColor" stroke-width="2.2" fill="none"/></svg>`;
+      row.append(s);
+    }
+  }
+  for (const row of document.querySelectorAll("[data-old-curves]")) {
+    for (const c of Object.keys(ICONS)) {
+      const s = document.createElement("span");
+      if (c === "wobble") s.className = "on";
+      s.innerHTML = `<svg viewBox="0 0 44 28"><path d="${ICONS[c]}" stroke="currentColor" stroke-width="2" fill="none"/></svg>${NAMES[c]}`;
+      row.append(s);
+    }
+  }
+</script>
+</body>
+</html>
