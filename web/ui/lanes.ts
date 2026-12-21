@@ -13,7 +13,7 @@
 // property of its kind (src/library/components.ts). A property says nothing,
 // and it is in Shape.
 
-import { componentProperties, SECTIONS, type ComponentUse, type EntityDefinition, type PropertySection, type Registry } from "../../src/scene/index.ts";
+import { componentProperties, PATH, SECTIONS, type ComponentUse, type EntityDefinition, type PropertySection, type Registry } from "../../src/scene/index.ts";
 import type { Property } from "../../src/core/index.ts";
 import type { Knob } from "./entity-graph.ts";
 
@@ -46,8 +46,10 @@ export const SECTION_LABELS: Readonly<Record<PropertySection, string>> = { trans
  */
 export function planLanes(components: Readonly<Record<string, ComponentUse>>, knobs: readonly Knob[], registry: Registry): FolderPlan[] {
   const out: FolderPlan[] = [];
-  // What an arrangement made is its folder's (web/ui/components.ts), not a folder each.
-  const children = (parent: string | undefined) => Object.entries(components).filter(([, use]) => use.parent === parent && use.made === undefined);
+  // What an arrangement made is its folder's (web/ui/components.ts), not a folder each; but its path is a folder of its own,
+  // its place, turn and scale lanes that can be linked like any (docs/path-plan.md).
+  const shown = (use: ComponentUse) => use.made === undefined || use.kind === PATH;
+  const children = (parent: string | undefined) => Object.entries(components).filter(([, use]) => use.parent === parent && shown(use));
   const visit = (parent: string | undefined, depth: number) => {
     for (const [component, use] of children(parent)) {
       const properties = componentProperties(use, registry);
@@ -65,7 +67,7 @@ export function planLanes(components: Readonly<Record<string, ComponentUse>>, kn
   visit(undefined, 0);
   // Anything nested in what is not there yet (a definition the engine would refuse) still shows.
   for (const [component, use] of Object.entries(components)) {
-    if (use.made !== undefined || out.some((f) => f.component === component)) continue;
+    if (!shown(use) || out.some((f) => f.component === component)) continue;
     const lanes = knobs.filter((knob) => knob.component === component).map((knob): LanePlan => ({ knob, section: "shape", advanced: false }));
     out.push({ component, kind: use.kind, depth: 0, sections: lanes.length === 0 ? [] : [{ section: "shape", lanes }] });
   }

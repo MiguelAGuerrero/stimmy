@@ -2516,6 +2516,17 @@ The library's spiral had been a sunflower's seeds: each copy turned the golden a
 
 Checked: type check, tests (1 new: spiral's copies each farther out and next to the last; seeds with no guide and its twelve centres), build. On an emulated iPhone 13: circle and star with spiral, each copy on the line; Garden unchanged; no page errors.
 
+### Step 168: a group's path as a thing of its own (the owner: "I have a path that I fill with subcomponents, and the path operates as a natural interface or a point of transformation over the rest"; keep `u` with a fixed count; stage 1)
+
+- **The path component** (`src/scene/arrange.ts`, `src/library/components.ts`): every group of copies has an unseen `path` component, `<arrangement> (path)`, its copies nested in it; its place, turn, scale and `along` kept on the arrangement (`PathSettings`) and written back from its lanes (`withProperty`).
+- **Along**: copies moved on along the path, the count kept (`make`, `copyCentres`).
+- **The Scene panel**: the path's lanes as a folder of their own, linkable (`web/ui/lanes.ts`); an along slider in the group's folder (`web/ui/components.ts`); `madeCount` leaves the path out.
+- **The scene**: a tap on the guide or a copy's centre selects the path; a drag moves it (`web/main.ts`).
+
+See docs/path-plan.md. Not yet (stage 2): the layout's knobs and along driven live.
+
+Checked: type check, 540 tests (path nesting, its place turning and scaling the copies, along, a link on its turn kept and live, an edit in its lane kept on the arrangement), build, bench (Garden's step 0.13 ms, 0.10 before). On an emulated iPhone 13: spiral of circles; dragged by its line, saved as x 48, y −24; tapped, its folder with along; its lanes with link buttons; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

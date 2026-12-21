@@ -19,7 +19,7 @@
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, entryOf, guideOf, isArrangement, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, entryOf, guideOf, pathName, isArrangement, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl } from "./number.ts";
@@ -325,8 +325,29 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     status.textContent = refused ?? "";
     return refused;
   };
-  const { parent, layer, ...made } = root;
-  const keep = (changed: Made) => apply({ ...(changed as ArrangementRoot), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }) });
+  const { parent, layer, path, ...made } = root;
+  const keep = (changed: Made) => apply({ ...(changed as ArrangementRoot), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(path === undefined ? {} : { path }) });
+  // Its path (docs/path-plan.md): how far along it the copies sit; its place, turn and scale are its own lanes.
+  const pathBox = el("div", "path-settings");
+  if (Object.hasOwn(definition.components ?? {}, pathName(name))) {
+    const along = path?.along ?? 0;
+    const control = numberControl({
+      label: `${name} along its path`,
+      value: along,
+      scale: { min: 0, max: 1 },
+      home: 0,
+      key: `along:${name}`,
+      head: [el("span", "knob-name", "along")],
+      set: (value, final) => {
+        if (!final && !ui.live) return undefined;
+        const { along: _along, ...rest } = path ?? {};
+        const next = +(((value % 1) + 1) % 1).toFixed(3);
+        return apply({ ...root, path: next === 0 ? rest : { ...rest, along: next } });
+      },
+    });
+    control.element.title = "Every copy moved on along the path by this share of it, the count kept: at 0.25 each sits where the copy a quarter of the way on was";
+    pathBox.append(el("div", "sub-h", "Path"), control.element, el("p", "note", `Touch its line in the scene to select it, drag to move it; turn and scale it in its lanes, "${pathName(name)}", where a link can drive them.`));
+  }
   const strip = applyStrip(root, ui, (next) => {
     const refused = apply(next);
     if (refused === undefined) context.announce?.(`applied to ${name}`, definition);
@@ -357,7 +378,7 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     if (refused !== undefined) status.textContent = refused;
     else context.announce?.(`${name} removed`, definition);
   });
-  return el("div", "arrangement-panel", status, el("div", "sub-h", "Apply"), strip, body, tools);
+  return el("div", "arrangement-panel", status, el("div", "sub-h", "Apply"), strip, pathBox, body, tools);
 }
 
 /** The library to add from: shapes, arrangements (a place entry's copies) and compositions. */

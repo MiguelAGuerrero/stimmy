@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { expandRepeats, isEntryUse, type EntityDefinition } from "../src/scene/index.ts";
+import { expandRepeats, isEntryUse, withProperty, type EntityDefinition } from "../src/scene/index.ts";
 import { applyEntry, entriesIn, formulaOf, freshName, madeCount, movedStep, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement } from "../web/ui/compose.ts";
 import { planLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "../web/scenes/garden.ts";
@@ -34,7 +34,7 @@ test("changing an arrangement makes it afresh; taking it away takes what it made
 test("open as components: what it made kept as plain components, nothing makes them again", () => {
   const def = made(withArrangement(empty, "s", { use: "sunflower", knobs: { seeds: 20 } }));
   const open = made(openAsComponents(def, "s"));
-  assert.equal(Object.keys(open.components!).length, 20);
+  assert.equal(Object.keys(open.components!).length, 21, "twenty seeds and the path they sit in");
   assert.ok(Object.values(open.components!).every((use) => use.made === undefined));
   assert.equal(open.arrangements, undefined);
 });
@@ -68,7 +68,17 @@ test("the library's groups, and the lanes leave out what an arrangement made", (
   assert.ok(entriesIn(LIBRARY, "composition").some(([name]) => name === "mandala"));
   const def = made(GARDEN_ENTITY);
   const folders = planLanes(def.components!, [], LIBRARY);
-  assert.deepEqual(folders.map((f) => f.component), ["wheel"]);
+  // Its copies are left out; each arrangement's path is a folder, nested where the arrangement is.
+  assert.equal(folders[0]!.component, "wheel");
+  assert.ok(folders.slice(1).every((f) => f.kind === "path"), folders.map((f) => f.component).join());
+  assert.equal(folders.length - 1, Object.keys(GARDEN_ENTITY.arrangements ?? {}).length);
+});
+
+test("a path's place edited in its lane is kept on its arrangement, and made again from there", () => {
+  const def = made(withArrangement(empty, "r", { count: 4, steps: [{ use: "ring" }], each: { d: { kind: "disc" } } } as never));
+  const moved = withProperty(def, "r (path).angle", { rest: 45 });
+  assert.equal(moved.arrangements!.r!.path!.angle, 45);
+  assert.equal(made(moved).components!["r (path)"]!.properties!.angle!.rest, 45);
 });
 
 // The stack (docs/stack-plan.md).

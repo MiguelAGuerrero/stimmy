@@ -117,9 +117,29 @@ export type Made = ShapeMade | Arrangement | EntryUse;
 export type ArrangementRoot = (Arrangement | EntryUse) & {
   /** One of the entity's own components it is nested in: moved, turned and scaled with it. */
   readonly parent?: string;
+  /** Its path's place, turn and scale, and how far along it the copies sit (docs/path-plan.md). */
+  readonly path?: PathSettings;
   /** The draw layer of what it makes, unless a shape says its own. */
   readonly layer?: number;
 };
+
+/**
+ * An arrangement's path as a thing of its own (docs/path-plan.md): where it
+ * sits, turned and scaled, in the frame of the arrangement's parent, and
+ * `along`, a share of the path (0 to 1) every copy is moved on by, its count
+ * kept: a copy at `u` sits where `u + along` was.
+ */
+export interface PathSettings {
+  readonly x?: number;
+  readonly y?: number;
+  readonly angle?: number;
+  readonly scale?: number;
+  readonly along?: number;
+}
+
+/** The unseen component an arrangement's copies are nested in: its path. */
+export const PATH = "path";
+export const pathName = (arrangement: string): string => `${arrangement} (path)`;
 
 /** How the library files an entry, by what it makes: a step (place, turn, vary), a shape, or a whole composition. */
 export type EntryGroup = "place" | "turn" | "vary" | "motion" | "select" | "shape" | "composition";
@@ -224,6 +244,8 @@ interface Anchored {
 interface Making {
   readonly registry: Registry;
   readonly root: string;
+  /** The top arrangement's copies moved on along its path, in copies (`along` × count, worked out with the count). */
+  readonly along?: number;
   readonly use: ArrangementRoot;
   readonly out: Record<string, ComponentUse>;
   readonly nodes: Record<string, Node>;
@@ -362,8 +384,11 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   if (!(count >= 1)) throw new Error(`the arrangement "${name}" is made ${counted} times: it must come out 1 or more`);
   if (Object.keys(making.out).length + count > ARRANGEMENT_BUDGET) throw new Error(`the arrangement "${making.root}" makes more than ${ARRANGEMENT_BUDGET} components`);
   const parent = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [`parent.${key}`, value]));
+  // The top arrangement's copies, moved on along its path: each placed where the copy `along` of the way on was, wrapping round.
+  const along = depth === 0 && making.along !== undefined && making.along !== 0 ? making.along * count : 0;
   for (let i = 0; i < count; i++) {
-    const numbers = { ...parent, i, n: count, t: i / count, u: count > 1 ? i / (count - 1) : 0, depth, hash: hash(i + depth * 7919 + (env.numbers.i ?? 0) * 104729) };
+    const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
+    const numbers = { ...parent, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth, hash: hash(i + depth * 7919 + (env.numbers.i ?? 0) * 104729) };
     const values: Record<string, number> = { ...env.values, x: 0, y: 0, angle: 0, scale: 1 };
     const copyEnv = { numbers, knobs: env.knobs, values };
     const doing: Doing = { values, moves: Object.fromEntries(Object.entries(moves).map(([key, list]) => [key, [...list]])) };
@@ -449,10 +474,31 @@ export interface Arranged {
  * worked out here, once; the components' place and properties are rests.
  */
 export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry): Arranged {
-  const making: Making = { registry, root: name, use, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions: FUNCTIONS };
-  const { parent, layer: _layer, ...made } = use;
-  make(made as Made, name, { frame: { x: 0, y: 0, angle: 0, scale: 1 }, anchor: parent }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making);
+  const { parent, layer: _layer, path, ...made } = use;
+  const making: Making = { registry, root: name, use, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions: FUNCTIONS, ...(path?.along === undefined ? {} : { along: path.along }) };
+  // A group of copies has a path, an unseen component they are nested in (docs/path-plan.md): one shape alone has none.
+  let anchor = parent;
+  if (resolvesToArrangement(made as Made, registry)) {
+    anchor = pathName(name);
+    making.out[anchor] = {
+      kind: PATH,
+      properties: { x: { rest: path?.x ?? 0 }, y: { rest: path?.y ?? 0 }, angle: { rest: path?.angle ?? 0 }, scale: { rest: path?.scale ?? 1 } },
+      made: name,
+      ...(parent === undefined ? {} : { parent }),
+    };
+  }
+  make(made as Made, name, { frame: { x: 0, y: 0, angle: 0, scale: 1 }, anchor }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making);
   return { components: making.out, nodes: making.nodes, links: making.links };
+}
+
+/** Whether a made thing is, once its entry uses are followed, an arrangement (copies) rather than one shape. */
+function resolvesToArrangement(made: Made, registry: Registry): boolean {
+  for (let k = 0; k < 64 && isEntryUse(made); k++) {
+    const entries = registry.entries ?? {};
+    if (!Object.hasOwn(entries, made.use)) return false;
+    made = entries[made.use]!.makes as Made;
+  }
+  return isArrangement(made);
 }
 
 /** The components an entity's arrangement `name` makes, by name, in order (`arrangeAll` without what moves them). */
@@ -475,7 +521,7 @@ const STEADY: Functions = { ...FUNCTIONS, hash: { fn: () => 0.5 } };
 /** An arrangement's layout as a function of a copy's index, its entry uses resolved; undefined for fewer than two copies or what is not an arrangement. */
 function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functions): { count: number; unguided: boolean; at: (index: number, hashed: number) => GuidePoint } | undefined {
   const making: Making = { registry, root: "guide", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions };
-  const { parent: _parent, layer: _layer, ...rest } = root;
+  const { parent: _parent, layer: _layer, path: _path, ...rest } = root;
   let made = rest as Made;
   let knobs: Record<string, number> = {};
   for (let k = 0; k < 64 && isEntryUse(made); k++) {
@@ -509,7 +555,8 @@ function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functi
 export function copyCentres(root: ArrangementRoot, registry: Registry): GuidePoint[] {
   const path = layoutPath(root, registry, FUNCTIONS);
   if (path === undefined) return [];
-  return Array.from({ length: path.count }, (_, i) => path.at(i, hash(i)));
+  const along = (root.path?.along ?? 0) * path.count;
+  return Array.from({ length: path.count }, (_, i) => path.at(along === 0 ? i : (((i + along) % path.count) + path.count) % path.count, hash(i)));
 }
 
 /**

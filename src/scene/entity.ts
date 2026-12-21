@@ -29,7 +29,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
-import { arrangeAll, ARRANGEMENT_BUDGET, isMadeNode, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
+import { arrangeAll, ARRANGEMENT_BUDGET, isMadeNode, PATH, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
 import { compose, type Rack } from "./rack.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
@@ -662,7 +662,13 @@ export function withProperty(definition: EntityDefinition, name: string, propert
   const use = component === undefined || !Object.hasOwn(definition.components ?? {}, component) ? undefined : definition.components![component]!;
   if (use === undefined) return { ...definition, properties: { ...definition.properties, [name]: property } };
   const key = name.slice(dot + 1);
-  return { ...definition, components: { ...definition.components, [component!]: { ...use, properties: { ...use.properties, [key]: property } } } };
+  const components = { ...definition.components, [component!]: { ...use, properties: { ...use.properties, [key]: property } } };
+  // An arrangement's path is made afresh with it: its place, turn and scale are kept on the arrangement (docs/path-plan.md).
+  const root = use.made === undefined ? undefined : definition.arrangements?.[use.made];
+  if (use.kind === PATH && root !== undefined && (key === "x" || key === "y" || key === "angle" || key === "scale")) {
+    return { ...definition, components, arrangements: { ...definition.arrangements, [use.made!]: { ...root, path: { ...root.path, [key]: property.rest } } } };
+  }
+  return { ...definition, components };
 }
 
 /** Refuses a component nested in itself, in one not before it, or anchored without a parent. */

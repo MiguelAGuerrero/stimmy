@@ -37,9 +37,9 @@ import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from "./scenes/index.ts";
 import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
-import { unmade } from "./ui/compose.ts";
+import { madeCount, unmade, withArrangement } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -1129,6 +1129,8 @@ guideMark.setAttribute("class", "guide-mark");
 guideMark.setAttribute("aria-hidden", "true");
 canvas.after(guideMark);
 let guidesShown = "";
+/** The arrangement whose path is being dragged, drawn brighter. */
+let guideDragging: string | undefined;
 /** A guide: its lines, and the copies' centres marked on it. */
 interface Guide {
   readonly lines: readonly GuidePoint[][];
@@ -1161,11 +1163,10 @@ function drawGuides(): void {
   const centre = origin();
   const placed = world.placed[selected]!;
   const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
-  const paths: string[] = [];
-  const starts: string[] = [];
-  const marks: string[] = [];
-  for (const root of Object.values(roots)) {
-    const frame = root.parent === undefined ? { x: 0, y: 0, angle: 0, scale: 1 } : places[root.parent];
+  const drawn: { name: string; lines: string; marks: string[]; first: string | undefined }[] = [];
+  for (const [name, root] of Object.entries(roots)) {
+    // The path's own frame, its place, turn and scale (docs/path-plan.md); a lone shape has none, and sits in its parent's.
+    const frame = places[pathName(name)] ?? (root.parent === undefined ? { x: 0, y: 0, angle: 0, scale: 1 } : places[root.parent]);
     if (frame === undefined) continue;
     const turn = (frame.angle * Math.PI) / 180;
     const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
@@ -1173,26 +1174,103 @@ function drawGuides(): void {
     const oy = centre.y + placed.y + frame.y;
     const at = (p: GuidePoint) => `${(ox + (p.x * cos - p.y * sin) * frame.scale).toFixed(1)} ${(oy + (p.x * sin + p.y * cos) * frame.scale).toFixed(1)}`;
     const { lines, centres } = guidesFor(root);
-    for (const line of lines) paths.push(`M${line.map(at).join("L")}`);
-    // Each copy's centre, where it lies on the path; the first filled, the path's way read from it.
-    centres.forEach((centre, i) => (i === 0 ? starts : marks).push(at(centre)));
+    // Each copy's centre, where it lies on the path; the first larger, the path's way read from it.
+    const marks = centres.map(at);
+    if (lines.length === 0 && marks.length === 0) continue;
+    drawn.push({ name, lines: lines.map((line) => `M${line.map(at).join("L")}`).join(""), marks: marks.slice(1), first: marks[0] });
   }
-  const key = `${paths.join("")}|${starts.join()}|${marks.join()}`;
+  const key = `${guideDragging ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.first}|${d.marks.join()}`).join(";");
   if (key === guidesShown) return;
   guidesShown = key;
-  const path = document.createElementNS(SVG, "path");
-  path.setAttribute("d", paths.join(""));
-  const dot = (spot: string, className: string) => {
-    const [x, y] = spot.split(" ");
-    const it = document.createElementNS(SVG, "circle");
-    it.setAttribute("cx", x!);
-    it.setAttribute("cy", y!);
-    it.setAttribute("class", className);
-    it.setAttribute("r", className === "first" ? "2.25" : "1.5");
+  const svg = (tag: string, attributes: Record<string, string>) => {
+    const it = document.createElementNS(SVG, tag);
+    for (const [name, value] of Object.entries(attributes)) it.setAttribute(name, value);
     return it;
   };
-  guideMark.replaceChildren(path, ...marks.map((spot) => dot(spot, "copy")), ...starts.map((spot) => dot(spot, "first")));
+  const dot = (spot: string, className: string) => {
+    const [x, y] = spot.split(" ");
+    return svg("circle", { cx: x!, cy: y!, class: className, r: className === "first" ? "2.25" : "1.5" });
+  };
+  const children: Element[] = [];
+  for (const { name, lines, marks, first } of drawn) {
+    const all = first === undefined ? marks : [first, ...marks];
+    // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
+    const hit = svg("path", { class: "guide-hit", d: lines + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
+    const group = svg("g", { class: name === guideDragging ? "guide dragging" : "guide" });
+    group.append(hit, svg("path", { class: "guide-line", d: lines }), ...marks.map((spot) => dot(spot, "copy")), ...(first === undefined ? [] : [dot(first, "first")]));
+    children.push(group);
+  }
+  guideMark.replaceChildren(...children);
 }
+
+/**
+ * Touching a path (docs/path-plan.md): its line, or a copy's centre on it,
+ * selects it, its group's folder opened; dragging moves the path, and every
+ * copy with it. Live while the group is small enough to make afresh at once.
+ */
+guideMark.addEventListener("pointerdown", (event) => {
+  const name = (event.target as Element).getAttribute?.("data-arrangement");
+  const live = world.entities[selected];
+  const root = name === null || name === undefined ? undefined : live?.definition.arrangements?.[name];
+  // Picking, or aiming a driver from the tray: the touch is theirs.
+  if (live === undefined || root === undefined || pickControl?.on === true) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const entity = selected;
+  const start = { x: event.clientX, y: event.clientY };
+  const from = { x: root.path?.x ?? 0, y: root.path?.y ?? 0 };
+  // A move on the screen, in the frame the path sits in: its parent's turn and scale undone.
+  const parent = root.parent === undefined ? undefined : layout(live.definition, exposedValues(live.entity, live.state), LIBRARY)[root.parent];
+  const liveDrag = madeCount(live.definition, name!) <= 60;
+  let moved = false;
+  const place = (x: number, y: number, final: boolean) => {
+    if (!final && !liveDrag) return;
+    const now = world.entities[entity]!.definition;
+    const current = now.arrangements?.[name!];
+    if (current === undefined) return;
+    try {
+      rebuild(entity, { definition: withArrangement(now, name!, { ...current, path: { ...current.path, x: Math.round(x), y: Math.round(y) } }) });
+    } catch (error) {
+      console.warn(error);
+    }
+  };
+  const to = (e: PointerEvent) => {
+    const [dx, dy] = [e.clientX - start.x, e.clientY - start.y];
+    if (parent === undefined) return { x: from.x + dx, y: from.y + dy };
+    const turn = (-parent.angle * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(turn) / parent.scale, Math.sin(turn) / parent.scale];
+    return { x: from.x + dx * cos - dy * sin, y: from.y + dx * sin + dy * cos };
+  };
+  const move = (e: PointerEvent) => {
+    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+    if (!moved) {
+      moved = true;
+      guideDragging = name!;
+      guidesShown = "";
+    }
+    const at = to(e);
+    place(at.x, at.y, false);
+  };
+  const up = (e: PointerEvent) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    guideDragging = undefined;
+    guidesShown = "";
+    if (moved) {
+      const at = to(e);
+      place(at.x, at.y, true);
+      return;
+    }
+    // A touch: the path selected, its group's folder open.
+    focusComponent(entity, pathName(name!));
+    showPanels();
+    needsDraw = true;
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+});
 
 function markSelection(): void {
   drawGuides();

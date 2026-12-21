@@ -7,12 +7,12 @@
 // take steps), a group repeated, a step moved, switched off or given a
 // selector.
 
-import { entryOf, PIVOT, isArrangement, isEntryUse, isMadeNode, isShapeMade, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type Registry, type Step } from "../../src/scene/index.ts";
+import { entryOf, PATH, PIVOT, isArrangement, isEntryUse, isMadeNode, isShapeMade, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type Registry, type Step } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
-/** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots, unseen, are not counted. */
+/** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
 export function madeCount(definition: EntityDefinition, name: string): number {
-  return Object.values(definition.components ?? {}).filter((use) => use.made === name && use.kind !== PIVOT).length;
+  return Object.values(definition.components ?? {}).filter((use) => use.made === name && use.kind !== PIVOT && use.kind !== PATH).length;
 }
 
 /** A name the entity does not use yet, for a component or an arrangement: `base`, else "base 2", "base 3" … */
@@ -117,8 +117,8 @@ function childName(made: Made): string {
 
 /** A root without where it is nested and its layer, and a way to put them back. */
 function unrooted(root: ArrangementRoot): { made: Made; back: (made: Arrangement | EntryUse) => ArrangementRoot } {
-  const { parent, layer, ...made } = root;
-  return { made: made as Made, back: (next) => ({ ...next, ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }) }) };
+  const { parent, layer, path, ...made } = root;
+  return { made: made as Made, back: (next) => ({ ...next, ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(path === undefined ? {} : { path }) }) };
 }
 
 /**

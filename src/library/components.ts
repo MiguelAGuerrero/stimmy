@@ -145,4 +145,12 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     unseen: true,
     glyph: "·",
   },
+  // An arrangement's path (docs/path-plan.md): what its copies are laid along, a thing of its own. Its place, turn and
+  // scale carry every copy; touching its guide selects it.
+  path: {
+    about: "the path an arrangement lays its copies along: unseen but for its guide; move, turn or scale it and every copy follows",
+    properties: {},
+    unseen: true,
+    glyph: "∿",
+  },
 };
