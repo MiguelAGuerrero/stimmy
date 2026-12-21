@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>stimmy: editing in focus, from the scene</title>
+<style>
+  /* The editor's grid and type scale (docs/mockups/ui-cleanup.html). */
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+    --r1: 6px; --r2: 10px;
+    --bg: #07080d; --panel: #0d0e16; --raised: #141623; --line: #23263a; --line2: #2f3350;
+    --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080; --accent: #7f95ff;
+    --guide: #ffd27a; --b2: #b08cff; --b3: #6bdfb0; --b4: #ff8c9a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #05060a; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 var(--s2); font-size: 22px; font-weight: 600; }
+  h2 { margin: 40px 0 var(--s2); font-size: 17px; font-weight: 600; }
+  .lead { max-width: 1180px; margin: 0 0 var(--s4); color: var(--dim); font-size: 14px; }
+  .lead b, li b { color: var(--text); }
+  ul.distil { max-width: 1180px; margin: 0 0 var(--s6); padding-left: 20px; color: var(--dim); font-size: 14px; }
+  ul.distil li { margin: 4px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { width: 360px; margin-top: var(--s3); color: var(--dim); font-size: 12.5px; }
+  figcaption b { color: var(--text); }
+  .n { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: var(--accent); color: #0b0c14; font-weight: 700; font-size: 11px; }
+
+  /* The phone: the scene is most of it; what edits sits low and small. */
+  .phone { position: relative; width: 360px; height: 760px; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); border: 1px solid #1c1f30; border-radius: 28px; }
+  .top { flex: none; display: flex; align-items: center; gap: var(--s2); height: 48px; padding: 0 var(--s3); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .play { height: 30px; padding: 0 12px; border-radius: var(--r1); background: var(--accent); color: #0b0c12; font-weight: 600; display: grid; place-items: center; }
+  .top .title { flex: 1; font-size: 15px; font-weight: 600; }
+  .top .u { color: var(--dim); font-size: 16px; }
+  .scene { position: relative; flex: 1; background: radial-gradient(circle at 50% 45%, #141b2e 0, #000 70%); }
+  .scene svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: #171a2ab3; color: var(--dim); font-size: 12px; white-space: nowrap; }
+
+  /* The context bar: what is selected, and only what is on it. */
+  .bar { flex: none; padding: 10px 12px 12px; background: var(--panel); border-top: 1px solid var(--line); }
+  .bar .what { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .bar .what b { font-size: 14px; }
+  .bar .what small { color: var(--dim); }
+  .bar .what .x { margin-left: auto; color: var(--faint); font-size: 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 17px; background: var(--raised); border: 1px solid var(--line2); font-size: 12.5px; }
+  .chip.on { border-color: var(--accent); background: #1d2350; }
+  .chip.off { opacity: 0.45; text-decoration: line-through; }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .chip.add { color: var(--accent); border-style: dashed; }
+  .chip.ghost { color: var(--dim); background: none; }
+  .tabs { flex: none; display: flex; height: 54px; border-top: 1px solid var(--line); background: var(--panel); }
+  .tabs span { flex: 1; display: grid; place-items: center; color: var(--faint); font-size: 10.5px; }
+  .tabs span.on { color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
+
+  /* A step's knobs: a short sheet, the scene still above. */
+  .knobs { padding: 2px 0 0; }
+  .knob { display: grid; grid-template-columns: 64px 1fr 44px; align-items: center; gap: 10px; height: 34px; font-size: 12.5px; }
+  .knob .name { color: var(--dim); }
+  .knob .track { position: relative; height: 4px; border-radius: 2px; background: var(--line2); }
+  .knob .track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+  .knob .track b { position: absolute; top: -7px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: #e4e6ff; }
+  .knob .v { text-align: right; font: 12px ui-monospace, monospace; }
+  .knob .linked { color: var(--b2); }
+  .sub { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .sub .grow { flex: 1; }
+  .sub .chip { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--text); padding: 0 10px; }
+  .more { display: block; margin-top: 8px; color: var(--accent); font-size: 12.5px; }
+  .callout { position: absolute; padding: 5px 9px; border-radius: 8px; background: #1d2350ee; border: 1px solid var(--accent); font-size: 11.5px; white-space: nowrap; }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; max-width: 1180px; margin-top: 24px; color: var(--dim); font-size: 12.5px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  table { border-collapse: collapse; max-width: 1180px; margin-top: 8px; font-size: 13px; }
+  th, td { padding: 6px 14px 6px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+  th { color: var(--faint); font-weight: 500; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; }
+  td:first-child { color: var(--text); white-space: nowrap; }
+  td { color: var(--dim); }
+</style>
+</head>
+<body>
+<h1>Editing in focus, from the scene</h1>
+<p class="lead">The owner: “trying to edit from the drawer itself is very cumbersome, and trying to map what each thing is doing or how it relates to the component is hard … some form of progressive disclosure where you only see what's active, interacting with the preview: clicking on a component shows relevant properties rather than everything available to you.”</p>
+
+<h2>Distilled</h2>
+<ul class="distil">
+  <li><b>The scene is where you work; the panel answers it.</b> You pick by touching the preview, not by finding a row. What you touch decides what the panel shows.</li>
+  <li><b>Show what is on it, not what could be.</b> At first a selection shows only what is <i>active</i> on it: its steps, its links, the properties that differ from rest or move. What is <i>available</i> (the library, every property) is one deliberate tap away.</li>
+  <li><b>Disclose in levels, one at a time.</b> Nothing → a thing → one of its steps or properties → everything (today's drawer, kept as the escape hatch). Each level keeps the scene in view.</li>
+  <li><b>Make the mapping visible both ways.</b> Touch a step and the scene shows what it does (its guide, the copies it acts on); touch a copy and the bar shows what acts on it. No row without its picture.</li>
+  <li><b>Edit on the thing where you can.</b> Handles in the scene for what has a place (the path: move, turn, scale; a ring's radius); sliders only for what has none.</li>
+</ul>
+
+<h2>The four levels on a phone</h2>
+<div class="row">
+
+<!-- 1. Nothing selected -->
+<figure>
+<div class="phone">
+  <div class="top"><span class="play">▶ Play</span><span class="title">Scene 1</span><span class="u">↶ ↷</span></div>
+  <div class="scene">
+    <svg viewBox="0 0 360 560" id="s1"></svg>
+    <div class="hint">Touch something to edit it · ＋ to add</div>
+  </div>
+  <div class="bar">
+    <div class="chips"><span class="chip add">＋ Add</span><span class="chip ghost">circle ×12</span><span class="chip ghost">star</span></div>
+  </div>
+  <div class="tabs"><span class="on">Edit</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div>
+</div>
+<figcaption><span class="n">1</span><b>Nothing selected.</b> The scene fills the screen. One row: Add, and the scene's groups as chips (a way in without touching). No drawer is open; no guides are drawn.</figcaption>
+</figure>
+
+<!-- 2. A group selected -->
+<figure>
+<div class="phone">
+  <div class="top"><span class="play">▶ Play</span><span class="title">Scene 1</span><span class="u">↶ ↷</span></div>
+  <div class="scene">
+    <svg viewBox="0 0 360 520" id="s2"></svg>
+  </div>
+  <div class="bar">
+    <div class="what"><b>circle ×12</b><small>a group · its path</small><span class="x">✕</span></div>
+    <div class="chips">
+      <span class="chip on"><span class="dot" style="background:var(--guide)"></span>spiral</span>
+      <span class="chip"><span class="dot" style="background:var(--b3)"></span>hues</span>
+      <span class="chip"><span class="dot" style="background:var(--b2)"></span>sway</span>
+      <span class="chip"><span class="dot" style="background:var(--b4)"></span>breathes → size</span>
+      <span class="chip add">＋</span>
+    </div>
+  </div>
+  <div class="tabs"><span class="on">Edit</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div>
+</div>
+<figcaption><span class="n">2</span><b>A group touched.</b> Its path is drawn with handles: drag the middle to move, the round handle to turn, the square to scale. The bar lists only what is <i>on</i> it, in order: its layout, its steps, its links. ＋ opens the library for it. The panel never shows another thing's rows.</figcaption>
+</figure>
+
+<!-- 3. One step opened -->
+<figure>
+<div class="phone">
+  <div class="top"><span class="play">▶ Play</span><span class="title">Scene 1</span><span class="u">↶ ↷</span></div>
+  <div class="scene">
+    <svg viewBox="0 0 360 400" id="s3"></svg>
+  </div>
+  <div class="bar">
+    <div class="what"><b>spiral</b><small>on circle ×12 · every copy</small><span class="x">‹</span></div>
+    <div class="knobs">
+      <div class="knob"><span class="name">turn</span><span class="track"><i style="width:22%"></i><b style="left:22%"></b></span><span class="v">40°</span></div>
+      <div class="knob"><span class="name">spread</span><span class="track"><i style="width:12%"></i><b style="left:12%"></b></span><span class="v">7</span></div>
+      <div class="knob"><span class="name">start</span><span class="track"><i style="width:5%"></i><b style="left:5%"></b></span><span class="v">20</span></div>
+      <div class="knob"><span class="name">along</span><span class="track"><i style="width:0%"></i><b style="left:0%"></b></span><span class="v">0</span></div>
+    </div>
+    <div class="sub">only on <span class="chip" style="height:26px">every copy ▾</span><span class="grow"></span><span class="chip" style="height:26px">on</span><span class="chip" style="height:26px">↑↓</span><span class="chip" style="height:26px">✕</span></div>
+  </div>
+  <div class="tabs"><span class="on">Edit</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div>
+</div>
+<figcaption><span class="n">3</span><b>One of its steps tapped.</b> Only that step's knobs, a short sheet; the scene above shows what it does as you drag (its guide brighter, the copies it moves ringed). ‹ goes back to the group. A selector (“every other”) dims the copies it leaves out.</figcaption>
+</figure>
+
+<!-- 4. One copy, what acts on it -->
+<figure>
+<div class="phone">
+  <div class="top"><span class="play">▶ Play</span><span class="title">Scene 1</span><span class="u">↶ ↷</span></div>
+  <div class="scene">
+    <svg viewBox="0 0 360 420" id="s4"></svg>
+    <div class="callout" style="left:150px; top:96px">copy 9 · moved by spiral, sway</div>
+  </div>
+  <div class="bar">
+    <div class="what"><b>circle 9</b><small>in circle ×12</small><span class="x">‹</span></div>
+    <div class="sub">what moves it</div>
+    <div class="knobs">
+      <div class="knob"><span class="name">turn</span><span class="track"><i style="width:55%; background:var(--b2)"></i><b style="left:55%"></b></span><span class="v linked">sway</span></div>
+      <div class="knob"><span class="name">size</span><span class="track"><i style="width:40%; background:var(--b4)"></i><b style="left:40%"></b></span><span class="v linked">breathes</span></div>
+      <div class="knob"><span class="name">hue</span><span class="track"><i style="width:68%; background:var(--b3)"></i><b style="left:68%"></b></span><span class="v linked">hues</span></div>
+    </div>
+    <span class="more">All 14 properties ›</span>
+  </div>
+  <div class="tabs"><span class="on">Edit</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div>
+</div>
+<figcaption><span class="n">4</span><b>A second touch on one copy.</b> The bar shows only what <i>moves</i> it or differs from rest, each named by what drives it, in its colour. “All properties ›” is the escape hatch: today's lanes, for this one thing only.</figcaption>
+</figure>
+</div>
+
+<div class="legend">
+  <span><svg width="22" height="10"><line x1="0" y1="5" x2="22" y2="5" stroke="#ffd27a" stroke-width="1.5"/></svg> the selected group's path</span>
+  <span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="#7f95ff" stroke-width="1.5"/></svg> turn handle</span>
+  <span><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" fill="none" stroke="#7f95ff" stroke-width="1.5"/></svg> scale handle</span>
+  <span><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="none" stroke="#fff" stroke-dasharray="2 2"/></svg> what the opened step acts on</span>
+</div>
+
+<h2>What changes from today</h2>
+<table>
+  <tr><th>Today</th><th>Proposed</th></tr>
+  <tr><td>A drawer over half the scene, everything in it</td><td>A bar one or two rows high; the drawer only behind “All properties ›”</td></tr>
+  <tr><td>Apply's chips (every layout, turn, vary, motion) always shown</td><td>Only the steps on the selection; the library behind ＋</td></tr>
+  <tr><td>Lanes for every property of every component</td><td>Only what moves or differs from rest, for the one thing touched</td></tr>
+  <tr><td>Selecting by finding a folder; pick (⌖) as a mode</td><td>Touch selects, always, in Edit; a second touch goes in a level (group → copy)</td></tr>
+  <tr><td>A path moved by dragging its line, turned and scaled in lanes</td><td>Handles on the path in the scene</td></tr>
+  <tr><td>Rows and the scene unrelated</td><td>Each chip coloured as its effect; opening one shows what it acts on</td></tr>
+</table>
+
+<script>
+// The pictures: a spiral of circles as in the app (turn 40°, spread 7, start 20), drawn into each scene.
+const NS = "http://www.w3.org/2000/svg";
+const put = (svg, tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.append(e); return e; };
+const spiral = (i) => { const a = i * 40 * Math.PI / 180, r = 20 + 7 * i; return [r * Math.cos(a), r * Math.sin(a)]; };
+function draw(id, cx, cy, s, opts = {}) {
+  const svg = document.getElementById(id);
+  if (opts.star) put(svg, "path", { d: "M300 70 l8 18 l20 2 l-15 13 l5 20 l-18 -10 l-18 10 l5 -20 l-15 -13 l20 -2z", fill: "#a4c4fa", opacity: opts.dimOthers ? 0.3 : 0.9 });
+  if (opts.path) {
+    let d = "";
+    for (let k = 0; k <= 11 * 16; k++) { const [x, y] = spiral(k / 16); d += (k ? "L" : "M") + (cx + x * s).toFixed(1) + " " + (cy + y * s).toFixed(1); }
+    put(svg, "path", { d, fill: "none", stroke: "#ffd27a", "stroke-opacity": opts.bright ? 1 : 0.6, "stroke-width": opts.bright ? 1.6 : 1 });
+  }
+  for (let i = 0; i < 12; i++) {
+    const [x, y] = spiral(i);
+    const hue = 210 + i * 8;
+    put(svg, "circle", { cx: cx + x * s, cy: cy + y * s, r: 13 * s, fill: `hsl(${hue} 80% 80%)`, opacity: opts.only !== undefined && opts.only !== i ? 0.35 : 1 });
+    if (opts.path) put(svg, "circle", { cx: cx + x * s, cy: cy + y * s, r: i === 0 ? 2.2 : 1.5, fill: "#ffd27a", stroke: "#0b0c12", "stroke-width": 0.75 });
+    if (opts.ring) put(svg, "circle", { cx: cx + x * s, cy: cy + y * s, r: 13 * s + 4, fill: "none", stroke: "#fff", "stroke-dasharray": "3 3", "stroke-opacity": 0.6 });
+    if (opts.only === i) put(svg, "circle", { cx: cx + x * s, cy: cy + y * s, r: 13 * s + 5, fill: "none", stroke: "#7f95ff", "stroke-width": 2 });
+  }
+  if (opts.handles) {
+    put(svg, "circle", { cx, cy, r: 9, fill: "#1d2350", stroke: "#7f95ff", "stroke-width": 1.5 });
+    put(svg, "path", { d: `M${cx - 4} ${cy}h8M${cx} ${cy - 4}v8`, stroke: "#e4e6ff", "stroke-width": 1.4 });
+    put(svg, "line", { x1: cx, y1: cy, x2: cx, y2: cy - 120 * s, stroke: "#7f95ff", "stroke-opacity": 0.5, "stroke-dasharray": "3 3" });
+    put(svg, "circle", { cx, cy: cy - 120 * s, r: 7, fill: "#0b0c12", stroke: "#7f95ff", "stroke-width": 1.8 });
+    put(svg, "rect", { x: cx + 95 * s - 6, y: cy + 95 * s - 6, width: 12, height: 12, fill: "#0b0c12", stroke: "#7f95ff", "stroke-width": 1.8 });
+  }
+}
+draw("s1", 170, 290, 1.25, { star: true });
+draw("s2", 175, 250, 1.25, { path: true, handles: true, star: true, dimOthers: true });
+draw("s3", 175, 200, 1.05, { path: true, bright: true, ring: true });
+draw("s4", 175, 210, 1.1, { path: true, only: 9 });
+</script>
+</body>
+</html>
