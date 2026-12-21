@@ -96,6 +96,10 @@ export interface Effects {
   readonly reverbMix: number;
   /** Seconds the room rings until it falls to a thousandth (−60 dB): its size. */
   readonly reverbSize: number;
+  /** How much of the swaying copies is heard, 0 to 1; 0, no chorus. */
+  readonly chorusMix: number;
+  /** How far the copies sway, 0 to 1: a shimmer to a seasick wobble. */
+  readonly chorusDepth: number;
 }
 
 /** The delay's times, in beats: 1/16, 1/8, a dotted 1/8, 1/4, a dotted 1/4, 1/2. */
@@ -103,7 +107,7 @@ export const DELAY_BEATS = [0.25, 0.5, 0.75, 1, 1.5, 2] as const;
 const DELAY_NAMES = ["1/16", "1/8", "1/8 ·", "1/4", "1/4 ·", "1/2"];
 
 /** No effects. */
-export const DRY: Effects = { delayMix: 0, delayTime: 2, delayFeedback: 0.35, reverbMix: 0, reverbSize: 1.5 };
+export const DRY: Effects = { delayMix: 0, delayTime: 2, delayFeedback: 0.35, reverbMix: 0, reverbSize: 1.5, chorusMix: 0, chorusDepth: 0.5 };
 
 export const MAX_LAYERS = 3;
 /** The most copies a layer's unison sounds. */
@@ -163,10 +167,13 @@ export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
   delayFeedback: { label: "Repeats", min: 0, max: 0.9, show: percent },
   reverbMix: { label: "Mix", min: 0, max: 1, show: (v) => (v < 0.005 ? "off" : percent(v)) },
   reverbSize: { label: "Size", min: 0.3, max: 6, log: true, show: seconds },
+  chorusMix: { label: "Mix", min: 0, max: 1, show: (v) => (v < 0.005 ? "off" : percent(v)) },
+  chorusDepth: { label: "Depth", min: 0, max: 1, show: percent },
 };
 
 /** The effects' knobs, in their groups, as the editor shows them. */
 export const FX_GROUPS = {
+  chorus: ["chorusMix", "chorusDepth"],
   delay: ["delayMix", "delayTime", "delayFeedback"],
   reverb: ["reverbMix", "reverbSize"],
 } as const satisfies Record<string, readonly FxKnob[]>;
@@ -245,13 +252,15 @@ export const PRESET_FAMILIES = {
     // Seven saws spread wide, five an octave up, and a square an octave down.
     Supersaw: withFx(stack(64, { wave: "sawtooth", voices: 7, spread: 40, width: 0.8, bright: 4000, edge: 1.5, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.35 }, { wave: "sawtooth", offset: 12, voices: 5, spread: 30, width: 0.6, bright: 4000, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.18 }, { wave: "square", offset: -12, bright: 1200, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.2 }), { reverbMix: 0.25, reverbSize: 2 }),
     // Slow saws spread and wobbling, opening from dark, a triangle an octave up coming in later, a sine an octave down.
-    "Wide pad": withFx(stack(57, { wave: "sawtooth", voices: 5, spread: 25, width: 0.9, bright: 1600, sweep: -2, sweepTime: 1.5, wobble: 0.05, rate: 4, attack: 0.6, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.25 }, { wave: "triangle", offset: 12, voices: 3, spread: 15, width: 0.7, attack: 0.9, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.2 }, { offset: -12, attack: 0.6, decay: 0.8, sustain: 0.8, hold: 0.8, release: 1.2, level: 0.2 }), { reverbMix: 0.4, reverbSize: 3.5 }),
+    "Wide pad": withFx(stack(57, { wave: "sawtooth", voices: 5, spread: 25, width: 0.9, bright: 1600, sweep: -2, sweepTime: 1.5, wobble: 0.05, rate: 4, attack: 0.6, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.25 }, { wave: "triangle", offset: 12, voices: 3, spread: 15, width: 0.7, attack: 0.9, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.2 }, { offset: -12, attack: 0.6, decay: 0.8, sustain: 0.8, hold: 0.8, release: 1.2, level: 0.2 }), { reverbMix: 0.4, reverbSize: 3.5, chorusMix: 0.5, chorusDepth: 0.5 }),
     // A sine underneath a dark pair of saws.
     Sub: stack(36, { attack: 0.004, decay: 0.2, sustain: 0.8, hold: 0.3, release: 0.12, level: 0.7 }, { wave: "sawtooth", voices: 2, spread: 10, bright: 600, edge: 2, drive: 0.3, attack: 0.004, decay: 0.2, sustain: 0.6, hold: 0.3, release: 0.12, level: 0.25 }),
     // A resonant saw whose filter snaps open on every note and falls back: the squelch of an acid line.
     Acid: one(45, { wave: "sawtooth", bright: 300, edge: 9, sweep: 4, sweepTime: 0.25, drive: 0.35, attack: 0.003, decay: 0.3, sustain: 0.5, hold: 0.15, release: 0.08, level: 0.45 }, { delayMix: 0.2, delayTime: 2, delayFeedback: 0.3 }),
     // Spread saws, and an octave up, bright at the start and closing fast: a chord stab, a pluck lead.
     Stab: withFx(stack(60, { wave: "sawtooth", voices: 5, spread: 25, width: 0.6, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.6 }, { wave: "sawtooth", offset: 12, voices: 3, spread: 20, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.3 }), { delayMix: 0.3, delayTime: 2, delayFeedback: 0.4, reverbMix: 0.15, reverbSize: 1.5 }),
+    // A soft triangle with a sine an octave up, swaying in a chorus, in a room: electric keys, a dreamy chord.
+    Keys: withFx(stack(57, { wave: "triangle", bright: 3000, attack: 0.004, decay: 0.8, sustain: 0.3, hold: 0.3, release: 0.6, level: 0.55 }, { offset: 12, attack: 0.004, decay: 0.4, release: 0.4, level: 0.25 }), { chorusMix: 0.6, chorusDepth: 0.6, reverbMix: 0.3, reverbSize: 2.5 }),
     // Three saws beating against each other through a resonant filter, a sine an octave down.
     Reese: stack(38, { wave: "sawtooth", voices: 3, spread: 30, bright: 900, edge: 3, drive: 0.4, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.35 }, { offset: -12, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.4 }),
   },
@@ -630,8 +639,16 @@ export function effectsTail(fx: Effects, period: number): number {
     tail += Math.ceil(echoes) * delaySeconds(fx, period);
   }
   if (fx.reverbMix > 0) tail += REVERB_GAP + fx.reverbSize;
+  if (fx.chorusMix > 0) tail += CHORUS_DELAY + CHORUS_SWAY;
   return tail === 0 ? 0 : Math.min(LONGEST_TAIL, tail + 0.05);
 }
+
+/** The chorus's copies lag the sound by this, in seconds, give or take the sway. */
+export const CHORUS_DELAY = 0.015;
+/** The furthest the copies sway either way, at full depth, in seconds. */
+export const CHORUS_SWAY = 0.006;
+/** How fast they sway, in hertz: slow, a breath every second or so. */
+export const CHORUS_RATE = 0.8;
 
 /** Seconds of silence before the room answers: the gap that tells the ear how far the walls are. */
 export const REVERB_GAP = 0.015;
@@ -686,16 +703,62 @@ function roomOf(ctx: BaseAudioContext, size: number): AudioBuffer {
  * The effects on a whole sound, into `out`: the node to sound its notes into.
  * With every mix at 0 it is `out` itself, so a dry sound is untouched.
  *
- * Each effect is a send, as on a mixing desk: the dry sound passes
- * unchanged and the effect is added. The delay is a ping-pong: the echoes
+ * The chorus comes first, mixed into the sound. The delay and the reverb
+ * are sends, as on a mixing desk: the sound passes unchanged and they are
+ * added. The delay is a ping-pong: the echoes
  * alternate left and right, each one the feedback's share of the last and
  * darker. The reverb is a room (`reverbImpulse`) that hears the sound and
  * its echoes.
  */
 export function effects(ctx: BaseAudioContext, out: AudioNode, fx: Effects, period: number): AudioNode {
-  if (fx.delayMix <= 0 && fx.reverbMix <= 0) return out;
+  if (fx.delayMix <= 0 && fx.reverbMix <= 0 && fx.chorusMix <= 0) return out;
   const input = ctx.createGain();
-  input.connect(out);
+  // The chorus comes first, so the echoes and the room hear the sound it widened.
+  const sound = fx.chorusMix > 0 ? chorus(ctx, input, fx) : input;
+  return sendsFrom(ctx, input, sound, out, fx, period);
+}
+
+/** Oscillators an effects chain runs, by its input: stopped once it is no longer used (live, when the effects change). */
+const runners = new WeakMap<AudioNode, OscillatorNode[]>();
+
+/** Stop the oscillators of the effects whose input is `input`, at `at` on its clock: for a live chain that has been replaced, once its tail has rung out. */
+export function stopEffects(input: AudioNode, at: number): void {
+  for (const osc of runners.get(input) ?? []) osc.stop(at);
+}
+
+/**
+ * A chorus on `input`: the sound, and two copies of it a few milliseconds
+ * late, one left and one right, their lag swayed by a slow wave in opposite
+ * directions, so they drift a little in pitch against the sound and each
+ * other. Returns the node where sound and copies meet.
+ */
+function chorus(ctx: BaseAudioContext, input: AudioNode, fx: Effects): AudioNode {
+  const sum = ctx.createGain();
+  input.connect(sum);
+  const wet = ctx.createGain();
+  wet.gain.value = fx.chorusMix;
+  const sides = ctx.createChannelMerger(2);
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = CHORUS_RATE;
+  [1, -1].forEach((direction, side) => {
+    const copy = ctx.createDelay(0.1);
+    copy.channelCount = 1;
+    copy.channelCountMode = "explicit";
+    copy.delayTime.value = CHORUS_DELAY;
+    const sway = ctx.createGain();
+    sway.gain.value = direction * CHORUS_SWAY * fx.chorusDepth;
+    lfo.connect(sway).connect(copy.delayTime);
+    input.connect(copy).connect(sides, 0, side);
+  });
+  sides.connect(wet).connect(sum);
+  lfo.start(ctx.currentTime);
+  runners.set(input, [...(runners.get(input) ?? []), lfo]);
+  return sum;
+}
+
+/** The sound to `out`, and its sends: the room, and the delay into it. */
+function sendsFrom(ctx: BaseAudioContext, input: AudioNode, sound: AudioNode, out: AudioNode, fx: Effects, period: number): AudioNode {
+  sound.connect(out);
   // The room hears the sound and its echoes, as a reverb after a delay on a desk does.
   let room: AudioNode | undefined;
   if (fx.reverbMix > 0) {
@@ -705,7 +768,7 @@ export function effects(ctx: BaseAudioContext, out: AudioNode, fx: Effects, peri
     convolver.normalize = false;
     convolver.buffer = roomOf(ctx, fx.reverbSize);
     send.connect(convolver).connect(out);
-    input.connect(send);
+    sound.connect(send);
     room = send;
   }
   if (fx.delayMix <= 0) return input;
@@ -727,7 +790,7 @@ export function effects(ctx: BaseAudioContext, out: AudioNode, fx: Effects, peri
   dark.type = "lowpass";
   dark.frequency.value = ECHO_DARK;
   const sides = ctx.createChannelMerger(2);
-  input.connect(send).connect(left);
+  sound.connect(send).connect(left);
   left.connect(sides, 0, 0);
   left.connect(across).connect(right);
   right.connect(sides, 0, 1);

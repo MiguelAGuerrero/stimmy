@@ -13,7 +13,7 @@
 // It fills the screen on a phone and stands at the right on a larger one, a
 // sheet by the sheet contract (ui/shell.ts).
 
-import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, knobPosition, noteName, knobValue, layerHold, longestRelease, MAX_LAYERS, mutate, FILTERS, FX_GROUPS, PRESET_FAMILIES, PRESETS, effects, effectsTail, type Effects, type FxKnob, shotLength, shotNotes, voice, WAVES, type FilterType, type Layer, type LayerKnob, type Recipe, type Wave } from "../audio/synth.ts";
+import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, knobPosition, noteName, knobValue, layerHold, longestRelease, MAX_LAYERS, mutate, FILTERS, FX_GROUPS, PRESET_FAMILIES, PRESETS, effects, effectsTail, LONGEST_TAIL, stopEffects, type Effects, type FxKnob, shotLength, shotNotes, voice, WAVES, type FilterType, type Layer, type LayerKnob, type Recipe, type Wave } from "../audio/synth.ts";
 import { BAR_CHOICES, midiOf, newPhrase, noteAt, phraseBars, phraseLength, phraseNotes, placeNote, ROWS, SCALES, setStrength, stepSeconds, stepsOf, stretchNote, withBars, GATE, type Bars, type Made, type Note, type Phrase, type Scale } from "../sources/phrase.ts";
 import { icon } from "./icons.ts";
 import { sheet } from "./shell.ts";
@@ -141,6 +141,8 @@ export function createSynth(hooks: SynthHooks): Synth {
       </div>
       <div class="fx-part">
         <p class="fx-label">Effects · on the whole sound, every layer</p>
+        <h4>Chorus <span class="aside">copies swaying, wider and thicker</span></h4>
+        <div class="knobs" data-group="chorus"></div>
         <h4>Delay <span class="aside">echoes in time, left and right</span></h4>
         <div class="knobs" data-group="delay"></div>
         <h4>Reverb <span class="aside">a room around it</span></h4>
@@ -217,6 +219,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     const fx = fxOf();
     for (const knob of ["delayTime", "delayFeedback"] as const) root.querySelector<HTMLElement>(`[data-knob="${knob}"]`)!.hidden = fx.delayMix <= 0;
     root.querySelector<HTMLElement>('[data-knob="reverbSize"]')!.hidden = fx.reverbMix <= 0;
+    root.querySelector<HTMLElement>('[data-knob="chorusDepth"]')!.hidden = fx.chorusMix <= 0;
   };
   const layerTabs = $<HTMLElement>(".layers");
   const drawLayerTabs = () => {
@@ -315,7 +318,11 @@ export function createSynth(hooks: SynthHooks): Synth {
     const ctx = hooks.audio();
     const period = hooks.period();
     const key = JSON.stringify([r.fx, period]);
-    if (liveFx === undefined || liveFx.key !== key || liveFx.ctx !== ctx) liveFx = { key, ctx, input: effects(ctx, outputOf(ctx), r.fx, period) };
+    if (liveFx === undefined || liveFx.key !== key || liveFx.ctx !== ctx) {
+      // The chain replaced rings out, then its oscillators (the chorus's sway) stop.
+      if (liveFx !== undefined) stopEffects(liveFx.input, liveFx.ctx.currentTime + LONGEST_TAIL);
+      liveFx = { key, ctx, input: effects(ctx, outputOf(ctx), r.fx, period) };
+    }
     return { ctx, out: liveFx.input };
   };
   const playShot = () => {
@@ -692,6 +699,8 @@ export function createSynth(hooks: SynthHooks): Synth {
   const close = () => {
     if (root.hidden) return;
     stop();
+    if (liveFx !== undefined) stopEffects(liveFx.input, liveFx.ctx.currentTime + LONGEST_TAIL);
+    liveFx = undefined;
     form.hidden = true;
     root.hidden = true;
     delete document.body.dataset.synthOpen;

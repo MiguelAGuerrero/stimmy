@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REVERB_GAP, reverbImpulse, DRY, effectsTail, foldTail, delaySeconds, LONGEST_TAIL, channelsToKeep, panGains, unisonPan, driveAt, driveGain, BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
+import { CHORUS_DELAY, CHORUS_SWAY, REVERB_GAP, reverbImpulse, DRY, effectsTail, foldTail, delaySeconds, LONGEST_TAIL, channelsToKeep, panGains, unisonPan, driveAt, driveGain, BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
 import { checkMarks } from "../web/sources/clip.ts";
 import { wavFile } from "../web/audio/example.ts";
 import { midiOf, newPhrase, noteAt, phraseLength, phraseMarks, phraseNotes, placeNote, setStrength, shotMarks, stepSeconds, stretchNote, withBars, type Phrase } from "../web/sources/phrase.ts";
@@ -324,4 +324,11 @@ test("the tail holds the echoes and then the room", () => {
   assert.ok(Math.abs(effectsTail(fx, 0.5) - (REVERB_GAP + 2 + 0.05)) < 1e-9);
   const both = { ...fx, delayMix: 0.5, delayTime: 3, delayFeedback: 0 };
   assert.ok(Math.abs(effectsTail(both, 0.5) - (0.5 + REVERB_GAP + 2 + 0.05)) < 1e-9);
+});
+
+test("a chorus adds its lag to the tail, and is read back off from a sound kept before", () => {
+  const fx = { ...DRY, chorusMix: 0.5 };
+  assert.ok(Math.abs(effectsTail(fx, 0.5) - (CHORUS_DELAY + CHORUS_SWAY + 0.05)) < 1e-9);
+  assert.equal(clampRecipe({ layers: [{}], fx: { delayMix: 0.2 } }).fx.chorusMix, 0);
+  assert.ok(PRESETS.Keys!.fx.chorusMix > 0 && PRESETS["Wide pad"]!.fx.chorusMix > 0);
 });
