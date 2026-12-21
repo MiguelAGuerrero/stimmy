@@ -1,15 +1,16 @@
-// A phrase: notes on a step grid, in a scale, played by a voice
-// (docs/synth-plan.md). Rows are the notes of the scale from the key and
-// octave up; columns are sixteenths of the project's tempo, 16 to a bar, over
-// 1, 2 or 4 bars. Each note has a strength, 0 to 1: how loud it sounds and,
-// once baked, the strength of its marks, so the scene feels a note as hard as
-// it is heard (the owner's parity of sound and picture).
+// A phrase: notes on a step grid, in a scale, played by a voice: a sound of
+// one to three layers, each pitched from the note (docs/synth-plan.md). Rows
+// are the notes of the scale from the key and octave up; columns are
+// sixteenths of the project's tempo, 16 to a bar, over 1, 2 or 4 bars. Each
+// note has a strength, 0 to 1: how loud it sounds and, once baked, the
+// strength of its marks, so the scene feels a note as hard as it is heard
+// (the owner's parity of sound and picture).
 //
 // A made sound's marks come from its notes, not from guessing: each note's
 // start is a beat (the vocabulary's first moment), and each note held longer
 // than a step is a hold (its first span). Pure.
 
-import { hertz, PRESETS, shotHold, type Recipe, type Voicing } from "../audio/synth.ts";
+import { hertz, layerHold, longestRelease, PRESETS, type Recipe, type Voicing } from "../audio/synth.ts";
 import type { Mark, MomentMark, SpanMark } from "./clip.ts";
 import { BEATS_PER_BAR, SIXTEENTH } from "./tempo.ts";
 
@@ -96,7 +97,7 @@ export function phraseNotes(phrase: Phrase, period: number): Voicing[] {
 export const phraseBars = (phrase: Phrase, period: number) => stepsOf(phrase) * stepSeconds(period);
 
 /** The seconds to bake: its bars, and the last notes' release unless it loops (a loop is cut on the bar). */
-export const phraseLength = (phrase: Phrase, period: number, loop = false) => phraseBars(phrase, period) + (loop ? 0 : Math.max(phrase.voice.release, 0.01) + 0.05);
+export const phraseLength = (phrase: Phrase, period: number, loop = false) => phraseBars(phrase, period) + (loop ? 0 : longestRelease(phrase.voice) + 0.05);
 
 /** The marks of a phrase: a beat at each note's start, the strongest where several start together, and a hold over each longer note, overlapping holds as one. */
 export function phraseMarks(phrase: Phrase, period: number, words: { moment: string; span: string }, length = phraseLength(phrase, period)): Mark[] {
@@ -128,11 +129,12 @@ export function phraseMarks(phrase: Phrase, period: number, words: { moment: str
   return marks;
 }
 
-/** A shot's marks: a beat as it starts and, if it is held, a hold until it is let go. */
+/** A shot's marks: a beat as it starts and, if a layer is held, a hold until the last held layer is let go. */
 export function shotMarks(r: Recipe, words: { moment: string; span: string }): Mark[] {
   const marks: Mark[] = [];
+  const held = r.layers.filter((layer) => layer.hold > 0);
   if (words.moment !== "") marks.push({ word: words.moment, at: 0, strength: 1 });
-  if (words.span !== "" && r.hold > 0) marks.push({ word: words.span, start: 0, end: +shotHold(r).toFixed(6), strength: 1 });
+  if (words.span !== "" && held.length > 0) marks.push({ word: words.span, start: 0, end: +Math.max(...held.map(layerHold)).toFixed(6), strength: 1 });
   return marks;
 }
 

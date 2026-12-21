@@ -21,7 +21,7 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 
 ## The model
 
-- **A voice** (`web/audio/synth.ts`): a recipe of numbers: a wave (sine, triangle, square, saw, or noise), a low-pass filter (bright, edge), a pitch that starts on a note, slides and wobbles, and an envelope (attack, decay, sustain, hold, release) with a level. Nine presets. The dice make a new voice within pleasant ranges; mutate nudges each knob a little. A note is sounded with a strength: louder and brighter when harder.
+- **A voice** (`web/audio/synth.ts`): a recipe of numbers: a starting note and 1 to 3 layers (step 128). Each layer has a wave (sine, triangle, square, saw, or noise), an offset and fine tuning from the note, unison (voices and spread), a low-pass filter (bright, edge), a pitch that slides and wobbles, and an envelope (attack, decay, sustain, hold, release) with a level. Presets come in three families: Soft, Drums, Synths. The dice make a new voice within pleasant ranges; mutate nudges each knob a little. A note is sounded with a strength: louder and brighter when harder.
 - **A shot:** the voice played once, at its own pitch. Marked a beat at its start, and a hold while it is held.
 - **A phrase** (`web/sources/phrase.ts`): notes on a grid of 8 rows (the notes of a scale from a key and octave up) by 16 steps a bar, played by a voice (a preset, or the shot beside it). Each note has a step, a row, a length and a strength. Marked from its notes: a beat at each start (the strongest where several start together), a hold over each longer note (overlapping holds as one).
 - **Keep** bakes it offline (`OfflineAudioContext`) into a WAV, stores it as a sound with its marks and its recipe (`SoundRecord.made`). **Remake** opens it again; Keep then replaces its audio and marks and keeps its name and levels.
@@ -30,12 +30,23 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 
 1. **Done (step 120).** The shot: the voice, presets, dice and mutate, the editor, Keep and Remake.
 2. **Done (step 121).** The phrase: the grid, scales, keys, octaves, 1 to 4 bars at the project's tempo, a strength lane, its marks from its notes, loop cut on the bar.
-3. **Next.** Effects: filter, delay and reverb on both kinds.
-4. **Then.** A build-up lane on a phrase (a level, as the clip editor's levels) that shapes the voice and is baked as the sound's level.
-5. **Later.** Live: a made sound's recipe played as a voice by the scene's words instead of a baked clip.
+3. **Done (step 128).** Layers and unison: a sound is a note and 1 to 3 layers, each a whole voice with its own length, offset and detuned copies (below).
+4. **Next.** The rest of what production sounds need (the owner's question after step 127), in rough order of what each adds: a filter envelope and filter types (high-pass, band-pass); a pitch envelope with its own time and curve (an 808's fast drop under a long decay); drive (saturation, so a sub is heard on a phone); then effects: filter, delay, reverb, chorus, and stereo bakes.
+5. **Then.** A build-up lane on a phrase (a level, as the clip editor's levels) that shapes the voice and is baked as the sound's level.
+6. **Later.** Live: a made sound's recipe played as a voice by the scene's words instead of a baked clip.
 
 **As built (steps 120 and 121):**
 - The mockup's New sheet of three became a **Make** button beside Import (and **Make one** in the empty panel), opening the editor on a shot with its Shot/Phrase switch: one control fewer, the same choices.
 - The strength lane sets the strength of every note starting at a step, a column at a time: a chord's notes share one strength.
 - A softer note is darker as well as quieter: its filter falls by up to 1.5 octaves (`SOFT_OCTAVES`).
 - The live sound goes through the player's audio, so a paused scene plays again when the synthesizer sounds, as for any sound.
+
+**As built (step 128), layers:**
+- The owner chose layers before effects. The industry splits three ways:
+  - Melodic synths (Serum, Vital) feed several oscillators into one filter, and use a mod matrix to give one a different length.
+  - Drum synths (Microtonic, TR-8S) give tone and noise their own envelopes.
+  - Workstations (Omnisphere, Phase Plant) stack whole voices.
+- Stacked whole voices were chosen. They cover the drums and the melodic sounds, a phone shows one layer as a tab of the sliders it already had, and nothing rules out a shared filter or a matrix later.
+- A layer's pitch is an **offset** from the sound's note, not a note of its own. So a phrase transposes the whole stack, and a kick's click stays two octaves over its body at any pitch.
+- Unison is per layer (Voices and Spread). Its copies start out of phase, as a hardware supersaw's free-running oscillators do. Without that, seven saws in phase would spike and then flange.
+- A bake is no longer limited but turned down as a whole past a ceiling, so drums keep their attack (step 128 in the build log).

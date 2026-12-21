@@ -1,9 +1,15 @@
 // The synthesizer: a sound made rather than imported (docs/synth-plan.md).
-// A voice is a recipe of plain numbers, after ZzFX: a wave (or noise), a
-// low-pass filter, a pitch that slides and wobbles, and a gain envelope. A
-// shot is the voice played once; a phrase is the voice played by notes
-// (web/sources/phrase.ts). Either is baked offline into a clip and kept with
-// the imported sounds, its recipe beside it.
+// A sound is a recipe of plain numbers, after ZzFX: a starting note and one to
+// three layers sounded together by every note. A layer is a whole voice: a
+// wave (or noise), a low-pass filter, a pitch that slides and wobbles, and a
+// gain envelope, with an offset from the note and unison (detuned copies of
+// itself). Layers are how one sound holds parts of different lengths and
+// colours: a kick's short click over its long body, a snare's tone under its
+// noise, a sub under a stack of saws (the stacked layers of Omnisphere, and of
+// a drum synth's tone and noise parts). A shot is the sound played once; a
+// phrase is the sound played by notes (web/sources/phrase.ts). Either is
+// baked offline into a clip and kept with the imported sounds, its recipe
+// beside it.
 //
 // A note is played with a strength, 0 to 1: the same strength its mark gives
 // the scene, so how loud a note sounds and how hard the visuals feel it are
@@ -15,10 +21,17 @@
 export type Wave = "sine" | "triangle" | "square" | "sawtooth" | "noise";
 export const WAVES: readonly Wave[] = ["sine", "triangle", "square", "sawtooth", "noise"];
 
-export interface Recipe {
+/** One layer of a sound: a whole voice, pitched from the sound's note. */
+export interface Layer {
   readonly wave: Wave;
-  /** Where the pitch starts, as a MIDI note (69 is A4). A phrase's notes set their own. Noise has none. */
-  readonly note: number;
+  /** Semitones from the sound's note: −12 an octave down, 7 a fifth up. Noise has none. */
+  readonly offset: number;
+  /** A fine tuning from there, in cents. */
+  readonly fine: number;
+  /** Copies of the layer sounded at once, spread in pitch: 1 is the layer alone (unison). */
+  readonly voices: number;
+  /** How far apart the copies are, lowest to highest, in cents. */
+  readonly spread: number;
   /** How far the pitch slides over the attack and decay, in semitones; for noise, the filter slides. */
   readonly slide: number;
   /** A wobble of the pitch, ± semitones; 0, none. */
@@ -39,11 +52,24 @@ export interface Recipe {
   readonly hold: number;
   /** Seconds to silence once let go. */
   readonly release: number;
-  /** Full loudness, 0 to 1. */
+  /** Full loudness, 0 to 1: the layer's share of the mix. */
   readonly level: number;
 }
 
-export type Knob = Exclude<keyof Recipe, "wave">;
+/** A sound: where its pitch starts and its layers, at least one and at most MAX_LAYERS. */
+export interface Recipe {
+  /** Where the pitch starts, as a MIDI note (69 is A4). A phrase's notes set their own. */
+  readonly note: number;
+  readonly layers: readonly Layer[];
+}
+
+export const MAX_LAYERS = 3;
+/** The most copies a layer's unison sounds. */
+export const MAX_VOICES = 7;
+
+export type LayerKnob = Exclude<keyof Layer, "wave">;
+/** Every knob: the sound's note, and each layer's. */
+export type Knob = LayerKnob | "note";
 
 /** Each knob: its label, range, whether it moves on a log scale, its step and how it reads. */
 export interface KnobDefinition {
@@ -70,6 +96,10 @@ export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
   bright: { label: "Bright", min: 150, max: 12000, log: true, show: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} k` : `${Math.round(v)}`) },
   edge: { label: "Edge", min: 0.5, max: 15, show: (v) => v.toFixed(1) },
   note: { label: "Start", min: 33, max: 100, whole: true, show: (v) => noteName(Math.round(v)) },
+  offset: { label: "Offset", min: -36, max: 36, whole: true, show: (v) => (Math.round(v) === 0 ? "0" : `${v > 0 ? "+" : ""}${Math.round(v)} st`) },
+  fine: { label: "Fine", min: -50, max: 50, show: (v) => (Math.round(v) === 0 ? "0" : `${v > 0 ? "+" : ""}${Math.round(v)} ¢`) },
+  voices: { label: "Voices", min: 1, max: MAX_VOICES, whole: true, show: (v) => (Math.round(v) === 1 ? "one" : `${Math.round(v)}`) },
+  spread: { label: "Spread", min: 0, max: 100, show: (v) => `${Math.round(v)} ¢` },
   slide: { label: "Slide", min: -36, max: 36, whole: true, show: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} st` },
   wobble: { label: "Wobble", min: 0, max: 1, show: (v) => (v > 0 ? `±${v.toFixed(2)}` : "off") },
   rate: { label: "Speed", min: 1, max: 24, log: true, show: (v) => `${v.toFixed(1)} Hz` },
@@ -81,12 +111,16 @@ export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
   level: { label: "Level", min: 0, max: 1, show: percent },
 };
 
-/** The knobs in their groups, as the editor shows them. Hold is a shot's only. */
+/** Each layer's knobs in their groups, as the editor shows them. Hold is a shot's only. The sound's note stands above the layers. */
 export const GROUPS = {
   tone: ["bright", "edge"],
-  pitch: ["note", "slide", "wobble", "rate"],
+  pitch: ["offset", "fine", "slide", "wobble", "rate"],
+  unison: ["voices", "spread"],
   shape: ["attack", "decay", "sustain", "hold", "release", "level"],
-} as const satisfies Record<string, readonly Knob[]>;
+} as const satisfies Record<string, readonly LayerKnob[]>;
+
+/** A layer's knobs. */
+export const LAYER_KNOBS = Object.keys(KNOBS).filter((knob) => knob !== "note") as LayerKnob[];
 
 /** Where `value` sits on a knob's travel, 0 to 1. */
 export function knobPosition(knob: Knob, value: number): number {
@@ -103,36 +137,93 @@ export function knobValue(knob: Knob, position: number): number {
   return whole ? Math.round(v) : v;
 }
 
-const BASE: Recipe = { wave: "sine", note: 69, slide: 0, wobble: 0, rate: 6, bright: 8000, edge: 1, attack: 0.005, decay: 0.2, sustain: 0, hold: 0, release: 0.1, level: 0.6 };
+/** A plain layer: a sine at the note, short, alone. */
+export const LAYER: Layer = { wave: "sine", offset: 0, fine: 0, voices: 1, spread: 20, slide: 0, wobble: 0, rate: 6, bright: 8000, edge: 1, attack: 0.005, decay: 0.2, sustain: 0, hold: 0, release: 0.1, level: 0.6 };
+const BASE = LAYER;
+/** A sound of one layer: `note` and the layer's knobs over the plain layer's. */
+const one = (note: number, layer: Partial<Layer>): Recipe => ({ note, layers: [{ ...BASE, ...layer }] });
+/** A sound of several layers, each over the plain layer. */
+const stack = (note: number, ...layers: Partial<Layer>[]): Recipe => ({ note, layers: layers.map((layer) => ({ ...BASE, ...layer })) });
 
-/** The first set of voices: short and soft, for feel-good sounds. */
-export const PRESETS: Readonly<Record<string, Recipe>> = {
-  Blip: { ...BASE, wave: "square", note: 81, slide: 12, attack: 0.003, decay: 0.07, release: 0.04, bright: 5000, level: 0.35 },
-  Chime: { ...BASE, note: 88, decay: 1.1, release: 0.4, wobble: 0.12, rate: 5 },
-  Pop: { ...BASE, note: 62, slide: -24, attack: 0.002, decay: 0.06, release: 0.03, level: 0.8 },
-  Bubble: { ...BASE, note: 70, slide: 19, wobble: 0.6, rate: 18, decay: 0.14, release: 0.05 },
-  Whoosh: { ...BASE, wave: "noise", bright: 600, slide: 30, edge: 4, attack: 0.25, decay: 0.35, release: 0.3, level: 0.7 },
-  Laser: { ...BASE, wave: "sawtooth", note: 91, slide: -36, attack: 0.002, decay: 0.25, release: 0.05, bright: 6000, level: 0.35 },
-  Pluck: { ...BASE, wave: "triangle", decay: 0.35, release: 0.15, bright: 3000, level: 0.7 },
-  Pad: { ...BASE, wave: "sawtooth", note: 57, attack: 0.25, decay: 0.5, sustain: 0.6, hold: 0.4, release: 0.7, bright: 1400, wobble: 0.08, rate: 4, level: 0.3 },
-  Bass: { ...BASE, wave: "square", note: 45, decay: 0.25, sustain: 0.4, hold: 0.1, release: 0.1, bright: 800, edge: 4, level: 0.4 },
+/**
+ * The voices to start from, by family: short and soft feel-good sounds (one
+ * layer each, the first set), drums from layers of different lengths, and
+ * synths from layers and unison.
+ */
+export const PRESET_FAMILIES = {
+  Soft: {
+    Blip: one(81, { wave: "square", slide: 12, attack: 0.003, decay: 0.07, release: 0.04, bright: 5000, level: 0.35 }),
+    Chime: one(88, { decay: 1.1, release: 0.4, wobble: 0.12, rate: 5 }),
+    Pop: one(62, { slide: -24, attack: 0.002, decay: 0.06, release: 0.03, level: 0.8 }),
+    Bubble: one(70, { slide: 19, wobble: 0.6, rate: 18, decay: 0.14, release: 0.05 }),
+    Whoosh: one(69, { wave: "noise", bright: 600, slide: 30, edge: 4, attack: 0.25, decay: 0.35, release: 0.3, level: 0.7 }),
+    Laser: one(91, { wave: "sawtooth", slide: -36, attack: 0.002, decay: 0.25, release: 0.05, bright: 6000, level: 0.35 }),
+    Pluck: one(69, { wave: "triangle", decay: 0.35, release: 0.15, bright: 3000, level: 0.7 }),
+    Pad: one(57, { wave: "sawtooth", attack: 0.25, decay: 0.5, sustain: 0.6, hold: 0.4, release: 0.7, bright: 1400, wobble: 0.08, rate: 4, level: 0.3 }),
+    Bass: one(45, { wave: "square", decay: 0.25, sustain: 0.4, hold: 0.1, release: 0.1, bright: 800, edge: 4, level: 0.4 }),
+  },
+  Drums: {
+    // A body that sweeps two octaves down in a quarter second, under a click of noise.
+    Kick: stack(40, { offset: 24, slide: -24, attack: 0.002, decay: 0.3, release: 0.05, level: 0.9 }, { wave: "noise", bright: 3500, attack: 0.002, decay: 0.012, release: 0.01, level: 0.45 }),
+    // A long sine that sinks a little, a click that falls fast, and a filtered square for the harmonics small speakers can play.
+    "808": stack(36, { slide: -4, attack: 0.002, decay: 1.4, release: 0.2, level: 0.9 }, { wave: "triangle", offset: 19, slide: -19, attack: 0.002, decay: 0.03, release: 0.01, level: 0.45 }, { wave: "square", attack: 0.002, decay: 0.7, release: 0.15, bright: 350, level: 0.2 }),
+    // A tone that dies before its noise.
+    Snare: stack(50, { wave: "triangle", slide: -5, attack: 0.002, decay: 0.09, release: 0.03, level: 0.6 }, { wave: "noise", bright: 7000, attack: 0.002, decay: 0.2, release: 0.05, level: 0.5 }),
+    // Noise ringing about 1.5 kHz, with a short bright snap on top.
+    Clap: stack(60, { wave: "noise", bright: 1500, edge: 3, attack: 0.003, decay: 0.16, release: 0.06, level: 1 }, { wave: "noise", bright: 9000, attack: 0.002, decay: 0.025, release: 0.01, level: 0.5 }),
+    // Bright noise over two squares far apart: a metal tick.
+    Hat: stack(60, { wave: "noise", bright: 12000, edge: 0.7, attack: 0.002, decay: 0.035, release: 0.02, level: 0.6 }, { wave: "square", offset: 36, attack: 0.002, decay: 0.03, release: 0.02, level: 0.2 }, { wave: "square", offset: 30, fine: 37, attack: 0.002, decay: 0.03, release: 0.02, level: 0.16 }),
+  },
+  Synths: {
+    // Seven saws spread wide, five an octave up, and a square an octave down.
+    Supersaw: stack(64, { wave: "sawtooth", voices: 7, spread: 40, bright: 4000, edge: 1.5, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.35 }, { wave: "sawtooth", offset: 12, voices: 5, spread: 30, bright: 4000, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.18 }, { wave: "square", offset: -12, bright: 1200, attack: 0.01, decay: 0.4, sustain: 0.7, hold: 0.5, release: 0.3, level: 0.2 }),
+    // Slow saws spread and wobbling, a triangle an octave up coming in later, a sine an octave down.
+    "Wide pad": stack(57, { wave: "sawtooth", voices: 5, spread: 25, bright: 1600, wobble: 0.05, rate: 4, attack: 0.6, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.25 }, { wave: "triangle", offset: 12, voices: 3, spread: 15, attack: 0.9, decay: 0.8, sustain: 0.7, hold: 0.8, release: 1.2, level: 0.2 }, { offset: -12, attack: 0.6, decay: 0.8, sustain: 0.8, hold: 0.8, release: 1.2, level: 0.2 }),
+    // A sine underneath a dark pair of saws.
+    Sub: stack(36, { attack: 0.004, decay: 0.2, sustain: 0.8, hold: 0.3, release: 0.12, level: 0.7 }, { wave: "sawtooth", voices: 2, spread: 10, bright: 600, edge: 2, attack: 0.004, decay: 0.2, sustain: 0.6, hold: 0.3, release: 0.12, level: 0.25 }),
+    // Three saws beating against each other through a resonant filter, a sine an octave down.
+    Reese: stack(38, { wave: "sawtooth", voices: 3, spread: 30, bright: 900, edge: 3, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.35 }, { offset: -12, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.4 }),
+  },
+} as const satisfies Record<string, Record<string, Recipe>>;
+
+/** Every preset by name. */
+export const PRESETS: Readonly<Record<string, Recipe>> = Object.assign({}, ...Object.values(PRESET_FAMILIES));
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const clampKnob = (knob: Knob, v: unknown, fallback: number) => {
+  const { min, max, whole } = KNOBS[knob];
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, whole ? Math.round(v) : v)) : fallback;
 };
 
-/** The recipe, made safe: every knob within its range, a known wave. For recipes read back from storage. */
-export function clampRecipe(recipe: Partial<Recipe>): Recipe {
-  const out: Record<string, unknown> = { wave: WAVES.includes(recipe.wave as Wave) ? recipe.wave : BASE.wave };
-  for (const knob of Object.keys(KNOBS) as Knob[]) {
-    const v = recipe[knob];
-    const { min, max, whole } = KNOBS[knob];
-    out[knob] = typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, whole ? Math.round(v) : v)) : BASE[knob];
-  }
-  return out as unknown as Recipe;
+/** A layer made safe: every knob within its range, a known wave. */
+export function clampLayer(layer: Partial<Layer>): Layer {
+  const out: Record<string, unknown> = { wave: WAVES.includes(layer.wave as Wave) ? layer.wave : BASE.wave };
+  for (const knob of LAYER_KNOBS) out[knob] = clampKnob(knob, layer[knob], BASE[knob]);
+  return out as unknown as Layer;
 }
 
-/** Seconds from a note's start to its release, for a shot: attack, decay and hold. */
-export const shotHold = (r: Recipe) => Math.max(r.attack, 0.002) + Math.max(r.decay, 0.005) + r.hold;
-/** A shot's whole length, in seconds: until its release has faded. */
-export const shotLength = (r: Recipe) => shotHold(r) + Math.max(r.release, 0.01);
+/**
+ * The recipe, made safe: every knob within its range, a known wave, one to
+ * MAX_LAYERS layers. For recipes read back from storage, including those kept
+ * before layers (step 128), which were one layer's knobs and a note: they come
+ * back as that one layer, and sound as they did.
+ */
+export function clampRecipe(recipe: unknown): Recipe {
+  const r = isRecord(recipe) ? recipe : {};
+  const layers = Array.isArray(r.layers) ? r.layers.filter(isRecord).slice(0, MAX_LAYERS) : [r];
+  return { note: clampKnob("note", r.note, 69), layers: (layers.length > 0 ? layers : [{}]).map((layer) => clampLayer(layer as Partial<Layer>)) };
+}
+
+/** Seconds from a note's start to its release, for a shot of one layer: attack, decay and hold. */
+export const layerHold = (l: Layer) => Math.max(l.attack, 0.002) + Math.max(l.decay, 0.005) + l.hold;
+/** Seconds a layer sounds after it is let go. */
+export const layerRelease = (l: Layer) => Math.max(l.release, 0.01);
+/** Seconds from a shot's start to the last of its layers being let go. */
+export const shotHold = (r: Recipe) => Math.max(...r.layers.map(layerHold));
+/** A shot's whole length, in seconds: until the last of its layers has faded. */
+export const shotLength = (r: Recipe) => Math.max(...r.layers.map((l) => layerHold(l) + layerRelease(l)));
+/** The longest release of a sound's layers: a phrase's tail. */
+export const longestRelease = (r: Recipe) => Math.max(...r.layers.map(layerRelease));
 
 /**
  * The envelope's loudness `t` seconds into a note let go at `hold` seconds,
@@ -140,9 +231,9 @@ export const shotLength = (r: Recipe) => shotHold(r) + Math.max(r.release, 0.01)
  * the sustain (a third of the decay is its time constant), and a straight fall
  * to silence over the release. `voice` schedules exactly this.
  */
-export function envelopeAt(r: Recipe, t: number, hold: number): number {
-  const a = Math.max(r.attack, 0.002), d = Math.max(r.decay, 0.005), rel = Math.max(r.release, 0.01);
-  const on = (x: number) => (x <= a ? x / a : r.sustain + (1 - r.sustain) * Math.exp(-(x - a) / (d / 3)));
+export function envelopeAt(l: Layer, t: number, hold: number): number {
+  const a = Math.max(l.attack, 0.002), d = Math.max(l.decay, 0.005), rel = layerRelease(l);
+  const on = (x: number) => (x <= a ? x / a : l.sustain + (1 - l.sustain) * Math.exp(-(x - a) / (d / 3)));
   const held = Math.max(hold, 0.01);
   if (t <= 0) return 0;
   if (t <= held) return on(t);
@@ -152,47 +243,78 @@ export function envelopeAt(r: Recipe, t: number, hold: number): number {
 /** How much brighter a strong note is than a soft one: a strength of 1 keeps the cutoff, 0 lowers it by this many octaves. */
 export const SOFT_OCTAVES = 1.5;
 
-/** A small nudge to every knob but the level, `amount` of its travel either way: a near neighbour. `random` gives 0 to 1. */
+/** A small nudge to the note and every layer's knobs but the level, `amount` of its travel either way: a near neighbour. `random` gives 0 to 1. */
 export function mutate(r: Recipe, random: () => number, amount = 0.07): Recipe {
-  const out: Record<string, unknown> = { ...r };
-  for (const knob of Object.keys(KNOBS) as Knob[]) {
-    if (knob === "level") continue;
-    out[knob] = knobValue(knob, knobPosition(knob, r[knob]) + (random() * 2 - 1) * amount);
-  }
-  return out as unknown as Recipe;
+  const nudge = (knob: Knob, v: number) => knobValue(knob, knobPosition(knob, v) + (random() * 2 - 1) * amount);
+  return {
+    note: nudge("note", r.note),
+    layers: r.layers.map((layer) => {
+      const out: Record<string, unknown> = { ...layer };
+      for (const knob of LAYER_KNOBS) if (knob !== "level") out[knob] = nudge(knob, layer[knob]);
+      return out as unknown as Layer;
+    }),
+  };
 }
 
-/** A new voice at random, kept within what sounds pleasant: mostly short, mostly not too bright. `random` gives 0 to 1. */
+/** A new sound at random, kept within what sounds pleasant: mostly short, mostly not too bright, mostly one layer. `random` gives 0 to 1. */
 export function dice(random: () => number): Recipe {
   const between = (lo: number, hi: number) => lo + random() * (hi - lo);
   const chance = (p: number) => random() < p;
+  const pick = <T>(items: readonly T[]) => items[Math.min(items.length - 1, Math.floor(random() * items.length))]!;
   const waves: Wave[] = ["sine", "sine", "triangle", "square", "sawtooth", "noise"];
-  return {
-    wave: waves[Math.min(waves.length - 1, Math.floor(random() * waves.length))]!,
-    note: Math.round(between(48, 96)),
-    slide: chance(0.6) ? Math.round(between(-30, 30)) : 0,
-    wobble: chance(0.3) ? between(0.05, 0.8) : 0,
-    rate: between(3, 20),
-    bright: knobValue("bright", between(0.4, 1)),
-    edge: between(0.5, 6),
-    attack: knobValue("attack", between(0, 0.5)),
-    decay: knobValue("decay", between(0.3, 0.85)),
-    sustain: chance(0.3) ? between(0.2, 0.7) : 0,
-    hold: chance(0.3) ? between(0, 0.4) : 0,
-    release: knobValue("release", between(0.1, 0.6)),
-    level: 0.5,
+  const layer = (first: boolean): Layer => {
+    const wave = pick(waves);
+    const thick = wave !== "noise" && chance(0.25);
+    return {
+      wave,
+      // A layer after the first sits at a consonant distance: an octave, a fifth, or two octaves.
+      offset: first ? 0 : pick([-12, -12, 12, 7, 19, 24]),
+      fine: 0,
+      voices: thick ? Math.round(between(2, 5)) : 1,
+      spread: thick ? between(10, 40) : 20,
+      slide: chance(0.6) ? Math.round(between(-30, 30)) : 0,
+      wobble: chance(0.3) ? between(0.05, 0.8) : 0,
+      rate: between(3, 20),
+      bright: knobValue("bright", between(0.4, 1)),
+      edge: between(0.5, 6),
+      attack: knobValue("attack", between(0, 0.5)),
+      decay: knobValue("decay", between(0.3, 0.85)),
+      sustain: chance(0.3) ? between(0.2, 0.7) : 0,
+      hold: chance(0.3) ? between(0, 0.4) : 0,
+      release: knobValue("release", between(0.1, 0.6)),
+      level: first ? 0.5 : 0.3,
+    };
   };
+  const count = chance(0.6) ? 1 : chance(0.75) ? 2 : 3;
+  return { note: Math.round(between(48, 96)), layers: Array.from({ length: count }, (_, i) => layer(i === 0)) };
 }
 
 // ---- Sounding -------------------------------------------------------------
 
-/** One note to sound: when (seconds), its pitch (hertz), seconds until it is let go, and its strength (0 to 1). */
+/**
+ * One note to sound: when (seconds), its pitch (hertz), seconds until it is
+ * let go, and its strength (0 to 1). Without a hold it is a shot: each layer
+ * is let go after its own attack, decay and hold, so a short layer stays short.
+ */
 export interface Voicing {
   readonly at: number;
   readonly frequency: number;
-  readonly hold: number;
+  readonly hold?: number;
   readonly strength: number;
 }
+
+/** The detune of each of a layer's unison copies, in cents: `voices` evenly across `spread`, centred; one copy, none. */
+export function unisonCents(voices: number, spread: number): number[] {
+  const n = Math.max(1, Math.round(voices));
+  return Array.from({ length: n }, (_, i) => (n === 1 ? 0 : spread * (i / (n - 1) - 0.5)));
+}
+
+/**
+ * When each unison copy starts, as a share of one cycle: spread by the golden
+ * ratio, so copies start out of phase (as a hardware supersaw's free-running
+ * oscillators do) rather than adding up to a spike, and the same every bake.
+ */
+export const unisonPhase = (i: number) => (i * 0.6180339887) % 1;
 
 const noises = new WeakMap<BaseAudioContext, AudioBuffer>();
 /** A second of white noise, the same every time (a fixed seed), so a bake is the same every time. */
@@ -212,63 +334,83 @@ function noiseOf(ctx: BaseAudioContext): AudioBuffer {
 }
 
 /**
- * Sound one note of `r` into `out`, on a live or an offline context, `at`
- * seconds on the context's clock. Returns when it is silent.
+ * Sound one note of `r` into `out`, every layer, on a live or an offline
+ * context, `at` seconds on the context's clock. The note's frequency is the
+ * sound's note; each layer sounds at its offset from it. Returns when the last
+ * layer is silent.
  */
-export function voice(ctx: BaseAudioContext, out: AudioNode, r: Recipe, { at, frequency, hold, strength }: Voicing): number {
-  const a = Math.max(r.attack, 0.002), d = Math.max(r.decay, 0.005), rel = Math.max(r.release, 0.01);
-  const held = Math.max(hold, 0.01);
+export function voice(ctx: BaseAudioContext, out: AudioNode, r: Recipe, voicing: Voicing): number {
+  return Math.max(...r.layers.map((layer, i) => voiceLayer(ctx, out, layer, voicing, i)));
+}
+
+/** Sound one layer of a note. `index` is the layer's place, so two noise layers read different noise. */
+function voiceLayer(ctx: BaseAudioContext, out: AudioNode, l: Layer, { at, frequency: note, hold, strength }: Voicing, index: number): number {
+  const a = Math.max(l.attack, 0.002), d = Math.max(l.decay, 0.005), rel = layerRelease(l);
+  const held = Math.max(hold ?? layerHold(l), 0.01);
   const release = at + held, end = release + rel;
-  const peak = r.level * Math.min(1, Math.max(0, strength));
+  const peak = l.level * Math.min(1, Math.max(0, strength));
 
   const amp = ctx.createGain();
   amp.gain.setValueAtTime(0, at);
-  if (held <= a) amp.gain.linearRampToValueAtTime(peak * envelopeAt(r, held, held), release);
+  if (held <= a) amp.gain.linearRampToValueAtTime(peak * envelopeAt(l, held, held), release);
   else {
     amp.gain.linearRampToValueAtTime(peak, at + a);
-    amp.gain.setTargetAtTime(peak * r.sustain, at + a, d / 3);
-    amp.gain.setValueAtTime(peak * envelopeAt(r, held, held), release);
+    amp.gain.setTargetAtTime(peak * l.sustain, at + a, d / 3);
+    amp.gain.setValueAtTime(peak * envelopeAt(l, held, held), release);
   }
   amp.gain.linearRampToValueAtTime(0, end);
 
   // A softer note is darker as well as quieter, as a softer touch is.
-  const bright = Math.max(40, r.bright * 2 ** ((Math.min(1, Math.max(0, strength)) - 1) * SOFT_OCTAVES));
+  const bright = Math.max(40, l.bright * 2 ** ((Math.min(1, Math.max(0, strength)) - 1) * SOFT_OCTAVES));
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
-  filter.Q.value = r.edge;
+  filter.Q.value = l.edge;
   filter.frequency.setValueAtTime(bright, at);
+  filter.connect(amp).connect(out);
 
-  let source: AudioScheduledSourceNode;
-  let pitch: AudioParam;
-  let base: number;
-  if (r.wave === "noise") {
+  const sources: AudioScheduledSourceNode[] = [];
+  const pitches: { param: AudioParam; base: number }[] = [];
+  if (l.wave === "noise") {
     const noise = ctx.createBufferSource();
     noise.buffer = noiseOf(ctx);
     noise.loop = true;
-    source = noise;
-    pitch = filter.frequency;
-    base = bright;
+    noise.connect(filter);
+    noise.start(at, (index * 0.37) % 1);
+    sources.push(noise);
+    // Noise has no pitch: its slide and wobble move the filter.
+    pitches.push({ param: filter.frequency, base: bright });
   } else {
-    const osc = ctx.createOscillator();
-    osc.type = r.wave;
-    osc.frequency.setValueAtTime(frequency, at);
-    source = osc;
-    pitch = osc.frequency;
-    base = frequency;
+    const frequency = note * 2 ** (l.offset / 12 + l.fine / 1200);
+    const cents = unisonCents(l.voices, l.spread);
+    // Copies share the layer's loudness: as loud together as one alone, near enough.
+    const share = ctx.createGain();
+    share.gain.value = 1 / Math.sqrt(cents.length);
+    share.connect(filter);
+    cents.forEach((detune, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = l.wave as OscillatorType;
+      osc.frequency.setValueAtTime(frequency, at);
+      osc.detune.value = detune;
+      osc.connect(share);
+      osc.start(at + unisonPhase(i) / frequency);
+      sources.push(osc);
+      pitches.push({ param: osc.frequency, base: frequency });
+    });
   }
-  if (r.slide !== 0) pitch.exponentialRampToValueAtTime(Math.min(20000, Math.max(20, base * 2 ** (r.slide / 12))), at + a + d);
-  if (r.wobble > 0) {
+  for (const { param, base } of pitches) {
+    if (l.slide !== 0) param.exponentialRampToValueAtTime(Math.min(20000, Math.max(20, base * 2 ** (l.slide / 12))), at + a + d);
+  }
+  if (l.wobble > 0) {
     const lfo = ctx.createOscillator();
-    lfo.frequency.value = r.rate;
+    lfo.frequency.value = l.rate;
     const depth = ctx.createGain();
-    depth.gain.value = base * (2 ** (r.wobble / 12) - 1);
-    lfo.connect(depth).connect(pitch);
+    depth.gain.value = pitches[0]!.base * (2 ** (l.wobble / 12) - 1);
+    lfo.connect(depth);
+    for (const { param } of pitches) depth.connect(param);
     lfo.start(at);
     lfo.stop(end + 0.05);
   }
-  source.connect(filter).connect(amp).connect(out);
-  source.start(at);
-  source.stop(end + 0.05);
+  for (const source of sources) source.stop(end + 0.05);
   return end;
 }
 
@@ -305,5 +447,5 @@ export async function bake(r: Recipe, notes: readonly Voicing[], length: number)
   return buffer;
 }
 
-/** A shot's one note: from the start, at its own pitch, at full strength. */
-export const shotNotes = (r: Recipe): Voicing[] => [{ at: 0, frequency: hertz(r.note), hold: shotHold(r), strength: 1 }];
+/** A shot's one note: from the start, at the sound's own pitch, at full strength, each layer held for its own time. */
+export const shotNotes = (r: Recipe): Voicing[] => [{ at: 0, frequency: hertz(r.note), strength: 1 }];

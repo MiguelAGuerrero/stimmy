@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeAt, hertz, KNOBS, knobPosition, knobValue, mutate, noteName, PRESETS, shotHold, shotLength, type Knob } from "../web/audio/synth.ts";
+import { BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
 import { checkMarks } from "../web/sources/clip.ts";
 import { midiOf, newPhrase, noteAt, phraseLength, phraseMarks, phraseNotes, placeNote, setStrength, shotMarks, stepSeconds, stretchNote, withBars, type Phrase } from "../web/sources/phrase.ts";
 
@@ -26,54 +26,100 @@ test("a knob's position and value are each other's inverse, on a log scale where
   assert.ok(Math.abs(knobValue("bright", 0.5) - Math.sqrt(150 * 12000)) < 1e-6);
 });
 
-test("every preset is within its knobs' ranges", () => {
-  for (const [name, recipe] of Object.entries(PRESETS)) assert.deepEqual(clampRecipe(recipe), recipe, name);
+test("every preset is within its knobs' ranges, with one to three layers", () => {
+  for (const [name, recipe] of Object.entries(PRESETS)) {
+    assert.deepEqual(clampRecipe(recipe), recipe, name);
+    assert.ok(recipe.layers.length >= 1 && recipe.layers.length <= MAX_LAYERS, name);
+  }
 });
 
-test("a recipe read back is made safe: out of range clamped, missing filled, unknown wave replaced", () => {
-  const safe = clampRecipe({ wave: "kazoo" as never, bright: 1e9, slide: -100, note: Number.NaN });
-  assert.equal(safe.wave, "sine");
-  assert.equal(safe.bright, KNOBS.bright.max);
-  assert.equal(safe.slide, KNOBS.slide.min);
+test("a recipe read back is made safe: out of range clamped, missing filled, unknown wave replaced, extra layers dropped", () => {
+  const safe = clampRecipe({ note: Number.NaN, layers: [{ wave: "kazoo", bright: 1e9, slide: -100, voices: 40 }, {}, {}, {}] });
   assert.equal(safe.note, 69);
+  assert.equal(safe.layers.length, MAX_LAYERS);
+  assert.equal(safe.layers[0]!.wave, "sine");
+  assert.equal(safe.layers[0]!.bright, KNOBS.bright.max);
+  assert.equal(safe.layers[0]!.slide, KNOBS.slide.min);
+  assert.equal(safe.layers[0]!.voices, MAX_VOICES);
+  assert.deepEqual(clampRecipe({ layers: [] }).layers, [LAYER]);
+  assert.deepEqual(clampRecipe(null), { note: 69, layers: [LAYER] });
+});
+
+test("a recipe kept before layers comes back as one layer, at its note, sounding as it did", () => {
+  const old = { wave: "square", note: 45, slide: 0, wobble: 0, rate: 6, bright: 800, edge: 4, attack: 0.005, decay: 0.25, sustain: 0.4, hold: 0.1, release: 0.1, level: 0.4 };
+  const { note, layers } = clampRecipe(old);
+  assert.equal(note, 45);
+  assert.equal(layers.length, 1);
+  assert.deepEqual(layers[0], { ...LAYER, ...Object.fromEntries(Object.entries(old).filter(([k]) => k !== "note")) });
+  // Alone and in tune: one copy at the note itself.
+  assert.equal(layers[0]!.offset, 0);
+  assert.equal(layers[0]!.fine, 0);
+  assert.equal(layers[0]!.voices, 1);
+});
+
+test("unison spreads its copies evenly about the note, out of phase", () => {
+  assert.deepEqual(unisonCents(1, 40), [0]);
+  assert.deepEqual(unisonCents(3, 40), [-20, 0, 20]);
+  const seven = unisonCents(7, 30);
+  assert.equal(seven.length, 7);
+  assert.ok(Math.abs(seven.reduce((sum, c) => sum + c, 0)) < 1e-9);
+  assert.equal(unisonPhase(0), 0);
+  const phases = Array.from({ length: 7 }, (_, i) => unisonPhase(i));
+  assert.equal(new Set(phases.map((p) => p.toFixed(3))).size, 7);
+  assert.ok(phases.every((p) => p >= 0 && p < 1));
 });
 
 test("the envelope rises over the attack, falls towards the sustain, and fades over the release", () => {
-  const r = { ...PRESETS.Pad! };
+  const l = PRESETS.Pad!.layers[0]!;
   const hold = 5;
-  assert.equal(envelopeAt(r, 0, hold), 0);
-  assert.ok(Math.abs(envelopeAt(r, r.attack, hold) - 1) < 1e-9);
-  assert.ok(Math.abs(envelopeAt(r, r.attack + r.decay * 3, hold) - r.sustain) < 0.01);
-  assert.ok(envelopeAt(r, hold + r.release / 2, hold) < envelopeAt(r, hold, hold));
-  assert.equal(envelopeAt(r, hold + r.release, hold), 0);
+  assert.equal(envelopeAt(l, 0, hold), 0);
+  assert.ok(Math.abs(envelopeAt(l, l.attack, hold) - 1) < 1e-9);
+  assert.ok(Math.abs(envelopeAt(l, l.attack + l.decay * 3, hold) - l.sustain) < 0.01);
+  assert.ok(envelopeAt(l, hold + l.release / 2, hold) < envelopeAt(l, hold, hold));
+  assert.equal(envelopeAt(l, hold + l.release, hold), 0);
 });
 
-test("a shot lasts its attack, decay and hold, then its release", () => {
+test("a shot lasts its attack, decay and hold, then its release; layered, until its longest layer has faded", () => {
   const r = PRESETS.Bass!;
-  assert.ok(Math.abs(shotHold(r) - (r.attack + r.decay + r.hold)) < 1e-9);
-  assert.ok(Math.abs(shotLength(r) - (shotHold(r) + r.release)) < 1e-9);
+  const l = r.layers[0]!;
+  assert.ok(Math.abs(shotHold(r) - (l.attack + l.decay + l.hold)) < 1e-9);
+  assert.ok(Math.abs(shotLength(r) - (shotHold(r) + l.release)) < 1e-9);
+  // A kick's click is short and its body long: the shot lasts as long as the body.
+  const kick = PRESETS.Kick!;
+  const [body, click] = kick.layers;
+  assert.ok(layerHold(click!) < layerHold(body!));
+  assert.ok(Math.abs(shotLength(kick) - (layerHold(body!) + body!.release)) < 1e-9);
+  assert.equal(longestRelease(kick), Math.max(body!.release, click!.release));
 });
 
-test("mutate stays near and within range, and leaves the level; the dice stay within range", () => {
+test("mutate stays near and within range, and leaves the levels; the dice stay within range", () => {
   const random = seeded(7);
-  const r = PRESETS.Chime!;
+  const r = PRESETS.Supersaw!;
   const near = mutate(r, random);
-  assert.equal(near.level, r.level);
-  for (const knob of Object.keys(KNOBS) as Knob[]) {
-    if (knob === "level") continue;
-    assert.ok(Math.abs(knobPosition(knob, near[knob]) - knobPosition(knob, r[knob])) <= 0.07 + 0.02, knob);
-  }
-  for (let i = 0; i < 50; i++) {
+  assert.equal(near.layers.length, r.layers.length);
+  assert.ok(Math.abs(knobPosition("note", near.note) - knobPosition("note", r.note)) <= 0.07 + 0.02);
+  near.layers.forEach((layer, i) => {
+    const was = r.layers[i]!;
+    assert.equal(layer.level, was.level);
+    assert.equal(layer.wave, was.wave);
+    for (const knob of LAYER_KNOBS) assert.ok(Math.abs(knobPosition(knob, layer[knob]) - knobPosition(knob, was[knob])) <= 0.07 + 0.09, knob);
+  });
+  const counts = new Set<number>();
+  for (let i = 0; i < 100; i++) {
     const rolled = dice(random);
-    assert.deepEqual(clampRecipe(rolled), { ...rolled, note: Math.round(rolled.note) });
+    counts.add(rolled.layers.length);
+    assert.deepEqual(clampRecipe(rolled), rolled);
   }
+  assert.deepEqual([...counts].sort(), [1, 2, 3]);
 });
 
-test("a shot is marked a beat at its start, and a hold while it is held", () => {
+test("a shot is marked a beat at its start, and a hold while a layer is held", () => {
   assert.deepEqual(shotMarks(PRESETS.Pop!, words), [{ word: "hit", at: 0, strength: 1 }]);
   const pad = shotMarks(PRESETS.Pad!, words);
   assert.equal(pad.length, 2);
   assert.deepEqual(checkMarks(pad, shotLength(PRESETS.Pad!)), []);
+  assert.equal(shotMarks(PRESETS.Kick!, words).length, 1);
+  assert.deepEqual(checkMarks(shotMarks(PRESETS["Wide pad"]!, words), shotLength(PRESETS["Wide pad"]!)), []);
 });
 
 test("rows are the scale's notes from the key and octave up, wrapping into the next octave", () => {
@@ -88,7 +134,7 @@ test("a phrase's notes sound on sixteenths of the tempo, held for their length, 
   const [note] = phraseNotes(phrase, 0.5);
   assert.equal(stepSeconds(0.5), 0.125);
   assert.equal(note!.at, 0.5);
-  assert.ok(Math.abs(note!.hold - 0.25 * 0.92) < 1e-9);
+  assert.ok(Math.abs(note!.hold! - 0.25 * 0.92) < 1e-9);
   assert.equal(note!.strength, 0.5);
   assert.equal(note!.frequency, 261.6255653005986);
 });
