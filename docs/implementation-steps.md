@@ -1953,6 +1953,30 @@ Checked: type check, 409 tests (4 new: layers made safe, the old recipe read bac
 - No page errors.
 - In Chromium, every new preset bakes with no NaN, peaks 0.4 to 0.9 (the Kick at 0.87).
 
+### Step 131: Even out, taming loud parts (docs/mockups/even-out.html, screen 3)
+
+The owner: "it doesn't have to be applied across the entire audio itself. It could just be certain sections that would benefit from a tuning." Rain with a thunder clap is the case: one gain leaves the rain too quiet or the thunder too loud.
+- **Found** (`web/sources/tame.ts`, pure): short-term loudness, K-weighted as in step 129, over 100 ms blocks every 25 ms. These are shorter than loudness's 400 ms, so a dip begins about a tenth of a second before its part instead of ducking what comes before it. The sound's **body** is the median of its audible blocks. A part more than `above` dB (6) over the body is brought down by `amount` (75%) of the excess, at most −18 dB. The dip is held and smoothed so it ramps, then thinned to a few points (`DipPoint`: seconds into the file, dB).
+- **What is never tamed**, so character stays:
+  - a sound shorter than 1 s;
+  - a sound's start until it first settles to its body (a chime's ring, a knock's decay);
+  - a later part no louder than that start (knock, knock, knock: the knocks are the sound).
+  - Quiet parts are never raised. These rules came from the check: a decaying chime and a 3-knock knock were offered Tame until they were added.
+- **Kept, not rewritten**: `SoundRecord.dip`, made safe on load (`checkDip`). The panel's `play` applies it to the decoded audio, cached while the audio and dip are the same, so pad zones, loops, slices and the clip editor all hear it. A trim's Apply moves it with the audio (`trimDip`), and Undo puts it back.
+- **The sheet's second page**: a row with a loud part offers **1 loud part · Tame**.
+  - Tame opens the sound on its own page: waveform faint as imported and bright as tamed, the dip in amber along the top, a playhead, Before/After and ▶.
+  - Two sliders: **Louder than the rest by** and **Bring it down**. Each stretch is listed with how far down it goes; letting go of a slider plays it.
+  - **Keep** measures the sound again with its dip. The set's middle moves with it, and every gain not set by hand is suggested again, so opening Even out again offers nothing new. **Leave it** removes a dip.
+  - The row then says **Tamed: 1 part · Change**. Apply keeps gains and dips together, with one Undo; the list says "tamed".
+
+Checked: type check, 427 tests (8 new: the clap found and brought down with the rain untouched, the settings' effect, an even sound, silence and short ones, a chime's decay, a knock's knocks and a clap at the start left alone, the deepest, file seconds, trimming, reading back), build. On an emulated iPhone 13, with a knock, a chime and 6 s of rain with a clap at 3.2 s:
+- Only rain offered Tame: 3.0 to 4.4 s, down 14.3 dB.
+- ▶ played the rain peaking at 0.167 tamed and 0.849 before.
+- At 50%, the part went down 9.4 dB. Kept, rain read "at the middle once tamed", and the spread was 28 → 4.0 dB.
+- After Apply, the rain played with the dip in its audio (peak 0.297). The list said "tamed".
+- After a reload, it was the same, and Even out offered nothing to change.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
