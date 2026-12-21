@@ -9,7 +9,8 @@
 //   inputs.ts     inputs defined with the scene, signals, shapes
 //   expression.ts expressions: groups of nodes with inputs, outputs and knobs
 //   scene.ts      the scene as data: entities, templates, routes; one step of it all
-//   formula.ts    formulas: arithmetic as text, parsed to data and worked out
+//   formula.ts    formulas: arithmetic as text, parsed to data and worked out,
+//                 or compiled once to work out for many copies
 //   arrange.ts    arrangements: copies placed by formulas; library entries
 
 export * from "./rack.ts";

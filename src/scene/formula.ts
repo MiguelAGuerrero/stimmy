@@ -299,3 +299,127 @@ function walk(e: Expr, scope: Scope, text: string, functions: Readonly<Record<st
   }
   return functions[e.call]!.fn(...e.args.map((arg) => walk(arg, scope, text, functions)));
 }
+
+/** A formula compiled (`compileFormula`): its value from the numbers in its slots, in the order the slots were named. */
+export type Compiled = (slots: ArrayLike<number>) => number;
+
+/**
+ * `formula` compiled once into a function of numbered slots, for working it
+ * out for many copies (docs/copies-plan.md): each name it reads is looked up
+ * once, here, as an index into `slots` (a slot's name wins over a constant's,
+ * as in `evaluate`), not by name at every copy. The text is never run as
+ * code: the tree becomes nested functions, each doing what `walk` does with
+ * that node, in the same order, so the compiled formula gives what
+ * `evaluate` gives, to the bit, and refuses what it refuses: a name in
+ * neither the slots nor the constants (here, when compiled), and a result
+ * that is not a finite number (when run).
+ */
+export function compileFormula(formula: Formula, slots: readonly string[], functions: Readonly<Record<string, { readonly fn: (...a: number[]) => number }>> = FUNCTIONS): Compiled {
+  if (typeof formula === "number") return () => formula;
+  const index = new Map<string, number>();
+  slots.forEach((name, i) => {
+    if (!index.has(name)) index.set(name, i);
+  });
+  const body = build(parseFormula(formula), index, formula, slots, functions);
+  return (v) => {
+    const value = body(v);
+    if (!Number.isFinite(value)) throw new Error(`the formula "${formula}" gives ${value}, not a number`);
+    return value;
+  };
+}
+
+function build(e: Expr, index: ReadonlyMap<string, number>, text: string, slots: readonly string[], functions: Readonly<Record<string, { readonly fn: (...a: number[]) => number }>>): Compiled {
+  const sub = (x: Expr) => build(x, index, text, slots, functions);
+  if ("num" in e) {
+    const n = e.num;
+    return () => n;
+  }
+  if ("name" in e) {
+    const at = index.get(e.name);
+    if (at !== undefined) return (v) => v[at]!;
+    if (Object.hasOwn(CONSTANTS, e.name)) {
+      const n = CONSTANTS[e.name]!;
+      return () => n;
+    }
+    throw new Error(`the formula "${text}" reads "${e.name}", which is not known here (it may read ${slots.join(", ")})`);
+  }
+  if ("neg" in e) {
+    const a = sub(e.neg);
+    return (v) => -a(v);
+  }
+  if ("not" in e) {
+    const a = sub(e.not);
+    return (v) => (a(v) === 0 ? 1 : 0);
+  }
+  if ("op" in e) {
+    const a = sub(e.a);
+    const b = sub(e.b);
+    // Both sides are worked out, the left first, as `walk` does (and and or included).
+    const near = (x: number, y: number) => Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(x), Math.abs(y));
+    switch (e.op) {
+      case "+":
+        return (v) => a(v) + b(v);
+      case "-":
+        return (v) => a(v) - b(v);
+      case "*":
+        return (v) => a(v) * b(v);
+      case "/":
+        return (v) => a(v) / b(v);
+      case "%":
+        return (v) => {
+          const x = a(v);
+          const y = b(v);
+          return ((x % y) + y) % y;
+        };
+      case "^":
+        return (v) => Math.pow(a(v), b(v));
+      case "<":
+        return (v) => (a(v) < b(v) ? 1 : 0);
+      case "<=":
+        return (v) => (a(v) <= b(v) ? 1 : 0);
+      case ">":
+        return (v) => (a(v) > b(v) ? 1 : 0);
+      case ">=":
+        return (v) => (a(v) >= b(v) ? 1 : 0);
+      case "==":
+        return (v) => (near(a(v), b(v)) ? 1 : 0);
+      case "!=":
+        return (v) => (near(a(v), b(v)) ? 0 : 1);
+      case "and":
+        return (v) => {
+          const x = a(v);
+          const y = b(v);
+          return x !== 0 && y !== 0 ? 1 : 0;
+        };
+      case "or":
+        return (v) => {
+          const x = a(v);
+          const y = b(v);
+          return x !== 0 || y !== 0 ? 1 : 0;
+        };
+    }
+  }
+  const fn = functions[e.call]!.fn;
+  const args = e.args.map(sub);
+  // The usual arities without spreading an array at every copy.
+  if (args.length === 1) {
+    const [a] = args as [Compiled];
+    return (v) => fn(a(v));
+  }
+  if (args.length === 2) {
+    const [a, b] = args as [Compiled, Compiled];
+    return (v) => {
+      const x = a(v);
+      return fn(x, b(v));
+    };
+  }
+  if (args.length === 3) {
+    const [a, b, c] = args as [Compiled, Compiled, Compiled];
+    return (v) => {
+      const x = a(v);
+      const y = b(v);
+      return fn(x, y, c(v));
+    };
+  }
+  return (v) => fn(...args.map((arg) => arg(v)));
+}

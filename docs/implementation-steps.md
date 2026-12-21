@@ -2533,6 +2533,15 @@ In a scene of one's own, where ↶ and ↷ are in the top bar, an edit's message
 
 Checked: type check, tests, build; on an emulated iPhone 13, Apply showed the pill and the spiral stayed in view; no page errors.
 
+### Step 170: formulas compiled (the owner: "cheap linked knobs first, selectors are enough, entities only for now"; docs/copies-plan.md, step 1)
+
+- **`compileFormula`** (`src/scene/formula.ts`): a formula compiled once into a function of numbered slots, each name found once, so it can be worked out for many copies each frame. It does what `evaluate` does, node for node and in the same order, and refuses what it refuses.
+- **Held to `evaluate`** to the bit, for every formula of every library entry at every copy (`test/compile-formula.test.ts`).
+
+See docs/copies-plan.md. Nothing uses it yet; next, step 2: an arrangement made into a table of copies, every column held, held to today's expansion.
+
+Checked: type check, 545 tests, build; a spiral's x about 50 ns a copy compiled, 450 ns by name; on an emulated iPhone 13 the page loads with no errors (nothing in the page changed).
+
 ## Not built yet, or open
 
 | Item | Status |

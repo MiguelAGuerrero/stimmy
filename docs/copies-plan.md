@@ -1,6 +1,6 @@
 # Copies as a table: arrangements kept as functions, their knobs linked (plan)
 
-Not built. This changes how an arrangement (`docs/components-plan.md`) runs, not how it is written or shown.
+Being built: step 1 is in (step 170). This changes how an arrangement (`docs/components-plan.md`) runs, not how it is written or shown.
 
 ## The owner's words, distilled
 
@@ -91,3 +91,11 @@ Later, each only when something asks: the formulas run in the shader, the knobs 
 2. **Where is a column worked out: the scene's step or the frame?** Recommended: the frame, in `layout`, as places are. The engine's step stays as cheap as it is, and nothing between frames needs the copies.
 3. **Copies at a different `depth` reading a live knob of their parent's.** Recommended: the program works the levels out in order, outer first, as `make` does, so `parent.*` is always ready.
 4. **The budget.** Recommended: keep 2,000 copies an entity until the bench says a phone can take more, then raise it.
+
+## As built (step 170): formulas compiled
+
+- **`compileFormula(formula, slots, functions?)`** (`src/scene/formula.ts`): a formula compiled once into a function of numbered slots. Each name is found once, when compiled; a slot's name wins over a constant's, the first slot of a name is the one read. The tree becomes nested functions, one per node, each doing what `walk` does with it in the same order (both sides of `and` and `or` worked out, the left first; calls of one, two or three arguments without spreading an array), so it gives what `evaluate` gives to the bit.
+- **It refuses what `evaluate` refuses**: an unknown name, with the same message, but when compiled rather than at every copy; a result that is not a finite number, when run. Whether a live column (step 3) should throw in a frame, or hold its last value as `src/core/finite.ts` does for nodes, is decided there.
+- **The functions are given**, as `evaluate`'s are, so a guide's (with `hash` held steady) compiles too.
+- **Held to `evaluate`** (`test/compile-formula.test.ts`): every formula in every library entry, at every copy of its default count (24 where it has none), its knobs at their defaults and any other name it reads (x, y, `parent.t` ...) given a spread value, compiled and evaluated give the same number or the same refusal (`Object.is`); and each operation, constants, slots and refusals on their own.
+- **Measured** (this container, a spiral's x, `spread * sqrt(i) * cos(rad(i * golden) + turn)`): about 50 ns a copy compiled, about 450 ns by name with `evaluate`. Nothing calls it yet: the table (step 2) is its first user.
