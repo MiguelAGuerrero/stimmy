@@ -111,7 +111,7 @@
   .sheet h4 { margin: 0 0 4px; font-size: var(--t-title); }
   .sheet .hint { margin: 0 0 var(--s2); color: var(--faint); font-size: 11.5px; }
   .grp { margin: 10px 0 4px; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
-  .opt { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--s2); border-radius: var(--r1); }
+  .opt { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--s2); border-radius: var(--r1); }
   .opt.cur { background: #1d2140; box-shadow: inset 0 0 0 1px var(--accent); }
   .opt .curve { width: 52px; height: 26px; }
   .opt b { font-weight: 500; }
@@ -147,22 +147,14 @@
 </svg>
 
 <h1>One link: an input, read by an expression, driving properties</h1>
-<p class="lead">
-The owner: <i>inputs are just signals interpreted, and expressions are functions over that input, and output a value targeting a property.</i>
-Today the same thing has five faces: <b>feeds</b> (input → expression → a parameter, then the entity's links to properties),
-<b>behaviours played by an input</b> (beat → pulse → size), <b>mappings</b> (input → a mode → properties over a range),
-an input's <b>shaping</b> in the scene (unused), and the <b>Inputs folder</b> (sliders and pads to play them by hand).
-Here they are one thing, a <b>link</b>: <code>source › expression › targets</code>.
-A source is an input (or one sound's, or nothing: a motion on its own clock); the expression is any function from the library (set, nudge, toggle and hold are expressions now, beside pulse, swell and follows); each target is a property with a range.
-Below, the circle written this way, on a phone.
-</p>
+<p class="lead">Feeds, mappings, input-played behaviours and input shaping become one thing, a <b>link</b>: <code>source › expression › targets</code>. The circle, written this way.</p>
 
 <div class="row">
 
 <!-- 1. The entity's links: the whole circle in five rows. -->
 <figure>
 <div class="phone">
-  <div class="top"><span class="mode">Edit</span><span class="title">circle <small>· 5 links</small></span></div>
+  <div class="top"><span class="mode">Edit</span><span class="title">circle</span></div>
   <div class="scene"><div class="disc"></div></div>
   <div class="tray">
     <span class="tchip" style="color:var(--moment)"><span class="pad">▲</span><span style="color:var(--text)">beat</span></span>
@@ -175,7 +167,7 @@ Below, the circle written this way, on a phone.
   <div class="drawer" style="height:432px">
     <div class="crumbs"><svg class="i"><use href="#disc"/></svg><b>circle</b><span class="grow"></span><span class="dim">Lanes</span><b style="color:var(--accent)">Links</b></div>
     <div class="body">
-      <div class="folder"><svg class="i"><use href="#link"/></svg>What moves it<span class="count">5</span></div>
+      
 
       <div class="link">
         <div class="chain"><span class="src" style="color:var(--moment)"><span class="g">▲</span><span style="color:var(--text)">beat</span></span><span class="arrow">›</span><span class="fn">pulse</span></div>
@@ -210,7 +202,7 @@ Below, the circle written this way, on a phone.
   </div>
   <div class="tabbar"><span class="on">Inspector</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div>
 </div>
-<figcaption><span class="n">1</span><b>The whole circle is five rows.</b> Its feeds, its mapping and its breathing all read the same way, and the same as the Graph's "What it responds to". The parameter <i>energy</i> is gone as a separate idea: it was the pulse's output with three targets, and now it is that row. A live trace shows the expression's output.</figcaption>
+<figcaption><span class="n">1</span>The circle as five links.</figcaption>
 </figure>
 
 <!-- 2. One row opened. -->
@@ -230,10 +222,10 @@ Below, the circle written this way, on a phone.
         <div class="chain"><span class="src" style="color:var(--level)"><span class="g">◢</span><span style="color:var(--text)">build-up</span><svg class="i" style="width:12px;color:var(--dim)"><use href="#down"/></svg></span><span class="arrow">›</span><span class="fn">follows<svg class="i" style="width:12px"><use href="#down"/></svg></span></div>
         <svg class="spark" viewBox="0 0 64 26"><path d="M0 22 L18 22 C30 22 34 9 64 9" fill="none" stroke="var(--level)" stroke-width="1.5"/></svg>
 
-        <div class="sub">its knobs</div>
+        
         <div class="knobs"><span class="knob">glide <b>0.1 s</b></span><span class="knob">curve <b>straight</b></span><span class="knob more">any sound ▾</span></div>
 
-        <div class="sub">what it moves · each a range, 0 at the left end, 1 at the right</div>
+        <div class="sub">moves</div>
         <div class="target"><span class="tn">size</span>
           <div class="range"><div class="span" style="left:25%;width:31%;background:var(--level)"></div><div class="t rest" style="left:25%"></div><div class="t" style="left:56%"></div><div class="now" style="left:43%"></div><span class="lab" style="left:25%">80</span><span class="lab" style="left:56%">135</span></div>
           <svg class="i x"><use href="#x"/></svg></div>
@@ -246,12 +238,11 @@ Below, the circle written this way, on a phone.
 
         <div class="addt"><span>+ touch a property</span><span class="r">remove link</span></div>
       </div>
-      <p style="margin:12px 2px 0;color:var(--faint);font-size:11.5px">The hollow thumb is the property's rest; the filled one is where the expression's 1 lands. Several links on one property add, as breathing does on top of this one.</p>
     </div>
   </div>
   <div class="tabbar"><span class="on">Inspector</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div>
 </div>
-<figcaption><span class="n">2</span><b>A row opened.</b> The source and the expression are chips you tap to change. The expression's knobs are chips you drag sideways, as on a lane: a mapping's glide is now just a knob of <i>follows</i>. Each target is one two-thumb range. There is no mode switch, no "set vs move", and no Learn: <b>+ touch a property</b> adds a target. <i>inside ›</i> opens the expression in the Graph.</figcaption>
+<figcaption><span class="n">2</span>A link opened. Each target is one range.</figcaption>
 </figure>
 
 <!-- 3. The one picker. -->
@@ -262,22 +253,22 @@ Below, the circle written this way, on a phone.
   <div class="tray"></div>
   <div class="drawer" style="height:300px"></div>
   <div class="sheet">
-    <h4>How it reads <span style="color:var(--moment)">▲ beat</span></h4>
-    <p class="hint">One list. What used to be a mapping's mode and what used to be a behaviour sit side by side; the ones that suit a beat come first.</p>
+    <h4> <span style="color:var(--moment)">▲ beat</span></h4>
+    
     <div class="grp">Over time</div>
-    <div class="opt cur"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L8 22 L11 4 L22 18 L30 22 L52 22" fill="none" stroke="var(--moment)" stroke-width="1.5"/></svg><div><b>pulse</b><br><small>rises and falls, as high as the beat</small></div><span class="was">was a behaviour</span></div>
-    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L8 22 L8 4 L30 4 L30 22 L52 22" fill="none" stroke="var(--dim)" stroke-width="1.5"/></svg><div><b>hold</b><br><small>at the far end for a while, then back</small></div><span class="was">was a mode</span></div>
+    <div class="opt cur"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L8 22 L11 4 L22 18 L30 22 L52 22" fill="none" stroke="var(--moment)" stroke-width="1.5"/></svg><div><b>pulse</b></div></div>
+    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L8 22 L8 4 L30 4 L30 22 L52 22" fill="none" stroke="var(--dim)" stroke-width="1.5"/></svg><div><b>hold</b></div></div>
     <div class="grp">Steps</div>
-    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L10 22 L10 4 L32 4 L32 22 L52 22" fill="none" stroke="var(--dim)" stroke-width="1.5" stroke-dasharray="0"/></svg><div><b>toggle</b><br><small>flips end to end at each beat</small></div><span class="was">was a mode</span></div>
-    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L12 22 L12 16 L26 16 L26 10 L40 10 L40 4 L52 4" fill="none" stroke="var(--dim)" stroke-width="1.5"/></svg><div><b>nudge</b><br><small>steps along at each beat</small></div><span class="was">was a mode</span></div>
-    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L14 22 L14 9 L52 9" fill="none" stroke="var(--dim)" stroke-width="1.5"/></svg><div><b>set</b><br><small>jumps to the beat's strength and stays</small></div><span class="was">was a mode</span></div>
+    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L10 22 L10 4 L32 4 L32 22 L52 22" fill="none" stroke="var(--dim)" stroke-width="1.5" stroke-dasharray="0"/></svg><div><b>toggle</b></div></div>
+    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L12 22 L12 16 L26 16 L26 10 L40 10 L40 4 L52 4" fill="none" stroke="var(--dim)" stroke-width="1.5"/></svg><div><b>nudge</b></div></div>
+    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L14 22 L14 9 L52 9" fill="none" stroke="var(--dim)" stroke-width="1.5"/></svg><div><b>set</b></div></div>
     <div class="grp">As it comes</div>
-    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L10 22 L10 4 L13 22 L52 22" fill="none" stroke="var(--dim)" stroke-width="1.5"/></svg><div><b>as it is</b><br><small>the raw signal: one step for a beat</small></div><span class="was">was a feed step</span></div>
-    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L12 22 C20 22 22 6 52 6" fill="none" stroke="var(--dim)" stroke-width="1.5"/></svg><div><b>follows</b><br><small>eases toward it</small></div><span class="was">was "set" on a level</span></div>
+    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L10 22 L10 4 L13 22 L52 22" fill="none" stroke="var(--dim)" stroke-width="1.5"/></svg><div><b>as it is</b></div></div>
+    <div class="opt"><svg class="curve" viewBox="0 0 52 26"><path d="M0 22 L12 22 C20 22 22 6 52 6" fill="none" stroke="var(--dim)" stroke-width="1.5"/></svg><div><b>follows</b></div></div>
   </div>
   <div class="tabbar" style="position:absolute;bottom:0;left:0;right:0;z-index:5"><span class="on">Inspector</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div>
 </div>
-<figcaption><span class="n">3</span><b>One picker for the expression.</b> Set, nudge, toggle and hold were a segmented switch on a mapping card, and pulse, swell and follows were behaviours. Now they are one list of library expressions, each drawn as its curve on the chosen input. A new way to read a signal is a library entry, not a new mode in code. Motions that ignore their input (breathes, tremble) are listed under the source <i>on its own</i>.</figcaption>
+<figcaption><span class="n">3</span>One picker: modes and behaviours are all expressions.</figcaption>
 </figure>
 
 <!-- 4. Making a link: two touches, no Learn. -->
@@ -306,12 +297,11 @@ Below, the circle written this way, on a phone.
         <svg class="spark" viewBox="0 0 64 26"><path d="M0 22 L64 22" fill="none" stroke="var(--faint)" stroke-width="1.5" stroke-dasharray="3 3"/></svg>
         <div class="outs"><span class="out"><b>size</b> +40</span><span class="out"><b>glow</b> +1</span></div>
       </div>
-      <p style="margin:10px 2px 0;color:var(--faint);font-size:11.5px">Tap a chip to arm it, then touch a shape (its usual properties) or a lane (that property). The expression starts as the shape's default: a beat a pulse, a hold a swell, a level follows.<br><br>To <b style="color:var(--dim)">play</b> an input by hand, press its chip's round pad: tap for a beat, press and hold for a hold, drag sideways for a level. This replaces the Inputs folder.</p>
     </div>
   </div>
   <div class="tabbar"><span class="on">Inspector</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div>
 </div>
-<figcaption><span class="n">4</span><b>Making a link is the tray, nothing else.</b> Learn mode and its banner, "+ Mapping" and its chips, and the separate input-to-behaviour route all become this one gesture. A sound chip (<i>kick</i>) is a source too: an input heard from that sound only, which mappings could not do.</figcaption>
+<figcaption><span class="n">4</span>Arm a chip, touch the scene. The chip's pad plays the input.</figcaption>
 </figure>
 
 <!-- 5. A lane: the links that reach one property. -->
@@ -361,30 +351,30 @@ Below, the circle written this way, on a phone.
   </div>
   <div class="tabbar"><span class="on">Inspector</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div>
 </div>
-<figcaption><span class="n">5</span><b>A lane shows the same rows, filtered to one property.</b> Opened, the lane is its rest and then every link that reaches it, each with its amount (a tap opens the row as in 2). The Lanes and Links views are the same data seen two ways: by property or by link. Before, a lane mixed three row types: a behaviour with an amount, a mapping's tag and a parameter's tag.</figcaption>
+<figcaption><span class="n">5</span>A lane: the same links, filtered to one property.</figcaption>
 </figure>
 
 </div>
 
-<h2>What goes, and what it becomes</h2>
+<h2>What goes</h2>
 <div class="board">
   <div class="card">
     <h3>The Inspector</h3>
     <table>
       <tr><th>Today</th><th>Becomes</th></tr>
-      <tr><td class="gone">Mappings folder: cards with From, Mode, glide, To, + Target, Learn, Now, Remove</td><td class="becomes">A link row (2)</td></tr>
-      <tr><td class="gone">Mode switch: set / nudge / toggle / hold</td><td class="becomes">Expressions in the one picker (3)</td></tr>
-      <tr><td class="gone">Learn, its banner, + Mapping's chips</td><td class="becomes">Arm in the tray, touch the scene (4)</td></tr>
-      <tr><td class="gone">Feed rows, read only</td><td class="becomes">Link rows, editable (1)</td></tr>
-      <tr><td class="gone">Behaviour cards played by an input</td><td class="becomes">Link rows (1)</td></tr>
-      <tr><td class="gone">Hold a tag 0.55 s to switch set ↔ move</td><td class="becomes">Nothing: every target is a range</td></tr>
-      <tr><td class="gone">Inputs folder: sliders and pads</td><td class="becomes">The tray chip's pad (4)</td></tr>
-      <tr><td class="gone">Three kinds of row in a lane</td><td class="becomes">One (5)</td></tr>
+      <tr><td class="gone">Mappings cards</td><td class="becomes">Links (2)</td></tr>
+      <tr><td class="gone">Mode switch</td><td class="becomes">Expressions (3)</td></tr>
+      <tr><td class="gone">Learn</td><td class="becomes">The tray (4)</td></tr>
+      <tr><td class="gone">Feed rows</td><td class="becomes">Links (1)</td></tr>
+      <tr><td class="gone">Input-played behaviours</td><td class="becomes">Links (1)</td></tr>
+      <tr><td class="gone">Set ↔ move</td><td class="becomes">A range</td></tr>
+      <tr><td class="gone">Inputs folder</td><td class="becomes">Chip pad (4)</td></tr>
+      <tr><td class="gone">Three row kinds per lane</td><td class="becomes">One (5)</td></tr>
     </table>
   </div>
   <div class="card">
     <h3>The model</h3>
-    <p>One entry replaces <code>feeds</code>, <code>MappingUse</code> and an input-played <code>BehaviourUse</code>, and <code>InputDefinition.shaping</code> goes. An input is its shape, label and meaning only.</p>
+    <p>Replaces <code>feeds</code>, <code>MappingUse</code>, input-played <code>BehaviourUse</code> and <code>shaping</code>.</p>
 <pre><span class="c">// the circle, every way it moves</span>
 links: {
   pulse:   { from: "hit",  expression: "pulse",
@@ -402,17 +392,17 @@ links: {
 }
 <span class="c">// a target: [at 0, at 1], as offsets from the rest, added</span>
 <span class="c">// from: "hit of sound kick" hears one sound only</span></pre>
-    <p style="margin-top:12px">A placement in a scene may replace an entity's links, as it replaces feeds today. A link may also read another link's output by name, so a shared "energy" stays possible without being a separate concept.</p>
+    
   </div>
 </div>
 
-<h2>Questions for the owner</h2>
+<h2>Decisions</h2>
 <ol class="questions">
-  <li><b>Everything adds.</b> Recommended. The mapping's "set" blend replaced the property's base, and the last set won. Here every target adds a range on top of the rest, so build-up at 0 leaves the disc at 80, as now. Two links on one property both count, which is what breathing on top of the rise mapping already does.</li>
-  <li><b>Targets as offsets.</b> Recommended. Stored as offsets from the rest (<code>[0, 55]</code>) and shown as absolute values (80 → 135), so moving the rest carries every link with it.</li>
-  <li><b>Playing an input.</b> Recommended: the chip's round pad plays it (tap, hold, drag) and the rest of the chip arms it. Alternative: keep a small Inputs strip for testing.</li>
-  <li><b>Parameters.</b> Recommended: they go as declared things (<code>exposes.parameters</code>). Where several links should share one shaped value, a link reads another by name. Scenes that set a parameter directly from a signal would address the link instead.</li>
-  <li><b>Lanes and Links.</b> Two views of one list, switched in the crumb bar (1, 5). Alternatively Links could stay a folder at the foot of the lanes.</li>
+  <li><b>Everything adds</b>: no "last set wins".</li>
+  <li><b>Targets as offsets</b> from the rest, shown as absolute values.</li>
+  <li><b>The chip's pad plays an input</b>: the Inputs folder goes.</li>
+  <li><b>Parameters go</b>: a link can read another link by name.</li>
+  <li><b>Lanes and Links</b>: two views of one list.</li>
 </ol>
 
 </body>
