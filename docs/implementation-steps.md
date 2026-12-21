@@ -2091,6 +2091,35 @@ On an emulated iPhone:
 - Kept, it is stored as a two-channel WAV, and a kept Chime as one channel.
 - No page errors.
 
+### Step 138: the synthesizer's delay, the first effect on the whole sound (docs/synth-plan.md)
+
+The third slice of production sounds.
+- **A sound has effects** (`Recipe.fx`), after its layers are mixed: the delay first. Each effect's mix at 0 is no effect at all; the sound is not routed through it.
+- **The delay** (`effects` in `web/audio/synth.ts`):
+  - **Time** is in beats of the project's tempo (1/16, 1/8, dotted 1/8, 1/4, dotted 1/4, 1/2), so echoes land on the grid the loops and phrases use.
+  - **Mix** sets how loud the echoes are; **Repeats** sets how much of each echo comes back as the next, up to 90%.
+  - It is a **ping-pong**: both sides go in as one, the first echo is on the left, and the rest alternate, each darker (a low-pass at 4 kHz in the loop, as tape and analogue delays lose highs).
+  - It is a **send**, as on a mixing desk: the dry sound passes unchanged, and the echoes are added.
+- **The tail:** a bake rings on until its echoes fall below a thousandth (−60 dB), at most 8 s (`effectsTail`).
+  - A shot's clip, and a phrase kept to play once, end there.
+  - A phrase kept to loop stays its bars long, and everything past the bar (its echoes, its last notes' release) is folded back onto its start (`foldTail`), so it is heard as the loop comes round, as a DAW's "wrap the tail" does, rather than cut. A phrase with no effects is cut on the bar as before.
+- **One Effects section for both kinds**, below a rule, marked as on the whole sound:
+  - A shot's effects are the shot's.
+  - A phrase's are those of the voice playing it, a preset's or the shot's (then the shot's change with it).
+  - Choosing a preset brings its effects.
+- **Live:** the pad and the phrase's play go through the same effects. They are made again only when the effects or the tempo change, so the echoes ring on between notes.
+- **Presets:** Stab (dotted 1/8, 30%, repeats 40%) and Acid (dotted 1/8, 20%, 30%). Neither mutate nor the dice change effects.
+- **Old sounds:** a recipe kept before reads back dry. Dry sounds bake as they did before this step (to within one rounding step).
+
+Checked: type check, 438 tests (3 new: the echoes' gap and tail; a loop's tail folded round; effects made safe, a preset's kept, mutate leaving them; old recipes read back dry), build. In Chromium:
+- A click through the delay at 1/4 of a half-second beat, mix 60%, repeats 50%, echoes on the left at 0.5 s, the right at 1 s, then alternating, each half the last.
+- Stab looped over 2 s stays 2 s, its start louder for the wrapped echoes, against 5.05 s played once.
+
+On an emulated iPhone:
+- Stab shows Mix 30%, Time 1/8 · and Repeats 40%, and Chime shows the delay off.
+- The phrase with Stab as its voice shows Stab's delay; it plays, and is kept looped.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

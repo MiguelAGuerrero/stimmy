@@ -35,9 +35,10 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 5. **Done (step 134).** The slide's own time and a snap: an 808's fast drop under a long decay.
 6. **Done (step 136).** Drive on every layer: saturation after the envelope, so a sub grows overtones a phone can play.
 7. **Done (step 137).** Stereo bakes, with a width per layer spreading its unison copies left and right.
-8. **Next.** Delay, reverb and chorus on the whole sound, each deployed as it is done.
-9. **Then.** A build-up lane on a phrase (a level, as the clip editor's levels) that shapes the voice and is baked as the sound's level.
-10. **Later.** Live: a made sound's recipe played as a voice by the scene's words instead of a baked clip.
+8. **Done (step 138).** A tempo-synced ping-pong delay on the whole sound: effects are a sound's own, after its layers.
+9. **Next.** Reverb, then chorus, each deployed as it is done.
+10. **Then.** A build-up lane on a phrase (a level, as the clip editor's levels) that shapes the voice and is baked as the sound's level.
+11. **Later.** Live: a made sound's recipe played as a voice by the scene's words instead of a baked clip.
 
 **As built (steps 120 and 121):**
 - The mockup's New sheet of three became a **Make** button beside Import (and **Make one** in the empty panel), opening the editor on a shot with its Shot/Phrase switch: one control fewer, the same choices.
@@ -72,3 +73,8 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 - The decision said effects would come after the synthesizer. Stereo came first, because chorus and reverb mean little in one channel.
 - The width is the layer's own unison, placed across the sides, as hardware supersaws do it.
 - A copy in the middle stays full on both sides (a balance law, not equal power), so no-width sounds are unchanged to the sample and still kept mono.
+
+**As built (step 138), effects:**
+- Effects are the sound's, after its layers are mixed, as a synth's FX section is. Delay first: Mix, Time in beats of the project's tempo, Repeats.
+- A shot rings on for its echoes. A looped phrase wraps its tail onto its start.
+- Mix at 0 leaves a sound unrouted, so old sounds bake as they did.
