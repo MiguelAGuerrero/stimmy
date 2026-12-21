@@ -231,9 +231,18 @@ export function fitBars(loop: Loop, bar: number): Loop {
     const { acts, grids } = windowOf(made, bar);
     return { acts, length: bar, origin: loop.origin, made, ...(grids ? { grids } : {}) };
   }
-  const length = Math.max(bar, Math.round(loop.length / bar) * bar);
-  if (length >= loop.length) return { ...loop, length };
-  // Shorter: the marks whose start falls past the end go.
+  return cut(loop, Math.max(bar, Math.round(loop.length / bar) * bar));
+}
+
+/**
+ * A loop made `length` long. Longer, the end is silence. Shorter, a mark that
+ * starts past the new end goes with the rest of its mark (it is the pattern
+ * played again), a change of strength past it goes, and a hold still down
+ * there is let go at the end.
+ */
+export function cut(loop: Loop, length: number): Loop {
+  const eps = 1e-9;
+  if (length >= loop.length - eps) return { ...loop, length };
   const gone = new Set<number>();
   const started = new Set<number>();
   for (const act of loop.acts) {

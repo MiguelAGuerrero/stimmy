@@ -2,7 +2,7 @@
 
 The owner, after step 144: "Sometimes when using the looper, my beats don't come out in sync with what I want them to. A quick editor to move the notes where I want them to be would be very helpful. And we should evolve this editor to incorporate different sounds or components to drive signals." Mockup: [mockups/loop-editor.html](mockups/loop-editor.html) (screenshot `mockups/loop-editor.png`).
 
-Status: **proposed, not built.**
+Status: **the first stage built** (step 150, below; screenshot `mockups/loop-editor-built.png`); automation lanes are next.
 
 ## What goes wrong today
 
@@ -49,6 +49,15 @@ The desktop shows the same sheet, wider. The mouse wheel zooms the grid, and a d
 - **Applied live**: the ring's `LoopPlay` takes the edited loop through `reshape`, which lets go of holds that are no longer down and keeps the loop's place on the shared clock. The edited loop becomes the loop's `made`, so ½ and ×2 work from it afterwards.
 - **Undo** inside the sheet is a stack of loops. Done keeps the result; closing the sheet any other way keeps it too, since every change was already heard. The pad's Undo after Done puts the loop back as it was before the sheet opened.
 - **The long press** on a ring: 450 ms with the finger still (inside the drag threshold the ring already uses). A ring's tap, drag and drag-off stay as they are. In Mix, a chosen loop's tools gain **Edit**, which opens the same sheet.
+
+**As built (step 150):** in `web/sources/edit.ts` (the edits, pure) and `web/ui/loop-editor.ts` (the sheet). Where it differs from the above:
+- **Every playing loop is a row**, not one loop's stems: each zone loops on its own (`web/ui/looper.ts`), so a loop is mostly one stem, and lining a kick up with a snare means seeing both. Rows are drawn where they play on the shared clock. The loop whose ring was held is the row in hand: length, slide and strength act on it.
+- **No ghosts**: a loop does not keep the times as played.
+- Length changes by − and + a bar (loops are whole bars, step 147); what starts past a shortened end goes at once, with Undo, rather than greyed until Done. Dragging the end is not built.
+- Slide is ◂ ▸ a snap step, moving the loop's origin; dragging the ruler is not built.
+- Undo is the sheet's own; the pad's Undo after Done is not built. Closing applies nothing more: every change was applied as it was made.
+- Quantize with nothing chosen acts on every hit of every loop.
+- The first loop's first hit is now a bar's 1 (`ontoBar`), so the ruler starts where the person started.
 
 ## Automation lanes (next stage)
 

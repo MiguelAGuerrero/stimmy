@@ -2297,6 +2297,28 @@ The owner, on Tessellation: "I'm not a fan of these really long lists. A sound s
 
 Checked: type check, 457 tests, build. On an emulated iPhone 13 in Tessellation, the wind-up's row reads "2.0 s · 1 hold (note), 1 beat (hit)". No page errors.
 
+### Step 150: the loop editor, a piano roll of the loops playing (the owner's request)
+
+The owner, after step 147's plan (`docs/loop-editor-plan.md`, mockup `docs/mockups/loop-editor.html`): "Proceed."
+- **Opening it:** a ring on the pad held still for 450 ms (`LONG_PRESS`), or **Edit** in Mix's tools for the chosen loop. It is a sheet as Mix is, a little taller, the pad hidden under it and the scene live above; Done closes it. A ring's tap, its drags and Mix are as they were.
+- **Every playing loop is a row** (`web/ui/loop-editor.ts`), not one loop's stems: each zone loops on its own, so lining a kick up with a snare means seeing both. Each row is drawn where it plays on the shared clock, round its own length, so loops line up; a loop shorter than the longest shows again, faintly, after itself, past a hatched line. The row held long opens in hand: the length, slide and strength act on it, and tapping a row's name takes another in hand. A rolling loop is shown and not edited.
+- **A hit** (`hitsOf`, `web/sources/edit.ts`) is what one press made: a group's copies together, and a tap that became a hold as one, so it moves as one. A tap is a short block, a hold as long as held, a sound a dot.
+- **On a lane:** a hit dragged moves on the snap grid, the clock's grid, and its stop follows; a hold's right edge dragged stretches it (at least a sixteenth, never past the loop's end); a tap chooses a hit; an empty step tapped makes a copy of the row's nearest hit there. The drag shows as it goes and applies on lifting.
+- **The toolbar:** Snap 1/8, 1/16 (first), 1/3 or off; Quantize the chosen hit, or every hit of every loop, by 50, 75 or 100%; the row's length − and + a bar (`cut`, `web/sources/loop.ts`: what starts past a new end goes, a hold there is let go at it); ◂ ▸ slide the row's loop a snap step earlier or later (its origin moves: nothing wraps).
+- **The chosen hit:** Delete, Duplicate (to the next free step) and its Trig, the conditions Mix already has, stepped through. Strength: the row in hand's hits as bars under the lanes, dragged up and down; a hold's changes of strength keep their share.
+- **Applied at once** (`reshape`, as halving does), so the loop is heard changed on its next pass. Undo in the sheet steps back through every change made since it opened. Keys: ← and → move the chosen hit a snap step, Delete removes it.
+- **Made editable on opening** (`editable`): a loop repeated to fill a bar (step 147) gets a mark for each copy, so each copy moves on its own, and its trigs are carried across; what it was made from is forgotten, so ½ and ×2 work from the edit.
+- **The first loop's first hit is a bar's 1:** when the first loop sets the tempo, the clock now moves onto a bar line (`ontoBar`, `web/sources/catch.ts`), not only a beat, so the editor's ruler starts where the person started.
+
+**As built**, against the mockup:
+- Rows are loops, not one loop's stems (above).
+- **Ghosts** (where each hit was played) are not built: a loop does not keep its times as played.
+- The length is changed a bar at a time by − and +; dragging the end handle is not built. What falls past a shortened end goes at once, with Undo, rather than being greyed until Done.
+- Slide is ◂ ▸, not a drag of the ruler. The pad's Undo after Done is not built; Undo is in the sheet.
+- Automation lanes are the next stage.
+
+Checked: type check, 464 tests (7 new: editable marks and their trigs; hits of a tap become a hold, a group and a sound; move wrapping and stopping at the end; stretch, remove, copy and strength; quantize by an amount on the clock's grid, snap, slide; cut; the first loop onto a bar line), build. In Chromium on an emulated iPhone 13: a loop of small circle and one of Chime recorded; a long press on small circle's ring opens the editor with both as rows, the first hit at the bar's 1; a hit dragged moves a snap step and is chosen; an empty step tapped adds a copy; + makes it 2 bars and Undo 1 again; Delete, Quantize all and Done work, and the pad comes back. On a 1280 × 800 desktop the editor opens from Mix's Edit. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
