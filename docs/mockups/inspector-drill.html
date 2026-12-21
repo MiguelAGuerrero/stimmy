@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>stimmy: the phone Inspector, drilled into, with a slider on every number</title>
+<style>
+  /* The editor's grid and type scale (docs/mockups/ui-cleanup.html). */
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+    --row: 44px; --r1: 6px; --r2: 10px;
+    --t-label: 11px; --t-body: 13px; --t-title: 15px; --t-head: 20px;
+    --bg: #07080d; --panel: #0d0e16; --raised: #141623; --line: #23263a; --line2: #2f3350;
+    --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080; --accent: #7f95ff;
+    --b1: #ffc46b; --b2: #b08cff; --b3: #6bdfb0; --b4: #ff8c9a; --param: #7fb0ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #05060a; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 var(--s2); font-size: 22px; font-weight: 600; }
+  h2 { margin: 48px 0 var(--s2); font-size: 17px; font-weight: 600; }
+  .lead { max-width: 1100px; margin: 0 0 var(--s6); color: var(--dim); font-size: 14px; }
+  .lead b { color: var(--text); }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { width: 390px; margin-top: var(--s3); color: var(--dim); font-size: 12.5px; }
+  figcaption b { color: var(--text); }
+  figcaption .n { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: var(--accent); color: #0b0c14; font-weight: 700; font-size: 11px; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  svg.i.l { width: 20px; height: 20px; }
+
+  /* The phone: the scene above, the Inspector drawer over its lower half, the tab bar. */
+  .phone { position: relative; width: 390px; height: 844px; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); border: 1px solid #1c1f30; border-radius: 28px; }
+  .top { flex: none; display: flex; align-items: center; gap: var(--s2); height: 52px; padding: 0 var(--s3); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top .mode { display: flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); }
+  .top .title { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; }
+  .top .title small { margin-left: var(--s1); color: var(--dim); font-weight: 400; font-size: var(--t-body); }
+  .time { font: 12px ui-monospace, monospace; color: var(--dim); }
+  .scene { position: relative; flex: 1; background: radial-gradient(circle at 46% 52%, #1b2740 0, #000 62%); }
+  .scene .disc { position: absolute; left: 120px; top: 110px; width: 130px; height: 130px; border-radius: 50%; background: #a4c4fa; box-shadow: 0 0 60px 18px #7fa8ff44; }
+  .scene .small { position: absolute; left: 272px; top: 46px; width: 50px; height: 50px; border-radius: 50%; background: #a4c4fa; box-shadow: 0 0 24px #7fa8ff44; }
+  .scene .sel { position: absolute; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }
+  .drawer { flex: none; height: 402px; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.5); }
+  .tabbar { flex: none; display: flex; height: 64px; background: var(--panel); border-top: 1px solid var(--line); }
+  .tabbar span { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10px; color: var(--faint); border-top: 2px solid transparent; }
+  .tabbar span.on { color: var(--text); border-top-color: var(--accent); }
+
+  /* The crumb bar: where you are, each step a menu of its neighbours. */
+  .crumbs { flex: none; display: flex; align-items: center; gap: 2px; height: 52px; padding: 0 var(--s2) 0 var(--s3); border-bottom: 1px solid var(--line); }
+  .crumb { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 var(--s2); border-radius: var(--r1); white-space: nowrap; color: var(--dim); font-size: var(--t-body); }
+  .crumb.here { color: var(--text); background: var(--raised); font-weight: 600; }
+  .crumb .down { width: 12px; height: 12px; opacity: .6; }
+  .crumb.open { outline: 1.5px solid var(--accent); color: var(--text); }
+  .sep { color: var(--faint); }
+  .crumbs .grow { flex: 1; }
+  .tool { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r1); color: var(--dim); }
+  .tool.on { background: #26306a; color: #c9d2ff; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .step { display: inline-grid; place-items: center; width: 32px; height: 40px; color: var(--dim); }
+  .body { flex: 1; min-height: 0; overflow: hidden; padding: var(--s3) var(--s4); }
+  .hint { margin: 0 0 var(--s2); color: var(--faint); font-size: var(--t-label); }
+
+  /* The entity level: its parts as tiles, each with what it is now. */
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+  .tile { display: grid; grid-template-columns: 24px 1fr 12px; align-items: center; gap: 2px var(--s2); min-height: 56px; padding: var(--s2) var(--s3); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); }
+  .tile b { font-size: var(--t-body); font-weight: 600; }
+  .tile small { grid-column: 2 / 3; color: var(--dim); font-size: var(--t-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .ic { grid-row: span 2; color: #a4c4fa; }
+  .tile .go { grid-row: span 2; color: var(--faint); }
+  .tile.wide { grid-column: 1 / -1; }
+  .tiles { grid-template-columns: repeat(3, 1fr); }
+  .tile.t3 { grid-template-columns: 20px 1fr; gap: 2px 6px; min-height: 72px; padding: var(--s2); }
+  .tile.t3 .ic { grid-row: auto; }
+  .tile.t3 small { grid-column: 1 / -1; }
+  .group-label { grid-column: 1 / -1; margin: var(--s1) 0 0; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .tile .live { display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: var(--b3); vertical-align: 1px; }
+
+  /* A menu of neighbours, dropped from a crumb. */
+  .menu { position: absolute; z-index: 5; width: 250px; padding: var(--s1); background: #171a2a; border: 1px solid var(--line2); border-radius: var(--r2); box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+  .menu .item { display: flex; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--s3); border-radius: var(--r1); }
+  .menu .item.cur { background: #1d2140; }
+  .menu .item small { margin-left: auto; color: var(--faint); font-size: var(--t-label); }
+  .menu .item.sub { padding-left: 34px; }
+  .menu .item .eye { margin-left: auto; color: var(--faint); }
+  .menu .rule { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
+  .menu .title { padding: var(--s2) var(--s3) var(--s1); color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; }
+
+  /* The number control: a value you can type, on a slider between its min and max. */
+  .num { margin: 0 0 var(--s3); }
+  .num .head { display: flex; align-items: center; gap: var(--s2); height: 28px; }
+  .num .head .name { flex: 1; font-size: var(--t-body); }
+  .num .head .ic { color: var(--dim); }
+  .val { width: 64px; height: 28px; padding: 0 var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: #0a0b12; font: 12.5px ui-monospace, monospace; text-align: right; line-height: 26px; color: var(--text); }
+  .val.focus { border-color: var(--accent); box-shadow: 0 0 0 2px #7f95ff33; }
+  .track { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s2); }
+  .end { min-width: 36px; height: 24px; padding: 0 6px; border: 1px dashed var(--line2); border-radius: var(--r1); font: 11px ui-monospace, monospace; color: var(--dim); text-align: center; line-height: 22px; }
+  .end.fixed { border-color: transparent; color: var(--faint); }
+  .rail { position: relative; height: 32px; }
+  .rail::before { content: ""; position: absolute; left: 0; right: 0; top: 14px; height: 4px; border-radius: 2px; background: #1c1f30; }
+  .rail .fill { position: absolute; top: 14px; height: 4px; border-radius: 2px; background: #4b5bc4; }
+  .rail .mod { position: absolute; top: 13px; height: 6px; border-radius: 3px; opacity: .9; }
+  .rail .thumb { position: absolute; top: 6px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #dfe4ff; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  .rail .thumb.drag { width: 26px; height: 26px; top: 3px; margin-left: -13px; box-shadow: 0 0 0 6px #7f95ff33; }
+  .rail .now { position: absolute; top: 9px; width: 2px; height: 14px; margin-left: -1px; background: var(--b3); border-radius: 1px; }
+  .rail .bubble { position: absolute; top: -24px; padding: 2px 6px; transform: translateX(-50%); background: var(--accent); color: #0b0c14; border-radius: 4px; font: 600 11px ui-monospace, monospace; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: 11px; background: #161a2c; font-size: 11px; color: var(--dim); }
+  .tag i { width: 6px; height: 6px; border-radius: 50%; }
+  .swatch { display: inline-block; width: 28px; height: 20px; border-radius: 4px; background: oklch(0.82 0.08 255); border: 1px solid #ffffff30; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: 16px; background: var(--raised); font-size: 12px; }
+  .chip.add { color: var(--accent); border-style: dashed; }
+  .sub-h { margin: var(--s3) 0 var(--s2); color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+
+  /* Pick in the scene: what is under the finger, outlined and named. */
+  .outline { position: absolute; border-radius: 50%; pointer-events: none; }
+  .label { position: absolute; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 12px; background: #0d0e16e6; border: 1px solid var(--line2); font-size: 11px; white-space: nowrap; }
+  .finger { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: #ffffff22; border: 1.5px solid #ffffffaa; }
+  .under { position: absolute; z-index: 4; padding: var(--s1); background: #171a2aee; border: 1px solid var(--line2); border-radius: var(--r2); box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+  .under .item { display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s3); border-radius: var(--r1); font-size: var(--t-body); }
+  .under .item.cur { background: #1d2140; }
+  .banner { position: absolute; left: 12px; right: 12px; top: 10px; z-index: 3; display: flex; align-items: center; gap: var(--s2); height: 36px; padding: 0 var(--s3); border-radius: 18px; background: #26306acc; color: #dfe4ff; font-size: 12px; }
+  .banner b { margin-left: auto; font-weight: 600; }
+
+  /* The anatomy board. */
+  .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 24px; max-width: 1200px; }
+  .card { padding: var(--s4); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+  .card h3 { margin: 0 0 var(--s1); font-size: var(--t-title); }
+  .card p { margin: 0 0 var(--s3); color: var(--dim); font-size: 12.5px; }
+  .card p b { color: var(--text); }
+  .note { margin-top: var(--s2); color: var(--faint); font-size: 11.5px; }
+  .pair .rail .thumb.b { background: var(--b1); }
+  .questions { max-width: 1000px; color: var(--dim); font-size: 13.5px; }
+  .questions li { margin-bottom: var(--s2); }
+  .questions b { color: var(--text); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="entity" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="8.5" stroke-dasharray="2 2"/></symbol>
+    <symbol id="disc" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5" fill="currentColor" fill-opacity=".25"/></symbol>
+    <symbol id="glow" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></symbol>
+    <symbol id="halo" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="4.5" stroke-opacity=".4"/></symbol>
+    <symbol id="move" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14M10 3l-2 2M10 3l2 2M10 17l-2-2M10 17l2-2M3 10l2-2M3 10l2 2M17 10l-2-2M17 10l-2 2"/></symbol>
+    <symbol id="map" viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="2.2"/><path d="M6.7 10h5M11.7 10l3.8-4.5M11.7 10l3.8 4.5"/><circle cx="16" cy="5" r="1.4" fill="currentColor"/><circle cx="16" cy="15" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="param" viewBox="0 0 20 20"><circle cx="10" cy="11" r="6"/><path d="M10 11l3-4"/></symbol>
+    <symbol id="event" viewBox="0 0 20 20"><path d="M11 2L4 11h5l-1 7 7-9h-5z"/></symbol>
+    <symbol id="size" viewBox="0 0 20 20"><path d="M4 16L16 4M11 4h5v5M9 16H4v-5"/></symbol>
+    <symbol id="colour" viewBox="0 0 20 20"><path d="M10 3c3 3.6 5 6.3 5 8.6A5 5 0 0 1 5 11.6C5 9.3 7 6.6 10 3z"/></symbol>
+    <symbol id="bright" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 3v1.5M10 15.5V17M3 10h1.5M15.5 10H17"/></symbol>
+    <symbol id="spread" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><path d="M10 6.5V3M10 13.5V17M6.5 10H3M13.5 10H17"/></symbol>
+    <symbol id="breathes" viewBox="0 0 20 20"><path d="M2 10c2-6 4-6 6 0s4 6 6 0 3-4 4-3"/></symbol>
+    <symbol id="chev" viewBox="0 0 20 20"><path d="M8 5l5 5-5 5"/></symbol>
+    <symbol id="back" viewBox="0 0 20 20"><path d="M12 5l-5 5 5 5"/></symbol>
+    <symbol id="down" viewBox="0 0 20 20"><path d="M5 8l5 5 5-5"/></symbol>
+    <symbol id="eye" viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/></symbol>
+    <symbol id="add" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="reset" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M4 3v3h3"/></symbol>
+    <symbol id="pick" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/><path d="M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="inspect" viewBox="0 0 20 20"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="8" cy="5" r="1.6" fill="currentColor"/><circle cx="13" cy="10" r="1.6" fill="currentColor"/><circle cx="7" cy="15" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="graph" viewBox="0 0 20 20"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="14" r="2"/><circle cx="15" cy="10" r="2"/><path d="M7 6.5l6 2.8M7 13.5l6-2.8"/></symbol>
+    <symbol id="lanes" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke-opacity=".4"/><path d="M3 9c3-4 5 3 8-1s4 2 6 0"/></symbol>
+    <symbol id="sound" viewBox="0 0 20 20"><path d="M3 10h1M6 6v8M9 3v14M12 7v6M15 5v10M18 9v2"/></symbol>
+    <symbol id="play" viewBox="0 0 20 20"><path d="M6 4l10 6-10 6z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<h1>The phone Inspector: drill down, or pick in the scene; a slider on every number</h1>
+<p class="lead">
+  Today the circle's Inspector is <b>2,764 px of content seen through a window about 190 px tall</b> on an iPhone 13: Position, three mappings, three feeds, three components with their properties and four behaviours, eight inputs and the events, all in one column. Finding <i>disc size</i> means scrolling through about 14 screens.
+  Here the drawer shows <b>one level at a time</b>: the entity, then a component, then a property. Each level fits in the half-height drawer without scrolling. A <b>crumb bar</b> along its top says where you are. Each crumb is also a menu of its neighbours, so you can jump to a sibling (another entity, another component) without going back up. The <b>pick</b> button lets you touch the scene to go straight to the component under your finger.
+  Every number in the editor also gets <b>one control</b>: the value you can type, on a slider between its min and max.
+</p>
+
+<div class="row">
+
+<!-- 1. The entity level -->
+<figure>
+  <div class="phone">
+    <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Circle <small>circle</small></span><span class="time">0:05.3</span></div>
+    <div class="scene">
+      <div class="disc"></div><div class="small"></div>
+      <div class="sel" style="left:92px;top:82px;width:186px;height:186px"></div>
+    </div>
+    <div class="drawer">
+      <div class="crumbs">
+        <span class="crumb here"><svg class="i"><use href="#entity"/></svg>circle<svg class="i down"><use href="#down"/></svg></span>
+        <span class="grow"></span>
+        <span class="tool" title="Pick in the scene"><svg class="i l"><use href="#pick"/></svg></span>
+      </div>
+      <div class="body">
+        <div class="tiles">
+          <span class="tile wide"><svg class="i ic"><use href="#move"/></svg><b>Position</b><svg class="i go"><use href="#chev"/></svg><small>x 0 · y 0 · from the centre</small></span>
+          <p class="group-label">Components <span style="float:right;color:var(--accent);text-transform:none;letter-spacing:0">+ Component</span></p>
+          <span class="tile t3"><svg class="i ic"><use href="#disc"/></svg><b>disc</b><small>size 80.9</small><small>4 behaviours</small></span>
+          <span class="tile t3"><svg class="i ic"><use href="#glow"/></svg><b>glow</b><small>bright 0.02</small><small>spread 27</small></span>
+          <span class="tile t3"><svg class="i ic"><use href="#halo"/></svg><b>halo</b><small>size 24</small><small>shows 0</small></span>
+          <p class="group-label">In and out</p>
+          <span class="tile t3"><svg class="i ic" style="color:var(--b1)"><use href="#map"/></svg><b>Mappings</b><small><span class="live"></span>1 · 3 feeds</small><small>build-up</small></span>
+          <span class="tile t3"><svg class="i ic" style="color:var(--param)"><use href="#param"/></svg><b>Inputs</b><small>hit, note</small><small>6 sliders</small></span>
+          <span class="tile t3"><svg class="i ic" style="color:var(--b4)"><use href="#event"/></svg><b>Events</b><small>spawn ring</small><small>0 / 4 live</small></span>
+        </div>
+      </div>
+    </div>
+    <div class="tabbar"><span class="on"><svg class="i l"><use href="#inspect"/></svg>Inspector</span><span><svg class="i l"><use href="#graph"/></svg>Graph</span><span><svg class="i l"><use href="#lanes"/></svg>Timeline</span><span><svg class="i l"><use href="#sound"/></svg>Sounds</span></div>
+  </div>
+  <figcaption><span class="n">1</span><b>The entity: its parts as tiles.</b> Position, the components in a row, and what goes in and out of it in another. Each tile says what it holds now (a live value, a count, a running dot), so you often don't need to open it. Everything fits in the drawer with no scrolling. This level replaces the long column; the strip from step 136 moves into the crumb's menu (2).</figcaption>
+</figure>
+
+<!-- 2. The crumb's menu -->
+<figure>
+  <div class="phone">
+    <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Circle <small>circle</small></span><span class="time">0:05.3</span></div>
+    <div class="scene">
+      <div class="disc"></div><div class="small"></div>
+      <div class="sel" style="left:92px;top:82px;width:186px;height:186px"></div>
+    </div>
+    <div class="drawer" style="position:relative">
+      <div class="crumbs">
+        <span class="crumb"><svg class="i"><use href="#entity"/></svg>circle<svg class="i down"><use href="#down"/></svg></span>
+        <span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span>
+        <span class="crumb here open"><svg class="i"><use href="#disc"/></svg>disc<svg class="i down"><use href="#down"/></svg></span>
+        <span class="grow"></span>
+        <span class="tool"><svg class="i l"><use href="#pick"/></svg></span>
+      </div>
+      <div class="menu" style="left:96px;top:48px">
+        <div class="title">Components of circle</div>
+        <div class="item cur"><svg class="i"><use href="#disc"/></svg>disc<small>size 80.9</small></div>
+        <div class="item"><svg class="i"><use href="#glow"/></svg>glow<small>0.02</small></div>
+        <div class="item"><svg class="i"><use href="#halo"/></svg>halo<small>24</small></div>
+        <div class="rule"></div>
+        <div class="item"><svg class="i"><use href="#move"/></svg>Position</div>
+        <div class="item"><svg class="i" style="color:var(--b1)"><use href="#map"/></svg>Mappings</div>
+        <div class="item"><svg class="i" style="color:var(--param)"><use href="#param"/></svg>Inputs</div>
+        <div class="item"><svg class="i" style="color:var(--b4)"><use href="#event"/></svg>Events</div>
+      </div>
+      <div class="body" style="opacity:.35">
+        <div class="num"><div class="head"><svg class="i ic"><use href="#size"/></svg><span class="name">size</span><span class="val">80.9</span></div></div>
+      </div>
+    </div>
+    <div class="tabbar"><span class="on"><svg class="i l"><use href="#inspect"/></svg>Inspector</span><span><svg class="i l"><use href="#graph"/></svg>Graph</span><span><svg class="i l"><use href="#lanes"/></svg>Timeline</span><span><svg class="i l"><use href="#sound"/></svg>Sounds</span></div>
+  </div>
+  <figcaption><span class="n">2</span><b>A crumb is a menu of its neighbours.</b> The ▾ on <i>disc</i> lists the circle's other parts, so from the disc you reach the halo in two taps without going back. The ▾ on the entity crumb lists the scene's entities as a tree, with their eyes: the strip from step 136, folded into a menu. Tapping a crumb's name goes up to that level.</figcaption>
+</figure>
+
+<!-- 3. The component level -->
+<figure>
+  <div class="phone">
+    <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Circle <small>circle</small></span><span class="time">0:05.4</span></div>
+    <div class="scene">
+      <div class="disc"></div><div class="small"></div>
+      <div class="sel" style="left:115px;top:105px;width:140px;height:140px;border-color:#7f95ffcc"></div>
+    </div>
+    <div class="drawer">
+      <div class="crumbs">
+        <span class="crumb"><svg class="i"><use href="#entity"/></svg>circle<svg class="i down"><use href="#down"/></svg></span>
+        <span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span>
+        <span class="crumb here"><svg class="i"><use href="#disc"/></svg>disc<svg class="i down"><use href="#down"/></svg></span>
+        <span class="grow"></span>
+        <span class="step"><svg class="i"><use href="#back"/></svg></span><span class="step"><svg class="i"><use href="#chev"/></svg></span>
+        <span class="tool"><svg class="i l"><use href="#pick"/></svg></span>
+      </div>
+      <div class="body">
+        <div class="num">
+          <div class="head"><svg class="i ic"><use href="#size"/></svg><span class="name">size</span><span class="val">80.0</span></div>
+          <div class="track"><span class="end">20</span>
+            <div class="rail"><span class="fill" style="left:0;width:43%"></span><span class="mod" style="left:43%;width:4%;background:var(--b2)"></span><span class="thumb" style="left:43%"></span><span class="now" style="left:47%"></span></div>
+          <span class="end">160</span></div>
+          <div class="tags"><span class="tag"><i style="background:var(--b2)"></i>breathing +0.92</span><span class="tag"><i style="background:var(--param)"></i>energy</span><span class="tag"><i style="background:var(--param)"></i>heat</span><span class="tag"><i style="background:var(--b1)"></i>build-up</span><span class="tag">+2</span></div>
+        </div>
+        <div class="num">
+          <div class="head"><svg class="i ic"><use href="#colour"/></svg><span class="name">colour</span><span class="swatch"></span><svg class="i" style="color:var(--faint)"><use href="#chev"/></svg></div>
+          <div class="tags"><span class="tag"><i style="background:var(--b4)"></i>redness 0%</span><span class="tag"><i style="background:var(--b1)"></i>build-up 0%</span><span class="tag"><i style="background:var(--b3)"></i>excitement</span></div>
+        </div>
+        <p class="sub-h">Behaviours</p>
+        <div class="chips">
+          <span class="chip"><svg class="i" style="color:var(--b2)"><use href="#breathes"/></svg>breathing</span>
+          <span class="chip"><i style="width:8px;height:8px;border-radius:50%;background:var(--b4)"></i>redness</span>
+          <span class="chip"><i style="width:8px;height:8px;border-radius:50%;background:var(--b1)"></i>shake</span>
+          <span class="chip"><i style="width:8px;height:8px;border-radius:50%;background:var(--b3)"></i>excitement</span>
+          <span class="chip add"><svg class="i"><use href="#add"/></svg>Behaviour</span>
+        </div>
+      </div>
+    </div>
+    <div class="tabbar"><span class="on"><svg class="i l"><use href="#inspect"/></svg>Inspector</span><span><svg class="i l"><use href="#graph"/></svg>Graph</span><span><svg class="i l"><use href="#lanes"/></svg>Timeline</span><span><svg class="i l"><use href="#sound"/></svg>Sounds</span></div>
+  </div>
+  <figcaption><span class="n">3</span><b>A component: its properties, each with a slider.</b> The slider sets the property's rest. Its ends are the min and max: tap one to type it. The green tick is the value now, rest plus what moves it. Behaviours are chips; a chip opens its card. ‹ › step to the glow and the halo, as does a sideways swipe. The scene outlines the disc alone, not the whole entity.</figcaption>
+</figure>
+
+<!-- 4. The property level -->
+<figure>
+  <div class="phone">
+    <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Circle <small>circle</small></span><span class="time">0:05.6</span></div>
+    <div class="scene">
+      <div class="disc" style="left:108px;top:98px;width:154px;height:154px"></div><div class="small"></div>
+      <div class="sel" style="left:103px;top:93px;width:164px;height:164px;border-color:#7f95ffcc"></div>
+    </div>
+    <div class="drawer">
+      <div class="crumbs">
+        <span class="crumb" style="padding:0 4px"><svg class="i"><use href="#entity"/></svg></span>
+        <span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span>
+        <span class="crumb"><svg class="i"><use href="#disc"/></svg>disc<svg class="i down"><use href="#down"/></svg></span>
+        <span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span>
+        <span class="crumb here"><svg class="i"><use href="#size"/></svg>size<svg class="i down"><use href="#down"/></svg></span>
+        <span class="grow"></span>
+        <span class="tool"><svg class="i l"><use href="#pick"/></svg></span>
+      </div>
+      <div class="body">
+        <div class="num">
+          <div class="head"><span class="name" style="color:var(--dim)">rest</span><span class="val">96.0</span><span class="tool" style="width:28px;height:28px"><svg class="i"><use href="#reset"/></svg></span></div>
+          <div class="track"><span class="end">20</span>
+            <div class="rail"><span class="fill" style="left:0;width:54%"></span><span class="thumb drag" style="left:54%"></span><span class="bubble" style="left:54%">96.0</span><span class="now" style="left:58%"></span></div>
+          <span class="end">160</span></div>
+        </div>
+        <div class="num">
+          <div class="head"><span class="name" style="color:var(--dim)">range</span><span class="end" style="height:28px;line-height:26px">min 20</span><span class="end" style="height:28px;line-height:26px">max 160</span></div>
+        </div>
+        <p class="sub-h">What moves it now</p>
+        <div class="num"><div class="head"><span class="tag" style="min-width:110px"><i style="background:var(--b2)"></i>breathing</span><span class="name"></span><span style="font:12px ui-monospace,monospace;color:var(--b2)">+3.8</span></div>
+          <div class="rail" style="height:12px"><span class="mod" style="left:54%;width:4%;top:4px;background:var(--b2)"></span></div></div>
+        <div class="num"><div class="head"><span class="tag" style="min-width:110px"><i style="background:var(--param)"></i>energy</span><span class="name"></span><span style="font:12px ui-monospace,monospace;color:var(--dim)">+0.00</span></div></div>
+        <div class="num"><div class="head"><span class="tag" style="min-width:110px"><i style="background:var(--b1)"></i>build-up (set)</span><span class="name"></span><span style="font:12px ui-monospace,monospace;color:var(--dim)">= 80 → 120</span></div></div>
+      </div>
+    </div>
+    <div class="tabbar"><span class="on"><svg class="i l"><use href="#inspect"/></svg>Inspector</span><span><svg class="i l"><use href="#graph"/></svg>Graph</span><span><svg class="i l"><use href="#lanes"/></svg>Timeline</span><span><svg class="i l"><use href="#sound"/></svg>Sounds</span></div>
+  </div>
+  <figcaption><span class="n">4</span><b>A property, opened: dragging its rest live.</b> The scene answers as the thumb moves; the bubble shows the value under your thumb. The range's ends are fields. Below, each link that moves it, with what it adds now; a tag opens that behaviour or mapping. The crumb <i>size ▾</i> lists the disc's other properties.</figcaption>
+</figure>
+
+<!-- 5. Pick in the scene -->
+<figure>
+  <div class="phone">
+    <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Circle <small>circle</small></span><span class="time">0:06.1</span></div>
+    <div class="scene">
+      <div class="banner"><svg class="i"><use href="#pick"/></svg>Touch what to inspect<b>Done</b></div>
+      <div class="disc" style="opacity:.55"></div><div class="small" style="opacity:.55"></div>
+      <div class="outline" style="left:95px;top:85px;width:180px;height:180px;border:1.5px dashed var(--b3)"></div>
+      <div class="outline" style="left:110px;top:100px;width:150px;height:150px;border:2px solid #ffd35a"></div>
+      <div class="outline" style="left:120px;top:110px;width:130px;height:130px;border:1.5px solid #a4c4fa"></div>
+      <div class="outline" style="left:272px;top:46px;width:50px;height:50px;border:1.5px solid #a4c4fa66"></div>
+      <span class="label" style="left:236px;top:230px;border-color:#ffd35a88">halo</span>
+      <div class="finger" style="left:238px;top:208px"></div>
+      <div class="under" style="left:128px;top:262px">
+        <div class="item cur"><svg class="i" style="color:#ffd35a"><use href="#halo"/></svg>halo <span style="color:var(--faint);font-size:11px;margin-left:8px">circle</span></div>
+        <div class="item"><svg class="i"><use href="#glow"/></svg>glow</div>
+        <div class="item"><svg class="i"><use href="#disc"/></svg>disc</div>
+      </div>
+    </div>
+    <div class="drawer" style="height:300px">
+      <div class="crumbs">
+        <span class="crumb"><svg class="i"><use href="#entity"/></svg>circle<svg class="i down"><use href="#down"/></svg></span>
+        <span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span>
+        <span class="crumb here"><svg class="i"><use href="#halo"/></svg>halo<svg class="i down"><use href="#down"/></svg></span>
+        <span class="grow"></span>
+        <span class="tool on"><svg class="i l"><use href="#pick"/></svg></span>
+      </div>
+      <div class="body">
+        <div class="num">
+          <div class="head"><svg class="i ic"><use href="#size"/></svg><span class="name">size</span><span class="val">24.0</span></div>
+          <div class="track"><span class="end">0</span><div class="rail"><span class="fill" style="left:0;width:30%"></span><span class="thumb" style="left:30%"></span><span class="now" style="left:30%"></span></div><span class="end">80</span></div>
+        </div>
+        <div class="num">
+          <div class="head"><svg class="i ic"><use href="#bright"/></svg><span class="name">shows</span><span class="val">0.00</span></div>
+          <div class="track"><span class="end">0</span><div class="rail"><span class="thumb" style="left:0%"></span><span class="now" style="left:0%"></span></div><span class="end">1</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="tabbar"><span class="on"><svg class="i l"><use href="#inspect"/></svg>Inspector</span><span><svg class="i l"><use href="#graph"/></svg>Graph</span><span><svg class="i l"><use href="#lanes"/></svg>Timeline</span><span><svg class="i l"><use href="#sound"/></svg>Sounds</span></div>
+  </div>
+  <figcaption><span class="n">5</span><b>Pick: touch the scene to go straight to a component.</b> With pick on, a touch inspects rather than playing a tap. Each component is outlined, and the one under your finger is named. The circle's disc, glow and halo sit on top of each other, so a touch that lands on several lists them, nearest edge first. The drawer goes straight to the halo. Touch again to pick another; <i>Done</i> or the button turns pick off.</figcaption>
+</figure>
+
+</div>
+
+<h2>A slider on every number</h2>
+<p class="lead">One control wherever a number is set: the value is still a field you can type into, and a slider under it shows where the value sits and lets you drag it while you watch the scene. The slider's ends are its min and max. Where the number has its own range (a property), the ends are fields and editing them changes the range. Where it doesn't, the ends are fixed, chosen for what the number means; you can still type a value past them.</p>
+
+<div class="board">
+  <div class="card">
+    <h3>A property: rest, range and what moves it</h3>
+    <p>The thumb is the <b>rest</b>. The dashed ends are <b>min and max</b>, editable in place. Coloured segments are what each link adds now; the green tick is the <b>value now</b>.</p>
+    <div class="num">
+      <div class="head"><svg class="i ic"><use href="#size"/></svg><span class="name">disc size</span><span class="val focus">80.0</span></div>
+      <div class="track"><span class="end">20</span>
+        <div class="rail"><span class="fill" style="left:0;width:43%"></span><span class="mod" style="left:43%;width:6%;background:var(--b2)"></span><span class="mod" style="left:49%;width:3%;background:var(--param)"></span><span class="thumb" style="left:43%"></span><span class="now" style="left:52%"></span></div>
+      <span class="end">160</span></div>
+    </div>
+    <div class="note">Typing 200 asks to widen the max to 200 rather than refusing (today it says “must be between”).</div>
+  </div>
+
+  <div class="card">
+    <h3>A number with no range of its own: position</h3>
+    <p>The ends are fixed, from what the number means: for x, the visible edges of the scene on this screen. A <b>0</b> mark shows the centre. The field still takes any value up to the 2,000 px limit.</p>
+    <div class="num">
+      <div class="head"><svg class="i ic"><use href="#move"/></svg><span class="name">x</span><span class="val">110</span></div>
+      <div class="track"><span class="end fixed">−195</span>
+        <div class="rail"><span class="fill" style="left:50%;width:28%"></span><span style="position:absolute;left:50%;top:10px;width:1px;height:12px;background:var(--faint)"></span><span class="thumb" style="left:78%"></span></div>
+      <span class="end fixed">195</span></div>
+    </div>
+    <div class="num">
+      <div class="head"><span class="name" style="padding-left:24px">y</span><span class="val">−150</span></div>
+      <div class="track"><span class="end fixed">−190</span>
+        <div class="rail"><span class="fill" style="left:11%;width:39%"></span><span style="position:absolute;left:50%;top:10px;width:1px;height:12px;background:var(--faint)"></span><span class="thumb" style="left:11%"></span></div>
+      <span class="end fixed">190</span></div>
+    </div>
+  </div>
+
+  <div class="card pair">
+    <h3>Two numbers on one range: a mapping's ends</h3>
+    <p>“disc size at 0 → at 1” is one track with <b>two thumbs</b> inside the property's range, white for 0 and amber for 1, and the span between them filled. Reversed ends (shrink as it rises) cross the thumbs.</p>
+    <div class="num">
+      <div class="head"><svg class="i ic" style="color:var(--b1)"><use href="#map"/></svg><span class="name">disc size</span><span class="val">80</span><span style="color:var(--faint)">→</span><span class="val">120</span></div>
+      <div class="track"><span class="end fixed">20</span>
+        <div class="rail"><span class="fill" style="left:43%;width:29%;background:#a77c3a"></span><span class="thumb" style="left:43%"></span><span class="thumb b" style="left:72%"></span><span class="now" style="left:55%"></span></div>
+      <span class="end fixed">160</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>A setting: a time, an amount</h3>
+    <p>A mapping's glide, a behaviour's rate. The ends come from the setting's own range in its preset (the library's settings would each carry one). A time's track is <b>logarithmic</b>, so 0.05 s and 2 s both get room.</p>
+    <div class="num">
+      <div class="head"><span class="name">glide (s)</span><span class="val">0.25</span></div>
+      <div class="track"><span class="end fixed">0</span>
+        <div class="rail"><span class="fill" style="left:0;width:46%"></span><span class="thumb" style="left:46%"></span></div>
+      <span class="end fixed">5</span></div>
+    </div>
+    <div class="num">
+      <div class="head"><span class="name">breathing rate</span><span class="val">0.20</span></div>
+      <div class="track"><span class="end fixed">0.02</span>
+        <div class="rail"><span class="fill" style="left:0;width:50%"></span><span class="thumb" style="left:50%"></span></div>
+      <span class="end fixed">2</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>An input: already a slider, now with a field</h3>
+    <p>The Inspector's input sliders (energy, heat …) gain the same field, so a value can be typed too, and the same ends.</p>
+    <div class="num">
+      <div class="head"><svg class="i ic" style="color:var(--param)"><use href="#param"/></svg><span class="name">energy</span><span class="val">0.40</span></div>
+      <div class="track"><span class="end fixed">0</span>
+        <div class="rail"><span class="fill" style="left:0;width:40%"></span><span class="thumb" style="left:40%"></span></div>
+      <span class="end fixed">1</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Fine control and undoing a drag</h3>
+    <p>On a phone a 260 px track over a range of 140 is about half a unit a pixel. Two helpers:</p>
+    <ul style="margin:0;padding-left:18px;color:var(--dim);font-size:12.5px">
+      <li><b style="color:var(--text)">Slide the thumb down, away from the track</b>, and it moves more finely: 1/4 speed one row below, 1/10 two rows below (as iOS's scrubbing does).</li>
+      <li>A drag is <b style="color:var(--text)">one edit</b>: the scene rebuilds as you drag, but the drag goes in the history as a single change, from where you started to where you let go.</li>
+      <li>A double-tap on the thumb puts it back to its rest as first placed.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Open questions</h2>
+<ol class="questions">
+  <li><b>Pick: a mode, or a long-press?</b> In Edit a touch on an entity also plays a tap, and holding it plays a hold, so picking needs its own mode (the button, 5). The other way is a two-finger tap to pick, which needs no mode but is harder to discover. Recommended: the button.</li>
+  <li><b>The property level (4): its own level, or opened in place in the component (3)?</b> In place keeps you on one screen, but the half-height drawer can only fit about two open properties. Recommended: its own level, as shown.</li>
+  <li><b>The desktop.</b> The crumb bar and the slider control apply there too. The desktop can keep the strip above a full Inspector, since it has the height, or adopt the drill-down as well. Recommended: sliders everywhere; drill-down on the phone only.</li>
+  <li><b>Ranges for settings.</b> Settings such as a behaviour's rate have no range in the library today, so each needs one added (data, in the presets) for its slider. Until then the slider falls back to 0 to twice the current value.</li>
+</ol>
+</body>
+</html>
