@@ -2562,6 +2562,12 @@ Not yet: removing a whole entity; removing one copy of a group.
 
 Checked: type check, 544 tests (every group and up to four components of each entity in every built-in scene taken away with all its racks running), build. On an emulated iPhone 13 and at 1400 px: the disc removed and undone, the halo removed in the Inspector; in a new scene on the phone, a linked circle removed and undone; no page errors.
 
+### Step 172: a scene deleted from beside its name (the owner: "scenes can be deleted too. It should be a quick option. So we'll see it with the scene")
+
+A bin beside the scene's name in the top bar, in Edit, for a scene of one's own; it was the last line of the scene menu, behind a question. It deletes at once and opens the circle, where "Scene 1 deleted" offers Undo, which brings the scene back and opens it (`stashDeleted`, `restoreMine` in `web/scenes/mine.ts`: kept over the page's reload). The menu's Delete does the same. Where the browser refuses to keep it for Undo, it asks first. The built-in scenes have no bin. On a phone, a scene of one's own shows no clock, to make room, and a long name shortens.
+
+Checked: type check, tests, build; on emulated phones 390 and 320 px wide and at 1400 px: made, deleted, brought back with what was in it; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

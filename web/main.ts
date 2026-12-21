@@ -37,7 +37,7 @@ import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from "./scenes/index.ts";
-import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
+import { deleteMine, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
@@ -437,14 +437,20 @@ let lanesShown = { name: "", lanes: "" };
       }
       return;
     }
-    if (asked === "~delete") {
-      if (!confirm(`Delete "${SCENES[sceneName]!.label}"? It cannot be brought back.`)) return;
-      deleteMine(sceneName);
-      return void choose("circle");
-    }
+    if (asked === "~delete") return deleteScene();
     void choose(asked);
   });
 }
+/** Delete the scene in view, one of the person's own, and open the circle, where Undo brings it back. */
+function deleteScene(): void {
+  // Only where it could not be kept for Undo is it asked first.
+  if (!stashDeleted(sceneName) && !confirm(`Delete "${SCENES[sceneName]!.label}"? It cannot be brought back.`)) return;
+  deleteMine(sceneName);
+  void choose("circle");
+}
+const docDelete = document.querySelector<HTMLButtonElement>("#docDelete")!;
+docDelete.hidden = !mine;
+docDelete.addEventListener("click", deleteScene);
 /** Run another scene: the loaded kit, if it is the person's, keeps it (web/ui/kits.ts). */
 async function choose(name: string, fresh = false): Promise<void> {
   await sounds?.kits.sceneChosen(name);
@@ -1895,6 +1901,9 @@ requestAnimationFrame(frame);
 
 // A new scene: the Scene panel open on its library, so the first thing to do is add to it.
 if (sceneArrived?.add === true && shell.mode === "edit") focusBar.set({ at: "adding" });
+// A scene was just deleted: said here, with Undo to bring it back and open it.
+const deleted = takeDeleted();
+if (deleted !== undefined) say(`${deleted.entry.label} deleted`, [{ label: "Undo", run: () => void choose(restoreMine(deleted.name, deleted.entry)) }]);
 
 // Offline and installable: the service worker (public/sw.js) stores the page
 // and its files. Only in the built site: in development it would serve stale

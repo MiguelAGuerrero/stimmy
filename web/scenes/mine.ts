@@ -82,9 +82,43 @@ export function renameMine(name: string, label: string): void {
   keep({ ...all, [name]: { ...was, label } });
 }
 
-/** Delete the scene `name`. */
-export function deleteMine(name: string): void {
+/** Delete the scene `name`; what it was, so it can be put back (`restoreMine`). */
+export function deleteMine(name: string): MineEntry | undefined {
   const all = mineScenes();
+  const was = all[name];
   delete all[name];
   keep(all);
+  return was;
+}
+
+/** Put a deleted scene back, under its own name, or the next free one if a new scene has taken it since. Its name. */
+export function restoreMine(name: string, entry: MineEntry): string {
+  const all = mineScenes();
+  let at = name;
+  for (let n = 1; Object.hasOwn(all, at); n++) at = `mine-${n}`;
+  keep({ ...all, [at]: entry });
+  return at;
+}
+
+const DELETED = "stimmy.mineDeleted";
+
+/** Keep a scene about to be deleted over the reload that follows, for its Undo; false if it could not be. */
+export function stashDeleted(name: string): boolean {
+  try {
+    sessionStorage.setItem(DELETED, JSON.stringify({ name, entry: mineScenes()[name] }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The scene deleted just before this page opened, read once. */
+export function takeDeleted(): { readonly name: string; readonly entry: MineEntry } | undefined {
+  try {
+    const it = JSON.parse(sessionStorage.getItem(DELETED) ?? "null") as { name: string; entry?: MineEntry } | null;
+    sessionStorage.removeItem(DELETED);
+    return it?.entry === undefined || !isMine(it.name) ? undefined : { name: it.name, entry: it.entry };
+  } catch {
+    return undefined;
+  }
 }

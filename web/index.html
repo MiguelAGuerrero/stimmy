@@ -40,7 +40,7 @@
       /* The scene running, and a menu to switch to another (Edit only: Play hides the bar but its mode button). */
       /* The scene running, and a menu to switch to another (Edit only: Play hides the bar but its mode button).
          The name shows; the native menu lies over it, unseen, so a tap opens the phone's own picker. */
-      #topbar .scene-menu { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 40vw; height: 32px; padding: 0 var(--s2);
+      #topbar .scene-menu { position: relative; flex: 0 1 auto; min-width: 48px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 40vw; height: 32px; padding: 0 var(--s2);
         font-size: var(--t-title); font-weight: 600; border: 1px solid transparent; border-radius: var(--r1); cursor: pointer; }
       #topbar .scene-menu span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       #topbar .scene-menu::after { content: ""; flex: none; width: 6px; height: 6px; margin-top: -3px; border: solid var(--dim); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
@@ -49,7 +49,8 @@
       /* A scene of one's own: its undo history (web/main.ts, docs/stack-plan.md). */
       #topbar .doc-tools { flex: none; display: inline-flex; gap: 2px; }
       #topbar .doc-tools[hidden] { display: none; }
-      #topbar .doc-button { width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; background: transparent; color: inherit; border: 1px solid transparent; border-radius: var(--r1); }
+      #topbar .doc-button { flex: none; width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; background: transparent; color: inherit; border: 1px solid transparent; border-radius: var(--r1); }
+      #topbar .doc-button[hidden] { display: none; }
       #topbar .doc-button:disabled { opacity: 0.3; }
       #topbar .doc-button:not(:disabled):hover { border-color: var(--line2); background: var(--raised); }
       body:has(#docTools:not([hidden])) #topbar .selected { visibility: hidden; }
@@ -70,6 +71,8 @@
       body:not([data-mode="play"]) #mode { background: var(--accent); border-color: var(--accent); color: #0b0c12; font-weight: 600; }
       /* Step once is only of use while paused: it leaves the bar while the scene runs, so a phone's bar fits. */
       .transport [data-transport="step"]:disabled { display: none; }
+      /* A phone with a scene of one's own: its bin and history take the clock's place, and a long name shortens. */
+      @media (max-width: 480px) { body:has(#docTools:not([hidden])) :is(.transport .clock, #topbar .selected) { display: none; } #topbar .doc-tools { margin-right: auto; } }
       @media (max-width: 359px) { #topbar .scene-menu { max-width: 28vw; } #topbar { gap: 6px; } #mode { padding: 0 10px; } .transport .clock { display: none; } }
       #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #sceneView { position: relative; flex: 1; min-height: 0; }
@@ -1593,6 +1596,7 @@
     <header id="topbar">
       <button type="button" id="mode" data-mode-toggle>Play mode</button>
       <label class="scene-menu" title="Switch scene"><span id="sceneLabel"></span><select id="scenePick" aria-label="Scene"></select></label>
+      <button type="button" class="doc-button" id="docDelete" aria-label="Delete this scene" title="Delete this scene" hidden data-icon="trash"></button>
       <span class="doc-tools" id="docTools" hidden><button type="button" class="doc-button" id="docUndo" aria-label="Undo" title="Undo" disabled data-icon="undo"></button><button type="button" class="doc-button" id="docRedo" aria-label="Redo" title="Redo" disabled data-icon="redo"></button></span>
       <span class="selected" id="selected"></span>
       <div class="transport" role="group" aria-label="Transport">

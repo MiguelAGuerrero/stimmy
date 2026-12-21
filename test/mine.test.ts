@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene } from "../src/scene/index.ts";
-import { blankScene, deleteMine, isMine, mineScenes, newMine, renameMine, saveMine } from "../web/scenes/mine.ts";
+import { blankScene, deleteMine, isMine, mineScenes, newMine, renameMine, restoreMine, saveMine } from "../web/scenes/mine.ts";
 
 const kept = new Map<string, string>();
 Object.assign(globalThis, {
@@ -30,6 +30,11 @@ test("new scenes are kept, numbered and labelled in turn; saved, renamed and del
   assert.deepEqual(mineScenes()[one]!.scene.entities.canvas!.definition.arrangements, { f: { use: "flower" } });
   renameMine(one, "Petals");
   assert.equal(mineScenes()[one]!.label, "Petals");
+  const was = deleteMine(one)!;
+  assert.equal(restoreMine(one, was), one, "put back under its own name");
+  assert.deepEqual(mineScenes()[one], was);
+  assert.equal(restoreMine(one, was), "mine-3", "or the next free one, if that has been taken");
+  deleteMine("mine-3");
   deleteMine(one);
   assert.deepEqual(Object.keys(mineScenes()), [two]);
   assert.equal(newMine(), "mine-1", "a freed number is used again");
