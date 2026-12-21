@@ -2330,7 +2330,18 @@ The owner: "the effects are a little bit awkward to use ... they apply universal
 
 Checked: type check, 465 tests (1 new: a roll kept on one zone repeats only it, and its repeat ends when the finger lifts), build. On an emulated iPhone 13 in Play: a tap on Roll shows the hint and "pick"; Bubble tapped shows ⟳; Done leaves Roll saying "on 1"; Echo held is momentary as before; the zones end 10 px before the scroll area's edge. No page errors.
 
-### Step 152: the loop editor nudges the selection, or everything (the owner's report)
+### Step 152: a mark's callout over it, in place of the boxes under the lane (the owner's report)
+
+The owner, of a chosen hold's detail (from, to and strength as big boxes under the lane, then Delete): "the note length is already visually seen in the diagram, so having it such that the input fields surface when you are operating on the edges makes more sense. And that you can just offer a quick summary view rather than these big bulky blocks that are not even laid out properly. Same with strength. And delete is awkward too." Asked, a callout over the mark (`web/ui/clip-editor.ts`), as a level point's (step 141):
+- **One line:** `▬ hold  0.00–1.15 s  strength 1  🗑`, above the mark's lane, over the wave, centred on the part of the mark in view. Nothing opens under the lane.
+- **A field only for the edge worked on:** a touch on a hold's edge, or a drag of it, shows that edge's time as a field (`to [1.41] s`), and the callout follows the edge; a beat dragged shows `at`. A new hold being drawn shows the edge being drawn. A touch on the body goes back to the one line. The times tapped, or Enter on a chosen mark, make them both fields; Escape goes back.
+- **Strength as a chip**, dragged sideways, tapped to type, or stepped with the arrows, one Undo step a change, and said ("hold (note)'s strength 0.75"). The chip is the wobble knobs' (step 141), now one helper for both, `slideChip`.
+- **A bin** in place of the Delete button (a new `trash` icon); Delete and Backspace still remove the chosen mark.
+- On a narrow phone the name gives its room to a field, and with both times as fields the strength chip hides; the callout stays within the lane on an iPhone SE.
+
+Checked: type check, 465 tests, build. On an emulated iPhone 13 and iPhone SE: Pad's hold touched shows the one line; the times tapped show from and to; the strength chip dragged left gives 0.75 and says so with Undo; the end edge dragged shows only `to`, following it; the body touched gives the one line back; Chime's beat shows `0.00 s`, Enter gives the `at` field, the bin removes it. No page errors.
+
+### Step 153: the loop editor nudges the selection, or everything (the owner's report)
 
 The owner: "Dragging the notes is very hard and inconsistent. Also, if we can just use nudgers for that. However, the current nudging does it for all the notes rather than the selection. So there should just be some behavior where you nudge the current selection or nudge them all if nothing is selected or all of them are selected."
 - **A selection** (`web/ui/loop-editor.ts`): a tap on a hit adds it to the selection or takes it out, across loops; **Select all** and **Select none** in the toolbar; an empty step tapped with something selected clears it (with nothing selected it still makes a copy of the row's nearest hit, so a near miss no longer adds a hit while working on a selection).
