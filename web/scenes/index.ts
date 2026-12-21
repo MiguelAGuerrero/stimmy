@@ -16,6 +16,7 @@ import { TESSELLATION } from "./tessellation.ts";
 import { RIPPLES } from "./ripples.ts";
 import { MANDALA } from "./mandala.ts";
 import { HUM } from "./hum.ts";
+import { GARDEN } from "./garden.ts";
 
 export interface SceneEntry {
   readonly label: string;
@@ -33,6 +34,7 @@ export const SCENES: Readonly<Record<string, SceneEntry>> = {
   ripples: { label: "Ripples", about: "a pond: tap for a ripple, hold for rain", scene: RIPPLES },
   hum: { label: "Hum", about: "the circle with a voice: its sound breathes, brightens and drops with it; tap, hold, a bar of four beats", scene: HUM },
   mandala: { label: "Mandala", about: "rings of petals turning against each other: tap to bloom, hold to close", scene: MANDALA },
+  garden: { label: "Garden", about: "compositions from the library: a mandala on a turning wheel over a field of stars; tap to swell, hold to draw in", scene: GARDEN },
 };
 
 const KEPT = "stimmy.scene";

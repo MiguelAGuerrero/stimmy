@@ -29,6 +29,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
+import { arrange, ARRANGEMENT_BUDGET, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
 import { compose, type Rack } from "./rack.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
@@ -272,6 +273,12 @@ export interface ComponentUse {
    * each (a voice's pluck, web/audio/voices.ts). The engine does not read it.
    */
   readonly strikes?: readonly string[];
+  /**
+   * The arrangement that made it (`EntityDefinition.arrangements`): it is
+   * made again from the arrangement whenever the definition is expanded, so
+   * it is changed through the arrangement, not by itself.
+   */
+  readonly made?: string;
 }
 
 /**
@@ -306,6 +313,13 @@ export interface EntityDefinition {
   readonly components?: Readonly<Record<string, ComponentUse>>;
   /** Blocks made many times, by name (`RepeatDefinition`): their copies come after `components`, in order. */
   readonly repeats?: Readonly<Record<string, RepeatDefinition>>;
+  /**
+   * Arrangements, by name (src/scene/arrange.ts, docs/components-plan.md): a
+   * fixed count of copies placed by formulas, made into components after
+   * the repeats' when the definition is expanded. Kept in the expanded
+   * definition, so an editor can change them and expand it again.
+   */
+  readonly arrangements?: Readonly<Record<string, ArrangementRoot>>;
   /** Properties of its own, besides its components'. */
   readonly properties: Readonly<Record<string, Property>>;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
@@ -361,6 +375,8 @@ export interface Registry {
   readonly components?: Readonly<Record<string, ComponentKind>>;
   /** What every component has besides its kind's properties: its place. */
   readonly place?: Readonly<Record<string, PropertyKind>>;
+  /** Library entries, as data: named steps, shapes and compositions that arrangements use (src/scene/arrange.ts). */
+  readonly entries?: Readonly<Record<string, LibraryEntry>>;
 }
 
 function lookup<T>(kind: string, entries: Readonly<Record<string, Entry<T>>>, name: string, settings: Settings): T {
@@ -662,7 +678,7 @@ function checkNesting(definition: EntityDefinition): void {
  * in `assigned` (in the order they are listed in the definition) assigned.
  */
 export function instantiate(written: EntityDefinition, assigned: readonly string[], registry: Registry): Entity {
-  const definition = expandRepeats(written);
+  const definition = expandRepeats(written, registry);
   const available = definition.racks ?? {};
   for (const name of assigned) {
     if (!Object.hasOwn(available, name)) throw new Error(`the entity has no rack "${name}"`);
@@ -778,11 +794,44 @@ const expanded = new WeakMap<EntityDefinition, EntityDefinition>();
  * after the definition's own, block by block. A definition without repeats is
  * returned as it is, so expanding twice changes nothing.
  */
-export function expandRepeats(definition: EntityDefinition): EntityDefinition {
-  if (definition.repeats === undefined) return definition;
-  let made = expanded.get(definition);
-  if (made === undefined) expanded.set(definition, (made = expand(definition)));
-  return made;
+export function expandRepeats(definition: EntityDefinition, registry?: Registry): EntityDefinition {
+  if (definition.repeats === undefined && definition.arrangements === undefined) return definition;
+  if (made.has(definition)) return definition;
+  let out = expanded.get(definition);
+  if (out === undefined) {
+    out = definition.repeats === undefined ? definition : expand(definition);
+    if (definition.arrangements !== undefined) {
+      if (registry === undefined) throw new Error("an entity with arrangements is expanded without a registry: its library entries and component kinds are needed");
+      out = expandArrangements(out, registry);
+    }
+    expanded.set(definition, out);
+    made.add(out);
+  }
+  return out;
+}
+
+/** Definitions that are the outcome of an expansion: expanding one again gives it back. */
+const made = new WeakSet<EntityDefinition>();
+
+/**
+ * The definition with its arrangements' components made, after its own: any
+ * component an arrangement made before (`made`) is dropped first, so an
+ * expanded definition whose arrangements were changed is made afresh.
+ */
+function expandArrangements(definition: EntityDefinition, registry: Registry): EntityDefinition {
+  const components: Record<string, ComponentUse> = Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined));
+  let total = 0;
+  for (const [name, root] of Object.entries(definition.arrangements!)) {
+    if (root.parent !== undefined && !Object.hasOwn(components, root.parent)) throw new Error(`the arrangement "${name}" is nested in "${root.parent}", which is not one of the entity's own components`);
+    const out = arrange(name, root, registry);
+    total += Object.keys(out).length;
+    if (total > ARRANGEMENT_BUDGET) throw new Error(`the entity's arrangements make more than ${ARRANGEMENT_BUDGET} components`);
+    for (const [part, use] of Object.entries(out)) {
+      if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${name}" makes the component "${part}", which the entity already has`);
+      components[part] = use;
+    }
+  }
+  return { ...definition, components };
 }
 
 function expand(definition: EntityDefinition): EntityDefinition {

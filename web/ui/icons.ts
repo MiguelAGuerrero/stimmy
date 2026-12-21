@@ -17,6 +17,8 @@ const PATHS = {
   halo: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="4.5" stroke-opacity=".4"/>',
   line: '<path d="M4 16L16 4"/><circle cx="4" cy="16" r="1.5" fill="currentColor"/>',
   polygon: '<path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z" fill="currentColor" fill-opacity=".25"/>',
+  form: '<path d="M10 2.5c1.6 0 2 2.6 3.2 3.4s3.8 0 4.3 1.6-1.8 2.6-1.8 4 1.6 3.4.3 4.3-3.3-.6-4.6.1-1.5 3.3-3.1 3-1.4-2.6-2.6-3.3-3.8 0-4.3-1.6 1.8-2.6 1.8-4-1.6-3.4-.3-4.3 3.3.6 4.6-.1 1.5-3.1 2.5-3.1z" fill="currentColor" fill-opacity=".25"/>',
+  arrange: '<circle cx="10" cy="4" r="1.6"/><circle cx="15.2" cy="7" r="1.6"/><circle cx="15.2" cy="13" r="1.6"/><circle cx="10" cy="16" r="1.6"/><circle cx="4.8" cy="13" r="1.6"/><circle cx="4.8" cy="7" r="1.6"/>',
   voice: '<path d="M3 8h3l4-3.5v11L6 12H3z" fill="currentColor" fill-opacity=".25"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5M15.5 5a7 7 0 0 1 0 10"/>',
   turn: '<path d="M15.5 10A5.5 5.5 0 1 1 10 4.5h3"/><path d="M11 2.5l2 2-2 2"/>',
   pool: '<circle cx="7" cy="10" r="4"/><circle cx="13" cy="10" r="4" stroke-dasharray="2 1.6"/>',
@@ -119,7 +121,7 @@ export function iconMarkup(name: IconName): string {
 export function componentIcon(kind: string): IconName {
   if (kind === "disc" || kind === "glow") return kind;
   if (kind === "ring") return "halo";
-  if (kind === "line" || kind === "polygon" || kind === "voice") return kind;
+  if (kind === "line" || kind === "polygon" || kind === "voice" || kind === "form") return kind;
   return "entity";
 }
 
@@ -130,6 +132,7 @@ export function propertyIcon(property: string, type?: string): IconName {
   if (type === "colour" || parts.includes("fill") || ["l", "c", "h"].includes(key)) return "colour";
   if (key === "angle") return "turn";
   if (key === "sides" || key === "star") return "polygon";
+  if (key === "points" || key === "pinch" || key === "round") return "form";
   if (key === "radius" || type === "length") return "size";
   if (key === "strength") return "bright";
   if (key === "alpha") return "alpha";

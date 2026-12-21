@@ -2402,6 +2402,42 @@ Differs from the mockup: the Mappings stay a folder at the foot rather than goin
 
 Checked: type check, 484 tests (7 new: every kind's sections, folders in order and sections in order, a voice with no Transform, Changed, the filters, folded lines, the trace), build. On an emulated iPhone 13: the circle's lanes; disc size opened, its breathing amount typed to 20, ✕ and Undo; its rest typed to 90 and Changed counted 1; the search "bright" found glow brightness; size armed then pulse linked ("pulse → disc size"); halo armed whole then trembles ("trembling → halo size"); pulse armed in the tray then glow's folder touched ("pulse → glow brightness"); hold linked to glow spread, its name held to "hold = 27.0"; a link's name opened its card; pick opened halo's folder; Hum's voice shows Sound and its Advanced fold, no Transform. On a desktop the same lanes, a trace in each. The Mandala builds 92 folders and 674 lanes at the same frame rate as the drill-down did. No page errors.
 
+### Step 158: form, one parametric shape
+
+The owner, on making "aesthetically pleasing concepts" quickly: shapes are parametric for now (docs/components-plan.md, question 3). Built after the plan's "Form".
+
+- **A kind, `form`** (`src/library/components.ts`): the superformula's shape, its edge's distance at each angle, with `radius` (its farthest point), `points` (0 a circle, rounded to whole), `pinch`, `round`, `alpha` and a fill. A point is up at turn 0. Its presets are data (`FORMS`, `src/library/forms.ts`): circle, flower, star, petal, squircle, gear, blob, drop.
+- **Drawn as a distance field** (`web/render/shapes.ts`): the radius along the ray, divided by how steeply the edge runs across it there, so sharp points keep a soft edge of about a pixel. Its farthest radius over a turn (`formPeak`) is worked out on the CPU and kept, so the radius means the same for every form. Its numbers do not fit the row's four floats with its turn, so `points`, a whole number, carries the turn as its fraction.
+- **Differs from the plan:** the superformula's two exponents are one, `round`, for the same reason; every preset was chosen with them equal.
+
+Checked with step 159.
+
+### Step 159: formulas, arrangements, and the library's entries
+
+The owner: "taste is functional expression … ultimately it allows any placement of x, y. We just have tools to make that easier"; counts fixed for now; and recipes "are just pre-built expressions or formulas … part of a larger library and specification". Built after the plan's "The model" and "The library", folded (every formula worked out once).
+
+- **Formulas** (`src/scene/formula.ts`): text such as `radius * cos(t * tau)` parsed into plain data (never run as code) and worked out against named numbers: + − * / % ^, parentheses, the constants `pi`, `tau`, `e`, `golden`, and twenty functions (`cos`, `sqrt`, `mix`, `wave`, `atan2`, `deg` …). `hash` is a pure integer scatter, so the core stays without randomness.
+- **Arrangements** (`src/scene/arrange.ts`; `EntityDefinition.arrangements`): a `count`, a chain of `steps` and what each copy holds (`each`: shapes, arrangements or entries' uses), nested to any depth. A step sets values in order; `x`, `y`, `angle` and `scale` place the copy in its parent copy's frame, any other value is handed down, and a shape takes one named like its property ("fill.h"). Every formula reads the copy's numbers (`i`, `n`, `t`, `u`, `depth`, `hash`, `parent.*`), the knobs of the entry it is in and the values set before it. `expandRepeats` (now given the registry) makes them into plain components after the repeats', each marked `made` by its arrangement, so the engine, renderer and lanes need nothing new; an arrangement may nest in one of the entity's own components (`parent`), which moves or turns it whole. At most 2,000 components an entity.
+- **Library entries** (`src/library/entries.ts`, `LIBRARY.entries`): one specification, `LibraryEntry` (a line, a group, knobs with ranges, and what it makes), for everything with a name: Place (ring, spiral, grid, hex, line, wave, scatter, rose curve, jitter), Turn (face out, spin), Vary (grow, swell, alternate, hues, fade), a form's presets as shapes, and compositions (sunflower, mandala, bloom, tunnel, constellation, rose, tiles). No tool name is in code. A use gives knobs as formulas read where it is used, whole ones rounded, each kept within its range.
+- **The Garden scene** (`web/scenes/garden.ts`): a mandala used from the library on a turning wheel (the wheel's turn and size are links, so the whole mandala turns and swells), over a constellation; about 170 components, 0.07 ms a step.
+
+Differs from the plan: knobs are not yet linkable; a count of 1 still numbers its copy ("mandala 1 petals 3 petal").
+
+Checked: type check, 502 tests (18 new: the formula's precedence and refusals, hash, frames composed and values handed down, knobs kept in range, an entry using itself, the budget, every entry expanding, the honeycomb, expanding again after a change, Garden; four for form), build, bench. On an emulated iPhone 13: Garden draws its forms, the mandala turns.
+
+### Step 160: Components in the Inspector
+
+Built after the plan's "In the Inspector" and the owner's "add it to the Inspector and call it Components".
+
+- **An arrangement is a folder** in the lanes (`web/ui/components.ts`), its line what it uses and how many it made (`flower mandala · 53 shapes`); what it made is not a folder each (`planLanes` leaves it out), and a touch on one of them in the scene opens its arrangement.
+- **Inside:** a use's knobs, each a number on a slider (a count marked *fixed*), changed when the thumb is let go, since every copy is made again; an arrangement's count, its steps (an entry's knobs, or a `set`'s formulas as fields refused until they read) with ✕ and "+ step" from the library's Place, Turn and Vary; what each copy holds, nested. **Dice** rolls a use's knobs within their ranges, **Mutate** nudges them; **Open as components** writes what it made out as plain components (Blender's ungroup); **Remove**. Adding, opening and removing say so, with Undo.
+- **Add from the library:** a folder of chips, by group: Shapes (a form's presets), Arrangements (twelve dots placed by a Place entry), Compositions.
+- The pure edits are `web/ui/compose.ts`: add, change, remove, open, dice and mutate.
+
+Not yet: keeping an arrangement as an entry of one's own, linked knobs, and a mockup's previews (a Place card's points, a Vary card's bars).
+
+Checked: type check, 508 tests (6 new), build. On an emulated iPhone 13 in Garden: the flower's folder, its knobs; Dice; petals typed to 6 made 29 shapes; tunnel added from the library, with Undo; the circle's lanes unchanged; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -2413,7 +2449,7 @@ Checked: type check, 484 tests (7 new: every kind's sections, folders in order a
 | Mappings: snap to the beat, feeds as mappings, parameters as macros, one sound only (docs/mappings-plan.md) | Mappings with set, nudge, toggle and hold built (step 97); these are not |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (the swing behaviour's `amount`: calm, excited, settle), readable anywhere as `"excitement.amount=excited"` (step 88) |
-| A formula node: text such as `radius / 80 - 1` that compiles to primitives | Proposed for later |
+| A formula node: text such as `radius / 80 - 1` that compiles to primitives | Formulas are parsed and worked out once for arrangements (step 159, `src/scene/formula.ts`); compiling one to primitives, so a knob can be linked, is not built |
 | A property schema derived from the renderer's shapes | Built as component kinds (step 62): each kind lists its typed properties. Not yet: the engine refusing a link between types that do not fit |
 | Compound shapes | Several components per entity, each drawn (step 62). A smooth union of shapes is still deferred |
 | Event payloads inside the core's `history` node | Events from the events module carry values; the core's `history` still records times only |

@@ -12,6 +12,10 @@
 // The engine knows nothing of drawing: the renderer (web/render/shapes.ts)
 // draws each kind, by its name, from these properties.
 //
+// A `form` is the superformula's shape (docs/components-plan.md): one kind
+// for circles, flowers, stars, petals, squircles and gears, its presets the
+// library's (FORMS, src/library/forms.ts).
+//
 // A kind may be heard rather than seen: a `voice` is a sound that plays for
 // as long as its entity is in the scene, its pitch, loudness and brightness
 // properties like a disc's radius, so whatever moves the entity can move its
@@ -102,6 +106,21 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     colours: ["fill"],
     colourLabels: { fill: "colour" },
     glyph: "⬡",
+  },
+  form: {
+    about: "a filled shape drawn from one formula, the superformula (Gielis): its edge's distance at each angle. Its points, pinch and roundness make a circle, a flower, a star, a petal, a squircle, a gear and everything between; at turn 0 a point is up",
+    properties: {
+      radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to its farthest point" },
+      points: { type: "number", rest: 6, range: { min: 0, max: 24 }, about: "how many lobes or corners: 0 a circle; rounded to a whole number" },
+      pinch: { type: "number", rest: 1, range: { min: 0.2, max: 20 }, about: "low draws its points in sharp, high fills it out" },
+      round: { type: "number", rest: 3, range: { min: 0.2, max: 20 }, about: "how round each lobe is: low pointed, high square" },
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
+      ...colour("fill", 0.812, 0.086, 258.2),
+    },
+    reach: "radius",
+    colours: ["fill"],
+    colourLabels: { fill: "colour" },
+    glyph: "✿",
   },
   voice: {
     about: "a sound that plays while its entity is in the scene: a tone (or noise) through a low-pass filter, silent at rest, and a note plucked at each event that strikes it; move its loudness, pitch and brightness as you would a disc's size",

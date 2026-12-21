@@ -1,0 +1,290 @@
+// Library entries: everything with a name that an arrangement uses
+// (docs/components-plan.md, "The library"), written as data in formulas:
+// steps that place, turn and vary copies, a form's presets as shapes, and
+// whole compositions. Only formulas and their expansion are code
+// (src/scene/formula.ts, src/scene/arrange.ts); a new tool or composition is
+// a new entry here, or one a person keeps.
+//
+// Inside an entry, a formula reads the entry's knobs, the copy's numbers
+// (i, n, t, u, depth, hash, parent.*) and the values steps before it set (x, y,
+// angle, scale, "fill.h" ...). Angles in formulas are radians (`rad`, `deg`
+// convert); a component's `angle` is degrees, clockwise.
+
+import type { LibraryEntry } from "../scene/index.ts";
+import { FORMS } from "./forms.ts";
+
+const PLACE: Readonly<Record<string, LibraryEntry>> = {
+  ring: {
+    group: "place",
+    about: "copies evenly round a circle",
+    knobs: { radius: { default: 80, min: 0, max: 800, about: "from the middle" }, start: { default: 0, min: 0, max: 1, about: "where the first sits, a share of a turn from the right" } },
+    makes: { let: { a: "(t + start) * tau" }, set: { x: "radius * cos(a)", y: "radius * sin(a)" } },
+  },
+  spiral: {
+    group: "place",
+    about: "a sunflower's seeds: each copy turned the golden angle from the last, farther out as the square root of its index",
+    knobs: { spread: { default: 8, min: 1, max: 40, about: "how far apart they sit" }, angle: { default: 137.508, min: 0, max: 360, about: "the turn from one to the next, in degrees" } },
+    makes: { let: { a: "rad(i * angle)", r: "spread * sqrt(i + 0.5)" }, set: { x: "r * cos(a)", y: "r * sin(a)" } },
+  },
+  grid: {
+    group: "place",
+    about: "rows and columns, centred",
+    knobs: { columns: { default: 5, min: 1, max: 40, whole: true }, gap: { default: 40, min: 1, max: 400 } },
+    makes: {
+      let: { across: "min(columns, n)", column: "i % across", row: "floor(i / across)", rows: "ceil(n / across)" },
+      set: { x: "(column - (across - 1) / 2) * gap", y: "(row - (rows - 1) / 2) * gap" },
+    },
+  },
+  hex: {
+    group: "place",
+    about: "a honeycomb: one in the middle, then rings of 6, 12, 18 … round it",
+    knobs: { gap: { default: 40, min: 1, max: 400 } },
+    makes: {
+      let: {
+        ring: "ceil((sqrt(9 + 12 * i) - 3) / 6)",
+        step: "max(ring, 1)",
+        along: "i - 3 * ring * (ring - 1) - 1",
+        side: "floor(along / step)",
+        f: "(along - side * step) / step",
+        a: "side * tau / 6",
+      },
+      set: { x: "ring * gap * (cos(a) * (1 - f) + cos(a + tau / 6) * f)", y: "ring * gap * (sin(a) * (1 - f) + sin(a + tau / 6) * f)" },
+    },
+  },
+  line: {
+    group: "place",
+    about: "evenly along a line, across",
+    knobs: { length: { default: 200, min: 0, max: 2000 } },
+    makes: { set: { x: "(u - 0.5) * length" } },
+  },
+  wave: {
+    group: "place",
+    about: "along a line that waves",
+    knobs: { length: { default: 300, min: 0, max: 2000 }, height: { default: 40, min: 0, max: 400 }, cycles: { default: 1, min: 0, max: 8 } },
+    makes: { set: { x: "(u - 0.5) * length", y: "height * sin(u * cycles * tau)" } },
+  },
+  scatter: {
+    group: "place",
+    about: "scattered evenly over a circle; the same seed always scatters them the same way",
+    knobs: { radius: { default: 150, min: 0, max: 800 }, seed: { default: 0, min: 0, max: 1000, whole: true } },
+    makes: { let: { a: "hash(i * 2 + seed * 7919) * tau", r: "radius * sqrt(hash(i * 2 + 1 + seed * 7919))" }, set: { x: "r * cos(a)", y: "r * sin(a)" } },
+  },
+  "rose curve": {
+    group: "place",
+    about: "along a rose curve: petals of a flower drawn in one line",
+    knobs: { radius: { default: 140, min: 0, max: 800 }, petals: { default: 3.5, min: 0.5, max: 12 }, wraps: { default: 2, min: 1, max: 12, whole: true } },
+    makes: { let: { a: "t * tau * wraps", r: "radius * cos(a * petals)" }, set: { x: "r * cos(a)", y: "r * sin(a)" } },
+  },
+  jitter: {
+    group: "place",
+    about: "each copy moved a little, a scattered way",
+    knobs: { amount: { default: 10, min: 0, max: 200 }, seed: { default: 0, min: 0, max: 1000, whole: true } },
+    makes: { set: { x: "x + (hash(i * 3 + seed * 7919) - 0.5) * amount", y: "y + (hash(i * 3 + 1 + seed * 7919) - 0.5) * amount" } },
+  },
+};
+
+const TURN: Readonly<Record<string, LibraryEntry>> = {
+  "face out": {
+    group: "turn",
+    about: "each copy turned to face away from the middle",
+    knobs: { offset: { default: 90, min: -180, max: 180, about: "added, in degrees: 90 points a form's or polygon's tip outward" } },
+    makes: { set: { angle: "deg(atan2(y, x)) + offset" } },
+  },
+  spin: {
+    group: "turn",
+    about: "each copy turned a little more than the last",
+    knobs: { by: { default: 10, min: -180, max: 180, about: "degrees from one to the next" } },
+    makes: { set: { angle: "angle + i * by" } },
+  },
+};
+
+const VARY: Readonly<Record<string, LibraryEntry>> = {
+  grow: {
+    group: "vary",
+    about: "sizes from small to large along the copies",
+    knobs: { from: { default: 0.5, min: 0, max: 10 }, to: { default: 1.5, min: 0, max: 10 } },
+    makes: { set: { scale: "scale * mix(from, to, u)" } },
+  },
+  swell: {
+    group: "vary",
+    about: "sizes in waves round the copies",
+    knobs: { low: { default: 0.7, min: 0, max: 10 }, high: { default: 1, min: 0, max: 10 }, waves: { default: 2, min: 0, max: 24, whole: true } },
+    makes: { set: { scale: "scale * mix(low, high, wave(t * waves))" } },
+  },
+  alternate: {
+    group: "vary",
+    about: "every other copy a different size",
+    knobs: { other: { default: 0.6, min: 0, max: 10 } },
+    makes: { set: { scale: "scale * mix(1, other, i % 2)" } },
+  },
+  hues: {
+    group: "vary",
+    about: "colours across the copies, from one hue to another",
+    knobs: { from: { default: 200, min: 0, max: 720 }, to: { default: 320, min: 0, max: 720 }, chroma: { default: 0.13, min: 0, max: 0.37 } },
+    makes: { set: { "fill.h": "mix(from, to, u)", "fill.c": "chroma" } },
+  },
+  fade: {
+    group: "vary",
+    about: "from clear to faint along the copies",
+    knobs: { from: { default: 1, min: 0, max: 1 }, to: { default: 0.3, min: 0, max: 1 } },
+    makes: { set: { alpha: "mix(from, to, u)" } },
+  },
+};
+
+/** A form's presets, each a shape with a size knob. */
+const SHAPES: Record<string, LibraryEntry> = Object.fromEntries(
+  Object.entries(FORMS).map(([name, form]) => [
+    name,
+    {
+      group: "shape",
+      about: `a form: ${form.about}`,
+      knobs: { size: { default: 12, min: 0, max: 500 } },
+      makes: { kind: "form", properties: { radius: "size", points: form.points, pinch: form.pinch, round: form.round } },
+    } satisfies LibraryEntry,
+  ]),
+);
+
+const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
+  sunflower: {
+    group: "composition",
+    about: "seeds at the golden angle, growing outward",
+    knobs: {
+      seeds: { default: 300, min: 12, max: 1200, whole: true },
+      spread: { default: 7.4, min: 2, max: 20 },
+      grow: { default: 0.8, min: 0, max: 2 },
+      hue: { default: 40, min: 0, max: 360 },
+      hues: { default: 90, min: 0, max: 360 },
+    },
+    makes: {
+      count: "seeds",
+      steps: [{ use: "spiral", knobs: { spread: "spread" } }, { set: { scale: "0.5 + grow * u", "fill.h": "hue + hues * u", "fill.c": 0.14, "fill.l": 0.78 } }],
+      each: { seed: { kind: "form", properties: { radius: 3.4, points: 0 } } },
+    },
+  },
+  mandala: {
+    group: "composition",
+    about: "rings of petals and stars round a flower, spokes between",
+    knobs: {
+      petals: { default: 12, min: 3, max: 36, whole: true },
+      radius: { default: 64, min: 20, max: 300 },
+      hue: { default: 330, min: 0, max: 360 },
+    },
+    makes: {
+      count: 1,
+      steps: [{ set: { "fill.c": 0.13, "fill.l": 0.78 } }],
+      each: {
+        spokes: {
+          count: "petals * 2",
+          steps: [{ use: "ring", knobs: { radius: "radius * 0.45" } }, { use: "face out", knobs: { offset: 0 } }, { set: { "fill.h": "hue + 230" } }],
+          each: { spoke: { kind: "line", properties: { length: "radius * 1.7", width: 1.2, alpha: 0.5 }, layer: 1 } },
+        },
+        petals: {
+          count: "petals",
+          steps: [{ use: "ring", knobs: { radius: "radius" } }, { use: "face out" }, { use: "swell", knobs: { low: 0.75, high: 1, waves: 3 } }, { set: { "fill.h": "hue + 40 * wave(t * 3)" } }],
+          each: { petal: { use: "petal", knobs: { size: "radius * 0.36" } } },
+        },
+        stars: {
+          count: "petals + 4",
+          steps: [{ use: "ring", knobs: { radius: "radius * 2.15" } }, { use: "face out" }, { set: { "fill.h": "hue + 190" } }],
+          each: { star: { use: "star", knobs: { size: "radius * 0.11" } } },
+        },
+        heart: { count: 1, steps: [{ set: { "fill.h": "hue + 60" } }], each: { "": { use: "flower", knobs: { size: "radius * 0.42" } } } },
+      },
+    },
+  },
+  bloom: {
+    group: "composition",
+    about: "rings of rings of petals: one arrangement inside another, three deep",
+    knobs: { each: { default: 6, min: 2, max: 12, whole: true }, radius: { default: 92, min: 10, max: 400 }, hue: { default: 300, min: 0, max: 360 } },
+    makes: {
+      count: "each",
+      steps: [{ use: "ring", knobs: { radius: "radius" } }, { use: "face out", knobs: { offset: 0 } }, { set: { "fill.c": 0.14, "fill.l": 0.8 } }],
+      each: {
+        ring: {
+          count: "each",
+          steps: [{ use: "ring", knobs: { radius: "radius * 0.33" } }, { use: "face out", knobs: { offset: 0 } }, { set: { "fill.h": "hue + 90 * parent.t" } }],
+          each: {
+            dot: {
+              count: "each",
+              steps: [{ use: "ring", knobs: { radius: "radius * 0.1" } }, { use: "face out" }],
+              each: { petal: { use: "petal", knobs: { size: "radius * 0.07" } } },
+            },
+          },
+        },
+      },
+    },
+  },
+  tunnel: {
+    group: "composition",
+    about: "squircles inside each other, each turned a little more",
+    knobs: { count: { default: 14, min: 2, max: 60, whole: true }, size: { default: 160, min: 10, max: 600 }, twist: { default: 6, min: -45, max: 45 }, hue: { default: 190, min: 0, max: 360 } },
+    makes: {
+      count: "count",
+      steps: [
+        { set: { scale: "mix(1, 0.1, u)" } },
+        { use: "spin", knobs: { by: "twist" } },
+        { set: { "fill.h": "hue + 60 * u", "fill.c": 0.12, "fill.l": "mix(0.35, 0.85, u)" } },
+      ],
+      each: { square: { use: "squircle", knobs: { size: "size" } } },
+    },
+  },
+  constellation: {
+    group: "composition",
+    about: "scattered stars of many sizes inside faint rings",
+    knobs: { stars: { default: 70, min: 1, max: 600, whole: true }, radius: { default: 160, min: 10, max: 800 }, seed: { default: 3, min: 0, max: 1000, whole: true } },
+    makes: {
+      count: 1,
+      each: {
+        stars: {
+          count: "stars",
+          steps: [{ use: "scatter", knobs: { radius: "radius", seed: "seed" } }, { set: { "fill.h": "200 + 60 * hash(i + 17)", "fill.c": 0.1 } }],
+          each: { star: { kind: "glow", properties: { radius: "0.6 + 1.6 * hash(i * 5 + 1)", strength: "0.2 + 0.5 * hash(i * 5 + 3)", spread: "1 + 2.5 * hash(i * 7 + 2)" } } },
+        },
+        rings: {
+          count: 3,
+          steps: [{ set: { scale: "mix(0.45, 1, u)" } }],
+          each: { ring: { kind: "ring", properties: { radius: "radius", alpha: 0.25 } } },
+        },
+      },
+    },
+  },
+  rose: {
+    group: "composition",
+    about: "dots along a rose curve, their colour and size in waves",
+    knobs: { dots: { default: 240, min: 12, max: 1200, whole: true }, radius: { default: 140, min: 10, max: 600 }, petals: { default: 3.5, min: 0.5, max: 12 }, hue: { default: 280, min: 0, max: 360 } },
+    makes: {
+      count: "dots",
+      steps: [
+        { use: "rose curve", knobs: { radius: "radius", petals: "petals" } },
+        { use: "swell", knobs: { low: 0.5, high: 1.2, waves: 4 } },
+        { set: { "fill.h": "hue + 120 * wave(t * 2)", "fill.c": 0.15, "fill.l": 0.8 } },
+      ],
+      each: { dot: { kind: "disc", properties: { radius: 2.6 } } },
+    },
+  },
+  tiles: {
+    group: "composition",
+    about: "a honeycomb of soft triangles, smaller and turned further out from the middle",
+    knobs: { rings: { default: 4, min: 1, max: 12, whole: true }, gap: { default: 34, min: 5, max: 200 }, hue: { default: 160, min: 0, max: 360 } },
+    makes: {
+      count: "1 + 3 * rings * (rings + 1)",
+      steps: [
+        { use: "hex", knobs: { gap: "gap" } },
+        { let: { out: "sqrt(x * x + y * y) / (gap * rings)" }, set: { angle: "out * 120", scale: "mix(1, 0.45, out)", "fill.h": "hue + 90 * out", "fill.c": 0.12, "fill.l": 0.75 } },
+      ],
+      each: { tile: { use: "blob", knobs: { size: "gap * 0.45" } } },
+    },
+  },
+};
+
+/** Every entry, by name: one name, one entry, whatever it makes. */
+export const ENTRIES: Readonly<Record<string, LibraryEntry>> = (() => {
+  const all: Record<string, LibraryEntry> = {};
+  for (const group of [PLACE, TURN, VARY, SHAPES, COMPOSITIONS]) {
+    for (const [name, entry] of Object.entries(group)) {
+      if (Object.hasOwn(all, name)) throw new Error(`two library entries are called "${name}"`);
+      all[name] = entry;
+    }
+  }
+  return all;
+})();

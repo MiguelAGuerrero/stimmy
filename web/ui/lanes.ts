@@ -46,7 +46,8 @@ export const SECTION_LABELS: Readonly<Record<PropertySection, string>> = { trans
  */
 export function planLanes(components: Readonly<Record<string, ComponentUse>>, knobs: readonly Knob[], registry: Registry): FolderPlan[] {
   const out: FolderPlan[] = [];
-  const children = (parent: string | undefined) => Object.entries(components).filter(([, use]) => use.parent === parent);
+  // What an arrangement made is its folder's (web/ui/components.ts), not a folder each.
+  const children = (parent: string | undefined) => Object.entries(components).filter(([, use]) => use.parent === parent && use.made === undefined);
   const visit = (parent: string | undefined, depth: number) => {
     for (const [component, use] of children(parent)) {
       const properties = componentProperties(use, registry);
@@ -64,7 +65,7 @@ export function planLanes(components: Readonly<Record<string, ComponentUse>>, kn
   visit(undefined, 0);
   // Anything nested in what is not there yet (a definition the engine would refuse) still shows.
   for (const [component, use] of Object.entries(components)) {
-    if (out.some((f) => f.component === component)) continue;
+    if (use.made !== undefined || out.some((f) => f.component === component)) continue;
     const lanes = knobs.filter((knob) => knob.component === component).map((knob): LanePlan => ({ knob, section: "shape", advanced: false }));
     out.push({ component, kind: use.kind, depth: 0, sections: lanes.length === 0 ? [] : [{ section: "shape", lanes }] });
   }

@@ -20,7 +20,8 @@
 // its own way. A shape's `angle` is its turn in degrees, clockwise on the
 // screen, as laid out (its parents' turns added).
 
-import { abs, atan, clamp, cos, dot, exp, float, fract, length, max, min, PI, sin, smoothstep, TWO_PI, vec2, vec4 } from "three/tsl";
+import { abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, PI, pow, sin, smoothstep, sqrt, TWO_PI, vec2, vec4 } from "three/tsl";
+import { formPeak } from "../../src/library/index.ts";
 import type { Node } from "three/webgpu";
 
 /**
@@ -200,8 +201,52 @@ const line: ShapeKind = {
   },
 };
 
+/**
+ * The superformula's shape (src/library/forms.ts): the edge's distance at
+ * each angle, clockwise from up, less its own turn, normalised so its
+ * farthest point is at `radius`. The distance to the edge is the distance
+ * along the ray, divided by how steeply the edge runs across it there
+ * (√(1 + (r′/r)²), r′ taken a little either side), so sharp points keep a
+ * soft edge of about a pixel. Its numbers do not fit four floats with its
+ * turn, so `points`, a whole number, carries the turn as its fraction.
+ * Own: radius over the peak, points and turn, pinch, round.
+ */
+const form: ShapeKind = {
+  layer: 2,
+  pack(values, x, y, out, o) {
+    const points = Math.min(24, Math.max(0, Math.round(values.points!)));
+    const pinch = Math.max(0.2, values.pinch!);
+    const round = Math.max(0.2, values.round!);
+    head(out, o, x, y, values.radius! + 2, values, values.alpha!);
+    out[o + 8] = values.radius! / formPeak(points, pinch, round);
+    out[o + 9] = points + wrap(values.angle ?? 0, 360) / 360;
+    out[o + 10] = pinch;
+    out[o + 11] = round;
+  },
+  shade(p, colour, own) {
+    const scale = max(own.x, 1e-3);
+    const fade = clamp(own.x, 0, 1);
+    const m = floor(own.y);
+    const turn = fract(own.y).mul(TWO_PI);
+    const [pinch, round] = [own.z, own.w];
+    const theta = atan(p.x, p.y.add(1e-6)).sub(turn);
+    const r = (at: Num): Num => {
+      const q = m.mul(at).mul(0.25);
+      const a = pow(max(abs(cos(q)), 1e-6), round);
+      const b = pow(max(abs(sin(q)), 1e-6), round);
+      // No points: a circle, 1 everywhere.
+      return m.lessThan(0.5).select(float(1), pow(a.add(b), float(-1).div(pinch))).mul(scale);
+    };
+    const here = r(theta);
+    const slope = r(theta.add(0.002)).sub(r(theta.sub(0.002))).div(0.004);
+    const steep = sqrt(slope.div(max(here, 1e-3)).pow(2).add(1));
+    const cover = inside(length(p).sub(here).div(steep)).mul(colour.a).mul(fade);
+    return body(colour, cover);
+  },
+};
+
 /** How each component kind is drawn, by its name. */
-export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon };
+export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form };
 
 /** The kinds in the shader's order: a row's fourth number is a kind's place here. */
 export const KINDS: readonly string[] = Object.keys(SHAPES);

@@ -95,7 +95,7 @@ const sceneName = chosenScene();
 const SCENE = SCENES[sceneName]!.scene;
 const world = createScene(SCENE, LIBRARY);
 /** The scene with its repeats made: each entity's placement as written, for a reset, copies included. */
-const PLACED = expandScene(SCENE).entities;
+const PLACED = expandScene(SCENE, LIBRARY).entities;
 // The app reads the inputs the scene defines, never a fixed list (docs/signals-plan.md).
 useInputs(world.inputs);
 /** The entity the inspector, the racks panel and the keys act on. */

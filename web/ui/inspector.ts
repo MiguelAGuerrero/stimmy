@@ -40,6 +40,7 @@ import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
 import { addMapping, wordName, feedRowsOf, learn, learningFor, mappable, mappingCard, mappingsIn, sets, toggleTarget, withMapping, type MappingContext } from "./mappings.ts";
+import { addPanel, arrangementLine, arrangementPanel, type ComponentsContext } from "./components.ts";
 import { changed, placeLine, planLanes, SECTION_LABELS, sectionLine, shows, Trace, type LaneFilter, type LanePlan } from "./lanes.ts";
 
 /** A lane armed to be linked: one property, or a whole shape (no property: what the driver usually moves on it). */
@@ -851,7 +852,9 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const focus = focusNext?.entity === name ? focusNext.component : undefined;
   if (focus !== undefined) {
     focusNext = undefined;
-    setOpen(`folder:${focus}`, true);
+    // A component an arrangement made opens its arrangement's folder.
+    const made = components[focus]?.made;
+    setOpen(made === undefined ? `folder:${focus}` : `arr:${made}`, true);
   }
   const values = live.state.values;
   plan.forEach((folderPlan, index) => {
@@ -898,6 +901,32 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     list.append(built.element);
     folders.push({ element: built.element, id, sections: built_sections, sub: built.sub, sectionsCount: built_sections.length, foot: false });
   });
+  // Its arrangements, a folder each, then the library to add from (web/ui/components.ts).
+  const composing: ComponentsContext = {
+    definition,
+    registry: hooks.registry,
+    change: (next) => hooks.change(next, live.racks),
+    announce: (text, before) => hooks.announce?.(text, before === undefined ? undefined : { definition: before, racks: live.racks }),
+    reveal: (arrangement) => {
+      setOpen(`arr:${arrangement}`, true);
+      setOpen("arr:+", false);
+    },
+  };
+  for (const [arrangement, root] of Object.entries(definition.arrangements ?? {})) {
+    const id = `arr:${arrangement}`;
+    const built = buildFolder(id, "arrange", arrangement, false, { line: arrangementLine(arrangement, root, definition), title: "An arrangement: copies placed by formulas, made when the scene is made" });
+    built.element.classList.add("arrangement-folder");
+    built.body.append(arrangementPanel(arrangement, root, composing));
+    list.append(built.element);
+    folders.push({ element: built.element, id, sections: [], sectionsCount: 0, foot: true });
+  }
+  {
+    const built = buildFolder("arr:+", "add", "Add from the library", false, { line: "shapes, arrangements, compositions" });
+    built.element.classList.add("arrangement-folder");
+    built.body.append(addPanel(composing));
+    list.append(built.element);
+    folders.push({ element: built.element, id: "arr:+", sections: [], sectionsCount: 0, foot: true });
+  }
   if (loose.length > 0) {
     const built = buildFolder("folder:", "param", Object.keys(components).length === 0 ? "properties" : "its own", plan.length === 0);
     const section = el("div", "sec");

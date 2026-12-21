@@ -260,7 +260,7 @@ function hearsOf(definition: EntityDefinition, feed: Patch | undefined, racks: r
 }
 
 function live(written: Placement, registry: Registry, state?: (patch: Entity["patch"]) => State, feedState?: (patch: Patch) => State, name = "an entity"): LiveEntity {
-  const placement = written.definition.repeats === undefined ? written : { ...written, definition: expandRepeats(written.definition) };
+  const placement = written.definition.repeats === undefined && written.definition.arrangements === undefined ? written : { ...written, definition: expandRepeats(written.definition, registry) };
   const entity = instantiate(placement.definition, placement.racks, registry);
   const feeds = feedsOf(placement);
   let feed: LiveEntity["feed"];
@@ -448,7 +448,7 @@ export interface SceneOptions {
 /** The scene `definition`, running: every entity built and given a fresh state, every pool made. */
 export function createScene(written: SceneDefinition, registry: Registry, options: SceneOptions = {}): Scene {
   // Repeats made first: from here on every placement and definition is plain.
-  const definition = expandScene(written);
+  const definition = expandScene(written, registry);
   // Names first: a name that is both would otherwise be misread by the checks below.
   checkNames(definition);
   checkTree(definition.entities);
@@ -951,7 +951,7 @@ export function expandPlacements(entities: Readonly<Record<string, Placement>>):
  * Naming every copy at once waits for copies to run as one group
  * (docs/performance-plan.md, B).
  */
-export function expandScene(definition: SceneDefinition): SceneDefinition {
+export function expandScene(definition: SceneDefinition, registry?: Registry): SceneDefinition {
   const repeated = new Set(Object.entries(definition.entities).filter(([, placement]) => placement.repeat !== undefined).map(([name]) => name));
   const refuse = (what: string, name: string) => {
     if (repeated.has(name)) throw new Error(`${what} names "${name}", which is repeated: name one of its copies ("${name} 1" ...)`);
@@ -961,7 +961,7 @@ export function expandScene(definition: SceneDefinition): SceneDefinition {
     refuse("a route", route.from);
     if ("give" in route) refuse("a route", route.give.to);
   }
-  const entities = Object.fromEntries(Object.entries(expandPlacements(definition.entities)).map(([name, placement]) => [name, { ...placement, definition: expandRepeats(placement.definition) }]));
-  const templates = definition.templates === undefined ? undefined : Object.fromEntries(Object.entries(definition.templates).map(([name, template]) => [name, { ...template, definition: expandRepeats(template.definition) }]));
+  const entities = Object.fromEntries(Object.entries(expandPlacements(definition.entities)).map(([name, placement]) => [name, { ...placement, definition: expandRepeats(placement.definition, registry) }]));
+  const templates = definition.templates === undefined ? undefined : Object.fromEntries(Object.entries(definition.templates).map(([name, template]) => [name, { ...template, definition: expandRepeats(template.definition, registry) }]));
   return { ...definition, entities, ...(templates === undefined ? {} : { templates }) };
 }

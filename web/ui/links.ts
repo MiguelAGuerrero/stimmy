@@ -77,7 +77,7 @@ export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "b
 }
 
 /** Where a pulse and the rest act on a kind first: its size, or what stands for it. */
-const PRIMARY: Readonly<Record<string, string>> = { disc: "radius", polygon: "radius", ring: "radius", line: "length", glow: "strength", voice: "level" };
+const PRIMARY: Readonly<Record<string, string>> = { disc: "radius", polygon: "radius", form: "radius", ring: "radius", line: "length", glow: "strength", voice: "level" };
 /** Where a tremble acts instead. */
 const SHAKEN: Readonly<Record<string, string>> = { line: "width", glow: "spread" };
 const COLOURED = new Set(["swing", "tint"]);
