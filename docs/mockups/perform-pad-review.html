@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<!--
+  A UI/UX review of the performance pad (perform-pad.html) and a simplified
+  version (docs/loops-plan.md, "A performance pad"). Not the app: nothing
+  runs. The screenshot in this folder was taken from it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>stimmy: the performance pad, reviewed (mockup)</title>
+<style>
+  :root { --bg: #07070c; --tile: #151724; --line: #262a3d; --text: #e4e6f0; --dim: #8a8fa8; --accent: #8f96ff; --moment: #ff8c9a; --source: #ffd35a; --keep: #7cf0c0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #000; color: var(--text); font: 14px system-ui, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  h2 { margin: 30px 0 4px; font-size: 16px; font-weight: 600; }
+  .lede { margin: 0 0 18px; color: var(--dim); max-width: 980px; line-height: 1.45; }
+  .row { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
+  figure { margin: 0; width: 300px; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--dim); }
+  figcaption b { color: var(--text); }
+  .phone { position: relative; width: 300px; height: 580px; overflow: hidden; border: 1px solid #333; border-radius: 30px; background: radial-gradient(circle at 50% 34%, #1d2233 0, #0b0d15 48%, var(--bg) 70%); }
+  .phone.rec { border-color: #3a7a62; }
+  .tag { position: absolute; top: 14px; left: 14px; z-index: 5; padding: 5px 10px; border-radius: 12px; background: #1e2448; color: #c8d0ff; font-size: 12px; }
+  .tag.best { background: #173d31; color: #b8f5dc; }
+  .edit { position: absolute; top: 12px; right: 12px; padding: 7px 11px; border-radius: 10px; border: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+  .circle { position: absolute; left: 90px; top: 150px; width: 120px; height: 120px; border-radius: 50%; background: #c5c8f4; box-shadow: 0 0 60px 26px #232a44; }
+  .finger { position: absolute; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ffffffcc; background: #ffffff26; }
+  .finger.ghost { opacity: 0.45; border-style: dashed; }
+  .pads { position: absolute; left: 12px; right: 12px; bottom: 14px; display: flex; gap: 8px; }
+  .pad { flex: 1; height: 54px; border-radius: 14px; background: var(--tile); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  .mixbtn { position: absolute; right: 12px; bottom: 80px; height: 38px; padding: 0 12px; border-radius: 19px; display: flex; align-items: center; gap: 7px; background: #12131ccc; border: 1px solid #2e3250; font-size: 12px; }
+  .mixbtn .dot { width: 6px; height: 6px; border-radius: 50%; background: #3a3f5c; }
+  /* An orb: a loop in the scene. Its marks ride its rim; a playhead sweeps. */
+  .orb { position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; }
+  .orb svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .orb .len { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #dfe2ff; }
+  .orb.dim { opacity: 0.35; }
+  .orb.small { width: 54px; height: 54px; margin: -27px 0 0 -27px; }
+  .orb.big { width: 104px; height: 104px; margin: -52px 0 0 -52px; }
+  .label { position: absolute; padding: 4px 9px; border-radius: 9px; background: #000c; font: 600 12px ui-monospace, Menlo, monospace; white-space: nowrap; transform: translateX(-50%); }
+  /* Always listening: what you just played, as a faint ribbon along the bottom of the scene. */
+  .ribbon { position: absolute; left: 12px; right: 12px; bottom: 132px; height: 34px; }
+  .ribbon svg { width: 100%; height: 100%; display: block; }
+  .keep { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); height: 40px; padding: 0 16px; border-radius: 20px; display: flex; align-items: center; gap: 8px; background: #10231c; border: 1px solid #3a7a62; color: #c9f7e4; font-size: 13px; }
+  .keep.hot { background: #1a4a39; border-color: var(--keep); box-shadow: 0 0 22px #7cf0c066; }
+  .keep i { font-style: normal; font-size: 15px; }
+  .arrow { position: absolute; color: #ffffffaa; font-size: 26px; }
+  .note { position: absolute; left: 12px; right: 12px; top: 60px; text-align: center; font-size: 12px; color: var(--dim); }
+  .edge { position: absolute; inset: 0; border-radius: 30px; box-shadow: inset 0 0 0 2px #ff8c9a55, inset 0 0 60px #ff8c9a22; pointer-events: none; }
+  .zone { position: absolute; border-radius: 50%; border: 1px dashed #ffffff22; }
+  /* Strip (option B) and lane (option C). */
+  .strip { position: absolute; left: 12px; right: 12px; bottom: 80px; display: flex; gap: 10px; align-items: center; }
+  .round { width: 48px; height: 48px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #12131ccc; border: 1px solid #2e3250; color: var(--dim); font-size: 11px; }
+  .mini { width: 48px; height: 48px; flex: none; position: relative; }
+  .mini svg { width: 48px; height: 48px; }
+  .lane { position: absolute; left: 12px; right: 12px; bottom: 80px; }
+  .lane .track { position: relative; height: 40px; margin-bottom: 6px; border-radius: 10px; background: #0d0e16; border: 1px solid var(--line); overflow: hidden; }
+  .lane .track .mark { position: absolute; top: 9px; width: 4px; height: 20px; border-radius: 2px; }
+  .lane .track .head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+  .lane .track .name { position: absolute; left: 8px; top: 12px; font-size: 11px; color: var(--dim); }
+
+  .padview { position: absolute; left: 10px; right: 10px; top: 56px; bottom: 80px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 8px; }
+  .zone { position: relative; border-radius: 18px; border: 1px solid #2e3350; background: #0b0d18cc; overflow: hidden; }
+  .zone .nm { position: absolute; left: 10px; top: 8px; font-size: 12px; color: #c8ccff; }
+  .zone .nm small { display: block; color: var(--dim); font-size: 10px; margin-top: 1px; }
+  .zone .rg { position: absolute; right: 8px; bottom: 8px; width: 46px; height: 46px; }
+  .zone .rg svg { width: 100%; height: 100%; }
+  .zone.live { border-color: #8f96ff; background: #151a3acc; box-shadow: inset 0 0 30px #8f96ff33; }
+  .zone.rec { border-color: #ff5c6c; background: #2a0f16cc; box-shadow: inset 0 0 30px #ff5c6c44; }
+  .zone.looping { border-color: #7cf0c0; background: #0f2a22cc; }
+  .zone.muted { opacity: 0.4; }
+  .zone .badge { position: absolute; right: 10px; top: 8px; padding: 2px 7px; border-radius: 8px; font: 600 11px ui-monospace, Menlo, monospace; background: #000a; }
+  .zone .bar { position: absolute; left: 10px; bottom: 10px; width: 60px; height: 4px; border-radius: 2px; background: #ffffff22; }
+  .zone .bar i { display: block; height: 100%; border-radius: 2px; background: #7cf0c0; }
+  .finger.s { width: 30px; height: 30px; }
+  .rib { position: absolute; left: 12px; right: 12px; bottom: 22px; display: flex; justify-content: space-between; align-items: center; }
+  .rib span { height: 38px; padding: 0 12px; border-radius: 19px; display: flex; align-items: center; gap: 6px; background: #12131ccc; border: 1px solid #2e3250; font-size: 12px; }
+  .rib span.on { border-color: #8f96ff; color: #dfe2ff; }
+  .scene-dim { position: absolute; inset: 0; background: radial-gradient(circle at 50% 34%, #c5c8f433 0, transparent 30%); }
+  table.cheat { border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  table.cheat td { padding: 6px 14px 6px 0; border-bottom: 1px solid #1c1f30; vertical-align: top; color: var(--dim); }
+  table.cheat td:first-child { color: var(--text); white-space: nowrap; }
+
+  .padview.v2 { grid-template-columns: 1fr 1fr; bottom: 132px; }
+  .mods { position: absolute; left: 10px; right: 10px; bottom: 74px; display: flex; gap: 8px; }
+  .mod { flex: 1; height: 50px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #151724; border: 1px solid #262a3d; font-size: 13px; color: #e4e6f0; }
+  .mod small { font-size: 10px; color: var(--dim); }
+  .mod.loop { flex: 1.6; border-color: #ff5c6c88; }
+  .mod.held { background: #343a80; border-color: #d0d4ff; box-shadow: 0 0 18px #8f96ff66; }
+  .mod.loop.held { background: #3a1219; border-color: #ff5c6c; box-shadow: 0 0 18px #ff5c6c66; }
+  .zone .ring2 { position: absolute; left: 50%; top: 56%; width: 64px; height: 64px; margin: -32px 0 0 -32px; }
+  .zone .ring2 svg { width: 100%; height: 100%; }
+  .xy-hint { position: absolute; font: 600 10px ui-monospace, Menlo, monospace; color: #c9f7e4; }
+  .review { border-collapse: collapse; margin: 8px 0 22px; font-size: 13px; max-width: 1180px; }
+  .review th { text-align: left; color: var(--text); font-weight: 600; padding: 8px 12px 8px 0; border-bottom: 1px solid #2a2e44; }
+  .review td { padding: 8px 12px 8px 0; border-bottom: 1px solid #1c1f30; vertical-align: top; color: var(--dim); line-height: 1.4; }
+  .review td:first-child { color: var(--text); white-space: nowrap; }
+  .sev { padding: 1px 7px; border-radius: 8px; font-size: 11px; white-space: nowrap; }
+  .sev.h { background: #4a2630; color: #ffb3bf; } .sev.m { background: #4a4126; color: #ffe2a0; } .sev.l { background: #1e2a40; color: #b8d0ff; }
+</style>
+</head>
+<body>
+<h1>The performance pad, reviewed and simplified (mockup)</h1>
+<p class="lede">A review of <code>perform-pad.html</code> for ease of use, after the heuristics (visibility, error prevention, recognition over recall, target size, consistency) and how performance pads do it: Ableton Push and Launchpad use a <b>held modifier + the target</b> (Shift, Mute, Delete held while pads are pressed), a looper pedal <b>holds to record</b>, and a Kaoss Pad bends with <b>one finger on an XY</b>. The simplified pad keeps what the owner chose (a pad, each signal its own loop, hold to loop, speed, fade, mute, stutter, echo, strength) and moves halve/double and timing to Mix.</p>
+<h2>What gets in the way</h2>
+<table class="review"><tr><th>Issue</th><th></th><th>In the first pad</th><th>Simplified</th></tr><tr><td>Too many gestures to remember</td><td><span class="sev h">high</span></td><td>Ten, five of them two-finger gestures told apart only by motion (pinch, twist, drag up, drag sideways, hold still). Nothing on screen says they exist.</td><td>One finger plays; one held modifier changes what a touch does; one handle (the ring) bends a loop. Three rules, all visible as labels.</td></tr><tr><td>Two-finger gestures in small zones</td><td><span class="sev h">high</span></td><td>Six zones on a phone are about 150 px; a pinch or twist needs both fingers inside one. Misses spill into the next zone.</td><td>Bending moves to the loop's ring, dragged with one finger; zones halve in number and double in size.</td></tr><tr><td>Playing and changing share one surface</td><td><span class="sev h">high</span></td><td>A finger in a zone plays; a rub (stutter) or a swipe down (fade) also starts with a finger in the zone, so each first plays an unwanted tap. A two-finger gesture first plays two taps.</td><td>Play only on the zone; change only on the ring or with a modifier held. No gesture plays by accident.</td></tr><tr><td>Hold to loop is cramped</td><td><span class="sev m">medium</span></td><td>Thumb and playing finger in the same zone, which a hold on that zone would also play. One zone at a time.</td><td>The thumb holds ● Loop, a big target at the bottom; the other hand plays any zones; each zone played is its own loop. One-handed: tap to latch.</td></tr><tr><td>Tap and hold as separate zones</td><td><span class="sev m">medium</span></td><td>A shape gets two zones, though the scene tells a tap from a hold by how long it is pressed. Twice the zones, half the size.</td><td>One zone per thing; duration decides, as on the scene.</td></tr><tr><td>Two-finger hold for echo is slow and fragile</td><td><span class="sev m">medium</span></td><td>A "still" two-finger touch must wait to rule out the other two-finger gestures, then often catches a drift as a drag.</td><td>Echo is a held modifier, like Loop and Roll.</td></tr><tr><td>Changes are invisible once made</td><td><span class="sev m">medium</span></td><td>A badge appears while bending, then the only sign is the sound.</td><td>The ring shows speed (its playhead) and strength (its brightness); a badge stays while it differs from the loop as kept.</td></tr><tr><td>Six changes compete for gestures</td><td><span class="sev l">low</span></td><td>Halve/double, timing and speed all bend time; few are wanted mid-performance.</td><td>Keep speed and strength on the ring; leave halve/double, timing, trigs and stems in Mix.</td></tr><tr><td>No way back from a mistake</td><td><span class="sev l">low</span></td><td>A swipe fade or a mis-bend has no undo.</td><td>Fading out offers Undo, as a flicked orb does now; momentary bends go back on their own.</td></tr></table><h2>The simplified pad</h2><div class="row">
+  <figure><div class="phone"><span class="tag">1 · Play</span><div class="scene-dim"></div><div class="padview v2"><div class="zone live"><span class="nm">circle<small>tap or hold</small></span><div class="finger s" style="left:60px;top:60px"></div></div><div class="zone "><span class="nm">small circle<small>tap or hold</small></span></div><div class="zone "><span class="nm">ring<small>tap or hold</small></span></div><div class="zone "><span class="nm">tiles ×61<small>tap or hold</small></span></div><div class="zone "><span class="nm">wind-up<small>sound</small></span></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="mods"><div class="mod loop">● Loop<small>hold, play zones</small></div><div class="mod roll">Roll<small>hold, touch zones</small></div><div class="mod echo">Echo<small>hold, touch zones</small></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div></div><figcaption><b>Half as many zones, twice as big</b>: one per thing, not per thing × input. A short press is a tap, a long one a hold, as on the scene itself. A group of copies is one zone. <b>The only bottom row is three labelled modifiers.</b></figcaption></figure>
+  <figure><div class="phone"><span class="tag">2 · Loop</span><div class="scene-dim"></div><div class="padview v2"><div class="zone rec"><span class="nm">circle<small>tap or hold</small></span><span class=badge>beat 3</span><div class="finger s" style="left:70px;top:50px"></div></div><div class="zone "><span class="nm">small circle<small>tap or hold</small></span></div><div class="zone "><span class="nm">ring<small>tap or hold</small></span></div><div class="zone "><span class="nm">tiles ×61<small>tap or hold</small></span></div><div class="zone rec"><span class="nm">wind-up<small>sound</small></span><span class=badge>beat 3</span></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="mods"><div class="mod loop held">● Loop<small>hold, play zones</small></div><div class="mod roll">Roll<small>hold, touch zones</small></div><div class="mod echo">Echo<small>hold, touch zones</small></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div><div class="finger" style="left:40px;top:466px"></div></div><figcaption><b>Hold ● Loop with a thumb, play any zones with the other hand.</b> Each zone you play is caught on its own; lift and each loops, fitted to the beat. A quick tap on ● Loop latches it for one hand: tap again to close. One rule, the looper pedal's.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">3 · Bend</span><div class="scene-dim"></div><div class="padview v2"><div class="zone looping"><span class="nm">circle<small>tap or hold</small></span><span class=badge>×1.5 · 80%</span><div class=ring2><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#7cf0c0" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><circle cx="58" cy="32" r="4.5" fill="#ff8c9a"/><circle cx="32" cy="58" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="46" y2="14" stroke="#fff" stroke-width="2.5"/></svg></div><div class="finger s" style="left:100px;top:52px"></div><span class="xy-hint" style="left:8px;top:104px">← slower · faster →</span><span class="xy-hint" style="right:8px;top:40px">↑ stronger</span></div><div class="zone "><span class="nm">small circle<small>tap or hold</small></span></div><div class="zone "><span class="nm">ring<small>tap or hold</small></span></div><div class="zone "><span class="nm">tiles ×61<small>tap or hold</small></span></div><div class="zone looping"><span class="nm">wind-up<small>sound</small></span><span class=badge>2♩</span><div class=ring2><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#ffd35a" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="14" y2="32" stroke="#fff" stroke-width="2.5"/></svg></div></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="mods"><div class="mod loop">● Loop<small>hold, play zones</small></div><div class="mod roll">Roll<small>hold, touch zones</small></div><div class="mod echo">Echo<small>hold, touch zones</small></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div></div><figcaption><b>Drag a loop's ring</b>: across for speed (½ to ×2), up and down for strength. Let go at once and it stays; hold and it goes back. <b>Tap the ring</b> to mute. The ring is the handle, so playing the zone and bending its loop never collide.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">4 · Roll · Echo</span><div class="scene-dim"></div><div class="padview v2"><div class="zone looping"><span class="nm">circle<small>tap or hold</small></span><span class=badge>rolling</span><div class=ring2><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#7cf0c0" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><circle cx="58" cy="32" r="4.5" fill="#ff8c9a"/><circle cx="32" cy="58" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="46" y2="14" stroke="#fff" stroke-width="2.5"/></svg></div></div><div class="zone "><span class="nm">small circle<small>tap or hold</small></span></div><div class="zone "><span class="nm">ring<small>tap or hold</small></span></div><div class="zone "><span class="nm">tiles ×61<small>tap or hold</small></span></div><div class="zone looping"><span class="nm">wind-up<small>sound</small></span><span class=badge>echo</span><div class=ring2><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#ffd35a" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="14" y2="32" stroke="#fff" stroke-width="2.5"/></svg></div><div class="finger s" style="left:60px;top:70px"></div></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="mods"><div class="mod loop">● Loop<small>hold, play zones</small></div><div class="mod roll">Roll<small>hold, touch zones</small></div><div class="mod echo held">Echo<small>hold, touch zones</small></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div><div class="finger" style="left:206px;top:466px"></div></div><figcaption><b>The same rule as Loop</b>: hold Roll or Echo, touch the zones it should act on; lift and they stop. Tap it to latch. With no zone touched, it acts on everything, as the effects do now.</figcaption></figure>
+  <figure><div class="phone"><span class="tag">5 · Let go</span><div class="scene-dim"></div><div class="padview v2"><div class="zone looping"><span class="nm">circle<small>tap or hold</small></span><div class=ring2><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#7cf0c0" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><circle cx="58" cy="32" r="4.5" fill="#ff8c9a"/><circle cx="32" cy="58" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="46" y2="14" stroke="#fff" stroke-width="2.5"/></svg></div></div><div class="zone "><span class="nm">small circle<small>tap or hold</small></span></div><div class="zone "><span class="nm">ring<small>tap or hold</small></span></div><div class="zone "><span class="nm">tiles ×61<small>tap or hold</small></span></div><div class="zone looping"><span class="nm">wind-up<small>sound</small></span><span class=badge>fading</span><div class=ring2><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#ffd35a" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#ff8c9a"/><line x1="32" y1="32" x2="14" y2="32" stroke="#fff" stroke-width="2.5"/></svg></div><span class="arrow" style="left:66px;top:96px">↓</span></div><div class="zone "><span class="nm">bell<small>sound</small></span></div></div><div class="mods"><div class="mod loop">● Loop<small>hold, play zones</small></div><div class="mod roll">Roll<small>hold, touch zones</small></div><div class="mod echo">Echo<small>hold, touch zones</small></div></div><div class="rib"><span>‹ Scene</span><span>90 BPM</span><span>● Mix</span></div></div><figcaption><b>Drag a ring down off its zone</b>: the loop fades out in echoes, a soft stop, with Undo. Halve and double, timing, trigs and stems stay in Mix: rarely wanted mid-performance.</figcaption></figure>
+</div>
+<h2>All of it, in three rules</h2>
+<table class="cheat">
+<tr><td>A finger on a zone</td><td>plays it: short, a tap; long, a hold</td></tr>
+<tr><td>Hold a modifier (● Loop, Roll, Echo) + touch zones</td><td>does that to those zones until you lift; a quick tap on the modifier latches it</td></tr>
+<tr><td>Drag a loop's ring</td><td>across: speed · up and down: strength · down off the zone: fade out (Undo) · tap: mute</td></tr>
+</table>
+</body>
+</html>

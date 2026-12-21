@@ -250,3 +250,5 @@ The pad:
 - It takes the place of the ribbon, the rehearsal and the orbs. Mix stays.
 
 Mockup: `docs/mockups/perform-pad.html`, screenshot `docs/mockups/perform-pad.png`.
+
+**Reviewed for ease of use:** `docs/mockups/perform-pad-review.html` cuts the first pad's ten gestures to three rules: a finger on a zone plays it (one zone per thing, a short press a tap, a long one a hold); a held modifier (● Loop, Roll, Echo) acts on the zones touched; a loop's ring is dragged across for speed, up and down for strength, down off the zone to fade it out (Undo), tapped to mute. Halve/double, timing, trigs and stems stay in Mix.
