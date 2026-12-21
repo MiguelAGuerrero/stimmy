@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
+import { driveAt, driveGain, BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
 import { checkMarks } from "../web/sources/clip.ts";
 import { midiOf, newPhrase, noteAt, phraseLength, phraseMarks, phraseNotes, placeNote, setStrength, shotMarks, stepSeconds, stretchNote, withBars, type Phrase } from "../web/sources/phrase.ts";
 
@@ -56,6 +56,7 @@ test("a recipe kept before layers comes back as one layer, at its note, sounding
   // Its slide over its attack and decay, evenly, as it was then.
   assert.ok(Math.abs(layers[0]!.slideTime - (old.attack + old.decay)) < 1e-9);
   assert.equal(layers[0]!.snap, 0);
+  assert.equal(layers[0]!.drive, 0);
   // A low-pass that stays put, as every voice had then.
   assert.equal(layers[0]!.filter, "lowpass");
   assert.equal(layers[0]!.sweep, 0);
@@ -224,4 +225,18 @@ test("a preset's slide lasts its attack and decay unless it says otherwise; the 
   const body = PRESETS["808"]!.layers[0]!;
   assert.ok(body.slideTime < 0.1 && body.decay > 1);
   assert.ok(body.snap > 0);
+});
+
+test("drive rounds a loud wave off and lifts a quiet one, keeping its sign and staying within full scale", () => {
+  assert.equal(driveGain(0), 1);
+  assert.equal(driveGain(1), 10);
+  for (const drive of [0.1, 0.5, 1]) {
+    assert.equal(driveAt(0, drive), 0);
+    assert.ok(Math.abs(driveAt(-0.4, drive) + driveAt(0.4, drive)) < 1e-12);
+    assert.ok(Math.abs(driveAt(1, drive)) <= 1);
+    // A quiet wave comes out louder than it went in: the tail fills.
+    assert.ok(driveAt(0.05, drive) > 0.05);
+    // A loud one is squeezed: twice the input is much less than twice the output.
+    assert.ok(driveAt(0.8, drive) < 2 * driveAt(0.4, drive));
+  }
 });
