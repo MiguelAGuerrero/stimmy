@@ -1,0 +1,93 @@
+# Copies as a table: arrangements kept as functions, their knobs linked (plan)
+
+Not built. This changes how an arrangement (`docs/components-plan.md`) runs, not how it is written or shown.
+
+## The owner's words, distilled
+
+The owner asked whether "we don't necessarily have to keep each and every component as its own separate entity. Rather, they're just computed and referenced computationally." On the questions asked:
+
+1. **Cheap linked knobs first.** What matters most is that a layout's knobs (a spiral's spread, a ring's radius, `along`) can be driven live, by a hum or a clock, and cost little.
+2. **Selectors are enough.** A single copy never needs to be addressed on its own. Some copies are reached through a step's `where` (`docs/stack-plan.md`).
+3. **Entities only for now.** A scene's placement repeat (hex, ring, grid of entities) stays as it is: its copies are already lanes of one program (steps 113 and 115).
+
+## Where it stands
+
+An arrangement is already a function where it is kept and where it is edited:
+
+- **Saving** keeps the arrangement as written: `unmade` (`web/ui/compose.ts`) drops what it made.
+- **The Inspector** shows one folder for it (`ring ×12`), and the lanes hide the shapes it made (`web/ui/lanes.ts`).
+
+But when it runs, `arrange` (`src/scene/arrange.ts`) writes every copy out as a component, with every property of its kind, each a constant. Measured on Garden (a mandala and a constellation, in this container):
+
+| | Garden |
+|---|---:|
+| Components | 169, 168 of them made |
+| The patch's properties, each exposed by name | 1,731 |
+| The definition as written, then expanded | 1.6 KB, then 63 KB |
+| Expanding, then building the entity | about 10 ms, then about 31 ms |
+
+What follows from it:
+
+1. **A knob cannot be linked.** It has been worked out into 168 constants. Linking one (plan step 6 of `docs/components-plan.md`, stage 2 of `docs/path-plan.md`) would mean nodes and links for every copy.
+2. **A motion step costs every copy a link.** Its nodes are shared (`moveNode`), but each copy gets its own links, and a copy whose place moves gets a pivot.
+3. **Every edit makes it all again.** A slider follows the drag only for groups of up to 60 shapes (step 164), since each value means expanding and building the entity again.
+4. **Every frame reads every copy by name.** `exposedInto` and `layout` go through all 1,731 values and 169 places by keys like `"flower 3 petal.fill.h"`, nearly all of them constants.
+
+## How others do it
+
+| | What a copy is | Made separate only when asked |
+|---|---|---|
+| Blender, Geometry Nodes | an instance on a point: a transform and a reference to what it holds | *Realize Instances* |
+| Cavalry | a Duplicator's copy: its index, worked through the Behaviours each frame | *Ungroup* |
+| Unity, GPU instancing; Unreal, Niagara | a row in a buffer of per-instance values | (never) |
+| Here, today | a component, with every property named | (always) |
+
+All of them keep a copy as a row of numbers and the rule that made it. Here, **Open as components** is already Blender's Realize Instances.
+
+## The model
+
+**An arrangement runs as one table.** Expanding it no longer writes components. It writes one component use, the arrangement's, holding a **copy table**:
+
+- **The rows** are the shapes drawn: one for each shape a copy holds (nesting flattened, in today's draw order), with the row of its parent copy for `parent.*`.
+- **The columns** are the values that differ between rows: x, y, angle, scale and what a Vary step sets. A value the same in every row is one number, not a column.
+- **The knobs** are the entity's properties: `<arrangement>.<knob>`, as the path's place and `along` are today (`<arrangement> (path)`). Their range is the entry's, their rest the value written. A count stays fixed and is not one of them.
+
+**A column is held or live.** Each formula is read once for the names it uses (`namesIn`). A column whose formulas read only the copy's numbers and held knobs is **held**: worked out once, when the table is made. A column that reads a linked knob, or the clock, is **live**: its formula compiled once to a small program over the copies, and run again only in a frame when one of the knobs it reads has changed.
+
+**A linked knob is one property.** A hum linked to a spiral's `spread` is one link, to `flower.spread`, the same as any property's. The engine steps it as usual and knows nothing of the copies. Every copy reads that one number when its live columns are worked out.
+
+**A motion step is a live column.** A move today is nodes, then a link to each copy. In the table it is a formula of the arrangement's clock: `amount × wave(clock / period + phase)`, its `phase` a held column (`u × ripple`, `hash`). The clock is one node of the entity's, exposed as `<arrangement>.clock`. The pivots, the move nodes and their links go.
+
+**What the engine runs stays what it is.** `src/core` is not touched: the table is worked out in `src/scene` (`src/scene/copies.ts`), pure, from the values an entity exposes and into arrays its caller keeps. `layout` places a table's rows as it places components, and the renderer packs a row from the columns as it packs a component today.
+
+**What reads a copy reads the table:**
+
+| Today | In the table |
+|---|---|
+| `made` components and their count (`madeCount`) | the table's rows |
+| Pivots, move nodes, `isMadeNode` | the clock and live columns |
+| Guides and copy centres (`guideOf`, `copyCentres`) | the same function, reading the knobs' live values: a guide follows its knob as it moves |
+| Picking a shape that was made (⌖) | a hit test over the rows, selecting the group |
+| `reachOf`, `coloursOf`, `glyphOf` | the table's widest row; its first row's colour and kind |
+| `unmade` | nothing left to drop |
+
+**Selectors reach some copies.** `{ set: { "fill.h": "hue" }, where: "i % 2 == 0" }` with `hue` linked moves every other copy's colour. That is the only way to reach a copy, as the owner chose.
+
+**A voice is not drawn.** An arrangement whose copies hold a `voice` would be heard n times; it is refused in a table, as it is not built today.
+
+## Steps, least first
+
+1. **Formulas compiled.** `compileFormula`: a parsed formula to a function over numbered slots (each name found once, not looked up each time), giving the same numbers as `evaluate`. Test: every library entry's formulas, at every copy of its default count, compiled and evaluated give the same numbers, to the bit.
+2. **The table, held.** `src/scene/copies.ts`: an arrangement made into a copy table, every column held; `layout` and the renderer reading it. The old expansion kept as `arrangeReference`, for tests only, as `referenceStep` was kept. Test: Garden and every composition give the same places and the same packed rows as the reference. Measured with the bench: Garden's properties, its build and its frame, before and after.
+3. **Knobs linked.** Each knob an entity property; live columns, worked out in a frame only when a knob they read has changed. The knob rows in a group's folder get the lanes' link button (`docs/mockups/links.html`), and a slider changes only the knob's value: no making again, so the 60-shape limit goes. This is stage 2 of `docs/path-plan.md` for `along`. Test: the mandala study rewritten as a use of Mandala, its knobs linked to energy, heat and the breath as its petals' links are today; bench: a frame with 1,000 copies whose spread is linked.
+4. **Motion as live columns.** Moves, pivots and their links retired. Test: every motion entry gives the same values, frame by frame, as the reference expansion stepped through the same times.
+5. **The editor's readers.** Guides following a moving knob, the pick, and the Debug section reading the table. Checked on an emulated phone: Garden and a scene of one's own with a spiral whose spread is linked to the hum.
+
+Later, each only when something asks: the formulas run in the shader, the knobs as uniforms, so a live column costs the CPU nothing; the same table for a scene's placement repeat; counts that change while playing (the pooling design).
+
+## Open questions, with a recommendation each
+
+1. **Should a knob being dragged be worked out as a live one, though it is held?** Recommended: yes. A drag changes the knob's value and its columns are worked out again; the table is made again only when the drag ends, if at all. Making again is then only for a count or a step added, removed or reordered.
+2. **Where is a column worked out: the scene's step or the frame?** Recommended: the frame, in `layout`, as places are. The engine's step stays as cheap as it is, and nothing between frames needs the copies.
+3. **Copies at a different `depth` reading a live knob of their parent's.** Recommended: the program works the levels out in order, outer first, as `make` does, so `parent.*` is always ready.
+4. **The budget.** Recommended: keep 2,000 copies an entity until the bench says a phone can take more, then raise it.

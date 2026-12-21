@@ -25,6 +25,6 @@ An arrangement's layout is a function of a copy's place along it: `u` from 0 at 
 
 ## Stage 2 (not built)
 
-Live path shape and live along: the layout's knobs (spread, turn, radius) and `along` as properties links can drive, so a hum breathes a spiral or a motion makes copies flow along it. The layout formulas are worked out once when the scene is built today; this needs them compiled to nodes ("a formula compiled to primitives", docs/components-plan.md).
+Live path shape and live along: the layout's knobs (spread, turn, radius) and `along` as properties links can drive, so a hum breathes a spiral or a motion makes copies flow along it. The layout formulas are worked out once when the scene is built today; this needs them compiled to nodes ("a formula compiled to primitives", docs/components-plan.md). Planned instead in `docs/copies-plan.md` (step 3): the knobs and `along` as properties, the copies worked out from them in the frame.
 
 Also open: a path with nothing on it (drawn first, filled later); guides and paths for nested groups and compositions' inner arrangements; spacing kept rather than `u` (a growing ring gaining copies).

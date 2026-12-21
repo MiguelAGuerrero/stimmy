@@ -168,7 +168,7 @@ This sits with the drill-down Inspector (`docs/mockups/inspector-drill.html`) an
 3. **The library specification.** `LibraryEntry`, uses with knobs, and the built-in entries as data: the Place, Turn and Vary entries, form's presets, and the six compositions. Rewrite the mandala study as a use of Mandala. Test: every built-in entry expands, and no tool name appears in code.
 4. **The Components section.** The tree, + Add from the library, an arrangement's chain, the count, formula fields, dice and mutate.
 5. **Entries made by people.** Keep as entry, Open as components, and saved entries kept with the project.
-6. **Linked knobs.** A step whose knob is linked compiles to nodes per copy (as lanes). This needs the core operations `docs/visuals-gaps.md` already ranks third: sine and cosine, a power or square root, and `hash`.
+6. **Linked knobs.** Superseded by `docs/copies-plan.md`: a knob is one property, and the copies' values that read it are worked out in the frame, not as nodes per copy. Before: a step whose knob is linked compiles to nodes per copy (as lanes). This needs the core operations `docs/visuals-gaps.md` already ranks third: sine and cosine, a power or square root, and `hash`.
 7. **Later:** the same Place step for a scene's placement repeat (entities); counts that change while playing, which is the pooling design.
 
 ## Open questions, with a recommendation each
