@@ -59,6 +59,8 @@ The desktop shows the same sheet, wider. The mouse wheel zooms the grid, and a d
 - Quantize with nothing chosen acts on every hit of every loop.
 - The first loop's first hit is now a bar's 1 (`ontoBar`), so the ruler starts where the person started.
 
+**As built (step 153):** the owner found dragging hard on a phone, so ◂ ▸ **nudge** comes first: the selection (taps add and remove hits, Select all, Select none), or every hit of every loop when nothing or everything is selected; a whole loop nudged moves on the clock. A finger within 22 px of a hit takes it.
+
 ## Automation lanes (next stage)
 
 Under the strength lane, **+ Lane** adds a curve as long as the loop. A lane:

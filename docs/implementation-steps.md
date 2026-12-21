@@ -2341,6 +2341,18 @@ The owner, of a chosen hold's detail (from, to and strength as big boxes under t
 
 Checked: type check, 465 tests, build. On an emulated iPhone 13 and iPhone SE: Pad's hold touched shows the one line; the times tapped show from and to; the strength chip dragged left gives 0.75 and says so with Undo; the end edge dragged shows only `to`, following it; the body touched gives the one line back; Chime's beat shows `0.00 s`, Enter gives the `at` field, the bin removes it. No page errors.
 
+### Step 153: the loop editor nudges the selection, or everything (the owner's report)
+
+The owner: "Dragging the notes is very hard and inconsistent. Also, if we can just use nudgers for that. However, the current nudging does it for all the notes rather than the selection. So there should just be some behavior where you nudge the current selection or nudge them all if nothing is selected or all of them are selected."
+- **A selection** (`web/ui/loop-editor.ts`): a tap on a hit adds it to the selection or takes it out, across loops; **Select all** and **Select none** in the toolbar; an empty step tapped with something selected clears it (with nothing selected it still makes a copy of the row's nearest hit, so a near miss no longer adds a hit while working on a selection).
+- **◂ ▸ nudge**, first in the toolbar: the selection a snap step (a 24th of a beat with Snap off), or every hit of every loop when nothing or everything is selected. A loop whose every hit moves moves on the clock (its origin), so nothing wraps or is cut; a part of one moves its hits (`move`). ← and → do the same. One press is one Undo, however many loops it moved (Undo holds a change across loops as one).
+- **Quantize, Delete and Trig** act on the selection, Quantize on everything when nothing is selected; Duplicate on one hit.
+- **Dragging is easier to start:** a finger within 22 px of a hit takes it (a tap is a thin block), and a hold's end within 16 px of its right side.
+- **A sound pressed again in the same loop is a hit of its own** (`close`, `web/sources/loop.ts`): it was taken as a change of strength on the first press, since a sound has no stop, so it shared that mark and was not put on the grid strictly. It now lands on the grid like any other hit.
+- The toolbar is two rows on a phone: ◂ ▸, Select, the length; Snap, Quantize, its amount.
+
+Checked: type check, 466 tests (1 new: a sound pressed twice is two marks, both on the grid), build. On an emulated iPhone 13 with a loop of small circle and one of Chime: a tap 10 px beside a hit selects it ("Quantize hit"); ▸ moves only it a sixteenth; an empty tap clears the selection; ▸ then moves every hit of both loops; one Undo puts both back; Select all then ◂ moves everything; Chime's second press lands on a sixteenth. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
