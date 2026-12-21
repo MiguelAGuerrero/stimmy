@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addPoint, checkLevels, DENSE, ease, followLoudness, levelAt, levelInputs, movePoint, removePoint, removePoints, moveGroup, setCurve, setCurves, simplify, thinLanes, withLane, type LevelPoint } from "../web/sources/levels.ts";
+import { addPoint, checkLevels, nudgeKnob, wobbleFromCrest, wobbleHandles, segmentValue, DENSE, ease, followLoudness, levelAt, levelInputs, movePoint, removePoint, removePoints, moveGroup, setCurve, setCurves, simplify, thinLanes, withLane, type LevelPoint } from "../web/sources/levels.ts";
 import { volumeCurve } from "../web/sources/analyse.ts";
 
 const ramp = [
@@ -148,4 +148,25 @@ test("a wobble swinging past the range is kept inside it as it plays", async () 
     const v = levelInputs([lane], t)["mod"]!;
     assert.ok(v >= 0 && v <= 1);
   }
+});
+
+test("a wobble's handles: its crest and tail sit on its curve and envelope, and dragging them gives the knobs", () => {
+  const b: LevelPoint = { at: 2, value: 0 };
+  const w = { cycles: 4, depth: 0.15, damping: 2 };
+  const a: LevelPoint = { at: 0, value: 0.7, curve: "wobble", wobble: w };
+  const { crest } = wobbleHandles(a, b);
+  // The crest is a quarter swing in, on the curve itself.
+  assert.equal(crest.f, 1 / 16);
+  assert.ok(Math.abs(segmentValue(a, b, crest.f) - crest.value) < 1e-9);
+  // Left where it is, it gives the same knobs.
+  assert.deepEqual(wobbleFromCrest(a, b, w, 0, crest.value), { cycles: 4, depth: 0.15 });
+  // Two steps toward the start: a cycle more. Higher: deeper.
+  const moved = wobbleFromCrest(a, b, w, 2, crest.value + 0.05);
+  assert.equal(moved.cycles, 5);
+  assert.ok(moved.depth > 0.15);
+  // Each stays in its knob's range.
+  assert.deepEqual(wobbleFromCrest(a, b, w, -40, -5), { cycles: 0.5, depth: 0 });
+  assert.equal(nudgeKnob("damping", 2, 6), 2.6);
+  assert.equal(nudgeKnob("damping", 2, 200), 8);
+  assert.equal(nudgeKnob("damping", 2, -200), 0);
 });

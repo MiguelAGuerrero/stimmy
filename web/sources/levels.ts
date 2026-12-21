@@ -63,6 +63,44 @@ export function wobbleSwing(wobble: Wobble, f: number): number {
   return wobble.depth * Math.exp(-wobble.damping * f) * landing * Math.sin(2 * Math.PI * wobble.cycles * f);
 }
 
+/**
+ * A wobble's handles, shaped on the lane itself (docs/mockups/lane-controls.html):
+ * its first crest, a quarter swing in, and its envelope at TAIL of the way
+ * through. Dragging the crest up or down sets depth, to reach the finger;
+ * sideways, it steps cycles. Dragging the tail down steps damping up. (A drag
+ * that followed the finger sideways would be too fine to hold: the crest sits
+ * a few pixels from the segment's start.) Each is a fraction of the segment's
+ * time and a value in the lane's units.
+ */
+export const TAIL = 0.7;
+const centreOf = (a: LevelPoint, b: LevelPoint, f: number) => a.value + (b.value - a.value) * ease("wobble", f);
+const envelope = (w: Wobble, f: number) => w.depth * Math.exp(-w.damping * f) * (1 - f ** 6);
+export function wobbleHandles(a: LevelPoint, b: LevelPoint): { crest: { f: number; value: number }; tail: { f: number; value: number } } {
+  const w = wobbleOf(a);
+  const f = Math.min(1, 0.25 / w.cycles);
+  return { crest: { f, value: centreOf(a, b, f) + envelope(w, f) }, tail: { f: TAIL, value: centreOf(a, b, TAIL) + envelope(w, TAIL) } };
+}
+const onStep = (v: number, knob: keyof Wobble) => {
+  const { min, max, step } = WOBBLE_KNOBS[knob];
+  return clamp(Math.round(v / step) * step, min, max);
+};
+/**
+ * The crest dragged: sideways by `steps` of cycles (to the start, more), and
+ * up or down to `value`: the depth that puts the crest there.
+ */
+export function wobbleFromCrest(a: LevelPoint, b: LevelPoint, from: Wobble, steps: number, value: number): Pick<Wobble, "cycles" | "depth"> {
+  const cycles = +onStep(from.cycles + steps * WOBBLE_KNOBS.cycles.step, "cycles").toFixed(1);
+  const at = Math.min(1, 0.25 / cycles);
+  const reach = Math.exp(-from.damping * at) * (1 - at ** 6);
+  const depth = reach > 0 ? +onStep((value - centreOf(a, b, at)) / reach, "depth").toFixed(2) : from.depth;
+  return { cycles, depth };
+}
+/** A knob moved by `steps` of its step, kept within its range. */
+export function nudgeKnob(knob: keyof Wobble, from: number, steps: number): number {
+  const { step } = WOBBLE_KNOBS[knob];
+  return +onStep(from + steps * step, knob).toFixed(2);
+}
+
 /** The value of the segment from `a` to `b` at `f` of the way through its time. */
 export function segmentValue(a: LevelPoint, b: LevelPoint, f: number): number {
   const curve = curveOf(a);

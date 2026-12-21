@@ -2169,6 +2169,32 @@ On an emulated iPhone:
 - A phrase played with the shot's voice shows the shot's effects.
 - The sound plays and is kept. No page errors.
 
+### Step 141: a level lane's controls on the lane, so it never scrolls away (the owner's report)
+
+The owner, shaping a wobble on a phone: "I can't see the diagram when trying to control it ... I would prefer if we can optimize the UI, whereas we can co-locate the interactions to the controls." Choosing a segment opened a 3×2 curve picker and three full-width sliders under the toolbar, and a full-width Trace loudness button sat above them. The sheet scrolled, and the lane being shaped left the screen. Mockup: `docs/mockups/lane-controls.html`. The owner said "Build and deploy" without answering its three choices. Built with the mockup's own answers: handles and chips both, the other segments dimmed, and level lanes only.
+- **A wobble's handles on its curve** (`wobbleAt`, `drawWobble` in `web/ui/clip-editor.ts`; `wobbleHandles`, `wobbleFromCrest`, `nudgeKnob` in `web/sources/levels.ts`):
+  - The chosen wobble shows its envelope, dashed either side of its centre line, and two handles: the first crest (◆) and the tail (●, at 0.7 of the way).
+  - Dragging the crest up or down sets the depth that reaches the finger. Sideways, it steps cycles, a step each 8 px, more toward the start.
+  - Dragging the tail down steps damping up, a step each 3 px.
+  - Sideways and on the tail the drag is stepped, not under the finger: a crest a few pixels from the segment's start, followed exactly, jumped from 4 cycles to 16 in 15 px.
+  - While a handle is dragged, its numbers float above it, the old line shows faint and dashed, and the chips it changes light up. One drag is one Undo.
+  - A handle within reach of a point is left out; its chip is the way in.
+- **The chosen segment stands out:** the rest of the line is dimmed to 40%.
+- **One row of six curve icons**, 40 px, on a phone. Their names are kept for a screen reader, hidden from sight.
+- **The wobble's knobs are a row of three chips** (Cycles, Depth, Damping) in place of three sliders. Each is dragged sideways, typed after a tap, or stepped with the arrow keys, and is a `slider` to a screen reader.
+- **A point's callout:** a chosen level point's value (with − and +, a twentieth of the range each), time and Delete float over the lane by the point, above it or below near the top. This is so on desktop too. Enter at a chosen point goes to its value.
+- **The wand joins the toolbar** on a level lane on a phone, an icon, in place of its full-width row.
+- **The lane and toolbar are pinned:** in Lanes on a phone, the lane is sticky at the top of the sheet, with the toolbar under it (`--grid-h`, from a ResizeObserver), and anything taller scrolls under them. This works inside the sheet's one scroll area, by the sheet contract.
+
+Checked: type check, 442 tests (1 new: the crest sits on the curve a quarter swing in; left where it is, it gives the same knobs; two steps toward the start add a cycle, higher is deeper; each knob stays in its range), build. On an emulated iPhone 13, with the wind-up's amount lane:
+- A wobble chosen: the lane, the toolbar with the wand, the six icons and the three chips all fit, with nothing to scroll (the sheet's scroll height is its height).
+- The crest dragged left and up: 4 cycles at 0.15 became 5 at 0.20, with the bubble and the ghost line showing.
+- The tail dragged down 18 px: damping 2 became 2.6. The Cycles chip dragged left 48 px: 5 became 2.
+- Trace loudness from the toolbar: Few, Some and Many under the lane.
+- On an iPhone SE, the sheet scrolls 133 px: the chips go, and the lane and toolbar stay put.
+- On a desktop, a point's callout sits above its point.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
