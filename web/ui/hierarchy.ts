@@ -1,24 +1,28 @@
 // The Hierarchy, after Unity's Hierarchy and a DAW's track list: the scene's
-// entities as a tree, each child under the entity it belongs to.
+// entities as a tree, each child under the entity it belongs to. It is pinned
+// at the top of the Inspector, which shows the entity selected in it: one
+// panel, not two (step 136).
 //
-// A row has the entity's shape, in its colour now; its label; a meter of how
-// far it is from rest; and an eye to hide it from the scene view while
-// editing (it still runs, and Play shows it). A touch on a row selects it.
-// Under an entity, each template its routes spawn has a row of its own, with
-// how many of its instances that entity has live, of how many it can have
-// ("ring 2 of 4"). A template is not selectable: its instances come and go.
+// With one entity, and nothing under it, the strip hides: the Inspector's
+// header already names it.
+//
+// A row has the entity's shape, in its colour now; its label; and an eye to
+// hide it from the scene view while editing (it still runs, and Play shows
+// it). A touch on a row selects it. How far an entity is from rest shows in
+// the Inspector's bars, and the templates its routes spawn, with how many are
+// live, in its Events.
 //
 // A repeated placement whose copies run as one group (docs/performance-plan.md,
 // B) is one row, "tile ×61", after Niagara's emitter and a prefab: a touch
 // selects the copy being watched (the one last picked, else the first), and
-// the Inspector's edits go to every copy. Its meter and colour are the watched
-// copy's; its eye hides them all. What belongs to any copy is listed under it.
+// the Inspector's edits go to every copy. Its colour is the watched copy's;
+// its eye hides them all. What belongs to any copy is listed under it.
 //
 // It reads entities through their surfaces and their definitions (data), as
 // the renderer does.
 
 import { icon } from "./icons.ts";
-import { colourOf, exposedValues, isLive, type LiveEntity, type Registry, type Scene } from "../../src/scene/index.ts";
+import { colourOf, exposedValues, type Registry, type Scene } from "../../src/scene/index.ts";
 
 export interface HierarchyHooks {
   /** Where component kinds are found: their glyphs and colours. */
@@ -29,21 +33,8 @@ export interface HierarchyHooks {
 }
 
 export interface Hierarchy {
-  /** Show the meters, colours and counts as they are now. Call once a frame while it shows. */
+  /** Show the colours as they are now. Call once a frame while it shows. */
   update(world: Scene): void;
-}
-
-/** How far an entity is from rest, 0 to 1: the largest of its ranged properties' distances, each over its range. */
-export function activity(live: LiveEntity): number {
-  const values = exposedValues(live.entity, live.state);
-  let most = 0;
-  for (const [name, value] of Object.entries(values)) {
-    const property = live.entity.patch.properties[name];
-    if (property?.range === undefined) continue;
-    const { min, max } = property.range;
-    if (max > min) most = Math.max(most, Math.abs(value - property.rest) / (max - min));
-  }
-  return Math.min(most, 1);
 }
 
 /** A colour as CSS, or undefined. */
@@ -58,23 +49,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return node;
 }
 
-function meter(): { root: HTMLElement; set(level: number): void } {
-  const root = el("span", "meter");
-  root.setAttribute("aria-hidden", "true");
-  const bar = el("i", "");
-  root.append(bar);
-  let shown = -1;
-  return {
-    root,
-    set(level) {
-      // Only touch the page when the bar would visibly move.
-      if (Math.abs(level - shown) < 0.01) return;
-      shown = level;
-      bar.style.transform = `scaleX(${level})`;
-    },
-  };
-}
-
 /** Fill `container` with the scene's tree. */
 export function renderHierarchy(container: HTMLElement, world: Scene, selected: string, hidden: ReadonlySet<string>, hooks: HierarchyHooks): Hierarchy {
   const updates: ((world: Scene) => void)[] = [];
@@ -84,8 +58,6 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
   /** A group's copies, or the entity alone. */
   const members = (name: string) => (world.copies[name] === undefined ? [name] : world.groups[world.copies[name]!.group]!.copies);
   const children = (parent: string | undefined) => names.filter((name) => listed(name) && world.entities[name]!.parent === parent);
-  /** The templates each entity's, or template's, routes spawn. */
-  const spawns = (name: string) => [...new Set(world.routes.flatMap((route) => (route.from === name && "spawn" in route ? [route.spawn] : [])))];
 
   const entityRow = (first: string, hiddenBy?: string): HTMLLIElement => {
     const copy = world.copies[first];
@@ -117,7 +89,6 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
       if (name === selected) pick.append(el("span", "count", live.label ?? name));
     }
     pick.addEventListener("click", () => hooks.select(name));
-    const level = meter();
     const eye = el("button", "eye");
     eye.append(icon(hidden.has(key) ? "eyeOff" : "eye"));
     eye.type = "button";
@@ -127,60 +98,19 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     eye.title = hidden.has(key) ? "Hidden while editing" : "Shown";
     eye.addEventListener("click", () => hooks.setHidden(key, !hidden.has(key)));
     if (hidden.has(key)) row.classList.add("hidden");
-    line.append(pick, level.root, eye);
+    line.append(pick, eye);
     row.append(line);
     let tint: string | undefined;
     updates.push((world) => {
       const now = world.entities[name]!;
-      level.set(activity(now));
       const colour = css(colourOf(now.definition, exposedValues(now.entity, now.state), hooks.registry));
       if (colour !== undefined && colour !== tint) glyph.style.color = tint = colour;
     });
 
     const below = el("ul", "");
     const hides = hidden.has(key) ? label : hiddenBy;
-    for (const member of members(first)) {
-      for (const template of spawns(member)) below.append(templateRow(template, member, new Set()));
-      for (const child of children(member)) below.append(entityRow(child, hides));
-    }
+    for (const member of members(first)) for (const child of children(member)) below.append(entityRow(child, hides));
     if (below.childElementCount > 0) row.append(below);
-    return row;
-  };
-
-  const templateRow = (name: string, spawner: string, seen: ReadonlySet<string>): HTMLLIElement => {
-    const template = world.templates[name]!;
-    const row = el("li", "template");
-    const line = el("div", "row-line");
-    const explain = "A template: routes make its instances, which come and go. Live now, of how many it can have.";
-    line.title = explain;
-    const what = el("span", "pick");
-    const glyph = el("span", "glyph");
-    glyph.append(icon("pool"));
-    const count = el("span", "count");
-    // The explanation reaches touch and screen readers too, not only a mouse's hover (37.L5).
-    const about = el("span", "visually-hidden", explain);
-    what.append(glyph, el("span", "label", template.label ?? name), count, about);
-    const level = meter();
-    line.append(what, level.root, el("span", ""));
-    row.append(line);
-    let shown = -1;
-    updates.push((world) => {
-      const { pool, parents } = world.templates[name]!;
-      // A loop, not a filter: this runs every frame (37.L1).
-      let lit = 0;
-      pool.instances.forEach((instance, i) => {
-        if (parents[i] === spawner && isLive(pool, instance)) lit++;
-      });
-      level.set(lit / template.size);
-      if (lit !== shown) count.textContent = `${(shown = lit)} / ${template.size}`;
-    });
-    // Templates its own instances spawn, however deep (37.M2).
-    const deeper = spawns(name).filter((template) => !seen.has(template) && template !== name);
-    if (deeper.length > 0) {
-      const below = el("ul", "");
-      for (const template of deeper) below.append(templateRow(template, name, new Set([...seen, name])));
-      row.append(below);
-    }
     return row;
   };
 
@@ -190,6 +120,8 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
   const focused = (document.activeElement as HTMLElement | null)?.closest?.("[data-key]") as HTMLElement | null;
   const key = focused !== null && container.contains(focused) ? focused.dataset.key : undefined;
   container.replaceChildren(tree);
+  // One row says nothing the Inspector's header below it does not: the strip shows from two.
+  container.hidden = tree.querySelectorAll("li").length < 2;
   if (key !== undefined) tree.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   const hierarchy = { update: (world: Scene) => updates.forEach((update) => update(world)) };
   hierarchy.update(world);

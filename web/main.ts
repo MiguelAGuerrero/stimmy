@@ -463,6 +463,16 @@ function shownInScene(name: string): boolean {
   }
   return true;
 }
+/** How many of a template's instances `spawner` has live now, of how many it can have ("2 / 4"). Read each frame: a loop, not a filter (37.L1). */
+function liveCount(template: string, spawner: string): string {
+  const live = world.templates[template];
+  if (live === undefined) return "";
+  let lit = 0;
+  live.pool.instances.forEach((instance, i) => {
+    if (live.parents[i] === spawner && isLive(live.pool, instance)) lit++;
+  });
+  return `${lit} / ${live.size}`;
+}
 /** What the editor calls an entity. */
 const labelOf = (name: string) => world.entities[name]!.label ?? name;
 /** Build the panels for the selected entity. */
@@ -498,8 +508,8 @@ function showPanels(): void {
     modulation,
     routes: world.routes.filter((route) => route.from === name).map((route) =>
       "spawn" in route
-        ? `${route.on} → spawn ${world.templates[route.spawn]?.label ?? route.spawn}`
-        : `${route.on} → ${labelOf(route.give.to)}.${route.give.input} = ${typeof route.give.value === "number" ? route.give.value : `its ${route.give.value}`}`),
+        ? { text: `${route.on} → spawn ${world.templates[route.spawn]?.label ?? route.spawn}`, live: () => liveCount(route.spawn, name) }
+        : { text: `${route.on} → ${labelOf(route.give.to)}.${route.give.input} = ${typeof route.give.value === "number" ? route.give.value : `its ${route.give.value}`}` }),
     inputValue: (input) => given[selected]![input]!,
     setInput: (input, value) => (given[selected]![input] = value),
     setDefinition: (definition) => rebuild(name, { definition }),
@@ -754,7 +764,7 @@ const f = (n: number): string => (n < 0 ? "" : " ") + n.toFixed(3);
 
 function showData(dt: number): void {
   if (shell.showing("inspector")) inspector?.update(world.entities[selected]!);
-  if (shell.showing("hierarchy")) hierarchy?.update(world);
+  if (shell.showing("inspector")) hierarchy?.update(world);
   const between = timing.gaps.length ? timing.gaps.reduce((a, b) => a + b, 0) / timing.gaps.length : 0;
   transport.update(world.time, { between, step: timing.step }, transport.paused);
   if (shell.showing("graph")) graphView.update();

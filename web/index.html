@@ -91,26 +91,24 @@
       .scroll-x { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
       .scroll-pan { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
       .sheet-scroll :is(.scroll-x, .scroll-pan) :where(img, svg, video, canvas, table, pre) { max-width: none; }
-      #hierarchy { grid-area: left; border-right: 1px solid var(--line); }
       #inspectorDock { grid-area: right; border-left: 1px solid var(--line); }
       #dock { grid-area: dock; border-top: 1px solid var(--line); }
       #dock > .body > [data-panel] { max-width: 900px; }
       #tabbar { display: none; }
       .split { position: absolute; z-index: 1; touch-action: none; }
       .split:hover, .split:active { background: rgba(85, 104, 216, 0.4); }
-      #hierarchy > .split { top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; }
       #inspectorDock > .split { top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; }
       #dock > .split { left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; }
       @media (min-width: 800px) and (min-height: 501px) {
-        body[data-mode="edit"] { display: grid; grid-template-columns: var(--left, 230px) minmax(0, 1fr) var(--right, 340px);
-          grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, 240px); grid-template-areas: "top top top" "left centre right" "dock dock right"; }
+        body[data-mode="edit"] { display: grid; grid-template-columns: minmax(0, 1fr) var(--right, 340px);
+          grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, 240px); grid-template-areas: "top top" "centre right" "dock right"; }
       }
       /* Phone: the scene under a top bar, a tab bar below, panels as drawers. */
       @media (max-width: 799px), (max-height: 500px) {
         #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; }
         #centre { position: fixed; top: var(--top); bottom: var(--tabbar); left: 0; right: 0; }
         #centre > .tabs, .split, #dock > .tabs, .transport .tempo, .transport .frame-time { display: none; }
-        #hierarchy, #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; height: 50%; border: 0;
+        #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; height: 50%; border: 0;
           border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); background: var(--panel); }
         .panel .body { padding-left: calc(var(--s4) + env(safe-area-inset-left)); padding-right: calc(var(--s4) + env(safe-area-inset-right)); }
         #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; box-sizing: border-box; height: var(--tabbar);
@@ -121,7 +119,7 @@
       }
       /* Play: the scene alone. */
       body[data-mode="play"] #centre { position: fixed; inset: 0; }
-      body[data-mode="play"] :is(#hierarchy, #inspectorDock, #dock, #tabbar, #centre > .tabs, #topbar > :not(#mode)) { display: none !important; }
+      body[data-mode="play"] :is(#inspectorDock, #dock, #tabbar, #centre > .tabs, #topbar > :not(#mode)) { display: none !important; }
       body[data-mode="play"] #topbar { position: fixed; top: 0; left: auto; right: 0; z-index: 3; height: auto; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 0; background: none; border: 0; }
       /* Faint so the scene stays the point, but findable and big enough for a thumb (36.L4). */
       body[data-mode="play"] #mode { opacity: 0.6; background: #1c1f30aa; min-height: 44px; min-width: 64px; }
@@ -259,25 +257,25 @@
       .slice-pad:last-child { border-right: 0; }
       .slice-pad.lit, .slice-pad:active { background: #ffd35a26; box-shadow: inset 0 0 0 1.5px #ffd35a; }
 
-      /* The Hierarchy. */
+      /* The Hierarchy: the scene's entities, pinned at the top of the Inspector. A long tree scrolls in its own
+         box, at most two fifths of the panel, so the selected entity always has the rest. */
+      #inspectorDock > #hierarchyRows { flex: none; max-height: 40%; padding: 0 var(--s4); border-bottom: 1px solid var(--line); }
       .tree, .tree ul { margin: 0; padding: 0; list-style: none; }
-      .tree { display: flex; flex-direction: column; gap: 2px; margin: var(--s2) 0; }
+      .tree { display: flex; flex-direction: column; gap: 2px; margin: var(--s1) 0; }
       .tree ul { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 var(--s3); padding-left: var(--s2); border-left: 1px solid var(--line); }
-      .row-line { display: grid; grid-template-columns: minmax(0, 1fr) 48px 32px; align-items: center; gap: var(--s2); padding-right: var(--s1); border-radius: var(--r1); }
+      .row-line { display: grid; grid-template-columns: minmax(0, 1fr) 32px; align-items: center; gap: var(--s2); padding-right: var(--s1); border-radius: var(--r1); }
       .row-line:has(> [aria-current="true"]) { background: #1d2140; }
       .row-line .pick { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 36px; padding: 0 var(--s2); text-align: left; background: none; border: 0; font-size: var(--t-body); }
       .row-line .label { min-width: 2.5em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       .glyph { flex: none; display: inline-grid; place-items: center; color: #a4c4fa; }
       .glyph svg.icon { width: 20px; height: 20px; }
-      .template .row-line { color: var(--dim); }
-      .template .glyph { color: var(--dim); }
-      .template .count { margin-left: auto; font-size: var(--t-label); color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .row-line .count { margin-left: auto; font-size: var(--t-label); color: var(--faint); white-space: nowrap; }
       .row-line .eye { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; background: none; border: 0; border-radius: var(--r1); color: var(--dim); }
       .tree .hidden > .row-line .pick { opacity: 0.4; }
       .tree .by-parent > .row-line .eye { opacity: 0.4; }
       .row-line .eye[aria-pressed="true"] { color: #ff8c9a; opacity: 1; }
-      /* The scene menu: a phone has no Project panel, so the Hierarchy carries the scenes. */
-      @media (max-width: 799px), (max-height: 500px) { .row-line { grid-template-columns: minmax(0, 1fr) 56px 44px; } .row-line .pick, .row-line .eye { min-height: var(--row); } .row-line .eye { width: 44px; height: 44px; } }
+      @media (max-width: 799px), (max-height: 500px) { .row-line { grid-template-columns: minmax(0, 1fr) 44px; } .row-line .pick, .row-line .eye { min-height: var(--row); } .row-line .eye { width: 44px; height: 44px; } }
+      /* A level as a thin bar (the Graph's parameters). */
       .meter { position: relative; height: 4px; overflow: hidden; background: #1c1f30; border-radius: 2px; }
       .meter i { position: absolute; inset: 0; background: #6bdfb0; transform: scaleX(0); transform-origin: left; }
       .eye { width: 32px; height: 32px; padding: 0; font-size: 14px; background: none; border: 0; opacity: 0.6; }
@@ -625,6 +623,7 @@
       .panel input[type="range"] { accent-color: var(--accent); }
       ul.routes { margin: 0; padding: 0; list-style: none; font-size: var(--t-body); }
       ul.routes li { display: flex; align-items: center; min-height: 32px; border-bottom: 1px solid var(--line); }
+      ul.routes .count { margin-left: auto; padding-left: var(--s2); font-size: var(--t-label); color: var(--faint); font-variant-numeric: tabular-nums; }
 
       .inspector-status { margin: var(--s1) 0; color: #ff8c9a; font-size: 12px; }
       .inspector-status:empty { display: none; }
@@ -1053,7 +1052,7 @@
         .sounds .clip-top .more-menu button { display: flex; width: 100%; height: 44px; justify-content: flex-start; gap: 10px; padding: 0 10px; color: #ff8c9a; font-size: 14px; }
         .more-menu small { margin-left: auto; color: var(--dim); font-size: 11px; }
         .sounds .clip-top .more-menu button:disabled { color: var(--faint); opacity: 1; }
-        body[data-preview] :is(#hierarchy, #inspectorDock, #dock, #tabbar) { display: none !important; }
+        body[data-preview] :is(#inspectorDock, #dock, #tabbar) { display: none !important; }
         /* The drawer holding an open sound comes above the top bar, so the sound has the whole screen. */
         body[data-sound-open] #dock { z-index: 25; }
         .sounds .clip-top .back { flex: none; white-space: nowrap; min-height: 40px; color: #8a9aff; background: none; border: 0; padding: 0 4px; font-size: 15px; }
@@ -1129,11 +1128,6 @@
         <span class="frame-time" data-transport="meter" title="Time between frames, and time spent stepping the scene"></span>
       </div>
     </header>
-    <aside id="hierarchy" class="panel sheet" data-panel="hierarchy" aria-label="Hierarchy">
-      <h2 data-icon="tree">Hierarchy</h2>
-      <div class="body sheet-scroll" id="hierarchyRows"></div>
-      <div class="split" data-split="left" aria-hidden="true"></div>
-    </aside>
     <main id="centre">
       <nav class="tabs" role="tablist" aria-label="Centre">
         <button type="button" role="tab" data-centre="scene" data-icon="scene">Scene</button>
@@ -1148,6 +1142,7 @@
     </main>
     <aside id="inspectorDock" class="panel sheet" data-panel="inspector" aria-label="Inspector">
       <h2 data-icon="inspect">Inspector</h2>
+      <nav class="sheet-scroll" id="hierarchyRows" aria-label="The scene's entities"></nav>
       <div class="body sheet-scroll">
         <div id="inspector"></div>
         <details class="debug" id="debugFold">
@@ -1173,7 +1168,6 @@
       <div class="split" data-split="bottom" aria-hidden="true"></div>
     </section>
     <nav id="tabbar" aria-label="Panels">
-      <button type="button" data-drawer="hierarchy" data-icon="tree">Hierarchy</button>
       <button type="button" data-drawer="inspector" data-icon="inspect">Inspector</button>
       <button type="button" data-drawer="graph" data-icon="graph">Graph</button>
       <button type="button" data-drawer="timeline" aria-label="Timeline and Console" data-icon="lanes">Timeline</button>

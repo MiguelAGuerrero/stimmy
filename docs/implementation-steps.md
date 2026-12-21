@@ -2055,6 +2055,18 @@ The owner: with a freshly imported sound, playback "would work once, and then wh
 
 Checked: type check, 429 tests, build. In Chromium, with an audio clock made to stand still while saying it ran: the play stayed at 0; the next tap made the audio anew, and the sound went on, 0.51 s in after half a second; taps while the clock ran made nothing anew. On an emulated iPhone 13 the page loads with no errors.
 
+### Step 136: the Hierarchy merged into the Inspector (the owner's report)
+
+The owner: "The hierarchy and inspector seem redundant. They feel like they can be merged into one view." Asked how, they chose: on both the phone and the desktop; a strip of the scene's entities pinned above the selected entity's Inspector; without the meters, and without template rows.
+- **One panel** (`web/index.html`, `#inspectorDock`): the tree (`#hierarchyRows`, still `renderHierarchy`, `web/ui/hierarchy.ts`) sits between the panel's title and its scroll area. It keeps its size, up to two fifths of the panel, and scrolls on its own past that. With one row it hides: the header below already names the entity.
+- **The desktop** has two columns: the scene and the dock, and the Inspector on the right. The left split is gone (`web/ui/shell.ts`).
+- **The phone's tab bar** is Inspector, Graph, Timeline, Sounds.
+- **Rows** keep the shape in its colour, the label, the eye, hiding with a parent, and a group as one row (`tile ×61`). The activity meter is gone, with `activity` and its test.
+- **Templates** are no longer rows. A spawn route in the spawner's Events shows how many of its instances that entity has live, of how many it can have ("excited hit → spawn ring 0 / 4"), read each frame (`liveCount`, `web/main.ts`). A template spawned only by another template's routes is not shown anywhere now; none of the scenes has one in use.
+- **Caught in checking:** the strip first shrank to nothing on a phone, squeezed by the long Inspector below it; it no longer shrinks.
+
+Checked: type check, 430 tests, build. On an emulated iPhone 13: the Inspector drawer shows circle › small circle above the circle's Inspector, a row selects, and Orbitals and Tessellation (one row each, `tile ×61`) show no strip. On a 1280 × 800 desktop: the scene fills the left, the strip and the Inspector on the right, and the circle's Events show "0 / 4" on its spawn. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -19,7 +19,8 @@
 //     + Add behaviour
 //   inputs      a slider for each input not given by gesture, and a pad for
 //               each one that is (tap, press), with any generator on it
-//   events      the routes this entity starts, read-only
+//   events      the routes this entity starts, read-only; a spawn with how many
+//               of its template's instances this entity has live ("2 / 4")
 //
 // It only builds the panel and reports changes; the page owns the values. A
 // rebuild keeps the focused field, the open rows and the scroll position, so
@@ -57,8 +58,8 @@ export interface InspectorHooks {
   readonly generators: (input: string) => readonly { name: string; on: boolean }[];
   /** The links into its properties, with the group that brought each, and the groups in order. */
   readonly modulation: { readonly groups: readonly string[]; readonly links: readonly Modulation[] };
-  /** The routes this entity starts, as sentences ("excited tap → spawn ring"). */
-  readonly routes: readonly string[];
+  /** The routes this entity starts, as sentences ("excited tap → spawn ring"); a spawn with its live count now ("2 / 4"). */
+  readonly routes: readonly { readonly text: string; readonly live?: () => string }[];
   /** The definition was edited: rebuild the entity from it. */
   readonly setDefinition: (definition: EntityDefinition) => void;
   /** The names the definition uses: its behaviours' expressions and its components' kinds. */
@@ -622,7 +623,21 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   // Events.
   container.append(heading("event", "Events"));
   if (hooks.routes.length === 0) container.append(el("p", "none", "none"));
-  else container.append(el("ul", "routes", ...hooks.routes.map((route) => el("li", "", route))));
+  else container.append(el("ul", "routes", ...hooks.routes.map((route) => {
+    const row = el("li", "", route.text);
+    if (route.live !== undefined) {
+      const count = el("span", "count");
+      count.title = "Live now, of how many it can have";
+      row.append(" ", count);
+      let shown = "";
+      const read = route.live;
+      updates.push(() => {
+        const now = read();
+        if (now !== shown) count.textContent = shown = now;
+      });
+    }
+    return row;
+  })));
 
   // Back to where the editor was.
   if (same && focused !== null) container.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
