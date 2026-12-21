@@ -1,44 +1,52 @@
-// The Inspector: the selected entity, after Unity's Inspector and Unreal's
-// Details panel, with Bitwig's modulation display.
+// The Inspector: the selected entity as lanes, like MIDI tracks
+// (docs/mockups/lanes.html), after Unity's Inspector, Unreal's Details panel
+// and a DAW's track list.
 //
-// Laid out on the editor's grid with its icons (docs/mockups/ui-cleanup.html):
-// a word or two and an icon say what each thing is, not a sentence.
+//   filters     All, Moving (something links to it), Changed (written
+//               otherwise than it started), and a search by name
+//   Transform   the entity's own place, folded into one line until opened
+//   folders     a component each, nested one after what it hangs off, with:
+//     sections  Transform, Shape, Appearance, Sound (ui/lanes.ts), each
+//               folded to a line of what it holds; rare properties under
+//               Advanced
+//     lanes     a property a row of 44 px: its name, a dot for each thing
+//               that moves it, its value now, a trace of its last seconds and
+//               its arm button. A tap opens it in place: its rest on a slider
+//               between its ends, and each link a row with its amount, either
+//               way of zero, and ✕
+//     behaviours  a card each, shown only when opened from a link's name
+//   Mappings, Inputs, Events   folders at the foot
 //
-//   header      its icon, its label, its components as icons
-//   position    where it is, relative to its parent (or the scene's origin)
-//   components  each of its components, nested as they hang off each other
-//               (docs/mockups/inspector-behaviours.html), with:
-//     properties  one modulation bar each (a colour is one row, its swatch): its range, a mark at rest, a segment
-//                 for what each link adds now in its group's colour, and the
-//                 value. Its tags name what moves it: a parameter, or a
-//                 behaviour, whose card a tap on the tag opens. Opening a row
-//                 shows its rest and range as fields; a change edits the
-//                 entity's definition, which the scene rebuilds while it runs
-//     behaviours  a card each (ui/behaviours.ts): a library expression added
-//                 to the component, what drives it and what it moves
-//     + Add behaviour
-//   inputs      a slider for each input not given by gesture, and a pad for
-//               each one that is (tap, press), with any generator on it
-//   events      the routes this entity starts, read-only; a spawn with how many
-//               of its template's instances this entity has live ("2 / 4")
+// Arm is the link button, as a track is armed to record: arm one lane or
+// several (a folder's button arms the whole shape), then tap a driver in the
+// tray, and one link moves them all (web/main.ts). A driver armed in the tray
+// first works the other way round: a touch on a lane, or a folder, links it.
 //
 // It only builds the panel and reports changes; the page owns the values. A
-// rebuild keeps the focused field, the open rows and the scroll position, so
-// an edit does not lose the editor's place (finding 28.1).
+// rebuild keeps the focused field, what is folded and open, and the scroll
+// position, so an edit does not lose the editor's place (finding 28.1).
 
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { componentIcon, expressionIcon, icon, propertyIcon, shapeIcon, type IconName } from "./icons.ts";
-import { componentKind, isBehaviour, isMapping, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
+import { isBehaviour, isMapping, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
 import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
-import { levelOf, renderCrumbs, setLevel, type Level } from "./drill.ts";
+import { renderCrumbs, setLevel } from "./drill.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
-import { addBehaviour, behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
+import { amountSpan, linksOn, toMove, toSet, unlink, withAmount } from "./links.ts";
+import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
 import { addMapping, wordName, feedRowsOf, learn, learningFor, mappable, mappingCard, mappingsIn, sets, toggleTarget, withMapping, type MappingContext } from "./mappings.ts";
+import { changed, placeLine, planLanes, SECTION_LABELS, sectionLine, shows, Trace, type LaneFilter, type LanePlan } from "./lanes.ts";
+
+/** A lane armed to be linked: one property, or a whole shape (no property: what the driver usually moves on it). */
+export interface ArmTarget {
+  readonly component: string;
+  readonly property?: string;
+}
 
 export interface InspectorHooks {
   /** What the editor calls the entity, and the entity it belongs to, if any. */
@@ -51,7 +59,6 @@ export interface InspectorHooks {
   /** A slider's current value. */
   readonly inputValue: (input: string) => number;
   readonly setInput: (input: string, value: number) => void;
-  /** A pad was pressed or let go. */
   /** A pad pressed or let go, by `owner`: each finger and the keyboard hold separately. */
   readonly pad: (input: string, down: boolean, owner: string) => void;
   /** Whether anyone holds an input now: a pad, a key or a finger on the entity. */
@@ -68,7 +75,9 @@ export interface InspectorHooks {
   readonly registry: Registry;
   /** Rebuild the entity with this definition and these racks running; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
-  /** The definition the entity started with, for the reset button. */
+  /** The entity's definition as it is now, which a drag's edits have moved on from the one shown. */
+  readonly definitionNow?: () => EntityDefinition;
+  /** The definition the entity started with, for the reset button and the Changed filter. */
   readonly original: EntityDefinition;
   /** The position was edited: move the entity there. */
   readonly setPosition: (position: Position) => void;
@@ -77,9 +86,20 @@ export interface InspectorHooks {
   /** How far the scene view reaches from its centre now, in px: a position's slider goes to its edges. */
   readonly extent: { readonly x: number; readonly y: number };
   /**
-   * On a phone: the Inspector a level at a time under crumbs (ui/drill.ts).
-   * `crumbs` is the bar, `holder` the drawer its menus open over, `tree` fills
-   * the entity menu with the scene's entities, and `moved` is told of each move.
+   * A driver armed in the tray (web/ui/tray.ts, docs/mockups/links.html): every
+   * lane is a target, and a touch on one links it; a folder, the whole shape.
+   * A message if refused.
+   */
+  readonly linking?: { readonly label: string; readonly link: (component: string, property?: string) => string | undefined };
+  /** The lanes armed now, and arming or disarming them: a driver tapped in the tray then links them all (docs/mockups/lanes.html, 3 and 4). */
+  readonly armed?: readonly ArmTarget[];
+  readonly arm?: (targets: readonly ArmTarget[]) => void;
+  /** Say what an edit did along the scene's top, with Undo back to `before` if given (docs/mockups/links.html). */
+  readonly announce?: (text: string, before?: { readonly definition: EntityDefinition; readonly racks: readonly string[] }) => void;
+  /**
+   * On a phone: a crumb bar along the drawer's top (ui/drill.ts) that names the
+   * entity, its menu the scene's tree, with pick. `moved` is told when the
+   * component in view changes, for the outline in the scene.
    */
   readonly drill?: {
     readonly crumbs: HTMLElement;
@@ -112,14 +132,6 @@ function wordLabel(input: string, parameter: boolean, about?: string): HTMLEleme
   return label;
 }
 
-/** A section's heading: an icon and a word or two. */
-const heading = (name: IconName, text: string, title?: string, part?: string) => {
-  const h = el("h4", "section-head", icon(name), text);
-  if (title !== undefined) h.title = title;
-  if (part !== undefined) h.dataset.part = part;
-  return h;
-};
-
 /** A small button that is only an icon, named for screen readers and as a tooltip. */
 function iconButton(name: IconName, label: string, className = "icon-button"): HTMLButtonElement {
   const button = el("button", className, icon(name));
@@ -128,9 +140,6 @@ function iconButton(name: IconName, label: string, className = "icon-button"): H
   button.title = label;
   return button;
 }
-
-/** From this many components, the tiles and the crumb menu get a search. */
-const SEARCH_FROM = 12;
 
 /** A search field: `filter` is told what was typed, in lower case, as it is typed. */
 export function searchField(label: string, filter: (text: string) => void): HTMLElement {
@@ -145,10 +154,68 @@ export function searchField(label: string, filter: (text: string) => void): HTML
 /** What a link reads, shortened to the device or input it comes from. */
 const device = (from: string) => from.split(".")[0]!;
 
-/** The behaviour cards and add boxes open, by entity: kept across rebuilds. */
+/** The behaviour cards and mapping cards open, by entity: kept across rebuilds. */
 const openCards = new Map<string, Set<string>>();
 /** A behaviour card to bring into view once the Inspector is next built: one just added. */
 let revealNext: string | undefined;
+/** What is folded or opened, by entity and by what it is ("folder:disc", "section:disc:shape"): kept across rebuilds. */
+const folds = new Map<string, boolean>();
+/** The lanes opened, by entity. */
+const openLanes = new Map<string, Set<string>>();
+/** The filter and the search, for every entity: a person looking for what moves keeps looking as they go. */
+let filter: LaneFilter = "all";
+let search = "";
+let searching = false;
+/** Each lane's last few seconds, by entity and property, kept across rebuilds. */
+const traces = new Map<string, Trace>();
+/** A component to open and bring into view when the Inspector is next built: picked in the scene. */
+let focusNext: { entity: string; component: string } | undefined;
+
+/** Open the card of the behaviour `rack` of `entity` when the Inspector is next built, and bring it into view: a link just made, its Change. */
+export function openBehaviour(entity: string, rack: string): void {
+  if (!openCards.has(entity)) openCards.set(entity, new Set());
+  openCards.get(entity)!.add(rack);
+  revealNext = rack;
+}
+
+/** Open the folder of `component` of `entity` when the Inspector is next built, and bring it into view (pick). */
+export function focusComponent(entity: string, component: string): void {
+  focusNext = { entity, component };
+}
+
+/** A lane as built: what the filters read, and whether it shows now. */
+interface Lane {
+  readonly property: string;
+  readonly label: string;
+  readonly component: string;
+  readonly moving: boolean;
+  readonly changed: boolean;
+  readonly element: HTMLElement;
+  match: boolean;
+  shown: boolean;
+}
+
+/** A section as built: its lanes, and how to show it folded or open. */
+interface Section {
+  readonly element: HTMLElement;
+  readonly lanes: readonly Lane[];
+  readonly advanced: readonly Lane[];
+  readonly id: string;
+  readonly open: () => boolean;
+  /** Its Advanced fold, if it has one. */
+  readonly fold?: HTMLElement;
+}
+
+/** A folder as built: a component, or one at the foot. */
+interface Folder {
+  readonly element: HTMLElement;
+  readonly id: string;
+  readonly sections: readonly Section[];
+  readonly sub?: HTMLElement;
+  readonly sectionsCount: number;
+  /** One at the foot (Mappings, Inputs, Events), or the entity's Transform: the filters set it aside. */
+  readonly foot: boolean;
+}
 
 /** Fill `container` with the inspector for the entity `name`. */
 export function renderInspector(container: HTMLElement, name: string, live: LiveEntity, hooks: InspectorHooks): Inspector {
@@ -158,18 +225,23 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const active = document.activeElement;
   // Focus is found again by a stable key: a field's label, or a row's property (38.M2).
   const focused = active instanceof HTMLElement && container.contains(active) ? active.dataset.key ?? active.getAttribute("aria-label") : null;
-  const opened = new Set([...container.querySelectorAll<HTMLDetailsElement>("details[open]")].map((d) => d.dataset.property));
   // The panel's body scrolls, not the container it fills.
   const scroller = container.closest<HTMLElement>(".body") ?? container;
   const scroll = same ? scroller.scrollTop : 0;
-  if (!same) opened.clear();
 
   const definition = live.definition;
   const updates: ((live: LiveEntity) => void)[] = [];
   container.replaceChildren();
+  container.classList.remove("linking", "learning", "arming");
+  delete container.dataset.level;
+  const drill = hooks.drill;
+  const phone = drill !== undefined;
+  const isOpen = (id: string, otherwise: boolean) => folds.get(`${name}|${id}`) ?? otherwise;
+  const setOpen = (id: string, on: boolean) => folds.set(`${name}|${id}`, on);
+  if (!openLanes.has(name)) openLanes.set(name, new Set());
+  const lanesOpen = openLanes.get(name)!;
 
-  // Header.
-  // Header: what it is, its name, and its components as icons.
+  // Header: what it is, its name, and its components as icons; on a phone, the crumb says it.
   const header = el("div", "inspector-head");
   const parts = el("small", "entity-parts");
   // One icon a kind, counted where there are several (a repeat makes many).
@@ -188,118 +260,18 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   }
   header.append(el("span", "entity-glyph", icon("entity")), el("div", "", el("h3", "entity-name", hooks.label), parts));
   header.title = [lookOf(definition) ?? "no shape", ...(hooks.label === name ? [] : [`“${name}” in the scene`])].join(" · ");
-  const drill = hooks.drill;
-  // A level at a time, the crumb names it: the header is the desktop's.
-  header.dataset.part = drill === undefined ? "entity" : "never";
-  container.append(header);
-  /** Where the drill-down is: kept by entity; one that names what is gone goes back to the entity. */
-  let level: Level = levelOf(name);
-  const sectionFor = (component: string) => container.querySelector<HTMLElement>(`:scope > section.component[data-component="${CSS.escape(component)}"]`);
-  /** Go to a level: show it, its crumbs, from its top. */
-  function go(next: Level): void {
-    level = next;
-    setLevel(name, next);
-    apply();
-    scroller.scrollTop = 0;
-    drill?.moved();
-  }
-  /** Show the nodes of the level, and its crumbs; on a desktop, everything. */
-  function apply(): void {
-    if (drill === undefined) return;
-    if ((level.at === "component" || level.at === "property") && sectionFor(level.component) === null) level = { at: "entity" };
-    if (level.at === "property" && container.querySelector(`[data-property="${CSS.escape(level.property)}"]`) === null) level = { at: "component", component: level.component };
-    const wanted = level.at === "entity" ? "entity" : level.at === "part" ? level.part : `component:${level.component}`;
-    for (const child of container.children as HTMLCollectionOf<HTMLElement>) child.hidden = !(child.dataset.part === "always" || child.dataset.part === wanted);
-    // A property alone: its row, opened; its siblings and the component's behaviours set aside.
-    for (const section of container.querySelectorAll<HTMLElement>(":scope > section.component")) {
-      for (const child of section.children as HTMLCollectionOf<HTMLElement>) {
-        child.hidden = child.matches(".component-head") || (level.at === "property" && child.dataset.property !== level.property);
-        if (level.at === "property" && child.dataset.property === level.property && child instanceof HTMLDetailsElement) child.open = true;
-      }
-    }
-    container.dataset.level = level.at;
-    const debug = container.parentElement?.querySelector<HTMLElement>("#debugFold");
-    if (debug) debug.hidden = level.at !== "entity";
-    const components = [...container.querySelectorAll<HTMLElement>(":scope > section.component")]
-      .filter((section) => section.querySelector(".modulation, details.behaviour") !== null || section.dataset.component !== "")
-      .map((section) => {
-        const key = section.dataset.component!;
-        const use = definition.components?.[key];
-        return { key, label: key === "" ? "its own" : key, icon: (use === undefined ? "param" : componentIcon(use.kind)) as IconName };
-      });
-    renderCrumbs(drill.crumbs, drill.holder, {
-      entity: { label: hooks.label, icon: "entity", tree: drill.tree },
-      components,
-      properties: (component) => [...(sectionFor(component)?.querySelectorAll<HTMLElement>(":scope > .modulation[data-property]") ?? [])].map((row) => ({
-        key: row.dataset.property!,
-        label: row.querySelector(".name")?.textContent ?? row.dataset.property!,
-        icon: (row.classList.contains("colour") ? "colour" : propertyIcon(row.dataset.property!)) as IconName,
-        note: row.querySelector(".value")?.textContent ?? undefined,
-      })),
-      level,
-      go,
-      ...(drill.pick === undefined ? {} : { pick: drill.pick }),
-    });
-  }
-  /** The entity level: its parts as tiles, each saying what it holds now. */
-  function buildTiles(): void {
-    const tile = (iconName: IconName, label: string, to: Level, wide = false): { tile: HTMLButtonElement; lines: HTMLElement[] } => {
-      const lines = [el("small", ""), el("small", "")];
-      const button = el("button", wide ? "tile wide" : "tile", icon(iconName, "tile-icon"), el("b", "", label), ...lines);
-      button.type = "button";
-      button.addEventListener("click", () => go(to));
-      tiles.append(button);
-      return { tile: button, lines };
-    };
-    const position = tile("move", "Position", { at: "part", part: "position" }, true);
-    position.lines[0]!.textContent = `x ${+live.position.x.toFixed(1)} · y ${+live.position.y.toFixed(1)}`;
-    position.lines[1]!.textContent = live.parent === undefined ? "from the centre" : `from ${hooks.parentLabel ?? live.parent}`;
-    const sections = [...container.querySelectorAll<HTMLElement>(":scope > section.component")].filter((section) => section.querySelector(".modulation, details.behaviour") !== null);
-    if (sections.length > 0) tiles.append(el("p", "tiles-head", "Components"));
-    // Many components (the Mandala's petals and arms): a search narrows the tiles; pick finds one in the scene.
-    const componentTiles: HTMLElement[] = [];
-    if (sections.length > SEARCH_FROM) tiles.append(searchField(`Find among ${sections.length} components`, (text) => {
-      for (const t of componentTiles) t.hidden = text !== "" && !(t.querySelector("b")?.textContent ?? "").toLowerCase().includes(text);
-    }));
-    for (const section of sections) {
-      const key = section.dataset.component!;
-      const use = definition.components?.[key];
-      const { tile: made, lines } = tile(use === undefined ? "param" : componentIcon(use.kind), key === "" ? "its own" : key, { at: "component", component: key });
-      componentTiles.push(made);
-      const rows = [...section.querySelectorAll<HTMLElement>(":scope > div.modulation[data-property]")].slice(0, 2);
-      const behaviours = section.querySelectorAll(":scope > details.behaviour").length;
-      // The first property or two, as they are now; then how many behaviours.
-      updates.push(() => {
-        const said = rows.map((row) => `${row.querySelector(".name")?.textContent ?? ""} ${row.querySelector(".value")?.textContent ?? ""}`);
-        const first = said[0] ?? "";
-        if (lines[0]!.textContent !== first) lines[0]!.textContent = first;
-        const second = behaviours > 0 ? `${behaviours} behaviour${behaviours === 1 ? "" : "s"}` : said[1] ?? "";
-        if (lines[1]!.textContent !== second) lines[1]!.textContent = second;
-      });
-    }
-    tiles.append(el("p", "tiles-head", "In and out"));
-    const mapped = tile("map", "Mappings", { at: "part", part: "mappings" });
-    const feeds = container.querySelectorAll(":scope > .feed-row").length;
-    mapped.lines[0]!.textContent = `${mappings.length} mapping${mappings.length === 1 ? "" : "s"}`;
-    mapped.lines[1]!.textContent = `${feeds} feed${feeds === 1 ? "" : "s"}`;
-    const given = tile("param", "Inputs", { at: "part", part: "inputs" });
-    const padNames = [...container.querySelectorAll<HTMLElement>(":scope > .pad-row .pad")].map((pad) => pad.textContent ?? "");
-    const sliders = container.querySelectorAll(":scope > .num[data-part='inputs']").length;
-    given.lines[0]!.textContent = padNames.join(", ") || "no pads";
-    given.lines[1]!.textContent = `${sliders} slider${sliders === 1 ? "" : "s"}`;
-    const events = tile("event", "Events", { at: "part", part: "events" });
-    events.lines[0]!.textContent = hooks.routes.length === 0 ? "none" : hooks.routes[0]!.text.replace(/^.*→ /, "→ ");
-    const spawn = hooks.routes.find((route) => route.live !== undefined);
-    if (spawn !== undefined) updates.push(() => {
-      const text = `${spawn.live!()} live`;
-      if (events.lines[1]!.textContent !== text) events.lines[1]!.textContent = text;
-    });
-    else events.lines[1]!.textContent = hooks.routes.length > 1 ? `+${hooks.routes.length - 1} more` : "";
-  }
-  /** The entity level's tiles, filled once the parts are built. */
-  const tiles = el("div", "tiles");
-  tiles.dataset.part = "entity";
-  if (drill !== undefined) container.append(tiles);
+  if (!phone) container.append(header);
+  else renderCrumbs(drill.crumbs, drill.holder, {
+    entity: { label: hooks.label, icon: "entity", tree: drill.tree },
+    components: [],
+    properties: () => [],
+    level: { at: "entity" },
+    go: () => undefined,
+    ...(drill.pick === undefined ? {} : { pick: drill.pick }),
+  });
+  const debug = container.parentElement?.querySelector<HTMLElement>("#debugFold");
+  if (debug) debug.hidden = false;
+
   // Learning a mapping: tap the properties it should change (docs/mockups/mappings.html, 3).
   const learnUse = (() => {
     const which = learningFor(name);
@@ -315,84 +287,27 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     });
     const banner = el("div", "learn-banner", icon("learn"), el("span", "", "Map ", el("b", "", wordName(learnUse.use.map)), ": tap what it changes"), done);
     banner.setAttribute("role", "status");
-    banner.dataset.part = "always";
     container.append(banner);
   }
   // Why an edit was refused, in words a phone shows (28.4).
   const status = el("p", "inspector-status");
   status.setAttribute("role", "status");
-  status.dataset.part = "always";
   container.append(status);
-  /** A refused field shows its last value again, and the status says why. */
-  const refuse = (input: HTMLInputElement, was: string, why: string) => {
-    input.value = was;
-    status.textContent = `${input.getAttribute("aria-label")}: ${why}`;
-  };
 
-  // Position: x and y, each a number on a slider across the scene as it shows now, and reset.
-  container.append(heading("move", "Position", live.parent === undefined ? "px from the centre" : `px from ${hooks.parentLabel ?? live.parent}`, "position"));
-  const place = el("div", "xy");
-  let position = live.position;
-  const axes = (["x", "y"] as const).map((axis) => {
-    // The track reaches the scene's edges, and further if it is already past them; a field takes up to FARTHEST.
-    const half = Math.max(Math.round(hooks.extent[axis]), Math.ceil(Math.abs(position[axis])), 40);
-    const control = numberControl({
-      label: `position ${axis}`,
-      key: `position:${axis}`,
-      value: position[axis],
-      scale: { min: -half, max: half },
-      zero: true,
-      sign: true,
-      home: hooks.home[axis],
-      head: [el("em", "num-axis", axis)],
-      set: (value) => {
-        if (Math.abs(value) > FARTHEST) return `keep it within ${FARTHEST} px`;
-        position = { ...position, [axis]: Math.round(value * 10) / 10 };
-        hooks.setPosition(position);
-        return undefined;
-      },
-    });
-    place.append(control.element);
-    return control;
-  });
-  const home = iconButton("reset", "Reset position");
-  home.addEventListener("click", () => {
-    position = hooks.home;
-    hooks.setPosition(position);
-    axes[0]!.setValue?.(position.x);
-    axes[1]!.setValue?.(position.y);
-  });
-  place.append(home);
-  container.append(place);
-
-  // Its mappings: an input straight to properties, in a mode (docs/mappings-plan.md).
-  // Under Position, as one mapping may reach several components; its feeds below them, as rows.
+  const racks = definition.racks ?? {};
+  const colour = (group: string) =>
+    hooks.modulation.groups.includes(group) ? GROUP_COLOURS[hooks.modulation.groups.indexOf(group) % GROUP_COLOURS.length]! : "#8a8f98";
+  const behaviourOf = (group: string) => (Object.hasOwn(racks, group) && isBehaviour(racks[group]!) ? group : undefined);
   if (!openCards.has(name)) openCards.set(name, new Set());
+  const open = openCards.get(name)!;
   const mappingContext: MappingContext = {
     name, live, registry: hooks.registry, change: hooks.change,
-    isOpen: (card) => openCards.get(name)!.has(card),
-    setOpen: (card, on) => (on ? openCards.get(name)!.add(card) : openCards.get(name)!.delete(card)),
+    isOpen: (card) => open.has(card),
+    setOpen: (card, on) => (on ? open.add(card) : open.delete(card)),
   };
   const learning = learningFor(name);
   const learned = learning === undefined ? undefined : definition.racks?.[learning];
   if (learning !== undefined && (learned === undefined || !isMapping(learned))) learn(name, undefined);
-  const mappings = mappingsIn(definition);
-  container.append(heading("map", "Mappings", undefined, "mappings"));
-  for (const [mapping, use] of mappings) {
-    const card = mappingCard(mapping, use, mappingContext);
-    container.append(card.element);
-    updates.push(card.update);
-  }
-  for (const row of feedRowsOf(live, hooks.registry)) container.append(row);
-  container.append(addMapping(mappingContext));
-
-  // Its components, each with its properties, its behaviours and + Add.
-  const colour = (group: string) =>
-    hooks.modulation.groups.includes(group) ? GROUP_COLOURS[hooks.modulation.groups.indexOf(group) % GROUP_COLOURS.length]! : "#8a8f98";
-  const racks = definition.racks ?? {};
-  const behaviourOf = (group: string) => (Object.hasOwn(racks, group) && isBehaviour(racks[group]!) ? group : undefined);
-  if (!openCards.has(name)) openCards.set(name, new Set());
-  const open = openCards.get(name)!;
   const context: BehaviourContext = {
     live,
     registry: hooks.registry,
@@ -402,98 +317,94 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     setOpen: (card, on) => (on ? open.add(card) : open.delete(card)),
     show: (card) => (revealNext = card),
   };
+
+  // Every knob, a component's place included: a lane each (a colour one, by its first channel).
+  const knobs = knobPages(live, hooks.registry, true).flatMap((page) => page.knobs);
+  const knobOf = new Map<string, Knob>();
+  for (const knob of knobs) for (const key of knob.channels ?? [knob.property]) knobOf.set(key, knob);
+  const components = definition.components ?? {};
+  const plan = planLanes(components, knobs, hooks.registry);
+  // What the entity has outside any component (its own properties): a folder of their own.
+  const loose = Object.keys(live.entity.patch.properties).filter((property) => !knobOf.has(property) && !Object.hasOwn(components, property.split(".")[0]!));
+
+  const lanes: Lane[] = [];
+  const sections: Section[] = [];
+  const folders: Folder[] = [];
+  /** Everything built that shows only once the filters have been applied. */
+  const armed = hooks.armed ?? [];
+  const isArmed = (target: ArmTarget) => armed.some((a) => a.component === target.component && a.property === target.property);
+  const toggleArm = (target: ArmTarget) => {
+    if (hooks.linking !== undefined) {
+      const refused = hooks.linking.link(target.component, target.property);
+      if (refused !== undefined) status.textContent = refused;
+      return;
+    }
+    hooks.arm?.(isArmed(target) ? armed.filter((a) => !(a.component === target.component && a.property === target.property)) : [...armed, target]);
+  };
+
   /** Open a behaviour's card and bring it into view, once its inside is built. */
   const showCard = (behaviour: string) => {
     const card = container.querySelector<HTMLDetailsElement>(`details.behaviour[data-behaviour="${CSS.escape(behaviour)}"]`);
     if (card === null) return;
-    const on = card.closest<HTMLElement>("section.component")?.dataset.component;
-    if (drill !== undefined && on !== undefined) go({ at: "component", component: on });
+    const folder = card.closest<HTMLElement>("section.folder");
+    if (folder?.dataset.id !== undefined && !isOpen(folder.dataset.id, false)) {
+      setOpen(folder.dataset.id, true);
+      refresh();
+    }
     if (card.open) return reveal(card);
     card.addEventListener("toggle", () => requestAnimationFrame(() => reveal(card)), { once: true });
     card.open = true;
   };
-  // What a person calls each property: its kind's label, under its component's heading.
-  const labels = new Map<string, string>();
-  const types = new Map<string, string>();
-  /** A colour's three channels, shown as one row, by its first channel. */
-  const colours = new Map<string, Knob>();
-  const inColour = new Set<string>();
-  for (const page of knobPages(live, hooks.registry)) {
-    for (const knob of page.knobs) {
-      types.set(knob.property, knob.type);
-      if (knob.channels === undefined) labels.set(knob.property, knob.label);
-      else {
-        colours.set(knob.property, knob);
-        for (const channel of knob.channels) inColour.add(channel);
-      }
+  /** Open a folder at the foot (the Mappings, for a mapping's tag) and a card in it. */
+  const showMapping = (mapping: string) => {
+    mappingContext.setOpen(`map:${mapping}`, true);
+    setOpen("foot:mappings", true);
+    filter = "all";
+    search = "";
+    refresh();
+    const card = container.querySelector<HTMLDetailsElement>(`details.mapping[data-mapping="${CSS.escape(mapping)}"]`);
+    if (card !== null) {
+      card.open = true;
+      requestAnimationFrame(() => reveal(card));
     }
-  }
-  const components = definition.components ?? {};
-  const sections = new Map<string, HTMLElement>();
-  const sectionOf = (property: string): HTMLElement => {
-    const component = property.split(".")[0]!;
-    return sections.get(Object.hasOwn(components, component) ? component : "") ?? sections.get("")!;
   };
-  if (Object.keys(components).length > 0) container.append(heading("entity", "Components", undefined, "components"));
-  for (const [component, use] of Object.entries(components)) {
-    const kind = componentKind(use, hooks.registry);
-    const section = el("section", "component");
-    section.dataset.component = component;
-    const head = el("h4", "component-head", icon(componentIcon(use.kind)), el("b", "", component));
-    head.title = kind.about;
-    section.append(head);
-    // Nested under the component it hangs off; a level at a time, each on its own.
-    (drill === undefined && use.parent !== undefined && sections.has(use.parent) ? sections.get(use.parent)! : container).append(section);
-    sections.set(component, section);
-  }
-  const loose = el("section", "component");
-  loose.dataset.component = "";
-  loose.append(el("h4", "component-head", icon("param"), el("b", "", Object.keys(components).length === 0 ? "properties" : "its own")));
-  sections.set("", loose);
-  /** A tag for what moves a property: a behaviour (its icon, and a tap opens its card) or a parameter. */
+
+  /** A chip for a mapping or a parameter that moves a lane: a mapping's opens its card, and held, moves by an amount again. */
   const tagFor = (link: Modulation, property: string) => {
     const amount = el("span", "amount");
     const mapped = Object.hasOwn(racks, link.group) && isMapping(racks[link.group]!) ? link.group : undefined;
-    if (mapped !== undefined) {
-      // A mapping sets the value: its tag is outlined, and a tap opens its card.
-      const chip = el("span", "tag map-tag", icon("map"), el("span", "", wordName((racks[mapped] as { map: string }).map)), amount);
-      chip.style.setProperty("--c", SHAPE_COLOURS[(racks[mapped] as { shape?: keyof typeof SHAPE_COLOURS }).shape ?? "level"]);
-      chip.title = `${mapped} sets ${property}`;
-      chip.setAttribute("role", "button");
-      chip.tabIndex = 0;
-      chip.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        mappingContext.setOpen(`map:${mapped}`, true);
-        if (drill !== undefined) go({ at: "part", part: "mappings" });
-        const card = container.querySelector<HTMLDetailsElement>(`details.mapping[data-mapping="${CSS.escape(mapped)}"]`);
-        if (card !== null) {
-          card.open = true;
-          requestAnimationFrame(() => reveal(card));
-        }
-      });
+    if (mapped === undefined) {
+      const chip = el("span", "tag", icon("param"), el("span", "", device(link.from)), amount);
+      chip.style.setProperty("--c", "var(--param)");
+      chip.title = `${link.from} → ${property}, from ${link.group}` + (link.blend === "add" ? "" : link.blend === "mix" ? `, mixing toward ${format(link.toward!)}` : ", multiplying");
       return { chip, amount };
     }
-    const behaviour = behaviourOf(link.group);
-    const use = behaviour === undefined ? undefined : racks[behaviour];
-    const mark = icon(use !== undefined && isBehaviour(use) ? expressionIcon(use.behaviour) : "param");
-    const chip = el("span", behaviour === undefined ? "tag" : "tag behaviour-tag", mark, el("span", "", behaviour ?? device(link.from)), amount);
-    chip.style.setProperty("--c", behaviour === undefined ? "var(--param)" : colour(link.group));
-    chip.title = `${link.from} → ${property}, from ${link.group}` + (link.blend === "add" ? "" : link.blend === "mix" ? `, mixing toward ${format(link.toward!)}` : ", multiplying");
-    if (behaviour !== undefined) {
-      chip.setAttribute("role", "button");
-      chip.tabIndex = 0;
-      chip.setAttribute("aria-label", `open ${behaviour}`);
-      const go = (event: Event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        showCard(behaviour);
-      };
-      chip.addEventListener("click", go);
-      chip.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") go(event);
+    // A mapping sets the value: its tag is outlined, and a tap opens its card.
+    const chip = el("span", "tag map-tag", icon("map"), el("span", "", wordName((racks[mapped] as { map: string }).map)), amount);
+    chip.style.setProperty("--c", SHAPE_COLOURS[(racks[mapped] as { shape?: keyof typeof SHAPE_COLOURS }).shape ?? "level"]);
+    chip.title = `${mapped} sets ${property}`;
+    chip.setAttribute("role", "button");
+    chip.tabIndex = 0;
+    // Held still, it moves by an amount again: a link (web/ui/links.ts, `toMove`).
+    const knob = knobOf.get(property);
+    let held = false;
+    if (knob !== undefined && knob.channels === undefined) {
+      chip.title += ". Hold to move it by an amount instead";
+      onHold(chip, () => {
+        held = true;
+        const before = { definition, racks: live.racks };
+        const made = toMove(definition, live.racks, mapped, knob, (input) => wordOf(input)?.label ?? input);
+        if (typeof made === "string") return hooks.announce?.(made);
+        const refused = hooks.change(made.definition, made.racks);
+        hooks.announce?.(refused ?? `${made.rack} now moves ${knob.label} by an amount`, refused === undefined ? before : undefined);
       });
     }
+    chip.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (held) return void (held = false);
+      showMapping(mapped);
+    });
     return { chip, amount };
   };
   /** Where a mapping's link starts: its target's value at 0. */
@@ -503,9 +414,9 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   };
   /** An edit to one property, into the definition: at once while a thumb is dragged, else once focus has moved on (Tab). */
   const commitProperty = (property: string, next: Property, final: boolean) => {
-    const changed = withProperty(definition, property, next);
-    if (final) setTimeout(() => hooks.setDefinition(changed));
-    else hooks.setDefinition(changed);
+    const edited = withProperty(definition, property, next);
+    if (final) setTimeout(() => hooks.setDefinition(edited));
+    else hooks.setDefinition(edited);
   };
   /**
    * A property's rest on a slider between its min and max, the ends fields of
@@ -538,142 +449,555 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       },
     });
   };
-  const putRow = (row: HTMLElement, property: string) => {
-    const section = sectionOf(property);
-    section.insertBefore(row, section.querySelector(":scope > section.component"));
+
+  /** A behaviour's link on an opened lane: its name (a tap opens its card; held, it sets instead), its amount on a slider, and ✕. */
+  const behaviourRow = (rack: string, knob: Knob, links: readonly Modulation[]): { element: HTMLElement; update: (now: LiveEntity) => void } | undefined => {
+    const tag = linksOn(definition, live.racks, knob).find((t) => t.rack === rack);
+    const use = racks[rack];
+    if (tag === undefined || use === undefined || !isBehaviour(use)) return undefined;
+    const named = el("button", "link-name", icon(expressionIcon(use.behaviour)), el("span", "", rack));
+    named.type = "button";
+    named.style.setProperty("--c", colour(rack));
+    named.title = `${rack}: tap to open it; hold to switch between moving it by an amount and setting it`;
+    let held = false;
+    named.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (held) return void (held = false);
+      showCard(rack);
+    });
+    onHold(named, () => {
+      held = true;
+      const before = { definition, racks: live.racks };
+      const made = toSet(definition, live.racks, rack, knob, (input) => wordOf(input)?.shape);
+      if (typeof made === "string") return hooks.announce?.(made);
+      const refused = hooks.change(made.definition, made.racks);
+      hooks.announce?.(refused ?? `${rack} now sets ${knob.label}: hold its name again to move it by an amount`, refused === undefined ? before : undefined);
+    });
+    // Either way of zero, out to twice the rest of a length, or its range (`amountSpan`); a colour's mix from 0 to 1.
+    const span = tag.mixes ? 1 : amountSpan(knob, tag.amount);
+    const control = numberControl({
+      label: `${rack} on ${knob.label}`,
+      key: `amount:${rack}:${knob.property}`,
+      value: tag.amount,
+      scale: tag.mixes ? { min: 0, max: 1 } : { min: -span, max: span },
+      ...(tag.mixes ? {} : { zero: true, sign: true }),
+      home: tag.amount,
+      head: [named],
+      set: (value) => hooks.change(withAmount(hooks.definitionNow?.() ?? definition, rack, knob, value), live.racks),
+    });
+    const remove = iconButton("x", `Unlink ${rack} from ${knob.label}`, "icon-button link-remove");
+    remove.addEventListener("click", () => {
+      const before = { definition: hooks.definitionNow?.() ?? definition, racks: live.racks };
+      const left = unlink(before.definition, live.racks, rack, knob);
+      const refused = hooks.change(left.definition, left.racks);
+      hooks.announce?.(refused ?? `${rack} no longer moves ${knob.label}` + (left.racks.includes(rack) ? "" : `; ${rack} is gone`), refused === undefined ? before : undefined);
+    });
+    const row = el("div", "link-row", control.element, remove);
+    return {
+      element: row,
+      // What it adds now, as a tick on its slider.
+      update: (now) => control.setNow(links.length === 0 ? undefined : now.state.links[links[0]!.link]?.contribution ?? 0),
+    };
   };
 
-  // A colour: one row, its swatch, the tags of everything that moves any channel.
-  for (const [first, knob] of colours) {
-    const channels = knob.channels!;
-    const links = hooks.modulation.links.filter((link) => channels.includes(link.to));
-    const row = el("details", "modulation colour");
-    row.dataset.property = first;
-    row.open = opened.has(first);
-    const swatch = el("span", "swatch");
-    const named = el("span", "name", knob.label);
-    named.title = channels.join(", ");
-    const summary = el("summary", "", el("span", "line", icon("colour", "kind"), named, swatch));
-    summary.dataset.key = `summary:${first}`;
-    row.append(summary);
-    const groups = new Map<string, { link: Modulation; tag: ReturnType<typeof tagFor>; links: Modulation[] }>();
-    for (const link of links) {
-      const known = groups.get(link.group);
-      if (known !== undefined) known.links.push(link);
-      else groups.set(link.group, { link, tag: tagFor(link, first), links: [link] });
+  /** A lane: a property, or a colour's three. */
+  const buildLane = (property: string, knob: Knob | undefined, label: string, component: string): Lane => {
+    const keys = knob?.channels ?? [property];
+    const links = hooks.modulation.links.filter((link) => keys.includes(link.to));
+    const groups = [...new Set(links.map((link) => link.group))];
+    const element = el("div", "lane");
+    element.dataset.property = property;
+    const head = el("div", "lane-head");
+    head.setAttribute("role", "button");
+    head.tabIndex = 0;
+    head.dataset.key = `lane:${property}`;
+    const named = el("span", "lane-name", label);
+    named.title = keys.join(", ");
+    const dots = el("span", "dots", ...groups.map((group) => {
+      const dot = el("i", "");
+      dot.style.background = colour(group);
+      dot.title = group;
+      return dot;
+    }));
+    const colourLane = knob?.channels !== undefined;
+    const value = el("span", colourLane ? "swatch" : "lane-value");
+    const trace = el("canvas", groups.length === 0 ? "lane-trace still" : "lane-trace");
+    trace.setAttribute("aria-hidden", "true");
+    head.append(icon(colourLane ? "colour" : propertyIcon(property, knob?.type), "kind"), named, dots, value, trace);
+    if (knob !== undefined) {
+      const target = { component: knob.component, property };
+      const arm = iconButton("link", `Link ${component} ${label}: arm it, then tap a driver`, "arm");
+      arm.setAttribute("aria-pressed", String(isArmed(target)));
+      arm.addEventListener("click", (event) => {
+        event.stopPropagation();
+        toggleArm(target);
+      });
+      head.append(arm);
+      if (isArmed(target)) element.classList.add("armed");
     }
-    if (groups.size > 0) summary.append(el("div", "legend", ...[...groups.values()].map((g) => g.tag.chip)));
-    const body = el("div", "channels");
-    for (const channel of channels) body.append(propertyControl(channel, live.entity.patch.properties[channel]!, [el("em", "channel", channel.slice(channel.lastIndexOf(".") + 1))]).element);
-    row.append(body);
-    putRow(row, first);
-    let shown = "";
+    const body = el("div", "lane-body");
+    element.append(head, body);
+    const lane: Lane = { property, label, component, moving: links.length > 0, changed: changed(definition, hooks.original, keys), element, match: true, shown: false };
+    if (lane.changed) element.classList.add("changed");
+
+    // Opened: its rest, then its links. Built when opened, so a folded lane costs a row.
+    let bodyUpdates: ((now: LiveEntity) => void)[] = [];
+    const fill = () => {
+      bodyUpdates = [];
+      body.replaceChildren();
+      if (colourLane) {
+        for (const channel of keys) {
+          const control = propertyControl(channel, live.entity.patch.properties[channel]!, [el("em", "channel", channel.slice(channel.lastIndexOf(".") + 1))]);
+          body.append(control.element);
+          bodyUpdates.push((now) => control.setNow(now.state.values[channel]));
+        }
+      } else {
+        const spec = live.entity.patch.properties[property]!;
+        const control = propertyControl(property, spec, [el("span", "num-name", "rest")]);
+        body.append(control.element);
+        bodyUpdates.push((now) => control.setNow(now.state.values[property]));
+      }
+      for (const group of groups) {
+        const of = links.filter((link) => link.group === group);
+        const behaviour = behaviourOf(group);
+        const row = behaviour !== undefined && knob !== undefined ? behaviourRow(behaviour, knob, of) : undefined;
+        if (row !== undefined) {
+          body.append(row.element);
+          bodyUpdates.push(row.update);
+          continue;
+        }
+        // A mapping or a parameter: its chip, and what it gives now.
+        const first = of[0]!;
+        const tag = tagFor(first, property);
+        body.append(el("div", "link-row other", tag.chip));
+        bodyUpdates.push((now) => {
+          const c = now.state.links[first.link]?.contribution ?? 0;
+          const most = Math.max(...of.map((link) => Math.abs(now.state.links[link.link]?.contribution ?? 0)));
+          const text = colourLane
+            ? first.blend === "set" ? `${Math.round(100 * Math.min(Math.max(now.state.nodes[first.group]?.output ?? 0, 0), 1))}%` : `${Math.round(100 * Math.min(most, 1))}%`
+            : first.blend === "set" ? `= ${format(offsetOf(first) + c)}` : first.blend === "multiply" ? `×${format(1 + c)}` : first.blend === "mix" ? `→${format(first.toward!)} ${Math.round(100 * Math.min(Math.max(c, 0), 1))}%` : (c >= 0 ? "+" : "") + format(c);
+          if (tag.amount.textContent !== text) tag.amount.textContent = text;
+          tag.chip.classList.toggle("quiet", most < 1e-6);
+        });
+      }
+      if (knob !== undefined && groups.length === 0) body.append(el("p", "lane-hint", "Nothing moves it. Tap ", icon("link"), " then a driver below the scene."));
+    };
+    const setLaneOpen = (on: boolean) => {
+      element.classList.toggle("open", on);
+      head.setAttribute("aria-expanded", String(on));
+      body.hidden = !on;
+      if (on) fill();
+      else {
+        body.replaceChildren();
+        bodyUpdates = [];
+      }
+    };
+    setLaneOpen(lanesOpen.has(property));
+    const toggle = () => {
+      const on = !lanesOpen.has(property);
+      // On a phone, one open at a time: opening another folds this one.
+      if (on && phone) {
+        for (const other of lanesOpen) container.querySelector<HTMLElement>(`.lane[data-property="${CSS.escape(other)}"]`)?.dispatchEvent(new CustomEvent("fold"));
+        lanesOpen.clear();
+      }
+      if (on) lanesOpen.add(property);
+      else lanesOpen.delete(property);
+      setLaneOpen(on);
+      refresh();
+    };
+    element.addEventListener("fold", () => setLaneOpen(false));
+    head.addEventListener("click", toggle);
+    head.addEventListener("keydown", (event) => {
+      if (event.target !== head || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      toggle();
+    });
+
+    // Each frame: its value, its trace, and an opened lane's controls.
+    const range = live.entity.patch.properties[keys[0]!]?.range;
+    const traced = keys.find((key) => links.some((link) => link.to === key)) ?? keys[0]!;
+    const spec = live.entity.patch.properties[traced];
+    const least = spec?.range !== undefined ? (spec.range.max - spec.range.min) * 0.02 : Math.max(Math.abs(spec?.rest ?? 1) * 0.04, 0.01);
+    const traceKey = `${name}|${traced}`;
+    if (!traces.has(traceKey)) traces.set(traceKey, new Trace());
+    const history = traces.get(traceKey)!;
+    const ink = groups.length === 0 ? "#5a6080" : colour(groups[0]!);
+    let shownValue = "";
+    let frame = 0;
     updates.push((now) => {
-      const [l, c, h] = channels.map((channel) => now.state.values[channel] ?? 0);
-      const css = `oklch(${l} ${c} ${h})`;
-      if (css !== shown) swatch.style.background = shown = css;
-      for (const { tag, links } of groups.values()) {
-        const most = Math.max(...links.map((link) => Math.abs(now.state.links[link.link]?.contribution ?? 0)));
-        const first = links[0]!;
-        tag.amount.textContent = first.blend === "set" ? `${Math.round(100 * Math.min(Math.max(now.state.nodes[first.group]?.output ?? 0, 0), 1))}%` : first.blend === "mix" ? `${Math.round(100 * Math.min(most, 1))}%` : (most === 0 ? "" : `±${format(most)}`);
-        tag.chip.classList.toggle("quiet", most < 1e-6);
+      if (lane.moving) history.push(now.state.values[traced] ?? 0);
+      if (!lane.shown) return;
+      if (colourLane) {
+        const [l, c, h] = keys.map((key) => now.state.values[key] ?? 0);
+        const css = `oklch(${l} ${c} ${h})`;
+        if (css !== shownValue) value.style.background = shownValue = css;
+      } else {
+        const v = now.state.values[property];
+        const text = v === undefined ? "" : v.toFixed(decimals(range));
+        if (text !== shownValue) value.textContent = shownValue = text;
+      }
+      if (lane.moving && (frame++ & 1) === 0) drawTrace(trace, history, least, ink);
+      for (const update of bodyUpdates) update(now);
+    });
+    lanes.push(lane);
+    return lane;
+  };
+
+  /** A section of a folder: its head (a tap folds it; folded, one line of what it holds), its lanes, and its Advanced fold. */
+  const buildSection = (id: string, label: string, planned: readonly LanePlan[], openFirst: (built: readonly Lane[]) => boolean, line: () => string): Section => {
+    const element = el("div", "sec");
+    element.dataset.id = id;
+    const head = el("div", "sec-head", icon("down", "sec-chev"), el("span", "sec-name", label));
+    const said = el("span", "sec-line");
+    head.append(said);
+    head.setAttribute("role", "button");
+    head.tabIndex = 0;
+    const body = el("div", "sec-body");
+    element.append(head, body);
+    const built = planned.map((p) => ({ plan: p, lane: buildLane(p.knob.property, p.knob, p.knob.label, p.knob.component) }));
+    // A rare property that moves or was changed is not rare here: it shows with the rest.
+    const inline = built.filter((b) => !b.plan.advanced || b.lane.moving || b.lane.changed).map((b) => b.lane);
+    const advanced = built.filter((b) => !inline.includes(b.lane)).map((b) => b.lane);
+    for (const lane of inline) body.append(lane.element);
+    let fold: HTMLElement | undefined;
+    if (advanced.length > 0) {
+      const foldHead = el("div", "adv-head", icon("down", "sec-chev"), el("span", "", `Advanced · ${advanced.map((l) => l.label).join(", ")}`));
+      foldHead.setAttribute("role", "button");
+      foldHead.tabIndex = 0;
+      const foldBody = el("div", "adv-body", ...advanced.map((l) => l.element));
+      fold = el("div", "adv", foldHead, foldBody);
+      fold.dataset.id = `${id}:advanced`;
+      const toggleFold = () => {
+        setOpen(`${id}:advanced`, !isOpen(`${id}:advanced`, false));
+        refresh();
+      };
+      foldHead.addEventListener("click", toggleFold);
+      foldHead.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          toggleFold();
+        }
+      });
+      body.append(fold);
+    }
+    const lanesBuilt = built.map((b) => b.lane);
+    const first = openFirst(lanesBuilt);
+    said.textContent = line();
+    const toggle = () => {
+      setOpen(id, !isOpen(id, first));
+      refresh();
+    };
+    head.addEventListener("click", toggle);
+    head.addEventListener("keydown", (event) => {
+      if (event.target === head && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        toggle();
       }
     });
-  }
+    const section: Section = { element, lanes: lanesBuilt, advanced, id, open: () => isOpen(id, first), ...(fold === undefined ? {} : { fold }) };
+    sections.push(section);
+    return section;
+  };
 
-  for (const [property, spec] of Object.entries(live.entity.patch.properties)) {
-    if (inColour.has(property)) continue;
-    const links = hooks.modulation.links.filter((link) => link.to === property);
-    // A component's place (x, y, scale) shows only while something moves it: Position edits where it is.
-    if (Object.hasOwn(components, property.split(".")[0]!) && !labels.has(property) && links.length === 0) continue;
-    const row = el("div", "modulation");
-    row.dataset.property = property;
-    const value = el("span", "value");
-    const component = property.split(".")[0]!;
-    const named = el("span", "num-name name", labels.get(property) ?? (Object.hasOwn(components, component) ? property.slice(component.length + 1) : property));
-    named.title = property;
-    // Its rest on a slider; what each link adds lies on the rail, and a tick shows the value now.
-    const control = propertyControl(property, spec, [icon(propertyIcon(property, types.get(property)), "kind"), named, value]);
-    value.title = "now";
-    row.append(control.element);
-    const range = spec.range;
-    const segments = links.map((link) => {
-      const segment = el("i", "segment");
-      segment.style.background = colour(link.group);
-      return segment;
+  /** A folder: its head (a tap folds it), what it holds, and, for a component, its arm button. */
+  const buildFolder = (id: string, iconName: IconName, label: string, openFirst: boolean, options: { depth?: number; arm?: ArmTarget; foot?: boolean; line?: string; title?: string } = {}) => {
+    const element = el("section", options.foot === true ? "folder foot" : "folder");
+    element.dataset.id = id;
+    if (options.depth !== undefined && options.depth > 0) element.style.setProperty("--depth", String(options.depth));
+    const head = el("div", "folder-head", icon("down", "sec-chev"), icon(iconName, "kind"), el("b", "", label));
+    if (options.title !== undefined) head.title = options.title;
+    head.setAttribute("role", "button");
+    head.tabIndex = 0;
+    const sub = el("small", "folder-sub", options.line ?? "");
+    head.append(sub);
+    const body = el("div", "folder-body");
+    element.append(head, body);
+    const toggle = () => {
+      const on = !isOpen(id, openFirst);
+      setOpen(id, on);
+      // The component in view: the scene's outline rings it (web/main.ts).
+      if (options.arm !== undefined && phone) {
+        setLevel(name, on ? { at: "component", component: options.arm.component } : { at: "entity" });
+        drill.moved();
+      }
+      refresh();
+    };
+    head.addEventListener("click", toggle);
+    head.addEventListener("keydown", (event) => {
+      if (event.target === head && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        toggle();
+      }
     });
-    control.rail.prepend(...segments);
-    const chips = links.map((link) => tagFor(link, property));
-    if (links.length > 0) row.append(el("div", "legend", ...chips.map((c) => c.chip)));
-    putRow(row, property);
+    return { element, head, body, sub, toggle, open: () => isOpen(id, openFirst) };
+  };
 
-    const fraction = control.fraction;
-    let shownValue = "";
-    updates.push((now) => {
-      const v = now.state.values[property];
-      if (v === undefined) return;
-      const text = v.toFixed(decimals(range));
-      if (text !== shownValue) value.textContent = shownValue = text;
-      // Positive contributions stack rightwards from rest, negative leftwards.
-      let up = 0;
-      let down = 0;
-      links.forEach((link, i) => {
-        const c = now.state.links[link.link]?.contribution ?? 0;
-        const amount = chips[i]!;
-        // An add shows what it adds; a multiply, its factor; a mix, how far toward its value.
-        amount.amount.textContent =
-          link.blend === "set" ? `= ${format(offsetOf(link) + c)}` : link.blend === "multiply" ? `×${format(1 + c)}` : link.blend === "mix" ? `→${format(link.toward!)} ${Math.round(100 * Math.min(Math.max(c, 0), 1))}%` : (c >= 0 ? "+" : "") + format(c);
-        amount.chip.classList.toggle("quiet", Math.abs(c) < 1e-6);
-        // Only adds stack on the bar; the marker shows where the rest have taken it.
-        if (link.blend !== "add") {
-          segments[i]!.style.width = "0";
-          return;
-        }
-        const from = c >= 0 ? spec.rest + up : spec.rest + down + c;
-        if (c >= 0) up += c;
-        else down += c;
-        const left = fraction(from);
-        const segment = segments[i]!.style;
-        segment.left = `${100 * left}%`;
-        segment.width = `${100 * (fraction(from + Math.abs(c)) - left)}%`;
+  // Filters: all, what moves, what was changed; and a search by name.
+  const bar = el("div", "lane-filters");
+  const counts = { all: 0, moving: 0, changed: 0 };
+  const filterButtons = new Map<LaneFilter, HTMLButtonElement>();
+  for (const [which, label] of [["all", "All"], ["moving", "Moving"], ["changed", "Changed"]] as const) {
+    const button = el("button", "filter", label, el("b", ""));
+    button.type = "button";
+    button.addEventListener("click", () => {
+      filter = which;
+      refresh();
+    });
+    filterButtons.set(which, button);
+    bar.append(button);
+  }
+  bar.append(el("span", "grow"));
+  const find = iconButton("zoomIn", "Find a property", "icon-button find");
+  const field = el("input", "lane-search");
+  Object.assign(field, { type: "search", placeholder: "Find a property", autocomplete: "off", spellcheck: false, value: search });
+  field.setAttribute("aria-label", "Find a property");
+  field.dataset.key = "lane-search";
+  field.hidden = !searching;
+  find.addEventListener("click", () => {
+    searching = !searching;
+    field.hidden = !searching;
+    if (searching) field.focus();
+    else {
+      search = "";
+      field.value = "";
+      refresh();
+    }
+  });
+  field.addEventListener("input", () => {
+    search = field.value.trim().toLowerCase();
+    refresh();
+  });
+  field.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    // Escape ends the search, not the drawer it is in.
+    event.stopPropagation();
+    searching = false;
+    search = "";
+    field.value = "";
+    field.hidden = true;
+    refresh();
+  });
+  bar.append(find);
+  container.append(bar, field);
+  const list = el("div", "lanes");
+  container.append(list);
+
+  // The entity's Transform: where it is, in one line, folded until opened (Unity puts Transform first).
+  {
+    const changedHere = live.position.x !== hooks.home.x || live.position.y !== hooks.home.y;
+    const from = live.parent === undefined ? "from the centre" : `from ${hooks.parentLabel ?? live.parent}`;
+    const element = el("div", "sec top");
+    element.dataset.id = "entity:transform";
+    const said = el("span", "sec-line", `${placeLine(live.position)} · ${from}`);
+    const head = el("div", "sec-head", icon("down", "sec-chev"), el("span", "sec-name", "Transform"), said);
+    head.setAttribute("role", "button");
+    head.tabIndex = 0;
+    head.title = live.parent === undefined ? "px from the centre" : `px from ${hooks.parentLabel ?? live.parent}`;
+    const body = el("div", "sec-body");
+    element.append(head, body);
+    // Position: x and y, each a number on a slider across the scene as it shows now, and reset.
+    const place = el("div", "xy");
+    let position = live.position;
+    const axes = (["x", "y"] as const).map((axis) => {
+      // The track reaches the scene's edges, and further if it is already past them; a field takes up to FARTHEST.
+      const half = Math.max(Math.round(hooks.extent[axis]), Math.ceil(Math.abs(position[axis])), 40);
+      const control = numberControl({
+        label: `position ${axis}`,
+        key: `position:${axis}`,
+        value: position[axis],
+        scale: { min: -half, max: half },
+        zero: true,
+        sign: true,
+        home: hooks.home[axis],
+        head: [el("em", "num-axis", axis)],
+        set: (value) => {
+          if (Math.abs(value) > FARTHEST) return `keep it within ${FARTHEST} px`;
+          position = { ...position, [axis]: Math.round(value * 10) / 10 };
+          hooks.setPosition(position);
+          said.textContent = `${placeLine(position)} · ${from}`;
+          return undefined;
+        },
       });
-      control.setNow(v);
+      place.append(control.element);
+      return control;
     });
+    const home = iconButton("reset", "Reset position");
+    home.addEventListener("click", () => {
+      position = hooks.home;
+      hooks.setPosition(position);
+      axes[0]!.setValue?.(position.x);
+      axes[1]!.setValue?.(position.y);
+      said.textContent = `${placeLine(position)} · ${from}`;
+    });
+    place.append(home);
+    body.append(place);
+    const toggle = () => {
+      setOpen("entity:transform", !isOpen("entity:transform", changedHere));
+      refresh();
+    };
+    head.addEventListener("click", toggle);
+    head.addEventListener("keydown", (event) => {
+      if (event.target === head && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        toggle();
+      }
+    });
+    list.append(element);
+    sections.push({ element, lanes: [], advanced: [], id: "entity:transform", open: () => isOpen("entity:transform", changedHere) });
+    folders.push({ element, id: "entity:transform", sections: [], sectionsCount: 0, foot: true });
   }
 
-  // Each component's behaviours, after its properties and before what hangs off it.
-  for (const [component, section] of sections) {
-    if (component === "") continue;
-    const nested = section.querySelector(":scope > section.component");
+  // A folder a component, nested after the one it hangs off; the first open.
+  const focus = focusNext?.entity === name ? focusNext.component : undefined;
+  if (focus !== undefined) {
+    focusNext = undefined;
+    setOpen(`folder:${focus}`, true);
+  }
+  const values = live.state.values;
+  plan.forEach((folderPlan, index) => {
+    const { component, kind } = folderPlan;
+    const id = `folder:${component}`;
+    const target = { component };
+    const built = buildFolder(id, componentIcon(kind), component, index === 0, { depth: folderPlan.depth, arm: target });
+    built.element.dataset.component = component;
+    built.head.title = `${kind}: ${componentDescription(kind, hooks.registry)}`;
+    // Its arm button: the whole shape, what a driver usually moves on it (as a touch on it in the scene).
+    const arm = iconButton("link", `Link ${component}: arm the whole shape, then tap a driver`, "arm");
+    arm.setAttribute("aria-pressed", String(isArmed(target)));
+    arm.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleArm(target);
+    });
+    const allLinks = hooks.modulation.links.filter((link) => link.to.startsWith(`${component}.`));
+    const dots = el("span", "dots", ...[...new Set(allLinks.map((link) => link.group))].map((group) => {
+      const dot = el("i", "");
+      dot.style.background = colour(group);
+      dot.title = group;
+      return dot;
+    }));
+    built.head.append(dots, arm);
+    if (isArmed(target)) built.element.classList.add("armed");
+    const built_sections = folderPlan.sections.map((sectionPlan) => {
+      const sid = `section:${component}:${sectionPlan.section}`;
+      const label = SECTION_LABELS[sectionPlan.section];
+      // Transform folded until something moves or changed it; the others open.
+      const openFirst = sectionPlan.section === "transform" ? (built: readonly Lane[]) => built.some((l) => l.moving || l.changed) : () => true;
+      const line = sectionPlan.section === "transform"
+        ? () => placeLine({ x: values[`${component}.x`] ?? 0, y: values[`${component}.y`] ?? 0, angle: values[`${component}.angle`] ?? 0, scale: values[`${component}.scale`] ?? 1 })
+        : () => sectionLine(sectionPlan.lanes.map((l) => ({ label: l.knob.label, ...(l.knob.channels === undefined ? { value: values[l.knob.property] ?? l.knob.rest } : {}) })));
+      const section = buildSection(sid, label, sectionPlan.lanes, openFirst, line);
+      built.body.append(section.element);
+      return section;
+    });
+    // Its behaviours' cards, shown only when opened from a link's name.
     for (const [behaviour, use] of behavioursOn(definition, component)) {
       const card = behaviourCard(behaviour, use, context);
-      section.insertBefore(card.element, nested);
+      built.body.append(card.element);
       updates.push(card.update);
     }
-    section.insertBefore(addBehaviour(component, context), nested);
+    list.append(built.element);
+    folders.push({ element: built.element, id, sections: built_sections, sub: built.sub, sectionsCount: built_sections.length, foot: false });
+  });
+  if (loose.length > 0) {
+    const built = buildFolder("folder:", "param", Object.keys(components).length === 0 ? "properties" : "its own", plan.length === 0);
+    const section = el("div", "sec");
+    const body = el("div", "sec-body");
+    section.append(body);
+    const own = loose.map((property) => {
+      const lane = buildLane(property, undefined, property, "");
+      body.append(lane.element);
+      return lane;
+    });
+    built.body.append(section);
+    list.append(built.element);
+    const sec: Section = { element: section, lanes: own, advanced: [], id: "section:", open: () => true };
+    sections.push(sec);
+    folders.push({ element: built.element, id: "folder:", sections: [sec], sub: built.sub, sectionsCount: 1, foot: false });
   }
-  if (loose.childElementCount > 1) container.append(loose);
-  // Learning: every property row is outlined; a tap sets it, or stops setting it.
-  if (learnUse !== undefined) {
-    container.classList.add("learning");
-    const knobs = mappable(live, hooks.registry);
-    for (const row of container.querySelectorAll<HTMLElement>(".modulation[data-property]")) {
-      const knob = knobs.find((k) => k.property === row.dataset.property);
-      if (knob === undefined) continue;
-      row.classList.add(sets(learnUse.use, knob) ? "learned" : "learnable");
-      (row.querySelector("summary") ?? row.querySelector(".num-head"))!.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        const racksNow = live.racks.includes(learnUse.which) ? live.racks : [...live.racks, learnUse.which];
-        const refused = hooks.change(withMapping(definition, learnUse.which, toggleTarget(learnUse.use, knob)), racksNow);
-        if (refused !== undefined) status.textContent = refused;
-      }, { capture: true });
+
+  // At the foot: its mappings and feeds, its inputs, its events, each a folder.
+  const mappings = mappingsIn(definition);
+  const feedRows = feedRowsOf(live, hooks.registry);
+  {
+    const built = buildFolder("foot:mappings", "map", "Mappings", false, { foot: true, line: `${mappings.length} mapping${mappings.length === 1 ? "" : "s"} · ${feedRows.length} feed${feedRows.length === 1 ? "" : "s"}` });
+    for (const [mapping, use] of mappings) {
+      const card = mappingCard(mapping, use, mappingContext);
+      built.body.append(card.element);
+      updates.push(card.update);
     }
-  } else container.classList.remove("learning");
-  if (revealNext !== undefined) {
-    const card = container.querySelector<HTMLElement>(`details.behaviour[data-behaviour="${CSS.escape(revealNext)}"]`);
-    revealNext = undefined;
-    if (card !== null) requestAnimationFrame(() => reveal(card));
+    for (const row of feedRows) built.body.append(row);
+    built.body.append(addMapping(mappingContext));
+    list.append(built.element);
+    folders.push({ element: built.element, id: "foot:mappings", sections: [], sectionsCount: 0, foot: true });
+  }
+  // What it hears: its parameters, and the scene's inputs its feeds read. Sliders, and pads for gestures.
+  const parameters = live.entity.exposes.parameters ?? {};
+  const inputs = live.hears.map((input): [string, Range] => [input, Object.hasOwn(parameters, input) ? parameters[input]! : rangeOfInput(input)]);
+  {
+    const built = buildFolder("foot:inputs", "param", "Inputs", false, { foot: true, line: inputs.map(([input]) => input).join(" · ") || "none" });
+    const pads = el("div", "pad-row");
+    built.body.append(pads);
+    for (const [input, range] of inputs) {
+      const generators = hooks.generators(input);
+      const wiring = () => `${hooks.generators(input).map((g) => `${g.name} ${g.on ? "on" : "off"}`).join(", ")}`;
+      const wired = generators.length === 0 ? [] : [el("span", "wired", wiring())];
+      // A sound turns itself on and off: the line follows it in place, without a rebuild.
+      if (wired.length > 0) updates.push(() => {
+        const text = wiring();
+        if (wired[0]!.textContent !== text) wired[0]!.textContent = text;
+      });
+      if (hooks.gestures.includes(input)) {
+        pads.append(el("div", "pad-cell", padFor(input, hooks, updates), ...wired));
+        continue;
+      }
+      // A slider with its field: what it gives this entity while nothing else does.
+      const control = numberControl({
+        label: input,
+        key: `input:${input}`,
+        value: hooks.inputValue(input),
+        scale: range,
+        head: [wordLabel(input, Object.hasOwn(parameters, input), parameters[input]?.about)],
+        set: (value) => {
+          hooks.setInput(input, Math.min(Math.max(value, range.min), range.max));
+          return undefined;
+        },
+      });
+      built.body.append(control.element);
+      if (wired.length > 0) built.body.append(el("p", "hint", ...wired));
+    }
+    if (pads.childElementCount === 0) pads.remove();
+    else pads.title = `Or touch the ${hooks.label} in the scene; keys F holds and J taps`;
+    list.append(built.element);
+    folders.push({ element: built.element, id: "foot:inputs", sections: [], sectionsCount: 0, foot: true });
+  }
+  {
+    const spawn = hooks.routes.find((route) => route.live !== undefined);
+    const built = buildFolder("foot:events", "event", "Events", false, { foot: true, line: hooks.routes.length === 0 ? "none" : hooks.routes[0]!.text.replace(/^.*→ /, "→ ") + (hooks.routes.length > 1 ? ` +${hooks.routes.length - 1}` : "") });
+    if (hooks.routes.length === 0) built.body.append(el("p", "none", "none"));
+    else built.body.append(el("ul", "routes", ...hooks.routes.map((route) => {
+      const row = el("li", "", route.text);
+      if (route.live !== undefined) {
+        const count = el("span", "count");
+        count.title = "Live now, of how many it can have";
+        row.append(" ", count);
+        let shown = "";
+        const read = route.live;
+        updates.push(() => {
+          const now = read();
+          if (now !== shown) count.textContent = shown = now;
+        });
+      }
+      return row;
+    })));
+    if (spawn !== undefined) {
+      const line = built.sub.textContent ?? "";
+      updates.push(() => {
+        const text = `${line} · ${spawn.live!()} live`;
+        if (built.sub.textContent !== text) built.sub.textContent = text;
+      });
+    }
+    list.append(built.element);
+    folders.push({ element: built.element, id: "foot:events", sections: [], sectionsCount: 0, foot: true });
   }
 
   if (definition !== hooks.original) {
@@ -681,132 +1005,223 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     reset.type = "button";
     reset.setAttribute("aria-label", "Reset to the definition");
     reset.addEventListener("click", () => hooks.setDefinition(hooks.original));
-    reset.dataset.part = "entity";
     container.append(reset);
   }
 
-  // What it hears: its parameters, and the scene's inputs its feeds read.
-  // Sliders, and pads for gestures.
-  const parameters = live.entity.exposes.parameters ?? {};
-  const inputs = live.hears.map((input): [string, Range] => [input, Object.hasOwn(parameters, input) ? parameters[input]! : rangeOfInput(input)]);
-  container.append(heading("param", "Inputs", undefined, "inputs"));
-  const pads = el("div", "pad-row");
-  container.append(pads);
-  for (const [input, range] of inputs) {
-    const generators = hooks.generators(input);
-    const wiring = () => `${hooks.generators(input).map((g) => `${g.name} ${g.on ? "on" : "off"}`).join(", ")}`;
-    const wired = generators.length === 0 ? [] : [el("span", "wired", wiring())];
-    // A sound turns itself on and off: the line follows it in place, without a rebuild.
-    if (wired.length > 0) updates.push(() => {
-      const text = wiring();
-      if (wired[0]!.textContent !== text) wired[0]!.textContent = text;
-    });
-    if (hooks.gestures.includes(input)) {
-      const pad = el("button", "pad", icon(shapeIcon(wordOf(input)?.shape)), input);
-      pad.title = wordOf(input)?.meaning ?? "";
-      pad.type = "button";
-      pad.setAttribute("aria-label", `${input} pad: hold to give ${input}`);
-      pad.setAttribute("aria-pressed", "false");
-      const shown = (down: boolean) => {
-        pad.classList.toggle("down", down);
-        pad.setAttribute("aria-pressed", String(down));
-      };
-      // Each finger holds on its own, and is let go of when it lifts anywhere:
-      // the pad may be rebuilt meanwhile, by an edit, and keep the hold (38.M1, 38.L4).
-      pad.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0) return;
-        const owner = `pad ${event.pointerId}`;
-        pad.setPointerCapture(event.pointerId);
-        shown(true);
-        hooks.pad(input, true, owner);
-        const lift = (up: PointerEvent) => {
-          if (up.pointerId !== event.pointerId) return;
-          window.removeEventListener("pointerup", lift, true);
-          window.removeEventListener("pointercancel", lift, true);
-          hooks.pad(input, false, owner);
-          if (pad.isConnected) shown(false);
-        };
-        window.addEventListener("pointerup", lift, true);
-        window.addEventListener("pointercancel", lift, true);
-      });
-      const keyUp = () => {
-        hooks.pad(input, false, "pad key");
-        shown(false);
-      };
-      pad.addEventListener("keydown", (event) => {
-        if ((event.key !== " " && event.key !== "Enter") || event.repeat) return;
+  // The filters' counts, once every lane is built.
+  for (const lane of lanes) {
+    counts.all++;
+    if (lane.moving) counts.moving++;
+    if (lane.changed) counts.changed++;
+  }
+  for (const [which, button] of filterButtons) button.lastElementChild!.textContent = String(counts[which]);
+  /** Fold, open and filter what was built, as the state says, and say which lanes show (only those draw their trace). */
+  function refresh(): void {
+    const active = filter !== "all" || search !== "";
+    for (const [which, button] of filterButtons) button.setAttribute("aria-pressed", String(filter === which));
+    for (const lane of lanes) lane.match = shows(lane, filter, search);
+    for (const section of sections) {
+      const open = active || section.open();
+      section.element.classList.toggle("folded", !open);
+      const body = section.element.querySelector<HTMLElement>(":scope > .sec-body");
+      if (body) body.hidden = !open;
+      const foldOpen = active || isOpen(`${section.id}:advanced`, false);
+      if (section.fold !== undefined) {
+        section.fold.classList.toggle("folded", !foldOpen);
+        section.fold.querySelector<HTMLElement>(":scope > .adv-body")!.hidden = !foldOpen;
+      }
+      section.element.hidden = active && section.lanes.length > 0 ? !section.lanes.some((lane) => lane.match) : active && section.lanes.length === 0 ? true : false;
+    }
+    for (const folder of folders) {
+      if (folder.foot) {
+        folder.element.hidden = active;
+        if (folder.sections.length === 0 && folder.element.matches("section.folder")) {
+          const open = isOpen(folder.id, false);
+          folder.element.classList.toggle("folded", !open);
+          folder.element.querySelector<HTMLElement>(":scope > .folder-body")!.hidden = !open;
+        }
+        continue;
+      }
+      const any = folder.sections.some((section) => !section.element.hidden);
+      folder.element.hidden = active && !any;
+      const open = active || isOpen(folder.id, folder === folders.find((f) => !f.foot));
+      folder.element.classList.toggle("folded", !open);
+      folder.element.querySelector<HTMLElement>(":scope > .folder-body")!.hidden = !open;
+      if (folder.sub !== undefined) {
+        const moving = folder.sections.reduce((n, s) => n + s.lanes.filter((l) => l.moving).length, 0);
+        folder.sub.textContent = filter === "moving" ? `${moving} moving` : `${folder.sectionsCount} section${folder.sectionsCount === 1 ? "" : "s"}`;
+      }
+      for (const section of folder.sections) {
+        const sectionOpen = !section.element.hidden && (active || section.open());
+        for (const lane of section.lanes) {
+          lane.element.hidden = active && !lane.match;
+          const inFold = section.advanced.includes(lane);
+          lane.shown = open && sectionOpen && !lane.element.hidden && (!inFold || active || isOpen(`${section.id}:advanced`, false));
+        }
+      }
+    }
+  }
+
+  // A driver armed in the tray: every lane is a target, and a touch links it; a folder's head, the whole shape (docs/mockups/links.html, 5).
+  const linking = hooks.linking;
+  if (linking !== undefined) {
+    container.classList.add("linking");
+    const linkOn = (target: HTMLElement, component: string, property?: string) => {
+      target.classList.add("link-target");
+      target.addEventListener("click", (event) => {
         event.preventDefault();
-        shown(true);
-        hooks.pad(input, true, "pad key");
-      });
-      pad.addEventListener("keyup", (event) => {
-        if (event.key === " " || event.key === "Enter") keyUp();
-      });
-      pad.addEventListener("blur", keyUp);
-      // A rebuilt pad, or one held some other way, shows as held.
-      let showing = false;
-      updates.push(() => {
-        const now = hooks.held(input);
-        if (now !== showing) shown((showing = now));
-      });
-      pads.append(el("div", "pad-cell", pad, ...wired));
-      continue;
+        event.stopPropagation();
+        const refused = linking.link(component, property);
+        if (refused !== undefined) status.textContent = refused;
+      }, { capture: true });
+    };
+    for (const lane of container.querySelectorAll<HTMLElement>(".lane[data-property]")) {
+      const knob = knobOf.get(lane.dataset.property!);
+      if (knob !== undefined) linkOn(lane.querySelector(".lane-head")!, knob.component, lane.dataset.property!);
     }
-    // A slider with its field: what it gives this entity while nothing else does.
-    const control = numberControl({
-      label: input,
-      key: `input:${input}`,
-      value: hooks.inputValue(input),
-      scale: range,
-      head: [wordLabel(input, Object.hasOwn(parameters, input), parameters[input]?.about)],
-      set: (value) => {
-        hooks.setInput(input, Math.min(Math.max(value, range.min), range.max));
-        return undefined;
-      },
-    });
-    container.append(control.element);
-    if (wired.length > 0) container.append(el("p", "hint", ...wired));
+    for (const folder of container.querySelectorAll<HTMLElement>("section.folder[data-component]")) linkOn(folder.querySelector(".folder-head")!, folder.dataset.component!);
   }
-  if (pads.childElementCount === 0) pads.remove();
-  else pads.title = `Or touch the ${hooks.label} in the scene; keys F holds and J taps`;
-
-  // Events.
-  container.append(heading("event", "Events", undefined, "events"));
-  if (hooks.routes.length === 0) container.append(el("p", "none", "none"));
-  else container.append(el("ul", "routes", ...hooks.routes.map((route) => {
-    const row = el("li", "", route.text);
-    if (route.live !== undefined) {
-      const count = el("span", "count");
-      count.title = "Live now, of how many it can have";
-      row.append(" ", count);
-      let shown = "";
-      const read = route.live;
-      updates.push(() => {
-        const now = read();
-        if (now !== shown) count.textContent = shown = now;
-      });
+  if (armed.length > 0) container.classList.add("arming");
+  // Learning: every lane is outlined; a tap sets it, or stops setting it.
+  if (learnUse !== undefined) {
+    container.classList.add("learning");
+    const mappableKnobs = mappable(live, hooks.registry);
+    for (const lane of container.querySelectorAll<HTMLElement>(".lane[data-property]")) {
+      const knob = mappableKnobs.find((k) => k.property === lane.dataset.property);
+      if (knob === undefined) continue;
+      lane.classList.add(sets(learnUse.use, knob) ? "learned" : "learnable");
+      lane.querySelector(".lane-head")!.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const racksNow = live.racks.includes(learnUse.which) ? live.racks : [...live.racks, learnUse.which];
+        const refused = hooks.change(withMapping(definition, learnUse.which, toggleTarget(learnUse.use, knob)), racksNow);
+        if (refused !== undefined) status.textContent = refused;
+      }, { capture: true });
     }
-    return row;
-  })));
-
-  // A level at a time (ui/drill.ts): each top-level node says which level shows it.
-  let current = "entity";
-  for (const child of container.children as HTMLCollectionOf<HTMLElement>) {
-    if (child.matches("section.component")) child.dataset.part = `component:${child.dataset.component ?? ""}`;
-    else if (child.dataset.part !== undefined) current = child.dataset.part;
-    else child.dataset.part = current;
   }
-  if (drill !== undefined) buildTiles();
-  apply();
+  refresh();
+  if (revealNext !== undefined) {
+    const which = revealNext;
+    revealNext = undefined;
+    showCard(which);
+  }
+  if (focus !== undefined) {
+    const folder = container.querySelector<HTMLElement>(`section.folder[data-component="${CSS.escape(focus)}"]`);
+    if (folder !== null) requestAnimationFrame(() => reveal(folder));
+  }
 
   // Back to where the editor was.
-  if (same && focused !== null) container.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  if (same && focused !== null) container.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"], [aria-label="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   scroller.scrollTop = scroll;
 
   return { update: (now) => updates.forEach((update) => update(now)) };
 }
 
-/** The property with one field changed, or undefined if the result makes no sense. */
+/** A component kind's description, for its folder's title. */
+function componentDescription(kind: string, registry: Registry): string {
+  return registry.components?.[kind]?.about ?? "";
+}
+
+/** Call `then` when `target` is held still for 0.55 s; a move of a finger's width cancels it. */
+function onHold(target: HTMLElement, then: () => void): void {
+  let hold = 0;
+  let at = { x: 0, y: 0 };
+  target.addEventListener("pointerdown", (event) => {
+    at = { x: event.clientX, y: event.clientY };
+    clearTimeout(hold);
+    hold = window.setTimeout(then, 550);
+  });
+  target.addEventListener("pointermove", (event) => {
+    if (Math.hypot(event.clientX - at.x, event.clientY - at.y) > 6) clearTimeout(hold);
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) target.addEventListener(type, () => clearTimeout(hold));
+  target.addEventListener("contextmenu", (event) => event.preventDefault());
+}
+
+/** Draw a lane's last seconds into its canvas, the newest at the right. */
+function drawTrace(canvas: HTMLCanvasElement, trace: Trace, least: number, ink: string): void {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (w === 0 || h === 0) return;
+  const dpr = window.devicePixelRatio || 1;
+  const pw = Math.round(w * dpr);
+  const ph = Math.round(h * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  const g = canvas.getContext("2d");
+  if (g === null) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const heights = trace.heights(least);
+  if (heights.length < 2) return;
+  const step = w / (trace.samples.length - 1);
+  g.beginPath();
+  heights.forEach((v, i) => {
+    const x = w - (heights.length - 1 - i) * step;
+    const y = h - 2 - v * (h - 4);
+    if (i === 0) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  });
+  g.strokeStyle = ink;
+  g.lineWidth = 1.5;
+  g.lineJoin = "round";
+  g.stroke();
+}
+
+/** A pad for an input given by gesture: held while pressed, by each finger, and by the keyboard. */
+function padFor(input: string, hooks: InspectorHooks, updates: ((live: LiveEntity) => void)[]): HTMLElement {
+  const pad = el("button", "pad", icon(shapeIcon(wordOf(input)?.shape)), input);
+  pad.title = wordOf(input)?.meaning ?? "";
+  pad.type = "button";
+  pad.setAttribute("aria-label", `${input} pad: hold to give ${input}`);
+  pad.setAttribute("aria-pressed", "false");
+  const shown = (down: boolean) => {
+    pad.classList.toggle("down", down);
+    pad.setAttribute("aria-pressed", String(down));
+  };
+  // Each finger holds on its own, and is let go of when it lifts anywhere:
+  // the pad may be rebuilt meanwhile, by an edit, and keep the hold (38.M1, 38.L4).
+  pad.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    const owner = `pad ${event.pointerId}`;
+    pad.setPointerCapture(event.pointerId);
+    shown(true);
+    hooks.pad(input, true, owner);
+    const lift = (up: PointerEvent) => {
+      if (up.pointerId !== event.pointerId) return;
+      window.removeEventListener("pointerup", lift, true);
+      window.removeEventListener("pointercancel", lift, true);
+      hooks.pad(input, false, owner);
+      if (pad.isConnected) shown(false);
+    };
+    window.addEventListener("pointerup", lift, true);
+    window.addEventListener("pointercancel", lift, true);
+  });
+  const keyUp = () => {
+    hooks.pad(input, false, "pad key");
+    shown(false);
+  };
+  pad.addEventListener("keydown", (event) => {
+    if ((event.key !== " " && event.key !== "Enter") || event.repeat) return;
+    event.preventDefault();
+    shown(true);
+    hooks.pad(input, true, "pad key");
+  });
+  pad.addEventListener("keyup", (event) => {
+    if (event.key === " " || event.key === "Enter") keyUp();
+  });
+  pad.addEventListener("blur", keyUp);
+  // A rebuilt pad, or one held some other way, shows as held.
+  let showing = false;
+  updates.push(() => {
+    const now = hooks.held(input);
+    if (now !== showing) shown((showing = now));
+  });
+  return pad;
+}
+
 /** A property with one of its numbers changed, or why it can't be (28.4, 28.5). */
 function edit(spec: Property, key: "rest" | "min" | "max", value: number): Property | string {
   if (!Number.isFinite(value)) return "not a number";

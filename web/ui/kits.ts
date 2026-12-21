@@ -17,7 +17,10 @@
 // One kit is loaded at a time, kept in the page's storage ("stimmy.kit"); with
 // none, the pad has every sound, as before kits. A kit on another scene loads
 // by moving the page to that scene; what it then does (its tempo, the sounds
-// it starts, Undo) is carried across the reload in the session's storage.
+// it starts, the loops it stopped) is carried across the reload in the
+// session's storage. Loading a kit offers no Undo: it changes what is in
+// view, not the person's things, and the picker is the way back. Undo is kept
+// for what deleting or changing takes away (a kit deleted).
 
 import { changed, checkKit, clampTempo, colourOf, listed, moved, STARTERS, TEMPO, withoutSound, withSound, withStart, type Kit, type Starter } from "../sources/kits.ts";
 import type { SoundStore } from "../audio/store.ts";
@@ -79,12 +82,11 @@ export interface Kits {
 
 const LOADED = "stimmy.kit";
 const ARRIVING = "stimmy.kitArriving";
-/** Seconds the toast and its Undo stay. */
+/** Seconds the toast (and a delete's Undo) stays. */
 const TOAST_FOR = 6000;
 
-/** What a kit loaded across a reload carries: the kit it replaced, the mode it was loaded in, and how many loops stopped. */
+/** What a kit loaded across a reload carries: the mode it was loaded in, and how many loops stopped. */
 interface Arriving {
-  readonly from: string | null;
   readonly mode: "edit" | "play";
   readonly loops: number;
 }
@@ -133,7 +135,7 @@ export function createKits(hooks: KitsHooks): Kits {
   };
   const put = (kit: Kit) => store?.putKit(kit).catch(() => toast(`Couldn't keep ${kit.name}: this device's storage may be full.`));
 
-  // ---- The toast: what a load did, with Undo ----
+  // ---- The toast: what was lost or went wrong; Undo only for a delete ----
   const toastBox = el("div", "kit-toast");
   toastBox.setAttribute("role", "status");
   toastBox.hidden = true;
@@ -201,14 +203,13 @@ export function createKits(hooks: KitsHooks): Kits {
         kit = starter === undefined ? target : await make(starter);
       }
       if (target !== undefined && kit === undefined) return;
-      const from = loadedId ?? null;
       const loops = hooks.loops();
       setLoaded(kit?.id);
       if (kit !== undefined && kit.scene !== hooks.scene) {
         try {
-          sessionStorage.setItem(ARRIVING, JSON.stringify({ from, mode: document.body.dataset.mode === "play" ? "play" : "edit", loops } satisfies Arriving));
+          sessionStorage.setItem(ARRIVING, JSON.stringify({ mode: document.body.dataset.mode === "play" ? "play" : "edit", loops } satisfies Arriving));
         } catch {
-          /* storage refused: it loads without Undo */
+          /* storage refused: it loads without its note or mode */
         }
         hooks.switchScene(kit.scene);
         return;
@@ -216,7 +217,8 @@ export function createKits(hooks: KitsHooks): Kits {
       hooks.apply(kit);
       show();
       hooks.changed();
-      if (!quiet) toast(`${kit?.name ?? "All sounds"} loaded${loops > 0 ? ` · ${plural(loops, "loop")} stopped` : ""}`, () => void load(byId(from) ?? undefined));
+      // The chip and the list say what is loaded: a note only for what was lost, the loops stopped.
+      if (!quiet && loops > 0) toast(`${kit?.name ?? "All sounds"} loaded · ${plural(loops, "loop")} stopped`);
     } finally {
       busy = false;
     }
@@ -507,7 +509,7 @@ export function createKits(hooks: KitsHooks): Kits {
   const showPicker = () => {
     const loops = hooks.loops();
     warn.hidden = loops === 0;
-    warn.textContent = `${plural(loops, "loop")} ${loops === 1 ? "is" : "are"} playing. Loading another kit stops ${loops === 1 ? "it" : "them"}; Undo brings this kit back, without its loops.`;
+    warn.textContent = `${plural(loops, "loop")} ${loops === 1 ? "is" : "are"} playing. Loading another kit stops ${loops === 1 ? "it" : "them"}.`;
     const { yours, starters } = listed(kits);
     const card = (entry: Kit | Starter | undefined) => {
       const on = entry === undefined ? loadedId === undefined : isLoaded(entry);
@@ -581,7 +583,7 @@ export function createKits(hooks: KitsHooks): Kits {
       if (arriving !== undefined && kit !== undefined) {
         const starting = kit.pad.filter((entry) => entry.starts && nameOf(entry.sound) !== undefined).map((entry) => entry.sound);
         if (starting.length > 0) hooks.start(starting);
-        toast(`${kit.name} loaded${arriving.loops > 0 ? ` · ${plural(arriving.loops, "loop")} stopped` : ""}`, () => void load(byId(arriving.from)));
+        if (arriving.loops > 0) toast(`${kit.name} loaded · ${plural(arriving.loops, "loop")} stopped`);
       } else if (kept === null && kits.length === 0 && hooks.sounds().length === 0) {
         // A new person: Soft, so the pad is never empty. Only on its own scene: a page asked for another stays on it.
         const soft = STARTERS[0]!;

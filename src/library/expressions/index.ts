@@ -3,6 +3,7 @@
 //
 //   ramp   a building block: on start, from where it is to a value, then done
 //   pulse  rise, then fall: two ramps, the first's done starting the second
+//   follows  what drives it, as it is: an input linked straight to a property
 
 import type { ExpressionDefinition } from "../../scene/index.ts";
 
@@ -208,4 +209,18 @@ export const SWING = {
     isSettling: { preset: "gate", input: "amount=settle" },
     calming: { op: "multiply", a: "isSettling.on", b: 1 },
   },
+} as const satisfies ExpressionDefinition;
+
+/**
+ * What drives it, as it is: a level or a direction linked straight to a
+ * property, at an amount (docs/mockups/links.html). The plainest motion, so
+ * that every link, from an input as from a breathing, is a behaviour.
+ */
+export const FOLLOWS = {
+  about: "moves with what drives it, as it is",
+  label: "follows",
+  inputs: { value: "level" },
+  outputs: { amount: "level" },
+  knobs: {},
+  nodes: { amount: { op: "add", a: "value", b: 0 } },
 } as const satisfies ExpressionDefinition;

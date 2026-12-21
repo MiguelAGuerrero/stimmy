@@ -17,22 +17,26 @@
 // properties like a disc's radius, so whatever moves the entity can move its
 // sound, and one state can shape both (docs/sound-component-plan.md). The
 // audio renderer (web/audio/voices.ts) plays it; the drawing leaves it out.
+//
+// Each property says which of the Inspector's sections it is in (Transform,
+// Shape, Appearance, Sound; Shape when not said), and whether it is rare
+// enough to fold under Advanced (docs/mockups/lanes.html).
 
 import type { ComponentKind, PropertyKind } from "../scene/index.ts";
 
 /** What every component has: where it sits relative to its entity, and how large. */
 export const PLACE: Readonly<Record<string, PropertyKind>> = {
-  x: { type: "length", rest: 0, label: "across", about: "across from the entity's centre" },
-  y: { type: "length", rest: 0, label: "down", about: "down from the entity's centre" },
-  scale: { type: "number", rest: 1, range: { min: 0, max: 10 }, about: "its lengths, multiplied" },
-  angle: { type: "angle", rest: 0, label: "turn", about: "its turn in degrees, clockwise; what is nested in it turns with it" },
+  x: { type: "length", rest: 0, label: "across", section: "transform", about: "across from the entity's centre" },
+  y: { type: "length", rest: 0, label: "down", section: "transform", about: "down from the entity's centre" },
+  scale: { type: "number", rest: 1, range: { min: 0, max: 10 }, section: "transform", about: "its lengths, multiplied" },
+  angle: { type: "angle", rest: 0, label: "turn", section: "transform", about: "its turn in degrees, clockwise; what is nested in it turns with it" },
 };
 
 /** A colour in OKLCH, one property per channel: lightness, chroma, and hue in degrees (it wraps). */
 const colour = (name: string, l: number, c: number, h: number): Record<string, PropertyKind> => ({
-  [`${name}.l`]: { type: "amount", rest: l, range: { min: 0, max: 1 }, about: `${name}: lightness` },
-  [`${name}.c`]: { type: "number", rest: c, range: { min: 0, max: 0.37 }, about: `${name}: chroma` },
-  [`${name}.h`]: { type: "angle", rest: h, about: `${name}: hue` },
+  [`${name}.l`]: { type: "amount", rest: l, range: { min: 0, max: 1 }, section: "appearance", about: `${name}: lightness` },
+  [`${name}.c`]: { type: "number", rest: c, range: { min: 0, max: 0.37 }, section: "appearance", about: `${name}: chroma` },
+  [`${name}.h`]: { type: "angle", rest: h, section: "appearance", about: `${name}: hue` },
 });
 
 export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
@@ -51,7 +55,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     about: "a thin glowing outline",
     properties: {
       radius: { type: "length", rest: 80, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to the line" },
-      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", about: "how visible it is" },
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
       ...colour("fill", 0.812, 0.086, 258.2),
     },
     reach: "radius",
@@ -62,8 +66,8 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
   glow: {
     about: "soft light: it lightens what is inside its reach, and fades outward from there",
     properties: {
-      radius: { type: "length", rest: 0, range: { min: 0, max: 1000 }, label: "starts at", about: "where its light starts to fade" },
-      strength: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "brightness", about: "how bright it is" },
+      radius: { type: "length", rest: 0, range: { min: 0, max: 1000 }, label: "starts at", advanced: true, about: "where its light starts to fade" },
+      strength: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "brightness", section: "appearance", about: "how bright it is" },
       spread: { type: "length", rest: 27, range: { min: 1, max: 500 }, about: "how far out it fades to a third" },
       ...colour("fill", 0.812, 0.086, 258.2),
     },
@@ -77,7 +81,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     properties: {
       length: { type: "length", rest: 80, range: { min: 0, max: 2000 }, about: "from its place to its end, along its turn" },
       width: { type: "length", rest: 2, range: { min: 0.5, max: 200 }, about: "how thick it is" },
-      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", about: "how visible it is" },
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
       ...colour("fill", 0.812, 0.086, 258.2),
     },
     reach: "length",
@@ -91,7 +95,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to a corner" },
       sides: { type: "number", rest: 6, range: { min: 3, max: 12 }, about: "how many sides (corners, for a star): rounded to a whole number" },
       star: { type: "amount", rest: 0, range: { min: 0, max: 0.95 }, about: "how far between the corners are drawn in: 0 a polygon, toward 1 a sharp star" },
-      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", about: "how visible it is" },
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
       ...colour("fill", 0.812, 0.086, 258.2),
     },
     reach: "radius",
@@ -102,15 +106,15 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
   voice: {
     about: "a sound that plays while its entity is in the scene: a tone (or noise) through a low-pass filter, silent at rest, and a note plucked at each event that strikes it; move its loudness, pitch and brightness as you would a disc's size",
     properties: {
-      level: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "loudness", about: "how loud it is: 0 silent" },
-      note: { type: "number", rest: 57, range: { min: 24, max: 96 }, label: "pitch", about: "its pitch, as a MIDI note (60 is middle C, 69 is A4); between notes it glides" },
-      bright: { type: "number", rest: 1200, range: { min: 100, max: 12000 }, label: "brightness", about: "the filter's cutoff, in hertz: low is dark and soft, high is bright" },
-      edge: { type: "number", rest: 1, range: { min: 0.5, max: 15 }, about: "the filter's resonance: a ring at the cutoff" },
-      wobble: { type: "number", rest: 0, range: { min: 0, max: 2 }, about: "a wobble of the pitch, ± semitones: 0, none" },
-      rate: { type: "number", rest: 5, range: { min: 0.2, max: 24 }, label: "wobble speed", about: "the wobble's speed, in hertz" },
-      wave: { type: "number", rest: 1, range: { min: 0, max: 4 }, about: "its tone: 0 sine, 1 triangle, 2 square, 3 sawtooth, 4 noise; rounded to a whole number" },
-      strike: { type: "amount", rest: 0.8, range: { min: 0, max: 1 }, label: "pluck", about: "how loud a struck note is: the voice is struck by the events its use names (`strikes`), at its pitch and brightness" },
-      ring: { type: "number", rest: 0.6, range: { min: 0.05, max: 4 }, about: "seconds a struck note takes to fade" },
+      level: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "sound", label: "loudness", about: "how loud it is: 0 silent" },
+      note: { type: "number", rest: 57, range: { min: 24, max: 96 }, section: "sound", label: "pitch", about: "its pitch, as a MIDI note (60 is middle C, 69 is A4); between notes it glides" },
+      bright: { type: "number", rest: 1200, range: { min: 100, max: 12000 }, section: "sound", label: "brightness", about: "the filter's cutoff, in hertz: low is dark and soft, high is bright" },
+      edge: { type: "number", rest: 1, range: { min: 0.5, max: 15 }, section: "sound", advanced: true, about: "the filter's resonance: a ring at the cutoff" },
+      wobble: { type: "number", rest: 0, range: { min: 0, max: 2 }, section: "sound", advanced: true, about: "a wobble of the pitch, ± semitones: 0, none" },
+      rate: { type: "number", rest: 5, range: { min: 0.2, max: 24 }, section: "sound", advanced: true, label: "wobble speed", about: "the wobble's speed, in hertz" },
+      wave: { type: "number", rest: 1, range: { min: 0, max: 4 }, section: "sound", advanced: true, about: "its tone: 0 sine, 1 triangle, 2 square, 3 sawtooth, 4 noise; rounded to a whole number" },
+      strike: { type: "amount", rest: 0.8, range: { min: 0, max: 1 }, section: "sound", advanced: true, label: "pluck", about: "how loud a struck note is: the voice is struck by the events its use names (`strikes`), at its pitch and brightness" },
+      ring: { type: "number", rest: 0.6, range: { min: 0.05, max: 4 }, section: "sound", advanced: true, about: "seconds a struck note takes to fade" },
     },
     heard: true,
     glyph: "♪",

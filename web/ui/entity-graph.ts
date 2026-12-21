@@ -384,9 +384,9 @@ export interface KnobPage {
 /**
  * The knobs of `live`, a page per component in the order written: each of its
  * kind's properties, a colour as one. Its place (x, y, scale) shows only when
- * something drives it.
+ * something drives it, or `everyPlace` asks for it (the Inspector's lanes).
  */
-export function knobPages(live: LiveEntity, registry: Registry): KnobPage[] {
+export function knobPages(live: LiveEntity, registry: Registry, everyPlace = false): KnobPage[] {
   const driven = new Set(live.entity.patch.links.map((link) => link.to));
   const place = new Set(Object.keys(registry.place ?? {}));
   return Object.entries(live.definition.components ?? {}).map(([component, use]) => {
@@ -410,7 +410,7 @@ export function knobPages(live: LiveEntity, registry: Registry): KnobPage[] {
       }
       done.add(key);
       const id = `${component}.${key}`;
-      if (place.has(key) && !driven.has(id)) continue;
+      if (place.has(key) && !driven.has(id) && !everyPlace) continue;
       knobs.push({
         property: id, component, label: property.label ?? key, type: property.type, rest: property.rest,
         ...(property.about === undefined ? {} : { about: property.about }),

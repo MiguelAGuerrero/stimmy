@@ -86,6 +86,16 @@ export function whenSettled(then: () => void): void {
   if (held === 0) then();
   else if (!after.includes(then)) after.push(then);
 }
+/** Hold the panels as a thumb does, for a drag of another kind (a link's tag, web/ui/inspector.ts); call what it returns to let go. */
+export function grab(): () => void {
+  held++;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    released();
+  };
+}
 function released(): void {
   held = Math.max(held - 1, 0);
   if (held > 0) return;

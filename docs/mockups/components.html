@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>stimmy: Components, compositions as functions</title>
+<style>
+  /* The editor's grid and type scale (docs/mockups/ui-cleanup.html). */
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+    --row: 44px; --r1: 6px; --r2: 10px;
+    --t-label: 11px; --t-body: 13px; --t-title: 15px; --t-head: 20px;
+    --bg: #07080d; --panel: #0d0e16; --raised: #141623; --line: #23263a; --line2: #2f3350;
+    --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080; --accent: #7f95ff;
+    --b1: #ffc46b; --b2: #b08cff; --b3: #6bdfb0; --b4: #ff8c9a; --param: #7fb0ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #05060a; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 var(--s2); font-size: 22px; font-weight: 600; }
+  h2 { margin: 48px 0 var(--s2); font-size: 17px; font-weight: 600; }
+  .lead { max-width: 1100px; margin: 0 0 var(--s6); color: var(--dim); font-size: 14px; }
+  .lead b { color: var(--text); }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { width: 390px; margin-top: var(--s3); color: var(--dim); font-size: 12.5px; }
+  figcaption b { color: var(--text); }
+  figcaption .n { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: var(--accent); color: #0b0c14; font-weight: 700; font-size: 11px; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  code, .mono { font: 12px ui-monospace, monospace; }
+
+  .phone { position: relative; width: 390px; height: 844px; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); border: 1px solid #1c1f30; border-radius: 28px; }
+  .top { flex: none; display: flex; align-items: center; gap: var(--s2); height: 52px; padding: 0 var(--s3); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top .mode { display: flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); }
+  .top .title { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; }
+  .top .title small { margin-left: var(--s1); color: var(--dim); font-weight: 400; font-size: var(--t-body); }
+  .scene { position: relative; flex: none; height: 330px; background: #000; }
+  .scene canvas { display: block; width: 390px; height: 330px; }
+  .drawer { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; }
+  .tabbar { flex: none; display: flex; height: 64px; background: var(--panel); border-top: 1px solid var(--line); }
+  .tabbar span { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10px; color: var(--faint); border-top: 2px solid transparent; }
+  .tabbar span.on { color: var(--text); border-top-color: var(--accent); }
+
+  .crumbs { flex: none; display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 var(--s2) 0 var(--s3); border-bottom: 1px solid var(--line); }
+  .crumb { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 var(--s2); border-radius: var(--r1); white-space: nowrap; color: var(--dim); font-size: var(--t-body); }
+  .crumb.here { color: var(--text); background: var(--raised); font-weight: 600; }
+  .sep { color: var(--faint); }
+  .grow { flex: 1; }
+  .tool { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r1); color: var(--dim); }
+  .body { flex: 1; min-height: 0; overflow: hidden; padding: var(--s2) var(--s3); }
+  .sub-h { display: flex; align-items: center; gap: var(--s2); margin: var(--s2) 0 var(--s1); color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .sub-h .grow { flex: 1; }
+  .sub-h .act { color: var(--accent); text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }
+
+  /* The components tree: shapes and arrangements as folder rows. */
+  .tree .r { display: grid; grid-template-columns: 22px 1fr auto 28px; align-items: center; gap: 6px; height: 40px; padding: 0 var(--s1) 0 calc(var(--s2) + var(--d, 0) * 18px); border-bottom: 1px solid #171a28; font-size: var(--t-body); }
+  .tree .r small { color: var(--faint); font-size: var(--t-label); }
+  .tree .r .k { font: 11px ui-monospace, monospace; color: var(--dim); }
+  .tree .r.arr { background: #10121c; font-weight: 600; }
+  .tree .r.arr .k { color: var(--b1); }
+  .tree .r.sel { background: #1d2140; box-shadow: inset 2px 0 0 var(--accent); }
+  .tree .r .go { color: var(--faint); }
+  .tree .r canvas { width: 22px; height: 22px; }
+  .add { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; margin-top: var(--s2); border: 1px dashed var(--line2); border-radius: var(--r2); color: var(--accent); font-size: var(--t-body); }
+  .total { margin-top: var(--s2); display: flex; justify-content: space-between; color: var(--faint); font-size: var(--t-label); }
+  .meter { height: 4px; margin-top: 4px; border-radius: 2px; background: #1c1f30; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--b3); }
+
+  /* An arrangement opened: its count, then its chain of steps. */
+  .count { display: flex; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--s3); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); }
+  .count b { font: 600 18px ui-monospace, monospace; }
+  .count .pm { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: var(--r1); color: var(--dim); }
+  .fixed { padding: 1px 6px; border-radius: 8px; background: #1d2a26; color: var(--b3); font-size: 10px; font-weight: 600; letter-spacing: .03em; }
+  .live { padding: 1px 6px; border-radius: 8px; background: #2a1d38; color: var(--b2); font-size: 10px; font-weight: 600; letter-spacing: .03em; }
+  .chain { position: relative; margin-top: var(--s2); }
+  .stepc { position: relative; margin: 0 0 6px; padding: var(--s2) var(--s3); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); }
+  .stepc.open { border-color: var(--accent); }
+  .stepc .h { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-body); }
+  .stepc .h .verb { color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; width: 44px; }
+  .stepc .h b { font-weight: 600; }
+  .stepc .h small { margin-left: auto; color: var(--dim); font: 11px ui-monospace, monospace; }
+  .stepc .fn { margin-top: 4px; color: var(--faint); font: 11px ui-monospace, monospace; }
+  .stepc canvas.prev { position: absolute; right: 8px; top: 8px; width: 56px; height: 56px; border-radius: 6px; background: #07080d; }
+  .knob { display: grid; grid-template-columns: 62px 1fr 84px; align-items: center; gap: var(--s2); height: 30px; font-size: 12px; color: var(--dim); }
+  .knob .v { font: 11.5px ui-monospace, monospace; color: var(--text); text-align: right; white-space: nowrap; }
+  .rail { position: relative; height: 22px; }
+  .rail::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 2px; background: #1c1f30; }
+  .rail .fill { position: absolute; left: 0; top: 9px; height: 4px; border-radius: 2px; background: #4b5bc4; }
+  .rail .thumb { position: absolute; top: 2px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: #dfe4ff; }
+  .rail .mod { position: absolute; top: 8px; height: 6px; border-radius: 3px; background: var(--b2); opacity: .8; }
+  .plus { display: flex; justify-content: center; margin: -2px 0 4px; color: var(--faint); }
+  .plus span { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px dashed var(--line2); border-radius: 50%; color: var(--accent); font-size: 14px; line-height: 1; }
+  .dots { display: flex; align-items: flex-end; gap: 3px; height: 30px; margin-top: 4px; padding: 0 2px; }
+  .dots i { flex: 1; border-radius: 2px 2px 0 0; background: var(--b1); opacity: .8; }
+
+  /* The add sheet. */
+  .over { position: absolute; left: 0; right: 0; bottom: 0; top: 70px; z-index: 6; display: flex; flex-direction: column; background: #121422; border-top: 1px solid #3a4170; border-radius: 14px 14px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.7); }
+  .over .grab { width: 36px; height: 4px; margin: 8px auto 4px; border-radius: 2px; background: var(--line2); }
+  .over .oh { display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s4) var(--s2); font-size: var(--t-title); font-weight: 600; }
+  .over .oh small { color: var(--dim); font-weight: 400; font-size: var(--t-body); }
+  .over .list { flex: 1; min-height: 0; overflow: hidden; padding: 0 var(--s3); }
+  .gh { margin: var(--s2) var(--s1) 6px; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); font-size: 11px; color: var(--dim); }
+  .cell canvas { width: 52px; height: 52px; }
+  .cell.cur { border-color: var(--accent); color: var(--text); background: #1a1e36; }
+  .recipe { display: flex; flex-direction: column; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; }
+  .recipe canvas { width: 100%; height: 104px; background: #000; }
+  .recipe span { padding: 5px 8px; font-size: 12px; }
+  .recipe span small { display: block; color: var(--faint); font-size: 10.5px; }
+  .recipe.cur { border-color: var(--accent); box-shadow: 0 0 0 2px #7f95ff33; }
+
+  /* The formula step. */
+  .field { display: flex; align-items: center; gap: var(--s2); height: 40px; margin-bottom: 6px; padding: 0 var(--s3); background: #0a0b12; border: 1px solid var(--line2); border-radius: var(--r1); font: 13px ui-monospace, monospace; }
+  .field.focus { border-color: var(--accent); box-shadow: 0 0 0 2px #7f95ff33; }
+  .field .lhs { color: var(--b1); }
+  .field .caret { display: inline-block; width: 1.5px; height: 16px; background: var(--accent); vertical-align: -3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 var(--s2); }
+  .chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border: 1px solid var(--line2); border-radius: 14px; background: var(--raised); font: 12px ui-monospace, monospace; }
+  .chip small { color: var(--faint); font: 10.5px system-ui, sans-serif; }
+  .chip.k { border-color: #4b5bc4; color: #c9d2ff; }
+  .chip.f { color: var(--b3); }
+  .ok { display: flex; align-items: center; gap: 6px; color: var(--b3); font-size: 11.5px; }
+
+  /* Boards. */
+  .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 24px; max-width: 1240px; }
+  .card { padding: var(--s4); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+  .card h3 { margin: 0 0 var(--s1); font-size: var(--t-title); }
+  .card p { margin: 0 0 var(--s3); color: var(--dim); font-size: 12.5px; }
+  .card p b { color: var(--text); }
+  .card pre { margin: 0; padding: var(--s3); background: #0a0b12; border: 1px solid var(--line); border-radius: var(--r2); font: 11.5px/1.5 ui-monospace, monospace; color: var(--dim); white-space: pre-wrap; }
+  .card pre b { color: var(--text); font-weight: 600; }
+  .forms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .forms div { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: var(--dim); }
+  .forms canvas { width: 72px; height: 72px; }
+  .forms code { font-size: 9.5px; color: var(--faint); }
+  .questions { max-width: 1000px; color: var(--dim); font-size: 13.5px; }
+  .questions li { margin-bottom: var(--s2); }
+  .questions b { color: var(--text); }
+  .strip { display: flex; gap: 6px; align-items: center; }
+  .strip canvas { width: 108px; height: 108px; background: #000; border-radius: 8px; border: 1px solid var(--line); }
+  .strip .arrow { color: var(--faint); font-size: 18px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="play" viewBox="0 0 20 20"><path d="M6 4l10 6-10 6z" fill="currentColor"/></symbol>
+    <symbol id="chev" viewBox="0 0 20 20"><path d="M8 5l5 5-5 5"/></symbol>
+    <symbol id="down" viewBox="0 0 20 20"><path d="M5 8l5 5 5-5"/></symbol>
+    <symbol id="add" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="dice" viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="3"/><circle cx="7" cy="7" r="1" fill="currentColor"/><circle cx="13" cy="13" r="1" fill="currentColor"/><circle cx="10" cy="10" r="1" fill="currentColor"/></symbol>
+    <symbol id="mutate" viewBox="0 0 20 20"><path d="M3 14c3 0 3-8 7-8s4 8 7 8"/><path d="M14 4l3 2-3 2"/></symbol>
+    <symbol id="inspect" viewBox="0 0 20 20"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="8" cy="5" r="1.6" fill="currentColor"/><circle cx="13" cy="10" r="1.6" fill="currentColor"/><circle cx="7" cy="15" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="graph" viewBox="0 0 20 20"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="14" r="2"/><circle cx="15" cy="10" r="2"/><path d="M7 6.5l6 2.8M7 13.5l6-2.8"/></symbol>
+    <symbol id="sound" viewBox="0 0 20 20"><path d="M3 10h1M6 6v8M9 3v14M12 7v6M15 5v10M18 9v2"/></symbol>
+    <symbol id="back" viewBox="0 0 20 20"><path d="M12 5l-5 5 5 5"/></symbol>
+    <symbol id="close" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></symbol>
+    <symbol id="grip" viewBox="0 0 20 20"><circle cx="8" cy="6" r="1" fill="currentColor"/><circle cx="12" cy="6" r="1" fill="currentColor"/><circle cx="8" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="10" r="1" fill="currentColor"/><circle cx="8" cy="14" r="1" fill="currentColor"/><circle cx="12" cy="14" r="1" fill="currentColor"/></symbol>
+    <symbol id="fx" viewBox="0 0 20 20"><path d="M7 16c2 0 2-12 5-12M6 9h6M12 11l4 5M16 11l-4 5"/></symbol>
+  </defs>
+</svg>
+
+<h1>Components: compositions as functions</h1>
+<p class="lead"><b>Proposed, not built.</b> The plan is <code>docs/components-plan.md</code>. The owner: "something to quickly make aesthetically pleasing concepts"; "layouts, and you assign components to each, or generators like spirals, waves, or tessellators that create an amount of components", "applied recursively"; and then: "taste is functional expression … ultimately it allows any placement of x, y. We just have tools to make that easier." Counts are fixed, shapes are parametric, it lives in the Inspector as <b>Components</b>, and recipes are not hard-coded: "just pre-built expressions or formulas … part of a larger library and specification". Every picture on this page is drawn from the model it describes: an arrangement is a count and a chain of functions of each copy's numbers.</p>
+
+<div class="row">
+<figure>
+  <div class="phone">
+    <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Mandala <small>Edit</small></span></div>
+    <div class="scene"><canvas id="s1" width="780" height="660"></canvas></div>
+    <div class="drawer">
+      <div class="crumbs"><span class="crumb here">Mandala</span><span class="grow"></span><span class="tool"><svg class="i"><use href="#dice"/></svg></span></div>
+      <div class="body">
+        <div class="sub-h">Components <span class="grow"></span><span class="act">+ Add</span></div>
+        <div class="tree" id="tree1"></div>
+        <div class="total"><span>682 copies drawn, fixed</span><span>budget 2,000</span></div>
+        <div class="meter"><i style="width:34%"></i></div>
+      </div>
+    </div>
+    <div class="tabbar"><span><svg class="i"><use href="#graph"/></svg>Graph</span><span class="on"><svg class="i"><use href="#inspect"/></svg>Inspector</span><span><svg class="i"><use href="#sound"/></svg>Sounds</span></div>
+  </div>
+  <figcaption><span class="n">1</span><b>The Components section of the Inspector.</b> An entity's components are a tree. A row is a <b>shape</b> (a disc, a ring, a form …) or an <b>arrangement</b> (amber, its count beside it), which holds components of its own, which can be arrangements again: <i>bloom</i> is 6 rings of 6 of 6 dots, 216 in all. The foot counts what is drawn against a budget, since nesting multiplies. Counts are fixed when the scene is built, so nothing here needs a pool.</figcaption>
+</figure>
+
+<figure>
+  <div class="phone">
+    <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Mandala <small>Edit</small></span></div>
+    <div class="scene"><canvas id="s2" width="780" height="660"></canvas></div>
+    <div class="drawer">
+      <div class="crumbs"><span class="crumb">Mandala</span><span class="sep">›</span><span class="crumb here">petals</span><span class="grow"></span><span class="tool"><svg class="i"><use href="#fx"/></svg></span></div>
+      <div class="body">
+        <div class="count"><span style="color:var(--dim)">Count</span><span class="pm">−</span><b>12</b><span class="pm">+</span><span class="grow"></span><span class="fixed">FIXED</span></div>
+        <div class="chain">
+          <div class="stepc" style="padding-right:76px"><canvas class="prev" id="p-ring" width="112" height="112"></canvas>
+            <div class="h"><span class="verb">Place</span><b>Ring</b></div>
+            <div class="fn">angle = t · 360° + start</div>
+            <div class="knob"><span>radius</span><div class="rail"><div class="fill" style="width:44%"></div><div class="mod" style="left:38%;width:14%"></div><div class="thumb" style="left:44%"></div></div><span class="v">88 <span class="live">LIVE</span></span></div>
+          </div>
+          <div class="plus"><span>+</span></div>
+          <div class="stepc"><div class="h"><span class="verb">Turn</span><b>Face out</b><small>+ 0°</small></div></div>
+          <div class="plus"><span>+</span></div>
+          <div class="stepc open"><div class="h"><span class="verb">Vary</span><b>scale</b><small>by t · wave</small></div>
+            <div class="dots" id="d-vary"></div>
+            <div class="knob"><span>from → to</span><div class="rail"><div class="fill" style="left:40%;width:40%"></div><div class="thumb" style="left:40%"></div><div class="thumb" style="left:80%"></div></div><span class="v">0.7–1</span></div>
+          </div>
+          <div class="plus"><span>+</span></div>
+          <div class="stepc"><div class="h"><span class="verb">Vary</span><b>hue</b><small>by t · step 3</small></div></div>
+        </div>
+        <div class="sub-h" style="margin-top:10px">Each copy holds</div>
+        <div class="tree"><div class="r" style="--d:0"><canvas data-form="petal"></canvas><span>petal <small>form</small></span><span class="k">1</span><svg class="i go"><use href="#chev"/></svg></div></div>
+      </div>
+    </div>
+    <div class="tabbar"><span><svg class="i"><use href="#graph"/></svg>Graph</span><span class="on"><svg class="i"><use href="#inspect"/></svg>Inspector</span><span><svg class="i"><use href="#sound"/></svg>Sounds</span></div>
+  </div>
+  <figcaption><span class="n">2</span><b>An arrangement opened: a count and a chain.</b> Each step is a function of the copy's numbers (<code>i</code>, <code>t</code>, <code>u</code>, <code>depth</code>, <code>hash</code>, its parent's) that writes its place or a property. <b>Place</b> sets x and y (a ring, here, previewed at the right), <b>Turn</b> its angle, <b>Vary</b> any property along a curve, its values across the copies shown as bars. Steps read in order, like a DAW's effects chain; + between them inserts one. A knob can be held still or <b>linked</b> like any property (the radius breathes, its swing in violet); the count never can.</figcaption>
+</figure>
+
+<figure>
+  <div class="phone">
+    <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Mandala <small>Edit</small></span></div>
+    <div class="scene"><canvas id="s3" width="780" height="660"></canvas></div>
+    <div class="drawer"></div>
+    <div class="over">
+      <div class="grab"></div>
+      <div class="oh">Add from the library <small>to Mandala</small><span class="grow"></span><svg class="i"><use href="#close"/></svg></div>
+      <div class="list">
+        <div class="gh">Shapes</div>
+        <div class="grid4" id="add-shapes"></div>
+        <div class="gh">Arrangements: a Place entry, or a formula</div>
+        <div class="grid4" id="add-arr"></div>
+        <div class="gh">Compositions: entries that make a tree</div>
+        <div class="grid3" id="add-rec"></div>
+      </div>
+    </div>
+    <div class="tabbar" style="position:relative;z-index:7"><span><svg class="i"><use href="#graph"/></svg>Graph</span><span class="on"><svg class="i"><use href="#inspect"/></svg>Inspector</span><span><svg class="i"><use href="#sound"/></svg>Sounds</span></div>
+  </div>
+  <figcaption><span class="n">3</span><b>+ Add reads the library.</b> Every tile is a library entry, data with knobs, filed by what it makes: <b>shapes</b> (the kinds, and entries that make a form with its numbers: flower, star, petal, squircle), <b>arrangements</b> (Place entries: ring, spiral, grid, hex, line, wave, scatter; or a bare <i>formula</i>), and <b>compositions</b> (entries that make a whole tree). Built-in or saved by a person, they are the same kind of thing. Each thumbnail is drawn by its formulas.</figcaption>
+</figure>
+
+<figure>
+  <div class="phone">
+    <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Weave <small>Edit</small></span></div>
+    <div class="scene"><canvas id="s4" width="780" height="660"></canvas></div>
+    <div class="drawer">
+      <div class="crumbs"><span class="crumb">Weave</span><span class="sep">›</span><span class="crumb">rose</span><span class="sep">›</span><span class="crumb here">Place · formula</span></div>
+      <div class="body">
+        <div class="field"><span class="lhs">x =</span> r · cos(t · k) · cos(t)<span class="caret"></span></div>
+        <div class="field focus"><span class="lhs">y =</span> r · cos(t · k) · sin(t)<span class="caret"></span></div>
+        <div class="ok"><svg class="i"><use href="#chev"/></svg>240 copies placed · every value fixed but r</div>
+        <div class="sub-h">Copy numbers</div>
+        <div class="chips"><span class="chip">i <small>0…239</small></span><span class="chip">n</span><span class="chip">t <small>turn</small></span><span class="chip">u <small>0…1</small></span><span class="chip">hash</span><span class="chip">parent.t</span></div>
+        <div class="sub-h">Knobs <span class="grow"></span><span class="act">+ knob</span></div>
+        <div class="knob"><span>r</span><div class="rail"><div class="fill" style="width:60%"></div><div class="mod" style="left:52%;width:16%"></div><div class="thumb" style="left:60%"></div></div><span class="v">120 <span class="live">LIVE</span></span></div>
+        <div class="knob"><span>k</span><div class="rail"><div class="fill" style="width:35%"></div><div class="thumb" style="left:35%"></div></div><span class="v">7</span></div>
+        <div class="chips" style="margin-top:6px"><span class="chip f">cos</span><span class="chip f">sin</span><span class="chip f">sqrt</span><span class="chip f">mix</span><span class="chip f">wave</span></div>
+      </div>
+    </div>
+    <div class="tabbar"><span><svg class="i"><use href="#graph"/></svg>Graph</span><span class="on"><svg class="i"><use href="#inspect"/></svg>Inspector</span><span><svg class="i"><use href="#sound"/></svg>Sounds</span></div>
+  </div>
+  <figcaption><span class="n">4</span><b>Formula: any x and y.</b> The tools are shorthand; underneath, Place is two functions, and here they are written out: a rose curve of 240 dots, <code>k</code> its petals. The copy numbers and the knobs are chips to tap in. A knob held still lets every copy's place be worked out once when the scene is built; a linked one (r) keeps the formula running, the copies as lanes of one program. Ring, spiral and the rest open into the formula they stand for.</figcaption>
+</figure>
+
+<figure>
+  <div class="phone">
+    <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Sunflower <small>Edit</small></span></div>
+    <div class="scene"><canvas id="s5" width="780" height="660"></canvas></div>
+    <div class="drawer">
+      <div class="crumbs"><span class="crumb here">Sunflower</span><span class="sep">·</span><span class="crumb">library</span><span class="grow"></span><span class="tool"><svg class="i"><use href="#mutate"/></svg></span><span class="tool"><svg class="i"><use href="#dice"/></svg></span></div>
+      <div class="body">
+        <div class="sub-h">Knobs</div>
+        <div class="knob"><span>seeds</span><div class="rail"><div class="fill" style="width:50%"></div><div class="thumb" style="left:50%"></div></div><span class="v">360 <span class="fixed">FIXED</span></span></div>
+        <div class="knob"><span>angle</span><div class="rail"><div class="fill" style="width:72%"></div><div class="thumb" style="left:72%"></div></div><span class="v">137.5°</span></div>
+        <div class="knob"><span>spread</span><div class="rail"><div class="fill" style="width:46%"></div><div class="thumb" style="left:46%"></div></div><span class="v">7.4</span></div>
+        <div class="knob"><span>grow</span><div class="rail"><div class="fill" style="width:30%"></div><div class="thumb" style="left:30%"></div></div><span class="v">0.3</span></div>
+        <div class="knob"><span>hues</span><div class="rail"><div class="fill" style="width:20%"></div><div class="thumb" style="left:20%"></div></div><span class="v">2</span></div>
+        <div class="sub-h">Inside</div>
+        <div class="tree" id="tree5"></div>
+        <div class="add" style="margin-top:10px">Open as components (write the inside out here)</div>
+      </div>
+    </div>
+    <div class="tabbar"><span><svg class="i"><use href="#graph"/></svg>Graph</span><span class="on"><svg class="i"><use href="#inspect"/></svg>Inspector</span><span><svg class="i"><use href="#sound"/></svg>Sounds</span></div>
+  </div>
+  <figcaption><span class="n">5</span><b>A composition in use: a library entry with its knobs.</b> Sunflower is an entry whose inside is a use of another entry, Spiral, at the golden angle (137.5°, which never lines up, so the seeds pack). Its knobs are the ones its entry declares, with their ranges; <b>dice</b> rolls them within those ranges and <b>mutate</b> nudges them, for every entry alike. The use is shared, as an expression's is; <b>Open as components</b> writes the inside out, and selecting any arrangement and keeping it as an entry is the reverse.</figcaption>
+</figure>
+</div>
+
+<h2>The library, each entry a few lines of formulas</h2>
+<div class="board">
+  <div class="card"><h3>Form: one parametric shape</h3>
+    <p>The superformula (Gielis): one radius at each angle, <b>r(θ) = (|cos(mθ/4)|<sup>n2</sup> + |sin(mθ/4)|<sup>n3</sup>)<sup>−1/n1</sup></b>. Shown as friendly knobs: <b>points</b> (m), <b>pinch</b> (n1), <b>round</b> (n2, n3). One kind gives all of these, and any between them, so a petal can be driven into a star.</p>
+    <div class="forms" id="forms"></div>
+  </div>
+  <div class="card"><h3>Entries as data</h3>
+    <p>Only formulas and their expansion are built in. <b>Ring</b> is an entry that sets x and y; <b>Sunflower</b> is an entry whose inside uses another (Spiral). Nested arrangements read their parent's numbers. All of it expands to today's <code>repeats</code> before the entity is built.</p>
+<pre>{ name: <b>"ring"</b>, tags: ["place"],
+  knobs: { radius: { default: 80, min: 0, max: 400 },
+           start:  { default: 0, min: 0, max: 1 } },
+  makes: { set: {
+    x: "radius * cos((t + start) * tau)",
+    y: "radius * sin((t + start) * tau)" } } }
+
+{ name: <b>"sunflower"</b>, tags: ["composition"],
+  knobs: { seeds: { default: 360, whole: true }, spread: …, grow: … },
+  makes: { count: "seeds",
+    steps: [ { use: "spiral", knobs: { spread: "spread" } },
+             { set: { scale: "0.5 + grow * u" } } ],
+    each: { seed: { kind: "form", properties: { radius: 3.4 } } } } }</pre>
+  </div>
+  <div class="card"><h3>A nested arrangement</h3>
+    <p>A count, a chain of steps and what each copy holds, again and again: 6 × 6 × 6 dots.</p>
+<pre>bloom: { arrange: {
+  <b>count</b>: 6,
+  steps: [
+    { use: "ring", knobs: { radius: 92 } },
+    { use: "face out" },
+  ],
+  each: { ring: { arrange: {
+    <b>count</b>: 6,
+    steps: [
+      { use: "ring", knobs: { radius: 28 } },
+      { set: { hue: "parent.t * 0.5" } },
+    ],
+    each: { dot: { arrange: { count: 6, … } } },
+  } } },
+} }</pre>
+  </div>
+  <div class="card"><h3>A chain, step by step</h3>
+    <p>The same 24 copies after each step: placed on a ring, turned to face out, scaled by a wave over <code>t</code>, then a hash of <code>i</code> scatters them a little. Each step only adds a function.</p>
+    <div class="strip" id="strip"></div>
+  </div>
+</div>
+
+<h2>Points of insight</h2>
+<ol class="questions">
+<li><b>Place is a function, the tools are names for it.</b> Cavalry's Duplicator and Distributions, After Effects' repeater and Geometry Nodes' "instance on points" all separate <i>where copies go</i> from <i>what a copy is</i>. Here that is the same idea the expressions plan has: a named function with knobs and an inside you can open; the inside of Ring is <code>x = r·cos(t)</code>, <code>y = r·sin(t)</code>.</li>
+<li><b>Vary is what makes it look good.</b> A ramp of size, a step of hue, an alternation, a wave across the copies: Cavalry calls these behaviours (Stagger, Falloff). Most of what reads as "designed" is one property varied by one copy number.</li>
+<li><b>Fixed counts make the split clean.</b> A count is part of the structure, set when the scene is built; a knob is a value, which may be linked. So "does this need a pool?" has one answer: only if a count changes while it plays, and none does.</li>
+<li><b>Fold what does not move.</b> When every knob of a chain is held still, each copy's place is a constant, worked out once at build time: no nodes per copy, only the shapes. Linking a knob keeps that step as nodes, shared by every copy as lanes (<code>docs/performance-plan.md</code>).</li>
+<li><b>Recipes are library entries, not features.</b> Ring, a form's star and Sunflower differ only in what they make (a step, a shape, a tree). One specification (a name, knobs with ranges, formulas inside) covers all three, and the expressions too, so a new tool or composition is data, never code. Dice and mutate are the synth's gesture, and they work on any entry because its knobs declare their ranges.</li>
+</ol>
+
+<h2>Open questions, with a recommendation each</h2>
+<ol class="questions">
+<li><b>The new kind's name.</b> Recommended: <i>form</i>, so it does not collide with the renderer's word "shape".</li>
+<li><b>Picking a copy in the scene.</b> Recommended: a touch picks the arrangement, a second touch the copy; an edit there changes every copy (it is one definition), and the Inspector says so.</li>
+<li><b>The budget.</b> Recommended: 2,000 copies an entity, the bench's largest measured scene, shown as the meter; adding past it is refused with the count it would make.</li>
+<li><b>Placements.</b> A scene's placement repeat (hex, ring, grid of entities) is the same idea one level up. Recommended: leave it now, and later give it the same Place step.</li>
+<li><b>One library or two.</b> Recommended: one, shared with expressions, filtered by what an entry makes.</li>
+<li><b>The formula's language.</b> Recommended: arithmetic, the copy numbers, the knobs, and cos, sin, sqrt, mix, wave, hash; parsed to plain data, never evaluated as code.</li>
+</ol>
+
+<script>
+// ----------------------------------------------------------------- the model
+const TAU = Math.PI * 2;
+// A deterministic hash of a number to 0..1: scatter without randomness.
+const hash = (x) => { const s = Math.sin(x * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+// The superformula's radius at an angle.
+function sf(p, th) {
+  if (!p.m) return 1;
+  const a = Math.abs(Math.cos(p.m * th / 4)), b = Math.abs(Math.sin(p.m * th / 4));
+  return Math.pow(Math.pow(a, p.n2) + Math.pow(b, p.n3), -1 / p.n1);
+}
+const FORMS = {
+  circle:   { m: 0 },
+  flower:   { m: 6, n1: 1, n2: 1, n3: 1 },
+  star:     { m: 5, n1: 0.6, n2: 0.6, n3: 0.6 },
+  petal:    { m: 2, n1: 1, n2: 4, n3: 8 },
+  squircle: { m: 4, n1: 12, n2: 12, n3: 12 },
+  gear:     { m: 16, n1: 0.5, n2: 0.5, n3: 16 },
+  blob:     { m: 3, n1: 4.5, n2: 10, n3: 10 },
+  drop:     { m: 1, n1: 0.5, n2: 0.5, n3: 0.5 },
+};
+const formPeak = {};
+for (const [k, p] of Object.entries(FORMS)) { let mx = 0; for (let j = 0; j < 720; j++) mx = Math.max(mx, sf(p, j / 720 * TAU)); formPeak[k] = mx; }
+
+// Place functions: a copy's numbers and the knobs to x, y.
+const PLACE = {
+  ring:   (c, k) => ({ x: k.radius * Math.cos(c.t * TAU + (k.start || 0)), y: k.radius * Math.sin(c.t * TAU + (k.start || 0)) }),
+  spiral: (c, k) => { const a = c.i * (k.angle || 137.508) * Math.PI / 180, r = k.spread * Math.sqrt(c.i + 0.5); return { x: r * Math.cos(a), y: r * Math.sin(a) }; },
+  grid:   (c, k) => { const col = c.i % k.cols, row = Math.floor(c.i / k.cols); return { x: (col - (k.cols - 1) / 2) * k.gap, y: (row - (Math.ceil(c.n / k.cols) - 1) / 2) * k.gap }; },
+  line:   (c, k) => ({ x: (c.u - 0.5) * k.length, y: 0 }),
+  wave:   (c, k) => ({ x: (c.u - 0.5) * k.length, y: k.height * Math.sin(c.u * TAU * k.cycles) }),
+  scatter:(c, k) => { const a = hash(c.i) * TAU, r = k.radius * Math.sqrt(hash(c.i + 91.3)); return { x: r * Math.cos(a), y: r * Math.sin(a) }; },
+  hex:    (c, k) => { const ring = c.i === 0 ? 0 : Math.ceil((-3 + Math.sqrt(9 + 12 * c.i)) / 6) ; if (ring === 0) return { x: 0, y: 0 }; const start = 3 * ring * (ring - 1) + 1, j = c.i - start, side = Math.floor(j / ring), along = j % ring; const corner = (s) => ({ x: ring * k.gap * Math.cos(s * TAU / 6), y: ring * k.gap * Math.sin(s * TAU / 6) }); const a = corner(side), b = corner(side + 1), f = along / ring; return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; },
+  rose:   (c, k) => { const th = c.t * TAU * (k.wraps || 1); const r = k.r * Math.cos(th * k.k); return { x: r * Math.cos(th), y: r * Math.sin(th) }; },
+};
+// Curves over 0..1 for Vary.
+const CURVE = { linear: (x) => x, wave: (x) => 0.5 - 0.5 * Math.cos(x * TAU * 2), ease: (x) => x * x * (3 - 2 * x), step3: (x) => Math.floor(x * 3) / 3, alt: (x, c) => c.i % 2 };
+
+// Expand an arrangement tree to drawn shapes, each with its frame.
+function expand(node, frame, parent, depth, out) {
+  if (node.shape) { out.push({ ...node, ...frame, depth }); return; }
+  const A = node.arrange;
+  for (let i = 0; i < A.count; i++) {
+    const c = { i, n: A.count, t: i / A.count, u: A.count > 1 ? i / (A.count - 1) : 0, depth, hash: hash(i + depth * 17), parent };
+    let local = { x: 0, y: 0, turn: 0, scale: 1, hue: frame.hue, alpha: frame.alpha };
+    for (const s of A.steps) {
+      if (s.place) Object.assign(local, PLACE[s.place](c, s));
+      if (s.turn === "out") local.turn = Math.atan2(local.y, local.x) * 180 / Math.PI + 90 + (s.plus || 0);
+      if (s.turn === "by") local.turn += s.f(c);
+      if (s.jitter) { local.x += (hash(i * 3.1) - 0.5) * s.jitter; local.y += (hash(i * 7.7) - 0.5) * s.jitter; }
+      if (s.vary) {
+        const x = typeof s.by === "function" ? s.by(c) : s.by === "parent.t" ? (parent ? parent.t : 0) : c[s.by];
+        const v = s.from + (s.to - s.from) * CURVE[s.curve || "linear"](x, c);
+        if (s.vary === "hue") local.hue = (frame.hue + v) % 1; else if (s.vary === "scale") local.scale = v; else if (s.vary === "alpha") local.alpha = v;
+      }
+    }
+    // Compose with the parent's frame: turned and scaled by it.
+    const rad = frame.turn * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad);
+    const f = { x: frame.x + (local.x * cs - local.y * sn) * frame.scale, y: frame.y + (local.x * sn + local.y * cs) * frame.scale, turn: frame.turn + local.turn, scale: frame.scale * local.scale, hue: local.hue, alpha: local.alpha };
+    for (const child of Object.values(node.each)) expand(child, f, c, depth + 1, out);
+  }
+}
+function drawShape(ctx, s, k) {
+  const hue = (s.hue % 1 + 1) % 1, a = s.alpha ?? 1;
+  ctx.save(); ctx.translate(s.x * k, s.y * k); ctx.rotate(s.turn * Math.PI / 180);
+  const R = (s.size || 6) * s.scale * k;
+  if (s.shape === "glow") {
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 2.4);
+    g.addColorStop(0, `hsla(${hue * 360},85%,72%,${0.9 * a})`); g.addColorStop(1, `hsla(${hue * 360},85%,60%,0)`);
+    ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 2.4, 0, TAU); ctx.fill();
+  } else if (s.shape === "line") {
+    ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = `hsla(${hue * 360},80%,70%,${0.6 * a})`; ctx.lineWidth = Math.max(1, 1.2 * k * s.scale); ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -R); ctx.stroke();
+  } else if (s.shape === "ring") {
+    ctx.strokeStyle = `hsla(${hue * 360},70%,70%,${0.7 * a})`; ctx.lineWidth = Math.max(1, 1.4 * k); ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+  } else {
+    const p = FORMS[s.form || "circle"], peak = formPeak[s.form || "circle"];
+    ctx.fillStyle = `hsla(${hue * 360},72%,${s.light || 70}%,${a})`;
+    ctx.beginPath();
+    for (let j = 0; j <= 180; j++) { const th = j / 180 * TAU; const r = sf(p, th) / peak * R; const px = r * Math.cos(th - Math.PI / 2), py = r * Math.sin(th - Math.PI / 2); j ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.closePath();
+    if (s.outline) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = Math.max(1, 1.6 * k); ctx.stroke(); } else ctx.fill();
+  }
+  ctx.restore();
+}
+function render(canvas, tree, { zoom = 1, cx = 0.5, cy = 0.5, bg = true } = {}) {
+  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height;
+  if (bg) { const g = ctx.createRadialGradient(W * cx, H * cy, 0, W * cx, H * cy, Math.max(W, H) * 0.7); g.addColorStop(0, "#111a2e"); g.addColorStop(1, "#000"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  const out = []; for (const node of tree) expand(node, { x: 0, y: 0, turn: 0, scale: 1, hue: node.hue ?? 0.6, alpha: 1 }, null, 0, out);
+  ctx.save(); ctx.translate(W * cx, H * cy);
+  const k = zoom * W / 390;
+  for (const s of out.sort((a, b) => (a.layer || 0) - (b.layer || 0))) drawShape(ctx, s, k);
+  ctx.restore();
+  return out.length;
+}
+const one = (shape) => ({ arrange: { count: 1, steps: [] }, each: { s: shape } });
+
+// --------------------------------------------------------------- the recipes
+const MANDALA = [
+  { hue: 0.62, arrange: { count: 24, steps: [{ place: "ring", radius: 30 }, { turn: "out" }] }, each: { spoke: { shape: "line", size: 120, hue: 0.62, layer: 0 } } },
+  { hue: 0.08, arrange: { count: 6, steps: [{ place: "ring", radius: 112 }, { turn: "out" }] },
+    each: { ring: { arrange: { count: 6, steps: [{ place: "ring", radius: 20 }, { vary: "hue", by: "parent.t", from: 0, to: 0.12 }] },
+      each: { dot: { arrange: { count: 6, steps: [{ place: "ring", radius: 6 }] }, each: { d: { shape: "glow", size: 1.4, layer: 2 } } } } } } },
+  { hue: 0.88, arrange: { count: 12, steps: [{ place: "ring", radius: 64 }, { turn: "out", plus: 90 }, { vary: "scale", by: "t", from: 0.7, to: 1, curve: "wave" }, { vary: "hue", by: "t", from: 0, to: 0.25, curve: "step3" }] }, each: { petal: { shape: "form", form: "petal", size: 22, layer: 1 } } },
+  { hue: 0.5, arrange: { count: 16, steps: [{ place: "ring", radius: 140 }, { turn: "out" }] }, each: { star: { shape: "form", form: "star", size: 7, layer: 1 } } },
+  { hue: 0.12, arrange: { count: 1, steps: [] }, each: { heart: { shape: "form", form: "flower", size: 26, layer: 3, light: 75 } } },
+  { hue: 0.12, arrange: { count: 1, steps: [] }, each: { halo: { shape: "glow", size: 22, layer: 4 } } },
+];
+const SUNFLOWER = [{ hue: 0.09, arrange: { count: 360, steps: [{ place: "spiral", spread: 7.4 }, { vary: "scale", by: "u", from: 0.5, to: 1.3 }, { vary: "hue", by: "u", from: 0, to: 0.9, curve: "step3" }] }, each: { seed: { shape: "form", form: "circle", size: 3.4 } } }];
+const TUNNEL = [{ hue: 0.55, arrange: { count: 16, steps: [{ vary: "scale", by: "u", from: 0.15, to: 1.6 }, { turn: "by", f: (c) => c.i * 6 }, { vary: "alpha", by: "u", from: 0.25, to: 0.9 }, { vary: "hue", by: "u", from: 0, to: 0.2 }] }, each: { sq: { shape: "form", form: "squircle", size: 70, light: 66, outline: true } } }];
+const CONSTELLATION = [
+  { hue: 0.6, arrange: { count: 70, steps: [{ place: "scatter", radius: 160 }, { vary: "scale", by: (c) => c.hash, from: 0.2, to: 1.4 }, { vary: "hue", by: (c) => hash(c.i * 5.3), from: 0, to: 0.15 }] }, each: { g: { shape: "glow", size: 3 } } },
+  { hue: 0.6, arrange: { count: 3, steps: [{ vary: "scale", by: "u", from: 0.5, to: 1 }] }, each: { r: { shape: "ring", size: 120 } } },
+];
+const WEAVE = [{ hue: 0.75, arrange: { count: 240, steps: [{ place: "rose", r: 140, k: 7 / 2, wraps: 2 }, { vary: "hue", by: "t", from: 0, to: 0.35, curve: "wave" }, { vary: "scale", by: "t", from: 0.6, to: 1.1, curve: "wave" }] }, each: { g: { shape: "glow", size: 2.6 } } }];
+const TILES = [{ hue: 0.45, arrange: { count: 61, steps: [{ place: "hex", gap: 34 }, { turn: "by", f: (c) => c.i * 9 }, { vary: "scale", by: (c) => Math.hypot(...Object.values(PLACE.hex(c, { gap: 1 }))) / 4, from: 1, to: 0.45 }, { vary: "hue", by: (c) => Math.hypot(...Object.values(PLACE.hex(c, { gap: 1 }))) / 4, from: 0, to: 0.3 }] }, each: { f: { shape: "form", form: "blob", size: 15 } } }];
+const BLOOM = [{ hue: 0.9, arrange: { count: 6, steps: [{ place: "ring", radius: 92 }, { turn: "out" }] },
+  each: { ring: { arrange: { count: 6, steps: [{ place: "ring", radius: 30 }, { turn: "out" }, { vary: "hue", by: "parent.t", from: 0, to: 0.4 }] },
+    each: { dot: { arrange: { count: 6, steps: [{ place: "ring", radius: 9 }, { turn: "out", plus: 90 }] }, each: { p: { shape: "form", form: "petal", size: 6 } } } } } } }];
+
+// ------------------------------------------------------------------ the page
+const $ = (id) => document.getElementById(id);
+const mini = (shape) => { const c = document.createElement("canvas"); c.width = 104; c.height = 104; return c; };
+render($("s1"), MANDALA, { zoom: 1.05 });
+render($("s2"), MANDALA, { zoom: 1.05 });
+render($("s3"), MANDALA, { zoom: 1.05 });
+render($("s4"), WEAVE, { zoom: 1.05 });
+render($("s5"), SUNFLOWER, { zoom: 1.08 });
+
+function formIcon(canvas, form, hue = 0.6) {
+  canvas.width = canvas.width || 44; const ctx = canvas.getContext("2d"), W = canvas.width;
+  ctx.translate(W / 2, W / 2);
+  const shape = form === "glow" || form === "ring" || form === "line" ? form : "form";
+  drawShape(ctx, { shape, form, x: 0, y: 0, turn: 0, scale: 1, hue, size: shape === "glow" ? W / 7 : shape === "line" ? W * 0.4 : W * 0.38, alpha: 1 }, 1);
+}
+for (const c of document.querySelectorAll("canvas[data-form]")) { c.width = 44; c.height = 44; formIcon(c, c.dataset.form, 0.88); }
+
+const TREE1 = [
+  [0, "spokes", "ring ×24", true, null], [1, "spoke", "line", false, "line"],
+  [0, "bloom", "ring ×6", true, null], [1, "ring", "ring ×6", true, null], [2, "dot", "ring ×6 · glow", true, null],
+  [0, "petals", "ring ×12", true, null, true], [1, "petal", "form", false, "petal"],
+  [0, "stars", "ring ×16", true, null], [0, "heart", "form", false, "flower"],
+];
+function tree(el, rows) {
+  for (const [d, name, kind, arr, form, sel] of rows) {
+    const r = document.createElement("div"); r.className = "r" + (arr ? " arr" : "") + (sel ? " sel" : ""); r.style.setProperty("--d", d);
+    const ic = document.createElement("canvas");
+    if (form) { ic.width = 44; ic.height = 44; formIcon(ic, form, 0.88); }
+    else { ic.width = 44; ic.height = 44; const ctx = ic.getContext("2d"); ctx.fillStyle = "#ffc46b"; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(22 + 14 * Math.cos(i * TAU / 6), 22 + 14 * Math.sin(i * TAU / 6), 3, 0, TAU); ctx.fill(); } }
+    r.append(ic);
+    const nm = document.createElement("span"); nm.innerHTML = `${name}${arr ? "" : ` <small>${kind}</small>`}`; r.append(nm);
+    const k = document.createElement("span"); k.className = "k"; k.textContent = arr ? kind : ""; r.append(k);
+    r.insertAdjacentHTML("beforeend", `<svg class="i go"><use href="#${arr ? "down" : "chev"}"/></svg>`);
+    el.append(r);
+  }
+}
+tree($("tree1"), TREE1);
+tree($("tree5"), [[0, "seeds", "spiral ×360", true, null], [1, "seed", "form", false, "circle"]]);
+
+// The ring step's preview, and the vary step's bars.
+render($("p-ring"), [{ hue: 0.88, arrange: { count: 12, steps: [{ place: "ring", radius: 140 }] }, each: { d: { shape: "form", form: "circle", size: 22 } } }], { zoom: 0.5, bg: false });
+for (let i = 0; i < 12; i++) { const b = document.createElement("i"); b.style.height = `${(0.7 + 0.3 * CURVE.wave(i / 12)) * 100}%`; $("d-vary").append(b); }
+
+// The add sheet.
+for (const [name, form] of [["disc", "circle"], ["ring", "ring"], ["glow", "glow"], ["line", "line"], ["flower", "flower"], ["star", "star"], ["petal", "petal"], ["squircle", "squircle"]]) {
+  const cell = document.createElement("div"); cell.className = "cell"; const c = document.createElement("canvas"); c.width = 104; c.height = 104; formIcon(c, form, 0.62); cell.append(c, name); $("add-shapes").append(cell);
+}
+const dot = { d: { shape: "form", form: "circle", size: 7 } };
+for (const [name, steps, n, zoom] of [
+  ["ring", [{ place: "ring", radius: 120 }], 12, 0.62], ["spiral", [{ place: "spiral", spread: 13 }], 90, 0.7], ["grid", [{ place: "grid", cols: 5, gap: 50 }], 25, 0.7], ["hex", [{ place: "hex", gap: 36 }], 19, 0.75],
+  ["line", [{ place: "line", length: 260 }], 9, 0.6], ["wave", [{ place: "wave", length: 260, height: 50, cycles: 1.5 }], 24, 0.6], ["scatter", [{ place: "scatter", radius: 140 }], 40, 0.62], ["formula", [{ place: "rose", r: 140, k: 2.5, wraps: 2 }], 120, 0.62],
+]) {
+  const cell = document.createElement("div"); cell.className = "cell" + (name === "formula" ? " cur" : ""); const c = document.createElement("canvas"); c.width = 104; c.height = 104;
+  render(c, [{ hue: 0.11, arrange: { count: n, steps }, each: dot }], { zoom, bg: false }); cell.append(c, name); $("add-arr").append(cell);
+}
+for (const [name, tree, about, zoom] of [["Mandala", MANDALA, "rings of petals", 0.62], ["Sunflower", SUNFLOWER, "golden spiral", 0.7], ["Tunnel", TUNNEL, "turned squircles", 0.7], ["Constellation", CONSTELLATION, "scatter, rings", 0.62], ["Rose", WEAVE, "a formula", 0.68], ["Tiles", TILES, "hex of forms", 0.68]]) {
+  const r = document.createElement("div"); r.className = "recipe"; const c = document.createElement("canvas"); c.width = 220; c.height = 208;
+  render(c, tree, { zoom }); r.append(c); r.insertAdjacentHTML("beforeend", `<span>${name}<small>${about}</small></span>`); $("add-rec").append(r);
+}
+
+// The forms board.
+for (const name of Object.keys(FORMS)) {
+  const p = FORMS[name], d = document.createElement("div"), c = document.createElement("canvas"); c.width = 144; c.height = 144; formIcon(c, name, 0.88);
+  d.append(c); d.insertAdjacentHTML("beforeend", `${name}<code>${p.m ? `m${p.m} ${p.n1}/${p.n2}/${p.n3}` : "m0"}</code>`); $("forms").append(d);
+}
+// The chain strip.
+const base = [{ place: "ring", radius: 130 }];
+const out90 = { turn: "out", plus: 90 };
+const chain = [base, [...base, out90], [...base, out90, { vary: "scale", by: "t", from: 0.4, to: 1.2, curve: "wave" }], [...base, out90, { vary: "scale", by: "t", from: 0.4, to: 1.2, curve: "wave" }, { jitter: 60 }]];
+chain.forEach((steps, j) => {
+  if (j) $("strip").insertAdjacentHTML("beforeend", `<span class="arrow">→</span>`);
+  const c = document.createElement("canvas"); c.width = 216; c.height = 216;
+  render(c, [{ hue: 0.88, arrange: { count: 24, steps }, each: { p: { shape: "form", form: "petal", size: 30 } } }], { zoom: 0.62 }); $("strip").append(c);
+});
+</script>
+</body>
+</html>
