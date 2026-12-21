@@ -80,7 +80,26 @@ export interface Recipe {
   /** Where the pitch starts, as a MIDI note (69 is A4). A phrase's notes set their own. */
   readonly note: number;
   readonly layers: readonly Layer[];
+  /** The effects on the whole sound, after its layers are mixed. */
+  readonly fx: Effects;
 }
+
+/** The effects on a whole sound. Each one's mix at 0 leaves the sound as it was. */
+export interface Effects {
+  /** How loud the echoes are, 0 to 1; 0, no delay. */
+  readonly delayMix: number;
+  /** Which of DELAY_BEATS the echoes are apart: beats of the project's tempo. */
+  readonly delayTime: number;
+  /** How much of each echo comes back as the next, 0 to 0.9. */
+  readonly delayFeedback: number;
+}
+
+/** The delay's times, in beats: 1/16, 1/8, a dotted 1/8, 1/4, a dotted 1/4, 1/2. */
+export const DELAY_BEATS = [0.25, 0.5, 0.75, 1, 1.5, 2] as const;
+const DELAY_NAMES = ["1/16", "1/8", "1/8 ·", "1/4", "1/4 ·", "1/2"];
+
+/** No effects. */
+export const DRY: Effects = { delayMix: 0, delayTime: 2, delayFeedback: 0.35 };
 
 export const MAX_LAYERS = 3;
 /** The most copies a layer's unison sounds. */
@@ -88,7 +107,8 @@ export const MAX_VOICES = 7;
 
 export type LayerKnob = Exclude<keyof Layer, "wave" | "filter">;
 /** Every knob: the sound's note, and each layer's. */
-export type Knob = LayerKnob | "note";
+export type FxKnob = keyof Effects;
+export type Knob = LayerKnob | FxKnob | "note";
 
 /** Each knob: its label, range, whether it moves on a log scale, its step and how it reads. */
 export interface KnobDefinition {
@@ -134,7 +154,16 @@ export const KNOBS: Readonly<Record<Knob, KnobDefinition>> = {
   hold: { label: "Hold", min: 0, max: 1.5, show: seconds },
   release: { label: "Release", min: 0.01, max: 2, log: true, show: seconds },
   level: { label: "Level", min: 0, max: 1, show: percent },
+  delayMix: { label: "Mix", min: 0, max: 1, show: (v) => (v < 0.005 ? "off" : percent(v)) },
+  delayTime: { label: "Time", min: 0, max: DELAY_BEATS.length - 1, whole: true, show: (v) => DELAY_NAMES[Math.round(v)] ?? "" },
+  delayFeedback: { label: "Repeats", min: 0, max: 0.9, show: percent },
 };
+
+/** The effects' knobs, in their groups, as the editor shows them. */
+export const FX_GROUPS = {
+  delay: ["delayMix", "delayTime", "delayFeedback"],
+} as const satisfies Record<string, readonly FxKnob[]>;
+export const FX_KNOBS: readonly FxKnob[] = Object.values(FX_GROUPS).flat();
 
 /** Each layer's knobs in their groups, as the editor shows them. Hold is a shot's only. The sound's note stands above the layers. */
 export const GROUPS = {
@@ -145,7 +174,7 @@ export const GROUPS = {
 } as const satisfies Record<string, readonly LayerKnob[]>;
 
 /** A layer's knobs. */
-export const LAYER_KNOBS = Object.keys(KNOBS).filter((knob) => knob !== "note") as LayerKnob[];
+export const LAYER_KNOBS = Object.keys(KNOBS).filter((knob) => knob !== "note" && !(FX_KNOBS as readonly string[]).includes(knob)) as LayerKnob[];
 
 /** Where `value` sits on a knob's travel, 0 to 1. */
 export function knobPosition(knob: Knob, value: number): number {
@@ -170,9 +199,11 @@ export const envelopeSlideTime = (l: Partial<Layer>) => Math.max(l.attack ?? BAS
 /** A layer over the plain layer, its slide over its attack and decay unless it says otherwise. */
 const layerOf = (layer: Partial<Layer>): Layer => ({ ...BASE, slideTime: envelopeSlideTime(layer), ...layer });
 /** A sound of one layer: `note` and the layer's knobs over the plain layer's. */
-const one = (note: number, layer: Partial<Layer>): Recipe => ({ note, layers: [layerOf(layer)] });
+const one = (note: number, layer: Partial<Layer>, fx: Partial<Effects> = {}): Recipe => ({ note, layers: [layerOf(layer)], fx: { ...DRY, ...fx } });
 /** A sound of several layers, each over the plain layer. */
-const stack = (note: number, ...layers: Partial<Layer>[]): Recipe => ({ note, layers: layers.map(layerOf) });
+const stack = (note: number, ...layers: Partial<Layer>[]): Recipe => ({ note, layers: layers.map(layerOf), fx: DRY });
+/** A sound with effects. */
+const withFx = (r: Recipe, fx: Partial<Effects>): Recipe => ({ ...r, fx: { ...r.fx, ...fx } });
 
 /**
  * The voices to start from, by family: short and soft feel-good sounds (one
@@ -211,9 +242,9 @@ export const PRESET_FAMILIES = {
     // A sine underneath a dark pair of saws.
     Sub: stack(36, { attack: 0.004, decay: 0.2, sustain: 0.8, hold: 0.3, release: 0.12, level: 0.7 }, { wave: "sawtooth", voices: 2, spread: 10, bright: 600, edge: 2, drive: 0.3, attack: 0.004, decay: 0.2, sustain: 0.6, hold: 0.3, release: 0.12, level: 0.25 }),
     // A resonant saw whose filter snaps open on every note and falls back: the squelch of an acid line.
-    Acid: one(45, { wave: "sawtooth", bright: 300, edge: 9, sweep: 4, sweepTime: 0.25, drive: 0.35, attack: 0.003, decay: 0.3, sustain: 0.5, hold: 0.15, release: 0.08, level: 0.45 }),
+    Acid: one(45, { wave: "sawtooth", bright: 300, edge: 9, sweep: 4, sweepTime: 0.25, drive: 0.35, attack: 0.003, decay: 0.3, sustain: 0.5, hold: 0.15, release: 0.08, level: 0.45 }, { delayMix: 0.2, delayTime: 2, delayFeedback: 0.3 }),
     // Spread saws, and an octave up, bright at the start and closing fast: a chord stab, a pluck lead.
-    Stab: stack(60, { wave: "sawtooth", voices: 5, spread: 25, width: 0.6, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.6 }, { wave: "sawtooth", offset: 12, voices: 3, spread: 20, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.3 }),
+    Stab: withFx(stack(60, { wave: "sawtooth", voices: 5, spread: 25, width: 0.6, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.6 }, { wave: "sawtooth", offset: 12, voices: 3, spread: 20, bright: 900, edge: 2, sweep: 3, sweepTime: 0.18, attack: 0.003, decay: 0.25, sustain: 0.2, hold: 0.05, release: 0.15, level: 0.3 }), { delayMix: 0.3, delayTime: 2, delayFeedback: 0.4 }),
     // Three saws beating against each other through a resonant filter, a sine an octave down.
     Reese: stack(38, { wave: "sawtooth", voices: 3, spread: 30, bright: 900, edge: 3, drive: 0.4, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.35 }, { offset: -12, attack: 0.01, decay: 0.3, sustain: 0.9, hold: 0.5, release: 0.2, level: 0.4 }),
   },
@@ -245,7 +276,13 @@ export function clampLayer(layer: Partial<Layer>): Layer {
 export function clampRecipe(recipe: unknown): Recipe {
   const r = isRecord(recipe) ? recipe : {};
   const layers = Array.isArray(r.layers) ? r.layers.filter(isRecord).slice(0, MAX_LAYERS) : [r];
-  return { note: clampKnob("note", r.note, 69), layers: (layers.length > 0 ? layers : [{}]).map((layer) => clampLayer(layer as Partial<Layer>)) };
+  const fx = isRecord(r.fx) ? r.fx : {};
+  return {
+    note: clampKnob("note", r.note, 69),
+    layers: (layers.length > 0 ? layers : [{}]).map((layer) => clampLayer(layer as Partial<Layer>)),
+    // A sound kept before effects had none.
+    fx: Object.fromEntries(FX_KNOBS.map((knob) => [knob, clampKnob(knob, fx[knob], DRY[knob])])) as unknown as Effects,
+  };
 }
 
 /** Seconds from a note's start to its release, for a shot of one layer: attack, decay and hold. */
@@ -281,6 +318,7 @@ export const SOFT_OCTAVES = 1.5;
 export function mutate(r: Recipe, random: () => number, amount = 0.07): Recipe {
   const nudge = (knob: Knob, v: number) => knobValue(knob, knobPosition(knob, v) + (random() * 2 - 1) * amount);
   return {
+    fx: r.fx,
     note: nudge("note", r.note),
     layers: r.layers.map((layer) => {
       const out: Record<string, unknown> = { ...layer };
@@ -328,7 +366,7 @@ export function dice(random: () => number): Recipe {
     };
   };
   const count = chance(0.6) ? 1 : chance(0.75) ? 2 : 3;
-  return { note: Math.round(between(48, 96)), layers: Array.from({ length: count }, (_, i) => layer(i === 0)) };
+  return { note: Math.round(between(48, 96)), layers: Array.from({ length: count }, (_, i) => layer(i === 0)), fx: DRY };
 }
 
 // ---- Sounding -------------------------------------------------------------
@@ -567,14 +605,100 @@ export function channelsToKeep(channels: readonly Float32Array[]): Float32Array[
   return rest.every((other) => other.length === left.length && other.every((v, i) => v === left[i])) ? [left] : [left, ...rest];
 }
 
-/** Bake `notes` of `r` into a clip `length` seconds long, offline: in stereo, at BAKE_RATE, no louder than the ceiling. */
-export async function bake(r: Recipe, notes: readonly Voicing[], length: number): Promise<AudioBuffer> {
-  const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(length * BAKE_RATE)), BAKE_RATE);
+// ---- Effects ---------------------------------------------------------------
+
+/** The longest an effect's tail may ring past the sound, in seconds. */
+export const LONGEST_TAIL = 8;
+/** The delay's repeats lose their highs above this, in hertz, each time round: echoes darken as they fade, as tape and analogue delays do. */
+const ECHO_DARK = 4000;
+
+/** Seconds between echoes at a beat of `period` seconds. */
+export const delaySeconds = (fx: Effects, period: number) => DELAY_BEATS[Math.round(fx.delayTime)]! * period;
+
+/** Seconds the effects ring on after the sound: the echoes until they fall below a thousandth (−60 dB). */
+export function effectsTail(fx: Effects, period: number): number {
+  if (fx.delayMix <= 0) return 0;
+  const gap = delaySeconds(fx, period);
+  const echoes = fx.delayFeedback <= 0 ? 1 : 1 + Math.max(0, Math.log(0.001 / fx.delayMix) / Math.log(fx.delayFeedback));
+  return Math.min(LONGEST_TAIL, Math.ceil(echoes) * gap + 0.05);
+}
+
+/**
+ * The effects on a whole sound, into `out`: the node to sound its notes into.
+ * With every mix at 0 it is `out` itself, so a dry sound is untouched.
+ *
+ * The delay is a ping-pong: the echoes alternate left and right, each one
+ * the feedback's share of the last and darker, after the dry sound, which
+ * passes unchanged (a send, as on a mixing desk).
+ */
+export function effects(ctx: BaseAudioContext, out: AudioNode, fx: Effects, period: number): AudioNode {
+  if (fx.delayMix <= 0) return out;
+  const input = ctx.createGain();
+  input.connect(out);
+  const gap = delaySeconds(fx, period);
+  // The send takes both sides as one, so the first echo is the whole sound, on the left.
+  const send = ctx.createGain();
+  send.channelCount = 1;
+  send.channelCountMode = "explicit";
+  send.gain.value = fx.delayMix;
+  const left = ctx.createDelay(LONGEST_TAIL);
+  const right = ctx.createDelay(LONGEST_TAIL);
+  left.delayTime.value = gap;
+  right.delayTime.value = gap;
+  const across = ctx.createGain();
+  across.gain.value = fx.delayFeedback;
+  const back = ctx.createGain();
+  back.gain.value = fx.delayFeedback;
+  const dark = ctx.createBiquadFilter();
+  dark.type = "lowpass";
+  dark.frequency.value = ECHO_DARK;
+  const sides = ctx.createChannelMerger(2);
+  input.connect(send).connect(left);
+  left.connect(sides, 0, 0);
+  left.connect(across).connect(right);
+  right.connect(sides, 0, 1);
+  right.connect(back).connect(dark).connect(left);
+  sides.connect(out);
+  return input;
+}
+
+/**
+ * Fold whatever lies past `length` samples back onto the start, round and
+ * round: a loop's tail (its echoes, its last notes' release) heard as it
+ * comes round again, rather than cut at the bar.
+ */
+export function foldTail(channels: readonly Float32Array[], length: number): Float32Array<ArrayBuffer>[] {
+  return channels.map((data) => {
+    const out = new Float32Array(length);
+    out.set(data.subarray(0, length));
+    for (let i = length; i < data.length; i++) out[i % length]! += data[i]!;
+    return out;
+  });
+}
+
+/** How a bake is made beyond its notes: the project's beat (for tempo-synced effects), and whether it loops. */
+export interface BakeOptions {
+  /** Seconds a beat lasts. */
+  readonly period?: number;
+  /** If it loops, the effects' tail is folded onto its start and the clip is `length` long; otherwise the tail is added after. */
+  readonly loop?: boolean;
+}
+
+/** Bake `notes` of `r` into a clip `length` seconds long, and its effects' tail, offline: in stereo, at BAKE_RATE, no louder than the ceiling. */
+export async function bake(r: Recipe, notes: readonly Voicing[], length: number, { period = 0.5, loop = false }: BakeOptions = {}): Promise<AudioBuffer> {
+  const tail = effectsTail(r.fx, period);
+  const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil((length + tail) * BAKE_RATE)), BAKE_RATE);
   const mix = ctx.createGain();
   mix.gain.value = BAKE_GAIN;
-  mix.connect(ctx.destination);
+  mix.connect(effects(ctx, ctx.destination, r.fx, period));
   for (const note of notes) voice(ctx, mix, r, note);
-  const buffer = await ctx.startRendering();
+  let buffer = await ctx.startRendering();
+  if (loop && tail > 0) {
+    const keep = Math.max(1, Math.ceil(length * BAKE_RATE));
+    const folded = foldTail(Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c)), keep);
+    buffer = new AudioBuffer({ length: keep, numberOfChannels: folded.length, sampleRate: BAKE_RATE });
+    folded.forEach((data, c) => buffer.copyToChannel(data, c));
+  }
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
   const scale = ceilingScale(channels);
   if (scale < 1) for (const data of channels) for (let i = 0; i < data.length; i++) data[i]! *= scale;

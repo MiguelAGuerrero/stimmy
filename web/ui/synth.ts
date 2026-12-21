@@ -13,7 +13,7 @@
 // It fills the screen on a phone and stands at the right on a larger one, a
 // sheet by the sheet contract (ui/shell.ts).
 
-import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, knobPosition, noteName, knobValue, layerHold, longestRelease, MAX_LAYERS, mutate, FILTERS, PRESET_FAMILIES, PRESETS, shotLength, shotNotes, voice, WAVES, type FilterType, type Layer, type LayerKnob, type Recipe, type Wave } from "../audio/synth.ts";
+import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, knobPosition, noteName, knobValue, layerHold, longestRelease, MAX_LAYERS, mutate, FILTERS, FX_GROUPS, PRESET_FAMILIES, PRESETS, effects, effectsTail, type Effects, type FxKnob, shotLength, shotNotes, voice, WAVES, type FilterType, type Layer, type LayerKnob, type Recipe, type Wave } from "../audio/synth.ts";
 import { BAR_CHOICES, midiOf, newPhrase, noteAt, phraseBars, phraseLength, phraseNotes, placeNote, ROWS, SCALES, setStrength, stepSeconds, stepsOf, stretchNote, withBars, GATE, type Bars, type Made, type Note, type Phrase, type Scale } from "../sources/phrase.ts";
 import { icon } from "./icons.ts";
 import { sheet } from "./shell.ts";
@@ -139,7 +139,11 @@ export function createSynth(hooks: SynthHooks): Synth {
         <p class="synth-hint">Tap to place a note · drag right to hold it · tap a note to remove it. Strength sets how loud a step is, and how hard the scene feels it.</p>
         <div class="synth-wave"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="phrase-wave"/></svg><span class="len phrase-len"></span></div>
       </div>
-      <div class="folded"><b>Effects</b><span>filter · delay · reverb: next</span></div>
+      <div class="fx-part">
+        <p class="fx-label">Effects · on the whole sound, every layer</p>
+        <h4>Delay <span class="aside">echoes in time, left and right</span></h4>
+        <div class="knobs" data-group="delay"></div>
+      </div>
     </div>
     <form class="synth-keep" hidden>
       <h4>Keep as a sound</h4>
@@ -170,7 +174,7 @@ export function createSynth(hooks: SynthHooks): Synth {
 
   const knobs: (() => void)[] = [];
   /** A slider row for a knob: `read` and `write` reach the value it shows. */
-  const knobRow = (knob: LayerKnob | "note", container: HTMLElement, read: () => number, write: (value: number) => void) => {
+  const knobRow = (knob: LayerKnob | FxKnob | "note", container: HTMLElement, read: () => number, write: (value: number) => void) => {
     const row = document.createElement("label");
     row.className = "knob";
     row.dataset.knob = knob;
@@ -179,11 +183,14 @@ export function createSynth(hooks: SynthHooks): Synth {
     const output = row.querySelector("output")!;
     input.addEventListener("input", () => {
       write(knobValue(knob, +input.value / 1000));
-      presetName = undefined;
+      if (kind === "shot") presetName = undefined;
       output.textContent = KNOBS[knob].show(read());
-      shotChanged();
+      if (kind === "shot") shotChanged();
+      else phraseChanged();
     });
-    input.addEventListener("change", () => playShot());
+    input.addEventListener("change", () => {
+      if (kind === "shot") playShot();
+    });
     knobs.push(() => {
       input.value = String(Math.round(knobPosition(knob, read()) * 1000));
       output.textContent = KNOBS[knob].show(read());
@@ -193,6 +200,15 @@ export function createSynth(hooks: SynthHooks): Synth {
   knobRow("note", $<HTMLElement>('.knobs[data-group="sound"]'), () => shot.note, (note) => (shot = { ...shot, note }));
   for (const [group, keys] of Object.entries(GROUPS)) {
     for (const knob of keys) knobRow(knob, $<HTMLElement>(`.knobs[data-group="${group}"]`), () => current()[knob], (value) => (shot = withCurrent({ [knob]: value })));
+  }
+  // The effects are the sound's in view: the shot, or the voice playing the phrase (and the shot too, when it is the shot that plays it).
+  const fxOf = (): Effects => (kind === "shot" ? shot : phrase.voice).fx;
+  const setFx = (change: Partial<Effects>) => {
+    if (kind === "shot" || phrase.voiceName === SHOT_VOICE) shot = { ...shot, fx: { ...shot.fx, ...change } };
+    if (kind === "phrase") phrase = { ...phrase, voice: { ...phrase.voice, fx: { ...phrase.voice.fx, ...change } } };
+  };
+  for (const [group, keys] of Object.entries(FX_GROUPS)) {
+    for (const knob of keys) knobRow(knob, $<HTMLElement>(`.knobs[data-group="${group}"]`), () => fxOf()[knob], (value) => setFx({ [knob]: value }));
   }
   const layerTabs = $<HTMLElement>(".layers");
   const drawLayerTabs = () => {
@@ -284,12 +300,18 @@ export function createSynth(hooks: SynthHooks): Synth {
     playShot();
   });
 
-  const live = () => {
+  /** The live effects, made again only when they change, so a phrase's echoes ring on between its notes. */
+  let liveFx: { key: string; ctx: AudioContext; input: AudioNode } | undefined;
+  /** Where to sound `r` live: into its effects, then the limiter. */
+  const live = (r: Recipe) => {
     const ctx = hooks.audio();
-    return { ctx, out: outputOf(ctx) };
+    const period = hooks.period();
+    const key = JSON.stringify([r.fx, period]);
+    if (liveFx === undefined || liveFx.key !== key || liveFx.ctx !== ctx) liveFx = { key, ctx, input: effects(ctx, outputOf(ctx), r.fx, period) };
+    return { ctx, out: liveFx.input };
   };
   const playShot = () => {
-    const { ctx, out } = live();
+    const { ctx, out } = live(shot);
     const [note] = shotNotes(shot);
     voice(ctx, out, shot, { ...note!, at: ctx.currentTime + 0.01 });
   };
@@ -317,9 +339,10 @@ export function createSynth(hooks: SynthHooks): Synth {
     };
   };
   const drawShotWave = later(async () => {
-    const buffer = await bake(shot, shotNotes(shot), shotLength(shot) + 0.05);
+    const period = hooks.period();
+    const buffer = await bake(shot, shotNotes(shot), shotLength(shot) + 0.05, { period });
     $<SVGPathElement>(".shot-wave").setAttribute("d", wavePath(buffer));
-    $<HTMLElement>(".shot-len").textContent = `${shotLength(shot).toFixed(2)} s`;
+    $<HTMLElement>(".shot-len").textContent = `${(shotLength(shot) + effectsTail(shot.fx, period)).toFixed(2)} s`;
   });
   /** An envelope's line over `total` seconds, a shot's: each layer let go after its own attack, decay and hold. */
   const envelopeLine = (l: Layer, total: number) => {
@@ -464,7 +487,7 @@ export function createSynth(hooks: SynthHooks): Synth {
   };
   let drag: { note: Note; from: number; moved: boolean; made: boolean } | undefined;
   const sound = (row: number, strength: number) => {
-    const { ctx, out } = live();
+    const { ctx, out } = live(phrase.voice);
     voice(ctx, out, phrase.voice, { at: ctx.currentTime + 0.01, frequency: hertz(midiOf(phrase, row)), hold: stepSeconds(hooks.period()) * 2 * GATE, strength });
   };
   cells.addEventListener("pointerdown", (event) => {
@@ -530,11 +553,12 @@ export function createSynth(hooks: SynthHooks): Synth {
 
   const drawPhraseWave = later(async () => {
     const period = hooks.period();
-    const buffer = await bake(phrase.voice, phraseNotes(phrase, period), phraseLength(phrase, period));
+    const buffer = await bake(phrase.voice, phraseNotes(phrase, period), phraseLength(phrase, period), { period });
     $<SVGPathElement>(".phrase-wave").setAttribute("d", wavePath(buffer, 260));
-    $<HTMLElement>(".phrase-len").textContent = `${phraseBars(phrase, period).toFixed(1)} s + ${longestRelease(phrase.voice).toFixed(1)} s tail`;
+    $<HTMLElement>(".phrase-len").textContent = `${phraseBars(phrase, period).toFixed(1)} s + ${(longestRelease(phrase.voice) + effectsTail(phrase.voice.fx, period)).toFixed(1)} s tail`;
   });
   const phraseChanged = () => {
+    for (const set of knobs) set();
     voiceSelect.value = phrase.voiceName;
     scaleSelect.value = phrase.scale;
     keySelect.value = String(phrase.key);
@@ -564,7 +588,7 @@ export function createSynth(hooks: SynthHooks): Synth {
   };
   const tick = () => {
     if (playing === undefined) return;
-    const { ctx, out } = live();
+    const { ctx, out } = live(phrase.voice);
     // The tempo is read each time, so a change in the top bar is heard at once.
     const step = stepSeconds(hooks.period());
     const steps = stepsOf(phrase);
@@ -592,7 +616,7 @@ export function createSynth(hooks: SynthHooks): Synth {
   playButton.addEventListener("click", () => {
     if (kind === "shot") return playShot();
     if (playing !== undefined) return stop();
-    const { ctx } = live();
+    const { ctx } = live(phrase.voice);
     playing = { timer: 0, next: 0, at: ctx.currentTime + 0.05, queue: [], frame: 0 };
     tick();
     playing.timer = window.setInterval(tick, 25);
@@ -644,7 +668,7 @@ export function createSynth(hooks: SynthHooks): Synth {
       try {
         const period = hooks.period();
         const loop = kind === "phrase" && loopInput.checked;
-        const buffer = kind === "shot" ? await bake(shot, shotNotes(shot), shotLength(shot) + 0.05) : await bake(phrase.voice, phraseNotes(phrase, period), phraseLength(phrase, period, loop));
+        const buffer = kind === "shot" ? await bake(shot, shotNotes(shot), shotLength(shot) + 0.05, { period }) : await bake(phrase.voice, phraseNotes(phrase, period), phraseLength(phrase, period, loop), { period, loop });
         const made: Made = kind === "shot" ? { kind, voice: shot, ...(presetName === undefined ? {} : { preset: presetName }) } : { kind, phrase };
         const kept = await hooks.keep({ name: nameInput.value.trim() || "made", buffer, made, loop, ...(editing === undefined ? {} : { replace: editing.id }) });
         if (kept) close();

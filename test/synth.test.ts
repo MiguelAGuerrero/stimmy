@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { channelsToKeep, panGains, unisonPan, driveAt, driveGain, BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
+import { DRY, effectsTail, foldTail, delaySeconds, LONGEST_TAIL, channelsToKeep, panGains, unisonPan, driveAt, driveGain, BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeSlideTime, slideCurve, slideShape, envelopeAt, hertz, KNOBS, knobPosition, knobValue, LAYER, LAYER_KNOBS, layerHold, longestRelease, MAX_LAYERS, MAX_VOICES, mutate, noteName, PRESETS, shotHold, shotLength, unisonCents, unisonPhase, type Knob } from "../web/audio/synth.ts";
 import { checkMarks } from "../web/sources/clip.ts";
 import { wavFile } from "../web/audio/example.ts";
 import { midiOf, newPhrase, noteAt, phraseLength, phraseMarks, phraseNotes, placeNote, setStrength, shotMarks, stepSeconds, stretchNote, withBars, type Phrase } from "../web/sources/phrase.ts";
@@ -45,7 +45,7 @@ test("a recipe read back is made safe: out of range clamped, missing filled, unk
   assert.equal(clampRecipe({ layers: [{ filter: "comb" }] }).layers[0]!.filter, "lowpass");
   assert.equal(clampRecipe({ layers: [{ filter: "bandpass", sweep: 9 }] }).layers[0]!.sweep, KNOBS.sweep.max);
   assert.deepEqual(clampRecipe({ layers: [] }).layers, [LAYER]);
-  assert.deepEqual(clampRecipe(null), { note: 69, layers: [LAYER] });
+  assert.deepEqual(clampRecipe(null), { note: 69, layers: [LAYER], fx: DRY });
 });
 
 test("a recipe kept before layers comes back as one layer, at its note, sounding as it did", () => {
@@ -59,6 +59,8 @@ test("a recipe kept before layers comes back as one layer, at its note, sounding
   assert.equal(layers[0]!.snap, 0);
   assert.equal(layers[0]!.drive, 0);
   assert.equal(layers[0]!.width, 0);
+  // No effects: a sound kept before had none.
+  assert.deepEqual(clampRecipe(old).fx, DRY);
   // A low-pass that stays put, as every voice had then.
   assert.equal(layers[0]!.filter, "lowpass");
   assert.equal(layers[0]!.sweep, 0);
@@ -270,4 +272,26 @@ test("a WAV of two channels interleaves them and says so in its header", () => {
   assert.deepEqual([0, 1, 2, 3].map((i) => view.getInt16(44 + i * 2, true)), [32767, -32767, 0, 16384]);
   // One channel is as it was.
   assert.equal(new DataView(wavFile(new Float32Array(3), 8000).buffer).getUint16(22, true), 1);
+});
+
+test("the delay's echoes are beats of the tempo apart, and ring until a thousandth of their start", () => {
+  const fx = { ...DRY, delayMix: 0.5, delayTime: 2, delayFeedback: 0.5 };
+  assert.equal(delaySeconds(fx, 0.5), 0.375);
+  // 0.5, 0.25, ... below 0.001 after 1 + log(0.002)/log(0.5) ≈ 9.97 echoes: 10 of them.
+  assert.ok(Math.abs(effectsTail(fx, 0.5) - (10 * 0.375 + 0.05)) < 1e-9);
+  assert.equal(effectsTail(DRY, 0.5), 0);
+  assert.ok(Math.abs(effectsTail({ ...fx, delayFeedback: 0 }, 0.5) - (0.375 + 0.05)) < 1e-9);
+  assert.equal(effectsTail({ ...fx, delayFeedback: 0.9, delayTime: 5 }, 1), LONGEST_TAIL);
+});
+
+test("a loop's tail is folded onto its start, round and round", () => {
+  const [folded] = foldTail([new Float32Array([1, 2, 3, 10, 20, 30, 100])], 3);
+  assert.deepEqual([...folded!], [111, 22, 33]);
+});
+
+test("effects read back are made safe, and a preset's survive", () => {
+  const { fx } = clampRecipe({ layers: [{}], fx: { delayMix: 3, delayTime: 2.6, delayFeedback: 2 } });
+  assert.deepEqual(fx, { delayMix: 1, delayTime: 3, delayFeedback: 0.9 });
+  assert.equal(PRESETS.Stab!.fx.delayMix, 0.3);
+  assert.deepEqual(mutate(PRESETS.Stab!, seeded(3)).fx, PRESETS.Stab!.fx);
 });
