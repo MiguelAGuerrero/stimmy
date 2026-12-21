@@ -2330,6 +2330,15 @@ The owner: "the effects are a little bit awkward to use ... they apply universal
 
 Checked: type check, 465 tests (1 new: a roll kept on one zone repeats only it, and its repeat ends when the finger lifts), build. On an emulated iPhone 13 in Play: a tap on Roll shows the hint and "pick"; Bubble tapped shows ⟳; Done leaves Roll saying "on 1"; Echo held is momentary as before; the zones end 10 px before the scroll area's edge. No page errors.
 
+### Step 152: no Undo for loading a kit (the owner's report)
+
+The owner: undo messages were obtrusive; switching kits should not offer one. Undo is for deleting or changing something, not for changing what the UI shows.
+
+- **Loading a kit** (`web/ui/kits.ts`) no longer shows a toast with Undo. The chip and the list already say which kit is loaded, and the picker is the way back. A note shows only when loading stopped loops ("Drums loaded · 2 loops stopped"), with no button; the picker's warning no longer promises Undo. A kit on another scene no longer carries the kit it replaced across the reload.
+- **Undo stays** where something is taken away or changed: a kit or a sound deleted, Even out's levels, a sound's edits in the clip editor, the loop editor, and a loop let go from its ring.
+
+Checked: type check, 465 tests, build. On an emulated iPhone 13 in Play: loading a kit from the chip shows no toast and no Undo; no page errors. The note when loops stop was not tried in the browser.
+
 ## Not built yet, or open
 
 | Item | Status |
