@@ -2402,7 +2402,18 @@ Differs from the mockup: the Mappings stay a folder at the foot rather than goin
 
 Checked: type check, 484 tests (7 new: every kind's sections, folders in order and sections in order, a voice with no Transform, Changed, the filters, folded lines, the trace), build. On an emulated iPhone 13: the circle's lanes; disc size opened, its breathing amount typed to 20, ✕ and Undo; its rest typed to 90 and Changed counted 1; the search "bright" found glow brightness; size armed then pulse linked ("pulse → disc size"); halo armed whole then trembles ("trembling → halo size"); pulse armed in the tray then glow's folder touched ("pulse → glow brightness"); hold linked to glow spread, its name held to "hold = 27.0"; a link's name opened its card; pick opened halo's folder; Hum's voice shows Sound and its Advanced fold, no Transform. On a desktop the same lanes, a trace in each. The Mandala builds 92 folders and 674 lanes at the same frame rate as the drill-down did. No page errors.
 
-### Step 158: form, one parametric shape
+### Step 158: generators, with Roll and Echo as two of them (the owner: "proceed with your defaults")
+
+After the audit (`docs/generators-research.md`), the owner took its defaults: generators on a pad zone first, Print wanted, timing measured in the first step. This is §3, steps 1 and 2, plus the measurement:
+- **`web/sources/generate.ts`, pure:** a `Generator` is data (order, rate, steps each with a strength, gate, swing, runs while held or after each hit with repeats and a fade), and one question, `generate(gen, input, from, to)`: the acts it makes between two beats. Order "repeat" repeats each held note from its own press (Roll); any other order is one stream through the notes held, from the first press of the run, up, down, up and down, as played, or random seeded by the step (an arpeggiator; `consumes` says its presses are its input). "after" repeats each act heard, weaker each time (Echo). Also `notesOf` (acts into notes, for drawing and printing), `offAt` (a roll's off beats) and `makesAfter`. Presets: `rollGenerator`, `echoGenerator`, `ARP`.
+- **`web/sources/fx.ts` rebuilt on it.** Echo, Roll and Echo Out are each a generator asked since the last step (`dueTimed`), so the timed queue and the toggling repeats are gone. The API the looper uses is unchanged. The old file is kept as `web/sources/fx-reference.ts`, used only by tests, as `referenceStep` was for the compiled engine (step 112).
+- **Held to the old:** `test/generate.test.ts` plays 20 random sessions through both (presses, changes of strength, lifts, Echo and Roll turned on and off at three lengths, rolls ended by a lift, loops echoing out), stepped as the looper steps. Every step must give the same acts, and every act must pass or wait the same, with `busy` and `pending` agreeing. With Roll's gate changed from ½ to 0.4 the test fails at beat 2.29, so it does bite. Six more tests cover notes, Arp's orders and rests, gate and swing, Roll's off beats, and Echo asked in two halves giving what it gives at once.
+- **How late the effects land, measured:** the looper records, for each act a generator makes, how long after it was due it was done: the step's own rounding plus how far behind the frame its step ran (`behind`, from `main.ts`). The Inspector's Debug section shows `effects late avg … worst … spread … ms`. In a headless browser, with frames about 67 ms apart, it read 43 ms on average and 92 at worst. On the owner's phone it says whether sounds need scheduling ahead (§3.4; `docs/architecture-audit.md` also expects 0 to 17 ms at 60 Hz).
+- **Found while checking, fixed:** step 151's hint ("Tap sounds to echo them") took room above the zones, so every zone moved down 42 px as Roll or Echo was armed, and a tap aimed at a zone could land on the one above it. The hint now floats just above the pad, over the scene, and the zones stay put.
+
+Checked: type check, tests (7 new), build. On an emulated iPhone 13 in Play: Echo armed, Bubble kept (◌, "on 1"), Bubble tapped four times; the Debug section then showed the effects' lateness from 20 echoes. Step 151's check passed again (arming, ⟳ on Bubble, Echo held momentary, no label overflow). Zones do not move while arming. No page errors.
+
+### Step 159: form, one parametric shape
 
 The owner, on making "aesthetically pleasing concepts" quickly: shapes are parametric for now (docs/components-plan.md, question 3). Built after the plan's "Form".
 
@@ -2410,9 +2421,9 @@ The owner, on making "aesthetically pleasing concepts" quickly: shapes are param
 - **Drawn as a distance field** (`web/render/shapes.ts`): the radius along the ray, divided by how steeply the edge runs across it there, so sharp points keep a soft edge of about a pixel. Its farthest radius over a turn (`formPeak`) is worked out on the CPU and kept, so the radius means the same for every form. Its numbers do not fit the row's four floats with its turn, so `points`, a whole number, carries the turn as its fraction.
 - **Differs from the plan:** the superformula's two exponents are one, `round`, for the same reason; every preset was chosen with them equal.
 
-Checked with step 159.
+Checked with step 160.
 
-### Step 159: formulas, arrangements, and the library's entries
+### Step 160: formulas, arrangements, and the library's entries
 
 The owner: "taste is functional expression … ultimately it allows any placement of x, y. We just have tools to make that easier"; counts fixed for now; and recipes "are just pre-built expressions or formulas … part of a larger library and specification". Built after the plan's "The model" and "The library", folded (every formula worked out once).
 
@@ -2425,7 +2436,7 @@ Differs from the plan: knobs are not yet linkable; a count of 1 still numbers it
 
 Checked: type check, 502 tests (18 new: the formula's precedence and refusals, hash, frames composed and values handed down, knobs kept in range, an entry using itself, the budget, every entry expanding, the honeycomb, expanding again after a change, Garden; four for form), build, bench. On an emulated iPhone 13: Garden draws its forms, the mandala turns.
 
-### Step 160: Components in the Inspector
+### Step 161: Components in the Inspector
 
 Built after the plan's "In the Inspector" and the owner's "add it to the Inspector and call it Components".
 
@@ -2449,7 +2460,7 @@ Checked: type check, 508 tests (6 new), build. On an emulated iPhone 13 in Garde
 | Mappings: snap to the beat, feeds as mappings, parameters as macros, one sound only (docs/mappings-plan.md) | Mappings with set, nudge, toggle and hold built (step 97); these are not |
 | Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (the swing behaviour's `amount`: calm, excited, settle), readable anywhere as `"excitement.amount=excited"` (step 88) |
-| A formula node: text such as `radius / 80 - 1` that compiles to primitives | Formulas are parsed and worked out once for arrangements (step 159, `src/scene/formula.ts`); compiling one to primitives, so a knob can be linked, is not built |
+| A formula node: text such as `radius / 80 - 1` that compiles to primitives | Formulas are parsed and worked out once for arrangements (step 160, `src/scene/formula.ts`); compiling one to primitives, so a knob can be linked, is not built |
 | A property schema derived from the renderer's shapes | Built as component kinds (step 62): each kind lists its typed properties. Not yet: the engine refusing a link between types that do not fit |
 | Compound shapes | Several components per entity, each drawn (step 62). A smooth union of shapes is still deferred |
 | Event payloads inside the core's `history` node | Events from the events module carry values; the core's `history` still records times only |

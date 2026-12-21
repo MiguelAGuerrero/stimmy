@@ -174,8 +174,10 @@
       .pad-zone.kept-roll, .pad-zone.kept-echo { border-color: #8f96ffaa; }
       .pad-zone:not([data-fx=""])[data-fx]::after { content: attr(data-fx); position: absolute; left: 12px; bottom: 8px; color: #b8c0ff; font-size: 15px; letter-spacing: 4px; pointer-events: none; }
       .pad-zone.arming { border-style: dashed; border-color: #8f96ff88; }
-      .pad-arm { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border-radius: 12px; background: #1e2448; border: 1px solid #8f96ff; color: #e4e6f0; font-size: 12px; }
+      /* Over the scene, just above the pad: it never moves the zones under a finger about to pick one (step 154). */
+      .pad-arm { position: absolute; z-index: 3; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); bottom: calc(100% + 6px); box-shadow: 0 8px 24px #000c; display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border-radius: 12px; background: #1e2448; border: 1px solid #8f96ff; color: #e4e6f0; font-size: 12px; }
       .pad-arm[hidden] { display: none; }
+      @media (max-height: 500px) { .pad-arm { bottom: auto; top: calc(8px + env(safe-area-inset-top)); } }
       .pad-arm-text { flex: 1; min-width: 0; }
       .pad-arm button { flex: none; min-height: 32px; padding: 0 12px; border-radius: 10px; background: #151724; border: 1px solid #3a3f6c; color: #e4e6f0; font-size: 12px; }
       .pad-arm .pad-arm-done { background: #343a80; border-color: #d0d4ff; }

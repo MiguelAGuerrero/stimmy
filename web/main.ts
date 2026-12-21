@@ -411,7 +411,7 @@ function frame(now: number): void {
 function stepOnce(behind: number): void {
   const dt = STEP;
   // Loops do what the person did, on the scene's clock, before anything is read.
-  looper.step(dt);
+  looper.step(dt, behind);
   for (const source of sources) {
     if (!source.state) continue;
     const settings = Object.fromEntries(Object.entries(source.settings).map(([name, setting]) => [name, setting.value]));
@@ -902,6 +902,11 @@ function showData(dt: number): void {
     `  spent in         step ${timing.step.toFixed(2)}  draw ${timing.draw.toFixed(2)}  panel ${timing.panel.toFixed(2)} ms`,
     `  frames           drawn ${timing.frames}  skipped idle ${timing.skipped}`,
     `  canvas           ${canvas.width} x ${canvas.height} px  (${document.body.dataset.backend ?? "?"})`,
+    ...(() => {
+      // How late Roll's and Echo's acts sound, from when they were due (docs/generators-research.md, §3.4).
+      const l = looper.lateness();
+      return l.count === 0 ? ["  effects late     (play with Roll or Echo to measure)"] : [`  effects late     avg ${l.average.toFixed(1)}  worst ${l.worst.toFixed(1)}  spread ${l.spread.toFixed(1)} ms  (last ${l.count})`];
+    })(),
     "",
     `SURFACE (what ${selected} shows the scene)`,
     `  properties  ${entity.exposes.properties.join(", ")}`,
