@@ -2120,6 +2120,31 @@ On an emulated iPhone:
 - The phrase with Stab as its voice shows Stab's delay; it plays, and is kept looped.
 - No page errors.
 
+### Step 139: the synthesizer's reverb (docs/synth-plan.md)
+
+The fourth slice of production sounds.
+- **Reverb** on the whole sound, a send like the delay: **Mix** (0, off) and **Size**, the seconds the room rings until it falls 60 dB (0.3 to 6 s).
+- **The room is made, not recorded** (`reverbImpulse`), for a `ConvolverNode`:
+  - Noise, different on each side, so the room is wide.
+  - From fixed seeds, so a bake is the same every time.
+  - Falling 60 dB over the size, after a 15 ms gap that tells the ear how far the walls are.
+  - Darker as it fades: each sample leans more on the last, as air and walls soak up highs first.
+  - Scaled to the energy of a click, so at full mix the room is about as loud as the sound.
+  - Made once per size and context: a 6 s room takes 14 ms.
+- **The room hears the echoes too**, as a reverb after a delay on a desk does. The tail is the echoes, then the room, at most 8 s.
+- **An effect that is off shows only its Mix:** Time and Repeats hide while the delay is off, and Size while the reverb is off, as Settle hides while Sweep is off.
+- **Presets:** Clap (25%, 0.8 s), Snare (15%, 0.9 s), Supersaw (25%, 2 s), Wide pad (40%, 3.5 s), Stab (15%, 1.5 s, with its delay).
+
+Checked: type check, 440 tests (2 new: the room rings its size, wide, darkening, the same each time, at a click's energy; the tail holds the echoes then the room), build. In Chromium:
+- Sounds without reverb bake as before.
+- The Clap's room is −30 dB at 0.3 s, −54 at 0.6 and gone by 0.9, and fully wide (its sides' correlation −0.02).
+- The reverb presets bake with no NaN.
+
+On an emulated iPhone:
+- Wide pad shows Mix 40% and Size 3.50 s, Clap 25% and 800 ms, Chime off.
+- Size hides with the reverb off, and Time and Repeats with the delay off, for a shot and for a phrase's voice.
+- Wide pad plays and is kept. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
