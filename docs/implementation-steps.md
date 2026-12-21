@@ -2568,6 +2568,16 @@ A bin beside the scene's name in the top bar, in Edit, for a scene of one's own;
 
 Checked: type check, tests, build; on emulated phones 390 and 320 px wide and at 1400 px: made, deleted, brought back with what was in it; no page errors.
 
+### Step 173: a kept scene can no longer blank the app (the owner: "The app opens to a blank. I think something broke")
+
+Step 167 made `spiral` a new curve and took its `angle` knob away; a scene of one's own kept with that knob changed could not be opened, and as the last scene is opened again each time, the app would stay blank.
+
+- **Brought forward** (`broughtForward` in `web/scenes/mine.ts`): a spiral with an angle opens as `seeds`, the layout it was made with. `test/kept-names.json` lists every entry, knob and property a kept scene may use; a test fails if one goes from the library.
+- **One bad scene**: if a scene cannot be opened, the circle opens and says which and why, with Delete it; the scene is kept as it was.
+- **Could not start**: an inline script in `web/index.html` shows what went wrong, with Try again and Open the circle, if the page's script does not arrive or stops before the end.
+
+Checked: type check, tests, build; on an emulated iPhone 13: the old spiral opened, a damaged scene fell back to the circle and was deleted from there, the script missing showed the panel.
+
 ## Not built yet, or open
 
 | Item | Status |

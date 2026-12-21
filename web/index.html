@@ -13,7 +13,34 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="stimmy" />
+    <script>
+      // If the page cannot start (its script did not arrive, or stopped on an error), say so with a way out,
+      // rather than an empty editor. Plain, inline and first, so it works when nothing else does.
+      addEventListener("error", function (event) {
+        var root = document.documentElement, script = event.target && event.target.tagName === "SCRIPT";
+        if ("started" in root.dataset || (!script && !event.message) || document.getElementById("noStart")) return;
+        var panel = document.createElement("div");
+        panel.id = "noStart";
+        panel.setAttribute("role", "alert");
+        var line = function (tag, text) { var e = document.createElement(tag); e.textContent = text; panel.append(e); return e; };
+        line("b", "stimmy could not start");
+        line("p", script ? "Part of the app did not download." : event.message);
+        line("button", "Try again").onclick = function () {
+          // Whatever was stored for offline may be what is wrong: fetched afresh. Scenes and sounds are kept elsewhere.
+          var again = function () { location.reload(); };
+          if (navigator.onLine && window.caches) caches.delete("stimmy").then(again, again); else again();
+        };
+        line("button", "Open the circle").onclick = function () {
+          try { localStorage.setItem("stimmy.scene", "circle"); } catch (_) {}
+          location.href = location.pathname + "?scene=circle";
+        };
+        (document.body || root).append(panel);
+      }, true);
+    </script>
     <style>
+      #noStart { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: #07070c; text-align: center; }
+      #noStart p { margin: 0; max-width: 34em; color: #8a90a8; overflow-wrap: anywhere; }
+      #noStart button { min-width: 180px; min-height: 44px; border: 1px solid #2f3350; border-radius: 10px; background: #141623; }
       /* No double-tap zoom anywhere; elements that set their own touch-action keep it. */
       * { touch-action: manipulation; }
       html, body { margin: 0; height: 100%; background: #07070c; color: #d8d8e0; font: 14px system-ui, sans-serif; overflow: hidden; }

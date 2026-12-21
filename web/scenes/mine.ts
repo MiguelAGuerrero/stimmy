@@ -20,12 +20,27 @@ const KEY = "stimmy.mine";
 /** Whether a scene's name is one of the person's own. */
 export const isMine = (name: string): boolean => /^mine-\d+$/.test(name);
 
+/**
+ * What was kept, in today's library's words. A knob or an entry taken out of
+ * the library, or renamed, must be brought forward here, or the scenes kept
+ * with it cannot be opened (test/mine.test.ts, "every version").
+ *
+ *   spiral with an angle   the golden-angle layout, called seeds since step 167
+ */
+export function broughtForward<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(broughtForward) as T;
+  if (value === null || typeof value !== "object") return value;
+  const out = Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, broughtForward(inner)]));
+  if (out.use === "spiral" && Object.hasOwn((out.knobs ?? {}) as object, "angle")) out.use = "seeds";
+  return out as T;
+}
+
 /** The person's scenes, by name, oldest first; none if storage is refused or what it holds cannot be read. */
 export function mineScenes(): Record<string, MineEntry> {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return {};
-    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object"));
+    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, scene: broughtForward(entry.scene) }]));
   } catch {
     return {};
   }
