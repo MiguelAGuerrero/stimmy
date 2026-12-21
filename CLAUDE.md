@@ -88,7 +88,9 @@ Before committing: type check, tests, build, and check the page in a headless br
 
 ## Branches and deploy
 
-Every finished feature or fix lands in `main` without asking the owner: this is their standing approval to push there. Commit on the session's own branch (`claude/friendly-heisenberg-c6wyxp` if it has none), run the checks above, then push to both that branch and `main`, as a fast-forward (merge `origin/main` first if it has moved; never force). The exception: when the owner explicitly asks for something to be staged, keep it on a worktree with a branch of its own, and off `main` until they say so.
+Do each feature or fix on a temporary worktree, on a branch of its own from the latest `origin/main`. Once the checks above pass, land it in `main` without asking the owner: this is their standing approval to push there. Land it as a fast-forward (merge `origin/main` first if it has moved; never force), then remove the worktree and its branch. If the session was given a branch of its own, push the same commits there too.
+
+The exception: when the owner explicitly asks for something to be staged, leave it on its worktree, its branch pushed so it is not lost, and off `main` until they say so.
 
 Every push to `main` runs `.github/workflows/pages.yml`, which tests, builds and publishes to https://miguelaguerrero.github.io/stimmy/.
 
