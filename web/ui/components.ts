@@ -2,22 +2,28 @@
 // an entity's arrangements, each a folder in the lanes, and the library to
 // add from. Inside a folder:
 //
+//   Apply                 rows of chips (Layout, Turn, Vary, Motion, Group): a
+//                         touch adds the step to the group, a lone shape or
+//                         composition wrapped so it can take it (docs/stack-plan.md)
 //   a use of an entry     its knobs, each a number on a slider (or its formula),
 //                         Dice and Mutate, and the entry's line
 //   an arrangement        its count (fixed: worked out when the scene is made),
-//                         its steps in order, each an entry's knobs or a set of
-//                         formulas, and what each copy holds, nested
+//                         its stack of steps in order, each a card folded under
+//                         its head (on or off, up, down, ✕): an entry's knobs or
+//                         a set of formulas, and "only", the copies it acts on;
+//                         and what each copy holds, nested
 //   a shape               its kind and its properties' formulas
 //
 // and Open as components (written out as plain components) and Remove. An
 // edit rebuilds the entity from the changed definition (`change`); a slider
-// changes it when it is let go of, since every copy is made again.
+// changes it as it is dragged for a small group, and when it is let go of for
+// a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, entryOf, isArrangement, isEntryUse, isSetStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, entryOf, isArrangement, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl } from "./number.ts";
-import { entriesIn, formulaOf, freshName, knobNumber, madeCount, openAsComponents, rollRoot, rootFor, withArrangement } from "./compose.ts";
+import { applyEntry, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
   readonly definition: EntityDefinition;
@@ -61,9 +67,18 @@ function formulaField(label: string, value: Formula, set: (formula: Formula) => 
   return el("label", "formula", el("span", "formula-name", label), input, why);
 }
 
+/** How the controls are built: the library, and whether a slider changes the picture as it is dragged (a small group) or once let go. */
+interface Ui {
+  readonly registry: Registry;
+  readonly live: boolean;
+}
+
+/** The most shapes a group may make and still follow a slider as it is dragged: making it again costs about half a millisecond a shape on a laptop. */
+const LIVE_UP_TO = 60;
+
 /** A row of controls for an entry's knobs, as a use gives them. */
-function knobRows(use: EntryUse, registry: Registry, set: (knobs: Record<string, Formula>) => string | undefined, path: string): HTMLElement {
-  const entry = entryOf(use.use, registry);
+function knobRows(use: EntryUse, ui: Ui, set: (knobs: Record<string, Formula>) => string | undefined, path: string): HTMLElement {
+  const entry = entryOf(use.use, ui.registry);
   const box = el("div", "knobs");
   for (const [knob, spec] of Object.entries(entry.knobs ?? {})) {
     const now = knobNumber(entry, use.knobs, knob);
@@ -79,7 +94,7 @@ function knobRows(use: EntryUse, registry: Registry, set: (knobs: Record<string,
       home: spec.default,
       key: `knob:${path}:${knob}`,
       head: [el("span", "knob-name", spec.label ?? knob), ...(spec.whole ? [el("span", "fixed-badge", "fixed")] : [])],
-      set: (value, final) => (final ? write(spec.whole ? Math.round(value) : +value.toFixed(3)) : undefined),
+      set: (value, final) => (final || ui.live ? write(spec.whole ? Math.round(value) : +value.toFixed(3)) : undefined),
     });
     if (spec.about !== undefined) control.element.title = spec.about;
     box.append(control.element);
@@ -87,33 +102,111 @@ function knobRows(use: EntryUse, registry: Registry, set: (knobs: Record<string,
   return box;
 }
 
-/** One step of a chain: an entry's knobs, or its formulas; and ✕. */
-function stepRow(step: Step, registry: Registry, set: (step: Step | undefined) => string | undefined, path: string): HTMLElement {
+/** A small button with a word or a glyph. */
+function smallButton(label: string, aria: string, then: () => void, className = "step-button"): HTMLButtonElement {
+  const b = el("button", className, label);
+  b.type = "button";
+  b.setAttribute("aria-label", aria);
+  b.title = aria;
+  b.addEventListener("click", then);
+  return b;
+}
+
+/** A step's selector: every copy, one of the library's selectors with its knobs, or a formula. */
+function onlyRow(step: Step, ui: Ui, set: (step: Step) => string | undefined, path: string): HTMLElement {
+  const where = step.where;
+  const pick = el("select", "only-pick");
+  pick.setAttribute("aria-label", "Which copies it acts on");
+  pick.dataset.key = `only:${path}`;
+  pick.append(new Option("every copy", ""));
+  for (const [name, entry] of entriesIn(ui.registry, "select")) {
+    const option = new Option(name, name, false, typeof where === "object" && where.use === name);
+    option.title = entry.about;
+    pick.append(option);
+  }
+  pick.append(new Option("a formula …", "~", false, where !== undefined && typeof where !== "object"));
+  if (where === undefined) pick.value = "";
+  pick.addEventListener("change", () => {
+    if (pick.value === "") set(selected(step, undefined));
+    else if (pick.value === "~") set(selected(step, "i % 2 == 0"));
+    else set(selected(step, { use: pick.value }));
+  });
+  const row = el("div", "only", el("span", "only-name", "only"), pick);
+  const box = el("div", "only-box", row);
+  if (typeof where === "object") box.append(knobRows(where, ui, (knobs) => set(selected(step, { ...where, knobs })), `${path}~where`));
+  else if (where !== undefined) box.append(formulaField("where", where, (formula) => set(selected(step, formula))));
+  return box;
+}
+
+/** What a step does, as its head says it: its entry's group, or set or move. */
+function verbOf(step: Step, registry: Registry): string {
+  if (isEntryUse(step)) {
+    const group = entryOf(step.use, registry).group;
+    return group === "place" ? "layout" : group;
+  }
+  return isMoveStep(step) ? "move" : "set";
+}
+
+/** Which steps' cards are open, by where they are, across the Inspector being built again; the last step's is open unless closed. */
+const openSteps = new Map<string, boolean>();
+
+/** One step of a stack: on or off, up, down, ✕; its knobs or formulas and which copies it acts on, folded under its head. */
+function stepRow(step: Step, ui: Ui, at: { index: number; count: number }, edit: { set: (step: Step | undefined) => string | undefined; move: (by: number) => string | undefined }, path: string): HTMLElement {
+  const on = step.off !== true;
+  const toggle = smallButton(on ? "on" : "off", on ? "Switch this step off" : "Switch this step on", () => edit.set(switched(step, !on)), `step-toggle${on ? " on" : ""}`);
+  toggle.setAttribute("aria-pressed", String(on));
+  const up = smallButton("↑", "Move this step up", () => edit.move(-1));
+  up.disabled = at.index === 0;
+  const down = smallButton("↓", "Move this step down", () => edit.move(1));
+  down.disabled = at.index === at.count - 1;
   const remove = el("button", "icon-button", icon("x"));
   remove.type = "button";
   remove.setAttribute("aria-label", "Remove this step");
-  remove.addEventListener("click", () => set(undefined));
+  remove.addEventListener("click", () => edit.set(undefined));
+  const name = isEntryUse(step) ? step.use : "";
+  const open = openSteps.get(path) ?? at.index === at.count - 1;
+  const fold = el("button", "step-fold", icon("down", "sec-chev"), el("span", "step-verb", verbOf(step, ui.registry)), el("b", "", name), ...(typeof step.where === "object" ? [el("span", "step-where", step.where.use)] : step.where !== undefined ? [el("span", "step-where", "where …")] : []));
+  fold.type = "button";
+  fold.setAttribute("aria-expanded", String(open));
+  const head = el("div", "step-head", fold, toggle, up, down, remove);
+  const card = el("div", `chain-step${on ? "" : " off"}${open ? "" : " folded"}`, head);
+  fold.addEventListener("click", () => {
+    const now = card.classList.toggle("folded");
+    openSteps.set(path, !now);
+    fold.setAttribute("aria-expanded", String(!now));
+  });
   if (isEntryUse(step)) {
-    const entry = entryOf(step.use, registry);
-    const head = el("div", "step-head", el("span", "step-verb", entry.group), el("b", "", step.use), el("span", "grow"), remove);
-    head.title = entry.about;
-    return el("div", "chain-step", head, knobRows(step, registry, (knobs) => set({ ...step, knobs }), path));
+    head.title = entryOf(step.use, ui.registry).about;
+    card.append(knobRows(step, ui, (knobs) => edit.set({ ...step, knobs }), path));
+  } else if (isMoveStep(step)) {
+    const body = el("div", "knobs");
+    for (const [key, spec] of Object.entries(step.move)) {
+      for (const field of ["amount", "period", "phase"] as const) {
+        const value = spec[field];
+        if (value === undefined) continue;
+        body.append(formulaField(`${key} ${field}`, value, (formula) => edit.set({ ...step, move: { ...step.move, [key]: { ...spec, [field]: formula } } })));
+      }
+    }
+    card.append(body);
+  } else {
+    const body = el("div", "knobs");
+    const own = step as SetStep;
+    for (const [key, formula] of Object.entries(own.set)) {
+      body.append(formulaField(key, formula, (value) => edit.set({ ...own, set: { ...own.set, [key]: value } })));
+    }
+    card.append(body);
   }
-  const head = el("div", "step-head", el("span", "step-verb", "set"), el("span", "grow"), remove);
-  const body = el("div", "knobs");
-  for (const [key, formula] of Object.entries((step as SetStep).set)) {
-    body.append(formulaField(key, formula, (value) => set({ ...(step as SetStep), set: { ...(step as SetStep).set, [key]: value } })));
-  }
-  return el("div", "chain-step", head, body);
+  if (on) card.append(onlyRow(step, ui, (next) => edit.set(next), path));
+  return card;
 }
 
 /** What a copy holds, or a root: an entry's use, an arrangement, or a shape. */
-function madeBody(made: Made, registry: Registry, set: (made: Made) => string | undefined, path: string): HTMLElement {
+function madeBody(made: Made, ui: Ui, set: (made: Made) => string | undefined, path: string): HTMLElement {
   if (isEntryUse(made)) {
-    const entry = entryOf(made.use, registry);
-    return el("div", "made", el("p", "made-about", el("b", "", made.use), ` ${entry.about}`), knobRows(made, registry, (knobs) => set({ ...made, knobs }), path));
+    const entry = entryOf(made.use, ui.registry);
+    return el("div", "made", el("p", "made-about", el("b", "", made.use), ` ${entry.about}`), knobRows(made, ui, (knobs) => set({ ...made, knobs }), path));
   }
-  if (isArrangement(made)) return arrangementBody(made, registry, (a) => set(a), path);
+  if (isArrangement(made)) return arrangementBody(made, ui, (a) => set(a), path);
   const shape = made as ShapeMade;
   const box = el("div", "made", el("p", "made-about", icon(componentIcon(shape.kind)), el("b", "", shape.kind)));
   const props = el("div", "knobs");
@@ -124,7 +217,10 @@ function madeBody(made: Made, registry: Registry, set: (made: Made) => string | 
   return box;
 }
 
-function arrangementBody(arrangement: Arrangement, registry: Registry, set: (a: Arrangement) => string | undefined, path: string): HTMLElement {
+/** The groups a step can come from, as the stack names them. */
+const STEP_GROUPS = [["place", "Layout"], ["turn", "Turn"], ["vary", "Vary"], ["motion", "Motion"]] as const;
+
+function arrangementBody(arrangement: Arrangement, ui: Ui, set: (a: Arrangement) => string | undefined, path: string): HTMLElement {
   const box = el("div", "made arrangement");
   // Its count: fixed, a whole number, or a formula of the knobs around it.
   if (typeof arrangement.count === "number") {
@@ -135,25 +231,25 @@ function arrangementBody(arrangement: Arrangement, registry: Registry, set: (a: 
       scale: fallbackScale(count, 1, Math.min(ARRANGEMENT_BUDGET, Math.max(64, count * 4))),
       key: `count:${path}`,
       head: [el("span", "knob-name", "count"), el("span", "fixed-badge", "fixed")],
-      set: (value, final) => (final ? set({ ...arrangement, count: Math.max(1, Math.round(value)) }) : undefined),
+      set: (value, final) => (final || ui.live ? set({ ...arrangement, count: Math.max(1, Math.round(value)) }) : undefined),
     }).element);
   } else box.append(formulaField("count", arrangement.count, (count) => set({ ...arrangement, count })));
-  // Its steps, in order, and one more from the library.
+  // Its steps, in order: the stack.
   const steps = arrangement.steps ?? [];
   const chain = el("div", "chain");
   steps.forEach((step, index) => {
-    chain.append(stepRow(step, registry, (changed) => {
-      const next = changed === undefined ? steps.filter((_, i) => i !== index) : steps.map((s, i) => (i === index ? changed : s));
-      return set({ ...arrangement, steps: next });
+    chain.append(stepRow(step, ui, { index, count: steps.length }, {
+      set: (changed) => set({ ...arrangement, steps: changed === undefined ? steps.filter((_, i) => i !== index) : steps.map((s, i) => (i === index ? changed : s)) }),
+      move: (by) => set({ ...arrangement, steps: movedStep(steps, index, by) }),
     }, `${path}/${index}`));
   });
   const add = el("select", "add-step");
   add.setAttribute("aria-label", "Add a step");
   add.append(new Option("+ step", ""));
-  for (const group of ["place", "turn", "vary"] as const) {
+  for (const [group, label] of STEP_GROUPS) {
     const options = el("optgroup", "");
-    options.label = group[0]!.toUpperCase() + group.slice(1);
-    for (const [name] of entriesIn(registry, group)) options.append(new Option(name, name));
+    options.label = label;
+    for (const [name] of entriesIn(ui.registry, group)) options.append(new Option(name, name));
     add.append(options);
   }
   add.addEventListener("change", () => {
@@ -166,15 +262,32 @@ function arrangementBody(arrangement: Arrangement, registry: Registry, set: (a: 
   box.append(el("div", "sub-h", "Each copy holds"));
   for (const [child, inner] of Object.entries(arrangement.each)) {
     const holds = el("div", "holds", el("div", "holds-name", icon(isArrangement(inner) ? "arrange" : "form"), el("b", "", child === "" ? "(unnamed)" : child)));
-    holds.append(madeBody(inner, registry, (changed) => set({ ...arrangement, each: { ...arrangement.each, [child]: changed } }), `${path}>${child}`));
+    holds.append(madeBody(inner, ui, (changed) => set({ ...arrangement, each: { ...arrangement.each, [child]: changed } }), `${path}>${child}`));
     box.append(holds);
   }
   return box;
 }
 
-/** The inside of an arrangement's folder: what it is, its controls, and its tools. */
+/** Apply: a row of chips for each kind of step; a touch adds it to the group (a lone shape wrapped so it can take it). */
+function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void): HTMLElement {
+  const box = el("div", "apply");
+  for (const [group, label] of STEP_GROUPS) {
+    const row = el("div", "apply-row scroll-x", el("span", "apply-name", label));
+    for (const [name, entry] of entriesIn(ui.registry, group)) {
+      const chip = smallButton(name, `${label}: ${entry.about}`, () => apply(applyEntry(root, name, ui.registry)), "chip apply-chip");
+      row.append(chip);
+    }
+    box.append(row);
+  }
+  const more = el("div", "apply-row scroll-x", el("span", "apply-name", "Group"), smallButton("repeat ×6", "Six of this group round a ring, each with its own steps", repeat, "chip apply-chip"));
+  box.append(more);
+  return box;
+}
+
+/** The inside of an arrangement's folder: Apply, its stack and what it holds, and its tools. */
 export function arrangementPanel(name: string, root: ArrangementRoot, context: ComponentsContext): HTMLElement {
   const { definition, registry } = context;
+  const ui: Ui = { registry, live: madeCount(definition, name) <= LIVE_UP_TO };
   const status = el("p", "inspector-status");
   status.setAttribute("role", "status");
   const apply = (next: ArrangementRoot) => {
@@ -184,7 +297,14 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
   };
   const { parent, layer, ...made } = root;
   const keep = (changed: Made) => apply({ ...(changed as ArrangementRoot), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }) });
-  const body = madeBody(made as Made, registry, keep, name);
+  const strip = applyStrip(root, ui, (next) => {
+    const refused = apply(next);
+    if (refused === undefined) context.announce?.(`applied to ${name}`, definition);
+    return refused;
+  }, () => {
+    if (apply(repeatGroup(root)) === undefined) context.announce?.(`${name} repeated`, definition);
+  });
+  const body = madeBody(made as Made, ui, keep, name);
   const tools = el("div", "chips arrangement-tools");
   const button = (label: string, title: string, then: () => void) => {
     const b = el("button", "chip act", label);
@@ -207,7 +327,7 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     if (refused !== undefined) status.textContent = refused;
     else context.announce?.(`${name} removed`, definition);
   });
-  return el("div", "arrangement-panel", status, body, tools);
+  return el("div", "arrangement-panel", status, el("div", "sub-h", "Apply"), strip, body, tools);
 }
 
 /** The library to add from: shapes, arrangements (a place entry's copies) and compositions. */

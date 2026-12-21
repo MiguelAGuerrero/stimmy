@@ -17,15 +17,19 @@ import { RIPPLES } from "./ripples.ts";
 import { MANDALA } from "./mandala.ts";
 import { HUM } from "./hum.ts";
 import { GARDEN } from "./garden.ts";
+import { isMine, mineScenes } from "./mine.ts";
 
 export interface SceneEntry {
   readonly label: string;
   /** What it shows, and what to try. */
   readonly about: string;
   readonly scene: SceneDefinition;
+  /** One of the person's own, kept on this device. */
+  readonly mine?: boolean;
 }
 
-export const SCENES: Readonly<Record<string, SceneEntry>> = {
+/** The built-in scenes. */
+export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   circle: { label: "Circle", about: "the circle, its small circle and rings: tap, hold, a bar of four beats", scene: SCENE },
   orbitals: { label: "Orbitals", about: "a sun, planets and moons: tap to speed them, hold to draw them in, build-up to widen", scene: ORBITALS },
   particles: { label: "Particles", about: "a fountain of sparks: hold to pour, tap for a burst", scene: PARTICLES },
@@ -36,6 +40,14 @@ export const SCENES: Readonly<Record<string, SceneEntry>> = {
   mandala: { label: "Mandala", about: "rings of petals turning against each other: tap to bloom, hold to close", scene: MANDALA },
   garden: { label: "Garden", about: "compositions from the library: a mandala on a turning wheel over a field of stars; tap to swell, hold to draw in", scene: GARDEN },
 };
+
+/** Every scene the page can run: the built-in ones, then the person's own (scenes/mine.ts), as kept when the page loaded. */
+export const SCENES: Readonly<Record<string, SceneEntry>> = {
+  ...BUILT_IN,
+  ...Object.fromEntries(Object.entries(mineScenes()).map(([name, entry]) => [name, { label: entry.label, about: "your own scene, kept on this device", scene: entry.scene, mine: true }])),
+};
+
+export { isMine };
 
 const KEPT = "stimmy.scene";
 

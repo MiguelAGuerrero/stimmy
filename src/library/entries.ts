@@ -1,7 +1,7 @@
 // Library entries: everything with a name that an arrangement uses
 // (docs/components-plan.md, "The library"), written as data in formulas:
-// steps that place, turn and vary copies, a form's presets as shapes, and
-// whole compositions. Only formulas and their expansion are code
+// steps that place, turn, vary and move copies, selectors of which copies a
+// step acts on, a form's presets as shapes, and whole compositions. Only formulas and their expansion are code
 // (src/scene/formula.ts, src/scene/arrange.ts); a new tool or composition is
 // a new entry here, or one a person keeps.
 //
@@ -128,6 +128,108 @@ const VARY: Readonly<Record<string, LibraryEntry>> = {
     about: "from clear to faint along the copies",
     knobs: { from: { default: 1, min: 0, max: 1 }, to: { default: 0.3, min: 0, max: 1 } },
     makes: { set: { alpha: "mix(from, to, u)" } },
+  },
+};
+
+/**
+ * Motion (docs/stack-plan.md): steps that make a value move while the scene
+ * runs. `ripple` is how far apart the copies are in a cycle, from one end to
+ * the other: 0 moves them together, 1 sends a whole wave through them.
+ */
+const MOTION: Readonly<Record<string, LibraryEntry>> = {
+  rotate: {
+    group: "motion",
+    about: "each copy turning on the spot, for ever",
+    knobs: { speed: { default: 30, min: -720, max: 720, about: "degrees a second; less than 0 turns the other way" } },
+    makes: { move: { angle: { by: "turn", amount: "speed" } } },
+  },
+  sway: {
+    group: "motion",
+    about: "each copy rocking to and fro",
+    knobs: { degrees: { default: 15, min: 0, max: 180 }, period: { default: 3, min: 0.1, max: 60, about: "seconds a cycle" }, ripple: { default: 1, min: 0, max: 8 } },
+    makes: { move: { angle: { amount: "degrees", period: "period", phase: "u * ripple" } } },
+  },
+  pulse: {
+    group: "motion",
+    about: "each copy swelling and shrinking",
+    knobs: { amount: { default: 0.15, min: 0, max: 1, about: "how much bigger and smaller, as a share" }, period: { default: 2, min: 0.1, max: 60 }, ripple: { default: 0, min: 0, max: 8 } },
+    makes: { move: { scale: { amount: "amount", period: "period", phase: "u * ripple" } } },
+  },
+  ripple: {
+    group: "motion",
+    about: "a swell travelling out from the middle, ring by ring",
+    knobs: { amount: { default: 0.25, min: 0, max: 1 }, period: { default: 2, min: 0.1, max: 60 }, length: { default: 160, min: 10, max: 2000, about: "how far out one wave reaches" } },
+    makes: { move: { scale: { amount: "amount", period: "period", phase: "-sqrt(x * x + y * y) / length" } } },
+  },
+  bob: {
+    group: "motion",
+    about: "each copy rising and falling",
+    knobs: { height: { default: 10, min: 0, max: 200 }, period: { default: 2.5, min: 0.1, max: 60 }, ripple: { default: 1, min: 0, max: 8 } },
+    makes: { move: { y: { amount: "height", period: "period", phase: "u * ripple" } } },
+  },
+  orbit: {
+    group: "motion",
+    about: "each copy circling round where it sits",
+    knobs: { radius: { default: 8, min: 0, max: 200 }, period: { default: 4, min: 0.1, max: 60 }, ripple: { default: 1, min: 0, max: 8 } },
+    makes: { move: { x: { amount: "radius", period: "period", phase: "u * ripple" }, y: { amount: "radius", period: "period", phase: "u * ripple + 0.25" } } },
+  },
+  twinkle: {
+    group: "motion",
+    about: "each copy fading and brightening at a time of its own",
+    knobs: { amount: { default: 0.4, min: 0, max: 1 }, period: { default: 1.6, min: 0.1, max: 60 } },
+    makes: { move: { alpha: { amount: "amount", period: "period", phase: "hash" } } },
+  },
+  "colour cycle": {
+    group: "motion",
+    about: "each copy's colour turning round the wheel of hues",
+    knobs: { speed: { default: 40, min: -360, max: 360, about: "degrees of hue a second" } },
+    makes: { move: { "fill.h": { by: "turn", amount: "speed" } } },
+  },
+};
+
+/** Selectors: which copies a step acts on, as its `where` (docs/stack-plan.md). Indexes count from 1, as the copies' names do. */
+const SELECT: Readonly<Record<string, LibraryEntry>> = {
+  "every other": {
+    group: "select",
+    about: "one copy in every few: every 2nd, 3rd …",
+    knobs: { every: { default: 2, min: 2, max: 24, whole: true }, start: { default: 1, min: 1, max: 24, whole: true, about: "which of each few, from 1" } },
+    makes: { where: "i % every == (start - 1) % every" },
+  },
+  "first part": {
+    group: "select",
+    about: "the copies from the start, a share of them",
+    knobs: { share: { default: 0.5, min: 0, max: 1 } },
+    makes: { where: "n == 1 or i < n * share" },
+  },
+  "last part": {
+    group: "select",
+    about: "the copies to the end, a share of them",
+    knobs: { share: { default: 0.5, min: 0, max: 1 } },
+    makes: { where: "n == 1 or i >= n * (1 - share)" },
+  },
+  range: {
+    group: "select",
+    about: "copies by number, from one to another",
+    knobs: { from: { default: 1, min: 1, max: 2000, whole: true }, to: { default: 6, min: 1, max: 2000, whole: true } },
+    makes: { where: "i + 1 >= from and i + 1 <= to" },
+  },
+  "random part": {
+    group: "select",
+    about: "a scattered share of the copies, the same ones each time for a seed",
+    knobs: { share: { default: 0.5, min: 0, max: 1 }, seed: { default: 0, min: 0, max: 1000, whole: true } },
+    makes: { where: "hash(i * 5 + 3 + seed * 7919) < share" },
+  },
+  outside: {
+    group: "select",
+    about: "the copies farther from the middle than a distance, where they are placed so far",
+    knobs: { radius: { default: 100, min: 0, max: 2000 } },
+    makes: { where: "sqrt(x * x + y * y) > radius" },
+  },
+  inside: {
+    group: "select",
+    about: "the copies nearer the middle than a distance, where they are placed so far",
+    knobs: { radius: { default: 100, min: 0, max: 2000 } },
+    makes: { where: "sqrt(x * x + y * y) <= radius" },
   },
 };
 
@@ -280,7 +382,7 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
 /** Every entry, by name: one name, one entry, whatever it makes. */
 export const ENTRIES: Readonly<Record<string, LibraryEntry>> = (() => {
   const all: Record<string, LibraryEntry> = {};
-  for (const group of [PLACE, TURN, VARY, SHAPES, COMPOSITIONS]) {
+  for (const group of [PLACE, TURN, VARY, MOTION, SELECT, SHAPES, COMPOSITIONS]) {
     for (const [name, entry] of Object.entries(group)) {
       if (Object.hasOwn(all, name)) throw new Error(`two library entries are called "${name}"`);
       all[name] = entry;

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENTRIES, LIBRARY } from "../src/library/index.ts";
-import { arrange, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, hash, instantiate, layout, namesIn, parseFormula, type EntityDefinition } from "../src/scene/index.ts";
+import { arrange, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, type EntityDefinition } from "../src/scene/index.ts";
 import { GARDEN } from "../web/scenes/garden.ts";
 
 const near = (a: number, b: number, why = "") => assert.ok(Math.abs(a - b) < 1e-9, `${why} ${a} ≠ ${b}`);
@@ -93,7 +93,7 @@ test("no arrangement makes more than the budget", () => {
 test("every composition and shape in the library expands, every place, turn and vary entry runs, and each knob default is in its range", () => {
   for (const [name, entry] of Object.entries(ENTRIES)) {
     for (const [knob, spec] of Object.entries(entry.knobs ?? {})) assert.ok(spec.default >= spec.min && spec.default <= spec.max, `${name}.${knob}`);
-    const root = entry.group === "shape" || entry.group === "composition" ? { use: name } : { count: 7, steps: [{ use: name }], each: { d: { kind: "disc" } } };
+    const root = entry.group === "shape" || entry.group === "composition" ? { use: name } : { count: 7, steps: [entry.group === "select" ? { set: { x: 5 }, where: { use: name } } : { use: name }], each: { d: { kind: "disc" } } };
     const out = arrange("x", root, LIBRARY);
     assert.ok(Object.keys(out).length > 0, name);
     for (const use of Object.values(out)) for (const [key, value] of Object.entries(use.properties ?? {})) assert.ok(Number.isFinite(value.rest), `${name}: ${key}`);
@@ -139,4 +139,87 @@ test("the Garden scene runs: its mandala and sky made from the library", () => {
   const parts = Object.keys(expandRepeats(GARDEN.entities.garden.definition, LIBRARY).components!);
   assert.ok(parts.length > 150, `${parts.length}`);
   assert.ok(garden !== undefined);
+});
+
+// The stack (docs/stack-plan.md): selectors, steps switched off, and moves.
+
+test("a formula compares, giving 1 or 0, and joins with and, or and not, below arithmetic", () => {
+  assert.equal(evaluate("1 + 1 == 2", {}), 1);
+  assert.equal(evaluate("i % 2 == 0 and i > 2", { i: 4 }), 1);
+  assert.equal(evaluate("i % 2 == 0 and i > 2", { i: 2 }), 0);
+  assert.equal(evaluate("not i < 3 or i == 0", { i: 0 }), 1);
+  assert.equal(evaluate("not (i < 3 or i == 0)", { i: 0 }), 0);
+  assert.equal(evaluate("0.1 * 3 == 0.3", {}), 1, "equal within rounding");
+  assert.equal(evaluate("max(1 < 2, 5 != 5)", {}), 1);
+  assert.deepEqual(namesIn("not andy and orb"), ["andy", "orb"], "a name may start with a word");
+});
+
+test("a step acts only where its selector holds, and not at all when switched off", () => {
+  const dots = (steps: object[]) => Object.values(arrange("d", { count: 6, steps, each: { "": { kind: "disc" } } } as never, LIBRARY)).map((use) => rest(use, "x"));
+  assert.deepEqual(dots([{ set: { x: 1 }, where: "i % 2 == 0" }]), [1, 0, 1, 0, 1, 0]);
+  assert.deepEqual(dots([{ set: { x: 1 }, where: { use: "every other", knobs: { every: 3, start: 2 } } }]), [0, 1, 0, 0, 1, 0]);
+  assert.deepEqual(dots([{ set: { x: 1 }, where: { use: "range", knobs: { from: 2, to: 3 } } }]), [0, 1, 1, 0, 0, 0]);
+  assert.deepEqual(dots([{ set: { x: 1 }, off: true }]), [0, 0, 0, 0, 0, 0]);
+  assert.throws(() => dots([{ set: { x: 1 }, where: { use: "ring" } }]), /not a selector/);
+  assert.throws(() => dots([{ use: "every other" }]), /a selector/);
+});
+
+test("a move of a copy's place makes it a pivot, what it holds nested in it, and nodes shared by copies that move alike", () => {
+  const definition: EntityDefinition = {
+    components: {},
+    arrangements: { r: { count: 4, steps: [{ use: "ring", knobs: { radius: 50 } }, { use: "sway", knobs: { ripple: 0 } }], each: { p: { kind: "disc", properties: { x: 10 } } } } },
+    properties: {},
+    nodes: {},
+    links: [],
+    exposes: { properties: [], events: {} },
+  };
+  const out = expandRepeats(definition, LIBRARY);
+  const pivot = out.components!["r 2 (pivot)"]!;
+  assert.equal(pivot.kind, "pivot");
+  near(rest(pivot, "y")!, 50, "the pivot is where the copy is");
+  const petal = out.components!["r 2 p"]!;
+  assert.equal(petal.parent, "r 2 (pivot)");
+  near(rest(petal, "x")!, 10, "what it holds is placed in the pivot's frame");
+  const swaying = out.links.filter((link) => link.to.endsWith(".angle"));
+  assert.equal(swaying.length, 4);
+  assert.equal(new Set(swaying.map((link) => link.from)).size, 1, "no ripple: one wave shared");
+  // Made again, the nodes are made afresh, not doubled.
+  const again = expandRepeats({ ...out, arrangements: { ...out.arrangements } }, LIBRARY);
+  assert.equal(Object.keys(again.nodes).length, Object.keys(out.nodes).length);
+  assert.equal(again.links.length, out.links.length);
+});
+
+test("a move runs: a copy sways and turns as the scene steps, and a hue handed down moves its shapes", () => {
+  const definition: EntityDefinition = {
+    components: {},
+    arrangements: { r: { count: 3, steps: [{ use: "ring" }, { use: "sway", knobs: { degrees: 20, period: 4 } }, { use: "colour cycle", knobs: { speed: 90 } }], each: { f: { use: "flower" } } } },
+    properties: {},
+    nodes: {},
+    links: [],
+    exposes: { properties: [], events: {} },
+  };
+  assert.ok(!Object.keys(expandRepeats(definition, LIBRARY).components!).includes("r 1 (pivot)"), "a copy holding one shape at its middle needs no pivot: the shape takes the moves");
+  const scene = createScene({ inputs: {}, entities: { e: { definition, racks: [], position: { x: 0, y: 0 } } } } as never, LIBRARY);
+  for (let k = 0; k < 60; k++) stepScene(scene, [], 1 / 120);
+  const hue = exposedInto(scene, "e", {})["r 1 f.fill.h"]!;
+  for (let k = 0; k < 60; k++) stepScene(scene, [], 1 / 120);
+  const values = exposedInto(scene, "e", {});
+  near(values["r 1 f.angle"]!, 20 * Math.sin(Math.PI / 2), "a quarter of a cycle on, the first copy is at its crest");
+  assert.ok(Math.abs(values["r 1 f.fill.h"]! - hue - 45) < 0.5, "the hue turned 45 in half a second");
+});
+
+test("a lone shape takes its copy's moves of place along the copy's frame: a bob in a turned group moves across", () => {
+  const definition: EntityDefinition = {
+    components: {},
+    arrangements: { g: { count: 1, steps: [{ set: { angle: 90, scale: 2 } }], each: { inner: { count: 1, steps: [{ move: { y: { amount: 5 } } }], each: { d: { kind: "disc" } } } } } },
+    properties: {},
+    nodes: {},
+    links: [],
+    exposes: { properties: [], events: {} },
+  };
+  const out = expandRepeats(definition, LIBRARY);
+  assert.equal(Object.values(out.components!).filter((use) => use.kind === "pivot").length, 0);
+  const to = Object.fromEntries(out.links.map((link) => [link.to, link.scale]));
+  near(to["g 1 inner 1 d.x"]!, -10, "turned a quarter: down the copy is left on the screen, twice as far");
+  near(to["g 1 inner 1 d.y"]!, 0);
 });

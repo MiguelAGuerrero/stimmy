@@ -29,7 +29,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
-import { arrange, ARRANGEMENT_BUDGET, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
+import { arrangeAll, ARRANGEMENT_BUDGET, isMadeNode, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
 import { compose, type Rack } from "./rack.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
@@ -241,6 +241,8 @@ export interface ComponentKind {
    * (web/audio/voices.ts), the drawing leaves it out, and it reaches nowhere.
    */
   readonly heard?: boolean;
+  /** Neither drawn nor heard: a point others nest in (a pivot), with no reach. */
+  readonly unseen?: boolean;
   /** Its colours, each three of its properties, "<name>.l", ".c" and ".h" (OKLCH); the first is its colour. */
   readonly colours?: readonly string[];
   /** A character that stands for it in a list. */
@@ -820,18 +822,23 @@ const made = new WeakSet<EntityDefinition>();
  */
 function expandArrangements(definition: EntityDefinition, registry: Registry): EntityDefinition {
   const components: Record<string, ComponentUse> = Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined));
+  // The nodes and links earlier moves made go too: they are made afresh.
+  const nodes: Record<string, NodeDefinition> = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
+  const links: Link[] = definition.links.filter((link) => !isMadeNode(link.from));
   let total = 0;
   for (const [name, root] of Object.entries(definition.arrangements!)) {
     if (root.parent !== undefined && !Object.hasOwn(components, root.parent)) throw new Error(`the arrangement "${name}" is nested in "${root.parent}", which is not one of the entity's own components`);
-    const out = arrange(name, root, registry);
-    total += Object.keys(out).length;
+    const out = arrangeAll(name, root, registry);
+    total += Object.keys(out.components).length;
     if (total > ARRANGEMENT_BUDGET) throw new Error(`the entity's arrangements make more than ${ARRANGEMENT_BUDGET} components`);
-    for (const [part, use] of Object.entries(out)) {
+    for (const [part, use] of Object.entries(out.components)) {
       if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${name}" makes the component "${part}", which the entity already has`);
       components[part] = use;
     }
+    Object.assign(nodes, out.nodes);
+    links.push(...out.links);
   }
-  return { ...definition, components };
+  return { ...definition, components, nodes, links };
 }
 
 function expand(definition: EntityDefinition): EntityDefinition {

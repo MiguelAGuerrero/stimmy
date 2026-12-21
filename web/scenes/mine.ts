@@ -1,0 +1,90 @@
+// Scenes of one's own (docs/stack-plan.md): made blank with New scene, kept
+// on this device as they are edited, listed beside the built-in scenes,
+// renamed and deleted. Each is a scene as plain data, the same as the
+// built-in ones (scene.ts, scenes/*.ts), kept in localStorage under one key;
+// its name in the address and the scene menu is "mine-<n>".
+
+import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
+import { DEFAULT_INPUTS } from "../vocabulary.ts";
+import { PLAYED, PLAYED_PARAMETERS } from "./build.ts";
+
+export interface MineEntry {
+  readonly label: string;
+  readonly scene: SceneDefinition;
+  /** When it was last changed, in ms since 1970. */
+  readonly changed: number;
+}
+
+const KEY = "stimmy.mine";
+
+/** Whether a scene's name is one of the person's own. */
+export const isMine = (name: string): boolean => /^mine-\d+$/.test(name);
+
+/** The person's scenes, by name, oldest first; none if storage is refused or what it holds cannot be read. */
+export function mineScenes(): Record<string, MineEntry> {
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
+    if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return {};
+    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object"));
+  } catch {
+    return {};
+  }
+}
+
+function keep(all: Record<string, MineEntry>): void {
+  localStorage.setItem(KEY, JSON.stringify(all));
+}
+
+/** The entity a blank scene holds: nothing to see yet, and what a tap, a hold and a build-up give (PLAYED), ready for what is added to react to. */
+export const CANVAS: EntityDefinition = {
+  components: {},
+  properties: {},
+  nodes: {},
+  links: [],
+  feeds: PLAYED,
+  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+};
+
+/** A blank scene: the canvas in the middle. */
+export function blankScene(): SceneDefinition {
+  return { inputs: DEFAULT_INPUTS, entities: { canvas: { definition: CANVAS, racks: [], position: { x: 0, y: 0 } } } };
+}
+
+/** A new blank scene, kept, and its name; "Scene 1", "Scene 2" … for its label. */
+export function newMine(): string {
+  const all = mineScenes();
+  let n = 1;
+  while (Object.hasOwn(all, `mine-${n}`)) n++;
+  const labels = new Set(Object.values(all).map((entry) => entry.label));
+  let k = 1;
+  while (labels.has(`Scene ${k}`)) k++;
+  keep({ ...all, [`mine-${n}`]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now() } });
+  return `mine-${n}`;
+}
+
+/** Keep the scene `name` as it is now. A message if it could not be kept (storage full or refused). */
+export function saveMine(name: string, scene: SceneDefinition): string | undefined {
+  const all = mineScenes();
+  const was = all[name];
+  try {
+    keep({ ...all, [name]: { label: was?.label ?? name, scene, changed: Date.now() } });
+    return undefined;
+  } catch (error) {
+    return `not saved: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+/** Call the scene `name` `label`. */
+export function renameMine(name: string, label: string): void {
+  const all = mineScenes();
+  const was = all[name];
+  if (was === undefined) return;
+  keep({ ...all, [name]: { ...was, label } });
+}
+
+/** Delete the scene `name`. */
+export function deleteMine(name: string): void {
+  const all = mineScenes();
+  delete all[name];
+  keep(all);
+}

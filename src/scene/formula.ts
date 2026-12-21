@@ -5,8 +5,11 @@
 //
 // The language: numbers; names (letters, digits, "_", and "." inside a name,
 // so "parent.t" and "fill.h" are names); + − * / % ^ and parentheses; and
-// calls to the functions in FUNCTIONS. ^ binds tightest and to the right;
-// a leading minus binds looser than ^, so −x^2 is −(x^2). Parsing never runs
+// calls to the functions in FUNCTIONS; comparisons (< <= > >= == !=), each
+// 1 when it holds and 0 when not, and "and", "or" and "not", for which 0 is
+// false and anything else true (a selector, docs/stack-plan.md). ^ binds
+// tightest and to the right; a leading minus binds looser than ^, so −x^2 is
+// −(x^2); comparisons bind looser than arithmetic, then not, and, or. Parsing never runs
 // the text as code: it is read into a tree (`Expr`), which `evaluate` walks.
 // `hash` is the only source of scatter, and it is a pure function of its
 // argument, so the same formula always gives the same numbers.
@@ -16,8 +19,12 @@ export type Expr =
   | { readonly num: number }
   | { readonly name: string }
   | { readonly neg: Expr }
-  | { readonly op: "+" | "-" | "*" | "/" | "%" | "^"; readonly a: Expr; readonly b: Expr }
+  | { readonly not: Expr }
+  | { readonly op: "+" | "-" | "*" | "/" | "%" | "^" | Comparison | "and" | "or"; readonly a: Expr; readonly b: Expr }
   | { readonly call: string; readonly args: readonly Expr[] };
+
+/** A comparison: 1 when it holds, 0 when not. */
+export type Comparison = "<" | "<=" | ">" | ">=" | "==" | "!=";
 
 /** A formula as written: a number, or text to parse. */
 export type Formula = number | string;
@@ -87,7 +94,7 @@ class Parser {
   }
 
   whole(): Expr {
-    const tree = this.sum();
+    const tree = this.either();
     this.space();
     if (this.at < this.text.length) this.fail(`"${this.text[this.at]}" where the formula should have ended`);
     return tree;
@@ -108,6 +115,42 @@ class Parser {
       return true;
     }
     return false;
+  }
+
+  /** A word ("and", "or", "not") as a whole word, not the start of a name. */
+  private word(w: string): boolean {
+    this.space();
+    if (this.text.startsWith(w, this.at) && !/[A-Za-z0-9_.]/.test(this.text[this.at + w.length] ?? "")) {
+      this.at += w.length;
+      return true;
+    }
+    return false;
+  }
+
+  private either(): Expr {
+    let a = this.both();
+    while (this.word("or")) a = { op: "or", a, b: this.both() };
+    return a;
+  }
+
+  private both(): Expr {
+    let a = this.negation();
+    while (this.word("and")) a = { op: "and", a, b: this.negation() };
+    return a;
+  }
+
+  private negation(): Expr {
+    if (this.word("not")) return { not: this.negation() };
+    return this.comparison();
+  }
+
+  private comparison(): Expr {
+    const a = this.sum();
+    this.space();
+    const op = (["<=", ">=", "==", "!=", "<", ">"] as const).find((o) => this.text.startsWith(o, this.at));
+    if (op === undefined) return a;
+    this.at += op.length;
+    return { op, a, b: this.sum() };
   }
 
   private sum(): Expr {
@@ -158,7 +201,7 @@ class Parser {
         if (fn === undefined || !Object.hasOwn(FUNCTIONS, name[0])) this.fail(`there is no function "${name[0]}"`);
         const args: Expr[] = [];
         if (!this.eat(")")) {
-          do args.push(this.sum());
+          do args.push(this.either());
           while (this.eat(","));
           if (!this.eat(")")) this.fail(`a call to "${name[0]}" is not closed`);
         }
@@ -168,7 +211,7 @@ class Parser {
       return { name: name[0] };
     }
     if (this.eat("(")) {
-      const inner = this.sum();
+      const inner = this.either();
       if (!this.eat(")")) this.fail("a parenthesis is not closed");
       return inner;
     }
@@ -184,6 +227,7 @@ export function namesIn(formula: Formula): string[] {
     if ("name" in e) {
       if (!Object.hasOwn(CONSTANTS, e.name)) out.add(e.name);
     } else if ("neg" in e) walk(e.neg);
+    else if ("not" in e) walk(e.not);
     else if ("op" in e) {
       walk(e.a);
       walk(e.b);
@@ -216,6 +260,7 @@ function walk(e: Expr, scope: Scope, text: string): number {
     throw new Error(`the formula "${text}" reads "${e.name}", which is not known here (it may read ${Object.keys(scope).join(", ")})`);
   }
   if ("neg" in e) return -walk(e.neg, scope, text);
+  if ("not" in e) return walk(e.not, scope, text) === 0 ? 1 : 0;
   if ("op" in e) {
     const a = walk(e.a, scope, text);
     const b = walk(e.b, scope, text);
@@ -233,6 +278,23 @@ function walk(e: Expr, scope: Scope, text: string): number {
         return ((a % b) + b) % b;
       case "^":
         return Math.pow(a, b);
+      case "<":
+        return a < b ? 1 : 0;
+      case "<=":
+        return a <= b ? 1 : 0;
+      case ">":
+        return a > b ? 1 : 0;
+      case ">=":
+        return a >= b ? 1 : 0;
+      // Equal to within a millionth: i / 3 == 2 holds though division rounds.
+      case "==":
+        return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b)) ? 1 : 0;
+      case "!=":
+        return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b)) ? 0 : 1;
+      case "and":
+        return a !== 0 && b !== 0 ? 1 : 0;
+      case "or":
+        return a !== 0 || b !== 0 ? 1 : 0;
     }
   }
   return FUNCTIONS[e.call]!.fn(...e.args.map((arg) => walk(arg, scope, text)));

@@ -35,7 +35,9 @@ import { attachPick, type Pick, type Spot } from "./ui/pick.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { chosenScene, pickScene, SCENES } from "./scenes/index.ts";
+import { BUILT_IN, chosenScene, isMine, pickScene, SCENES } from "./scenes/index.ts";
+import { deleteMine, newMine, renameMine, saveMine } from "./scenes/mine.ts";
+import { unmade } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
@@ -129,6 +131,74 @@ const SCENE = SCENES[sceneName]!.scene;
 const world = createScene(SCENE, LIBRARY);
 /** The scene with its repeats made: each entity's placement as written, for a reset, copies included. */
 const PLACED = expandScene(SCENE, LIBRARY).entities;
+// A scene of one's own (scenes/mine.ts): kept as it is edited, with an undo
+// history of its own. Edits close together (a slider dragged) are one step
+// back. An edit made by Undo or Redo is not a new one.
+const mine = isMine(sceneName);
+/** The scene as written, as it is now: each entity's definition without what its arrangements made. */
+function sceneNow(): string {
+  const entities = Object.fromEntries(Object.entries(SCENE.entities).filter(([name]) => world.entities[name] !== undefined).map(([name, placement]) => {
+    const live = world.entities[name]!;
+    return [name, { ...placement, definition: unmade(live.definition), racks: [...live.racks], position: live.position }];
+  }));
+  return JSON.stringify({ ...SCENE, entities });
+}
+const history = { states: mine ? [sceneNow()] : [], at: 0, last: 0, replaying: false, pending: false };
+const docUndo = document.querySelector<HTMLButtonElement>("#docUndo")!;
+const docRedo = document.querySelector<HTMLButtonElement>("#docRedo")!;
+document.querySelector<HTMLElement>("#docTools")!.hidden = !mine;
+function showHistory(): void {
+  docUndo.disabled = history.at === 0;
+  docRedo.disabled = history.at >= history.states.length - 1;
+}
+/** An edit was made: kept, and one more step back (or the last one, if it came just after). */
+function edited(): void {
+  if (!mine || history.replaying || history.pending) return;
+  history.pending = true;
+  // Once the edit (and any made with it) is done.
+  setTimeout(() => {
+    history.pending = false;
+    const now = sceneNow();
+    if (now === history.states[history.at]) return;
+    const recent = performance.now() - history.last < 700 && history.at > 0 && history.at === history.states.length - 1;
+    history.states.length = history.at + 1;
+    if (recent) history.states[history.at] = now;
+    else {
+      history.states.push(now);
+      history.at++;
+    }
+    history.last = performance.now();
+    const refused = saveMine(sceneName, JSON.parse(now));
+    if (refused !== undefined) say(refused);
+    showHistory();
+  });
+}
+/** Back or on to the scene as it was at `at` in the history. */
+function replay(at: number): void {
+  if (at < 0 || at >= history.states.length) return;
+  const scene = JSON.parse(history.states[at]!) as typeof SCENE;
+  history.replaying = true;
+  try {
+    for (const [name, placement] of Object.entries(scene.entities)) {
+      if (world.entities[name] === undefined) continue;
+      rebuild(name, { definition: placement.definition, racks: [...placement.racks] });
+      moveEntity(world, name, placement.position);
+    }
+    history.at = at;
+    history.last = 0;
+    saveMine(sceneName, scene);
+  } catch (error) {
+    say(error instanceof Error ? error.message : String(error));
+  } finally {
+    history.replaying = false;
+  }
+  needsDraw = true;
+  showHistory();
+}
+docUndo.addEventListener("click", () => replay(history.at - 1));
+docRedo.addEventListener("click", () => replay(history.at + 1));
+showHistory();
+
 // The app reads the inputs the scene defines, never a fixed list (docs/signals-plan.md).
 useInputs(world.inputs);
 /** The entity the inspector, the racks panel and the keys act on. */
@@ -323,13 +393,47 @@ let lanesShown = { name: "", lanes: "" };
 // The top bar's scene menu, beside the transport, does what the Project panel's list does.
 {
   const pick = document.querySelector<HTMLSelectElement>("#scenePick")!;
-  for (const [name, entry] of Object.entries(SCENES)) {
-    const option = new Option(entry.label, name, false, name === sceneName);
-    option.title = entry.about;
-    pick.append(option);
-  }
+  // The built-in scenes, the person's own, then New scene, and for one's own, Rename and Delete.
+  const group = (label: string, entries: [string, { label: string; about: string }][]) => {
+    if (entries.length === 0) return;
+    const options = document.createElement("optgroup");
+    options.label = label;
+    for (const [name, entry] of entries) {
+      const option = new Option(entry.label, name, false, name === sceneName);
+      option.title = entry.about;
+      options.append(option);
+    }
+    pick.append(options);
+  };
+  group("Scenes", Object.entries(BUILT_IN));
+  group("Yours", Object.entries(SCENES).filter(([name]) => isMine(name)));
+  const actions = document.createElement("optgroup");
+  actions.label = "Make";
+  actions.append(new Option("+ New scene", "~new"));
+  if (isMine(sceneName)) actions.append(new Option("Rename this scene …", "~rename"), new Option("Delete this scene …", "~delete"));
+  pick.append(actions);
+  pick.value = sceneName;
   document.querySelector<HTMLElement>("#sceneLabel")!.textContent = SCENES[sceneName]!.label;
-  pick.addEventListener("change", () => void choose(pick.value));
+  pick.addEventListener("change", () => {
+    const asked = pick.value;
+    pick.value = sceneName;
+    if (asked === "~new") return void choose(newMine());
+    if (asked === "~rename") {
+      const label = prompt("Call this scene", SCENES[sceneName]!.label)?.trim();
+      if (label) {
+        renameMine(sceneName, label);
+        document.querySelector<HTMLElement>("#sceneLabel")!.textContent = label;
+        for (const option of pick.querySelectorAll("option")) if (option.value === sceneName) option.textContent = label;
+      }
+      return;
+    }
+    if (asked === "~delete") {
+      if (!confirm(`Delete "${SCENES[sceneName]!.label}"? It cannot be brought back.`)) return;
+      deleteMine(sceneName);
+      return void choose("circle");
+    }
+    void choose(asked);
+  });
 }
 /** Run another scene: the loaded kit, if it is the person's, keeps it (web/ui/kits.ts). */
 async function choose(name: string): Promise<void> {
@@ -493,6 +597,7 @@ let shownNodes = named();
 function rebuild(name: string, change: { definition?: EntityDefinition; racks?: string[] }): void {
   const live = replaceEntity(world, name, change);
   needsDraw = true;
+  edited();
   if (name !== selected) return;
   entity = live.entity;
   patch = entity.patch;
@@ -628,6 +733,7 @@ function showPanels(): void {
     setPosition: (position) => {
       moveEntity(world, name, position);
       needsDraw = true;
+      edited();
     },
   });
   inspector.update(live);

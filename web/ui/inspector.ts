@@ -871,6 +871,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     // A component an arrangement made opens its arrangement's folder.
     const made = components[focus]?.made;
     setOpen(made === undefined ? `folder:${focus}` : `arr:${made}`, true);
+    // And is brought into view, as a component's folder is.
+    if (made !== undefined) arrangementNext = made;
   }
   const values = live.state.values;
   plan.forEach((folderPlan, index) => {

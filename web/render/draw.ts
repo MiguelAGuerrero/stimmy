@@ -78,7 +78,8 @@ function shapeOf(entity: Entity, name: string, prefix: string, registry: Registr
 
 function partsOf(entity: Entity, definition: EntityDefinition, registry: Registry): Part[] {
   // A kind that is heard (a voice) is played by web/audio/voices.ts, not drawn.
-  return Object.entries(definition.components ?? {}).filter(([, use]) => componentKind(use, registry).heard !== true).map(([component, use]) => {
+  // An unseen kind (a pivot) is neither.
+  return Object.entries(definition.components ?? {}).filter(([, use]) => componentKind(use, registry).heard !== true && componentKind(use, registry).unseen !== true).map(([component, use]) => {
     const kind = componentKind(use, registry);
     const shape = shapeOf(entity, use.kind, `${component}.`, registry);
     return {

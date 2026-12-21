@@ -2471,6 +2471,21 @@ Checked: type check, 508 tests (6 new), build. On an emulated iPhone 13 in Garde
 
 Checked: type check, 522 tests (1 new), build. On an emulated iPhone 13 in the circle scene: Add, then sunflower, drew its spiral and opened its folder; no page errors.
 
+### Step 164: scenes of one's own, and a stack of steps on what is selected (the owner: "in a new scene, add component, then apply effects and generators on top of it iteratively, selecting by touch or a selector query, viewing them live")
+
+Built after `docs/stack-plan.md`, with the owner's four answers: an editable stack (Blender's modifiers), a touch selecting a whole group and a selector on any step, edits shown at once and steps that move, and scenes made new, kept on the device and reopened, with an undo history.
+
+- **New scene** in the scene menu (`web/scenes/mine.ts`): a blank canvas, "Scene 1", kept in localStorage as plain data like the built-in scenes, listed under Yours; Rename and Delete in the same menu. Every edit is kept (`edited` in `web/main.ts`: the scene written back, what arrangements made left out, `unmade`), and **↶ ↷** in the top bar step through its history, edits close together (a drag) one step.
+- **Apply** at the top of a group's folder (`web/ui/components.ts`): rows of chips, Layout, Turn, Vary, Motion, and Group's repeat ×6. A step goes on the end of the group's chain; a lone shape or composition is wrapped first (twelve copies for a layout, one otherwise; `applyEntry` in `web/ui/compose.ts`); repeat nests the group in six copies round a ring (`repeatGroup`).
+- **The stack:** each step a card folded under its head (the newest open): on/off, ↑ ↓, ✕, its knobs, and **only**, which copies it acts on: every copy, one of the library's selectors with its knobs, or a formula. A slider follows the drag for a group of up to 60 shapes, else changes when let go (making 300 copies again takes about 90 ms on a laptop).
+- **The engine** (`src/scene/arrange.ts`): a step's `off` and `where` (a formula or a select entry's use); formulas compare (`< <= > >= == !=`) and join (`and or not`) (`src/scene/formula.ts`); a **move** step (`{ move: { property: { by, amount, period, phase, shape } } }`) worked out per copy into primitive nodes: one clock an arrangement, and `multiply`, `add`, `wave`, `mix` shared by copies that move alike, linked into the property (a scale multiplied, else added), named `~<arrangement>/…` and made afresh with it. A copy whose place moves and holds more than one shape, or one off its middle, gets an unseen `pivot` component (a kind neither drawn nor heard) that what it holds nests in; a copy holding one shape at its middle hands the moves to the shape, turned into its frame.
+- **The library:** `motion` (rotate, sway, pulse, ripple, bob, orbit, twinkle, colour cycle) and `select` (every other, first part, last part, range, random part, outside, inside) in `src/library/entries.ts`.
+- **Touch:** pick (⌖) on a made shape opens its group's folder and brings it into view.
+
+Not yet: saving to a file and importing, a selector made by touching copies one by one, moves driven by a tap or a hum rather than time, and adding a group beside another rather than around it.
+
+Checked: type check, 532 tests (11 new: comparisons, selectors and off, pivots and shared nodes, moves running, a lone shape's moves turned into its frame, the stack's edits, kept scenes), build, bench (the built-in scenes unchanged). On an emulated iPhone 13: New scene; Add star; Apply ring, sway, hues; hues only on every other; ↶ and ↷; reloaded, the scene as left; ring's radius dragged, the stars following; face out switched off; pick on a star opened its group; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -178,7 +178,7 @@ test("components give an entity their kind's properties, named under the compone
 
 test("every kind's roles name its own properties: its reach a length, each colour three channels", () => {
   for (const [name, kind] of Object.entries(LIBRARY.components ?? {})) {
-    if (kind.heard === true) assert.equal(kind.reach, undefined, `${name} is heard, and reaches nowhere`);
+    if (kind.heard === true || kind.unseen === true) assert.equal(kind.reach, undefined, `${name} is heard or unseen, and reaches nowhere`);
     else assert.equal(kind.properties[kind.reach!]?.type, "length", `${name}'s reach`);
     for (const colour of kind.colours ?? []) for (const channel of ["l", "c", "h"]) assert.ok(kind.properties[`${colour}.${channel}`], `${name}'s ${colour}.${channel}`);
   }

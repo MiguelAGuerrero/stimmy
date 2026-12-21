@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { expandRepeats, isEntryUse, type EntityDefinition } from "../src/scene/index.ts";
-import { entriesIn, formulaOf, freshName, madeCount, openAsComponents, rolled, rollRoot, rootFor, withArrangement } from "../web/ui/compose.ts";
+import { applyEntry, entriesIn, formulaOf, freshName, madeCount, movedStep, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement } from "../web/ui/compose.ts";
 import { planLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "../web/scenes/garden.ts";
 
@@ -69,4 +69,47 @@ test("the library's groups, and the lanes leave out what an arrangement made", (
   const def = made(GARDEN_ENTITY);
   const folders = planLanes(def.components!, [], LIBRARY);
   assert.deepEqual(folders.map((f) => f.component), ["wheel"]);
+});
+
+// The stack (docs/stack-plan.md).
+
+test("applying to a group: a lone shape wrapped (twelve for a layout, one otherwise), an arrangement given one more step; where it nests kept", () => {
+  const ring = applyEntry({ use: "flower", parent: "wheel" }, "ring", LIBRARY);
+  assert.deepEqual(ring, { count: 12, steps: [{ use: "ring" }], each: { flower: { use: "flower" } }, parent: "wheel" });
+  const swaying = applyEntry(ring, "sway", LIBRARY);
+  assert.ok(!isEntryUse(swaying) && swaying.steps!.length === 2 && swaying.parent === "wheel");
+  const one = applyEntry({ use: "sunflower" }, "pulse", LIBRARY);
+  assert.ok(!isEntryUse(one) && one.count === 1);
+  assert.throws(() => applyEntry(ring, "every other", LIBRARY), /not a step/);
+  const repeated = repeatGroup(ring);
+  assert.ok(!isEntryUse(repeated) && repeated.count === 6 && repeated.parent === "wheel");
+  assert.ok("group" in repeated.each && !("parent" in repeated.each.group!));
+  const { parent: _parent, ...free } = repeated;
+  assert.equal(madeCount(made(withArrangement(empty, "r", free)), "r"), 72);
+});
+
+test("a step moved, switched off and on, and given a selector or every copy again", () => {
+  const steps = [{ use: "ring" }, { use: "grow" }, { use: "sway" }];
+  assert.deepEqual(movedStep(steps, 2, -1).map((s) => (s as { use: string }).use), ["ring", "sway", "grow"]);
+  assert.deepEqual(movedStep(steps, 0, -1).map((s) => (s as { use: string }).use), ["ring", "grow", "sway"], "kept within the chain");
+  assert.deepEqual(switched(steps[1]!, false), { use: "grow", off: true });
+  assert.deepEqual(switched({ use: "grow", off: true }, true), { use: "grow" });
+  assert.deepEqual(selected(steps[1]!, { use: "every other" }), { use: "grow", where: { use: "every other" } });
+  assert.deepEqual(selected({ use: "grow", where: "i > 2" }, undefined), { use: "grow" });
+});
+
+test("moves made afresh, taken away with their arrangement, kept when opened as components, and left out of what is kept", () => {
+  const swaying = made(withArrangement(empty, "s", { count: 4, steps: [{ use: "ring" }, { use: "sway" }], each: { d: { kind: "disc", properties: { x: 5 } } } }));
+  assert.ok(Object.keys(swaying.nodes).some((id) => id.startsWith("~s/")));
+  assert.equal(madeCount(swaying, "s"), 4, "its pivots are not counted as shapes");
+  const gone = made(withArrangement(swaying, "s", undefined));
+  assert.equal(Object.keys(gone.nodes).length, 0);
+  assert.equal(gone.links.length, 0);
+  const opened = made(openAsComponents(swaying, "s"));
+  assert.ok(Object.keys(opened.nodes).every((id) => id.startsWith("s/")) && opened.links.length === swaying.links.length);
+  assert.ok(opened.links.every((link) => Object.hasOwn(opened.nodes, link.from)));
+  const kept = unmade(swaying);
+  assert.equal(Object.keys(kept.components ?? {}).length, 0);
+  assert.equal(Object.keys(kept.nodes).length, 0);
+  assert.deepEqual(made({ ...kept }).links, swaying.links, "made again from what is kept, the same");
 });

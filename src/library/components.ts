@@ -138,4 +138,11 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     heard: true,
     glyph: "♪",
   },
+  // A copy of an arrangement whose place moves (docs/stack-plan.md): what it holds is nested in it.
+  pivot: {
+    about: "an unseen point that what is nested in it moves, turns and scales with: made for a copy of an arrangement whose place moves",
+    properties: {},
+    unseen: true,
+    glyph: "·",
+  },
 };
