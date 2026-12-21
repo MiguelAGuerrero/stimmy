@@ -41,6 +41,8 @@ test("a recipe read back is made safe: out of range clamped, missing filled, unk
   assert.equal(safe.layers[0]!.bright, KNOBS.bright.max);
   assert.equal(safe.layers[0]!.slide, KNOBS.slide.min);
   assert.equal(safe.layers[0]!.voices, MAX_VOICES);
+  assert.equal(clampRecipe({ layers: [{ filter: "comb" }] }).layers[0]!.filter, "lowpass");
+  assert.equal(clampRecipe({ layers: [{ filter: "bandpass", sweep: 9 }] }).layers[0]!.sweep, KNOBS.sweep.max);
   assert.deepEqual(clampRecipe({ layers: [] }).layers, [LAYER]);
   assert.deepEqual(clampRecipe(null), { note: 69, layers: [LAYER] });
 });
@@ -51,6 +53,9 @@ test("a recipe kept before layers comes back as one layer, at its note, sounding
   assert.equal(note, 45);
   assert.equal(layers.length, 1);
   assert.deepEqual(layers[0], { ...LAYER, ...Object.fromEntries(Object.entries(old).filter(([k]) => k !== "note")) });
+  // A low-pass that stays put, as every voice had then.
+  assert.equal(layers[0]!.filter, "lowpass");
+  assert.equal(layers[0]!.sweep, 0);
   // Alone and in tune: one copy at the note itself.
   assert.equal(layers[0]!.offset, 0);
   assert.equal(layers[0]!.fine, 0);
@@ -102,6 +107,7 @@ test("mutate stays near and within range, and leaves the levels; the dice stay w
     const was = r.layers[i]!;
     assert.equal(layer.level, was.level);
     assert.equal(layer.wave, was.wave);
+    assert.equal(layer.filter, was.filter);
     for (const knob of LAYER_KNOBS) assert.ok(Math.abs(knobPosition(knob, layer[knob]) - knobPosition(knob, was[knob])) <= 0.07 + 0.09, knob);
   });
   const counts = new Set<number>();
@@ -186,4 +192,11 @@ test("fewer bars drop the notes past the end and cut those running over it", () 
 test("a bake is turned down as a whole only if it would pass the ceiling", () => {
   assert.equal(ceilingScale(new Float32Array([0.1, -0.5, 0.3])), 1);
   assert.ok(Math.abs(ceilingScale(new Float32Array([0.2, -1.8, 0.9])) - BAKE_CEILING / 1.8) < 1e-6);
+});
+
+test("the dice pick every filter now and then, and sometimes a sweep", () => {
+  const random = seeded(11);
+  const rolled = Array.from({ length: 200 }, () => dice(random).layers).flat();
+  assert.deepEqual([...new Set(rolled.map((l) => l.filter))].sort(), ["bandpass", "highpass", "lowpass"]);
+  assert.ok(rolled.some((l) => l.sweep !== 0) && rolled.some((l) => l.sweep === 0));
 });

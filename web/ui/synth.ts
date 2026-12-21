@@ -1,7 +1,7 @@
 // The synthesizer's editor (docs/synth-plan.md, mockup docs/mockups/synth.html):
 // one editor, two kinds. A shot is one sound: a starting note and one to
 // three layers, picked by tabs, each shaped by a few knobs in four groups
-// (Tone, Pitch, Unison, Shape); started from a preset, the dice, or a mutation
+// (Tone with its filter and sweep, Pitch, Unison, Shape); started from a preset, the dice, or a mutation
 // of what is there. A phrase is notes on a step grid in a scale, at the
 // project's tempo, played by a voice: a preset, or the shot beside it. Under
 // the grid, a strength lane: how hard each step's notes are, which is both how
@@ -13,7 +13,7 @@
 // It fills the screen on a phone and stands at the right on a larger one, a
 // sheet by the sheet contract (ui/shell.ts).
 
-import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, knobPosition, noteName, knobValue, layerHold, longestRelease, MAX_LAYERS, mutate, PRESET_FAMILIES, PRESETS, shotLength, shotNotes, voice, WAVES, type Layer, type LayerKnob, type Recipe, type Wave } from "../audio/synth.ts";
+import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, knobPosition, noteName, knobValue, layerHold, longestRelease, MAX_LAYERS, mutate, FILTERS, PRESET_FAMILIES, PRESETS, shotLength, shotNotes, voice, WAVES, type FilterType, type Layer, type LayerKnob, type Recipe, type Wave } from "../audio/synth.ts";
 import { BAR_CHOICES, midiOf, newPhrase, noteAt, phraseBars, phraseLength, phraseNotes, placeNote, ROWS, SCALES, setStrength, stepSeconds, stepsOf, stretchNote, withBars, GATE, type Bars, type Made, type Note, type Phrase, type Scale } from "../sources/phrase.ts";
 import { icon } from "./icons.ts";
 import { sheet } from "./shell.ts";
@@ -42,6 +42,12 @@ export interface Synth {
 }
 
 const WAVE_LABELS: Record<Wave, string> = { sine: "Sine", triangle: "Tri", square: "Square", sawtooth: "Saw", noise: "Noise" };
+/** Each filter's name, and what its cutoff knob is called with it: brightness for a low-pass, where the band sits for a band-pass. */
+const FILTER_LABELS: Record<FilterType, { name: string; cutoff: string }> = {
+  lowpass: { name: "Low-pass", cutoff: "Bright" },
+  highpass: { name: "High-pass", cutoff: "Cutoff" },
+  bandpass: { name: "Band", cutoff: "Centre" },
+};
 
 /** A path of the clip's loudness, mirrored about the middle, in a 100 × 40 box. */
 function wavePath(buffer: AudioBuffer, count = 200): string {
@@ -107,6 +113,7 @@ export function createSynth(hooks: SynthHooks): Synth {
           <button type="button" class="icon-button add-layer" aria-label="Add a layer">+</button><button type="button" class="icon-button remove-layer" aria-label="Remove this layer">−</button></div>
         <h4>Tone</h4>
         <div class="seg small waves" role="radiogroup" aria-label="Wave"></div>
+        <div class="seg small filters" role="radiogroup" aria-label="Filter"></div>
         <div class="knobs" data-group="tone"></div>
         <h4>Pitch</h4>
         <div class="knobs" data-group="pitch"></div>
@@ -233,6 +240,18 @@ export function createSynth(hooks: SynthHooks): Synth {
     });
     $<HTMLElement>(".waves").append(button);
   }
+  for (const filter of FILTERS) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: FILTER_LABELS[filter].name });
+    button.setAttribute("role", "radio");
+    button.dataset.filter = filter;
+    button.addEventListener("click", () => {
+      shot = withCurrent({ filter });
+      presetName = undefined;
+      syncShot();
+      playShot();
+    });
+    $<HTMLElement>(".filters").append(button);
+  }
   for (const [family, presets] of Object.entries(PRESET_FAMILIES)) {
     const chips = Object.assign(document.createElement("div"), { className: "chips" });
     chips.append(Object.assign(document.createElement("span"), { className: "family", textContent: family }));
@@ -325,6 +344,8 @@ export function createSynth(hooks: SynthHooks): Synth {
     for (const knob of ["offset", "fine", "voices"] as const) root.querySelector<HTMLElement>(`[data-knob="${knob}"]`)!.hidden = noise;
     root.querySelector<HTMLElement>('[data-knob="spread"]')!.hidden = noise || l.voices <= 1;
     $<HTMLElement>(".unison-head").hidden = noise;
+    root.querySelector<HTMLElement>('[data-knob="sweepTime"]')!.hidden = Math.abs(l.sweep) < 0.05;
+    root.querySelector<HTMLElement>('[data-knob="bright"] span')!.textContent = FILTER_LABELS[l.filter].cutoff;
     root.querySelector<HTMLElement>('[data-knob="note"]')!.hidden = shot.layers.every((other) => other.wave === "noise");
     drawLayerTabs();
     if (phrase.voiceName === SHOT_VOICE) {
@@ -338,6 +359,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     layer = Math.min(layer, shot.layers.length - 1);
     for (const set of knobs) set();
     root.querySelectorAll<HTMLElement>("[data-wave]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.wave === current().wave)));
+    root.querySelectorAll<HTMLElement>("[data-filter]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.filter === current().filter)));
     shotChanged();
   };
 
