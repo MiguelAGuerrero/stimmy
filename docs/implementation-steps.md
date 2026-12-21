@@ -2330,6 +2330,14 @@ The owner: "the effects are a little bit awkward to use ... they apply universal
 
 Checked: type check, 465 tests (1 new: a roll kept on one zone repeats only it, and its repeat ends when the finger lifts), build. On an emulated iPhone 13 in Play: a tap on Roll shows the hint and "pick"; Bubble tapped shows ⟳; Done leaves Roll saying "on 1"; Echo held is momentary as before; the zones end 10 px before the scroll area's edge. No page errors.
 
+### Step 152: sounds play again after Even out's Apply on an iPhone (the owner's bug)
+
+The owner, on an iPhone: after applying Even out's suggestions, no sound would play; each said "Couldn't play ...". The cause is step 73's: a sound's audio read from the store is, on an iPhone, a reference to a file the store keeps, and putting the sound's record again replaces that file, even when the audio is the same. Apply writes every sound it changed, so each sound's reference in the page then read nothing. Even out had just measured every sound, so the three decoded sounds kept in memory were gone too, and each play decoded afresh from a reference that no longer read. Saving marks had the same flaw, hidden while the sound stayed decoded.
+
+The store keeps each sound's audio apart now (`web/audio/store.ts`, version 3): an `audio` store of `{ id, bytes }` beside the records, written only when a sound's audio changes (an import, a trim, a sound put back). Saving a sound's gain, dip, marks or anything else writes its record alone, so the audio the page holds stays readable. A sound kept before moves its audio across as it is first read, from a copy in memory, which the page then holds.
+
+Checked: type check, 465 tests, build. In Chromium, on a desktop and on an emulated iPhone 13: a version-2 database with two sounds stored the old way is moved across on load (records without audio, the audio in its own store) and both play; Even out with one sound tamed, Apply writes the two records and no audio, and both play, then again after a reload, with their gains and dip kept. Chromium keeps audio read from the store in memory, so the iPhone's case itself is checked on one.
+
 ## Not built yet, or open
 
 | Item | Status |

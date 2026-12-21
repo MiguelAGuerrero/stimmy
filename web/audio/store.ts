@@ -87,6 +87,15 @@ const DATABASE = "stimmy";
 const SOUNDS = "sounds";
 /** Kits, from version 2 (step 144). */
 const KITS = "kits";
+/**
+ * Each sound's audio, `{ id, bytes }`, from version 3, apart from the rest of
+ * it. On an iPhone, a Blob read from the store is a reference to a file the
+ * store keeps, and putting its record again replaces that file: the page's
+ * reference then reads nothing, and the sound could not be played (Even out's
+ * Apply, which writes every sound it changed, step 152). Kept apart, the audio
+ * is written only when it changes: a sound's gain, dip or marks saved leave it be.
+ */
+const AUDIO = "audio";
 
 const done = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -95,10 +104,10 @@ const done = <T>(request: IDBRequest<T>) =>
   });
 
 /** A write, settled when its transaction commits (or fails, as when storage is full), not when it is queued. */
-const committed = (db: IDBDatabase, write: (store: IDBObjectStore) => void, name = SOUNDS) =>
+const committed = (db: IDBDatabase, write: (store: IDBObjectStore, transaction: IDBTransaction) => void, name: string | string[] = SOUNDS) =>
   new Promise<void>((resolve, reject) => {
     const transaction = db.transaction(name, "readwrite");
-    write(transaction.objectStore(name));
+    write(transaction.objectStore(typeof name === "string" ? name : name[0]!), transaction);
     transaction.oncomplete = () => resolve();
     transaction.onabort = transaction.onerror = () => reject(transaction.error ?? new Error("not kept"));
   });
@@ -109,13 +118,15 @@ const OPEN_FOR = 5000;
 /** Open the database: rejects where IndexedDB cannot be used (some private windows), is blocked, or is slow. */
 function connect(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const opening = indexedDB.open(DATABASE, 2);
+    const opening = indexedDB.open(DATABASE, 3);
     const timer = window.setTimeout(() => reject(new Error("opening the sounds took too long")), OPEN_FOR);
     opening.onupgradeneeded = (event) => {
       // From nothing to version 1: the sounds' store. Later versions add their own steps here.
       if (event.oldVersion < 1) opening.result.createObjectStore(SOUNDS, { keyPath: "id" });
       // To version 2: the kits' store; the sounds stay as they are.
       if (event.oldVersion < 2) opening.result.createObjectStore(KITS, { keyPath: "id" });
+      // To version 3: the audio's store. A sound kept before moves its audio there as it is first read (list).
+      if (event.oldVersion < 3) opening.result.createObjectStore(AUDIO, { keyPath: "id" });
     };
     // Another tab holds an older version open: wait for the timer rather than hang.
     opening.onblocked = () => undefined;
@@ -158,19 +169,57 @@ export async function openSoundStore(): Promise<SoundStore> {
   // Asked only once something is kept: Firefox asks the person, and a
   // question on opening the page would come from nowhere.
   let persistent = (await navigator.storage?.persisted?.().catch(() => false)) ?? false;
+  /** Each sound's audio as last read from or written to the store: put again unchanged, it is not written. */
+  const written = new Map<string, Blob>();
+  const put = async (record: SoundRecord) => {
+    const { bytes, ...rest } = record;
+    const changed = written.get(record.id) !== bytes;
+    await committed(await open(), (sounds, transaction) => {
+      sounds.put(rest);
+      if (changed) transaction.objectStore(AUDIO).put({ id: record.id, bytes });
+    }, [SOUNDS, AUDIO]);
+    written.set(record.id, bytes);
+    if (!persistent) persistent = (await navigator.storage?.persist?.().catch(() => false)) ?? false;
+  };
   return {
     memory: false,
     persistent: () => persistent,
     async list() {
-      const all = (await done((await open()).transaction(SOUNDS, "readonly").objectStore(SOUNDS).getAll())) as SoundRecord[];
+      const transaction = (await open()).transaction([SOUNDS, AUDIO], "readonly");
+      const [stored, audio] = await Promise.all([
+        done(transaction.objectStore(SOUNDS).getAll()) as Promise<(Omit<SoundRecord, "bytes"> & { bytes?: Blob })[]>,
+        done(transaction.objectStore(AUDIO).getAll()) as Promise<{ id: string; bytes: Blob }[]>,
+      ]);
+      const audioOf = new Map(audio.map((it) => [it.id, it.bytes]));
+      const all: SoundRecord[] = [];
+      for (const record of stored) {
+        const kept = audioOf.get(record.id);
+        if (kept !== undefined) {
+          written.set(record.id, kept);
+          all.push({ ...record, bytes: kept });
+        } else if (record.bytes instanceof Blob) {
+          // Kept before version 3, its audio in the record: moved to the audio's
+          // store, from a copy in memory, which the page then holds, so nothing
+          // reads a file the move replaced.
+          try {
+            const moved: SoundRecord = { ...record, bytes: await inMemory(record.bytes) };
+            all.push(moved);
+            await put(moved).catch(() => undefined);
+          } catch {
+            // Its audio could not be read: left as it is.
+            all.push(record as SoundRecord);
+          }
+        }
+      }
       return all.sort((a, b) => a.added - b.added);
     },
-    async put(record) {
-      await committed(await open(), (sounds) => sounds.put(record));
-      if (!persistent) persistent = (await navigator.storage?.persist?.().catch(() => false)) ?? false;
-    },
+    put,
     async remove(id) {
-      await committed(await open(), (sounds) => sounds.delete(id));
+      await committed(await open(), (sounds, transaction) => {
+        sounds.delete(id);
+        transaction.objectStore(AUDIO).delete(id);
+      }, [SOUNDS, AUDIO]);
+      written.delete(id);
     },
     async kits() {
       return (await done((await open()).transaction(KITS, "readonly").objectStore(KITS).getAll())) as unknown[];
