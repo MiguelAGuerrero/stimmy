@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampRecipe, dice, envelopeAt, hertz, KNOBS, knobPosition, knobValue, mutate, noteName, PRESETS, shotHold, shotLength, type Knob } from "../web/audio/synth.ts";
+import { BAKE_CEILING, ceilingScale, clampRecipe, dice, envelopeAt, hertz, KNOBS, knobPosition, knobValue, mutate, noteName, PRESETS, shotHold, shotLength, type Knob } from "../web/audio/synth.ts";
 import { checkMarks } from "../web/sources/clip.ts";
 import { midiOf, newPhrase, noteAt, phraseLength, phraseMarks, phraseNotes, placeNote, setStrength, shotMarks, stepSeconds, stretchNote, withBars, type Phrase } from "../web/sources/phrase.ts";
 
@@ -135,4 +135,9 @@ test("the grid: place a note in a free cell, stretch it up to the next on its ro
 test("fewer bars drop the notes past the end and cut those running over it", () => {
   const phrase: Phrase = { ...newPhrase(), bars: 2, notes: [{ step: 14, row: 0, length: 4, strength: 1 }, { step: 20, row: 1, length: 1, strength: 1 }] };
   assert.deepEqual(withBars(phrase, 1).notes, [{ step: 14, row: 0, length: 2, strength: 1 }]);
+});
+
+test("a bake is turned down as a whole only if it would pass the ceiling", () => {
+  assert.equal(ceilingScale(new Float32Array([0.1, -0.5, 0.3])), 1);
+  assert.ok(Math.abs(ceilingScale(new Float32Array([0.2, -1.8, 0.9])) - BAKE_CEILING / 1.8) < 1e-6);
 });

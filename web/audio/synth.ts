@@ -274,21 +274,35 @@ export function voice(ctx: BaseAudioContext, out: AudioNode, r: Recipe, { at, fr
 
 /** The rate sounds are baked at. */
 export const BAKE_RATE = 44100;
-/** How loud a bake is mixed: a little under full, so chords rarely clip. */
+/** How loud a bake is mixed: a little under full, so chords rarely reach the ceiling. */
 const BAKE_GAIN = 0.8;
+/** The loudest a baked sample may be. */
+export const BAKE_CEILING = 0.9;
 
-/** Bake `notes` of `r` into a clip `length` seconds long, offline: mono, at BAKE_RATE. */
+/**
+ * The scale that brings `data`'s loudest sample down to the ceiling: 1 if it
+ * is already under. A whole-clip turn of the volume rather than a limiter, so
+ * a drum's first milliseconds keep their punch (a compressor's attack flattens
+ * a kick's click to a third of its height).
+ */
+export function ceilingScale(data: Float32Array, ceiling = BAKE_CEILING): number {
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]!));
+  return peak > ceiling ? ceiling / peak : 1;
+}
+
+/** Bake `notes` of `r` into a clip `length` seconds long, offline: mono, at BAKE_RATE, no louder than the ceiling. */
 export async function bake(r: Recipe, notes: readonly Voicing[], length: number): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(1, Math.max(1, Math.ceil(length * BAKE_RATE)), BAKE_RATE);
   const mix = ctx.createGain();
   mix.gain.value = BAKE_GAIN;
-  // A gentle limiter, so a loud chord is squeezed rather than clipped.
-  const limit = ctx.createDynamicsCompressor();
-  limit.threshold.value = -6;
-  limit.ratio.value = 12;
-  mix.connect(limit).connect(ctx.destination);
+  mix.connect(ctx.destination);
   for (const note of notes) voice(ctx, mix, r, note);
-  return ctx.startRendering();
+  const buffer = await ctx.startRendering();
+  const data = buffer.getChannelData(0);
+  const scale = ceilingScale(data);
+  if (scale < 1) for (let i = 0; i < data.length; i++) data[i]! *= scale;
+  return buffer;
 }
 
 /** A shot's one note: from the start, at its own pitch, at full strength. */
