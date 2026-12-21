@@ -2506,6 +2506,16 @@ Checked: type check, tests (3 new for guides), build. On an emulated iPhone 13: 
 
 Checked: type check, tests (1 new: the marks are where the copies are made, and on the spiral's line), build. On an emulated iPhone 13: star with spiral, then jitter, 12 marks each on a star's centre; no page errors.
 
+### Step 167: a true spiral, and seeds (the owner: "the spiral doesn't even look right … the placement of the stars don't look like they follow a nice continuous path along the curve")
+
+The library's spiral had been a sunflower's seeds: each copy turned the golden angle (137.5°) from the last, so neighbours by index sit across the middle from each other, and the guide through them looped wildly.
+
+- **spiral** (`src/library/entries.ts`) is now one curve winding out: copy `i` turned `i × turn` (40°) and `start + spread × i` out (20, then 7 a copy), so each copy is next to the one before, along the guide.
+- **seeds** is the golden-angle layout, unchanged; Sunflower uses it and looks as it did. It carries `guide: false` (`LibraryEntry.guide`): its seeds sit on arms that wind both ways, not on one path, so no line is drawn, only the dots at their centres.
+- A scene of one's own that used spiral now shows the new curve.
+
+Checked: type check, tests (1 new: spiral's copies each farther out and next to the last; seeds with no guide and its twelve centres), build. On an emulated iPhone 13: circle and star with spiral, each copy on the line; Garden unchanged; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

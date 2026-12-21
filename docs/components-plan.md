@@ -99,7 +99,7 @@ An entry is filed by what it makes:
 
 | It makes | Examples | Where it appears |
 |---|---|---|
-| a step: properties set | ring, spiral, grid, hex, line, wave, scatter (Place); face out, face along (Turn); ramp, alternate, wave across (Vary) | + step in an arrangement's chain |
+| a step: properties set | ring, spiral, seeds, grid, hex, line, wave, scatter (Place); face out, face along (Turn); ramp, alternate, wave across (Vary) | + step in an arrangement's chain |
 | a shape with its properties | flower, star, petal, squircle (a form's presets) | + Add, Shapes |
 | a component tree | Mandala, Sunflower, Tunnel, Constellation, Rose, Tiles | + Add, Compositions |
 
@@ -188,3 +188,5 @@ This sits with the drill-down Inspector (`docs/mockups/inspector-drill.html`) an
 - **Components** (step 162): `web/ui/components.ts` and its pure edits `web/ui/compose.ts`: an arrangement a folder in the lanes, its knobs, steps and what each copy holds; Dice, Mutate, Open as components, Remove; Add from the library. Keeping an arrangement as an entry of one's own (plan step 5) is not built.
 - **Add in sight** (step 163): an Add button in the Inspector's bar opens the library and brings it into view; what is added opens. In a formula an entry's knobs win over a copy's values of the same name (spiral's `angle`), the copy's numbers over all.
 - **The Garden scene** (`web/scenes/garden.ts`) uses Mandala and Constellation from the library; the mandala study keeps its hand-written repeats, since its petals' links need linked knobs.
+
+**As built (step 167):** spiral is one curve winding out (a turn and a step out a copy); the golden-angle layout Sunflower uses is **seeds**, with `guide: false`, since its copies sit on arms winding both ways rather than on one path.

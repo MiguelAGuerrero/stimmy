@@ -131,6 +131,8 @@ export interface LibraryEntry {
   readonly group: EntryGroup;
   readonly knobs?: Readonly<Record<string, KnobSpec>>;
   readonly makes: Step | Made | SelectMade;
+  /** False for a layout whose copies do not follow one another along a path (a sunflower's seeds): no guide is drawn for it. */
+  readonly guide?: false;
 }
 
 /** The most components one entity's arrangements may make: the bench's largest measured scene (docs/performance-plan.md). */
@@ -471,7 +473,7 @@ export interface GuidePoint {
 const STEADY: Functions = { ...FUNCTIONS, hash: { fn: () => 0.5 } };
 
 /** An arrangement's layout as a function of a copy's index, its entry uses resolved; undefined for fewer than two copies or what is not an arrangement. */
-function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functions): { count: number; at: (index: number, hashed: number) => GuidePoint } | undefined {
+function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functions): { count: number; unguided: boolean; at: (index: number, hashed: number) => GuidePoint } | undefined {
   const making: Making = { registry, root: "guide", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions };
   const { parent: _parent, layer: _layer, ...rest } = root;
   let made = rest as Made;
@@ -486,6 +488,7 @@ function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functi
   const count = Math.round(evaluate(made.count, scopeOf({ numbers: {}, knobs, values: {} }), functions));
   if (!(count >= 2)) return undefined;
   const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
+  const unguided = steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
   const at = (index: number, hashed: number): GuidePoint => {
     const numbers = { i: index, n: count, t: index / count, u: index / (count - 1), depth: 0, hash: hashed };
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
@@ -494,7 +497,7 @@ function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functi
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x!, y: values.y! };
   };
-  return { count, at };
+  return { count, unguided, at };
 }
 
 /**
@@ -521,7 +524,7 @@ export function copyCentres(root: ArrangementRoot, registry: Registry): GuidePoi
  */
 export function guideOf(root: ArrangementRoot, registry: Registry, samples = 16): GuidePoint[][] {
   const path = layoutPath(root, registry, STEADY);
-  if (path === undefined) return [];
+  if (path === undefined || path.unguided) return [];
   const { count } = path;
   const at = (index: number) => path.at(index, 0.5);
   const per = Math.max(2, Math.min(samples, Math.floor(4000 / count)));

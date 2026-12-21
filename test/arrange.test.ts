@@ -269,3 +269,14 @@ test("copyCentres: a mark on each copy, where the copy is made, on its guide", (
     assert.ok(line.some((p) => Math.hypot(p.x - mark.x, p.y - mark.y) < 1e-6), "on the line");
   }
 });
+
+test("spiral winds out along one curve; seeds, on arms that wind both ways, draw no guide", () => {
+  const marks = copyCentres(placed("spiral"), LIBRARY);
+  for (let i = 1; i < marks.length; i++) {
+    assert.ok(Math.hypot(marks[i]!.x, marks[i]!.y) > Math.hypot(marks[i - 1]!.x, marks[i - 1]!.y), "each farther out");
+    const step = Math.hypot(marks[i]!.x - marks[i - 1]!.x, marks[i]!.y - marks[i - 1]!.y);
+    assert.ok(step < 80, `a neighbour, not a jump across: ${step}`);
+  }
+  assert.equal(guideOf(placed("seeds"), LIBRARY).length, 0);
+  assert.equal(copyCentres(placed("seeds"), LIBRARY).length, 12);
+});

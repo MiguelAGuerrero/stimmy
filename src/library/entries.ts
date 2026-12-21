@@ -22,7 +22,18 @@ const PLACE: Readonly<Record<string, LibraryEntry>> = {
   },
   spiral: {
     group: "place",
-    about: "a sunflower's seeds: each copy turned the golden angle from the last, farther out as the square root of its index",
+    about: "one curve winding out from the middle: each copy turned a little from the last and a little farther out",
+    knobs: {
+      turn: { default: 40, min: 1, max: 180, about: "the turn from one to the next, in degrees" },
+      spread: { default: 7, min: 0, max: 60, about: "how much farther out each one sits" },
+      start: { default: 20, min: 0, max: 400, about: "how far out the first sits" },
+    },
+    makes: { let: { a: "rad(i * turn)", r: "start + spread * i" }, set: { x: "r * cos(a)", y: "r * sin(a)" } },
+  },
+  seeds: {
+    group: "place",
+    about: "a sunflower's seeds: each copy turned the golden angle from the last, farther out as the square root of its index; they sit on arms that wind both ways, not on one curve, so no guide is drawn",
+    guide: false,
     knobs: { spread: { default: 8, min: 1, max: 40, about: "how far apart they sit" }, angle: { default: 137.508, min: 0, max: 360, about: "the turn from one to the next, in degrees" } },
     makes: { let: { a: "rad(i * angle)", r: "spread * sqrt(i + 0.5)" }, set: { x: "r * cos(a)", y: "r * sin(a)" } },
   },
@@ -259,7 +270,7 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
     },
     makes: {
       count: "seeds",
-      steps: [{ use: "spiral", knobs: { spread: "spread" } }, { set: { scale: "0.5 + grow * u", "fill.h": "hue + hues * u", "fill.c": 0.14, "fill.l": 0.78 } }],
+      steps: [{ use: "seeds", knobs: { spread: "spread" } }, { set: { scale: "0.5 + grow * u", "fill.h": "hue + hues * u", "fill.c": 0.14, "fill.l": 0.78 } }],
       each: { seed: { kind: "form", properties: { radius: 3.4, points: 0 } } },
     },
   },
