@@ -29,7 +29,7 @@ import { amplitude } from "../sources/loudness.ts";
 import { applyDip, checkDip, type DipPoint } from "../sources/tame.ts";
 import { createEvenOut, gainOf } from "./even-out.ts";
 import { createKits, type Kits, type KitsHooks } from "./kits.ts";
-import { colourOf, kitsWith } from "../sources/kits.ts";
+import { colourOf, kitsWith, padSounds } from "../sources/kits.ts";
 import { bake, PRESETS, shotLength, shotNotes } from "../audio/synth.ts";
 
 /** The largest file taken, and the most of a sound used. */
@@ -157,7 +157,7 @@ export interface SoundsHooks {
   /** The project's beat, in seconds: a phrase made in the synthesizer keeps to it. */
   period(): number;
   /** What kits need of the page (web/ui/kits.ts): the panel gives them the sounds, and makes the starters'. */
-  readonly kits: Omit<KitsHooks, "sounds" | "bake">;
+  readonly kits: Omit<KitsHooks, "sounds" | "bake" | "strip" | "open">;
 }
 
 /** The page's view of the sounds: what they give this frame, and each one as a generator. */
@@ -204,11 +204,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       <input type="file" accept="${ACCEPT}" hidden>
       <p class="status" role="status"></p>
     </div>
-    <div class="sound-views" role="group" aria-label="Show">
-      <button type="button" class="view-kits" aria-pressed="true">Kits</button>
-      <button type="button" class="view-all" aria-pressed="false">All sounds</button>
-    </div>
-    <div class="kit-filter" role="group" aria-label="Show the sounds in"></div>
+    <p class="kit-empty" hidden>No sounds in this kit yet: import or make one, or tick some under ⋯.</p>
     <p class="kept" hidden></p>
     <p class="hint" hidden>No sound? Check the silent switch.</p>
     <div class="empty" hidden>
@@ -375,7 +371,6 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     buffers.set(record.id, Promise.resolve(buffer));
     sounds.push(record);
     kits.joined(record.id);
-    setView("all");
     chosen = record.id;
     open(true);
     say(`${name} kept${record.auto ? ", marked by the wand" : ""}.`);
@@ -487,7 +482,6 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       return record.id;
     }
     if (previous === undefined) kits.joined(record.id);
-    setView("all");
     chosen = record.id;
     open(true);
     say(`${name} ${previous === undefined ? "kept" : "changed"}, marked from its notes.`);
@@ -787,16 +781,22 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     // Evening out needs a set: two sounds at least, in the loaded kit if there is one.
     evenButton.hidden = evenSet().length < 2;
     evenButton.title = kits.loaded() === undefined ? "Even out: bring the sounds close in loudness" : `Even out: bring ${kits.loaded()!.name}'s sounds close in loudness`;
-    showFilter();
     for (const id of rows.keys()) if (!sounds.some((sound) => sound.id === id)) {
       rows.get(id)!.row.remove();
       rows.delete(id);
     }
     const labels = labelled();
     const allKits = kits.all();
-    sounds.forEach((record, i) => {
+    const kit = kits.loaded();
+    const inView = new Set(padSounds(kit, sounds.map((sound) => sound.id)));
+    $<HTMLElement>(".kit-empty").hidden = kit === undefined || inView.size > 0 || sounds.length === 0;
+    kits.choose(chosen);
+    // Rows in the kit's order, the rest after, hidden.
+    const order = [...padSounds(kit, sounds.map((sound) => sound.id)), ...sounds.map((sound) => sound.id).filter((id) => !inView.has(id))];
+    const byOrder = order.map((id) => sounds.find((sound) => sound.id === id)!);
+    byOrder.forEach((record, i) => {
       const { row, play, name, about, del, dots } = rowOf(record.id);
-      // Its kits, and whether the filter shows it.
+      // Its kits, and whether the loaded kit has it.
       const its = kitsWith(allKits, record.id);
       const dotsSaid = its.map((kit) => kit.id).join();
       if (dots.dataset.said !== dotsSaid) {
@@ -809,7 +809,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         }));
         dots.setAttribute("aria-label", its.length === 0 ? "in no kit" : `in ${its.map((kit) => kit.name).join(", ")}`);
       }
-      row.hidden = filter === "none" ? its.length > 0 : filter !== "all" && !its.some((kit) => kit.id === filter);
+      // With a kit loaded, the list is its sounds, in its pad's order.
+      row.hidden = !inView.has(record.id);
       const label = labels.get(record.id) ?? record.name;
       row.className = record.id === chosen ? "chosen" : "";
       const on = player.playing(record.id) !== undefined;
@@ -900,48 +901,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   });
   /** The names the kits were last drawn with. */
   let kitsShown = "";
-  $<HTMLElement>(".sound-views").after(kits.view);
-  /** Which the panel shows: the kits, or every sound (the library). */
-  const setView = (view: "kits" | "all") => {
-    container.dataset.view = view;
-    $<HTMLButtonElement>(".view-kits").setAttribute("aria-pressed", String(view === "kits"));
-    $<HTMLButtonElement>(".view-all").setAttribute("aria-pressed", String(view === "all"));
-  };
-  setView("kits");
-  $<HTMLButtonElement>(".view-kits").addEventListener("click", () => {
-    setView("kits");
-    open(false);
-  });
-  $<HTMLButtonElement>(".view-all").addEventListener("click", () => setView("all"));
-  /** All sounds' filter: every sound, a kit's (by id), or those in no kit. */
-  let filter = "all";
-  const filterBox = $<HTMLElement>(".kit-filter");
-  const showFilter = () => {
-    const all = kits.all();
-    if (filter !== "all" && filter !== "none" && !all.some((kit) => kit.id === filter)) filter = "all";
-    const said = `${filter}|${all.map((kit) => `${kit.id}:${kit.name}`).join()}`;
-    if (filterBox.dataset.said === said) return;
-    filterBox.dataset.said = said;
-    filterBox.hidden = all.length === 0;
-    const chip = (key: string, text: string, colour?: string) => {
-      const it = document.createElement("button");
-      it.type = "button";
-      it.className = "kit-chip";
-      it.setAttribute("aria-pressed", String(filter === key));
-      if (colour !== undefined) {
-        const dot = document.createElement("i");
-        dot.style.background = colour;
-        it.append(dot);
-      }
-      it.append(text);
-      it.addEventListener("click", () => {
-        filter = key;
-        show();
-      });
-      return it;
-    };
-    filterBox.replaceChildren(chip("all", "All"), ...all.map((kit) => chip(kit.id, kit.name, colourOf(kit.id))), chip("none", "In no kit"));
-  };
+  // The kit in the toolbar, first; its settings under the toolbar; the chosen sound's place in it over the list.
+  $<HTMLElement>(".sounds-bar").prepend(kits.bar);
+  $<HTMLElement>(".sounds-bar").after(kits.menu);
+  list.before(kits.tools);
   /** The sounds Even out hears together: the loaded kit's, or with none, every sound. */
   const evenSet = () => {
     const kit = kits.loaded();
