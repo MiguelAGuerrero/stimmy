@@ -2001,6 +2001,31 @@ On an emulated iPhone:
 - Settle hides while Sweep is off, and High-pass renames the knob Cutoff.
 - No page errors.
 
+### Step 134: the synthesizer's slide has its own time and a snap (docs/synth-plan.md)
+
+The owner deployed step 132 and asked for the next feature: the pitch envelope.
+- **Before**, a layer's slide always ran over its attack and decay, so a long decay meant a slow slide: no 808 drop under a long tail.
+- **Each layer's slide** now has a **Time** of its own (5 ms to 3 s) and a **Snap**, 0 to 1:
+  - At 0 it is the even glide it was, an exponential ramp, straight in pitch.
+  - Towards 1, most of the slide happens at once and the rest eases in (`slideShape`, a mix of straight and 1 − e^(−8x)), played as a curve of 64 points (`slideCurve`, `setValueCurveAtTime`).
+  - Time and Snap hide while Slide is 0.
+- **Old sounds:** a layer kept before reads back with its slide over its attack and decay (`envelopeSlideTime`), unsnapped. The presets that do not say otherwise get the same, so the Soft presets are unchanged.
+- **Presets:**
+  - The **808**'s body starts an octave up and drops onto its note in 50 ms (snap 0.6) under its 1.4 s decay; its click drops in 30 ms (snap 1).
+  - The **Kick** drops two octaves in 120 ms (snap 0.7), and the **Snare**'s tone in 50 ms.
+  - The dice snap 40% of slides.
+- **Caught in checking:** moving the pitch's starting value into the slide's loop briefly dropped every oscillator layer's cutoff setting, leaving them at Web Audio's 350 Hz default. The voice-against-voice comparison with the step 120 presets found it before it was kept.
+
+Checked: type check, 430 tests (2 new: a slide's shape and curve, the 808's fast drop with presets' slide over their envelope otherwise; old recipes now also read back with their slide's time and no snap), build. In Chromium:
+- The nine Soft presets sound sample-for-sample as at step 120.
+- The 808's body is near its note within 5 to 20 ms snapped, against about 100 Hz on the way down unsnapped.
+- Kick, 808 and Snare bake with no NaN.
+
+On an emulated iPhone:
+- The 808 shows Offset +12, Slide −12, Time 50 ms and Snap 60%.
+- Chime, which has no slide, hides Time and Snap.
+- Keep and Remake still work. No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -21,7 +21,7 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 
 ## The model
 
-- **A voice** (`web/audio/synth.ts`): a recipe of numbers: a starting note and 1 to 3 layers (step 130). Each layer has a wave (sine, triangle, square, saw, or noise), an offset and fine tuning from the note, unison (voices and spread), a filter (low-pass, high-pass or band: cutoff, edge, and a sweep that settles back to the cutoff), a pitch that slides and wobbles, and an envelope (attack, decay, sustain, hold, release) with a level. Presets come in three families: Soft, Drums, Synths. The dice make a new voice within pleasant ranges; mutate nudges each knob a little. A note is sounded with a strength: louder and brighter when harder.
+- **A voice** (`web/audio/synth.ts`): a recipe of numbers: a starting note and 1 to 3 layers (step 130). Each layer has a wave (sine, triangle, square, saw, or noise), an offset and fine tuning from the note, unison (voices and spread), a filter (low-pass, high-pass or band: cutoff, edge, and a sweep that settles back to the cutoff), a pitch that slides (over its own time, evenly or with a snap) and wobbles, and an envelope (attack, decay, sustain, hold, release) with a level. Presets come in three families: Soft, Drums, Synths. The dice make a new voice within pleasant ranges; mutate nudges each knob a little. A note is sounded with a strength: louder and brighter when harder.
 - **A shot:** the voice played once, at its own pitch. Marked a beat at its start, and a hold while it is held.
 - **A phrase** (`web/sources/phrase.ts`): notes on a grid of 8 rows (the notes of a scale from a key and octave up) by 16 steps a bar, played by a voice (a preset, or the shot beside it). Each note has a step, a row, a length and a strength. Marked from its notes: a beat at each start (the strongest where several start together), a hold over each longer note (overlapping holds as one).
 - **Keep** bakes it offline (`OfflineAudioContext`) into a WAV, stores it as a sound with its marks and its recipe (`SoundRecord.made`). **Remake** opens it again; Keep then replaces its audio and marks and keeps its name and levels.
@@ -32,9 +32,10 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 2. **Done (step 121).** The phrase: the grid, scales, keys, octaves, 1 to 4 bars at the project's tempo, a strength lane, its marks from its notes, loop cut on the bar.
 3. **Done (step 130).** Layers and unison: a sound is a note and 1 to 3 layers, each a whole voice with its own length, offset and detuned copies (below).
 4. **Done (step 132).** Filter types (low-pass, high-pass, band) and a sweep: the cutoff starts octaves away and settles back.
-5. **Next.** The rest of what production sounds need (the owner's question after step 127), in rough order of what each adds: a pitch envelope with its own time and curve (an 808's fast drop under a long decay); drive (saturation, so a sub is heard on a phone); then effects: filter, delay, reverb, chorus, and stereo bakes.
-6. **Then.** A build-up lane on a phrase (a level, as the clip editor's levels) that shapes the voice and is baked as the sound's level.
-7. **Later.** Live: a made sound's recipe played as a voice by the scene's words instead of a baked clip.
+5. **Done (step 134).** The slide's own time and a snap: an 808's fast drop under a long decay.
+6. **Next.** The rest of what production sounds need (the owner's question after step 127), in rough order of what each adds: drive (saturation, so a sub is heard on a phone); then effects: filter, delay, reverb, chorus, and stereo bakes.
+7. **Then.** A build-up lane on a phrase (a level, as the clip editor's levels) that shapes the voice and is baked as the sound's level.
+8. **Later.** Live: a made sound's recipe played as a voice by the scene's words instead of a baked clip.
 
 **As built (steps 120 and 121):**
 - The mockup's New sheet of three became a **Make** button beside Import (and **Make one** in the empty panel), opening the editor on a shot with its Shot/Phrase switch: one control fewer, the same choices.
@@ -56,3 +57,7 @@ The owner wanted to try out kinds of sound without first finding a file to impor
 - The filter envelope is one depth (Sweep, in octaves either way) and one time (Settle), with no attack and no sustain of its own: an AD envelope.
 - A full ADSR for the filter, as on most synths, would add three sliders to every layer on a phone. Every sound the owner named comes from a jump that settles: a pluck or acid line closing, a pad opening.
 - It moves the filter's detune, so it adds to the slide and wobble on noise.
+
+**As built (step 134), the pitch envelope:**
+- The slide already was a pitch envelope of one segment. It gains a time of its own and a curve (Snap), rather than becoming a second envelope beside it: two sliders, not a new section.
+- An even slide is still an exponential ramp, sample-for-sample what it was. A snapped one is a curve of 64 points.
