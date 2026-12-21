@@ -25,6 +25,7 @@ import { cellsAt, editCell, entityGraph, expressionNamed, insideOf, usersOf, wri
 import { renderModulation, selectIn } from "./modulation-view.ts";
 import { renderResponses } from "./responses-view.ts";
 import { el } from "./dom.ts";
+import { fallbackScale, numberControl } from "./number.ts";
 import { wordOf } from "../vocabulary.ts";
 
 /** A source as the scene level shows it: the input it gives, whether it runs, its settings. */
@@ -207,13 +208,18 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
         });
         row.append(toggle);
         for (const setting of source.settings) {
-          const field = el("input", "field");
-          Object.assign(field, { type: "number", min: String(setting.min), max: String(setting.max), step: String(setting.step), value: String(setting.value), inputMode: "decimal" });
-          field.setAttribute("aria-label", `${source.name} ${setting.key}`);
-          field.addEventListener("change", () => {
-            if (Number.isFinite(field.valueAsNumber)) hooks.setSourceSetting(source.name, setting.key, Math.min(setting.max, Math.max(setting.min, field.valueAsNumber)));
+          const control = numberControl({
+            label: `${source.name} ${setting.key}`,
+            value: setting.value,
+            scale: { min: setting.min, max: setting.max },
+            head: [el("span", "num-name", setting.key)],
+            set: (v) => {
+              hooks.setSourceSetting(source.name, setting.key, Math.min(setting.max, Math.max(setting.min, v)));
+              return undefined;
+            },
           });
-          row.append(el("label", "setting", `${setting.key} `, field));
+          control.element.classList.add("setting", "graph-num");
+          row.append(control.element);
         }
       }
       inputs.append(row);
@@ -473,17 +479,21 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
 
   // ---------------------------------------------------------------- the detail
 
+  /** A number on a slider (ui/number.ts), between its min and max where it has them. */
   function numberField(label: string, value: number, set: (value: number) => void, min?: number, max?: number) {
-    const field = el("input", "field");
-    Object.assign(field, { type: "number", step: "any", inputMode: "decimal", value: String(+value.toFixed(6)) });
-    if (min !== undefined) field.min = String(min);
-    if (max !== undefined) field.max = String(max);
-    field.setAttribute("aria-label", label);
-    field.addEventListener("change", () => {
-      if (!Number.isFinite(field.valueAsNumber)) return;
-      set(field.valueAsNumber);
+    const control = numberControl({
+      label,
+      value,
+      scale: fallbackScale(value, min ?? Math.min(0, value), max),
+      set: (v) => {
+        if (min !== undefined && v < min) return `at least ${min}`;
+        if (max !== undefined && v > max) return `at most ${max}`;
+        set(v);
+        return undefined;
+      },
     });
-    return field;
+    control.element.classList.add("graph-num");
+    return control.element;
   }
 
   function curveField(label: string, value: string, set: (value: string) => void) {

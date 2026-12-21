@@ -46,6 +46,8 @@ const PATHS = {
   eye: '<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/>',
   eyeOff: '<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" stroke-opacity=".4"/><path d="M3 17L17 3"/>',
   chev: '<path d="M8 5l5 5-5 5"/>',
+  back: '<path d="M12 5l-5 5 5 5"/>',
+  pick: '<circle cx="10" cy="10" r="6"/><path d="M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/>',
   down: '<path d="M5 8l5 5 5-5"/>',
   play: '<path d="M6 4l10 6-10 6z" fill="currentColor"/>',
   pause: '<path d="M6.5 4v12M13.5 4v12" stroke-width="3"/>',

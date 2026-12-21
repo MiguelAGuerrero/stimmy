@@ -21,6 +21,7 @@ import type { EntityDefinition, Json, LiveEntity, Registry } from "../../src/sce
 import { oklchToHex, hexToOklch } from "../render/colour.ts";
 import { canConnect, cellsOn, connect, disconnect, editCell, knobPages, writeAt, type Cell, type Driver, type EntityGraph, type FeedPart, type Knob, type Path } from "./entity-graph.ts";
 import { el } from "./dom.ts";
+import { fallbackScale, numberControl } from "./number.ts";
 import { wordOf } from "../vocabulary.ts";
 import { icon } from "./icons.ts";
 
@@ -404,11 +405,19 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
       how.addEventListener("change", () => commit(editCell(live.definition, lead, { blend: how.value as Blend, toward: lead.toward ?? knob.rest })));
       label.append(how);
       if (blend === "mix") {
-        const toward = el("input", "field toward-n");
-        Object.assign(toward, { type: "number", step: "any", inputMode: "decimal", value: String(+(lead.toward ?? 0).toFixed(4)) });
-        toward.setAttribute("aria-label", `${who}: toward`);
-        toward.addEventListener("change", () => Number.isFinite(toward.valueAsNumber) && commit(editCell(live.definition, lead, { toward: toward.valueAsNumber })));
-        label.append(toward);
+        const now = lead.toward ?? 0;
+        const toward = numberControl({
+          label: `${who}: toward`,
+          value: now,
+          scale: knob.min !== undefined && knob.max !== undefined ? { min: knob.min, max: knob.max } : fallbackScale(now, Math.min(0, now)),
+          head: [el("span", "num-name dim", "toward")],
+          set: (v) => {
+            commit(editCell(live.definition, lead, { toward: v }));
+            return undefined;
+          },
+        });
+        toward.element.classList.add("toward-n", "graph-num");
+        label.append(toward.element);
       }
     }
     const remove = el("button", "rm", "✕");
@@ -428,11 +437,19 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
       if (typeof value === "number") {
         const key = String(path[path.length - 1]);
         const label = within === undefined ? key : `${within} · ${key}`;
-        const field = el("input", "field");
-        Object.assign(field, { type: "number", step: "any", inputMode: "decimal", value: String(+value.toFixed(6)) });
-        field.setAttribute("aria-label", label);
-        field.addEventListener("change", () => Number.isFinite(field.valueAsNumber) && commit(writeAt(live.definition, path, field.valueAsNumber)));
-        list.append(el("label", "port-row", el("span", "", label), field));
+        // A setting written in the definition: no range is known, so the track runs from 0 to twice it.
+        const control = numberControl({
+          label,
+          value,
+          scale: fallbackScale(value, Math.min(0, value)),
+          head: [el("span", "num-name", label)],
+          set: (v) => {
+            commit(writeAt(live.definition, path, v));
+            return undefined;
+          },
+        });
+        control.element.classList.add("graph-num");
+        list.append(control.element);
       } else if (Array.isArray(value)) value.forEach((item, i) => walk(item as Json, [...path, i], within));
       else if (value !== null && typeof value === "object") {
         const record = value as Readonly<Record<string, Json>>;
@@ -519,17 +536,25 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
       });
       fields.append(el("label", "field-box", el("small", "", "rests at"), rest));
     } else {
-      const rest = el("input", "field");
-      Object.assign(rest, { type: "number", step: "any", inputMode: "decimal", value: String(knob.rest) });
-      if (knob.min !== undefined) rest.min = String(knob.min);
-      if (knob.max !== undefined) rest.max = String(knob.max);
-      rest.setAttribute("aria-label", `${knob.label}: rests at`);
-      rest.addEventListener("change", () => Number.isFinite(rest.valueAsNumber) && commit(writeAt(live.definition, restPath(knob.property), rest.valueAsNumber)));
-      fields.append(el("label", "field-box", el("small", "", "rests at"), rest));
-      if (knob.min !== undefined && knob.max !== undefined) fields.append(el("div", "field-box", el("small", "", "range"), el("span", "", `${format(knob.min)}–${format(knob.max)}`)));
-      const now = el("span", "");
-      updates.push(() => (now.textContent = withUnit(knob, values()[knob.property] ?? knob.rest)));
-      fields.append(el("div", "field-box", el("small", "", "now"), now));
+      // Its rest on a slider between its min and max, with a tick at the value now.
+      const nowText = el("span", "value");
+      const rest = numberControl({
+        label: `${knob.label}: rests at`,
+        value: knob.rest,
+        scale: knob.min !== undefined && knob.max !== undefined ? { min: knob.min, max: knob.max } : fallbackScale(knob.rest, Math.min(0, knob.rest)),
+        head: [el("span", "num-name dim", "rests at"), nowText],
+        set: (v) => {
+          commit(writeAt(live.definition, restPath(knob.property), v));
+          return undefined;
+        },
+      });
+      rest.element.classList.add("graph-num", "rest-num");
+      updates.push(() => {
+        const v = values()[knob.property] ?? knob.rest;
+        nowText.textContent = `now ${withUnit(knob, v)}`;
+        rest.setNow(v);
+      });
+      fields.append(rest.element);
     }
     box.append(fields);
     box.append(el("div", "sub", "What moves it"));

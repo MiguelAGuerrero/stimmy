@@ -1,0 +1,41 @@
+// The number control's maths (web/ui/number.ts): where a value sits on its track, and back.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { decimalsFor, fallbackScale, fineFactor, fromFraction, rounded, toFraction } from "../web/ui/number.ts";
+
+test("a straight track maps a value to its share and back, held to the ends", () => {
+  const scale = { min: 20, max: 160 };
+  assert.equal(toFraction(90, scale), 0.5);
+  assert.equal(fromFraction(0.5, scale), 90);
+  assert.equal(toFraction(500, scale), 1);
+  assert.equal(toFraction(-3, scale), 0);
+  assert.equal(fromFraction(2, scale), 160);
+});
+
+test("a log track gives small times room: its middle is the geometric mean", () => {
+  const scale = { min: 0.01, max: 10, log: true };
+  assert.ok(Math.abs(fromFraction(0.5, scale) - Math.sqrt(0.1)) < 1e-12);
+  assert.ok(Math.abs(toFraction(1, scale) - 2 / 3) < 1e-12);
+  // A log track with an end at 0 is straight.
+  assert.equal(toFraction(5, { min: 0, max: 10, log: true }), 0.5);
+});
+
+test("sliding the finger away from the rail makes it finer", () => {
+  assert.equal(fineFactor(0), 1);
+  assert.equal(fineFactor(60), 0.25);
+  assert.equal(fineFactor(120), 0.1);
+});
+
+test("a dragged value is rounded to what its track can show", () => {
+  assert.equal(decimalsFor({ min: 20, max: 160 }), 1);
+  assert.equal(decimalsFor({ min: 0, max: 1 }), 3);
+  assert.equal(rounded(80.49731, { min: 20, max: 160 }), 80.5);
+  assert.equal(rounded(0.123456, { min: 0, max: 1 }), 0.123);
+});
+
+test("a number with no range of its own starts in the middle of its track", () => {
+  assert.deepEqual(fallbackScale(0.25), { min: 0, max: 1 });
+  assert.deepEqual(fallbackScale(4.5, 0.1), { min: 0.1, max: 9 });
+  assert.deepEqual(fallbackScale(4.5, 0.1, 20, true), { min: 0.1, max: 20, log: true });
+});

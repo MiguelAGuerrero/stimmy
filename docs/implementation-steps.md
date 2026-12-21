@@ -2195,7 +2195,33 @@ Checked: type check, 442 tests (1 new: the crest sits on the curve a quarter swi
 - On a desktop, a point's callout sits above its point.
 - No page errors.
 
-### Step 142: kits, a session in one tap (the owner's request)
+### Step 142: the Hierarchy merged into the Inspector (the owner's report)
+
+The owner: "The hierarchy and inspector seem redundant. They feel like they can be merged into one view." Asked how, they chose: on both the phone and the desktop; a strip of the scene's entities pinned above the selected entity's Inspector; without the meters, and without template rows.
+- **One panel** (`web/index.html`, `#inspectorDock`): the tree (`#hierarchyRows`, still `renderHierarchy`, `web/ui/hierarchy.ts`) sits between the panel's title and its scroll area. It keeps its size, up to two fifths of the panel, and scrolls on its own past that. With one row it hides: the header below already names the entity.
+- **The desktop** has two columns: the scene and the dock, and the Inspector on the right. The left split is gone (`web/ui/shell.ts`).
+- **The phone's tab bar** is Inspector, Graph, Timeline, Sounds.
+- **Rows** keep the shape in its colour, the label, the eye, hiding with a parent, and a group as one row (`tile ×61`). The activity meter is gone, with `activity` and its test.
+- **Templates** are no longer rows. A spawn route in the spawner's Events shows how many of its instances that entity has live, of how many it can have ("excited hit → spawn ring 0 / 4"), read each frame (`liveCount`, `web/main.ts`). A template spawned only by another template's routes is not shown anywhere now; none of the scenes has one in use.
+- **Caught in checking:** the strip first shrank to nothing on a phone, squeezed by the long Inspector below it; it no longer shrinks.
+
+Checked: type check, 430 tests, build. On an emulated iPhone 13: the Inspector drawer shows circle › small circle above the circle's Inspector, a row selects, and Orbitals and Tessellation (one row each, `tile ×61`) show no strip. On a 1280 × 800 desktop: the scene fills the left, the strip and the Inspector on the right, and the circle's Events show "0 / 4" on its spawn. No page errors.
+
+### Step 143: a slider on every number, and the phone Inspector a level at a time
+
+After `docs/mockups/inspector-drill.html`. Typing a number to see what it does was slow, and on a phone the Inspector was one long list seen through a small window.
+
+- **One number control** (`web/ui/number.ts`): a typed field and a slider between the number's min and max, with the ends shown. Where a property's range is the component kind's, the ends are fields too: typing past an end widens it, and a rest typed past the range widens the range. A number with no range gets one around its value (`fallbackScale`), or a time scale for durations. Dragging moves relatively, finer as the finger moves away from the rail (¼ past 44 px, ⅒ past 88 px); arrows step 1% (Shift 10%); a double tap goes home. A property's slider also shows its segments and where its value is now. A two-thumb form (`pairControl`) sets a mapping's from → to.
+- **Live while dragging:** the entity is rebuilt under the finger, and the panels wait (`dragging()`, `whenSettled()`) until the thumb is let go, so the control stays under the finger.
+- **Everywhere:** position (ends at the scene's extent), properties and colour channels, inputs, behaviour knobs and the move's scale, mapping glide, amount and target ends, and the Graph's numbers and source settings. Library expression knobs that are durations got a `max` (`src/library/expressions/index.ts`), so their sliders have a sensible end.
+- **The phone Inspector drills** (`web/ui/drill.ts`): a crumb bar, entity › component › property, replaces the strip and the heading. At the entity level the drawer shows tiles (Position, each component with two live values, Mappings, Inputs, Events); a tile goes a level down. Tapping a crumb goes up; the crumb you are on opens a menu of its neighbours (the entity crumb's menu is the Hierarchy). ‹ › step between components. The desktop keeps the full Inspector.
+- **Search:** with more than 12 components (the Mandala has 93) the tiles and the component menu get a search that narrows them as it is typed.
+- **Pick** (`web/ui/pick.ts`): the crosshair at the end of the crumb bar turns the scene into a picker. A touch selects the entity and component under it; where several overlap, they are outlined and listed by the finger. The component in view is outlined in the scene.
+- **Not built:** a swipe between components, one undo step for a whole drag, pick on the desktop.
+
+Checked: type check, 446 tests, build. On an emulated iPhone 13, every scene: the tiles, a component level and the crumb menus work (the Mandala 93 tiles; "petal" leaves 40, "arm" 36 in the menu); a slider drag changes a glow's spread live and keeps it on release; pick on overlapping glow and disc lists both above the drawer. On a 1280 × 800 desktop: no crumbs, the strip and the full Inspector with sliders, and the Graph's numbers. No page errors.
+
+### Step 144: kits, a session in one tap (the owner's request)
 
 The owner: "As I add more sounds to the sound library, there's no notion of sound sets or groups. This is moving towards like a sound kit or presets that load assets into the play session." Asked, they chose a kit as a full preset (scene, sounds, pad and tempo), kits that point at sounds, one kit loaded at a time, and starter kits. Mockup: `docs/mockups/kits.html`. The owner said "Build and push" without answering its table of choices: built with the mockup's own answers.
 - **A kit** (`web/sources/kits.ts`, pure): a name, a scene, a tempo and a pad, its sounds by id in order, each perhaps marked to start playing. A starter is a scene, a tempo and four of the synthesizer's presets by name. Changing a starter saves a copy, "Soft (yours)"; the starter stays as it came.
@@ -2217,7 +2243,7 @@ The owner: "As I add more sounds to the sound library, there's no notion of soun
 - A sound a kit names that is not on this device is **left off the pad**, not shown as a grey zone; the kit's own pad shows it as "not on this device".
 - Starter sounds made across a reload (a kit on another scene) start at the first touch, as browsers start audio only in one.
 
-Checked: type check, 448 tests (6 new: the pad plays a kit's sounds in its order, only those on this device, every sound with no kit; one sound in two kits, moved, set to start, taken out; a starter copied under a free name; kits listed yours first; every starter's scene and presets exist; a stored kit made safe), build. In Chromium on an emulated iPhone 13, from an empty library:
+Checked: type check, 453 tests (6 new: the pad plays a kit's sounds in its order, only those on this device, every sound with no kit; one sound in two kits, moved, set to start, taken out; a starter copied under a free name; kits listed yours first; every starter's scene and presets exist; a stored kit made safe), build. In Chromium on an emulated iPhone 13, from an empty library:
 - Soft is loaded at the first visit: its four sounds are made, and the tempo is 70.
 - Bubble moved earlier and set to start: the change is kept as Soft (yours), loaded, and the pad's zones follow its order.
 - In Play, the chip opens the kits; Drums loads Ripples in Play, its four sounds made, with the toast; Undo goes back to Circle and Soft (yours).

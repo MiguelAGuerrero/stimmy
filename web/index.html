@@ -64,6 +64,18 @@
       #sceneView { position: relative; flex: 1; min-height: 0; }
       /* The scene has voices, and the browser waits for a first touch to let them sound (web/audio/voices.ts). */
       #hearHint { position: absolute; left: 50%; bottom: var(--s4); z-index: 2; transform: translateX(-50%); padding: var(--s2) var(--s3); font-size: var(--t-body); color: var(--text); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 999px; pointer-events: none; white-space: nowrap; }
+      /* Pick (ui/pick.ts): a touch inspects the component under it. */
+      .pick-banner { position: absolute; left: var(--s3); right: var(--s3); top: var(--s3); z-index: 3; display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s1) 0 var(--s3); border-radius: 20px; background: #26306ae6; color: #dfe4ff; font-size: 12.5px; }
+      .pick-banner span { flex: 1; }
+      .pick-done { height: 32px; padding: 0 var(--s3); border: 0; border-radius: 16px; background: #dfe4ff; color: #141623; font-weight: 600; }
+      .pick-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+      .pick-ring { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px solid #a4c4fa99; border-radius: 50%; }
+      .pick-ring.first { border: 2px solid #ffd35a; }
+      .pick-list { position: absolute; z-index: 4; width: 220px; padding: var(--s1); box-sizing: border-box; background: #171a2aee; border: 1px solid var(--line2); border-radius: var(--r2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
+      .pick-item { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 44px; padding: 0 var(--s3); background: none; border: 0; border-radius: var(--r1); color: var(--text); font-size: var(--t-body); text-align: left; }
+      .pick-item:first-child { background: #1d2140; }
+      .pick-item small { margin-left: auto; color: var(--faint); font-size: var(--t-label); }
+      #sceneView.picking canvas#view { cursor: crosshair; }
       .selection-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }
       canvas#view { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .tabs { display: flex; gap: 2px; flex: none; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -91,26 +103,24 @@
       .scroll-x { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
       .scroll-pan { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
       .sheet-scroll :is(.scroll-x, .scroll-pan) :where(img, svg, video, canvas, table, pre) { max-width: none; }
-      #hierarchy { grid-area: left; border-right: 1px solid var(--line); }
       #inspectorDock { grid-area: right; border-left: 1px solid var(--line); }
       #dock { grid-area: dock; border-top: 1px solid var(--line); }
       #dock > .body > [data-panel] { max-width: 900px; }
       #tabbar { display: none; }
       .split { position: absolute; z-index: 1; touch-action: none; }
       .split:hover, .split:active { background: rgba(85, 104, 216, 0.4); }
-      #hierarchy > .split { top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; }
       #inspectorDock > .split { top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; }
       #dock > .split { left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; }
       @media (min-width: 800px) and (min-height: 501px) {
-        body[data-mode="edit"] { display: grid; grid-template-columns: var(--left, 230px) minmax(0, 1fr) var(--right, 340px);
-          grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, 240px); grid-template-areas: "top top top" "left centre right" "dock dock right"; }
+        body[data-mode="edit"] { display: grid; grid-template-columns: minmax(0, 1fr) var(--right, 340px);
+          grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, 240px); grid-template-areas: "top top" "centre right" "dock right"; }
       }
       /* Phone: the scene under a top bar, a tab bar below, panels as drawers. */
       @media (max-width: 799px), (max-height: 500px) {
         #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; }
         #centre { position: fixed; top: var(--top); bottom: var(--tabbar); left: 0; right: 0; }
         #centre > .tabs, .split, #dock > .tabs, .transport .tempo, .transport .frame-time { display: none; }
-        #hierarchy, #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; height: 50%; border: 0;
+        #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; height: 50%; border: 0;
           border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); background: var(--panel); }
         .panel .body { padding-left: calc(var(--s4) + env(safe-area-inset-left)); padding-right: calc(var(--s4) + env(safe-area-inset-right)); }
         #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; box-sizing: border-box; height: var(--tabbar);
@@ -121,7 +131,7 @@
       }
       /* Play: the scene alone. */
       body[data-mode="play"] #centre { position: fixed; inset: 0; }
-      body[data-mode="play"] :is(#hierarchy, #inspectorDock, #dock, #tabbar, #centre > .tabs, #topbar > :not(#mode)) { display: none !important; }
+      body[data-mode="play"] :is(#inspectorDock, #dock, #tabbar, #centre > .tabs, #topbar > :not(#mode)) { display: none !important; }
       body[data-mode="play"] #topbar { position: fixed; top: 0; left: auto; right: 0; z-index: 3; height: auto; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 0; background: none; border: 0; }
       /* Faint so the scene stays the point, but findable and big enough for a thumb (36.L4). */
       body[data-mode="play"] #mode { opacity: 0.6; background: #1c1f30aa; min-height: 44px; min-width: 64px; }
@@ -259,25 +269,66 @@
       .slice-pad:last-child { border-right: 0; }
       .slice-pad.lit, .slice-pad:active { background: #ffd35a26; box-shadow: inset 0 0 0 1.5px #ffd35a; }
 
-      /* The Hierarchy. */
+      /* The phone Inspector a level at a time (ui/drill.ts, docs/mockups/inspector-drill.html): crumbs along its top,
+         each a menu of its neighbours; the entity level's parts as tiles. A desktop has neither. */
+      #crumbs { display: none; }
+      @media (max-width: 799px), (max-height: 500px) {
+        #inspectorDock > h2, #inspectorDock > #hierarchyRows { display: none; }
+        #crumbs { flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; height: 52px; padding: 0 calc(var(--s2) + env(safe-area-inset-right)) 0 calc(var(--s3) + env(safe-area-inset-left)); border-bottom: 1px solid var(--line); }
+      }
+      .crumb { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 40px; padding: 0 var(--s2); background: none; border: 0; border-radius: var(--r1); color: var(--dim); font-size: var(--t-body); white-space: nowrap; }
+      .crumb .crumb-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .crumb.here { flex-shrink: 0.5; color: var(--text); background: var(--raised); font-weight: 600; }
+      .crumb.open { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--text); }
+      .crumb svg.icon { flex: none; }
+      .crumb .crumb-down { width: 12px; height: 12px; opacity: 0.6; }
+      .crumb-sep { flex: none; display: inline-grid; color: var(--faint); }
+      .crumb-sep svg.icon { width: 12px; height: 12px; }
+      .crumb-grow { flex: 1 1 0; min-width: 0; }
+      .crumb-step, .crumb-tool { flex: none; display: inline-grid; place-items: center; width: 40px; height: 44px; padding: 0; background: none; border: 0; border-radius: var(--r1); color: var(--dim); }
+      .crumb-step { width: 32px; }
+      .crumb-tool svg.icon { width: 20px; height: 20px; }
+      .crumb-tool.on { background: #26306a; color: #c9d2ff; box-shadow: inset 0 0 0 1.5px var(--accent); }
+      .crumb-menu { position: absolute; z-index: 5; width: 260px; max-height: 60%; padding: var(--s1); box-sizing: border-box; background: #171a2a; border: 1px solid var(--line2); border-radius: var(--r2); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); }
+      .crumb-menu-title { margin: 0; padding: var(--s2) var(--s3) var(--s1); color: var(--faint); font-size: var(--t-label); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+      .crumb-item { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 44px; padding: 0 var(--s3); background: none; border: 0; border-radius: var(--r1); color: var(--text); font-size: var(--t-body); text-align: left; }
+      .crumb-item[aria-current="true"] { background: #1d2140; }
+      .crumb-item small { margin-left: auto; color: var(--faint); font: 11px ui-monospace, Menlo, monospace; }
+      .crumb-rule { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
+      .crumb-menu .tree { margin: 0; }
+      .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); margin: var(--s3) 0; }
+      .tile { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-content: start; gap: 2px 6px; min-width: 0; min-height: 72px; padding: var(--s2); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); color: var(--text); text-align: left; }
+      .tile.wide { grid-column: 1 / -1; min-height: 56px; }
+      .tile .tile-icon { color: #a4c4fa; }
+      .tile b { min-width: 0; overflow: hidden; font-size: var(--t-body); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+      .tile small { grid-column: 1 / -1; min-width: 0; overflow: hidden; color: var(--dim); font-size: var(--t-label); white-space: nowrap; text-overflow: ellipsis; }
+      .tile small:empty { display: none; }
+      .search-box { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s3); margin: 0 0 var(--s1); background: #0a0b12; border: 1px solid var(--line2); border-radius: var(--r1); color: var(--faint); }
+      .search-box:focus-within { border-color: var(--accent); }
+      .search-box input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; color: var(--text); font-size: 16px; outline: none; }
+      .tile[hidden], .crumb-item[hidden] { display: none; }
+      .tiles-head { grid-column: 1 / -1; margin: var(--s1) 0 0; color: var(--faint); font-size: var(--t-label); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+      #inspector[data-level="component"] > section.component, #inspector[data-level="property"] > section.component { margin-top: var(--s2); }
+
+      /* The Hierarchy: the scene's entities, pinned at the top of the Inspector. A long tree scrolls in its own
+         box, at most two fifths of the panel, so the selected entity always has the rest. */
+      #inspectorDock > #hierarchyRows { flex: none; max-height: 40%; padding: 0 var(--s4); border-bottom: 1px solid var(--line); }
       .tree, .tree ul { margin: 0; padding: 0; list-style: none; }
-      .tree { display: flex; flex-direction: column; gap: 2px; margin: var(--s2) 0; }
+      .tree { display: flex; flex-direction: column; gap: 2px; margin: var(--s1) 0; }
       .tree ul { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 var(--s3); padding-left: var(--s2); border-left: 1px solid var(--line); }
-      .row-line { display: grid; grid-template-columns: minmax(0, 1fr) 48px 32px; align-items: center; gap: var(--s2); padding-right: var(--s1); border-radius: var(--r1); }
+      .row-line { display: grid; grid-template-columns: minmax(0, 1fr) 32px; align-items: center; gap: var(--s2); padding-right: var(--s1); border-radius: var(--r1); }
       .row-line:has(> [aria-current="true"]) { background: #1d2140; }
       .row-line .pick { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 36px; padding: 0 var(--s2); text-align: left; background: none; border: 0; font-size: var(--t-body); }
       .row-line .label { min-width: 2.5em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       .glyph { flex: none; display: inline-grid; place-items: center; color: #a4c4fa; }
       .glyph svg.icon { width: 20px; height: 20px; }
-      .template .row-line { color: var(--dim); }
-      .template .glyph { color: var(--dim); }
-      .template .count { margin-left: auto; font-size: var(--t-label); color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .row-line .count { margin-left: auto; font-size: var(--t-label); color: var(--faint); white-space: nowrap; }
       .row-line .eye { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; background: none; border: 0; border-radius: var(--r1); color: var(--dim); }
       .tree .hidden > .row-line .pick { opacity: 0.4; }
       .tree .by-parent > .row-line .eye { opacity: 0.4; }
       .row-line .eye[aria-pressed="true"] { color: #ff8c9a; opacity: 1; }
-      /* The scene menu: a phone has no Project panel, so the Hierarchy carries the scenes. */
-      @media (max-width: 799px), (max-height: 500px) { .row-line { grid-template-columns: minmax(0, 1fr) 56px 44px; } .row-line .pick, .row-line .eye { min-height: var(--row); } .row-line .eye { width: 44px; height: 44px; } }
+      @media (max-width: 799px), (max-height: 500px) { .row-line { grid-template-columns: minmax(0, 1fr) 44px; } .row-line .pick, .row-line .eye { min-height: var(--row); } .row-line .eye { width: 44px; height: 44px; } }
+      /* A level as a thin bar (the Graph's parameters). */
       .meter { position: relative; height: 4px; overflow: hidden; background: #1c1f30; border-radius: 2px; }
       .meter i { position: absolute; inset: 0; background: #6bdfb0; transform: scaleX(0); transform-origin: left; }
       .eye { width: 32px; height: 32px; padding: 0; font-size: 14px; background: none; border: 0; opacity: 0.6; }
@@ -442,6 +493,8 @@
       #patch .fed .c.dim { border-style: dashed; color: #9196ae; }
       #patch .fed .part { border-color: #8a9aff; }
       #patch .fields { display: flex; gap: 6px; flex-wrap: wrap; }
+      #patch .graph-num { flex: 1 1 100%; min-width: 0; margin: var(--s1) 0; }
+      #patch .graph-num .value { margin-left: var(--s2); color: var(--faint); font: 12px ui-monospace, Menlo, monospace; }
       #patch .field-box { flex: 1; min-width: 80px; min-height: 44px; padding: 4px 8px; border-radius: 9px; background: #151826; display: flex; flex-direction: column; }
       #patch .field-box small { font-size: 12px; color: #9196ae; }
       #patch .field-box .field { width: 100%; }
@@ -510,6 +563,39 @@
       .field[aria-invalid="true"] { border-color: #d85555; }
       .reset { display: inline-flex; align-items: center; gap: var(--s2); height: 36px; margin-top: var(--s3); padding: 0 var(--s3); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); font-size: var(--t-body); }
       .icon-button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); color: var(--dim); }
+      /* A number (ui/number.ts): the value as a field, on a slider between its min and max (docs/mockups/inspector-drill.html). */
+      .num { margin: 0 0 var(--s2); }
+      .num-head { display: flex; align-items: center; gap: var(--s2); min-height: 28px; font-size: var(--t-body); }
+      .num-head > svg.icon { flex: none; color: var(--faint); }
+      .num-head .num-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      .num-gap { flex: 1; }
+      .num-field { flex: none; width: 72px; height: 28px; box-sizing: border-box; padding: 0 var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: #0a0b12; color: var(--text); font: 12.5px ui-monospace, Menlo, monospace; text-align: right; outline: none; }
+      .num-field:focus { border-color: var(--accent); box-shadow: 0 0 0 2px #7f95ff33; }
+      .num-field[aria-invalid="true"] { border-color: #ff8c9a; }
+      .num-sign { flex: none; width: 28px; height: 28px; padding: 0; background: none; border: 1px solid var(--line2); border-radius: var(--r1); color: var(--dim); }
+      .num-arrow { color: var(--faint); }
+      .num-track { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s2); }
+      .num-end { box-sizing: border-box; min-width: 36px; height: 24px; padding: 0 6px; border: 1px dashed var(--line2); border-radius: var(--r1); background: none; color: var(--dim); font: 11px ui-monospace, Menlo, monospace; text-align: center; line-height: 22px; }
+      input.num-end { width: 52px; outline: none; }
+      input.num-end:focus { border-style: solid; border-color: var(--accent); color: var(--text); }
+      .num-end.fixed { border-color: transparent; color: var(--faint); min-width: 28px; padding: 0 2px; }
+      .num-rail { position: relative; height: 32px; touch-action: none; cursor: pointer; }
+      .num-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 14px; height: 4px; border-radius: 2px; background: #1c1f30; }
+      .num-rail > i { position: absolute; display: block; pointer-events: none; }
+      .num-fill { top: 14px; height: 4px; border-radius: 2px; background: #4b5bc4; }
+      .num-rail .segment { top: 13px; height: 6px; border-radius: 3px; opacity: 0.9; }
+      .num-zero { top: 10px; width: 1px; height: 12px; background: var(--faint); }
+      .num-now { top: 9px; width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; background: #6bdfb0; }
+      .num-thumb { position: absolute; top: 6px; width: 20px; height: 20px; margin-left: -10px; box-sizing: border-box; border-radius: 50%; background: #dfe4ff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); outline: none; }
+      .num-thumb.at { background: #ffc46b; }
+      .num-thumb:focus-visible { box-shadow: 0 0 0 3px var(--accent); }
+      .num-thumb.drag { box-shadow: 0 0 0 7px #7f95ff33; }
+      .num-thumb.fine { box-shadow: 0 0 0 7px #6bdfb044; }
+      .pair-num .num-fill { background: #a77c3a; }
+      .num-why { margin: 2px 0 0; color: #ff8c9a; font-size: 12px; }
+      .num-why:empty { display: none; }
+      @media (max-width: 799px), (max-height: 500px) { .num-rail { height: 40px; } .num-rail::before { top: 18px; } .num-fill { top: 18px; } .num-rail .segment { top: 17px; } .num-zero { top: 14px; } .num-now { top: 13px; } .num-thumb { top: 8px; width: 24px; height: 24px; margin-left: -12px; } }
+
       /* The Inspector. */
       .inspector-head { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) 0 var(--s1); }
       .inspector-head .entity-glyph { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r2); background: var(--raised); color: #a4c4fa; }
@@ -517,7 +603,16 @@
       .inspector-head h3 { margin: 0; font-size: var(--t-head); line-height: 1.1; }
       .entity-parts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin-top: 3px; color: var(--dim); font-size: var(--t-label); }
       .entity-parts > span { display: inline-flex; align-items: center; gap: 2px; }
-      .xy { display: grid; grid-template-columns: 1fr 1fr 32px; gap: var(--s2); align-items: center; }
+      .xy { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 0 var(--s2); align-items: start; }
+      .xy > .num { grid-column: 1; }
+      .xy > .icon-button { grid-column: 2; grid-row: 1; margin-top: 2px; }
+      .num-axis { width: 20px; color: var(--faint); font-style: normal; }
+      div.modulation { padding: var(--s2) var(--s3) var(--s1); }
+      div.modulation .num { margin: 0; }
+      div.modulation .num-head .value { font: 12px ui-monospace, Menlo, monospace; color: var(--faint); }
+      div.modulation .legend { padding: 0 0 var(--s1) 28px; }
+      details.modulation .channels { padding: 0 0 var(--s2) 28px; }
+      details.modulation .channels .channel { width: 16px; color: var(--faint); font-style: normal; }
       .field-box { display: flex; align-items: center; gap: var(--s2); height: 36px; min-width: 0; padding-left: var(--s2); background: #0a0b12; border: 1px solid var(--line2); border-radius: var(--r1); }
       .field-box em { color: var(--faint); font-style: normal; }
       .field-box input { flex: 1; min-width: 0; height: 100%; padding: 0; color: inherit; background: none; border: 0; font: 13px ui-monospace, Menlo, monospace; outline: none; }
@@ -587,6 +682,10 @@
       .behaviour-sec .target { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 32px; align-items: center; gap: var(--s2); min-height: 40px; font-size: var(--t-body); }
       .behaviour-sec .target > svg.icon { color: var(--dim); }
       .behaviour-sec .target .field { width: 5.5em; }
+      .behaviour-sec .knobs > .num { grid-column: 1 / -1; margin: 0; }
+      .behaviour-sec .target > .target-num { grid-column: 2 / 4; grid-row: 2; margin: 0; }
+      .behaviour-sec .map-target .ends.pair-ends > .num { flex: 1; min-width: 0; margin: 0; }
+      .num-name.dim { color: var(--faint); }
       .behaviour-sec .target .swatch { width: 24px; height: 16px; border-radius: 4px; border: 1px solid #ffffff22; }
       .behaviour-sec .rm { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; background: none; border: 0; border-radius: var(--r1); color: var(--dim); }
       .behaviour-sec select.also { margin-top: var(--s1); border-style: dashed; color: var(--accent); background: none; }
@@ -625,6 +724,7 @@
       .panel input[type="range"] { accent-color: var(--accent); }
       ul.routes { margin: 0; padding: 0; list-style: none; font-size: var(--t-body); }
       ul.routes li { display: flex; align-items: center; min-height: 32px; border-bottom: 1px solid var(--line); }
+      ul.routes .count { margin-left: auto; padding-left: var(--s2); font-size: var(--t-label); color: var(--faint); font-variant-numeric: tabular-nums; }
 
       .inspector-status { margin: var(--s1) 0; color: #ff8c9a; font-size: 12px; }
       .inspector-status:empty { display: none; }
@@ -1154,7 +1254,7 @@
         .sounds .clip-top .more-menu button { display: flex; width: 100%; height: 44px; justify-content: flex-start; gap: 10px; padding: 0 10px; color: #ff8c9a; font-size: 14px; }
         .more-menu small { margin-left: auto; color: var(--dim); font-size: 11px; }
         .sounds .clip-top .more-menu button:disabled { color: var(--faint); opacity: 1; }
-        body[data-preview] :is(#hierarchy, #inspectorDock, #dock, #tabbar) { display: none !important; }
+        body[data-preview] :is(#inspectorDock, #dock, #tabbar) { display: none !important; }
         /* The drawer holding an open sound comes above the top bar, so the sound has the whole screen. */
         body[data-sound-open] #dock { z-index: 25; }
         .sounds .clip-top .back { flex: none; white-space: nowrap; min-height: 40px; color: #8a9aff; background: none; border: 0; padding: 0 4px; font-size: 15px; }
@@ -1245,11 +1345,6 @@
         <span class="frame-time" data-transport="meter" title="Time between frames, and time spent stepping the scene"></span>
       </div>
     </header>
-    <aside id="hierarchy" class="panel sheet" data-panel="hierarchy" aria-label="Hierarchy">
-      <h2 data-icon="tree">Hierarchy</h2>
-      <div class="body sheet-scroll" id="hierarchyRows"></div>
-      <div class="split" data-split="left" aria-hidden="true"></div>
-    </aside>
     <main id="centre">
       <nav class="tabs" role="tablist" aria-label="Centre">
         <button type="button" role="tab" data-centre="scene" data-icon="scene">Scene</button>
@@ -1264,6 +1359,8 @@
     </main>
     <aside id="inspectorDock" class="panel sheet" data-panel="inspector" aria-label="Inspector">
       <h2 data-icon="inspect">Inspector</h2>
+      <nav id="crumbs" aria-label="Where the Inspector is"></nav>
+      <nav class="sheet-scroll" id="hierarchyRows" aria-label="The scene's entities"></nav>
       <div class="body sheet-scroll">
         <div id="inspector"></div>
         <details class="debug" id="debugFold">
@@ -1289,7 +1386,6 @@
       <div class="split" data-split="bottom" aria-hidden="true"></div>
     </section>
     <nav id="tabbar" aria-label="Panels">
-      <button type="button" data-drawer="hierarchy" data-icon="tree">Hierarchy</button>
       <button type="button" data-drawer="inspector" data-icon="inspect">Inspector</button>
       <button type="button" data-drawer="graph" data-icon="graph">Graph</button>
       <button type="button" data-drawer="timeline" aria-label="Timeline and Console" data-icon="lanes">Timeline</button>

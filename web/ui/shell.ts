@@ -1,8 +1,8 @@
 // The editor's shell: which panels show, in Edit and in Play, on a desktop and
 // on a phone (docs/editor-plan.md).
 //
-//   desktop   docked panels: the Hierarchy on the left, the Inspector on the
-//             right, the Scene view in the centre with the Graph as a second
+//   desktop   docked panels: the Inspector on the right, the scene's entities
+//             pinned at its top (the Hierarchy, merged in), the Scene view in the centre with the Graph as a second
 //             tab, and a dock along the bottom with its own tabs. The splits
 //             between them can be dragged.
 //   phone     the Scene view under a top bar, and a tab bar along the bottom.
@@ -13,21 +13,21 @@
 //
 // It only shows and hides; the page builds what goes in each panel, and is told
 // whenever what shows changes. In the page:
-//   [data-panel="name"]   a panel (hierarchy, inspector, dock, timeline, console, project, sounds, graph)
+//   [data-panel="name"]   a panel (inspector, dock, timeline, console, project, sounds, graph)
 //   [data-mode-toggle]    the Edit/Play button
 //   [data-centre="name"]  a tab of the centre (scene, graph), desktop
 //   [data-dock="name"]    a tab of the bottom dock (timeline, console, project, sounds), desktop
-//   [data-drawer="name"]  a tab of the tab bar (hierarchy, inspector, graph, timeline, sounds), phone.
+//   [data-drawer="name"]  a tab of the tab bar (inspector, graph, timeline, sounds), phone.
 //                         On a phone the Timeline drawer holds the Console under it,
 //                         and the Project panel is not shown
 //   [data-close]          closes the panel it is in: back to the scene
-//   [data-split="side"]   a handle that resizes the left, right or bottom split
+//   [data-split="side"]   a handle that resizes the right or bottom split
 
 import { icon } from "./icons.ts";
 
 export type Mode = "edit" | "play";
 /** What can be shown. The Scene view is a panel too: on a desktop the Graph tab hides it. */
-export type Panel = "scene" | "graph" | "hierarchy" | "inspector" | DockPanel;
+export type Panel = "scene" | "graph" | "inspector" | DockPanel;
 type DockPanel = "timeline" | "console" | "project" | "sounds";
 const DOCK: readonly string[] = ["timeline", "console", "project", "sounds"];
 const isDock = (name: string): name is DockPanel => DOCK.includes(name);
@@ -49,7 +49,6 @@ export const PHONE = "(max-width: 799px), (max-height: 500px)";
 /** The least the scene keeps across, or down, when splits are dragged, in CSS pixels. */
 const SCENE_LEAST = 240;
 const SPLITS = {
-  left: { variable: "--left", start: 230, min: 140, max: 420 },
   right: { variable: "--right", start: 340, min: 260, max: 640 },
   bottom: { variable: "--bottom", start: 240, min: 120, max: 640 },
 } as const;
@@ -140,7 +139,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
   /** Show what the state says, and tell the page unless this is the first time. */
   const apply = (notify = true) => {
     root.dataset.mode = mode;
-    for (const name of ["hierarchy", "inspector", "graph", ...DOCK] as Panel[]) panel(name).hidden = !showing(name);
+    for (const name of ["inspector", "graph", ...DOCK] as Panel[]) panel(name).hidden = !showing(name);
     panel("dock").hidden = !DOCK.some((name) => showing(name as Panel));
     const press = (selector: string, on: (value: string) => boolean) => {
       for (const button of root.querySelectorAll<HTMLElement>(selector)) {
@@ -233,7 +232,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
 
   // Dragging a split sets the size of the panel on its side. Each is held
   // inside its own range and inside the window, leaving the scene room (36.M1).
-  const sizes: Record<keyof typeof SPLITS, number | undefined> = { left: undefined, right: undefined, bottom: undefined };
+  const sizes: Record<keyof typeof SPLITS, number | undefined> = { right: undefined, bottom: undefined };
   const current = (side: keyof typeof SPLITS) => sizes[side] ?? SPLITS[side].start;
   const setSplit = (side: keyof typeof SPLITS, size: number) => {
     const split = SPLITS[side];
@@ -241,7 +240,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     // What the window leaves once the other side and the scene's least are taken.
     const room = side === "bottom"
       ? window.innerHeight - top - SCENE_LEAST
-      : window.innerWidth - SCENE_LEAST - current(side === "left" ? "right" : "left");
+      : window.innerWidth - SCENE_LEAST;
     const clamped = Math.round(Math.max(split.min, Math.min(size, split.max, room)));
     sizes[side] = clamped;
     root.style.setProperty(split.variable, `${clamped}px`);
@@ -256,7 +255,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     handle.tabIndex = 0;
     handle.setAttribute("role", "separator");
     handle.setAttribute("aria-orientation", side === "bottom" ? "horizontal" : "vertical");
-    handle.setAttribute("aria-label", side === "left" ? "Hierarchy width" : side === "right" ? "Inspector width" : "Dock height");
+    handle.setAttribute("aria-label", side === "right" ? "Inspector width" : "Dock height");
     handle.setAttribute("aria-valuemin", String(split.min));
     handle.setAttribute("aria-valuemax", String(split.max));
     handle.addEventListener("pointerdown", (event) => {
@@ -265,12 +264,12 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     });
     handle.addEventListener("pointermove", (event) => {
       if (!handle.hasPointerCapture(event.pointerId)) return;
-      setSplit(side, side === "left" ? event.clientX : side === "right" ? window.innerWidth - event.clientX : window.innerHeight - event.clientY);
+      setSplit(side, side === "right" ? window.innerWidth - event.clientX : window.innerHeight - event.clientY);
     });
     handle.addEventListener("keydown", (event) => {
-      // Growing the panel: right for the left split, left for the right one, up for the dock.
-      const grow = side === "left" ? "ArrowRight" : side === "right" ? "ArrowLeft" : "ArrowUp";
-      const shrink = side === "left" ? "ArrowLeft" : side === "right" ? "ArrowRight" : "ArrowDown";
+      // Growing the panel: left for the Inspector, up for the dock.
+      const grow = side === "right" ? "ArrowLeft" : "ArrowUp";
+      const shrink = side === "right" ? "ArrowRight" : "ArrowDown";
       if (event.key !== grow && event.key !== shrink) return;
       event.preventDefault();
       setSplit(side, current(side) + (event.key === grow ? 16 : -16));

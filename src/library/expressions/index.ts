@@ -24,7 +24,7 @@ export const RAMP = {
   },
   outputs: { amount: "level", active: "level", done: "moment" },
   knobs: {
-    duration: { default: 0.5, min: 0.001, about: "seconds to get there", starts: "start" },
+    duration: { default: 0.5, min: 0.001, max: 10, about: "seconds to get there", starts: "start" },
     curve: { default: "linear", about: "how it gets there", bends: "duration" },
   },
   nodes: {
@@ -59,8 +59,8 @@ export const PULSE = {
   inputs: { beat: "moment", height: { shape: "level", default: 1, about: "how high it rises" } },
   outputs: { amount: "level" },
   knobs: {
-    rise: { default: 0.06, min: 0.001, about: "seconds to rise", starts: "beat" },
-    fall: { default: 0.45, min: 0.001, about: "seconds to fall back", starts: "up.done" },
+    rise: { default: 0.06, min: 0.001, max: 2, about: "seconds to rise", starts: "beat" },
+    fall: { default: 0.45, min: 0.001, max: 5, about: "seconds to fall back", starts: "up.done" },
   },
   nodes: {
     last: { op: "previous", x: "amount" },
@@ -87,8 +87,8 @@ export const SWELL = {
   inputs: { hold: "span" },
   outputs: { amount: "level" },
   knobs: {
-    build: { default: 2.5, min: 0.001, about: "seconds to build up", starts: "changed" },
-    release: { default: 0.8, min: 0.001, about: "seconds to spring back", starts: "changed" },
+    build: { default: 2.5, min: 0.001, max: 20, about: "seconds to build up", starts: "changed" },
+    release: { default: 0.8, min: 0.001, max: 10, about: "seconds to spring back", starts: "changed" },
     easing: { default: "easeOut", about: "how it builds", bends: "build" },
     springing: { default: "elasticOut", about: "how it comes back", bends: "release" },
   },
@@ -124,7 +124,7 @@ export const BREATHES = {
   label: "breathes",
   inputs: {},
   outputs: { amount: "level" },
-  knobs: { period: { default: 4.5, min: 0.1, about: "seconds for one breath" } },
+  knobs: { period: { default: 4.5, min: 0.1, max: 30, about: "seconds for one breath" } },
   nodes: {
     amount: { preset: "oscillator", low: 0, high: 1, period: "$period" },
   },
@@ -138,7 +138,7 @@ export const TINT = {
   outputs: { amount: "level" },
   knobs: {
     line: { default: 0.5, about: "the line it crosses" },
-    duration: { default: 0.3, min: 0.001, about: "seconds to tint", starts: "crossed" },
+    duration: { default: 0.3, min: 0.001, max: 10, about: "seconds to tint", starts: "crossed" },
     curve: { default: "easeInOut", about: "how it tints", bends: "duration" },
   },
   nodes: {
@@ -155,7 +155,7 @@ export const TREMBLE = {
   label: "trembles",
   inputs: { by: "level" },
   outputs: { amount: "level" },
-  knobs: { period: { default: 0.16, min: 0.01, about: "seconds for one shake" } },
+  knobs: { period: { default: 0.16, min: 0.01, max: 2, about: "seconds for one shake" } },
   nodes: {
     calm: { op: "compare", a: "by", test: "<=", b: 0 },
     clock: { op: "age", reset: "calm" },
@@ -181,8 +181,8 @@ export const SWING = {
   outputs: { amount: "level", detected: "moment", tempo: "level", excited: "moment", calming: "moment", excitedBeat: "moment" },
   knobs: {
     depth: { default: 60, about: "how far it swings" },
-    lapse: { default: 3, min: 0.1, about: "seconds without a steady beat before it settles" },
-    settle: { default: 0.4, min: 0.001, about: "seconds to settle" },
+    lapse: { default: 3, min: 0.1, max: 20, about: "seconds without a steady beat before it settles" },
+    settle: { default: 0.4, min: 0.001, max: 10, about: "seconds to settle" },
   },
   nodes: {
     gate: { preset: "gate", input: "beat" },

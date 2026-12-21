@@ -85,7 +85,7 @@ export interface SoundStore {
 
 const DATABASE = "stimmy";
 const SOUNDS = "sounds";
-/** Kits, from version 2 (step 142). */
+/** Kits, from version 2 (step 144). */
 const KITS = "kits";
 
 const done = <T>(request: IDBRequest<T>) =>

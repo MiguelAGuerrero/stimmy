@@ -40,7 +40,7 @@ export interface Starter {
   readonly presets: readonly string[];
 }
 
-/** The kits that come with the app (the owner's choice, step 142): each preset a sound, made once when first loaded. */
+/** The kits that come with the app (the owner's choice, step 144): each preset a sound, made once when first loaded. */
 export const STARTERS: readonly Starter[] = [
   { key: "soft", name: "Soft", scene: "circle", tempo: 70, presets: ["Chime", "Bubble", "Pad", "Pop"] },
   { key: "drums", name: "Drums", scene: "ripples", tempo: 100, presets: ["Kick", "Snare", "Clap", "Hat"] },

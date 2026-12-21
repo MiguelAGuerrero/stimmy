@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>stimmy: behaviours as links, made from the property</title>
+<style>
+  /* The editor's grid and type scale (docs/mockups/ui-cleanup.html). */
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+    --row: 44px; --r1: 6px; --r2: 10px;
+    --t-label: 11px; --t-body: 13px; --t-title: 15px; --t-head: 20px;
+    --bg: #07080d; --panel: #0d0e16; --raised: #141623; --line: #23263a; --line2: #2f3350;
+    --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080; --accent: #7f95ff;
+    --b1: #ffc46b; --b2: #b08cff; --b3: #6bdfb0; --b4: #ff8c9a; --param: #7fb0ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #05060a; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 var(--s2); font-size: 22px; font-weight: 600; }
+  h2 { margin: 48px 0 var(--s2); font-size: 17px; font-weight: 600; }
+  .lead { max-width: 1100px; margin: 0 0 var(--s6); color: var(--dim); font-size: 14px; }
+  .lead b { color: var(--text); }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { width: 390px; margin-top: var(--s3); color: var(--dim); font-size: 12.5px; }
+  figcaption b { color: var(--text); }
+  figcaption .n { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: var(--accent); color: #0b0c14; font-weight: 700; font-size: 11px; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  svg.i.l { width: 20px; height: 20px; }
+
+  /* The phone: the scene above, the Inspector drawer over its lower half, the tab bar. */
+  .phone { position: relative; width: 390px; height: 844px; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); border: 1px solid #1c1f30; border-radius: 28px; }
+  .top { flex: none; display: flex; align-items: center; gap: var(--s2); height: 52px; padding: 0 var(--s3); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top .mode { display: flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); }
+  .top .title { flex: 1; min-width: 0; font-size: var(--t-title); font-weight: 600; }
+  .top .title small { margin-left: var(--s1); color: var(--dim); font-weight: 400; font-size: var(--t-body); }
+  .time { font: 12px ui-monospace, monospace; color: var(--dim); }
+  .scene { position: relative; flex: 1; background: radial-gradient(circle at 46% 52%, #1b2740 0, #000 62%); }
+  .scene .disc { position: absolute; left: 120px; top: 110px; width: 130px; height: 130px; border-radius: 50%; background: #a4c4fa; box-shadow: 0 0 60px 18px #7fa8ff44; }
+  .scene .small { position: absolute; left: 272px; top: 46px; width: 50px; height: 50px; border-radius: 50%; background: #a4c4fa; box-shadow: 0 0 24px #7fa8ff44; }
+  .scene .sel { position: absolute; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }
+  .drawer { flex: none; height: 402px; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.5); }
+  .tabbar { flex: none; display: flex; height: 64px; background: var(--panel); border-top: 1px solid var(--line); }
+  .tabbar span { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10px; color: var(--faint); border-top: 2px solid transparent; }
+  .tabbar span.on { color: var(--text); border-top-color: var(--accent); }
+
+  /* The crumb bar: where you are, each step a menu of its neighbours. */
+  .crumbs { flex: none; display: flex; align-items: center; gap: 2px; height: 52px; padding: 0 var(--s2) 0 var(--s3); border-bottom: 1px solid var(--line); }
+  .crumb { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 var(--s2); border-radius: var(--r1); white-space: nowrap; color: var(--dim); font-size: var(--t-body); }
+  .crumb.here { color: var(--text); background: var(--raised); font-weight: 600; }
+  .crumb .down { width: 12px; height: 12px; opacity: .6; }
+  .crumb.open { outline: 1.5px solid var(--accent); color: var(--text); }
+  .sep { color: var(--faint); }
+  .crumbs .grow { flex: 1; }
+  .tool { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r1); color: var(--dim); }
+  .tool.on { background: #26306a; color: #c9d2ff; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .step { display: inline-grid; place-items: center; width: 32px; height: 40px; color: var(--dim); }
+  .body { flex: 1; min-height: 0; overflow: hidden; padding: var(--s3) var(--s4); }
+  .hint { margin: 0 0 var(--s2); color: var(--faint); font-size: var(--t-label); }
+
+  /* The entity level: its parts as tiles, each with what it is now. */
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+  .tile { display: grid; grid-template-columns: 24px 1fr 12px; align-items: center; gap: 2px var(--s2); min-height: 56px; padding: var(--s2) var(--s3); background: var(--raised); border: 1px solid var(--line); border-radius: var(--r2); }
+  .tile b { font-size: var(--t-body); font-weight: 600; }
+  .tile small { grid-column: 2 / 3; color: var(--dim); font-size: var(--t-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .ic { grid-row: span 2; color: #a4c4fa; }
+  .tile .go { grid-row: span 2; color: var(--faint); }
+  .tile.wide { grid-column: 1 / -1; }
+  .tiles { grid-template-columns: repeat(3, 1fr); }
+  .tile.t3 { grid-template-columns: 20px 1fr; gap: 2px 6px; min-height: 72px; padding: var(--s2); }
+  .tile.t3 .ic { grid-row: auto; }
+  .tile.t3 small { grid-column: 1 / -1; }
+  .group-label { grid-column: 1 / -1; margin: var(--s1) 0 0; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .tile .live { display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: var(--b3); vertical-align: 1px; }
+
+  /* A menu of neighbours, dropped from a crumb. */
+  .menu { position: absolute; z-index: 5; width: 250px; padding: var(--s1); background: #171a2a; border: 1px solid var(--line2); border-radius: var(--r2); box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+  .menu .item { display: flex; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--s3); border-radius: var(--r1); }
+  .menu .item.cur { background: #1d2140; }
+  .menu .item small { margin-left: auto; color: var(--faint); font-size: var(--t-label); }
+  .menu .item.sub { padding-left: 34px; }
+  .menu .item .eye { margin-left: auto; color: var(--faint); }
+  .menu .rule { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
+  .menu .title { padding: var(--s2) var(--s3) var(--s1); color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; }
+
+  /* The number control: a value you can type, on a slider between its min and max. */
+  .num { margin: 0 0 var(--s3); }
+  .num .head { display: flex; align-items: center; gap: var(--s2); height: 28px; }
+  .num .head .name { flex: 1; font-size: var(--t-body); }
+  .num .head .ic { color: var(--dim); }
+  .val { width: 64px; height: 28px; padding: 0 var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: #0a0b12; font: 12.5px ui-monospace, monospace; text-align: right; line-height: 26px; color: var(--text); }
+  .val.focus { border-color: var(--accent); box-shadow: 0 0 0 2px #7f95ff33; }
+  .track { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s2); }
+  .end { min-width: 36px; height: 24px; padding: 0 6px; border: 1px dashed var(--line2); border-radius: var(--r1); font: 11px ui-monospace, monospace; color: var(--dim); text-align: center; line-height: 22px; }
+  .end.fixed { border-color: transparent; color: var(--faint); }
+  .rail { position: relative; height: 32px; }
+  .rail::before { content: ""; position: absolute; left: 0; right: 0; top: 14px; height: 4px; border-radius: 2px; background: #1c1f30; }
+  .rail .fill { position: absolute; top: 14px; height: 4px; border-radius: 2px; background: #4b5bc4; }
+  .rail .mod { position: absolute; top: 13px; height: 6px; border-radius: 3px; opacity: .9; }
+  .rail .thumb { position: absolute; top: 6px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #dfe4ff; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  .rail .thumb.drag { width: 26px; height: 26px; top: 3px; margin-left: -13px; box-shadow: 0 0 0 6px #7f95ff33; }
+  .rail .now { position: absolute; top: 9px; width: 2px; height: 14px; margin-left: -1px; background: var(--b3); border-radius: 1px; }
+  .rail .bubble { position: absolute; top: -24px; padding: 2px 6px; transform: translateX(-50%); background: var(--accent); color: #0b0c14; border-radius: 4px; font: 600 11px ui-monospace, monospace; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: 11px; background: #161a2c; font-size: 11px; color: var(--dim); }
+  .tag i { width: 6px; height: 6px; border-radius: 50%; }
+  .swatch { display: inline-block; width: 28px; height: 20px; border-radius: 4px; background: oklch(0.82 0.08 255); border: 1px solid #ffffff30; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: 16px; background: var(--raised); font-size: 12px; }
+  .chip.add { color: var(--accent); border-style: dashed; }
+  .sub-h { margin: var(--s3) 0 var(--s2); color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+
+  /* Pick in the scene: what is under the finger, outlined and named. */
+  .outline { position: absolute; border-radius: 50%; pointer-events: none; }
+  .label { position: absolute; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 12px; background: #0d0e16e6; border: 1px solid var(--line2); font-size: 11px; white-space: nowrap; }
+  .finger { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: #ffffff22; border: 1.5px solid #ffffffaa; }
+  .under { position: absolute; z-index: 4; padding: var(--s1); background: #171a2aee; border: 1px solid var(--line2); border-radius: var(--r2); box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+  .under .item { display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s3); border-radius: var(--r1); font-size: var(--t-body); }
+  .under .item.cur { background: #1d2140; }
+  .banner { position: absolute; left: 12px; right: 12px; top: 10px; z-index: 3; display: flex; align-items: center; gap: var(--s2); height: 36px; padding: 0 var(--s3); border-radius: 18px; background: #26306acc; color: #dfe4ff; font-size: 12px; }
+  .banner b { margin-left: auto; font-weight: 600; }
+
+  /* The anatomy board. */
+  .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 24px; max-width: 1200px; }
+  .card { padding: var(--s4); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+  .card h3 { margin: 0 0 var(--s1); font-size: var(--t-title); }
+  .card p { margin: 0 0 var(--s3); color: var(--dim); font-size: 12.5px; }
+  .card p b { color: var(--text); }
+  .note { margin-top: var(--s2); color: var(--faint); font-size: 11.5px; }
+  .pair .rail .thumb.b { background: var(--b1); }
+  .questions { max-width: 1000px; color: var(--dim); font-size: 13.5px; }
+  .questions li { margin-bottom: var(--s2); }
+  .questions b { color: var(--text); }
+
+  /* Links: one row per thing that moves a property, its amount a slider. */
+  .link { display: grid; grid-template-columns: 1fr auto 28px; align-items: center; gap: 2px var(--s2); padding: var(--s2) 0; border-bottom: 1px solid #1a1d2c; }
+  .link .who { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-body); }
+  .link .who small { color: var(--faint); font-size: var(--t-label); }
+  .link .amt { font: 12px ui-monospace, monospace; color: var(--dim); }
+  .link .x { color: var(--faint); display: grid; place-items: center; }
+  .link .track { grid-column: 1 / -1; }
+  .link .rail { height: 24px; }
+  .link .rail::before { top: 10px; }
+  .link .rail .fill { top: 10px; }
+  .link .rail .thumb { top: 3px; width: 18px; height: 18px; margin-left: -9px; }
+  .link .rail .mid { position: absolute; left: 50%; top: 6px; width: 1px; height: 12px; background: var(--line2); }
+  .badge { padding: 1px 6px; border-radius: 8px; background: #1d2140; color: var(--accent); font-size: 10px; font-weight: 600; letter-spacing: .03em; }
+  .badge.shared { background: #2a2140; color: var(--b2); }
+  .add-link { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; margin-top: var(--s3); border: 1px dashed var(--line2); border-radius: var(--r2); color: var(--accent); font-size: var(--t-body); }
+  /* A sheet over the drawer: choosing what drives a link. */
+  .over { position: absolute; left: 0; right: 0; bottom: 64px; z-index: 6; height: 560px; display: flex; flex-direction: column; background: #121422; border-top: 1px solid #3a4170; border-radius: 14px 14px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.7); }
+  .over .grab { width: 36px; height: 4px; margin: 8px auto 4px; border-radius: 2px; background: var(--line2); }
+  .over .oh { display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s4) var(--s2); font-size: var(--t-title); font-weight: 600; }
+  .over .oh small { color: var(--dim); font-weight: 400; font-size: var(--t-body); }
+  .over .oh .grow { flex: 1; }
+  .search { display: flex; align-items: center; gap: var(--s2); height: 40px; margin: 0 var(--s4) var(--s2); padding: 0 var(--s3); background: #0a0b12; border: 1px solid var(--line2); border-radius: var(--r1); color: var(--faint); font-size: 14px; }
+  .search.focus { border-color: var(--accent); color: var(--text); }
+  .over .list { flex: 1; min-height: 0; overflow: hidden; padding: 0 var(--s3); }
+  .opt { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s2); border-radius: var(--r1); font-size: var(--t-body); }
+  .opt small { margin-left: auto; color: var(--faint); font-size: var(--t-label); text-align: right; }
+  .opt.cur { background: #1d2140; }
+  .opt .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .gh { margin: var(--s2) var(--s2) 2px; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; max-width: 1100px; }
+  .cmp pre { margin: 0; padding: var(--s3); background: #0a0b12; border: 1px solid var(--line); border-radius: var(--r2); font: 11.5px/1.5 ui-monospace, monospace; color: var(--dim); white-space: pre-wrap; }
+  .cmp pre b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="entity" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="8.5" stroke-dasharray="2 2"/></symbol>
+    <symbol id="disc" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5" fill="currentColor" fill-opacity=".25"/></symbol>
+    <symbol id="glow" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></symbol>
+    <symbol id="halo" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="4.5" stroke-opacity=".4"/></symbol>
+    <symbol id="move" viewBox="0 0 20 20"><path d="M10 3v14M3 10h14M10 3l-2 2M10 3l2 2M10 17l-2-2M10 17l2-2M3 10l2-2M3 10l2 2M17 10l-2-2M17 10l-2 2"/></symbol>
+    <symbol id="map" viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="2.2"/><path d="M6.7 10h5M11.7 10l3.8-4.5M11.7 10l3.8 4.5"/><circle cx="16" cy="5" r="1.4" fill="currentColor"/><circle cx="16" cy="15" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="param" viewBox="0 0 20 20"><circle cx="10" cy="11" r="6"/><path d="M10 11l3-4"/></symbol>
+    <symbol id="event" viewBox="0 0 20 20"><path d="M11 2L4 11h5l-1 7 7-9h-5z"/></symbol>
+    <symbol id="size" viewBox="0 0 20 20"><path d="M4 16L16 4M11 4h5v5M9 16H4v-5"/></symbol>
+    <symbol id="colour" viewBox="0 0 20 20"><path d="M10 3c3 3.6 5 6.3 5 8.6A5 5 0 0 1 5 11.6C5 9.3 7 6.6 10 3z"/></symbol>
+    <symbol id="bright" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 3v1.5M10 15.5V17M3 10h1.5M15.5 10H17"/></symbol>
+    <symbol id="spread" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><path d="M10 6.5V3M10 13.5V17M6.5 10H3M13.5 10H17"/></symbol>
+    <symbol id="breathes" viewBox="0 0 20 20"><path d="M2 10c2-6 4-6 6 0s4 6 6 0 3-4 4-3"/></symbol>
+    <symbol id="chev" viewBox="0 0 20 20"><path d="M8 5l5 5-5 5"/></symbol>
+    <symbol id="back" viewBox="0 0 20 20"><path d="M12 5l-5 5 5 5"/></symbol>
+    <symbol id="down" viewBox="0 0 20 20"><path d="M5 8l5 5 5-5"/></symbol>
+    <symbol id="eye" viewBox="0 0 20 20"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/></symbol>
+    <symbol id="add" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="reset" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M4 3v3h3"/></symbol>
+    <symbol id="pick" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/><path d="M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="inspect" viewBox="0 0 20 20"><path d="M4 5h12M4 10h12M4 15h12"/><circle cx="8" cy="5" r="1.6" fill="currentColor"/><circle cx="13" cy="10" r="1.6" fill="currentColor"/><circle cx="7" cy="15" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="graph" viewBox="0 0 20 20"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="14" r="2"/><circle cx="15" cy="10" r="2"/><path d="M7 6.5l6 2.8M7 13.5l6-2.8"/></symbol>
+    <symbol id="lanes" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke-opacity=".4"/><path d="M3 9c3-4 5 3 8-1s4 2 6 0"/></symbol>
+    <symbol id="sound" viewBox="0 0 20 20"><path d="M3 10h1M6 6v8M9 3v14M12 7v6M15 5v10M18 9v2"/></symbol>
+    <symbol id="play" viewBox="0 0 20 20"><path d="M6 4l10 6-10 6z" fill="currentColor"/></symbol>
+    <symbol id="search" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5L17 17"/></symbol>
+    <symbol id="close" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></symbol>
+    <symbol id="link" viewBox="0 0 20 20"><path d="M8.5 11.5l3-3M7 9l-2 2a2.8 2.8 0 0 0 4 4l2-2M13 11l2-2a2.8 2.8 0 0 0-4-4L9 7"/></symbol>
+    <symbol id="tremble" viewBox="0 0 20 20"><path d="M2 10l2-4 2 8 2-8 2 8 2-8 2 8 2-8 2 4"/></symbol>
+    <symbol id="pulse" viewBox="0 0 20 20"><path d="M2 15h4l2-10 4 10h6"/></symbol>
+    <symbol id="swell" viewBox="0 0 20 20"><path d="M2 16c4 0 6-10 10-10h6"/></symbol>
+  </defs>
+</svg>
+<h1>Behaviours as links, made from the property</h1>
+<p class="lead"><b>Proposed, not built.</b> The owner: "the selector for building behaviors is really unoptimal ... a very long list ... All it really is just a link." Today a behaviour is a card under a component: a library motion, what plays it, its knobs, and a list of properties it moves, picked from every property of the entity (on the Mandala, a long list of chips). Here the card goes away: <b>a link is made from the property it moves</b>. A property lists its links; <i>+ Link</i> asks only what drives it (a parameter, or a motion), and a slider sets how much. A motion that moves several properties is <b>one motion, shared</b>, like one LFO on two knobs: it opens to show its own settings and everything it moves. Long lists become a search, or a touch in the scene.</p>
+<div class="row"><figure><div class="phone"><div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Circle <small>circle</small></span><span class="time">0:05.4</span></div><div class="scene"><div class="disc"></div><div class="small"></div><div class="sel" style="left:115px;top:105px;width:140px;height:140px;border-color:#7f95ffcc"></div></div><div class="drawer"><div class="crumbs"><span class="crumb"><svg class="i"><use href="#entity"/></svg>circle<svg class="i down"><use href="#down"/></svg></span><span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span><span class="crumb here"><svg class="i"><use href="#disc"/></svg>disc<svg class="i down"><use href="#down"/></svg></span><span class="grow"></span><span class="tool"><svg class="i l"><use href="#pick"/></svg></span></div><div class="body"><div class="num"><div class="head"><svg class="i ic"><use href="#size"/></svg><span class="name">size</span><span class="val">80.0</span></div>
+<div class="track"><span class="end">20</span><div class="rail"><span class="fill" style="left:0;width:43%"></span><span class="thumb" style="left:43%"></span><span class="now" style="left:46%"></span></div><span class="end">160</span></div>
+<div class="tags"><span class="tag"><i style="background:var(--b2)"></i>breathing ±6.4</span><span class="tag"><i style="background:var(--b1)"></i>shake ±4 · heat</span><span class="tag"><i style="background:var(--param)"></i>energy +40</span><span class="tag"><i style="background:var(--b1)"></i>build-up = 135</span><span class="tag" style="color:var(--accent)"><svg class="i" style="width:12px;height:12px"><use href="#link"/></svg>Link</span></div></div><div class="num"><div class="head"><svg class="i ic"><use href="#colour"/></svg><span class="name">colour</span><span class="swatch"></span></div><div class="tags"><span class="tag"><i style="background:var(--b4)"></i>red past 115</span><span class="tag"><i style="background:var(--b3)"></i>swing ±60° · beat</span><span class="tag"><i style="background:var(--b1)"></i>build-up = red</span><span class="tag" style="color:var(--accent)"><svg class="i" style="width:12px;height:12px"><use href="#link"/></svg>Link</span></div></div><p class="hint" style="margin-top:var(--s3)">No Behaviours section and no cards: what moves a property is a tag on it.</p></div></div><div class="tabbar"><span class="on"><svg class="i l"><use href="#inspect"/></svg>Inspector</span><span><svg class="i l"><use href="#graph"/></svg>Graph</span><span><svg class="i l"><use href="#lanes"/></svg>Timeline</span><span><svg class="i l"><use href="#sound"/></svg>Sounds</span></div></div><figcaption><span class="n">1</span><b>A component: what moves each property is a tag on it.</b> The cards and the <i>+ Behaviour</i> picker are gone. Each tag reads as a link: what drives it and by how much (<i>breathing ±6.4</i>, <i>shake ±4 · heat</i>: a tremble played by heat). <i>⛓ Link</i> on a property adds one. A tag opens that link on the property's level (2).</figcaption></figure><figure><div class="phone"><div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Circle <small>circle</small></span><span class="time">0:05.4</span></div><div class="scene"><div class="disc"></div><div class="small"></div><div class="sel" style="left:115px;top:105px;width:140px;height:140px;border-color:#7f95ffcc"></div></div><div class="drawer"><div class="crumbs"><span class="crumb" style="padding:0 4px"><svg class="i"><use href="#entity"/></svg></span><span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span><span class="crumb"><svg class="i"><use href="#disc"/></svg>disc<svg class="i down"><use href="#down"/></svg></span><span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span><span class="crumb here"><svg class="i"><use href="#size"/></svg>size<svg class="i down"><use href="#down"/></svg></span><span class="grow"></span><span class="tool"><svg class="i l"><use href="#pick"/></svg></span></div><div class="body"><div class="num"><div class="head"><span class="name" style="color:var(--dim)">rest</span><span class="val">80.0</span></div><div class="track"><span class="end">20</span><div class="rail"><span class="fill" style="left:0;width:43%"></span><span class="thumb" style="left:43%"></span><span class="now" style="left:46%"></span></div><span class="end">160</span></div></div><p class="sub-h">Linked to</p><div class="link"><span class="who"><svg class="i" style="color:var(--b2)"><use href="#breathes"/></svg>breathing <span class="badge shared">also glow</span><small></small></span><span class="amt">±6.4</span><span class="x"><svg class="i"><use href="#close"/></svg></span>
+<div class="track"><span class="end fixed">−</span><div class="rail"><span class="mid"></span><span class="fill" style="left:50%;width:8%;background:var(--b2)"></span><span class="thumb" style="left:58%"></span></div><span class="end fixed">+</span></div></div><div class="link"><span class="who"><svg class="i" style="color:var(--b1)"><use href="#tremble"/></svg>shake<small>by heat</small></span><span class="amt">±4</span><span class="x"><svg class="i"><use href="#close"/></svg></span>
+<div class="track"><span class="end fixed">−</span><div class="rail"><span class="mid"></span><span class="fill" style="left:50%;width:5%;background:var(--b1)"></span><span class="thumb" style="left:55%"></span></div><span class="end fixed">+</span></div></div><div class="link"><span class="who"><svg class="i" style="color:var(--param)"><use href="#param"/></svg>energy<small></small></span><span class="amt">+40</span><span class="x"><svg class="i"><use href="#close"/></svg></span>
+<div class="track"><span class="end fixed">−</span><div class="rail"><span class="mid"></span><span class="fill" style="left:50%;width:25%;background:var(--param)"></span><span class="thumb" style="left:75%"></span></div><span class="end fixed">+</span></div></div><div class="add-link"><svg class="i"><use href="#add"/></svg>Link</div></div></div><div class="tabbar"><span class="on"><svg class="i l"><use href="#inspect"/></svg>Inspector</span><span><svg class="i l"><use href="#graph"/></svg>Graph</span><span><svg class="i l"><use href="#lanes"/></svg>Timeline</span><span><svg class="i l"><use href="#sound"/></svg>Sounds</span></div></div><figcaption><span class="n">2</span><b>A property, opened: its links, each an amount.</b> One row a link: the driver, what plays it (<i>by heat</i>), and a slider for how much it moves this property, from − through 0 to +. The ✕ removes the link. <i>also glow</i> says the breathing is shared: the same motion moves the glow's strength. Tapping the name opens the motion (4). <i>+ Link</i> adds one (3).</figcaption></figure><figure><div class="phone"><div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Circle <small>circle</small></span><span class="time">0:05.4</span></div><div class="scene"><div class="disc"></div><div class="small"></div><div class="sel" style="left:115px;top:105px;width:140px;height:140px;border-color:#7f95ffcc"></div></div><div class="drawer"><div class="crumbs"><span class="crumb" style="padding:0 4px"><svg class="i"><use href="#entity"/></svg></span><span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span><span class="crumb"><svg class="i"><use href="#disc"/></svg>disc<svg class="i down"><use href="#down"/></svg></span><span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span><span class="crumb here"><svg class="i"><use href="#size"/></svg>size<svg class="i down"><use href="#down"/></svg></span><span class="grow"></span><span class="tool"><svg class="i l"><use href="#pick"/></svg></span></div><div class="body"></div></div><div class="tabbar"><span class="on"><svg class="i l"><use href="#inspect"/></svg>Inspector</span><span><svg class="i l"><use href="#graph"/></svg>Graph</span><span><svg class="i l"><use href="#lanes"/></svg>Timeline</span><span><svg class="i l"><use href="#sound"/></svg>Sounds</span></div><div class="over"><div class="grab"></div><div class="oh">Link disc size to<span class="grow"></span><svg class="i"><use href="#close"/></svg></div><div class="search"><svg class="i"><use href="#search"/></svg>Find a driver</div><div class="list"><p class="gh">Its parameters</p><div class="opt"><svg class="i" style="color:var(--param)"><use href="#param"/></svg>energy<small>a tap</small></div><div class="opt"><svg class="i" style="color:var(--param)"><use href="#param"/></svg>heat<small>a hold</small></div><div class="opt"><svg class="i" style="color:var(--param)"><use href="#param"/></svg>beat<small></small></div><p class="gh">Motions already on the circle</p><div class="opt"><svg class="i" style="color:var(--b2)"><use href="#breathes"/></svg>breathing<small>4.5 s · moves glow</small></div><div class="opt"><svg class="i" style="color:var(--b1)"><use href="#tremble"/></svg>shake<small>by heat · moves disc</small></div><p class="gh">A new motion</p><div class="opt"><svg class="i" style="color:var(--b2)"><use href="#breathes"/></svg>breathes<small>in and out, on its own</small></div><div class="opt"><svg class="i" style="color:var(--b1)"><use href="#tremble"/></svg>trembles<small>quick shake, by a level</small></div><div class="opt"><svg class="i" style="color:var(--b4)"><use href="#pulse"/></svg>a pulse<small>on a beat, up and back</small></div><div class="opt"><svg class="i" style="color:var(--b3)"><use href="#swell"/></svg>builds while held<small></small></div><p class="gh" style="color:var(--faint)">+ 2 more: swings, past a line</p></div></div></div><figcaption><span class="n">3</span><b>+ Link: pick what drives it, nothing else.</b> The property is already known, so there is no list of targets (the long list of petals and arms in the old picker is gone). The drivers are a short list: the entity's parameters, the motions already on it (to share one) and the library's motions. A search filters as you type. Choosing one adds the link at a small amount and goes back to (2), where its slider sets how much.</figcaption></figure><figure><div class="phone"><div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Circle <small>circle</small></span><span class="time">0:05.4</span></div><div class="scene"><div class="disc"></div><div class="small"></div><div class="sel" style="left:115px;top:105px;width:140px;height:140px;border-color:#7f95ffcc"></div></div><div class="drawer"><div class="crumbs"><span class="crumb" style="padding:0 4px"><svg class="i"><use href="#entity"/></svg></span><span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span><span class="crumb"><svg class="i"><use href="#disc"/></svg>disc<svg class="i down"><use href="#down"/></svg></span><span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span><span class="crumb here"><svg class="i"><use href="#breathes"/></svg>breathing<svg class="i down"><use href="#down"/></svg></span><span class="grow"></span><span class="tool"><svg class="i l"><use href="#pick"/></svg></span></div><div class="body"><div class="num"><div class="head"><span class="name" style="color:var(--dim)">period</span><span class="val">4.5 s</span></div><div class="track"><span class="end fixed">0.1</span><div class="rail"><span class="fill" style="left:0;width:15%;background:var(--b2)"></span><span class="thumb" style="left:15%"></span></div><span class="end fixed">30</span></div></div><div class="num"><div class="head"><span class="name" style="color:var(--dim)">played by</span><span class="chip" style="height:28px">on its own <svg class="i down" style="width:12px"><use href="#down"/></svg></span></div></div><p class="sub-h">Moves</p><div class="link"><span class="who"><svg class="i" style="color:var(--b2)"><use href="#size"/></svg>disc size<small></small></span><span class="amt">±6.4</span><span class="x"><svg class="i"><use href="#close"/></svg></span>
+<div class="track"><span class="end fixed">−</span><div class="rail"><span class="mid"></span><span class="fill" style="left:50%;width:8%;background:var(--b2)"></span><span class="thumb" style="left:58%"></span></div><span class="end fixed">+</span></div></div><div class="link"><span class="who"><svg class="i" style="color:var(--b2)"><use href="#bright"/></svg>glow strength<small></small></span><span class="amt">±0.12</span><span class="x"><svg class="i"><use href="#close"/></svg></span>
+<div class="track"><span class="end fixed">−</span><div class="rail"><span class="mid"></span><span class="fill" style="left:50%;width:6%;background:var(--b2)"></span><span class="thumb" style="left:56%"></span></div><span class="end fixed">+</span></div></div><div class="add-link"><svg class="i"><use href="#add"/></svg>Another property <span style="color:var(--faint)">· search or</span> <svg class="i"><use href="#pick"/></svg></div></div></div><div class="tabbar"><span class="on"><svg class="i l"><use href="#inspect"/></svg>Inspector</span><span><svg class="i l"><use href="#graph"/></svg>Graph</span><span><svg class="i l"><use href="#lanes"/></svg>Timeline</span><span><svg class="i l"><use href="#sound"/></svg>Sounds</span></div></div><figcaption><span class="n">4</span><b>A motion, opened: one breathing, two properties.</b> Like a synth's LFO on two knobs: one period, one <i>played by</i> (on its own, or a parameter such as heat), and a list of what it moves, each with its own amount. <i>Another property</i> opens a search of the entity's properties, or the crosshair: touch the scene, then pick the property (5).</figcaption></figure><figure><div class="phone"><div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Mandala <small>mandala</small></span><span class="time">0:05.4</span></div><div class="scene" style="background:radial-gradient(circle at 50% 50%,#3a2418 0,#0a0604 70%)"><div style="position:absolute;left:165px;top:140px;width:60px;height:60px;border-radius:50%;background:#fff3dc;box-shadow:0 0 40px 10px #ffb07a66"></div><div style="position:absolute;left:287px;top:162px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:274px;top:212px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:237px;top:249px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:187px;top:262px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:137px;top:249px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:100px;top:212px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:87px;top:162px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:100px;top:112px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:137px;top:75px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:187px;top:62px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:237px;top:75px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div><div style="position:absolute;left:274px;top:112px;width:16px;height:16px;background:#e4a8ff;clip-path:polygon(50% 0,100% 100%,0 100%)"></div></div><div class="drawer"><div class="crumbs"><span class="crumb"><svg class="i"><use href="#entity"/></svg>mandala<svg class="i down"><use href="#down"/></svg></span><span class="sep"><svg class="i" style="width:12px"><use href="#chev"/></svg></span><span class="crumb here"><svg class="i"><use href="#breathes"/></svg>breathing<svg class="i down"><use href="#down"/></svg></span><span class="grow"></span><span class="tool"><svg class="i l"><use href="#pick"/></svg></span></div><div class="body"></div></div><div class="tabbar"><span class="on"><svg class="i l"><use href="#inspect"/></svg>Inspector</span><span><svg class="i l"><use href="#graph"/></svg>Graph</span><span><svg class="i l"><use href="#lanes"/></svg>Timeline</span><span><svg class="i l"><use href="#sound"/></svg>Sounds</span></div><div class="over" style="height:470px"><div class="grab"></div><div class="oh">breathing also moves<span class="grow"></span><svg class="i"><use href="#pick"/></svg><svg class="i"><use href="#close"/></svg></div><div class="search focus"><svg class="i"><use href="#search"/></svg>petal size<span style="margin-left:auto;color:var(--faint);font-size:11px">12 found</span></div><div class="list"><div class="opt cur"><i class="dot" style="background:var(--b2)"></i>all 12 petals · size<small>one link, 12 properties</small></div><p class="gh">Or one</p><div class="opt"><i class="dot" style="background:#e4a8ff"></i>inner 1 petal · size<small>11.0</small></div><div class="opt"><i class="dot" style="background:#e4a8ff"></i>inner 2 petal · size<small>11.0</small></div><div class="opt"><i class="dot" style="background:#e4a8ff"></i>inner 3 petal · size<small>11.0</small></div><div class="opt"><i class="dot" style="background:#e4a8ff"></i>inner 4 petal · size<small>11.0</small></div><div class="opt"><i class="dot" style="background:#e4a8ff"></i>inner 5 petal · size<small>11.0</small></div><p class="gh" style="color:var(--faint)">+ 7 more</p></div></div></div><figcaption><span class="n">5</span><b>Many components: search, or the whole set at once.</b> On the Mandala's 93 components, typing <i>petal size</i> leaves 12. Where a search matches a set made by a repeat, its first row takes them all as one link. The crosshair is the other way in: touch a petal in the scene, and the list narrows to its properties.</figcaption></figure></div>
+<h2>The data stays as it is</h2>
+<p class="lead">Nothing in the engine changes. A motion is still a rack with <code>behaviour</code>, <code>in</code>, <code>knobs</code> and <code>moves</code>; a link from a parameter is still one of the entity's <code>links</code>; a mapping is still a mapping. Only the editor reads them per property instead of per card.</p>
+<div class="cmp"><pre><b>As stored (the circle)</b>
+racks.breathing = {
+  behaviour: "breathes", on: "disc",
+  knobs: { period: 4.5 },
+  moves: [
+    { to: "disc.radius",   scale: 6.4 },
+    { to: "glow.strength", scale: 0.12 } ] }
+racks.shake = {
+  behaviour: "tremble", in: { by: "heat" },
+  moves: [{ to: "disc.radius", scale: 4 }] }
+links: energy → disc.radius, amount 40</pre>
+<pre><b>As shown on disc size</b>
+breathing   ±6.4   also glow     (a move of racks.breathing)
+shake       ±4     by heat       (a move of racks.shake)
+energy      +40                  (a link)
+build-up    = 80 → 135           (a mapping, set)
+
+<b>+ Link → breathing</b>  adds a move to racks.breathing
+<b>+ Link → trembles</b>   adds racks.tremble2 with one move
+<b>✕ on its last move</b>  removes the rack</pre></div>
+
+<h2>Open questions, with a recommendation each</h2>
+<ol class="questions">
+<li><b>Mappings in the same list?</b> Recommended: yes, as a link with a <span class="badge">SET</span> mode, its from → to as the two-thumb slider it has now. Building mappings stays where it is (Learn, the Mappings tile).</li>
+<li><b>Colour.</b> Tint and swing move l, c and h together. Recommended: link them to <i>colour</i> as one row, never to its three channels separately.</li>
+<li><b>The desktop.</b> Recommended: the same rows and <i>+ Link</i> in the desktop Inspector; the cards go there too, so there is one way to do it.</li>
+<li><b>The last link of a motion removed.</b> Recommended: the motion goes with it (its events too, as with swing's <i>excited</i>), with an Undo toast.</li>
+<li><b>Names.</b> A new motion is named after its kind (<i>breathes</i>, then <i>breathes 2</i>); renamed in its own level, where its events also live.</li>
+<li><b>A set from a repeat as one link</b> (5) needs a target that names many properties (<code>petal*.size</code>). Recommended: build the per-property flow first, then this.</li>
+</ol>
+</body></html>
