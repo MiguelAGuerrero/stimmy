@@ -49,7 +49,7 @@
 
 import type { Acts, Target } from "../acts.ts";
 import { advance, CONDITIONS, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
-import { canKeep, forget, hear as listenTo, levelAt, loopOf, phraseOf, phraseStart, startListening, type Phrase } from "../sources/listen.ts";
+import { canKeep, forget, hear as listenTo, levelAt, loopOf, ontoBeat, periodFor, phraseOf, phraseStart, pulseOf, retime, startListening, type Phrase } from "../sources/listen.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { busy, createFx, due, echoOut, hear, passes, pending, ROLL, setRoll } from "../sources/fx.ts";
 import { alignAdaptive, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
@@ -1062,7 +1062,32 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const base = loopOf(r.phrase, r.start, r.end, alignNow());
     return base === undefined || r.factor === 1 ? base : (resize(base, r.factor) ?? base);
   };
-  const startRehearsal = (at: number, where?: { x: number; y: number }): Ring | undefined => {
+  /**
+   * The first loop sets the tempo (as Ableton's Capture does): with nothing
+   * else looping and the grid on, the beat follows the phrase's own pulse, so
+   * its length lands on whole beats, with no gap at the end and no overlap.
+   * What was heard is re-timed to the new beat; the clock keeps its place.
+   */
+  const followTempo = (at: number): number => {
+    if (!aligned || rings.length > 0) return at;
+    const phrase = phraseOf(listening, at);
+    const pulse = phrase === undefined ? undefined : pulseOf(phrase);
+    if (phrase === undefined || pulse === undefined) return at;
+    const old = hooks.period();
+    const found = periodFor(pulse, old);
+    // Close enough: the tempo stays, but the beat still moves onto the phrase.
+    const next = Math.abs(found / old - 1) < 0.02 ? old : found;
+    // Nothing else plays to stay in step with: the beat may also move, so the phrase begins on one.
+    const shift = ontoBeat(at - (at - phrase.from) / (next / old));
+    retime(listening, at, next / old, shift);
+    for (const t of touches) t.at = at - (at - t.at) / (next / old) + shift;
+    beats = at + shift;
+    wallAt = seconds();
+    if (next !== old) hooks.setPeriod(next);
+    return at + shift;
+  };
+  const startRehearsal = (asked: number, where?: { x: number; y: number }): Ring | undefined => {
+    const at = followTempo(asked);
     const phrase = phraseOf(listening, at);
     const loop = phrase === undefined ? undefined : loopOf(phrase, phrase.from, phrase.end, alignNow());
     if (phrase === undefined || loop === undefined) return undefined;
@@ -1252,8 +1277,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     }
     // The playhead: where the ghost is, from its first start.
     const first = phrase.acts.find((it) => it.act.down && it.at >= r.start)?.at ?? r.start;
-    // Doubled past its end, it plays the phrase again: the playhead goes round between the handles.
-    laneHead.style.left = pct(first + (r.ring.play.position % Math.max(0.25, r.end - first)));
+    laneHead.style.left = pct(Math.min(laneFrom + laneSpan, first + r.ring.play.position));
   };
 
   // ---- Effects (web/sources/fx.ts): they hear every act, the person's and

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Act } from "../web/acts.ts";
-import { canKeep, FULL_WITHIN, hear, keep, levelAt, LISTEN_SPAN, loopOf, phraseOf, phraseStart, QUIETEST, startListening } from "../web/sources/listen.ts";
+import { canKeep, FASTEST, FULL_WITHIN, hear, keep, levelAt, LISTEN_SPAN, loopOf, periodFor, phraseOf, phraseStart, ontoBeat, pulseOf, QUIETEST, retime, SLOWEST, startListening } from "../web/sources/listen.ts";
+import { alignAdaptive, toleranceAt } from "../web/sources/tempo.ts";
 import { advance, play } from "../web/sources/loop.ts";
 
 const tap = (down: boolean, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner });
@@ -83,4 +84,25 @@ test("rehearsing: the phrase is read without being forgotten, and its handles cu
   assert.deepEqual(loopOf(phrase, 0, 3)!.acts.filter((a) => a.down).length, 3);
   // No start between the handles: nothing.
   assert.equal(loopOf(phrase, 3.5, 4), undefined);
+});
+
+test("the first loop follows the phrase's pulse: played off the app's beat, it loops with no gap and no overlap (the owner's report)", () => {
+  const listening = startListening();
+  const pad = (b: number) => hear(listening, { target: { source: "sound:x" }, down: true, owner: "pad" }, b);
+  // Four pads a third of a beat apart at a beat a second: the grid alone made one beat, the fourth on the first.
+  for (const b of [10, 10.33, 10.66, 10.99]) pad(b);
+  const now = 11.4;
+  const pulse = pulseOf(phraseOf(listening, now)!)!;
+  assert.ok(Math.abs(pulse - 0.33) < 1e-9);
+  const period = periodFor(pulse, 1);
+  assert.ok(60 / period >= SLOWEST && 60 / period <= FASTEST);
+  // Re-timed to the new beat, and moved so the phrase begins on one.
+  retime(listening, now, period / 1);
+  retime(listening, now, 1, ontoBeat(phraseOf(listening, now)!.from));
+  const phrase = phraseOf(listening, now)!;
+  const loop = loopOf(phrase, phrase.from, phrase.end, { place: (t, v) => alignAdaptive(t, v, toleranceAt(period)), beat: 1 })!;
+  const starts = loop.acts.filter((a) => a.down).map((a) => +a.at.toFixed(3));
+  // Each pulse half a beat: four of them, two whole beats, each start in its own place.
+  assert.equal(loop.length, 2);
+  assert.deepEqual(starts, [0, 0.5, 1, 1.5]);
 });

@@ -89,6 +89,42 @@ export function phraseOf(listening: Listening, now: number): Phrase | undefined 
   return { acts, from, end };
 }
 
+/** The phrase's pulse: the middle of the gaps between its starts, in beats. Fewer than two starts: none. */
+export function pulseOf(phrase: Phrase): number | undefined {
+  const starts = phrase.acts.filter((it) => it.act.down).map((it) => it.at);
+  const gaps = starts.slice(1).map((t, i) => t - starts[i]!).filter((g) => g > 1e-6).sort((a, b) => a - b);
+  return gaps.length === 0 ? undefined : gaps[Math.floor(gaps.length / 2)];
+}
+
+/** The tempo a pulse is played at, in beats a minute, kept between these: a pulse outside is taken as twice or half a beat. */
+export const SLOWEST = 75;
+export const FASTEST = 150;
+/**
+ * The period (seconds a beat) that puts a pulse of `pulse` beats, played at
+ * `period`, on the beat, or on half or twice it: so the phrase's length lands
+ * on whole beats and its loop has no gap and no overlap.
+ */
+export function periodFor(pulse: number, period: number): number {
+  let next = pulse * period;
+  while (60 / next > FASTEST) next *= 2;
+  while (60 / next < SLOWEST) next /= 2;
+  return next;
+}
+
+/**
+ * Re-time what was heard about `now`, for a beat `factor` times as long (a
+ * stretch of d beats before `now` becomes d / factor), and then move it all
+ * by `shift` beats: so a phrase can begin on a beat of the clock.
+ */
+export function retime(listening: Listening, now: number, factor: number, shift = 0): void {
+  listening.acts.forEach((it, i) => {
+    listening.acts[i] = { act: it.act, at: now - (now - it.at) / factor + shift };
+  });
+}
+
+/** How far to move a phrase beginning at `from` (re-timed) so it begins on the nearest beat. */
+export const ontoBeat = (from: number): number => Math.round(from) - from;
+
 /**
  * A phrase as a loop from `start` to `end` (beats on the shared clock): the
  * acts between, beginning at the first start at or after `start`, so a loop

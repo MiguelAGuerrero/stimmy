@@ -1875,6 +1875,21 @@ The owner chose plucked notes next (the clip as a component deferred). A voice's
 
 Checked: type check, 405 tests (1 new: the chime is struck by the circle's hit, which a tap announces), build; in headless Chromium in Play, a tap on the circle plucks a 587 Hz (D5) note, the output's peak rising from 0.10 to 0.42; the hum still silent in Edit; no page errors.
 
+### Step 127: the first loop follows the phrase's tempo (the owner's report)
+
+The owner's report, with a screenshot of a rehearsal: "It will loop, the head will progress and play nothing, then loop back and then start." Four pad taps played at their own pace, not on the app's beat, came out as a 2-beat loop with a silent stretch at its end.
+- **The cause:** with the grid on, a loop's length rounds to whole beats. A phrase whose pulse is not the app's beat rounds up, leaving a gap, or down, with its last tap on its first. At a beat a second, four taps a third of a beat apart made 1 beat, the fourth on the first.
+- **The fix, as Ableton's Capture does:** with nothing else looping and the grid on, lifting a phrase sets the tempo from its pulse, and the beat moves so the phrase begins on one.
+  - The pulse is the middle of the gaps between its starts (`pulseOf`). Outside 75 to 150 BPM it is taken as half or twice a beat (`periodFor`).
+  - What was heard, and where the scene was touched, is re-timed to the new beat and moved onto it (`retime`, `ontoBeat`, all in `web/sources/listen.ts`).
+  - Once a loop is kept, the tempo is set; later phrases fit to it.
+  - The lane's playhead now shows the loop as it plays, rather than going round between the handles.
+
+Checked: type check, 388 tests (1 new: the report's taps now loop as 4 starts half a beat apart in 2 beats), build. On an emulated iPhone, the example sound's pad was pressed four times 0.4 s apart at 60 BPM and lifted:
+- The tempo became 113 BPM. The headless clock runs slow, so not the 150 its own timing would give.
+- The loop played 10 starts in 5 s, one about every beat, with no gap.
+- No page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

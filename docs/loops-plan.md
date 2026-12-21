@@ -225,3 +225,5 @@ Mockup: `docs/mockups/rehearse.html`, screenshot `docs/mockups/rehearse.png`.
 - A pinch on the ghost always stays.
 - Enter and Escape keep it or throw it away.
 - Leaving Play throws a rehearsal away.
+
+**As built (step 127):** the first loop follows the phrase's tempo. A phrase played off the app's beat looped with a gap, because a loop's length rounds to whole beats. Now, with nothing else looping and the grid on, lifting a phrase sets the tempo from its pulse and moves the beat onto its start, as Ableton's Capture does.
