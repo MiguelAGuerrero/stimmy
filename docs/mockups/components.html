@@ -161,7 +161,7 @@
 </svg>
 
 <h1>Components: compositions as functions</h1>
-<p class="lead"><b>Proposed, not built.</b> The plan is <code>docs/components-plan.md</code>. The owner: "something to quickly make aesthetically pleasing concepts"; "layouts, and you assign components to each, or generators like spirals, waves, or tessellators that create an amount of components", "applied recursively"; and then: "taste is functional expression … ultimately it allows any placement of x, y. We just have tools to make that easier." Counts are fixed, shapes are parametric, and it lives in the Inspector as <b>Components</b>. Every picture on this page is drawn from the model it describes: an arrangement is a count and a chain of functions of each copy's numbers.</p>
+<p class="lead"><b>Proposed, not built.</b> The plan is <code>docs/components-plan.md</code>. The owner: "something to quickly make aesthetically pleasing concepts"; "layouts, and you assign components to each, or generators like spirals, waves, or tessellators that create an amount of components", "applied recursively"; and then: "taste is functional expression … ultimately it allows any placement of x, y. We just have tools to make that easier." Counts are fixed, shapes are parametric, it lives in the Inspector as <b>Components</b>, and recipes are not hard-coded: "just pre-built expressions or formulas … part of a larger library and specification". Every picture on this page is drawn from the model it describes: an arrangement is a count and a chain of functions of each copy's numbers.</p>
 
 <div class="row">
 <figure>
@@ -222,19 +222,19 @@
     <div class="drawer"></div>
     <div class="over">
       <div class="grab"></div>
-      <div class="oh">Add a component <small>to Mandala</small><span class="grow"></span><svg class="i"><use href="#close"/></svg></div>
+      <div class="oh">Add from the library <small>to Mandala</small><span class="grow"></span><svg class="i"><use href="#close"/></svg></div>
       <div class="list">
         <div class="gh">Shapes</div>
         <div class="grid4" id="add-shapes"></div>
-        <div class="gh">Arrangements: n copies of what you put in</div>
+        <div class="gh">Arrangements: a Place entry, or a formula</div>
         <div class="grid4" id="add-arr"></div>
-        <div class="gh">Recipes: an arrangement with its knobs</div>
+        <div class="gh">Compositions: entries that make a tree</div>
         <div class="grid3" id="add-rec"></div>
       </div>
     </div>
     <div class="tabbar" style="position:relative;z-index:7"><span><svg class="i"><use href="#graph"/></svg>Graph</span><span class="on"><svg class="i"><use href="#inspect"/></svg>Inspector</span><span><svg class="i"><use href="#sound"/></svg>Sounds</span></div>
   </div>
-  <figcaption><span class="n">3</span><b>+ Add: three kinds of thing.</b> <b>Shapes</b>, the drawn kinds, with <i>form</i>'s presets as shapes of their own (flower, star, petal, squircle). <b>Arrangements</b>, each a Place function with its knobs: ring, spiral, grid, hex, line, wave, scatter, and <i>formula</i>, any x and y written out. <b>Recipes</b>: trees kept whole with a few knobs on top, tried-and-true arrangements to start from. Each thumbnail is drawn by its function.</figcaption>
+  <figcaption><span class="n">3</span><b>+ Add reads the library.</b> Every tile is a library entry, data with knobs, filed by what it makes: <b>shapes</b> (the kinds, and entries that make a form with its numbers: flower, star, petal, squircle), <b>arrangements</b> (Place entries: ring, spiral, grid, hex, line, wave, scatter; or a bare <i>formula</i>), and <b>compositions</b> (entries that make a whole tree). Built-in or saved by a person, they are the same kind of thing. Each thumbnail is drawn by its formulas.</figcaption>
 </figure>
 
 <figure>
@@ -265,7 +265,7 @@
     <div class="top"><span class="mode"><svg class="i"><use href="#play"/></svg> Play</span><span class="title">Sunflower <small>Edit</small></span></div>
     <div class="scene"><canvas id="s5" width="780" height="660"></canvas></div>
     <div class="drawer">
-      <div class="crumbs"><span class="crumb here">Sunflower</span><span class="sep">·</span><span class="crumb">recipe</span><span class="grow"></span><span class="tool"><svg class="i"><use href="#mutate"/></svg></span><span class="tool"><svg class="i"><use href="#dice"/></svg></span></div>
+      <div class="crumbs"><span class="crumb here">Sunflower</span><span class="sep">·</span><span class="crumb">library</span><span class="grow"></span><span class="tool"><svg class="i"><use href="#mutate"/></svg></span><span class="tool"><svg class="i"><use href="#dice"/></svg></span></div>
       <div class="body">
         <div class="sub-h">Knobs</div>
         <div class="knob"><span>seeds</span><div class="rail"><div class="fill" style="width:50%"></div><div class="thumb" style="left:50%"></div></div><span class="v">360 <span class="fixed">FIXED</span></span></div>
@@ -275,34 +275,50 @@
         <div class="knob"><span>hues</span><div class="rail"><div class="fill" style="width:20%"></div><div class="thumb" style="left:20%"></div></div><span class="v">2</span></div>
         <div class="sub-h">Inside</div>
         <div class="tree" id="tree5"></div>
-        <div class="add" style="margin-top:10px">Open as components (keep, unlink from recipe)</div>
+        <div class="add" style="margin-top:10px">Open as components (write the inside out here)</div>
       </div>
     </div>
     <div class="tabbar"><span><svg class="i"><use href="#graph"/></svg>Graph</span><span class="on"><svg class="i"><use href="#inspect"/></svg>Inspector</span><span><svg class="i"><use href="#sound"/></svg>Sounds</span></div>
   </div>
-  <figcaption><span class="n">5</span><b>A recipe: a tree with knobs on top.</b> Sunflower is one spiral of discs at the golden angle (137.5°, which never lines up, so the seeds pack). Its knobs are the few that matter, chosen by whoever made it, like a synth preset's macros. <b>Dice</b> rolls them within their ranges; <b>mutate</b> nudges them. Its inside is plain components, shown and, once opened, edited.</figcaption>
+  <figcaption><span class="n">5</span><b>A composition in use: a library entry with its knobs.</b> Sunflower is an entry whose inside is a use of another entry, Spiral, at the golden angle (137.5°, which never lines up, so the seeds pack). Its knobs are the ones its entry declares, with their ranges; <b>dice</b> rolls them within those ranges and <b>mutate</b> nudges them, for every entry alike. The use is shared, as an expression's is; <b>Open as components</b> writes the inside out, and selecting any arrangement and keeping it as an entry is the reverse.</figcaption>
 </figure>
 </div>
 
-<h2>Recipes, each a few lines of the model</h2>
+<h2>The library, each entry a few lines of formulas</h2>
 <div class="board">
   <div class="card"><h3>Form: one parametric shape</h3>
     <p>The superformula (Gielis): one radius at each angle, <b>r(θ) = (|cos(mθ/4)|<sup>n2</sup> + |sin(mθ/4)|<sup>n3</sup>)<sup>−1/n1</sup></b>. Shown as friendly knobs: <b>points</b> (m), <b>pinch</b> (n1), <b>round</b> (n2, n3). One kind gives all of these, and any between them, so a petal can be driven into a star.</p>
     <div class="forms" id="forms"></div>
   </div>
-  <div class="card"><h3>An arrangement as data</h3>
-    <p>A count, a chain of steps and what each copy holds. Nested, the inner copy also reads its parent's numbers. It expands to today's <code>repeats</code> before the entity is built.</p>
+  <div class="card"><h3>Entries as data</h3>
+    <p>Only formulas and their expansion are built in. <b>Ring</b> is an entry that sets x and y; <b>Sunflower</b> is an entry whose inside uses another (Spiral). Nested arrangements read their parent's numbers. All of it expands to today's <code>repeats</code> before the entity is built.</p>
+<pre>{ name: <b>"ring"</b>, tags: ["place"],
+  knobs: { radius: { default: 80, min: 0, max: 400 },
+           start:  { default: 0, min: 0, max: 1 } },
+  makes: { set: {
+    x: "radius * cos((t + start) * tau)",
+    y: "radius * sin((t + start) * tau)" } } }
+
+{ name: <b>"sunflower"</b>, tags: ["composition"],
+  knobs: { seeds: { default: 360, whole: true }, spread: …, grow: … },
+  makes: { count: "seeds",
+    steps: [ { use: "spiral", knobs: { spread: "spread" } },
+             { set: { scale: "0.5 + grow * u" } } ],
+    each: { seed: { kind: "form", properties: { radius: 3.4 } } } } }</pre>
+  </div>
+  <div class="card"><h3>A nested arrangement</h3>
+    <p>A count, a chain of steps and what each copy holds, again and again: 6 × 6 × 6 dots.</p>
 <pre>bloom: { arrange: {
   <b>count</b>: 6,
   steps: [
-    { place: "ring", radius: 92 },
-    { turn: "out" },
+    { use: "ring", knobs: { radius: 92 } },
+    { use: "face out" },
   ],
   each: { ring: { arrange: {
     <b>count</b>: 6,
     steps: [
-      { place: "ring", radius: 28 },
-      { vary: "hue", by: "parent.t", to: 0.5 },
+      { use: "ring", knobs: { radius: 28 } },
+      { set: { hue: "parent.t * 0.5" } },
     ],
     each: { dot: { arrange: { count: 6, … } } },
   } } },
@@ -320,7 +336,7 @@
 <li><b>Vary is what makes it look good.</b> A ramp of size, a step of hue, an alternation, a wave across the copies: Cavalry calls these behaviours (Stagger, Falloff). Most of what reads as "designed" is one property varied by one copy number.</li>
 <li><b>Fixed counts make the split clean.</b> A count is part of the structure, set when the scene is built; a knob is a value, which may be linked. So "does this need a pool?" has one answer: only if a count changes while it plays, and none does.</li>
 <li><b>Fold what does not move.</b> When every knob of a chain is held still, each copy's place is a constant, worked out once at build time: no nodes per copy, only the shapes. Linking a knob keeps that step as nodes, shared by every copy as lanes (<code>docs/performance-plan.md</code>).</li>
-<li><b>Recipes are the synth's presets, for pictures.</b> A tree with a few chosen knobs, dice and mutate: the same gesture people already learned in the Sounds panel.</li>
+<li><b>Recipes are library entries, not features.</b> Ring, a form's star and Sunflower differ only in what they make (a step, a shape, a tree). One specification (a name, knobs with ranges, formulas inside) covers all three, and the expressions too, so a new tool or composition is data, never code. Dice and mutate are the synth's gesture, and they work on any entry because its knobs declare their ranges.</li>
 </ol>
 
 <h2>Open questions, with a recommendation each</h2>
@@ -329,6 +345,7 @@
 <li><b>Picking a copy in the scene.</b> Recommended: a touch picks the arrangement, a second touch the copy; an edit there changes every copy (it is one definition), and the Inspector says so.</li>
 <li><b>The budget.</b> Recommended: 2,000 copies an entity, the bench's largest measured scene, shown as the meter; adding past it is refused with the count it would make.</li>
 <li><b>Placements.</b> A scene's placement repeat (hex, ring, grid of entities) is the same idea one level up. Recommended: leave it now, and later give it the same Place step.</li>
+<li><b>One library or two.</b> Recommended: one, shared with expressions, filtered by what an entry makes.</li>
 <li><b>The formula's language.</b> Recommended: arithmetic, the copy numbers, the knobs, and cos, sin, sqrt, mix, wave, hash; parsed to plain data, never evaluated as code.</li>
 </ol>
 
