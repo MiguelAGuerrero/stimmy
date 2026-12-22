@@ -1900,17 +1900,17 @@ function propertyLabel(live: LiveEntity, property: string): string {
 /**
  * Link what is armed to `targets` of `entity`, each a property alone or a
  * whole shape (what the motion usually moves on it), all on one behaviour: one
- * pulse moves every lane armed (docs/mockups/lanes.html, 4). A message if it
- * cannot be.
+ * pulse moves every lane armed (docs/mockups/lanes.html, 4). A whole group has
+ * no usual property, so which one is asked first. A message if it cannot be.
  */
-function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | undefined = tray?.current): string | undefined {
+function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | undefined = tray?.current, from: string = armedFrom): string | undefined {
   if (armed === undefined || targets.length === 0) return undefined;
   const component = targets[0]!.component;
   const live = world.entities[entity]!;
   let driver: Driver = armed.driver;
-  if (driver.kind === "shared" && entity !== armedFrom) {
+  if (driver.kind === "shared" && entity !== from) {
     // Entities share nothing but events: a motion touched onto another entity is copied.
-    const use = world.entities[armedFrom]?.definition.racks?.[driver.rack];
+    const use = world.entities[from]?.definition.racks?.[driver.rack];
     if (use === undefined || !isBehaviour(use)) return "that motion is gone";
     driver = { kind: "copy", use: { behaviour: use.behaviour, ...(use.in === undefined ? {} : { in: use.in }), ...(use.knobs === undefined ? {} : { knobs: use.knobs }) } };
   }
@@ -1920,6 +1920,20 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
   if (behaviour === undefined) return `${armed.label} needs a beat or a hold to play it, and the scene has none`;
   const knobs = knobPages(live, LIBRARY, true).flatMap((page) => page.knobs);
   const components = live.definition.components ?? {};
+  const whole = targets.find((target) => target.property === undefined && components[target.component]?.kind === "path");
+  if (whole !== undefined) {
+    const own = knobs.filter((knob) => knob.component === whole.component);
+    tray!.disarm();
+    ask(`${armed.label}: what should it move on ${components[whole.component]!.made ?? whole.component}?`, own.map((knob) => ({
+      label: knob.label,
+      run: () => {
+        if (world.entities[entity] === undefined) return;
+        const refused = linkTo(entity, targets.map((target) => (target === whole ? { ...target, property: knob.property } : target)), armed, from);
+        if (refused !== undefined) say(refused);
+      },
+    })));
+    return undefined;
+  }
   const chosen: Knob[] = [];
   for (const target of targets) {
     const found = target.property !== undefined
@@ -1964,6 +1978,7 @@ function say(text: string, given: readonly { label: string; run: () => void }[] 
   // small pill that touches pass through and that soon goes, so the scene stays in view.
   const quiet = !document.querySelector<HTMLElement>("#docTools")!.hidden;
   const actions = quiet ? given.filter((action) => action.label !== "Undo") : given;
+  toast.classList.remove("asking");
   toast.classList.toggle("quiet", quiet && actions.length === 0);
   toast.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
   for (const action of actions) {
@@ -1977,6 +1992,12 @@ function say(text: string, given: readonly { label: string; run: () => void }[] 
   toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.hidden = true), ms ?? (actions.length > 0 ? 6000 : toast.classList.contains("quiet") ? 1800 : 4500));
+}
+/** A question along the scene's top, its answers as buttons; it stays until one is picked, or Cancel. */
+function ask(text: string, answers: readonly { label: string; run: () => void }[]): void {
+  say(text, [...answers, { label: "Cancel", run: () => {} }]);
+  clearTimeout(toastTimer);
+  toast.classList.add("asking");
 }
 /** Take the component or group `name` of `entity` away, with what is nested in it and the links on it, and say so with Undo; a message if refused. */
 function removeComponent(entity: string, name: string): string | undefined {

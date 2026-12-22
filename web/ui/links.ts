@@ -83,23 +83,24 @@ export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "b
   }
 }
 
-/** Where a pulse and the rest act on a kind first: its size, or what stands for it; a path's turn, which carries every copy on it round together. */
-const PRIMARY: Readonly<Record<string, string>> = { disc: "radius", polygon: "radius", form: "radius", ring: "radius", line: "length", glow: "strength", voice: "level", path: "angle" };
+/** Where a pulse and the rest act on a kind first: its size, or what stands for it. A path (a whole group) has none: which property is asked. */
+const PRIMARY: Readonly<Record<string, string>> = { disc: "radius", polygon: "radius", form: "radius", ring: "radius", line: "length", glow: "strength", voice: "level" };
 /** Where a tremble acts instead. */
 const SHAKEN: Readonly<Record<string, string>> = { line: "width", glow: "spread" };
 /** The kinds that look different turned; the others are round, or have no turn. */
-const TURNS = new Set(["line", "polygon", "form", "path"]);
+const TURNS = new Set(["line", "polygon", "form"]);
 const COLOURED = new Set(["swing", "tint"]);
 
 /**
  * What a motion moves on a whole shape (docs/mockups/links.html, "What a
  * touch on a whole shape moves"): its size, or for a glow its brightness; a
  * tremble shakes a line's width and a glow's spread; swing and tint, its
- * colour; drives turns what shows its turn, and a path (a whole group) is
- * turned by every motion. Breathing also lifts the brightness of a glow hung on it. `knobs`
+ * colour; drives turns what shows its turn. A path (a whole group) has no usual property:
+ * nothing is chosen for it, and the person is asked. Breathing also lifts the brightness of a glow hung on it. `knobs`
  * are the entity's, by component; `children` the components hung on it.
  */
 export function usualProperties(behaviour: string, component: string, kind: string, knobs: readonly Knob[], children: readonly { component: string; kind: string }[]): Knob[] {
+  if (kind === "path") return [];
   const own = knobs.filter((knob) => knob.component === component);
   if (COLOURED.has(behaviour)) {
     const colour = own.find((knob) => knob.type === "colour");
