@@ -1924,7 +1924,7 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
   if (whole !== undefined) {
     const own = knobs.filter((knob) => knob.component === whole.component);
     tray!.disarm();
-    ask(`${armed.label}: what should it move on ${components[whole.component]!.made ?? whole.component}?`, own.map((knob) => ({
+    ask(`${armed.label} → ${components[whole.component]!.made ?? whole.component}`, own.map((knob) => ({
       label: knob.label,
       run: () => {
         if (world.entities[entity] === undefined) return;
