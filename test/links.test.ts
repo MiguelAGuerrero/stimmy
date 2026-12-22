@@ -114,3 +114,11 @@ test("drives: a hold pushes and a tap shoves unless one input is picked; it turn
   const made = link(definition, [], { kind: "motion", motion: "drives" }, "disc", [size], "drive", defaults)!;
   assert.ok(instantiate(made.definition, made.racks, LIBRARY).patch.links.some((l) => l.from === "drive.speed" && l.to === "disc.radius"));
 });
+
+test("a motion on a whole group turns its path, whichever motion it is, rather than sliding it across", () => {
+  const path = (name: string, type: Knob["type"], rest: number): Knob => ({ property: `ring (path).${name}`, component: "ring (path)", label: name, type, rest });
+  const turn = path("angle", "angle", 0);
+  const own = [path("x", "length", 0), path("y", "length", 0), path("scale", "number", 1), turn];
+  for (const motion of ["breathes", "pulse", "swell", "tremble", "swing", "tint", "drives"])
+    assert.deepEqual(usualProperties(motion, "ring (path)", "path", own, []), [turn], motion);
+});
