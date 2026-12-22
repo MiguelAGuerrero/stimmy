@@ -26,6 +26,14 @@ import { componentKind, exposedInto, isLive, layout, type ComponentPlace, type E
 import { oklchToLinearNode } from "./colour-node.ts";
 import { KINDS, ROW, SHAPES, type ShapeKind } from "./shapes.ts";
 
+/** A box of the scene, y up. */
+export interface Lit {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+}
+
 export interface SceneDrawing {
   /**
    * Bring every shape up to date with the scene. An entity `shown` says no
@@ -34,6 +42,8 @@ export interface SceneDrawing {
   sync(scene: Scene, shown?: (entity: string) => boolean): void;
   /** How many components the last sync drew. */
   readonly count: number;
+  /** The box the last sync's shapes are in, in the scene's units, y up; empty (left past right) if it drew none. */
+  readonly lit: Lit;
 }
 
 /** One component, as drawn: its shape, where its values come from, and a record they are copied into. */
@@ -182,6 +192,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   let changed = false;
   let frame = 0;
   let count = 0;
+  const lit: Lit = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
 
   let seq = 0;
   let registry: Registry;
@@ -220,6 +231,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   };
 
   return {
+    lit,
     get count() {
       return count;
     },
@@ -253,6 +265,8 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         stage.add(drawing.mesh);
       }
       const rows = drawing.rows;
+      lit.left = lit.bottom = Infinity;
+      lit.right = lit.top = -Infinity;
       count = 0;
       for (const { drawn: seen, part } of order) {
         if (seen.frame !== frame || !seen.on) continue;
@@ -260,6 +274,11 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         const o = count * ROW;
         part.shape.pack(partValues(part, seen.values, place), seen.at.x + place.x, seen.at.y + place.y, rows, o);
         rows[o + 3] = part.kind;
+        const [x, y, reach] = [rows[o]!, rows[o + 1]!, rows[o + 2]!];
+        if (x - reach < lit.left) lit.left = x - reach;
+        if (x + reach > lit.right) lit.right = x + reach;
+        if (y - reach < lit.bottom) lit.bottom = y - reach;
+        if (y + reach > lit.top) lit.top = y + reach;
         count++;
       }
       drawing.geometry.instanceCount = count;

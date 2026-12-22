@@ -684,19 +684,20 @@ export function assignRacks(scene: Scene, name: string, racks: readonly string[]
  * no signal gives is left out, and reads as 0. Unshaped: the raw values.
  */
 export function gather(scene: Scene, signals: readonly Signal[]): Record<string, Record<string, number>> {
+  // By signal, not by entity: a hand's signal is aimed at one, so a field of copies costs what it holds, not its square.
   const heard: Record<string, Record<string, number>> = {};
-  for (const name in scene.entities) {
-    const listens = scene.entities[name]!.hears;
-    const own: Record<string, number> = {};
-    if (listens.length > 0) {
-      for (const signal of signals) {
-        // A signal that is not a finite number is not heard: it would spoil the others merged with it.
-        if (!Number.isFinite(signal.value) || !listens.includes(signal.input) || !reaches(signal, name)) continue;
-        const shape = Object.hasOwn(scene.inputs, signal.input) ? scene.inputs[signal.input]!.shape : undefined;
-        own[signal.input] = mergeBy(shape, own[signal.input], signal.value);
-      }
-    }
-    heard[name] = own;
+  for (const name in scene.entities) heard[name] = {};
+  for (const { input, value, to } of signals) {
+    // A signal that is not a finite number is not heard: it would spoil the others merged with it.
+    if (!Number.isFinite(value)) continue;
+    const shape = Object.hasOwn(scene.inputs, input) ? scene.inputs[input]!.shape : undefined;
+    const give = (name: string) => {
+      if (!scene.entities[name]!.hears.includes(input)) return;
+      const own = heard[name]!;
+      own[input] = mergeBy(shape, own[input], value);
+    };
+    if (to === undefined) for (const name in scene.entities) give(name);
+    else for (const name of to) if (Object.hasOwn(scene.entities, name)) give(name);
   }
   return heard;
 }

@@ -17,6 +17,7 @@
 import * as THREE from "three/webgpu";
 import { abs, atan, cos, exp, float, length, max, mix, mod, round, sin, step, texture, uniform, uv, vec2, vec4 } from "three/tsl";
 import BloomNode from "three/examples/jsm/tsl/display/BloomNode.js";
+import type { Lit } from "./draw.ts";
 import { effectProperties, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 
 type Vec2 = THREE.Node<"vec2">;
@@ -110,7 +111,7 @@ export interface Picture {
    * seconds of the scene since the last time: 0 (paused) leaves what an effect
    * remembers as it was. `still`: nothing in the scene has moved since.
    */
-  render(stage: THREE.Scene, camera: THREE.OrthographicCamera, effects: readonly EffectNow[], dt?: number, still?: boolean): void;
+  render(stage: THREE.Scene, camera: THREE.OrthographicCamera, effects: readonly EffectNow[], lit: Lit, dt?: number, still?: boolean): void;
   /** Whether something remembered would still be seen to change, though the scene is still. */
   readonly fading: boolean;
   dispose(): void;
@@ -118,6 +119,8 @@ export interface Picture {
 
 /** One effect's pass: its knobs, and the picture it gives. */
 interface Pass {
+  /** The picture it reads. */
+  readonly source: { value: THREE.Texture };
   readonly knobs: Readonly<Record<string, Uniform>>;
   readonly centre: { readonly value: THREE.Vector2 };
   readonly keep: Uniform;
@@ -143,7 +146,18 @@ interface Memory {
   last: THREE.RenderTarget;
   spare: THREE.RenderTarget;
   left: number;
+  /** Where what it holds may still be seen: since the last turn, and in the one before. */
+  recent: Lit;
+  older: Lit;
+  /** Seconds since the last turn. */
+  age: number;
 }
+
+const nowhere = (): Lit => ({ left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity });
+const both = (a: Lit, b: Lit): Lit => ({ left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), bottom: Math.min(a.bottom, b.bottom), top: Math.max(a.top, b.top) });
+const wider = (a: Lit, by: number): Lit => ({ left: a.left - by, right: a.right + by, bottom: a.bottom - by, top: a.top + by });
+/** How far, in points, bloom's widest blur can be seen. */
+const GLOW_REACH = 420;
 
 /** Pixels a point the glow is blurred at. A blur has no detail to lose, and at half it is a quarter of the pixels. */
 const GLOW_PIXELS = 0.5;
@@ -215,7 +229,7 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
     };
     const output = draw.output({ ...given, kept: now as unknown as Vec4, glow });
     return {
-      knobs, centre, keep, last, now, blooms, output,
+      source, knobs, centre, keep, last, now, blooms, output,
       ...(draw.kept === undefined ? {} : { remember: quadOf(draw.kept.draw({ ...given, lastAt: at(last), keep })) }),
     };
   };
@@ -242,7 +256,7 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
   const memoryOf = (name: string): Memory => {
     let memory = memories.get(name);
     if (memory === undefined) {
-      memory = { last: picture(), spare: picture(), left: 0 };
+      memory = { last: picture(), spare: picture(), left: 0, recent: nowhere(), older: nowhere(), age: 0 };
       memory.last.setSize(pixels.x, pixels.y);
       memory.spare.setSize(pixels.x, pixels.y);
       renderer.setRenderTarget(memory.last);
@@ -253,12 +267,36 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
   };
 
   return {
-    render(stage, camera, effects, dt = 0, still = false) {
+    render(stage, camera, effects, lit, dt = 0, still = false) {
       // One not done now has nothing to remember when it is done again.
       for (const name of [...memories.keys()]) if (!effects.some((effect) => effect.name === name)) forget(name);
-      if (effects.length === 0) return renderer.render(stage, camera);
-      renderer.getDrawingBufferSize(pixels);
       const [width, height] = [camera.right - camera.left, camera.top - camera.bottom];
+      renderer.getDrawingBufferSize(pixels);
+      const ratio = renderer.getPixelRatio();
+      /** A box as a rectangle of the picture's pixels, y down, whole pixels and one to spare. */
+      const box = (a: Lit): readonly [number, number, number, number] => {
+        const x0 = Math.max(0, Math.floor(((a.left - camera.left) / width) * pixels.x) - 1);
+        const x1 = Math.min(pixels.x, Math.ceil(((a.right - camera.left) / width) * pixels.x) + 1);
+        const y0 = Math.max(0, Math.floor(((camera.top - a.top) / height) * pixels.y) - 1);
+        const y1 = Math.min(pixels.y, Math.ceil(((camera.top - a.bottom) / height) * pixels.y) + 1);
+        return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : [0, 0, 1, 1];
+      };
+      const only = (target: THREE.RenderTarget | null, a: Lit) => {
+        const [x, y, w, h] = box(a);
+        if (target === null) {
+          renderer.setScissor(x / ratio, y / ratio, w / ratio, h / ratio);
+          renderer.setScissorTest(true);
+        } else {
+          target.scissor.set(x, y, w, h);
+          target.scissorTest = true;
+        }
+        renderer.setRenderTarget(target);
+      };
+      const everywhere: Lit = { left: camera.left, right: camera.right, bottom: camera.bottom, top: camera.top };
+      if (effects.length === 0) {
+        only(null, lit);
+        return renderer.render(stage, camera);
+      }
       const resized = pictures[0].width !== pixels.x || pictures[0].height !== pixels.y;
       if (resized) for (const each of pictures) each.setSize(pixels.x, pixels.y);
       // What is remembered is where it was on the screen: with the view changed, it is nowhere.
@@ -277,30 +315,54 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
         // As wide on any screen: blurred at so many pixels a point.
         for (const node of blooms) node.setResolutionScale(GLOW_PIXELS / renderer.getPixelRatio());
       });
-      const remember = (i: number) => {
-        const { remember: quad, keep, last, now } = chain.passes[i]!;
-        if (quad === undefined) return;
-        const { name, kind, values } = effects[i]!;
-        const memory = memoryOf(name);
-        keep.value = DRAWN[kind]!.kept!.keep(values, dt);
-        last.value = memory.last.texture;
-        now.value = memory.spare.texture;
-        renderer.setRenderTarget(memory.spare);
-        quad.render(renderer);
-        // Paused: shown, not remembered, so a shape dragged meanwhile leaves no smear.
-        if (dt > 0) [memory.last, memory.spare] = [memory.spare, memory.last];
-        memory.left = still ? memory.left * keep.value : BRIGHTEST;
-      };
-      renderer.setRenderTarget(pictures[0]);
+      /** The picture so far, and where it may be lit. */
+      let shown: THREE.Texture = pictures[0].texture;
+      let seen: Lit = lit;
+      only(pictures[0], lit);
       renderer.render(stage, camera);
-      chain.quads.forEach((quad, i) => {
-        remember(i);
-        renderer.setRenderTarget(pictures[(i + 1) % 2]!);
-        quad.render(renderer);
+      let spare = 1;
+      chain.passes.forEach((pass, i) => {
+        const { name, kind, values, at } = effects[i]!;
+        const last = i === chain.passes.length - 1;
+        pass.source.value = shown;
+        if (pass.remember !== undefined) {
+          const memory = memoryOf(name);
+          pass.keep.value = DRAWN[kind]!.kept!.keep(values, dt);
+          pass.last.value = memory.last.texture;
+          pass.now.value = memory.spare.texture;
+          // Where it was seen is carried by the drift, and forgotten once all of it has faded.
+          const grown = Math.exp(Math.abs(values.drift ?? 0) * dt);
+          const carry = (a: Lit): Lit => both(a, { left: at.x + (a.left - at.x) * grown, right: at.x + (a.right - at.x) * grown, bottom: -at.y + (a.bottom + at.y) * grown, top: -at.y + (a.top + at.y) * grown });
+          memory.recent = both(carry(memory.recent), seen);
+          memory.older = carry(memory.older);
+          memory.age += dt;
+          if (memory.age > Math.max(values.length ?? 0, 0.001) * Math.log2(BRIGHTEST / UNSEEN)) [memory.older, memory.recent, memory.age] = [memory.recent, seen, 0];
+          seen = both(memory.recent, memory.older);
+          only(memory.spare, seen);
+          pass.remember.render(renderer);
+          // Paused: shown, not remembered, so a shape dragged meanwhile leaves no smear.
+          if (dt > 0) [memory.last, memory.spare] = [memory.spare, memory.last];
+          memory.left = still ? memory.left * pass.keep.value : BRIGHTEST;
+          // All trail: what it remembers is the picture, with no pass to copy it.
+          if (!last && values.mix! >= 1) {
+            shown = pass.now.value;
+            return;
+          }
+        }
+        if (pass.blooms.length > 0) seen = wider(seen, GLOW_REACH);
+        else if (pass.remember === undefined) seen = everywhere;
+        if (last) {
+          only(null, seen);
+          chain.last.render();
+          return;
+        }
+        const target = pictures[spare]!;
+        only(target, seen);
+        chain.quads[i]!.render(renderer);
+        shown = target.texture;
+        spare = 1 - spare;
       });
-      remember(chain.quads.length);
       renderer.setRenderTarget(null);
-      chain.last.render();
     },
     get fading() {
       for (const memory of memories.values()) if (memory.left > UNSEEN) return true;
