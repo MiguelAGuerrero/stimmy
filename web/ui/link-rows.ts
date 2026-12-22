@@ -4,6 +4,7 @@
 //   the row    its name, its slider, its number, and a link button
 //   picking    the button pressed: the motions that suit it, as chips, under it
 //   linked     each motion that moves it, under it: how far, and ✕
+//   amount     each amount links the same way, what changes it under it, set in
 //   armed      a driver picked up from the tray first: the button says Link here
 //
 // Only DOM: what a link is, and what one does, is web/ui/links.ts and the page's.
@@ -26,6 +27,8 @@ export interface RowTag extends RowMotion {
   readonly amount: number;
   readonly span: number;
   readonly mixes: boolean;
+  /** The amount now, while something changes it. */
+  readonly now?: () => number | undefined;
 }
 
 /** What the page knows and does about links, for the chosen entity. Each edit gives a message if it was refused. */
@@ -48,7 +51,17 @@ export interface RowLinks {
   readonly plays?: (tag: string) => string | undefined;
   /** The driver in hand plays the motion `tag`. */
   readonly play?: (tag: string) => string | undefined;
+  /** The same for each link's amount, named by `amountKey`: what changes it, and what could. */
+  readonly amounts?: RowLinks;
 }
+
+/** What names the amount of `tag` on `property` where a property is named. */
+export const amountKey = (property: string, tag: string): string => `${property}\n${tag}`;
+/** The property and the tag an amount's name holds; undefined for a property's. */
+export const amountOf = (key: string): { readonly property: string; readonly tag: string } | undefined => {
+  const at = key.indexOf("\n");
+  return at < 0 ? undefined : { property: key.slice(0, at), tag: key.slice(at + 1) };
+};
 
 /** What draws the row again shows: which property's motions are open. */
 export interface Picking {
@@ -77,37 +90,14 @@ export function linkedRow(property: string, label: string, control: NumberContro
   const box = el("div", "linked-row", control.element);
   box.dataset.property = property;
   const tags = links.tags(property);
+  const nows: (() => void)[] = [];
   const others = links.others(property);
   const armed = links.armed(property);
   const why = el("p", "num-why");
   const done = (refused: string | undefined) => (why.textContent = refused ?? "");
-  const button = el("button", "row-link");
-  button.type = "button";
-  if (armed !== undefined) {
-    button.classList.add("here");
-    button.textContent = "Link";
-    button.style.setProperty("--c", armed);
-    button.setAttribute("aria-label", `Link here: ${label}`);
-    button.addEventListener("click", () => done(links.link(property)));
-    box.classList.add("can");
-  } else {
-    const open = picking.property === property;
-    button.append(icon("link"));
-    button.setAttribute("aria-label", `Link ${label}`);
-    button.setAttribute("aria-expanded", String(open));
-    button.addEventListener("click", () => picking.set(open ? undefined : property));
-    if (open) {
-      const chips = el("div", "row-motions");
-      for (const motion of links.motions(property)) {
-        const chip = el("button", "focus-chip row-motion", icon(motion.icon), motion.label);
-        chip.type = "button";
-        chip.style.setProperty("--c", motion.colour);
-        chip.addEventListener("click", () => done(links.link(property, motion.key)));
-        chips.append(chip);
-      }
-      box.append(chips);
-    }
-  }
+  const { button, chips } = linkButton(property, label, links, picking, done);
+  if (armed !== undefined) box.classList.add("can");
+  if (chips !== undefined) box.append(chips);
   control.element.append(button);
   for (const tag of tags) {
     const named = el("button", "row-tag-name", icon(tag.icon), el("span", "", tag.label));
@@ -125,25 +115,98 @@ export function linkedRow(property: string, label: string, control: NumberContro
     });
     const plays = links.plays?.(tag.key);
     if (plays !== undefined) {
-      // On the property itself, the driver would move it; here, it plays what moves it.
-      const here = el("button", "row-link here", "Link");
+      // On the property itself the driver would move it, and on the amount change how far; on the motion's name, it plays the motion.
+      const here = el("button", "row-link here row-play", icon("link"), el("span", "", tag.label));
       here.type = "button";
       here.style.setProperty("--c", plays);
       here.setAttribute("aria-label", `Link here: ${tag.label}`);
       here.addEventListener("click", () => done(links.play!(tag.key)));
-      amount.element.append(here);
-    } else {
-      const cut = el("button", "row-link cut", icon("x"));
-      cut.type = "button";
-      cut.setAttribute("aria-label", `Unlink ${tag.label} from ${label}`);
-      cut.addEventListener("click", () => done(links.unlink(property, tag.key)));
-      amount.element.append(cut);
+      named.replaceWith(here);
     }
+    const wires = amountRows(property, tag.key, `${tag.label} on ${label}`, links, picking, live, done);
+    if (wires !== undefined) amount.element.append(wires.button);
+    const cut = el("button", "row-link cut", icon("x"));
+    cut.type = "button";
+    cut.setAttribute("aria-label", `Unlink ${tag.label} from ${label}`);
+    cut.addEventListener("click", () => done(links.unlink(property, tag.key)));
+    amount.element.append(cut);
+    if (tag.now !== undefined) nows.push(() => amount.setNow(tag.now!()));
     amount.element.classList.add("row-tag");
     amount.element.style.setProperty("--c", tag.colour);
-    box.append(amount.element);
+    box.append(amount.element, ...(wires?.rows ?? []));
   }
   if (others.length > 0) box.append(el("div", "row-others", ...others.map((name) => el("span", "", name))));
   box.append(why);
-  return { element: box, ...(tags.length + others.length === 0 ? {} : { now: (value: number) => control.setNow(round(value)) }) };
+  return { element: box, ...(tags.length + others.length === 0 ? {} : {
+    now: (value: number) => {
+      control.setNow(round(value));
+      for (const now of nows) now();
+    },
+  }) };
+}
+
+/** The button that links `key` (a property, or an amount), and while it is pressed what could move it, as chips. */
+function linkButton(key: string, label: string, links: RowLinks, picking: Picking, done: (refused: string | undefined) => void): { button: HTMLButtonElement; chips?: HTMLElement } {
+  const armed = links.armed(key);
+  const button = el("button", "row-link");
+  button.type = "button";
+  if (armed !== undefined) {
+    button.classList.add("here");
+    button.textContent = "Link";
+    button.style.setProperty("--c", armed);
+    button.setAttribute("aria-label", `Link here: ${label}`);
+    button.addEventListener("click", () => done(links.link(key)));
+    return { button };
+  }
+  const open = picking.property === key;
+  button.append(icon("link"));
+  button.setAttribute("aria-label", `Link ${label}`);
+  button.setAttribute("aria-expanded", String(open));
+  button.addEventListener("click", () => picking.set(open ? undefined : key));
+  if (!open) return { button };
+  const chips = el("div", "row-motions");
+  for (const motion of links.motions(key)) {
+    const chip = el("button", "focus-chip row-motion", icon(motion.icon), motion.label);
+    chip.type = "button";
+    chip.style.setProperty("--c", motion.colour);
+    chip.addEventListener("click", () => done(links.link(key, motion.key)));
+    chips.append(chip);
+  }
+  return { button, chips };
+}
+
+/**
+ * What goes with the amount of `tag` on `property`, for its row: the button
+ * that links it, and under it the chips and a row for each thing that changes
+ * it, by how much.
+ */
+export function amountRows(property: string, tag: string, label: string, all: RowLinks, picking: Picking, live: boolean, done: (refused: string | undefined) => void): { button: HTMLButtonElement; rows: HTMLElement[] } | undefined {
+  const links = all.amounts;
+  const key = amountKey(property, tag);
+  if (links === undefined || !links.has(key)) return undefined;
+  const { button, chips } = linkButton(key, label, links, picking, done);
+  const rows = links.tags(key).map((wire) => {
+    const named = el("button", "row-tag-name", icon(wire.icon), el("span", "", wire.label));
+    named.type = "button";
+    named.setAttribute("aria-label", `Open ${wire.label}`);
+    named.addEventListener("click", () => links.open(wire.key));
+    const amount = numberControl({
+      label: `${wire.label} on ${label}`,
+      key: `row-amount:${wire.key}:${key}`,
+      value: wire.amount,
+      scale: { min: -wire.span, max: wire.span },
+      zero: true,
+      head: [named],
+      set: (value, final) => (final || live ? links.setAmount(key, wire.key, value) : undefined),
+    });
+    const cut = el("button", "row-link cut", icon("x"));
+    cut.type = "button";
+    cut.setAttribute("aria-label", `Unlink ${wire.label} from ${label}`);
+    cut.addEventListener("click", () => done(links.unlink(key, wire.key)));
+    amount.element.append(cut);
+    amount.element.classList.add("row-tag", "row-wire");
+    amount.element.style.setProperty("--c", wire.colour);
+    return amount.element;
+  });
+  return { button, rows: [...(chips === undefined ? [] : [chips]), ...rows] };
 }

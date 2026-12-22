@@ -29,8 +29,9 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
-import { arrangeAll, ARRANGEMENT_BUDGET, isMadeNode, withControl, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
+import { arrangeAll, ARRANGEMENT_BUDGET, copyCentres, isMadeNode, pathName, withControl, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
 import { compose, type Rack } from "./rack.ts";
+import { asHeard, checkReach, copyScope, ownOf, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
 import type { Shape } from "./inputs.ts";
@@ -131,6 +132,8 @@ export interface BehaviourMove {
   readonly to: string;
   readonly from?: string;
   readonly scale?: number;
+  /** What changes its amount (`scale`), added to it. */
+  readonly by?: readonly BehaviourWire[];
   readonly blend?: Link["blend"];
   readonly toward?: number;
 }
@@ -163,9 +166,21 @@ export interface BehaviourUse {
  * motions may play each other, and one itself, without a loop; a rack that is
  * off or gone adds nothing.
  */
-export interface BehaviourAdd {
+export interface BehaviourAdd extends BehaviourWire {
+  /** What changes its amount, added to it. */
+  readonly by?: readonly BehaviourWire[];
+}
+
+/** A source and how much of it: another rack's output, or one of the scene's inputs. */
+export interface BehaviourWire {
   readonly from: string;
   readonly amount: number;
+}
+
+/** Every source `use` is given an amount of: on its inputs, and on its amounts. */
+export function wiresOf(use: BehaviourUse): BehaviourWire[] {
+  const adds = Object.values(use.adds ?? {}).flat();
+  return [...adds, ...[...adds, ...use.moves].flatMap((item) => item.by ?? [])];
 }
 
 /**
@@ -375,6 +390,8 @@ export interface EntityDefinition {
    */
   readonly feeds?: Feeds;
   readonly exposes: Surface;
+  /** What its groups' reaches make (src/scene/reach.ts), in an expanded definition only: never written, never kept. */
+  readonly reached?: ReachedParts;
 }
 
 /**
@@ -482,6 +499,28 @@ export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>
   return nodes;
 }
 
+/**
+ * A behaviour that some groups' copies each play for themselves: once as it
+ * is, for all it moves besides, and once a copy, hearing what that copy
+ * hears and moving that copy's own properties.
+ */
+function buildSpread(use: BehaviourUse, registry: Registry, name: string, spreads: readonly Spread[]): Rack {
+  const { events: _events, ...silent } = use;
+  const built = [buildRack({ ...use, moves: use.moves.filter((move) => !spreads.some((spread) => spread.own.has(move.to))) }, registry, name)];
+  for (const spread of spreads) {
+    const moves = use.moves.filter((move) => spread.own.has(move.to));
+    for (let i = 0; i < spread.copies; i++) {
+      built.push(buildRack({
+        ...silent,
+        ...(use.in === undefined ? {} : { in: Object.fromEntries(Object.entries(use.in).map(([port, from]) => [port, asHeard(from, spread, i)])) }),
+        ...(use.adds === undefined ? {} : { adds: Object.fromEntries(Object.entries(use.adds).map(([port, adds]) => [port, adds.map((add) => ({ ...add, from: asHeard(add.from, spread, i) }))])) }),
+        moves: moves.map((move) => ({ ...move, to: ownOf(spread.arrangement, i, move.to) })),
+      }, registry, ownOf(spread.arrangement, i, name)));
+    }
+  }
+  return { nodes: Object.assign({}, ...built.map((rack) => rack.nodes)), links: built.flatMap((rack) => rack.links), ...(built[0]!.events === undefined ? {} : { events: built[0]!.events }) };
+}
+
 /** A rack definition, built; a behaviour's node is named `name`. */
 export function buildRack(definition: RackDefinition, registry: Registry, name = "behaviour"): Rack {
   if (isMapping(definition)) return buildMapping(definition, name);
@@ -490,12 +529,14 @@ export function buildRack(definition: RackDefinition, registry: Registry, name =
     const given = { ...definition.in, ...added.in };
     const use: ExpressionUse = { expression: definition.behaviour, ...(Object.keys(given).length === 0 ? {} : { in: given }), ...(definition.knobs === undefined ? {} : { knobs: definition.knobs }) };
     const outputs = Object.keys(expressionOf(use, registry).outputs);
-    const links: Link[] = definition.moves.map((move) => {
+    const amounts: Record<string, Node> = {};
+    const links: Link[] = definition.moves.map((move, i) => {
       const from = move.from ?? outputs[0]!;
       if (!outputs.includes(from)) throw new Error(`the behaviour "${definition.behaviour}" has no output "${from}"`);
-      return { from: `${name}.${from}`, to: move.to, scale: move.scale ?? 1, ...(move.blend === undefined ? {} : { blend: move.blend }), ...(move.toward === undefined ? {} : { toward: move.toward }) };
+      const wired = (move.by ?? []).length === 0 ? undefined : buildAmount(move, i, `${name}.${from}`, expressionOf(use, registry).grows?.includes(from) === true, name, amounts);
+      return { from: wired ?? `${name}.${from}`, to: move.to, scale: wired === undefined ? move.scale ?? 1 : 1, ...(move.blend === undefined ? {} : { blend: move.blend }), ...(move.toward === undefined ? {} : { toward: move.toward }) };
     });
-    return { nodes: { ...added.nodes, ...buildNodes({ [name]: use }, registry) }, links, ...(definition.events === undefined ? {} : { events: definition.events }) };
+    return { nodes: { ...added.nodes, ...buildNodes({ [name]: use }, registry), ...amounts }, links, ...(definition.events === undefined ? {} : { events: definition.events }) };
   }
   if ("rack" in definition) {
     const settings = without(without(definition, "rack"), "about");
@@ -503,6 +544,43 @@ export function buildRack(definition: RackDefinition, registry: Registry, name =
   }
   return { nodes: buildNodes(definition.nodes, registry), links: definition.links, events: definition.events };
 }
+
+/** `base` plus each wire's amount of its source, read a step late, as nodes named by `at`: where the sum is. */
+function buildSum(base: string | number, wires: readonly BehaviourAdd[], at: (part: string) => string, nodes: Record<string, Node>): string {
+  let sum: string | number = base;
+  wires.forEach(({ from, amount, by = [] }, i) => {
+    const much = by.length === 0 ? amount : buildSum(amount, by, (part) => at(`amount${i}.${part}`), nodes);
+    nodes[at(`was${i}`)] = { op: "previous", x: from };
+    nodes[at(`by${i}`)] = { op: "multiply", a: at(`was${i}`), b: much };
+    nodes[at(`sum${i}`)] = { op: "add", a: sum, b: at(`by${i}`) };
+    sum = at(`sum${i}`);
+  });
+  return String(sum);
+}
+
+/** The nodes of a move whose amount is changed (`by`): where what it moves the property by is. */
+function buildAmount(move: BehaviourMove, index: number, from: string, grows: boolean, name: string, nodes: Record<string, Node>): string {
+  const at = (part: string) => `${amountNode(name, move.to)}.${part}`;
+  if (Object.hasOwn(nodes, at("now"))) throw new Error(`the behaviour "${name}" moves "${move.to}" twice, and its amount there is changed (move ${index + 1})`);
+  const sum = buildSum(move.scale ?? 1, move.by!, at, nodes);
+  // A mix goes from none of it to all of it.
+  nodes[at("now")] = move.blend === "mix" ? { op: "clamp", x: sum, min: 0, max: 1 } : { op: "add", a: sum, b: 0 };
+  if (!grows) {
+    nodes[at("moved")] = { op: "multiply", a: from, b: at("now") };
+    return at("moved");
+  }
+  // Only what it has gone since the last step is at the amount now, so a wheel changes pace rather than jumping.
+  nodes[at("before")] = { op: "previous", x: from };
+  nodes[at("back")] = { op: "multiply", a: at("before"), b: -1 };
+  nodes[at("gone")] = { op: "add", a: from, b: at("back") };
+  nodes[at("more")] = { op: "multiply", a: at("gone"), b: at("now") };
+  nodes[at("last")] = { op: "previous", x: at("moved") };
+  nodes[at("moved")] = { op: "add", a: at("last"), b: at("more") };
+  return at("moved");
+}
+
+/** Where the amount of `rack` on the property `to`, when something changes it, is worked out: "<this>.now" is what it is. */
+export const amountNode = (rack: string, to: string): string => `${rack}>${to}`;
 
 /** What a behaviour's `adds` come to: nodes that sum them, and the inputs fed by those sums, kept to each input's range. */
 function buildAdds(use: BehaviourUse, registry: Registry, name: string): { nodes: Record<string, Node>; in: Record<string, string> } {
@@ -515,18 +593,12 @@ function buildAdds(use: BehaviourUse, registry: Registry, name: string): { nodes
     const input = inputs[port]!;
     const { min, max } = typeof input === "string" ? {} as { min?: number; max?: number } : input;
     const at = (part: string) => `${name}+${port}.${part}`;
-    let sum: string | number = use.in?.[port] ?? (typeof input === "string" ? 0 : input.default);
-    adds.forEach(({ from, amount }, i) => {
-      nodes[at(`was${i}`)] = { op: "previous", x: from };
-      nodes[at(`by${i}`)] = { op: "multiply", a: at(`was${i}`), b: amount };
-      nodes[at(`sum${i}`)] = { op: "add", a: sum, b: at(`by${i}`) };
-      sum = at(`sum${i}`);
-    });
+    let sum = buildSum(use.in?.[port] ?? (typeof input === "string" ? 0 : input.default), adds, at, nodes);
     if (min !== undefined && max !== undefined) {
       nodes[at("kept")] = { op: "clamp", x: sum, min, max };
       sum = at("kept");
     }
-    fed[port] = String(sum);
+    fed[port] = sum;
   }
   return { nodes, in: fed };
 }
@@ -805,15 +877,22 @@ export function instantiate(written: EntityDefinition, assigned: readonly string
   }
   checkNesting(definition);
   const fromComponents = { ...propertiesOfComponents(definition, registry), ...propertiesOfEffects(definition, registry) };
+  const { reached } = definition;
   const base: Entity = {
-    patch: { properties: { ...fromComponents, ...definition.properties }, nodes: buildNodes(definition.nodes, registry), links: definition.links },
+    patch: {
+      properties: { ...fromComponents, ...definition.properties, ...reached?.properties },
+      nodes: buildNodes(definition.nodes, registry),
+      links: reached === undefined ? definition.links : [...definition.links, ...reached.links],
+    },
     exposes: { ...definition.exposes, properties: [...Object.keys(fromComponents), ...definition.exposes.properties] },
   };
   const chosen: Record<string, Rack> = {};
   for (const name of Object.keys(available)) {
     const rack = available[name]!;
     if (isBehaviour(rack)) checkBehaviour(definition, name, rack);
-    if (assigned.includes(name)) chosen[name] = buildRack(rack, registry, name);
+    if (!assigned.includes(name)) continue;
+    const spreads = reached !== undefined && Object.hasOwn(reached.racks, name) ? reached.racks[name]! : undefined;
+    chosen[name] = spreads !== undefined && isBehaviour(rack) ? buildSpread(rack, registry, name, spreads) : buildRack(rack, registry, name);
   }
   const entity = assemble(base, chosen);
   checkEntity(entity);
@@ -945,10 +1024,36 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const links: Link[] = definition.links.filter((link) => !isMadeNode(link.from));
   const driven = drivenBy({ ...definition, links });
   const controls: Record<string, ComponentUse> = {};
+  const inputs: Reached[] = [];
+  const racks: Record<string, Spread[]> = {};
+  const properties: Record<string, Property> = {};
+  const starts: Link[] = [];
   let total = 0;
   for (const [name, root] of Object.entries(definition.arrangements!)) {
     if (root.parent !== undefined && !Object.hasOwn(components, root.parent)) throw new Error(`the arrangement "${name}" is nested in "${root.parent}", which is not one of the entity's own components`);
-    const out = arrangeAll(name, root, registry, (property) => driven.has(property));
+    // The expressions that hear an input this group's copies hear for themselves, and what they move.
+    // One that says neither who nor when is as none: they answer together, as the group.
+    const reach = Object.entries(root.reach ?? {}).filter(([, one]) => one.who !== undefined || one.order !== undefined);
+    const playing = Object.entries(definition.racks ?? {}).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && heardIn(entry[1]).some((input) => reach.some(([one]) => one === input)));
+    const each = new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to)));
+    const out = arrangeAll(name, root, registry, (property) => driven.has(property), (property) => each.has(property));
+    const centres = reach.length === 0 ? [] : copyCentres(root, registry);
+    const copies = (centres.length === 0 ? [{ x: 0, y: 0 }] : centres).map((at, i, all) => copyScope(at, i, all.length));
+    for (const [input, one] of reach) {
+      checkReach(one, copies, registry);
+      if (Object.keys(out.own).length > 0) inputs.push({ arrangement: name, input, reach: one, path: pathName(name), copies });
+    }
+    const own = new Set(Object.keys(out.own));
+    for (const [rack, use] of playing) {
+      if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, inputs: reach.map(([input]) => input), arrangement: name, own });
+    }
+    for (const [ref, property] of Object.entries(out.own)) {
+      copies.forEach((_, i) => {
+        properties[ownOf(name, i, ref)] = property;
+        // It starts from the group's, moved by all that moves every copy alike.
+        starts.push({ from: ref, to: ownOf(name, i, ref), scale: 1, blend: "set" });
+      });
+    }
     total += Object.keys(out.components).length;
     if (total > ARRANGEMENT_BUDGET) throw new Error(`the entity's arrangements make more than ${ARRANGEMENT_BUDGET} components`);
     for (const [part, use] of Object.entries(out.components)) {
@@ -963,8 +1068,13 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${use.made}" makes the component "${part}", which the entity already has`);
     components[part] = use;
   }
-  return { ...definition, components, nodes, links };
+  const { reached: _reached, ...written } = definition;
+  return { ...written, components, nodes, links, ...(inputs.length === 0 ? {} : { reached: { inputs, racks, properties, links: starts } }) };
 }
+
+/** What a behaviour hears, by name: all that feeds its inputs. */
+const heardIn = (use: BehaviourUse): string[] =>
+  [...Object.values(use.in ?? {}), ...Object.values(use.adds ?? {}).flatMap((adds) => adds.map((add) => add.from))].filter((from): from is string => typeof from === "string");
 
 /** Every name the entity's links and racks mention, running or not: among them, each property something may drive. */
 function drivenBy(definition: EntityDefinition): ReadonlySet<string> {

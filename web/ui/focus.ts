@@ -35,6 +35,7 @@ import { componentIcon, icon } from "./icons.ts";
 import { linkedRow, type RowLinks } from "./link-rows.ts";
 import { fallbackScale, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
+import { PLAYED_MOTIONS, playedSection, playing, withPlayed, type Heard } from "./reach.ts";
 import { ARRANGEMENT_BUDGET, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isMoveStep, pathName, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
 
 export type Focus =
@@ -52,8 +53,14 @@ export interface FocusHooks {
   readonly registry: Registry;
   /** The chosen entity's definition, expanded, as it runs. */
   readonly definition: () => EntityDefinition;
-  /** Rebuild the chosen entity from this definition; a message if it was refused. */
-  readonly change: (definition: EntityDefinition) => string | undefined;
+  /** Rebuild the chosen entity from this definition, and with these racks on, if given; a message if it was refused. */
+  readonly change: (definition: EntityDefinition, racks?: readonly string[]) => string | undefined;
+  /** The racks on the chosen entity. */
+  readonly racks: () => readonly string[];
+  /** What can play a group: the inputs a tap and a hold give first, then the others. */
+  readonly heard: () => readonly Heard[];
+  /** Play the chosen group once, where it was last touched: a choice of who, order or what they do was made. */
+  readonly play: () => void;
   /** Say what an edit did. */
   readonly announce: (text: string, before?: EntityDefinition) => void;
   /** The scene's other things, to go to one without touching it. */
@@ -79,6 +86,8 @@ export interface FocusBar {
   set(focus: Focus): void;
   /** The entity changed (an edit, undo): draw again, the focus kept if what it names is still there. */
   refresh(): void;
+  /** The input whose who and order the group shown is at, while a group is chosen. */
+  readonly hearing: string | undefined;
   /** A copy touched in the scene: while a held shape's group is open, it goes in or out of the group (true), rather than being chosen. */
   touched(component: string): boolean;
   /** The level shown asks which of its properties to link: its turn handle was tapped. */
@@ -106,6 +115,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   let asking = false;
   /** The rows drawn: what each links, and those something moves, which follow it. */
   let rows: { readonly property: string; readonly label: string; readonly element: HTMLElement; readonly now?: (value: number) => void }[] = [];
+  /** The input the "Played" section shows, by group; the first that does something if not chosen. */
+  const hearing = new Map<string, string>();
   /** The copy last touched in the scene, to go to it alone from what it is a copy of. */
   let lastCopy: string | undefined;
   /** The level the bar last drew. */
@@ -243,6 +254,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const root = definition.arrangements?.[group];
     const count = root !== undefined && isArrangement(root) && typeof root.count === "number" ? root.count : madeCount(definition, group);
     return count > 1 ? `${group} ×${count}` : group;
+  };
+
+  /** What can play `group`, and which of them its section shows. */
+  const heardFor = (definition: EntityDefinition, group: string): { readonly inputs: readonly Heard[]; readonly chosen: Heard } => {
+    const plays = (heard: Heard) => definition.arrangements?.[group]?.reach?.[heard.input] !== undefined || playing(definition, hooks.racks(), group, heard.input, hooks.registry).length > 0;
+    const all = hooks.heard();
+    // A tap and a hold always; another once something of the group hears it.
+    const inputs = all.filter((heard, k) => k < 2 || plays(heard));
+    return { inputs, chosen: inputs.find((heard) => heard.input === hearing.get(group)) ?? inputs.find(plays) ?? inputs[0]! };
   };
 
   /** Still names something: a group, step or part an edit or undo took away falls back to what holds it. */
@@ -484,11 +504,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const level = levelKey(focus);
     const again = level === drawnLevel;
     const scrolled = again && !asking ? body.scrollTop : 0;
+    // And each row of tiles stays where it was swiped to.
+    const swiped = again ? [...body.querySelectorAll(".played-tiles")].map((row) => [row.previousElementSibling?.textContent, row.scrollLeft] as const) : [];
     drawnLevel = level;
     rows = [];
     drawLevel(definition);
     if (asking && rows.length > 0) body.prepend(asked());
     body.scrollTop = scrolled;
+    for (const row of body.querySelectorAll(".played-tiles")) row.scrollLeft = swiped.find(([name]) => name === row.previousElementSibling?.textContent)?.[1] ?? 0;
     // A step gone to from elsewhere (one just added): its place in the stack.
     if (focus.at === "step" && !again) {
       requestAnimationFrame(() => {
@@ -579,7 +602,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const along = alongRow(`${group}/${inner.join("/")}`, component, controls);
         if (!isArrangement(level)) {
           // One thing from the library: a shape's own look, or a composition's knobs.
-          const remake = (made: Made) => setRoot(group, { ...(made as ArrangementRoot), ...(root.parent === undefined ? {} : { parent: root.parent }), ...(root.path === undefined ? {} : { path: root.path }) });
+          const remake = (made: Made) => setRoot(group, { ...(made as ArrangementRoot), ...(root.parent === undefined ? {} : { parent: root.parent }), ...(root.path === undefined ? {} : { path: root.path }), ...(root.reach === undefined ? {} : { reach: root.reach }) });
           const shape = shapeBody(level as EntryUse | ShapeMade, linkable(controls, component), remake, `focus:${group}`);
           const knobs = shape ?? (isEntryUse(level) ? knobRows(level, linkable(controls, component), (next) => keep({ ...level, knobs: next }), `focus:${group}`) : madeBody(root as Made, controls, remake, `focus:${group}`));
           const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
@@ -635,7 +658,29 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         }
         const empty = Object.keys(level.each).length === 0;
         holds.append(chip("＋ Fill", empty ? "Put a shape, another path or a group of the scene on each copy" : "Put something more on each copy, beside what it holds", () => go({ at: "filling", group, inner }), empty ? "fill" : "add"));
-        body.append(layout, section("Holds", holds), el("div", "focus-tools", allLink("All properties", component)));
+        body.append(layout);
+        // Who answers what plays it, in what order, and what they do: the whole group's, so not a path's within it.
+        if (inner.length === 0 && at === undefined && !empty) {
+          body.append(playedSection(definition, group, {
+            registry: hooks.registry,
+            racks: hooks.racks(),
+            ...heardFor(definition, group),
+            choose: (input) => {
+              hearing.set(group, input);
+              draw();
+              hooks.moved(focus);
+            },
+            change: (played) => {
+              const refused = hooks.change(played.definition, played.racks);
+              status.textContent = refused ?? "";
+              if (refused === undefined) hooks.play();
+              return refused;
+            },
+            open: (rack) => hooks.links.open(rack),
+            live: controls.live,
+          }));
+        }
+        body.append(section("Holds", holds), el("div", "focus-tools", allLink("All properties", component)));
         break;
       }
       case "filling": {
@@ -700,6 +745,23 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           return refused;
         }, () => {
           if (setLevel(group, inner, repeatGroup(level), `${inner.at(-1) ?? group} repeated`) === undefined) go({ at: "group", group, inner });
+        }, (entry) => {
+          // A motion a touch plays: who, order and an expression, each then to change.
+          if (inner.length > 0 || !isArrangement(root) || !Object.hasOwn(PLAYED_MOTIONS, entry)) return false;
+          const heard = hooks.heard()[0]!;
+          const played = withPlayed(definition, hooks.racks(), group, heard, entry, hooks.registry);
+          if (played === undefined) return false;
+          const refused = hooks.change(played.definition, played.racks);
+          if (refused !== undefined) {
+            status.textContent = refused;
+            return true;
+          }
+          hooks.announce(`${entry} on ${group}`, definition);
+          hearing.set(group, heard.input);
+          go({ at: "group", group });
+          reveal(body.querySelector<HTMLElement>(".played")!);
+          hooks.play();
+          return true;
         }));
         break;
       }
@@ -986,6 +1048,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get picking() {
       return picked;
+    },
+    get hearing() {
+      if (focus.at !== "group" || (focus.inner ?? []).length > 0) return undefined;
+      const definition = hooks.definition();
+      return definition.arrangements?.[focus.group] === undefined ? undefined : heardFor(definition, focus.group).chosen.input;
     },
     linked(property) {
       picked = undefined;

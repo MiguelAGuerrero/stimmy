@@ -60,6 +60,10 @@ export interface Signal {
   readonly value: number;
   /** The entities it is for; none: every entity that listens to the input. */
   readonly to?: readonly string[];
+  /** Whose it is (a finger, a key), so that two at once travel apart through a group's copies (src/scene/reach.ts). */
+  readonly by?: string;
+  /** Where it landed, from the middle of the entity it is aimed at. */
+  readonly place?: { readonly x: number; readonly y: number };
 }
 
 /** Values by entity and input, as signals aimed at each entity: what a touch, a key or a slider gives. */

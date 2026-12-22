@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createActs, type Act } from "../web/acts.ts";
-import { createHand } from "../web/ui/hand.ts";
+import { createHand, type Hand } from "../web/ui/hand.ts";
 import { advance, close, fitBars, resize, letGo, marksOf, play, record, SHORTEST_LOOP, startRecording } from "../web/sources/loop.ts";
 
 const tap = (down: boolean, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner });
 const pad = (down: boolean): Act => ({ target: { source: "sound:a" }, down, owner: "pad" });
 const brief = (acts: readonly Act[]) => acts.map((a) => `${"entity" in a.target ? a.target.input : a.target.source} ${a.down ? "down" : "up"} ${a.owner}`);
+
+const strongest = (hand: Hand) => Math.max(0, ...hand.read("circle", "hit").map((hold) => hold.value));
 
 test("acts are applied and heard; the hand's holds are acts", () => {
   const hand = createHand();
@@ -16,7 +18,7 @@ test("acts are applied and heard; the hand's holds are acts", () => {
   acts.listen((act) => heard.push(act));
   acts.hand.set("circle", "hit", "pointer 1", true);
   acts.apply(pad(true));
-  assert.equal(hand.read("circle", "hit"), 1);
+  assert.equal(strongest(hand), 1);
   assert.deepEqual(started, ["sound:a true"]);
   assert.deepEqual(brief(heard), ["hit down pointer 1", "sound:a down pad"]);
 });
@@ -114,17 +116,17 @@ test("an act's strength is held, the strongest read, and a soft tap replays soft
   const hand = createHand();
   const acts = createActs(hand, () => {});
   acts.hand.set("circle", "hit", "pointer 1", true, 0.4);
-  assert.equal(hand.read("circle", "hit"), 0.4);
+  assert.equal(strongest(hand), 0.4);
   acts.hand.set("circle", "hit", "key j", true);
-  assert.equal(hand.read("circle", "hit"), 1, "the strongest holder");
+  assert.equal(strongest(hand), 1, "the strongest holder");
   acts.hand.set("circle", "hit", "key j", false);
   acts.hand.set("circle", "hit", "pointer 1", false);
   hand.read("circle", "hit");
   // A soft tap that starts and ends between two reads still reads at its strength, once.
   acts.hand.set("circle", "hit", "pointer 2", true, 0.3);
   acts.hand.set("circle", "hit", "pointer 2", false);
-  assert.equal(hand.read("circle", "hit"), 0.3);
-  assert.equal(hand.read("circle", "hit"), 0);
+  assert.equal(strongest(hand), 0.3);
+  assert.equal(strongest(hand), 0);
 
   const recording = startRecording();
   record(recording, { ...tap(true), value: 0.4 }, 0);
@@ -133,7 +135,7 @@ test("an act's strength is held, the strongest read, and a soft tap replays soft
   const [down] = advance(playing, 0.01);
   assert.equal(down!.value, 0.4);
   acts.apply(down!);
-  assert.equal(hand.read("circle", "hit"), 0.4);
+  assert.equal(strongest(hand), 0.4);
 });
 
 test("a strength from a touch's properties: terms added, kept within 0 and 1", async () => {
@@ -165,9 +167,9 @@ test("a hold's strength changing is recorded and replayed, as one mark", () => {
   const acts = createActs(hand, () => {});
   const playing = play(loop, 1);
   for (const act of advance(playing, 0.1)) acts.apply(act);
-  assert.equal(hand.read("circle", "hit"), 0.4);
+  assert.equal(strongest(hand), 0.4);
   for (const act of advance(playing, 0.2)) acts.apply(act);
-  assert.equal(hand.read("circle", "hit"), 0.8);
+  assert.equal(strongest(hand), 0.8);
 });
 
 test("the adaptive grid: each beat chooses the plainest grid its taps fit", async () => {
@@ -373,4 +375,21 @@ test("a sound pressed twice in a loop is two marks, and both land on the grid", 
   record(recording, pad(true), 1.93);
   const loop = close(recording, 4, align)!;
   assert.deepEqual(loop.acts.map((a) => [a.at, a.mark]), [[0, 0], [2, 1]]);
+});
+
+test("where a touch landed is kept by a loop, and given again; its stop, landing nowhere, still ends it", () => {
+  const hand = createHand();
+  const acts = createActs(hand, () => {});
+  const recording = startRecording();
+  let now = 0;
+  acts.listen((act) => record(recording, act, now));
+  acts.hand.set("circle", "hit", "pad 1", true, 1, { x: 40, y: -10 });
+  now = 0.2;
+  acts.hand.set("circle", "hit", "pad 1", false);
+  hand.read("circle", "hit");
+  const playing = play(close(recording, 2)!, 1, 2);
+  for (const act of advance(playing, 0.1)) acts.apply(act);
+  assert.deepEqual(hand.read("circle", "hit").map((hold) => hold.place), [{ x: 40, y: -10 }]);
+  for (const act of advance(playing, 0.3)) acts.apply(act);
+  assert.equal(hand.isHeld("circle", "hit"), false);
 });

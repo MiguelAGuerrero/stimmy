@@ -18,6 +18,7 @@ import { createPicture, effectsNow, type EffectNow } from "./render/effects.ts";
 import { createPace } from "./render/pace.ts";
 import { createHand } from "./ui/hand.ts";
 import { decorateIcons, icon } from "./ui/icons.ts";
+import { withReach } from "./ui/reach.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
@@ -29,8 +30,8 @@ import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
-import type { Picking, RowLinks } from "./ui/link-rows.ts";
-import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, playPort, rackOf, setAdd, tidied } from "./ui/motion-links.ts";
+import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
+import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
 import { amountSpan, byUse, followSizes, freshRack, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
@@ -45,7 +46,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from 
 import { deleteMine, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type BehaviourUse, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type BehaviourWire, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -341,7 +342,7 @@ function shapeThings(): Thing[] {
     if (!live.hears.includes(tap) && !live.hears.includes(hold)) continue;
     const copy = world.copies[name];
     if (copy === undefined) {
-      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name] });
+      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? {} : { map: () => reachedCopies(live) }) });
       continue;
     }
     if (groups.has(copy.group)) continue;
@@ -350,6 +351,16 @@ function shapeThings(): Thing[] {
     things.push({ key: `group:${copy.group}`, name: `${group.label ?? copy.group} ×${group.copies.length}`, entities: group.copies });
   }
   return things;
+}
+/** Where the copies are that hear a touch by who and order, from the entity's middle: a pad zone's map (src/scene/reach.ts). */
+function reachedCopies(live: LiveEntity): GuidePoint[] {
+  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  const groups = new Map(live.definition.reached?.inputs.map((one) => [one.arrangement, one]));
+  return [...groups.values()].flatMap((one) => {
+    const { x = 0, y = 0, angle = 0, scale = 1 } = places[one.path] ?? {};
+    const [cos, sin] = [Math.cos((angle * Math.PI) / 180) * scale, Math.sin((angle * Math.PI) / 180) * scale];
+    return one.copies.map((copy) => ({ x: x + copy.x! * cos - copy.y! * sin, y: y + copy.x! * sin + copy.y! * cos }));
+  });
 }
 /** Where the loaded kit's chip goes, first among the pad's modifiers: put in place once the Sounds panel makes it. */
 const kitChipSpot = document.createElement("span");
@@ -408,10 +419,12 @@ function signalsNow(): Signal[] {
     for (const input of GESTURES) {
       const root = world.root !== undefined && world.entities[world.root]!.hears.includes(input);
       if (!live.hears.includes(input) && !root) continue;
-      const value = hand.read(name, input);
-      if (name === selected) handNow[input] = value;
+      const holds = hand.read(name, input);
+      if (name === selected) handNow[input] = Math.max(0, ...holds.map((hold) => hold.value));
       // The root stands for the whole scene, so it hears a hand anywhere in it.
-      signals.push({ input, value, to: root && name !== world.root ? [name, world.root!] : [name] });
+      const to = root && name !== world.root ? [name, world.root!] : [name];
+      if (holds.length === 0) signals.push({ input, value: 0, to });
+      for (const { owner, value, place } of holds) signals.push({ input, value, to, by: owner, ...(place === undefined ? {} : { place }) });
     }
   }
   for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
@@ -824,6 +837,7 @@ function showPanels(): void {
       }
     },
     controls: controlsLinked,
+    lanesLinked: { links: rowLinks, picking: pickingIn("") },
     original: PLACED[name]!.definition,
     home: PLACED[name]!.position,
     extent: sceneExtent(),
@@ -1235,6 +1249,8 @@ function applyDragPreview(): void {
 }
 /** The arrangement whose path is being dragged, drawn brighter. */
 let guideDragging: string | undefined;
+/** How far "near" reaches while its ring is dragged. */
+let nearPreview: number | undefined;
 /** A guide: its lines, and the copies' centres marked on it. */
 interface Guide {
   readonly lines: readonly GuidePoint[][];
@@ -1436,7 +1452,7 @@ function drawGuides(): void {
   const placed = world.placed[selected]!;
   const places = layout(live!.definition, exposedValues(live!.entity, live!.state), LIBRARY);
   const toScreen = (x: number, y: number) => `${(centre.x + placed.x + x).toFixed(1)} ${(centre.y + placed.y + y).toFixed(1)}`;
-  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] }; knobs: { spot: string; knob: string; copy: number; label: string }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string; x: number; y: number; turn: [number, number]; component: string } }[] = [];
+  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] }; knobs: { spot: string; knob: string; copy: number; label: string }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string; x: number; y: number; turn: [number, number]; component: string }; near?: { x: number; y: number; r: number; scale: number } }[] = [];
   for (const name of names) {
     const root = liveRoot(live!, name);
     const frame = root === undefined ? undefined : placeOf(live!, name, root, places);
@@ -1502,8 +1518,15 @@ function drawGuides(): void {
         };
       }
     }
+    // Who answers is those near the touch: how near, round where it was last played.
+    let near: (typeof drawn)[number]["near"];
+    const heard = focus.at === "group" && focus.group === name ? focusBar?.hearing : undefined;
+    const who = heard === undefined ? undefined : live!.definition.arrangements![name]!.reach?.[heard]?.who;
+    if (typeof who === "object" && who.use === "near") {
+      near = { x: centre.x + placed.x + playedAt.x, y: centre.y + placed.y + playedAt.y, r: (nearPreview ?? Number(who.knobs?.reach ?? entryOf(who.use, LIBRARY).knobs!.reach!.default)) * frame.scale, scale: frame.scale };
+    }
     const path = (list: readonly GuidePoint[][]) => list.map((line) => `M${line.map(at).join("L")}`).join("");
-    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }), knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }) });
+    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }), knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }), ...(near === undefined ? {} : { near }) });
   }
   // A part chosen: ringed where it is.
   let partRing: { at: string; r: number } | undefined;
@@ -1512,7 +1535,7 @@ function drawGuides(): void {
     if (place !== undefined) partRing = { at: toScreen(place.x, place.y), r: Math.max(place.reach, 8) + 5 };
   }
   const bright = focus.at === "step";
-  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}${d.nested?.turn ?? ""}`).join(";");
+  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}${d.nested?.turn ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}`).join(";");
   if (key === guidesShown) return;
   guidesShown = key;
   const svg = (tag: string, attributes: Record<string, string>) => {
@@ -1538,7 +1561,7 @@ function drawGuides(): void {
     return [knob, svg("path", { ...at, class: "handle-turn", d: "M5.500 -2.500A6 6 0 1 0 6 1.500M6.500 -6.500V-2.500H2.500" })];
   };
   const children: Element[] = [];
-  for (const { name, lines, inner, slots, marks, first, acted, handles, knobs, count, nested } of drawn) {
+  for (const { name, lines, inner, slots, marks, first, acted, handles, knobs, count, nested, near } of drawn) {
     const all = [...(first === undefined ? marks : [first, ...marks]), ...slots];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
     const hit = svg("path", { class: "guide-hit", d: lines + inner + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
@@ -1565,6 +1588,16 @@ function drawGuides(): void {
         svg("path", { class: "handle-cross", d: `M${ox - 4} ${oy}h8M${ox} ${oy - 4}v8` }),
         ...turnHandle(turn, name, pathName(name)),
         svg("rect", { class: "handle scale", x: String(scale[0] - 7), y: String(scale[1] - 7), width: "14", height: "14", rx: "2", "data-arrangement": name, "data-handle": "scale" }),
+      );
+    }
+    if (near !== undefined) {
+      const [cx, cy] = [near.x.toFixed(1), near.y.toFixed(1)];
+      // Its handle on whichever side has room.
+      const [hx, hy] = inSight(near.x + (near.x + near.r > view.width - 18 ? -near.r : near.r), near.y);
+      group.append(
+        svg("circle", { class: "near-ring", cx, cy, r: near.r.toFixed(1), "data-scale": String(near.scale) }),
+        svg("circle", { class: "handle near", cx: hx.toFixed(1), cy: hy.toFixed(1), r: "11", "data-arrangement": name, "data-handle": "near" }),
+        svg("path", { class: "handle-cross", d: `M${hx - 5} ${hy}h10M${hx - 2} ${hy - 3}l-3 3l3 3M${hx + 2} ${hy - 3}l3 3l-3 3` }),
       );
     }
     if (nested !== undefined) {
@@ -1602,7 +1635,7 @@ function drawGuides(): void {
 guideMark.addEventListener("pointerdown", (event) => {
   const target = event.target as Element;
   const name = target.getAttribute?.("data-arrangement");
-  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "move" | "turn" | "scale" | "knob" | "count";
+  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "move" | "turn" | "scale" | "knob" | "count" | "near";
   const live = world.entities[selected];
   const root = name === null || name === undefined ? undefined : live?.definition.arrangements?.[name];
   // Picking, or aiming a driver from the tray: the touch is theirs.
@@ -1611,6 +1644,7 @@ guideMark.addEventListener("pointerdown", (event) => {
   event.stopPropagation();
   const entity = selected;
   const start = { x: event.clientX, y: event.clientY };
+  if (handle === "near") return dragNear(event, entity, name!);
   if (handle === "knob" || handle === "count") return dragKnob(event, entity, name!, root, handle, target);
   // A nested path's ↻ turns that path on every copy; its lines are touched, not dragged: a drag there would move the whole group.
   const component = target.getAttribute("data-component");
@@ -1679,7 +1713,11 @@ guideMark.addEventListener("pointerdown", (event) => {
     if (moved) return write(next(e), true);
     if (handle === "turn") focusBar?.ask();
     // A touch on the line, not a drag: as a touch on the scene there (a copy under it, its group or the copy).
-    if (handle === "line" && entity === selected) chooseAt(e.clientX, e.clientY);
+    if ((handle === "line" || handle === "move") && entity === selected) {
+      const release = playTouched(e.clientX, e.clientY);
+      if (release !== undefined) window.setTimeout(release, 80);
+      else if (handle === "line") chooseAt(e.clientX, e.clientY);
+    }
     needsDraw = true;
   };
   window.addEventListener("pointermove", move);
@@ -1726,6 +1764,56 @@ function dragNested(event: PointerEvent, entity: string, name: string, component
     if (moved) keep();
     else focusBar?.ask();
     needsDraw = true;
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}
+
+/** The ring round where the group was last played, dragged: how far "near" reaches (src/scene/reach.ts). */
+function dragNear(event: PointerEvent, entity: string, name: string): void {
+  const input = focusBar?.hearing;
+  const ring = guideMark.querySelector(".near-ring");
+  if (input === undefined || ring === null) return;
+  const box = guideMark.getBoundingClientRect();
+  const middle = { x: box.left + Number(ring.getAttribute("cx")), y: box.top + Number(ring.getAttribute("cy")) };
+  const scale = Number(ring.getAttribute("data-scale")) || 1;
+  const small = madeCount(world.entities[entity]!.definition, name) <= KNOB_LIVE_UP_TO;
+  let last = 0;
+  let asked = false;
+  const keep = () => {
+    const now = world.entities[entity]!.definition;
+    const reach = now.arrangements?.[name]?.reach?.[input];
+    if (typeof reach?.who !== "object" || last === 0) return;
+    const refused = tryRebuild(entity, { definition: withReach(now, name, input, { ...reach, who: { ...reach.who, knobs: { ...reach.who.knobs, reach: last } } }) });
+    if (refused !== undefined) console.warn(refused);
+  };
+  guideDragging = name;
+  const move = (e: PointerEvent) => {
+    last = Math.round(Math.min(2000, Math.max(5, Math.hypot(e.clientX - middle.x, e.clientY - middle.y) / scale)));
+    nearPreview = last;
+    guidesShown = "";
+    needsDraw = true;
+    if (!small || asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      keep();
+    });
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    guideDragging = undefined;
+    nearPreview = undefined;
+    guidesShown = "";
+    needsDraw = true;
+    if (last === 0) return;
+    keep();
+    focusBar?.refresh();
+    const release = pressGroup(playedAt);
+    if (release !== undefined) window.setTimeout(release, 80);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
@@ -1894,10 +1982,22 @@ focusBar = attachFocus({
     const scene = document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected);
     return selected === world.root || shapesCount() > 1 ? [scene, labelOf(selected)] : [scene];
   },
-  change: (definition) => {
+  racks: () => world.entities[selected]!.racks,
+  heard: () => {
+    const { tap, hold } = BINDINGS.touch;
+    return [...new Set([tap, hold, ...inputNames()])].flatMap((input) => {
+      const word = wordOf(input);
+      return word?.shape === undefined || word.shape === "direction" ? [] : [{ input, label: input === tap ? "tap" : input === hold ? "hold" : word.label, shape: word.shape }];
+    });
+  },
+  play: () => {
+    const release = pressGroup(playedAt);
+    if (release !== undefined) window.setTimeout(release, focusBar?.hearing === BINDINGS.touch.hold ? 700 : 80);
+  },
+  change: (definition, racks = world.entities[selected]!.racks) => {
     try {
       // What an edit takes away takes the links on it too.
-      const left = pruned(definition, world.entities[selected]!.racks, LIBRARY);
+      const left = pruned(definition, racks, LIBRARY);
       rebuildSized(selected, { definition: left.definition, racks: [...left.racks] });
       return undefined;
     } catch (error) {
@@ -1922,7 +2022,15 @@ focusBar = attachFocus({
     if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
     showPanels();
   },
-  moved: () => {
+  moved: (focus) => {
+    // Another group: not played yet, so its middle.
+    const group = focus.at === "group" ? `${selected}/${focus.group}` : undefined;
+    if (group !== undefined && group !== playedGroup) {
+      playedGroup = group;
+      const live = world.entities[selected]!;
+      const middle = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY)[pathName(group.slice(selected.length + 1))];
+      playedAt = { x: middle?.x ?? 0, y: middle?.y ?? 0 };
+    }
     guidesShown = "";
     markShown = "";
     needsDraw = true;
@@ -1955,7 +2063,15 @@ sceneView.addEventListener("pointerdown", (event) => {
   if (previewed()) return;
   const active = document.activeElement;
   if (active instanceof HTMLInputElement || active instanceof HTMLSelectElement) active.blur();
-  chooseAt(event.clientX, event.clientY);
+  const release = playTouched(event.clientX, event.clientY);
+  if (release === undefined) return chooseAt(event.clientX, event.clientY);
+  const up = () => {
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    release();
+  };
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 }, { capture: true });
 /** What a touch at (x, y) on the page lands on in the scene: a shape, or a path's line, and in a group what it is in it. */
 interface Touched {
@@ -2028,6 +2144,34 @@ function pathsOnScreen(group: string): { x: number; y: number; paths: { inner: r
 }
 /** Which copy of the chosen nested path was touched: the one its turn handle is on. */
 let touchedChain: readonly number[] = [];
+/** Where the chosen group was last played in Edit, from its entity's middle: what "near" reaches from (`drawGuides`). */
+let playedAt = { x: 0, y: 0 };
+let playedGroup = "";
+/** Play the chosen group at `place` through the input its section shows; returns what lets go, or undefined if no hand gives that input. */
+function pressGroup(place: { x: number; y: number }): (() => void) | undefined {
+  const input = focusBar?.hearing;
+  if (input === undefined || !GESTURES.includes(input)) return undefined;
+  playedAt = place;
+  const entity = selected;
+  // Not an act: a loop never records what is tried in Edit.
+  hand.set(entity, input, "edit", true, 1, place);
+  guidesShown = "";
+  needsDraw = true;
+  return () => hand.set(entity, input, "edit", false);
+}
+/** A touch at (x, y) on the page on the chosen group, where it says who answers: it plays there. What lets go, or undefined if it is not one. */
+function playTouched(clientX: number, clientY: number): (() => void) | undefined {
+  const focus = focusBar?.focus;
+  const input = focusBar?.hearing;
+  if (focus?.at !== "group" || input === undefined) return undefined;
+  if (world.entities[selected]!.definition.arrangements?.[focus.group]?.reach?.[input] === undefined) return undefined;
+  const hit = touchedAt(clientX, clientY);
+  if (hit?.entity !== selected || hit.group !== focus.group) return undefined;
+  const box = sceneView.getBoundingClientRect();
+  const centre = origin();
+  const placed = world.placed[selected]!;
+  return pressGroup({ x: clientX - box.left - centre.x - placed.x, y: clientY - box.top - centre.y - placed.y });
+}
 /** A touch at (x, y) on the page chooses, a level at a time: into what it lands on, or, outside, back out. */
 function chooseAt(clientX: number, clientY: number): void {
   if (focusBar === undefined) return;
@@ -2141,6 +2285,7 @@ const rowLinks: RowLinks = {
     if (knob === undefined) return [];
     return linksOn(live.definition, live.racks, knob).map(({ rack, use, amount, mixes }) => ({
       key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: MOTION_COLOURS[use.behaviour] ?? "#b08cff", amount, mixes, span: amountSpan(knob, amount),
+      ...(wiresAt(use, { to: knob.channels ?? [knob.property, ...(colourOf(live, property)?.channels ?? [])] }).length === 0 ? {} : { now: () => world.entities[selected]?.state.nodes[`${amountNode(rack, property)}.now`]?.output }),
     }));
   },
   others: (property) => {
@@ -2186,10 +2331,21 @@ const rowLinks: RowLinks = {
     const port = armed === undefined ? undefined : playableOn(armed.driver, rack);
     return port === undefined ? undefined : playControl(rack, port, armed!);
   },
+  get amounts() {
+    return propertyAmounts;
+  },
 };
+/** What changes the amount of each link on a property. */
+const propertyAmounts = amountsLinked((key) => {
+  const found = amountOf(key);
+  const live = world.entities[selected]!;
+  const knob = found === undefined ? undefined : linkedKnob(live, found.property, found.tag);
+  const tag = knob === undefined ? undefined : linksOn(live.definition, live.racks, knob).find((t) => t.rack === found!.tag);
+  return tag === undefined ? undefined : { rack: tag.rack, at: { to: knob!.channels ?? [knob!.property] }, amount: tag.amount, span: tag.mixes ? 1 : amountSpan(knob!, tag.amount), mixes: tag.mixes };
+}, (key) => focusBar?.linked(amountOf(key)!.property));
 /** What of `use`'s says a copy on another entity keeps: those of the scene's inputs, as the entity's motions stay with it. */
 function copiedAdds(use: BehaviourUse): { adds?: BehaviourUse["adds"] } {
-  const adds = Object.fromEntries(Object.entries(use.adds ?? {}).map(([port, list]) => [port, list.filter((add) => !add.from.includes("."))]).filter(([, list]) => list!.length > 0));
+  const adds = Object.fromEntries(Object.entries(use.adds ?? {}).map(([port, list]) => [port, list.filter((add) => !add.from.includes(".")).map(({ by: _, ...add }) => add)]).filter(([, list]) => list!.length > 0));
   return Object.keys(adds).length === 0 ? {} : { adds };
 }
 /** The motion `rack` of the chosen entity. */
@@ -2217,35 +2373,24 @@ function playableOn(driver: Driver, rack: string): string | undefined {
   const port = playPort(use.behaviour, shape, LIBRARY) ?? playPort(use.behaviour, "level", LIBRARY);
   return port !== undefined && changes(driver, rack, port) ? port : undefined;
 }
-/** `armed` made to change the control `port` of `rack`: a motion of its own that moves nothing else, one already here, or an input as it is. A message if refused. */
-function playControl(rack: string, port: string, armed: Armed): string | undefined {
-  const live = world.entities[selected]!;
-  const use = motionAt(rack);
-  const control = use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === port);
-  if (use === undefined || control === undefined) return undefined;
+/**
+ * `armed` as something to be an amount of, for a control or an amount of the
+ * motion `use`: an input as it is where `direct`, one of the motions here, or
+ * a new one that moves nothing itself. A message if it cannot be.
+ */
+function sourceOf(armed: Armed, use: BehaviourUse, direct: boolean): { readonly from: string; readonly definition: EntityDefinition; readonly racks: string[] } | string {
+  const { definition, racks } = world.entities[selected]!;
   const driver = armed.driver;
-  let { definition } = live;
-  let racks = [...live.racks];
-  let next: BehaviourUse;
-  if ((driver.kind === "input" || driver.kind === "sound") && (control.shape === "moment") === (driver.shape === "moment")) {
-    // Played by nothing yet, and with no value of its own, it is played by this.
-    next = control.range === undefined && control.value === 0 && fedBy(use, port).length === 0
-      ? { ...use, in: { ...use.in, [port]: driver.input } }
-      : addsTo(use, port, driver.input, controlAmount(control));
-  } else {
-    let from: string;
-    if (driver.kind === "shared") from = givesOf(driver.rack, motionAt(driver.rack)!.behaviour, LIBRARY);
-    else {
-      const played = useOf(driver, markWords());
-      if (played === undefined) return `${armed.label} needs a beat or a hold to play it, and the scene has none`;
-      const name = freshRack(definition, rackName(armed));
-      definition = { ...definition, racks: { ...definition.racks, [name]: { ...played, on: use.on, moves: [] } } };
-      racks = [...racks, name];
-      from = givesOf(name, played.behaviour, LIBRARY);
-    }
-    next = addsTo(use, port, from, controlAmount(control));
-  }
-  const refused = tryRebuild(selected, { definition: { ...definition, racks: { ...definition.racks, [rack]: next } }, racks });
+  if (direct && (driver.kind === "input" || driver.kind === "sound")) return { from: driver.input, definition, racks: [...racks] };
+  if (driver.kind === "shared") return { from: givesOf(driver.rack, motionAt(driver.rack)!.behaviour, LIBRARY), definition, racks: [...racks] };
+  const played = useOf(driver, markWords());
+  if (played === undefined) return `${armed.label} needs a beat or a hold to play it, and the scene has none`;
+  const name = freshRack(definition, rackName(armed));
+  return { from: givesOf(name, played.behaviour, LIBRARY), definition: { ...definition, racks: { ...definition.racks, [name]: { ...played, on: use.on, moves: [] } } }, racks: [...racks, name] };
+}
+/** The motion `rack` as `next`, with what `source` brought: the edit that links it, and the tray put down. A message if refused. */
+function keepSource(rack: string, next: BehaviourUse, source: { readonly definition: EntityDefinition; readonly racks: string[] }, armed: Armed): string | undefined {
+  const refused = tryRebuild(selected, { definition: { ...source.definition, racks: { ...source.definition.racks, [rack]: next } }, racks: source.racks });
   if (refused !== undefined) return refused;
   if (armed.chip.group !== "here") used(armed.chip.key);
   controlPicked = undefined;
@@ -2253,29 +2398,126 @@ function playControl(rack: string, port: string, armed: Armed): string | undefin
   showPanels();
   return undefined;
 }
+/** `armed` made to change the control `port` of `rack`. A message if refused. */
+function playControl(rack: string, port: string, armed: Armed): string | undefined {
+  const use = motionAt(rack);
+  const control = use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === port);
+  if (use === undefined || control === undefined) return undefined;
+  const { driver } = armed;
+  const direct = (driver.kind === "input" || driver.kind === "sound") && (control.shape === "moment") === (driver.shape === "moment");
+  const source = sourceOf(armed, use, direct);
+  if (typeof source === "string") return source;
+  // Played by nothing yet, and with no value of its own, it is played by the input itself.
+  const next = direct && control.range === undefined && control.value === 0 && fedBy(use, port).length === 0
+    ? { ...use, in: { ...use.in, [port]: source.from } }
+    : addsTo(use, port, source.from, controlAmount(control));
+  return keepSource(rack, next, source, armed);
+}
+/** What plays or changes something, by its reference, as a row shows it. */
+function sourceTag(from: string): RowMotion {
+  const live = world.entities[selected]!;
+  const by = rackOf(live.definition, from);
+  const chip = by !== undefined ? undefined : trayChips().find(({ driver }) => (driver.kind === "input" || driver.kind === "sound") && driver.input === from);
+  const behaviour = by === undefined ? undefined : motionAt(by)?.behaviour;
+  return {
+    key: from, label: by ?? chip?.label ?? wordOf(from)?.label ?? propertyLabel(live, from),
+    icon: behaviour !== undefined ? expressionIcon(behaviour) : chip?.icon ?? "param",
+    colour: (behaviour === undefined ? chip?.colour : MOTION_COLOURS[behaviour]) ?? "#b08cff",
+  };
+}
+/** The settings of the motion a reference is an output of. */
+function openSource(from: string): void {
+  const by = rackOf(world.entities[selected]!.definition, from);
+  if (by !== undefined) openMotion(selected, by);
+}
+/** A change to the chosen entity's motion `rack`, with nothing left of what it no longer hears. A message if refused. */
+function editMotion(rack: string, change: (use: BehaviourUse) => BehaviourUse): string | undefined {
+  const live = world.entities[selected]!;
+  const use = motionAt(rack);
+  if (use === undefined) return undefined;
+  const left = tidied(live.definition, { ...live.definition, racks: { ...live.definition.racks, [rack]: change(use) } }, live.racks);
+  return tryRebuild(selected, { definition: left.definition, racks: [...left.racks] });
+}
+/** The amount of a link, wherever its row is: the motion it is a link of, which link, and how much it is. */
+interface AmountAt {
+  readonly rack: string;
+  readonly at: LinkAt;
+  readonly amount: number;
+  readonly span: number;
+  readonly mixes: boolean;
+}
+/** What changes each amount, as a property's row links it: `find` says which amount a key is of. */
+function amountsLinked(find: (key: string) => AmountAt | undefined, linked: (key: string) => void = () => {}): RowLinks {
+  const wiresOn = (key: string): readonly BehaviourWire[] => {
+    const found = find(key);
+    const use = found === undefined ? undefined : motionAt(found.rack);
+    return found === undefined || use === undefined ? [] : wiresAt(use, found.at);
+  };
+  /** What goes round for ever, or is in degrees, is no amount. */
+  const suited = (key: string, driver: Driver): boolean => {
+    if (driver.kind === "copy" || find(key) === undefined) return false;
+    const live = world.entities[selected]!;
+    const on = wiresOn(key);
+    if (driver.kind === "input" || driver.kind === "sound") return !on.some((wire) => wire.from === driver.input);
+    const motion = motionOf(live, driver);
+    return motion !== undefined && changesControls(motion) && (driver.kind !== "shared" || !on.some((wire) => rackOf(live.definition, wire.from) === driver.rack));
+  };
+  const edit = (key: string, change: (wires: readonly BehaviourWire[]) => readonly BehaviourWire[]) => {
+    const found = find(key);
+    return found === undefined ? undefined : editMotion(found.rack, (use) => withWires(use, found.at, change(wiresAt(use, found.at)), LIBRARY));
+  };
+  return {
+    has: (key) => find(key) !== undefined,
+    tags: (key) => {
+      const span = find(key)?.span ?? 1;
+      return wiresOn(key).map(({ from, amount }) => ({ ...sourceTag(from), amount, mixes: false, span: Math.max(span, Math.abs(amount) * 1.5) }));
+    },
+    others: () => [],
+    motions: (key) => trayChips().filter(({ driver }) => suited(key, driver)),
+    armed: (key) => {
+      const armed = tray?.current;
+      return armed !== undefined && suited(key, armed.driver) ? armed.chip.colour : undefined;
+    },
+    link: (key, chosen) => {
+      const chip = chosen === undefined ? undefined : trayChips().find((c) => c.key === chosen);
+      const armed = chip === undefined ? tray?.current : { chip, driver: chip.driver, label: chip.label };
+      const found = find(key);
+      const use = found === undefined ? undefined : motionAt(found.rack);
+      if (armed === undefined || found === undefined || use === undefined) return undefined;
+      const { driver } = armed;
+      // As on a property: a beat pulses and a hold swells, so the amount never jumps; a level is followed as it is.
+      const source = sourceOf(armed, use, (driver.kind === "input" || driver.kind === "sound") && driver.shape !== "moment" && driver.shape !== "span");
+      if (typeof source === "string") return source;
+      const wires = [...wiresAt(use, found.at), { from: source.from, amount: wireAmount(found.amount, found.span, found.mixes) }];
+      const refused = keepSource(found.rack, withWires(use, found.at, wires, LIBRARY), source, armed);
+      if (refused === undefined) linked(key);
+      return refused;
+    },
+    setAmount: (key, from, amount) => edit(key, (wires) => wires.map((wire) => (wire.from === from ? { ...wire, amount } : wire))),
+    unlink: (key, from) => edit(key, (wires) => wires.filter((wire) => wire.from !== from)),
+    open: openSource,
+  };
+}
 /** Which control's motions are open in a motion's card. */
 let controlPicked: string | undefined;
+/** Which row's motions are open in one part of the Inspector: a motion's card, or the lanes (""). */
+const pickingIn = (part: string): Picking => {
+  const start = `${selected}/${part}/`;
+  return {
+    get property() {
+      return controlPicked?.startsWith(start) === true ? controlPicked.slice(start.length) : undefined;
+    },
+    set: (key) => {
+      controlPicked = key === undefined ? undefined : start + key;
+      showPanels();
+    },
+  };
+};
 /** What plays each control of the chosen entity's motion `rack`, as a property's row links it (ui/link-rows.ts); a tag is what plays it, by its reference. */
 function controlsLinked(rack: string): { links: RowLinks; picking: Picking } {
-  const edit = (change: (use: BehaviourUse) => BehaviourUse): string | undefined => {
-    const live = world.entities[selected]!;
-    const use = motionAt(rack);
-    if (use === undefined) return undefined;
-    const left = tidied(live.definition, { ...live.definition, racks: { ...live.definition.racks, [rack]: change(use) } }, live.racks);
-    return tryRebuild(selected, { definition: left.definition, racks: [...left.racks] });
-  };
-  const key = (port: string) => `${selected}/${rack}/${port}`;
+  const edit = (change: (use: BehaviourUse) => BehaviourUse) => editMotion(rack, change);
   return {
-    picking: {
-      get property() {
-        const start = `${selected}/${rack}/`;
-        return controlPicked?.startsWith(start) === true ? controlPicked.slice(start.length) : undefined;
-      },
-      set: (port) => {
-        controlPicked = port === undefined ? undefined : key(port);
-        showPanels();
-      },
-    },
+    picking: pickingIn(rack),
     links: {
       has: () => true,
       tags: (port) => {
@@ -2283,17 +2525,10 @@ function controlsLinked(rack: string): { links: RowLinks; picking: Picking } {
         const use = motionAt(rack);
         const control = use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === port);
         if (use === undefined || control === undefined) return [];
-        return fedBy(use, port).map(({ from, amount }) => {
-          const by = rackOf(live.definition, from);
-          const chip = trayChips().find(({ driver }) => (by === undefined ? (driver.kind === "input" || driver.kind === "sound") && driver.input === from : driver.kind === "shared" && driver.rack === by));
-          const behaviour = by === undefined ? undefined : motionAt(by)?.behaviour;
-          return {
-            key: from, label: by ?? chip?.label ?? wordOf(from)?.label ?? propertyLabel(live, from),
-            icon: behaviour !== undefined ? expressionIcon(behaviour) : chip?.icon ?? "param",
-            colour: (behaviour === undefined ? chip?.colour : MOTION_COLOURS[behaviour]) ?? "#b08cff",
-            amount, mixes: false, span: controlSpan(control, amount),
-          };
-        });
+        return fedBy(use, port).map(({ from, amount, by }, i) => ({
+          ...sourceTag(from), amount, mixes: false, span: controlSpan(control, amount),
+          ...(by === undefined ? {} : { now: () => world.entities[selected]?.state.nodes[`${rack}+${port}.amount${i}.sum${by.length - 1}`]?.output }),
+        }));
       },
       others: () => [],
       motions: (port) => trayChips().filter(({ driver }) => changes(driver, rack, port)),
@@ -2308,10 +2543,15 @@ function controlsLinked(rack: string): { links: RowLinks; picking: Picking } {
       },
       setAmount: (port, from, amount) => edit((use) => setAdd(use, port, from, amount, LIBRARY)),
       unlink: (port, from) => edit((use) => cutFrom(use, port, from, LIBRARY)),
-      open: (from) => {
-        const by = rackOf(world.entities[selected]!.definition, from);
-        if (by !== undefined) openMotion(selected, by);
-      },
+      open: openSource,
+      amounts: amountsLinked((key) => {
+        const found = amountOf(key);
+        const use = motionAt(rack);
+        const control = found === undefined || use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === found.property);
+        // A beat is there or not: how hard is not a thing to change.
+        const add = control === undefined || control.shape === "moment" ? undefined : fedBy(use!, control.port).find((a) => a.from === found!.tag);
+        return add === undefined ? undefined : { rack, at: { port: control!.port, from: add.from }, amount: add.amount, span: controlSpan(control!, add.amount), mixes: false };
+      }),
     },
   };
 }
@@ -2492,7 +2732,7 @@ tray = attachTray(sceneView, {
     // A row is waiting for a motion: this one.
     const waiting = armed === undefined ? undefined : focusBar?.picking;
     if (armed !== undefined && waiting !== undefined) {
-      const refused = linkTo(selected, [{ component: waiting.slice(0, waiting.indexOf(".")), property: waiting, alone: true }], armed);
+      const refused = amountOf(waiting) !== undefined ? propertyAmounts.link(waiting) : linkTo(selected, [{ component: waiting.slice(0, waiting.indexOf(".")), property: waiting, alone: true }], armed);
       if (refused !== undefined) say(refused);
       tray!.disarm();
       return;
@@ -2753,7 +2993,7 @@ attachGestures(canvas, acts.hand, {
     const centre = origin();
     const scale = viewScale();
     const at = world.placed[name]!;
-    return { x: centre.x + at.x * scale, y: centre.y + at.y * scale, reach: Math.max(reachNow(name) * scale, 1) };
+    return { x: centre.x + at.x * scale, y: centre.y + at.y * scale, reach: Math.max(reachNow(name) * scale, 1), scale };
   },
   hit: (x, y) => {
     // Where each entity is on screen: the scene's origin plus its position. A

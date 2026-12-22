@@ -5,10 +5,13 @@
 // What feeds an input whole (`in`) reads here as an amount of 1 over 0; once
 // its amount is changed, or something else is added, it is written so.
 //
+// An amount can be changed too, on a control or on a property: a hold that
+// deepens a breath (`by`, `LinkAt`).
+//
 // All pure, for the tests: the rows are web/ui/link-rows.ts, the page's edits
 // in web/main.ts.
 
-import { inputShape, isBehaviour, type BehaviourAdd, type BehaviourUse, type EntityDefinition, type ExpressionInput, type RackDefinition, type Registry, type Shape } from "../../src/scene/index.ts";
+import { inputShape, isBehaviour, wiresOf, type BehaviourAdd, type BehaviourUse, type BehaviourWire, type EntityDefinition, type ExpressionInput, type RackDefinition, type Registry, type Shape } from "../../src/scene/index.ts";
 
 /** One input of a motion, as its row shows it. */
 export interface Control {
@@ -93,10 +96,49 @@ export const controlSpan = (control: Control, amount: number): number => Math.ma
 /** The rack whose output `from` names, if it is one's. */
 export const rackOf = (definition: EntityDefinition, from: string): string | undefined => Object.keys(definition.racks ?? {}).find((rack) => from.startsWith(`${rack}.`));
 
-/** The motions `rack` plays, by name, with the controls it is on. */
-export function playedBy(definition: EntityDefinition, rack: string): { readonly rack: string; readonly port: string }[] {
-  return Object.entries(definition.racks ?? {}).flatMap(([other, use]) => (!isBehaviour(use) ? [] : Object.keys({ ...use.in, ...use.adds }).filter((port) => fedBy(use, port).some((add) => add.from.startsWith(`${rack}.`))).map((port) => ({ rack: other, port }))));
+/** What `rack` plays in the entity's motions, by name: a control, or the amount of a link on a control or on a property (`to`). */
+export function playedBy(definition: EntityDefinition, rack: string): { readonly rack: string; readonly port?: string; readonly to?: string }[] {
+  const from = (wires: readonly BehaviourWire[] = []) => wires.some((wire) => wire.from.startsWith(`${rack}.`));
+  return Object.entries(definition.racks ?? {}).flatMap(([other, use]) => (!isBehaviour(use) ? [] : [
+    ...Object.keys({ ...use.in, ...use.adds }).filter((port) => fedBy(use, port).some((add) => from([add]) || from(add.by))).map((port) => ({ rack: other, port })),
+    ...use.moves.filter((move) => from(move.by)).map((move) => ({ rack: other, to: move.to })),
+  ]));
 }
+
+/** `use` with only the sources that `stays` lets stay; itself if all do. */
+export function withSources(use: BehaviourUse, stays: (from: string) => boolean): BehaviourUse {
+  if (wiresOf(use).every((wire) => stays(wire.from))) return use;
+  const keep = <T extends { readonly by?: readonly BehaviourWire[] }>(item: T): T => {
+    const { by, ...rest } = item;
+    const left = by?.filter((wire) => stays(wire.from)) ?? [];
+    return (left.length === 0 ? rest : { ...rest, by: left }) as T;
+  };
+  let left: BehaviourUse = { ...use, moves: use.moves.map(keep) };
+  for (const [port, adds] of Object.entries(use.adds ?? {})) left = withAdds(left, port, adds.filter((add) => stays(add.from)).map(keep));
+  return left;
+}
+
+/** A link of a motion, by what it is on: a property (each of a colour's channels), or one of its own controls, by the source. */
+export type LinkAt = { readonly to: readonly string[] } | { readonly port: string; readonly from: string };
+
+/** What changes the amount of that link. */
+export const wiresAt = (use: BehaviourUse, at: LinkAt): readonly BehaviourWire[] =>
+  ("to" in at ? use.moves.find((move) => at.to.includes(move.to)) : fedBy(use, at.port).find((add) => add.from === at.from))?.by ?? [];
+
+/** `use` with `wires` changing the amount of that link. */
+export function withWires(use: BehaviourUse, at: LinkAt, wires: readonly BehaviourWire[], registry: Registry): BehaviourUse {
+  const wired = <T extends { readonly by?: readonly BehaviourWire[] }>(item: T): T => {
+    const { by: _, ...rest } = item;
+    return (wires.length === 0 ? rest : { ...rest, by: wires }) as T;
+  };
+  if ("to" in at) return { ...use, moves: use.moves.map((move) => (at.to.includes(move.to) ? wired(move) : move)) };
+  // What feeds a control whole has an amount of its own first.
+  const own = use.in?.[at.port] === at.from ? setAdd(use, at.port, at.from, 1, registry) : use;
+  return withAdds(own, at.port, (own.adds?.[at.port] ?? []).map((add) => (add.from === at.from ? wired(add) : add)));
+}
+
+/** What a wire on an amount starts at: as much again at its fullest; for one already all of a mix, as much less. */
+export const wireAmount = (amount: number, span: number, mixes: boolean): number => (mixes && amount > 0.5 ? -amount : +(Math.abs(amount) || span / 4).toPrecision(2));
 
 /**
  * `after`, an edit of `before` that took racks or links away, without what
@@ -111,11 +153,7 @@ export function tidied(before: EntityDefinition, after: EntityDefinition, racks:
     more = false;
     for (const [rack, use] of Object.entries(kept)) {
       if (!isBehaviour(use)) continue;
-      let left = use;
-      for (const [port, adds] of Object.entries(use.adds ?? {})) {
-        const stay = adds.filter((add) => !gone.some((g) => add.from.startsWith(`${g}.`)));
-        if (stay.length < adds.length) left = withAdds(left, port, stay);
-      }
+      const left = withSources(use, (from) => !gone.some((g) => from.startsWith(`${g}.`)));
       if (left !== use) {
         kept[rack] = left;
         more = changed = true;

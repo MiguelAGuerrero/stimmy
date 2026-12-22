@@ -55,6 +55,7 @@
 import { isLoopOwner, soundSource, type Act, type Acts, type Target } from "../acts.ts";
 import { advance, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, SHORTEST_LOOP, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
 import { catchAct, caught, ontoBar, periodFor, pulseOf, retime, startCatch, type Catch } from "../sources/catch.ts";
+import type { Place } from "./hand.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { createLoopEditor, LONG_PRESS } from "./loop-editor.ts";
 import { busy, createFx, dueTimed, ECHO_FEEDBACK, ECHO_GAP, echoOut, endRepeat, endRepeats, forgetEchoes, hear, hearEcho, hearRoll, passes, pending, retune, ROLL, setRoll, type Given } from "../sources/fx.ts";
@@ -112,7 +113,13 @@ const AUDITION = "pad audition";
 
 /** A thing the pad plays: a shape (one entity, or a group's copies) or a sound. */
 export type Thing =
-  | { readonly key: string; readonly name: string; readonly entities: readonly string[] }
+  | {
+      readonly key: string;
+      readonly name: string;
+      readonly entities: readonly string[];
+      /** Where its copies are, from its middle, for one where a touch lands matters: its zone is a map of them. */
+      readonly map?: () => readonly Place[];
+    }
   | { readonly key: string; readonly name: string; readonly sound: string };
 
 export interface LooperHooks {
@@ -556,6 +563,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     ring?: Ring;
     /** Fingers (or a key) down on it now, by owner, each with its pending hold. */
     readonly presses: Map<string, number | undefined>;
+    /** Its copies drawn where they are, for a thing with a map; `fit` is how its places lie on it (`onZone`). */
+    readonly map: SVGSVGElement;
+    fit?: { readonly scale: number; readonly x: number; readonly y: number };
+    /** Where each finger landed on the thing, for a hold to give too. */
+    readonly landed: Map<string, Place>;
     /** After its loop was let go: how to bring it back, for a while. */
     undoing?: { run: () => void; timer: number };
   }
@@ -571,7 +583,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     return sound === undefined ? undefined : zones.has(`sound:${sound}`) ? `sound:${sound}` : undefined;
   };
   /** A press on a zone, under `owner`: a sound starts; a shape is tapped, then held after HOLD_FOR. */
-  const pressZone = (zone: Zone, owner: string) => {
+  const pressZone = (zone: Zone, owner: string, place?: Place) => {
     if (zone.presses.has(owner)) return;
     // The clock may have rested with the page: it carries on from here.
     if (rings.length === 0 && !busy(fx) && catching === undefined) wallAt = seconds();
@@ -587,13 +599,15 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       return;
     }
     const { tap, hold } = hooks.touch;
-    for (const entity of thing.entities) acts.hand.set(entity, tap, owner, true, 1);
+    if (place === undefined) zone.landed.delete(owner);
+    else zone.landed.set(owner, place);
+    for (const entity of thing.entities) acts.hand.set(entity, tap, owner, true, 1, place);
     zone.presses.set(owner, window.setTimeout(() => {
       if (!zone.presses.has(owner)) return;
       zone.presses.set(owner, undefined);
       for (const entity of thing.entities) {
         acts.hand.set(entity, tap, owner, false);
-        acts.hand.set(entity, hold, owner, true, 1);
+        acts.hand.set(entity, hold, owner, true, 1, place);
       }
     }, HOLD_FOR));
   };
@@ -614,8 +628,54 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       acts.hand.set(entity, hold, owner, false);
     }
   };
+  /** A zone's map drawn: each copy a dot, all of them fitted to the zone, a pixel of the scene the same both ways. */
+  const drawMap = (zone: Zone) => {
+    const points = "map" in zone.thing ? zone.thing.map?.() : undefined;
+    zone.element.classList.toggle("mapped", points !== undefined);
+    if (points === undefined || points.length === 0) {
+      zone.fit = undefined;
+      zone.map.replaceChildren();
+      return;
+    }
+    const [width, height] = [zone.element.clientWidth, zone.element.clientHeight];
+    if (width === 0) return;
+    const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const scale = Math.min((width - 32) / Math.max(right - left, 1), (height - 28) / Math.max(bottom - top, 1), 4);
+    zone.fit = { scale, x: width / 2 - ((left + right) / 2) * scale, y: height / 2 - ((top + bottom) / 2) * scale };
+    const d = points.map((p) => `M${(p.x * scale + zone.fit!.x).toFixed(1)} ${(p.y * scale + zone.fit!.y).toFixed(1)}h0`).join("");
+    let dots = zone.map.querySelector("path");
+    if (dots === null) zone.map.append((dots = document.createElementNS(SVG, "path")));
+    if (dots.getAttribute("d") !== d) dots.setAttribute("d", d);
+    dots.classList.toggle("fine", points.length > 60);
+  };
+  /** Where on its thing a touch at (x, y) of the page lands, for a zone that is a map. */
+  const onZone = (zone: Zone, clientX: number, clientY: number): Place | undefined => {
+    drawMap(zone);
+    if (zone.fit === undefined) return undefined;
+    const box = zone.element.getBoundingClientRect();
+    const { scale, x, y } = zone.fit;
+    return { x: (clientX - box.left - zone.element.clientLeft - x) / scale, y: (clientY - box.top - zone.element.clientTop - y) / scale };
+  };
+  // Every touch that lands shows on its map where it did: a finger's, on the scene or the pad, a loop's, an echo's.
+  acts.listen((act) => {
+    if (!act.down || !("entity" in act.target) || act.target.place === undefined || act.target.input !== hooks.touch.tap) return;
+    const zone = zones.get(zoneByEntity.get(act.target.entity) ?? "");
+    if (zone?.fit === undefined) return;
+    const { place } = act.target;
+    const mark = document.createElementNS(SVG, "circle");
+    mark.setAttribute("cx", (place.x * zone.fit.scale + zone.fit.x).toFixed(1));
+    mark.setAttribute("cy", (place.y * zone.fit.scale + zone.fit.y).toFixed(1));
+    mark.setAttribute("r", "14");
+    mark.addEventListener("animationend", () => mark.remove());
+    zone.map.append(mark);
+    while (zone.map.childElementCount > 9) zone.map.children[1]!.remove();
+  });
   const makeZone = (thing: Thing): Zone => {
     const element = el("div", "pad-zone");
+    const map = document.createElementNS(SVG, "svg");
+    map.setAttribute("class", "zone-map");
+    map.setAttribute("aria-hidden", "true");
     element.tabIndex = 0;
     element.setAttribute("role", "button");
     const label = el("span", "zone-name");
@@ -632,14 +692,14 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     catchSvg.style.display = "none";
     const undo = el("button", "zone-undo", "↶ Undo");
     undo.hidden = true;
-    element.append(label, badge, marksBox, ringButton, catchSvg, undo);
-    const zone: Zone = { thing, element, label, badge, ringButton, marks, catching: catchSvg, undo, presses: new Map() };
+    element.append(map, label, badge, marksBox, ringButton, catchSvg, undo);
+    const zone: Zone = { thing, element, label, badge, ringButton, marks, catching: catchSvg, undo, presses: new Map(), map, landed: new Map() };
     // A finger anywhere on it but its buttons plays it, as the finger comes down.
     element.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || (event.target as Element).closest("button") !== null) return;
       event.preventDefault();
       element.setPointerCapture(event.pointerId);
-      pressZone(zone, `pad ${event.pointerId}`);
+      pressZone(zone, `pad ${event.pointerId}`, onZone(zone, event.clientX, event.clientY));
     });
     const lift = (event: PointerEvent) => liftZone(zone, `pad ${event.pointerId}`);
     element.addEventListener("pointerup", lift);
@@ -661,9 +721,21 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   };
   /** The zones as the things are now: made, kept or taken away, in order. */
   let thingsLook = "";
+  let mappedAt = 0;
   const showZones = () => {
     const things = hooks.things();
     const look = things.map((t) => `${t.key}\u0000${t.name}\u0000${"sound" in t ? t.sound : t.entities.length}`).join("\u0001");
+    // Where its copies are now: a group may turn, or the zone change its size.
+    const at = performance.now();
+    if (look !== thingsLook || at - mappedAt > 100) {
+      mappedAt = at;
+      for (const thing of things) {
+        const zone = zones.get(thing.key);
+        if (zone === undefined) continue;
+        zone.thing = thing;
+        drawMap(zone);
+      }
+    }
     if (look === thingsLook) return;
     thingsLook = look;
     const wanted = new Set(things.map((t) => t.key));
@@ -691,6 +763,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const count = things.length;
     container.style.setProperty("--zone-columns-wide", String(count <= 5 ? Math.max(count, 1) : Math.min(Math.ceil(count / 2), 6)));
     emptyPad.hidden = things.length > 0;
+    // Laid out now: the page may rest before another frame.
+    for (const thing of things) drawMap(zones.get(thing.key)!);
   };
 
   // ---- Rings: each zone's loop ----
@@ -954,7 +1028,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const { thing } = zone;
     if ("sound" in thing) return [{ target: { source: soundSource(thing.sound) }, down: true, owner: "pad" }];
     // A press not yet a hold is given as it becomes one.
-    return [...zone.presses].filter(([, timer]) => timer === undefined).flatMap(([owner]) => thing.entities.map((entity): Act => ({ target: { entity, input: hooks.touch.hold }, down: true, owner, value: 1 })));
+    return [...zone.presses].filter(([, timer]) => timer === undefined).flatMap(([owner]) => thing.entities.map((entity): Act => {
+      const place = zone.landed.get(owner);
+      return { target: { entity, input: hooks.touch.hold, ...(place === undefined ? {} : { place }) }, down: true, owner, value: 1 };
+    }));
   };
 
   /** `button` gives the zone in hand an effect: tapped, it stays until tapped again; held, only while held. */

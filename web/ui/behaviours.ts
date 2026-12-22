@@ -213,7 +213,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   line1.append(icon("chev", "sep"));
   const moved = targets.filter((knob) => moves(use, knob));
   const plays = playedBy(live.definition, name);
-  line1.append(el("span", "to", [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...plays.map((p) => `${p.rack} ${p.port}`)].join(", ") || "nothing"));
+  line1.append(el("span", "to", [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...plays.map((p) => `${p.rack} ${p.port ?? `on ${knobPages(live, registry, true).flatMap((page) => page.knobs).find((knob) => (knob.channels ?? [knob.property]).includes(p.to!))?.label ?? p.to}`}`)].join(", ") || "nothing"));
   line1.title = `${expression?.label ?? use.behaviour}`;
   const badge = el("span", "badge", icon(expressionIcon(use.behaviour)));
   const what = el("span", "what", el("b", "", name), line1);

@@ -1,0 +1,221 @@
+// Reach: which of a group's copies hear an input, and when
+// (docs/mockups/who-and-order.html, docs/stack-plan.md).
+//
+// A group (an arrangement) may say, for each input it hears, *who* answers it
+// and in what *order*. Each copy then hears the input for itself: not at all
+// if it is not picked, else later by its place in the order. What a copy does
+// with what it hears is its expressions' business: they play as they would
+// for the whole group, one of each a copy, and cannot tell they were picked
+// or delayed. A lighting console's phase spread over a selection.
+//
+// Who and order are formulas of the copy's numbers and of the touch, given or
+// from the library. They are worked out once, as a touch lands; from then the
+// touch's values are kept, a step each, and each copy reads them as they were.
+//
+//   the copy    x y (where it is at rest), i n t u hash, and `far`, how far
+//               the farthest copy is from the middle
+//   the touch   tx ty (where it landed: the middle if nowhere), `tap` (how
+//               many came before it) and `nearest` (the copy it is nearest)
+
+import type { Link, Property } from "../core/index.ts";
+import { evaluate, hash, type Formula, type Scope } from "./formula.ts";
+import { mergeBy, type Shape } from "./inputs.ts";
+import type { EntryUse } from "./arrange.ts";
+import type { Registry } from "./entity.ts";
+
+/** How one input reaches a group's copies. */
+export interface Reach {
+  /** The copies that hear it: a `who` or `select` entry's use, or a formula that is not 0 for them. All if absent. */
+  readonly who?: Formula | EntryUse;
+  /** When each hears it, 0 for the first to 1 for the last: an `order` entry's use, or a formula. Together if absent. */
+  readonly order?: Formula | EntryUse;
+  /** Seconds from the first to the last. */
+  readonly over?: number;
+}
+
+/** What an `order` entry makes. */
+export interface OrderMade {
+  readonly order: Formula;
+}
+
+/** Seconds from first to last, unless a reach says. */
+export const REACH_OVER = 0.8;
+/** The longest a copy may wait, in seconds: how much of an input is kept. */
+const LONGEST = 10;
+/** The most touches travelling through a group at once, for one input: past it the oldest is let go. */
+const TOUCHES = 16;
+
+/** One input's reach through one group, as an expanded definition keeps it. */
+export interface Reached {
+  readonly arrangement: string;
+  readonly input: string;
+  readonly reach: Reach;
+  /** The group's path: a touch is worked out in its frame. */
+  readonly path: string;
+  /** Each copy's numbers at rest. */
+  readonly copies: readonly Scope[];
+}
+
+/** An expression played a copy at a time: which copies' inputs it hears, and where each of its moves goes. */
+export interface Spread {
+  readonly copies: number;
+  /** Each input that reaches the copies on their own, and what copy `i` hears it as (`heardBy`). */
+  readonly inputs: readonly string[];
+  readonly arrangement: string;
+  /** The properties each copy has for itself: a move of one goes to each copy's (`ownOf`). */
+  readonly own: ReadonlySet<string>;
+}
+
+/** What reaches add to a definition when it is expanded: made afresh each time, never kept. */
+export interface ReachedParts {
+  readonly inputs: readonly Reached[];
+  /** By rack: the groups whose copies each play it for themselves. */
+  readonly racks: Readonly<Record<string, readonly Spread[]>>;
+  /** Each copy's own version of what they move, and the links that start it from the group's. */
+  readonly properties: Readonly<Record<string, Property>>;
+  readonly links: readonly Link[];
+}
+
+/** What copy `i` (from 0) of `arrangement` hears `input` as. */
+export const heardBy = (arrangement: string, i: number, input: string): string => `~${arrangement}/${i + 1}/${input}`;
+/** Copy `i`'s own version of the property `ref`. */
+export const ownOf = (arrangement: string, i: number, ref: string): string => `~${arrangement}/${i + 1}/${ref}`;
+
+/** A `who` or an `order` as a formula, and its knobs. */
+function meant(what: Formula | EntryUse, registry: Registry): { readonly formula: Formula; readonly knobs: Scope } {
+  if (typeof what !== "object") return { formula: what, knobs: {} };
+  const entry = Object.hasOwn(registry.entries ?? {}, what.use) ? registry.entries![what.use]! : undefined;
+  if (entry === undefined) throw new Error(`no library entry is called "${what.use}"`);
+  const makes = entry.makes as { readonly where?: Formula; readonly order?: Formula; readonly set?: unknown };
+  const formula = makes.order ?? (makes.set === undefined ? makes.where : undefined);
+  if (formula === undefined) throw new Error(`"${what.use}" says neither who answers nor in what order`);
+  const knobs: Record<string, number> = {};
+  for (const [knob, spec] of Object.entries(entry.knobs ?? {})) knobs[knob] = Math.min(spec.max, Math.max(spec.min, Number(what.knobs?.[knob] ?? spec.default)));
+  return { formula, knobs };
+}
+
+/** Where a touch landed, in the frame of the group's path; `tap`, how many came before. */
+export interface Landed {
+  readonly x: number;
+  readonly y: number;
+  readonly tap: number;
+}
+
+/**
+ * When each copy hears a touch, in seconds after the first that does; -1 for
+ * one that does not. So a lone copy answers at once, wherever it is.
+ */
+export function waitsOf(reach: Reach, copies: readonly Scope[], landed: Landed, registry: Registry): number[] {
+  let far = 0;
+  let nearest = 0;
+  let least = Infinity;
+  copies.forEach((copy, i) => {
+    far = Math.max(far, Math.hypot(copy.x!, copy.y!));
+    const away = Math.hypot(copy.x! - landed.x, copy.y! - landed.y);
+    if (away < least) [least, nearest] = [away, i];
+  });
+  const who = meant(reach.who ?? 1, registry);
+  const order = meant(reach.order ?? 0, registry);
+  const over = Math.min(LONGEST, Math.max(0, reach.over ?? REACH_OVER));
+  const touch = { tx: landed.x, ty: landed.y, tap: landed.tap, nearest, far: far || 1 };
+  let first = Infinity;
+  const waits = copies.map((copy) => {
+    if (evaluate(who.formula, { ...who.knobs, ...copy, ...touch }) === 0) return -1;
+    const wait = Math.min(1, Math.max(0, evaluate(order.formula, { ...order.knobs, ...copy, ...touch }))) * over;
+    first = Math.min(first, wait);
+    return wait;
+  });
+  return waits.map((wait) => (wait < 0 ? -1 : wait - first));
+}
+
+/** Throws if a reach cannot be worked out: as its group is made, not at the first touch. */
+export function checkReach(reach: Reach, copies: readonly Scope[], registry: Registry): void {
+  waitsOf(reach, copies, { x: 0, y: 0, tap: 0 }, registry);
+}
+
+/** The numbers a formula of who or order reads of each copy at rest. */
+export const copyScope = (at: { readonly x: number; readonly y: number }, i: number, n: number): Scope => ({ x: at.x, y: at.y, i, n, t: i / n, u: n > 1 ? i / (n - 1) : 0, hash: hash(i) });
+
+/** A touch (or a stretch of sound) on its way through a group. */
+interface Travelling {
+  /** Whose it is, so two fingers travel apart. */
+  readonly by: string;
+  /** Steps each copy waits; -1 for one that never hears it. */
+  readonly waits: readonly number[];
+  readonly longest: number;
+  /** Its value at each step since `from` steps after it began. */
+  readonly values: number[];
+  from: number;
+  /** Steps since it began. */
+  age: number;
+  ended: boolean;
+}
+
+/** One input's reach through one group, running. */
+export interface Reaching {
+  readonly touches: Travelling[];
+  /** How many have come. */
+  count: number;
+}
+
+/** An input given this step, by whom, and where it landed in the group's frame. */
+export interface Given {
+  readonly by: string;
+  readonly value: number;
+  readonly at?: { readonly x: number; readonly y: number };
+}
+
+/**
+ * One step: what is `given` now begins or goes on travelling, and `heard`
+ * gets what each copy hears of it, under its own name (`heardBy`).
+ */
+export function travel(reached: Reached, running: Reaching, given: readonly Given[], shape: Shape | undefined, heard: Record<string, number>, dt: number, registry: Registry): void {
+  const { touches } = running;
+  const now = new Map<string, Given>();
+  for (const one of given) {
+    if (one.value === 0) continue;
+    const had = now.get(one.by);
+    now.set(one.by, had === undefined ? one : { ...had, value: mergeBy(shape, had.value, one.value) });
+  }
+  for (const touch of touches) {
+    if (touch.ended) continue;
+    const goes = now.get(touch.by);
+    if (goes === undefined) touch.ended = true;
+    else {
+      touch.values.push(goes.value);
+      now.delete(touch.by);
+    }
+  }
+  for (const [by, one] of now) {
+    const waits = waitsOf(reached.reach, reached.copies, { x: one.at?.x ?? 0, y: one.at?.y ?? 0, tap: running.count++ }, registry).map((wait) => (wait < 0 ? -1 : Math.round(wait / dt)));
+    touches.push({ by, waits, longest: Math.max(0, ...waits), values: [one.value], from: 0, age: 0, ended: false });
+    if (touches.length > TOUCHES) touches.shift();
+  }
+  for (let i = 0; i < reached.copies.length; i++) {
+    let value: number | undefined;
+    for (const touch of touches) {
+      const wait = touch.waits[i]!;
+      if (wait < 0) continue;
+      const was = touch.values[touch.age - wait - touch.from];
+      if (was !== undefined) value = mergeBy(shape, value, was);
+    }
+    if (value !== undefined) heard[heardBy(reached.arrangement, i, reached.input)] = value;
+  }
+  for (let k = touches.length - 1; k >= 0; k--) {
+    const touch = touches[k]!;
+    touch.age++;
+    // Every copy has heard the last of it.
+    if (touch.ended && touch.age - touch.from > touch.longest + touch.values.length) touches.splice(k, 1);
+    // A long one (a sound's level) keeps only what is still to be heard.
+    else if (touch.values.length > 2 * touch.longest + 2400) {
+      const past = touch.values.length - touch.longest - 1;
+      touch.values.splice(0, past);
+      touch.from += past;
+    }
+  }
+}
+
+/** `value` (a rack's input) with each reached input named as copy `i` hears it. */
+export function asHeard<T extends string | number>(value: T, spread: Spread, i: number): T {
+  return (typeof value === "string" && spread.inputs.includes(value) ? heardBy(spread.arrangement, i, value) : value) as T;
+}

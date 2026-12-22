@@ -454,12 +454,12 @@ export function pathPreview(name: string, registry: Registry): SVGSVGElement | u
   return svg;
 }
 
-export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void): HTMLElement {
+export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void, instead: (entry: string) => boolean = () => false): HTMLElement {
   const box = el("div", "apply");
   for (const [group, label] of STEP_GROUPS) {
     const row = el("div", "apply-row", el("span", "apply-name", label));
     for (const [name, entry] of entriesIn(ui.registry, group)) {
-      const chip = smallButton(name, `${label}: ${entry.about}`, () => apply(applyEntry(root, name, ui.registry)), "chip apply-chip");
+      const chip = smallButton(name, `${label}: ${entry.about}`, () => void (instead(name) || apply(applyEntry(root, name, ui.registry))), "chip apply-chip");
       if (group === "place") {
         const preview = pathPreview(name, ui.registry);
         if (preview !== undefined) chip.prepend(preview);
@@ -484,8 +484,8 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     status.textContent = refused ?? "";
     return refused;
   };
-  const { parent, layer, path, ...made } = root;
-  const keep = (changed: Made) => apply({ ...(changed as ArrangementRoot), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(path === undefined ? {} : { path }) });
+  const { parent, layer, path, reach, ...made } = root;
+  const keep = (changed: Made) => apply({ ...(changed as ArrangementRoot), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) });
   // Its path (docs/path-plan.md): how far along it the copies sit; its place, turn and scale are its own lanes.
   const pathBox = el("div", "path-settings");
   if (Object.hasOwn(definition.components ?? {}, pathName(name))) {

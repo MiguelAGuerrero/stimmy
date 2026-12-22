@@ -98,7 +98,8 @@ test("no arrangement makes more than the budget", () => {
 test("every composition and shape in the library expands, every place, turn and vary entry runs, and each knob default is in its range", () => {
   for (const [name, entry] of Object.entries(ENTRIES)) {
     for (const [knob, spec] of Object.entries(entry.knobs ?? {})) assert.ok(spec.default >= spec.min && spec.default <= spec.max, `${name}.${knob}`);
-    const root = entry.group === "shape" || entry.group === "composition" ? { use: name } : { count: 7, steps: [entry.group === "select" ? { set: { x: 5 }, where: { use: name } } : { use: name }], each: { d: { kind: "disc" } } };
+    const reaches = entry.group === "who" || entry.group === "order";
+    const root = entry.group === "shape" || entry.group === "composition" ? { use: name } : reaches ? { count: 7, steps: [{ use: "ring" }], reach: { hit: { [entry.group]: { use: name } } }, each: { d: { kind: "disc" } } } : { count: 7, steps: [entry.group === "select" ? { set: { x: 5 }, where: { use: name } } : { use: name }], each: { d: { kind: "disc" } } };
     const out = arrange("x", root, LIBRARY);
     assert.ok(Object.keys(out).length > 0, name);
     for (const use of Object.values(out)) for (const [key, value] of Object.entries(use.properties ?? {})) assert.ok(Number.isFinite(value.rest), `${name}: ${key}`);

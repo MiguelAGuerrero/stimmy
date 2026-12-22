@@ -43,13 +43,14 @@
 // changes the result.
 
 import { carryLanes, carryState, compile, createLanes, createState, finiteInput, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Source, type State } from "../core/index.ts";
-import { buildRack, expandRepeats, instantiate, isBehaviour, isMapping, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
+import { buildRack, expandRepeats, instantiate, isBehaviour, isMapping, eventRules, wiresOf, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
 import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
 import { mergeBy, rangeOfShape, reaches, shapingPatch, SHAPES, SIGNAL, type InputDefinitions, type Signal } from "./inputs.ts";
 import type { Patch } from "../core/index.ts";
-import { buildNodes } from "./entity.ts";
+import { buildNodes, layout } from "./entity.ts";
+import { travel, type Given, type Reached, type Reaching } from "./reach.ts";
 
 /** A point in the scene, in CSS pixels; y points down. */
 export interface Position {
@@ -191,6 +192,8 @@ export interface Scene {
   pending: Signal[];
   /** Each shaped input's stream, by entity and input: its shaping's patch and memory. */
   readonly shaped: Record<string, Record<string, { readonly patch: Patch; readonly state: State }>>;
+  /** What is on its way through the entities' groups, by entity and by group and input. */
+  readonly reaching: Record<string, Record<string, Reaching>>;
   /** Instances a spawn cut short during the last step: each announces "ended" on the next. */
   cut: { readonly entity: string; readonly instance: number }[];
   /** Seconds the scene has run: every event is stamped with it. */
@@ -257,7 +260,7 @@ function hearsOf(definition: EntityDefinition, feed: Patch | undefined, racks: r
     // A behaviour played straight by a scene's input (a hold, a beat, one sound's marks): a bare name
     // that is none of the entity's own nodes, properties or parameters.
     if (use !== undefined && isBehaviour(use)) {
-      for (const from of [...Object.values(use.in ?? {}), ...Object.values(use.adds ?? {}).flatMap((adds) => adds.map((add) => add.from))]) {
+      for (const from of [...Object.values(use.in ?? {}), ...wiresOf(use).map((wire) => wire.from)]) {
         if (typeof from !== "string" || /[.=]/.test(from)) continue;
         if (Object.hasOwn(definition.nodes ?? {}, from) || Object.hasOwn(definition.properties ?? {}, from) || Object.hasOwn(definition.racks ?? {}, from)) continue;
         heard.add(from);
@@ -518,7 +521,7 @@ export function createScene(written: SceneDefinition, registry: Registry, option
       placed: pool.instances.map(() => template.position),
     };
   }
-  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, cut: [], time: 0, placed: {}, ...(definition.root === undefined ? {} : { root: definition.root }) };
+  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, reaching: {}, cut: [], time: 0, placed: {}, ...(definition.root === undefined ? {} : { root: definition.root }) };
   if (options.lanes !== false) {
     for (const [name, placement] of Object.entries(written.entities)) {
       if (placement.repeat === undefined) continue;
@@ -702,6 +705,38 @@ export function gather(scene: Scene, signals: readonly Signal[]): Record<string,
   return heard;
 }
 
+/** What each copy of the entity's groups hears for itself this step, into `heard` (src/scene/reach.ts). Raw: an input's shaping is the entity's. */
+function reachCopies(scene: Scene, name: string, reached: readonly Reached[], signals: readonly Signal[], heard: Record<string, number>, dt: number): void {
+  const running = (scene.reaching[name] ??= {});
+  const keyOf = (one: Reached) => JSON.stringify([one.arrangement, one.input]);
+  for (const key in running) if (!reached.some((one) => keyOf(one) === key)) delete running[key];
+  let places: ReturnType<typeof layout> | undefined;
+  for (const one of reached) {
+    const key = keyOf(one);
+    const going = (running[key] ??= { touches: [], count: 0 });
+    // Fewer or more copies than when they set out: nothing still on its way fits.
+    if (going.touches.some((touch) => touch.waits.length !== one.copies.length)) going.touches.length = 0;
+    const given: Given[] = [];
+    for (const signal of signals) {
+      if (signal.input !== one.input || signal.value === 0 || !Number.isFinite(signal.value) || !reaches(signal, name)) continue;
+      let at: Given["at"];
+      if (signal.place !== undefined) {
+        // Into the frame of the group's path, as it is now.
+        const live = scene.entities[name]!;
+        places ??= layout(live.definition, live.state.values, scene.registry);
+        const path = places[one.path];
+        const [x, y] = [signal.place.x - (path?.x ?? 0), signal.place.y - (path?.y ?? 0)];
+        const turn = (-(path?.angle ?? 0) * Math.PI) / 180;
+        const scale = path?.scale || 1;
+        at = { x: (x * Math.cos(turn) - y * Math.sin(turn)) / scale, y: (x * Math.sin(turn) + y * Math.cos(turn)) / scale };
+      }
+      given.push({ by: signal.by ?? "", value: signal.value, ...(at === undefined ? {} : { at }) });
+    }
+    if (given.length === 0 && going.touches.length === 0) continue;
+    travel(one, going, given, Object.hasOwn(scene.inputs, one.input) ? scene.inputs[one.input]!.shape : undefined, heard, dt, scene.registry);
+  }
+}
+
 /** `heard`, with each input that has shaping stepped through its stream for that entity. */
 function shape(scene: Scene, name: string, heard: Record<string, number>, dt: number): Record<string, number> {
   const listens = scene.entities[name]!.hears;
@@ -797,6 +832,11 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
   const given = scene.pending;
   if (given.length > 0) scene.pending = [];
   const heard = gather(scene, given.length === 0 ? signals : [...signals, ...given]);
+  for (const name in scene.entities) {
+    const { reached } = scene.entities[name]!.definition;
+    if (reached === undefined) delete scene.reaching[name];
+    else reachCopies(scene, name, reached.inputs, given.length === 0 ? signals : [...signals, ...given], heard[name]!, dt);
+  }
   const cut = scene.cut;
   if (cut.length > 0) scene.cut = [];
   scene.time += dt;
@@ -902,6 +942,7 @@ export function exposedInto(scene: Scene, name: string, out: Record<string, numb
 /** True when stepping again, with the same inputs, would change nothing in the scene. */
 export function isSceneSettled(scene: Scene): boolean {
   if (scene.pending.length > 0 || scene.cut.length > 0) return false;
+  for (const name in scene.reaching) for (const key in scene.reaching[name]) if (scene.reaching[name]![key]!.touches.length > 0) return false;
   for (const name in scene.entities) {
     if (Object.hasOwn(scene.copies, name)) continue;
     const entity = scene.entities[name]!;

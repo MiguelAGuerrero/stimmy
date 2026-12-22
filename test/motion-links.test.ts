@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, stepScene, type BehaviourUse, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { withoutComponent } from "../web/ui/compose.ts";
-import { addsTo, controlsOf, cutFrom, fedBy, playPort, setAdd, setBase, tidied } from "../web/ui/motion-links.ts";
+import { followSizes } from "../web/ui/links.ts";
+import { addsTo, controlsOf, cutFrom, fedBy, playPort, setAdd, setBase, tidied, playedBy, wireAmount, wiresAt, withWires } from "../web/ui/motion-links.ts";
 
 const DT = 1 / 120;
 const drive = (more: Partial<BehaviourUse> = {}): BehaviourUse => ({ behaviour: "drives", on: "gear", in: { by: "hold" }, moves: [{ to: "gear.angle", scale: 360 }], ...more });
@@ -132,4 +133,91 @@ test("the shape taken away takes its drive and what only played that", () => {
   const left = withoutComponent(other, ["drive", "grow"], "gear", LIBRARY);
   assert.deepEqual(left.racks, ["drive", "grow"]);
   assert.deepEqual(left.definition.racks!.drive, { ...drive(), on: "dot", moves: [] });
+});
+
+const gear = (racks: EntityDefinition["racks"]) => {
+  const definition = entity(racks);
+  const scene: SceneDefinition = { inputs: { hold: { shape: "span" }, level: { shape: "level" } }, entities: { e: { definition, racks: Object.keys(racks!), position: { x: 0, y: 0 } } } };
+  const made = createScene(scene, LIBRARY);
+  return {
+    hears: made.entities.e!.hears,
+    run: (seconds: number, given: Record<string, number> = {}) => {
+      for (let i = 0; i < Math.round(seconds / DT); i++) stepScene(made, Object.entries(given).map(([input, value]) => ({ input, value })), DT);
+    },
+    at: (property: string) => made.entities.e!.state.values[property]!,
+  };
+};
+const follow = (more: Partial<BehaviourUse> = {}): BehaviourUse => ({ behaviour: "follows", on: "dot", in: { value: "level" }, moves: [{ to: "dot.radius", scale: 4, by: [{ from: "hold", amount: 6 }] }], ...more });
+
+test("the amount of a link on a property is its own plus what changes it", () => {
+  const it = gear({ grow: follow() });
+  const rest = it.at("dot.radius");
+  assert.ok(it.hears.includes("hold"));
+  it.run(0.1, { level: 1 });
+  assert.ok(Math.abs(it.at("dot.radius") - rest - 4) < 1e-6);
+  it.run(0.1, { level: 1, hold: 1 });
+  assert.ok(Math.abs(it.at("dot.radius") - rest - 10) < 1e-6);
+  // It changes how much the motion moves, and moves nothing itself.
+  it.run(0.1, { level: 0, hold: 1 });
+  assert.ok(Math.abs(it.at("dot.radius") - rest) < 1e-6);
+});
+
+test("the amount of a link on a control is changed the same way", () => {
+  const push = (hold: number) => {
+    const it = world(entity({ drive: drive({ adds: { push: [{ from: "hold", amount: 1, by: [{ from: "hold", amount: hold }] }] } }) }));
+    it.run(0.1, { hold: 1 });
+    return it.node("drive+push.kept");
+  };
+  assert.equal(push(0), 2);
+  assert.equal(push(1), 3);
+});
+
+test("a changing amount changes a wheel's pace, and never makes it jump", () => {
+  const spin = (by?: { from: string; amount: number }[]) => gear({ spin: { behaviour: "spins", on: "gear", moves: [{ to: "gear.angle", scale: 90, ...(by === undefined ? {} : { by }) }] } });
+  const it = spin([{ from: "hold", amount: 90 }]);
+  it.run(10);
+  const before = it.at("gear.angle");
+  assert.ok(Math.abs(before - spinFor(10)) < 2, `${before}`);
+  it.run(2 * DT, { hold: 1 });
+  assert.ok(Math.abs(it.at("gear.angle") - before) < 4);
+  it.run(1, { hold: 1 });
+  assert.ok(Math.abs(it.at("gear.angle") - before - 180) < 5);
+  function spinFor(seconds: number) {
+    const plain = spin();
+    plain.run(seconds);
+    return plain.at("gear.angle");
+  }
+});
+
+test("a colour's mix stays between none and all of it", () => {
+  const it = gear({ tint: { behaviour: "follows", on: "dot", in: { value: "level" }, moves: [{ to: "dot.fill.l", blend: "mix", toward: 0.2, by: [{ from: "hold", amount: 5 }] }] } });
+  it.run(0.1, { level: 1, hold: 1 });
+  assert.ok(Math.abs(it.at("dot.fill.l") - 0.2) < 1e-6);
+});
+
+test("wires on an amount are made, kept through an edit of the amount, and taken off", () => {
+  const plain = follow({ moves: [{ to: "dot.radius", scale: 4 }] });
+  const wired = withWires(plain, { to: ["dot.radius"] }, [{ from: "hold", amount: 6 }], LIBRARY);
+  assert.deepEqual(wired, follow());
+  assert.deepEqual(withWires(wired, { to: ["dot.radius"] }, [], LIBRARY), plain);
+  // What feeds a control whole gets an amount to change.
+  const fed = withWires(drive(), { port: "by", from: "hold" }, [{ from: "breathing.amount", amount: 1 }], LIBRARY);
+  assert.deepEqual(fed.adds, { by: [{ from: "hold", amount: 1, by: [{ from: "breathing.amount", amount: 1 }] }] });
+  assert.deepEqual(wiresAt(setAdd(fed, "by", "hold", 2, LIBRARY), { port: "by", from: "hold" }), [{ from: "breathing.amount", amount: 1 }]);
+  assert.equal(wireAmount(4, 24, false), 4);
+  assert.equal(wireAmount(1, 1, true), -1);
+});
+
+test("a motion that only changes an amount goes when the link does, and its wires when it does", () => {
+  const before = entity({ breathing, grow: follow({ moves: [{ to: "dot.radius", scale: 4, by: [{ from: "breathing.amount", amount: 6 }] }] }) });
+  assert.deepEqual(playedBy(before, "breathing"), [{ rack: "grow", to: "dot.radius" }]);
+  assert.deepEqual(withoutComponent(before, ["breathing", "grow"], "dot", LIBRARY).racks, []);
+  const { breathing: _b, ...noBreath } = before.racks!;
+  assert.deepEqual(tidied(before, { ...before, racks: noBreath }, ["grow"]).definition.racks, { grow: follow({ moves: [{ to: "dot.radius", scale: 4 }] }) });
+});
+
+test("made bigger, a shape takes what changes a link on its size with it", () => {
+  const sized = (radius: number): EntityDefinition => ({ ...entity({ grow: follow() }), components: { dot: { kind: "disc", properties: { radius: { rest: radius } } } } });
+  const move = (followSizes(sized(10), sized(20), LIBRARY).racks!.grow as BehaviourUse).moves[0]!;
+  assert.deepEqual([move.scale, move.by], [8, [{ from: "hold", amount: 12 }]]);
 });
