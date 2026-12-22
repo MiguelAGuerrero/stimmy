@@ -2649,6 +2649,7 @@ Checked: type check, 553 tests, build. On an emulated iPhone 13: a ring of petal
 
 | Item | Status |
 |---|---|
+| Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | Proposed, with a live mockup (docs/mockups/effects.html). Not built |
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |
