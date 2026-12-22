@@ -226,5 +226,14 @@
   "effect kaleidoscope.zoom",
   "effect kaleidoscope.x",
   "effect kaleidoscope.y",
-  "effect kaleidoscope.mix"
+  "effect kaleidoscope.mix",
+  "effect trails",
+  "effect trails.length",
+  "effect trails.drift",
+  "effect trails.mix",
+  "effect bloom",
+  "effect bloom.amount",
+  "effect bloom.spread",
+  "effect bloom.threshold",
+  "effect bloom.mix"
 ]

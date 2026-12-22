@@ -350,7 +350,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         for (const group of Object.keys(definition.arrangements ?? {})) row.append(chip(groupLabel(definition, group), `Choose ${group}`, () => go({ at: "group", group })));
         for (const other of hooks.others()) row.append(chip(other.label, `Choose ${other.label}`, () => hooks.chooseEntity(other.name), "ghost"));
         const whole = hooks.root();
-        if (whole !== undefined) row.append(chip(whole.effects === 0 ? "＋ Effect" : `Effects · ${whole.effects}`, "What is done to the whole scene's finished picture: a kaleidoscope", () => hooks.chooseEntity(whole.name), whole.effects === 0 ? "add" : ""));
+        if (whole !== undefined) row.append(chip(whole.effects === 0 ? "＋ Effect" : `Effects · ${whole.effects}`, "What is done to the whole scene's finished picture: a kaleidoscope, trails, bloom", () => hooks.chooseEntity(whole.name), whole.effects === 0 ? "add" : ""));
         body.append(row, el("p", "focus-hint", "Touch something in the scene to edit it."));
         break;
       }

@@ -21,4 +21,21 @@ export const EFFECTS: Readonly<Record<string, EffectKind>> = {
       mix: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how much of it shows over the picture as it was: 0, none" },
     },
   },
+  trails: {
+    about: "what moves leaves its light behind it, fading",
+    properties: {
+      length: { type: "number", rest: 0.4, range: { min: 0.05, max: 3 }, about: "how long they last: the seconds in which half their light goes" },
+      drift: { type: "number", rest: 0, range: { min: -2, max: 2 }, about: "where they go as they fade: above 0 outward from the centre, below 0 in to it" },
+      mix: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how much of them shows over the picture as it was: 0, none" },
+    },
+  },
+  bloom: {
+    about: "what is bright shines past its edges, as a light does to the eye",
+    properties: {
+      amount: { type: "number", rest: 0.35, range: { min: 0, max: 3 }, about: "how much light is added" },
+      spread: { type: "number", rest: 0.35, range: { min: 0, max: 1 }, about: "how far it reaches: 0 close to the edge, 1 wide" },
+      threshold: { type: "number", rest: 0.1, range: { min: 0, max: 1 }, label: "only above", about: "how bright a thing must be to shine: 0, everything does" },
+      mix: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how much of it shows over the picture as it was: 0, none" },
+    },
+  },
 };
