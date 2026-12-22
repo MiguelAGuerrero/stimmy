@@ -2946,6 +2946,8 @@ Checked: type check, tests (`test/reach.test.ts`, `test/played.test.ts`, places 
 
 Measured with software drawing, 4 cores, 2576 × 987 at 1.3 pixels a point, in Play: Comets 5 frames a second to 10, the circle 32 to 49, the tessellation 30 to 45. Compared frame for frame with the build before: the circle, ripples and the kaleidoscope the same, Comets within 1 of 255.
 
+The canvas is black behind (`canvas#view`): what is not drawn is clear, and in Edit the page's own background showed round the lit box until this was set.
+
 Found and not built: a rebuild (any edit) of a group of 400 copies takes 30 to 40 ms, most of it compiling and comparing every node again (`carryState`, `compile`).
 
 ### Step 210: a trimmed sound shows only its part (the owner: "the default view should just be that clipped region. The regions that were clipped out shouldn't be scrollable. You only access it when you're ready to retrim the audio")
