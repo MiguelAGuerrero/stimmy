@@ -74,11 +74,12 @@ export function planLanes(components: Readonly<Record<string, ComponentUse>>, kn
   return out;
 }
 
-/** A property as `definition` writes it: on its component's use, or the entity's own; undefined where it keeps its kind's. */
+/** A property as `definition` writes it: on its component's or effect's use, or the entity's own; undefined where it keeps its kind's. */
 export function written(definition: EntityDefinition, property: string): Partial<Property> | undefined {
   const dot = property.indexOf(".");
   const component = dot < 0 ? undefined : property.slice(0, dot);
   if (component !== undefined && Object.hasOwn(definition.components ?? {}, component)) return definition.components![component]!.properties?.[property.slice(dot + 1)];
+  if (component !== undefined && Object.hasOwn(definition.effects ?? {}, component)) return definition.effects![component]!.properties?.[property.slice(dot + 1)];
   return definition.properties?.[property];
 }
 

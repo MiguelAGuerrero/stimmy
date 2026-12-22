@@ -1,6 +1,6 @@
 # Picture effects: transforming what was drawn
 
-**Status: proposed, not built.** Mockup, live: `docs/mockups/effects.html`.
+**Status: step 1 built (step 182): a scene's root and the kaleidoscope, scene Kaleidoscope.** The rest is proposed. Mockup, live: `docs/mockups/effects.html`.
 
 The owner: "a final stage in the rendering process where the output is then transformed … think a kaleidoscope. You can take a basic shape, a basic output, and then perform a final kaleidoscope effect. So this way we don't have to necessarily compute the components, you can just compute the result." And: "a post-processor on the scene means we can post-process any component. So let's lean into that architecture."
 
@@ -22,10 +22,10 @@ An arrangement and an effect can look alike. Use an arrangement when each copy m
 
 ```ts
 // On a component (what is nested in it included) or an entity
-effects: [
-  { name: "trails", kind: "trails", properties: { length: { rest: 0.8 } } },
-  { name: "mirror", kind: "kaleidoscope", properties: { folds: { rest: 6 } } },
-]
+effects: {
+  smear: { kind: "trails", properties: { length: { rest: 0.8 } } },
+  mirror: { kind: "kaleidoscope", properties: { folds: { rest: 6 } } },
+}
 ```
 
 - Each knob is exposed as a property (`petals.mirror.angle`), so links, mappings and the Inspector's lanes need nothing new.
@@ -35,6 +35,13 @@ effects: [
 - On a group, the list goes on its `path` component (`docs/path-plan.md`), so all its copies are one picture.
 
 **The scene's root.** A scene is a flat list of entities today, with no properties of its own. It gains an optional `root`: an entity with parameters, feeds, nodes and effects, and no components. It steps with the others and hears the scene's inputs like them. Its effects transform the finished picture.
+
+**As built (step 182).** Two things are simpler than planned:
+
+- **The root is one of the scene's entities, named** (`root: "scene"` in the scene's data), not a separate thing. So it steps, listens, takes links and mappings, is saved and shows in the Hierarchy and the Inspector with nothing new. It may have no components, parent or repeat, and for now only a root may have effects (`checkRoot`, `src/scene/scene.ts`).
+- **`effects` is a record by name**, in order, as `components` is, so an effect's name is its knobs' prefix and cannot be used twice.
+
+A hand's tap or hold on any entity reaches the root too (`signalsNow`, `web/main.ts`): it stands for the whole scene.
 
 ## Drawing
 
@@ -51,6 +58,8 @@ Rules this needs:
 - **Beyond the edge** of the picture is black. A kaleidoscope on a tall phone can reach there; if it shows, draw with a margin.
 - **Trails and rest.** Trails remember the last picture. They fade by scene time, not by frame, so 60 and 120 Hz look the same and a paused scene does not fade. The page rests when the scene is settled (`isSceneSettled`); it must stay awake until the trails have faded.
 - **Memory is lost** on a resize, a scene change or a lost GPU: trails start again, clear.
+
+**As built (step 182, `web/render/effects.ts`).** With no effect to do, the same single draw as before. Otherwise the scene goes to a half-float picture, and each effect reads one of two pictures and draws the other, the last through three's `RenderPipeline`, which converts to the screen's colours. In WebGL, one, two and three passes that change nothing give the plain picture to the pixel. Beyond the picture's edge is black, with no margin yet.
 
 ## Cost
 
@@ -75,7 +84,9 @@ three 0.187 also ships `RenderPipeline`, which chains passes; step 1 tries it be
 
 Folds are whole numbers: between them the pattern has a seam. Link the angle, the zoom or the mix, and let folds step.
 
-A kaleidoscope repeats **one wedge** of the picture, and what lies outside the wedge is not seen (clear in the mockup: of five petals, two or three show). Turning its angle sweeps the wedge over the scene, so shapes come and go; that is much of its appeal, and the reason to link the angle first.
+A kaleidoscope repeats **one wedge** of the picture, and what lies outside the wedge is not seen (clear in the mockup: of five petals, two or three show). Turning its angle sweeps the wedge over the scene, so shapes come and go; that is much of its appeal, and the reason to link the angle first. So a scene made for one wants shapes all the way round: with five on one side, the wedge was often empty.
+
+**As built (step 182).** The half wedge that is repeated is shown in its own place, clockwise from the angle, so a shape in it is still under the finger.
 
 Later: mirror, tile, swirl, lens, hue shift, grade, colour fringing, grain, halftone. A **ripple from the finger** needs a touch's x and y as inputs, which do not exist yet (`docs/visuals-gaps.md`, point 5).
 
@@ -83,12 +94,12 @@ Later: mirror, tile, swirl, lens, hue shift, grade, colour fringing, grain, half
 
 - The focus bar (`web/ui/focus.ts`) shows effects as chips after a thing's steps; ＋ offers them. One opened shows its knobs, on and off, order and ✕, as a step does.
 - With nothing chosen, the bar shows the **scene's** effects.
-- **Edit shows the scene plain**, since touches land on the real shapes, with an eye button to see the effects. Play always shows them.
+- **Edit shows the scene plain**, since touches land on the real shapes, with an eye button to see the effects. Play always shows them. *Built (step 182): the button in the scene's corner is the root's eye in the Hierarchy; the root is chosen by its chip in the focus bar, and its knobs are lanes in the Scene drawer.*
 - **Name.** The performance pad's Mix already has "Effects" (Roll and Echo, `web/sources/fx.ts`), which act on what you do. These are **Picture effects** in full, and "effects" only where a picture is plainly meant.
 
 ## Steps
 
-1. **The root and the kaleidoscope.** `root` in a scene, effect kinds in the registry, properties exposed, one pass, one study scene: a hold turns it, a tap zooms it. *Test: with no effects, the picture is the same as today's; the knobs move by a link.*
+1. **Built (step 182).** **The root and the kaleidoscope.** `root` in a scene, effect kinds in the registry, properties exposed, one pass, one study scene: a hold turns it, a tap zooms it. *Test: with no effects, the picture is the same as today's; the knobs move by a link.*
 2. **Trails and bloom, and a stack**: order, on and off, mix, trails kept awake until they fade. *Test: the two orders of trails and kaleidoscope differ; pausing keeps the trails.*
 3. **Effects inside the scene**: entity, group, component. *Test: a kaleidoscope on the petals leaves the circle clean.*
 4. **The editor**: chips, knobs, reorder, the eye.

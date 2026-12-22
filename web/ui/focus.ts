@@ -325,6 +325,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     switch (focus.at) {
       case "none": {
         const row = el("div", "focus-chips");
+        // The scene's root holds no shapes, only effects on the finished picture (docs/effects-plan.md): their knobs, in the lanes.
+        if (definition.effects !== undefined) {
+          for (const [name, use] of Object.entries(definition.effects)) row.append(chip(use.kind, `${name}: every knob of it`, () => hooks.openAll()));
+          for (const other of hooks.others()) row.append(chip(other.label, `Choose ${other.label}`, () => hooks.chooseEntity(other.name), "ghost"));
+          body.append(row, el("p", "focus-hint", "The whole scene: what is done to its finished picture."));
+          break;
+        }
         row.append(chip(el("span", "", "＋ Add"), "Add a shape, a layout of copies or a composition from the library", () => go({ at: "adding" }), "add"));
         for (const group of Object.keys(definition.arrangements ?? {})) row.append(chip(groupLabel(definition, group), `Choose ${group}`, () => go({ at: "group", group })));
         for (const other of hooks.others()) row.append(chip(other.label, `Choose ${other.label}`, () => hooks.chooseEntity(other.name), "ghost"));

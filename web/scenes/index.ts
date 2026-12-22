@@ -17,6 +17,7 @@ import { RIPPLES } from "./ripples.ts";
 import { MANDALA } from "./mandala.ts";
 import { HUM } from "./hum.ts";
 import { GARDEN } from "./garden.ts";
+import { KALEIDOSCOPE } from "./kaleidoscope.ts";
 import { isMine, mineScenes } from "./mine.ts";
 
 export interface SceneEntry {
@@ -39,6 +40,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   hum: { label: "Hum", about: "the circle with a voice: its sound breathes, brightens and drops with it; tap, hold, a bar of four beats", scene: HUM },
   mandala: { label: "Mandala", about: "rings of petals turning against each other: tap to bloom, hold to close", scene: MANDALA },
   garden: { label: "Garden", about: "compositions from the library: a mandala on a turning wheel over a field of stars; tap to swell, hold to draw in", scene: GARDEN },
+  kaleidoscope: { label: "Kaleidoscope", about: "eleven petals and a circle, their finished picture folded into a mandala: hold to turn it, tap to draw it nearer", scene: KALEIDOSCOPE },
 };
 
 /** Every scene the page can run: the built-in ones, then the person's own (scenes/mine.ts), as kept when the page loaded. */

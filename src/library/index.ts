@@ -6,6 +6,7 @@ export * from "./presets/index.ts";
 export * from "./racks/index.ts";
 export * from "./expressions/index.ts";
 export * from "./components.ts";
+export * from "./effects.ts";
 export * from "./forms.ts";
 export * from "./entries.ts";
 export * from "./registry.ts";

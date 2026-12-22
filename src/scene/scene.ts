@@ -113,6 +113,12 @@ export interface SceneDefinition {
   readonly routes?: readonly Route[];
   /** The inputs it defines, by name. An input an entity listens to that is not here is private to it. */
   readonly inputs?: InputDefinitions;
+  /**
+   * The entity that stands for the scene as a whole, by its name in
+   * `entities` (docs/effects-plan.md): it has no components, and its effects
+   * act on the finished picture. It steps and listens like any other.
+   */
+  readonly root?: string;
 }
 
 /** An entity as it runs in a scene. Replaced, not changed, when its racks change. */
@@ -179,6 +185,8 @@ export interface Scene {
   readonly templates: Readonly<Record<string, LiveTemplate>>;
   readonly routes: readonly Route[];
   readonly inputs: InputDefinitions;
+  /** The entity that stands for the scene as a whole, if it names one. */
+  readonly root?: string;
   /** Signals routes gave during the last step, each aimed at its entity, delivered on the next. */
   pending: Signal[];
   /** Each shaped input's stream, by entity and input: its shaping's patch and memory. */
@@ -289,6 +297,31 @@ function checkNames(definition: SceneDefinition): void {
   for (const name of Object.keys(definition.templates ?? {})) {
     if (Object.hasOwn(definition.entities, name)) throw new Error(`"${name}" is both an entity and a template`);
   }
+}
+
+/** Whether a definition makes anything to be seen or heard. */
+const hasComponents = (definition: EntityDefinition): boolean =>
+  Object.keys({ ...definition.components, ...definition.repeats, ...definition.arrangements }).length > 0;
+
+/** Check that `name`, `definition`, keeps to what a root may be, and that only a root has effects. */
+function checkEffects(name: string, definition: EntityDefinition, root: string | undefined): void {
+  if (name === root) {
+    if (hasComponents(definition)) throw new Error(`"${name}" is the scene's root, which has no components: place them in an entity of their own`);
+  } else if (Object.keys(definition.effects ?? {}).length > 0) {
+    throw new Error(`"${name}" has effects, which only a scene's root can have so far`);
+  }
+}
+
+/** Check the scene's root and its entities' effects, as written: before a repeated placement's copies are made. */
+function checkRoot(definition: SceneDefinition): void {
+  const { root, entities } = definition;
+  if (root !== undefined) {
+    const placement = Object.hasOwn(entities, root) ? entities[root] : undefined;
+    if (placement === undefined) throw new Error(`the scene's root "${root}" is not one of its entities`);
+    if (placement.repeat !== undefined) throw new Error(`the scene's root "${root}" is repeated: a scene has one`);
+    if (placement.parent !== undefined) throw new Error(`the scene's root "${root}" belongs to "${placement.parent}": a root belongs to nothing`);
+  }
+  for (const [name, one] of Object.entries({ ...entities, ...definition.templates })) checkEffects(name, one.definition, root);
 }
 
 /** Check that every parent is an entity, and that no entity is its own ancestor. */
@@ -447,6 +480,7 @@ export interface SceneOptions {
 
 /** The scene `definition`, running: every entity built and given a fresh state, every pool made. */
 export function createScene(written: SceneDefinition, registry: Registry, options: SceneOptions = {}): Scene {
+  checkRoot(written);
   // Repeats made first: from here on every placement and definition is plain.
   const definition = expandScene(written, registry);
   // Names first: a name that is both would otherwise be misread by the checks below.
@@ -479,7 +513,7 @@ export function createScene(written: SceneDefinition, registry: Registry, option
       placed: pool.instances.map(() => template.position),
     };
   }
-  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, cut: [], time: 0, placed: {} };
+  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, cut: [], time: 0, placed: {}, ...(definition.root === undefined ? {} : { root: definition.root }) };
   if (options.lanes !== false) {
     for (const [name, placement] of Object.entries(written.entities)) {
       if (placement.repeat === undefined) continue;
@@ -586,6 +620,7 @@ export function replaceEntity(
 /** Check a new definition for `name` against the routes that name it. */
 function checkReplace(scene: Scene, name: string, before: LiveEntity, definition: EntityDefinition, racks: readonly string[]): void {
   if (definition === before.definition) return;
+  checkEffects(name, definition, scene.root);
   const named: Named = { entities: { ...scene.entities, [name]: { definition, racks } }, templates: scene.templates };
   const eventsOf = eventsBy(named, scene.registry);
   for (const route of scene.routes) {
