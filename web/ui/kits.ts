@@ -15,7 +15,7 @@
 //                   warning first if loops are playing
 //
 // One kit is loaded at a time, kept in the page's storage ("stimmy.kit"); with
-// none, the pad has Your sounds (imported or made) or All sounds (the presets). A kit on another scene loads
+// none, the pad has Your sounds (imported or made) or Presets. A kit on another scene loads
 // by moving the page to that scene; what it then does (its tempo, the sounds
 // it starts, the loops it stopped) is carried across the reload in the
 // session's storage. Loading a kit offers no Undo: it changes what is in
@@ -72,7 +72,7 @@ export interface Kits {
   pad(): string[];
   /** Whether a sound came with the app, rather than imported or made. */
   preset(sound: string): boolean;
-  /** A sound imported or made: it joins the loaded kit (a starter is copied first); with All sounds, Your sounds is loaded, where it is. */
+  /** A sound imported or made: it joins the loaded kit (a starter is copied first); with Presets, Your sounds is loaded, where it is. */
   joined(sound: string): void;
   /** A sound deleted: taken out of the person's kits at once. Gives back a way to put it back where it was, for Undo. */
   forget(sound: string): () => void;
@@ -130,7 +130,7 @@ export function createKits(hooks: KitsHooks): Kits {
   const byId = (id: string | undefined | null) => (id == null ? undefined : kits.find((kit) => kit.id === id));
   const loaded = () => byId(loadedId);
   /** What is loaded, by name. */
-  const loadedName = () => loaded()?.name ?? (loadedId === MINE ? "Your sounds" : "All sounds");
+  const loadedName = () => loaded()?.name ?? (loadedId === MINE ? "Your sounds" : "Presets");
   /** The library's ids that a view of it has. */
   const padOf = (view: Kit | typeof MINE | undefined) => padSounds(view, hooks.sounds().map((sound) => sound.id), presetSounds(kits));
   const pad = () => padOf(loaded() ?? (loadedId === MINE ? MINE : undefined));
@@ -463,7 +463,7 @@ export function createKits(hooks: KitsHooks): Kits {
 
   const showBar = (kit: Kit | undefined) => {
     const { yours, starters } = listed(kits);
-    const options: HTMLElement[] = [new Option("Your sounds", MINE), new Option("All sounds", NONE)];
+    const options: HTMLElement[] = [new Option("Your sounds", MINE), new Option("Presets", NONE)];
     if (yours.length > 0) {
       const group = el("optgroup", "");
       group.label = "Your kits";
@@ -525,7 +525,7 @@ export function createKits(hooks: KitsHooks): Kits {
       if (entry === undefined || entry === MINE) {
         const its = padOf(entry);
         const meta = el("span", "kit-meta");
-        meta.append(el("b", "", entry === MINE ? "Your sounds" : "All sounds"), el("small", "", plural(its.length, "sound")));
+        meta.append(el("b", "", entry === MINE ? "Your sounds" : "Presets"), el("small", "", plural(its.length, "sound")));
         it.append(cover(its.map(colourOf)), meta);
       } else face(it, entry);
       if (on) it.append(el("span", "kit-badge", "loaded"));
@@ -579,7 +579,7 @@ export function createKits(hooks: KitsHooks): Kits {
         /* storage refused: no kit */
       }
       loadedId = kept === MINE ? MINE : byId(kept)?.id;
-      // All sounds with no preset made yet, as before step 205: the person's own, so the pad is not empty.
+      // Presets with no preset made yet, as before step 205: the person's own, so the pad is not empty.
       if (loadedId === undefined && hooks.sounds().length > 0 && pad().length === 0) setLoaded(MINE);
       const arriving = readArriving();
       try {

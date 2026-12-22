@@ -310,7 +310,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     // The same file twice: the one kept is chosen, unless a copy is asked for.
     const same = again ? undefined : sounds.find((sound) => sound.name === name && sound.bytes.size === bytes.size);
     if (same !== undefined) {
-      // With All sounds loaded it is not in the list: Your sounds has it.
+      // With Presets loaded it is not in the list: Your sounds has it.
       if (!kits.pad().includes(same.id) && kits.loaded() === undefined) kits.joined(same.id);
       chosen = same.id;
       show();
