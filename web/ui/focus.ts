@@ -287,7 +287,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     });
     if (inner.length === 0 && Object.hasOwn(definition.components ?? {}, pathName(group))) {
       const along = rootOf(group)?.path?.along ?? 0;
-      row.append(tile([el("span", "stack-count small", along === 0 ? "0" : along.toFixed(2))], "along", "How far along its path the copies sit", () => go({ at: "step", group, inner, step: "along" }), chosen === "along" ? "on" : "ghost"));
+      row.append(tile([el("span", "stack-count small", along === 0 ? "0" : along.toFixed(2))], "along", "along", () => go({ at: "step", group, inner, step: "along" }), chosen === "along" ? "on" : "ghost"));
     }
     row.append(tile([icon("add")], "add", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
     return row;
@@ -389,7 +389,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         else {
           row = el("div", "focus-chips");
           if (isEntryUse(level)) row.append(chip(level.use, entryOf(level.use, hooks.registry).about, () => go({ at: "step", group, step: "use" }), "", VERB_COLOURS.layout));
-          if (top && Object.hasOwn(definition.components ?? {}, pathName(group))) row.append(chip(`along ${root.path?.along ?? 0}`, "How far along its path the copies sit", () => go({ at: "step", group, step: "along" }), root.path?.along ? "" : "ghost"));
+          if (top && Object.hasOwn(definition.components ?? {}, pathName(group))) row.append(chip(`along ${root.path?.along ?? 0}`, "along", () => go({ at: "step", group, step: "along" }), root.path?.along ? "" : "ghost"));
           row.append(chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
         }
         // What each copy holds: a nested path opens as a level of its own; a shape, to change or take off; ＋ Fill puts something more on each.
@@ -513,7 +513,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
               const next = +(((value % 1) + 1) % 1).toFixed(3);
               return setRoot(group, { ...root, path: next === 0 ? rest : { ...rest, along: next } });
             },
-          }).element, el("p", "focus-hint", "Every copy moved on along the path by this share of it, the count kept."));
+          }).element);
         } else if (at === "use" && isEntryUse(level)) {
           here(level.use);
           body.append(knobRows(level, ui(group), (knobs) => keep({ ...level, knobs }), `focus:${group}`));
@@ -653,7 +653,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             use.title = `Pick ${guess.name} of the copies, as the ones tapped`;
             use.addEventListener("click", () => setWhere(guess.where, rename(guess.name)));
             body.append(el("div", "focus-tools", use));
-          } else if (chosen.weighted !== true) body.append(el("p", "focus-hint", "Tap copies here or in the scene to put them in or take them out."));
+          }
         }
         // What its copies hold: the shape, or another instead.
         const swap = el("div", "focus-chips focus-swap");
@@ -684,7 +684,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           }
         }
         body.append(swap);
-        body.append(groupBody(held, index!, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`) ?? el("p", "focus-hint", "Groups change a shape's properties; this holds a composition."));
+        // None for a composition: groups change a shape's properties.
+        const heldGroups = groupBody(held, index!, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`);
+        if (heldGroups !== undefined) body.append(heldGroups);
         // What the group sets, made every copy's.
         if (Object.keys(chosen.set).length > 0) {
           const tools = el("div", "focus-tools");
