@@ -509,6 +509,16 @@ function settle(component: string, property: string, value: Val, making: Making)
   return { rest: atRest(value) };
 }
 
+/**
+ * A copy's place moving, handed to the one shape it holds (at its middle)
+ * rather than to a pivot: the moves, and the frame the copy is placed in,
+ * whose turn and scale say which way a move of x or y goes.
+ */
+interface FrameMoves {
+  readonly moves: Readonly<Record<string, readonly Move[]>>;
+  readonly outer: Frame;
+}
+
 /** Whether what a copy holds is one shape at its middle, so its place's moves can be the shape's own. */
 function loneShape(each: Readonly<Record<string, Made>>, making: Making): boolean {
   const held = Object.values(each);

@@ -123,12 +123,12 @@ test("an entity's arrangements are made after its own components, nested in one 
     exposes: { properties: [], events: {} },
   };
   const made = expandRepeats(definition, LIBRARY);
-  assert.deepEqual(Object.keys(made.components!), ["wheel", "petals (path)", "petals 1 p", "petals 2 p", "petals 3 p"]);
+  assert.deepEqual(Object.keys(made.components!), ["wheel", "petals (path)", "petals 1 p", "petals 2 p", "petals 3 p", "petals › p (each)"]);
   assert.equal(made.components!["petals (path)"]!.parent, "wheel", "its path nests in the wheel");
   assert.equal(made.components!["petals 1 p"]!.parent, "petals (path)", "its copies in its path");
   assert.equal(expandRepeats(made, LIBRARY), made);
   const changed = expandRepeats({ ...made, arrangements: { petals: { ...definition.arrangements!.petals!, count: 5 } } }, LIBRARY);
-  assert.equal(Object.keys(changed.components!).length, 7, "made afresh, not added to");
+  assert.equal(Object.keys(changed.components!).length, 8, "made afresh, not added to");
   assert.throws(() => expandRepeats({ ...definition }), /without a registry/);
   assert.throws(() => expandRepeats({ ...definition, arrangements: { a: { count: 1, each: {}, parent: "nope" } } }, LIBRARY), /not one of the entity's own components/);
   // The wheel turns them all.

@@ -23,4 +23,4 @@ export * from "./inputs.ts";
 export * from "./expression.ts";
 export * from "./formula.ts";
 export * from "./arrange.ts";
-export { isLive, type Live, type Val } from "./live.ts";
+export type { Live, Val } from "./live.ts";

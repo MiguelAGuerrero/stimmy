@@ -82,7 +82,7 @@ test("the library's groups, and the lanes leave out what an arrangement made", (
 
 test("a path's place edited in its lane is kept on its arrangement, and made again from there", () => {
   const def = made(withArrangement(empty, "r", { count: 4, steps: [{ use: "ring" }], each: { d: { kind: "disc" } } } as never));
-  const moved = withProperty(def, "r (path).angle", { rest: 45 });
+  const moved = withProperty(def, "r (path).angle", { rest: 45 }, LIBRARY);
   assert.equal(moved.arrangements!.r!.path!.angle, 45);
   assert.equal(made(moved).components!["r (path)"]!.properties!.angle!.rest, 45);
 });

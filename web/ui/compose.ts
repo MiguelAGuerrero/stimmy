@@ -7,12 +7,12 @@
 // take steps), a group repeated, a step moved, switched off or given a
 // selector. And taking a component or a group away with all that hangs on it.
 
-import { copyCentres, entryOf, PATH, PIVOT, isArrangement, isBehaviour, isEntryUse, isMadeNode, isMapping, isShapeMade, propertiesOfComponents, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
+import { copyCentres, entryOf, isArrangement, isBehaviour, isEntryUse, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
 /** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
 export function madeCount(definition: EntityDefinition, name: string): number {
-  return Object.values(definition.components ?? {}).filter((use) => use.made === name && use.kind !== PIVOT && use.kind !== PATH).length;
+  return Object.values(definition.components ?? {}).filter((use) => use.made === name && !isUnseen(use.kind)).length;
 }
 
 /** A name the entity does not use yet, for a component or an arrangement: `base`, else "base 2", "base 3" … */
@@ -60,7 +60,7 @@ export function goneWith(definition: EntityDefinition, name: string): { componen
 
 /** How many shapes and sounds go with the component `name` when it is taken away, besides itself. */
 export function nestedCount(definition: EntityDefinition, name: string): number {
-  return [...goneWith(definition, name).components].filter((c) => c !== name && definition.components![c]!.kind !== PIVOT && definition.components![c]!.kind !== PATH).length;
+  return [...goneWith(definition, name).components].filter((c) => c !== name && !isUnseen(definition.components![c]!.kind)).length;
 }
 
 /** What a button that takes the component `name` away says: "Remove disc, with 2 in it". */

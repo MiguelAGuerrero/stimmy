@@ -418,7 +418,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   };
   /** An edit to one property, into the definition: at once while a thumb is dragged, else once focus has moved on (Tab). */
   const commitProperty = (property: string, next: Property, final: boolean) => {
-    const edited = withProperty(definition, property, next);
+    const edited = withProperty(definition, property, next, hooks.registry);
     if (final) setTimeout(() => hooks.setDefinition(edited));
     else hooks.setDefinition(edited);
   };
