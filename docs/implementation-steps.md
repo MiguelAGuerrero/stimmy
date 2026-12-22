@@ -2764,6 +2764,14 @@ Before, Roll took a tap to arm it, taps on zones that played nothing while they 
 
 Checked: type check, tests (4 new, and the 20 random sessions held to the old effects), build. On an emulated iPhone 13, counting the sounds started: a roll tried, its rate changed, a rolled zone pressed and lifted, an echo and its long tail, Roll held, a loop caught and rolled; Roll and ● Loop held by one finger with another playing; a ring dragged off, with Undo. Looked at on an iPhone SE and on its side. Not tried on a real phone.
 
+### Step 193: drives pushes smoothly from one hold to the next (the owner: "Drives is abrupt between hold events")
+
+- **The fault**: a finger gives a tap as it lands and a hold a quarter of a second later. The tap's whole shove landed in one step, then nothing pushed until the hold did, so each new hold was a jump in speed, a sag, then a push.
+- **`eases`**, a building block: goes after what it is given, a share of the way each step, and sums to the same. `drives` eases its push twice, a tap's shove with it, so the shove's force dies away as the hold's comes on: one steady push. Same speeds reached as before, about a quarter of a second later.
+- Measured over three touches in a row at full strength: the most the speed changes in one step (1/120 s) went from 0.50 to 0.01.
+
+Checked: type check, 579 tests (one new: held, let go and held again), build; on an emulated iPhone 13, a gear linked to drives and held three times in a row, no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

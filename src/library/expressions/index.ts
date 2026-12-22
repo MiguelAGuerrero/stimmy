@@ -4,7 +4,8 @@
 //   ramp   a building block: on start, from where it is to a value, then done
 //   pulse  rise, then fall: two ramps, the first's done starting the second
 //   accumulates  a building block: adds up what it is given, and leaks it away by its drag
-//   drives  pushed, it gains speed; let go, it coasts: two accumulates, speed then place
+//   eases  a building block: goes after what it is given, a share of the way at a time
+//   drives  pushed, it gains speed; let go, it coasts: its push eased, then two accumulates, speed then place
 //   follows  what drives it, as it is: an input linked straight to a property
 
 import type { ExpressionDefinition } from "../../scene/index.ts";
@@ -158,9 +159,39 @@ export const ACCUMULATES = {
 } as const satisfies ExpressionDefinition;
 
 /**
+ * Goes after what it is given, quickly while far and slowly once near: about
+ * two thirds of the way in `time` seconds. It neither adds nor loses: what it
+ * gives sums to what it was given. Given nothing, and within a hundred
+ * thousandth of it, it is 0, so the page can rest.
+ */
+export const EASES = {
+  about: "goes after a value, smoothly",
+  label: "eases",
+  inputs: { to: "level" },
+  outputs: { amount: "level" },
+  knobs: { time: { default: 0.125, min: 0.001, max: 10, about: "seconds to go most of the way" } },
+  nodes: {
+    last: { op: "previous", x: "amount" },
+    dt: { op: "age", reset: 1 },
+    // The share of the way a step goes: dt / (time + dt), which never overshoots.
+    span: { op: "add", a: "dt", b: "$time" },
+    share: { op: "divide", a: "dt", b: "span" },
+    near: { op: "mix", a: "last", b: "to", t: "share" },
+    idle: { op: "compare", a: "to", test: "==", b: 0 },
+    square: { op: "multiply", a: "near", b: "near" },
+    small: { op: "compare", a: "square", test: "<", b: 0.0000000001 },
+    gone: { op: "multiply", a: "idle", b: "small" },
+    amount: { op: "mix", a: "near", b: 0, t: "gone" },
+  },
+} as const satisfies ExpressionDefinition;
+
+/**
  * Momentum: what pushes it gives it speed, and its drag slows it, so held it
- * speeds up and let go it coasts to a stop where it got to. A tap adds speed
- * at once, as much as half a second of holding, so quick taps build. `place`
+ * speeds up and let go it coasts to a stop where it got to. A tap adds as much
+ * speed as half a second of holding, so quick taps build. No push lands all at
+ * once: each is eased twice, so its force swells and dies away. A finger gives
+ * a tap as it lands and a hold a quarter of a second later (web/ui/gestures.ts);
+ * eased, the tap's force hands over to the hold's as one steady push. `place`
  * is how far it has gone, for what may turn for ever; `speed` is for what has
  * limits (a size, a glow): it charges up and settles back. Pushed by 1 its
  * speed levels off at `push` over `drag`; below 0, it goes the other way.
@@ -170,7 +201,7 @@ export const DRIVES = {
   label: "drives",
   inputs: {
     by: { shape: "level", default: 0, about: "what pushes it, for as long as it lasts" },
-    tap: { shape: "moment", default: 0, about: "a shove: speed at once, as hard as the tap" },
+    tap: { shape: "moment", default: 0, about: "a shove: as much speed as half a second of pushing, as hard as the tap" },
     push: { shape: "level", default: 1, min: 0, max: 4, about: "how hard it speeds up" },
     drag: { shape: "level", default: 0.6, min: 0, max: 4, about: "how soon it slows; at 0 it never stops" },
   },
@@ -183,7 +214,13 @@ export const DRIVES = {
     struck: { op: "multiply", a: "tap", b: "landed.on" },
     half: { op: "multiply", a: "push", b: 0.5 },
     shove: { op: "multiply", a: "struck", b: "half" },
-    pace: { expression: "accumulates", in: { by: "force", add: "shove", drag: "drag" }, knobs: { limit: 10 } },
+    // The whole shove in one step, as a force; easing spreads it out.
+    dt: { op: "age", reset: 1 },
+    blow: { op: "divide", a: "shove", b: "dt" },
+    given: { op: "add", a: "force", b: "blow" },
+    swelling: { expression: "eases", in: { to: "given" } },
+    pushing: { expression: "eases", in: { to: "swelling.amount" } },
+    pace: { expression: "accumulates", in: { by: "pushing.amount", drag: "drag" }, knobs: { limit: 10 } },
     gone: { expression: "accumulates", in: { by: "pace.amount" } },
     place: { op: "add", a: "gone.amount", b: 0 },
     speed: { op: "add", a: "pace.amount", b: 0 },
