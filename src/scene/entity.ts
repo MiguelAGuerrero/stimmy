@@ -292,6 +292,8 @@ export interface EffectKind {
 /** One effect in use: its kind, and the rests and ranges it changes. */
 export interface EffectUse {
   readonly kind: string;
+  /** Switched off: its knobs are there, and it is not done. A renderer reads this; the engine does not. */
+  readonly off?: boolean;
   readonly properties?: Readonly<Record<string, Partial<Property>>>;
 }
 

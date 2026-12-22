@@ -12,6 +12,8 @@
 //             path (nested) or a group of the scene moved in (docs/path-plan.md)
 //   held      what a path's copies hold, a shape (docs/mockups/fill-groups.html): its base,
 //             its groups of copies (every 2nd …) over it, each setting only what it changes
+//   effect    one of the effects on the whole scene (docs/effects-plan.md), the root chosen: its knobs,
+//             what moves it, on, order, ✕; with nothing chosen on the root, every effect, and ＋ for more
 //   part      one thing touched again (a copy) or a component of its own: what moves it
 //
 // "All properties ›" opens the Scene drawer (today's lanes) on what is chosen:
@@ -22,10 +24,11 @@ import { addedAt, emptyPath, entriesIn, fitted, heldLabel, madeCount, pathAt, sp
 import { addPanel, applyStrip, groupBody, knobRows, madeBody, pathPreview, shapeBody, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { el } from "./dom.ts";
+import { effectMoved, effectSwitched, hasLink, USUAL_LINKS, withEffect, withLink, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { icon } from "./icons.ts";
 import { fallbackScale, numberControl } from "./number.ts";
-import { ARRANGEMENT_BUDGET, entryOf, groupsPicking, groupWeights, isShapeMade, slotsOf, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isMoveStep, pathName, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, effectProperties, entryOf, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isMoveStep, pathName, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
 
 export type Focus =
   | { readonly at: "none" }
@@ -35,6 +38,7 @@ export type Focus =
   | { readonly at: "filling"; readonly group: string; readonly inner?: readonly string[]; readonly replace?: string }
   | { readonly at: "step"; readonly group: string; readonly inner?: readonly string[]; readonly step: number | "count" | "use" | "along" }
   | { readonly at: "held"; readonly group: string; readonly inner?: readonly string[]; readonly key: string; readonly over?: number }
+  | { readonly at: "effect"; readonly effect: string }
   | { readonly at: "part"; readonly component: string };
 
 /** A property of the chosen part, as it is now. */
@@ -60,6 +64,8 @@ export interface FocusHooks {
   /** The scene's other things, to go to one without touching it. */
   readonly others: () => readonly { readonly name: string; readonly label: string }[];
   readonly chooseEntity: (name: string) => void;
+  /** The scene's root, for its effects: its name, and how many it has; undefined for a scene with none. */
+  readonly root: () => { readonly name: string; readonly effects: number } | undefined;
   /** The part's properties that move or differ from their rest, and how many it has in all. */
   readonly part: (component: string) => { readonly rows: readonly PartRow[]; readonly all: number };
   /** Open the Scene drawer, every property, on this component (or the entity). */
@@ -216,6 +222,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (held === undefined || isArrangement(held)) return { at: "group", group: at.group, inner };
       if (at.over !== undefined && (held as EntryUse | ShapeMade).over?.[at.over] === undefined) return { at: "held", group: at.group, inner, key: at.key };
     }
+    if (at.at === "effect" && definition.effects?.[at.effect] === undefined) return { at: "none" };
     if (at.at === "part" && definition.components?.[at.component] === undefined) return { at: "none" };
     return at;
   };
@@ -327,14 +334,23 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const row = el("div", "focus-chips");
         // The scene's root holds no shapes, only effects on the finished picture (docs/effects-plan.md): their knobs, in the lanes.
         if (definition.effects !== undefined) {
-          for (const [name, use] of Object.entries(definition.effects)) row.append(chip(use.kind, `${name}: every knob of it`, () => hooks.openAll()));
+          const names = Object.keys(definition.effects);
+          for (const name of names) row.append(chip(name, `Open ${name}`, () => go({ at: "effect", effect: name }), definition.effects[name]!.off === true ? "off" : ""));
+          for (const [kind, { about }] of Object.entries(hooks.registry.effects ?? {})) {
+            row.append(chip(`＋ ${kind}`, about, () => {
+              const made = withEffect(hooks.definition(), kind);
+              if (edit(made.definition, `${made.name} added to the whole scene`) === undefined) go({ at: "effect", effect: made.name });
+            }, "add"));
+          }
           for (const other of hooks.others()) row.append(chip(other.label, `Choose ${other.label}`, () => hooks.chooseEntity(other.name), "ghost"));
-          body.append(row, el("p", "focus-hint", "The whole scene: what is done to its finished picture."));
+          body.append(row, el("p", "focus-hint", names.length > 1 ? "Done to the finished picture, in this order." : "The whole scene: what is done to its finished picture."));
           break;
         }
         row.append(chip(el("span", "", "＋ Add"), "Add a shape, a layout of copies or a composition from the library", () => go({ at: "adding" }), "add"));
         for (const group of Object.keys(definition.arrangements ?? {})) row.append(chip(groupLabel(definition, group), `Choose ${group}`, () => go({ at: "group", group })));
         for (const other of hooks.others()) row.append(chip(other.label, `Choose ${other.label}`, () => hooks.chooseEntity(other.name), "ghost"));
+        const whole = hooks.root();
+        if (whole !== undefined) row.append(chip(whole.effects === 0 ? "＋ Effect" : `Effects · ${whole.effects}`, "What is done to the whole scene's finished picture: a kaleidoscope", () => hooks.chooseEntity(whole.name), whole.effects === 0 ? "add" : ""));
         body.append(row, el("p", "focus-hint", "Touch something in the scene to edit it."));
         break;
       }
@@ -693,6 +709,54 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           });
           tools.append(promote);
           body.append(tools);
+        }
+        break;
+      }
+      case "effect": {
+        const name = focus.effect;
+        const use = definition.effects![name]!;
+        const names = Object.keys(definition.effects!);
+        head.append(crumbs([...roots(), { label: name }]));
+        const off = use.off === true;
+        const onOff = chip(off ? "off" : "on", off ? "Switch it on" : "Switch it off", () => void edit(effectSwitched(hooks.definition(), name, off)), `small${off ? " off" : ""}`);
+        onOff.setAttribute("aria-pressed", String(!off));
+        const drop = el("button", "focus-back danger", icon("trash"));
+        drop.type = "button";
+        drop.title = drop.ariaLabel = `Take ${name} off`;
+        drop.addEventListener("click", () => {
+          if (edit(withoutEffect(hooks.definition(), name), `${name} taken off`) === undefined) go({ at: "none" });
+        });
+        head.append(onOff, drop);
+        const row = el("div", "focus-chips");
+        for (const usual of USUAL_LINKS[use.kind] ?? []) {
+          const on = hasLink(definition, name, usual);
+          const it = chip(usual.label, on ? "On: tap to stop it" : "Off: tap to start it", () => void edit(withLink(hooks.definition(), name, usual, !on)), on ? "on" : "ghost");
+          it.setAttribute("aria-pressed", String(on));
+          row.append(it);
+        }
+        if (names.length > 1) {
+          const at = names.indexOf(name);
+          for (const [by, label, title] of [[-1, "◂", "Do it earlier"], [1, "▸", "Do it later"]] as const) {
+            const it = chip(label, title, () => void edit(effectMoved(hooks.definition(), name, by)), "ghost");
+            it.setAttribute("aria-label", title);
+            it.disabled = names[at + by] === undefined;
+            row.append(it);
+          }
+        }
+        body.append(row);
+        for (const [key, spec] of Object.entries(effectProperties(use, hooks.registry))) {
+          const label = spec.label ?? key;
+          // Only the folds are counted; the rest run on.
+          const whole = use.kind === "kaleidoscope" && key === "folds";
+          body.append(numberControl({
+            label,
+            value: spec.rest,
+            scale: spec.range ?? (spec.type === "angle" ? { min: -180, max: 180 } : { min: Math.min(-200, spec.rest), max: Math.max(200, spec.rest) }),
+            home: hooks.registry.effects![use.kind]!.properties[key]!.rest,
+            key: `focus-effect:${name}/${key}`,
+            head: [Object.assign(el("span", "knob-name", label), { title: spec.about ?? "" })],
+            set: (value) => edit(withProperty(hooks.definition(), `${name}.${key}`, { rest: whole ? Math.round(value) : value, ...(spec.range === undefined ? {} : { range: spec.range }) })),
+          }).element);
         }
         break;
       }

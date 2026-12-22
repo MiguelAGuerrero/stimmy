@@ -1,6 +1,6 @@
 # Picture effects: transforming what was drawn
 
-**Status: step 1 built (step 182): a scene's root and the kaleidoscope, scene Kaleidoscope.** The rest is proposed. Mockup, live: `docs/mockups/effects.html`.
+**Status: built: a scene's root and the kaleidoscope, scene Kaleidoscope (step 182); effects added to scenes of one's own, switched off, ordered and taken off in the focus bar (step 183).** The rest is proposed. Mockup, live: `docs/mockups/effects.html`.
 
 The owner: "a final stage in the rendering process where the output is then transformed … think a kaleidoscope. You can take a basic shape, a basic output, and then perform a final kaleidoscope effect. So this way we don't have to necessarily compute the components, you can just compute the result." And: "a post-processor on the scene means we can post-process any component. So let's lean into that architecture."
 
@@ -95,6 +95,7 @@ Later: mirror, tile, swirl, lens, hue shift, grade, colour fringing, grain, half
 - The focus bar (`web/ui/focus.ts`) shows effects as chips after a thing's steps; ＋ offers them. One opened shows its knobs, on and off, order and ✕, as a step does.
 - With nothing chosen, the bar shows the **scene's** effects.
 - **Edit shows the scene plain**, since touches land on the real shapes, with an eye button to see the effects. Play always shows them. *Built (step 182): the button in the scene's corner is the root's eye in the Hierarchy; the root is chosen by its chip in the focus bar, and its knobs are lanes in the Scene drawer.*
+- *Built (step 183), before trails and bloom, so it is tried on one's own shapes first: ＋ Effect in the focus bar goes to the whole scene; ＋ kaleidoscope adds one and opens it, with its knobs, on and off, order (◂ ▸, from two) and a bin. An effect arrives played, not only set: "hold turns it" and "tap zooms it" are links, a chip each (`USUAL_LINKS`, `web/ui/effect-edits.ts`). Choosing the whole scene shows the effects; choosing a shape hides them again, unless the eye was used.*
 - **Name.** The performance pad's Mix already has "Effects" (Roll and Echo, `web/sources/fx.ts`), which act on what you do. These are **Picture effects** in full, and "effects" only where a picture is plainly meant.
 
 ## Steps
@@ -102,7 +103,7 @@ Later: mirror, tile, swirl, lens, hue shift, grade, colour fringing, grain, half
 1. **Built (step 182).** **The root and the kaleidoscope.** `root` in a scene, effect kinds in the registry, properties exposed, one pass, one study scene: a hold turns it, a tap zooms it. *Test: with no effects, the picture is the same as today's; the knobs move by a link.*
 2. **Trails and bloom, and a stack**: order, on and off, mix, trails kept awake until they fade. *Test: the two orders of trails and kaleidoscope differ; pausing keeps the trails.*
 3. **Effects inside the scene**: entity, group, component. *Test: a kaleidoscope on the petals leaves the circle clean.*
-4. **The editor**: chips, knobs, reorder, the eye.
+4. **Built for the whole scene (step 183).** **The editor**: chips, knobs, reorder, the eye.
 5. **Touching a reflection** acts on its source, for effects that only move pixels.
 
 ## Open

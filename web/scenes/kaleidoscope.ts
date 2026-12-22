@@ -13,7 +13,7 @@
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, PLAYED, PLAYED_PARAMETERS, turning } from "./build.ts";
+import { colour, PLAYED, PLAYED_PARAMETERS, turning, TURNS } from "./build.ts";
 
 const PETALS = {
   components: {
@@ -61,15 +61,7 @@ const WHOLE = {
     mirror: { kind: "kaleidoscope", properties: { folds: { rest: 6 } } },
   },
   properties: {},
-  nodes: {
-    // Turns a second: a slow drift, faster the longer a hold is held.
-    held: { op: "multiply", a: "heat", b: 0.14 },
-    hurry: { op: "multiply", a: "build", b: 0.1 },
-    pushed: { op: "add", a: "held", b: "hurry" },
-    pace: { op: "add", a: "pushed", b: 0.006 },
-    ...turning("wheel", "pace"),
-    turns: { op: "multiply", a: "wheel", b: 360 },
-  },
+  nodes: TURNS,
   links: [
     { from: "turns", to: "mirror.angle", scale: 1 },
     { from: "energy", to: "mirror.zoom", scale: 0.3 },

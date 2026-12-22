@@ -9,6 +9,9 @@ import { createScene, exposedValues, replaceEntity, stepScene, withProperty, typ
 import { DRAWN, effectsNow } from "../web/render/effects.ts";
 import { KALEIDOSCOPE } from "../web/scenes/kaleidoscope.ts";
 import { changed } from "../web/ui/lanes.ts";
+import { effectMoved, effectSwitched, hasLink, USUAL_LINKS, withEffect, withLink, withoutEffect } from "../web/ui/effect-edits.ts";
+import { blankScene } from "../web/scenes/mine.ts";
+import { isSceneSettled } from "../src/scene/index.ts";
 
 const at = { x: 0, y: 0 };
 const PLAIN: EntityDefinition = { components: { disc: { kind: "disc" } }, properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
@@ -82,4 +85,39 @@ test("the kaleidoscope scene: a hold turns it faster, a tap draws it nearer", ()
   const still = run(undefined);
   assert.ok(run("note").angle > still.angle + 5);
   assert.ok(run("hit").zoom > still.zoom + 0.2);
+});
+
+test("an effect added to a scene of one's own runs, a hold turning it and a tap zooming it; taken off, nothing is left", () => {
+  const blank = blankScene().entities.scene!.definition;
+  const first = withEffect(blank, "kaleidoscope");
+  const second = withEffect(first.definition, "kaleidoscope");
+  assert.deepEqual([first.name, second.name], ["kaleidoscope", "kaleidoscope 2"]);
+  const world = createScene(blankScene(), LIBRARY);
+  for (let i = 0; i < 3; i++) stepScene(world, [], 1 / 120);
+  assert.ok(isSceneSettled(world), "with no effects the page can rest");
+  replaceEntity(world, "scene", { definition: second.definition });
+  let zoom = 0;
+  for (let i = 0; i < 120; i++) {
+    stepScene(world, [{ input: "note", value: 1 }, { input: "hit", value: 1 }], 1 / 120);
+    zoom = Math.max(zoom, world.entities.scene!.state.values["kaleidoscope 2.zoom"]!);
+  }
+  assert.ok(world.entities.scene!.state.values["kaleidoscope.angle"]! > 5);
+  assert.ok(zoom > 1.2);
+  assert.deepEqual(withoutEffect(withoutEffect(second.definition, "kaleidoscope"), "kaleidoscope 2"), blank);
+});
+
+test("an effect is switched off, moved in the order, and its links put on and off", () => {
+  const { definition } = withEffect(withEffect(blankScene().entities.scene!.definition, "kaleidoscope").definition, "kaleidoscope");
+  const values = Object.fromEntries(["kaleidoscope", "kaleidoscope 2"].flatMap((name) => Object.entries(LIBRARY.effects!.kaleidoscope!.properties).map(([key, kind]) => [`${name}.${key}`, kind.rest])));
+  assert.equal(effectsNow(definition, values, at, LIBRARY).length, 2);
+  const off = effectSwitched(definition, "kaleidoscope", false);
+  assert.equal(effectsNow(off, values, at, LIBRARY).length, 1);
+  assert.deepEqual(effectSwitched(off, "kaleidoscope", true), definition);
+  assert.deepEqual(Object.keys(effectMoved(definition, "kaleidoscope", 1).effects!), ["kaleidoscope 2", "kaleidoscope"]);
+  assert.deepEqual(Object.keys(effectMoved(definition, "kaleidoscope", -1).effects!), ["kaleidoscope", "kaleidoscope 2"]);
+  const [turns] = USUAL_LINKS.kaleidoscope!;
+  const still = withLink(definition, "kaleidoscope", turns!, false);
+  assert.ok(!hasLink(still, "kaleidoscope", turns!) && hasLink(still, "kaleidoscope 2", turns!));
+  assert.ok("turns" in still.nodes, "the other still turns");
+  assert.ok(!("turns" in withLink(still, "kaleidoscope 2", turns!, false).nodes));
 });

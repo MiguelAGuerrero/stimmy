@@ -673,6 +673,10 @@ const hidden = new Set<string>();
 // the button in the scene's corner, or the root's eye in the Hierarchy, shows its effects.
 if (world.root !== undefined) hidden.add(world.root);
 const effectsButton = document.querySelector<HTMLButtonElement>("#effectsShown")!;
+/** The effects were shown because the whole scene was chosen, not by its button: hidden again when something in it is. */
+let effectsLent = false;
+/** How many entities the scene holds besides its root. */
+const shapesCount = () => Object.keys(world.entities).length - (world.root === undefined ? 0 : 1);
 effectsButton.addEventListener("click", () => setHidden(world.root!, !hidden.has(world.root!)));
 /** The effects button as it is now: only in Edit, and only on a scene whose root has effects. */
 function placeEffectsButton(): void {
@@ -685,6 +689,7 @@ function placeEffectsButton(): void {
 }
 /** Hide an entity in Edit, or show it again. */
 function setHidden(name: string, hide: boolean): void {
+  if (name === world.root) effectsLent = false;
   if (hide) hidden.add(name);
   else hidden.delete(name);
   showPanels();
@@ -1659,7 +1664,7 @@ function markSelection(): void {
   placeTray();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
   const component = phone.matches && shell.showing("inspector") ? componentInView(selected) : undefined;
-  const on = shell.mode === "edit" && shell.showing("scene") && selected !== world.root && shownInScene(selected) && (Object.keys(world.entities).length > 1 || component !== undefined);
+  const on = shell.mode === "edit" && shell.showing("scene") && selected !== world.root && shownInScene(selected) && (shapesCount() > 1 || component !== undefined);
   if (!on) {
     selectionMark.hidden = true;
     markShown = "";
@@ -1730,7 +1735,7 @@ focusBar = attachFocus({
   definition: () => world.entities[selected]!.definition,
   where: () => {
     const scene = document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected);
-    return Object.keys(world.entities).length > 1 ? [scene, labelOf(selected)] : [scene];
+    return selected === world.root || shapesCount() > 1 ? [scene, labelOf(selected)] : [scene];
   },
   change: (definition) => {
     try {
@@ -1743,9 +1748,11 @@ focusBar = attachFocus({
   announce: (text) => say(text),
   remove: (name) => removeComponent(selected, name),
   others: () => Object.keys(world.entities)
-    .filter((name) => name !== selected && world.copies[name] === undefined && world.entities[name]!.parent === undefined)
+    .filter((name) => name !== selected && name !== world.root && world.copies[name] === undefined && world.entities[name]!.parent === undefined)
     .slice(0, 8)
-    .map((name) => ({ name, label: labelOf(name) })),
+    // From the whole scene, back to what is in it.
+    .map((name) => ({ name, label: shapesCount() === 1 ? "shapes" : labelOf(name) })),
+  root: () => (world.root === undefined ? undefined : { name: world.root, effects: Object.keys(world.entities[world.root]!.definition.effects ?? {}).length }),
   chooseEntity: (name) => select(name),
   part: (component) => {
     const live = world.entities[selected]!;
@@ -2125,6 +2132,12 @@ await renderer.init();
 function select(name: string): void {
   if (name === selected) return;
   selected = name;
+  // Effects are worked on by seeing them; shapes, by seeing where they are.
+  if (name === world.root && hidden.delete(name)) effectsLent = true;
+  else if (name !== world.root && effectsLent) {
+    hidden.add(world.root!);
+    effectsLent = false;
+  }
   focusBar?.set({ at: "none" });
   // Lanes are armed on one entity: choosing another puts them down.
   if (lanesArmed.targets.length > 0 && lanesArmed.entity !== name) {

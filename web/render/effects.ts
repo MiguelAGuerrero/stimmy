@@ -50,10 +50,11 @@ export const DRAWN: Readonly<Record<string, (given: Given) => Vec4>> = {
   },
 };
 
-/** The effects of `definition` that show, in order, from its exposed `values`: one whose mix is 0 is left out. */
+/** The effects of `definition` that show, in order, from its exposed `values`: one switched off, or whose mix is 0, is left out. */
 export function effectsNow(definition: EntityDefinition, values: Readonly<Record<string, number>>, at: EffectNow["at"], registry: Registry): EffectNow[] {
   const out: EffectNow[] = [];
   for (const [name, use] of Object.entries(definition.effects ?? {})) {
+    if (use.off === true) continue;
     const own = Object.fromEntries(Object.keys(effectProperties(use, registry)).map((key) => [key, values[`${name}.${key}`]!]));
     if (own.mix! > 0) out.push({ kind: use.kind, values: own, at });
   }

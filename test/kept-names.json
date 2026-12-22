@@ -219,5 +219,12 @@
  "kind voice.strike",
  "kind voice.ring",
  "kind pivot",
- "kind path"
+ "kind path",
+  "effect kaleidoscope",
+  "effect kaleidoscope.folds",
+  "effect kaleidoscope.angle",
+  "effect kaleidoscope.zoom",
+  "effect kaleidoscope.x",
+  "effect kaleidoscope.y",
+  "effect kaleidoscope.mix"
 ]
