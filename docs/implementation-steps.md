@@ -2705,6 +2705,12 @@ Not yet (mockup `docs/mockups/drives.html`): amounts on a link to an expression'
 
 Checked: type check, 574 tests, build. On an emulated iPhone 13 and at 1400 px, in a new scene: a gear added, drives linked, held and let go (coasts, then rests), kept over a reload, drag set to 0 and tapped (still turning 6 s later); no page errors.
 
+### Step 187: the empty band at the bottom of the installed app
+
+On an iPhone the installed app stopped short of the bottom of the screen: a band under the tab bar, 62 px on the owner's phone, just the height of the status bar. iOS 26 lays out an app with a see-through status bar one status bar short while its document is no taller than that (WebKit bug 301108), and clips everything to it, so no panel could be moved down into the band. The document is now as tall as the screen in the installed app (`web/index.html`, one rule), which makes iOS give the app the whole screen; the panels follow, as they are placed from its edges. This is not the strip of step 53, left by a page scrolled for the keyboard: that guard stays.
+
+Checked: type check, tests, build; on an emulated phone of 402 × 874 with a notch, the rule applied as if installed (a headless browser cannot be), the document as tall as the screen, nothing to scroll and the tab bar at the bottom. The band itself shows only on a real iPhone, so whether it is gone is to be seen there.
+
 ## Not built yet, or open
 
 | Item | Status |
