@@ -43,7 +43,7 @@ import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
 import { wavFile } from "../audio/example.ts";
 import { snapTo, toggleMarker } from "../sources/markers.ts";
 import { trimDip, type DipPoint } from "../sources/tame.ts";
-import { cutSamples, hasEdits, partOf, quietEnds, setPart, SHORTEST_SOUND, trimLevels, trimMarks, type Part } from "../sources/trim.ts";
+import { cutSamples, hasEdits, partOf, setPart, SHORTEST_SOUND, trimLevels, trimMarks, withoutQuiet, type Part } from "../sources/trim.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
@@ -847,18 +847,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const part = partOf(it);
     const rate = buffer.sampleRate;
     const samples = monoSamples(buffer, it.length).subarray(Math.round(part.start * rate), Math.round(part.end * rate));
-    const ends = quietEnds(volumeCurve(samples, rate));
-    if (ends === undefined) {
-      host.say(`${it.name} is silent all through: nothing to keep.`);
+    const kept = withoutQuiet(volumeCurve(samples, rate), part);
+    if (typeof kept === "string") {
+      host.say(kept === "silent" ? `${it.name} is silent all through: nothing to keep.` : `${it.name} has no silence at either end to trim.`);
       return;
     }
-    const start = round(part.start + ends.start);
-    const end = Math.min(part.end, part.start + ends.end);
-    if (start <= part.start + 0.01 && end >= part.end - 0.01) {
-      host.say(`${it.name} has no silence at either end to trim.`);
-      return;
-    }
-    narrow(start, end, "Trimmed the silence");
+    narrow(kept.start, kept.end, "Trimmed the silence");
   });
 
   // The toolbar is one Tab stop: arrows move along its buttons (a traditional toolbar's keys).

@@ -2781,6 +2781,14 @@ Checked: type check, 579 tests (one new: held, let go and held again), build; on
 
 Checked: type check, 580 tests (one new), build; on an emulated iPhone 13, a drop linked to drives, one press held and its turn watched frame by frame.
 
+### Step 195: an imported sound comes without its silence (the owner: "Auto trim silence on import")
+
+- An imported file's quiet ends are trimmed as Trim silence in ⋯ does (`withoutQuiet` in `web/sources/trim.ts`, now shared by both): it opens with its handles round the sound, and plays from its first one.
+- It is a part, not a cut: the silence is kept, back by dragging a handle out. A file silent all through, or with no silence at its ends, comes as it is; so do the example and sounds made here.
+- Sounds imported before are left as they are.
+
+Checked: type check, tests, build. On an emulated phone: a WAV with a second of silence either side imported, opened trimmed, played from its first sound, and its silence brought back by a handle; one with none imported whole; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
