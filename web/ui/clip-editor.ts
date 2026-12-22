@@ -148,7 +148,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const FOLLOWS = inputNames("level")[0];
   const glyph = (word: string) => `<span style="color:${SHAPE_COLOURS[shapeOf(word)]}">${SHAPE_GLYPHS[shapeOf(word)]}</span>`;
   const labelOf = (word: string) => wordOf(word)?.label ?? word;
-  // The body is a sheet's scroll area on a phone (ui/shell.ts); the tools below it stay put.
+  // The body is a sheet's scroll area on a phone (ui/shell.ts); the title bar above it stays put.
   container.innerHTML = `
     <div class="clip-body">
     <div class="mark-bar" role="toolbar" aria-label="Sound editor">
@@ -182,7 +182,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         ${tool("record", "record", "Record", "Record marks by playing along", true)}
         ${tool("trim", "trim", "Trim", "Trim to selection: only the selected part plays; the rest is kept, to widen it again")}
         ${tool("trim-silence", "silence", "Silence", "Trim silence: narrow the part to the sound within its quiet start and end")}
-        ${tool("done-trim", "apply", "Done", "Done: trim to the selection, if one is drawn, and close Trim. Nothing is cut: the rest is kept, to widen it again")}
       </div>
     </div>
     <div class="selection-bar">
@@ -194,8 +193,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       </span>
       <span class="drives" aria-live="off"></span>
     </div>
-    <div class="chips scroll-x" role="radiogroup" aria-label="The lane to edit">
-      ${inputNames().map((word) => `<button type="button" role="radio" aria-checked="false" class="chip" data-word="${word}" style="--shape:${SHAPE_COLOURS[shapeOf(word)]}">${glyph(word)} ${labelOf(word)}</button>`).join("")}
+    <div class="chips scroll-x" role="radiogroup" aria-label="What to edit">
+      <button type="button" role="radio" aria-checked="true" class="chip wave-chip" data-word="">${iconMarkup("sound")} Wave</button>
+      ${inputNames().map((word) => `<button type="button" role="radio" aria-checked="false" class="chip" data-word="${word}" style="--shape:${SHAPE_COLOURS[shapeOf(word)]}">${glyph(word)} ${labelOf(word)}<em></em></button>`).join("")}
     </div>
     <div class="clip-grid">
       <span class="lane-name wave-name" aria-hidden="true"></span>
@@ -213,19 +213,11 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       <span class="lane-name span-name" style="grid-row: 3" aria-hidden="true">${glyph(SPAN)} ${labelOf(SPAN)}</span>
       ${LEVELS.map((word, i) => `<span class="lane-name level-name" style="grid-row: ${4 + i}" hidden aria-hidden="true">${glyph(word)} ${labelOf(word)}</span>`).join("")}
     </div>
-    <p class="clip-note view-note">Touch the wave to play from there. Pick a tool below to change something.</p>
-    <ul class="lane-rows" aria-label="Its lanes"></ul>
-    <p class="clip-note heard-note">Who hears this sound: every entity that listens to one of its inputs. An entity chooses what it listens to.</p>
-    <ul class="heard-rows" aria-label="Who hears it"></ul>
     <button type="button" class="record-pad" hidden>Touch for a beat, hold for a hold</button>
     <div class="detail" hidden></div>
     <ol class="mark-list visually-hidden" aria-label="The marks"></ol>
-    </div>
-    <nav class="clip-tools" aria-label="Tools">
-      <button type="button" data-tool="trim" aria-pressed="false"><span aria-hidden="true">✂</span>Trim</button>
-      <button type="button" data-tool="lanes" aria-pressed="false"><span aria-hidden="true">≡</span>Lanes<em class="lanes-count"></em></button>
-      <button type="button" data-tool="heard" aria-pressed="false"><span aria-hidden="true">◉</span>Heard by<em class="heard-count"></em></button>
-    </nav>`;
+    <p class="heard-line"></p>
+    </div>`;
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
   const scroller = $<HTMLElement>(".scroller");
   const track = $<HTMLElement>(".track");
@@ -242,7 +234,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const selectButton = $<HTMLButtonElement>(".select-tool");
   const handButton = $<HTMLButtonElement>(".hand-tool");
   const trimButton = $<HTMLButtonElement>(".trim");
-  const doneButton = $<HTMLButtonElement>(".done-trim");
   const clearButton = $<HTMLButtonElement>(".clear-all");
   const silenceButton = $<HTMLButtonElement>(".trim-silence");
   const fitButton = $<HTMLButtonElement>(".fit");
@@ -252,23 +243,23 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const toolbar = $<HTMLElement>(".mark-bar");
   // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
   const JOBS: Record<string, string> = {
-    play: "view trim lanes heard", speed: "view trim lanes", "loop-toggle": "view trim lanes heard",
-    trim: "trim", "trim-silence": "trim", "done-trim": "trim", "select-tool": "trim", "hand-tool": "trim",
-    wand: "lanes", record: "lanes", "add-point": "lanes", marker: "view trim lanes", snap: "trim lanes", out: "trim lanes", in: "trim lanes", fit: "trim lanes",
+    play: "wave lanes", speed: "wave lanes", "loop-toggle": "wave lanes", "select-tool": "wave", "hand-tool": "wave",
+    wand: "lanes", record: "lanes", "add-point": "lanes", marker: "wave lanes", snap: "wave lanes", out: "wave lanes", in: "wave lanes", fit: "wave lanes",
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
-  // On a phone, Undo and Redo stand in the sound's title bar, and Clear all
-  // behind its ⋯ menu (docs/mockups/sound-toolbar.html); a larger screen keeps
-  // them in the toolbar. The title bar is the sounds panel's: it places these.
+  // On a phone, Undo and Redo stand in the sound's title bar; Trim silence and
+  // Clear all behind its ⋯ menu; and Trim beside the selection's times, there
+  // only while a part is selected. A larger screen keeps them in the toolbar. The title bar is the sounds panel's: it places these.
   const titleTools = document.createElement("div");
   titleTools.className = "title-tools";
   titleTools.innerHTML = `<button type="button" class="more" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">${iconMarkup("more")}</button>
-    <div class="more-menu" role="menu" hidden><button type="button" role="menuitem" class="cut-rest-item">${iconMarkup("trim")}<span>Cut away the rest</span><small>Undo restores</small></button><button type="button" role="menuitem" class="clear-all-item">${iconMarkup("clear")}<span>Clear all edits</span><small>Undo restores</small></button></div>`;
+    <div class="more-menu" role="menu" hidden><button type="button" role="menuitem" class="silence-item">${iconMarkup("silence")}<span>Trim silence</span><small>The rest is kept</small></button><button type="button" role="menuitem" class="cut-rest-item">${iconMarkup("trim")}<span>Cut away the rest</span><small>Undo restores</small></button><button type="button" role="menuitem" class="clear-all-item">${iconMarkup("clear")}<span>Clear all edits</span><small>Undo restores</small></button></div>`;
   const moreButton = titleTools.querySelector<HTMLButtonElement>(".more")!;
   const moreMenu = titleTools.querySelector<HTMLElement>(".more-menu")!;
   const clearItem = titleTools.querySelector<HTMLButtonElement>(".clear-all-item")!;
-  // Cut away the rest: the audio outside the trim, for good. Behind ⋯, not in
-  // the Trim row, so the row's confirm (Done) is never mistaken for it.
+  const silenceItem = titleTools.querySelector<HTMLButtonElement>(".silence-item")!;
+  // Cut away the rest: the audio outside the trim, for good. Behind ⋯, away
+  // from Trim, which keeps the rest.
   const cutItem = titleTools.querySelector<HTMLButtonElement>(".cut-rest-item")!;
   cutItem.title = "Delete the audio, marks and levels outside the trim, for good. Undo brings them back until you choose another sound";
   const showMore = (on: boolean) => {
@@ -277,13 +268,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (on) {
       clearItem.disabled = clearButton.disabled;
       cutItem.disabled = record === undefined || recording !== undefined || record.part === undefined;
-      (cutItem.disabled ? clearItem : cutItem).focus();
+      silenceItem.disabled = silenceButton.disabled;
+      silenceItem.focus();
     }
   };
   moreButton.addEventListener("click", () => showMore(moreMenu.hidden !== false));
   clearItem.addEventListener("click", () => {
     showMore(false);
     clearButton.click();
+  });
+  silenceItem.addEventListener("click", () => {
+    showMore(false);
+    silenceButton.click();
   });
   cutItem.addEventListener("click", () => {
     showMore(false);
@@ -292,6 +288,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   });
   moreMenu.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
+    event.stopPropagation();
     showMore(false);
     moreButton.focus();
   });
@@ -299,11 +296,14 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (moreMenu.hidden === false && !titleTools.contains(event.target as Node)) showMore(false);
   });
   const editTools = $<HTMLElement>(".edit-tools");
+  const selectionBar = $<HTMLElement>(".selection-bar");
   const placeEditTools = () => {
     const phoneNow = window.matchMedia(PHONE).matches;
     if (phoneNow) titleTools.prepend(undoButton, redoButton);
     else editTools.prepend(undoButton, redoButton);
-    undoButton.tabIndex = redoButton.tabIndex = phoneNow ? 0 : -1;
+    if (phoneNow) selectionBar.append(trimButton);
+    else silenceButton.before(trimButton);
+    undoButton.tabIndex = redoButton.tabIndex = trimButton.tabIndex = phoneNow ? 0 : -1;
     showMore(false);
   };
   window.matchMedia(PHONE).addEventListener("change", placeEditTools);
@@ -375,13 +375,13 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   let record: SoundRecord | undefined;
   let chosen: number | undefined;
   /**
-   * On a phone, the one job in hand (the owner's mockup, docs/mockups/sound-focus.html):
-   * "view" shows the wave with every lane previewed on it; a tool scopes it
-   * to Trim, one lane (Lanes), or who hears it. "" on a larger screen, where everything shows.
+   * On a phone, the one thing being edited, chosen from the chips over the
+   * wave: the wave itself (played, selected, trimmed), with every lane
+   * previewed on it, or one lane. "" on a larger screen, where everything shows.
    */
-  type Job = "" | "view" | "trim" | "lanes" | "heard";
+  type Job = "" | "wave" | "lanes";
   const phone = window.matchMedia(PHONE);
-  let job: Job = phone.matches ? "view" : "";
+  let job: Job = phone.matches ? "wave" : "";
   /** The inputs the moment and span lanes edit: chosen from the chips, the scene's first of each at first. */
   let laneMoment = MOMENT;
   let laneSpan = SPAN;
@@ -609,7 +609,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       redoButton.disabled = true;
       trimButton.disabled = true;
       silenceButton.disabled = true;
-      doneButton.disabled = true;
       clearButton.disabled = true;
       chosen = undefined;
       chosenPoint = undefined;
@@ -704,6 +703,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** The selection's fields: its start and end, or the part's that plays (all of it, untrimmed). */
   const showSelection = () => {
     const part = record === undefined ? { start: 0, end: 0 } : partOf(record);
+    // On a phone the times show only when there is a part to speak of.
+    selectionBar.classList.toggle("whole", selection === undefined && record?.part === undefined);
     const [a, b] = selection === undefined ? [part.start, part.end] : [selection.start, selection.end];
     for (const [input, v] of [[selStart, a], [selEnd, b]] as const) {
       input.max = String(record?.length ?? 0);
@@ -838,16 +839,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     host.say(`Cleared all edits of ${record.name}: marks, levels, markers and trim.`, undoAction());
     updateUndo();
   });
-  // Done confirms the trim: a selection drawn but not yet trimmed to is
-  // trimmed to (nothing cut), then, on a phone, Trim closes back to the view.
-  doneButton.addEventListener("click", () => {
-    if (record === undefined || recording !== undefined) return;
-    const part = partOf(record);
-    if (selection !== undefined && (Math.abs(selection.start - part.start) > 1e-6 || Math.abs(selection.end - part.end) > 1e-6)) {
-      narrow(selection.start, selection.end, "Trimmed");
-    }
-    if (job === "trim") setJob("view");
-  });
   silenceButton.addEventListener("click", async () => {
     if (record === undefined || recording !== undefined) return;
     const it = record;
@@ -900,8 +891,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // Hand tool it scrolls.
   /** The selection's edges, or the sound's ends: where the trim handles are. */
   const edges = () => selection ?? partOf(record!);
-  /** Whether the wave selects and its handles show: always on a larger screen, with the Trim tool on a phone. */
-  const trimming = () => job === "" || job === "trim";
+  /** Whether the wave selects and its handles show: always on a larger screen, with the wave in hand on a phone. */
+  const trimming = () => job === "" || job === "wave";
   const HANDLE = 22;
   let waveGesture: { id: number; x: number; t: number; moved: boolean; scroll: number; edge?: "start" | "end"; last?: number } | undefined;
   /** A trim handle follows the finger at `clientX`; a handle stops SHORTEST_SOUND short of the other. */
@@ -2328,11 +2319,25 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // ---- The phone's tools and lanes (docs/signals-plan.md, step 5) -----------
 
   const chips = [...container.querySelectorAll<HTMLButtonElement>(".chip")];
-  const toolButtons = [...container.querySelectorAll<HTMLButtonElement>(".clip-tools button")];
-  const laneRows = $<HTMLUListElement>(".lane-rows");
-  const heardRows = $<HTMLUListElement>(".heard-rows");
+  const heardLine = $<HTMLElement>(".heard-line");
   /** The inputs a sound uses: those it marks, and its drawn lanes. */
   const usedWords = (it: SoundRecord) => [...new Set([...it.marks.map((m) => m.word), ...(it.levels ?? []).filter((l) => l.points.length > 0).map((l) => l.word)])];
+  /** The chips as they are: the one in hand, how many marks each lane has, and who hears what is in hand. */
+  const showChips = () => {
+    const inHand = job === "wave" ? "" : focus;
+    for (const chip of chips) {
+      const word = chip.dataset.word!;
+      chip.setAttribute("aria-checked", String(word === inHand));
+      if (word === "" || record === undefined) continue;
+      const marks = record.marks.filter((mark) => mark.word === word).length;
+      chip.querySelector("em")!.textContent = marks > 0 ? `${marks}` : laneOf(levels(), word).points.length > 0 ? "✓" : "";
+    }
+    if (record === undefined) return;
+    const words = job === "wave" ? usedWords(record) : [focus];
+    const by = host.heardBy(words).map(({ label }) => label);
+    heardLine.textContent = words.length === 0 ? "Nothing marked yet: pick a lane above to add to it."
+      : by.length === 0 ? "Nothing in the scene listens to this." : `Heard by ${by.join(", ")}`;
+  };
   /** Put `word`'s lane in focus: the moment or span lane edits it, or its level lane shows. */
   const setFocus = (word: string) => {
     focus = word;
@@ -2341,7 +2346,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     else if (shape === "span") laneSpan = word;
     else if (!levelsShown) showLevels(true);
     container.dataset.shape = shape;
-    for (const chip of chips) chip.setAttribute("aria-checked", String(chip.dataset.word === word));
+    showChips();
     for (const canvas of levelCanvases) canvas.classList.toggle("focus", canvas.dataset.word === word);
     $<HTMLElement>(".lane-name.moment-name").innerHTML = `${glyph(laneMoment)} ${labelOf(laneMoment)}`;
     $<HTMLElement>(".lane-name.span-name").innerHTML = `${glyph(laneSpan)} ${labelOf(laneSpan)}`;
@@ -2354,64 +2359,27 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     showDetail();
     draw();
   };
-  for (const chip of chips) chip.addEventListener("click", () => setFocus(chip.dataset.word!));
+  for (const chip of chips) chip.addEventListener("click", () => {
+    const word = chip.dataset.word!;
+    // A recording plays along with its lane until it ends.
+    if (word === "" && recording !== undefined) return;
+    if (word === "") return setJob("wave");
+    if (job === "wave") setJob("lanes");
+    setFocus(word);
+  });
   const setJob = (next: Job) => {
     job = next;
     container.dataset.tool = next;
-    for (const button of toolButtons) button.setAttribute("aria-pressed", String(button.dataset.tool === next));
     if (next === "lanes") setFocus(focus);
     else if (next !== "") {
       chosenPoint = undefined;
       chosen = undefined;
       showDetail();
     }
+    showChips();
     draw();
   };
-  // A tool's button opens it; pressed again, it goes back to the view.
-  for (const button of toolButtons) button.addEventListener("click", () => setJob(job === button.dataset.tool ? "view" : (button.dataset.tool as Job)));
-  phone.addEventListener("change", () => setJob(phone.matches ? "view" : ""));
-  /** The rows of the view and of Heard by, for the sound shown. */
-  let rowsShown = "";
-  const showRows = (it: SoundRecord) => {
-    const words = usedWords(it);
-    const key = JSON.stringify([it.id, words, it.marks.length, words.map((word) => host.heardBy([word]).map(({ name }) => name))]);
-    if (key === rowsShown) return;
-    rowsShown = key;
-    const row = (word: string, text: string, open?: () => void) => {
-      const item = document.createElement("li");
-      const button = document.createElement(open ? "button" : "span");
-      button.className = "lane-row";
-      button.innerHTML = `<span>${glyph(word)} ${labelOf(word)}</span><b></b>`;
-      button.querySelector("b")!.textContent = text;
-      if (open && button instanceof HTMLButtonElement) {
-        button.type = "button";
-        button.addEventListener("click", open);
-      }
-      item.append(button);
-      return item;
-    };
-    laneRows.replaceChildren(
-      ...words.map((word) => {
-        const marks = it.marks.filter((m) => m.word === word).length;
-        return row(word, `${marks > 0 ? marks : "drawn"} ›`, () => {
-          setJob("lanes");
-          setFocus(word);
-        });
-      }),
-    );
-    if (words.length === 0) laneRows.replaceChildren(Object.assign(document.createElement("li"), { className: "lane-row empty", textContent: "No lanes yet: pick Lanes below." }));
-    const heard = new Set<string>();
-    heardRows.replaceChildren(
-      ...words.map((word) => {
-        const by = host.heardBy([word]).map(({ label }) => label);
-        by.forEach((label) => heard.add(label));
-        return row(word, by.length === 0 ? "nobody listens" : by.join(", "));
-      }),
-    );
-    $<HTMLElement>(".lanes-count").textContent = `${words.length} input${words.length === 1 ? "" : "s"}`;
-    $<HTMLElement>(".heard-count").textContent = `${heard.size} entit${heard.size === 1 ? "y" : "ies"}`;
-  };
-
+  phone.addEventListener("change", () => setJob(phone.matches ? "wave" : ""));
   const draw = () => {
     if (record === undefined || width() === 0) return;
     {
@@ -2679,7 +2647,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     redoButton.disabled = busy || (redos.get(record!.id)?.length ?? 0) === 0;
     trimButton.disabled = busy || selection === undefined;
     silenceButton.disabled = busy;
-    doneButton.disabled = busy;
     clearButton.disabled = busy || !hasEdits(record!);
     roving();
   };
@@ -2728,13 +2695,13 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         cursor = 0;
         zoomTo(0);
         // Another sound opens on its wave, nothing in hand.
-        if (job !== "") setJob("view");
+        if (job !== "") setJob("wave");
       }
       if (chosen !== undefined && chosen >= next.marks.length) chosen = undefined;
       $<HTMLElement>(".wave-name").textContent = next.name;
       // A sound is broadcast: every entity that listens to its marks hears it (docs/signals-plan.md).
       const heard = host.heardBy(usedWords(next)).map(({ label }) => label);
-      showRows(next);
+      showChips();
       const drivesNow = heard.join(", ");
       if (drivesNow !== drivesShown) {
         drivesShown = drivesNow;

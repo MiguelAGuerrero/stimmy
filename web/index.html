@@ -258,6 +258,8 @@
       .guide-mark .slot { fill: none; stroke: #ffd27a; stroke-opacity: 0.8; stroke-width: 1.2; }
       /* Each copy's centre on the guide: a small dot with a thin dark edge, seen over light shapes; the first a little larger. */
       .guide-mark circle { fill: #ffd27a; stroke: #0b0c12; stroke-width: 0.75; paint-order: stroke; pointer-events: none; }
+      /* The screen's safe edges, for scripts to read: an env() is only known once a style is worked out. */
+      #safeArea { display: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
       .selection-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }
       canvas#view { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .tabs { display: flex; gap: 2px; flex: none; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -1480,6 +1482,12 @@
           .mark-bar .wave-tools { margin: 0 2px; padding: 1px; }
         }
         /* The job's own actions, in words, a row of their own. */
+        /* Trim, beside the selection's times, only while a part is selected. */
+        .selection-bar.whole { display: none; }
+        .selection-bar .trim { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin-left: auto; padding: 0 14px; background: #2b3258; border: 1px solid #8a9aff; border-radius: var(--r2); }
+        .selection-bar .trim:disabled { display: none; }
+        .selection-bar .trim .icon { color: #ffd35a; }
+        .selection-bar .trim svg.icon { display: block; width: 18px; height: 18px; }
         .mark-bar .job-actions { order: 2; flex-basis: 100%; height: auto; gap: 8px; padding: 0; border: 0; }
         .mark-bar .job-actions button { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 0 8px; gap: 8px; background: #1c1f30; border-color: #2e3250; border-radius: var(--r2); }
         .mark-bar .job-actions .label { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1490,7 +1498,12 @@
         .mark-bar button:hover:not(:disabled):not([aria-pressed="true"]) { background: transparent; border-color: transparent; }
         .mark-bar .job-actions button:hover:not(:disabled):not([aria-pressed="true"]) { background: #1c1f30; border-color: #2e3250; }
         .selection-bar .bar-name { display: none; }
-        .selection-bar input { width: 4.6em; }
+        .selection-bar { flex-wrap: nowrap; min-height: 40px; }
+        .selection-fields { flex-wrap: nowrap; min-width: 0; }
+        .selection-bar label { white-space: nowrap; }
+        .selection-bar input { width: 4em; }
+        .selection-bar .sel-length { white-space: nowrap; }
+        .selection-bar:has(.trim:not(:disabled)) .sel-length { display: none; }
       }
       .selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 6px; font-size: 12px; }
       .selection-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
@@ -1500,7 +1513,7 @@
       .selection-bar .drives { margin-left: auto; opacity: 0.9; }
 
       /* The editor's lanes, chips and tools are touched, never selected: no text highlight, no image callout on a long press (iOS). */
-      .clip-grid, .clip .chips, .mark-bar, .clip-tools { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      .clip-grid, .clip .chips, .mark-bar { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .clip-grid { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); grid-template-rows: 72px 44px 44px; gap: 2px 6px; }
       .lane-name { align-self: center; touch-action: pan-y; font-size: 11px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .wave-name { grid-row: 1; opacity: 0.6; }
@@ -1515,7 +1528,7 @@
       .clip-grid .lane.moments, .clip-grid .lane.spans { touch-action: pan-y; }
       /* On a phone a lane being edited keeps its touches, as a level lane's: the beat lane, the hold lane, and the wave while trimming. A finger wanders a little up or down; were the sheet allowed to scroll then, the browser would cancel the touch, dropping a trim handle or a hold's edge mid-drag and placing no beat. A sideways drag still scrolls the lane. */
       @media (max-width: 799px), (max-height: 500px) {
-        .clip-grid .lane.moments, .clip-grid .lane.spans, .clip[data-tool="trim"] .clip-grid .wave-lane { touch-action: none; }
+        .clip-grid .lane.moments, .clip-grid .lane.spans, .clip[data-tool="wave"] .clip-grid .wave-lane { touch-action: none; }
       }
       /* The playhead and the cursor, over the visible part of the lanes (ui/clip-editor.ts). */
       .clip-grid .head { grid-column: 2; grid-row: 1 / -1; align-self: start; justify-self: start; margin: 1px; pointer-events: none; position: relative; z-index: 1; }
@@ -1569,41 +1582,38 @@
       .detail .details button:first-child { border-radius: 8px 0 0 8px; }
       .detail .details button:last-child { border-radius: 0 8px 8px 0; }
       .detail .details button[aria-checked="true"] { background: #2b3258; border-color: #8a9aff; color: #fff; }
-      /* The sound editor's lanes by input, and, on a phone, its jobs (docs/mockups/sound-focus.html). */
-      .clip-top, .clip-tools, .lane-rows, .heard-rows, .clip-note { display: none; }
+      /* The sound editor's lanes by input; on a phone the wave is a chip among them (step 185). */
+      .clip-top, .wave-chip, .heard-line { display: none; }
       .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
       .sounds .chip { min-height: 32px; padding: 2px 10px; border-radius: 16px; font-size: 12px; border-color: #2e3250; }
+      .clip .chip em { margin-left: 6px; color: var(--dim); font-style: normal; font-size: 11px; }
       .sounds .chip[aria-checked="true"] { border-color: var(--shape); color: var(--shape); background: #1f2236; }
-      .lane-rows, .heard-rows { list-style: none; margin: 0; padding: 0; flex-direction: column; gap: 6px; }
-      .lane-row { box-sizing: border-box; display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; border-radius: 8px; background: #11121c !important; border: 1px solid #1f2234 !important; font-size: 13px; text-align: left; }
-      .lane-row b { font-weight: 500; opacity: 0.9; text-align: right; }
-      .clip-note { margin: 8px 0; font-size: 12px; opacity: 0.75; }
       .preview-layer { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
       .preview-layer[hidden] { display: none; }
       .preview-back { min-height: 48px; padding: 0 22px; font-size: 16px; color: #e8ebff; background: #1c1f30e0; border: 1px solid #4a5280; border-radius: 24px; }
       @media (max-width: 799px), (max-height: 500px) {
         .sounds[data-open] > :not(.clip-top, .clip) { display: none !important; }
         /* An open sound fills the screen, its own context: the list stays in the drawer (the owner's choice).
-           It is a sheet (ui/sounds.ts marks it): its title bar on top, its jobs at the foot, and between them its body scrolls. */
+           It is a sheet (ui/sounds.ts marks it): its title bar on top, and under it its body scrolls. */
         .sounds[data-open] { position: fixed; inset: 0; z-index: 20; background: var(--panel);
           padding: env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); }
         .sounds[data-open] .clip-top { display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0 -12px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
         .sounds .clip-top .preview { margin-left: 4px; min-height: 40px; flex: none; }
         /* In the drawer, only the list: a sound is edited full-screen. */
         .sounds:not([data-open]) > .clip { display: none !important; }
-        .sounds[data-open] .clip-body { padding: 8px 0 10px; }
-        .sounds[data-open] .clip[data-tool="view"] .wave-lane { height: 220px; }
-        .sounds[data-open] .clip[data-tool="trim"] .wave-lane { height: 180px; }
+        .sounds[data-open] .clip-body { padding: 8px 0 calc(10px + env(safe-area-inset-bottom)); }
+        .sounds[data-open] .clip[data-tool="wave"] .wave-lane { height: 200px; }
         .sounds[data-open] .clip .wave-lane { height: 80px; }
         .sounds[data-open] .clip .track .lane { height: 150px; }
-        .sounds[data-open] .clip-tools { padding-bottom: env(safe-area-inset-bottom); }
         /* A strip of the scene stays in view over the open sound (the owner's choice, after
            docs/mockups/sound-focus.html), so a beat is seen as it plays; Preview gives it the whole screen.
            The app's top bar steps aside for it; the sheet tells the shell it covers the rest (data-covers). */
-        :root { --strip: calc(env(safe-area-inset-top) + clamp(88px, 17vh, 150px)); }
+        :root { --strip: calc(env(safe-area-inset-top) + clamp(96px, 22vh, 190px)); }
         /* On its side a phone has no height to spare: the sound takes the screen, as before, and Preview shows the scene. */
         @media (max-height: 500px) { :root { --strip: 0px; } .sounds[data-open] { padding-top: env(safe-area-inset-top); border-radius: 0; border-top: 0; } }
-        body[data-sound-open]:not([data-preview]) #topbar { display: none; }
+        body[data-sound-open] #topbar { display: none; }
+        /* The strip is the sound's preview, not a place to edit: no drivers, outlines or buttons over it, the whole scene fitted in it (web/main.ts, `framing`). */
+        body[data-sound-open] :is(.tray, #effectsShown, .selection-mark, .guide-mark) { display: none; }
         body[data-sound-open] #centre { top: 0; }
         .sounds[data-open] { top: var(--strip); padding-top: 0; border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
         .sounds[data-open] .clip-top { border-radius: 14px 14px 0 0; }
@@ -1616,6 +1626,7 @@
         .title-tools svg.icon { width: 20px; height: 20px; }
         .more-menu { position: absolute; top: 44px; right: 0; z-index: 5; min-width: 240px; padding: 6px; border-radius: 12px; background: #1c1f30; border: 1px solid #3a4066; box-shadow: 0 16px 40px #000c; }
         .sounds .clip-top .more-menu button { display: flex; width: 100%; height: 44px; justify-content: flex-start; gap: 10px; padding: 0 10px; color: #ff8c9a; font-size: 14px; }
+        .sounds .clip-top .more-menu .silence-item { color: var(--text); }
         .more-menu span { white-space: nowrap; }
         .more-menu small { margin-left: auto; padding-left: 8px; color: var(--dim); font-size: 11px; text-align: right; }
         .sounds .clip-top .more-menu button:disabled { color: var(--faint); opacity: 1; }
@@ -1626,11 +1637,6 @@
         /* A narrow phone keeps the back chevron alone, so the sound's name has room beside the edit actions. */
         @media (max-width: 429px) { .sounds .clip-top .back-word { display: none; } .sounds .clip-top .back { font-size: 22px; padding: 0 8px 0 0; } }
         .clip-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .clip-tools { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 -4px; background: #0d0d15; border-top: 1px solid #262a3d; }
-        .sounds .clip-tools button { display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 58px; background: none; border: 0; border-top: 2px solid transparent; border-radius: 0; font-size: 12px; opacity: 0.8; }
-        .clip-tools button > span { font-size: 18px; }
-        .clip-tools em { font-style: normal; font-size: 10px; opacity: 0.75; }
-        .sounds .clip-tools button[aria-pressed="true"] { border-top-color: #8a9aff; background: #171a2c; opacity: 1; }
         .clip .lane-name { display: none; }
         .clip .clip-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto !important; }
         .clip .clip-grid { position: relative; }
@@ -1639,37 +1645,32 @@
         .clip .clip-grid .head { position: absolute; top: 0; left: 0; grid-column: 1; }
         .clip .clip-grid .track { grid-template-rows: auto !important; }
         .clip .wave-lane { height: 56px; }
-        .clip[data-tool="view"] .wave-lane { height: 150px; }
-        .clip[data-tool="trim"] .wave-lane { height: 110px; }
+        .clip[data-tool="wave"] .wave-lane { height: 150px; }
         .clip .track .lane { height: 88px; }
         .clip:not([data-tool="lanes"]) .track .lane,
         .clip[data-tool="lanes"]:not([data-shape="moment"]) .track .moments,
         .clip[data-tool="lanes"]:not([data-shape="span"]) .track .spans,
         .clip[data-tool="lanes"] .track .level:not(.focus) { display: none; }
-        .clip:not([data-tool="lanes"]) :is(.chips, .detail, .record-pad) { display: none !important; }
-        .clip:not([data-tool="trim"]) .selection-bar, .selection-bar .drives { display: none; }
-        .clip[data-tool="view"] :is(.view-note, .lane-rows) { display: flex; }
-        .clip[data-tool="heard"] :is(.heard-note, .heard-rows) { display: flex; }
-        .clip[data-tool="view"] .mark-bar button:not([data-for~="view"]),
-        .clip[data-tool="trim"] .mark-bar button:not([data-for~="trim"]),
-        .clip[data-tool="lanes"] .mark-bar button:not([data-for~="lanes"]),
-        .clip[data-tool="heard"] .mark-bar button:not([data-for~="heard"]) { display: none; }
+        .clip:not([data-tool="lanes"]) :is(.detail, .record-pad) { display: none !important; }
+        .clip:not([data-tool="wave"]) .selection-bar, .selection-bar .drives { display: none; }
+        .clip[data-tool="wave"] .mark-bar button:not([data-for~="wave"]),
+        .clip[data-tool="lanes"] .mark-bar button:not([data-for~="lanes"]) { display: none; }
         /* A group with nothing for the job in hand is put away, its rule with it. */
-        .clip[data-tool="view"] .mark-bar [role="group"]:not(:has(> [data-for~="view"]:not([hidden]))),
-        .clip[data-tool="trim"] .mark-bar [role="group"]:not(:has(> [data-for~="trim"]:not([hidden]))),
-        .clip[data-tool="lanes"] .mark-bar [role="group"]:not(:has(> [data-for~="lanes"]:not([hidden]))),
-        .clip[data-tool="heard"] .mark-bar [role="group"]:not(:has(> [data-for~="heard"]:not([hidden]))) { display: none; }
+        .clip[data-tool="wave"] .mark-bar [role="group"]:not(:has(> [data-for~="wave"]:not([hidden]))),
+        .clip[data-tool="lanes"] .mark-bar [role="group"]:not(:has(> [data-for~="lanes"]:not([hidden]))) { display: none; }
         /* Recording plays along in beats and holds: a level lane has the wand alone (Trace loudness), a direction neither. */
         .clip[data-tool="lanes"]:is([data-shape="level"], [data-shape="direction"]) .mark-bar .record,
         .clip[data-tool="lanes"][data-shape="direction"] .mark-bar .job-actions { display: none; }
-        .clip .chips { flex-wrap: nowrap; }
-        /* Wave first, then its buttons, then what the job needs; the jobs along the bottom, below the body. */
+        .clip .chips { flex-wrap: nowrap; margin-bottom: 10px; }
+        /* What to edit, then it, then its buttons, then what it needs; who hears it last. */
         .clip-body { display: flex; flex-direction: column; }
         .clip-body > .chips { order: 1; }
         .clip-body > .clip-grid { order: 2; }
         .clip-body > .mark-bar { order: 3; }
         .clip-body > .record-pad { order: 4; }
-        .clip-body > :is(.selection-bar, .detail, .clip-note, .lane-rows, .heard-rows) { order: 5; }
+        .clip-body > :is(.selection-bar, .detail) { order: 5; }
+        .clip-body > .heard-line { display: block; order: 6; margin: 8px 0; color: var(--dim); font-size: 12px; }
+        .clip .wave-chip { display: inline-flex; align-items: center; gap: 6px; position: sticky; left: 0; z-index: 1; --shape: #8a9aff; background: #1c1f30; box-shadow: 8px 0 8px -4px var(--panel); }
         .sounds .clip .chip { flex: none; min-height: 36px; }
         /* The lane never leaves the screen while it is shaped (docs/mockups/lane-controls.html):
            the curves are one row of icons, named for a screen reader and by their tooltip;
@@ -1719,6 +1720,7 @@
       </nav>
       <div id="sceneView">
           <div id="hearHint" hidden>Tap anywhere to hear the scene</div>
+        <span id="safeArea" aria-hidden="true"></span>
         <button type="button" id="effectsShown" aria-pressed="false" title="Show what the scene's effects make of it. Play always shows them" hidden></button>
         <canvas id="view" aria-label="The scene: in Edit, touch something to choose it and edit it; in Play, touch to play"></canvas>
         <section id="looper" aria-label="The pad: play, loop and bend"></section>

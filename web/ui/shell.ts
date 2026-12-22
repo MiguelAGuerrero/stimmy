@@ -227,6 +227,9 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
   for (const button of root.querySelectorAll("[data-close]")) button.addEventListener("click", close);
   window.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || mode === "play") return;
+    // A sheet over its drawer (an open sound) closes first, back to the drawer.
+    const over = phone.matches ? root.querySelector<HTMLElement>("[data-covers] .back") : null;
+    if (over !== null && over.offsetParent !== null) return over.click();
     if ((phone.matches && drawer !== null) || (!phone.matches && centre === "graph")) close();
   });
   phone.addEventListener("change", () => apply());

@@ -576,6 +576,7 @@ function frame(now: number): void {
   hearHint.hidden = !voices.waiting;
   picture.render(stage, camera, rootEffects(), steps * STEP);
   markSelection();
+  watchReach(now);
   looper.update();
   const t2 = performance.now();
   timing.step = t1 - t0;
@@ -987,7 +988,12 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   heardBy: (words) =>
     Object.entries(world.entities)
       .filter(([, live]) => words.some((word) => live.hears.includes(word)))
-      .map(([name]) => ({ name, label: labelOf(name) })),
+      // A repeated placement's copies hear as one, as in the Hierarchy.
+      .filter(([name]) => world.copies[name] === undefined || world.groups[world.copies[name]!.group]!.copies[0] === name)
+      .map(([name]) => {
+        const group = world.copies[name]?.group;
+        return { name, label: group === undefined ? labelOf(name) : `${world.groups[group]!.label ?? group} ×${world.groups[group]!.copies.length}` };
+      }),
   beforePlay: () => {
     if (!transport.paused) return undefined;
     transport.setPaused(false);
@@ -1797,7 +1803,7 @@ function refreshFocus(): void {
 let focusShown: boolean | undefined;
 function placeFocus(): void {
   if (focusBar === undefined) return;
-  const shown = shell.mode === "edit" && shell.showing("scene") && shell.covering() === undefined && !(phone.matches && shell.showing("graph"));
+  const shown = shell.mode === "edit" && shell.showing("scene") && shell.covering() === undefined && !previewed() && !(phone.matches && shell.showing("graph"));
   if (shown === focusShown) return;
   focusShown = shown;
   focusBar.element.hidden = !shown;
@@ -1809,6 +1815,8 @@ sceneView.addEventListener("pointerdown", (event) => {
   if (shell.mode !== "edit" || event.target !== canvas || pickControl?.on === true || focusBar === undefined) return;
   event.stopPropagation();
   event.preventDefault();
+  // An open sound's preview is watched, not edited.
+  if (previewed()) return;
   const active = document.activeElement;
   if (active instanceof HTMLInputElement || active instanceof HTMLSelectElement) active.blur();
   chooseAt(event.clientX, event.clientY);
@@ -2065,7 +2073,7 @@ function placeTray(): void {
   const box = sceneView.getBoundingClientRect();
   const drawer = shell.covering();
   const lift = drawer === undefined ? 0 : Math.max(box.bottom - drawer.top, 0);
-  const shown = shell.mode === "edit" && shell.showing("scene");
+  const shown = shell.mode === "edit" && shell.showing("scene") && !previewed();
   const key = `${Math.round(lift)} ${shown}`;
   if (key === trayAt) return;
   trayAt = key;
@@ -2105,21 +2113,79 @@ function origin(): { x: number; y: number } {
 }
 
 
+/** Whether a sound is open over the scene on a phone: what shows of the scene is that sound's preview, only watched. */
+const previewed = () => phone.matches && shell.mode === "edit" && shell.showing("sounds") && document.body.dataset.soundOpen !== undefined;
+
+/** The farthest each entity has been seen to reach while previewed, and the definition it was seen with. */
+const seenReach = new Map<string, { readonly definition: EntityDefinition; far: number }>();
+let reachWatched = 0;
+/**
+ * Watch how far the previewed scene really reaches, a few times a second:
+ * lights that circle or petals that fly out are moved by their nodes, so at
+ * rest they look nearer than they go. Only ever farther, so the picture
+ * settles instead of shaking with the sound.
+ */
+function watchReach(now: number): void {
+  if (!previewed() || now - reachWatched < 150) return;
+  reachWatched = now;
+  let farther = false;
+  for (const [name, { definition }] of Object.entries(world.entities)) {
+    if (name === world.root || !shownInScene(name)) continue;
+    const far = reachNow(name);
+    const seen = seenReach.get(name);
+    if (seen?.definition === definition && far <= seen.far) continue;
+    seenReach.set(name, { definition, far: far * 1.03 });
+    farther = true;
+  }
+  if (farther) resize();
+}
+
+/**
+ * Where the scene's origin is on the canvas and how large a scene pixel is
+ * drawn: `origin()` at full size, except for an open sound's preview, where
+ * everything the scene places is fitted into what shows, clear of the notch,
+ * and never drawn larger than it is.
+ */
+function framing(width: number, height: number): { x: number; y: number; scale: number } {
+  if (!previewed()) return { ...origin(), scale: 1 };
+  const safe = getComputedStyle(document.querySelector("#safeArea")!);
+  const [top, left, right] = [parseFloat(safe.paddingTop), parseFloat(safe.paddingLeft), parseFloat(safe.paddingRight)];
+  const drawer = shell.covering();
+  const bottom = drawer === undefined ? height : Math.min(height, drawer.top - canvas.getBoundingClientRect().top);
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const [name, live] of Object.entries(world.entities)) {
+    if (name === world.root || !shownInScene(name)) continue;
+    const at = world.placed[name]!;
+    // At rest, with room for what a beat adds, or as far as it has been seen to go.
+    const seen = seenReach.get(name);
+    const far = Math.max(reachOf(live.definition, {}, LIBRARY) * 1.1, seen?.definition === live.definition ? seen.far : 0);
+    if (far === 0) continue;
+    [x0, x1, y0, y1] = [Math.min(x0, at.x - far), Math.max(x1, at.x + far), Math.min(y0, at.y - far), Math.max(y1, at.y + far)];
+  }
+  if (x0 > x1) [x0, x1, y0, y1] = [0, 0, 0, 0];
+  const margin = 8;
+  const [w, h] = [Math.max(width - left - right - 2 * margin, 1), Math.max(bottom - top - 2 * margin, 1)];
+  const scale = Math.min(1, w / Math.max(x1 - x0, 1), h / Math.max(y1 - y0, 1));
+  return { x: left + margin + w / 2 - ((x0 + x1) / 2) * scale, y: top + margin + h / 2 - ((y0 + y1) / 2) * scale, scale };
+}
+// A sound opened, closed or previewed over the whole scene: framed afresh, though the canvas may keep its size.
+new MutationObserver(() => resize()).observe(document.body, { attributes: true, attributeFilter: ["data-sound-open", "data-preview"] });
+
 /** The size and centre last laid out, so a resize that changes neither does nothing. */
 let laidOut = "";
 function resize(): void {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (width === 0 || height === 0) return;
-  // One unit is one CSS pixel, with the origin at `origin()`.
-  const { x, y } = origin();
-  const layout = `${width} ${height} ${x} ${y} ${window.devicePixelRatio}`;
+  // One unit is one CSS pixel, with the origin at `origin()`; smaller in a sound's preview.
+  const { x, y, scale } = framing(width, height);
+  const layout = `${width} ${height} ${x} ${y} ${scale} ${window.devicePixelRatio}`;
   if (layout === laidOut) return;
   laidOut = layout;
-  camera.left = -x;
-  camera.right = width - x;
-  camera.top = y;
-  camera.bottom = y - height;
+  camera.left = -x / scale;
+  camera.right = (width - x) / scale;
+  camera.top = y / scale;
+  camera.bottom = (y - height) / scale;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.setSize(width, height, false);

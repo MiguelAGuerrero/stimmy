@@ -2677,6 +2677,21 @@ Checked: type check, tests, build. On an emulated iPhone 13 (WebGL): a scene kep
 
 Checked: type check, tests, build. Pixels in WebGL: trails at a quarter of their light after two halves, the same at 30, 60 and 120 a second; unmoved by 50 paused pictures; kept while a kaleidoscope is added and removed; the two orders of trails and a turning kaleidoscope differ; bloom as wide at 1 and 2 pixels a point. On an emulated iPhone 13: Comets tapped and held; all three added to a scene of one's own and reordered; nothing drawn once the trails had gone. Not checked: WebGPU, and speed on a phone.
 
+### Step 185: the sound editor only edits sound (the owner: "the user journey here is editing sound, yet I see it making properties"; "trim, heard by, and lanes don't necessarily need to be their own main action buttons"; the preview "being cropped out")
+
+On a phone, with a sound open:
+
+- **The strip is a preview, not a place to edit.** The drivers' tray, the Effects button, the selection's outline and the guides are put away, and a touch on the strip chooses nothing.
+- **The whole scene fits in it** (`framing` in `web/main.ts`): the camera draws everything the scene places, at rest with a tenth to spare or as far as it has been seen to go (lights that circle, petals that fly out), small enough for what shows below the notch, never larger than it is. Preview over the whole screen is fitted the same way, with the focus bar put away. The strip is a little taller (22% of the height, 17% before).
+- **One row of chips says what is edited**: Wave, then each lane with how many marks it has. It replaces the Trim, Lanes and Heard by buttons along the bottom, the rows that repeated the lanes, and the view that did nothing but play.
+- **Trimming is the wave's own**: its handles are always there; Start, End and Trim show only once a part is selected. Trim silence is behind ⋯. Done is gone: there is no mode to leave.
+- **Heard by** is a line under the tools, for the lane in hand or the whole sound; copies are one name, "tile ×61".
+- Escape closes an open sound back to the list; before, it closed the drawer under it and left the top bar hidden.
+
+A larger screen keeps its toolbar, less Done.
+
+Checked: type check, tests, build. On an emulated phone of 402 × 874 with a notch: Garden, the circle, Comets, Kaleidoscope, Tessellation, Light show and Orbitals fitted; a handle dragged, trimmed, a lane opened, Preview and back, the list again; also at 320 × 568, on its side, and at 1280 px; no page errors. Not checked: a real iPhone.
+
 ## Not built yet, or open
 
 | Item | Status |
