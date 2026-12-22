@@ -28,13 +28,30 @@ export const isMine = (name: string): boolean => /^mine-\d+$/.test(name);
  *   spiral with an angle   the golden-angle layout, called seeds since step 167
  *   energy, heat, build    built into every scene until step 212 (plain.ts)
  *   the hit called beat    called tap since step 212
+ *   a pulse's height fed by its own beat   the beat's strength is heard on its own since step 216
  */
 export function broughtForward<T>(value: T): T {
   if (Array.isArray(value)) return value.map(broughtForward) as T;
   if (value === null || typeof value !== "object") return value;
   const out = Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, broughtForward(inner)]));
   if (out.use === "spiral" && Object.hasOwn((out.knobs ?? {}) as object, "angle")) out.use = "seeds";
+  if (out.behaviour === "pulse" || out.expression === "pulse") heardOnce(out);
   return out as T;
+}
+
+/** A pulse whose height was its beat's strength: at full height, as it now hears that itself, and would twice. */
+function heardOnce(pulse: Record<string, unknown>): void {
+  const { height, ...fed } = (pulse.in ?? {}) as Record<string, unknown>;
+  const { height: added, ...adds } = (pulse.adds ?? {}) as Record<string, { from: string; amount: number; by?: unknown }[]>;
+  if (typeof fed.beat !== "string") return;
+  const [only] = added ?? [];
+  if (height === fed.beat && added === undefined) pulse.in = fed;
+  // The same, at an amount.
+  else if (height === 0 && added?.length === 1 && only!.from === fed.beat && only!.by === undefined) {
+    pulse.in = { ...fed, height: only!.amount };
+    if (Object.keys(adds).length === 0) delete pulse.adds;
+    else pulse.adds = adds;
+  }
 }
 
 /** `scene` with nothing built into its entities (plain.ts). */

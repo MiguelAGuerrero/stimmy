@@ -109,10 +109,20 @@ test("a scene kept when energy, heat and build were built in opens without them,
     if (i % 40 !== 39) continue;
     for (const [name, values] of Object.entries(seen[(i - 39) / 40]!)) for (const [property, value] of Object.entries(values)) {
       const off = Math.abs(world.entities[name]!.state.values[property]! - value);
+      // Its petals' own pulse was as high for the soft second beat as for a full one, until step 216: now it is as high as the beat is strong.
+      if (name === "canvas" && property === "petals.radius" && t > 5) continue;
       // A turn, in degrees, is a step behind the hold that hurries it.
       if (off > (property.endsWith(".angle") ? 1 : 1e-5)) assert.fail(`${name} ${property} at ${t.toFixed(2)}: ${world.entities[name]!.state.values[property]} was ${value}`);
       worst = Math.max(worst, off);
     }
   }
   assert.ok(worst < 1);
+});
+
+test("a pulse whose height was its beat's strength hears it once", () => {
+  const forward = (use: object) => broughtForward(use);
+  assert.deepEqual(forward({ behaviour: "pulse", in: { beat: "hit", height: "hit", base: "expression" } }), { behaviour: "pulse", in: { beat: "hit", base: "expression" } });
+  assert.deepEqual(forward({ expression: "pulse", in: { beat: "a", height: "a" } }), { expression: "pulse", in: { beat: "a" } }, "inside an expression of one's own");
+  assert.deepEqual(forward({ behaviour: "pulse", in: { beat: "hit", height: 0 }, adds: { height: [{ from: "hit", amount: 0.6 }] } }), { behaviour: "pulse", in: { beat: "hit", height: 0.6 } }, "at an amount");
+  for (const kept of [{ behaviour: "pulse", in: { beat: "hit", height: "mod" } }, { behaviour: "pulse", in: { beat: "hit", height: 0.5 } }, { behaviour: "pulse", in: { beat: "hit" } }]) assert.deepEqual(forward(kept), kept, "anything else is as it was");
 });

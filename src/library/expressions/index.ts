@@ -52,20 +52,19 @@ export const RAMP = {
 } as const satisfies ExpressionDefinition;
 
 /**
- * On a beat, rises to `height`, then falls back to 0: a ramp up whose done
- * starts a ramp down. A beat while it moves starts it again from where it is;
+ * On a beat, rises as high as the beat is strong, then falls back to 0: a ramp
+ * up whose done starts a ramp down. A beat while it moves starts it again from where it is;
  * one that lasts counts once, as it lands. `base` is where it sits between
  * beats, and the pulse is on top of that: an amount and a beat, as one.
- * `height` is an input with a default of 1, taken as the beat lands: feed it
- * the beat's own value and a harder beat gives a bigger pulse, so the pulse
- * stays simple and its richness comes from what plays it.
+ * The beat's strength, 0 to 1, is taken as it lands, as every expression takes
+ * how strong its input is; `height` is how high one at full strength goes.
  */
 export const PULSE = {
   about: "on a beat, rises, then falls back",
   label: "a pulse",
   inputs: {
     beat: "moment",
-    height: { shape: "level", default: 1, about: "how high it rises" },
+    height: { shape: "level", default: 1, about: "how high a full beat takes it" },
     base: { shape: "level", default: 0, min: 0, max: 1, label: "rests at", about: "where it sits between beats" },
   },
   outputs: { amount: "level" },
@@ -77,7 +76,9 @@ export const PULSE = {
     landed: { preset: "gate", input: "beat" },
     last: { op: "previous", x: "beaten" },
     // How high this beat takes it, held from the moment it lands.
-    peak: { op: "latch", value: "height", when: "landed.on" },
+    strength: { op: "clamp", x: "beat", min: 0, max: 1 },
+    struck: { op: "multiply", a: "strength", b: "height" },
+    peak: { op: "latch", value: "struck", when: "landed.on" },
     up: { expression: "ramp", in: { start: "landed.on", from: "last", to: "peak" }, knobs: { duration: "$rise", curve: "easeOut" } },
     down: { expression: "ramp", in: { start: "up.done", from: "up.amount", to: 0 }, knobs: { duration: "$fall", curve: "easeOut" } },
     // While rising, the rise; otherwise the fall.

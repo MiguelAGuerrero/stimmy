@@ -75,7 +75,7 @@ export const CIRCLE = {
     pulse: {
       behaviour: "pulse",
       on: "disc",
-      in: { beat: "hit", height: "hit", base: "expression" },
+      in: { beat: "hit", base: "expression" },
       moves: [{ to: "disc.radius", scale: 40 }, { to: "glow.strength", scale: 1 }, { to: "halo.alpha", scale: 0.6 }],
     },
     // A hold: it tightens slowly and glows, and on release springs back past

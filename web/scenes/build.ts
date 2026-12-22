@@ -11,7 +11,7 @@ import type { BehaviourUse, NodeDefinition } from "../../src/scene/index.ts";
 type Nodes = Record<string, NodeDefinition>;
 
 /** Played by a tap: a pulse as high as the tap is hard, over the amount slider. A study's rack says what it is on and what it moves. */
-export const TAPPED = { behaviour: "pulse", in: { beat: "hit", height: "hit", base: "expression" } } as const;
+export const TAPPED = { behaviour: "pulse", in: { beat: "hit", base: "expression" } } as const;
 
 /** Played by a hold: it builds while held, and springs back past rest once let go. */
 export const HELD = { behaviour: "swell", in: { hold: "note" } } as const;

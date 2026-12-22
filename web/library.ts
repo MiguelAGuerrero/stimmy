@@ -13,6 +13,7 @@ import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
 import { buildAdds, inputShape, isBehaviour, type BehaviourAdd, type BehaviourUse, type EntityDefinition, type ExpressionDefinition, type ExpressionInput, type Json, type Knob, type NodeDefinition, type Registry, type Shape } from "../src/scene/index.ts";
 import { kindOf } from "./ui/links.ts";
 import { fedBy, rackOf } from "./ui/motion-links.ts";
+import { broughtForward } from "./scenes/mine.ts";
 
 export interface OwnExpression {
   readonly definition: ExpressionDefinition;
@@ -119,7 +120,7 @@ function read(): Record<string, OwnExpression> {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object") return {};
-    return Object.fromEntries(Object.entries(kept).filter((entry): entry is [string, OwnExpression] => !Object.hasOwn(BUILT_IN.expressions ?? {}, entry[0]) && isOwn(entry[1])));
+    return Object.fromEntries(Object.entries(kept).filter((entry): entry is [string, OwnExpression] => !Object.hasOwn(BUILT_IN.expressions ?? {}, entry[0]) && isOwn(entry[1])).map(([key, value]) => [key, broughtForward(value)]));
   } catch {
     return {};
   }

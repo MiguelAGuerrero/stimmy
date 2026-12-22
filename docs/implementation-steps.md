@@ -3027,6 +3027,16 @@ Checked: type check, tests (three new), build. On an emulated iPhone 13: the dra
 
 Checked: type check, tests (seven new), build; on an emulated iPhone 13 and at 1280 px, an old curve brought forward, a second build-up drawn, its rise shaped, undone and traced; played, `mod` rises and drops with it. Not tried on a real phone.
 
+### Step 216: every expression takes its inputs on one scale (the owner: "Ensure that our expressions are normalized in terms of their inputs", so one can be swapped for another without retuning)
+
+Each expression was played by a tap, a hold and a build-up at full, half and a quarter strength, and how far it went measured. All went half as far for half the strength but one:
+
+- **A pulse did not hear how strong its beat was**: a soft tap pulsed as high as a hard one, unless its height was fed the tap a second time, which linking did not do. It now takes the beat's strength, 0 to 1, itself; `height` is how high a full one goes.
+- Scenes and expressions kept with the old wiring are brought forward and move as they did (`heardOnce`, `web/scenes/mine.ts`). A pulse linked by hand, which ignored strength, now hears it: a tap near a shape's edge pulses less than one at its centre.
+- `test/normalized.test.ts` holds every motion to it, as each is linked.
+
+Not on that scale, on purpose: a lean goes from -1 to 1, as it has two sides, and a drag's place will too; `swings` hears only when beats come, and `tints` only whether a line is passed. Open: a pulse is struck as its beat lands, so a build-up, which starts from nothing, barely plays one; and a tap, one step long, barely moves what builds while held, so linking gives it a pulse.
+
 ## Not built yet, or open
 
 | Item | Status |
