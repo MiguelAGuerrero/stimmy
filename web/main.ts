@@ -1772,7 +1772,12 @@ focusBar = attachFocus({
     for (const [key, spec] of Object.entries(properties)) {
       const value = values[`${component}.${key}`];
       if (value === undefined) continue;
-      const link = live.definition.links.find((l) => l.to === `${component}.${key}`);
+      // What moves it: a link of the entity's own, or a motion added to it, by the motion's name, moving now or not.
+      const motion = live.racks.find((rack) => {
+        const use = live.definition.racks?.[rack];
+        return use !== undefined && isBehaviour(use) && use.moves.some((move) => move.to === `${component}.${key}`);
+      });
+      const link = live.definition.links.find((l) => l.to === `${component}.${key}`) ?? (motion === undefined ? undefined : { from: motion });
       const moving = Math.abs(value - spec.rest) > 1e-3 * Math.max(1, Math.abs(spec.rest));
       if (!moving && link === undefined) continue;
       const min = spec.range?.min ?? Math.min(0, spec.rest, value);
@@ -1842,10 +1847,10 @@ function chooseAt(clientX: number, clientY: number, line?: string): void {
 }
 
 /** The colour of each motion's chip and tag. */
-const MOTION_COLOURS: Readonly<Record<string, string>> = { breathes: "#b08cff", tremble: "#ffc46b", pulse: "#ff8c9a", swell: "#6bdfb0", swing: "#7fb0ff", tint: "#ff7a6b" };
+const MOTION_COLOURS: Readonly<Record<string, string>> = { breathes: "#b08cff", tremble: "#ffc46b", pulse: "#ff8c9a", swell: "#6bdfb0", drives: "#ff9f5a", swing: "#7fb0ff", tint: "#ff7a6b" };
 /** What the tray calls a motion, and what a new one is named. */
-const MOTION_LABELS: Readonly<Record<string, string>> = { breathes: "breathes", tremble: "trembles", pulse: "pulse", swell: "swell", swing: "swing", tint: "tint" };
-const MOTION_RACKS: Readonly<Record<string, string>> = { breathes: "breathing", tremble: "trembling", pulse: "pulse", swell: "swell", swing: "swing", tint: "tint" };
+const MOTION_LABELS: Readonly<Record<string, string>> = { breathes: "breathes", tremble: "trembles", pulse: "pulse", swell: "swell", drives: "drives", swing: "swing", tint: "tint" };
+const MOTION_RACKS: Readonly<Record<string, string>> = { breathes: "breathing", tremble: "trembling", pulse: "pulse", swell: "swell", drives: "drive", swing: "swing", tint: "tint" };
 /** The sound's word a link hears: its first beat, else its first hold, else a level. */
 function soundWord(words: readonly string[]): { word: string; shape: NonNullable<ReturnType<typeof wordOf>>["shape"] } | undefined {
   const shaped = words.map((word) => ({ word, shape: wordOf(word)?.shape })).filter((w): w is { word: string; shape: NonNullable<typeof w.shape> } => w.shape !== undefined);

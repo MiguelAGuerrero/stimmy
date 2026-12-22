@@ -25,6 +25,8 @@ import {
 } from "../../src/scene/index.ts";
 import { defaultDepth, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
+import { wordOf } from "../vocabulary.ts";
+import { outputFor } from "./links.ts";
 import { fallbackScale, numberControl } from "./number.ts";
 import { expressionIcon, icon, propertyIcon, componentIcon } from "./icons.ts";
 
@@ -118,13 +120,15 @@ export function exampleValue(shape: Shape, t: number, min: number, max: number, 
 export function runBehaviour(use: BehaviourUse, registry: Registry, sources: readonly Source[], seconds = 6.5, dt = 1 / 60): BehaviourExample {
   const expression = registry.expressions?.[use.behaviour];
   if (expression === undefined) throw new Error(`no expression is called "${use.behaviour}"`);
-  const ports = Object.entries(expression.inputs);
+  // An input left at its default, or set to a number, holds that; the rest are swept.
+  const ports = Object.entries(expression.inputs).filter(([port, input]) => typeof use.in?.[port] === "string" || (use.in?.[port] === undefined && typeof input === "string"));
+  const held = Object.fromEntries(Object.entries(use.in ?? {}).filter((entry): entry is [string, number] => typeof entry[1] === "number"));
   const ranges = Object.fromEntries(ports.map(([port, input]) => {
     const source = sources.find((s) => s.ref === use.in?.[port]);
     const shape = inputShape(input);
     return [port, { shape, min: source?.min ?? 0, max: source?.max ?? 1 }];
   }));
-  const nodes = buildNodes({ behaviour: { expression: use.behaviour, in: Object.fromEntries(ports.map(([port]) => [port, `given.${port}`])), ...(use.knobs === undefined ? {} : { knobs: use.knobs }) } }, registry);
+  const nodes = buildNodes({ behaviour: { expression: use.behaviour, in: { ...held, ...Object.fromEntries(ports.map(([port]) => [port, `given.${port}`])) }, ...(use.knobs === undefined ? {} : { knobs: use.knobs }) } }, registry);
   const patch: Patch = { properties: {}, nodes, links: [] };
   const state = createState(patch);
   const out = `behaviour.${use.moves[0]?.from ?? Object.keys(expression.outputs)[0]!}`;
@@ -171,7 +175,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const expression = registry.expressions?.[use.behaviour] as ExpressionDefinition | undefined;
   const sources = sourcesOf(live, registry);
   const targets = targetsOf(live, registry, use.on);
-  const labelOfRef = (ref: string) => sources.find((s) => s.ref === ref)?.label ?? ref;
+  const labelOfRef = (ref: string) => sources.find((s) => s.ref === ref)?.label ?? wordOf(ref)?.label ?? ref;
   const running = live.racks.includes(name);
   const card = el("details", "behaviour");
   card.dataset.behaviour = name;
@@ -188,8 +192,11 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   // In a few words and icons: what drives it › what it moves.
   const line1 = el("small", "");
   const ports = Object.keys(expression?.inputs ?? {});
+  // An input at its default, or set by hand, drives nothing: it is left out.
+  const played = ports.filter((port) => typeof use.in?.[port] === "string" || (use.in?.[port] === undefined && typeof expression!.inputs[port] === "string"));
   if (ports.length === 0) line1.append("own clock");
-  ports.forEach((port, i) => {
+  else if (played.length === 0) line1.append("nothing");
+  played.forEach((port, i) => {
     const ref = use.in?.[port];
     if (i > 0) line1.append(", ");
     if (ref === undefined) return line1.append(`${port}: –`);
@@ -242,13 +249,38 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
         for (const s of options) optgroup.append(new Option(s.label, s.ref, false, use.in?.[port] === s.ref));
         pick.append(optgroup);
       }
+      // One of the scene's inputs, which is not among them, is shown as what it is.
+      const fed = use.in?.[port];
+      if (typeof fed === "string" && !sources.some((s) => s.ref === fed)) pick.append(new Option(labelOfRef(fed), fed, false, true));
       pick.addEventListener("change", () => {
         const into: Record<string, string | number> = { ...(use.in ?? {}) };
         if (pick.value === "") delete into[port];
         else into[port] = pick.value;
         set({ ...use, in: into });
       });
-      driving.append(ports.length > 1 ? el("p", "sent", el("em", "", port), pick) : pick);
+      const sentence = ports.length > 1 ? el("p", "sent", el("em", "", port), pick) : pick;
+      driving.append(sentence);
+      // Fed by nothing, an input with a range is set here, as a knob is, above what else could drive it.
+      const input = expression!.inputs[port]!;
+      if (typeof input === "string" || input.min === undefined || input.max === undefined || typeof fed === "string") continue;
+      const { min, max } = input;
+      pick.options[0]!.text = "driven by nothing";
+      const control = numberControl({
+        label: `${name} ${port}`,
+        key: `${name}:${port}`,
+        value: fed ?? input.default,
+        scale: { min, max },
+        head: [el("span", "num-name", port)],
+        home: input.default,
+        set: (v) => {
+          if (v < min) return `at least ${min}`;
+          if (v > max) return `at most ${max}`;
+          set({ ...use, in: { ...(use.in ?? {}), [port]: v } });
+          return undefined;
+        },
+      });
+      if (input.about !== undefined) control.element.title = input.about;
+      sentence.replaceWith(control.element, pick);
     }
     const knobs = el("div", "knobs");
     driving.append(knobs);
@@ -354,7 +386,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       for (const knob of others) also.append(new Option(`${knob.component} ${knob.label}`, knob.property));
       also.addEventListener("change", () => {
         const knob = others.find((k) => k.property === also.value);
-        if (knob !== undefined) set({ ...use, moves: [...use.moves, ...movesFor(knob)] });
+        if (knob !== undefined) set({ ...use, moves: [...use.moves, ...movesFor(knob).map((move) => ({ ...move, ...outputFor(use.behaviour, knob) }))] });
       });
       moving.append(also);
     }
@@ -461,7 +493,7 @@ export function addBehaviour(component: string, context: BehaviourContext): HTML
       chips.append(chip);
     }
     body.append(chips);
-    const ready = ports.every((port) => into[port] !== undefined) && moving.size > 0;
+    const ready = ports.every((port) => into[port] !== undefined || typeof expression.inputs[port] !== "string") && moving.size > 0;
     const done = el("button", "done", icon("add"), `Add ${expression.label ?? picked}`);
     done.type = "button";
     done.disabled = !ready;
@@ -471,7 +503,7 @@ export function addBehaviour(component: string, context: BehaviourContext): HTML
         behaviour: picked!,
         on: component,
         ...(ports.length === 0 ? {} : { in: { ...into } }),
-        moves: targets.filter((knob) => moving.has(knob.property)).flatMap(movesFor),
+        moves: targets.filter((knob) => moving.has(knob.property)).flatMap((knob) => movesFor(knob).map((move) => ({ ...move, ...outputFor(picked!, knob) }))),
       };
       context.setOpen(`+${component}`, false);
       context.setOpen(name, true);

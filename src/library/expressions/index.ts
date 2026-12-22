@@ -3,6 +3,8 @@
 //
 //   ramp   a building block: on start, from where it is to a value, then done
 //   pulse  rise, then fall: two ramps, the first's done starting the second
+//   accumulates  a building block: adds up what it is given, and leaks it away by its drag
+//   drives  pushed, it gains speed; let go, it coasts: two accumulates, speed then place
 //   follows  what drives it, as it is: an input linked straight to a property
 
 import type { ExpressionDefinition } from "../../scene/index.ts";
@@ -110,6 +112,81 @@ export const SWELL = {
     sprung: { op: "curve", x: "down", curve: "$springing" },
     shaped: { op: "mix", a: "sprung", b: "eased", t: "rising" },
     amount: { op: "mix", a: "from", b: "hold", t: "shaped" },
+  },
+} as const satisfies ExpressionDefinition;
+
+/**
+ * Adds up what it is given: `by` a second for as long as it lasts, and `add`
+ * at once, on the step it comes. `drag` leaks it away, that share of it each
+ * second: 0 and it keeps what it has, more and it decays, so fed steadily it
+ * levels off at `by` over `drag`. Nothing given and too little left to see
+ * (a thousandth), it is 0, so the page can rest. Held within `limit` either way.
+ */
+export const ACCUMULATES = {
+  about: "adds up what it is given; its drag lets it leak away",
+  label: "adds up",
+  inputs: {
+    by: { shape: "level", default: 0, about: "how much it gains a second" },
+    add: { shape: "level", default: 0, about: "how much it gains at once" },
+    drag: { shape: "level", default: 0, min: 0, max: 4, about: "how fast it leaks away; at 0 it keeps what it has" },
+  },
+  outputs: { amount: "level" },
+  knobs: { limit: { default: 1000000, min: 0, about: "the most it holds, either way" } },
+  nodes: {
+    last: { op: "previous", x: "amount" },
+    dt: { op: "age", reset: 1 },
+    gained: { op: "multiply", a: "by", b: "dt" },
+    grown: { op: "add", a: "last", b: "gained" },
+    given: { op: "add", a: "grown", b: "add" },
+    // What a step keeps of it: all, less the drag's share; never less than none.
+    leak: { op: "multiply", a: "drag", b: "dt" },
+    lost: { op: "multiply", a: "leak", b: -1 },
+    left: { op: "add", a: 1, b: "lost" },
+    share: { op: "clamp", x: "left", min: 0, max: 1 },
+    kept: { op: "multiply", a: "given", b: "share" },
+    // Gone once it only leaks, and is within a thousandth of 0.
+    leaks: { op: "compare", a: "leak", test: ">", b: 0 },
+    idle: { op: "compare", a: "by", test: "==", b: 0 },
+    square: { op: "multiply", a: "kept", b: "kept" },
+    small: { op: "compare", a: "square", test: "<", b: 0.000001 },
+    fading: { op: "multiply", a: "leaks", b: "idle" },
+    gone: { op: "multiply", a: "fading", b: "small" },
+    rested: { op: "mix", a: "kept", b: 0, t: "gone" },
+    floor: { op: "multiply", a: "$limit", b: -1 },
+    amount: { op: "clamp", x: "rested", min: "floor", max: "$limit" },
+  },
+} as const satisfies ExpressionDefinition;
+
+/**
+ * Momentum: what pushes it gives it speed, and its drag slows it, so held it
+ * speeds up and let go it coasts to a stop where it got to. A tap adds speed
+ * at once, as much as half a second of holding, so quick taps build. `place`
+ * is how far it has gone, for what may turn for ever; `speed` is for what has
+ * limits (a size, a glow): it charges up and settles back. Pushed by 1 its
+ * speed levels off at `push` over `drag`; below 0, it goes the other way.
+ */
+export const DRIVES = {
+  about: "pushed, it speeds up; let go, it coasts to a stop",
+  label: "drives",
+  inputs: {
+    by: { shape: "level", default: 0, about: "what pushes it, for as long as it lasts" },
+    tap: { shape: "moment", default: 0, about: "a shove: speed at once, as hard as the tap" },
+    push: { shape: "level", default: 1, min: 0, max: 4, about: "how hard it speeds up" },
+    drag: { shape: "level", default: 0.6, min: 0, max: 4, about: "how soon it slows; at 0 it never stops" },
+  },
+  outputs: { place: "level", speed: "level" },
+  knobs: {},
+  nodes: {
+    force: { op: "multiply", a: "by", b: "push" },
+    // A tap counts once, on the step it lands, however long it is given.
+    landed: { preset: "gate", input: "tap" },
+    struck: { op: "multiply", a: "tap", b: "landed.on" },
+    half: { op: "multiply", a: "push", b: 0.5 },
+    shove: { op: "multiply", a: "struck", b: "half" },
+    pace: { expression: "accumulates", in: { by: "force", add: "shove", drag: "drag" }, knobs: { limit: 10 } },
+    gone: { expression: "accumulates", in: { by: "pace.amount" } },
+    place: { op: "add", a: "gone.amount", b: 0 },
+    speed: { op: "add", a: "pace.amount", b: 0 },
   },
 } as const satisfies ExpressionDefinition;
 

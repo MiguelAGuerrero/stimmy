@@ -25,15 +25,15 @@ import type { Knob } from "./entity-graph.ts";
 
 /** What a tray chip gives. */
 export type Driver =
-  | { readonly kind: "motion"; readonly motion: string; readonly by?: string }
+  | { readonly kind: "motion"; readonly motion: string; readonly by?: string; /** The shape of `by`. */ readonly shape?: Shape }
   | { readonly kind: "input"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "sound"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "shared"; readonly rack: string }
   /** A motion of another entity, copied: entities do not share nodes, so a motion touched onto another is its own. */
   | { readonly kind: "copy"; readonly use: Pick<BehaviourUse, "behaviour" | "in" | "knobs"> };
 
-/** The library's motions the tray offers, in its order: `follows` and `ramp` are building blocks, not motions. */
-export const MOTIONS = ["breathes", "tremble", "pulse", "swell", "swing", "tint"] as const;
+/** The library's motions the tray offers, in its order: `follows`, `ramp` and `accumulates` are building blocks, not motions. */
+export const MOTIONS = ["breathes", "tremble", "pulse", "swell", "drives", "swing", "tint"] as const;
 
 /** The private input one sound gives a word on, so a link can hear that sound alone. */
 export const soundInput = (id: string, word: string) => `${word} of sound ${id}`;
@@ -46,7 +46,7 @@ export interface Defaults {
 }
 
 /** How far a motion moves a property at first: a share of its rest (a length) or of its range. */
-const SHARE: Readonly<Record<string, number>> = { breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, follows: 0.5, swing: 1, tint: 1 };
+const SHARE: Readonly<Record<string, number>> = { breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, drives: 0.3, follows: 0.5, swing: 1, tint: 1 };
 
 /** A behaviour's expression, its inputs and its knobs, for a driver on `component`; undefined where it cannot be played. */
 export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "behaviour" | "in" | "knobs"> | undefined {
@@ -68,6 +68,13 @@ export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "b
       return by ?? defaults.moment ? { behaviour: driver.motion, in: { beat: (by ?? defaults.moment)! } } : undefined;
     case "swell":
       return by ?? defaults.span ? { behaviour: "swell", in: { hold: (by ?? defaults.span)! } } : undefined;
+    case "drives": {
+      // Played by one input: a beat shoves it, anything else pushes it. By none picked, a hold pushes and a tap shoves.
+      const played = by !== undefined
+        ? { [driver.shape === "moment" ? "tap" : "by"]: by }
+        : { ...(defaults.span === undefined ? {} : { by: defaults.span }), ...(defaults.moment === undefined ? {} : { tap: defaults.moment }) };
+      return Object.keys(played).length > 0 ? { behaviour: "drives", in: played } : undefined;
+    }
     case "tint":
       // Tinted while what plays it is past its middle: the input picked first, or a hold.
       return by ?? defaults.span ? { behaviour: "tint", in: { value: (by ?? defaults.span)! }, knobs: { line: 0.5 } } : undefined;
@@ -80,13 +87,15 @@ export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "b
 const PRIMARY: Readonly<Record<string, string>> = { disc: "radius", polygon: "radius", form: "radius", ring: "radius", line: "length", glow: "strength", voice: "level" };
 /** Where a tremble acts instead. */
 const SHAKEN: Readonly<Record<string, string>> = { line: "width", glow: "spread" };
+/** The kinds that look different turned; the others are round, or have no turn. */
+const TURNS = new Set(["line", "polygon", "form", "path"]);
 const COLOURED = new Set(["swing", "tint"]);
 
 /**
  * What a motion moves on a whole shape (docs/mockups/links.html, "What a
  * touch on a whole shape moves"): its size, or for a glow its brightness; a
  * tremble shakes a line's width and a glow's spread; swing and tint, its
- * colour. Breathing also lifts the brightness of a glow hung on it. `knobs`
+ * colour; drives turns what shows its turn. Breathing also lifts the brightness of a glow hung on it. `knobs`
  * are the entity's, by component; `children` the components hung on it.
  */
 export function usualProperties(behaviour: string, component: string, kind: string, knobs: readonly Knob[], children: readonly { component: string; kind: string }[]): Knob[] {
@@ -94,6 +103,10 @@ export function usualProperties(behaviour: string, component: string, kind: stri
   if (COLOURED.has(behaviour)) {
     const colour = own.find((knob) => knob.type === "colour");
     if (colour !== undefined) return [colour];
+  }
+  if (behaviour === "drives" && TURNS.has(kind)) {
+    const turn = own.find((knob) => knob.type === "angle");
+    if (turn !== undefined) return [turn];
   }
   const name = (behaviour === "tremble" ? SHAKEN[kind] : undefined) ?? PRIMARY[kind];
   const first = own.find((knob) => knob.property === `${component}.${name}`) ?? own.find((knob) => knob.type !== "colour");
@@ -107,6 +120,13 @@ export function usualProperties(behaviour: string, component: string, kind: stri
   return out;
 }
 
+/**
+ * Which output of a motion moves `knob`, when not its first. A drive's place
+ * grows for as long as it goes, which suits only a turn, as it goes round; what
+ * has limits (a size, a glow) moves with its speed, so it settles back.
+ */
+export const outputFor = (behaviour: string, knob: Knob): { from?: string } => (behaviour === "drives" && knob.type !== "angle" ? { from: "speed" } : {});
+
 /** The moves that make a motion move `knob` at its starting amount. */
 export function movesOn(behaviour: string, knob: Knob): BehaviourMove[] {
   if (knob.channels !== undefined) {
@@ -115,16 +135,23 @@ export function movesOn(behaviour: string, knob: Knob): BehaviourMove[] {
     // Toward red (#ff0000), the short way round the hue.
     const red = { l: 0.628, c: 0.258, h: 29.23 };
     const hue = h - red.h > 180 ? red.h + 360 : red.h - h > 180 ? red.h - 360 : red.h;
-    return [{ to: knob.channels[0]!, blend: "mix", toward: red.l }, { to: knob.channels[1]!, blend: "mix", toward: red.c }, { to: knob.channels[2]!, blend: "mix", toward: +hue.toFixed(2) }];
+    const from = outputFor(behaviour, knob);
+    return [{ to: knob.channels[0]!, ...from, blend: "mix", toward: red.l }, { to: knob.channels[1]!, ...from, blend: "mix", toward: red.c }, { to: knob.channels[2]!, ...from, blend: "mix", toward: +hue.toFixed(2) }];
   }
-  return [{ to: knob.property, scale: startingAmount(behaviour, knob) }];
+  return [{ to: knob.property, ...outputFor(behaviour, knob), scale: startingAmount(behaviour, knob) }];
 }
 
-/** A link's starting amount on `knob`: a share of its rest if it is a length that has one, else of its range. */
+/** What an amount on `knob` is a share of: its rest if it is a length that has one, a whole turn for an angle, else its range. */
+function baseOf(knob: Knob): number {
+  if (knob.type === "length" && knob.rest > 0) return knob.rest;
+  if (knob.min !== undefined && knob.max !== undefined) return knob.max - knob.min;
+  return knob.type === "angle" ? 360 : 1;
+}
+
+/** A link's starting amount on `knob`: a share of `baseOf`; a drive turns a whole turn a second at speed 1. */
 export function startingAmount(behaviour: string, knob: Knob): number {
-  const share = SHARE[behaviour] ?? 0.25;
-  const base = knob.type === "length" && knob.rest > 0 ? knob.rest : knob.min !== undefined && knob.max !== undefined ? knob.max - knob.min : 1;
-  const amount = share * base;
+  const share = behaviour === "drives" && knob.type === "angle" ? 1 : SHARE[behaviour] ?? 0.25;
+  const amount = share * baseOf(knob);
   return +amount.toPrecision(2);
 }
 
@@ -224,10 +251,9 @@ export function unlink(definition: EntityDefinition, racks: readonly string[], r
   return { definition: { ...definition, racks: all }, racks: racks.filter((r) => r !== rack) };
 }
 
-/** What a link's amount slider spans: either way of zero, out to twice the rest of a length, or its range. */
+/** What a link's amount slider spans: either way of zero, out to twice the rest of a length, a whole turn, or its range. */
 export function amountSpan(knob: Knob, amount: number): number {
-  const base = knob.type === "length" && knob.rest > 0 ? knob.rest : knob.min !== undefined && knob.max !== undefined ? knob.max - knob.min : 1;
-  return Math.max(base, Math.abs(amount) * 1.5);
+  return Math.max(baseOf(knob), Math.abs(amount) * 1.5);
 }
 
 /** What each input-played motion reads its input on, and the shape it plays. */

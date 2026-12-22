@@ -40,6 +40,7 @@ const PATHS = {
   swing: '<path d="M10 3v2M10 5l-4 9M10 5l4 9" stroke-opacity=".5"/><circle cx="6" cy="15" r="2"/><path d="M8 17.5c2 .8 4 .8 6-.6"/>',
   pulse: '<path d="M2 15h4l2-10 3 10h7"/>',
   swell: '<path d="M2 15c4 0 6-9 10-9h2c1 0 1 4 2 4s1-1 2-1"/>',
+  drives: '<path d="M2 16c4 0 5-11 8-11s4 8 8 10"/><path d="M10 5v11" stroke-dasharray="1.5 2" stroke-opacity=".5"/>',
   ramp: '<path d="M3 15h3l8-10h3"/>',
   expression: '<path d="M7 4c-2 0-2 2-2 3s-1 3-2 3c1 0 2 2 2 3s0 3 2 3M13 4c2 0 2 2 2 3s1 3 2 3c-1 0-2 2-2 3s0 3-2 3"/>',
   add: '<path d="M10 4v12M4 10h12"/>',

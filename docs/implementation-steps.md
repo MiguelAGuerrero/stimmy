@@ -2692,6 +2692,19 @@ A larger screen keeps its toolbar, less Done.
 
 Checked: type check, tests, build. On an emulated phone of 402 × 874 with a notch: Garden, the circle, Comets, Kaleidoscope, Tessellation, Light show and Orbitals fitted; a handle dragged, trimmed, a lane opened, Preview and back, the list again; also at 320 × 568, on its side, and at 1280 px; no page errors. Not checked: a real iPhone.
 
+### Step 186: drives, a motion with momentum (the owner: "there isn't any clear notions of physics. So think decays, accelerations, and velocities"; "a wheel that accelerates based on the sustain of an input then decays after the input is gone")
+
+- **`accumulates`**, a building block (`src/library/expressions/index.ts`): the first expression that adds up. It gains `by` a second and `add` at once, and `drag` leaks it away: at 0 it sustains, above 0 it decays. A thousandth or less with nothing given is 0, so the page can rest. Primitives only; no new node.
+- **`drives`**, a motion made of two: speed, from what pushes it, then place, from speed. Held, it speeds up toward push over drag; let go, it coasts and stays where it stops. A tap is a shove, worth half a second of holding, so quick taps build. Its speed stays within 10 either way.
+- **Two outputs.** An angle moves by `place`, as it may go round for ever; anything with limits (a size, a glow, a colour) by `speed`, so it charges up and settles back (`outputFor`, `web/ui/links.ts`).
+- **In the tray**: played by a hold and a tap unless an input is armed first. On a line, polygon, form or path it turns it; on the rest, its usual property.
+- **Its push and drag are inputs with a default and a range** (`InputWithDefault.min`, `max`), so the card gives each a slider, and a parameter or property may drive it instead.
+- **Fixed on the way, for every motion**: a link to a turn started at a share of 1 degree, unseen, and now of a whole turn; a card says which scene input plays it rather than "nothing"; the motions on a library shape have their cards in its folder (Change led nowhere); the focus bar names a motion on a property that is at rest.
+
+Not yet (mockup `docs/mockups/drives.html`): amounts on a link to an expression's input; an expression's outputs as drivers; the choice of a shove or a bump; stopping or bouncing at a limit; a spring back to rest.
+
+Checked: type check, 574 tests, build. On an emulated iPhone 13 and at 1400 px, in a new scene: a gear added, drives linked, held and let go (coasts, then rests), kept over a reload, drag set to 0 and tapped (still turning 6 s later); no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -2702,7 +2715,7 @@ Checked: type check, tests, build. On an emulated phone of 402 × 874 with a not
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |
 | Property *set* and *push* inputs; spring response; wrapping ranges | *Set* is a link that mixes toward a value at full weight (step 64), and a blend of its own that mappings use (step 97); a mapping's *nudge* pushes. Spring and wrapping are not built |
 | Mappings: snap to the beat, feeds as mappings, parameters as macros, one sound only (docs/mappings-plan.md) | Mappings with set, nudge, toggle and hold built (step 97); these are not |
-| Operators: accumulate with decay and cap, rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | Not built. Hysteresis would steady the red derivation near its threshold |
+| Operators: accumulate with decay and cap (built as the expression `accumulates`, step 186), rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | The rest not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (the swing behaviour's `amount`: calm, excited, settle), readable anywhere as `"excitement.amount=excited"` (step 88) |
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Formulas are parsed and worked out once for arrangements (step 161, `src/scene/formula.ts`); compiling one to primitives, so a knob can be linked, is not built |
 | A property schema derived from the renderer's shapes | Built as component kinds (step 62): each kind lists its typed properties. Not yet: the engine refusing a link between types that do not fit |

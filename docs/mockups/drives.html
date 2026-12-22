@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drives: a wheel you push</title>
+<meta name="claude:search" content="A playable phone mockup of a motion called drives for the stimmy editor. Hold or tap a wheel to push it, and it coasts when let go. Link breathes, swell, a tap or the wheel's own speed to push, drag, turn, size or glow, and set each amount. Dark editor screen with a glowing blue wheel.">
+<style>
+:root{color-scheme:dark;--bg:#000;--panel:#0d0e16;--raised:#141623;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#7f95ff;--drive:#ffc46b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#05060a;color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#app{height:100dvh;max-width:440px;margin:auto;display:flex;flex-direction:column;background:var(--panel);overflow:hidden;border-inline:1px solid var(--line)}
+#try{flex:none;display:flex;gap:6px;padding:8px 12px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
+#try button{flex:none;height:44px;padding:0 14px;border-radius:8px;background:var(--raised);border:1px solid var(--line2);color:var(--dim)}
+#try button[aria-pressed=true]{background:#1d2140;border-color:var(--accent);color:var(--text)}
+#scene{position:relative;flex:1 1 40%;min-height:210px;background:#000}
+#wheel{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#hint{position:absolute;top:10px;left:16px;right:16px;margin:0;text-align:center;color:var(--dim);pointer-events:none}
+#banner,#toast{position:absolute;top:8px;left:12px;right:12px;z-index:3;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 6px 0 14px;border-radius:10px;background:#171a2a;border:1px solid var(--line2)}
+#banner{background:#2a2050;border-color:#b08cff}
+#banner span,#toast span{flex:1}
+#banner button,#toast button{height:36px;padding:0 12px;color:#c9d2ff;font-weight:600}
+#land{position:absolute;z-index:4;left:12px;right:12px;bottom:10px;padding:6px;border-radius:12px;background:#171a2a;border:1px solid var(--line2);box-shadow:0 12px 40px #000}
+#land p{margin:4px 8px 6px;color:var(--dim)}
+#land button{display:grid;grid-template-columns:52px 1fr;gap:2px 10px;align-items:center;width:100%;min-height:54px;padding:6px 8px;text-align:left;border-radius:8px}
+#land button:hover{background:#1d2140}
+#land svg{grid-row:span 2;width:52px;height:28px;color:var(--c)}
+#land b{font-weight:600}#land small{font-size:13px;color:var(--dim)}
+#tray{flex:none;display:flex;gap:6px;padding:8px 12px;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line)}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 13px;border-radius:22px;background:var(--raised);border:1px solid var(--line2)}
+.chip svg,.tag svg{color:var(--c)}
+.chip[aria-pressed=true]{background:color-mix(in srgb,var(--c) 28%,#141623);border-color:var(--c)}
+.rule{flex:none;width:1px;margin:10px 2px;background:var(--line2)}
+#panel{flex:1 1 52%;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line);padding-bottom:20px}
+h2{display:flex;align-items:center;gap:8px;margin:0;padding:12px 14px 6px;font-size:15px;font-weight:600}
+h2 svg{color:var(--drive)}h2 small{margin-left:auto;font-size:13px;font-weight:400;color:var(--dim)}
+#trace{display:block;width:calc(100% - 28px);height:52px;margin:0 14px 4px;border-radius:6px;background:#0a0b12}
+.row{padding:8px 14px;border-top:1px solid #171a28}
+.head{display:flex;align-items:center;gap:8px;min-height:30px}
+.head b{font-weight:600}.head .says{color:var(--dim);font-size:13px}
+.head output{margin-left:auto;font:13px ui-monospace,Menlo,monospace;color:var(--dim);white-space:nowrap}
+.row.can{background:#1a1630;box-shadow:inset 3px 0 #b08cff}
+.plus{margin-left:auto;height:44px;padding:0 14px;border-radius:22px;background:#b08cff;color:#0b0c14;font-weight:600}
+.plus+*{display:none}
+.rail{position:relative;height:44px;touch-action:pan-y}
+.rail i{position:absolute;top:20px;height:4px;border-radius:2px;pointer-events:none}
+.rail .bed{left:0;right:0;background:#23263a}
+.rail .mod{top:18px;height:8px;border-radius:4px;opacity:.75}
+.rail .now{top:12px;width:3px;height:20px;margin-left:-1px;background:#fff}
+.rail input{position:absolute;inset:0;width:100%;height:44px;margin:0;-webkit-appearance:none;appearance:none;background:none;touch-action:pan-y}
+input::-webkit-slider-runnable-track{height:44px;background:none}
+input::-moz-range-track{background:none}
+input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:11px;border-radius:50%;background:#dfe4ff;border:0}
+input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#dfe4ff;border:0}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:8px;background:color-mix(in srgb,var(--c) 14%,#141623);border:1px solid color-mix(in srgb,var(--c) 45%,#23263a)}
+.tag[aria-expanded=true]{border-color:var(--c)}
+.tag em{font:13px ui-monospace,Menlo,monospace;color:var(--dim)}
+.none{color:var(--dim);font-size:13px;margin:0;padding:4px 0}
+.amount{display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:center;margin-top:6px;padding:4px 4px 4px 12px;border-radius:8px;background:#0a0b12}
+.amount small{grid-column:1/-1;font-size:13px;color:var(--dim);padding-top:4px}
+.amount button{height:44px;padding:0 10px;color:#ff9daa}
+</style>
+</head>
+<body>
+<main id="app">
+  <div id="try" role="group" aria-label="Examples"></div>
+  <div id="scene">
+    <canvas id="wheel" tabindex="0" role="button" aria-label="The wheel: tap or hold to play it. Space works too."></canvas>
+    <p id="hint"></p>
+    <div id="banner" hidden><span></span><button type="button">Cancel</button></div>
+    <div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
+    <div id="land" hidden></div>
+  </div>
+  <div id="tray" role="group" aria-label="Drivers: tap one, then touch what it should move"></div>
+  <div id="panel"></div>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s);
+const TOP=2, PUSH=4, DRAG=3, LIMIT=6; // turns/s that reads as speed 1; push and drag slider ends; hard top speed
+const svg=p=>`<svg viewBox="0 0 20 20" aria-hidden="true">${p}</svg>`;
+// What can drive something. Each gives a value, usually 0 to 1.
+const SOURCES={
+  hold:{label:'hold',c:'#7fb0ff',i:'<path d="M3 15h3V6h8v9h3"/>'},
+  tap:{label:'tap',c:'#ff8c9a',i:'<path d="M2 15h4l2-10 3 10h7"/>'},
+  swell:{label:'swell',c:'#6bdfb0',i:'<path d="M2 15c4 0 6-9 10-9h2c1 0 1 4 2 4s1-1 2-1"/>'},
+  breathes:{label:'breathes',c:'#b08cff',i:'<path d="M2 10c2-6 4-6 6 0s4 6 6 0 3-4 4-3"/>'},
+  speed:{label:'wheel speed',c:'#ffc46b',i:'<path d="M3 14a7 7 0 1 1 14 0"/><path d="M10 13l3.5-4.5"/>'},
+};
+const SHAPES={drives:'<path d="M15.5 10A5.5 5.5 0 1 1 10 4.5h3"/><path d="M11 2.5l2 2-2 2"/>'};
+// What can be driven. `d` is the amount a new link starts at.
+const TARGETS={
+  input:{label:'Played by',d:1,on:'drives'},
+  push:{label:'Push',d:.4,on:'drives'},
+  drag:{label:'Drag',d:.5,on:'drives'},
+  turn:{label:'Turn',d:.25,on:'wheel'},
+  size:{label:'Size',d:.5,on:'wheel'},
+  glow:{label:'Glow',d:.8,on:'wheel'},
+};
+const TRY=[
+  {name:'Just the wheel',hint:'Hold the wheel, then let go.',push:.8,drag:.6,links:[['hold','input',1]]},
+  {name:'Surging',hint:'Hold it: breathes swells the push, and speed lights the glow.',push:.5,drag:.6,links:[['hold','input',1],['breathes','push',.5],['speed','glow',.8]]},
+  {name:'Tap shoves it',hint:'Tap a few times. Each tap adds speed.',push:3,drag:.5,links:[['tap','input',1],['speed','glow',.8]]},
+  {name:'Tap bumps it',hint:'Tap it. The turn jumps, then comes back.',push:.8,drag:.6,links:[['tap','turn',.25]]},
+  {name:'Brakes itself',hint:'Hold it: the faster it goes, the more drag it gets.',push:2.4,drag:.1,links:[['hold','input',1],['speed','drag',.8],['speed','glow',.8]]},
+];
+let state, preset=1, armed, open=-1, past, toastTimer;
+const load=i=>{const t=TRY[i];preset=i;state={push:t.push,drag:t.drag,links:t.links.map(([from,to,amount])=>({from,to,amount}))};open=-1;armed=undefined;$('#hint').textContent=t.hint};
+
+// ---- the engine: 120 fixed steps a second
+const DT=1/120, sim={v:0,x:0,t:0,held:false,taps:[],env:0,envFrom:0,envAt:9,swell:0,out:{},val:{},trace:[]};
+const sum=to=>state.links.reduce((s,l)=>l.to===to?s+l.amount*sim.out[l.from]:s,0);
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+function step(){
+  sim.t+=DT; sim.envAt+=DT;
+  const a=sim.envAt, ease=t=>1-(1-clamp(t,0,1))**3;
+  sim.env=a<.06?sim.envFrom+(1-sim.envFrom)*ease(a/.06):1-ease((a-.06)/.45);
+  sim.swell+=((sim.held?1:0)-sim.swell)*(1-Math.exp(-DT*(sim.held?1.4:5)));
+  // speed is last step's, so a wheel may feed itself
+  sim.out={hold:sim.held?1:0,tap:sim.env,swell:sim.swell,breathes:.5-.5*Math.cos(sim.t*2*Math.PI/4.5),speed:Math.min(Math.abs(sim.v)/TOP,1.5)};
+  const push=clamp(state.push+sum('push')*PUSH,0,PUSH), drag=clamp(state.drag+sum('drag')*DRAG,0,DRAG);
+  sim.v=clamp((sim.v+sum('input')*push*DT)*Math.exp(-drag*DT),-LIMIT,LIMIT);
+  if(Math.abs(sim.v)<.002&&!sim.held)sim.v=0;
+  sim.x+=sim.v*DT;
+  sim.val={push,drag,turn:sum('turn')*.5,size:sum('size'),glow:clamp(sum('glow'),0,1.4)};
+}
+function down(){sim.held||(sim.envFrom=sim.env,sim.envAt=0,clearTimeout(sim.timer),sim.timer=setTimeout(()=>sim.held=true,140))}
+function up(){clearTimeout(sim.timer);sim.held=false}
+
+// ---- linking
+const save=()=>{past=JSON.stringify([state,preset])};
+function link(to){
+  const from=armed; armed=undefined; $('#land').hidden=true;
+  if(state.links.some(l=>l.from===from&&l.to===to)){open=state.links.findIndex(l=>l.from===from&&l.to===to);draw();return}
+  save(); state.links.push({from,to,amount:TARGETS[to].d}); open=state.links.length-1; preset=-1;
+  $('#hint').textContent='Hold or tap the wheel to feel it.';
+  draw(); toast(`${SOURCES[from].label} → ${TARGETS[to].label.toLowerCase()}`);
+  document.querySelector('.amount')?.scrollIntoView({block:'nearest'});
+}
+function toast(text){$('#toast span').textContent=text;$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,4000)}
+function arm(k){armed=armed===k?undefined:k;$('#land').hidden=true;$('#toast').hidden=true;draw()}
+const bump='<path d="M2 24h12l6-18 9 18h21"/>', shove='<path d="M2 24h12c4 0 4-18 10-18 8 0 10 16 26 17.500"/>';
+function land(){
+  const c=SOURCES[armed].c;
+  $('#land').innerHTML=`<p>Where should ${SOURCES[armed].label} land?</p>`+[
+    ['input','On drives: a shove','Adds speed, then coasts',shove],
+    ['turn','On the turn: a bump','Moves it, and comes back with it',bump],
+  ].map(([k,b,s,p])=>`<button type="button" data-to="${k}" style="--c:${c}"><svg viewBox="0 0 52 28" aria-hidden="true">${p}</svg><b>${b}</b><small>${s}</small></button>`).join('');
+  $('#land').hidden=false;
+}
+
+// ---- drawing the panel
+const secs=k=>k<.03?'never stops':`coasts ${(3/k).toFixed(3/k<10?1:0)} s`;
+const pct=a=>`${a<0?'−':'+'}${Math.abs(Math.round(a*100))}%`;
+const AMOUNT={input:'how strongly it pushes; below 0, backwards',push:'how much push it adds or takes away',drag:'how much drag it adds or takes away',turn:'how far it turns it',size:'how much it grows or shrinks it',glow:'how bright it makes it'};
+function row(to){
+  const T=TARGETS[to], links=state.links.map((l,i)=>({...l,i})).filter(l=>l.to===to), can=armed&&!(armed==='speed'&&to==='input');
+  const slider=to==='push'||to==='drag';
+  const max=to==='push'?PUSH:DRAG;
+  return `<div class="row${can?' can':''}" data-row="${to}"><div class="head"><b>${T.label}</b>${to==='push'?'<span class="says">how hard it speeds up</span>':to==='drag'?'<span class="says">how soon it slows</span>':''}${can?`<button type="button" class="plus" data-to="${to}" aria-label="Link ${SOURCES[armed].label} to ${T.label}">Link here</button>`:''}<output id="o-${to}"></output></div>`+
+  (slider?`<div class="rail"><i class="bed"></i><i class="mod" id="m-${to}"></i><i class="now" id="n-${to}"></i><input type="range" id="s-${to}" aria-label="${T.label}" min="0" max="${max}" step="0.05" value="${state[to]}"></div>`:'')+
+  (links.length?`<div class="tags">${links.map(l=>`<button type="button" class="tag" data-tag="${l.i}" aria-expanded="${open===l.i}" style="--c:${SOURCES[l.from].c}">${svg(SOURCES[l.from].i)}${SOURCES[l.from].label} <em>${pct(l.amount)}</em></button>`).join('')}</div>`:slider?'':`<p class="none">${to==='input'?'Nothing yet: pick a driver above, then touch here.':'Nothing moves it.'}</p>`)+
+  links.filter(l=>l.i===open).map(l=>`<div class="amount"><small>Amount: ${AMOUNT[to]}</small><div class="rail"><i class="bed"></i><input type="range" id="amount" aria-label="Amount" min="-1" max="1" step="0.05" value="${l.amount}"></div><button type="button" data-cut="${l.i}">Unlink</button></div>`).join('')+'</div>';
+}
+function draw(){
+  $('#try').innerHTML=TRY.map((t,i)=>`<button type="button" data-try="${i}" aria-pressed="${i===preset}">${t.name}</button>`).join('');
+  $('#tray').innerHTML=Object.entries(SOURCES).map(([k,s])=>(k==='speed'?'<span class="rule"></span>':'')+`<button type="button" class="chip" data-arm="${k}" aria-pressed="${armed===k}" style="--c:${s.c}">${svg(s.i)}${s.label}</button>`).join('');
+  $('#banner').hidden=!armed; if(armed){$('#banner span').textContent=`${SOURCES[armed].label}: touch the wheel, or a control`}
+  $('#hint').hidden=!!armed;
+  const at=$('#panel').scrollTop;
+  $('#panel').innerHTML=`<h2>${svg(SHAPES.drives)}drives<small id="now"></small></h2><canvas id="trace" aria-label="The wheel's speed over the last six seconds"></canvas>`+['input','push','drag'].map(row).join('')+`<h2>${svg('<circle cx="10" cy="10" r="7"/><path d="M10 3v14M3 10h14"/>')}wheel</h2>`+['turn','size','glow'].map(row).join('');
+  $('#panel').scrollTop=at;
+}
+
+// ---- drawing each frame
+function fit(c){const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
+function paint(){
+  const [g,w,h]=fit($('#wheel')), V=sim.val, R=Math.min(w*.3,(h-70)*.42)*clamp(1+V.size*.4,.4,1.5), y=h/2+14;
+  const lit=.12+V.glow*.6, halo=g.createRadialGradient(w/2,y,R*.6,w/2,y,R*2.300);
+  halo.addColorStop(0,`rgba(127,168,255,${Math.min(lit,.9)})`);halo.addColorStop(1,'rgba(127,168,255,0)');
+  g.fillStyle=halo;g.fillRect(0,0,w,h);
+  if(armed){g.strokeStyle='#b08cff';g.lineWidth=2;g.setLineDash([6,5]);g.beginPath();g.arc(w/2,y,R+12,0,7);g.stroke();g.setLineDash([])}
+  g.save();g.translate(w/2,y);g.rotate((sim.x+V.turn)*2*Math.PI);
+  g.fillStyle='#0c1220';g.beginPath();g.arc(0,0,R,0,7);g.fill();
+  const N=9;
+  for(let i=0;i<N;i++){g.save();g.rotate(i/N*2*Math.PI);g.fillStyle=i?'#a4c4fa':'#ffc46b';g.globalAlpha=i?.55+.45*(i%3)/2:1;
+    g.beginPath();g.moveTo(0,-R*.24);g.bezierCurveTo(R*.3,-R*.45,R*.24,-R*.8,0,-R*.86);g.bezierCurveTo(-R*.1,-R*.7,-R*.1,-R*.45,0,-R*.24);g.fill();g.restore()}
+  g.strokeStyle='#a4c4fa';g.lineWidth=R*.055;g.beginPath();g.arc(0,0,R*.97,0,7);g.stroke();
+  g.fillStyle='#dfe8ff';g.beginPath();g.arc(0,0,R*.14,0,7);g.fill();g.restore();
+  // its trace: a band while held, a stroke per tap, the speed over them
+  const [t,tw,th]=fit($('#trace')), T=sim.trace, dx=tw/360, x0=tw-T.length*dx, top=Math.max(TOP*.6,...T.map(p=>Math.abs(p.v)));
+  T.forEach((p,i)=>{if(p.h){t.fillStyle='#7fb0ff33';t.fillRect(x0+i*dx,0,dx+.6,th)}if(p.k){t.fillStyle='#ff8c9a';t.fillRect(x0+i*dx,4,2,th-8)}});
+  t.strokeStyle='#ffc46b';t.lineWidth=2;t.lineJoin='round';t.beginPath();T.forEach((p,i)=>t.lineTo(x0+i*dx,th-4-Math.abs(p.v)/top*(th-10)));t.stroke();
+  $('#now').textContent=`${Math.abs(sim.v).toFixed(1)} turns a second`;
+  for(const [k,max] of [['push',PUSH],['drag',DRAG]]){
+    const o=$('#o-'+k), pos=v=>`calc(11px + (100% - 22px) * ${v/max})`;
+    o.textContent=k==='push'?`${V.push.toFixed(1)}`:secs(V.drag);
+    const linked=state.links.filter(l=>l.to===k), m=$('#m-'+k), n=$('#n-'+k);
+    n.hidden=m.hidden=!linked.length; if(!linked.length)continue;
+    let lo=state[k],hi=lo;for(const l of linked){const a=l.amount*max;a<0?lo+=a:hi+=a}
+    lo=clamp(lo,0,max);hi=clamp(hi,0,max);
+    m.style.cssText=`left:${pos(lo)};width:calc((100% - 22px) * ${(hi-lo)/max});background:${SOURCES[linked[0].from].c}`;
+    n.style.left=pos(V[k]);
+  }
+}
+let last,left=0,tick=0,kick=false;
+function frame(now){
+  left+=Math.min(.1,(now-(last??now))/1000);last=now;
+  while(left>=DT){step();left-=DT;if(++tick%2===0){sim.trace.push({v:sim.v,h:sim.held,k:kick});kick=false;if(sim.trace.length>360)sim.trace.shift()}}
+  paint();requestAnimationFrame(frame);
+}
+
+// ---- hands
+const W=$('#wheel');
+W.addEventListener('pointerdown',e=>{e.preventDefault();if(armed){armed==='speed'?link('glow'):land();return}W.setPointerCapture(e.pointerId);kick=true;down()});
+for(const n of['pointerup','pointercancel'])W.addEventListener(n,up);
+W.addEventListener('contextmenu',e=>e.preventDefault());
+W.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();if(armed){armed==='speed'?link('glow'):land()}else{kick=true;down()}}});
+W.addEventListener('keyup',up);addEventListener('blur',up);
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return; const d=b.dataset;
+  if(d.try!==undefined){load(+d.try);sim.v=0;$('#land').hidden=$('#toast').hidden=true;draw();$('#panel').scrollTop=0}
+  else if(d.arm)arm(d.arm);
+  else if(d.to)link(d.to);
+  else if(d.tag!==undefined){open=open===+d.tag?-1:+d.tag;draw()}
+  else if(d.cut!==undefined){save();const l=state.links.splice(+d.cut,1)[0];open=-1;preset=-1;draw();toast(`${SOURCES[l.from].label} unlinked`)}
+  else if(b.closest('#banner'))arm(armed);
+  else if(b.closest('#toast')){[state,preset]=JSON.parse(past);open=-1;$('#toast').hidden=true;draw()}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&armed)arm(armed)});
+$('#panel').addEventListener('input',e=>{
+  const v=+e.target.value;
+  if(e.target.id==='amount'){state.links[open].amount=v;document.querySelector(`[data-tag="${open}"] em`).textContent=pct(v)}
+  else state[e.target.id.slice(2)]=v;
+});
+load(1);
+sim.out={hold:0,tap:0,swell:0,breathes:0,speed:0}; step();
+window.claude?.hot?.snapshot?.(()=>({state,preset}));
+const start=d=>{if(d?.state){state=d.state;preset=d.preset}draw();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)sim.v=.9;requestAnimationFrame(frame)};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>

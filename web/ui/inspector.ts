@@ -973,6 +973,15 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     built.element.classList.add("arrangement-folder");
     built.element.dataset.arrangement = arrangement;
     addBin(built.head, arrangement, `Remove ${arrangement}`);
+    // The behaviours on what it made: its shapes have no folder of their own.
+    for (const [made, use] of Object.entries(components)) {
+      if (use.made !== arrangement) continue;
+      for (const [behaviour, moves] of behavioursOn(definition, made)) {
+        const card = behaviourCard(behaviour, moves, context);
+        built.body.append(card.element);
+        updates.push(card.update);
+      }
+    }
     built.body.append(arrangementPanel(arrangement, root, composing));
     list.append(built.element);
     folders.push({ element: built.element, id, sections: [], sectionsCount: 0, foot: true });

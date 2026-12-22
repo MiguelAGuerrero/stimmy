@@ -98,3 +98,19 @@ test("the tray: the entity's own first, then the most used, then the rest in ord
   assert.deepEqual(ordered.map((c) => c.key), ["here:a", "input:mod", "motion:pulse", "motion:breathes", "input:note"]);
   assert.deepEqual(ordered.map((c) => c.used ?? false), [false, true, true, false, false]);
 });
+
+test("drives: a hold pushes and a tap shoves unless one input is picked; it turns what shows a turn, else moves with its speed", () => {
+  const turn: Knob = { property: "wheel.angle", component: "wheel", label: "turn", type: "angle", rest: 0 };
+  const radius: Knob = { ...size, property: "wheel.radius", component: "wheel" };
+  assert.deepEqual(useOf({ kind: "motion", motion: "drives" }, defaults), { behaviour: "drives", in: { by: "note", tap: "hit" } });
+  assert.deepEqual(useOf({ kind: "motion", motion: "drives", by: "hit", shape: "moment" }, defaults), { behaviour: "drives", in: { tap: "hit" } });
+  assert.deepEqual(useOf({ kind: "motion", motion: "drives", by: "bend", shape: "direction" }, defaults), { behaviour: "drives", in: { by: "bend" } });
+  assert.equal(useOf({ kind: "motion", motion: "drives" }, {}), undefined);
+  assert.deepEqual(usualProperties("drives", "wheel", "form", [radius, turn], []), [turn]);
+  assert.deepEqual(usualProperties("drives", "disc", "disc", knobs, []), [size]);
+  assert.deepEqual(movesOn("drives", turn), [{ to: "wheel.angle", scale: 360 }], "a turn a second");
+  assert.deepEqual(movesOn("drives", size), [{ to: "disc.radius", from: "speed", scale: 24 }]);
+  assert.ok(movesOn("drives", colour).every((move) => move.from === "speed"));
+  const made = link(definition, [], { kind: "motion", motion: "drives" }, "disc", [size], "drive", defaults)!;
+  assert.ok(instantiate(made.definition, made.racks, LIBRARY).patch.links.some((l) => l.from === "drive.speed" && l.to === "disc.radius"));
+});

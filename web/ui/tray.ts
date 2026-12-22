@@ -95,7 +95,7 @@ export function attachTray(host: HTMLElement, hooks: TrayHooks): Tray {
       const by = armed.driver.input;
       const label = `${chip.label}, played by ${armed.chip.label}`;
       pending = undefined;
-      return set({ chip, driver: { kind: "motion", motion: chip.driver.motion, by }, label });
+      return set({ chip, driver: { kind: "motion", motion: chip.driver.motion, by, shape: armed.driver.shape }, label });
     }
     pending = chip.driver.kind === "input" ? chip : undefined;
     set({ chip, driver: chip.driver, label: chip.label });

@@ -60,3 +60,10 @@ test("the card's example: redness tints while the disc's size, swept over its ra
   const swing = runBehaviour(CIRCLE.racks.excitement, LIBRARY, sourcesOf(live, LIBRARY));
   assert.ok(swing.output.some((v) => Math.abs(v) > 10), "it swings");
 });
+
+test("the card's example holds an input set by hand, or left at its default, and sweeps the rest", () => {
+  const use: BehaviourUse = { behaviour: "drives", on: "disc", in: { by: "energy", drag: 0 }, moves: [{ to: "disc.radius", from: "speed" }] };
+  const example = runBehaviour(use, LIBRARY, sourcesOf(live, LIBRARY));
+  assert.deepEqual(Object.keys(example.inputs), ["by"]);
+  assert.ok(example.output.at(-1)! > 1, "with no drag, still at speed");
+});

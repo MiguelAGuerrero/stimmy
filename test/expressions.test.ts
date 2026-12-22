@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createState, step, type Patch } from "../src/core/index.ts";
+import { createState, isSettled, step, type Patch } from "../src/core/index.ts";
 import { buildNodes, createScene, stepScene, type NodeDefinition, type Registry } from "../src/scene/index.ts";
 import { SCENE } from "../web/scene.ts";
 import { LIBRARY, PULSE, RAMP } from "../src/library/index.ts";
@@ -169,6 +169,58 @@ test("a pulse rises as high as its beat is hard: its richness comes from what pl
   const hard = peakOf(1);
   assert.ok(Math.abs(hard - 1) < 1e-3, `a full tap reaches 1 (${hard})`);
   assert.ok(Math.abs(soft - 0.4) < 1e-3, `a soft one reaches 0.4 (${soft})`);
+});
+
+/** A drive's place and speed at `seconds`, held (or not) and tapped as `at` says of each time. */
+function driven(at: (t: number) => { by?: number; tap?: number }, seconds: number, use: Record<string, number> = {}, dt = 1 / 120) {
+  const patch = patchOf({ d: { expression: "drives", in: { by: "held", tap: "tapped", ...use } } });
+  const state = createState(patch);
+  for (let i = 0; i < Math.round(seconds / dt); i++) {
+    const { by = 0, tap = 0 } = at(i * dt);
+    step(patch, state, { held: by, tapped: tap }, dt);
+  }
+  return { place: state.nodes["d.place"]!.output, speed: state.nodes["d.speed"]!.output, state };
+}
+
+test("adds up: it keeps what it is given with no drag, and lets it decay with some", () => {
+  const after = (seconds: number, drag: number) => {
+    const patch = patchOf({ a: { expression: "accumulates", in: { by: "hit", drag } } });
+    return trace(patch, "a.amount", Array.from({ length: Math.round(seconds * 120) }, (_, i) => (i < 120 ? 1 : 0)), 1 / 120).at(-1)!;
+  };
+  assert.ok(Math.abs(after(1, 0) - 1) < 1e-9, "1 a second for a second");
+  assert.ok(Math.abs(after(5, 0) - 1) < 1e-9, "kept");
+  assert.ok(Math.abs(after(2, 1) / after(1, 1) - Math.exp(-1)) < 0.01, "a drag of 1 leaves about a third after a second");
+  assert.equal(after(12, 1), 0, "and in the end, nothing");
+});
+
+test("drives: held, it speeds up toward push over drag; let go, it coasts and stays where it stops", () => {
+  const hold = (until: number) => (t: number) => ({ by: t < until ? 1 : 0 });
+  const speeds = [0.5, 1, 2].map((t) => driven(hold(2), t).speed);
+  assert.ok(speeds[0]! < speeds[1]! && speeds[1]! < speeds[2]!, `speeding up (${speeds})`);
+  assert.ok(Math.abs(driven(hold(30), 30).speed - 1 / 0.6) < 0.02, "levelling off");
+  const [letGo, coasting, stopped, later] = [2, 4, 20, 22].map((t) => driven(hold(2), t));
+  assert.ok(coasting!.speed > 0 && coasting!.speed < letGo!.speed && coasting!.place > letGo!.place, "still going, slower");
+  assert.equal(stopped!.speed, 0);
+  assert.ok(stopped!.place > letGo!.place);
+  assert.equal(later!.place, stopped!.place, "it does not go back");
+  assert.ok(isSettled(later!.state), "at rest, so the page can be");
+  assert.ok(driven(hold(2), 20, { drag: 0 }).speed > 1.9, "with no drag it never slows");
+  assert.ok(driven((t) => ({ by: t < 1 ? -1 : 0 }), 2).place < 0, "pushed below 0, the other way");
+  assert.equal(driven(hold(60), 60, { drag: 0, push: 4 }).speed, 10, "never past its limit");
+});
+
+test("drives: each tap shoves it once, as hard as it is, and quick taps build", () => {
+  const taps = (times: number[], length: number, tap = 1) => (t: number) => ({ tap: times.some((at) => t >= at - 1e-9 && t < at + length) ? tap : 0 });
+  const one = driven(taps([0], 1 / 120), 0.1).speed;
+  assert.ok(one > 0.4 && one < 0.5, `about half its push (${one})`);
+  assert.equal(driven(taps([0], 0.09), 0.1).speed, one, "however long it is given");
+  assert.ok(Math.abs(driven(taps([0], 1 / 120, 0.5), 0.1).speed - one / 2) < 1e-9, "a softer one, less");
+  assert.ok(driven(taps([0, 0.3, 0.6], 1 / 120), 0.7).speed > 2 * one, "three build");
+});
+
+test("drives moves the same at 60 and 120 steps a second, within a hundredth", () => {
+  const at = (dt: number) => driven((t) => ({ by: t < 2 - 1e-9 ? 1 : 0 }), 6, {}, dt).place;
+  assert.ok(Math.abs(at(1 / 60) / at(1 / 120) - 1) < 0.01);
 });
 
 test("builds while held: toward how hard it is held, and springs back from wherever it got to", () => {

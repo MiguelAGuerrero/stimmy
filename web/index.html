@@ -1140,6 +1140,8 @@
       #inspector.linking .link-target > summary, #inspector.linking .link-target > .num > .num-head { outline: 1.5px dashed #b08cffaa; outline-offset: -2px; border-radius: var(--r1); background: #b08cff12; cursor: copy; }
       /* A behaviour is a tag on what it moves: its card shows only when a tag, or a toast's Change, opens it. */
       #inspector details.behaviour:not([open]) { display: none; }
+      /* A library shape has no lanes, so no tag to open its motions from: their cards stay. */
+      #inspector .arrangement-folder > .folder-body > details.behaviour:not([open]) { display: block; }
       .tag.behaviour-tag.draggable { cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; height: 24px; }
       .tag.behaviour-tag.leaving { position: relative; z-index: 2; transition: opacity 0.1s; }
       .tag.behaviour-tag.gone { opacity: 0.5; background: #4a1a24; color: #ffb3bf; box-shadow: 0 0 0 2px #ff5c6c; }
