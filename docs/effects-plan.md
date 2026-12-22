@@ -1,6 +1,6 @@
 # Picture effects: transforming what was drawn
 
-**Status: built: a scene's root and the kaleidoscope, scene Kaleidoscope (step 182); effects added to scenes of one's own, switched off, ordered and taken off in the focus bar (step 183).** The rest is proposed. Mockup, live: `docs/mockups/effects.html`.
+**Status: built: a scene's root and the kaleidoscope, scene Kaleidoscope (step 182); effects added to scenes of one's own, switched off, ordered and taken off in the focus bar (step 183); trails and bloom, scene Comets (step 184).** The rest is proposed. Mockup, live: `docs/mockups/effects.html`.
 
 The owner: "a final stage in the rendering process where the output is then transformed … think a kaleidoscope. You can take a basic shape, a basic output, and then perform a final kaleidoscope effect. So this way we don't have to necessarily compute the components, you can just compute the result." And: "a post-processor on the scene means we can post-process any component. So let's lean into that architecture."
 
@@ -57,9 +57,18 @@ Rules this needs:
 - **Mix.** Every effect has `mix`, 0 to 1. At 0 its pass is skipped.
 - **Beyond the edge** of the picture is black. A kaleidoscope on a tall phone can reach there; if it shows, draw with a margin.
 - **Trails and rest.** Trails remember the last picture. They fade by scene time, not by frame, so 60 and 120 Hz look the same and a paused scene does not fade. The page rests when the scene is settled (`isSceneSettled`); it must stay awake until the trails have faded.
-- **Memory is lost** on a resize, a scene change or a lost GPU: trails start again, clear.
+- **Memory is lost** when an effect is not done for a picture, a scene change or a lost GPU: trails start again, clear.
 
 **As built (step 182, `web/render/effects.ts`).** With no effect to do, the same single draw as before. Otherwise the scene goes to a half-float picture, and each effect reads one of two pictures and draws the other, the last through three's `RenderPipeline`, which converts to the screen's colours. In WebGL, one, two and three passes that change nothing give the plain picture to the pixel. Beyond the picture's edge is black, with no margin yet.
+
+**As built (step 184), trails and bloom.**
+
+- **A kind may remember** (`kept` in `DRAWN`): a pass of its own, drawn from its last picture, before the pass that shows it. What it remembers is kept by the effect's name, so another effect coming or going leaves it. It starts clear when the effect was off, hidden or at mix 0, and when the view or its size changes.
+- **Trails** keep the brighter of now and the last, faded by `0.5 ^ (dt / length)`. Paused (`dt` 0) they are shown and not remembered, so a shape dragged meanwhile leaves no smear.
+- **The page stays awake** while a trail could still be seen (`Picture.fading`): only the picture is drawn again, the engine rests.
+- **Bloom** is three's `BloomNode`, five blurs from a pixel a point down, so it is as wide on any screen.
+- **Order**: trails and a still kaleidoscope give one picture either way round; it matters once the kaleidoscope turns or the trails drift.
+- A trail is one stamp a frame: a fast shape on a phone that cannot keep 60 a second shows as beads.
 
 ## Cost
 
@@ -77,8 +86,8 @@ One of each family, chosen because they combine.
 | Kind | Knobs | How |
 |---|---|---|
 | **Kaleidoscope** | folds (2 to 16, whole), angle, centre x and y, zoom, mix | Turns each pixel's angle back into one mirrored wedge. Ours, a few lines |
-| **Trails** | length (seconds to half), drift (each frame a little larger or smaller), mix | The last picture, faded, under this one. Ours: three's `AfterImageNode` fades by frame, not by time |
-| **Bloom** | amount, spread, threshold, mix | three's `BloomNode`, tried first |
+| **Trails** | length (seconds to half), drift (outward or inward, by time), mix | The last picture, faded, under this one. Ours: three's `AfterImageNode` fades by frame, not by time |
+| **Bloom** | amount, spread, only above (threshold), mix | three's `BloomNode` |
 
 three 0.187 also ships `RenderPipeline`, which chains passes; step 1 tries it before writing our own.
 
@@ -101,7 +110,7 @@ Later: mirror, tile, swirl, lens, hue shift, grade, colour fringing, grain, half
 ## Steps
 
 1. **Built (step 182).** **The root and the kaleidoscope.** `root` in a scene, effect kinds in the registry, properties exposed, one pass, one study scene: a hold turns it, a tap zooms it. *Test: with no effects, the picture is the same as today's; the knobs move by a link.*
-2. **Trails and bloom, and a stack**: order, on and off, mix, trails kept awake until they fade. *Test: the two orders of trails and kaleidoscope differ; pausing keeps the trails.*
+2. **Built (step 184).** **Trails and bloom, and a stack**: order, on and off, mix, trails kept awake until they fade. *Test: the two orders of trails and kaleidoscope differ; pausing keeps the trails.*
 3. **Effects inside the scene**: entity, group, component. *Test: a kaleidoscope on the petals leaves the circle clean.*
 4. **Built for the whole scene (step 183).** **The editor**: chips, knobs, reorder, the eye.
 5. **Touching a reflection** acts on its source, for effects that only move pixels.

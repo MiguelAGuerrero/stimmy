@@ -9,17 +9,25 @@
 //
 // One entry a kind (`DRAWN`), named as the library names it
 // (src/library/effects.ts): the numbers its shader takes, and the shader.
+//
+// Trails remember: they keep a picture of their own and draw it again, faded,
+// each time. They fade by the scene's seconds, not by pictures drawn, so they
+// look the same at 60 and 120 a second, and stand while the scene is paused.
 
 import * as THREE from "three/webgpu";
-import { abs, atan, cos, float, Fn, length, max, mix, mod, round, sin, step, texture, uniform, uv, vec2, vec4 } from "three/tsl";
+import { abs, atan, cos, exp, float, length, max, mix, mod, round, sin, step, texture, uniform, uv, vec2, vec4 } from "three/tsl";
+import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { effectProperties, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 
 type Vec2 = THREE.Node<"vec2">;
 type Vec4 = THREE.Node<"vec4">;
+type Read = THREE.TextureNode<"vec4">;
+type Float = THREE.Node<"float">;
 type Uniform = ReturnType<typeof uniform<"float", number>>;
 
-/** An effect to do now: its kind, its knobs' values, and where its entity's centre is in the scene. */
+/** An effect to do now: its name on its entity, its kind, its knobs' values, and where its entity's centre is in the scene. */
 export interface EffectNow {
+  readonly name: string;
   readonly kind: string;
   readonly values: Readonly<Record<string, number>>;
   readonly at: { readonly x: number; readonly y: number };
@@ -31,22 +39,57 @@ interface Given {
   readonly here: Vec2;
   /** The picture at a point: black and clear beyond its edge. */
   readonly pictureAt: (point: Vec2) => Vec4;
+  /** The picture, for a node of three's that reads one. */
+  readonly picture: Vec4;
   readonly knobs: Readonly<Record<string, Uniform>>;
+  /** Where the entity's centre is. */
+  readonly centre: Vec2;
+  /** Seconds since the last picture. */
+  readonly dt: Uniform;
+}
+
+/** A kind with a memory: a picture of its own, drawn again each time from the last one. */
+interface Kept {
+  /** What it remembers now. `lastAt` is what it remembered, black beyond its edge; `keep`, the share left of it. */
+  readonly draw: (given: Given & { readonly lastAt: (point: Vec2) => Vec4; readonly keep: Uniform }) => Vec4;
+  /** The share of the last memory left after `dt` seconds. */
+  readonly keep: (values: Readonly<Record<string, number>>, dt: number) => number;
+}
+
+interface Drawn {
+  readonly kept?: Kept;
+  /** The picture it gives; `kept` is what it remembers here. */
+  readonly output: (given: Given & { readonly kept: Vec4; readonly glow: (strength: Float, spread: Float, threshold: Float) => Vec4 }) => Vec4;
 }
 
 /** How each kind is drawn. */
-export const DRAWN: Readonly<Record<string, (given: Given) => Vec4>> = {
-  kaleidoscope({ here, pictureAt, knobs }) {
-    // Each pixel's angle, folded back into half a wedge: the other half is its mirror, so wedges meet without a
-    // seam. The half it is folded into is shown where it is, so a shape in it is still under the finger.
-    const down = vec2(1, -1);
-    const centre = vec2(knobs.x!, knobs.y!).mul(down);
-    const from = here.sub(centre).mul(down);
-    const half = float(Math.PI).div(max(round(knobs.folds!), 1));
-    const turn = knobs.angle!.mul(Math.PI / 180);
-    const folded = abs(mod(atan(from.y, from.x).sub(turn).add(half), half.mul(2)).sub(half)).add(turn);
-    const source = vec2(cos(folded), sin(folded)).mul(length(from).div(max(knobs.zoom!, 0.001))).mul(down).add(centre);
-    return mix(pictureAt(here), pictureAt(source), knobs.mix!) as unknown as Vec4;
+export const DRAWN: Readonly<Record<string, Drawn>> = {
+  kaleidoscope: {
+    output({ here, pictureAt, knobs }) {
+      // Each pixel's angle, folded back into half a wedge: the other half is its mirror, so wedges meet without a
+      // seam. The half it is folded into is shown where it is, so a shape in it is still under the finger.
+      const down = vec2(1, -1);
+      const centre = vec2(knobs.x!, knobs.y!).mul(down);
+      const from = here.sub(centre).mul(down);
+      const half = float(Math.PI).div(max(round(knobs.folds!), 1));
+      const turn = knobs.angle!.mul(Math.PI / 180);
+      const folded = abs(mod(atan(from.y, from.x).sub(turn).add(half), half.mul(2)).sub(half)).add(turn);
+      const source = vec2(cos(folded), sin(folded)).mul(length(from).div(max(knobs.zoom!, 0.001))).mul(down).add(centre);
+      return mix(pictureAt(here), pictureAt(source), knobs.mix!) as unknown as Vec4;
+    },
+  },
+  trails: {
+    kept: {
+      // The brighter of what is there now and what was, faded, and carried out from the centre (or in) by the drift.
+      draw: ({ here, pictureAt, lastAt, keep, knobs, centre, dt }) =>
+        max(pictureAt(here), lastAt(here.sub(centre).div(exp(knobs.drift!.mul(dt))).add(centre) as unknown as Vec2).mul(keep)) as unknown as Vec4,
+      // Half gone every `length` seconds, however many pictures were drawn in them.
+      keep: (values, dt) => 0.5 ** (dt / Math.max(values.length!, 0.001)),
+    },
+    output: ({ here, pictureAt, kept, knobs }) => mix(pictureAt(here), kept, knobs.mix!) as unknown as Vec4,
+  },
+  bloom: {
+    output: ({ here, pictureAt, glow, knobs }) => pictureAt(here).add(glow(knobs.amount!.mul(knobs.mix!) as unknown as Float, knobs.spread!, knobs.threshold!)) as unknown as Vec4,
   },
 };
 
@@ -56,20 +99,33 @@ export function effectsNow(definition: EntityDefinition, values: Readonly<Record
   for (const [name, use] of Object.entries(definition.effects ?? {})) {
     if (use.off === true) continue;
     const own = Object.fromEntries(Object.keys(effectProperties(use, registry)).map((key) => [key, values[`${name}.${key}`]!]));
-    if (own.mix! > 0) out.push({ kind: use.kind, values: own, at });
+    if (own.mix! > 0) out.push({ name, kind: use.kind, values: own, at });
   }
   return out;
 }
 
 export interface Picture {
-  /** Draw `stage`, and do `effects` to it in order, on the screen. */
-  render(stage: THREE.Scene, camera: THREE.OrthographicCamera, effects: readonly EffectNow[]): void;
+  /**
+   * Draw `stage`, and do `effects` to it in order, on the screen. `dt` is the
+   * seconds of the scene since the last time: 0 (paused) leaves what an effect
+   * remembers as it was. `still`: nothing in the scene has moved since.
+   */
+  render(stage: THREE.Scene, camera: THREE.OrthographicCamera, effects: readonly EffectNow[], dt?: number, still?: boolean): void;
+  /** Whether something remembered would still be seen to change, though the scene is still. */
+  readonly fading: boolean;
   dispose(): void;
 }
 
 /** One effect's pass: its knobs, and the picture it gives. */
 interface Pass {
   readonly knobs: Readonly<Record<string, Uniform>>;
+  readonly centre: { readonly value: THREE.Vector2 };
+  readonly keep: Uniform;
+  /** Draws what it remembers, from what it did. */
+  readonly remember?: THREE.QuadMesh;
+  readonly last: { value: THREE.Texture };
+  readonly now: { value: THREE.Texture };
+  readonly blooms: readonly ReturnType<typeof bloom>[];
   readonly output: Vec4;
 }
 
@@ -82,32 +138,71 @@ interface Chain {
   readonly last: THREE.RenderPipeline;
 }
 
+/** What one effect remembers, by its name: the last picture and the one before, and how much of its light may be left. */
+interface Memory {
+  last: THREE.RenderTarget;
+  spare: THREE.RenderTarget;
+  left: number;
+}
+
+/** The most light a picture is taken to hold, and the least that is seen: under one step of 8 bits, in linear light. */
+const BRIGHTEST = 4;
+const UNSEEN = 1 / 255 / 12.92;
+
+const picture = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+
 export function createPicture(renderer: THREE.WebGPURenderer): Picture {
   // Two pictures, turn about: each pass reads one and draws the other.
-  const pictures = [0, 1].map(() => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })) as [THREE.RenderTarget, THREE.RenderTarget];
+  const pictures = [picture(), picture()] as const;
   const corner = uniform(new THREE.Vector2());
   const size = uniform(new THREE.Vector2(1, 1));
+  const seconds = uniform(0) as Uniform;
   const chains = new Map<string, Chain>();
+  /** Kept by the effect's name, not in its pass: another effect coming or going leaves the trails there. */
+  const memories = new Map<string, Memory>();
   const pixels = new THREE.Vector2();
+
+  const quadOf = (output: Vec4) => {
+    const material = new THREE.NodeMaterial();
+    material.fragmentNode = output;
+    material.depthTest = material.depthWrite = false;
+    return new THREE.QuadMesh(material);
+  };
+  // From a picture's top left, y down, to the scene's units, y up.
+  const here = corner.add(vec2(uv().x, uv().y.oneMinus()).mul(size)) as unknown as Vec2;
+  const at = (from: Read) => (point: Vec2) => {
+    const share = point.sub(corner).div(size);
+    const place = vec2(share.x, share.y.oneMinus());
+    const within = step(0, place.x).mul(step(place.x, 1)).mul(step(0, place.y)).mul(step(place.y, 1));
+    return from.sample(place).mul(within) as unknown as Vec4;
+  };
 
   const passOf = (kind: string, from: THREE.RenderTarget): Pass => {
     const draw = Object.hasOwn(DRAWN, kind) ? DRAWN[kind] : undefined;
     if (draw === undefined) throw new Error(`no effect is drawn as "${kind}"`);
     const knobs: Record<string, Uniform> = new Proxy({} as Record<string, Uniform>, {
-      get: (all, name) => (typeof name === "string" ? (all[name] ??= uniform(0)) : undefined),
+      get: (all, name) => (typeof name === "string" ? (all[name] ??= uniform(0) as Uniform) : undefined),
     });
-    const output = Fn(() => {
-      // From the picture's top left, y down, to the scene's units, y up.
-      const here = corner.add(vec2(uv().x, uv().y.oneMinus()).mul(size)) as unknown as Vec2;
-      const pictureAt = (point: Vec2) => {
-        const share = point.sub(corner).div(size);
-        const at = vec2(share.x, share.y.oneMinus());
-        const within = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1));
-        return texture(from.texture, at).mul(within) as unknown as Vec4;
-      };
-      return draw({ here, pictureAt, knobs });
-    })() as unknown as Vec4;
-    return { knobs, output };
+    const centre = uniform(new THREE.Vector2());
+    const keep = uniform(0) as Uniform;
+    const source: Read = texture(from.texture);
+    // Which of its memory's two pictures each reads is set as it is drawn.
+    const last: Read = texture(from.texture);
+    const now: Read = texture(from.texture);
+    const blooms: ReturnType<typeof bloom>[] = [];
+    const given: Given = { here, pictureAt: at(source), picture: source as unknown as Vec4, knobs, centre: centre as unknown as Vec2, dt: seconds };
+    const glow = (strength: Float, spread: Float, threshold: Float) => {
+      const node = bloom(given.picture, strength as unknown as number, spread as unknown as number, threshold as unknown as number);
+      // Eased in over the threshold, so a shape brightening past it does not pop.
+      node.smoothWidth.value = 0.2;
+      blooms.push(node);
+      return node as unknown as Vec4;
+    };
+    const output = draw.output({ ...given, kept: now as unknown as Vec4, glow });
+    return {
+      knobs, centre, keep, last, now, blooms, output,
+      ...(draw.kept === undefined ? {} : { remember: quadOf(draw.kept.draw({ ...given, lastAt: at(last), keep })) }),
+    };
   };
 
   const chainOf = (kinds: readonly string[]): Chain => {
@@ -115,12 +210,7 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
     let chain = chains.get(key);
     if (chain === undefined) {
       const passes = kinds.map((kind, i) => passOf(kind, pictures[i % 2]!));
-      const quads = passes.slice(0, -1).map((pass) => {
-        const material = new THREE.NodeMaterial();
-        material.fragmentNode = pass.output;
-        material.depthTest = material.depthWrite = false;
-        return new THREE.QuadMesh(material);
-      });
+      const quads = passes.slice(0, -1).map((pass) => quadOf(pass.output));
       // The page's own background is black: the last picture covers the screen.
       const last = new THREE.RenderPipeline(renderer, vec4(passes.at(-1)!.output.rgb, 1));
       chains.set(key, (chain = { passes, quads, last }));
@@ -128,34 +218,88 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
     return chain;
   };
 
+  const forget = (name: string) => {
+    const memory = memories.get(name);
+    memory?.last.dispose();
+    memory?.spare.dispose();
+    memories.delete(name);
+  };
+  const memoryOf = (name: string): Memory => {
+    let memory = memories.get(name);
+    if (memory === undefined) {
+      memory = { last: picture(), spare: picture(), left: 0 };
+      memory.last.setSize(pixels.x, pixels.y);
+      memory.spare.setSize(pixels.x, pixels.y);
+      renderer.setRenderTarget(memory.last);
+      void renderer.clear();
+      memories.set(name, memory);
+    }
+    return memory;
+  };
+
   return {
-    render(stage, camera, effects) {
+    render(stage, camera, effects, dt = 0, still = false) {
+      // One not done now has nothing to remember when it is done again.
+      for (const name of [...memories.keys()]) if (!effects.some((effect) => effect.name === name)) forget(name);
       if (effects.length === 0) return renderer.render(stage, camera);
       renderer.getDrawingBufferSize(pixels);
-      for (const picture of pictures) if (picture.width !== pixels.x || picture.height !== pixels.y) picture.setSize(pixels.x, pixels.y);
+      const [width, height] = [camera.right - camera.left, camera.top - camera.bottom];
+      const resized = pictures[0].width !== pixels.x || pictures[0].height !== pixels.y;
+      if (resized) for (const each of pictures) each.setSize(pixels.x, pixels.y);
+      // What is remembered is where it was on the screen: with the view changed, it is nowhere.
+      if (resized || corner.value.x !== camera.left || corner.value.y !== camera.bottom || size.value.x !== width || size.value.y !== height) for (const name of [...memories.keys()]) forget(name);
       corner.value.set(camera.left, camera.bottom);
-      size.value.set(camera.right - camera.left, camera.top - camera.bottom);
+      size.value.set(width, height);
+      seconds.value = dt;
       const chain = chainOf(effects.map((effect) => effect.kind));
-      chain.passes.forEach(({ knobs }, i) => {
+      chain.passes.forEach(({ knobs, centre, blooms }, i) => {
         const { values, at } = effects[i]!;
         for (const name in values) knobs[name]!.value = values[name]!;
         // Placed in the frame of what carries it.
         if ("x" in values) knobs.x!.value = values.x! + at.x;
         if ("y" in values) knobs.y!.value = values.y! + at.y;
+        centre.value.set(at.x, -at.y);
+        // As wide on any screen: blurred at one pixel a point.
+        for (const node of blooms) node.setResolutionScale(1 / renderer.getPixelRatio());
       });
+      const remember = (i: number) => {
+        const { remember: quad, keep, last, now } = chain.passes[i]!;
+        if (quad === undefined) return;
+        const { name, kind, values } = effects[i]!;
+        const memory = memoryOf(name);
+        keep.value = DRAWN[kind]!.kept!.keep(values, dt);
+        last.value = memory.last.texture;
+        now.value = memory.spare.texture;
+        renderer.setRenderTarget(memory.spare);
+        quad.render(renderer);
+        // Paused: shown, not remembered, so a shape dragged meanwhile leaves no smear.
+        if (dt > 0) [memory.last, memory.spare] = [memory.spare, memory.last];
+        memory.left = still ? memory.left * keep.value : BRIGHTEST;
+      };
       renderer.setRenderTarget(pictures[0]);
       renderer.render(stage, camera);
       chain.quads.forEach((quad, i) => {
+        remember(i);
         renderer.setRenderTarget(pictures[(i + 1) % 2]!);
         quad.render(renderer);
       });
+      remember(chain.quads.length);
       renderer.setRenderTarget(null);
       chain.last.render();
     },
+    get fading() {
+      for (const memory of memories.values()) if (memory.left > UNSEEN) return true;
+      return false;
+    },
     dispose() {
-      for (const picture of pictures) picture.dispose();
+      for (const each of pictures) each.dispose();
+      for (const name of [...memories.keys()]) forget(name);
       for (const chain of chains.values()) {
         for (const quad of chain.quads) (quad.material as THREE.Material).dispose();
+        for (const { remember, blooms } of chain.passes) {
+          (remember?.material as THREE.Material | undefined)?.dispose();
+          for (const node of blooms) node.dispose();
+        }
         chain.last.dispose();
       }
       chains.clear();

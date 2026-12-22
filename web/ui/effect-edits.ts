@@ -21,6 +21,14 @@ export const USUAL_LINKS: Readonly<Record<string, readonly UsualLink[]>> = {
     { label: "hold turns it", from: "turns", knob: "angle", scale: 1 },
     { label: "tap zooms it", from: "energy", knob: "zoom", scale: 0.3 },
   ],
+  trails: [
+    { label: "hold lengthens them", from: "heat", knob: "length", scale: 1.2 },
+    { label: "tap throws them out", from: "energy", knob: "drift", scale: 1 },
+  ],
+  bloom: [
+    { label: "hold brightens it", from: "heat", knob: "amount", scale: 0.6 },
+    { label: "tap flares it", from: "energy", knob: "amount", scale: 0.6 },
+  ],
 };
 
 const isIt = (link: Link, effect: string, usual: UsualLink) => link.from === usual.from && link.to === `${effect}.${usual.knob}`;

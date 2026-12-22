@@ -121,3 +121,27 @@ test("an effect is switched off, moved in the order, and its links put on and of
   assert.ok("turns" in still.nodes, "the other still turns");
   assert.ok(!("turns" in withLink(still, "kaleidoscope 2", turns!, false).nodes));
 });
+
+test("trails fade by the scene's seconds, not by pictures drawn; paused, not at all", () => {
+  const { keep } = DRAWN.trails!.kept!;
+  const values = { length: 0.4 };
+  assert.ok(Math.abs(keep(values, 0.4) - 0.5) < 1e-12, "half in its length");
+  assert.ok(Math.abs(keep(values, 1 / 60) - keep(values, 1 / 120) ** 2) < 1e-12);
+  assert.equal(keep(values, 0), 1);
+});
+
+test("trails and bloom added to a scene of one's own are played by a hold and a tap, and rest after", () => {
+  const trails = withEffect(blankScene().entities.scene!.definition, "trails");
+  const { definition } = withEffect(trails.definition, "bloom");
+  assert.deepEqual(Object.keys(definition.effects!), ["trails", "bloom"]);
+  const world = createScene(blankScene(), LIBRARY);
+  replaceEntity(world, "scene", { definition });
+  const most = { "trails.length": 0, "trails.drift": 0, "bloom.amount": 0 };
+  for (let i = 0; i < 240; i++) {
+    stepScene(world, [{ input: "note", value: 1 }, ...(i < 3 ? [{ input: "hit", value: 1 }] : [])], 1 / 120);
+    for (const key of Object.keys(most) as (keyof typeof most)[]) most[key] = Math.max(most[key], world.entities.scene!.state.values[key]!);
+  }
+  assert.ok(most["trails.length"] > 1 && most["trails.drift"] > 0.5 && most["bloom.amount"] > 0.8, JSON.stringify(most));
+  for (let i = 0; i < 120 * 20 && !isSceneSettled(world); i++) stepScene(world, [], 1 / 120);
+  assert.ok(isSceneSettled(world), "nothing keeps the page awake but the trails themselves, until they are gone");
+});

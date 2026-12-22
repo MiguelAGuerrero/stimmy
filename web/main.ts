@@ -532,6 +532,8 @@ function frame(now: number): void {
   // A source that is on changes over time by itself, so never rest while one is.
   if (sources.some((source) => source.state) || sounds?.active() || looper.active()) changed = true;
   if (!changed && isSceneSettled(world)) {
+    // Trails left by what has stopped go on fading; nothing else is done.
+    if (picture.fading && lastFrame !== undefined) picture.render(stage, camera, rootEffects(), Math.min(0.1, (now - lastFrame) / 1000), true);
     // Idle: time still passes, so the next active step is one frame long, not
     // zero (which would swallow a tap) and not the whole pause.
     lastFrame = now;
@@ -572,7 +574,7 @@ function frame(now: number): void {
   drawing.sync(world, shownInScene);
   voices.sync(world, heardInScene);
   hearHint.hidden = !voices.waiting;
-  picture.render(stage, camera, rootEffects());
+  picture.render(stage, camera, rootEffects(), steps * STEP);
   markSelection();
   looper.update();
   const t2 = performance.now();

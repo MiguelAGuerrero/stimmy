@@ -2667,11 +2667,21 @@ Checked: type check, tests, build. In a browser (WebGL): one, two and three pass
 
 Checked: type check, tests, build. On an emulated iPhone 13 (WebGL): a scene kept with no root opened, a kaleidoscope added, 10 folds typed, a link switched off and undone, a hold in Play, back to its shapes with the effects hidden, kept over a reload, taken off; no page errors. Not checked: WebGPU, and speed on a phone.
 
+### Step 184: trails and bloom (docs/effects-plan.md, step 2)
+
+- **Trails**: length (seconds to half their light), drift (out or in), mix. They fade by the scene's seconds, stand while it is paused, and keep the page awake only until they cannot be seen.
+- **Bloom**: amount, spread, only above, mix; three's `BloomNode`.
+- **Each arrives played**: a hold lengthens trails, a tap throws them out; a hold brightens bloom, a tap flares it. Offered in the focus bar beside the kaleidoscope with nothing new there.
+- **Scene Comets**: seven discs circling, trails then bloom.
+- `web/render/effects.ts`: a kind may remember (`kept`), its memory kept by the effect's name.
+
+Checked: type check, tests, build. Pixels in WebGL: trails at a quarter of their light after two halves, the same at 30, 60 and 120 a second; unmoved by 50 paused pictures; kept while a kaleidoscope is added and removed; the two orders of trails and a turning kaleidoscope differ; bloom as wide at 1 and 2 pixels a point. On an emulated iPhone 13: Comets tapped and held; all three added to a scene of one's own and reordered; nothing drawn once the trails had gone. Not checked: WebGPU, and speed on a phone.
+
 ## Not built yet, or open
 
 | Item | Status |
 |---|---|
-| Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | The kaleidoscope on a whole scene built (step 182), and added to scenes of one's own (step 183). Not yet: trails, bloom, effects on less than the scene |
+| Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | The kaleidoscope on a whole scene built (step 182), and added to scenes of one's own (step 183). Trails and bloom (step 184). Not yet: effects on less than the scene |
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |
