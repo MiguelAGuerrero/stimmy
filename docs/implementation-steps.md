@@ -2705,6 +2705,15 @@ Not yet (mockup `docs/mockups/drives.html`): amounts on a link to an expression'
 
 Checked: type check, 574 tests, build. On an emulated iPhone 13 and at 1400 px, in a new scene: a gear added, drives linked, held and let go (coasts, then rests), kept over a reload, drag set to 0 and tapped (still turning 6 s later); no page errors.
 
+### Step 187: a motion on a whole group turns it (the owner: "It always targets the same property"; "I almost expected ... an expression linked to the parent path's rotation so that all of the inner rings rotate uniformly")
+
+- **The fault**: a path had no usual property (`PRIMARY`, `web/ui/links.ts`), so a motion put on a whole group from its folder's link button fell to its first number, across, and slid it sideways. Only `drives` turned it.
+- **Now every motion turns it**: `path: "angle"`. Every copy goes round together, and so do the rings inside. A link on a row of its own (across, down, scale, turn) still moves that row.
+
+Still open: inside a nested ring no row can be linked, and a touch on the scene with a motion armed links one copy's shape, never its ring. The proposal, to be agreed before it is built, is `docs/mockups/nested-links.html`: one panel for every level, a link on every row, stepping in by touch, and a steady `spins`.
+
+Checked: type check, 575 tests, build. On an emulated iPhone 13, in a new scene with a ring of 12 rings: pulse and breathes linked from the ring's own button land on turn, and from each of its four rows on that row; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
