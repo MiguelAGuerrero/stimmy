@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>One curve, whole or in steps</title>
-<meta name="claude:search" content="Interactive mockup of a phone sound editor. Drag a span across a waveform, shape it with a curve, and keep it whole as one continuous event or cut it into steps: taps, holds and build-ups whose strength and timing follow curves. Stretching the span refills it. Similar to note repeat, ratchets and velocity ramps in music software.">
+<title>A span of one event</title>
+<meta name="claude:search" content="Interactive mockup of a phone sound editor. Drag across a waveform to make a span of taps, holds or build-ups. Curves over the span set how strong each event is, how they are spaced and how long each lasts. Similar to note repeat, ratchets and velocity ramps in music software.">
 <style>
   /* The editor's grid and type scale (docs/mockups/ui-cleanup.html). */
   :root { color-scheme: dark; --bg:#07080d; --panel:#0d0e16; --raised:#1b1e2d; --line:#23263a; --line2:#3a4066; --text:#e4e6f0; --dim:#969cb4; --accent:#7f95ff; --on:#262d57; --tap:#ff8087; --hold:#6ea5ff; --build:#62dfae; --fill:#ffc46b; }
@@ -77,8 +77,8 @@
 </head>
 <body>
 <main>
-<h1>One curve, whole or in steps</h1>
-<p class="intro">A span on the wave carries a curve. Left whole, it is one continuous event. Cut into steps, it is many separate ones that follow the same curve. The sounds here are made up for the mockup.</p>
+<h1>A span of one event</h1>
+<p class="intro">Choose tap, hold or build-up, then drag across the wave to make a span of it. Drag a span’s edges to stretch it, its dots to shape its curve, or touch between the dots to add one. The sounds here are made up for the mockup.</p>
 <div class="cols">
   <div class="phone">
     <canvas id="scene" role="img" aria-label="A circle that reacts to the events as the sound plays"></canvas>
@@ -98,10 +98,12 @@
     <h2>Try these, then press Play</h2>
     <div class="tries" id="tries"></div>
     <h2>How it works</h2>
-    <p><b>Whole or steps.</b> This is the only difference between a continuous event and a run of separate ones. Switching back and forth keeps the curve.</p>
-    <p><b>Two curves.</b> Strength says how hard each step is. Spacing says how the steps are spread over time: Ease in gathers speed, Ease out slows down. Both use the curves the app already has.</p>
-    <p><b>When stretched.</b> Keep spacing adds or removes steps and stays on the beat. Keep count spreads the same steps out. Each span has its own setting.</p>
-    <p><b>Break apart.</b> The steps become ordinary events you can drag one by one. Until then the span stays one object.</p>
+    <p><b>One rule for every event.</b> Each attribute is either the same for every event in the span, or read off a curve drawn across it. A tap has only strength. A hold adds size. A build-up adds size and a rise.</p>
+    <p><b>Same</b> gives every event one length, no longer than the tightest gap.</p>
+    <p><b>Fit gap</b> works the length out from the spacing. Even spacing gives even sizes, and events that speed up also shrink.</p>
+    <p><b>Curve</b> gives size a curve of its own, shown under the wave in place of strength. Its height is how much of its gap each event fills, so events can never overlap.</p>
+    <p><b>Two curves in a build-up.</b> Rise is the shape inside each one. Strength, across the span, is how high each one gets. A drag would work the same way, with its path in place of the rise.</p>
+    <p><b>Mixing events.</b> Spans of different events can lie over the same part of the sound, each in its own lane.</p>
   </div>
 </div>
 </main>
@@ -111,7 +113,7 @@ const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const KIND = {
   tap: { name: "tap", c: "var(--tap)", g: "▲" }, hold: { name: "hold", c: "var(--hold)", g: "▬" },
-  build: { name: "build-up", c: "var(--build)", g: "◢" }, rest: { name: "rest", c: "var(--dim)", g: "·" },
+  build: { name: "build-up", c: "var(--build)", g: "◢" },
 };
 const RATE = 22050, BEAT = 0.5;
 
@@ -150,7 +152,7 @@ const loudAt = (s, t) => { const i = Math.floor(t / s.length * 400); return clam
 // ---- A fill, and the events it makes: the whole idea in one function --------
 const EVERY = [[.125,"⅛"],[.25,"¼"],[1/3,"⅓"],[.5,"½"],[.75,"¾"],[1,"1"],[2,"2"]];
 const line = (a, b, curve = "linear") => [{ u: 0, v: a, curve }, { u: 1, v: b, curve: "linear" }];
-const fresh = (start, end) => ({ start, end, steps: true, points: line(.25, 1), seg: 0, pt: -1, keep: "spacing", every: .5 * BEAT, count: 8, place: "linear", order: ["tap"], long: .8 });
+const fresh = (kind, start, end, strength = line(.25, 1), size = line(.25, 1)) => ({ kind, start, end, steps: true, curves: { strength, size }, pane: "strength", size: "gap", rise: "in", seg: 0, pt: -1, keep: "spacing", every: .5 * BEAT, count: 8, place: "linear", long: .8 });
 // The app's own curves (web/sources/levels.ts), copied as they are.
 const CURVES = [["linear", "Linear"], ["in", "Ease in"], ["out", "Ease out"], ["smooth", "Smooth"], ["step", "Step"], ["wobble", "Wobble"]];
 const WOB = { cycles: 4, depth: .15, damping: 2 };
@@ -174,19 +176,20 @@ function slots(f, s) {
   if (even) { const w = f.keep === "count" ? L / n : f.every; return Array.from({ length: n }, (_, k) => [f.start + k * w, Math.min(f.end, f.start + (k + 1) * w)]); }
   return Array.from({ length: n }, (_, k) => [f.start + L * whenAt(f.place, k / n), f.start + L * whenAt(f.place, (k + 1) / n)]);
 }
+/** Every attribute is one value for all, or read off a curve across the span at the event's start. */
 function events(f, s) {
-  if (!f.steps) return [{ kind: "build", at: f.start, end: f.end, v: 1, points: f.points }];
-  const all = slots(f, s);
-  return all.flatMap(([at, next], k) => {
-    const kind = f.order[k % f.order.length];
-    if (kind === "rest") return [];
-    const v = lineAt(f.points, clamp((at - f.start) / (f.end - f.start), 0, 1));
-    return [{ kind, at, end: kind === "tap" ? at : at + (next - at) * f.long, v: clamp(v, .05, 1) }];
+  if (!f.steps) return [{ kind: "build", at: f.start, end: f.end, v: 1, points: f.curves.strength, of: f }];
+  const all = slots(f, s), gaps = all.map(([a, b]) => b - a);
+  const whole = f.place === "linear" && f.keep === "spacing" && gaps.length > 1 ? gaps.slice(0, -1) : gaps, tight = Math.min(...whole);
+  return all.map(([at, next]) => {
+    const u = clamp((at - f.start) / (f.end - f.start), 0, 1), gap = next - at;
+    const long = f.size === "same" ? Math.min(gap, tight * f.long) : gap * (f.size === "gap" ? f.long : clamp(lineAt(f.curves.size, u), .06, 1));
+    return { kind: f.kind, at, end: f.kind === "tap" ? at : at + long, share: long / gap, v: clamp(lineAt(f.curves.strength, u), .05, 1), of: f, ...(f.kind === "build" ? { points: line(0, 1, f.rise) } : {}) };
   });
 }
 
 // ---- State -----------------------------------------------------------------
-let st = { sound: "groove", fills: [{ ...fresh(1, 3), order: ["tap", "tap", "hold"] }], loose: [], sel: 0, view: "fill" };
+let st = { sound: "groove", fills: [], loose: [], sel: -1, view: "build" };
 const past = [];
 const keep = () => { past.push(JSON.stringify(st)); if (past.length > 60) past.shift(); };
 const sound = () => SOUNDS[st.sound];
@@ -201,39 +204,38 @@ let W = 360;
 const xOf = (t) => t / sound().length * W;
 function drawWave() {
   const s = sound(), f = chosen(), o = [];
-  const solo = st.view === "fill" ? null : st.view;
   for (let t = 0; t < s.length; t += BEAT) o.push(`<path d="M${xOf(t)} 0v${t % 2 ? 5 : 9}" stroke="#4a5070"/>`, t % 1 ? "" : `<text x="${xOf(t) + 4}" y="12" fill="#8087a3" font-size="11">${t}s</text>`);
   o.push(`<path d="${s.peaks.map((p, i) => `M${(i + .5) / 400 * W} ${MID - Math.max(.6, p * 58)}V${MID + Math.max(.6, p * 58)}`).join("")}" stroke="#7f86b8" stroke-width="${W / 400 + .2}"/>`);
-  o.push(`<path d="M0 ${P0 - 10}H${W}" stroke="#23263a"/><path d="M0 ${yOf(.5)}H${W}M0 ${P1}H${W}" stroke="#1a1d2c"/><text x="${W - 8}" y="${P0 + 5}" text-anchor="end" fill="#8087a3" font-size="11">strength</text>`);
+  o.push(`<path d="M0 ${P0 - 10}H${W}" stroke="#23263a"/><path d="M0 ${yOf(.5)}H${W}M0 ${P1}H${W}" stroke="#1a1d2c"/><text x="${W - 8}" y="${P0 - 14}" text-anchor="end" fill="#8087a3" font-size="11">${f?.pane ?? "strength"}</text>`);
   st.fills.forEach((g, i) => {
-    const x = xOf(g.start), w = xOf(g.end) - x, on = i === st.sel && !solo;
+    const x = xOf(g.start), w = xOf(g.end) - x, on = i === st.sel;
+    if (g.kind !== st.view) return;
     o.push(`<rect x="${x}" y="${TOP}" width="${w}" height="${FOOT - TOP}" fill="#ffc46b" fill-opacity="${on ? .13 : .06}"/>`);
     if (on) o.push(`<path d="M${x} ${TOP}H${x + w}" stroke="#ffc46b" stroke-width="2"/>`);
   });
   const mark = (e, dim) => {
-    const x = xOf(e.at), x2 = xOf(e.end), y = yOf(e.v), c = KIND[e.kind].c, op = dim ? .22 : 1;
+    const x = xOf(e.at), x2 = xOf(e.end), y = yOf(e.of && e.of === f && f.pane === "size" ? e.share : e.v), c = KIND[e.kind].c, op = dim ? .22 : 1;
     if (e.kind === "tap") return `<g opacity="${op}" stroke="${c}" fill="${c}"><path d="M${x} ${TOP + 3}V${FOOT}" stroke-width="1.6"/><path d="M${x - 5} ${FOOT + 4}h10l-5-9z" stroke="none"/><path d="M${x} ${P1}V${y}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="4" stroke="none"/></g>`;
     const w = Math.max(1, x2 - x - 1);
     if (e.kind === "hold") return `<g opacity="${op}" fill="${c}"><rect x="${x}" y="${TOP + 3}" width="${w}" height="${FOOT - TOP - 3}" fill-opacity=".28"/><rect x="${x}" y="${FOOT - 4}" width="${w}" height="6"/><rect x="${x}" y="${y}" width="${w}" height="${P1 - y}" fill-opacity=".25"/><rect x="${x}" y="${y - 1}" width="${w}" height="2.5"/></g>`;
-    if (e.points) {
+    {
       const path = (b, h) => { let d = `M${x} ${b}`; for (let i = 0; i <= 60; i++) d += `L${x + (x2 - x) * i / 60} ${b - (b - h) * lineAt(e.points, i / 60)}`; return `${d}L${x2} ${b}z`; };
-      return `<g opacity="${op}" fill="${c}" stroke="${c}"><path d="${path(FOOT, TOP + 4)}" fill-opacity=".2"/><path d="${path(P1, P0)}" fill-opacity=".25" stroke-width="2"/></g>`;
+      return `<g opacity="${op}" fill="${c}" stroke="${c}"><path d="${path(FOOT, TOP + 4)}" fill-opacity=".2"/><path d="${path(P1, y)}" fill-opacity=".25" stroke-width="2"/></g>`;
     }
-    const tri = (b, h) => `M${x} ${b}Q${x + w * .6} ${b} ${x + w} ${h}V${b}z`;
-    return `<g opacity="${op}" fill="${c}" stroke="${c}"><path d="${tri(FOOT, TOP + 12)}" fill-opacity=".25"/><path d="${tri(P1, y)}" fill-opacity=".25" stroke-width="2"/></g>`;
   };
-  for (const e of everything()) o.push(mark(e, solo && solo !== e.kind));
-  if (f && !solo) {
+  for (const e of everything()) o.push(mark(e, st.view !== e.kind));
+  if (f) {
+    const pts = f.curves[f.pane];
     for (const t of [f.start, f.end]) { const x = clamp(xOf(t), 2, W - 2); o.push(`<path d="M${x} ${TOP}V${FOOT}" stroke="#ffc46b" stroke-width="4"/><rect x="${x - 6}" y="${MID - 15}" width="12" height="30" rx="5" fill="#ffc46b"/><path d="M${x - 2} ${MID - 6}v12M${x + 2} ${MID - 6}v12" stroke="#5a3d08"/>`); }
-    const L = f.end - f.start, many = f.points.length > 7, X = (u) => xOf(f.start + u * L);
-    for (let i = 1; i < f.points.length; i++) {
-      const a = f.points[i - 1], b = f.points[i], on = !many && i - 1 === f.seg; let d = "";
+    const L = f.end - f.start, many = pts.length > 7, X = (u) => xOf(f.start + u * L);
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], on = !many && i - 1 === f.seg; let d = "";
       for (let k = 0; k <= 40; k++) d += `${k ? "L" : "M"}${X(a.u + (b.u - a.u) * k / 40)} ${yOf(clamp(between(a, b, k === 40 && a.curve !== "step" ? 1 : Math.min(k / 40, .9999)), 0, 1))}`;
       if (a.curve === "step") d += `V${yOf(b.v)}`;
-      o.push(`<path d="${d}" fill="none" stroke="#ffc46b" stroke-width="${on && f.points.length > 2 ? 2.5 : 1.5}" ${f.steps ? 'stroke-dasharray="4 3"' : ""}/>`);
-      if (!many) { const u = (a.u + b.u) / 2, x = X(u), y = yOf(lineAt(f.points, u)); o.push(`<path d="M${x} ${y - 7}l7 7-7 7-7-7z" fill="${on ? "#ffc46b" : "#0a0b12"}" stroke="#ffc46b" stroke-width="1.5"/>`); }
+      o.push(`<path d="${d}" fill="none" stroke="#ffc46b" stroke-width="${on && pts.length > 2 ? 2.5 : 1.5}" ${f.steps ? 'stroke-dasharray="4 3"' : ""}/>`);
+      if (!many) { const u = (a.u + b.u) / 2, x = X(u), y = yOf(lineAt(pts, u)); o.push(`<path d="M${x} ${y - 7}l7 7-7 7-7-7z" fill="${on ? "#ffc46b" : "#0a0b12"}" stroke="#ffc46b" stroke-width="1.5"/>`); }
     }
-    f.points.forEach((p, i) => o.push(`<circle cx="${clamp(X(p.u), 7, W - 7)}" cy="${yOf(p.v)}" r="${many ? 3.5 : 6}" fill="${i === f.pt ? "#fff" : "#0a0b12"}" stroke="#ffc46b" stroke-width="2"/>`));
+    pts.forEach((p, i) => o.push(`<circle cx="${clamp(X(p.u), 7, W - 7)}" cy="${yOf(p.v)}" r="${many ? 3.5 : 6}" fill="${i === f.pt ? "#fff" : "#0a0b12"}" stroke="#ffc46b" stroke-width="2"/>`));
   }
   $("wave").setAttribute("viewBox", `0 0 ${W} 276`);
   $("wave").innerHTML = o.join("");
@@ -250,30 +252,22 @@ function drawPanel() {
   const f = chosen(), s = sound(), all = everything(), n = (k) => all.filter((e) => e.kind === k).length;
   $("name").textContent = st.sound;
   $("undo").disabled = past.length === 0;
-  $("lanes").innerHTML = [["fill", "▦", "span", "var(--fill)", st.fills.length], ...["tap", "hold", "build"].map((k) => [k, KIND[k].g, KIND[k].name, KIND[k].c, n(k)])]
+  $("lanes").innerHTML = ["tap", "hold", "build"].map((k) => [k, KIND[k].g, KIND[k].name, KIND[k].c, n(k)])
     .map(([v, g, label, c, count]) => `<button data-view="${v}" style="--c:${c}" aria-pressed="${st.view === v}"><i>${g}</i>${label}<small>${count}</small></button>`).join("");
-  if (st.view !== "fill") {
-    $("sum").textContent = `Every ${KIND[st.view].name}, from spans and by hand.`;
-    $("set").innerHTML = `<p class="empty">Those a span makes follow the span. Open <b>span</b> to change them, or break it apart to move them one by one.</p>`;
-    return;
-  }
-  if (!f) {
-    $("sum").textContent = st.loose.length ? "These events are on their own now. Drag one to move it, or its strength below." : "Drag across the wave to make a span.";
-    $("set").innerHTML = `<p class="empty">Drag across an empty part of the wave to make a span.</p>`;
-    return;
-  }
-  const slotsNow = slots(f, s).length, made = events(f, s).length, hits = f.place === "hits", span = `in ${(f.end - f.start).toFixed(2)} s`;
-  $("sum").innerHTML = f.steps ? `<b>${plural(made, "event")}</b> ${span}${slotsNow > made ? `, ${plural(slotsNow - made, "rest")}` : ""}` : `<b>1 continuous event</b> ${span}`;
+  if (!f) { $("sum").textContent = plural(n(st.view), KIND[st.view].name); $("set").innerHTML = ""; return; }
+  const made = events(f, s).length, hits = f.place === "hits", pts = f.curves[f.pane], long = f.kind !== "tap" && f.steps;
+  $("sum").innerHTML = `<b>${plural(made, KIND[f.kind].name)}</b> in ${(f.end - f.start).toFixed(2)} s`;
   const active = document.activeElement?.dataset, was = active?.do && [active.do, active.v];
   $("set").innerHTML =
-    row("Event", seg("steps", f.steps ? "yes" : "no", [["no", "Whole"], ["yes", "Steps"]])) +
-    row("Strength", curves("curve", f.points[f.seg]?.curve, CURVES) + `<div class="seg"><button data-do="flip">Flip</button><button data-do="trace">Trace loudness</button>${f.pt > 0 && f.pt < f.points.length - 1 ? `<button data-do="unpoint">Remove point</button>` : ""}</div>`, f.points.length > 7 ? "Drag a dot to change it. A curve sets every piece at once." : f.points.length > 2 ? "Touch a diamond to choose which piece the curve is for." : "Drag the dots under the wave. Touch between them to add one.") +
+    (f.kind === "build" ? row("Event", seg("steps", f.steps ? "yes" : "no", [["no", "Whole"], ["yes", "Steps"]])) : "") +
+    (long ? row("Size", seg("size", f.size, [["same", "Same"], ["gap", "Fit gap"], ["curve", "Curve"]]) + (f.size === "curve" ? "" : `<input type="range" id="long" style="grid-column:2" min=".2" max="1" step=".05" value="${f.long}" aria-label="Size">`)) : "") +
+    (long && f.size === "curve" ? row("Curve of", seg("pane", f.pane, [["strength", "Strength"], ["size", "Size"]])) : "") +
+    row(long && f.size === "curve" ? "Shape" : f.steps ? "Strength" : "Rise", curves("curve", pts[f.seg]?.curve, CURVES) + `<div class="seg"><button data-do="flip">Flip</button><button data-do="trace">Trace loudness</button>${f.pt > 0 && f.pt < pts.length - 1 ? `<button data-do="unpoint">Remove point</button>` : ""}</div>`) +
+    (f.kind === "build" && f.steps ? row("Rise", curves("rise", f.rise, CURVES)) : "") +
     (!f.steps ? "" :
-      row("Order", `<div class="seg">${f.order.map((k, i) => `<button class="step" data-do="step" data-v="${i}" style="--c:${KIND[k].c}" aria-label="Step ${i + 1}, ${KIND[k].name}: change">${KIND[k].g}&nbsp;${KIND[k].name}</button>`).join("")}<button class="add" data-do="more" data-v="1" aria-label="Add a step" ${f.order.length > 7 ? "disabled" : ""}>+</button><button class="add" data-do="more" data-v="-1" aria-label="Remove the last step" ${f.order.length < 2 ? "disabled" : ""}>−</button></div>`, "Touch a step to change it. The order repeats until the span is full.") +
-      row("Spacing", curves("place", f.place, [["linear", "Even"], ["in", "Ease in: speeds up"], ["out", "Ease out: slows down"], ["smooth", "Smooth: fastest in the middle"]], `<button data-do="place" data-v="hits" aria-pressed="${hits}" style="grid-column:span 2;font-size:13px">On hits</button>`), { linear: "Even.", in: "Speeds up.", out: "Slows down.", smooth: "Fastest in the middle.", hits: `${plural(slotsNow, "hit")} heard in this span; the sound sets how many.` }[f.place]) +
-      (hits ? "" : row("How many", `<div class="num"><button data-do="many" data-v="-1" aria-label="Fewer steps">−</button><output>${f.keep === "count" ? plural(f.count, "step") : f.place === "linear" ? everyLabel(f.every) : `About ${everyLabel(f.every).toLowerCase()}`}</output><button data-do="many" data-v="1" aria-label="More steps">+</button></div>`) +
-        row("Stretched", seg("keep", f.keep, [["spacing", "Keep spacing"], ["count", "Keep count"]]))) +
-      (f.order.some((k) => k === "hold" || k === "build") ? row("Length", `<input type="range" id="long" min=".2" max="1" step=".05" value="${f.long}" aria-label="How much of its step a hold or build-up lasts">`) : "")) +
+      row("Spacing", curves("place", f.place, [["linear", "Even"], ["in", "Speeds up"], ["out", "Slows down"], ["smooth", "Fastest in the middle"]], `<button data-do="place" data-v="hits" aria-pressed="${hits}" style="grid-column:span 2;font-size:13px">On hits</button>`)) +
+      (hits ? "" : row("How many", `<div class="num"><button data-do="many" data-v="-1" aria-label="Fewer">−</button><output>${f.keep === "count" ? plural(f.count, KIND[f.kind].name) : f.place === "linear" ? everyLabel(f.every) : `About ${everyLabel(f.every).toLowerCase()}`}</output><button data-do="many" data-v="1" aria-label="More">+</button></div>`) +
+        row("Stretched", seg("keep", f.keep, [["spacing", "Keep spacing"], ["count", "Keep count"]])))) +
     `<div class="ends">${f.steps ? `<button class="go" data-do="break">Break apart</button>` : ""}<button data-do="delete">Delete span</button></div>`;
   if (was) document.querySelector(`#set [data-do="${was[0]}"][data-v="${was[1]}"]`)?.focus({ preventScroll: true });
 }
@@ -287,55 +281,55 @@ const ACT = {
     const list = EVERY.map(([b]) => b * BEAT);
     f.every = (+v > 0 ? list.filter((e) => e < f.every - .004).at(-1) : list.find((e) => e > f.every + .004)) ?? f.every;
   },
-  step(f, v) { const kinds = ["tap", "hold", "build", "rest"]; f.order[+v] = kinds[(kinds.indexOf(f.order[+v]) + 1) % 4]; },
-  more(f, v) { if (+v > 0) f.order.push("tap"); else f.order.pop(); },
-  steps(f, v) { f.steps = v === "yes"; },
-  curve(f, v) { if (f.points.length > 7) for (const p of f.points) p.curve = v; else f.points[f.seg].curve = v; },
-  flip(f) { const back = { in: "out", out: "in" }, was = f.points; f.points = was.map((_, i) => { const p = was[was.length - 1 - i], c = was[was.length - 2 - i]?.curve ?? "linear"; return { u: 1 - p.u, v: p.v, curve: back[c] ?? c }; }); f.pt = -1; f.seg = Math.max(0, was.length - 2 - f.seg); },
+  steps(f, v) { f.steps = v === "yes"; ACT.pane(f, "strength"); },
+  size(f, v) { f.size = v; ACT.pane(f, v === "curve" ? "size" : "strength"); },
+  pane(f, v) { f.pane = v; f.pt = -1; f.seg = 0; },
+  rise(f, v) { f.rise = v; },
+  curve(f, v) { const pts = f.curves[f.pane]; if (pts.length > 7) for (const p of pts) p.curve = v; else pts[f.seg].curve = v; },
+  flip(f) { const back = { in: "out", out: "in" }, was = f.curves[f.pane]; f.curves[f.pane] = was.map((_, i) => { const p = was[was.length - 1 - i], c = was[was.length - 2 - i]?.curve ?? "linear"; return { u: 1 - p.u, v: p.v, curve: back[c] ?? c }; }); f.pt = -1; f.seg = Math.max(0, was.length - 2 - f.seg); },
   trace(f) {
     const L = f.end - f.start, at = f.steps ? slots(f, sound()).map((x) => x[0]) : Array.from({ length: Math.max(3, Math.round(L / .125)) }, (_, i) => f.start + i * .125).filter((t) => t < f.end);
-    f.points = at.map((t) => ({ u: (t - f.start) / L, v: loudAt(sound(), t), curve: "linear" }));
-    if (!f.points.length) f.points.push({ u: 0, v: loudAt(sound(), f.start), curve: "linear" });
-    f.points.push({ u: 1, v: loudAt(sound(), f.end - .05), curve: "linear" });
-    f.points[0].u = 0; f.pt = -1; f.seg = 0;
+    const pts = at.map((t) => ({ u: (t - f.start) / L, v: loudAt(sound(), t), curve: "linear" }));
+    if (!pts.length) pts.push({ u: 0, v: loudAt(sound(), f.start), curve: "linear" });
+    pts.push({ u: 1, v: loudAt(sound(), f.end - .05), curve: "linear" });
+    pts[0].u = 0; f.curves[f.pane] = pts; f.pt = -1; f.seg = 0;
   },
-  unpoint(f) { f.points.splice(f.pt, 1); f.pt = -1; f.seg = Math.min(f.seg, f.points.length - 2); },
-  break(f) { st.loose.push(...events(f, sound())); st.fills.splice(st.sel, 1); st.sel = -1; },
-  delete() { st.fills.splice(st.sel, 1); st.sel = st.fills.length - 1; },
+  unpoint(f) { const pts = f.curves[f.pane]; pts.splice(f.pt, 1); f.pt = -1; f.seg = Math.min(f.seg, pts.length - 2); },
+  break(f) { st.loose.push(...events(f, sound()).map(({ of, ...e }) => e)); st.fills.splice(st.sel, 1); st.sel = -1; },
+  delete() { st.fills.splice(st.sel, 1); st.sel = st.fills.findIndex((g) => g.kind === st.view); },
 };
 $("set").addEventListener("click", (e) => { const b = e.target.closest("[data-do]"); if (b) change((f) => ACT[b.dataset.do](f, b.dataset.v)); });
 let sliding = false;
 $("set").addEventListener("input", (e) => { if (e.target.id !== "long") return; if (!sliding) keep(); sliding = true; chosen().long = +e.target.value; drawWave(); });
 $("set").addEventListener("change", () => { sliding = false; $("undo").disabled = !past.length; });
-$("lanes").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) { st.view = b.dataset.view; draw(); } });
+$("lanes").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) { st.view = b.dataset.view; st.sel = st.fills.findIndex((g) => g.kind === st.view); draw(); } });
 $("undo").addEventListener("click", () => { const was = past.pop(); if (!was) return; const before = st.sound; st = JSON.parse(was); if (st.sound !== before) stop(); draw(); });
 
 // ---- Touches on the wave -----------------------------------------------------
 /** Edges keep to a sixteenth where one is near, as the editor's magnet does. */
 const snap = (t) => { const g = Math.round(t / (BEAT / 4)) * BEAT / 4; return Math.abs(xOf(g) - xOf(t)) < 6 ? g : t; };
-const room = (at, skip) => { let lo = 0, hi = sound().length; st.fills.forEach((g, i) => { if (i === skip) return; if (g.end <= at + .001) lo = Math.max(lo, g.end); else if (g.start >= at - .001) hi = Math.min(hi, g.start); }); return [lo, hi]; };
+const room = (at, skip) => { let lo = 0, hi = sound().length; st.fills.forEach((g, i) => { if (i === skip || g.kind !== st.view) return; if (g.end <= at + .001) lo = Math.max(lo, g.end); else if (g.start >= at - .001) hi = Math.min(hi, g.start); }); return [lo, hi]; };
 let drag = null;
 const where = (e) => { const r = $("wave").getBoundingClientRect(); return [e.clientX - r.left, (e.clientY - r.top) * 276 / r.height]; };
 $("wave").addEventListener("pointerdown", (e) => {
   const [x, y] = where(e), t = clamp(x / W * sound().length, 0, sound().length), f = chosen();
   $("wave").setPointerCapture(e.pointerId);
-  if (st.view !== "fill") st.view = "fill";
   const near = (a, d = 18) => Math.abs(xOf(a) - x) < d;
   drag = null;
   const u = f && (t - f.start) / (f.end - f.start), dist = (p) => Math.hypot(xOf(f.start + p.u * (f.end - f.start)) - x, yOf(p.v) - y);
   if (f && y > P0 - 14 && x > xOf(f.start) - 22 && x < xOf(f.end) + 22) {
-    const many = f.points.length > 7, dots = f.points.map((p, i) => [dist(p), i]).sort((p, q) => p[0] - q[0]);
-    const gems = many ? [] : f.points.slice(1).map((b, i) => { const m = (f.points[i].u + b.u) / 2; return [dist({ u: m, v: lineAt(f.points, m) }), i]; }).sort((p, q) => p[0] - q[0]);
+    const many = f.curves[f.pane].length > 7, dots = f.curves[f.pane].map((p, i) => [dist(p), i]).sort((p, q) => p[0] - q[0]);
+    const gems = many ? [] : f.curves[f.pane].slice(1).map((b, i) => { const m = (f.curves[f.pane][i].u + b.u) / 2; return [dist({ u: m, v: lineAt(f.curves[f.pane], m) }), i]; }).sort((p, q) => p[0] - q[0]);
     if (gems[0]?.[0] < 16 && gems[0][0] < dots[0][0]) { f.seg = gems[0][1]; f.pt = -1; drag = { do: "none" }; }
     else if (dots[0][0] < 22) { f.pt = dots[0][1]; drag = { do: "dot" }; }
     else if (u > .03 && u < .97) {
-      keep(); const i = f.points.findIndex((p) => p.u > u);
-      f.points.splice(i, 0, { u, v: clamp((P1 - y) / (P1 - P0), 0, 1), curve: "smooth" }); f.pt = f.seg = i; drag = { do: "dot", saved: true };
+      keep(); const i = f.curves[f.pane].findIndex((p) => p.u > u);
+      f.curves[f.pane].splice(i, 0, { u, v: clamp((P1 - y) / (P1 - P0), 0, 1), curve: "smooth" }); f.pt = f.seg = i; drag = { do: "dot", saved: true };
     } else drag = { do: "none" };
   } else if (f && (near(f.start) || near(f.end))) drag = { do: "edge", edge: Math.abs(xOf(f.start) - x) < Math.abs(xOf(f.end) - x) ? "start" : "end" };
   if (!drag) {
-    const i = st.fills.findIndex((g) => g.start <= t && t <= g.end);
-    const loose = st.loose.map((m, k) => [Math.min(Math.abs(xOf(m.at) - x), m.end > m.at && m.at <= t && t <= m.end ? 0 : 99), k]).sort((p, q) => p[0] - q[0])[0];
+    const i = st.fills.findIndex((g) => g.kind === st.view && g.start <= t && t <= g.end);
+    const loose = st.loose.map((m, k) => [m.kind !== st.view ? 99 : Math.min(Math.abs(xOf(m.at) - x), m.end > m.at && m.at <= t && t <= m.end ? 0 : 99), k]).sort((p, q) => p[0] - q[0])[0];
     if (i >= 0) { st.sel = i; drag = y > P0 - 14 ? { do: "none" } : { do: "move", from: t, start: st.fills[i].start }; }
     else if (loose && loose[0] < 16) { st.sel = -1; drag = { do: y > P0 - 14 ? "strength" : "loose", k: loose[1], from: t, at: st.loose[loose[1]].at }; }
     else drag = { do: "new", from: snap(t), x };
@@ -349,14 +343,14 @@ $("wave").addEventListener("pointermove", (e) => {
   if (!drag.moved) {
     if (drag.do === "new" && Math.abs(x - drag.x) < 10) return;
     if (!drag.saved) past.push(drag.before); drag.moved = true;
-    if (drag.do === "new") { const [lo, hi] = room(drag.from, -1); drag.lo = lo; drag.hi = hi; st.fills.push(fresh(drag.from, drag.from + .06)); st.sel = st.fills.length - 1; }
+    if (drag.do === "new") { const [lo, hi] = room(drag.from, -1); drag.lo = lo; drag.hi = hi; st.fills.push(fresh(st.view, drag.from, drag.from + .06)); st.sel = st.fills.length - 1; }
   }
   const f = chosen(), v = Math.round(clamp((P1 - y) / (P1 - P0), 0, 1) * 100) / 100;
   if (drag.do === "new") { const to = snap(t); f.start = clamp(Math.min(drag.from, to), drag.lo, drag.hi - .06); f.end = clamp(Math.max(drag.from, to), f.start + .06, drag.hi); }
   if (drag.do === "edge") { const [lo, hi] = room((f.start + f.end) / 2, st.sel); if (drag.edge === "start") f.start = clamp(snap(t), lo, f.end - .06); else f.end = clamp(snap(t), f.start + .06, hi); }
   if (drag.do === "move") { const [lo, hi] = room((f.start + f.end) / 2, st.sel), L = f.end - f.start; f.start = clamp(snap(drag.start + t - drag.from), lo, hi - L); f.end = f.start + L; }
   if (drag.do === "dot") {
-    const p = f.points[f.pt], a = f.points[f.pt - 1], b = f.points[f.pt + 1]; p.v = v;
+    const p = f.curves[f.pane][f.pt], a = f.curves[f.pane][f.pt - 1], b = f.curves[f.pane][f.pt + 1]; p.v = v;
     if (a && b) p.u = clamp((t - f.start) / (f.end - f.start), a.u + .01, b.u - .01);
   }
   if (drag.do === "loose") { const m = st.loose[drag.k], L = m.end - m.at; m.at = clamp(drag.at + t - drag.from, 0, S - L); m.end = m.at + L; }
@@ -395,7 +389,7 @@ function paint(t) {
   if (t >= 0) for (const e of everything()) {
     const d = t - e.at; if (d < 0) continue;
     if (e.kind === "tap") { hit = Math.max(hit, e.v * Math.exp(-d * 9)); if (d < .6) rings.push([d / .6, e.v]); }
-    else { const after = t - e.end, k = after < 0 ? Math.min(1, d * 14) : Math.exp(-after * 12); if (e.kind === "hold") held = Math.max(held, e.v * k); else up = Math.max(up, e.v * (after < 0 ? (e.points ? lineAt(e.points, d / (e.end - e.at)) : (d / (e.end - e.at)) ** 2) : k * (e.points ? e.points.at(-1).v : 1))); }
+    else { const after = t - e.end, k = after < 0 ? Math.min(1, d * 14) : Math.exp(-after * 12); if (e.kind === "hold") held = Math.max(held, e.v * k); else up = Math.max(up, e.v * (after < 0 ? lineAt(e.points, d / (e.end - e.at)) : k * e.points.at(-1).v)); }
   }
   const x = w / 2, y = h / 2, r = 17 + hit * 11 + held * 17 + up * 8, glow = 30 + r + up * 55 + held * 14;
   const gr = g.createRadialGradient(x, y, r * .6, x, y, glow); gr.addColorStop(0, `rgba(255,170,70,${.5 + up * .5})`); gr.addColorStop(1, "rgba(255,150,60,0)");
@@ -406,26 +400,26 @@ function paint(t) {
 
 // ---- Examples ----------------------------------------------------------------
 const TRY = [
-  ["One swell, left whole", "A single continuous event along a curve", "groove", [{ ...fresh(1, 3), steps: false, points: line(0, 1, "in") }]],
-  ["The same swell, in steps", "Eight taps that take their strength from that curve", "groove", [{ ...fresh(1, 3), points: line(0.08, 1, "in") }]],
-  ["Tap, tap, hold", "An order that repeats along the curve", "groove", [{ ...fresh(1, 3), order: ["tap", "tap", "hold"] }]],
-  ["Roll into the drop", "16 taps: one curve for strength, one for speeding up", "wind-up", [{ ...fresh(.1, 2.5), keep: "count", count: 16, place: "in", points: line(.12, 1, "in") }, { ...fresh(2.5, 3.5), keep: "count", count: 1, order: ["hold"], points: line(1, 1) }]],
-  ["Catch the hits", "A tap on every hit, its strength traced from the sound", "groove", [{ ...fresh(0, 4), place: "hits", trace: true }]],
+  ["Build-ups, sized by a curve", "Six in a row, each longer and higher than the last", "groove", [{ ...fresh("build", 0, 4, line(.35, 1), line(.3, 1)), keep: "count", count: 6, size: "curve", pane: "size" }]],
+  ["Holds that fit the gap", "They speed up, so each one is shorter", "groove", [{ ...fresh("hold", 0, 4, line(.4, 1)), keep: "count", count: 8, place: "in" }]],
+  ["The same holds, one size", "They speed up, but each lasts as long as the others", "groove", [{ ...fresh("hold", 0, 4, line(.4, 1)), keep: "count", count: 8, place: "in", size: "same", long: 1 }]],
+  ["One build-up, left whole", "The curve is its rise. Steps cuts it into several", "groove", [{ ...fresh("build", 1, 3, line(0, 1, "in")), steps: false }]],
+  ["Taps on a curve", "Every half beat, getting stronger", "groove", [fresh("tap", 1, 3)]],
+  ["Roll into the drop", "Taps that speed up, over a build-up, then a hold", "wind-up", [{ ...fresh("tap", .1, 2.5, line(.12, 1, "in")), keep: "count", count: 16, place: "in" }, { ...fresh("build", .1, 2.5, line(0, 1, "in")), steps: false }, { ...fresh("hold", 2.5, 3.5, line(1, 1)), keep: "count", count: 1, long: 1 }]],
 ];
+const load = (i) => { const [, , name, fills] = TRY[i]; st = { sound: name, fills: structuredClone(fills), loose: [], sel: 0, view: fills[0].kind }; };
 $("tries").innerHTML = TRY.map(([a, b], i) => `<button data-i="${i}">${a}<small>${b}</small></button>`).join("");
 $("tries").addEventListener("click", (e) => {
   const b = e.target.closest("[data-i]"); if (!b) return;
-  stop(); keep(); const [, , name, fills] = TRY[b.dataset.i];
-  st = { sound: name, fills: structuredClone(fills), loose: [], sel: 0, view: "fill" };
-  for (const f of st.fills) if (f.trace) { ACT.trace(f); delete f.trace; }
-  draw();
+  stop(); keep(); load(b.dataset.i); draw();
   document.querySelector(".phone").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 });
 
 const sized = new ResizeObserver(() => { W = $("wave").clientWidth || 360; drawWave(); if (!playing()) paint(-1); });
 const hot = window.claude?.hot;
 hot?.snapshot(() => ({ st }));
-const start = (d) => { if (d?.st) st = d.st; label(); draw(); sized.observe($("wave")); };
+load(0);
+const start = (d) => { if (d?.st?.fills?.every((f) => f.curves)) st = d.st; label(); draw(); sized.observe($("wave")); };
 if (hot?.ready) hot.ready(start); else start(hot?.data);
 }
 </script>
