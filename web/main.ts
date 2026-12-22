@@ -444,6 +444,8 @@ let lanesShown = { name: "", lanes: "" };
       if (label) {
         renameMine(sceneName, label);
         document.querySelector<HTMLElement>("#sceneLabel")!.textContent = label;
+        // The focus bar's first crumb is the scene's name.
+        focusBar?.refresh();
         for (const option of pick.querySelectorAll("option")) if (option.value === sceneName) option.textContent = label;
       }
       return;
@@ -1457,7 +1459,10 @@ const sceneView = document.querySelector<HTMLElement>("#sceneView")!;
 focusBar = attachFocus({
   registry: LIBRARY,
   definition: () => world.entities[selected]!.definition,
-  entityLabel: () => labelOf(selected),
+  where: () => {
+    const scene = document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected);
+    return Object.keys(world.entities).length > 1 ? [scene, labelOf(selected)] : [scene];
+  },
   change: (definition) => {
     try {
       rebuild(selected, { definition });

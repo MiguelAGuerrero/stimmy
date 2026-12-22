@@ -968,8 +968,19 @@
       :is(.arrangement-panel, .focus-bar) .step-verb { flex: none; min-width: 44px; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
       :is(.arrangement-panel, .focus-bar) .step-head .grow { flex: 1; }
       :is(.arrangement-panel, .focus-bar) .add-step { min-height: 40px; padding: 0 var(--s2); background: transparent; color: var(--accent); border: 1px dashed var(--line2); border-radius: var(--r2); font: inherit; font-size: var(--t-body); }
-      :is(.arrangement-panel, .focus-bar) .holds { margin: var(--s1) 0 0; padding-left: var(--s3); border-left: 2px solid var(--line); }
-      :is(.arrangement-panel, .focus-bar) .holds-name { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: var(--t-body); }
+      /* What each copy holds: a folder of its own, hung from the one holding it by a tree line (components.ts, arrangementBody). */
+      :is(.arrangement-panel, .focus-bar) .holds { position: relative; margin: var(--s1) 0 0 6px; padding-left: 14px; border-left: 1.5px solid #3a3f5c; }
+      :is(.arrangement-panel, .focus-bar) .holds::before { content: ""; position: absolute; left: -1.5px; top: 18px; width: 12px; border-top: 1.5px solid #3a3f5c; }
+      :is(.arrangement-panel, .focus-bar) .holds-name { display: flex; align-items: center; gap: 6px; min-height: 36px; font-size: var(--t-body); list-style: none; cursor: pointer; }
+      :is(.arrangement-panel, .focus-bar) .holds-name::-webkit-details-marker { display: none; }
+      :is(.arrangement-panel, .focus-bar) .holds-name small { color: var(--faint); font-size: 11.5px; }
+      :is(.arrangement-panel, .focus-bar) .holds-name svg.icon:not(.sec-chev) { color: var(--b1, #ffc46b); }
+      :is(.arrangement-panel, .focus-bar) .holds > .holds-name .sec-chev { transition: transform 0.15s; }
+      :is(.arrangement-panel, .focus-bar) .holds:not([open]) > .holds-name .sec-chev { transform: rotate(-90deg); }
+      .arrangement-panel .apply-fold { margin-top: var(--s3); }
+      .arrangement-panel .apply-fold > summary { display: flex; align-items: center; list-style: none; cursor: pointer; }
+      .arrangement-panel .apply-fold > summary::-webkit-details-marker { display: none; }
+      .arrangement-panel .apply-fold[open] > summary { margin-bottom: var(--s2); }
       :is(.arrangement-panel, .focus-bar) .formula { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: var(--s2); min-height: 40px; font-size: 12px; color: var(--dim); }
       :is(.arrangement-panel, .focus-bar) .formula-name { font: 12px ui-monospace, monospace; color: var(--b1, #ffc46b); overflow: hidden; text-overflow: ellipsis; }
       :is(.arrangement-panel, .focus-bar) .formula-field { min-width: 0; height: 36px; padding: 0 var(--s2); background: #0a0b12; color: var(--text); border: 1px solid var(--line2); border-radius: var(--r1); font: 13px ui-monospace, monospace; }

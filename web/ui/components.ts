@@ -226,6 +226,9 @@ export function madeBody(made: Made, ui: Ui, set: (made: Made) => string | undef
 /** The groups a step can come from, as the stack names them. */
 export const STEP_GROUPS = [["place", "Layout"], ["turn", "Turn"], ["vary", "Vary"], ["motion", "Motion"]] as const;
 
+/** Which held things' folders are open, by their place in the group: kept while the panel is drawn again. */
+const openHolds = new Map<string, boolean>();
+
 function arrangementBody(arrangement: Arrangement, ui: Ui, set: (a: Arrangement) => string | undefined, path: string): HTMLElement {
   const box = el("div", "made arrangement");
   // Its count: fixed, a whole number, or a formula of the knobs around it.
@@ -266,9 +269,15 @@ function arrangementBody(arrangement: Arrangement, ui: Ui, set: (a: Arrangement)
   box.append(el("div", "sub-h", "Steps"), chain);
   // What each copy holds.
   box.append(el("div", "sub-h", "Each copy holds"));
+  // Each a folder of its own, under a line from the one holding it: a nested path open, a shape folded, as it was left.
   for (const [child, inner] of Object.entries(arrangement.each)) {
-    const holds = el("div", "holds", el("div", "holds-name", icon(isArrangement(inner) ? "arrange" : "form"), el("b", "", child === "" ? "(unnamed)" : child)));
-    holds.append(madeBody(inner, ui, (changed) => set({ ...arrangement, each: { ...arrangement.each, [child]: changed } }), `${path}>${child}`));
+    const key = `${path}>${child}`;
+    const holds = el("details", "holds");
+    holds.open = openHolds.get(key) ?? isArrangement(inner);
+    holds.addEventListener("toggle", () => openHolds.set(key, holds.open));
+    const line = isArrangement(inner) ? `${typeof inner.count === "number" ? inner.count : "…"} copies` : isEntryUse(inner) ? inner.use : inner.kind;
+    holds.append(el("summary", "holds-name", icon("down", "sec-chev"), icon(isArrangement(inner) ? "arrange" : "form"), el("b", "", child === "" ? "(unnamed)" : child), el("small", "", line)));
+    holds.append(madeBody(inner, ui, (changed) => set({ ...arrangement, each: { ...arrangement.each, [child]: changed } }), key));
     box.append(holds);
   }
   return box;
@@ -352,7 +361,7 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
       },
     });
     control.element.title = "Every copy moved on along the path by this share of it, the count kept: at 0.25 each sits where the copy a quarter of the way on was";
-    pathBox.append(el("div", "sub-h", "Path"), control.element, el("p", "note", `Touch its line in the scene to select it, drag to move it; turn and scale it in its lanes, "${pathName(name)}", where a link can drive them.`));
+    pathBox.append(el("div", "sub-h", "Path"), control.element, el("p", "note", "Touch its line in the scene to choose it, drag to move it; its place, turn and scale are the lanes above, where a link can drive them."));
   }
   const strip = applyStrip(root, ui, (next) => {
     const refused = apply(next);
@@ -379,7 +388,12 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     if (refused !== undefined) status.textContent = refused;
     else context.announce?.(`${name} opened as ${madeCount(definition, name)} components`, definition);
   });
-  return el("div", "arrangement-panel", status, el("div", "sub-h", "Apply"), strip, pathBox, body, tools);
+  // Apply, the library of steps, last and folded: what is on the group comes first.
+  const applying = el("details", "apply-fold");
+  applying.open = openHolds.get(`apply:${name}`) ?? false;
+  applying.addEventListener("toggle", () => openHolds.set(`apply:${name}`, applying.open));
+  applying.append(el("summary", "add-step", "＋ Apply a step"), strip);
+  return el("div", "arrangement-panel", status, pathBox, body, applying, tools);
 }
 
 /** The library to add from: shapes, arrangements (a place entry's copies) and compositions. */

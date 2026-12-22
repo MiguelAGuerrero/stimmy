@@ -59,8 +59,8 @@ export interface FocusHooks {
   readonly part: (component: string) => { readonly rows: readonly PartRow[]; readonly all: number };
   /** Open the Scene drawer, every property, on this component (or the entity). */
   readonly openAll: (component?: string) => void;
-  /** What the chosen entity is called: the first crumb, going back to nothing chosen. */
-  readonly entityLabel: () => string;
+  /** The first crumbs, each going back to nothing chosen: the scene's name, and the chosen thing's when the scene holds more than one. */
+  readonly where: () => readonly string[];
   /** The focus moved: the scene redraws what it marks. */
   readonly moved: (focus: Focus) => void;
   /** Take a component or a group away, with what is nested in it and the links on it, and say so; a message if refused. */
@@ -148,10 +148,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (line !== undefined && line !== "") box.append(el("small", "", line));
     return box;
   };
+  const roots = (): Crumb[] => hooks.where().map((label) => ({ label, to: { at: "none" } }));
   /** The crumbs down to a group's path at `inner`: the entity, the group, each nested path. */
   const trail = (definition: EntityDefinition, group: string, inner: readonly string[]): Crumb[] => {
     const root = definition.arrangements?.[group];
-    const out: Crumb[] = [{ label: hooks.entityLabel(), to: { at: "none" } }, { label: groupLabel(definition, group), to: { at: "group", group } }];
+    const out: Crumb[] = [...roots(), { label: groupLabel(definition, group), to: { at: "group", group } }];
     inner.forEach((key, k) => {
       const path = root === undefined ? undefined : pathAt(root, inner.slice(0, k + 1));
       out.push({ label: path === undefined ? key : heldLabel(key, path), to: { at: "group", group, inner: inner.slice(0, k + 1) } });
@@ -219,7 +220,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         break;
       }
       case "adding": {
-        head.append(crumbs([{ label: hooks.entityLabel(), to: { at: "none" } }, { label: "Add" }], "from the library"));
+        head.append(crumbs([...roots(), { label: "Add" }], "from the library"));
         body.append(addPanel({
           definition,
           registry: hooks.registry,
@@ -413,7 +414,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const component = focus.component;
         const use = definition.components?.[component];
         const made = use?.made;
-        if (made === undefined) head.append(crumbs([{ label: hooks.entityLabel(), to: { at: "none" } }, { label: component }], use?.kind ?? ""));
+        if (made === undefined) head.append(crumbs([...roots(), { label: component }], use?.kind ?? ""));
         else {
           // A copy: the paths it sits in, read from its name, each a crumb to go up to.
           const root = definition.arrangements?.[made];

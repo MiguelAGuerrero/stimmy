@@ -2597,6 +2597,16 @@ The focus bar's head is a trail of crumbs, after Unity's and Unreal's hierarchy 
 
 Checked: type check, 549 tests, build. On an emulated iPhone 13: Add, a ring, Fill, a nested spiral and its step, back up to the group by its crumb; a star touched, its trail through the spiral, up to the spiral and to nothing chosen; no page errors.
 
+### Step 177: the scene's name in the crumbs; a group one folder in the Scene drawer, what it holds a tree (the owner: "Show the scene name instead of canvas in the crumbs"; "There's also no sense of hierarchy here. Notice that the ring is a sub-component of the above, but they seem flat")
+
+- **Crumbs** start with the scene's name (`Scene 1 › ring ×72 › ring ×6`), and the chosen thing's after it when the scene holds more than one (`Garden › flower ×53` has one; the circle's scene names the circle too). Renaming the scene redraws them.
+- **One folder a group**: a group's path and its arrangement were two folders side by side, "ring (path)" and "ring"; they are one, named for the group, its place first as a section called Path, then its copies and what they hold (`web/ui/inspector.ts`).
+- **What each copy holds is a tree**: each held thing a folder of its own under a line from the one holding it, a nested path open, a shape folded, kept as left (`arrangementBody` in `web/ui/components.ts`).
+- **Apply last, folded**: what is on the group comes first; ＋ Apply a step opens the library of steps.
+- A `node_modules` symlink committed by mistake in step 176 is taken out of the repository, and `.gitignore` now ignores `node_modules` whatever it is.
+
+Checked: type check, 549 tests, build. On an emulated iPhone 13: crumbs `Scene 1 › ring ×72 › ring ×6`; the drawer for a ring of rings of circles, one folder, Path, then the tree ring › ring (6 copies) › circle; Garden's crumbs; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
