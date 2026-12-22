@@ -71,6 +71,7 @@ input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#dfe
 .holds .chip.add{color:var(--accent);border:1px dashed var(--line2)}
 body.playing #tray,body.playing #levels,body.playing #panel{display:none}
 .link .rail .bed{background:#4a5070}
+#hint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 </style>
 </head>
 <body>
@@ -195,13 +196,13 @@ const amount=(l)=>{const a=l.amount;
   if(l.prop==='turn')return l.by==='drives'?`${a<0?'−':''}${Math.abs(a).toFixed(1)} turns a second at speed`:`${a<0?'−':'±'}${Math.round(Math.abs(a)*360)}°`;
   return `${a<0?'−':'+'}${Math.round(Math.abs(a)*100)}% of its range`};
 function row([p,name,lo,hi,by]){
-  const L=LEVELS[at],says=L.says[p],links=state.links.map((l,i)=>({...l,i})).filter(l=>l.level===at&&l.prop===p),fixed=p==='count';
+  const links=state.links.map((l,i)=>({...l,i})).filter(l=>l.level===at&&l.prop===p),fixed=p==='count';
   const can=armed&&!fixed&&(p==='turn'||armed!=='spins'),open=picking===p;
-  return `<div class="row${can?' can':''}" id="r-${p}"><div class="head"><span><b>${name}</b>${says?`<small>${says}</small>`:''}</span><output id="o-${p}"></output>`+
+  return `<div class="row${can?' can':''}" id="r-${p}"><div class="head"><span><b>${name}</b></span><output id="o-${p}"></output>`+
   (fixed?'<i class="fixed" style="font-style:normal">fixed</i>':can?`<button type="button" class="here" data-here="${p}" aria-label="Link ${armed} to ${name}">Link here</button>`:`<button type="button" class="lnk" data-pick="${p}" aria-expanded="${open}" aria-label="Link ${name}: choose what moves it">${svg('<path d="M8.500 11.500l3-3M9 6l1.500-1.500a3.500 3.500 0 0 1 5 5L14 11M11 14l-1.500 1.500a3.500 3.500 0 0 1-5-5L6 9"/>')}</button>`)+'</div>'+
   `<div class="rail"><i class="bed"></i>${links.length?`<i class="now" id="n-${p}"></i>`:''}<input type="range" id="s-${p}" data-prop="${p}" aria-label="${name}" min="${lo}" max="${hi}" step="${by}" value="${state.v[at][p]}"></div>`+
   links.map(l=>`<div class="link" style="--c:${MOVERS[l.by].c}"><div>${svg(MOVERS[l.by].i)}<b>${l.by}</b><em id="a-${l.i}">${amount(l)}</em><button type="button" data-cut="${l.i}">Unlink</button></div><div class="rail"><i class="bed"></i><input type="range" id="m-${l.i}" data-amount="${l.i}" aria-label="How much ${l.by} moves ${name}" min="${l.by==='spins'?-.5:-1}" max="${l.by==='spins'?.5:1}" step="0.01" value="${l.amount}"></div></div>`).join('')+
-  (open?`<div class="pick"><p>What should move ${name.toLowerCase()}?</p>${Object.entries(MOVERS).filter(([,m])=>p==='turn'||m.else).map(([k,m])=>`<button type="button" data-by="${k}" style="--c:${m.c}">${svg(m.i)}<b>${k}</b><small>${p==='turn'?m.turn:m.else}</small></button>`).join('')}</div>`:'')+'</div>';
+  (open?`<div class="pick"><div class="holds" style="padding:4px">${Object.entries(MOVERS).filter(([,m])=>p==='turn'||m.else).map(([k,m])=>`<button type="button" class="chip" data-by="${k}" style="--c:${m.c};display:inline-flex;width:auto">${svg(m.i)}${k}</button>`).join('')}</div></div>`:'')+'</div>';
 }
 function draw(){
   document.body.classList.toggle('playing',playing);
@@ -210,9 +211,9 @@ function draw(){
   $('#levels').innerHTML=LEVELS.map((_,l)=>(l?'<i>›</i>':'')+`<button type="button" data-level="${l}" class="${l>at?'below':''}" ${l===at?'aria-current="true"':''}>${label(l)}</button>`).join('');
   $('#hint').textContent=said||(playing?'Hold or tap anywhere.':armed?(at?`${armed}: pick a row below, or touch another ring`:`${armed}: touch the ring it should move`):['Touch the rings to step in.','Drag ↻ to turn it. Tap it to link any property.','Touch a dot to go in, outside to go out.','Touch outside to step out.'][at]);
   const P=$('#panel'),L=LEVELS[at],top=P.scrollTop;
-  if(!at){P.innerHTML=`<p class="who">Touch the scene, or a level above.</p><h2>In this scene</h2><div class="holds"><button type="button" class="chip" data-level="1">${label(1)} ›</button></div>`;return}
+  if(!at){P.innerHTML=`<div class="holds"><button type="button" class="chip" data-level="1">${label(1)} ›</button></div>`;return}
   const extras=state.fill[at];
-  P.innerHTML=`${choosing?`<div class="pick" style="margin:8px 8px 8px 14px"><p>What should move on ${label(at)}?</p><div class="holds" style="padding:4px 8px 8px">${[...PLACE,...L.props].filter(([p])=>p!=='count').map(([p,name])=>`<button type="button" class="chip" style="display:inline-flex;width:auto" data-want="${p}">${name}</button>`).join('')}</div></div>`:''}<p class="who">${L.who}</p><h2>Transform</h2>${PLACE.map(row).join('')}<h2>${L.own}</h2>${L.props.map(row).join('')}`+
+  P.innerHTML=`${choosing?`<div class="pick" style="margin:8px 8px 8px 14px"><div class="holds" style="padding:4px 8px 8px">${[...PLACE,...L.props].filter(([p])=>p!=='count').map(([p,name])=>`<button type="button" class="chip" style="display:inline-flex;width:auto" data-want="${p}">${name}</button>`).join('')}</div></div>`:''}<h2>Transform</h2>${PLACE.map(row).join('')}<h2>${L.own}</h2>${L.props.map(row).join('')}`+
   (at<3?`<h2>Holds</h2><div class="holds"><button type="button" class="chip" data-level="${at+1}">${label(at+1)} ›</button>${extras.map((e,i)=>`<button type="button" class="chip" data-off="${i}" aria-label="Take the ${e} off">${e} ✕</button>`).join('')}<button type="button" class="chip add" data-fill aria-expanded="${filling}">＋ Fill</button></div>${filling?`<div class="holds">${['petal','star','dot'].filter(e=>!extras.includes(e)).map(e=>`<button type="button" class="chip add" data-put="${e}">${e}</button>`).join('')}</div>`:''}`:'');
   P.scrollTop=top;
 }

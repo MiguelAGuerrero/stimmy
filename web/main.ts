@@ -1891,9 +1891,14 @@ function rackName(armed: Armed): string {
   if (driver.kind === "input" || driver.kind === "sound") return driver.shape === "moment" ? `${armed.chip.label} pulse` : driver.shape === "span" ? `${armed.chip.label} swell` : `follows ${armed.chip.label}`;
   return armed.chip.label;
 }
+/** What the editor calls a component: a group's path by its group ("ring"), the rest by name. */
+function groupLabel(live: LiveEntity, component: string): string {
+  const use = live.definition.components?.[component];
+  return use?.kind === "path" ? use.made ?? component : component;
+}
 /** What the editor calls a property: its component and its kind's label for it ("disc size"). */
 function propertyLabel(live: LiveEntity, property: string): string {
-  for (const page of knobPages(live, LIBRARY)) for (const knob of page.knobs) if ((knob.channels ?? [knob.property]).includes(property)) return `${page.component} ${knob.label}`;
+  for (const page of knobPages(live, LIBRARY, true)) for (const knob of page.knobs) if ((knob.channels ?? [knob.property]).includes(property)) return `${groupLabel(live, page.component)} ${knob.label}`;
   return property;
 }
 /**
@@ -1923,7 +1928,7 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
   if (whole !== undefined) {
     const own = knobs.filter((knob) => knob.component === whole.component);
     tray!.disarm();
-    ask(`${armed.label}: what should it move on ${components[whole.component]!.made ?? whole.component}?`, own.map((knob) => ({
+    ask(`${armed.label} → ${groupLabel(live, whole.component)}`, own.map((knob) => ({
       label: knob.label,
       run: () => {
         if (world.entities[entity] === undefined) return;
@@ -2059,7 +2064,7 @@ tray = attachTray(sceneView, {
       return;
     }
     pickControl?.aim(armed === undefined ? undefined : {
-      text: `${armed.label}: touch a shape, or a property`,
+      text: `${armed.label} → …`,
       choose: (spot) => {
         const refused = linkTo(spot.entity, [{ component: spot.component }]);
         if (refused !== undefined) say(refused);
@@ -2080,11 +2085,11 @@ function armLanes(entity: string, targets: readonly ArmTarget[]): void {
   tray?.element.classList.toggle("answering", on);
   if (on) tray?.disarm();
   const live = world.entities[entity];
-  const named = (target: ArmTarget) => (target.property === undefined || live === undefined ? target.component : propertyLabel(live, target.property));
+  const named = (target: ArmTarget) => (target.property === undefined || live === undefined ? (live === undefined ? target.component : groupLabel(live, target.component)) : propertyLabel(live, target.property));
   pickControl?.aim(!on ? undefined : {
-    text: targets.length === 1 ? `${named(targets[0]!)}: pick what moves it` : `${targets.length} armed: pick what moves them`,
+    text: targets.length === 1 ? `… → ${named(targets[0]!)}` : `… → ${targets.length} properties`,
     choose: (spot) => {
-      if (spot.entity !== lanesArmed.entity) return say(`Tap a driver below the scene; ${labelOf(spot.entity)} is not the one armed`);
+      if (spot.entity !== lanesArmed.entity) return say(`${labelOf(spot.entity)} is not the one armed`);
       const has = lanesArmed.targets.some((t) => t.component === spot.component && t.property === undefined);
       armLanes(entity, has ? lanesArmed.targets.filter((t) => !(t.component === spot.component && t.property === undefined)) : [...lanesArmed.targets, { component: spot.component }]);
     },

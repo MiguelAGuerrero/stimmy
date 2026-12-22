@@ -112,7 +112,7 @@
       #effectsShown { position: absolute; right: var(--s3); top: var(--s3); z-index: 2; display: flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s3); font-size: var(--t-body); color: var(--dim); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 20px; }
       #effectsShown[hidden] { display: none; }
       #effectsShown[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
-      #hearHint { position: absolute; left: 50%; bottom: var(--s4); z-index: 2; transform: translateX(-50%); padding: var(--s2) var(--s3); font-size: var(--t-body); color: var(--text); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 999px; pointer-events: none; white-space: nowrap; }
+      #hearHint { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + var(--s4)); z-index: 2; transform: translateX(-50%); padding: var(--s2) var(--s3); font-size: var(--t-body); color: var(--text); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 999px; pointer-events: none; white-space: nowrap; }
       #hearHint svg.icon { display: block; width: 24px; height: 24px; }
       /* Pick (ui/pick.ts): a touch inspects the component under it. */
       .pick-banner { position: absolute; left: var(--s3); right: var(--s3); top: var(--s3); z-index: 3; display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s1) 0 var(--s3); border-radius: 20px; background: #26306ae6; color: #dfe4ff; font-size: 12.5px; }
@@ -226,7 +226,6 @@
       .cascade-layer s { color: var(--faint); }
       .focus-chip.small { min-height: 28px; padding: 0 10px; font-size: 12px; }
       .focus-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-      .focus-hint { margin: 8px 0 0; color: var(--faint); font-size: 12px; }
       .focus-tools { display: flex; gap: 14px; margin-top: 10px; }
       /* What a group's copies hold, level by level (focus.ts): nested paths, then Fill or what fills it. */
       .focus-holds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }

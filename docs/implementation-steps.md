@@ -2723,10 +2723,16 @@ Checked: type check, tests, build; on an emulated phone of 402 × 874 with a not
 ### Step 189: a link on a whole group asks what to move (the owner: "I don't want the outer link to be hard coded to anything")
 
 - **Nothing is preset**: step 187 had every motion turn a group. A group's path now has no usual property at all, `drives` included (`usualProperties`, `web/ui/links.ts`).
-- **It asks**: with a motion and a group both picked, in either order, a question stands over the scene, "pulse: what should it move on ring?", with across, down, scale and turn as its answers and Cancel (`ask`, `linkTo`, `web/main.ts`). It stays until answered. A row's own link still moves that row without asking, and a touch on a single shape still moves its usual property.
-- **The mockup** (`docs/mockups/nested-links.html`) likewise: a tap on the ring's handle asks which property, then what moves it.
+- **It asks**: with a motion and a group both picked, in either order, a question stands over the scene, "pulse → ring", with across, down, scale and turn as its answers and Cancel (`ask`, `linkTo`, `web/main.ts`). It stays until answered. A row's own link still moves that row without asking, and a touch on a single shape still moves its usual property.
+- **The mockup** (`docs/mockups/nested-links.html`) likewise: a tap on the ring's handle asks which property, then what moves it, in chips with no text to explain them (the owner: "Remove the explanatory text. The UI should make it self evident").
 
 Checked: type check, 575 tests, build. On an emulated iPhone 13: pulse, breathes and drives each linked to across and to turn from the ring's own button; swell picked first, then the ring, then scale; Cancel links nothing; no page errors.
+
+### Step 190: linking and paths without explanatory text (the owner: "Remove the explanatory text. The UI should make it self evident")
+
+Gone: the notes under a path, `along`, tapping copies in and out, and groups on a composition. The banner while linking names only what is picked and what is wanted: "pulse → …", "… → turn". Errors stay.
+
+Checked: type check, 575 tests, build, and linking from both ends on an emulated iPhone 13.
 
 ### Step 191: no explanatory text (the owner: "Remove the explanatory text. The UI should make it self evident")
 

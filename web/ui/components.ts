@@ -499,8 +499,7 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
         return apply({ ...root, path: next === 0 ? rest : { ...rest, along: next } });
       },
     });
-    control.element.title = "Every copy moved on along the path by this share of it, the count kept: at 0.25 each sits where the copy a quarter of the way on was";
-    pathBox.append(el("div", "sub-h", "Path"), control.element, el("p", "note", "Touch its line in the scene to choose it, drag to move it; its place, turn and scale are the lanes above, where a link can drive them."));
+    pathBox.append(el("div", "sub-h", "Path"), control.element);
   }
   const strip = applyStrip(root, ui, (next) => {
     const refused = apply(next);
