@@ -40,7 +40,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from 
 import { deleteMine, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, slotsOf, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, type Step, slotsOf, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -1202,6 +1202,104 @@ function copiesAt(root: ArrangementRoot, inner: readonly string[]): readonly Gui
   if (points === undefined) byPath.set(key, (points = slotsOf(root, LIBRARY, inner).slots.slice(0, MARKS_UP_TO)));
   return points;
 }
+/** A group whose knob or count is being dragged on the scene, as it would be: its guide drawn from this while the group is too big to make afresh at every move. */
+let knobPreview: { readonly name: string; readonly root: ArrangementRoot } | undefined;
+/** A knob handle (docs/mockups/group-scoped.html, C): a knob of the chosen step that moves copies, put on the copy it moves most. */
+interface KnobHandle {
+  readonly knob: string;
+  readonly copy: number;
+  readonly at: GuidePoint;
+  readonly label: string;
+}
+/** The root with one knob of step `index` set to `value`. */
+function withKnob(root: ArrangementRoot, index: number, knob: string, value: number): ArrangementRoot {
+  if (!isArrangement(root)) return root;
+  const steps = root.steps ?? [];
+  const step = steps[index]!;
+  if (!isEntryUse(step)) return root;
+  return { ...root, steps: steps.map((s, i): Step => (i === index ? { ...step, knobs: { ...step.knobs, [knob]: value } } : s)) } as ArrangementRoot;
+}
+/** A knob's value as the step gives it now; undefined for one written as a formula, which a drag would overwrite. */
+function knobNow(root: ArrangementRoot, index: number, knob: string): number | undefined {
+  if (!isArrangement(root)) return undefined;
+  const step = (root.steps ?? [])[index];
+  if (step === undefined || !isEntryUse(step)) return undefined;
+  const given = step.knobs?.[knob];
+  if (given === undefined) return entryOf(step.use, LIBRARY).knobs?.[knob]?.default;
+  return typeof given === "number" ? given : undefined;
+}
+const knobCache = new WeakMap<ArrangementRoot, Map<number, KnobHandle[]>>();
+/**
+ * The chosen step's knobs that move copies, two at most, each on the copy a
+ * small change of it moves most (a ring's radius on its first copy, its
+ * start on another): what a finger drags on the scene.
+ */
+function knobHandles(root: ArrangementRoot, index: number): KnobHandle[] {
+  let byStep = knobCache.get(root);
+  if (byStep === undefined) knobCache.set(root, (byStep = new Map()));
+  const known = byStep.get(index);
+  if (known !== undefined) return known;
+  const out: KnobHandle[] = [];
+  try {
+    const step = isArrangement(root) ? (root.steps ?? [])[index] : undefined;
+    if (step !== undefined && isEntryUse(step) && step.off !== true) {
+      const centres = copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO);
+      const found: (KnobHandle & { moved: number })[] = [];
+      for (const [knob, spec] of Object.entries(entryOf(step.use, LIBRARY).knobs ?? {})) {
+        const value = knobNow(root, index, knob);
+        if (value === undefined) continue;
+        const nudge = (spec.max - spec.min) * 0.02 || 1;
+        const after = copyCentres(withKnob(root, index, knob, value + (value + nudge > spec.max ? -nudge : nudge)), LIBRARY);
+        // The copy it moves most, away from a handle already placed.
+        let best = -1;
+        let moved = 0;
+        centres.forEach((c, i) => {
+          const d = Math.hypot((after[i]?.x ?? c.x) - c.x, (after[i]?.y ?? c.y) - c.y);
+          if (d > moved + 0.01 && found.every((h) => Math.hypot(h.at.x - c.x, h.at.y - c.y) > 24)) [best, moved] = [i, d];
+        });
+        if (best >= 0 && moved > 0.5) found.push({ knob, copy: best, at: centres[best]!, label: `${spec.label ?? knob} ${+value.toFixed(spec.whole === true ? 0 : 2)}`, moved });
+      }
+      out.push(...found.sort((a, b) => b.moved - a.moved).slice(0, 2));
+    }
+  } catch {
+    // A step that cannot be worked out has no handles.
+  }
+  byStep.set(index, out);
+  return out;
+}
+/** The value of a knob that puts copy `copy` nearest `to` (in the group's frame): many tries across its range, then closer round the best. */
+function knobFor(root: ArrangementRoot, index: number, knob: string, copy: number, to: GuidePoint): number | undefined {
+  const step = isArrangement(root) ? (root.steps ?? [])[index] : undefined;
+  if (step === undefined || !isEntryUse(step)) return undefined;
+  const spec = entryOf(step.use, LIBRARY).knobs?.[knob];
+  if (spec === undefined) return undefined;
+  const miss = (v: number) => {
+    const at = copyCentres(withKnob(root, index, knob, v), LIBRARY)[copy];
+    return at === undefined ? Infinity : Math.hypot(at.x - to.x, at.y - to.y);
+  };
+  const tries = 48;
+  const width = (spec.max - spec.min) / tries;
+  let best = spec.min;
+  let least = Infinity;
+  for (let k = 0; k <= tries; k++) {
+    const v = spec.min + k * width;
+    const d = miss(v);
+    if (d < least) [best, least] = [v, d];
+  }
+  // Golden-section search between the tries either side of the best.
+  let [lo, hi] = [Math.max(spec.min, best - width), Math.min(spec.max, best + width)];
+  const g = (Math.sqrt(5) - 1) / 2;
+  for (let k = 0; k < 24; k++) {
+    const a = hi - g * (hi - lo);
+    const b = lo + g * (hi - lo);
+    if (miss(a) < miss(b)) hi = b;
+    else lo = a;
+  }
+  const v = (lo + hi) / 2;
+  const span = spec.max - spec.min;
+  const step_ = spec.whole === true ? 1 : span >= 100 ? 1 : span >= 10 ? 0.1 : span >= 1 ? 0.01 : 0.001;
+  return Math.min(spec.max, Math.max(spec.min, Math.round(v / step_) * step_));
+}
 function drawGuides(): void {
   const live = world.entities[selected];
   const roots = live?.definition.arrangements;
@@ -1222,9 +1320,9 @@ function drawGuides(): void {
   const placed = world.placed[selected]!;
   const places = layout(live!.definition, exposedValues(live!.entity, live!.state), LIBRARY);
   const toScreen = (x: number, y: number) => `${(centre.x + placed.x + x).toFixed(1)} ${(centre.y + placed.y + y).toFixed(1)}`;
-  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] } }[] = [];
+  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] }; knobs: { spot: string; knob: string; copy: number; label: string }[]; count?: { spot: string; label: string } }[] = [];
   for (const name of names) {
-    const root = roots![name];
+    const root = knobPreview?.name === name ? knobPreview.root : roots![name];
     if (root === undefined) continue;
     // The path's own frame, its place, turn and scale (docs/path-plan.md); a lone shape has none, and sits in its parent's.
     const frame = places[pathName(name)] ?? (root.parent === undefined ? { x: 0, y: 0, angle: 0, scale: 1 } : places[root.parent]);
@@ -1256,8 +1354,18 @@ function drawGuides(): void {
       const r = Math.max(reach * frame.scale, 36) + 22;
       handles = { ox, oy, turn: [ox + r * sin, oy - r * cos], scale: [ox + r * 0.72 * (cos - sin), oy + r * 0.72 * (sin + cos)] };
     }
+    // An opened step's knobs that move copies, on the copies they move; an opened count, a pill to drag sideways.
+    const top = focus.at === "step" && focus.group === name && chosenInner.length === 0;
+    const knobs = top && typeof focus.step === "number" ? knobHandles(root, focus.step).map((h) => ({ spot: at(h.at), knob: h.knob, copy: h.copy, label: h.label })) : [];
+    let count: (typeof drawn)[number]["count"];
+    if (top && focus.step === "count" && isArrangement(root) && typeof root.count === "number") {
+      let reach = 0;
+      for (const p of [...lines.flat(), ...centres]) reach = Math.max(reach, Math.hypot(p.x, p.y));
+      const r = Math.max(reach * frame.scale, 36) + 26;
+      count = { spot: `${(ox + r * 0.7).toFixed(1)} ${(oy - r * 0.7).toFixed(1)}`, label: `×${root.count}` };
+    }
     const path = (list: readonly GuidePoint[][]) => list.map((line) => `M${line.map(at).join("L")}`).join("");
-    drawn.push({ name, lines: path(lines), inner: path(inner), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }) });
+    drawn.push({ name, lines: path(lines), inner: path(inner), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }), knobs, ...(count === undefined ? {} : { count }) });
   }
   // A part chosen: ringed where it is.
   let partRing: { at: string; r: number } | undefined;
@@ -1266,7 +1374,7 @@ function drawGuides(): void {
     if (place !== undefined) partRing = { at: toScreen(place.x, place.y), r: Math.max(place.reach, 8) + 5 };
   }
   const bright = focus.at === "step";
-  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}`).join(";");
+  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}`).join(";");
   if (key === guidesShown) return;
   guidesShown = key;
   const svg = (tag: string, attributes: Record<string, string>) => {
@@ -1280,7 +1388,7 @@ function drawGuides(): void {
     return svg("circle", { cx: x, cy: y, class: className, r: className === "first" ? "2.25" : "1.5" });
   };
   const children: Element[] = [];
-  for (const { name, lines, inner, slots, marks, first, acted, handles } of drawn) {
+  for (const { name, lines, inner, slots, marks, first, acted, handles, knobs, count } of drawn) {
     const all = [...(first === undefined ? marks : [first, ...marks]), ...slots];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
     const hit = svg("path", { class: "guide-hit", d: lines + inner + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
@@ -1307,6 +1415,20 @@ function drawGuides(): void {
         svg("rect", { class: "handle scale", x: String(scale[0] - 7), y: String(scale[1] - 7), width: "14", height: "14", rx: "2", "data-arrangement": name, "data-handle": "scale" }),
       );
     }
+    for (const k of knobs) {
+      const [x, y] = xy(k.spot);
+      group.append(
+        svg("circle", { class: "handle knob", cx: x, cy: y, r: "11", "data-arrangement": name, "data-handle": "knob", "data-knob": k.knob, "data-copy": String(k.copy) }),
+        Object.assign(svg("text", { class: "handle-label", x, y: String(+y + 26), "text-anchor": "middle" }), { textContent: k.label }),
+      );
+    }
+    if (count !== undefined) {
+      const [x, y] = xy(count.spot);
+      group.append(
+        svg("rect", { class: "handle count", x: String(+x - 26), y: String(+y - 15), width: "52", height: "30", rx: "15", "data-arrangement": name, "data-handle": "count" }),
+        Object.assign(svg("text", { class: "handle-label count", x, y: String(+y + 4.5), "text-anchor": "middle" }), { textContent: `◂ ${count.label} ▸` }),
+      );
+    }
     children.push(group);
   }
   if (partRing !== undefined) {
@@ -1324,7 +1446,7 @@ function drawGuides(): void {
 guideMark.addEventListener("pointerdown", (event) => {
   const target = event.target as Element;
   const name = target.getAttribute?.("data-arrangement");
-  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "move" | "turn" | "scale";
+  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "move" | "turn" | "scale" | "knob" | "count";
   const live = world.entities[selected];
   const root = name === null || name === undefined ? undefined : live?.definition.arrangements?.[name];
   // Picking, or aiming a driver from the tray: the touch is theirs.
@@ -1333,6 +1455,7 @@ guideMark.addEventListener("pointerdown", (event) => {
   event.stopPropagation();
   const entity = selected;
   const start = { x: event.clientX, y: event.clientY };
+  if (handle === "knob" || handle === "count") return dragKnob(event, entity, name!, root, handle, target);
   const from = { x: root.path?.x ?? 0, y: root.path?.y ?? 0, angle: root.path?.angle ?? 0, scale: root.path?.scale ?? 1 };
   // Where the path's middle is on the screen: what a turn and a scale are about.
   const box = guideMark.getBoundingClientRect();
@@ -1402,6 +1525,88 @@ guideMark.addEventListener("pointerdown", (event) => {
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
 });
+
+/**
+ * Dragging a knob handle or the count pill (docs/mockups/group-scoped.html, C):
+ * a knob takes the value that puts its copy under the finger; the count goes
+ * up or down a copy for every 14 pixels sideways. Made afresh at each move
+ * while the group is small; past that its guide follows, and it is made once
+ * on letting go.
+ */
+/** Copies up to which a knob dragged on the scene makes the group afresh as it goes, once a frame (measured in a headless phone: about 25 ms a make for a ring of 12 rings of 6). */
+const KNOB_LIVE_UP_TO = 150;
+function dragKnob(event: PointerEvent, entity: string, name: string, root: ArrangementRoot, handle: "knob" | "count", target: Element): void {
+  const focus = focusBar?.focus;
+  if (focus?.at !== "step" || !isArrangement(root)) return;
+  const index = focus.step;
+  const knob = target.getAttribute("data-knob") ?? "";
+  const copy = Number(target.getAttribute("data-copy") ?? 0);
+  const live = world.entities[entity]!;
+  const box = guideMark.getBoundingClientRect();
+  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  const centre = origin();
+  const frame = places[pathName(name)] ?? { x: 0, y: 0, angle: 0, scale: 1 };
+  const ox = box.left + centre.x + world.placed[entity]!.x + frame.x;
+  const oy = box.top + centre.y + world.placed[entity]!.y + frame.y;
+  const turn = (-frame.angle * Math.PI) / 180;
+  const inFrame = (e: PointerEvent): GuidePoint => {
+    const [dx, dy] = [(e.clientX - ox) / frame.scale, (e.clientY - oy) / frame.scale];
+    return { x: dx * Math.cos(turn) - dy * Math.sin(turn), y: dx * Math.sin(turn) + dy * Math.cos(turn) };
+  };
+  const fromCount = typeof root.count === "number" ? root.count : 1;
+  // Made afresh as it goes, once a frame at most, while that is quick; past it the guide follows and it is made on letting go.
+  const small = madeCount(live.definition, name) <= KNOB_LIVE_UP_TO;
+  let last: ArrangementRoot = root;
+  let made: ArrangementRoot = root;
+  let frameAsked = false;
+  const next = (e: PointerEvent): ArrangementRoot => {
+    if (handle === "count") return { ...root, count: Math.max(1, Math.min(ARRANGEMENT_BUDGET, fromCount + Math.round((e.clientX - event.clientX) / 14))) } as ArrangementRoot;
+    if (typeof index !== "number") return root;
+    const value = knobFor(root, index, knob, copy, inFrame(e));
+    return value === undefined ? root : withKnob(root, index, knob, value);
+  };
+  const keep = (changed: ArrangementRoot) => {
+    const now = world.entities[entity]!.definition;
+    try {
+      rebuild(entity, { definition: withArrangement(now, name, changed) });
+    } catch (error) {
+      console.warn(error);
+    }
+  };
+  guideDragging = name;
+  const move = (e: PointerEvent) => {
+    const changed = next(e);
+    if (JSON.stringify(changed) === JSON.stringify(last)) return;
+    last = changed;
+    if (small) {
+      if (!frameAsked) {
+        frameAsked = true;
+        requestAnimationFrame(() => {
+          frameAsked = false;
+          if (made === last) return;
+          made = last;
+          keep(last);
+        });
+      }
+    } else knobPreview = { name, root: changed };
+    guidesShown = "";
+    needsDraw = true;
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    guideDragging = undefined;
+    knobPreview = undefined;
+    if (last !== made) keep(last);
+    guidesShown = "";
+    needsDraw = true;
+    focusBar?.refresh();
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}
 
 function markSelection(): void {
   placeFocus();

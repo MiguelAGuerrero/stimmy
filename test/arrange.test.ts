@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENTRIES, LIBRARY } from "../src/library/index.ts";
-import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, copiesActedOn, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
+import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, copiesActedOn, copiesAfter, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { GARDEN } from "../web/scenes/garden.ts";
 
 /** What an arrangement makes but its path (the unseen component its copies nest in, tested on its own below). */
@@ -338,4 +338,19 @@ test("copiesActedOn: the copies a step's selector holds for; none when it is off
   const off = { ...root, steps: [{ use: "ring", off: true }] } as unknown as ArrangementRoot;
   assert.deepEqual(copiesActedOn(off, 0, LIBRARY), [false, false, false, false, false, false]);
   assert.equal(copiesActedOn(root, 5, LIBRARY), undefined);
+});
+
+test("copiesAfter: each copy as it is after the first steps, for a stack's thumbnails", () => {
+  const root = { count: 4, steps: [{ use: "ring", knobs: { radius: 10 } }, { use: "face out", knobs: { offset: 0 } }, { use: "spin", off: true }], each: {} } as unknown as ArrangementRoot;
+  const before = copiesAfter(root, 0, LIBRARY);
+  assert.equal(before.length, 4);
+  assert.ok(before.every((c) => c.x === 0 && c.y === 0 && c.angle === 0));
+  const placed = copiesAfter(root, 1, LIBRARY);
+  assert.ok(Math.abs(placed[0]!.x - 10) < 1e-9 && Math.abs(placed[0]!.y) < 1e-9);
+  assert.ok(Math.abs(placed[1]!.y - 10) < 1e-9);
+  assert.equal(placed[1]!.angle, 0);
+  // Facing out: the second copy, at the bottom, turned 90°; a step switched off changes nothing.
+  assert.ok(Math.abs(copiesAfter(root, 2, LIBRARY)[1]!.angle - 90) < 1e-9);
+  assert.deepEqual(copiesAfter(root, 3, LIBRARY), copiesAfter(root, 2, LIBRARY));
+  assert.deepEqual(copiesAfter({ use: "circle" } as unknown as ArrangementRoot, 1, LIBRARY), []);
 });

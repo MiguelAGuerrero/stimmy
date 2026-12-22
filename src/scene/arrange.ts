@@ -594,6 +594,36 @@ export function copyCentres(root: ArrangementRoot, registry: Registry): GuidePoi
   return Array.from({ length: path.count }, (_, i) => path.at(along === 0 ? i : (((i + along) % path.count) + path.count) % path.count, hash(i)));
 }
 
+/** A copy as a thumbnail draws it: where it sits, its turn and size, and what else the steps set (a hue, a fade). */
+export interface CopyLook {
+  readonly x: number;
+  readonly y: number;
+  readonly angle: number;
+  readonly scale: number;
+  readonly values: Readonly<Record<string, number>>;
+}
+
+/**
+ * Each copy of an arrangement as it is after its first `upto` steps, at rest
+ * (moves left out, steps switched off skipped): what a step's thumbnail in
+ * the stack draws (docs/mockups/group-scoped.html, A), the group after it.
+ * Empty for what is not an arrangement; at most `ARRANGEMENT_BUDGET` copies.
+ */
+export function copiesAfter(root: ArrangementRoot, upto: number, registry: Registry): CopyLook[] {
+  const resolved = resolveArrangement(root, registry, FUNCTIONS);
+  if (resolved === undefined || !(resolved.count >= 1)) return [];
+  const { arrangement, knobs, making } = resolved;
+  const count = Math.min(resolved.count, ARRANGEMENT_BUDGET);
+  const steps = (arrangement.steps ?? []).slice(0, upto).filter((step) => step.off !== true && !isMoveStep(step));
+  return Array.from({ length: count }, (_, i) => {
+    const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
+    const env = { numbers: copyNumbers(i, resolved.count, hash(i)), knobs, values };
+    const doing: Doing = { values, moves: {} };
+    for (const step of steps) runStep(step, env, doing, making);
+    return { x: values.x!, y: values.y!, angle: values.angle!, scale: values.scale!, values };
+  });
+}
+
 /**
  * The path an arrangement's layout traces (docs/stack-plan.md, "Guides"): its
  * steps run for a copy index that moves smoothly from the first copy to the

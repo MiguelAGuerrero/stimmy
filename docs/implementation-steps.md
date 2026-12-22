@@ -2613,6 +2613,16 @@ Moving, turning or scaling a group by its handles or its line made the group aga
 
 Checked: type check, tests, build. On an emulated iPhone 13: a ring of 12 rings of 6 circles (72 copies) moved and turned, each shown mid-drag, kept as x 60, y −40, angle 67; no page errors.
 
+### Step 179: a group's steps as a stack of thumbnails, its knobs as handles on the scene (the owner, on the Steps list: "These steps aren't useful. I don't know what they do"; then, of two mockups, "A stack + C handles")
+
+Two mockups came first: `docs/mockups/group-changes.html` said every step in words, which the owner found too much to read; `docs/mockups/group-scoped.html` showed three ways of showing one thing at a time, after Blender's modifier stack, Figma's panel and Unity's handles. Built, A with C's handles:
+
+- **The stack** (`web/ui/focus.ts`, `web/ui/thumbs.ts`): in the focus bar, a group is a row of tiles: how many, then each step as a thumbnail of the group *after* that step (`copiesAfter` in `src/scene/arrange.ts`: the copies at rest, their turn drawn as a tick, their size, a hue and a fade if a step set them; one scale for all, so a fit shows smaller; a motion an arrow over it), then along and ＋. A step switched off is dimmed and struck.
+- **One step at a time**: a tile touched shows only its knobs below, with on and a bin in the bar's head; ON, ↑ ↓ ✕ and the step's head are gone. A tile dragged sideways moves its step in the order.
+- **Handles on the scene**: an opened step's knobs that move copies are handles on the copies they move most (`knobHandles` in `web/main.ts`: a ring's radius on one copy, its start on another, labelled with their values); dragging one sets the knob to the value that puts that copy under the finger (`knobFor`: tries across the range, then a golden-section search). An opened count is a pill, ◂ ×12 ▸, dragged sideways. Made afresh once a frame up to 150 copies (about 25 ms a make for 72 in a headless phone); past that the guide follows and the group is made on letting go.
+
+Checked: type check, 550 tests, build. On an emulated iPhone 13: a ring with face out and grow, its stack drawn and grow dragged to the front; a ring of 12 rings of 6, its radius handle dragged from 80 to 130 with every copy following, and its count from 12 to 8; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
