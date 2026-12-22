@@ -687,6 +687,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     zonesBox.dataset.count = String(things.length);
     zonesBox.classList.toggle("many", things.length > 6);
     container.style.setProperty("--zone-columns", String(things.length > 6 ? 3 : things.length <= 1 ? 1 : 2));
+    // On a desktop, side by side: one row of up to five, then two or more of up to six.
+    const count = things.length;
+    container.style.setProperty("--zone-columns-wide", String(count <= 5 ? Math.max(count, 1) : Math.min(Math.ceil(count / 2), 6)));
     emptyPad.hidden = things.length > 0;
   };
 

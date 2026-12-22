@@ -2866,6 +2866,17 @@ Not in it: a ripple from where the finger lands, steps played by another input t
 
 Checked: type check, tests (three new), build, bench (the same nodes in every scene as before); on an emulated iPhone 13, a hex of 12 with each step, made and tapped through the screen: still, playing once a tap, again on a second tap, and still again; a ripple's speed linked to breathing.
 
+### Step 203: the desktop layout (the owner: "the desktop UI is not polished. the component is not centered")
+
+- **Centred.** `origin()` (`web/main.ts`) took any pad starting past 30% of the width for one at the side, as on a phone on its side. In a window wider than about 1,800 px the pad centred under the scene does too, so the scene sat in the left part. Now a pad is at the side only past the middle (`playRoom`).
+- **As large as the room.** In Play on a desktop the scene is drawn up to twice as large, by the shorter side of its room over the 480 px scenes are made for (`viewScale`); touches follow. The canvas's size and pixel ratio are as they were, and Edit and phones stay at 1.
+- **The pad** floats centred under the scene, at most 300 px tall, its zones side by side (`--zone-columns-wide`), even on both sides, the kit's name whole.
+- **Mix and the loop editor** are cards over the pad, not sheets as wide as the window.
+- **The dock** uses its width: the timeline, console and an open sound fill it, sounds sit in columns. An open sound makes the dock taller, unless it was sized by hand.
+- **The Scene panel** starts at 360 px, so its search button is no longer squeezed to a sliver.
+
+Checked: type check, tests, build. In a headless browser at 1024, 1440, 2576 and 3716 px wide: Play, Mix, the loop editor, the folded pad, every dock tab, an open sound, and touches landing on the enlarged shapes; on an emulated iPhone 13, upright and on its side, Play as before; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

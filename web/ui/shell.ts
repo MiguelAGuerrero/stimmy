@@ -49,7 +49,7 @@ export const PHONE = "(max-width: 799px), (max-height: 500px)";
 /** The least the scene keeps across, or down, when splits are dragged, in CSS pixels. */
 const SCENE_LEAST = 240;
 const SPLITS = {
-  right: { variable: "--right", start: 340, min: 260, max: 640 },
+  right: { variable: "--right", start: 360, min: 260, max: 640 },
   bottom: { variable: "--bottom", start: 240, min: 120, max: 640 },
 } as const;
 

@@ -2579,19 +2579,43 @@ function sceneExtent(): { x: number; y: number } {
   return { x: Math.max(Math.min(centre.x, box.width - centre.x), 0), y: Math.max(Math.min(centre.y, bottom - centre.y), 0) };
 }
 
+/**
+ * What the pad (ui/looper.ts) leaves of the view in Play: it takes the lower
+ * part, or the right side on a phone on its side. A pad to the side starts
+ * past the middle; one under the scene is centred, so it never does, however
+ * wide the window.
+ */
+function playRoom(box: DOMRect): { width: number; height: number } {
+  const pad = looperElement.getBoundingClientRect();
+  if (pad.height === 0) return box;
+  if (pad.left >= box.left + box.width / 2) return { width: pad.left - box.left, height: box.height };
+  return { width: box.width, height: Math.max(Math.min(box.height, pad.top - box.top), 0) };
+}
+
+/** The room a scene is made for, in CSS pixels, and the most it is enlarged to fill more. */
+const MADE_FOR = 480;
+const LARGEST = 2;
+/**
+ * How large a scene pixel is drawn: 1 in Edit, where handles and numbers are
+ * in the scene's own pixels, and on a phone; in Play on a desktop, as much
+ * larger as the room is than the one scenes are made for.
+ */
+function viewScale(): number {
+  if (shell.mode !== "play" || phone.matches) return 1;
+  const { width, height } = playRoom(canvas.getBoundingClientRect());
+  return Math.min(Math.max(Math.min(width, height) / MADE_FOR, 1), LARGEST);
+}
+
+/** Where the scene's origin is on the canvas, in CSS pixels, keeping the selected entity in what shows. */
 function origin(): { x: number; y: number } {
   const box = canvas.getBoundingClientRect();
   const drawer = shell.covering();
   let height = drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0);
   let width = box.width;
-  // In Play, the pad (ui/looper.ts) takes the lower part, or the right side on a phone on its side: the scene sits in what is left.
-  const pad = shell.mode === "play" ? looperElement.getBoundingClientRect() : undefined;
-  if (pad !== undefined && pad.height > 0) {
-    if (pad.left > box.left + box.width * 0.3) width = Math.max(pad.left - box.left, 0);
-    else height = Math.max(Math.min(height, pad.top - box.top), 0);
-  }
-  const at = world.placed[selected]!;
-  const margin = reach(selected);
+  if (shell.mode === "play") ({ width, height } = playRoom(box));
+  const scale = viewScale();
+  const at = { x: world.placed[selected]!.x * scale, y: world.placed[selected]!.y * scale };
+  const margin = reach(selected) * scale;
   const keep = (centre: number, offset: number, size: number) =>
     size < 2 * margin ? centre : Math.min(Math.max(centre, margin - offset), size - margin - offset);
   return { x: keep(width / 2, at.x, width), y: keep(height / 2, at.y, height) };
@@ -2627,12 +2651,12 @@ function watchReach(now: number): void {
 
 /**
  * Where the scene's origin is on the canvas and how large a scene pixel is
- * drawn: `origin()` at full size, except for an open sound's preview, where
+ * drawn: `origin()` and `viewScale()`, except for an open sound's preview, where
  * everything the scene places is fitted into what shows, clear of the notch,
  * and never drawn larger than it is.
  */
 function framing(width: number, height: number): { x: number; y: number; scale: number } {
-  if (!previewed()) return { ...origin(), scale: 1 };
+  if (!previewed()) return { ...origin(), scale: viewScale() };
   const safe = getComputedStyle(document.querySelector("#safeArea")!);
   const [top, left, right] = [parseFloat(safe.paddingTop), parseFloat(safe.paddingLeft), parseFloat(safe.paddingRight)];
   const drawer = shell.covering();
@@ -2662,7 +2686,7 @@ function resize(): void {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (width === 0 || height === 0) return;
-  // One unit is one CSS pixel, with the origin at `origin()`; smaller in a sound's preview.
+  // One unit is one CSS pixel, with the origin at `origin()`; larger in Play on a desktop, smaller in a sound's preview.
   const { x, y, scale } = framing(width, height);
   const layout = `${width} ${height} ${x} ${y} ${scale} ${window.devicePixelRatio}`;
   if (layout === laidOut) return;
@@ -2716,20 +2740,22 @@ attachGestures(canvas, acts.hand, {
   // Where an entity is on screen, and how far it reaches: for how near its centre a touch landed.
   place: (name) => {
     const centre = origin();
+    const scale = viewScale();
     const at = world.placed[name]!;
-    return { x: centre.x + at.x, y: centre.y + at.y, reach: Math.max(reachNow(name), 1) };
+    return { x: centre.x + at.x * scale, y: centre.y + at.y * scale, reach: Math.max(reachNow(name) * scale, 1) };
   },
   hit: (x, y) => {
     // Where each entity is on screen: the scene's origin plus its position. A
     // small one is still easy to touch. Where two overlap, the nearer centre wins.
     const centre = origin();
+    const scale = viewScale();
     let hit: string | undefined;
     let nearest = Infinity;
     for (const [name, live] of Object.entries(world.entities)) {
       if (name === world.root || !shownInScene(name)) continue;
-      const reach = Math.max(reachNow(name) + 12, 44);
+      const reach = Math.max(reachNow(name) * scale + 12, 44);
       const at = world.placed[name]!;
-      const distance = Math.hypot(x - centre.x - at.x, y - centre.y - at.y);
+      const distance = Math.hypot(x - centre.x - at.x * scale, y - centre.y - at.y * scale);
       if (distance <= reach && distance < nearest) [hit, nearest] = [name, distance];
     }
     return hit;
