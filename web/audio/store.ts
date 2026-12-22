@@ -5,6 +5,7 @@
 // cannot be used, they are kept in memory, for this visit only.
 
 import type { Mark } from "../sources/clip.ts";
+import type { Fill } from "../sources/fill.ts";
 import type { LevelLane } from "../sources/levels.ts";
 import type { Part } from "../sources/trim.ts";
 import type { Made } from "../sources/phrase.ts";
@@ -21,6 +22,8 @@ export interface SoundRecord {
   /** The waveform, for drawing: the loudest sample of each of `PEAKS` stretches, from 0 to 1. */
   readonly peaks: readonly number[];
   readonly marks: readonly Mark[];
+  /** What makes runs of its marks, each a stretch with its settings (web/sources/fill.ts); the marks it made are among `marks`. */
+  readonly fills?: readonly Fill[];
   /** Automation: levels drawn over the sound, or following its loudness. Missing in sounds kept before step 50. */
   readonly levels?: readonly LevelLane[];
   /**

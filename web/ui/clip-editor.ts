@@ -27,6 +27,7 @@
 //                  selection and trim silence; the marks' wand, record,
 //                  levels and follower; zoom out, in and to fit
 //   the selection  its start and end, to type, and who hears the sound
+//   a span         many events from one stretch of a lane (ui/fill-editor.ts)
 //   the callout    opened by a tap on a mark or point, over it: its times in a line, a field for
 //                  the edge worked on; its strength as a chip; a bin
 //
@@ -54,10 +55,12 @@ import { cutSamples, hasEdits, inPart, partOf, setPart, SHORTEST_SOUND, trimLeve
 import { HOP, suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { ACROSS, addPathPoint, dragAt, drawnPath, movePathPoint, placeAt, removePathPoint, type PathPoint } from "../sources/path.ts";
+import { fillsOf, trimFills, whatIsLeft, type Fill } from "../sources/fill.ts";
 import { riseLane, withRise } from "../sources/rise.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, drawStrengths, recordedMarks, removeMark, setMark, strengthThere, type Press, type Stroke } from "../sources/marks.ts";
 import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, moveGroup, movePoint, rangeOfWord, removePoint, removePoints, segmentValue, setCurve, setCurves, setWobble, withLane, nudgeKnob, wobbleFromCrest, wobbleHandles, wobbleOf, WOBBLE_KNOBS, type Curve, type Detail, type LevelLane, type LevelPoint, type Wobble } from "../sources/levels.ts";
 import { PHONE, reveal as revealIn } from "./shell.ts";
+import { createFillEditor, type Filled } from "./fill-editor.ts";
 import { iconMarkup, isIcon } from "./icons.ts";
 import { wordColour, givenBy, wordGlyph, has, markWords, moves, plainName, rises, SHAPE_COLOURS, soundWords, wordOf } from "../vocabulary.ts";
 
@@ -76,6 +79,8 @@ export interface ClipHost {
   /** The entities a sound can drive: those that read at least one of its words. */
   /** The entities that hear `words`: every one that listens to one of them. A sound is broadcast. */
   heardBy(words: readonly string[]): readonly { name: string; label: string }[];
+  /** Seconds a beat lasts, at the project's tempo. */
+  period(): number;
 }
 
 export interface ClipEditor {
@@ -119,6 +124,7 @@ const seconds = (t: number) => `${t.toFixed(2)} s`;
 /** What a sound was before a change, for Undo. */
 interface Before {
   readonly marks: readonly Mark[];
+  readonly fills: readonly Fill[];
   readonly levels: readonly LevelLane[];
   readonly auto: boolean;
   /** The audio before a trim, for undoing one: kept only while its sound stays chosen. */
@@ -190,6 +196,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       </div>
       <div role="group" class="job-actions" aria-label="Actions">
         ${tool("edit-lane", "edit", "Edit", "Edit", true)}
+        ${tool("fill-tool", "run", "Span", "Span", true)}
         ${tool("clear-lane", "trash", "Clear", "Clear")}
         ${tool("wand", "wand", "Find beats", "Find beats")}
         ${tool("record", "record", "Record", "Record marks", true)}
@@ -220,6 +227,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
           <canvas class="lane moments" aria-hidden="true"></canvas>
           <canvas class="lane spans" aria-hidden="true"></canvas>
           <canvas class="lane strengths" style="grid-row: 4" hidden aria-hidden="true"></canvas>
+          <canvas class="lane fills" style="grid-row: 4" hidden aria-hidden="true"></canvas>
           ${LEVELS.map((word, i) => `<canvas class="lane level" data-word="${word}" style="grid-row: ${5 + i}" hidden aria-hidden="true"></canvas>`).join("")}
         </div>
       </div>
@@ -233,6 +241,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       <canvas aria-hidden="true"></canvas>
       <div class="path-points" role="group" aria-label="The drag's points"></div>
     </div>
+    <div class="fill-panel" role="group" aria-label="Span" hidden></div>
     <button type="button" class="record-pad" aria-label="Touch for a tap, hold for a hold" hidden>${glyph(MOMENT)} ${labelOf(MOMENT)}<span class="or"></span>${glyph(SPAN)} ${labelOf(SPAN)}</button>
     <div class="detail" hidden></div>
     <ol class="mark-list visually-hidden" aria-label="The marks"></ol>
@@ -245,6 +254,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const momentCanvas = $<HTMLCanvasElement>(".moments");
   const spanCanvas = $<HTMLCanvasElement>(".spans");
   const strengthCanvas = $<HTMLCanvasElement>(".strengths");
+  const fillCanvas = $<HTMLCanvasElement>(".fills");
   const strengthName = $<HTMLElement>(".strength-name");
   const headCanvas = $<HTMLCanvasElement>(".head");
   const wandButton = $<HTMLButtonElement>(".wand");
@@ -268,7 +278,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
   const JOBS: Record<string, string> = {
     play: "wave lanes", speed: "wave lanes", "loop-toggle": "wave lanes", "select-tool": "wave", "hand-tool": "wave", trim: "wave",
-    "edit-lane": "lanes", "clear-lane": "lanes", wand: "lanes", record: "lanes", "add-point": "lanes", marker: "wave lanes", snap: "wave lanes", out: "wave lanes", in: "wave lanes", fit: "wave lanes",
+    "edit-lane": "lanes", "clear-lane": "lanes", "fill-tool": "lanes", wand: "lanes", record: "lanes", "add-point": "lanes", marker: "wave lanes", snap: "wave lanes", out: "wave lanes", in: "wave lanes", fit: "wave lanes",
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
   // On a phone, Undo and Redo stand in the sound's title bar; Trim silence and
@@ -545,9 +555,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const unpush = (before: Before) => {
     const stack = record && undos.get(record.id);
     if (stack?.at(-1) !== before) return;
-    if (JSON.stringify(before.marks) === JSON.stringify(record!.marks) && JSON.stringify(before.levels) === JSON.stringify(record!.levels ?? [])) stack.pop();
+    if (JSON.stringify(before.marks) === JSON.stringify(record!.marks) && JSON.stringify(before.fills) === JSON.stringify(record!.fills ?? []) && JSON.stringify(before.levels) === JSON.stringify(record!.levels ?? [])) stack.pop();
   };
-  const now_ = (): Before => ({ marks: record!.marks, levels: record!.levels ?? [], auto: record!.auto, part: record!.part, markers: record!.markers, dip: record!.dip });
+  const now_ = (): Before => ({ marks: record!.marks, fills: record!.fills ?? [], levels: record!.levels ?? [], auto: record!.auto, part: record!.part, markers: record!.markers, dip: record!.dip });
   /** Keep `marks` as the sound's, with the old ones kept for Undo. */
   const change = (marks: readonly Mark[] | undefined, auto = false, quiet = false) => {
     if (record === undefined || marks === undefined) return false;
@@ -594,12 +604,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     other.set(it.id, stack);
     chosen = undefined;
     chosenPoint = undefined;
-    const { marks, levels, auto, audio, part, markers, dip } = step;
+    const { marks, fills, levels, auto, audio, part, markers, dip } = step;
     if (audio !== undefined) {
       host.stop(it);
       selection = undefined;
     }
-    host.save({ ...it, marks, levels, auto, part, markers: markers ?? [], dip, ...(audio ?? {}) });
+    host.save({ ...it, marks, fills, levels, auto, part, markers: markers ?? [], dip, ...(audio ?? {}) });
   };
   const undo = () => {
     const before = record && undos.get(record.id)?.pop();
@@ -723,7 +733,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     chosen = undefined;
     // What a trim left out was not played along to: its marks stay.
     const part = partOf(record);
-    change([...record.marks.filter((mark) => !inPart(mark, part)), ...marks], false, true);
+    change([...whatIsLeft(record.marks, record.marks.filter((mark) => !inPart(mark, part))), ...marks], false, true);
     const beats = marks.filter((m) => !isSpan(m)).length;
     const holds = marks.length - beats;
     host.say(`Recorded ${beats} tap${beats === 1 ? "" : "s"} and ${holds} hold${holds === 1 ? "" : "s"}.`, undoAction());
@@ -898,7 +908,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       bytes: new Blob([wavFile(samples, rate)], { type: "audio/wav" }),
       length,
       peaks: peaksOf(samples),
-      marks: trimMarks(it.marks, start, length),
+      ...trimFills(fillsOf(it), trimMarks(it.marks, start, length), start, length),
       levels: trimLevels(it.levels ?? [], start, length),
       dip: it.dip === undefined ? undefined : nonEmpty(trimDip(it.dip, start, length)),
       part: undefined,
@@ -957,7 +967,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     chosen = undefined;
     chosenPoint = undefined;
     cursor = 0;
-    host.save({ ...record, marks: [], levels: [], markers: [], part: undefined, auto: false });
+    host.save({ ...record, marks: [], fills: [], levels: [], markers: [], part: undefined, auto: false });
     showDetail();
     host.say(`Cleared all edits of ${record.name}: marks, levels, markers and trim.`, undoAction());
     updateUndo();
@@ -969,7 +979,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (record === undefined || recording !== undefined || !laneFilled()) return;
     push(now_());
     letGo();
-    host.save({ ...record, marks: record.marks.filter((mark) => mark.word !== focus || !inSight(mark)), levels: withLane(record.levels ?? [], focus, []), auto: false });
+    host.save({ ...record, marks: whatIsLeft(record.marks, record.marks.filter((mark) => mark.word !== focus || !inSight(mark))), levels: withLane(record.levels ?? [], focus, []), auto: false });
     host.say(`${plainName(focus)} cleared.`, undoAction());
     updateUndo();
   });
@@ -979,6 +989,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     chosenPoint = undefined;
     many = undefined;
     calloutOpen = false;
+    if (fillEditor.chosen() !== undefined) fillEditor.choose(undefined);
+    fillEditor.disarm();
     showDetail();
   };
   const setEditing = (on: boolean) => {
@@ -1177,7 +1189,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const x = clientX - track.getBoundingClientRect().left;
     let best: { index: number; part: "at" | "start" | "end" | "body"; d: number } | undefined;
     for (const [index, mark] of record!.marks.entries()) {
-      if (isSpan(mark) !== span || mark.word !== (span ? laneSpan : laneMoment) || !inSight(mark)) continue;
+      // One a span made is moved with it, never on its own.
+      if (isSpan(mark) !== span || mark.word !== (span ? laneSpan : laneMoment) || mark.fill !== undefined || !inSight(mark)) continue;
       if (!isSpan(mark)) {
         const d = Math.abs(xOf(mark.at) - x);
         if (d <= NEAR && (best === undefined || d < best.d)) best = { index, part: "at", d };
@@ -1345,6 +1358,65 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
   };
+  /**
+   * Spans, many events from one stretch (ui/fill-editor.ts). It hears a touch
+   * on the lanes before they do, and takes those that are its own.
+   */
+  let filling: Before | undefined;
+  const withFilled = ({ marks, fills }: Filled) => ({ ...record!, marks, fills, auto: false });
+  const fillEditor = createFillEditor({ grid: $<HTMLElement>(".clip-grid"), scroller, track, moments: momentCanvas, spans: spanCanvas, pane: fillCanvas, panel: $<HTMLElement>(".fill-panel"), button: $<HTMLButtonElement>(".fill-tool"), face: (icon, label) => setTool($<HTMLButtonElement>(".fill-tool"), icon, label) }, {
+    record: () => record,
+    editable: () => editable() && recording === undefined,
+    laneWord: (span) => (span ? laneSpan : laneMoment),
+    handMark: (clientX, span) => markAt(clientX, span) !== undefined,
+    chosenMark: () => {
+      const mark = chosen === undefined ? undefined : record?.marks[chosen];
+      return mark !== undefined && isSpan(mark) && !moves(mark.word) ? mark : undefined;
+    },
+    chose: (fill) => {
+      if (fill !== undefined) {
+        chosen = undefined;
+        chosenPoint = undefined;
+        many = undefined;
+        calloutOpen = false;
+        if (fill.word !== focus) setFocus(fill.word);
+      }
+      showDetail();
+      draw();
+    },
+    chooseMark: (index) => {
+      chosen = index;
+      draw();
+    },
+    cursor: () => cursor,
+    period: host.period,
+    hits: async () => {
+      const it = record!;
+      const buffer = await host.buffer(it);
+      return suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), WORDS).flatMap((mark) => (isSpan(mark) ? [] : [mark.at]));
+    },
+    commit: (next) => {
+      push(now_());
+      host.say("");
+      host.save(withFilled(next));
+      updateUndo();
+    },
+    begin: () => {
+      filling = push(now_());
+      held = true;
+    },
+    live: (next) => host.save(withFilled(next), held),
+    end: () => {
+      settle();
+      if (filling !== undefined) unpush(filling);
+      filling = undefined;
+      updateUndo();
+    },
+    say: (text, undoable) => (undoable ? host.say(text, undoAction()) : host.say(text)),
+    draw: () => draw(),
+    xOf, timeAt, snapped, sideways, onFrame, runFrame, panFrom, panTo, panEnd,
+    fitLane: (canvas) => fitLane(canvas),
+  });
   attachLane(momentCanvas, false);
   attachLane(spanCanvas, true);
 
@@ -1379,6 +1451,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       strengthCanvas.setPointerCapture(event.pointerId);
       scroller.focus({ preventScroll: true });
       const found = markAt(event.clientX, shapeOf(focus) === "span");
+      // A span's own strengths are its curve: it is chosen, and the curve shows.
+      if (found === undefined && fillEditor.pick(event.clientX, focus)) return;
       letGo();
       chosen = found?.index;
       stroke = { id: event.pointerId, last: placeOf(event), pushed: push(now_()) };
@@ -1660,7 +1734,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   let risen: number | undefined;
   const riseIn = (marks: readonly Mark[], word: string): number => {
     if (record === undefined) return -1;
-    const is = (i: number | undefined) => i !== undefined && marks[i]?.word === word && inSight(marks[i]!);
+    const is = (i: number | undefined) => i !== undefined && marks[i]?.word === word && marks[i]!.fill === undefined && inSight(marks[i]!);
     if (is(chosen)) risen = chosen;
     return is(risen) ? risen! : marks.findIndex((_, i) => is(i));
   };
@@ -1711,17 +1785,21 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
    * of the input in view is (docs/mockups/control-pane.html). The lanes say
    * when; the pane says how. With none marked there is nothing to set.
    */
-  const strengthsShown = () => record !== undefined && job !== "wave" && has(focus, "strength") && record.marks.some((mark) => mark.word === focus && inSight(mark));
+  const strengthsShown = () => record !== undefined && !fillShown() && job !== "wave" && has(focus, "strength") && record.marks.some((mark) => mark.word === focus && inSight(mark));
+  /** Whether the pane shows a span's curve instead: one is chosen. */
+  const fillShown = () => job !== "wave" && fillEditor.chosen() !== undefined;
   /** Whether `word`'s level lane shows: a build-up's rise only where there is one. */
-  const laneShown = (word: string) => levelsShown && surfaced(word) && (!rises(word) || riseIn(record!.marks, word) >= 0);
+  const laneShown = (word: string) => levelsShown && surfaced(word) && (!rises(word) || (riseIn(record!.marks, word) >= 0 && fillEditor.chosen()?.word !== word));
   const showSurfaced = () => {
     for (const chip of chips) if (chip.dataset.word !== "") chip.hidden = !surfaced(chip.dataset.word!);
     for (const el of container.querySelectorAll<HTMLElement>("canvas.level, .level-name")) el.hidden = !laneShown(el.dataset.word!);
     moreChip.hidden = chips.every((chip) => !chip.hidden);
     levelsToggle.hidden = !LEVELS.some(surfaced);
     strengthCanvas.hidden = strengthName.hidden = !strengthsShown();
+    fillCanvas.hidden = !fillShown();
+    fillEditor.show(focus);
     showPath();
-    const rows = `72px 44px 44px${strengthsShown() ? " 72px" : " 0"}${levelsShown ? LEVELS.map((word) => (laneShown(word) ? " 56px" : " 0")).join("") : ""}`;
+    const rows = `72px 44px 44px${fillShown() ? " 104px" : strengthsShown() ? " 72px" : " 0"}${levelsShown ? LEVELS.map((word) => (laneShown(word) ? " 56px" : " 0")).join("") : ""}`;
     $<HTMLElement>(".clip-grid").style.gridTemplateRows = rows;
     track.style.gridTemplateRows = rows;
   };
@@ -1955,7 +2033,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         // The build-up under the finger is taken in hand; between them there is nothing to shape.
         const under = (i: number) => {
           const mark = record!.marks[i];
-          return mark !== undefined && mark.word === word && isSpan(mark) && x >= xOf(mark.start) - GRAB && x <= xOf(mark.end) + GRAB;
+          return mark !== undefined && mark.word === word && mark.fill === undefined && isSpan(mark) && x >= xOf(mark.start) - GRAB && x <= xOf(mark.end) + GRAB;
         };
         const now = riseIn(record.marks, word);
         const next = under(now) ? now : record.marks.findIndex((_, i) => under(i));
@@ -2152,12 +2230,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // ---- The keyboard -------------------------------------------------------
 
   /** What Tab moves between: the marks in time order, then each shown level lane's points (50.L4). */
-  type Stop = { mark: number } | { word: string; index: number };
+  type Stop = { mark: number } | { fill: number } | { word: string; index: number };
   const stops = (): Stop[] => [
-    ...inOrder(record!.marks).filter((mark) => inSight(record!.marks[mark]!)).map((mark) => ({ mark })),
+    // A span is one stop, whatever it makes.
+    ...inOrder(record!.marks).filter((mark) => inSight(record!.marks[mark]!)).flatMap((mark, i, all): Stop[] => {
+      const { fill } = record!.marks[mark]!;
+      if (fill === undefined) return [{ mark }];
+      return all.findIndex((m) => record!.marks[m]!.fill === fill) === i ? [{ fill }] : [];
+    }),
     ...(levelsShown ? LEVELS.flatMap((word) => laneOf(levels(), word).points.flatMap((p, index) => (within(p.at) ? [{ word, index }] : []))) : []),
   ];
   const timeOf = (stop: Stop) => {
+    if ("fill" in stop) return fillsOf(record!).find((fill) => fill.id === stop.fill)?.start ?? 0;
     if ("mark" in stop) {
       const mark = record!.marks[stop.mark]!;
       return isSpan(mark) ? mark.start : mark.at;
@@ -2165,11 +2249,15 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     return laneOf(levels(), stop.word).points[stop.index]!.at;
   };
   const chosenStop = (all: Stop[]) =>
-    all.findIndex((stop) => ("mark" in stop ? stop.mark === chosen : chosenPoint?.word === stop.word && chosenPoint.index === stop.index));
+    all.findIndex((stop) => ("fill" in stop ? stop.fill === fillEditor.chosen()?.id : "mark" in stop ? stop.mark === chosen : chosenPoint?.word === stop.word && chosenPoint.index === stop.index));
   const choose = (stop: Stop) => {
     cursor = timeOf(stop);
+    fillEditor.choose("fill" in stop ? stop.fill : undefined);
     calloutOpen = true;
-    if ("mark" in stop) {
+    if ("fill" in stop) {
+      const { word, start, end } = fillEditor.chosen()!;
+      host.say(`Span of ${plainName(word)}s from ${seconds(start)} to ${seconds(end)}`);
+    } else if ("mark" in stop) {
       chosen = stop.mark;
       markEdge = undefined;
       chosenPoint = undefined;
@@ -2233,6 +2321,11 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     } else if (key === "enter") {
       const all = stops();
       if (all.length === 0) return;
+      if (fillEditor.chosen() !== undefined) {
+        container.querySelector<HTMLElement>(".fill-panel button")?.focus();
+        event.preventDefault();
+        return;
+      }
       if (chosenStop(all) >= 0) {
         // The chosen one's first field, to type into: a mark's times become fields.
         calloutOpen = true;
@@ -2258,11 +2351,14 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (next < 0 || next >= all.length) {
         chosen = undefined;
         chosenPoint = undefined;
+        fillEditor.choose(undefined);
         showDetail();
         draw();
         return;
       }
       choose(all[next]!);
+    } else if ((key === "delete" || key === "backspace") && fillEditor.remove()) {
+      updateUndo();
     } else if ((key === "delete" || key === "backspace") && manyNow() !== undefined) {
       removeMany();
     } else if ((key === "delete" || key === "backspace") && chosenPoint !== undefined && !chosenPoint.segment) {
@@ -2270,7 +2366,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     } else if ((key === "delete" || key === "backspace") && chosen !== undefined) {
       remove(chosen);
     } else if (key === "escape") {
-      if (chosen === undefined && chosenPoint === undefined && manyNow() === undefined && opened === undefined) {
+      if (chosen === undefined && chosenPoint === undefined && manyNow() === undefined && opened === undefined && fillEditor.chosen() === undefined) {
         if (retrimming) setRetrimming(false);
         else select(undefined);
       }
@@ -2278,6 +2374,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       many = undefined;
       chosen = undefined;
       opened = undefined;
+      fillEditor.choose(undefined);
     } else if (key === " ") {
       if (player.playing(record.id)) host.stop(record);
       else playButton.click();
@@ -2965,6 +3062,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (record === undefined || width() === 0) return;
     placeCallout();
     placeMarkCallout();
+    fillEditor.place();
     drawPath();
     const playing = player.playing(record.id);
     if (playing !== undefined && recording !== undefined) recording.heard = playing.position();
@@ -3130,6 +3228,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     // A chosen mark or point of another input is let go of.
     const mark = chosen === undefined ? undefined : record?.marks[chosen];
     if (mark !== undefined && mark.word !== word) chosen = undefined;
+    if (fillEditor.chosen() !== undefined && fillEditor.chosen()!.word !== word) fillEditor.choose(undefined);
+    fillEditor.disarm();
     if (chosenPoint !== undefined && chosenPoint.word !== word) chosenPoint = undefined;
     showWand(word);
     showAdd(word);
@@ -3152,9 +3252,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     container.dataset.tool = next;
     if (next === "lanes") setFocus(focus);
     else if (next !== "") {
-      chosenPoint = undefined;
-      chosen = undefined;
-      showDetail();
+      letGo();
     }
     showChips();
     draw();
@@ -3239,6 +3337,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     {
       const { g, h } = fitLane(momentCanvas);
+      fillEditor.drawLane(g, laneMoment, h);
       if (!record.marks.some((mark) => !isSpan(mark) && mark.word === laneMoment && inSight(mark)) && editable()) ghost(g, h, "beat");
       for (const [i, mark] of record.marks.entries()) {
         if (isSpan(mark)) continue;
@@ -3262,6 +3361,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     {
       const { g, h } = fitLane(spanCanvas);
+      fillEditor.drawLane(g, laneSpan, h);
       if (!record.marks.some((mark) => isSpan(mark) && mark.word === laneSpan && inSight(mark)) && opened === undefined && editable()) ghost(g, h, "hold", wordColour(laneSpan));
       for (const [i, mark] of record.marks.entries()) {
         if (!isSpan(mark)) continue;
@@ -3288,6 +3388,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       }
     }
     if (!strengthCanvas.hidden) drawPane();
+    if (!fillCanvas.hidden) fillEditor.drawPane();
     drawHead();
     if (!levelsShown) return;
     for (const canvas of levelCanvases) {
@@ -3524,6 +3625,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         chosenPoint = undefined;
         if (((next.levels ?? []).length > 0 || next.marks.some((mark) => rises(mark.word))) && !levelsShown) showLevels(true);
         chosen = undefined;
+        fillEditor.choose(undefined);
         opened = undefined;
         cursor = 0;
         resetView();

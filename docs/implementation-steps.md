@@ -3068,11 +3068,25 @@ With the effects switched off in Edit, pieces of the kaleidoscope stayed at the 
 
 Checked: type check, tests (one new), build. Drawn in Chromium (WebGL), on a canvas kept between frames and one that is not, and compared with the same scene on a fresh canvas: effects off, on, stacked and cut short left up to 59,000 of 60,000 pixels wrong before, none after. On an emulated iPhone 13, Kaleidoscope and Comets, switched running and paused. Not tried on a real phone, nor on WebGPU.
 
+### Step 220: a span of one event (the owner: "If I can just use like a span and configure that span to represent so many events in an order with intensity"; of its mockup, "I approve but there's no delete friendly ui")
+
+Many events are put on a sound at once: Span, then a drag across a lane, and the stretch is filled with that lane's event. It stays one thing (`Fill`, `web/sources/fill.ts`), kept with the sound beside its marks.
+
+- **What it makes are ordinary marks**, tagged with the span they came from (`fill`) and made again at each change, so playing, looping and the scene know nothing new.
+- **One event a span**: taps, holds or build-ups. Laid over events of its kind marked by hand or found, it takes their place; it stops at another span of its kind.
+- **Attributes across it**: strength is a curve, a level lane's points and bends, drawn in the pane under the wave, from a preset, flipped, or traced from the sound's loudness. Spacing is even, on a curve, or on the sound's hits. A hold's or build-up's size is the same for all, fitted to the gap, or read off the curve.
+- **Stretched**, it keeps its spacing (more or fewer events) or its count.
+- **A build-up is whole or in steps**: Steps cuts one drawn build-up into a span of them, Whole puts it back.
+- **Deleting**: a bin on the span's own callout, over the wave, and the Delete key; the whole span goes at once, and Undo brings it back. Break apart leaves its events as single marks.
+- On a phone the lane stays pinned over the span's settings and the toolbar scrolls away with them (`web/ui/fill-editor.ts`).
+
+Checked: type check, tests (15 new), build. In Chromium at an emulated iPhone 13, at 320 by 600 and on a desktop: a span of each kind made, made denser, stretched both ways, moved, put on hits, let go, picked again, deleted and undone, broken apart, and kept after a reload. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
 |---|---|
-| A span of one event (taps, holds or build-ups), kept as one object: each attribute the same for all of them or read off a curve across the span, a level lane's; size the same, fitted to the gap or from a curve; spacing even, from a curve or on the sound's hits; keep spacing or keep count when stretched; a build-up whole or in steps | Proposed, mockup `docs/mockups/fill-spans.html` |
+| A span of drags; a span kept as a pattern of its own and used on other sounds | Not started (spans of taps, holds and build-ups are step 220) |
 | Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | The kaleidoscope on a whole scene built (step 182), and added to scenes of one's own (step 183). Trails and bloom (step 184). Not yet: effects on less than the scene |
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |

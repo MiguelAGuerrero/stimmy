@@ -22,6 +22,8 @@ export interface MomentMark {
   readonly word: string;
   readonly at: number;
   readonly strength: number;
+  /** The fill that made it, if one did (web/sources/fill.ts). */
+  readonly fill?: number;
 }
 
 export interface SpanMark {
@@ -29,6 +31,8 @@ export interface SpanMark {
   readonly start: number;
   readonly end: number;
   readonly strength: number;
+  /** The fill that made it, if one did (web/sources/fill.ts). */
+  readonly fill?: number;
   /** How its value goes, each point's `at` a share of the way from start to end, so it stretches with the span. A build-up's; none: even throughout. */
   readonly rise?: readonly LevelPoint[];
   /** Where it goes. A drag's; none: it stays where it is. */

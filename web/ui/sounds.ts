@@ -911,6 +911,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     save,
     say,
     heardBy: hooks.heardBy,
+    period: hooks.period,
   });
   // ---- Kits (web/ui/kits.ts) ---------------------------------------------
 

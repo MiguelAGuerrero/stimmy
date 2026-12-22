@@ -106,7 +106,8 @@ export function drawStrengths(marks: readonly Mark[], word: string, a: Stroke, b
   const [lo, hi] = a.at <= b.at ? [a, b] : [b, a];
   const kept = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
   return marks.map((mark) => {
-    if (mark.word !== word) return mark;
+    // A fill's are read off its own curve (web/sources/fill.ts).
+    if (mark.word !== word || mark.fill !== undefined) return mark;
     if (isSpan(mark)) return mark.start <= hi.at && mark.end >= lo.at ? { ...mark, strength: kept(mark.start <= b.at && b.at <= mark.end ? b.value : a.at < b.at ? lineAt(lo, hi, mark.end) : lineAt(lo, hi, mark.start)) } : mark;
     return mark.at >= lo.at && mark.at <= hi.at ? { ...mark, strength: kept(lineAt(lo, hi, mark.at)) } : mark;
   });
