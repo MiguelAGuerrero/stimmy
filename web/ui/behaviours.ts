@@ -206,7 +206,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   line1.append(icon("chev", "sep"));
   const moved = targets.filter((knob) => moves(use, knob));
   line1.append(el("span", "to", moved.length === 0 ? "nothing" : moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)).join(", ")));
-  line1.title = `${expression?.label ?? use.behaviour}: ${expression?.about ?? ""}`;
+  line1.title = `${expression?.label ?? use.behaviour}`;
   const badge = el("span", "badge", icon(expressionIcon(use.behaviour)));
   const what = el("span", "what", el("b", "", name), line1);
   const trace = svg("svg", { class: "trace", viewBox: "0 0 64 24", preserveAspectRatio: "none", "aria-hidden": "true" });
@@ -279,7 +279,6 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
           return undefined;
         },
       });
-      if (input.about !== undefined) control.element.title = input.about;
       sentence.replaceWith(control.element, pick);
     }
     const knobs = el("div", "knobs");
@@ -287,7 +286,6 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     for (const [key, knob] of Object.entries(expression?.knobs ?? {})) {
       const value = (use.knobs?.[key] ?? knob.default) as Json;
       const label = el("label", "knob-field", el("em", "", key));
-      if (knob.about !== undefined) label.title = knob.about;
       if (typeof value === "string" && Object.hasOwn(CURVES, value)) {
         const select = el("select", "pick");
         select.setAttribute("aria-label", `${name} ${key}`);
@@ -311,7 +309,6 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
             return undefined;
           },
         });
-        if (knob.about !== undefined) control.element.title = knob.about;
         knobs.append(control.element);
         continue;
       } else continue;
@@ -447,7 +444,7 @@ export function addBehaviour(component: string, context: BehaviourContext): HTML
     const list = el("div", "chips");
     for (const [key, expression] of library) {
       const chip = el("button", picked === key ? "chip lib on" : "chip lib", icon(expressionIcon(key)), el("span", "", expression.label ?? key));
-      chip.title = expression.about;
+      chip.ariaDescription = expression.about;
       chip.type = "button";
       chip.setAttribute("aria-pressed", String(picked === key));
       chip.addEventListener("click", () => {

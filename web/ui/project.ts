@@ -55,7 +55,7 @@ export function attachProject(container: HTMLElement, registry: Registry, select
     pick.dataset.scene = scene.name;
     if (scene.name === scenes!.current) pick.setAttribute("aria-current", "true");
     else pick.addEventListener("click", () => scenes!.pick(scene.name));
-    return el("li", scene.name === scenes!.current ? "current" : "", pick, el("span", "about", scene.about));
+    return el("li", scene.name === scenes!.current ? "current" : "", pick);
   })));
   const entities = el("section", "", el("h4", "", "Entities"));
   const templates = el("section", "", el("h4", "", "Templates"));

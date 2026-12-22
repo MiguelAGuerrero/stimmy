@@ -113,6 +113,7 @@
       #effectsShown[hidden] { display: none; }
       #effectsShown[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
       #hearHint { position: absolute; left: 50%; bottom: var(--s4); z-index: 2; transform: translateX(-50%); padding: var(--s2) var(--s3); font-size: var(--t-body); color: var(--text); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 999px; pointer-events: none; white-space: nowrap; }
+      #hearHint svg.icon { display: block; width: 24px; height: 24px; }
       /* Pick (ui/pick.ts): a touch inspects the component under it. */
       .pick-banner { position: absolute; left: var(--s3); right: var(--s3); top: var(--s3); z-index: 3; display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s1) 0 var(--s3); border-radius: 20px; background: #26306ae6; color: #dfe4ff; font-size: 12.5px; }
       .pick-banner span { flex: 1; }
@@ -946,8 +947,6 @@
       .link-name { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 28px; padding: 0 8px; background: color-mix(in srgb, var(--c) 14%, transparent); border: 0; border-radius: 14px; color: var(--c); font-size: var(--t-label); white-space: nowrap; }
       .link-name svg.icon { width: 12px; height: 12px; }
       .link-remove { margin-top: 2px; }
-      .lane-hint { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--faint); font-size: var(--t-label); }
-      .lane-hint svg.icon { width: 14px; height: 14px; }
       #inspector.linking .link-target { box-shadow: inset 0 0 0 1.5px #ff6b9a88; }
       .tray.answering .tray-chip { box-shadow: 0 0 0 2px #ff6b9a, 0 0 12px #ff6b9a55; }
       /* Behaviours (ui/behaviours.ts): a row under their component's properties. */
@@ -1199,7 +1198,6 @@
       .sounds .empty[hidden] { display: none; }
       .sounds .empty-art { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 16px; background: var(--raised); color: var(--accent); }
       .sounds .empty-art svg.icon { width: 32px; height: 32px; }
-      .sounds .empty p { margin: 0; font-size: var(--t-body); color: var(--dim); }
       .sounds .empty-actions { display: flex; gap: var(--s2); }
       .sounds .empty-actions button { display: inline-flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s4); }
       .sounds .empty-actions .example { background: #232850; border-color: var(--accent); }
@@ -1238,7 +1236,7 @@
       .synth .seg.small button { min-height: 34px; font-size: 12px; }
       .synth[data-kind="shot"] .phrase-part, .synth[data-kind="phrase"] .shot-part { display: none; }
       .synth .pad { display: grid; place-items: center; align-content: center; width: 100%; height: 96px; margin-top: var(--s3); border: 1px solid #4a4020; border-radius: 14px; background: radial-gradient(circle at 50% 40%, #3a2f14, #1a160c 70%); color: #ffc46b; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-      .synth .pad span { font-size: 22px; }
+      .synth .pad svg.icon { width: 32px; height: 32px; }
       .synth .pad.hit, .synth .pad:active { background: radial-gradient(circle at 50% 40%, #6a5420, #2a220f 70%); }
       .synth-wave { position: relative; height: 64px; margin-top: var(--s3); border: 1px solid var(--line); border-radius: var(--r2); background: var(--well); overflow: hidden; }
       .synth-wave svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
@@ -1286,6 +1284,8 @@
       .step-grid .col span { position: absolute; top: 2px; left: 4px; font: 9px ui-monospace, monospace; color: #ffffff30; }
       .step-grid .note { position: absolute; height: 12.5%; padding: 3px 2px; pointer-events: none; }
       .step-grid .note::before { content: ""; position: absolute; inset: 3px 2px; border: 1px solid #6bdfb0; border-radius: 5px; background: #6bdfb0; opacity: var(--s); box-shadow: 0 0 10px #6bdfb040; }
+      /* A grip at its end: drawn out, it holds. */
+      .step-grid .note:not(.cut)::after { content: ""; position: absolute; right: 6px; top: 32%; bottom: 32%; width: 3px; border-radius: 2px; background: #0c0e18b0; }
       .step-grid .note.cut::before { right: 0; border-right-style: dashed; border-radius: 5px 0 0 5px; }
       .step-grid .note.cont::before { left: 0; border-left-style: dashed; border-radius: 0 5px 5px 0; }
       .step-grid .playhead { position: absolute; top: 0; bottom: 0; width: 12.5%; border-left: 2px solid #fff; background: #ffffff14; pointer-events: none; }
@@ -1294,7 +1294,6 @@
       .step-grid .strengths { position: relative; height: 56px; border: 1px solid var(--line); border-radius: var(--r1); background: #10111b; touch-action: none; cursor: ns-resize; }
       .step-grid .strength { position: absolute; top: 4px; bottom: 4px; width: 12.5%; display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
       .step-grid .strength i { width: 40%; min-height: 3px; border-radius: 2px 2px 0 0; background: #6bdfb0; }
-      .synth-hint { margin: var(--s2) 0 0; font-size: 12px; color: var(--faint); }
       .synth .folded { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-top: var(--s4); padding: 0 var(--s3); border: 1px dashed var(--line2); border-radius: var(--r2); color: var(--faint); font-size: 12.5px; }
       .synth .folded b { color: var(--dim); font-weight: 500; }
       .synth-keep { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: var(--s3); padding: var(--s4) var(--s4) calc(var(--s6) + env(safe-area-inset-bottom)); border-top: 1px solid var(--line2); border-radius: 16px 16px 0 0; background: var(--raised); box-shadow: 0 -20px 40px #000a; }
@@ -1305,8 +1304,6 @@
       .synth-keep .keep-check { display: flex; align-items: flex-start; gap: var(--s2); }
       .synth-keep .keep-check[hidden] { display: none; }
       .synth-keep .keep-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
-      .synth-keep .keep-check small { display: block; color: var(--faint); font-size: 12px; }
-      .synth-keep .keep-note { margin: 0; color: var(--faint); font-size: 12px; }
       .synth-keep .keep-actions { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s2); }
       .synth-keep .keep-actions button { height: 48px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--panel); }
       .synth-keep .keep-actions .add { border-color: var(--accent); background: #1d2140; font-weight: 600; }
@@ -1395,7 +1392,7 @@
       .sounds .kit-bar .kit-menu-button { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); color: var(--dim); }
       .sounds .kit-bar .kit-menu-button[aria-expanded="true"] { background: #23263a; border-color: var(--accent); }
       .sounds .kit-menu { margin: 0 0 var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); }
-      .sounds .kit-menu[hidden], .sounds .kit-tools[hidden], .sounds .kit-empty[hidden] { display: none; }
+      .sounds .kit-menu[hidden], .sounds .kit-tools[hidden] { display: none; }
       .sounds .kit-menu :is(.kit-name, .kit-field select, .kit-field input) { box-sizing: border-box; padding: 0 var(--s2); border: 0; background: none; color: var(--text); font: inherit; text-align: right; }
       .sounds .kit-menu .kit-name { flex: 1; min-width: 0; }
       .sounds .kit-menu .kit-adding { max-height: 220px; overflow-y: auto; }
@@ -1405,11 +1402,9 @@
       .sounds .kit-tools .kit-tool { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 0; height: 32px; padding: 0 var(--s2); font-size: 12px; }
       .sounds .kit-tools .kit-tool[aria-pressed="true"] { background: #173d31; border-color: #7cf0c0; }
       .sounds .kit-tools .kit-tool:disabled { opacity: 0.35; }
-      .sounds .kit-empty { margin: var(--s2) 0; color: var(--dim); font-size: 12px; }
       .kit-section { display: flex; align-items: center; gap: var(--s2); min-height: 32px; margin-top: var(--s2); color: var(--dim); font-size: var(--t-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
       .kit-section .kit-count { color: var(--faint); font-weight: 400; letter-spacing: 0; text-transform: none; }
       .kit-section .kit-grow { flex: 1; }
-      .kit-hint { margin: var(--s1) 0 var(--s2); color: var(--dim); font-size: 12px; }
       .kit-card { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s2); padding: 0 var(--s3) 0 0; border: 1px solid var(--line); border-radius: var(--r2); background: var(--raised); color: var(--text); text-align: left; }
       button.kit-card { width: 100%; padding: 0 var(--s3); min-height: 60px; font: inherit; }
       .kit-card.on { border-color: #7cf0c0; box-shadow: inset 0 0 0 1px #7cf0c033; }
@@ -1544,6 +1539,7 @@
       /* The playhead and the cursor, over the visible part of the lanes (ui/clip-editor.ts). */
       .clip-grid .head { grid-column: 2; grid-row: 1 / -1; align-self: start; justify-self: start; margin: 1px; pointer-events: none; position: relative; z-index: 1; }
       .record-pad { display: block; width: 100%; min-height: 64px; margin-top: 8px; font-size: 15px; background: #2a1b2a !important; border-color: #ff8c9a !important; touch-action: none; user-select: none; -webkit-user-select: none; }
+      .record-pad .or { display: inline-block; width: 1px; height: 20px; margin: 0 16px; vertical-align: middle; background: #ff8c9a60; }
       .record-pad.down { background: #5a1f2c !important; }
       .detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; font-size: 12px; }
       .detail .which { font-weight: 600; }
@@ -1721,7 +1717,7 @@
         <button type="button" data-transport="step" aria-label="Step once" disabled data-icon="step"></button>
         <span class="clock" role="timer"><span class="visually-hidden">Scene time </span><span data-transport="clock">0:00.0</span></span>
         <label class="tempo"><span data-icon="metro"></span> <input class="field" type="number" min="30" max="200" step="1" data-transport="bpm" aria-label="Metronome tempo, beats a minute" /> <span data-transport="drives"></span></label>
-        <span class="frame-time" data-transport="meter" title="Time between frames, and time spent stepping the scene"></span>
+        <span class="frame-time" data-transport="meter" title="Frame time"></span>
       </div>
     </header>
     <main id="centre">
@@ -1730,9 +1726,9 @@
         <button type="button" role="tab" data-centre="graph" data-icon="graph">Graph</button>
       </nav>
       <div id="sceneView">
-          <div id="hearHint" hidden>Tap anywhere to hear the scene</div>
+          <div id="hearHint" role="img" aria-label="Sound is off until you tap" data-icon="muted" hidden></div>
         <span id="safeArea" aria-hidden="true"></span>
-        <button type="button" id="effectsShown" aria-pressed="false" title="Show what the scene's effects make of it. Play always shows them" hidden></button>
+        <button type="button" id="effectsShown" aria-pressed="false" title="Effects" hidden></button>
         <canvas id="view" aria-label="The scene: in Edit, touch something to choose it and edit it; in Play, touch to play"></canvas>
         <section id="looper" aria-label="The pad: play, loop and bend"></section>
         <section id="patch" class="graph-sheet" data-panel="graph" aria-label="Graph" hidden></section>

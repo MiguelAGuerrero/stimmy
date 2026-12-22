@@ -201,7 +201,6 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
         const toggle = el("button", "source", `${source.name} ${source.on ? "on" : "off"}`);
         toggle.type = "button";
         toggle.setAttribute("aria-pressed", String(source.on));
-        toggle.title = source.what;
         toggle.addEventListener("click", () => {
           hooks.switchSource(source.name, !source.on);
           render();
@@ -315,7 +314,6 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     const pickButton = el("button", "driver-name", el("span", "line", el("b", "", driver.key), value));
     pickButton.type = "button";
     pickButton.addEventListener("click", () => pickDriver(driver.key, undefined));
-    if (driver.about !== undefined) pickButton.append(el("small", "", driver.about));
     head.append(pickButton);
     if (driver.kind === "rack") {
       const on = el("button", "switch", driver.assigned ? "on" : "off");
@@ -417,8 +415,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     }
     const id = String(path[path.length - 1]);
     const users = usersOf(use.expression, Object.values(hooks.world.entities).map((l) => l.definition));
-    if (users > 1) main.append(el("p", "shared", `◆ ${use.expression} is used ${users}× in this scene: its inside is the same for all. What you set here is this use's own.`));
-    main.append(el("p", "about", definition.about));
+    if (users > 1) main.append(el("p", "shared", `◆ ${use.expression} ×${users} in this scene`));
     const fromFeeds = path[0] === "feeds";
     const node = (local: string) => (fromFeeds ? entity.feed?.state.nodes[`${id}.${local}`] : entity.state.nodes[`${id}.${local}`])?.output;
 
@@ -443,7 +440,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       settings.append(el("h3", "", "Settings"));
       for (const [key, knob] of knobs) {
         const value = use.knobs?.[key] ?? knob.default;
-        const row = el("div", "port-row", el("span", "", key, el("small", "", knob.about ?? "")));
+        const row = el("div", "port-row", el("span", "", key));
         if (typeof value === "number") row.append(numberField(key, value, (v) => change(writeAt(entity.definition, [...path, "knobs", key], v), said), knob.min, knob.max));
         else if (typeof value === "string" && Object.hasOwn(CURVES, value)) row.append(curveField(key, value, (v) => change(writeAt(entity.definition, [...path, "knobs", key], v), said)));
         else row.append(el("span", "wired", JSON.stringify(value)));

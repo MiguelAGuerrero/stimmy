@@ -2728,6 +2728,23 @@ Checked: type check, tests, build; on an emulated phone of 402 × 874 with a not
 
 Checked: type check, 575 tests, build. On an emulated iPhone 13: pulse, breathes and drives each linked to across and to turn from the ring's own button; swell picked first, then the ring, then scale; Cancel links nothing; no page errors.
 
+### Step 191: no explanatory text (the owner: "Remove the explanatory text. The UI should make it self evident")
+
+Hints, instructions and descriptions are gone from the sounds, the sound editor, the synthesizer, Even out, kits, the Inspector, the Graph and the focus bar. Names, values, refusals and warnings that something may be lost stay, and so do the names screen readers hear; what an entry or a mode does is now its `ariaDescription`, not a tooltip. A tooltip is a short name, with its key where it has one. **From here on, a new control is made clear by its shape, not by a line under it.**
+
+Where a control leaned on its text, the control changed:
+
+- **The scene, nothing chosen**: the shapes on it are chips beside ＋ Add, so what can be edited is there to tap (`web/ui/focus.ts`).
+- **An empty lane** in the sound editor shows, dashed, what goes in it, a beat, a hold with its handles or a line through points, with a plus on it (`ghost`, `web/ui/clip-editor.ts`). The recording pad shows the marks for a beat and a hold.
+- **A note** in the synthesizer has a grip at its end; the shot's pad is a play button.
+- **A kit with no sounds** offers Import, Make one and Library in place of a sentence.
+- **Sound waiting for a touch** is a crossed-out speaker in Play.
+- **Cut away the rest** is now Delete outside trim.
+
+Loop, Roll, Echo, Mix and the loop editor are done with their own rework.
+
+Checked: type check, tests, build; every panel above on an emulated iPhone 13, with no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

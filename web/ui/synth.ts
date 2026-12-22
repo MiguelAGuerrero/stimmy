@@ -15,7 +15,7 @@
 
 import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, knobPosition, noteName, knobValue, layerHold, longestRelease, MAX_LAYERS, mutate, FILTERS, FX_GROUPS, PRESET_FAMILIES, PRESETS, effects, effectsTail, LONGEST_TAIL, stopEffects, type Effects, type FxKnob, shotLength, shotNotes, voice, WAVES, type FilterType, type Layer, type LayerKnob, type Recipe, type Wave } from "../audio/synth.ts";
 import { BAR_CHOICES, midiOf, newPhrase, noteAt, phraseBars, phraseLength, phraseNotes, placeNote, ROWS, SCALES, setStrength, stepSeconds, stepsOf, stretchNote, withBars, GATE, type Bars, type Made, type Note, type Phrase, type Scale } from "../sources/phrase.ts";
-import { icon } from "./icons.ts";
+import { icon, iconMarkup } from "./icons.ts";
 import { sheet } from "./shell.ts";
 import { masterOf } from "../audio/master.ts";
 
@@ -90,13 +90,13 @@ export function createSynth(hooks: SynthHooks): Synth {
         <button type="button" role="radio" data-kind="phrase">♪ Phrase</button>
       </div>
       <div class="shot-part">
-        <button type="button" class="pad"><span>✦</span>Tap to hear it</button>
+        <button type="button" class="pad" aria-label="Play">${iconMarkup("play")}</button>
         <div class="synth-wave"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="shot-wave"/></svg><span class="len shot-len"></span></div>
         <h4>Start from</h4>
         <div class="presets"></div>
         <div class="chips"><button type="button" class="chip act dice">⚄ Dice</button><button type="button" class="chip act mutate">≈ Mutate</button></div>
         <div class="knobs" data-group="sound"></div>
-        <h4>Layers <span class="aside">each note sounds them all</span></h4>
+        <h4>Layers</h4>
         <div class="synth-line layer-line"><div class="seg small layers grow" role="radiogroup" aria-label="Layer"></div>
           <button type="button" class="icon-button add-layer" aria-label="Add a layer">+</button><button type="button" class="icon-button remove-layer" aria-label="Remove this layer">−</button></div>
         <h4>Tone</h4>
@@ -105,7 +105,7 @@ export function createSynth(hooks: SynthHooks): Synth {
         <div class="knobs" data-group="tone"></div>
         <h4>Pitch</h4>
         <div class="knobs" data-group="pitch"></div>
-        <h4 class="unison-head">Unison <span class="aside">copies, spread in pitch</span></h4>
+        <h4 class="unison-head">Unison</h4>
         <div class="knobs" data-group="unison"></div>
         <h4>Shape <span class="aside shape-len"></span></h4>
         <svg class="env" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"><path class="env-others"/><path class="env-fill"/><path class="env-line"/></svg>
@@ -123,24 +123,22 @@ export function createSynth(hooks: SynthHooks): Synth {
           <span class="lane-label">Strength</span>
           <div class="strengths" aria-label="Strength of each step's notes: drag up or down"></div>
         </div>
-        <p class="synth-hint">Tap to place a note · drag right to hold it · tap a note to remove it. Strength sets how loud a step is, and how hard the scene feels it.</p>
         <div class="synth-wave"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="phrase-wave"/></svg><span class="len phrase-len"></span></div>
       </div>
       <div class="fx-part">
-        <p class="fx-label">Effects · on the whole sound, every layer</p>
-        <h4>Chorus <span class="aside">copies swaying, wider and thicker</span></h4>
+        <p class="fx-label">Effects</p>
+        <h4>Chorus</h4>
         <div class="knobs" data-group="chorus"></div>
-        <h4>Delay <span class="aside">echoes in time, left and right</span></h4>
+        <h4>Delay</h4>
         <div class="knobs" data-group="delay"></div>
-        <h4>Reverb <span class="aside">a room around it</span></h4>
+        <h4>Reverb</h4>
         <div class="knobs" data-group="reverb"></div>
       </div>
     </div>
     <form class="synth-keep" hidden>
       <h4>Keep as a sound</h4>
       <label class="keep-name"><span>Name</span><input class="name" required maxlength="60" autocomplete="off"></label>
-      <label class="keep-check loop-check"><input type="checkbox" class="loop"><span>Loop when played<small>Cut on the bar, so it repeats in time.</small></span></label>
-      <p class="keep-note">Marked from its notes: a beat at each, a hold for each long one, at its strength. Its recipe is kept, to open and change again.</p>
+      <label class="keep-check loop-check"><input type="checkbox" class="loop"><span>Loop when played</span></label>
       <div class="keep-actions"><button type="button" class="cancel">Cancel</button><button type="submit" class="add">Add to Sounds</button></div>
     </form>`;
   document.body.append(root);
@@ -568,7 +566,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     keySelect.value = String(phrase.key);
     $<HTMLElement>(".octave").textContent = `oct ${phrase.octave}`;
     root.querySelectorAll<HTMLElement>("[data-bars]").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.bars! === phrase.bars)));
-    $<HTMLElement>(".tempo").textContent = `♩ ${Math.round(60 / hooks.period())} · the project's tempo`;
+    $<HTMLElement>(".tempo").textContent = `♩ ${Math.round(60 / hooks.period())}`;
     title();
     drawGrid();
     drawPhraseWave();

@@ -102,7 +102,6 @@ export function knobRows(use: EntryUse, ui: Ui, set: (knobs: Record<string, Form
       head: [el("span", "knob-name", spec.label ?? knob), ...(spec.whole ? [el("span", "fixed-badge", "fixed")] : [])],
       set: (value, final) => (final || ui.live ? write(spec.whole ? Math.round(value) : +value.toFixed(3)) : undefined),
     });
-    if (spec.about !== undefined) control.element.title = spec.about;
     box.append(control.element);
   }
   return box;
@@ -113,7 +112,7 @@ function smallButton(label: string, aria: string, then: () => void, className = 
   const b = el("button", className, label);
   b.type = "button";
   b.setAttribute("aria-label", aria);
-  b.title = aria;
+  if (className === "step-button") b.title = aria;
   b.addEventListener("click", then);
   return b;
 }
@@ -127,7 +126,6 @@ function onlyRow(step: Step, ui: Ui, set: (step: Step) => string | undefined, pa
   pick.append(new Option("every copy", ""));
   for (const [name, entry] of entriesIn(ui.registry, "select")) {
     const option = new Option(name, name, false, typeof where === "object" && where.use === name);
-    option.title = entry.about;
     pick.append(option);
   }
   pick.append(new Option("a formula …", "~", false, where !== undefined && typeof where !== "object"));
@@ -182,7 +180,6 @@ export function stepRow(step: Step, ui: Ui, at: { index: number; count: number }
     fold.setAttribute("aria-expanded", String(!now));
   });
   if (isEntryUse(step)) {
-    head.title = entryOf(step.use, ui.registry).about;
     card.append(knobRows(step, ui, (knobs) => edit.set({ ...step, knobs }), path));
   } else if (isMoveStep(step)) {
     const body = el("div", "knobs");
@@ -209,10 +206,9 @@ export function stepRow(step: Step, ui: Ui, at: { index: number; count: number }
 /** What a copy holds, or a root: an entry's use, an arrangement, or a shape. */
 export function madeBody(made: Made, ui: Ui, set: (made: Made) => string | undefined, path: string): HTMLElement {
   if (isEntryUse(made)) {
-    const entry = entryOf(made.use, ui.registry);
     const looks = shapeBody(made, ui, set, path);
     if (looks !== undefined) return looks;
-    return el("div", "made", el("p", "made-about", el("b", "", made.use), ` ${entry.about}`), knobRows(made, ui, (knobs) => set({ ...made, knobs }), path));
+    return el("div", "made", el("p", "made-about", el("b", "", made.use)), knobRows(made, ui, (knobs) => set({ ...made, knobs }), path));
   }
   if (isArrangement(made)) return arrangementBody(made, ui, (a) => set(a), path);
   const shape = made as ShapeMade;
@@ -518,7 +514,7 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
   const button = (label: string, title: string, then: () => void) => {
     const b = el("button", "chip act", label);
     b.type = "button";
-    b.title = title;
+    b.ariaDescription = title;
     b.addEventListener("click", then);
     tools.append(b);
   };
@@ -560,7 +556,7 @@ export function addPanel(context: ComponentsContext): HTMLElement {
   const chip = (label: string, title: string, iconName: Parameters<typeof icon>[0], then: () => void) => {
     const b = el("button", "chip lib", icon(iconName), label);
     b.type = "button";
-    b.title = title;
+    b.ariaDescription = title;
     b.addEventListener("click", then);
     return b;
   };

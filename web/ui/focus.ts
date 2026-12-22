@@ -26,7 +26,7 @@ import { switched } from "./compose.ts";
 import { el } from "./dom.ts";
 import { effectMoved, effectSwitched, hasLink, USUAL_LINKS, withEffect, withLink, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
-import { icon } from "./icons.ts";
+import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl } from "./number.ts";
 import { ARRANGEMENT_BUDGET, effectProperties, entryOf, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isMoveStep, pathName, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
 
@@ -104,7 +104,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const chip = (label: string | Node, title: string, then: () => void, className = "", colour?: string): HTMLButtonElement => {
     const b = el("button", `focus-chip ${className}`.trim());
     b.type = "button";
-    b.title = title;
+    b.ariaDescription = title;
     if (colour !== undefined) b.append(Object.assign(el("span", "focus-dot"), { style: `background:${colour}` }));
     b.append(label);
     b.addEventListener("click", then);
@@ -343,15 +343,22 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             }, "add"));
           }
           for (const other of hooks.others()) row.append(chip(other.label, `Choose ${other.label}`, () => hooks.chooseEntity(other.name), "ghost"));
-          body.append(row, el("p", "focus-hint", names.length > 1 ? "Done to the finished picture, in this order." : "The whole scene: what is done to its finished picture."));
+          body.append(row);
           break;
         }
         row.append(chip(el("span", "", "＋ Add"), "Add a shape, a layout of copies or a composition from the library", () => go({ at: "adding" }), "add"));
+        // Its own shapes, to edit by name as by touch; those an arrangement made are under its group's chip.
+        const own = Object.entries(definition.components ?? {}).filter(([component, use]) => use.made === undefined && component !== "" && use.kind !== "path");
+        for (const [component, use] of own.slice(0, 8)) {
+          const shape = chip(el("span", "", component), `Choose ${component}`, () => go({ at: "part", component }));
+          shape.prepend(icon(componentIcon(use.kind)));
+          row.append(shape);
+        }
         for (const group of Object.keys(definition.arrangements ?? {})) row.append(chip(groupLabel(definition, group), `Choose ${group}`, () => go({ at: "group", group })));
         for (const other of hooks.others()) row.append(chip(other.label, `Choose ${other.label}`, () => hooks.chooseEntity(other.name), "ghost"));
         const whole = hooks.root();
         if (whole !== undefined) row.append(chip(whole.effects === 0 ? "＋ Effect" : `Effects · ${whole.effects}`, "What is done to the whole scene's finished picture: a kaleidoscope, trails, bloom", () => hooks.chooseEntity(whole.name), whole.effects === 0 ? "add" : ""));
-        body.append(row, el("p", "focus-hint", "Touch something in the scene to edit it."));
+        body.append(row);
         break;
       }
       case "adding": {
@@ -438,7 +445,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const libChip = (name: string, about: string, then: () => void, preview?: Element) => {
           const b = el("button", "chip lib");
           b.type = "button";
-          b.title = about;
+          b.ariaDescription = about;
           if (preview !== undefined) b.append(preview);
           b.append(name);
           b.addEventListener("click", then);
@@ -620,7 +627,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const on = (chosen.weighted === true) === weighted && JSON.stringify(pattern.where) === JSON.stringify(chosen.where);
           const b = el("button", `focus-pattern${on ? " on" : ""}${weighted ? " fade" : ""}`, pattern.label);
           b.type = "button";
-          b.title = pattern.about;
+          b.ariaDescription = pattern.about;
           b.addEventListener("click", () => setWhere(pattern.where, rename(pattern.name), weighted));
           return b;
         };
@@ -754,7 +761,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             scale: spec.range ?? (spec.type === "angle" ? { min: -180, max: 180 } : { min: Math.min(-200, spec.rest), max: Math.max(200, spec.rest) }),
             home: hooks.registry.effects![use.kind]!.properties[key]!.rest,
             key: `focus-effect:${name}/${key}`,
-            head: [Object.assign(el("span", "knob-name", label), { title: spec.about ?? "" })],
+            head: [el("span", "knob-name", label)],
             set: (value) => edit(withProperty(hooks.definition(), `${name}.${key}`, { rest: whole ? Math.round(value) : value, ...(spec.range === undefined ? {} : { range: spec.range }) })),
           }).element);
         }
@@ -794,8 +801,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           }
         }
         const { rows, all } = hooks.part(component);
-        if (rows.length === 0) body.append(el("p", "focus-hint", "Nothing moves it now."));
-        else body.append(el("div", "focus-sub", "What moves it"));
+        if (rows.length > 0) body.append(el("div", "focus-sub", "What moves it"));
         for (const row of rows) {
           const share = row.max > row.min ? Math.min(1, Math.max(0, (row.value - row.min) / (row.max - row.min))) : 0.5;
           const track = el("span", "focus-track", Object.assign(el("i", ""), { style: `width:${(share * 100).toFixed(0)}%` }));

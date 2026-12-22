@@ -199,21 +199,20 @@ export interface Sounds {
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
   container.innerHTML = `
     <div class="sounds-bar">
-      <button type="button" class="even" title="Even out: bring the sounds close in loudness" aria-label="Even out" hidden><span class="label">Even out</span></button>
-      <button type="button" class="make" title="Make a sound in the synthesizer" aria-label="Make a sound"><span class="label">Make</span></button>
+      <button type="button" class="even" title="Even out" aria-label="Even out" hidden><span class="label">Even out</span></button>
+      <button type="button" class="make" title="Make a sound" aria-label="Make a sound"><span class="label">Make</span></button>
       <button type="button" class="import icon-button" aria-label="Import a sound" title="Import a sound"></button>
       <input type="file" accept="${ACCEPT}" hidden>
       <p class="status" role="status"></p>
     </div>
-    <p class="kit-empty" hidden>No sounds in this kit yet: import or make one, or tick some under ⋯.</p>
     <p class="kept" hidden></p>
     <p class="hint" hidden>No sound? Check the silent switch.</p>
     <div class="empty" hidden>
       <div class="empty-art"></div>
-      <p>Sounds can move the circle.</p>
       <div class="empty-actions">
         <button type="button" class="import-too">Import</button>
         <button type="button" class="make-too">Make one</button>
+        <button type="button" class="from-library" hidden>Library</button>
         <button type="button" class="example">Wind-up</button>
       </div>
     </div>
@@ -221,8 +220,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     <div class="clip-top">
       <button type="button" class="back" aria-label="Back to Sounds">‹<span class="back-word"> Sounds</span></button>
       <span class="clip-title"></span>
-      <button type="button" class="remake" title="Remake: open it in the synthesizer to change it" aria-label="Remake in the synthesizer" hidden></button>
-      <button type="button" class="preview" title="Play it over the whole scene">▶ Preview</button>
+      <button type="button" class="remake" title="Remake" aria-label="Remake in the synthesizer" hidden></button>
+      <button type="button" class="preview" title="Preview">▶ Preview</button>
     </div>
     <div class="clip" hidden></div>`;
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
@@ -233,6 +232,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   importToo.prepend(icon("import"));
   $<HTMLButtonElement>(".example").prepend(icon("play"));
   importToo.addEventListener("click", () => importButton.click());
+  $<HTMLButtonElement>(".from-library").addEventListener("click", () => {
+    const menu = $<HTMLButtonElement>(".kit-menu-button");
+    if (menu.ariaExpanded !== "true") menu.click();
+  });
   // The empty state's Import follows the head's, which is off while the store opens.
   new MutationObserver(() => (importToo.disabled = importButton.disabled)).observe(importButton, { attributes: true, attributeFilter: ["disabled"] });
   const file = $<HTMLInputElement>("input[type=file]");
@@ -673,7 +676,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const note = $<HTMLElement>(".kept");
     note.hidden = store === undefined || store.persistent() || sounds.length === 0;
     // Most browsers keep a site's storage between visits without promising to (45.L1).
-    note.textContent = store?.memory ? "Kept for this visit only: this browser can't store sounds." : "This browser may clear them if space runs low.";
+    note.textContent = store?.memory ? "Kept for this visit only" : "May be cleared if space runs low";
   };
   /** The chosen sound's clip, brought into view: on a phone it is below the drawer's fold (45.L4). */
   const reveal = () => revealIn($<HTMLElement>(".clip"));
@@ -778,10 +781,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     if (chosen === undefined) open(false);
     $<HTMLElement>(".clip-title").textContent = sounds.find((sound) => sound.id === chosen)?.name ?? "";
     $<HTMLButtonElement>(".remake").hidden = sounds.find((sound) => sound.id === chosen)?.made === undefined;
-    $<HTMLElement>(".empty").hidden = sounds.length > 0;
     // Evening out needs a set: two sounds at least, in the loaded kit if there is one.
     evenButton.hidden = evenSet().length < 2;
-    evenButton.title = kits.loaded() === undefined ? "Even out: bring the sounds close in loudness" : `Even out: bring ${kits.loaded()!.name}'s sounds close in loudness`;
     for (const id of rows.keys()) if (!sounds.some((sound) => sound.id === id)) {
       rows.get(id)!.row.remove();
       rows.delete(id);
@@ -790,7 +791,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const allKits = kits.all();
     const kit = kits.loaded();
     const inView = new Set(padSounds(kit, sounds.map((sound) => sound.id)));
-    $<HTMLElement>(".kit-empty").hidden = kit === undefined || inView.size > 0 || sounds.length === 0;
+    // Empty, or a kit with nothing in it yet: the ways to fill it, the library's own sounds among them (the kit's menu ticks them).
+    $<HTMLElement>(".empty").hidden = inView.size > 0;
+    $<HTMLElement>(".from-library").hidden = sounds.length === 0;
+    $<HTMLElement>(".example").hidden = sounds.length > 0;
     kits.choose(chosen);
     // Rows in the kit's order, the rest after, hidden.
     const order = [...padSounds(kit, sounds.map((sound) => sound.id)), ...sounds.map((sound) => sound.id).filter((id) => !inView.has(id))];

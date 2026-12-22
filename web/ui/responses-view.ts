@@ -242,9 +242,8 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
   const legend = el("div", "legend");
   for (const input of played) legend.append(el("span", "", el("i", "given"), plain(input)));
   legend.append(el("span", "", el("i", "answer"), row.parameter));
-  if (handles.length > 0 && editable) legend.append(el("span", "", el("i", "handle"), "drag to change"));
   box.append(legend);
-  if (!editable && handles.length > 0) box.append(el("p", "note", "This scene gives it its own way of being fed: that is changed in the scene."));
+  if (!editable && handles.length > 0) box.append(el("p", "note", "Set in the scene"));
   const said = el("p", "refused");
   said.hidden = true;
   box.append(said);
