@@ -1569,6 +1569,8 @@
         .mark-bar [role="group"] { align-items: center; height: 44px; gap: 0; padding: 0 2px; }
         .mark-bar .transport-tools { border-left: 0; }
         .mark-bar .zoom-tools { margin-left: auto; }
+        /* Trim has Fit's place in the row: zooming out ends at the same. */
+        .mark-bar .fit { display: none; }
         .mark-bar .edit-tools { display: none; }
         .mark-bar [role="group"]:not(.job-actions) button { width: 34px; min-width: 0; height: 36px; min-height: 36px; padding: 0; }
         .mark-bar [role="group"]:not(.job-actions) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1583,12 +1585,8 @@
           .mark-bar .wave-tools { margin: 0 2px; padding: 1px; }
         }
         /* The job's own actions, in words, a row of their own. */
-        /* Trim, beside the selection's times, only while a part is selected. */
-        .selection-bar.whole label { display: none; }
-        .selection-bar .trim { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin-left: auto; padding: 0 14px; background: #2b3258; border: 1px solid #8a9aff; border-radius: var(--r2); }
-        .selection-bar .trim:disabled { display: none; }
-        .selection-bar .trim .icon { color: #ffd35a; }
-        .selection-bar .trim svg.icon { display: block; width: 18px; height: 18px; }
+        /* The selection's times: only while there are edges to move. */
+        .selection-bar.whole { display: none; }
         .mark-bar .job-actions { order: 2; flex-basis: 100%; height: auto; gap: 8px; padding: 0; border: 0; }
         .mark-bar .job-actions button { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 0 8px; gap: 8px; background: #1c1f30; border-color: #2e3250; border-radius: var(--r2); }
         .mark-bar .job-actions .label { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1604,7 +1602,7 @@
         .selection-bar label { white-space: nowrap; }
         .selection-bar input { width: 4em; }
         .selection-bar .sel-length { white-space: nowrap; }
-        .selection-bar:not(.whole) .sel-length { display: none; }
+        @media (max-width: 360px) { .selection-bar .sel-length { display: none; } }
       }
       .selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 6px; font-size: 12px; }
       .selection-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }

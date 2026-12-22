@@ -254,12 +254,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const toolbar = $<HTMLElement>(".mark-bar");
   // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
   const JOBS: Record<string, string> = {
-    play: "wave lanes", speed: "wave lanes", "loop-toggle": "wave lanes", "select-tool": "wave", "hand-tool": "wave",
+    play: "wave lanes", speed: "wave lanes", "loop-toggle": "wave lanes", "select-tool": "wave", "hand-tool": "wave", trim: "wave",
     "edit-lane": "lanes", "clear-lane": "lanes", wand: "lanes", record: "lanes", "add-point": "lanes", marker: "wave lanes", snap: "wave lanes", out: "wave lanes", in: "wave lanes", fit: "wave lanes",
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
   // On a phone, Undo and Redo stand in the sound's title bar; Trim silence and
-  // Clear all behind its ⋯ menu; and Trim beside the selection's times, on the wave. A larger screen keeps them in the toolbar. The title bar is the sounds panel's: it places these.
+  // Clear all behind its ⋯ menu; and Trim in the row of tools, after Select and Hand. A larger screen keeps them in the toolbar. The title bar is the sounds panel's: it places these.
   const titleTools = document.createElement("div");
   titleTools.className = "title-tools";
   titleTools.innerHTML = `<button type="button" class="more" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">${iconMarkup("more")}</button>
@@ -310,9 +310,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const phoneNow = window.matchMedia(PHONE).matches;
     if (phoneNow) titleTools.prepend(undoButton, redoButton);
     else editTools.prepend(undoButton, redoButton);
-    if (phoneNow) selectionBar.append(trimButton);
+    if (phoneNow) handButton.after(trimButton);
     else silenceButton.before(trimButton);
-    undoButton.tabIndex = redoButton.tabIndex = trimButton.tabIndex = phoneNow ? 0 : -1;
+    undoButton.tabIndex = redoButton.tabIndex = phoneNow ? 0 : -1;
     showMore(false);
   };
   window.matchMedia(PHONE).addEventListener("change", placeEditTools);
