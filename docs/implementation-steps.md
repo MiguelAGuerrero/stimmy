@@ -3058,6 +3058,16 @@ Checked: type check, tests (two new), build; on an emulated iPhone 13 and at 140
 
 Checked: type check, tests (fourteen new), build; on an emulated iPhone 13 at 390 and 320 px and at 1280 px, a drag marked, drawn, typed, undone and played; at 390 px, a circle linked to it moved by a finger in the scene and on the pad, and by a loop of one. Not tried on a real phone. Not built: a tap's place in a sound; gestures of more than one finger.
 
+### Step 219: switching effects off and on leaves nothing behind (the owner: "Toggling on and off the effects mid-preview causes some glitches")
+
+With the effects switched off in Edit, pieces of the kaleidoscope stayed at the sides of the scene, cut off in straight lines. Since step 209 each pass draws, and clears, only the lit box: what an effect had drawn outside it stayed on the canvas wherever the browser gives a canvas back uncleared, and in the pictures off screen, which the next effect in a stack reads.
+
+- **A pass also covers where its target was drawn before** (`covering`, `web/render/effects.ts`): the last time for a picture off screen, the last four for the screen, as a browser shows two or three pictures in turn. A wide window still draws little else.
+- **How long a trail may still be seen is counted as it fades**, so one cut short by a link is not left standing.
+- **The Effects button is seen at once**, paused or at rest.
+
+Checked: type check, tests (one new), build. Drawn in Chromium (WebGL), on a canvas kept between frames and one that is not, and compared with the same scene on a fresh canvas: effects off, on, stacked and cut short left up to 59,000 of 60,000 pixels wrong before, none after. On an emulated iPhone 13, Kaleidoscope and Comets, switched running and paused. Not tried on a real phone, nor on WebGPU.
+
 ## Not built yet, or open
 
 | Item | Status |

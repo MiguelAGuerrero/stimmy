@@ -751,6 +751,8 @@ function setHidden(name: string, hide: boolean): void {
   if (name === world.root) effectsLent = false;
   if (hide) hidden.add(name);
   else hidden.delete(name);
+  // Seen at once, even paused or at rest.
+  needsDraw = true;
   showPanels();
 }
 /** Whether the scene view draws an entity: in Play every one; in Edit, not one hidden or under one hidden. */
@@ -3030,6 +3032,7 @@ function select(name: string): void {
     hidden.add(world.root!);
     effectsLent = false;
   }
+  needsDraw = true;
   focusBar?.set({ at: "none" });
   // Lanes are armed on one entity: choosing another puts them down.
   if (lanesArmed.targets.length > 0 && lanesArmed.entity !== name) {
