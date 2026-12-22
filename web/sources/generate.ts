@@ -89,6 +89,8 @@ export const PRESETS: readonly { readonly name: string; readonly generator: Gene
 export const consumes = (gen: Generator): boolean => gen.runs.kind === "held" && gen.order !== "repeat";
 
 const isHold = (target: Target) => "entity" in target;
+/** Which note an act starts, changes or stops: where it landed is no part of it, as a stop landed nowhere. */
+const noteOf = ({ target, owner }: Act) => ("entity" in target ? `e\u0000${target.entity}\u0000${target.input}\u0000${owner}` : `s\u0000${target.source}\u0000${owner}`);
 const stepStrength = (gen: Generator, k: number) => gen.steps.length === 0 ? 1 : gen.steps[((k % gen.steps.length) + gen.steps.length) % gen.steps.length]!;
 /** When step `k` comes, from `anchor`: odd steps `swing` late. */
 const stepAt = (gen: Generator, anchor: number, k: number) => anchor + k * gen.rate + (k % 2 === 1 ? gen.swing * gen.rate : 0);
@@ -116,7 +118,7 @@ export function notesOf(heard: readonly Heard[]): Note[] {
   const notes: { target: Target; owner: string; start: number; end?: number; values: { at: number; value: number }[] }[] = [];
   const open = new Map<string, (typeof notes)[number]>();
   for (const { act, at } of heard) {
-    const key = `${JSON.stringify(act.target)}\u0000${act.owner}`;
+    const key = noteOf(act);
     const held = open.get(key);
     if (act.down && held !== undefined && isHold(act.target)) {
       held.values.push({ at, value: act.value ?? 1 });

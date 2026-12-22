@@ -43,10 +43,11 @@
 // value (live.ts): what is worked out from it runs as nodes, and the copies'
 // properties are set by them.
 
-import type { Link, Node, Shape } from "../core/index.ts";
+import type { Link, Node, Property, Shape } from "../core/index.ts";
 import { evaluate, FUNCTIONS, hash, type Formula, type Scope } from "./formula.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
 import type { ComponentUse, PropertyKind, Registry } from "./entity.ts";
+import { ownOf, type OrderMade, type Reach } from "./reach.ts";
 
 /** A knob of a library entry: its default and range, and whether it is a whole number (a count). */
 export interface KnobSpec {
@@ -180,6 +181,8 @@ export type ArrangementRoot = (Arrangement | EntryUse) & {
   readonly path?: PathSettings;
   /** The draw layer of what it makes, unless a shape says its own. */
   readonly layer?: number;
+  /** For each input its expressions hear, which copies hear it and when (src/scene/reach.ts): all of them at once unless said. */
+  readonly reach?: Readonly<Record<string, Reach>>;
 };
 
 /**
@@ -201,7 +204,7 @@ export const PATH = "path";
 export const pathName = (arrangement: string): string => `${arrangement} (path)`;
 
 /** How the library files an entry, by what it makes: a step (place, turn, vary), a shape, or a whole composition. */
-export type EntryGroup = "place" | "turn" | "vary" | "motion" | "select" | "shape" | "composition";
+export type EntryGroup = "place" | "turn" | "vary" | "motion" | "select" | "who" | "order" | "shape" | "composition";
 
 /** A library entry: a name's meaning, as data (docs/components-plan.md, "The library"). */
 export interface LibraryEntry {
@@ -209,7 +212,7 @@ export interface LibraryEntry {
   readonly label?: string;
   readonly group: EntryGroup;
   readonly knobs?: Readonly<Record<string, KnobSpec>>;
-  readonly makes: Step | Made | SelectMade;
+  readonly makes: Step | Made | SelectMade | OrderMade;
   /** False for a layout whose copies do not follow one another along a path (a sunflower's seeds): no guide is drawn for it. */
   readonly guide?: false;
 }
@@ -222,7 +225,7 @@ export const COPY_NUMBERS = ["i", "n", "t", "u", "depth", "hash"] as const;
 
 const FRAME = ["x", "y", "angle", "scale"] as const;
 
-type Any = Step | Made | SelectMade;
+type Any = Step | Made | SelectMade | OrderMade;
 export const isEntryUse = (made: Any): made is EntryUse => "use" in made;
 export const isArrangement = (made: Any): made is Arrangement => "count" in made;
 export const isShapeMade = (made: Any): made is ShapeMade => "kind" in made;
@@ -361,6 +364,14 @@ interface Making {
   readonly emit: Emit;
   /** What is driven, by the part of the group it is on (`controlsOf`); none when nothing is. */
   readonly live?: ReadonlyMap<object, Driven>;
+  /** Properties each of the root's copies has for itself (`ownOf`), in place of the control's: what a reach plays a copy at a time. */
+  own?: ReadonlySet<string>;
+}
+
+/** What is driven, as copy `i` reads it: its own version of what it has for itself. */
+function ownLive(live: ReadonlyMap<object, Driven>, root: string, i: number, own: ReadonlySet<string>): ReadonlyMap<object, Driven> {
+  const mine = (all: Readonly<Record<string, Live>>) => Object.fromEntries(Object.entries(all).map(([key, value]) => [key, own.has(value.ref) ? { ref: ownOf(root, i, value.ref), at: value.at } : value]));
+  return new Map([...live].map(([part, { knobs, place, values }]) => [part, { knobs: mine(knobs), place: mine(place), values: mine(values) }]));
 }
 
 /** The controls driven on one part of a group: knobs of an entry's use, its place and how far along (a path), or a shape's properties. */
@@ -638,7 +649,9 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   const parent = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [`parent.${key}`, value]));
   // Its copies moved on along its path: each placed where the copy `along` of the way on was, wrapping round.
   const on = sums.multiply(along, count);
+  const all = making;
   for (let i = 0; i < count; i++) {
+    if (depth === 0 && all.own !== undefined && all.live !== undefined) making = { ...all, live: ownLive(all.live, all.root, i, all.own) };
     const at_ = on === 0 ? i : sums.remainder(sums.add(i, on), count);
     const numbers = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth, hash: hash(i + depth * 7919 + atRest(env.numbers.i ?? 0) * 104729) };
     const values: Record<string, Val> = { ...env.values, ...HOME };
@@ -809,6 +822,8 @@ export interface Arranged {
   readonly controls: Record<string, ComponentUse>;
   readonly nodes: Record<string, Node>;
   readonly links: readonly Link[];
+  /** What each copy has for itself, by the control's property it stands for (`ownOf`). */
+  readonly own: Readonly<Record<string, Property>>;
 }
 
 /**
@@ -816,13 +831,16 @@ export interface Arranged {
  * ..." for each copy, down to its shapes (and a pivot for each copy whose
  * place moves), and the nodes and links its moves run on. Every formula is
  * worked out here, once; the components' place and properties are rests.
+ * Of what is `driven`, a copy reads its own version of what is `each`: any
+ * control of its steps or of what it holds, but not the group's path itself.
  */
-export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false): Arranged {
-  const { parent, layer: _layer, path } = use;
+export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: (property: string) => boolean = () => false): Arranged {
+  const { parent, path } = use;
   let made = madeOf(use);
   let controls = controlsOf(name, use, registry);
   const moving = controls.some((control) => control.use !== undefined && control.slots.some((slot) => driven(`${control.component}.${slot.property}`)));
   let live: Map<object, Driven> | undefined;
+  const own_: Record<string, Property> = {};
   if (moving) {
     // Each part its own object, so what is driven is found by the part it is on.
     made = JSON.parse(JSON.stringify(made)) as Made;
@@ -836,10 +854,16 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
         const part = live.get(slot.part) ?? { knobs: {}, place: {}, values: {} };
         part[slot.of][slot.key] = { ref, at: slot.kind.rest };
         live.set(slot.part, part);
+        // The group's path, and the knobs of a composition it is, are the group's: worked out before there are copies.
+        if (slot.part !== made && each(ref)) {
+          const { type, rest, range } = slot.kind;
+          own_[ref] = { rest, ...(type === undefined ? {} : { type }), ...(range === undefined ? {} : { range }) } as Property;
+        }
       }
     }
   }
   const making = makingFor(registry, name, use, FUNCTIONS, live);
+  if (Object.keys(own_).length > 0) making.own = new Set(Object.keys(own_));
   // A group of copies has a path, an unseen component they are nested in (docs/path-plan.md): one shape alone has none.
   const isPath = resolvesToArrangement(made, registry);
   const own = Object.fromEntries(controls.flatMap(({ component, use: control }) => (control === undefined ? [] : [[component, parent === undefined || control.parent !== undefined ? control : { ...control, parent }]])));
@@ -848,12 +872,12 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   const along = live?.get(made)?.place.along ?? path?.along ?? 0;
   make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making, undefined, undefined, along);
   const { [pathName(name)]: _path, ...inside } = own;
-  return { components: making.out, controls: inside, nodes: making.nodes, links: making.links };
+  return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_ };
 }
 
 /** What a root makes, without where it sits. */
 function madeOf(root: ArrangementRoot): Made {
-  const { parent: _parent, layer: _layer, path: _path, ...made } = root;
+  const { parent: _parent, layer: _layer, path: _path, reach: _reach, ...made } = root;
   return made as Made;
 }
 
@@ -1045,8 +1069,8 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
   const { at, shape } = slot.opens;
   const opened = { ...shape, properties: { ...shape.properties, [property]: rest } };
   if (at.length > 0) return setAt(root, at, opened) as ArrangementRoot;
-  const { parent, layer } = root;
-  return { ...opened, ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }) } as unknown as ArrangementRoot;
+  const { parent, layer, path, reach } = root;
+  return { ...opened, ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) } as unknown as ArrangementRoot;
 }
 
 /** Whether a made thing is, once its entry uses are followed, an arrangement (copies) rather than one shape. */
@@ -1079,7 +1103,7 @@ const STEADY: Functions = { ...FUNCTIONS, hash: { fn: () => 0.5 } };
 /** An arrangement root resolved: its entry uses followed down to the arrangement, with the knobs they gave; undefined for what is not one. */
 function resolveArrangement(root: ArrangementRoot, registry: Registry, functions: Functions): { arrangement: Arrangement; knobs: Record<string, number>; count: number; making: Making } | undefined {
   const making = makingFor(registry, "guide", root, functions);
-  const { parent: _parent, layer: _layer, path: _path, ...rest } = root;
+  const { parent: _parent, layer: _layer, path: _path, reach: _reach, ...rest } = root;
   let made = rest as Made;
   let knobs: Record<string, number> = {};
   for (let k = 0; k < 64 && isEntryUse(made); k++) {

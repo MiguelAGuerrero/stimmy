@@ -8,11 +8,11 @@
 // gives its own signals, which are not acts. So a loop that records acts
 // records causes, and plays a sound again by starting it again.
 
-import type { Hand } from "./ui/hand.ts";
+import type { Hand, Place } from "./ui/hand.ts";
 
-/** What an act acts on: an entity's input, held or let go, or a source, started or stopped. */
+/** What an act acts on: an entity's input, held or let go (`place`, where on it the touch landed), or a source, started or stopped. */
 export type Target =
-  | { readonly entity: string; readonly input: string }
+  | { readonly entity: string; readonly input: string; readonly place?: Place }
   | { readonly source: string };
 
 export interface Act {
@@ -61,7 +61,7 @@ export function createActs(hand: Hand, source: (name: string, down: boolean, val
     const target = act.target;
     if (passes !== undefined && !passes(act)) {
       // Held back: not done, but still heard (a loop records what the person did).
-    } else if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down, act.value);
+    } else if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down, act.value, target.place);
     else source(target.source, act.down, act.value ?? 1, act.effect === true, act.echo ?? 0);
     for (const listener of listeners) listener(act);
   };
@@ -75,7 +75,7 @@ export function createActs(hand: Hand, source: (name: string, down: boolean, val
       passes = gate;
     },
     hand: {
-      set: (entity, input, owner, down, value) => apply({ target: { entity, input }, down, owner, ...(value === undefined ? {} : { value }) }),
+      set: (entity, input, owner, down, value, place) => apply({ target: { entity, input, ...(place === undefined ? {} : { place }) }, down, owner, ...(value === undefined ? {} : { value }) }),
       read: (entity, input) => hand.read(entity, input),
       isHeld: (entity, input) => hand.isHeld(entity, input),
       releaseAll: () => hand.releaseAll(),

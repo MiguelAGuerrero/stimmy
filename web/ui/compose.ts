@@ -419,10 +419,10 @@ function childName(made: Made): string {
   return isEntryUse(made) ? made.use : isShapeMade(made) ? made.kind : "group";
 }
 
-/** A root without where it is nested and its layer, and a way to put them back. */
+/** A root without where it is nested, its layer, its path and who answers it, and a way to put them back. */
 function unrooted(root: ArrangementRoot): { made: Made; back: (made: Arrangement | EntryUse) => ArrangementRoot } {
-  const { parent, layer, path, ...made } = root;
-  return { made: made as Made, back: (next) => ({ ...next, ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(path === undefined ? {} : { path }) }) };
+  const { parent, layer, path, reach, ...made } = root;
+  return { made: made as Made, back: (next) => ({ ...next, ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) }) };
 }
 
 /**
@@ -470,8 +470,9 @@ export function selected(step: Step, where: Formula | EntryUse | undefined): Ste
 /** A definition as written, to keep: what its arrangements made, and the nodes and links their moves run on, left out (expanding makes them again). */
 export function unmade(definition: EntityDefinition): EntityDefinition {
   if (definition.arrangements === undefined) return definition;
+  const { reached: _reached, ...written } = definition;
   return {
-    ...definition,
+    ...written,
     components: Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined)),
     nodes: Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id))),
     links: definition.links.filter((link) => !isMadeNode(link.from)),

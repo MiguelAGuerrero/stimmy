@@ -2926,6 +2926,18 @@ Two expressions on one property add up; they did not influence each other, and o
 
 Checked: type check, tests (seven new, `test/motion-links.test.ts`), build. On an emulated iPhone 13: a gear that breathes, a hold linked to how much (the breath measured in Play: 26 to 30 px at rest, 26 to 50 px held), a pulse added, undone, redone, unlinked, a driver in hand linked, kept over a reload; a drive's own push. At 1400 px, from a lane. No page errors. Not tried on a real phone.
 
+### Step 208: who answers a touch, and in what order: a wave from the finger (the owner: "if I touch the middle, components closest to the point of interaction will respond, and then over time the rest of the components from a growing radius would respond")
+
+`tap ripple` had its order written into it: always from the group's middle, whatever was touched. Now a group says, for each input, **who** answers it and in what **order**, and what the copies do is ordinary expressions, which cannot tell they were picked or delayed. Mockup `docs/mockups/who-and-order.html`.
+
+- **In the engine** (`src/scene/reach.ts`): `reach` on an arrangement, by input: `{ who, order, over }`. Each is a library entry (`touched`, `near`, `next`, `random`, any selector such as `every other`; `touch wave`, `from middle`, `inward`, `around`, `in turn`, `scattered`) or a formula of the copy and the touch. Each copy hears the input for itself, late by its place in the order, and plays each expression that hears it for itself (`Spread`). What a touch gives is kept from its landing, so a hold travels whole. Everyone, together, is as no reach and costs nothing more.
+- **Where the finger lands** goes with a tap and a hold (`Signal.place`, `by`): from the scene, from the pad, and in a loop, an echo or a roll, as it is part of what an act acts on (`Target.place`, `web/acts.ts`). Two fingers send two waves (`web/ui/hand.ts` gives each owner's hold).
+- **In Edit**, a group has a **Played** section (`web/ui/reach.ts`): tap or hold; Who, Order and Does (swell, flash, colour, jump, leave), each choice a tile that plays it on the group's own copies; and how long it takes to cross. The first thing the copies do answers as a wave from the finger. A choice made plays once. Touching a group that has this plays it from there rather than going into what it holds, which the crumbs and Holds still do. `near` has a ring in the scene to drag.
+- **Apply's tap ripple and burst** put these on (`PLAYED_MOTIONS`), a wave from the finger. The steps of step 202 stay in the library, for scenes that have them.
+- **On the pad**, the zone of a group that answers this way is a small map of its copies: where it is touched is where the touch lands, and every touch shows where it did, a loop's too.
+
+Checked: type check, tests (`test/reach.test.ts`, `test/played.test.ts`, places through hand and loop), build, bench (node counts unchanged). On an emulated iPhone 13: a wave from the middle and from an edge, by tap and by hold, from the scene and from the pad; the ring dragged; a loop of two taps in two places; tap ripple, burst, undo. No page errors. Not tried on a real phone. Not yet: waves across separate shapes or a repeated entity's copies, over a library composition such as Sunflower, or in a path nested in a group.
+
 ## Not built yet, or open
 
 | Item | Status |

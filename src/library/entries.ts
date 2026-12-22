@@ -218,6 +218,23 @@ const MOTION: Readonly<Record<string, LibraryEntry>> = {
   },
 };
 
+/**
+ * Who answers an input a group hears, and in what order (src/scene/reach.ts):
+ * formulas of a copy and of the touch. Any selector says who too.
+ */
+const REACH: Readonly<Record<string, LibraryEntry>> = {
+  touched: { group: "who", about: "the copy touched", makes: { where: "i == nearest" } },
+  near: { group: "who", about: "the copies near the touch", knobs: { reach: { default: 80, min: 5, max: 2000 } }, makes: { where: "(x - tx) ^ 2 + (y - ty) ^ 2 <= reach ^ 2" } },
+  next: { group: "who", about: "one copy, the next each time", makes: { where: "i == tap % n" } },
+  random: { group: "who", about: "a share of the copies, others each time", knobs: { share: { default: 0.3, min: 0, max: 1 } }, makes: { where: "hash(i * 5 + 1 + tap * 7919) < share" } },
+  "touch wave": { group: "order", about: "a circle growing from the touch: the nearest first", makes: { order: "sqrt((x - tx) ^ 2 + (y - ty) ^ 2) / (2 * far)" } },
+  "from middle": { group: "order", about: "outward from the middle", makes: { order: "sqrt(x * x + y * y) / far" } },
+  inward: { group: "order", about: "from the edge to the middle", makes: { order: "1 - sqrt(x * x + y * y) / far" } },
+  around: { group: "order", about: "clockwise from the top", makes: { order: "(x * x + y * y > 0.01) * ((atan2(x, -y) / tau) % 1)" } },
+  "in turn": { group: "order", about: "one after another", makes: { order: "t" } },
+  scattered: { group: "order", about: "in no order, the same each time", makes: { order: "hash(i * 3 + 1)" } },
+};
+
 /** Selectors: which copies a step acts on, as its `where` (docs/stack-plan.md). Indexes count from 1, as the copies' names do. */
 const SELECT: Readonly<Record<string, LibraryEntry>> = {
   "every other": {
@@ -413,7 +430,7 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
 /** Every entry, by name: one name, one entry, whatever it makes. */
 export const ENTRIES: Readonly<Record<string, LibraryEntry>> = (() => {
   const all: Record<string, LibraryEntry> = {};
-  for (const group of [PLACE, TURN, VARY, MOTION, SELECT, SHAPES, COMPOSITIONS]) {
+  for (const group of [PLACE, TURN, VARY, MOTION, REACH, SELECT, SHAPES, COMPOSITIONS]) {
     for (const [name, entry] of Object.entries(group)) {
       if (Object.hasOwn(all, name)) throw new Error(`two library entries are called "${name}"`);
       all[name] = entry;

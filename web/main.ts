@@ -18,6 +18,7 @@ import { createPicture, effectsNow, type EffectNow } from "./render/effects.ts";
 import { createPace } from "./render/pace.ts";
 import { createHand } from "./ui/hand.ts";
 import { decorateIcons, icon } from "./ui/icons.ts";
+import { withReach } from "./ui/reach.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
@@ -341,7 +342,7 @@ function shapeThings(): Thing[] {
     if (!live.hears.includes(tap) && !live.hears.includes(hold)) continue;
     const copy = world.copies[name];
     if (copy === undefined) {
-      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name] });
+      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? {} : { map: () => reachedCopies(live) }) });
       continue;
     }
     if (groups.has(copy.group)) continue;
@@ -350,6 +351,16 @@ function shapeThings(): Thing[] {
     things.push({ key: `group:${copy.group}`, name: `${group.label ?? copy.group} ×${group.copies.length}`, entities: group.copies });
   }
   return things;
+}
+/** Where the copies are that hear a touch by who and order, from the entity's middle: a pad zone's map (src/scene/reach.ts). */
+function reachedCopies(live: LiveEntity): GuidePoint[] {
+  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  const groups = new Map(live.definition.reached?.inputs.map((one) => [one.arrangement, one]));
+  return [...groups.values()].flatMap((one) => {
+    const { x = 0, y = 0, angle = 0, scale = 1 } = places[one.path] ?? {};
+    const [cos, sin] = [Math.cos((angle * Math.PI) / 180) * scale, Math.sin((angle * Math.PI) / 180) * scale];
+    return one.copies.map((copy) => ({ x: x + copy.x! * cos - copy.y! * sin, y: y + copy.x! * sin + copy.y! * cos }));
+  });
 }
 /** Where the loaded kit's chip goes, first among the pad's modifiers: put in place once the Sounds panel makes it. */
 const kitChipSpot = document.createElement("span");
@@ -408,10 +419,12 @@ function signalsNow(): Signal[] {
     for (const input of GESTURES) {
       const root = world.root !== undefined && world.entities[world.root]!.hears.includes(input);
       if (!live.hears.includes(input) && !root) continue;
-      const value = hand.read(name, input);
-      if (name === selected) handNow[input] = value;
+      const holds = hand.read(name, input);
+      if (name === selected) handNow[input] = Math.max(0, ...holds.map((hold) => hold.value));
       // The root stands for the whole scene, so it hears a hand anywhere in it.
-      signals.push({ input, value, to: root && name !== world.root ? [name, world.root!] : [name] });
+      const to = root && name !== world.root ? [name, world.root!] : [name];
+      if (holds.length === 0) signals.push({ input, value: 0, to });
+      for (const { owner, value, place } of holds) signals.push({ input, value, to, by: owner, ...(place === undefined ? {} : { place }) });
     }
   }
   for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
@@ -1236,6 +1249,8 @@ function applyDragPreview(): void {
 }
 /** The arrangement whose path is being dragged, drawn brighter. */
 let guideDragging: string | undefined;
+/** How far "near" reaches while its ring is dragged. */
+let nearPreview: number | undefined;
 /** A guide: its lines, and the copies' centres marked on it. */
 interface Guide {
   readonly lines: readonly GuidePoint[][];
@@ -1437,7 +1452,7 @@ function drawGuides(): void {
   const placed = world.placed[selected]!;
   const places = layout(live!.definition, exposedValues(live!.entity, live!.state), LIBRARY);
   const toScreen = (x: number, y: number) => `${(centre.x + placed.x + x).toFixed(1)} ${(centre.y + placed.y + y).toFixed(1)}`;
-  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] }; knobs: { spot: string; knob: string; copy: number; label: string }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string; x: number; y: number; turn: [number, number]; component: string } }[] = [];
+  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] }; knobs: { spot: string; knob: string; copy: number; label: string }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string; x: number; y: number; turn: [number, number]; component: string }; near?: { x: number; y: number; r: number; scale: number } }[] = [];
   for (const name of names) {
     const root = liveRoot(live!, name);
     const frame = root === undefined ? undefined : placeOf(live!, name, root, places);
@@ -1503,8 +1518,15 @@ function drawGuides(): void {
         };
       }
     }
+    // Who answers is those near the touch: how near, round where it was last played.
+    let near: (typeof drawn)[number]["near"];
+    const heard = focus.at === "group" && focus.group === name ? focusBar?.hearing : undefined;
+    const who = heard === undefined ? undefined : live!.definition.arrangements![name]!.reach?.[heard]?.who;
+    if (typeof who === "object" && who.use === "near") {
+      near = { x: centre.x + placed.x + playedAt.x, y: centre.y + placed.y + playedAt.y, r: (nearPreview ?? Number(who.knobs?.reach ?? entryOf(who.use, LIBRARY).knobs!.reach!.default)) * frame.scale, scale: frame.scale };
+    }
     const path = (list: readonly GuidePoint[][]) => list.map((line) => `M${line.map(at).join("L")}`).join("");
-    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }), knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }) });
+    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }), knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }), ...(near === undefined ? {} : { near }) });
   }
   // A part chosen: ringed where it is.
   let partRing: { at: string; r: number } | undefined;
@@ -1513,7 +1535,7 @@ function drawGuides(): void {
     if (place !== undefined) partRing = { at: toScreen(place.x, place.y), r: Math.max(place.reach, 8) + 5 };
   }
   const bright = focus.at === "step";
-  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}${d.nested?.turn ?? ""}`).join(";");
+  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}${d.nested?.turn ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}`).join(";");
   if (key === guidesShown) return;
   guidesShown = key;
   const svg = (tag: string, attributes: Record<string, string>) => {
@@ -1539,7 +1561,7 @@ function drawGuides(): void {
     return [knob, svg("path", { ...at, class: "handle-turn", d: "M5.500 -2.500A6 6 0 1 0 6 1.500M6.500 -6.500V-2.500H2.500" })];
   };
   const children: Element[] = [];
-  for (const { name, lines, inner, slots, marks, first, acted, handles, knobs, count, nested } of drawn) {
+  for (const { name, lines, inner, slots, marks, first, acted, handles, knobs, count, nested, near } of drawn) {
     const all = [...(first === undefined ? marks : [first, ...marks]), ...slots];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
     const hit = svg("path", { class: "guide-hit", d: lines + inner + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
@@ -1566,6 +1588,16 @@ function drawGuides(): void {
         svg("path", { class: "handle-cross", d: `M${ox - 4} ${oy}h8M${ox} ${oy - 4}v8` }),
         ...turnHandle(turn, name, pathName(name)),
         svg("rect", { class: "handle scale", x: String(scale[0] - 7), y: String(scale[1] - 7), width: "14", height: "14", rx: "2", "data-arrangement": name, "data-handle": "scale" }),
+      );
+    }
+    if (near !== undefined) {
+      const [cx, cy] = [near.x.toFixed(1), near.y.toFixed(1)];
+      // Its handle on whichever side has room.
+      const [hx, hy] = inSight(near.x + (near.x + near.r > view.width - 18 ? -near.r : near.r), near.y);
+      group.append(
+        svg("circle", { class: "near-ring", cx, cy, r: near.r.toFixed(1), "data-scale": String(near.scale) }),
+        svg("circle", { class: "handle near", cx: hx.toFixed(1), cy: hy.toFixed(1), r: "11", "data-arrangement": name, "data-handle": "near" }),
+        svg("path", { class: "handle-cross", d: `M${hx - 5} ${hy}h10M${hx - 2} ${hy - 3}l-3 3l3 3M${hx + 2} ${hy - 3}l3 3l-3 3` }),
       );
     }
     if (nested !== undefined) {
@@ -1603,7 +1635,7 @@ function drawGuides(): void {
 guideMark.addEventListener("pointerdown", (event) => {
   const target = event.target as Element;
   const name = target.getAttribute?.("data-arrangement");
-  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "move" | "turn" | "scale" | "knob" | "count";
+  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "move" | "turn" | "scale" | "knob" | "count" | "near";
   const live = world.entities[selected];
   const root = name === null || name === undefined ? undefined : live?.definition.arrangements?.[name];
   // Picking, or aiming a driver from the tray: the touch is theirs.
@@ -1612,6 +1644,7 @@ guideMark.addEventListener("pointerdown", (event) => {
   event.stopPropagation();
   const entity = selected;
   const start = { x: event.clientX, y: event.clientY };
+  if (handle === "near") return dragNear(event, entity, name!);
   if (handle === "knob" || handle === "count") return dragKnob(event, entity, name!, root, handle, target);
   // A nested path's ↻ turns that path on every copy; its lines are touched, not dragged: a drag there would move the whole group.
   const component = target.getAttribute("data-component");
@@ -1680,7 +1713,11 @@ guideMark.addEventListener("pointerdown", (event) => {
     if (moved) return write(next(e), true);
     if (handle === "turn") focusBar?.ask();
     // A touch on the line, not a drag: as a touch on the scene there (a copy under it, its group or the copy).
-    if (handle === "line" && entity === selected) chooseAt(e.clientX, e.clientY);
+    if ((handle === "line" || handle === "move") && entity === selected) {
+      const release = playTouched(e.clientX, e.clientY);
+      if (release !== undefined) window.setTimeout(release, 80);
+      else if (handle === "line") chooseAt(e.clientX, e.clientY);
+    }
     needsDraw = true;
   };
   window.addEventListener("pointermove", move);
@@ -1727,6 +1764,56 @@ function dragNested(event: PointerEvent, entity: string, name: string, component
     if (moved) keep();
     else focusBar?.ask();
     needsDraw = true;
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}
+
+/** The ring round where the group was last played, dragged: how far "near" reaches (src/scene/reach.ts). */
+function dragNear(event: PointerEvent, entity: string, name: string): void {
+  const input = focusBar?.hearing;
+  const ring = guideMark.querySelector(".near-ring");
+  if (input === undefined || ring === null) return;
+  const box = guideMark.getBoundingClientRect();
+  const middle = { x: box.left + Number(ring.getAttribute("cx")), y: box.top + Number(ring.getAttribute("cy")) };
+  const scale = Number(ring.getAttribute("data-scale")) || 1;
+  const small = madeCount(world.entities[entity]!.definition, name) <= KNOB_LIVE_UP_TO;
+  let last = 0;
+  let asked = false;
+  const keep = () => {
+    const now = world.entities[entity]!.definition;
+    const reach = now.arrangements?.[name]?.reach?.[input];
+    if (typeof reach?.who !== "object" || last === 0) return;
+    const refused = tryRebuild(entity, { definition: withReach(now, name, input, { ...reach, who: { ...reach.who, knobs: { ...reach.who.knobs, reach: last } } }) });
+    if (refused !== undefined) console.warn(refused);
+  };
+  guideDragging = name;
+  const move = (e: PointerEvent) => {
+    last = Math.round(Math.min(2000, Math.max(5, Math.hypot(e.clientX - middle.x, e.clientY - middle.y) / scale)));
+    nearPreview = last;
+    guidesShown = "";
+    needsDraw = true;
+    if (!small || asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      keep();
+    });
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    guideDragging = undefined;
+    nearPreview = undefined;
+    guidesShown = "";
+    needsDraw = true;
+    if (last === 0) return;
+    keep();
+    focusBar?.refresh();
+    const release = pressGroup(playedAt);
+    if (release !== undefined) window.setTimeout(release, 80);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
@@ -1895,10 +1982,22 @@ focusBar = attachFocus({
     const scene = document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected);
     return selected === world.root || shapesCount() > 1 ? [scene, labelOf(selected)] : [scene];
   },
-  change: (definition) => {
+  racks: () => world.entities[selected]!.racks,
+  heard: () => {
+    const { tap, hold } = BINDINGS.touch;
+    return [...new Set([tap, hold, ...inputNames()])].flatMap((input) => {
+      const word = wordOf(input);
+      return word?.shape === undefined || word.shape === "direction" ? [] : [{ input, label: input === tap ? "tap" : input === hold ? "hold" : word.label, shape: word.shape }];
+    });
+  },
+  play: () => {
+    const release = pressGroup(playedAt);
+    if (release !== undefined) window.setTimeout(release, focusBar?.hearing === BINDINGS.touch.hold ? 700 : 80);
+  },
+  change: (definition, racks = world.entities[selected]!.racks) => {
     try {
       // What an edit takes away takes the links on it too.
-      const left = pruned(definition, world.entities[selected]!.racks, LIBRARY);
+      const left = pruned(definition, racks, LIBRARY);
       rebuildSized(selected, { definition: left.definition, racks: [...left.racks] });
       return undefined;
     } catch (error) {
@@ -1923,7 +2022,15 @@ focusBar = attachFocus({
     if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
     showPanels();
   },
-  moved: () => {
+  moved: (focus) => {
+    // Another group: not played yet, so its middle.
+    const group = focus.at === "group" ? `${selected}/${focus.group}` : undefined;
+    if (group !== undefined && group !== playedGroup) {
+      playedGroup = group;
+      const live = world.entities[selected]!;
+      const middle = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY)[pathName(group.slice(selected.length + 1))];
+      playedAt = { x: middle?.x ?? 0, y: middle?.y ?? 0 };
+    }
     guidesShown = "";
     markShown = "";
     needsDraw = true;
@@ -1956,7 +2063,15 @@ sceneView.addEventListener("pointerdown", (event) => {
   if (previewed()) return;
   const active = document.activeElement;
   if (active instanceof HTMLInputElement || active instanceof HTMLSelectElement) active.blur();
-  chooseAt(event.clientX, event.clientY);
+  const release = playTouched(event.clientX, event.clientY);
+  if (release === undefined) return chooseAt(event.clientX, event.clientY);
+  const up = () => {
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    release();
+  };
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 }, { capture: true });
 /** What a touch at (x, y) on the page lands on in the scene: a shape, or a path's line, and in a group what it is in it. */
 interface Touched {
@@ -2029,6 +2144,34 @@ function pathsOnScreen(group: string): { x: number; y: number; paths: { inner: r
 }
 /** Which copy of the chosen nested path was touched: the one its turn handle is on. */
 let touchedChain: readonly number[] = [];
+/** Where the chosen group was last played in Edit, from its entity's middle: what "near" reaches from (`drawGuides`). */
+let playedAt = { x: 0, y: 0 };
+let playedGroup = "";
+/** Play the chosen group at `place` through the input its section shows; returns what lets go, or undefined if no hand gives that input. */
+function pressGroup(place: { x: number; y: number }): (() => void) | undefined {
+  const input = focusBar?.hearing;
+  if (input === undefined || !GESTURES.includes(input)) return undefined;
+  playedAt = place;
+  const entity = selected;
+  // Not an act: a loop never records what is tried in Edit.
+  hand.set(entity, input, "edit", true, 1, place);
+  guidesShown = "";
+  needsDraw = true;
+  return () => hand.set(entity, input, "edit", false);
+}
+/** A touch at (x, y) on the page on the chosen group, where it says who answers: it plays there. What lets go, or undefined if it is not one. */
+function playTouched(clientX: number, clientY: number): (() => void) | undefined {
+  const focus = focusBar?.focus;
+  const input = focusBar?.hearing;
+  if (focus?.at !== "group" || input === undefined) return undefined;
+  if (world.entities[selected]!.definition.arrangements?.[focus.group]?.reach?.[input] === undefined) return undefined;
+  const hit = touchedAt(clientX, clientY);
+  if (hit?.entity !== selected || hit.group !== focus.group) return undefined;
+  const box = sceneView.getBoundingClientRect();
+  const centre = origin();
+  const placed = world.placed[selected]!;
+  return pressGroup({ x: clientX - box.left - centre.x - placed.x, y: clientY - box.top - centre.y - placed.y });
+}
 /** A touch at (x, y) on the page chooses, a level at a time: into what it lands on, or, outside, back out. */
 function chooseAt(clientX: number, clientY: number): void {
   if (focusBar === undefined) return;
@@ -2850,7 +2993,7 @@ attachGestures(canvas, acts.hand, {
     const centre = origin();
     const scale = viewScale();
     const at = world.placed[name]!;
-    return { x: centre.x + at.x * scale, y: centre.y + at.y * scale, reach: Math.max(reachNow(name) * scale, 1) };
+    return { x: centre.x + at.x * scale, y: centre.y + at.y * scale, reach: Math.max(reachNow(name) * scale, 1), scale };
   },
   hit: (x, y) => {
     // Where each entity is on screen: the scene's origin plus its position. A

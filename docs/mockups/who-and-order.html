@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who answers a tap, and when</title>
+<meta name="claude:search" content="A playable phone mockup of the stimmy scene editor. A honeycomb of 37 dots answers a tap or a hold: pick which dots answer, the order it travels through them and which expressions play, then touch the dots to try it. Dark editor look, with small animated tiles for each choice.">
+<style>
+:root{color-scheme:dark;--panel:#0d0e16;--raised:#141623;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8f9fff;--gold:#ffd27a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#05060a;color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+#app{height:100%;max-width:440px;margin:auto;display:flex;flex-direction:column;background:var(--panel);overflow:hidden;border-inline:1px solid var(--line)}
+#bar{flex:none;display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line)}
+#bar b{flex:1;font-weight:600}
+#play{height:44px;padding:0 18px;border-radius:8px;background:var(--accent);color:#0b0c14;font-weight:600}
+#scene{position:relative;flex:1 1 38%;min-height:210px;background:#000}
+canvas{display:block}
+#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#panel{flex:1 1 62%;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line);padding-bottom:20px}
+#crumb{margin:0;padding:12px 14px 0;color:var(--dim)}#crumb b{color:var(--text)}
+#chain{display:flex;align-items:center;gap:6px;padding:10px 14px 4px;overflow-x:auto;scrollbar-width:none}
+#chain i{flex:none;color:#5a6080;font-style:normal}
+.chip{flex:none;height:44px;padding:0 14px;border-radius:22px;background:var(--raised);border:1px solid var(--line2)}
+.chip[aria-pressed=true]{background:#2a2f5c;border-color:var(--accent)}
+h2{margin:0;padding:10px 14px 2px;font-size:14px;font-weight:600;color:var(--dim)}
+.tiles{display:flex;align-items:flex-start;gap:4px;padding:2px 14px 4px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
+.tile{flex:none;width:76px;text-align:center;font-size:13px;white-space:nowrap;color:var(--dim)}
+.tile canvas{width:68px;height:52px;margin:0 auto 2px;border-radius:12px;background:#07080e;border:1px solid var(--line2)}
+.tile[aria-pressed=true]{color:var(--text)}
+.tile[aria-pressed=true] canvas{border:2px solid var(--gold)}
+label{display:flex;align-items:center;gap:12px;padding:0 14px;height:44px}
+label span{width:52px;color:var(--dim)}label output{width:52px;text-align:right;font:14px ui-monospace,Menlo,monospace}
+input{flex:1;height:44px;margin:0;accent-color:var(--accent);touch-action:pan-y}
+#pad{flex:none;padding:12px;border-top:1px solid var(--line)}
+#zone{position:relative;height:190px;border:1px solid var(--accent);border-radius:14px;background:var(--raised);overflow:hidden;touch-action:none}
+#zone canvas{position:absolute;inset:0;width:100%;height:100%}
+#zone b{position:absolute;left:12px;top:8px;font-weight:600;pointer-events:none}
+body.playing #panel{display:none}body:not(.playing) #pad{display:none}
+@media(min-height:900px){#scene{flex-basis:44%}}
+</style>
+</head>
+<body>
+<main id="app">
+  <div id="bar"><button type="button" id="play">Play</button><b>Scene 1</b></div>
+  <div id="scene"><canvas id="view" role="img" aria-label="A honeycomb of 37 dots. Touch it to play."></canvas></div>
+  <div id="panel">
+    <p id="crumb">Scene 1 › <b>hex ×37</b></p>
+    <div id="chain" role="group" aria-label="What plays it"></div>
+    <h2>Who</h2><div class="tiles" id="who" role="group" aria-label="Who answers"></div>
+    <label id="nearRow"><span>Reach</span><input id="near" type="range" min="20" max="200" step="1"><output></output></label>
+    <label id="shareRow"><span>Share</span><input id="share" type="range" min="0.05" max="1" step="0.05"><output></output></label>
+    <h2>Order</h2><div class="tiles" id="order" role="group" aria-label="In what order"></div>
+    <label id="timeRow"><span>Over</span><input id="time" type="range" min="0.1" max="3" step="0.1"><output></output></label>
+    <h2>Expressions</h2><div class="tiles" id="does" role="group" aria-label="Expressions it plays"></div>
+  </div>
+  <div id="pad"><div id="zone"><canvas id="mini" role="img" aria-label="The honeycomb's zone. Touch where you want it to land."></canvas><b>hex</b></div></div>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s),clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),TAU=Math.PI*2,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const hash=n=>{const s=Math.sin(n*127.1+11.7)*43758.5453;return s-Math.floor(s)};
+// A honeycomb, `rings` cells out from its middle, each `gap` from the next.
+const hex=(rings,gap)=>{const out=[];for(let r=-rings;r<=rings;r++)for(let q=-rings;q<=rings;q++)if(Math.abs(q+r)<=rings)out.push({x:gap*(q+r/2),y:gap*r*.866});return out.map((c,i)=>({...c,i}))};
+const BIG=hex(3,44),SMALL=hex(2,10);
+const set={from:'tap',who:'all',order:'finger',does:['swell'],near:80,share:.3,time:.8};
+
+// The two halves of the choice: which copies, and when each. All pure.
+const WHO={
+  all:()=>true,
+  touched:(c,t,cs)=>c===nearest(cs,t),
+  near:(c,t,cs,s)=>Math.hypot(c.x-t.x,c.y-t.y)<=s.near,
+  'every other':c=>c.i%2===0,
+  next:(c,t,cs)=>c.i===t.n%cs.length,
+  random:(c,t,cs,s)=>hash(c.i+t.n*97)<s.share,
+};
+const far=cs=>Math.max(...cs.map(c=>Math.hypot(c.x,c.y)));
+const ORDER={ // 0 first, 1 last
+  together:()=>0,
+  finger:(c,t,cs)=>Math.hypot(c.x-t.x,c.y-t.y)/(2*far(cs)),
+  middle:(c,t,cs)=>Math.hypot(c.x,c.y)/far(cs),
+  inward:(c,t,cs)=>1-Math.hypot(c.x,c.y)/far(cs),
+  around:c=>c.x===0&&c.y===0?0:((Math.atan2(c.x,-c.y)/TAU)+1)%1,
+  'in turn':(c,t,cs)=>c.i/cs.length,
+  scattered:c=>hash(c.i*3+1),
+};
+const nearest=(cs,p)=>cs.reduce((a,c)=>Math.hypot(c.x-p.x,c.y-p.y)<Math.hypot(a.x-p.x,a.y-p.y)?c:a);
+const DOES=['swell','flash','colour','jump','leave'];
+const NAMES={finger:'from finger',middle:'from middle'};
+
+// A signal: a tap (over as it starts) or a hold (until it lifts), and what one copy hears of it: later, and only if picked.
+const TAP=.55;
+function level(sig,c,cs,now,s){
+  if(!WHO[s.who](c,sig,cs,s))return 0;
+  const wait=ORDER[s.order](c,sig,cs)*s.time,on=now-sig.t-wait;
+  if(on<0)return 0;
+  if(sig.kind==='tap')return on<.08?on/.08:Math.pow(clamp(1-(on-.08)/TAP,0,1),2);
+  const up=1-Math.exp(-on*5);
+  if(sig.end===undefined||now-sig.end-wait<0)return up;
+  return (1-Math.exp(-(sig.end-sig.t)*5))*Math.exp(-(now-sig.end-wait)*5);
+}
+let sigs=[],n=0;
+const send=p=>{const s={kind:set.from,t:performance.now()/1000,x:p.x,y:p.y,n:n++};sigs.push(s);if(sigs.length>12)sigs.shift();return s};
+
+function dot(g,c,v,does,r,k=1){
+  let x=c.x,y=c.y,R=r,h=218,a=1,l=78;
+  if(does.includes('swell'))R*=1+v*.8;
+  if(does.includes('flash'))l=42+v*53;
+  if(does.includes('colour'))h=218+v*140;
+  if(does.includes('jump'))y-=v*22*k;
+  if(does.includes('leave')){const d=Math.hypot(x,y)||1;x+=x/d*v*60*k;y+=y/d*v*60*k;a=1-v*.75}
+  g.globalAlpha*=a;g.fillStyle=`hsl(${h} 95% ${l}%)`;g.beginPath();g.arc(x,y,R,0,TAU);g.fill();g.globalAlpha/=a;
+}
+function fit(cv){const d=Math.min(devicePixelRatio||1,3),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return [g,w,h]}
+const scaleIn=(w,h)=>Math.min((w-50)/290,(h-50)/255);
+function paint(cv,now,edit){
+  const [g,w,h]=fit(cv);if(!w)return;const k=scaleIn(w,h);g.translate(w/2,h/2);g.scale(k,k);
+  const aim=last;
+  for(const c of BIG){let v=0;for(const s of sigs)v=Math.max(v,level(s,c,BIG,now,set));
+    g.globalAlpha=edit&&!WHO[set.who](c,aim,BIG,set)&&v===0?.28:1;dot(g,c,v,set.does,13)}
+  g.globalAlpha=1;
+  if(edit&&set.who==='near'){g.strokeStyle='#ffd27a';g.lineWidth=1.5/k;g.setLineDash([5/k,5/k]);g.beginPath();g.arc(aim.x,aim.y,set.near,0,TAU);g.stroke();g.setLineDash([]);
+    g.fillStyle='#0d0e16';g.beginPath();g.arc(aim.x+set.near,aim.y,9/k,0,TAU);g.fill();g.stroke()}
+}
+let last={x:0,y:0,n:0};
+// A touch on the scene, or on its zone, lands where the finger is.
+function touch(cv){
+  let sig,drag=false;const at=e=>{const r=cv.getBoundingClientRect(),k=scaleIn(r.width,r.height);return{x:(e.clientX-r.left-r.width/2)/k,y:(e.clientY-r.top-r.height/2)/k,k}};
+  cv.addEventListener('pointerdown',e=>{const p=at(e);cv.setPointerCapture(e.pointerId);
+    drag=cv.id==='view'&&set.who==='near'&&!playing&&Math.hypot(p.x-last.x-set.near,p.y-last.y)<26/p.k;
+    if(drag)return;last={x:p.x,y:p.y,n};sig=send(p)});
+  cv.addEventListener('pointermove',e=>{if(!drag)return;const p=at(e);set.near=clamp(Math.hypot(p.x-last.x,p.y-last.y),20,200);knobs()});
+  const up=()=>{if(sig&&sig.kind==='hold')sig.end=performance.now()/1000;sig=undefined;drag=false};
+  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+}
+let playing=false;touch($('#view'));touch($('#mini'));
+$('#play').onclick=()=>{playing=!playing;document.body.classList.toggle('playing',playing);$('#play').textContent=playing?'Edit':'Play'};
+
+// The tiles: each plays its own choice on a small honeycomb, over and over.
+const tiles=[];
+function row(id,key,names){
+  $(id).innerHTML=names.map(v=>`<button type="button" class="tile" data-v="${v}"><canvas></canvas>${NAMES[v]||v}</button>`).join('');
+  for(const b of $(id).children){tiles.push({cv:b.querySelector('canvas'),key,v:b.dataset.v});b.onclick=()=>{if(key!=='does')set[key]=b.dataset.v;else set.does=set.does.includes(b.dataset.v)?set.does.filter(d=>d!==b.dataset.v):[...set.does,b.dataset.v];last.n=n;marks();knobs();sigs=[];const s=send(last);if(s.kind==='hold')s.end=s.t+.6}}
+}
+row('#who','who',Object.keys(WHO));row('#order','order',Object.keys(ORDER));row('#does','does',DOES);
+$('#chain').innerHTML=['tap','hold'].map(v=>`<button type="button" class="chip" data-v="${v}">${v}</button>`).join('');
+for(const b of $('#chain').children)b.onclick=()=>{set.from=b.dataset.v;sigs=[];marks()};
+function marks(){for(const [id,key] of [['#who','who'],['#order','order'],['#does','does'],['#chain','from']])for(const b of $(id).children)b.setAttribute('aria-pressed',[].concat(set[key]).includes(b.dataset.v))}
+function knobs(){
+  $('#nearRow').hidden=set.who!=='near';$('#shareRow').hidden=set.who!=='random';$('#timeRow').hidden=set.order==='together'||set.who==='touched'||set.who==='next';
+  const lone=set.who==='touched'||set.who==='next';$('#order').hidden=lone;$('#order').previousElementSibling.hidden=lone;
+  for(const [id,say] of [['near',v=>Math.round(v)],['share',v=>Math.round(v*100)+'%'],['time',v=>v.toFixed(1)+' s']]){const i=$('#'+id);i.value=set[id];i.nextElementSibling.value=say(set[id])}
+}
+for(const id of ['near','share','time'])$('#'+id).oninput=e=>{set[id]=+e.target.value;knobs()};
+function tilePaint(t,now){
+  if(t.cv.offsetParent===null)return;const [g,w,h]=fit(t.cv);g.translate(w/2,h/2);
+  const every=1.8,turn=Math.floor(now/every),spots=[[-10,-8],[9,8],[12,-6],[-6,10]],p=spots[turn%4];
+  const s={who:'all',order:'together',does:['flash'],near:13,share:.35,time:.9,[t.key]:t.key==='does'?[t.v]:t.v};
+  if(t.key==='does')s.order='together';
+  const sig={kind:'tap',t:still?-.2:turn*every+.15,x:p[0],y:p[1],n:turn*5+3};
+  const at=still?0:now;
+  for(const c of SMALL){let v=still?(t.key==='who'?+WHO[t.v](c,sig,SMALL,s):t.key==='order'?1-.85*ORDER[t.v](c,sig,SMALL):.5):level(sig,c,SMALL,at,s);dot(g,c,v,s.does,3,.25)}
+}
+marks();knobs();
+function frame(){const now=performance.now()/1000;if(playing)paint($('#mini'),now,false);paint($('#view'),now,!playing);if(!playing)for(const t of tiles)tilePaint(t,now);requestAnimationFrame(frame)}
+frame();
+}
+</script>
+</body>
+</html>

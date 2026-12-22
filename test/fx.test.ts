@@ -78,7 +78,7 @@ test("the gate holds an act back from the hand, yet listeners hear it", () => {
   acts.listen((act) => heard.push(act));
   acts.gate((act) => act.down === false);
   acts.apply(hold(true));
-  assert.equal(hand.read("circle", "hit"), 0);
+  assert.deepEqual(hand.read("circle", "hit"), []);
   assert.equal(heard.length, 1);
 });
 

@@ -229,6 +229,13 @@
       .focus-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
       .focus-tools { display: flex; gap: 14px; margin-top: 10px; }
       /* A level (docs/mockups/nested-links.html): its sections, a row a property on one line, linked where it is (web/ui/link-rows.ts). */
+      /* A group's Played section (ui/reach.ts): each choice a tile that plays it. */
+      .played-name { margin: 8px 0 2px; font-size: 12px; color: var(--dim); }
+      .played-tiles { display: flex; gap: 4px; padding: 2px 0 4px; }
+      .played-tile { flex: none; min-width: 64px; padding: 0 2px; border: 0; background: none; color: var(--dim); font: inherit; font-size: 12px; white-space: nowrap; text-align: center; }
+      .played-tile canvas { display: block; box-sizing: border-box; width: 62px; height: 48px; margin: 0 auto 2px; border-radius: 10px; background: #0a0b12; border: 1px solid var(--line2); }
+      .played-tile.on { color: var(--text); }
+      .played-tile.on canvas { border-color: #ffd27a; box-shadow: 0 0 0 1px #ffd27a; }
       .level-section { margin: 0 0 var(--s3); }
       .level-name { margin: 0; padding: 2px 0; color: var(--dim); font-size: 12px; font-weight: 600; }
       .focus-crumb.below { color: var(--dim); }
@@ -280,6 +287,8 @@
       .guide-mark .guide-line.chosen { stroke-opacity: 0.8; stroke-width: 1.5; }
       .guide-mark .guide-line.chosen.here { stroke-opacity: 1; stroke-width: 2.5; }
       .guide-mark .handle-cross { stroke: #e4e6ff; stroke-width: 1.4; pointer-events: none; }
+      .guide-mark .near-ring { fill: #ffd27a0d; stroke: #ffd27a; stroke-width: 1.5; stroke-dasharray: 5 5; pointer-events: none; }
+      .guide-mark .handle.near { stroke: #ffd27a; cursor: ew-resize; }
       .guide-mark .handle-arm { stroke: var(--accent); stroke-opacity: 0.5; stroke-dasharray: 3 3; pointer-events: none; }
       .guide-mark .acted { fill: none; stroke: #fff; stroke-opacity: 0.7; stroke-dasharray: 3 3; stroke-width: 1.2; pointer-events: none; }
       .guide-mark .guide.bright .guide-line { stroke-opacity: 1; stroke-width: 1.6; }
@@ -390,6 +399,13 @@
         transition: background 0.12s, border-color 0.12s, box-shadow 0.12s; -webkit-touch-callout: none; }
       .pad-zone:focus-visible { box-shadow: 0 0 0 2px #8f96ff; }
       .zone-name { position: absolute; left: 12px; top: 9px; right: 12px; font-size: 14px; font-weight: 600; line-height: 1.2; pointer-events: none; }
+      /* A group whose copies answer by where a touch lands (src/scene/reach.ts): its zone a small map of them, a touch shown where it lands. */
+      .zone-map { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .zone-map path { stroke: #8f96ff; stroke-width: 7; stroke-linecap: round; opacity: 0.75; }
+      .zone-map path.fine { stroke-width: 3.5; }
+      .zone-map circle { fill: none; stroke: #fff; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: landed 0.6s ease-out forwards; }
+      @keyframes landed { from { transform: scale(0.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+      .pad-zone.mapped .zone-name { font-size: 12px; text-shadow: 0 0 4px #0b0c12, 0 0 4px #0b0c12; }
       .pad-zone:is(.looping, .rec) .zone-name { right: 72px; }
       /* Three across, a name has no room beside the ring: it lies over it. */
       .pad-zones.many .zone-name { right: 8px !important; z-index: 1; text-shadow: 0 0 4px #0b0c12, 0 0 4px #0b0c12; }

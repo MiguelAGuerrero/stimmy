@@ -12,7 +12,7 @@
 // until the finger lifts (web/bindings.ts).
 
 import { strengthOf, type Strength } from "../bindings.ts";
-import type { Hand } from "./hand.ts";
+import type { Hand, Place } from "./hand.ts";
 
 /** Seconds a finger stays down before its tap becomes a hold. */
 export const HOLD_AFTER = 0.25;
@@ -56,8 +56,8 @@ export interface GestureOptions {
   readonly hit: (x: number, y: number) => string | undefined;
   /** Told the entity a finger came down on, before it is tapped. */
   readonly onTouch?: (entity: string) => void;
-  /** Where an entity is and how far it reaches, in CSS pixels from the element's top left. */
-  readonly place: (entity: string) => { x: number; y: number; reach: number };
+  /** Where an entity is and how far it reaches, in CSS pixels from the element's top left, and how many of them a pixel of the scene is. */
+  readonly place: (entity: string) => { x: number; y: number; reach: number; scale: number };
   /** The inputs a tap and a hold give, and how strong a touch is (web/bindings.ts). */
   readonly touch: { readonly tap: string; readonly hold: string; readonly strength?: Strength };
 }
@@ -71,6 +71,8 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     input: string;
     landed: { x: number; y: number };
     place: { x: number; y: number; reach: number };
+    /** Where it landed, from the entity's middle: what a group's who and order read (src/scene/reach.ts). */
+    on: Place;
     /** The strength last given. */
     value: number;
   }
@@ -94,12 +96,13 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     const { tap, hold } = options.touch;
     const place = options.place(entity);
     const id = event.pointerId;
-    const finger: Finger = { entity, input: tap, landed, place, value: strength({ landed, place }, landed), timer: setTimeout(() => {
+    const on = { x: (landed.x - place.x) / place.scale, y: (landed.y - place.y) / place.scale };
+    const finger: Finger = { entity, input: tap, landed, place, on, value: strength({ landed, place }, landed), timer: setTimeout(() => {
       hand.set(entity, tap, owner(id), false);
       finger.input = hold;
-      hand.set(entity, hold, owner(id), true, finger.value);
+      hand.set(entity, hold, owner(id), true, finger.value, on);
     }, HOLD_AFTER * 1000) };
-    hand.set(entity, tap, owner(id), true, finger.value);
+    hand.set(entity, tap, owner(id), true, finger.value, on);
     fingers.set(id, finger);
   });
 
@@ -110,7 +113,7 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     const value = strength(finger, at(event));
     if (Math.abs(value - finger.value) < STRENGTH_STEP) return;
     finger.value = value;
-    hand.set(finger.entity, finger.input, owner(event.pointerId), true, value);
+    hand.set(finger.entity, finger.input, owner(event.pointerId), true, value, finger.on);
   });
 
   const lift = (event: PointerEvent) => {
