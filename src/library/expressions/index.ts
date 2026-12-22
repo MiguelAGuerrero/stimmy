@@ -203,8 +203,8 @@ export const DRIVES = {
   about: "pushed, it speeds up; let go, it coasts to a stop",
   label: "drives",
   inputs: {
-    by: { shape: "level", default: 0, about: "what pushes it, for as long as it lasts" },
-    tap: { shape: "moment", default: 0, about: "a shove: as much speed as half a second of pushing, as hard as the tap" },
+    by: { shape: "level", default: 0, label: "pushed by", about: "what pushes it, for as long as it lasts" },
+    tap: { shape: "moment", default: 0, label: "shoved by", about: "a shove: as much speed as half a second of pushing, as hard as the tap" },
     push: { shape: "level", default: 1, min: 0, max: 4, about: "how hard it speeds up" },
     rise: { shape: "level", default: 1.5, min: 0, max: 4, about: "seconds a hold takes to push fully; at 0 it does at once" },
     drag: { shape: "level", default: 0.6, min: 0, max: 4, about: "how soon it slows; at 0 it never stops" },

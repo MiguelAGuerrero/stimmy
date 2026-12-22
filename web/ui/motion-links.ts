@@ -1,0 +1,136 @@
+// A motion's controls as things to link (docs/mockups/drives.html): what
+// breathes can change how hard a drive pushes, and a drive's speed its own
+// drag, each by an amount (`BehaviourUse.adds`, src/scene/entity.ts).
+//
+// What feeds an input whole (`in`) reads here as an amount of 1 over 0; once
+// its amount is changed, or something else is added, it is written so.
+//
+// All pure, for the tests: the rows are web/ui/link-rows.ts, the page's edits
+// in web/main.ts.
+
+import { inputShape, isBehaviour, type BehaviourAdd, type BehaviourUse, type EntityDefinition, type ExpressionInput, type RackDefinition, type Registry, type Shape } from "../../src/scene/index.ts";
+
+/** One input of a motion, as its row shows it. */
+export interface Control {
+  readonly port: string;
+  readonly label: string;
+  readonly shape: Shape;
+  /** Its own value, under what is added. */
+  readonly value: number;
+  /** Where its slider goes; none for what is only played (`by`, a beat). */
+  readonly range?: { readonly min: number; readonly max: number; readonly home: number };
+}
+
+const inputsOf = (behaviour: string, registry: Registry): Readonly<Record<string, ExpressionInput>> => registry.expressions?.[behaviour]?.inputs ?? {};
+
+export function controlsOf(use: BehaviourUse, registry: Registry): Control[] {
+  return Object.entries(inputsOf(use.behaviour, registry)).map(([port, input]) => {
+    const own = use.in?.[port];
+    const value = typeof own === "number" ? own : own !== undefined || typeof input === "string" ? 0 : input.default;
+    const ranged = typeof input !== "string" && input.min !== undefined && input.max !== undefined;
+    return { port, label: (typeof input === "string" ? undefined : input.label) ?? port, shape: inputShape(input), value, ...(ranged ? { range: { min: input.min!, max: input.max!, home: input.default } } : {}) };
+  });
+}
+
+/** What plays `port`, each with its amount. */
+export function fedBy(use: BehaviourUse, port: string): readonly BehaviourAdd[] {
+  const own = use.in?.[port];
+  return [...(typeof own === "string" ? [{ from: own, amount: 1 }] : []), ...(use.adds?.[port] ?? [])];
+}
+
+const withAdds = (use: BehaviourUse, port: string, adds: readonly BehaviourAdd[]): BehaviourUse => {
+  const { adds: all, ...rest } = use;
+  const next = Object.fromEntries(Object.entries({ ...all, [port]: adds }).filter(([, list]) => list.length > 0));
+  return { ...rest, ...(Object.keys(next).length === 0 ? {} : { adds: next }) };
+};
+
+/** `use` with `from` added to `port`. */
+export const addsTo = (use: BehaviourUse, port: string, from: string, amount: number): BehaviourUse => withAdds(use, port, [...(use.adds?.[port] ?? []), { from, amount }]);
+
+/** `use` with its own value for `port`, what feeds it whole made an amount over that. */
+export function setBase(use: BehaviourUse, port: string, value: number): BehaviourUse {
+  return withAdds({ ...use, in: { ...use.in, [port]: value } }, port, fedBy(use, port));
+}
+
+/** `use` with `from` on `port` at `amount`. */
+export function setAdd(use: BehaviourUse, port: string, from: string, amount: number, registry: Registry): BehaviourUse {
+  const own = use.in?.[port] === from ? setBase(use, port, controlsOf(use, registry).find((c) => c.port === port)!.value) : use;
+  return withAdds(own, port, (own.adds?.[port] ?? []).map((add) => (add.from === from ? { ...add, amount } : add)));
+}
+
+/** `use` with `from` no longer on `port`. */
+export function cutFrom(use: BehaviourUse, port: string, from: string, registry: Registry): BehaviourUse {
+  if (use.in?.[port] === from) {
+    const { [port]: _, ...rest } = use.in;
+    // One it must be fed is left at rest.
+    return { ...use, in: typeof inputsOf(use.behaviour, registry)[port] === "string" ? { ...rest, [port]: 0 } : rest };
+  }
+  return withAdds(use, port, (use.adds?.[port] ?? []).filter((add) => add.from !== from));
+}
+
+/**
+ * The input a motion is played on: a beat, the one that takes moments (a
+ * shove of a drive), anything else its first of another shape (a push).
+ */
+export function playPort(behaviour: string, shape: Shape, registry: Registry): string | undefined {
+  const ports = Object.entries(inputsOf(behaviour, registry));
+  const takes = ports.find(([, input]) => (inputShape(input) === "moment") === (shape === "moment"));
+  return (takes ?? (shape === "moment" ? undefined : ports[0]))?.[0];
+}
+
+/** What a motion gives another's control: a drive's speed, as its place grows for as long as it goes; else its first output. */
+export const givesOf = (rack: string, behaviour: string, registry: Registry): string => `${rack}.${behaviour === "drives" ? "speed" : Object.keys(registry.expressions![behaviour]!.outputs)[0]!}`;
+
+/** Whether a motion can change a control: not one that goes round for ever (spins), or moves in degrees or toward a colour. */
+export const changesControls = (behaviour: string): boolean => !["spins", "swing", "tint"].includes(behaviour);
+
+/** A link's starting amount on a control: enough to feel, from what it is usually at. */
+export const controlAmount = (control: Control): number => (control.range === undefined ? 1 : +(Math.abs(control.range.home) || (control.range.max - control.range.min) / 4).toPrecision(2));
+
+/** What its amount slider spans, either way of zero. */
+export const controlSpan = (control: Control, amount: number): number => Math.max(control.range === undefined ? 2 : control.range.max - control.range.min, Math.abs(amount) * 1.5);
+
+/** The rack whose output `from` names, if it is one's. */
+export const rackOf = (definition: EntityDefinition, from: string): string | undefined => Object.keys(definition.racks ?? {}).find((rack) => from.startsWith(`${rack}.`));
+
+/** The motions `rack` plays, by name, with the controls it is on. */
+export function playedBy(definition: EntityDefinition, rack: string): { readonly rack: string; readonly port: string }[] {
+  return Object.entries(definition.racks ?? {}).flatMap(([other, use]) => (!isBehaviour(use) ? [] : Object.keys({ ...use.in, ...use.adds }).filter((port) => fedBy(use, port).some((add) => add.from.startsWith(`${rack}.`))).map((port) => ({ rack: other, port }))));
+}
+
+/**
+ * `after`, an edit of `before` that took racks or links away, without what
+ * they leave behind: a say in a control from a motion that has gone, and a
+ * motion that only played one that no longer hears it.
+ */
+export function tidied(before: EntityDefinition, after: EntityDefinition, racks: readonly string[]): { definition: EntityDefinition; racks: readonly string[] } {
+  let kept: Record<string, RackDefinition> = { ...after.racks };
+  const gone = Object.keys(before.racks ?? {}).filter((rack) => !Object.hasOwn(kept, rack));
+  let changed = false;
+  for (let more = true; more; ) {
+    more = false;
+    for (const [rack, use] of Object.entries(kept)) {
+      if (!isBehaviour(use)) continue;
+      let left = use;
+      for (const [port, adds] of Object.entries(use.adds ?? {})) {
+        const stay = adds.filter((add) => !gone.some((g) => add.from.startsWith(`${g}.`)));
+        if (stay.length < adds.length) left = withAdds(left, port, stay);
+      }
+      if (left !== use) {
+        kept[rack] = left;
+        more = changed = true;
+      }
+    }
+    for (const [rack, use] of Object.entries(kept)) {
+      if (!isBehaviour(use) || use.moves.length > 0 || use.events !== undefined) continue;
+      const others = (definition: EntityDefinition) => playedBy(definition, rack).filter((p) => p.rack !== rack).length;
+      const read = JSON.stringify([after.nodes, after.links, after.exposes.events, Object.entries(kept).filter(([other]) => other !== rack)]).includes(`"${rack}.`);
+      if (others(before) === 0 || read) continue;
+      const { [rack]: _, ...rest } = kept;
+      kept = rest;
+      gone.push(rack);
+      more = changed = true;
+    }
+  }
+  return changed ? { definition: { ...after, racks: kept }, racks: racks.filter((rack) => !gone.includes(rack)) } : { definition: after, racks };
+}

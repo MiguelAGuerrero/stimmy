@@ -257,7 +257,7 @@ function hearsOf(definition: EntityDefinition, feed: Patch | undefined, racks: r
     // A behaviour played straight by a scene's input (a hold, a beat, one sound's marks): a bare name
     // that is none of the entity's own nodes, properties or parameters.
     if (use !== undefined && isBehaviour(use)) {
-      for (const from of Object.values(use.in ?? {})) {
+      for (const from of [...Object.values(use.in ?? {}), ...Object.values(use.adds ?? {}).flatMap((adds) => adds.map((add) => add.from))]) {
         if (typeof from !== "string" || /[.=]/.test(from)) continue;
         if (Object.hasOwn(definition.nodes ?? {}, from) || Object.hasOwn(definition.properties ?? {}, from) || Object.hasOwn(definition.racks ?? {}, from)) continue;
         heard.add(from);

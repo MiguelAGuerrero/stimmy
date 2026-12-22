@@ -232,14 +232,15 @@
       .level-section { margin: 0 0 var(--s3); }
       .level-name { margin: 0; padding: 2px 0; color: var(--dim); font-size: 12px; font-weight: 600; }
       .focus-crumb.below { color: var(--dim); }
-      .focus-bar .num { display: grid; grid-template-columns: 78px minmax(0, 1fr) 64px 40px; align-items: center; column-gap: 8px; margin: 0; min-height: 44px; }
-      .focus-bar :is(.num-head, .num-track) { display: contents; }
-      .focus-bar :is(.num-end, .num-gap, .num-arrow) { display: none; }
-      .focus-bar .num :is(.knob-name, .row-tag-name) { grid-column: 1; grid-row: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .focus-bar .num-rail { grid-column: 2; grid-row: 1; }
-      .focus-bar .num-field { grid-column: 3; grid-row: 1; width: 64px; height: 32px; padding: 0 6px; }
-      .focus-bar .num-why { grid-column: 1 / -1; }
-      .focus-bar .fixed-badge { display: none; }
+      :is(.focus-bar, .controls) .num { display: grid; grid-template-columns: 78px minmax(0, 1fr) 64px 40px; align-items: center; column-gap: 8px; margin: 0; min-height: 44px; }
+      :is(.focus-bar, .controls) :is(.num-head, .num-track) { display: contents; }
+      :is(.focus-bar, .controls) :is(.num-end, .num-gap, .num-arrow) { display: none; }
+      :is(.focus-bar, .controls) .num :is(.knob-name, .row-tag-name) { grid-column: 1; grid-row: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      :is(.focus-bar, .controls) .num-rail { grid-column: 2; grid-row: 1; }
+      :is(.focus-bar, .controls) .num-field { grid-column: 3; grid-row: 1; width: 64px; height: 32px; padding: 0 6px; }
+      :is(.focus-bar, .controls) .num-why { grid-column: 1 / -1; }
+      :is(.focus-bar, .controls) .fixed-badge { display: none; }
+      .controls > .linked-row > select.pick { margin-bottom: var(--s2); }
       .row-link { grid-column: 4; grid-row: 1; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 20px; background: none; color: var(--dim); font: inherit; }
       .row-link[aria-expanded="true"] { background: #2a2050; color: #fff; }
       .row-link.here { height: 32px; border-radius: 16px; background: var(--c); color: #0b0c14; font-size: 12.5px; font-weight: 600; }

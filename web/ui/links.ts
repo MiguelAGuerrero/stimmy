@@ -20,8 +20,9 @@
 //
 // All pure, for the tests: the tray and the Inspector (web/ui/tray.ts) build DOM.
 
-import { componentProperties, expandRepeats, isBehaviour, isMapping, type BehaviourMove, type BehaviourUse, type EntityDefinition, type MappingUse, type Registry, type Shape } from "../../src/scene/index.ts";
+import { isBehaviour, isMapping, type BehaviourMove, type BehaviourUse, type EntityDefinition, type MappingUse, type Shape } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
+import { playedBy, tidied } from "./motion-links.ts";
 
 /** What a tray chip gives. */
 export type Driver =
@@ -30,7 +31,7 @@ export type Driver =
   | { readonly kind: "sound"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "shared"; readonly rack: string }
   /** A motion of another entity, copied: entities do not share nodes, so a motion touched onto another is its own. */
-  | { readonly kind: "copy"; readonly use: Pick<BehaviourUse, "behaviour" | "in" | "knobs"> };
+  | { readonly kind: "copy"; readonly use: Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> };
 
 /** The library's motions the tray offers, in its order: `follows`, `ramp`, `accumulates` and `eases` are building blocks, not motions. */
 export const MOTIONS = ["spins", "breathes", "tremble", "pulse", "swell", "drives", "swing", "tint"] as const;
@@ -49,7 +50,7 @@ export interface Defaults {
 const SHARE: Readonly<Record<string, number>> = { spins: 0.1, breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, drives: 0.3, follows: 0.5, swing: 1, tint: 1 };
 
 /** A behaviour's expression, its inputs and its knobs, for a driver on `component`; undefined where it cannot be played. */
-export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "behaviour" | "in" | "knobs"> | undefined {
+export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> | undefined {
   if (driver.kind === "shared") return undefined;
   if (driver.kind === "copy") return driver.use;
   if (driver.kind === "input" || driver.kind === "sound") {
@@ -168,15 +169,11 @@ function baseOf(knob: Knob): number {
   return knob.type === "angle" ? 360 : 1;
 }
 
-/** Whether a property says how big something is: a length with ends (a place has none), or a scale. */
-const isSize = (property: string, { type, max }: { readonly type: string; readonly max?: number }) => property.endsWith(".scale") || (type === "length" && max !== undefined);
-
 /** A link's starting amount on `knob`: a share of `baseOf`; a drive turns a whole turn a second at speed 1. */
 export function startingAmount(behaviour: string, knob: Knob): number {
   // Its swing is in degrees already.
   if (behaviour === "swing" && knob.type === "angle") return 1;
-  // A breath on a size is slow, so it takes more of it to be seen.
-  const share = behaviour === "drives" && goesRound(knob) ? 1 : behaviour === "breathes" && isSize(knob.property, knob) ? 0.2 : SHARE[behaviour] ?? 0.25;
+  const share = behaviour === "drives" && goesRound(knob) ? 1 : SHARE[behaviour] ?? 0.25;
   const amount = share * baseOf(knob);
   return +amount.toPrecision(2);
 }
@@ -265,40 +262,6 @@ export function withAmount(definition: EntityDefinition, rack: string, knob: Kno
   return { ...definition, racks: { ...definition.racks, [rack]: { ...use, moves } } };
 }
 
-/**
- * `after`, an edit of `before`, its links on a size changed as much as the
- * size was: what breathes by a fifth of a shape still does once it is made
- * five times as big. A link whose own amount the edit changed is left as it
- * is. A size taken to nothing and back gives its links back as they were.
- */
-export function followSizes(before: EntityDefinition, after: EntityDefinition, registry: Registry): EntityDefinition {
-  const moving = Object.entries(after.racks ?? {}).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]));
-  if (moving.length === 0 || before === after) return after;
-  const [was, now] = [expandRepeats(before, registry), expandRepeats(after, registry)];
-  const sizeIn = (definition: EntityDefinition, property: string): number | undefined => {
-    const dot = property.indexOf(".");
-    const use = definition.components?.[property.slice(0, dot)];
-    const spec = use === undefined ? undefined : componentProperties(use, registry)[property.slice(dot + 1)];
-    if (spec === undefined || !isSize(property, { type: spec.type, ...(spec.range === undefined ? {} : { max: spec.range.max }) })) return undefined;
-    return Math.max(spec.rest, property.endsWith(".scale") ? 0.01 : 1);
-  };
-  const racks = { ...after.racks };
-  let changed = false;
-  for (const [name, use] of moving) {
-    const had = before.racks?.[name];
-    if (had === undefined || !isBehaviour(had)) continue;
-    const moves = use.moves.map((move) => {
-      if (move.scale === undefined || move.blend === "mix" || had.moves.find((m) => m.to === move.to)?.scale !== move.scale) return move;
-      const [from, to] = [sizeIn(was, move.to), sizeIn(now, move.to)];
-      if (from === undefined || to === undefined || from === to) return move;
-      changed = true;
-      return { ...move, scale: +((move.scale * to) / from).toPrecision(8) };
-    });
-    racks[name] = { ...use, moves };
-  }
-  return changed ? { ...after, racks } : after;
-}
-
 /** `definition` with `rack` no longer moving `knob`; with no move left, the rack goes, and stops running. */
 export function unlink(definition: EntityDefinition, racks: readonly string[], rack: string, knob: Knob): { definition: EntityDefinition; racks: readonly string[] } {
   const use = definition.racks?.[rack];
@@ -306,9 +269,10 @@ export function unlink(definition: EntityDefinition, racks: readonly string[], r
   const keys = keysOf(knob);
   const moves = use.moves.filter((move) => !keys.includes(move.to));
   const all = { ...definition.racks };
-  if (moves.length > 0) return { definition: { ...definition, racks: { ...all, [rack]: { ...use, moves } } }, racks };
+  // Moving nothing, it stays while it plays another motion.
+  if (moves.length > 0 || playedBy(definition, rack).some((played) => played.rack !== rack)) return { definition: { ...definition, racks: { ...all, [rack]: { ...use, moves } } }, racks };
   delete all[rack];
-  return { definition: { ...definition, racks: all }, racks: racks.filter((r) => r !== rack) };
+  return tidied(definition, { ...definition, racks: all }, racks.filter((r) => r !== rack));
 }
 
 /** What a link's amount slider spans: either way of zero, out to twice the rest of a length, a whole turn, or its range. */

@@ -36,6 +36,7 @@ import { el } from "./dom.ts";
 import { renderCrumbs, setLevel } from "./drill.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
 import { amountSpan, linksOn, toMove, toSet, unlink, withAmount } from "./links.ts";
+import type { Picking, RowLinks } from "./link-rows.ts";
 import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
@@ -62,8 +63,6 @@ export interface InspectorHooks {
   readonly gestures: readonly string[];
   /** A slider's current value. */
   readonly inputValue: (input: string) => number;
-  /** What an input is called: one sound's own, by the sound. */
-  readonly inputLabel: (input: string) => string;
   readonly setInput: (input: string, value: number) => void;
   /** A pad pressed or let go, by `owner`: each finger and the keyboard hold separately. */
   readonly pad: (input: string, down: boolean, owner: string) => void;
@@ -81,6 +80,8 @@ export interface InspectorHooks {
   readonly registry: Registry;
   /** Rebuild the entity with this definition and these racks running; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
+  /** What plays each control of the behaviour `rack`, as rows link them. */
+  readonly controls: (rack: string) => { readonly links: RowLinks; readonly picking: Picking };
   /** Take a component or an arrangement away, with what is nested in it and the links on it, and say so; a message if refused. */
   readonly remove?: (name: string) => string | undefined;
   /** The entity's definition as it is now, which a drag's edits have moved on from the one shown. */
@@ -131,10 +132,10 @@ function format(value: number): string {
 }
 
 /** An input's name with its shape's icon in the shape's colour (a parameter's dial for one of the entity's own); what it means is its title. */
-function wordLabel(input: string, parameter: boolean, name = input): HTMLElement {
+function wordLabel(input: string, parameter: boolean, about?: string): HTMLElement {
   const word = wordOf(input);
   const mark = icon(parameter ? "param" : shapeIcon(word?.shape));
-  const label = el("span", "word", mark, el("span", "", name));
+  const label = el("span", "word", mark, el("span", "", input));
   if (!parameter && word !== undefined) mark.style.color = SHAPE_COLOURS[word.shape];
   return label;
 }
@@ -325,6 +326,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     isOpen: (card) => open.has(card),
     setOpen: (card, on) => (on ? open.add(card) : open.delete(card)),
     show: (card) => (revealNext = card),
+    controls: hooks.controls,
   };
 
   // Every knob, a component's place included: a lane each (a colour one, by its first channel).
@@ -1043,7 +1045,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const parameters = live.entity.exposes.parameters ?? {};
   const inputs = live.hears.map((input): [string, Range] => [input, Object.hasOwn(parameters, input) ? parameters[input]! : rangeOfInput(input)]);
   {
-    const built = buildFolder("foot:inputs", "param", "Inputs", false, { foot: true, line: inputs.map(([input]) => hooks.inputLabel(input)).join(" · ") || "none" });
+    const built = buildFolder("foot:inputs", "param", "Inputs", false, { foot: true, line: inputs.map(([input]) => input).join(" · ") || "none" });
     const pads = el("div", "pad-row");
     built.body.append(pads);
     for (const [input, range] of inputs) {
@@ -1061,11 +1063,11 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       }
       // A slider with its field: what it gives this entity while nothing else does.
       const control = numberControl({
-        label: hooks.inputLabel(input),
+        label: input,
         key: `input:${input}`,
         value: hooks.inputValue(input),
         scale: range,
-        head: [wordLabel(input, Object.hasOwn(parameters, input), hooks.inputLabel(input))],
+        head: [wordLabel(input, Object.hasOwn(parameters, input), parameters[input]?.about)],
         set: (value) => {
           hooks.setInput(input, Math.min(Math.max(value, range.min), range.max));
           return undefined;

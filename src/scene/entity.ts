@@ -148,9 +148,24 @@ export interface BehaviourUse {
   readonly on: string;
   readonly about?: string;
   readonly in?: Readonly<Record<string, string | number>>;
+  /** What is added to its inputs, over what feeds them: other motions, or the scene's inputs, each by an amount. */
+  readonly adds?: Readonly<Record<string, readonly BehaviourAdd[]>>;
   readonly knobs?: Readonly<Record<string, Json>>;
+  /** None for a motion that only plays another (`adds`). */
   readonly moves: readonly BehaviourMove[];
   readonly events?: Readonly<Record<string, ExposedEvent>>;
+}
+
+/**
+ * One motion's say in another's input (docs/mockups/drives.html): `amount`
+ * times `from`, another rack's output ("breathing.amount") or one of the
+ * scene's inputs, added to what the input is. It is read a step late, so two
+ * motions may play each other, and one itself, without a loop; a rack that is
+ * off or gone adds nothing.
+ */
+export interface BehaviourAdd {
+  readonly from: string;
+  readonly amount: number;
 }
 
 /**
@@ -471,20 +486,49 @@ export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>
 export function buildRack(definition: RackDefinition, registry: Registry, name = "behaviour"): Rack {
   if (isMapping(definition)) return buildMapping(definition, name);
   if (isBehaviour(definition)) {
-    const use: ExpressionUse = { expression: definition.behaviour, ...(definition.in === undefined ? {} : { in: definition.in }), ...(definition.knobs === undefined ? {} : { knobs: definition.knobs }) };
+    const added = buildAdds(definition, registry, name);
+    const given = { ...definition.in, ...added.in };
+    const use: ExpressionUse = { expression: definition.behaviour, ...(Object.keys(given).length === 0 ? {} : { in: given }), ...(definition.knobs === undefined ? {} : { knobs: definition.knobs }) };
     const outputs = Object.keys(expressionOf(use, registry).outputs);
     const links: Link[] = definition.moves.map((move) => {
       const from = move.from ?? outputs[0]!;
       if (!outputs.includes(from)) throw new Error(`the behaviour "${definition.behaviour}" has no output "${from}"`);
       return { from: `${name}.${from}`, to: move.to, scale: move.scale ?? 1, ...(move.blend === undefined ? {} : { blend: move.blend }), ...(move.toward === undefined ? {} : { toward: move.toward }) };
     });
-    return { nodes: buildNodes({ [name]: use }, registry), links, ...(definition.events === undefined ? {} : { events: definition.events }) };
+    return { nodes: { ...added.nodes, ...buildNodes({ [name]: use }, registry) }, links, ...(definition.events === undefined ? {} : { events: definition.events }) };
   }
   if ("rack" in definition) {
     const settings = without(without(definition, "rack"), "about");
     return lookup("rack", registry.racks, definition.rack, settings)(settings, registry);
   }
   return { nodes: buildNodes(definition.nodes, registry), links: definition.links, events: definition.events };
+}
+
+/** What a behaviour's `adds` come to: nodes that sum them, and the inputs fed by those sums, kept to each input's range. */
+function buildAdds(use: BehaviourUse, registry: Registry, name: string): { nodes: Record<string, Node>; in: Record<string, string> } {
+  const nodes: Record<string, Node> = {};
+  const fed: Record<string, string> = {};
+  for (const [port, adds] of Object.entries(use.adds ?? {})) {
+    const inputs = expressionOf({ expression: use.behaviour }, registry).inputs;
+    if (!Object.hasOwn(inputs, port)) throw new Error(`the behaviour "${use.behaviour}" has no input "${port}"`);
+    if (adds.length === 0) continue;
+    const input = inputs[port]!;
+    const { min, max } = typeof input === "string" ? {} as { min?: number; max?: number } : input;
+    const at = (part: string) => `${name}+${port}.${part}`;
+    let sum: string | number = use.in?.[port] ?? (typeof input === "string" ? 0 : input.default);
+    adds.forEach(({ from, amount }, i) => {
+      nodes[at(`was${i}`)] = { op: "previous", x: from };
+      nodes[at(`by${i}`)] = { op: "multiply", a: at(`was${i}`), b: amount };
+      nodes[at(`sum${i}`)] = { op: "add", a: sum, b: at(`by${i}`) };
+      sum = at(`sum${i}`);
+    });
+    if (min !== undefined && max !== undefined) {
+      nodes[at("kept")] = { op: "clamp", x: sum, min, max };
+      sum = at("kept");
+    }
+    fed[port] = String(sum);
+  }
+  return { nodes, in: fed };
 }
 
 /**

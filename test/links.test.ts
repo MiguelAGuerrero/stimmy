@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { instantiate, withProperty, type EntityDefinition } from "../src/scene/index.ts";
-import { byUse, followSizes, link, linksOn, movesOn, soundInput, toMove, toSet, unlink, useOf, usualProperties, withAmount } from "../web/ui/links.ts";
+import { instantiate, type EntityDefinition } from "../src/scene/index.ts";
+import { byUse, link, linksOn, movesOn, soundInput, toMove, toSet, unlink, useOf, usualProperties, withAmount } from "../web/ui/links.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 
 const size: Knob = { property: "disc.radius", component: "disc", label: "size", type: "length", rest: 80, min: 0, max: 1000 };
@@ -26,8 +26,8 @@ test("a whole shape: breathing moves its size and the glow hung on it; a tint, i
   assert.deepEqual(usualProperties("tremble", "glow", "glow", knobs, []).map((k) => k.property), ["glow.strength"], "no spread knob given: its first");
 });
 
-test("starting amounts: breathing a fifth of a size, a little of anything else; a colour mixes toward red the short way", () => {
-  assert.deepEqual(movesOn("breathes", size), [{ to: "disc.radius", scale: 16 }]);
+test("starting amounts: breathing 8% of a length's rest; a colour mixes toward red the short way", () => {
+  assert.deepEqual(movesOn("breathes", size), [{ to: "disc.radius", scale: 6.4 }]);
   assert.deepEqual(movesOn("breathes", glow), [{ to: "glow.strength", scale: 0.08 }]);
   const red = movesOn("tint", colour);
   assert.equal(red[2]!.toward, 389.23, "from a blue hue of 258, through purple");
@@ -51,7 +51,7 @@ test("link, share, set the amount and unlink: the rack goes with its last move",
   const again = link(made.definition, made.racks, { kind: "motion", motion: "breathes" }, "disc", [size], "breathing", defaults)!;
   assert.equal(again.rack, "breathing 2", "a second breathing, its own");
   const tags = linksOn(again.definition, again.racks, size);
-  assert.deepEqual(tags.map((t) => [t.rack, t.amount, t.shared]), [["breathing", 16, true], ["breathing 2", 16, false]]);
+  assert.deepEqual(tags.map((t) => [t.rack, t.amount, t.shared]), [["breathing", 6.4, true], ["breathing 2", 6.4, false]]);
   const louder = withAmount(again.definition, "breathing", size, 12);
   assert.equal(linksOn(louder, again.racks, size)[0]!.amount, 12);
   const once = unlink(louder, again.racks, "breathing 2", size);
@@ -120,17 +120,4 @@ test("a motion on a whole group has no usual property, whichever motion it is: w
   const own = [path("x", "length", 0), path("y", "length", 0), path("scale", "number", 1), path("angle", "angle", 0)];
   for (const motion of ["breathes", "pulse", "swell", "tremble", "swing", "tint", "drives"])
     assert.deepEqual(usualProperties(motion, "ring (path)", "path", own, []), [], motion);
-});
-
-test("a link on a size follows it when the size is changed, there and back, and keeps an amount changed by hand", () => {
-  const made = link(definition, [], { kind: "motion", motion: "breathes" }, "disc", [size, glow], "breathing", defaults)!.definition;
-  const sized = (from: EntityDefinition, rest: number) => followSizes(from, withProperty(from, "disc.radius", { rest, range: { min: 0, max: 1000 } }, LIBRARY), LIBRARY);
-  const at = (d: EntityDefinition) => linksOn(d, ["breathing"], size)[0]!.amount;
-  const start = sized(made, 80);
-  const big = sized(start, 160);
-  assert.equal(at(big), 2 * at(start));
-  assert.equal(linksOn(big, ["breathing"], glow)[0]!.amount, 0.08, "what is not a size is left");
-  assert.ok(Math.abs(at(sized(sized(big, 0), 80)) - at(start)) < 1e-6, "to nothing and back");
-  const both = withAmount(withProperty(start, "disc.radius", { rest: 160 }, LIBRARY), "breathing", size, 5);
-  assert.equal(at(followSizes(start, both, LIBRARY)), 5);
 });
