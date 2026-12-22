@@ -2877,6 +2877,18 @@ Checked: type check, tests (three new), build, bench (the same nodes in every sc
 
 Checked: type check, tests, build. In a headless browser at 1024, 1440, 2576 and 3716 px wide: Play, Mix, the loop editor, the folded pad, every dock tab, an open sound, and touches landing on the enlarged shapes; on an emulated iPhone 13, upright and on its side, Play as before; no page errors.
 
+### Step 204: large windows drawn for less (the owner: "The performance is really bad on desktop", "playing with the comets scene")
+
+A frame's drawing goes with the pixels it covers, and the owner's window, 2576 × 987 at 1.3 pixels a point, has over three times a phone's. The page's own work was small (under 2 ms a frame on the owner's PC); the effects' pictures were not.
+
+- **The glow is blurred at half a pixel a point** (`GLOW_PIXELS`, `web/render/effects.ts`), each blur reaching half as many pixels, so it is as wide on the screen as before. No channel of the picture differs by more than 5 of 255.
+- **No multisampling**: every shape softens its own edge, so four samples a pixel gave the same picture (within 1 of 255).
+- **Pace** (`web/render/pace.ts`): under 45 frames a second for about 0.75 s, the picture is drawn at 75%, then 50%, of the resolution. A smaller scale is kept only if it helped, so a screen of 30 a second stays sharp; it is asked again after 30 s, then less and less often. Smooth for 30 s, the larger one is tried again. A window resized starts again at full. The Debug section says the scale. A change of scale clears the trails once.
+
+Measured with no graphics card (software drawing, 4 cores), Comets in Play in the owner's window: 1.4 frames a second before, 3.3 now at full resolution, 7.8 once paced. The owner's browser, Edge, turned out to be drawing in software too, with its graphics acceleration off. The sound editor with 60 s of sound, 120 beats and 7 holds, and Edit, take 1 to 5 ms of script a frame at that window size.
+
+Checked: type check, tests, build; Comets in Play on an emulated iPhone 13 and in the owner's window; Comets and the circle compared with the build before, frame for frame.
+
 ## Not built yet, or open
 
 | Item | Status |

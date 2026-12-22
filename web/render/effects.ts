@@ -16,7 +16,7 @@
 
 import * as THREE from "three/webgpu";
 import { abs, atan, cos, exp, float, length, max, mix, mod, round, sin, step, texture, uniform, uv, vec2, vec4 } from "three/tsl";
-import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
+import BloomNode from "three/examples/jsm/tsl/display/BloomNode.js";
 import { effectProperties, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 
 type Vec2 = THREE.Node<"vec2">;
@@ -125,7 +125,7 @@ interface Pass {
   readonly remember?: THREE.QuadMesh;
   readonly last: { value: THREE.Texture };
   readonly now: { value: THREE.Texture };
-  readonly blooms: readonly ReturnType<typeof bloom>[];
+  readonly blooms: readonly Glow[];
   readonly output: Vec4;
 }
 
@@ -143,6 +143,21 @@ interface Memory {
   last: THREE.RenderTarget;
   spare: THREE.RenderTarget;
   left: number;
+}
+
+/** Pixels a point the glow is blurred at. A blur has no detail to lose, and at half it is a quarter of the pixels. */
+const GLOW_PIXELS = 0.5;
+
+/**
+ * three's bloom, made for one pixel a point: at fewer, each of its blurs
+ * reaches as many fewer pixels, so the glow is as wide on the screen.
+ */
+class Glow extends BloomNode {
+  // Not in three's types: BloomNode.js makes each of its five blurs here.
+  _getSeparableBlurMaterial(context: unknown, reach: number): THREE.NodeMaterial {
+    const made = (BloomNode.prototype as unknown as { _getSeparableBlurMaterial(context: unknown, reach: number): THREE.NodeMaterial })._getSeparableBlurMaterial;
+    return made.call(this, context, reach * GLOW_PIXELS);
+  }
 }
 
 /** The most light a picture is taken to hold, and the least that is seen: under one step of 8 bits, in linear light. */
@@ -189,10 +204,10 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
     // Which of its memory's two pictures each reads is set as it is drawn.
     const last: Read = texture(from.texture);
     const now: Read = texture(from.texture);
-    const blooms: ReturnType<typeof bloom>[] = [];
+    const blooms: Glow[] = [];
     const given: Given = { here, pictureAt: at(source), picture: source as unknown as Vec4, knobs, centre: centre as unknown as Vec2, dt: seconds };
     const glow = (strength: Float, spread: Float, threshold: Float) => {
-      const node = bloom(given.picture, strength as unknown as number, spread as unknown as number, threshold as unknown as number);
+      const node = new Glow(given.picture, strength as unknown as number, spread as unknown as number, threshold as unknown as number);
       // Eased in over the threshold, so a shape brightening past it does not pop.
       node.smoothWidth.value = 0.2;
       blooms.push(node);
@@ -259,8 +274,8 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
         if ("x" in values) knobs.x!.value = values.x! + at.x;
         if ("y" in values) knobs.y!.value = values.y! + at.y;
         centre.value.set(at.x, -at.y);
-        // As wide on any screen: blurred at one pixel a point.
-        for (const node of blooms) node.setResolutionScale(1 / renderer.getPixelRatio());
+        // As wide on any screen: blurred at so many pixels a point.
+        for (const node of blooms) node.setResolutionScale(GLOW_PIXELS / renderer.getPixelRatio());
       });
       const remember = (i: number) => {
         const { remember: quad, keep, last, now } = chain.passes[i]!;

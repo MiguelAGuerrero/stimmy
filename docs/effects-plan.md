@@ -66,7 +66,7 @@ Rules this needs:
 - **A kind may remember** (`kept` in `DRAWN`): a pass of its own, drawn from its last picture, before the pass that shows it. What it remembers is kept by the effect's name, so another effect coming or going leaves it. It starts clear when the effect was off, hidden or at mix 0, and when the view or its size changes.
 - **Trails** keep the brighter of now and the last, faded by `0.5 ^ (dt / length)`. Paused (`dt` 0) they are shown and not remembered, so a shape dragged meanwhile leaves no smear.
 - **The page stays awake** while a trail could still be seen (`Picture.fading`): only the picture is drawn again, the engine rests.
-- **Bloom** is three's `BloomNode`, five blurs from a pixel a point down, so it is as wide on any screen.
+- **Bloom** is three's `BloomNode`, five blurs from half a pixel a point down, each reaching half as far in pixels as three's (step 204), so it is as wide on any screen.
 - **Order**: trails and a still kaleidoscope give one picture either way round; it matters once the kaleidoscope turns or the trails drift.
 - A trail is one stamp a frame: a fast shape on a phone that cannot keep 60 a second shows as beads.
 
@@ -76,7 +76,7 @@ Each pass costs by the pixels it covers, whatever the scene holds.
 
 - One on a group is cheap; one on **each** copy would be a picture per copy, so it is refused: a repeated placement or an arrangement carries effects as a whole.
 - Blurs run at half size or smaller.
-- The page is drawn at up to 2 pixels a point (`MAX_PIXEL_RATIO`). If a phone cannot keep up, drop the effects' pictures below that first.
+- The page is drawn at up to 2 pixels a point (`MAX_PIXEL_RATIO`). **As built** (step 204): where a device cannot keep up, the whole picture is drawn at 75% or 50% of that (`web/render/pace.ts`).
 - To be measured on a phone before step 3. `npm run bench` times the processor's side only, so it will not show this.
 
 ## The first three

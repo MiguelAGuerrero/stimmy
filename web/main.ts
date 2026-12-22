@@ -15,6 +15,7 @@ import type { Patch, State } from "../src/core/index.ts";
 import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { drawScene } from "./render/draw.ts";
 import { createPicture, effectsNow, type EffectNow } from "./render/effects.ts";
+import { createPace } from "./render/pace.ts";
 import { createHand } from "./ui/hand.ts";
 import { decorateIcons, icon } from "./ui/icons.ts";
 import { attachGestures } from "./ui/gestures.ts";
@@ -60,6 +61,8 @@ import { padSounds } from "./sources/kits.ts";
 
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
+/** Fewer still where the device cannot keep up (render/pace.ts). */
+const pace = createPace();
 
 // The page never zooms. It is played with fingers, and two fingers on the
 // scene are a pinch to the browser. iOS Safari ignores the viewport's
@@ -99,7 +102,9 @@ let picture = createPicture(renderer);
  * give the context back; WebGPU asks for a new device at once.
  */
 function makeRenderer(): THREE.WebGPURenderer {
-  const made = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: false });
+  // No multisampling: every shape's edge is softened by its own shader, on a square larger than it is, so the
+  // four samples a pixel would all be the same, and cost a large window much of its frame.
+  const made = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false });
   made.setClearColor(0x000000, 1);
   made.onDeviceLost = (info: { api: string; message: string }) => {
     console.warn(`The GPU was lost (${info.api}: ${info.message}); drawing again once it is back.`);
@@ -561,6 +566,7 @@ function frame(now: number): void {
   needsDraw = false;
   if (lastFrame !== undefined) {
     timing.gaps.push(now - lastFrame);
+    if (pace.frame(now - lastFrame)) resize();
     if (timing.gaps.length > 60) timing.gaps.shift();
   }
   lastFrame = now;
@@ -1139,7 +1145,7 @@ function showData(dt: number): void {
     `  between frames   avg ${average.toFixed(1)} ms  worst ${worst.toFixed(1)} ms`,
     `  spent in         step ${timing.step.toFixed(2)}  draw ${timing.draw.toFixed(2)}  panel ${timing.panel.toFixed(2)} ms`,
     `  frames           drawn ${timing.frames}  skipped idle ${timing.skipped}`,
-    `  canvas           ${canvas.width} x ${canvas.height} px  (${document.body.dataset.backend ?? "?"})`,
+    `  canvas           ${canvas.width} x ${canvas.height} px  (${document.body.dataset.backend ?? "?"}, ${Math.round(pace.scale * 100)}% of full resolution)`,
     ...(() => {
       // How late Roll's and Echo's acts sound, from when they were due (docs/generators-research.md, §3.4).
       const l = looper.lateness();
@@ -2682,13 +2688,19 @@ new MutationObserver(() => resize()).observe(document.body, { attributes: true, 
 
 /** The size and centre last laid out, so a resize that changes neither does nothing. */
 let laidOut = "";
+/** The window `pace` was learnt in. */
+let pacedFor = "";
 function resize(): void {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (width === 0 || height === 0) return;
   // One unit is one CSS pixel, with the origin at `origin()`; larger in Play on a desktop, smaller in a sound's preview.
   const { x, y, scale } = framing(width, height);
-  const layout = `${width} ${height} ${x} ${y} ${scale} ${window.devicePixelRatio}`;
+  // Another size of window, or screen: whether the device keeps up is found out again.
+  const windowNow = `${width} ${height} ${window.devicePixelRatio}`;
+  if (windowNow !== pacedFor) pace.reset();
+  pacedFor = windowNow;
+  const layout = `${windowNow} ${x} ${y} ${scale} ${pace.scale}`;
   if (layout === laidOut) return;
   laidOut = layout;
   camera.left = -x / scale;
@@ -2696,7 +2708,7 @@ function resize(): void {
   camera.top = y / scale;
   camera.bottom = (y - height) / scale;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO) * pace.scale);
   renderer.setSize(width, height, false);
   needsDraw = true;
 }
