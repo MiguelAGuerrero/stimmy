@@ -2728,6 +2728,12 @@ Checked: type check, tests, build; on an emulated phone of 402 × 874 with a not
 
 Checked: type check, 575 tests, build. On an emulated iPhone 13: pulse, breathes and drives each linked to across and to turn from the ring's own button; swell picked first, then the ring, then scale; Cancel links nothing; no page errors.
 
+### Step 190: linking and paths without explanatory text (the owner: "Remove the explanatory text. The UI should make it self evident")
+
+Gone: the notes under a path, `along`, tapping copies in and out, and groups on a composition. The banner while linking names only what is picked and what is wanted: "pulse → …", "… → turn". Errors stay.
+
+Checked: type check, 575 tests, build, and linking from both ends on an emulated iPhone 13.
+
 ## Not built yet, or open
 
 | Item | Status |
