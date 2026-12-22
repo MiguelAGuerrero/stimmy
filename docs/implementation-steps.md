@@ -2889,6 +2889,18 @@ Measured with no graphics card (software drawing, 4 cores), Comets in Play in th
 
 Checked: type check, tests, build; Comets in Play on an emulated iPhone 13 and in the owner's window; Comets and the circle compared with the build before, frame for frame.
 
+### Step 205: the person's sounds apart from the presets (the owner: "My imported sounds should be differentiated from the presets. They shouldn't be included in the All Sounds tab.")
+
+- **Your sounds** is a choice of its own in the kit picker, in the Sounds panel and on the pad: every sound imported or made in the synthesizer. **All sounds** has the presets only, those made by loading a starter.
+- **Told apart without a mark on the sound** (`presetSounds`, `web/sources/kits.ts`): a preset is a sound a starter kit was baked into, anything else is the person's. So sounds kept before this step are sorted too, nothing is rewritten, and their ids, kits and links stay as they were.
+- **In a kit**, where the two sit together, a preset's row has a `preset` badge, and the kit's settings list Your sounds, then Presets.
+- A sound imported or made with All sounds loaded loads Your sounds, where it is; with a kit loaded it joins the kit, as before. A library with no presets opens on Your sounds.
+- Even out, and New kit from what plays, take what the list shows.
+
+Not in it: a starter's sound changed with Remake stays a preset, as the starter still plays it.
+
+Checked: type check, tests (one new), build. On an emulated iPhone 13: imports with All sounds, Your sounds and Soft loaded, the same file twice, a library kept from before, each choice after a reload, and the pad's zones; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -3,16 +3,27 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changed, checkKit, clampTempo, freeName, kitsWith, listed, moved, padSounds, STARTERS, withoutSound, withSound, withStart, type Kit } from "../web/sources/kits.ts";
+import { changed, checkKit, clampTempo, freeName, kitsWith, listed, MINE, moved, padSounds, presetSounds, STARTERS, withoutSound, withSound, withStart, type Kit } from "../web/sources/kits.ts";
 import { PRESETS } from "../web/audio/synth.ts";
 import { SCENES } from "../web/scenes/index.ts";
 
 const kit = (id: string, sounds: string[], more: Partial<Kit> = {}): Kit => ({ id, name: id, scene: "circle", tempo: 90, pad: sounds.map((sound) => ({ sound })), added: 0, ...more });
 
-test("the pad plays the loaded kit's sounds in its order, only those on this device; with no kit, every sound", () => {
-  assert.deepEqual(padSounds(undefined, ["a", "b", "c"]), ["a", "b", "c"]);
-  assert.deepEqual(padSounds(kit("k", ["c", "gone", "a"]), ["a", "b", "c"]), ["c", "a"]);
-  assert.deepEqual(padSounds(kit("k", []), ["a"]), []);
+test("the pad plays the loaded kit's sounds in its order, only those on this device", () => {
+  assert.deepEqual(padSounds(kit("k", ["c", "gone", "a"]), ["a", "b", "c"], new Set()), ["c", "a"]);
+  assert.deepEqual(padSounds(kit("k", []), ["a"], new Set()), []);
+});
+
+test("with no kit, the person's own sounds and the presets are apart: a preset is a sound a starter was baked into", () => {
+  const starter = kit("soft", ["chime", "pop"], { starter: "soft" });
+  // The person's copy of a starter, with an import: the import is not a preset for being beside them.
+  const copy = kit("soft (yours)", ["chime", "knock"]);
+  const presets = presetSounds([starter, copy]);
+  assert.deepEqual([...presets], ["chime", "pop"]);
+  const sounds = ["knock", "chime", "made", "pop"];
+  assert.deepEqual(padSounds(undefined, sounds, presets), ["chime", "pop"]);
+  assert.deepEqual(padSounds(MINE, sounds, presets), ["knock", "made"]);
+  assert.deepEqual(padSounds(copy, sounds, presets), ["chime", "knock"]);
 });
 
 test("a kit points at sounds: one sound in two kits, added once, moved, set to start and taken out", () => {

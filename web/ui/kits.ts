@@ -15,14 +15,14 @@
 //                   warning first if loops are playing
 //
 // One kit is loaded at a time, kept in the page's storage ("stimmy.kit"); with
-// none, the pad has every sound, as before kits. A kit on another scene loads
+// none, the pad has Your sounds (imported or made) or All sounds (the presets). A kit on another scene loads
 // by moving the page to that scene; what it then does (its tempo, the sounds
 // it starts, the loops it stopped) is carried across the reload in the
 // session's storage. Loading a kit offers no Undo: it changes what is in
 // view, not the person's things, and the picker is the way back. Undo is kept
 // for what deleting or changing takes away (a kit deleted).
 
-import { changed, checkKit, clampTempo, colourOf, listed, moved, STARTERS, TEMPO, withoutSound, withSound, withStart, type Kit, type Starter } from "../sources/kits.ts";
+import { changed, checkKit, clampTempo, colourOf, listed, MINE, moved, padSounds, presetSounds, STARTERS, TEMPO, withoutSound, withSound, withStart, type Kit, type Starter } from "../sources/kits.ts";
 import type { SoundStore } from "../audio/store.ts";
 import { icon } from "./icons.ts";
 
@@ -68,7 +68,11 @@ export interface Kits {
   loaded(): Kit | undefined;
   /** Every kit kept: the person's and the starters made so far. */
   all(): readonly Kit[];
-  /** A sound imported or made: it joins the loaded kit (a starter is copied first). */
+  /** The sounds the pad plays and the list shows, in order: the loaded kit's, the person's own, or the presets. */
+  pad(): string[];
+  /** Whether a sound came with the app, rather than imported or made. */
+  preset(sound: string): boolean;
+  /** A sound imported or made: it joins the loaded kit (a starter is copied first); with All sounds, Your sounds is loaded, where it is. */
   joined(sound: string): void;
   /** A sound deleted: taken out of the person's kits at once. Gives back a way to put it back where it was, for Undo. */
   forget(sound: string): () => void;
@@ -125,6 +129,11 @@ export function createKits(hooks: KitsHooks): Kits {
   const nameOf = (id: string) => hooks.sounds().find((sound) => sound.id === id)?.name;
   const byId = (id: string | undefined | null) => (id == null ? undefined : kits.find((kit) => kit.id === id));
   const loaded = () => byId(loadedId);
+  /** What is loaded, by name. */
+  const loadedName = () => loaded()?.name ?? (loadedId === MINE ? "Your sounds" : "All sounds");
+  /** The library's ids that a view of it has. */
+  const padOf = (view: Kit | typeof MINE | undefined) => padSounds(view, hooks.sounds().map((sound) => sound.id), presetSounds(kits));
+  const pad = () => padOf(loaded() ?? (loadedId === MINE ? MINE : undefined));
   const setLoaded = (id: string | undefined) => {
     loadedId = id;
     try {
@@ -190,21 +199,21 @@ export function createKits(hooks: KitsHooks): Kits {
   };
   const starterOf = (kit: Kit) => STARTERS.find((starter) => starter.key === kit.starter);
 
-  /** Load a kit, a starter (made first if need be) or none. A kit on another scene moves the page there. */
-  const load = async (target: Kit | Starter | undefined, quiet = false) => {
+  /** Load a kit, a starter (made first if need be), the person's own sounds or none. A kit on another scene moves the page there. */
+  const load = async (target: Kit | Starter | typeof MINE | undefined, quiet = false) => {
     if (busy) return;
     busy = true;
     try {
       let kit: Kit | undefined;
-      if (target === undefined) kit = undefined;
+      if (target === undefined || target === MINE) kit = undefined;
       else if ("presets" in target) kit = await make(target, quiet);
       else {
         const starter = starterOf(target);
         kit = starter === undefined ? target : await make(starter);
       }
-      if (target !== undefined && kit === undefined) return;
+      if (target !== undefined && target !== MINE && kit === undefined) return;
       const loops = hooks.loops();
-      setLoaded(kit?.id);
+      setLoaded(target === MINE ? MINE : kit?.id);
       if (kit !== undefined && kit.scene !== hooks.scene) {
         try {
           sessionStorage.setItem(ARRIVING, JSON.stringify({ mode: document.body.dataset.mode === "play" ? "play" : "edit", loops } satisfies Arriving));
@@ -218,7 +227,7 @@ export function createKits(hooks: KitsHooks): Kits {
       show();
       hooks.changed();
       // The chip and the list say what is loaded: a note only for what was lost, the loops stopped.
-      if (!quiet && loops > 0) toast(`${kit?.name ?? "All sounds"} loaded · ${plural(loops, "loop")} stopped`);
+      if (!quiet && loops > 0) toast(`${loadedName()} loaded · ${plural(loops, "loop")} stopped`);
     } finally {
       busy = false;
     }
@@ -294,6 +303,7 @@ export function createKits(hooks: KitsHooks): Kits {
     select.value = loadedId ?? NONE;
     if (value === NEW) return newKit();
     if (value === NONE) return void load(undefined);
+    if (value === MINE) return void load(MINE);
     if (value.startsWith("starter:")) {
       const key = value.slice("starter:".length);
       const starter = STARTERS.find((it) => it.key === key)!;
@@ -303,9 +313,8 @@ export function createKits(hooks: KitsHooks): Kits {
   });
 
   const newKit = () => {
-    const shown = loaded();
-    const pad = shown !== undefined ? shown.pad : hooks.sounds().map((sound) => ({ sound: sound.id }));
-    const kit: Kit = { id: crypto.randomUUID(), name: freeKitName(), scene: hooks.scene, tempo: clampTempo(hooks.tempo()), pad, added: Date.now() };
+    const from = loaded()?.pad ?? pad().map((sound) => ({ sound }));
+    const kit: Kit = { id: crypto.randomUUID(), name: freeKitName(), scene: hooks.scene, tempo: clampTempo(hooks.tempo()), pad: from, added: Date.now() };
     kits = [...kits, kit];
     void put(kit);
     // It is what plays now: it is loaded as it is made, with nothing stopped, and its settings open to name it.
@@ -369,19 +378,24 @@ export function createKits(hooks: KitsHooks): Kits {
     }
     // Its sounds, ticked from the library: a sound imported or made while it is loaded joins it on its own.
     const sounds = hooks.sounds();
-    const head = el("div", "kit-section");
-    head.append(el("span", "", "Sounds"), el("span", "kit-count", `${kit.pad.length} of ${sounds.length} in the library`));
+    const presets = presetSounds(kits);
     const box = el("div", "kit-adding");
-    for (const sound of sounds) {
-      const row = el("label", "kit-pick");
-      const check = el("input", "");
-      check.type = "checkbox";
-      check.checked = kit.pad.some((it) => it.sound === sound.id);
-      check.addEventListener("change", () => edit(kit, (it) => (check.checked ? withSound(it, sound.id) : withoutSound(it, sound.id))));
-      row.append(check, el("span", "", sound.name));
-      box.append(row);
+    for (const [title, its] of [["Your sounds", sounds.filter((sound) => !presets.has(sound.id))], ["Presets", sounds.filter((sound) => presets.has(sound.id))]] as const) {
+      if (its.length === 0) continue;
+      const head = el("div", "kit-section");
+      head.append(el("span", "", title), el("span", "kit-count", `${its.filter((sound) => kit.pad.some((entry) => entry.sound === sound.id)).length} of ${its.length}`));
+      box.append(head);
+      for (const sound of its) {
+        const row = el("label", "kit-pick");
+        const check = el("input", "");
+        check.type = "checkbox";
+        check.checked = kit.pad.some((it) => it.sound === sound.id);
+        check.addEventListener("change", () => edit(kit, (it) => (check.checked ? withSound(it, sound.id) : withoutSound(it, sound.id))));
+        row.append(check, el("span", "", sound.name));
+        box.append(row);
+      }
     }
-    parts.push(head, box);
+    parts.push(box);
     if (kit.starter === undefined) {
       const del = el("button", "kit-delete", "Delete kit");
       del.addEventListener("click", () => {
@@ -449,7 +463,7 @@ export function createKits(hooks: KitsHooks): Kits {
 
   const showBar = (kit: Kit | undefined) => {
     const { yours, starters } = listed(kits);
-    const options: HTMLElement[] = [new Option("All sounds", NONE)];
+    const options: HTMLElement[] = [new Option("Your sounds", MINE), new Option("All sounds", NONE)];
     if (yours.length > 0) {
       const group = el("optgroup", "");
       group.label = "Your kits";
@@ -461,7 +475,7 @@ export function createKits(hooks: KitsHooks): Kits {
     group.append(...starters.map((it) => new Option(it.name, "presets" in it ? starterValue(it.key) : it.id)));
     options.push(group, new Option("+ New kit from what plays", NEW));
     select.replaceChildren(...options);
-    select.value = kit?.id ?? NONE;
+    select.value = loadedId ?? NONE;
     dot.style.background = kit === undefined ? "#5a6080" : colourOf(kit.id);
   };
 
@@ -505,23 +519,24 @@ export function createKits(hooks: KitsHooks): Kits {
     warn.hidden = loops === 0;
     warn.textContent = `${plural(loops, "loop")} ${loops === 1 ? "is" : "are"} playing. Loading another kit stops ${loops === 1 ? "it" : "them"}.`;
     const { yours, starters } = listed(kits);
-    const card = (entry: Kit | Starter | undefined) => {
-      const on = entry === undefined ? loadedId === undefined : isLoaded(entry);
+    const card = (entry: Kit | Starter | typeof MINE | undefined) => {
+      const on = entry === undefined || entry === MINE ? loadedId === entry : isLoaded(entry);
       const it = el("button", `kit-card${on ? " on" : ""}`);
-      if (entry === undefined) {
+      if (entry === undefined || entry === MINE) {
+        const its = padOf(entry);
         const meta = el("span", "kit-meta");
-        meta.append(el("b", "", "All sounds"), el("small", "", "No kit: every sound"));
-        it.append(cover([]), meta);
+        meta.append(el("b", "", entry === MINE ? "Your sounds" : "All sounds"), el("small", "", plural(its.length, "sound")));
+        it.append(cover(its.map(colourOf)), meta);
       } else face(it, entry);
       if (on) it.append(el("span", "kit-badge", "loaded"));
-      else if (entry !== undefined && isStarter(entry)) it.append(el("span", "kit-badge star", "starter"));
+      else if (entry !== undefined && entry !== MINE && isStarter(entry)) it.append(el("span", "kit-badge star", "starter"));
       it.addEventListener("click", () => {
         closePicker();
         if (!on) void load(entry);
       });
       return it;
     };
-    pickerList.replaceChildren(...yours.map(card), ...starters.map(card), card(undefined));
+    pickerList.replaceChildren(card(MINE), ...yours.map(card), ...starters.map(card), card(undefined));
   };
 
   const show = () => {
@@ -531,9 +546,9 @@ export function createKits(hooks: KitsHooks): Kits {
     showTools(now);
     const dot = el("i", "kit-dot");
     dot.style.background = now === undefined ? "#5a6080" : colourOf(now.id);
-    const name = el("span", "pad-kit-name", now?.name ?? "All sounds");
+    const name = el("span", "pad-kit-name", loadedName());
     chip.replaceChildren(dot, name, el("span", "pad-kit-more", "▾"));
-    chip.setAttribute("aria-label", `Kit: ${now?.name ?? "all sounds, no kit"}. Load another`);
+    chip.setAttribute("aria-label", `Kit: ${loadedName()}. Load another`);
     if (!picker.hidden) showPicker();
   };
 
@@ -563,7 +578,9 @@ export function createKits(hooks: KitsHooks): Kits {
       } catch {
         /* storage refused: no kit */
       }
-      loadedId = byId(kept)?.id;
+      loadedId = kept === MINE ? MINE : byId(kept)?.id;
+      // All sounds with no preset made yet, as before step 205: the person's own, so the pad is not empty.
+      if (loadedId === undefined && hooks.sounds().length > 0 && pad().length === 0) setLoaded(MINE);
       const arriving = readArriving();
       try {
         sessionStorage.removeItem(ARRIVING);
@@ -586,9 +603,12 @@ export function createKits(hooks: KitsHooks): Kits {
     },
     loaded,
     all: () => kits,
+    pad,
+    preset: (sound) => presetSounds(kits).has(sound),
     joined(sound) {
       const kit = loaded();
       if (kit !== undefined) edit(kit, (it) => withSound(it, sound));
+      else if (loadedId !== MINE) void load(MINE);
     },
     forget(sound) {
       const before: { was: Kit; next: Kit }[] = [];

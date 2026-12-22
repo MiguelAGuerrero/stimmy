@@ -30,7 +30,7 @@ import { amplitude } from "../sources/loudness.ts";
 import { applyDip, checkDip, type DipPoint } from "../sources/tame.ts";
 import { createEvenOut, gainOf } from "./even-out.ts";
 import { createKits, type Kits, type KitsHooks } from "./kits.ts";
-import { colourOf, kitsWith, padSounds } from "../sources/kits.ts";
+import { colourOf, kitsWith } from "../sources/kits.ts";
 import { bake, PRESETS, shotLength, shotNotes } from "../audio/synth.ts";
 
 /** The largest file taken, and the most of a sound used. */
@@ -310,6 +310,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     // The same file twice: the one kept is chosen, unless a copy is asked for.
     const same = again ? undefined : sounds.find((sound) => sound.name === name && sound.bytes.size === bytes.size);
     if (same !== undefined) {
+      // With All sounds loaded it is not in the list: Your sounds has it.
+      if (!kits.pad().includes(same.id) && kits.loaded() === undefined) kits.joined(same.id);
       chosen = same.id;
       show();
       reveal();
@@ -747,7 +749,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   });
 
   /** Each sound's row, kept from one showing to the next so focus and touches survive (rows are updated, not rebuilt). */
-  const rows = new Map<string, { row: HTMLLIElement; play: HTMLButtonElement; name: HTMLButtonElement; about: HTMLElement; del: HTMLButtonElement; dots: HTMLElement }>();
+  const rows = new Map<string, { row: HTMLLIElement; play: HTMLButtonElement; name: HTMLButtonElement; about: HTMLElement; del: HTMLButtonElement; dots: HTMLElement; badge: HTMLElement }>();
   const rowOf = (id: string) => {
     let found = rows.get(id);
     if (found !== undefined) return found;
@@ -777,8 +779,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     });
     // The kits it is in, a dot each in the kit's colour (docs/mockups/kits.html).
     const dots = Object.assign(document.createElement("span"), { className: "kit-dots" });
-    row.append(play, name, del, about, dots);
-    found = { row, play, name, about, del, dots };
+    // In a kit, where the two are together, a preset says so.
+    const badge = Object.assign(document.createElement("span"), { className: "kit-badge star", textContent: "preset" });
+    row.append(play, name, badge, del, about, dots);
+    found = { row, play, name, about, del, dots, badge };
     rows.set(id, found);
     return found;
   };
@@ -788,7 +792,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     if (chosen === undefined) open(false);
     $<HTMLElement>(".clip-title").textContent = sounds.find((sound) => sound.id === chosen)?.name ?? "";
     $<HTMLButtonElement>(".remake").hidden = sounds.find((sound) => sound.id === chosen)?.made === undefined;
-    // Evening out needs a set: two sounds at least, in the loaded kit if there is one.
+    // Evening out needs a set: two sounds at least in the list.
     evenButton.hidden = evenSet().length < 2;
     for (const id of rows.keys()) if (!sounds.some((sound) => sound.id === id)) {
       rows.get(id)!.row.remove();
@@ -797,17 +801,18 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const labels = labelled();
     const allKits = kits.all();
     const kit = kits.loaded();
-    const inView = new Set(padSounds(kit, sounds.map((sound) => sound.id)));
+    const pad = kits.pad();
+    const inView = new Set(pad);
     // Empty, or a kit with nothing in it yet: the ways to fill it, the library's own sounds among them (the kit's menu ticks them).
     $<HTMLElement>(".empty").hidden = inView.size > 0;
     $<HTMLElement>(".from-library").hidden = sounds.length === 0;
     $<HTMLElement>(".example").hidden = sounds.length > 0;
     kits.choose(chosen);
     // Rows in the kit's order, the rest after, hidden.
-    const order = [...padSounds(kit, sounds.map((sound) => sound.id)), ...sounds.map((sound) => sound.id).filter((id) => !inView.has(id))];
+    const order = [...pad, ...sounds.map((sound) => sound.id).filter((id) => !inView.has(id))];
     const byOrder = order.map((id) => sounds.find((sound) => sound.id === id)!);
     byOrder.forEach((record, i) => {
-      const { row, play, name, about, del, dots } = rowOf(record.id);
+      const { row, play, name, about, del, dots, badge } = rowOf(record.id);
       // Its kits, and whether the loaded kit has it.
       const its = kitsWith(allKits, record.id);
       const dotsSaid = its.map((kit) => kit.id).join();
@@ -821,8 +826,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         }));
         dots.setAttribute("aria-label", its.length === 0 ? "in no kit" : `in ${its.map((kit) => kit.name).join(", ")}`);
       }
-      // With a kit loaded, the list is its sounds, in its pad's order.
+      // The list is what is loaded: a kit's sounds in its pad's order, the person's own, or the presets.
       row.hidden = !inView.has(record.id);
+      badge.hidden = kit === undefined || !kits.preset(record.id);
       const label = labels.get(record.id) ?? record.name;
       row.className = record.id === chosen ? "chosen" : "";
       const on = player.playing(record.id) !== undefined;
@@ -919,17 +925,17 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   $<HTMLElement>(".sounds-bar").prepend(kits.bar);
   $<HTMLElement>(".sounds-bar").after(kits.menu);
   list.before(kits.tools);
-  /** The sounds Even out hears together: the loaded kit's, or with none, every sound. */
+  /** The sounds Even out hears together: those the list shows. */
   const evenSet = () => {
-    const kit = kits.loaded();
-    return kit === undefined ? sounds : sounds.filter((sound) => kit.pad.some((entry) => entry.sound === sound.id));
+    const shown = new Set(kits.pad());
+    return sounds.filter((sound) => shown.has(sound.id));
   };
 
   // ---- Even out ----------------------------------------------------------
 
   evenButton.prepend(icon("even"));
   const evenOut = createEvenOut({
-    // Every sound, imported or made, in the loaded kit if there is one: they are heard together.
+    // The sounds the list shows: they are heard together.
     sounds: evenSet,
     label: (id) => labelled().get(id) ?? sounds.find((sound) => sound.id === id)?.name ?? "",
     buffer: bufferOf,
