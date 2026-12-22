@@ -2897,6 +2897,8 @@ Checked: type check, tests, build; Comets in Play on an emulated iPhone 13 and i
 - A sound imported or made with All sounds loaded loads Your sounds, where it is; with a kit loaded it joins the kit, as before. A library with no presets opens on Your sounds.
 - Even out, and New kit from what plays, take what the list shows.
 
+All sounds was then renamed **Presets** (the owner), as that is what it holds.
+
 Not in it: a starter's sound changed with Remake stays a preset, as the starter still plays it.
 
 Checked: type check, tests (one new), build. On an emulated iPhone 13: imports with All sounds, Your sounds and Soft loaded, the same file twice, a library kept from before, each choice after a reload, and the pad's zones; no page errors.
