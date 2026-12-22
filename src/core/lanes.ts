@@ -17,7 +17,7 @@
 // before a step (every input the patch reads has a column; unwritten, 0).
 
 import { keepFinite } from "./finite.ts";
-import { CURVES, SHAPES, NEVER, compile, type CompiledGroup, type CompiledNode, type Node, type Source } from "./graph.ts";
+import { CURVES, MATHS, SHAPES, NEVER, compile, type CompiledGroup, type CompiledNode, type Node, type Source } from "./graph.ts";
 import type { Patch } from "./link.ts";
 import { carryState, createState, type GroupState, type LinkState, type NodeState, type State } from "./step.ts";
 
@@ -449,6 +449,15 @@ function memorylessLoop(node: Node, col: (field: string) => Column, out: Float64
         }
       };
     }
+    case "math": {
+      const { values: A, stride: sa } = col("a");
+      const { values: B, stride: sb } = col("b");
+      const fn = MATHS[node.fn];
+      return () => {
+        const mask = clock.mask;
+        for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) out[i] = fn(A[i * sa]!, B[i * sb]!);
+      };
+    }
     case "mix": {
       const { values: A, stride: sa } = col("a");
       const { values: B, stride: sb } = col("b");
@@ -537,6 +546,14 @@ function memorylessOne(node: Node, col: (field: string) => Column, out: Float64A
       return (i) => {
         const x = X[i * sx]!;
         out[0] = Number.isFinite(x) ? shape(x - Math.floor(x)) : 0.5;
+      };
+    }
+    case "math": {
+      const { values: A, stride: sa } = col("a");
+      const { values: B, stride: sb } = col("b");
+      const fn = MATHS[node.fn];
+      return (i) => {
+        out[0] = fn(A[i * sa]!, B[i * sb]!);
       };
     }
     case "mix": {

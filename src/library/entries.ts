@@ -17,7 +17,7 @@ const PLACE: Readonly<Record<string, LibraryEntry>> = {
   ring: {
     group: "place",
     about: "copies evenly round a circle",
-    knobs: { radius: { default: 80, min: 0, max: 800, about: "from the middle" }, start: { default: 0, min: 0, max: 1, about: "where the first sits, a share of a turn from the right" } },
+    knobs: { radius: { default: 80, min: 0, max: 800, about: "from the middle" }, start: { default: 0, min: 0, max: 1, wraps: true, about: "where the first sits, a share of a turn from the right" } },
     makes: { let: { a: "(t + start) * tau" }, set: { x: "radius * cos(a)", y: "radius * sin(a)" } },
   },
   spiral: {

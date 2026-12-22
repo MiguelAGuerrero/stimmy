@@ -18,7 +18,7 @@
 // binding holds until the State's `nodes` object or the patch changes.
 
 import { finiteInput, keepFinite } from "./finite.ts";
-import { CURVES, NEVER, SHAPES, type Compiled, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
+import { CURVES, MATHS, NEVER, SHAPES, type Compiled, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
 import type { GroupState, LinkState, NodeState, State } from "./step.ts";
 
 /** Anything that has a value to read. */
@@ -252,6 +252,14 @@ function memoryless(entry: { readonly node: CompiledNode["node"] }, cell: (field
       return () => {
         const at = x.output;
         out.output = Number.isFinite(at) ? shape(at - Math.floor(at)) : 0.5;
+      };
+    }
+    case "math": {
+      const a = cell("a");
+      const b = cell("b");
+      const fn = MATHS[node.fn];
+      return () => {
+        out.output = fn(a.output, b.output);
       };
     }
     case "mix": {

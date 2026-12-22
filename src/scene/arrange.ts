@@ -33,10 +33,20 @@
 // named "~<arrangement>/…" so an expansion can drop and make them afresh. A
 // copy whose place moves gets an unseen pivot component, what it holds
 // nested in it.
+//
+// Controls (docs/path-plan.md, stage 2): what a group is made of, at every
+// depth, has an unseen component whose properties are its own: a path's place,
+// how far along its copies sit and its steps' knobs; what its copies hold, a
+// shape's own properties; each group of copies over it (`controlsOf`). A
+// link moves one like any property. A control nothing drives costs nothing
+// more: its value is folded into the copies. One something drives is a live
+// value (live.ts): what is worked out from it runs as nodes, and the copies'
+// properties are set by them.
 
 import type { Link, Node, Shape } from "../core/index.ts";
 import { evaluate, FUNCTIONS, hash, type Formula, type Scope } from "./formula.ts";
-import type { ComponentUse, Registry } from "./entity.ts";
+import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
+import type { ComponentUse, PropertyKind, Registry } from "./entity.ts";
 
 /** A knob of a library entry: its default and range, and whether it is a whole number (a count). */
 export interface KnobSpec {
@@ -46,6 +56,8 @@ export interface KnobSpec {
   readonly whole?: boolean;
   readonly label?: string;
   readonly about?: string;
+  /** It goes round: past its end is its start again, so a link may take it on and on (where a ring starts). */
+  readonly wraps?: boolean;
 }
 
 /** What any step in a chain may carry: switched off, or acting only on the copies its `where` selects. */
@@ -66,6 +78,10 @@ export interface SetStep extends StepOptions {
 export interface EntryUse extends StepOptions {
   readonly use: string;
   readonly knobs?: Readonly<Record<string, Formula>>;
+  /** For one of two steps of the same entry in a chain: what its controls are called, so a link stays on it. The entry's name if absent. */
+  readonly id?: string;
+  /** Held by a path's copies: where it sits on each, turned and scaled (and for a composition, how far along its own copies sit). */
+  readonly path?: PathSettings;
   /** Held by a path's copies, a shape's groups: what some copies change over it (docs/mockups/fill-groups.html). */
   readonly over?: readonly Override[];
 }
@@ -80,6 +96,8 @@ export interface EntryUse extends StepOptions {
  */
 export interface Override {
   readonly name: string;
+  /** What its controls are called, when it was renamed since something was linked to it: its first name. */
+  readonly id?: string;
   readonly where: Formula | EntryUse;
   readonly set: Readonly<Record<string, Formula>>;
   /**
@@ -136,6 +154,8 @@ export interface Arrangement {
   readonly count: Formula;
   readonly steps?: readonly Step[];
   readonly each: Readonly<Record<string, Made>>;
+  /** Nested in another's copies: its path's place on each, turned and scaled, and how far along it its own copies sit. */
+  readonly path?: PathSettings;
 }
 
 /** What a copy holds: a shape, an arrangement, or an entry that makes one. */
@@ -210,6 +230,9 @@ interface Frame {
   readonly angle: number;
   readonly scale: number;
 }
+/** A frame any part of which may be live. */
+type LiveFrame = Readonly<Record<(typeof FRAME)[number], Val>>;
+const HOME: Frame = { x: 0, y: 0, angle: 0, scale: 1 };
 
 /**
  * What formulas read where they are: values handed down (a copy's x, y,
@@ -218,12 +241,12 @@ interface Frame {
  * turn), its own lets, and the copy's numbers (which win over all).
  */
 interface Env {
-  readonly numbers: Scope;
-  readonly knobs: Scope;
-  readonly values: Record<string, number>;
+  readonly numbers: Vals;
+  readonly knobs: Vals;
+  readonly values: Record<string, Val>;
 }
 
-const scopeOf = (env: Env, extra: Scope = {}): Scope => ({ ...env.values, ...env.knobs, ...extra, ...env.numbers });
+const scopeOf = (env: Env, extra: Vals = {}): Vals => ({ ...env.values, ...env.knobs, ...extra, ...env.numbers });
 
 /** The registry's entry `name`, or a refusal naming it. */
 export function entryOf(name: string, registry: Registry): LibraryEntry {
@@ -234,15 +257,36 @@ export function entryOf(name: string, registry: Registry): LibraryEntry {
 
 /** An entry's knobs as a use gives them: each the use's formula (read in `scope`) or its default, rounded if whole, kept within its range. */
 export function knobValues(name: string, entry: LibraryEntry, given: Readonly<Record<string, Formula>> | undefined, scope: Scope, functions: Functions = FUNCTIONS): Record<string, number> {
+  return knobVals(name, entry, given, scope, STILL, functions) as Record<string, number>;
+}
+
+/** Sums where nothing is live: no node is ever asked for. */
+const STILL = new Sums(() => {
+  throw new Error("nothing moves here");
+});
+
+/** `knobValues`, any of them live where what gives it is. */
+function knobVals(name: string, entry: LibraryEntry, given: Readonly<Record<string, Formula>> | undefined, scope: Vals, sums: Sums, functions: Functions): Record<string, Val> {
   const knobs = entry.knobs ?? {};
   for (const key of Object.keys(given ?? {})) if (!Object.hasOwn(knobs, key)) throw new Error(`the entry "${name}" has no knob "${key}"`);
-  const out: Record<string, number> = {};
+  const out: Record<string, Val> = {};
   for (const [key, spec] of Object.entries(knobs)) {
-    let value = given !== undefined && Object.hasOwn(given, key) ? evaluate(given[key]!, scope, functions) : spec.default;
+    let value: Val = given !== undefined && Object.hasOwn(given, key) ? workOut(given[key]!, scope, sums, functions) : spec.default;
+    if (isLive(value)) {
+      if (spec.whole) value = sums.maths("floor", sums.add(value, 0.5));
+      out[key] = spec.wraps === true ? value : sums.clamp(value, spec.min, spec.max);
+      continue;
+    }
     if (spec.whole) value = Math.round(value);
     out[key] = Math.min(spec.max, Math.max(spec.min, value));
   }
   return out;
+}
+
+/** A use's knobs where it is used, those something drives live. */
+function knobsOf(use: EntryUse, entry: LibraryEntry, env: Env, making: Making): Vals {
+  const out = knobVals(use.use, entry, use.knobs, scopeOf(env), making.sums, making.functions);
+  return { ...out, ...making.live?.get(use)?.knobs };
 }
 
 /** A frame placed by `local` inside `outer`: moved and turned with it, its scale multiplied (as `layout` nests components). */
@@ -254,26 +298,40 @@ function compose(outer: Frame, local: Frame): Frame {
   return { x: outer.x + dx * cos - dy * sin, y: outer.y + dx * sin + dy * cos, angle: outer.angle + local.angle, scale: outer.scale * local.scale };
 }
 
-/** A move worked out for one copy: numbers, not formulas. */
+/** `compose`, where any part may be live. */
+function composeLive(outer: LiveFrame, local: LiveFrame, sums: Sums): LiveFrame {
+  if (![outer, local].some((f) => FRAME.some((key) => isLive(f[key])))) return compose(outer as Frame, local as Frame);
+  const turn = sums.multiply(outer.angle, Math.PI / 180);
+  const [cos, sin] = [sums.maths("cos", turn), sums.maths("sin", turn)];
+  const dx = sums.multiply(local.x, outer.scale);
+  const dy = sums.multiply(local.y, outer.scale);
+  return {
+    x: sums.add(outer.x, sums.subtract(sums.multiply(dx, cos), sums.multiply(dy, sin))),
+    y: sums.add(outer.y, sums.add(sums.multiply(dx, sin), sums.multiply(dy, cos))),
+    angle: sums.add(outer.angle, local.angle),
+    scale: sums.multiply(outer.scale, local.scale),
+  };
+}
+
+/** A move worked out for one copy: values, not formulas. */
 interface Move {
   readonly by: "wave" | "turn";
-  readonly amount: number;
-  readonly period: number;
-  readonly phase: number;
+  readonly amount: Val;
+  readonly period: Val;
+  readonly phase: Val;
   readonly shape: Shape;
 }
 
 /** Where a copy is: its frame, within the component `anchor` (the arrangement's parent if absent). */
 interface Anchored {
-  readonly frame: Frame;
+  /** Numbers wherever an arrangement is made (a live place is a pivot); a lone shape's may be live. */
+  readonly frame: LiveFrame;
   readonly anchor: string | undefined;
 }
 
 interface Making {
   readonly registry: Registry;
   readonly root: string;
-  /** The top arrangement's copies moved on along its path, in copies (`along` × count, worked out with the count). */
-  readonly along?: number;
   readonly use: ArrangementRoot;
   readonly out: Record<string, ComponentUse>;
   readonly nodes: Record<string, Node>;
@@ -284,6 +342,35 @@ interface Making {
   uses: number;
   /** The functions formulas call: the library's, or for a guide, with `hash` held steady. */
   readonly functions: Functions;
+  /** Arithmetic on values that may be live, its nodes written into `nodes`. */
+  readonly sums: Sums;
+  /** What is driven, by the part of the group it is on (`controlsOf`); none when nothing is. */
+  readonly live?: ReadonlyMap<object, Driven>;
+}
+
+/** The controls driven on one part of a group: knobs of an entry's use, its place and how far along (a path), or a shape's properties. */
+interface Driven {
+  readonly knobs: Record<string, Live>;
+  readonly place: Record<string, Live>;
+  readonly values: Record<string, Live>;
+}
+
+/** What an expansion writes into, empty. */
+function makingFor(registry: Registry, root: string, use: ArrangementRoot, functions: Functions, live?: ReadonlyMap<object, Driven>): Making {
+  const nodes: Record<string, Node> = {};
+  const shared = new Map<string, string>();
+  const emit: Emit = (node, id) => {
+    if (id === undefined) {
+      const key = JSON.stringify(node);
+      const had = shared.get(key);
+      if (had !== undefined) return had;
+      id = `~${root}/${shared.size}`;
+      shared.set(key, id);
+    }
+    nodes[id] = node;
+    return id;
+  };
+  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sums: new Sums(emit), ...(live === undefined ? {} : { live }) };
 }
 
 /** The functions a formula may call, by name. */
@@ -291,39 +378,57 @@ type Functions = Readonly<Record<string, { readonly fn: (...a: number[]) => numb
 
 /** A copy's values and the moves its steps asked for, by value name. */
 interface Doing {
-  readonly values: Record<string, number>;
+  readonly values: Record<string, Val>;
   readonly moves: Record<string, Move[]>;
 }
 
-/** Whether a step acts on this copy: not switched off, and its `where` (if any) not 0. */
-function acts(step: Step, env: Env, making: Making): boolean {
-  if (step.off === true) return false;
-  return step.where === undefined || picks(step.where, env, making);
+/** How much a step acts on this copy: 0 if switched off, else 1 where its `where` (if any) holds; live where that moves. */
+function acts(step: Step, env: Env, making: Making): Val {
+  if (step.off === true) return 0;
+  return step.where === undefined ? 1 : picks(step.where, env, making);
 }
 
-/** Whether a `where` (a select entry's use or a formula) holds for this copy. */
-function picks(where: Formula | EntryUse, env: Env, making: Making): boolean {
+/** Whether a `where` (a select entry's use or a formula) holds for this copy: 1 or 0. */
+function picks(where: Formula | EntryUse, env: Env, making: Making): Val {
   if (typeof where === "object") {
     const entry = entryOf(where.use, making.registry);
     if (!isSelectMade(entry.makes)) throw new Error(`"${where.use}" is not a selector: use one of the library's select entries in "where"`);
-    return evaluate(entry.makes.where, scopeOf({ numbers: env.numbers, knobs: knobValues(where.use, entry, where.knobs, scopeOf(env), making.functions), values: env.values }), making.functions) !== 0;
+    return making.sums.truth(workOut(entry.makes.where, scopeOf({ numbers: env.numbers, knobs: knobsOf(where, entry, env, making), values: env.values }), making.sums, making.functions));
   }
-  return evaluate(where, scopeOf(env), making.functions) !== 0;
+  return making.sums.truth(workOut(where, scopeOf(env), making.sums, making.functions));
 }
 
 /** Run one step on a copy's values. */
 function runStep(step: Step, env: Env, doing: Doing, making: Making): void {
-  if (!acts(step, env, making)) return;
+  const how = acts(step, env, making);
+  if (how === 0) return;
+  if (!isLive(how)) return doStep(step, env, doing, making);
+  // Which copies it acts on moves: what it would do, taken on by as much as it acts now.
+  const values = { ...env.values };
+  const done: Doing = { values, moves: {} };
+  doStep(step, { ...env, values }, done, making);
+  for (const [name, after] of Object.entries(values)) {
+    const before = env.values[name];
+    if (before === after) continue;
+    // Nothing to go back to (a hue no step set before): as it is at rest.
+    if (before !== undefined) env.values[name] = making.sums.mix(before, after, how);
+    else if (how.at !== 0) env.values[name] = after;
+  }
+  for (const [name, moves] of Object.entries(done.moves)) (doing.moves[name] ??= []).push(...moves.map((move) => ({ ...move, amount: making.sums.multiply(move.amount, how) })));
+}
+
+function doStep(step: Step, env: Env, doing: Doing, making: Making): void {
   if (isEntryUse(step)) {
     const entry = entryOf(step.use, making.registry);
     if (!makesStep(entry.makes) && !isEntryUse(entry.makes)) throw new Error(`"${step.use}" makes ${isSelectMade(entry.makes) ? "a selector" : `a ${isShapeMade(entry.makes) ? "shape" : "composition"}`}, not a step: ${isSelectMade(entry.makes) ? "use it in a step's \"where\"" : "hold it in \"each\""}`);
     if (++making.uses > 64) throw new Error(`the entry "${step.use}" uses entries 64 deep: it may use itself`);
-    runStep(entry.makes as Step, { numbers: env.numbers, knobs: knobValues(step.use, entry, step.knobs, scopeOf(env), making.functions), values: env.values }, doing, making);
+    runStep(entry.makes as Step, { numbers: env.numbers, knobs: knobsOf(step, entry, env, making), values: env.values }, doing, making);
     making.uses--;
     return;
   }
-  const own: Record<string, number> = {};
-  for (const [name, formula] of Object.entries(step.let ?? {})) own[name] = evaluate(formula, scopeOf(env, own), making.functions);
+  const { sums, functions } = making;
+  const own: Record<string, Val> = {};
+  for (const [name, formula] of Object.entries(step.let ?? {})) own[name] = workOut(formula, scopeOf(env, own), sums, functions);
   const taken = (name: string) => {
     if ((COPY_NUMBERS as readonly string[]).includes(name) || name.startsWith("parent.")) throw new Error(`a step ${isMoveStep(step) ? "moves" : "sets"} "${name}", one of a copy's own numbers`);
   };
@@ -332,16 +437,16 @@ function runStep(step: Step, env: Env, doing: Doing, making: Making): void {
       taken(name);
       const scope = scopeOf(env, own);
       const by = spec.by ?? "wave";
-      const period = spec.period === undefined ? 1 : evaluate(spec.period, scope);
-      if (by === "wave" && !(period > 0)) throw new Error(`a move of "${name}" has a period of ${period}: it must be more than 0 seconds`);
-      const move: Move = { by, amount: evaluate(spec.amount, scope), period, phase: spec.phase === undefined ? 0 : evaluate(spec.phase, scope), shape: spec.shape ?? "sine" };
+      const period = spec.period === undefined ? 1 : workOut(spec.period, scope, sums);
+      if (by === "wave" && !(atRest(period) > 0)) throw new Error(`a move of "${name}" has a period of ${atRest(period)}: it must be more than 0 seconds`);
+      const move: Move = { by, amount: workOut(spec.amount, scope, sums), period, phase: spec.phase === undefined ? 0 : workOut(spec.phase, scope, sums), shape: spec.shape ?? "sine" };
       (doing.moves[name] ??= []).push(move);
     }
     return;
   }
   for (const [name, formula] of Object.entries(step.set)) {
     taken(name);
-    env.values[name] = evaluate(formula, scopeOf(env, own), making.functions);
+    env.values[name] = workOut(formula, scopeOf(env, own), sums, functions);
   }
 }
 
@@ -350,12 +455,13 @@ function moveNode(move: Move, making: Making): string {
   const prefix = `~${making.root}/`;
   const clock = `${prefix}clock`;
   if (!Object.hasOwn(making.nodes, clock)) making.nodes[clock] = { op: "age", reset: 0 };
+  if (isLive(move.period) || isLive(move.phase) || (move.by === "turn" && isLive(move.amount))) return liveMove(move, clock, making);
   const key = move.by === "turn" ? `turn ${move.amount}` : `wave ${move.period} ${move.phase} ${move.shape}`;
   let id = making.shared.get(key);
   if (id !== undefined) return id;
   id = `${prefix}${making.shared.size}`;
   making.shared.set(key, id);
-  if (move.by === "turn") making.nodes[id] = { op: "multiply", a: clock, b: move.amount };
+  if (move.by === "turn") making.nodes[id] = { op: "multiply", a: clock, b: move.amount as number };
   else {
     // Cycles so far, shifted by the phase, as a wave from −1 to 1.
     making.nodes[`${id}.cycles`] = { op: "multiply", a: clock, b: 1 / move.period };
@@ -366,41 +472,66 @@ function moveNode(move: Move, making: Making): string {
   return id;
 }
 
+/** A move whose speed or phase is itself driven: how far it has gone is added up, so a change of speed carries on from where it is. */
+function liveMove(move: Move, clock: string, making: Making): string {
+  const { sums } = making;
+  if (move.by === "turn") return sums.over(move.amount as Live).ref;
+  const cycles = isLive(move.period) ? sums.over(sums.divide(1, move.period) as Live) : (sums.multiply({ ref: clock, at: 0 }, 1 / move.period) as Live);
+  const at = sums.add(cycles, move.phase) as Live;
+  const emit = (node: Node) => {
+    const key = JSON.stringify(node);
+    let id = making.shared.get(key);
+    if (id === undefined) making.shared.set(key, (id = `~${making.root}/${making.shared.size}`));
+    making.nodes[id] = node;
+    return id;
+  };
+  return emit({ op: "mix", a: -1, b: 1, t: emit({ op: "wave", x: at.ref, shape: move.shape }) });
+}
+
 /** Links that make the component `component`'s property `property` move as `moves` ask, each amount times `factor`. */
 function moveLinks(component: string, property: string, moves: readonly Move[], making: Making, factor = 1): void {
   if (factor === 0) return;
   for (const move of moves) {
     if (move.amount === 0) continue;
-    const from = moveNode(move, making);
-    making.links.push({ from, to: `${component}.${property}`, scale: (move.by === "turn" ? 1 : move.amount) * factor, ...(property === "scale" ? { blend: "multiply" as const } : {}) });
+    let from = moveNode(move, making);
+    let scale = factor;
+    if (move.by === "wave") {
+      if (isLive(move.amount)) from = (making.sums.multiply({ ref: from, at: 0 }, move.amount) as Live).ref;
+      else scale = move.amount * factor;
+    }
+    making.links.push({ from, to: `${component}.${property}`, scale, ...(property === "scale" ? { blend: "multiply" as const } : {}) });
   }
 }
 
-/**
- * A copy's place moving, handed to the one shape it holds (at its middle)
- * rather than to a pivot: the moves, and the frame the copy is placed in,
- * whose turn and scale say which way a move of x or y goes.
- */
-interface FrameMoves {
-  readonly moves: Readonly<Record<string, readonly Move[]>>;
-  readonly outer: Frame;
+/** A made component's property at `value`: its rest, and a link that sets it where that is live. */
+function settle(component: string, property: string, value: Val, making: Making): { rest: number } {
+  if (isLive(value)) making.links.push({ from: value.ref, to: `${component}.${property}`, scale: 1, blend: "set" });
+  return { rest: atRest(value) };
 }
 
 /** Whether what a copy holds is one shape at its middle, so its place's moves can be the shape's own. */
-function loneShape(each: Readonly<Record<string, Made>>, registry: Registry): boolean {
+function loneShape(each: Readonly<Record<string, Made>>, making: Making): boolean {
   const held = Object.values(each);
   if (held.length !== 1) return false;
   let made = held[0]!;
+  // Off its middle, or driven off it: by itself, or by a group over it.
+  const off = (has: object | undefined) => has !== undefined && ("x" in has || "y" in has);
+  const parts: readonly object[] = [made, ...((made as EntryUse | ShapeMade).over ?? [])];
+  if (off((made as EntryUse).path) || parts.some((part) => off(making.live?.get(part)?.values) || off((part as Override).set))) return false;
   for (let k = 0; k < 64 && isEntryUse(made); k++) {
-    const entries = registry.entries ?? {};
+    const entries = making.registry.entries ?? {};
     if (!Object.hasOwn(entries, made.use)) return false;
     made = entries[made.use]!.makes as Made;
   }
   return isShapeMade(made) && made.properties?.x === undefined && made.properties?.y === undefined;
 }
 
-/** Make `made`, named `name`, at `at`: shapes become components, arrangements their copies. */
-function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, depth: number, making: Making, frameMoves?: FrameMoves, over: Overridden = { layers: {} }): void {
+/** A held thing's place as written, whole. */
+const frameOf = (path: PathSettings | undefined): Frame => ({ x: path?.x ?? 0, y: path?.y ?? 0, angle: path?.angle ?? 0, scale: path?.scale ?? 1 });
+
+/** Make `made`, named `name`, at `at`: shapes become components, arrangements their copies, moved on `along` their path. */
+function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, depth: number, making: Making, frameMoves?: FrameMoves, over: Overridden = { layers: {} }, along: Val = 0): void {
+  const driven = making.live?.get(made);
   // A held shape's groups: what this copy takes over it, worked out here, where its numbers are its holder's copy.
   const groups = (made as EntryUse | ShapeMade).over;
   if (groups !== undefined && groups.length > 0 && !isArrangement(made)) {
@@ -408,91 +539,118 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     // Some copies hold another shape instead: that, with what the groups set.
     if (over.holds !== undefined) {
       const { holds, ...rest } = over;
-      return make(holds, name, at, env, moves, depth, making, frameMoves, rest);
+      return make(holds, name, at, env, moves, depth, making, frameMoves, { ...rest, ...(driven === undefined ? {} : { driven: { ...rest.driven, ...driven.values } }) });
     }
+  }
+  if (driven !== undefined) over = { ...over, driven: { ...over.driven, ...driven.values } };
+  const path = (made as EntryUse | Arrangement).path;
+  if (depth > 0 && (path !== undefined || driven !== undefined)) {
+    if (resolvesToArrangement(made, making.registry)) {
+      // A nested path's place on each copy: a pivot where it is driven, else folded into its copies' own.
+      const place: LiveFrame = { ...frameOf(path), ...driven?.place };
+      along = driven?.place.along ?? path?.along ?? 0;
+      if (FRAME.some((key) => isLive(place[key]))) at = { frame: HOME, anchor: pivotAt(`${name} (pivot)`, composeLive(at.frame, place, making.sums), at.anchor, making) };
+      else at = { frame: compose(at.frame as Frame, place as Frame), anchor: at.anchor };
+    } else if (path !== undefined) over = { ...over, place: frameOf(path) };
   }
   if (isEntryUse(made)) {
     const entry = entryOf(made.use, making.registry);
     if (makesStep(entry.makes) || isSelectMade(entry.makes)) throw new Error(`"${made.use}" makes a ${isSelectMade(entry.makes) ? "selector" : "step"}, not a shape or a composition: use it in "steps"`);
     if (++making.uses > 64) throw new Error(`the entry "${made.use}" uses entries 64 deep: it may use itself`);
-    make(entry.makes as Made, name, at, { numbers: env.numbers, knobs: knobValues(made.use, entry, made.knobs, scopeOf(env)), values: env.values }, moves, depth, making, frameMoves, over);
+    make(entry.makes as Made, name, at, { numbers: env.numbers, knobs: knobsOf(made, entry, env, making), values: env.values }, moves, depth, making, frameMoves, over, along);
     making.uses--;
     return;
   }
   if (isShapeMade(made)) return shape(made, name, at, env, moves, making, frameMoves, over);
-  const counted = evaluate(made.count, scopeOf(env));
+  const { sums } = making;
+  // Its count is fixed: worked out as everything is at rest.
+  const counted = atRest(workOut(made.count, scopeOf(env), sums));
   const count = Math.round(counted);
   if (!(count >= 1)) throw new Error(`the arrangement "${name}" is made ${counted} times: it must come out 1 or more`);
   if (Object.keys(making.out).length + count > ARRANGEMENT_BUDGET) throw new Error(`the arrangement "${making.root}" makes more than ${ARRANGEMENT_BUDGET} components`);
   const parent = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [`parent.${key}`, value]));
-  // The top arrangement's copies, moved on along its path: each placed where the copy `along` of the way on was, wrapping round.
-  const along = depth === 0 && making.along !== undefined && making.along !== 0 ? making.along * count : 0;
+  // Its copies moved on along its path: each placed where the copy `along` of the way on was, wrapping round.
+  const on = sums.multiply(along, count);
   for (let i = 0; i < count; i++) {
-    const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
-    const numbers = { ...parent, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth, hash: hash(i + depth * 7919 + (env.numbers.i ?? 0) * 104729) };
-    const values: Record<string, number> = { ...env.values, x: 0, y: 0, angle: 0, scale: 1 };
+    const at_ = on === 0 ? i : sums.remainder(sums.add(i, on), count);
+    const numbers = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth, hash: hash(i + depth * 7919 + atRest(env.numbers.i ?? 0) * 104729) };
+    const values: Record<string, Val> = { ...env.values, ...HOME };
     const copyEnv = { numbers, knobs: env.knobs, values };
     const doing: Doing = { values, moves: Object.fromEntries(Object.entries(moves).map(([key, list]) => [key, [...list]])) };
     for (const step of made.steps ?? []) runStep(step, copyEnv, doing, making);
-    const local = { x: values.x!, y: values.y!, angle: values.angle!, scale: values.scale! };
+    const local: LiveFrame = { x: values.x!, y: values.y!, angle: values.angle!, scale: values.scale! };
     const handed = Object.fromEntries(Object.entries(values).filter(([key]) => !(FRAME as readonly string[]).includes(key)));
     const handedMoves = Object.fromEntries(Object.entries(doing.moves).filter(([key]) => !(FRAME as readonly string[]).includes(key)));
     // A copy whose place moves is a pivot, what it holds nested in it, unless it holds one shape at its
     // middle, which takes the moves as its own; else what it holds is placed directly.
     let inner: Anchored;
     let handedFrame: FrameMoves | undefined;
-    const placeMoves = FRAME.some((key) => (doing.moves[key] ?? []).some((move) => move.amount !== 0));
-    if (placeMoves && loneShape(made.each, making.registry)) {
-      inner = { frame: compose(at.frame, local), anchor: at.anchor };
-      handedFrame = { moves: Object.fromEntries(FRAME.map((key) => [key, doing.moves[key] ?? []])), outer: at.frame };
+    const placeMoves = FRAME.some((key) => isLive(local[key]) || (doing.moves[key] ?? []).some((move) => move.amount !== 0));
+    if (placeMoves && loneShape(made.each, making)) {
+      inner = { frame: composeLive(at.frame, local, sums), anchor: at.anchor };
+      handedFrame = { moves: Object.fromEntries(FRAME.map((key) => [key, doing.moves[key] ?? []])), outer: at.frame as Frame };
     } else if (placeMoves) {
-      const pivot = `${name} ${i + 1} (pivot)`;
-      if (Object.hasOwn(making.out, pivot)) throw new Error(`the arrangement "${making.root}" makes "${pivot}" twice`);
-      const placed = compose(at.frame, local);
-      making.out[pivot] = { kind: PIVOT, properties: Object.fromEntries(FRAME.map((key) => [key, { rest: placed[key] }])), made: making.root, ...(at.anchor === undefined ? {} : { parent: at.anchor }) };
+      const pivot = pivotAt(`${name} ${i + 1} (pivot)`, composeLive(at.frame, local, sums), at.anchor, making);
       for (const key of FRAME) moveLinks(pivot, key, doing.moves[key] ?? [], making);
-      inner = { frame: { x: 0, y: 0, angle: 0, scale: 1 }, anchor: pivot };
-    } else inner = { frame: compose(at.frame, local), anchor: at.anchor };
+      inner = { frame: HOME, anchor: pivot };
+    } else inner = { frame: compose(at.frame as Frame, local as Frame), anchor: at.anchor };
     for (const [child, held] of Object.entries(made.each)) {
       make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, inner, { numbers, knobs: env.knobs, values: handed }, handedMoves, depth + 1, making, handedFrame);
     }
   }
 }
 
-/** What a copy takes from a shape's groups: each group's values, in order, for the copies it picks. */
+/** An unseen pivot at `placed`, for what it holds to nest in; its name. */
+function pivotAt(pivot: string, placed: LiveFrame, anchor: string | undefined, making: Making): string {
+  if (Object.hasOwn(making.out, pivot)) throw new Error(`the arrangement "${making.root}" makes "${pivot}" twice`);
+  making.out[pivot] = { kind: PIVOT, properties: Object.fromEntries(FRAME.map((key) => [key, settle(pivot, key, placed[key], making)])), made: making.root, ...(anchor === undefined ? {} : { parent: anchor }) };
+  return pivot;
+}
+
 /** What groups give a copy: each property's values in order, each with the weight it is mixed in by, and a shape held instead. */
 interface Overridden {
-  readonly layers: Readonly<Record<string, readonly { readonly value: number; readonly weight: number }[]>>;
+  readonly layers: Readonly<Record<string, readonly { readonly value: Val; readonly weight: Val }[]>>;
   readonly holds?: Made;
+  /** The shape's own place on its copy, for a library shape's use. */
+  readonly place?: Frame;
+  /** Its driven properties: how far each is from its rest is added to every copy's. */
+  readonly driven?: Readonly<Record<string, Live>>;
+  /** And its groups', each by how much the group picks the copy. */
+  readonly groups?: readonly { readonly driven: Readonly<Record<string, Live>>; readonly weight: Val }[];
 }
 
 /** How much a group picks a copy: 0 or 1, or for a weighted group its weight, held from 0 to 1. */
-function weightOf(group: Override, env: Env, making: Making): number {
+function weightOf(group: Override, env: Env, making: Making): Val {
   if (group.off === true) return 0;
-  if (group.weighted !== true || typeof group.where === "object") return picks(group.where, env, making) ? 1 : 0;
-  const w = evaluate(group.where, scopeOf(env), making.functions);
+  if (group.weighted !== true || typeof group.where === "object") return picks(group.where, env, making);
+  const w = workOut(group.where, scopeOf(env), making.sums, making.functions);
+  if (isLive(w)) return making.sums.clamp(w, 0, 1);
   return Number.isFinite(w) ? Math.min(1, Math.max(0, w)) : 0;
 }
 
 function overridden(groups: readonly Override[], env: Env, making: Making, before: Overridden): Overridden {
-  const layers: Record<string, { value: number; weight: number }[]> = Object.fromEntries(Object.entries(before.layers).map(([key, list]) => [key, [...list]]));
+  const layers: Record<string, { value: Val; weight: Val }[]> = Object.fromEntries(Object.entries(before.layers).map(([key, list]) => [key, [...list]]));
   let holds = before.holds;
+  const moved = [...(before.groups ?? [])];
   for (const group of groups) {
     const weight = weightOf(group, env, making);
-    if (weight <= 0) continue;
-    if (group.holds !== undefined && weight >= 0.5) holds = group.holds;
-    for (const [key, formula] of Object.entries(group.set)) (layers[key] ??= []).push({ value: evaluate(formula, scopeOf(env), making.functions), weight });
+    if (!isLive(weight) && weight <= 0) continue;
+    if (group.holds !== undefined && atRest(weight) >= 0.5) holds = group.holds;
+    for (const [key, formula] of Object.entries(group.set)) (layers[key] ??= []).push({ value: workOut(formula, scopeOf(env), making.sums, making.functions), weight });
+    const driven = making.live?.get(group)?.values;
+    if (driven !== undefined) moved.push({ driven, weight });
   }
-  return holds === undefined ? { layers } : { layers, holds };
+  const { holds: _holds, ...rest } = before;
+  return { ...rest, layers, ...(holds === undefined ? {} : { holds }), ...(moved.length === 0 ? {} : { groups: moved }) };
 }
 
 /** How much each of a shape's groups picks a copy, its numbers given (`slotsOf`'s copies): 0 to 1. */
 export function groupWeights(groups: readonly Override[], scope: Scope, registry: Registry): number[] {
-  const making: Making = { registry, root: "groups", use: { count: 1, each: {} } as unknown as ArrangementRoot, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions: FUNCTIONS };
+  const making = makingFor(registry, "groups", { count: 1, each: {} }, FUNCTIONS);
   const env: Env = { numbers: scope, knobs: {}, values: {} };
   return groups.map((group) => {
     try {
-      return weightOf(group, env, making);
+      return atRest(weightOf(group, env, making));
     } catch {
       return 0;
     }
@@ -510,32 +668,49 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
   const kind = kinds[made.kind]!;
   if (Object.hasOwn(making.out, name)) throw new Error(`the arrangement "${making.root}" makes "${name}" twice`);
   const scope = scopeOf(env);
-  // A group's values are the copy's own, over the shape's: each mixed in by its weight, from what it had.
-  const over: Record<string, number> = {};
-  for (const [key, layers] of Object.entries(overIn.layers)) {
-    if (!Object.hasOwn(kind.properties, key) && !(FRAME as readonly string[]).includes(key)) throw new Error(`a group sets "${key}", which a ${made.kind} does not have`);
+  const { sums } = making;
+  const isPlace = (key: string) => (FRAME as readonly string[]).includes(key);
+  /** A property before any group: the shape's own formula, else what steps handed down, else (for its place) where it sits. */
+  const base = (key: string): Val | undefined => {
     const given = made.properties?.[key];
-    let value = given !== undefined ? evaluate(given, scope) : Object.hasOwn(env.values, key) ? env.values[key]! : (kind.properties[key]?.rest ?? (key === "scale" ? 1 : 0));
+    if (given !== undefined) return workOut(given, scope, sums);
+    if (isPlace(key)) return overIn.place?.[key as keyof Frame];
+    return Object.hasOwn(env.values, key) ? env.values[key]! : undefined;
+  };
+  const restOf = (key: string) => kind.properties[key]?.rest ?? (key === "scale" ? 1 : 0);
+  const own: Record<string, Val> = {};
+  for (const key of new Set([...Object.keys(kind.properties), ...FRAME])) {
+    const value = base(key);
+    if (value !== undefined) own[key] = value;
+  }
+  // A group's values are the copy's own, over the shape's: each mixed in by its weight, from what it had.
+  for (const [key, layers] of Object.entries(overIn.layers)) {
+    if (!Object.hasOwn(kind.properties, key) && !isPlace(key)) throw new Error(`a group sets "${key}", which a ${made.kind} does not have`);
+    let value: Val = own[key] ?? restOf(key);
     // An angle (a hue, a turn) mixed the short way round: 258 to 20 through 0, not through 140.
     const angle = kind.properties[key]?.type === "angle" || key === "angle";
     for (const layer of layers) {
-      const by = angle ? ((((layer.value - value) % 360) + 540) % 360) - 180 : layer.value - value;
-      value = layer.weight === 1 ? layer.value : value + by * layer.weight;
+      if (layer.weight === 1) value = layer.value;
+      else if (angle && !isLive(layer.value) && !isLive(value)) value = sums.add(value, sums.multiply(((((layer.value - value) % 360) + 540) % 360) - 180, layer.weight));
+      else value = sums.add(value, sums.multiply(sums.subtract(layer.value, value), layer.weight));
     }
-    over[key] = value;
+    own[key] = value;
   }
-  const own: Readonly<Record<string, Formula>> = { ...(made.properties ?? {}), ...over };
-  const ownFrame = Object.fromEntries(FRAME.map((key) => [key, Object.hasOwn(own, key) ? evaluate(own[key]!, scope) : key === "scale" ? 1 : 0])) as unknown as Frame;
-  const placed = compose(at.frame, ownFrame);
+  // What drives the shape, or a group of its copies: as far as it moves its control from rest, the copy's own moves.
+  for (const { driven, weight } of [{ driven: overIn.driven ?? {}, weight: 1 as Val }, ...(overIn.groups ?? [])]) {
+    for (const [key, by] of Object.entries(driven)) {
+      if (!Object.hasOwn(kind.properties, key) && !isPlace(key)) continue;
+      const value: Val = own[key] ?? restOf(key);
+      own[key] = value === by.at && weight === 1 ? by : sums.add(value, sums.multiply(sums.subtract(by, by.at), weight));
+    }
+  }
+  for (const key of Object.keys(made.properties ?? {})) {
+    if (!Object.hasOwn(kind.properties, key) && !isPlace(key)) throw new Error(`a ${made.kind} has no property "${key}"`);
+  }
+  const placed = composeLive(at.frame, { x: own.x ?? 0, y: own.y ?? 0, angle: own.angle ?? 0, scale: own.scale ?? 1 }, sums);
   const properties: Record<string, { rest: number }> = {};
-  for (const property of Object.keys(kind.properties)) {
-    if (Object.hasOwn(own, property)) properties[property] = { rest: evaluate(own[property]!, scope) };
-    else if (Object.hasOwn(env.values, property)) properties[property] = { rest: env.values[property]! };
-  }
-  for (const key of Object.keys(own)) {
-    if (!Object.hasOwn(kind.properties, key) && !(FRAME as readonly string[]).includes(key)) throw new Error(`a ${made.kind} has no property "${key}"`);
-  }
-  for (const key of FRAME) properties[key] = { rest: placed[key] };
+  for (const property of Object.keys(kind.properties)) if (Object.hasOwn(own, property)) properties[property] = settle(name, property, own[property]!, making);
+  for (const key of FRAME) properties[key] = settle(name, key, placed[key], making);
   const layer = made.layer ?? making.use.layer;
   making.out[name] = {
     kind: made.kind,
@@ -563,6 +738,8 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
 /** What an arrangement makes: its components, in order, and the nodes and links that move them. */
 export interface Arranged {
   readonly components: Record<string, ComponentUse>;
+  /** The unseen components its nested parts are controlled by, besides its own path (`controlsOf`). */
+  readonly controls: Record<string, ComponentUse>;
   readonly nodes: Record<string, Node>;
   readonly links: readonly Link[];
 }
@@ -573,22 +750,236 @@ export interface Arranged {
  * place moves), and the nodes and links its moves run on. Every formula is
  * worked out here, once; the components' place and properties are rests.
  */
-export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry): Arranged {
-  const { parent, layer: _layer, path, ...made } = use;
-  const making: Making = { registry, root: name, use, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions: FUNCTIONS, ...(path?.along === undefined ? {} : { along: path.along }) };
-  // A group of copies has a path, an unseen component they are nested in (docs/path-plan.md): one shape alone has none.
-  let anchor = parent;
-  if (resolvesToArrangement(made as Made, registry)) {
-    anchor = pathName(name);
-    making.out[anchor] = {
-      kind: PATH,
-      properties: { x: { rest: path?.x ?? 0 }, y: { rest: path?.y ?? 0 }, angle: { rest: path?.angle ?? 0 }, scale: { rest: path?.scale ?? 1 } },
-      made: name,
-      ...(parent === undefined ? {} : { parent }),
-    };
+export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false): Arranged {
+  const { parent, layer: _layer, path } = use;
+  let made = madeOf(use);
+  let controls = controlsOf(name, use, registry);
+  const moving = controls.some((control) => control.use !== undefined && control.slots.some((slot) => driven(`${control.component}.${slot.property}`)));
+  let live: Map<object, Driven> | undefined;
+  if (moving) {
+    // Each part its own object, so what is driven is found by the part it is on.
+    made = JSON.parse(JSON.stringify(made)) as Made;
+    controls = controlsOf(name, use, registry, made);
+    live = new Map();
+    for (const { component, slots, use: control } of controls) {
+      if (control === undefined) continue;
+      for (const slot of slots) {
+        const ref = `${component}.${slot.property}`;
+        if (!driven(ref)) continue;
+        const part = live.get(slot.part) ?? { knobs: {}, place: {}, values: {} };
+        part[slot.of][slot.key] = { ref, at: slot.kind.rest };
+        live.set(slot.part, part);
+      }
+    }
   }
-  make(made as Made, name, { frame: { x: 0, y: 0, angle: 0, scale: 1 }, anchor }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making);
-  return { components: making.out, nodes: making.nodes, links: making.links };
+  const making = makingFor(registry, name, use, FUNCTIONS, live);
+  // A group of copies has a path, an unseen component they are nested in (docs/path-plan.md): one shape alone has none.
+  const isPath = resolvesToArrangement(made, registry);
+  const own = Object.fromEntries(controls.flatMap(({ component, use: control }) => (control === undefined ? [] : [[component, parent === undefined || control.parent !== undefined ? control : { ...control, parent }]])));
+  let anchor = parent;
+  if (isPath) making.out[(anchor = pathName(name))] = own[pathName(name)]!;
+  const along = live?.get(made)?.place.along ?? path?.along ?? 0;
+  make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making, undefined, undefined, along);
+  const { [pathName(name)]: _path, ...inside } = own;
+  return { components: making.out, controls: inside, nodes: making.nodes, links: making.links };
+}
+
+/** What a root makes, without where it sits. */
+function madeOf(root: ArrangementRoot): Made {
+  const { parent: _parent, layer: _layer, path: _path, ...made } = root;
+  return made as Made;
+}
+
+// ---------------------------------------------------------------- controls
+
+/** The unseen component of what a path's copies hold: its properties are the shape's, and moving one moves every copy's. */
+export const EACH = "each";
+/** The kinds an arrangement makes that are neither seen nor heard. */
+export const isUnseen = (kind: string): boolean => kind === PATH || kind === PIVOT || kind === EACH;
+
+/** A property of a control: what it is, and where in the arrangement it is written. */
+export interface Slot {
+  readonly property: string;
+  readonly kind: PropertyKind;
+  /** The part of the arrangement it is on, and whether it is a knob there, its place (or along), or a shape's property. */
+  readonly part: object;
+  readonly of: keyof Driven;
+  readonly key: string;
+  /** Where its value is written, down from the root; for a property a library shape has no knob for, where the shape is, written out first. */
+  readonly at: readonly (string | number)[];
+  readonly opens?: { readonly at: readonly (string | number)[]; readonly shape: ShapeMade };
+}
+
+/** A part of a group with properties of its own: a path, what its copies hold, or a group of copies over that. */
+export interface Control {
+  readonly component: string;
+  /** Its unseen component; absent for a root that is one shape, which is its own. */
+  readonly use?: ComponentUse;
+  readonly slots: readonly Slot[];
+}
+
+/** The names of a group's controls: a path nested in it by the names down to it, what a path's copies hold, and a group of copies over that. */
+export const controlName = {
+  path: (group: string, inner: readonly string[] = []) => pathName([group, ...inner].join(" › ")),
+  each: (group: string, inner: readonly string[], key: string) => `${[group, ...inner, key].join(" › ")} (each)`,
+  over: (group: string, inner: readonly string[], key: string, over: Override) => `${[group, ...inner, key].join(" › ")} (${over.id ?? over.name}, over)`,
+};
+
+/** What each step of a chain calls its knobs' controls: its `id`, else its entry's name, numbered when an earlier step has it. */
+export function stepKeys(steps: readonly Step[]): string[] {
+  const had = new Set<string>();
+  return steps.map((step) => {
+    const base = isEntryUse(step) ? (step.id ?? step.use) : isMoveStep(step) ? "move" : "set";
+    let key = base;
+    for (let n = 2; had.has(key); n++) key = `${base} ${n}`;
+    had.add(key);
+    return key;
+  });
+}
+
+/** A held library shape's insides: the shape its entry makes, its properties as numbers where they can be, and which are a knob by name (a petal's size). Undefined for a composition. */
+export function openShape(made: Made, registry: Registry): { shape: ShapeMade; fromKnob: Record<string, string> } | undefined {
+  if (isShapeMade(made)) return { shape: made, fromKnob: {} };
+  if (!isEntryUse(made)) return undefined;
+  const entry = entryOf(made.use, registry);
+  if (entry.group !== "shape" || !isShapeMade(entry.makes)) return undefined;
+  const makes = entry.makes;
+  const fromKnob: Record<string, string> = {};
+  let knobs: Record<string, number>;
+  try {
+    knobs = knobValues(made.use, entry, made.knobs, {});
+  } catch {
+    return undefined;
+  }
+  const properties: Record<string, Formula> = {};
+  for (const [key, formula] of Object.entries(makes.properties ?? {})) {
+    if (typeof formula === "string" && Object.hasOwn(knobs, formula.trim())) fromKnob[key] = formula.trim();
+    try {
+      properties[key] = typeof formula === "number" ? formula : +evaluate(formula, knobs).toFixed(4);
+    } catch {
+      properties[key] = formula;
+    }
+  }
+  return { shape: { kind: makes.kind, properties, ...(makes.layer === undefined ? {} : { layer: makes.layer }) }, fromKnob };
+}
+
+/** A knob as a property: a wide range from 0 is a length, moved by a share of what it is; one that goes round has no ends. */
+function knobKind(knob: string, spec: KnobSpec, rest: number, of?: string): PropertyKind {
+  return {
+    type: spec.min === 0 && spec.max >= 60 ? "length" : "number",
+    rest,
+    ...(spec.wraps === true ? { wraps: true } : { range: { min: spec.min, max: spec.max } }),
+    label: `${of === undefined ? "" : `${of} `}${spec.label ?? knob}`,
+    ...(spec.about === undefined ? {} : { about: spec.about }),
+    section: "shape",
+  };
+}
+
+const ALONG: PropertyKind = { type: "number", rest: 0, wraps: true, label: "along", about: "how far along its path the copies sit: 1 is once round", section: "shape" };
+
+/**
+ * Every control of the group `name`, its own path first: a component for each
+ * path, each thing a path's copies hold and each group over it, with where
+ * each property is written. Only what a person arranged: the insides of a
+ * library entry are its own, reached by its knobs. A knob that is a whole
+ * number (a count) or a formula is not one: it is fixed, or moves with what
+ * it reads.
+ */
+export function controlsOf(name: string, root: ArrangementRoot, registry: Registry, rootMade: Made = madeOf(root)): Control[] {
+  const out: Control[] = [];
+  const places = registry.place ?? {};
+  const knobSlots = (use: EntryUse, at: readonly (string | number)[], prefix: string, label?: string): Slot[] => {
+    const entry = Object.hasOwn(registry.entries ?? {}, use.use) ? registry.entries![use.use]! : undefined;
+    return Object.entries(entry?.knobs ?? {}).flatMap(([knob, spec]): Slot[] => {
+      const rest = use.knobs?.[knob] ?? spec.default;
+      if (spec.whole === true || typeof rest !== "number") return [];
+      return [{ property: `${prefix}${knob}`, kind: knobKind(knob, spec, Math.min(spec.max, Math.max(spec.min, rest)), label), part: use, of: "knobs", key: knob, at: [...at, "knobs", knob] }];
+    });
+  };
+  const placeSlots = (part: object, path: PathSettings | undefined, at: readonly (string | number)[]): Slot[] =>
+    FRAME.filter((key) => Object.hasOwn(places, key)).map((key) => ({ property: key, kind: { ...places[key]!, rest: frameOf(path)[key] }, part, of: "place", key, at: [...at, "path", key] }));
+  const path = (made: Arrangement | EntryUse, settings: PathSettings | undefined, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined) => {
+    const slots: Slot[] = [...placeSlots(made, settings, at), { property: "along", kind: { ...ALONG, rest: settings?.along ?? 0 }, part: made, of: "place", key: "along", at: [...at, "path", "along"] }];
+    if (isEntryUse(made)) slots.push(...knobSlots(made, at, ""));
+    else {
+      const steps = made.steps ?? [];
+      const keys = stepKeys(steps);
+      steps.forEach((step, k) => {
+        if (isEntryUse(step)) slots.push(...knobSlots(step, [...at, "steps", k], `${keys[k]}.`, keys[k]));
+        if (typeof step.where === "object") slots.push(...knobSlots(step.where, [...at, "steps", k, "where"], `${keys[k]}.only.`, `${keys[k]} only`));
+      });
+    }
+    const component = controlName.path(name, inner);
+    const extra = Object.fromEntries(slots.filter((slot) => !(slot.of === "place" && slot.key !== "along")).map((slot) => [slot.property, slot.kind]));
+    const placed = Object.fromEntries(slots.filter((slot) => slot.of === "place" && slot.key !== "along").map((slot) => [slot.property, { rest: slot.kind.rest }]));
+    out.push({ component, slots, use: { kind: PATH, properties: placed, knobs: extra, made: name, ...(parent === undefined ? {} : { parent }) } });
+    if (isArrangement(made)) for (const [key, held] of Object.entries(made.each)) holds(held, key, inner, [...at, "each", key], component);
+  };
+  const holds = (held: Made, key: string, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined) => {
+    if (resolvesToArrangement(held, registry)) return path(held as Arrangement | EntryUse, (held as Arrangement).path, [...inner, key], at, parent);
+    const { over, slots, kind } = shapeSlots(held as EntryUse | ShapeMade, at, (held as EntryUse).path) ?? {};
+    if (slots === undefined || kind === undefined) return;
+    const use = (of: readonly Slot[]): ComponentUse => ({ kind: EACH, of: kind, properties: Object.fromEntries(of.map((slot) => [slot.property, { rest: slot.kind.rest }])), made: name, ...(parent === undefined ? {} : { parent }) });
+    out.push({ component: controlName.each(name, inner, key), slots, use: use(slots) });
+    over!.forEach((group, k) => {
+      const own = slots.map((slot): Slot => {
+        const set = group.set[slot.key];
+        const { opens: _opens, ...rest } = slot;
+        return { ...rest, part: group, at: [...at, "over", k, "set", slot.key], ...(typeof set === "number" ? { kind: { ...slot.kind, rest: set } } : {}) };
+      });
+      const component = controlName.over(name, inner, key, group);
+      // Two groups by one name: the first has it.
+      if (!out.some((control) => control.component === component)) out.push({ component, slots: own, use: use(own) });
+    });
+  };
+  const shapeSlots = (held: EntryUse | ShapeMade, at: readonly (string | number)[], settings: PathSettings | undefined): { over: readonly Override[]; slots: Slot[]; kind: string } | undefined => {
+    const opened = Object.hasOwn(registry.entries ?? {}, (held as EntryUse).use ?? "") || isShapeMade(held) ? openShape(held, registry) : undefined;
+    const kinds = registry.components ?? {};
+    if (opened === undefined || !Object.hasOwn(kinds, opened.shape.kind)) return undefined;
+    const { shape, fromKnob } = opened;
+    const kind = kinds[shape.kind]!;
+    const isUse = isEntryUse(held);
+    const slots = [...Object.entries(kind.properties), ...Object.entries(places)].map(([key, own]): Slot => {
+      const given = shape.properties?.[key];
+      const isPlace = (FRAME as readonly string[]).includes(key);
+      const rest = typeof given === "number" ? given : isPlace && isUse ? frameOf(settings)[key as keyof Frame] : own.rest;
+      const written = isPlace && isUse ? [...at, "path", key] : fromKnob[key] !== undefined ? [...at, "knobs", fromKnob[key]!] : [...at, "properties", key];
+      return {
+        property: key, kind: { ...own, rest }, part: held, of: "values", key, at: written,
+        ...(isUse && !isPlace && fromKnob[key] === undefined ? { opens: { at, shape: { ...shape, ...(held.over === undefined ? {} : { over: held.over }), ...(settings === undefined ? {} : { properties: { ...shape.properties, ...settings } }) } } } : {}),
+      };
+    });
+    return { over: held.over ?? [], slots, kind: shape.kind };
+  };
+  if (resolvesToArrangement(rootMade, registry)) path(rootMade as Arrangement | EntryUse, root.path, [], [], undefined);
+  else {
+    // One shape: its own component is what is linked; this is where its properties are written.
+    const { slots } = shapeSlots(rootMade as EntryUse | ShapeMade, [], root.path) ?? {};
+    if (slots !== undefined) out.push({ component: name, slots });
+  }
+  return out;
+}
+
+/** `value` with what is at `at`, down through it, set to `next`. */
+function setAt(value: unknown, at: readonly (string | number)[], next: unknown): unknown {
+  if (at.length === 0) return next;
+  const [key, ...rest] = at;
+  if (Array.isArray(value)) return value.map((item, k) => (k === key ? setAt(item, rest, next) : item));
+  const from = (value ?? {}) as Readonly<Record<string, unknown>>;
+  return { ...from, [key!]: setAt(from[key!], rest, next) };
+}
+
+/** The group `name` with the property `property` of its control `component` at `rest`, written where it is kept; undefined if it has none. */
+export function withControl(name: string, root: ArrangementRoot, component: string, property: string, rest: number, registry: Registry): ArrangementRoot | undefined {
+  const slot = controlsOf(name, root, registry).find((control) => control.component === component)?.slots.find((s) => s.property === property);
+  if (slot === undefined) return undefined;
+  if (slot.opens === undefined) return setAt(root, slot.at, rest) as ArrangementRoot;
+  // A library shape's property it has no knob for: the shape written out, that property its own.
+  const { at, shape } = slot.opens;
+  const opened = { ...shape, properties: { ...shape.properties, [property]: rest } };
+  if (at.length > 0) return setAt(root, at, opened) as ArrangementRoot;
+  const { parent, layer } = root;
+  return { ...opened, ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }) } as unknown as ArrangementRoot;
 }
 
 /** Whether a made thing is, once its entry uses are followed, an arrangement (copies) rather than one shape. */
@@ -620,18 +1011,18 @@ const STEADY: Functions = { ...FUNCTIONS, hash: { fn: () => 0.5 } };
 
 /** An arrangement root resolved: its entry uses followed down to the arrangement, with the knobs they gave; undefined for what is not one. */
 function resolveArrangement(root: ArrangementRoot, registry: Registry, functions: Functions): { arrangement: Arrangement; knobs: Record<string, number>; count: number; making: Making } | undefined {
-  const making: Making = { registry, root: "guide", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions };
+  const making = makingFor(registry, "guide", root, functions);
   const { parent: _parent, layer: _layer, path: _path, ...rest } = root;
   let made = rest as Made;
   let knobs: Record<string, number> = {};
   for (let k = 0; k < 64 && isEntryUse(made); k++) {
     const entry = entryOf(made.use, registry);
     if (makesStep(entry.makes) || isSelectMade(entry.makes)) return undefined;
-    knobs = knobValues(made.use, entry, made.knobs, scopeOf({ numbers: {}, knobs, values: {} }), functions);
+    knobs = knobValues(made.use, entry, made.knobs, knobs, functions);
     made = entry.makes as Made;
   }
   if (!isArrangement(made)) return undefined;
-  const count = Math.round(evaluate(made.count, scopeOf({ numbers: {}, knobs, values: {} }), functions));
+  const count = Math.round(evaluate(made.count, knobs, functions));
   return { arrangement: made, knobs, count, making };
 }
 
@@ -677,7 +1068,7 @@ export function copiesActedOn(root: ArrangementRoot, index: number, registry: Re
     const env = { numbers: copyNumbers(at_, count, hash(i)), knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const before of steps.slice(0, index)) if (before.off !== true) runStep(before, env, doing, making);
-    return acts(step, env, making);
+    return acts(step, env, making) !== 0;
   });
 }
 
@@ -792,27 +1183,30 @@ export interface Slots {
 export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly string[]): Slots {
   const { parent: _parent, layer: _layer, path, ...made } = root;
   const out: Slots = { slots: [], lines: [], ...(at === undefined ? {} : { copies: [] }) };
-  const making = (functions: Functions): Making => ({ registry, root: "slots", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions });
+  const making = (functions: Functions): Making => makingFor(registry, "slots", root, functions);
   const placing = making(FUNCTIONS);
   const steady = making(STEADY);
   let visited = 0;
   const here = (keys: readonly string[]) => at !== undefined && keys.length === at.length && keys.every((key, k) => key === at[k]);
   const walk = (held: Made, frame: Frame, env: Env, depth: number, keys: readonly string[], chain: readonly number[] = []): void => {
+    // The group's own place is its path's; a nested one's is on each copy.
+    const settings = depth === 0 ? path : (held as Arrangement).path;
+    if (depth > 0 && settings !== undefined) frame = compose(frame, frameOf(settings));
     for (let k = 0; k < 64 && isEntryUse(held); k++) {
       const entries = registry.entries ?? {};
       if (!Object.hasOwn(entries, held.use)) return;
       const entry = entries[held.use]!;
       if (makesStep(entry.makes) || isSelectMade(entry.makes)) return;
-      env = { numbers: env.numbers, knobs: knobValues(held.use, entry, held.knobs, scopeOf(env)), values: env.values };
+      env = { numbers: env.numbers, knobs: knobValues(held.use, entry, held.knobs, restsOf(scopeOf(env))), values: env.values };
       held = entry.makes as Made;
     }
     if (!isArrangement(held)) return;
-    const count = Math.round(evaluate(held.count, scopeOf(env)));
+    const count = Math.round(evaluate(held.count, restsOf(scopeOf(env))));
     if (!(count >= 1) || (visited += count) > ARRANGEMENT_BUDGET) return;
     const arrangement = held;
     const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
     const parentNumbers = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [`parent.${key}`, value]));
-    const along = depth === 0 && path?.along !== undefined && path.along !== 0 ? path.along * count : 0;
+    const along = (settings?.along ?? 0) * count;
     const local = (at_: number, hashed: number, by: Making): { frame: Frame; env: Env } => {
       const numbers = { ...parentNumbers, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth, hash: hashed };
       const values: Record<string, number> = { ...env.values, x: 0, y: 0, angle: 0, scale: 1 };
@@ -825,10 +1219,10 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     const empty = Object.keys(arrangement.each).length === 0;
     for (let i = 0; i < count; i++) {
       const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
-      const copy = local(at_, hash(i + depth * 7919 + (env.numbers.i ?? 0) * 104729), placing);
+      const copy = local(at_, hash(i + depth * 7919 + atRest(env.numbers.i ?? 0) * 104729), placing);
       if (at === undefined ? empty : here(keys)) {
         out.slots.push({ x: copy.frame.x, y: copy.frame.y });
-        out.copies?.push({ chain: [...chain, i + 1], scope: scopeOf(copy.env) });
+        out.copies?.push({ chain: [...chain, i + 1], scope: restsOf(scopeOf(copy.env)) });
       }
       for (const [key, child] of Object.entries(arrangement.each)) walk(child, copy.frame, copy.env, depth + 1, [...keys, key], [...chain, i + 1]);
     }

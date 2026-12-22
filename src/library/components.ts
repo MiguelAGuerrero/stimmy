@@ -153,4 +153,11 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     unseen: true,
     glyph: "∿",
   },
+  // What a path's copies hold (docs/path-plan.md, stage 2): the shape's own properties, one set for every copy.
+  each: {
+    about: "what each copy of a path holds: a change or a link here is every copy's",
+    properties: {},
+    unseen: true,
+    glyph: "∷",
+  },
 };

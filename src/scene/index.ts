@@ -10,6 +10,7 @@
 //   expression.ts expressions: groups of nodes with inputs, outputs and knobs
 //   scene.ts      the scene as data: entities, templates, routes; one step of it all
 //   formula.ts    formulas: arithmetic as text, parsed to data and worked out
+//   live.ts       values worked out once, or live where something drives them
 //   arrange.ts    arrangements: copies placed by formulas; library entries
 
 export * from "./rack.ts";
@@ -22,3 +23,4 @@ export * from "./inputs.ts";
 export * from "./expression.ts";
 export * from "./formula.ts";
 export * from "./arrange.ts";
+export { isLive, type Live, type Val } from "./live.ts";

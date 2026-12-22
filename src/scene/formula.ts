@@ -14,6 +14,8 @@
 // `hash` is the only source of scatter, and it is a pure function of its
 // argument, so the same formula always gives the same numbers.
 
+import { hash } from "../core/index.ts";
+
 /** A formula, parsed: plain data. */
 export type Expr =
   | { readonly num: number }
@@ -29,15 +31,7 @@ export type Comparison = "<" | "<=" | ">" | ">=" | "==" | "!=";
 /** A formula as written: a number, or text to parse. */
 export type Formula = number | string;
 
-/** A deterministic scatter of `x` into 0 up to 1: the same `x` always gives the same number. */
-export function hash(x: number): number {
-  // Integer mixing (a 32-bit finaliser) of x at a thousandth's resolution.
-  let h = Math.imul(Math.round(x * 1000) | 0, 0x9e3779b1) ^ 0x85ebca6b;
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
+export { hash };
 
 const fract = (x: number) => x - Math.floor(x);
 

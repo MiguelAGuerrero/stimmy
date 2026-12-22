@@ -5,7 +5,8 @@
 // group is in that phase, else 0), or, failing those, the name of an input
 // supplied by the caller.
 //
-//   No memory:  constant, add, multiply, divide, clamp, compare, curve, mix, wave
+//   No memory:  constant, add, multiply, divide, clamp, compare, curve, mix, wave,
+//               math (a function no composition of the others gives: a sine, a root ...)
 //   Memory:     age       seconds since a trigger last fired
 //               latch     a value captured when a trigger fired
 //               previous  a value as it was one step ago
@@ -41,6 +42,38 @@ export type Test = ">" | ">=" | "<" | "<=" | "==" | "!=";
 
 export type Shape = "sine" | "triangle" | "square" | "saw";
 
+/**
+ * A deterministic scatter of `x` into 0 up to 1: the same `x` always gives
+ * the same number. Integer mixing (a 32-bit finaliser) at a thousandth's resolution.
+ */
+export function hash(x: number): number {
+  let h = Math.imul(Math.round(x * 1000) | 0, 0x9e3779b1) ^ 0x85ebca6b;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/** What a math node works out from `a` (and `b`, 0 if it has none): only what the other primitives cannot be composed into. */
+export const MATHS = {
+  /** Of radians. */
+  sin: (a: number, _b: number) => Math.sin(a),
+  cos: (a: number, _b: number) => Math.cos(a),
+  /** The angle of (b, a), in radians. */
+  atan2: (a: number, b: number) => Math.atan2(a, b),
+  /** Of 0 or more. */
+  sqrt: (a: number, _b: number) => Math.sqrt(Math.max(0, a)),
+  /** `a` to the power `b`; 0 where that is no finite number, as dividing by zero is. */
+  pow: (a: number, b: number) => {
+    const p = Math.pow(a, b);
+    return Number.isFinite(p) ? p : 0;
+  },
+  floor: (a: number, _b: number) => Math.floor(a),
+  hash: (a: number, _b: number) => hash(a),
+} as const;
+
+export type MathName = keyof typeof MATHS;
+
 /** Each shape over one cycle; `t` is the fraction of the cycle, from 0 up to 1. */
 export const SHAPES: Record<Shape, (t: number) => number> = {
   sine: (t) => (1 + Math.sin(2 * Math.PI * t)) / 2,
@@ -65,6 +98,8 @@ export type Node =
    * gives 0.5, the shape's average: where an oscillation settles on average.
    */
   | { readonly op: "wave"; readonly x: Ref; readonly shape: Shape }
+  /** A function of `a`, and for atan2 and pow of `b` (`MATHS`). */
+  | { readonly op: "math"; readonly fn: MathName; readonly a: Ref; readonly b?: Ref }
   /** Seconds since `reset` was last non-zero, counted from the start of that step; stops at `limit`. */
   | { readonly op: "age"; readonly reset: Ref; readonly limit?: number }
   /** Takes `value` on steps where `when` is non-zero, and holds it otherwise. */
@@ -139,8 +174,8 @@ export type Source =
   /** 1 while the group is in the phase, else 0: its state, read as a flag. */
   | { readonly kind: "phase"; readonly group: string; readonly phase: string };
 
-type Memoryless = Extract<Node, { op: "constant" | "add" | "multiply" | "divide" | "clamp" | "compare" | "curve" | "mix" | "wave" }>;
-const MEMORYLESS = new Set(["constant", "add", "multiply", "divide", "clamp", "compare", "curve", "mix", "wave"]);
+type Memoryless = Extract<Node, { op: "constant" | "add" | "multiply" | "divide" | "clamp" | "compare" | "curve" | "mix" | "wave" | "math" }>;
+const MEMORYLESS = new Set(["constant", "add", "multiply", "divide", "clamp", "compare", "curve", "mix", "wave", "math"]);
 
 /** A node with its references resolved. */
 export interface CompiledStep {
@@ -220,6 +255,8 @@ function refsOf(node: Node): Record<string, Ref> {
       return { x: node.x };
     case "mix":
       return { a: node.a, b: node.b, t: node.t };
+    case "math":
+      return { a: node.a, b: node.b ?? 0 };
     case "age":
       return { reset: node.reset };
     case "latch":
@@ -551,6 +588,8 @@ export function evaluate(node: Memoryless, read: (field: string) => number): num
       if (!Number.isFinite(x)) return 0.5;
       return SHAPES[node.shape](x - Math.floor(x));
     }
+    case "math":
+      return MATHS[node.fn](read("a"), read("b"));
     case "mix": {
       const t = read("t");
       // Exactly `a` at t = 0 and exactly `b` at t = 1.

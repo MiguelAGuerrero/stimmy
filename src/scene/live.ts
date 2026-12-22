@@ -1,0 +1,178 @@
+// Values that may move (docs/path-plan.md, stage 2). What an arrangement works
+// out for a copy is a number, worked out once, unless something it reads is
+// driven while the scene runs: a layout's radius a hum moves. Then it is a
+// `Live`: a node of the patch, and the number it is at rest. The same formulas
+// give either: `workOut` gives a number where everything read is still, and
+// writes primitive nodes only for the part that moves, shared by every copy
+// that works out the same thing.
+
+import { MATHS, type Node, type Ref } from "../core/index.ts";
+import { CONSTANTS, evaluate, FUNCTIONS, namesIn, parseFormula, type Expr, type Formula, type Scope } from "./formula.ts";
+
+/** A value that moves: the node (or property) that gives it, and what it is at rest. */
+export interface Live {
+  readonly ref: string;
+  readonly at: number;
+}
+export type Val = number | Live;
+export type Vals = Readonly<Record<string, Val>>;
+
+export const isLive = (v: Val | undefined): v is Live => typeof v === "object";
+/** What a value is at rest. */
+export const atRest = (v: Val): number => (typeof v === "number" ? v : v.at);
+export const restsOf = (vals: Vals): Scope => {
+  const out: Record<string, number> = {};
+  for (const key in vals) out[key] = atRest(vals[key]!);
+  return out;
+};
+const refOf = (v: Val): Ref => (typeof v === "number" ? v : v.ref);
+
+/** Writes a node, once for each thing worked out, and gives its name; under `id` if given. */
+export type Emit = (node: Node, id?: string) => string;
+
+const MOST = Number.MAX_VALUE;
+
+/** Arithmetic on values: numbers stay numbers; anything that reads a live one is a node. */
+export class Sums {
+  private readonly emit: Emit;
+  constructor(emit: Emit) {
+    this.emit = emit;
+  }
+  private node(node: Node, at: number): Live {
+    return { ref: this.emit(node), at };
+  }
+  add(a: Val, b: Val): Val {
+    if (!isLive(a) && !isLive(b)) return a + b;
+    if (a === 0) return b;
+    if (b === 0) return a;
+    return this.node({ op: "add", a: refOf(a), b: refOf(b) }, atRest(a) + atRest(b));
+  }
+  multiply(a: Val, b: Val): Val {
+    if (!isLive(a) && !isLive(b)) return a * b;
+    if (a === 0 || b === 0) return 0;
+    if (a === 1) return b;
+    if (b === 1) return a;
+    return this.node({ op: "multiply", a: refOf(a), b: refOf(b) }, atRest(a) * atRest(b));
+  }
+  subtract(a: Val, b: Val): Val {
+    return this.add(a, this.multiply(b, -1));
+  }
+  divide(a: Val, b: Val): Val {
+    if (!isLive(b)) return isLive(a) ? this.multiply(a, 1 / b) : a / b;
+    return this.node({ op: "divide", a: refOf(a), b: refOf(b) }, atRest(b) === 0 ? 0 : atRest(a) / atRest(b));
+  }
+  /** `a` at t = 0, `b` at t = 1. */
+  mix(a: Val, b: Val, t: Val): Val {
+    if (!isLive(a) && !isLive(b) && !isLive(t)) return a + (b - a) * t;
+    if (t === 0) return a;
+    if (t === 1) return b;
+    return this.node({ op: "mix", a: refOf(a), b: refOf(b), t: refOf(t) }, atRest(a) + (atRest(b) - atRest(a)) * atRest(t));
+  }
+  clamp(x: Val, min: Val, max: Val): Val {
+    const at = Math.min(atRest(max), Math.max(atRest(min), atRest(x)));
+    if (!isLive(x) && !isLive(min) && !isLive(max)) return at;
+    return this.node({ op: "clamp", x: refOf(x), min: refOf(min), max: refOf(max) }, at);
+  }
+  compare(a: Val, test: "<" | "<=" | ">" | ">=" | "==" | "!=", b: Val): Val {
+    const [p, q] = [atRest(a), atRest(b)];
+    const same = Math.abs(p - q) <= 1e-6 * Math.max(1, Math.abs(p), Math.abs(q));
+    const at = (test === "<" ? p < q : test === "<=" ? p <= q : test === ">" ? p > q : test === ">=" ? p >= q : test === "==" ? same : !same) ? 1 : 0;
+    if (!isLive(a) && !isLive(b)) return at;
+    if (test === "==" || test === "!=") {
+      // Equal to within a millionth, as a formula's is.
+      const off = this.subtract(a, b);
+      const near = this.maths("floor", this.multiply(this.max(off, this.multiply(off, -1)), 1e6));
+      return isLive(near) ? this.node({ op: "compare", a: near.ref, test: test === "==" ? "<=" : ">", b: 0 }, at) : at;
+    }
+    return this.node({ op: "compare", a: refOf(a), test, b: refOf(b) }, at);
+  }
+  /** 1 where `a` is not 0. */
+  truth(a: Val): Val {
+    if (!isLive(a)) return a !== 0 ? 1 : 0;
+    return this.node({ op: "compare", a: a.ref, test: "!=", b: 0 }, a.at !== 0 ? 1 : 0);
+  }
+  max(a: Val, b: Val): Val {
+    return !isLive(a) && !isLive(b) ? Math.max(a, b) : this.clamp(a, b, MOST);
+  }
+  min(a: Val, b: Val): Val {
+    return !isLive(a) && !isLive(b) ? Math.min(a, b) : this.clamp(a, -MOST, b);
+  }
+  maths(fn: keyof typeof MATHS, a: Val, b: Val = 0): Val {
+    const at = MATHS[fn](atRest(a), atRest(b));
+    if (!isLive(a) && !isLive(b)) return at;
+    return this.node({ op: "math", fn, a: refOf(a), ...(b === 0 ? {} : { b: refOf(b) }) }, at);
+  }
+  /** What is left of `a` after whole `b`s: 0 or more, below `b`. */
+  remainder(a: Val, b: Val): Val {
+    if (!isLive(a) && !isLive(b)) return ((a % b) + b) % b;
+    return this.subtract(a, this.multiply(this.maths("floor", this.divide(a, b)), b));
+  }
+  /** What `rate` a second adds up to: each step, its value times the step's length more. */
+  over(rate: Live): Live {
+    const step = this.emit({ op: "age", reset: 1 });
+    const by = this.emit({ op: "multiply", a: rate.ref, b: step });
+    // A sum reads itself a step ago, so it is written under a name known beforehand.
+    const sum = `${by}.sum`;
+    return { ref: this.emit({ op: "add", a: by, b: this.emit({ op: "previous", x: sum }) }, sum), at: 0 };
+  }
+}
+
+/** A formula's value in `scope`: a number when all it reads is still, else live. */
+export function workOut(formula: Formula, scope: Vals, sums: Sums, functions: Readonly<Record<string, { readonly fn: (...a: number[]) => number }>> = FUNCTIONS): Val {
+  if (typeof formula === "number") return formula;
+  if (!readsOf(formula).some((name) => isLive(Object.hasOwn(scope, name) ? scope[name] : undefined))) return evaluate(formula, scope as Scope, functions);
+  // At rest it must be a number, as any formula must.
+  const at = evaluate(formula, restsOf(scope), functions);
+  const value = walk(parseFormula(formula), scope, sums);
+  return isLive(value) ? { ref: value.ref, at } : at;
+}
+
+const reads = new Map<string, readonly string[]>();
+function readsOf(formula: string): readonly string[] {
+  let names = reads.get(formula);
+  if (names === undefined) reads.set(formula, (names = namesIn(formula)));
+  return names;
+}
+
+function walk(e: Expr, scope: Vals, sums: Sums): Val {
+  if ("num" in e) return e.num;
+  if ("name" in e) return Object.hasOwn(scope, e.name) ? scope[e.name]! : CONSTANTS[e.name]!;
+  if ("neg" in e) return sums.multiply(walk(e.neg, scope, sums), -1);
+  if ("not" in e) return sums.subtract(1, sums.truth(walk(e.not, scope, sums)));
+  if ("op" in e) {
+    const a = walk(e.a, scope, sums);
+    const b = walk(e.b, scope, sums);
+    switch (e.op) {
+      case "+": return sums.add(a, b);
+      case "-": return sums.subtract(a, b);
+      case "*": return sums.multiply(a, b);
+      case "/": return sums.divide(a, b);
+      case "%": return sums.remainder(a, b);
+      case "^": return sums.maths("pow", a, b);
+      case "and": return sums.multiply(sums.truth(a), sums.truth(b));
+      case "or": return sums.truth(sums.add(sums.truth(a), sums.truth(b)));
+      default: return sums.compare(a, e.op, b);
+    }
+  }
+  const [a, b, c] = e.args.map((arg) => walk(arg, scope, sums)) as [Val, Val, Val];
+  switch (e.call) {
+    case "sin": case "cos": case "sqrt": case "floor": case "hash": return sums.maths(e.call, a);
+    case "atan2": case "pow": return sums.maths(e.call, a, b);
+    case "tan": return sums.divide(sums.maths("sin", a), sums.maths("cos", a));
+    case "abs": return sums.max(a, sums.multiply(a, -1));
+    case "min": return sums.min(a, b);
+    case "max": return sums.max(a, b);
+    case "ceil": return sums.multiply(sums.maths("floor", sums.multiply(a, -1)), -1);
+    case "round": return sums.maths("floor", sums.add(a, 0.5));
+    case "fract": return sums.subtract(a, sums.maths("floor", a));
+    // clamp(x, low, high)
+    case "clamp": return sums.clamp(a, b, c);
+    case "mix": return sums.mix(a, b, c);
+    // 0 at 0, 1 at a half: a cosine, upside down.
+    case "wave": return sums.subtract(0.5, sums.multiply(sums.maths("cos", sums.multiply(a, 2 * Math.PI)), 0.5));
+    case "step": return sums.compare(b, ">=", a);
+    case "deg": return sums.multiply(a, 180 / Math.PI);
+    case "rad": return sums.multiply(a, Math.PI / 180);
+    default: throw new Error(`"${e.call}" cannot be worked out as the scene runs`);
+  }
+}

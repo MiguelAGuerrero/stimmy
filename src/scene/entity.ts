@@ -29,7 +29,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
-import { arrangeAll, ARRANGEMENT_BUDGET, isMadeNode, PATH, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
+import { arrangeAll, ARRANGEMENT_BUDGET, isMadeNode, withControl, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
 import { compose, type Rack } from "./rack.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
@@ -220,6 +220,8 @@ export interface PropertyKind extends Property {
   readonly section?: PropertySection;
   /** Rarely changed: under its section's Advanced fold, as Unreal's Details panel folds a category's rare properties. */
   readonly advanced?: boolean;
+  /** It goes round, as an angle does: a link may take it on and on. */
+  readonly wraps?: boolean;
 }
 
 /** The Inspector's sections, in its order: where it is, its form, how it looks, how it sounds. */
@@ -281,6 +283,10 @@ export interface ComponentUse {
    * it is changed through the arrangement, not by itself.
    */
   readonly made?: string;
+  /** For an arrangement's control (src/scene/arrange.ts, `controlsOf`): the kind whose properties it has, itself unseen. */
+  readonly of?: string;
+  /** Properties of its own, besides its kind's: a path's steps' knobs. */
+  readonly knobs?: Readonly<Record<string, PropertyKind>>;
 }
 
 /** A kind of effect on a picture already drawn (a kaleidoscope): its knobs, as a component kind's properties (docs/effects-plan.md). */
@@ -573,8 +579,18 @@ export function componentKind(use: ComponentUse, registry: Registry): ComponentK
   const kinds = registry.components ?? {};
   const kind = Object.hasOwn(kinds, use.kind) ? kinds[use.kind] : undefined;
   if (kind === undefined) throw new Error(`no component kind is called "${use.kind}"`);
-  return kind;
+  if (use.of === undefined) return kind;
+  // A control: the properties and colours of the kind it stands for, and none of its looks.
+  let controls = controlKinds.get(registry);
+  if (controls === undefined) controlKinds.set(registry, (controls = new Map()));
+  let control = controls.get(use.of);
+  if (control === undefined) {
+    const { reach: _reach, heard: _heard, ...of } = componentKind({ kind: use.of }, registry);
+    controls.set(use.of, (control = { ...of, ...kind, properties: of.properties }));
+  }
+  return control;
 }
+const controlKinds = new WeakMap<Registry, Map<string, ComponentKind>>();
 
 /** Each component's properties, kept by its use and registry: `layout` reads them every frame. Both are plain data that is never changed, so a use's properties never change either. */
 const propertiesKept = new WeakMap<Registry, WeakMap<ComponentUse, Readonly<Record<string, PropertyKind>>>>();
@@ -589,7 +605,7 @@ export function componentProperties(use: ComponentUse, registry: Registry): Read
 }
 
 function propertiesOf(use: ComponentUse, registry: Registry): Record<string, PropertyKind> {
-  const all = { ...componentKind(use, registry).properties, ...(registry.place ?? {}) };
+  const all = { ...componentKind(use, registry).properties, ...use.knobs, ...(registry.place ?? {}) };
   const out: Record<string, PropertyKind> = {};
   for (const key of Object.keys(use.properties ?? {})) {
     if (!Object.hasOwn(all, key)) throw new Error(`a ${use.kind} has no property "${key}"`);
@@ -608,7 +624,7 @@ export function propertiesOfComponents(definition: EntityDefinition, registry: R
     for (const [key, kind] of Object.entries(componentProperties(use, registry))) {
       const id = `${name}.${key}`;
       if (Object.hasOwn(definition.properties, id)) throw new Error(`the property "${id}" is both its own and its component's`);
-      const { type: _, about: __, label: ___, section: ____, advanced: _____, ...property } = kind;
+      const { type: _, about: __, label: ___, section: ____, advanced: _____, wraps: ______, ...property } = kind;
       out[id] = property;
     }
   }
@@ -705,7 +721,7 @@ export function lookOf(definition: EntityDefinition): string | undefined {
  * `definition` with the property `name` set to `property`: in the component
  * or effect it belongs to ("disc.radius" changes the disc's), else among its own.
  */
-export function withProperty(definition: EntityDefinition, name: string, property: Property): EntityDefinition {
+export function withProperty(definition: EntityDefinition, name: string, property: Property, registry?: Registry): EntityDefinition {
   const dot = name.indexOf(".");
   const component = dot < 0 ? undefined : name.slice(0, dot);
   const use = component === undefined || !Object.hasOwn(definition.components ?? {}, component) ? undefined : definition.components![component]!;
@@ -714,10 +730,11 @@ export function withProperty(definition: EntityDefinition, name: string, propert
   if (use === undefined) return { ...definition, properties: { ...definition.properties, [name]: property } };
   const key = name.slice(dot + 1);
   const components = { ...definition.components, [component!]: { ...use, properties: { ...use.properties, [key]: property } } };
-  // An arrangement's path is made afresh with it: its place, turn and scale are kept on the arrangement (docs/path-plan.md).
+  // What an arrangement made is made afresh with it: a control's value is kept where the arrangement writes it.
   const root = use.made === undefined ? undefined : definition.arrangements?.[use.made];
-  if (use.kind === PATH && root !== undefined && (key === "x" || key === "y" || key === "angle" || key === "scale")) {
-    return { ...definition, components, arrangements: { ...definition.arrangements, [use.made!]: { ...root, path: { ...root.path, [key]: property.rest } } } };
+  if (root !== undefined && registry !== undefined) {
+    const changed = withControl(use.made!, root, component!, key, property.rest, registry);
+    if (changed !== undefined) return { ...definition, components, arrangements: { ...definition.arrangements, [use.made!]: changed } };
   }
   return { ...definition, components };
 }
@@ -882,20 +899,44 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   // The nodes and links earlier moves made go too: they are made afresh.
   const nodes: Record<string, NodeDefinition> = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
   const links: Link[] = definition.links.filter((link) => !isMadeNode(link.from));
+  const driven = drivenBy({ ...definition, links });
+  const controls: Record<string, ComponentUse> = {};
   let total = 0;
   for (const [name, root] of Object.entries(definition.arrangements!)) {
     if (root.parent !== undefined && !Object.hasOwn(components, root.parent)) throw new Error(`the arrangement "${name}" is nested in "${root.parent}", which is not one of the entity's own components`);
-    const out = arrangeAll(name, root, registry);
+    const out = arrangeAll(name, root, registry, (property) => driven.has(property));
     total += Object.keys(out.components).length;
     if (total > ARRANGEMENT_BUDGET) throw new Error(`the entity's arrangements make more than ${ARRANGEMENT_BUDGET} components`);
     for (const [part, use] of Object.entries(out.components)) {
       if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${name}" makes the component "${part}", which the entity already has`);
       components[part] = use;
     }
+    Object.assign(controls, out.controls);
     Object.assign(nodes, out.nodes);
     links.push(...out.links);
   }
+  for (const [part, use] of Object.entries(controls)) {
+    if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${use.made}" makes the component "${part}", which the entity already has`);
+    components[part] = use;
+  }
   return { ...definition, components, nodes, links };
+}
+
+/** Every name the entity's links and racks mention, running or not: among them, each property something may drive. */
+function drivenBy(definition: EntityDefinition): ReadonlySet<string> {
+  const out = new Set<string>();
+  const visit = (value: unknown): void => {
+    if (typeof value === "string") out.add(value);
+    else if (typeof value === "object" && value !== null) {
+      for (const [key, inner] of Object.entries(value)) {
+        out.add(key);
+        visit(inner);
+      }
+    }
+  };
+  for (const link of definition.links) out.add(link.to);
+  visit(definition.racks);
+  return out;
 }
 
 function expand(definition: EntityDefinition): EntityDefinition {
