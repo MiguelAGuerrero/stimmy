@@ -189,6 +189,24 @@
       .guide .handle.count { fill: #141623; stroke: var(--accent); stroke-width: 1.5; cursor: ew-resize; pointer-events: all; }
       .guide .handle-label { fill: var(--accent); font: 11px ui-monospace, monospace; pointer-events: none; paint-order: stroke; stroke: #000; stroke-width: 3px; }
       .guide .handle-label.count { fill: var(--text); font: 13px system-ui, sans-serif; stroke: none; }
+      /* A held shape's base and groups (docs/mockups/fill-groups.html; web/ui/focus.ts "held", components.ts groupBody). */
+      .focus-chip.on { border-color: var(--accent); background: #1d2350; }
+      .held-groups { margin-bottom: 6px; }
+      .focus-patterns { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
+      .focus-pattern { padding: 4px 9px; border-radius: 6px; background: #0a0b12; border: 1px solid var(--line); color: var(--dim); font: inherit; font-size: 12px; }
+      .focus-pattern.on { color: var(--text); border-color: var(--accent); }
+      .focus-cells { display: grid; gap: 3px; margin: 2px 0 10px; }
+      .focus-cell { height: 22px; min-width: 0; padding: 0; border-radius: 4px; background: #0a0b12; border: 1px solid var(--line2); }
+      .focus-cell.in { background: var(--accent); border-color: var(--accent); }
+      .group-body .from-base { opacity: 0.45; }
+      .group-mark { color: var(--accent); font-size: 9px; margin-right: 2px; }
+      .group-revert { border: 0; background: none; color: var(--dim); font: inherit; font-size: 13px; padding: 0 4px; order: 9; }
+      .focus-cascade { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 8px; }
+      .cascade-layer { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 7px 10px; border: 0; border-left: 2px solid var(--accent); border-radius: 0 6px 6px 0; background: var(--raised); color: var(--text); font: inherit; font-size: 12.5px; text-align: left; }
+      .cascade-layer.none { border-left-color: var(--line2); color: var(--faint); }
+      .cascade-name { min-width: 78px; color: var(--accent); }
+      .cascade-layer.none .cascade-name { color: var(--faint); }
+      .cascade-layer s { color: var(--faint); }
       .focus-chip.small { min-height: 28px; padding: 0 10px; font-size: 12px; }
       .focus-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
       .focus-hint { margin: 8px 0 0; color: var(--faint); font-size: 12px; }

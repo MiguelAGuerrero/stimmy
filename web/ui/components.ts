@@ -20,7 +20,7 @@
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, entryOf, guideOf, pathName, isArrangement, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl } from "./number.ts";
@@ -210,16 +210,159 @@ export function stepRow(step: Step, ui: Ui, at: { index: number; count: number }
 export function madeBody(made: Made, ui: Ui, set: (made: Made) => string | undefined, path: string): HTMLElement {
   if (isEntryUse(made)) {
     const entry = entryOf(made.use, ui.registry);
+    const looks = shapeBody(made, ui, set, path);
+    if (looks !== undefined) return looks;
     return el("div", "made", el("p", "made-about", el("b", "", made.use), ` ${entry.about}`), knobRows(made, ui, (knobs) => set({ ...made, knobs }), path));
   }
   if (isArrangement(made)) return arrangementBody(made, ui, (a) => set(a), path);
   const shape = made as ShapeMade;
+  const looks = shapeBody(shape, ui, set, path);
+  if (looks !== undefined) return looks;
   const box = el("div", "made", el("p", "made-about", icon(componentIcon(shape.kind)), el("b", "", shape.kind)));
   const props = el("div", "knobs");
   for (const [key, formula] of Object.entries(shape.properties ?? {})) {
     props.append(formulaField(key, formula, (value) => set({ ...shape, properties: { ...(shape.properties ?? {}), [key]: value } })));
   }
   box.append(props);
+  return box;
+}
+
+/** A property's range as a slider shows it: an angle round the circle. */
+const rangeOf = (spec: { readonly type: string; readonly range?: { readonly min: number; readonly max: number } }) => spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: 0, max: 1 });
+
+/** What a colour channel is called on a slider: "colour" and its hue, lightness or chroma. */
+function propertyLabel(key: string, spec: { readonly label?: string }, labels: Readonly<Record<string, string>>): string {
+  const dot = key.lastIndexOf(".");
+  if (dot > 0) {
+    const channel = { l: "lightness", c: "chroma", h: "hue" }[key.slice(dot + 1)] ?? key.slice(dot + 1);
+    return `${labels[key.slice(0, dot)] ?? key.slice(0, dot)} ${channel}`;
+  }
+  return spec.label ?? key;
+}
+
+/**
+ * A shape held by a path's copies, edited (docs/path-plan.md, "What a copy
+ * holds"): its own properties, its size, points, colour …, a slider each,
+ * one edit for every copy. A library shape (petal) keeps its name while only
+ * its knobs change (a property that is a knob, its size, sets the knob); a
+ * change to any other property makes it a shape of its own, its values
+ * written out. Undefined for what is not a shape (a composition).
+ */
+/** A held shape resolved: the shape its entry makes, its properties as numbers where they can be, and which of them are a knob by name (a petal's size). */
+export interface ShapeOf {
+  readonly shape: ShapeMade;
+  readonly fromKnob: Readonly<Record<string, string>>;
+  readonly kind: { readonly properties: Readonly<Record<string, { readonly type: string; readonly rest: number; readonly range?: { readonly min: number; readonly max: number }; readonly label?: string; readonly advanced?: boolean }>>; readonly colourLabels?: Readonly<Record<string, string>> };
+}
+export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
+  let shape: ShapeMade;
+  const fromKnob: Record<string, string> = {};
+  if (isEntryUse(made)) {
+    const entry = entryOf(made.use, registry);
+    if (entry.group !== "shape" || !isShapeMade(entry.makes as Made)) return undefined;
+    const makes = entry.makes as ShapeMade;
+    let knobs: Record<string, number>;
+    try {
+      knobs = knobValues(made.use, entry, made.knobs, {});
+    } catch {
+      return undefined;
+    }
+    // Each property as a number, its knobs put in; one that is a knob by name stays that knob.
+    const properties: Record<string, Formula> = {};
+    for (const [key, formula] of Object.entries(makes.properties ?? {})) {
+      if (typeof formula === "string" && Object.hasOwn(knobs, formula.trim())) fromKnob[key] = formula.trim();
+      try {
+        properties[key] = typeof formula === "number" ? formula : +evaluate(formula, knobs).toFixed(4);
+      } catch {
+        properties[key] = formula;
+      }
+    }
+    shape = { kind: makes.kind, properties, ...(makes.layer === undefined ? {} : { layer: makes.layer }) };
+  } else if (isShapeMade(made)) shape = made;
+  else return undefined;
+  try {
+    return { shape, fromKnob, kind: componentKind({ kind: shape.kind }, registry) as unknown as ShapeOf["kind"] };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The properties a held shape's sliders show: its kind's, the advanced left out. */
+export function shapeRowsOf(of: ShapeOf): { key: string; label: string; base: Formula; rest: number; range: { min: number; max: number } }[] {
+  const labels = of.kind.colourLabels ?? {};
+  return Object.entries(of.kind.properties)
+    .filter(([, spec]) => spec.advanced !== true)
+    .map(([key, spec]) => ({ key, label: propertyLabel(key, spec, labels), base: of.shape.properties?.[key] ?? spec.rest, rest: spec.rest, range: rangeOf(spec) }));
+}
+
+/** One property's slider, or its formula when it is not a number. */
+function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number } }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
+  if (typeof value !== "number") return formulaField(row.label, value, (formula) => write(formula));
+  return numberControl({
+    label: row.label,
+    value,
+    // A wide range (a size up to 1000) narrowed to around the value, so a small one is not jammed at the start.
+    scale: fallbackScale(value, row.range.min, row.range.max >= 500 ? Math.min(row.range.max, Math.max(60, Math.abs(value) * 4)) : row.range.max),
+    home: row.rest,
+    key,
+    head: [...head, el("span", "knob-name", row.label)],
+    set: (v, final) => (final || ui.live ? write(v) : undefined),
+  }).element;
+}
+
+/**
+ * A shape held by a path's copies, its base (docs/mockups/fill-groups.html, 1):
+ * its own properties, size, points, colour …, a slider each, one edit for
+ * every copy. A library shape (petal) keeps its name while only its knobs
+ * change (a property that is a knob, its size, sets the knob); a change to
+ * any other property makes it a shape of its own, its values written out,
+ * its groups kept. Undefined for what is not a shape (a composition).
+ */
+export function shapeBody(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) => string | undefined, path: string): HTMLElement | undefined {
+  const of = shapeOf(made, ui.registry);
+  if (of === undefined) return undefined;
+  const box = el("div", "made shape-body");
+  for (const row of shapeRowsOf(of)) {
+    const write = (value: Formula): string | undefined => {
+      if (isEntryUse(made) && of.fromKnob[row.key] !== undefined && typeof value === "number") return set({ ...made, knobs: { ...(made.knobs ?? {}), [of.fromKnob[row.key]!]: value } });
+      return set({ ...of.shape, properties: { ...(of.shape.properties ?? {}), [row.key]: value }, ...(made.over === undefined ? {} : { over: made.over }) });
+    };
+    box.append(propertyRow(row, row.base, ui, write, `shape:${path}/${row.key}`));
+  }
+  return box;
+}
+
+/**
+ * A group over a held shape (docs/mockups/fill-groups.html, 2): every
+ * property's slider, those the group sets marked ● with ↺ to give them
+ * back, the rest dimmed, showing the base; moving a dimmed one makes the
+ * group set it.
+ */
+export function groupBody(made: EntryUse | ShapeMade, index: number, ui: Ui, set: (made: Made) => string | undefined, path: string): HTMLElement | undefined {
+  const of = shapeOf(made, ui.registry);
+  const group = made.over?.[index];
+  if (of === undefined || group === undefined) return undefined;
+  const withSet = (next: Readonly<Record<string, Formula>>) => set({ ...made, over: made.over!.map((g, k) => (k === index ? { ...g, set: next } : g)) });
+  const box = el("div", "made shape-body group-body");
+  for (const row of shapeRowsOf(of)) {
+    const sets = Object.hasOwn(group.set, row.key);
+    const head: Node[] = [];
+    if (sets) {
+      head.push(Object.assign(el("span", "group-mark", "●"), { title: `${group.name} sets this` }));
+      const back = el("button", "group-revert", "↺");
+      back.type = "button";
+      back.title = back.ariaLabel = `Give ${row.label} back to the base`;
+      back.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const { [row.key]: _gone, ...rest } = group.set;
+        withSet(rest);
+      });
+      head.push(back);
+    }
+    const line = propertyRow(row, sets ? group.set[row.key]! : row.base, ui, (value) => withSet({ ...group.set, [row.key]: value }), `group:${path}/${index}/${row.key}`, head);
+    if (!sets) line.classList.add("from-base");
+    box.append(line);
+  }
   return box;
 }
 

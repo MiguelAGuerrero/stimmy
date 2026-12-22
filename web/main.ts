@@ -38,9 +38,9 @@ import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from "./scenes/index.ts";
 import { deleteMine, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
-import { madeCount, unmade, nestedCount, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { madeCount, unmade, nestedCount, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, type Step, slotsOf, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -1300,13 +1300,23 @@ function knobFor(root: ArrangementRoot, index: number, knob: string, copy: numbe
   const step_ = spec.whole === true ? 1 : span >= 100 ? 1 : span >= 10 ? 0.1 : span >= 1 ? 0.01 : 0.001;
   return Math.min(spec.max, Math.max(spec.min, Math.round(v / step_) * step_));
 }
+/** Where the copies a held shape's group picks are, in the group's frame (docs/mockups/fill-groups.html, 2). */
+function heldPicked(root: ArrangementRoot, inner: readonly string[], key: string, over: number): GuidePoint[] {
+  const level = inner.length === 0 ? root : pathAtRoot(root, inner);
+  if (level === undefined || !isArrangement(level)) return [];
+  const held = level.each[key] as { over?: readonly Override[] } | undefined;
+  const group = held?.over?.[over];
+  if (group === undefined) return [];
+  const { slots, copies } = slotsOf(root, LIBRARY, inner);
+  return slots.filter((_, k) => copies?.[k] !== undefined && groupsPicking([{ ...group, off: false }], copies[k]!.scope, LIBRARY)[0] === true).slice(0, MARKS_UP_TO);
+}
 function drawGuides(): void {
   const live = world.entities[selected];
   const roots = live?.definition.arrangements;
   const on = live !== undefined && roots !== undefined && shell.mode === "edit" && shell.showing("scene") && shownInScene(selected);
   const focus: Focus = focusBar?.focus ?? { at: "none" };
   // Which groups' paths show (docs/mockups/focus-edit.html): the chosen one's, or, with nothing chosen, every one while the Scene panel's lanes show.
-  const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "filling" || focus.at === "step" ? focus.group
+  const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "filling" || focus.at === "step" || focus.at === "held" ? focus.group
     : focus.at === "part" ? live?.definition.components?.[focus.component]?.made : undefined;
   // An empty path always shows in Edit: with nothing drawn on it, its guide is all there is to touch.
   const names = !on ? [] : focusGroup !== undefined ? [focusGroup] : focus.at !== "none" ? [] : Object.keys(roots).filter((name) => shell.showing("inspector") || guidesFor(roots[name]!).slots.length > 0);
@@ -1342,6 +1352,9 @@ function drawGuides(): void {
     if (focus.at === "step" && typeof focus.step === "number" && focus.group === name && chosenInner.length === 0) {
       const flags = copiesActedOn(root, focus.step, LIBRARY) ?? [];
       acted = marks.filter((_, i) => flags[i] === true);
+    } else if (focus.at === "held" && focus.over !== undefined && focus.group === name) {
+      // A group of a held shape chosen: the copies it picks, ringed.
+      acted = heldPicked(root, chosenInner, focus.key, focus.over).map(at);
     } else if (chosenInner.length > 0 && "group" in focus && focus.group === name) {
       // A nested path chosen: its copies ringed, wherever its holders put them.
       acted = copiesAt(root, chosenInner).map(at);

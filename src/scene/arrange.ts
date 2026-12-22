@@ -66,6 +66,24 @@ export interface SetStep extends StepOptions {
 export interface EntryUse extends StepOptions {
   readonly use: string;
   readonly knobs?: Readonly<Record<string, Formula>>;
+  /** Held by a path's copies, a shape's groups: what some copies change over it (docs/mockups/fill-groups.html). */
+  readonly over?: readonly Override[];
+}
+
+/**
+ * A group over a held shape (docs/mockups/fill-groups.html), as CSS's rules
+ * over an element: the copies whose `where` holds (a select entry's use, or a
+ * formula of the copy's numbers, not 0) take the properties it `set`s, in
+ * place of the shape's own; later groups over earlier ones. Properties are
+ * the shape's own (its kind's) and its place's (angle, scale), as numbers or
+ * formulas of the copy.
+ */
+export interface Override {
+  readonly name: string;
+  readonly where: Formula | EntryUse;
+  readonly set: Readonly<Record<string, Formula>>;
+  /** Kept but not applied. */
+  readonly off?: boolean;
 }
 
 /**
@@ -101,6 +119,8 @@ export interface ShapeMade {
   readonly kind: string;
   readonly properties?: Readonly<Record<string, Formula>>;
   readonly layer?: number;
+  /** Held by a path's copies: what some copies change over it (`Override`). */
+  readonly over?: readonly Override[];
 }
 
 /** `count` copies, each placed by `steps`, each holding `each`. */
@@ -270,8 +290,11 @@ interface Doing {
 /** Whether a step acts on this copy: not switched off, and its `where` (if any) not 0. */
 function acts(step: Step, env: Env, making: Making): boolean {
   if (step.off === true) return false;
-  const where = step.where;
-  if (where === undefined) return true;
+  return step.where === undefined || picks(step.where, env, making);
+}
+
+/** Whether a `where` (a select entry's use or a formula) holds for this copy. */
+function picks(where: Formula | EntryUse, env: Env, making: Making): boolean {
   if (typeof where === "object") {
     const entry = entryOf(where.use, making.registry);
     if (!isSelectMade(entry.makes)) throw new Error(`"${where.use}" is not a selector: use one of the library's select entries in "where"`);
@@ -369,16 +392,19 @@ function loneShape(each: Readonly<Record<string, Made>>, registry: Registry): bo
 }
 
 /** Make `made`, named `name`, at `at`: shapes become components, arrangements their copies. */
-function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, depth: number, making: Making, frameMoves?: FrameMoves): void {
+function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, depth: number, making: Making, frameMoves?: FrameMoves, over: Readonly<Record<string, number>> = {}): void {
+  // A held shape's groups: what this copy takes over it, worked out here, where its numbers are its holder's copy.
+  const groups = (made as EntryUse | ShapeMade).over;
+  if (groups !== undefined && groups.length > 0 && !isArrangement(made)) over = { ...over, ...overridden(groups, env, making) };
   if (isEntryUse(made)) {
     const entry = entryOf(made.use, making.registry);
     if (makesStep(entry.makes) || isSelectMade(entry.makes)) throw new Error(`"${made.use}" makes a ${isSelectMade(entry.makes) ? "selector" : "step"}, not a shape or a composition: use it in "steps"`);
     if (++making.uses > 64) throw new Error(`the entry "${made.use}" uses entries 64 deep: it may use itself`);
-    make(entry.makes as Made, name, at, { numbers: env.numbers, knobs: knobValues(made.use, entry, made.knobs, scopeOf(env)), values: env.values }, moves, depth, making, frameMoves);
+    make(entry.makes as Made, name, at, { numbers: env.numbers, knobs: knobValues(made.use, entry, made.knobs, scopeOf(env)), values: env.values }, moves, depth, making, frameMoves, over);
     making.uses--;
     return;
   }
-  if (isShapeMade(made)) return shape(made, name, at, env, moves, making, frameMoves);
+  if (isShapeMade(made)) return shape(made, name, at, env, moves, making, frameMoves, over);
   const counted = evaluate(made.count, scopeOf(env));
   const count = Math.round(counted);
   if (!(count >= 1)) throw new Error(`the arrangement "${name}" is made ${counted} times: it must come out 1 or more`);
@@ -418,12 +444,39 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   }
 }
 
-function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, making: Making, frameMoves?: FrameMoves): void {
+/** What a copy takes from a shape's groups: each group's values, in order, for the copies it picks. */
+function overridden(groups: readonly Override[], env: Env, making: Making): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const group of groups) {
+    if (group.off === true || !picks(group.where, env, making)) continue;
+    for (const [key, formula] of Object.entries(group.set)) out[key] = evaluate(formula, scopeOf(env), making.functions);
+  }
+  return out;
+}
+
+/** Which of a shape's groups pick a copy, its numbers given (`heldCopies`): for the scene's rings and a copy's cascade. */
+export function groupsPicking(groups: readonly Override[], scope: Scope, registry: Registry): boolean[] {
+  const making: Making = { registry, root: "groups", use: { count: 1, each: {} } as unknown as ArrangementRoot, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions: FUNCTIONS };
+  const env: Env = { numbers: scope, knobs: {}, values: {} };
+  return groups.map((group) => {
+    try {
+      return group.off !== true && picks(group.where, env, making);
+    } catch {
+      return false;
+    }
+  });
+}
+
+function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, making: Making, frameMoves?: FrameMoves, over: Readonly<Record<string, number>> = {}): void {
   const kinds = making.registry.components ?? {};
   if (!Object.hasOwn(kinds, made.kind)) throw new Error(`no component kind is called "${made.kind}"`);
   const kind = kinds[made.kind]!;
   if (Object.hasOwn(making.out, name)) throw new Error(`the arrangement "${making.root}" makes "${name}" twice`);
-  const own = made.properties ?? {};
+  for (const key of Object.keys(over)) {
+    if (!Object.hasOwn(kind.properties, key) && !(FRAME as readonly string[]).includes(key)) throw new Error(`a group sets "${key}", which a ${made.kind} does not have`);
+  }
+  // A group's values are the copy's own, over the shape's.
+  const own: Readonly<Record<string, Formula>> = { ...(made.properties ?? {}), ...over };
   const scope = scopeOf(env);
   const ownFrame = Object.fromEntries(FRAME.map((key) => [key, Object.hasOwn(own, key) ? evaluate(own[key]!, scope) : key === "scale" ? 1 : 0])) as unknown as Frame;
   const placed = compose(at.frame, ownFrame);
@@ -672,6 +725,8 @@ function linesThrough(at: (index: number) => GuidePoint, count: number, samples:
 
 /** Where nothing is held yet, and the paths inside a group: what Edit draws for nested and empty paths. */
 export interface Slots {
+  /** With `at`: each copy of that path, by the numbers in its name (1 on, outer first), and the numbers what it holds is made with. */
+  readonly copies?: { readonly chain: readonly number[]; readonly scope: Scope }[];
   /** Each copy of an empty path (an arrangement holding nothing), at any depth, at rest, in the group's frame. */
   readonly slots: GuidePoint[];
   /** The guides of the paths nested in the group's copies (a ring of spirals: each spiral's), in the group's frame. */
@@ -689,13 +744,13 @@ export interface Slots {
  */
 export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly string[]): Slots {
   const { parent: _parent, layer: _layer, path, ...made } = root;
-  const out: Slots = { slots: [], lines: [] };
+  const out: Slots = { slots: [], lines: [], ...(at === undefined ? {} : { copies: [] }) };
   const making = (functions: Functions): Making => ({ registry, root: "slots", use: root, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions });
   const placing = making(FUNCTIONS);
   const steady = making(STEADY);
   let visited = 0;
   const here = (keys: readonly string[]) => at !== undefined && keys.length === at.length && keys.every((key, k) => key === at[k]);
-  const walk = (held: Made, frame: Frame, env: Env, depth: number, keys: readonly string[]): void => {
+  const walk = (held: Made, frame: Frame, env: Env, depth: number, keys: readonly string[], chain: readonly number[] = []): void => {
     for (let k = 0; k < 64 && isEntryUse(held); k++) {
       const entries = registry.entries ?? {};
       if (!Object.hasOwn(entries, held.use)) return;
@@ -724,8 +779,11 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     for (let i = 0; i < count; i++) {
       const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
       const copy = local(at_, hash(i + depth * 7919 + (env.numbers.i ?? 0) * 104729), placing);
-      if (at === undefined ? empty : here(keys)) out.slots.push({ x: copy.frame.x, y: copy.frame.y });
-      for (const [key, child] of Object.entries(arrangement.each)) walk(child, copy.frame, copy.env, depth + 1, [...keys, key]);
+      if (at === undefined ? empty : here(keys)) {
+        out.slots.push({ x: copy.frame.x, y: copy.frame.y });
+        out.copies?.push({ chain: [...chain, i + 1], scope: scopeOf(copy.env) });
+      }
+      for (const [key, child] of Object.entries(arrangement.each)) walk(child, copy.frame, copy.env, depth + 1, [...keys, key], [...chain, i + 1]);
     }
     // A nested path's guide, where this copy put it; the top one is the group's own guide.
     if (depth > 0 && count >= 2 && !steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false)) {

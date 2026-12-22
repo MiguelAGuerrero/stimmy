@@ -2623,6 +2623,18 @@ Two mockups came first: `docs/mockups/group-changes.html` said every step in wor
 
 Checked: type check, 550 tests, build. On an emulated iPhone 13: a ring with face out and grow, its stack drawn and grow dragged to the front; a ring of 12 rings of 6, its radius handle dragged from 80 to 130 with every copy following, and its count from 12 to 8; no page errors.
 
+### Step 180: what a path holds, a level of its own: its base, groups of copies over it, and a copy's cascade (the owner: "if I fill a ring path with a petal, I can't actually edit the petal itself … I almost expected it to follow a breadcrumb"; then "the fill may have alternating strategies … every other petal configured as something different"; agreed on a base and CSS-like groups over it, mockup `docs/mockups/fill-groups.html`; "Build the base, groups and copy cascade first")
+
+- **Groups in the data** (`src/scene/arrange.ts`): a held shape (a `ShapeMade` or a shape entry's use) may carry `over`, a list of groups, each a `name`, a `where` (a select entry's use or a formula of the copy's numbers, as a step's) and what it `set`s: the shape's own properties or its place's turn and scale. `make` works out, for each copy, the groups that pick it, in order, later over earlier, and their values win over the shape's own. A property the shape does not have is refused. `slotsOf` with a path now also lists that path's copies with the numbers what they hold is made with (`copies`), and `groupsPicking` says which groups pick one: what the scene's rings and a copy's cascade read.
+- **The held level** (`web/ui/focus.ts`, "held"): a shape chip in a path's holds row (`petal ›`) opens it, crumbs `Scene 1 › ring ×12 › petal`. Its **base**: every property of its kind a slider (size, points, pinch, round, shows, colour), one edit for every copy (`shapeBody` in `web/ui/components.ts`): a library shape keeps its name while only a knob changes (its size), and becomes a shape of its own, its values written out, when anything else does. Change and a bin in the head.
+- **Groups**: chips after the base, ＋ adds *every 2nd*. A group's crumbs `… › petal › every 2nd`; its pattern as chips (1:2, 2:2, 1:3, first, half, 25%: the select entries set, after a drum machine's conditions), renaming a group still named for its pattern; its copies as cells, tapped in or out (written as `i == 0 or i == 2 …`); every property's slider, those it sets marked ● with ↺ to give them back, the rest dimmed, showing the base, and moving one makes the group set it (`groupBody`); on/off and a bin in the head; ⤒ Apply to base. The scene rings the copies it picks (`heldPicked` in `web/main.ts`).
+- **A copy's cascade**: a copy touched reads `Scene 1 › ring ×12 › petal › copy 1`, and, when its shape has groups, the layers that give its values (DevTools' Computed): the base with what some group sets, struck when a group that picks the copy sets it too, then each group, its values or "not this copy"; each layer opens its level.
+- The Scene drawer's tree shows a held shape's base sliders too; its groups are edited in the focus bar.
+
+Not yet (the mockup's 3 and 5, and its asides): weighted groups, a group made by touching copies, a shape swapped for some copies (holds instead), hold-to-lock, groups shared with steps' "only", renaming a group by hand.
+
+Checked: type check, 551 tests, build. On an emulated iPhone 13: a ring of 12 filled with a petal, its base opened from the holds row, *every 2nd* added with hue 20 and size 22, the odd copies so and ringed, a cell tapped in; copy 1 touched, its cascade the base's hue and size struck under *every 2nd*'s; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

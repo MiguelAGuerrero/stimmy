@@ -35,6 +35,8 @@ The owner: "paths or arrangements automatically infer a dot when that's not the 
 
 **As built, step 175** (the owner: a path already holding a path had no Fill for its own copies): every path in a group is a level of its own. The holds row lists what each copy holds: a nested path a chip (`spiral ×6 ›`, "· empty" while it is) that opens it, with its own count, steps, ＋ Apply and holds row, its copies ringed in the scene (`slotsOf(root, registry, at)`), its bin taking it off every copy; a shape a chip to change or take off. ＋ Fill puts something *more* on each copy, beside what it holds (`addedAt`; `pathAt`, `withPathAt`, `takenOffAt` in `web/ui/compose.ts`), no longer the deepest path's only thing. A group's guide and slots are cleared from the scene when it is taken away (they stayed drawn: the clearing read the drawn key, which a rebuild had forgotten).
 
+What a copy holds (step 180): a held shape is a level of its own, its base edited once for every copy, with groups of copies over it (`over`: a `where` and what it sets, later over earlier, as CSS), and a touched copy shows the cascade that gives its values (docs/mockups/fill-groups.html).
+
 Dragged live (step 178): a path dragged by its handles or line is shown as it goes at any size, its place written over the running values until it is let go.
 
 Going back up (step 176): the bar's head is a trail of crumbs, the entity, the group and each nested path, any of them a tap away.

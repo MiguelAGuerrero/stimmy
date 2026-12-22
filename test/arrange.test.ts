@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENTRIES, LIBRARY } from "../src/library/index.ts";
-import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, copiesActedOn, copiesAfter, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
+import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, copiesActedOn, copiesAfter, groupsPicking, slotsOf, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { GARDEN } from "../web/scenes/garden.ts";
 
 /** What an arrangement makes but its path (the unseen component its copies nest in, tested on its own below). */
@@ -353,4 +353,38 @@ test("copiesAfter: each copy as it is after the first steps, for a stack's thumb
   assert.ok(Math.abs(copiesAfter(root, 2, LIBRARY)[1]!.angle - 90) < 1e-9);
   assert.deepEqual(copiesAfter(root, 3, LIBRARY), copiesAfter(root, 2, LIBRARY));
   assert.deepEqual(copiesAfter({ use: "circle" } as unknown as ArrangementRoot, 1, LIBRARY), []);
+});
+
+test("a held shape's groups: the copies a group picks take what it sets, later groups over earlier", () => {
+  const root = {
+    count: 4,
+    steps: [{ use: "ring", knobs: { radius: 50 } }],
+    each: {
+      dot: {
+        kind: "disc",
+        properties: { radius: 5 },
+        over: [
+          { name: "every 2nd", where: { use: "every other", knobs: { every: 2, start: 1 } }, set: { radius: 9, "fill.h": 20 } },
+          { name: "the first", where: "i == 0", set: { radius: 12 } },
+          { name: "off", where: "1", set: { radius: 99 }, off: true },
+        ],
+      },
+    },
+  } as unknown as ArrangementRoot;
+  const made = arrangeWithPath("g", root, LIBRARY);
+  assert.equal(made["g 1 dot"]!.properties!.radius!.rest, 12);
+  assert.equal(made["g 1 dot"]!.properties!["fill.h"]!.rest, 20);
+  assert.equal(made["g 2 dot"]!.properties!.radius!.rest, 5);
+  assert.equal(made["g 3 dot"]!.properties!.radius!.rest, 9);
+  // A library shape takes its groups too, over what its knobs give.
+  const petal = arrangeWithPath("p", { count: 2, each: { petal: { use: "circle", knobs: { size: 10 }, over: [{ name: "second", where: "i == 1", set: { radius: 30 } }] } } } as unknown as ArrangementRoot, LIBRARY);
+  assert.equal(petal["p 1 petal"]!.properties!.radius!.rest, 10);
+  assert.equal(petal["p 2 petal"]!.properties!.radius!.rest, 30);
+  // A property the shape does not have is refused.
+  assert.throws(() => arrangeWithPath("q", { count: 1, each: { d: { kind: "disc", over: [{ name: "x", where: "1", set: { petals: 3 } }] } } } as unknown as ArrangementRoot, LIBRARY), /petals/);
+  // Its copies, with their numbers: which groups pick each.
+  const copies = slotsOf(root, LIBRARY, []).copies!;
+  assert.deepEqual(copies.map((c) => c.chain), [[1], [2], [3], [4]]);
+  const groups = (root as unknown as { each: { dot: { over: never[] } } }).each.dot.over;
+  assert.deepEqual(copies.map((c) => groupsPicking(groups, c.scope, LIBRARY)), [[true, true, false], [false, false, false], [true, false, false], [false, false, false]]);
 });
