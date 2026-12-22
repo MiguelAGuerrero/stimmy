@@ -105,7 +105,7 @@ test("a spin suits only what goes round, and starts at a tenth of a turn a secon
   assert.ok(goesRound(knob("c.angle", "angle")) && goesRound(knob("c.ring.start", "number", { wraps: true })));
   assert.equal(suits("spins", knob("c.radius", "length")), false);
   assert.equal(startingAmount("spins", knob("c.angle", "angle")), 36);
-  assert.equal(startingAmount("breathes", knob("c.scale", "number", { rest: 1, min: 0, max: 10 })), 0.08);
+  assert.equal(startingAmount("breathes", knob("c.scale", "number", { rest: 1, min: 0, max: 10 })), 0.2);
   assert.ok(startingAmount("breathes", knob("c.x", "length")) > 1, "a place at 0 still moves enough to see");
 });
 

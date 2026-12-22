@@ -2700,7 +2700,7 @@ Checked: type check, tests, build. On an emulated phone of 402 × 874 with a not
 - **Its push and drag are inputs with a default and a range** (`InputWithDefault.min`, `max`), so the card gives each a slider, and a parameter or property may drive it instead.
 - **Fixed on the way, for every motion**: a link to a turn started at a share of 1 degree, unseen, and now of a whole turn; a card says which scene input plays it rather than "nothing"; the motions on a library shape have their cards in its folder (Change led nowhere); the focus bar names a motion on a property that is at rest.
 
-Not yet (mockup `docs/mockups/drives.html`; the first three built, step 200): amounts on a link to an expression's input; an expression's outputs as drivers; the choice of a shove or a bump; stopping or bouncing at a limit; a spring back to rest.
+Not yet (mockup `docs/mockups/drives.html`; the first three built, step 201): amounts on a link to an expression's input; an expression's outputs as drivers; the choice of a shove or a bump; stopping or bouncing at a limit; a spring back to rest.
 
 Checked: type check, 574 tests, build. On an emulated iPhone 13 and at 1400 px, in a new scene: a gear added, drives linked, held and let go (coasts, then rests), kept over a reload, drag set to 0 and tapped (still turning 6 s later); no page errors.
 
@@ -2832,7 +2832,16 @@ Measured in a headless browser with the processor slowed four times, one hold's 
 
 Checked: type check, tests (one new), build; on an emulated iPhone 13, each of the above by touch, with Undo; at 1280 px, a beat added by mouse; no page errors. Not checked: a real iPhone.
 
-### Step 200: links between expressions (the owner: "How would this compose with other expressions? I'm designing for the influence of expressions with each other"; "I don't want the outer link to be hard coded to anything"; "The UI should make it self evident")
+### Step 200: a sound links without an error; breathing shows, and links on a size follow it
+
+From a test of the app as a newcomer would use it, on an emulated iPhone: eight effects tried through the screen alone. Two of the causes found, fixed:
+
+- **Linking a sound to a shape** showed "Cannot read properties of undefined (reading 'toFixed')" and left the sound in hand, though the link was made. The Inspector's Inputs asked what a slider gave the sound's own input, heard only since the link, and had no answer; now it is 0. Inputs names it after the sound, not by its id.
+- **Breathing was too faint to see**, for two reasons. It started at 8% of a size: now a fifth (what is not a size keeps 8%). And an amount stayed as it was when the shape was made bigger, so breathing set on a small shape vanished on a large one: a link on a size or a scale now changes as much as the size does (`followSizes`, `web/ui/links.ts`), by slider, handle or step. An amount changed by hand in the same edit is left alone, and Undo puts back both.
+
+Checked: type check, tests (one new), build; on an emulated iPhone 13, a sound linked with no error, and a circle of 12 made 60, its breathing going from 2.4 to 12, seen in Play, and undone.
+
+### Step 201: links between expressions (the owner: "How would this compose with other expressions? I'm designing for the influence of expressions with each other"; "I don't want the outer link to be hard coded to anything"; "The UI should make it self evident")
 
 - **`BehaviourUse.adds`** (`src/scene/entity.ts`): what is added to a motion's inputs, each source by an amount: another motion's output, or one of the scene's inputs. An input is its own value plus the sum, kept to its range. Built of primitives (`previous`, `multiply`, `add`, `clamp`).
 - **Read a step late**, 1/120 s, always. So a drive's speed may change its own drag, and two motions each other, with nothing for the person to know about loops. A motion that is off or gone adds nothing.
@@ -2840,7 +2849,6 @@ Checked: type check, tests (one new), build; on an emulated iPhone 13, each of t
 - **In a motion's card, each control is a row like a property's** (`linkedRow`): its slider, its link button, and under it each thing that changes it, with how far and ✕. Nothing is chosen for the person: the button offers the motions already here, the library's, the inputs and the sounds. An entity's own properties and parameters are in a list beside them. What fed an input before shows the same way, as an amount of 1.
 - **A drive gives its speed**, not its place, to what has limits. Left out as sources: spins, swing and tint, which go round for ever, or work in degrees or colours.
 - **A shove or a bump** is which row takes the link: with a driver in hand, the property has its Link (it moves the property) and the drive under it one of its own (it plays the drive: a beat shoves, a hold or a level pushes). The same for any motion that is played.
-- **Fixed on the way**: an input heard only since a link was made had no value for its slider in the Inspector, which stopped the panel being drawn.
 
 Not yet: stopping or bouncing at a limit; a spring back to rest; a control's rows in the focus bar itself, rather than in the card its name opens.
 

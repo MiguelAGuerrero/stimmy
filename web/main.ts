@@ -31,7 +31,7 @@ import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import type { Picking, RowLinks } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, playPort, rackOf, setAdd, tidied } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
-import { amountSpan, byUse, freshRack, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
+import { amountSpan, byUse, followSizes, freshRack, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { closeCrumbMenu, componentInView, setLevel } from "./ui/drill.ts";
@@ -659,6 +659,17 @@ function rebuild(name: string, change: { definition?: EntityDefinition; racks?: 
   needsDraw = true;
 }
 
+/** `rebuild` for an edit by hand: links on a size it changes follow it (`followSizes`). Undo puts back what was kept, so it does not. */
+function rebuildSized(name: string, change: { definition: EntityDefinition; racks?: string[] }): void {
+  rebuild(name, { ...change, definition: followSizes(world.entities[name]!.definition, change.definition, LIBRARY) });
+}
+
+/** What an input is called: a sound's own by the sound, any other by its name. */
+function soundInputLabel(input: string): string {
+  const sound = (sounds?.list() ?? []).find((s) => s.words.some((word) => soundInput(s.id, word) === input));
+  return sound?.name ?? input;
+}
+
 // The editor: the panels, built for the selected entity whether or not they
 // show, and kept live only while they do.
 const hierarchyRows = document.querySelector<HTMLElement>("#hierarchyRows")!;
@@ -787,10 +798,11 @@ function showPanels(): void {
       "spawn" in route
         ? { text: `${route.on} → spawn ${world.templates[route.spawn]?.label ?? route.spawn}`, live: () => liveCount(route.spawn, name) }
         : { text: `${route.on} → ${labelOf(route.give.to)}.${route.give.input} = ${typeof route.give.value === "number" ? route.give.value : `its ${route.give.value}`}` }),
-    // One heard only since a link was made has no value of its own yet.
+    // One heard only since something was linked (a sound's own) has not been given anything yet.
     inputValue: (input) => given[selected]![input] ?? 0,
+    inputLabel: soundInputLabel,
     setInput: (input, value) => (given[selected]![input] = value),
-    setDefinition: (definition) => rebuild(name, { definition }),
+    setDefinition: (definition) => rebuildSized(name, { definition }),
     definitionNow: () => world.entities[name]!.definition,
     announce: (text, before) => say(text, before === undefined ? [] : [{ label: "Undo", run: () => undo(name, before) }]),
     ...(tray?.current === undefined ? {} : { linking: { label: tray.current.label, link: (component: string, property?: string) => linkTo(name, [{ component, ...(property === undefined ? {} : { property }) }]) } }),
@@ -800,7 +812,7 @@ function showPanels(): void {
     remove: (component) => removeComponent(name, component),
     change: (definition, racks) => {
       try {
-        rebuild(name, { definition, racks: [...racks] });
+        rebuildSized(name, { definition, racks: [...racks] });
         return undefined;
       } catch (error) {
         return error instanceof Error ? error.message : String(error);
@@ -1624,7 +1636,7 @@ guideMark.addEventListener("pointerdown", (event) => {
     const current = now.arrangements?.[name!];
     if (current === undefined) return;
     try {
-      rebuild(entity, { definition: withArrangement(now, name!, { ...current, path: { ...current.path, ...path } }) });
+      rebuildSized(entity, { definition: withArrangement(now, name!, { ...current, path: { ...current.path, ...path } }) });
     } catch (error) {
       console.warn(error);
     }
@@ -1757,7 +1769,7 @@ function dragKnob(event: PointerEvent, entity: string, name: string, root: Arran
   const keep = (changed: ArrangementRoot) => {
     const now = world.entities[entity]!.definition;
     try {
-      rebuild(entity, { definition: withArrangement(now, name, changed) });
+      rebuildSized(entity, { definition: withArrangement(now, name, changed) });
     } catch (error) {
       console.warn(error);
     }
@@ -1881,7 +1893,7 @@ focusBar = attachFocus({
     try {
       // What an edit takes away takes the links on it too.
       const left = pruned(definition, world.entities[selected]!.racks, LIBRARY);
-      rebuild(selected, { definition: left.definition, racks: [...left.racks] });
+      rebuildSized(selected, { definition: left.definition, racks: [...left.racks] });
       return undefined;
     } catch (error) {
       return error instanceof Error ? error.message : String(error);

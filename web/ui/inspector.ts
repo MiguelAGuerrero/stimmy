@@ -63,6 +63,8 @@ export interface InspectorHooks {
   readonly gestures: readonly string[];
   /** A slider's current value. */
   readonly inputValue: (input: string) => number;
+  /** What an input is called: one sound's own, by the sound. */
+  readonly inputLabel: (input: string) => string;
   readonly setInput: (input: string, value: number) => void;
   /** A pad pressed or let go, by `owner`: each finger and the keyboard hold separately. */
   readonly pad: (input: string, down: boolean, owner: string) => void;
@@ -132,10 +134,10 @@ function format(value: number): string {
 }
 
 /** An input's name with its shape's icon in the shape's colour (a parameter's dial for one of the entity's own); what it means is its title. */
-function wordLabel(input: string, parameter: boolean, about?: string): HTMLElement {
+function wordLabel(input: string, parameter: boolean, name = input): HTMLElement {
   const word = wordOf(input);
   const mark = icon(parameter ? "param" : shapeIcon(word?.shape));
-  const label = el("span", "word", mark, el("span", "", input));
+  const label = el("span", "word", mark, el("span", "", name));
   if (!parameter && word !== undefined) mark.style.color = SHAPE_COLOURS[word.shape];
   return label;
 }
@@ -1045,7 +1047,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const parameters = live.entity.exposes.parameters ?? {};
   const inputs = live.hears.map((input): [string, Range] => [input, Object.hasOwn(parameters, input) ? parameters[input]! : rangeOfInput(input)]);
   {
-    const built = buildFolder("foot:inputs", "param", "Inputs", false, { foot: true, line: inputs.map(([input]) => input).join(" · ") || "none" });
+    const built = buildFolder("foot:inputs", "param", "Inputs", false, { foot: true, line: inputs.map(([input]) => hooks.inputLabel(input)).join(" · ") || "none" });
     const pads = el("div", "pad-row");
     built.body.append(pads);
     for (const [input, range] of inputs) {
@@ -1063,11 +1065,11 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       }
       // A slider with its field: what it gives this entity while nothing else does.
       const control = numberControl({
-        label: input,
+        label: hooks.inputLabel(input),
         key: `input:${input}`,
         value: hooks.inputValue(input),
         scale: range,
-        head: [wordLabel(input, Object.hasOwn(parameters, input), parameters[input]?.about)],
+        head: [wordLabel(input, Object.hasOwn(parameters, input), hooks.inputLabel(input))],
         set: (value) => {
           hooks.setInput(input, Math.min(Math.max(value, range.min), range.max));
           return undefined;
