@@ -2,7 +2,7 @@
 // into Play: its scene, its sounds in the pad's order, and its tempo. A kit
 // points at sounds by id, so one sound can be in many kits and deleting a kit
 // never deletes a sound. One kit is loaded at a time; with none, the pad has
-// the person's own sounds (imported or made), or the presets (All sounds),
+// the person's own sounds (imported or made), or the presets,
 // never the two together (the owner, step 205). Starter kits are defined here as recipes, by
 // the synthesizer's preset names, and baked into sounds the first time one is
 // loaded; changing one saves a copy, and the starter stays as it came.
@@ -65,7 +65,7 @@ export const presetSounds = (kits: readonly Kit[]): Set<string> => new Set(kits.
 /**
  * The sounds the pad plays, in order: the loaded kit's that are on this
  * device; or as they are listed, the person's own (`MINE`), or with nothing
- * loaded (All sounds), the presets.
+ * loaded (Presets), those that came with the app.
  */
 export function padSounds(view: Kit | typeof MINE | undefined, sounds: readonly string[], presets: ReadonlySet<string>): string[] {
   if (view === undefined) return sounds.filter((id) => presets.has(id));

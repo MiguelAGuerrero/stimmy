@@ -292,6 +292,7 @@
       #safeArea { display: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
       .selection-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }
       canvas#view { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      .tabs[hidden], .tabs button[hidden] { display: none !important; }
       .tabs { display: flex; gap: 2px; flex: none; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
       .tabs button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--s3); font-size: 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--dim); }
       .tabs button[aria-selected="true"] { color: var(--text); }
@@ -1208,6 +1209,15 @@
       ul.items .about { flex-basis: 100%; opacity: 0.6; }
       details.debug { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 6px; }
       details.debug summary { cursor: pointer; font: 600 12px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
+      .debug-views { display: flex; gap: var(--s2); margin: var(--s2) 0; }
+      .debug-views button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 var(--s3); font-size: 13px; background: var(--well); border: 1px solid var(--line2); border-radius: var(--r1); }
+      .debug-views button[aria-pressed="true"] { border-color: var(--accent); }
+      @media (pointer: coarse) { .debug-views button { min-height: 44px; } }
+      /* On a phone, the way back from the Timeline to the Debug section that opened it. */
+      .dock-back { display: none; }
+      @media (max-width: 799px), (max-height: 500px) {
+        #dock:has(> .body > .timeline:not([hidden])) > .dock-back { display: flex; align-items: center; gap: 4px; align-self: flex-start; min-height: 44px; padding: 0 var(--s4) 0 calc(var(--s3) + env(safe-area-inset-left)); font-size: 13px; background: none; border: 0; color: var(--dim); }
+      }
       #data { margin: 6px 0 8px; white-space: pre; font: 11px ui-monospace, Menlo, Consolas, monospace; }
       /* The Sounds panel (ui/sounds.ts). */
       .sounds { position: relative; }
@@ -1419,7 +1429,7 @@
       ul.sound-list .strip { display: block; width: 100%; height: 34px; border-radius: 4px; background: #0e0f18; }
       ul.sound-list .strip-words { opacity: 0.65; }
 
-      /* Kits (web/ui/kits.ts, docs/mockups/kits.html): the Sounds panel shows a kit, Your sounds or All sounds;
+      /* Kits (web/ui/kits.ts, docs/mockups/kits.html): the Sounds panel shows a kit, Your sounds or Presets;
          a kit is a card with its pad in miniature, opened to change its scene, tempo and pad. */
       ul.sound-list .kit-dots { grid-column: 3; grid-row: 2; display: flex; gap: 3px; justify-content: center; align-self: start; }
       ul.sound-list li[hidden] { display: none; }
@@ -1779,7 +1789,7 @@
       </div>
     </header>
     <main id="centre">
-      <nav class="tabs" role="tablist" aria-label="Centre">
+      <nav class="tabs" role="tablist" aria-label="Centre" hidden>
         <button type="button" role="tab" data-centre="scene" data-icon="scene">View</button>
         <button type="button" role="tab" data-centre="graph" data-icon="graph">Graph</button>
       </nav>
@@ -1800,6 +1810,10 @@
         <div id="inspector"></div>
         <details class="debug" id="debugFold">
           <summary>Debug</summary>
+          <div class="debug-views" role="group" aria-label="Debug views">
+            <button type="button" data-debug="graph" data-icon="graph">Graph</button>
+            <button type="button" data-debug="timeline" data-icon="lanes">Timeline</button>
+          </div>
           <pre id="data" class="scroll-x"></pre>
         </details>
       </div>
@@ -1807,11 +1821,12 @@
     </aside>
     <section id="dock" class="panel sheet" data-panel="dock" aria-label="Dock">
       <nav class="tabs" role="tablist" aria-label="Dock">
-        <button type="button" role="tab" data-dock="timeline" data-icon="lanes">Timeline</button>
+        <button type="button" role="tab" data-dock="timeline" data-icon="lanes" hidden>Timeline</button>
         <button type="button" role="tab" data-dock="console" data-icon="console">Console</button>
         <button type="button" role="tab" data-dock="project" data-icon="project">Project</button>
         <button type="button" role="tab" data-dock="sounds" data-icon="sound">Sounds</button>
       </nav>
+      <button type="button" class="dock-back" data-close data-icon="back">Debug</button>
       <div class="body sheet-scroll">
         <div data-panel="timeline" class="timeline"><canvas id="timeline" role="img" aria-label="Timeline: the selected entity's last 8 seconds of its properties, the scene's events and its states" aria-describedby="timelineSummary"></canvas><p id="timelineSummary" class="visually-hidden"></p></div>
         <div data-panel="console" id="console"></div>
@@ -1822,8 +1837,6 @@
     </section>
     <nav id="tabbar" aria-label="Panels">
       <button type="button" data-drawer="inspector" data-icon="inspect">Scene</button>
-      <button type="button" data-drawer="graph" data-icon="graph">Graph</button>
-      <button type="button" data-drawer="timeline" aria-label="Timeline and Console" data-icon="lanes">Timeline</button>
       <button type="button" data-drawer="sounds" data-icon="sound">Sounds</button>
     </nav>
     <script type="module" src="./main.ts"></script>

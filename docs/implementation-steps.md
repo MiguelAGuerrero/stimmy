@@ -2897,9 +2897,22 @@ Checked: type check, tests, build; Comets in Play on an emulated iPhone 13 and i
 - A sound imported or made with All sounds loaded loads Your sounds, where it is; with a kit loaded it joins the kit, as before. A library with no presets opens on Your sounds.
 - Even out, and New kit from what plays, take what the list shows.
 
+All sounds was then renamed **Presets** (the owner), as that is what it holds.
+
 Not in it: a starter's sound changed with Remake stays a preset, as the starter still plays it.
 
 Checked: type check, tests (one new), build. On an emulated iPhone 13: imports with All sounds, Your sounds and Soft loaded, the same file twice, a library kept from before, each choice after a reload, and the pad's zones; no page errors.
+
+### Step 206: the Graph and the Timeline under Debug (the owner: "graph and timeline view, because I haven't really found a good use case for them. We can roll that under the debugger")
+
+Neither has a tab of its own any more. The Inspector's Debug section has a button for each, at its top (`data-debug`, `web/ui/shell.ts`).
+
+- **Phone**: the tab bar is Scene and Sounds. The Graph still covers the scene and the Timeline is still a drawer with the Console under it; closing either (×, ‹ Debug, Escape) goes back to Debug.
+- **Desktop**: each has a tab only while it is open, the Graph beside View, the Timeline in the dock; its button, or another tab, closes it. The dock starts on Sounds. With the Graph closed the centre has no tabs, so the scene is taller by their height.
+
+Both work as before. Two things are still done only in the Graph: retuning a feed (how a tap or a hold becomes energy or heat), and switching the metronome and the holder on.
+
+Checked: type check, tests, build; on an emulated iPhone 13 and at 1400 px, both opened and closed, the Debug section where it was left; no page errors.
 
 ## Not built yet, or open
 
