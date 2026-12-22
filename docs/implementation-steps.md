@@ -2948,6 +2948,17 @@ Measured with software drawing, 4 cores, 2576 × 987 at 1.3 pixels a point, in P
 
 Found and not built: a rebuild (any edit) of a group of 400 copies takes 30 to 40 ms, most of it compiling and comparing every node again (`carryState`, `compile`).
 
+### Step 210: a trimmed sound shows only its part (the owner: "the default view should just be that clipped region. The regions that were clipped out shouldn't be scrollable. You only access it when you're ready to retrim the audio")
+
+A song trimmed to 11 s showed all of itself, the rest dimmed, in every lane.
+
+- **The lanes span the part** (`view`, `web/ui/clip-editor.ts`): the wave, beats, holds and levels start and end with what plays, and nothing scrolls, zooms, drags or steps past it. The wave is read again from the part's samples, as a few of a song's 600 peaks would be coarse. Times stay the file's own, so no mark moves.
+- **Trim** is always there. With nothing selected it brings the whole sound back, a handle at each end of the part, zoomed so they are apart; **Done** keeps what is between them. A touch then plays from anywhere, and the handles stay. Leaving another way (another lane, another sound, Escape) changes nothing. With a part selected, Trim still keeps just that, in one touch.
+- The yellow handles show only while trimming, or on a selection.
+- **What is out of sight is left alone**: Clear and Record change only the marks that show, or were played along to. Chips and the sound list count, and the list's strip draws, only the part.
+
+Checked: type check, tests (one new), build. On an emulated iPhone 13 and at 1400 px: trimmed by handles and by times, scrolled and zoomed, trimmed again, undone and redone, the outside deleted and brought back, a level lane across the edges; no page errors. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
