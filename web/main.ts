@@ -1780,12 +1780,14 @@ function chooseAt(clientX: number, clientY: number, line?: string): void {
   const hit = hits[0];
   // Nothing there but a path's line: its group.
   if (hit === undefined) return focusBar.set(line === undefined ? { at: "none" } : { at: "group", group: line });
+  // A held shape's group open: a copy touched goes in or out of it.
+  if (hit.entity === selected && focusBar.touched(hit.component)) return;
   if (hit.entity !== selected) select(hit.entity);
   const definition = world.entities[hit.entity]!.definition;
   const group = definition.components?.[hit.component]?.made;
   const focus = focusBar.focus;
   if (group === undefined) return focusBar.set({ at: "part", component: hit.component });
-  const inGroup = ((focus.at === "group" || focus.at === "step" || focus.at === "applying") && focus.group === group)
+  const inGroup = ((focus.at === "group" || focus.at === "step" || focus.at === "applying" || focus.at === "held") && focus.group === group)
     || (focus.at === "part" && definition.components?.[focus.component]?.made === group);
   focusBar.set(inGroup ? { at: "part", component: hit.component } : { at: "group", group });
 }

@@ -82,6 +82,14 @@ export interface Override {
   readonly name: string;
   readonly where: Formula | EntryUse;
   readonly set: Readonly<Record<string, Formula>>;
+  /**
+   * Its `where` a weight, a formula from 0 to 1 (held to it), not in or out
+   * (Blender's vertex weights): each copy takes what it sets by that much,
+   * mixed from what it had (docs/mockups/fill-groups.html, 3).
+   */
+  readonly weighted?: boolean;
+  /** What the copies it picks hold instead of the shape (a weighted group swaps from a weight of a half); what it sets applies to that. */
+  readonly holds?: Made;
   /** Kept but not applied. */
   readonly off?: boolean;
 }
@@ -392,10 +400,17 @@ function loneShape(each: Readonly<Record<string, Made>>, registry: Registry): bo
 }
 
 /** Make `made`, named `name`, at `at`: shapes become components, arrangements their copies. */
-function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, depth: number, making: Making, frameMoves?: FrameMoves, over: Readonly<Record<string, number>> = {}): void {
+function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, depth: number, making: Making, frameMoves?: FrameMoves, over: Overridden = { layers: {} }): void {
   // A held shape's groups: what this copy takes over it, worked out here, where its numbers are its holder's copy.
   const groups = (made as EntryUse | ShapeMade).over;
-  if (groups !== undefined && groups.length > 0 && !isArrangement(made)) over = { ...over, ...overridden(groups, env, making) };
+  if (groups !== undefined && groups.length > 0 && !isArrangement(made)) {
+    over = overridden(groups, env, making, over);
+    // Some copies hold another shape instead: that, with what the groups set.
+    if (over.holds !== undefined) {
+      const { holds, ...rest } = over;
+      return make(holds, name, at, env, moves, depth, making, frameMoves, rest);
+    }
+  }
   if (isEntryUse(made)) {
     const entry = entryOf(made.use, making.registry);
     if (makesStep(entry.makes) || isSelectMade(entry.makes)) throw new Error(`"${made.use}" makes a ${isSelectMade(entry.makes) ? "selector" : "step"}, not a shape or a composition: use it in "steps"`);
@@ -445,39 +460,71 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
 }
 
 /** What a copy takes from a shape's groups: each group's values, in order, for the copies it picks. */
-function overridden(groups: readonly Override[], env: Env, making: Making): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const group of groups) {
-    if (group.off === true || !picks(group.where, env, making)) continue;
-    for (const [key, formula] of Object.entries(group.set)) out[key] = evaluate(formula, scopeOf(env), making.functions);
-  }
-  return out;
+/** What groups give a copy: each property's values in order, each with the weight it is mixed in by, and a shape held instead. */
+interface Overridden {
+  readonly layers: Readonly<Record<string, readonly { readonly value: number; readonly weight: number }[]>>;
+  readonly holds?: Made;
 }
 
-/** Which of a shape's groups pick a copy, its numbers given (`heldCopies`): for the scene's rings and a copy's cascade. */
-export function groupsPicking(groups: readonly Override[], scope: Scope, registry: Registry): boolean[] {
+/** How much a group picks a copy: 0 or 1, or for a weighted group its weight, held from 0 to 1. */
+function weightOf(group: Override, env: Env, making: Making): number {
+  if (group.off === true) return 0;
+  if (group.weighted !== true || typeof group.where === "object") return picks(group.where, env, making) ? 1 : 0;
+  const w = evaluate(group.where, scopeOf(env), making.functions);
+  return Number.isFinite(w) ? Math.min(1, Math.max(0, w)) : 0;
+}
+
+function overridden(groups: readonly Override[], env: Env, making: Making, before: Overridden): Overridden {
+  const layers: Record<string, { value: number; weight: number }[]> = Object.fromEntries(Object.entries(before.layers).map(([key, list]) => [key, [...list]]));
+  let holds = before.holds;
+  for (const group of groups) {
+    const weight = weightOf(group, env, making);
+    if (weight <= 0) continue;
+    if (group.holds !== undefined && weight >= 0.5) holds = group.holds;
+    for (const [key, formula] of Object.entries(group.set)) (layers[key] ??= []).push({ value: evaluate(formula, scopeOf(env), making.functions), weight });
+  }
+  return holds === undefined ? { layers } : { layers, holds };
+}
+
+/** How much each of a shape's groups picks a copy, its numbers given (`slotsOf`'s copies): 0 to 1. */
+export function groupWeights(groups: readonly Override[], scope: Scope, registry: Registry): number[] {
   const making: Making = { registry, root: "groups", use: { count: 1, each: {} } as unknown as ArrangementRoot, out: {}, nodes: {}, links: [], shared: new Map(), uses: 0, functions: FUNCTIONS };
   const env: Env = { numbers: scope, knobs: {}, values: {} };
   return groups.map((group) => {
     try {
-      return group.off !== true && picks(group.where, env, making);
+      return weightOf(group, env, making);
     } catch {
-      return false;
+      return 0;
     }
   });
 }
 
-function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, making: Making, frameMoves?: FrameMoves, over: Readonly<Record<string, number>> = {}): void {
+/** Which of a shape's groups pick a copy, its numbers given (`heldCopies`): for the scene's rings and a copy's cascade. */
+export function groupsPicking(groups: readonly Override[], scope: Scope, registry: Registry): boolean[] {
+  return groupWeights(groups, scope, registry).map((w) => w > 0);
+}
+
+function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, making: Making, frameMoves?: FrameMoves, overIn: Overridden = { layers: {} }): void {
   const kinds = making.registry.components ?? {};
   if (!Object.hasOwn(kinds, made.kind)) throw new Error(`no component kind is called "${made.kind}"`);
   const kind = kinds[made.kind]!;
   if (Object.hasOwn(making.out, name)) throw new Error(`the arrangement "${making.root}" makes "${name}" twice`);
-  for (const key of Object.keys(over)) {
-    if (!Object.hasOwn(kind.properties, key) && !(FRAME as readonly string[]).includes(key)) throw new Error(`a group sets "${key}", which a ${made.kind} does not have`);
-  }
-  // A group's values are the copy's own, over the shape's.
-  const own: Readonly<Record<string, Formula>> = { ...(made.properties ?? {}), ...over };
   const scope = scopeOf(env);
+  // A group's values are the copy's own, over the shape's: each mixed in by its weight, from what it had.
+  const over: Record<string, number> = {};
+  for (const [key, layers] of Object.entries(overIn.layers)) {
+    if (!Object.hasOwn(kind.properties, key) && !(FRAME as readonly string[]).includes(key)) throw new Error(`a group sets "${key}", which a ${made.kind} does not have`);
+    const given = made.properties?.[key];
+    let value = given !== undefined ? evaluate(given, scope) : Object.hasOwn(env.values, key) ? env.values[key]! : (kind.properties[key]?.rest ?? (key === "scale" ? 1 : 0));
+    // An angle (a hue, a turn) mixed the short way round: 258 to 20 through 0, not through 140.
+    const angle = kind.properties[key]?.type === "angle" || key === "angle";
+    for (const layer of layers) {
+      const by = angle ? ((((layer.value - value) % 360) + 540) % 360) - 180 : layer.value - value;
+      value = layer.weight === 1 ? layer.value : value + by * layer.weight;
+    }
+    over[key] = value;
+  }
+  const own: Readonly<Record<string, Formula>> = { ...(made.properties ?? {}), ...over };
   const ownFrame = Object.fromEntries(FRAME.map((key) => [key, Object.hasOwn(own, key) ? evaluate(own[key]!, scope) : key === "scale" ? 1 : 0])) as unknown as Frame;
   const placed = compose(at.frame, ownFrame);
   const properties: Record<string, { rest: number }> = {};

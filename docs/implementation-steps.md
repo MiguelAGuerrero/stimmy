@@ -2635,6 +2635,16 @@ Not yet (the mockup's 3 and 5, and its asides): weighted groups, a group made by
 
 Checked: type check, 551 tests, build. On an emulated iPhone 13: a ring of 12 filled with a petal, its base opened from the holds row, *every 2nd* added with hue 20 and size 22, the odd copies so and ringed, a cell tapped in; copy 1 touched, its cascade the base's hue and size struck under *every 2nd*'s; no page errors.
 
+### Step 181: the rest of a fill's groups: weighted, made by touch, holding another shape, one copy's own (docs/mockups/fill-groups.html, 3 and 5, and its asides)
+
+- **Weighted groups** (`weighted` on an `Override`): its `where` a formula from 0 to 1, each copy taking what the group sets by its weight, mixed from what it had, a hue or a turn the short way round (258 to 20 through 0). The patterns' second set, dashed: first → last, middle out, wave, random; the cells shaded by weight; a copy's cascade shows its weight (`fading on ×0.5`), and a weighted layer overrules nothing.
+- **Holds instead** (`holds` on an `Override`): the copies a group picks (a weighted one from a half) hold another shape, at the base's size, what the group sets applied to it. ⇄ Holds instead… opens the shapes; ⇄ holds star ✕ gives the base back.
+- **A group by touch**: while a group is open, a copy touched in the scene goes in or out of it, as its cell does (`touched` on the focus bar, before `chooseAt` chooses). Copies picked by hand, evenly spaced, suggest their pattern: the 1st and 3rd, "every 2nd? Use it", which names the group for it.
+- **A group from one copy** (the mockup's hold-to-lock, as a button: a hold and a drag at once is two hands on a phone): ＋ Group from this copy, under a touched copy's cascade, makes a group of its place in its path (`i == 3`, named "copy 4") and opens it, so what is set there is that copy's.
+- A touch on a copy while a held shape or one of its groups is open goes straight to the copy.
+
+Checked: type check, 553 tests, build. On an emulated iPhone 13: a ring of petals with *fading on* (size 30, hue 20) shaded across the cells and the ring; *the first*, a copy touched in the scene put in, two cells tapped, "every 2nd? Use it" taken and the group renamed; its copies swapped for stars; copy 1 touched, its cascade, and a group made from it; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

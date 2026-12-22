@@ -25,7 +25,7 @@ import { el } from "./dom.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { icon } from "./icons.ts";
 import { fallbackScale, numberControl } from "./number.ts";
-import { ARRANGEMENT_BUDGET, entryOf, groupsPicking, slotsOf, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isMoveStep, pathName, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, entryOf, groupsPicking, groupWeights, isShapeMade, slotsOf, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isMoveStep, pathName, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
 
 export type Focus =
   | { readonly at: "none" }
@@ -78,6 +78,8 @@ export interface FocusBar {
   set(focus: Focus): void;
   /** The entity changed (an edit, undo): draw again, the focus kept if what it names is still there. */
   refresh(): void;
+  /** A copy touched in the scene: while a held shape's group is open, it goes in or out of the group (true), rather than being chosen. */
+  touched(component: string): boolean;
 }
 
 /** Each kind of step's colour, on its chip and dot: a layout as its guide. */
@@ -282,6 +284,35 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     row.append(tile([icon("add")], "add", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
     return row;
+  };
+
+  /** The shape picker of "Holds instead" is open. */
+  let pickingHolds = false;
+  /**
+   * One copy (by its own `i`) put in or taken out of a group, from a cell or a
+   * touch in the scene (docs/mockups/fill-groups.html, 5): the group becomes
+   * the copies it picks now, written out (`i == 0 or i == 2 …`), that one
+   * changed; a weighted group, those at a half or more.
+   */
+  const toggleMember = (group: string, inner: readonly string[], key: string, index: number, i: number) => {
+    const root = rootOf(group);
+    if (root === undefined) return;
+    const level = levelOf(root, inner);
+    if (level === undefined || !isArrangement(level)) return;
+    const held = level.each[key] as EntryUse | ShapeMade | undefined;
+    const chosen = held?.over?.[index];
+    if (held === undefined || chosen === undefined) return;
+    const copies = slotsOf(root, hooks.registry, inner).copies ?? [];
+    const first = copies.filter((c) => c.chain.slice(0, -1).join(".") === (copies[0]?.chain.slice(0, -1).join(".") ?? ""));
+    const members = first.filter((c) => {
+      const w = groupWeights([{ ...chosen, off: false }], c.scope, hooks.registry)[0] ?? 0;
+      const in_ = chosen.weighted === true ? w >= 0.5 : w > 0;
+      return c.scope.i === i ? !in_ : in_;
+    }).map((c) => c.scope.i!);
+    const { weighted: _w, ...plain } = chosen;
+    const where = members.length === 0 ? "0" : members.map((m) => `i == ${m}`).join(" or ");
+    const next = { ...held, over: held.over!.map((g, k) => (k === index ? { ...plain, where } : g)) } as Made;
+    setLevel(group, inner, { ...level, each: { ...level.each, [key]: next } } as ArrangementRoot, `copy ${i + 1} ${members.includes(i) ? "into" : "out of"} ${chosen.name}`);
   };
 
   const draw = () => {
@@ -552,39 +583,84 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           break;
         }
         // Which copies: a pattern, and the copies as cells, tapped in or out.
-        const setWhere = (where: Override["where"], name?: string) =>
-          setHeld(withGroups(groups.map((g, k) => (k === index ? { ...g, where, ...(name === undefined ? {} : { name }) } : g))));
+        const setWhere = (where: Override["where"], name?: string, weighted = false) =>
+          setHeld(withGroups(groups.map((g, k) => {
+            if (k !== index) return g;
+            const { weighted: _w, ...plain } = g;
+            return { ...plain, where, ...(weighted ? { weighted: true } : {}), ...(name === undefined ? {} : { name }) };
+          })));
+        // A group still named for its pattern (or for a copy) is renamed with it.
+        const named = [...PATTERNS, ...FADES].some((p) => p.name === chosen.name) || /^(group \d+|copy [\d.]+|every \d+\w\w( from the \d+\w\w)?)$/.test(chosen.name);
+        const rename = (name: string) => (named && !groups.some((g, k) => k !== index && g.name === name) ? name : undefined);
         const patterns = el("div", "focus-patterns");
-        for (const pattern of PATTERNS) {
-          const on = JSON.stringify(pattern.where) === JSON.stringify(chosen.where);
-          const b = el("button", `focus-pattern${on ? " on" : ""}`, pattern.label);
+        const patternChip = (pattern: Pattern, weighted: boolean) => {
+          const on = (chosen.weighted === true) === weighted && JSON.stringify(pattern.where) === JSON.stringify(chosen.where);
+          const b = el("button", `focus-pattern${on ? " on" : ""}${weighted ? " fade" : ""}`, pattern.label);
           b.type = "button";
           b.title = pattern.about;
-          // A group still named for its pattern is renamed with it.
-          const named = PATTERNS.some((p) => p.name === chosen.name) || /^group \d+$/.test(chosen.name);
-          b.addEventListener("click", () => setWhere(pattern.where, named && !groups.some((g, k) => k !== index && g.name === pattern.name) ? pattern.name : undefined));
-          patterns.append(b);
-        }
+          b.addEventListener("click", () => setWhere(pattern.where, rename(pattern.name), weighted));
+          return b;
+        };
+        for (const pattern of PATTERNS) patterns.append(patternChip(pattern, false));
+        patterns.append(el("span", "focus-pattern-rule"));
+        for (const fade of FADES) patterns.append(patternChip(fade, true));
         body.append(patterns);
         const copies = (slotsOf(root, hooks.registry, inner).copies ?? []);
-        // The copies of the first of what holds this path: one cell each, its own numbers.
+        // The copies of the first of what holds this path: one cell each, its own numbers; a weighted group's shaded by weight.
         const first = copies.filter((c) => c.chain.slice(0, -1).join(".") === (copies[0]?.chain.slice(0, -1).join(".") ?? ""));
         if (first.length > 0 && first.length <= 48) {
           const cells = el("div", "focus-cells");
           cells.style.gridTemplateColumns = `repeat(${first.length}, 1fr)`;
-          const picked = first.map((c) => groupsPicking([{ ...chosen, off: false }], c.scope, hooks.registry)[0] === true);
+          const weights = first.map((c) => groupWeights([{ ...chosen, off: false }], c.scope, hooks.registry)[0] ?? 0);
           first.forEach((c, k) => {
-            const cell = el("button", `focus-cell${picked[k] ? " in" : ""}`);
+            const w = weights[k]!;
+            const cell = el("button", `focus-cell${chosen.weighted !== true && w > 0 ? " in" : ""}`);
+            if (chosen.weighted === true) cell.style.background = `rgba(127, 149, 255, ${w.toFixed(2)})`;
             cell.type = "button";
-            cell.title = cell.ariaLabel = `Copy ${c.chain.join(".")}: ${picked[k] ? "in" : "not in"} ${chosen.name}`;
-            cell.addEventListener("click", () => {
-              const members = first.filter((_, j) => (j === k ? !picked[j] : picked[j])).map((m) => m.scope.i!);
-              setWhere(members.length === 0 ? "0" : members.map((i) => `i == ${i}`).join(" or "));
-            });
+            cell.title = cell.ariaLabel = chosen.weighted === true ? `Copy ${c.chain.join(".")}: ${Math.round(w * 100)}%` : `Copy ${c.chain.join(".")}: ${w > 0 ? "in" : "not in"} ${chosen.name}`;
+            cell.addEventListener("click", () => toggleMember(group, inner, key, index!, c.scope.i!));
             cells.append(cell);
           });
           body.append(cells);
+          // Copies tapped by hand, evenly spaced: the pattern they suggest, to use instead.
+          const guess = guessed(chosen, first.map((c) => c.scope.i!));
+          if (guess !== undefined) {
+            const use = el("button", "focus-chip small add", `${guess.name}? Use it`);
+            use.type = "button";
+            use.title = `Pick ${guess.name} of the copies, as the ones tapped`;
+            use.addEventListener("click", () => setWhere(guess.where, rename(guess.name)));
+            body.append(el("div", "focus-tools", use));
+          } else if (chosen.weighted !== true) body.append(el("p", "focus-hint", "Tap copies here or in the scene to put them in or take them out."));
         }
+        // What its copies hold: the shape, or another instead.
+        const swap = el("div", "focus-chips focus-swap");
+        if (chosen.holds !== undefined) {
+          const label = isEntryUse(chosen.holds) ? chosen.holds.use : isShapeMade(chosen.holds) ? chosen.holds.kind : "something";
+          swap.append(chip(`⇄ holds ${label} ✕`, `Its copies hold ${key} again`, () => {
+            setHeld(withGroups(groups.map((g, k) => {
+              if (k !== index) return g;
+              const { holds: _h, ...plain } = g;
+              return plain;
+            })));
+          }, "on"));
+        } else {
+          swap.append(chip(pickingHolds ? "⇄ Holds instead ✕" : "⇄ Holds instead…", `Its copies hold another shape in place of ${key}`, () => {
+            pickingHolds = !pickingHolds;
+            draw();
+          }, pickingHolds ? "on" : "ghost"));
+          if (pickingHolds) {
+            const size = shapeOf(held as Made, hooks.registry)?.shape.properties?.radius;
+            for (const [name, entry] of entriesIn(hooks.registry, "shape")) {
+              if (isEntryUse(held) && held.use === name) continue;
+              swap.append(chip(name, entry.about, () => {
+                pickingHolds = false;
+                const holds: Made = { use: name, ...(typeof size === "number" && entry.knobs?.size !== undefined ? { knobs: { size } } : {}) };
+                setHeld(withGroups(groups.map((g, k) => (k === index ? { ...g, holds } : g))), `${chosen.name} holds ${name}`);
+              }));
+            }
+          }
+        }
+        body.append(swap);
         body.append(groupBody(held, index!, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`) ?? el("p", "focus-hint", "Groups change a shape's properties; this holds a composition."));
         // What the group sets, made every copy's.
         if (Object.keys(chosen.set).length > 0) {
@@ -628,6 +704,22 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           if (root !== undefined && found !== undefined && key !== undefined) {
             const layers = cascade(root, at.inner, key, found.chain, hooks.registry);
             if (layers !== undefined) body.append(cascadeView(layers, (over) => go({ at: "held", group: made, inner: at.inner, key, ...(over === undefined ? {} : { over }) })));
+            // A group of this copy alone (docs/mockups/fill-groups.html, 4): what its sliders then set is this copy's.
+            const level = levelOf(root, at.inner);
+            const held = level !== undefined && isArrangement(level) ? (level.each[key] as EntryUse | ShapeMade | undefined) : undefined;
+            const copy = (slotsOf(root, hooks.registry, at.inner).copies ?? []).find((c) => c.chain.join(".") === found.chain.join("."));
+            if (held !== undefined && copy !== undefined && level !== undefined && isArrangement(level)) {
+              const own = el("button", "focus-all", "＋ Group from this copy");
+              own.type = "button";
+              own.title = `A group of copy ${found.chain.join(".")}'s place in its path: what you set there changes it, over ${key}`;
+              own.addEventListener("click", () => {
+                const groups = held.over ?? [];
+                const name = `copy ${found.chain.at(-1)}`;
+                const next = { ...held, over: [...groups, { name: groups.some((g) => g.name === name) ? `${name} (${groups.length + 1})` : name, where: `i == ${copy.scope.i}`, set: {} }] } as Made;
+                if (setLevel(made, at.inner, { ...level, each: { ...level.each, [key]: next } } as ArrangementRoot, `${name} added to ${key}`) === undefined) go({ at: "held", group: made, inner: at.inner, key, over: groups.length });
+              });
+              body.append(el("div", "focus-tools", own));
+            }
           }
         }
         const { rows, all } = hooks.part(component);
@@ -656,6 +748,19 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     set(next) {
       go(next);
+    },
+    touched(component) {
+      if (focus.at !== "held" || focus.over === undefined) return false;
+      const definition = hooks.definition();
+      if (definition.components?.[component]?.made !== focus.group) return false;
+      const root = definition.arrangements?.[focus.group];
+      const found = root === undefined ? undefined : located(root, focus.group, component);
+      const inner = focus.inner ?? [];
+      if (root === undefined || found === undefined || found.key !== focus.key || found.inner.join("/") !== inner.join("/")) return false;
+      const copy = (slotsOf(root, hooks.registry, inner).copies ?? []).find((c) => c.chain.join(".") === found.chain.join("."));
+      if (copy === undefined) return false;
+      toggleMember(focus.group, inner, focus.key, focus.over, copy.scope.i!);
+      return true;
     },
     refresh() {
       const before = JSON.stringify(focus);
@@ -714,8 +819,42 @@ function located(root: ArrangementRoot, group: string, component: string): { inn
   return { inner, label: `${last} · copy ${copies.join(".")}`, key: held_, chain: copies.map(Number) };
 }
 
+/** A pattern a group picks with: its chip, the name it gives the group, and its `where`. */
+interface Pattern {
+  readonly label: string;
+  readonly name: string;
+  readonly about: string;
+  readonly where: Override["where"];
+}
+
+/** Weighted patterns (docs/mockups/fill-groups.html, 3): each copy in by a weight, after Blender's vertex weights. */
+const FADES: readonly Pattern[] = [
+  { label: "first → last", name: "fading on", about: "all on the first copy, none on the last", where: "1 - u" },
+  { label: "middle out", name: "the middle", about: "most in the middle of the copies, none at the ends", where: "1 - abs(u * 2 - 1)" },
+  { label: "wave", name: "a wave", about: "rising and falling once round the copies", where: "0.5 + 0.5 * cos(t * tau)" },
+  { label: "random", name: "scattered", about: "each copy by a weight of its own, the same each time", where: "hash(i * 7 + 11)" },
+];
+
+const ORDINAL = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+
+/**
+ * The pattern copies tapped by hand suggest (docs/mockups/fill-groups.html, 5):
+ * two or more, evenly spaced (the 1st and 3rd: every 2nd), when that pattern
+ * picks more than they are. Undefined for anything else.
+ */
+function guessed(group: Override, all: readonly number[]): Pattern | undefined {
+  if (typeof group.where !== "string" || !/^i == \d+( or i == \d+)+$/.test(group.where)) return undefined;
+  const members = [...group.where.matchAll(/i == (\d+)/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
+  const gap = members[1]! - members[0]!;
+  if (gap < 2 || members.some((m, k) => k > 0 && m - members[k - 1]! !== gap)) return undefined;
+  const start = (members[0]! % gap) + 1;
+  if (all.filter((i) => i % gap === start - 1).length === members.length) return undefined;
+  const name = `every ${ORDINAL(gap)}${start === 1 ? "" : ` from the ${ORDINAL(start)}`}`;
+  return { label: name, name, about: name, where: { use: "every other", knobs: { every: gap, start } } };
+}
+
 /** The patterns a group of copies picks with (docs/mockups/fill-groups.html, 2), after a drum machine's conditions: the select entries, set. */
-const PATTERNS: readonly { readonly label: string; readonly name: string; readonly about: string; readonly where: Override["where"] }[] = [
+const PATTERNS: readonly Pattern[] = [
   { label: "1:2", name: "every 2nd", about: "the 1st of every 2", where: { use: "every other", knobs: { every: 2, start: 1 } } },
   { label: "2:2", name: "every 2nd from the 2nd", about: "the 2nd of every 2", where: { use: "every other", knobs: { every: 2, start: 2 } } },
   { label: "1:3", name: "every 3rd", about: "the 1st of every 3", where: { use: "every other", knobs: { every: 3, start: 1 } } },
@@ -756,19 +895,21 @@ function cascade(root: ArrangementRoot, inner: readonly string[], key: string, c
   if (of === undefined) return undefined;
   const copy = (slotsOf(root, registry, inner).copies ?? []).find((c) => c.chain.length === chain.length && c.chain.every((n, k) => n === chain[k]));
   if (copy === undefined) return undefined;
-  const picks = groupsPicking(groups, copy.scope, registry);
+  const weights = groupWeights(groups, copy.scope, registry);
+  const picks = weights.map((w) => w > 0);
   const rows = shapeRowsOf(of);
   const labelOf = (property: string) => rows.find((r) => r.key === property)?.label ?? property;
   const show = (value: unknown) => (typeof value === "number" ? String(+value.toFixed(2)) : String(value));
-  // The last layer that sets each property for this copy: the one that wins.
+  // The last layer that sets each property wholly for this copy: what is before it is overruled (a weighted one mixes, and overrules nothing).
   const winner = new Map<string, number>();
   groups.forEach((g, k) => {
-    if (picks[k]) for (const property of Object.keys(g.set)) winner.set(property, k);
+    if (weights[k] === 1) for (const property of Object.keys(g.set)) winner.set(property, k);
   });
   const touched = [...new Set(groups.flatMap((g) => Object.keys(g.set)))];
   const layers: Layer[] = [{ name: key, over: undefined, picks: true, values: touched.map((property) => ({ label: labelOf(property), value: show(rows.find((r) => r.key === property)?.base ?? ""), overruled: winner.has(property) })) }];
   groups.forEach((g, k) => {
-    layers.push({ name: g.name, over: k, picks: picks[k] === true, values: Object.entries(g.set).map(([property, value]) => ({ label: labelOf(property), value: show(value), overruled: picks[k] === true && winner.get(property) !== k })) });
+    const w = weights[k] ?? 0;
+    layers.push({ name: g.weighted === true && w > 0 && w < 1 ? `${g.name} ×${+w.toFixed(2)}` : g.name, over: k, picks: picks[k] === true, values: Object.entries(g.set).map(([property, value]) => ({ label: labelOf(property), value: show(value), overruled: picks[k] === true && winner.has(property) && winner.get(property)! > k })) });
   });
   return layers;
 }

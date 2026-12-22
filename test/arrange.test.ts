@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENTRIES, LIBRARY } from "../src/library/index.ts";
-import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, copiesActedOn, copiesAfter, groupsPicking, slotsOf, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
+import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, copiesActedOn, copiesAfter, groupsPicking, groupWeights, slotsOf, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { GARDEN } from "../web/scenes/garden.ts";
 
 /** What an arrangement makes but its path (the unseen component its copies nest in, tested on its own below). */
@@ -387,4 +387,37 @@ test("a held shape's groups: the copies a group picks take what it sets, later g
   assert.deepEqual(copies.map((c) => c.chain), [[1], [2], [3], [4]]);
   const groups = (root as unknown as { each: { dot: { over: never[] } } }).each.dot.over;
   assert.deepEqual(copies.map((c) => groupsPicking(groups, c.scope, LIBRARY)), [[true, true, false], [false, false, false], [true, false, false], [false, false, false]]);
+});
+
+test("a weighted group mixes what it sets in by each copy's weight; a group can swap what its copies hold", () => {
+  const root = {
+    count: 3,
+    each: {
+      dot: {
+        kind: "disc",
+        properties: { radius: 10 },
+        over: [
+          { name: "fading", where: "1 - u", weighted: true, set: { radius: 20 } },
+          { name: "star", where: "i == 2", set: { "fill.h": 40 }, holds: { kind: "ring", properties: { radius: 7 } } },
+        ],
+      },
+    },
+  } as unknown as ArrangementRoot;
+  const made = arrangeWithPath("g", root, LIBRARY);
+  assert.equal(made["g 1 dot"]!.properties!.radius!.rest, 20);
+  assert.equal(made["g 2 dot"]!.properties!.radius!.rest, 15);
+  // The third holds a ring instead, at its own radius (weight 0 there), with the hue its group sets.
+  assert.equal(made["g 3 dot"]!.kind, "ring");
+  assert.equal(made["g 3 dot"]!.properties!.radius!.rest, 7);
+  assert.equal(made["g 3 dot"]!.properties!["fill.h"]!.rest, 40);
+  const groups = (root as unknown as { each: { dot: { over: never[] } } }).each.dot.over;
+  assert.deepEqual(slotsOf(root, LIBRARY, []).copies!.map((c) => groupWeights(groups, c.scope, LIBRARY)), [[1, 0], [0.5, 0], [0, 1]]);
+});
+
+test("a weighted group mixes a hue the short way round", () => {
+  const root = { count: 3, each: { dot: { kind: "disc", properties: { "fill.h": 260 }, over: [{ name: "fade", where: "1 - u", weighted: true, set: { "fill.h": 20 } }] } } } as unknown as ArrangementRoot;
+  const made = arrangeWithPath("g", root, LIBRARY);
+  assert.equal(made["g 1 dot"]!.properties!["fill.h"]!.rest, 20);
+  assert.equal(made["g 2 dot"]!.properties!["fill.h"]!.rest, 320);
+  assert.equal(made["g 3 dot"]!.properties!["fill.h"]!.rest, 260);
 });
