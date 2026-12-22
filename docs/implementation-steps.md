@@ -3051,6 +3051,7 @@ Checked: type check, tests (two new), build; on an emulated iPhone 13 and at 140
 
 | Item | Status |
 |---|---|
+| A span that fills itself with events: one of the level lanes' curves over a span, whole (a continuous event) or cut into steps (discrete ones), with an order, a spacing curve or the sound's hits, and keep spacing or keep count when stretched | Proposed, mockup `docs/mockups/fill-spans.html` |
 | Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | The kaleidoscope on a whole scene built (step 182), and added to scenes of one's own (step 183). Trails and bloom (step 184). Not yet: effects on less than the scene |
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
