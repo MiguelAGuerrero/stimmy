@@ -2938,6 +2938,16 @@ Checked: type check, tests (seven new, `test/motion-links.test.ts`), build. On a
 
 Checked: type check, tests (`test/reach.test.ts`, `test/played.test.ts`, places through hand and loop), build, bench (node counts unchanged). On an emulated iPhone 13: a wave from the middle and from an edge, by tap and by hold, from the scene and from the pad; the ring dragged; a loop of two taps in two places; tap ripple, burst, undo. No page errors. Not tried on a real phone. Not yet: waves across separate shapes or a repeated entity's copies, over a library composition such as Sunflower, or in a path nested in a group.
 
+### Step 209: only what is lit is drawn (the owner: "Investigate other sources of optimizations", then "publish")
+
+- **Only the lit part of the picture.** Every pass was drawn over the whole window, and most of a wide one is black. The drawing says the box its shapes are in (`SceneDrawing.lit`), and each pass is kept to it (a scissor): trails to where they were in the time one takes to fade, carried by their drift; bloom to 420 points past that. The kaleidoscope still covers the window.
+- **A full trail needs no pass to copy it**: at mix 1 the next effect reads what the trails remember.
+- **`gather` goes by signal**, not by entity searching every signal: a hand's signal is aimed at one entity, so a field of copies cost its square. 469 tiles: 12.1 ms a call to 0.5.
+
+Measured with software drawing, 4 cores, 2576 × 987 at 1.3 pixels a point, in Play: Comets 5 frames a second to 10, the circle 32 to 49, the tessellation 30 to 45. Compared frame for frame with the build before: the circle, ripples and the kaleidoscope the same, Comets within 1 of 255.
+
+Found and not built: a rebuild (any edit) of a group of 400 copies takes 30 to 40 ms, most of it compiling and comparing every node again (`carryState`, `compile`).
+
 ## Not built yet, or open
 
 | Item | Status |

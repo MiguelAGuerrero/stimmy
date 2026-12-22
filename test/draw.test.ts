@@ -122,3 +122,14 @@ test("a group's copies draw the same rows read from their columns as read one by
   assert.ok(laned.length > 0);
   assert.deepStrictEqual(laned, all(false));
 });
+
+test("says the box its shapes are lit in, y up; none lit, an empty one", () => {
+  const disc = (x: number, y: number): EntityDefinition => ({ ...LAYERED, components: { disc: { kind: "disc", properties: { x: { rest: x }, y: { rest: y }, radius: { rest: 10 } } } } });
+  const world = createScene(scene({ a: { definition: disc(-100, 30), racks: [], position: { x: 0, y: 0 } }, b: { definition: disc(5, 0), racks: [], position: { x: 200, y: -50 } } }), LIBRARY);
+  const drawing = drawScene(new THREE.Scene());
+  drawing.sync(world);
+  // A disc's square is 2 wider than it each way.
+  assert.deepEqual({ ...drawing.lit }, { left: -112, right: 217, bottom: -42, top: 62 });
+  drawing.sync(world, () => false);
+  assert.ok(drawing.lit.left > drawing.lit.right);
+});

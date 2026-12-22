@@ -72,7 +72,7 @@ Rules this needs:
 
 ## Cost
 
-Each pass costs by the pixels it covers, whatever the scene holds.
+Each pass costs by the pixels it covers, whatever the scene holds. **As built** (step 209): it covers only where something may be lit.
 
 - One on a group is cheap; one on **each** copy would be a picture per copy, so it is refused: a repeated placement or an arrangement carries effects as a whole.
 - Blurs run at half size or smaller.

@@ -10,6 +10,10 @@
 // One entry a kind (`DRAWN`), named as the library names it
 // (src/library/effects.ts): the numbers its shader takes, and the shader.
 //
+// Every pass draws only where something may be lit: the box the scene's
+// shapes are in, grown by what a trail still holds and how far a glow reaches.
+// A wide window is mostly black, and black costs as much to draw as light.
+//
 // Trails remember: they keep a picture of their own and draw it again, faded,
 // each time. They fade by the scene's seconds, not by pictures drawn, so they
 // look the same at 60 and 120 a second, and stand while the scene is paused.
@@ -156,7 +160,7 @@ interface Memory {
 const nowhere = (): Lit => ({ left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity });
 const both = (a: Lit, b: Lit): Lit => ({ left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), bottom: Math.min(a.bottom, b.bottom), top: Math.max(a.top, b.top) });
 const wider = (a: Lit, by: number): Lit => ({ left: a.left - by, right: a.right + by, bottom: a.bottom - by, top: a.top + by });
-/** How far, in points, bloom's widest blur can be seen. */
+/** How far, in points of the screen, bloom's widest blur can be seen. */
 const GLOW_REACH = 420;
 
 /** Pixels a point the glow is blurred at. A blur has no detail to lose, and at half it is a quarter of the pixels. */
@@ -273,12 +277,12 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
       const [width, height] = [camera.right - camera.left, camera.top - camera.bottom];
       renderer.getDrawingBufferSize(pixels);
       const ratio = renderer.getPixelRatio();
-      /** A box as a rectangle of the picture's pixels, y down, whole pixels and one to spare. */
+      /** A box as a rectangle of the picture's pixels, y down, whole pixels and two to spare. */
       const box = (a: Lit): readonly [number, number, number, number] => {
-        const x0 = Math.max(0, Math.floor(((a.left - camera.left) / width) * pixels.x) - 1);
-        const x1 = Math.min(pixels.x, Math.ceil(((a.right - camera.left) / width) * pixels.x) + 1);
-        const y0 = Math.max(0, Math.floor(((camera.top - a.top) / height) * pixels.y) - 1);
-        const y1 = Math.min(pixels.y, Math.ceil(((camera.top - a.bottom) / height) * pixels.y) + 1);
+        const x0 = Math.max(0, Math.floor(((a.left - camera.left) / width) * pixels.x) - 2);
+        const x1 = Math.min(pixels.x, Math.ceil(((a.right - camera.left) / width) * pixels.x) + 2);
+        const y0 = Math.max(0, Math.floor(((camera.top - a.top) / height) * pixels.y) - 2);
+        const y1 = Math.min(pixels.y, Math.ceil(((camera.top - a.bottom) / height) * pixels.y) + 2);
         return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : [0, 0, 1, 1];
       };
       const only = (target: THREE.RenderTarget | null, a: Lit) => {
@@ -349,7 +353,7 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
             return;
           }
         }
-        if (pass.blooms.length > 0) seen = wider(seen, GLOW_REACH);
+        if (pass.blooms.length > 0) seen = wider(seen, (GLOW_REACH * width * ratio) / pixels.x);
         else if (pass.remember === undefined) seen = everywhere;
         if (last) {
           only(null, seen);

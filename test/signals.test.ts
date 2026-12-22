@@ -84,3 +84,9 @@ test("inputs are checked: a known shape, a shaping that builds, and listeners ov
   // An input no definition names is private to its entity: allowed, merged as a level.
   assert.doesNotThrow(() => createScene(scene({}), LIBRARY));
 });
+
+test("a signal aimed at what the scene does not have is not heard, and spoils nothing", () => {
+  const world = createScene(scene(DEFINED), LIBRARY);
+  const quiet = gather(world, []);
+  assert.deepEqual(gather(world, [{ input: "chime", value: 1, to: ["nowhere", "toString"] }]), quiet);
+});
