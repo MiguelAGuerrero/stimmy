@@ -53,7 +53,7 @@ import { trimDip, type DipPoint } from "../sources/tame.ts";
 import { cutSamples, hasEdits, inPart, partOf, setPart, SHORTEST_SOUND, trimLevels, trimMarks, withoutQuiet, type Part } from "../sources/trim.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
-import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
+import { addMoment, addSpan, inOrder, moveEdge, moveMoment, drawStrengths, recordedMarks, removeMark, setMark, strengthThere, type Press, type Stroke } from "../sources/marks.ts";
 import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, moveGroup, movePoint, rangeOfWord, removePoint, removePoints, segmentValue, setCurve, setCurves, setWobble, withLane, nudgeKnob, wobbleFromCrest, wobbleHandles, wobbleOf, WOBBLE_KNOBS, type Curve, type Detail, type LevelLane, type LevelPoint, type Wobble } from "../sources/levels.ts";
 import { PHONE, reveal as revealIn } from "./shell.ts";
 import { iconMarkup, isIcon } from "./icons.ts";
@@ -215,13 +215,15 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
           <canvas class="wave-lane" aria-hidden="true"></canvas>
           <canvas class="lane moments" aria-hidden="true"></canvas>
           <canvas class="lane spans" aria-hidden="true"></canvas>
-          ${LEVELS.map((word) => `<canvas class="lane level" data-word="${word}" hidden aria-hidden="true"></canvas>`).join("")}
+          <canvas class="lane strengths" style="grid-row: 4" hidden aria-hidden="true"></canvas>
+          ${LEVELS.map((word, i) => `<canvas class="lane level" data-word="${word}" style="grid-row: ${5 + i}" hidden aria-hidden="true"></canvas>`).join("")}
         </div>
       </div>
       <canvas class="head" aria-hidden="true"></canvas>
       <span class="lane-name moment-name" style="grid-row: 2" aria-hidden="true">${glyph(MOMENT)} ${labelOf(MOMENT)}</span>
       <span class="lane-name span-name" style="grid-row: 3" aria-hidden="true">${glyph(SPAN)} ${labelOf(SPAN)}</span>
-      ${LEVELS.map((word, i) => `<span class="lane-name level-name" data-word="${word}" style="grid-row: ${4 + i}" hidden aria-hidden="true">${glyph(word)} ${labelOf(word)}</span>`).join("")}
+      <span class="lane-name strength-name" style="grid-row: 4" hidden aria-hidden="true">strength</span>
+      ${LEVELS.map((word, i) => `<span class="lane-name level-name" data-word="${word}" style="grid-row: ${5 + i}" hidden aria-hidden="true">${glyph(word)} ${labelOf(word)}</span>`).join("")}
     </div>
     <button type="button" class="record-pad" aria-label="Touch for a tap, hold for a hold" hidden>${glyph(MOMENT)} ${labelOf(MOMENT)}<span class="or"></span>${glyph(SPAN)} ${labelOf(SPAN)}</button>
     <div class="detail" hidden></div>
@@ -234,6 +236,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const waveCanvas = $<HTMLCanvasElement>(".wave-lane");
   const momentCanvas = $<HTMLCanvasElement>(".moments");
   const spanCanvas = $<HTMLCanvasElement>(".spans");
+  const strengthCanvas = $<HTMLCanvasElement>(".strengths");
+  const strengthName = $<HTMLElement>(".strength-name");
   const headCanvas = $<HTMLCanvasElement>(".head");
   const wandButton = $<HTMLButtonElement>(".wand");
   const detail = $<HTMLElement>(".detail");
@@ -691,7 +695,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     padPointer = undefined;
     live(true);
     if (it.down !== undefined) it.presses.push({ down: it.down.at, up: player.playing(record.id) ? now() : it.heard, by: it.down.by });
-    const marks = recordedMarks(it.presses, record.length, WORDS);
+    const marks = recordedMarks(it.presses, record.length, WORDS).map((mark) => ({ ...mark, strength: isSpan(mark) ? strengthThere(record!.peaks, record!.length, mark.start, mark.end) : strengthThere(record!.peaks, record!.length, mark.at) }));
     setTool(recordButton, "record", "Record");
     recordButton.setAttribute("aria-pressed", "false");
     pad.hidden = true;
@@ -1183,7 +1187,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** A beat of the lane's word at `at`, chosen; one Undo step. Refused, and said, onto another. */
   const addBeat = (at: number) => {
     if (record === undefined) return;
-    const marks = addMoment(record.marks, laneMoment, at, record.length);
+    const marks = addMoment(record.marks, laneMoment, at, record.length, strengthThere(record.peaks, record.length, at));
     if (marks === undefined) {
       host.say(`There is a tap at ${seconds(at)} already.`);
       return;
@@ -1260,7 +1264,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const t = snapAt(clientX + it.off);
       if (found === undefined) {
         // A drag across empty space makes a hold, shown as it is drawn.
-        const marks = addSpan(it.start, laneSpan, it.t, t, record.length);
+        const marks = addSpan(it.start, laneSpan, it.t, t, record.length, strengthThere(record.peaks, record.length, it.t, t));
         if (marks !== undefined) {
           chosen = marks.length - 1;
           markEdge = t < it.t ? "start" : "end";
@@ -1333,6 +1337,109 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   attachLane(momentCanvas, false);
   attachLane(spanCanvas, true);
 
+  // ---- The strength pane ----------------------------------------------------
+
+  /** Where a strength sits in its pane, and the strength at a height in it. */
+  const STRENGTH_TOP = 12, STRENGTH_FOOT = 8;
+  const strengthY = (value: number, h: number) => STRENGTH_TOP + (1 - value) * (h - STRENGTH_TOP - STRENGTH_FOOT);
+  attachView(strengthCanvas);
+  {
+    // A finger draws strengths as velocities are drawn in a piano roll: the one it lands on follows it, and so does each it passes.
+    let stroke: { id: number; last: Stroke; pushed: Before } | undefined;
+    const placeOf = (event: PointerEvent): Stroke => {
+      const rect = strengthCanvas.getBoundingClientRect();
+      const value = 1 - (event.clientY - rect.top - STRENGTH_TOP) / (rect.height - STRENGTH_TOP - STRENGTH_FOOT);
+      return { at: timeAt(event.clientX), value: Math.min(1, Math.max(0, value)) };
+    };
+    const go = (to: Stroke) => {
+      if (stroke === undefined || record === undefined) return;
+      const from = stroke.last;
+      stroke.last = to;
+      const marks = drawStrengths(record.marks, focus, from, to);
+      // The one landed on is not under the finger exactly: it follows until another is passed.
+      const passed = marks.findIndex((mark, i) => i !== chosen && mark.strength !== record!.marks[i]!.strength);
+      if (passed >= 0) chosen = passed;
+      else if (chosen !== undefined) marks[chosen] = { ...marks[chosen]!, strength: Math.round(to.value * 100) / 100 };
+      drag(marks);
+    };
+    strengthCanvas.addEventListener("pointerdown", (event) => {
+      if (record === undefined || !editable() || stroke !== undefined || recording !== undefined || event.button !== 0) return;
+      event.preventDefault();
+      strengthCanvas.setPointerCapture(event.pointerId);
+      scroller.focus({ preventScroll: true });
+      const found = markAt(event.clientX, shapeOf(focus) === "span");
+      letGo();
+      chosen = found?.index;
+      stroke = { id: event.pointerId, last: placeOf(event), pushed: push(now_()) };
+      held = true;
+      go(stroke.last);
+      draw();
+    });
+    strengthCanvas.addEventListener("pointermove", (event) => {
+      if (stroke?.id !== event.pointerId) return;
+      const to = placeOf(event);
+      onFrame(() => go(to));
+    });
+    const end = (event: PointerEvent) => {
+      if (stroke?.id !== event.pointerId) return;
+      runFrame();
+      const { pushed } = stroke;
+      stroke = undefined;
+      settle();
+      unpush(pushed);
+      updateUndo();
+      if (chosen !== undefined && record?.marks[chosen] !== undefined) host.say(`${plainName(focus)}'s strength ${record.marks[chosen]!.strength.toFixed(2)}.`, undoAction());
+    };
+    strengthCanvas.addEventListener("pointerup", end);
+    strengthCanvas.addEventListener("pointercancel", end);
+  }
+  /** Each mark of the input in view as a stem as tall as it is strong; a hold's reaches as far as it lasts. */
+  const drawPane = () => {
+    const { g, w, h } = fitLane(strengthCanvas);
+    const span = shapeOf(focus) === "span";
+    const colour = SHAPE_COLOURS[span ? "span" : "moment"];
+    g.fillStyle = "#1d2032";
+    for (const v of [0, 0.5, 1]) g.fillRect(0, strengthY(v, h) - 0.5, w, 1);
+    // A phone has no lane names: this one is on the pane.
+    if (phone.matches) {
+      g.fillStyle = "#8a8fa8";
+      g.font = "500 11px system-ui, sans-serif";
+      g.textAlign = "right";
+      g.fillText("strength", scroller.scrollLeft + scroller.clientWidth - 8, h - 14);
+      g.textAlign = "left";
+    }
+    for (const [i, mark] of record!.marks.entries()) {
+      if (mark.word !== focus || !inSight(mark)) continue;
+      const x = xOf(isSpan(mark) ? mark.start : mark.at);
+      const [y, foot] = [strengthY(mark.strength, h), strengthY(0, h)];
+      const on = i === chosen;
+      g.fillStyle = g.strokeStyle = colour;
+      if (isSpan(mark)) {
+        const b = xOf(mark.end);
+        g.globalAlpha = 0.16;
+        g.fillRect(x, y, b - x, foot - y);
+        g.globalAlpha = 1;
+        g.fillRect(x, y - 1, b - x, 2.5);
+      }
+      g.fillRect(x - (on ? 2 : 1.25), y, on ? 4 : 2.5, foot - y);
+      // Whole at either end of the sound.
+      const cx = Math.min(w - 9, Math.max(9, x));
+      g.beginPath();
+      g.arc(cx, y, on ? 7 : 5.5, 0, 2 * Math.PI);
+      if (on) g.fillStyle = "#12131f";
+      g.fill();
+      if (!on) continue;
+      g.lineWidth = 2.5;
+      g.stroke();
+      g.fillStyle = colour;
+      g.font = "600 12px ui-monospace, Menlo, monospace";
+      const right = cx > scroller.scrollLeft + scroller.clientWidth - 52;
+      g.textAlign = right ? "right" : "left";
+      g.fillText(mark.strength.toFixed(2), cx + (right ? -13 : 13), span ? (y < 28 ? y + 16 : y - 8) : Math.min(foot - 2, y + 4));
+      g.textAlign = "left";
+    }
+  };
+
   // ---- The level lanes ------------------------------------------------------
 
   const levels = () => record?.levels ?? [];
@@ -1355,12 +1462,19 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
    */
   const surfaced = (word: string) =>
     record !== undefined && (allOf === record.id || word === MOMENT || word === SPAN || usedWords(record).includes(word) || (job === "lanes" && word === focus));
+  /**
+   * Whether the pane under the lanes shows: how hard each tap, or each hold,
+   * of the input in view is (docs/mockups/control-pane.html). The lanes say
+   * when; the pane says how. With none marked there is nothing to set.
+   */
+  const strengthsShown = () => record !== undefined && job !== "wave" && record.marks.some((mark) => mark.word === focus && inSight(mark));
   const showSurfaced = () => {
     for (const chip of chips) if (chip.dataset.word !== "") chip.hidden = !surfaced(chip.dataset.word!);
     for (const el of container.querySelectorAll<HTMLElement>("canvas.level, .level-name")) el.hidden = !levelsShown || !surfaced(el.dataset.word!);
     moreChip.hidden = chips.every((chip) => !chip.hidden);
     levelsToggle.hidden = !LEVELS.some(surfaced);
-    const rows = `72px 44px 44px${levelsShown ? LEVELS.map((word) => (surfaced(word) ? " 56px" : " 0")).join("") : ""}`;
+    strengthCanvas.hidden = strengthName.hidden = !strengthsShown();
+    const rows = `72px 44px 44px${strengthsShown() ? " 72px" : " 0"}${levelsShown ? LEVELS.map((word) => (surfaced(word) ? " 56px" : " 0")).join("") : ""}`;
     $<HTMLElement>(".clip-grid").style.gridTemplateRows = rows;
     track.style.gridTemplateRows = rows;
   };
@@ -1833,7 +1947,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         opened = cursor;
         host.say(`A hold starts at ${seconds(cursor)}: move the cursor and press N to end it.`);
       } else {
-        const marks = addSpan(record.marks, laneSpan, opened, cursor, record.length);
+        const marks = addSpan(record.marks, laneSpan, opened, cursor, record.length, strengthThere(record.peaks, record.length, opened, cursor));
         opened = undefined;
         if (marks === undefined) host.say("A hold can't go there.");
         else {
@@ -2462,7 +2576,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const left = Math.min(Math.max(view.left - grid.left, x - grid.left - w / 2), view.right - grid.left - w);
     const above = lane.top - grid.top - h - 6;
     markCallout.style.left = `${Math.max(0, left)}px`;
-    markCallout.style.top = `${above >= 0 ? above : lane.bottom - grid.top + 6}px`;
+    // On a phone the lane is on the wave itself: at its top, off the pane under it.
+    markCallout.style.top = `${above >= 0 ? above : phone.matches ? 4 : lane.bottom - grid.top + 6}px`;
   };
   const showDetail = () => {
     callout.hidden = true;
@@ -2887,6 +3002,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         g.fillRect(Math.min(xOf(opened), xOf(cursor)), 10, Math.abs(xOf(cursor) - xOf(opened)), h - 20);
       }
     }
+    if (!strengthCanvas.hidden) drawPane();
     drawHead();
     if (!levelsShown) return;
     for (const canvas of levelCanvases) {

@@ -80,6 +80,36 @@ export function setMark(marks: readonly Mark[], index: number, changes: Partial<
   return valid(marks.map((m, i) => (i === index ? changed : m)), length);
 }
 
+/** How hard a new mark is: how loud the sound gets there, of its loudest (`peaks`, over all of `length`), and never too soft to see. */
+export function strengthThere(peaks: readonly number[], length: number, from: number, to = from + 0.08): number {
+  if (peaks.length === 0 || length <= 0) return 1;
+  const at = (t: number) => Math.min(peaks.length - 1, Math.max(0, Math.floor((t / length) * peaks.length)));
+  const top = Math.max(...peaks.slice(at(Math.min(from, to)), at(Math.max(from, to)) + 1));
+  return Math.round(Math.min(1, Math.max(0.1, top)) * 100) / 100;
+}
+
+/** A place in the strength pane: a time, and how strong. */
+export interface Stroke {
+  readonly at: number;
+  readonly value: number;
+}
+
+/**
+ * The strengths of `word`'s marks after a finger went from `a` to `b` over
+ * their pane, as velocities are drawn in a piano roll: each moment passed
+ * takes the line's height there, and a span the finger is over its height.
+ */
+export function drawStrengths(marks: readonly Mark[], word: string, a: Stroke, b: Stroke): Mark[] {
+  const [lo, hi] = a.at <= b.at ? [a, b] : [b, a];
+  const kept = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
+  return marks.map((mark) => {
+    if (mark.word !== word) return mark;
+    if (isSpan(mark)) return mark.start <= hi.at && mark.end >= lo.at ? { ...mark, strength: kept(mark.start <= b.at && b.at <= mark.end ? b.value : a.at < b.at ? lineAt(lo, hi, mark.end) : lineAt(lo, hi, mark.start)) } : mark;
+    return mark.at >= lo.at && mark.at <= hi.at ? { ...mark, strength: kept(lineAt(lo, hi, mark.at)) } : mark;
+  });
+}
+const lineAt = (lo: Stroke, hi: Stroke, t: number) => (hi.at === lo.at ? hi.value : lo.value + ((hi.value - lo.value) * (t - lo.at)) / (hi.at - lo.at));
+
 export function removeMark(marks: readonly Mark[], index: number): Mark[] {
   return marks.filter((_, i) => i !== index);
 }

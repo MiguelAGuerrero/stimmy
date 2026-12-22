@@ -1768,6 +1768,10 @@
         .clip[data-tool="lanes"]:not([data-shape="span"]) .track .spans,
         .clip[data-tool="lanes"] .track .level:not(.focus) { display: none; }
         .clip:not([data-tool="lanes"]) :is(.detail, .record-pad) { display: none !important; }
+        /* Taps and holds are marked on the wave itself; how strong each is, in the pane under it (docs/mockups/control-pane.html). */
+        .clip[data-tool="lanes"]:is([data-shape="moment"], [data-shape="span"]) .track :is(.wave-lane, .moments, .spans) { grid-area: 1 / 1; height: 132px; }
+        .clip[data-tool="lanes"]:is([data-shape="moment"], [data-shape="span"]) .track :is(.moments, .spans) { background: transparent; }
+        .clip .track .lane.strengths { height: 104px; margin-top: 6px; }
         .clip:not([data-tool="wave"]) .selection-bar, .selection-bar .drives { display: none; }
         .clip[data-tool="wave"] .mark-bar button:not([data-for~="wave"]),
         .clip[data-tool="lanes"] .mark-bar button:not([data-for~="lanes"]) { display: none; }
