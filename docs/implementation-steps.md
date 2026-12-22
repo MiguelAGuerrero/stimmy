@@ -2789,6 +2789,21 @@ Checked: type check, 580 tests (one new), build; on an emulated iPhone 13, a dro
 
 Checked: type check, tests, build. On an emulated phone: a WAV with a second of silence either side imported, opened trimmed, played from its first sound, and its silence brought back by a handle; one with none imported whole; no page errors.
 
+### Step 196: rings inside rings, one view at every level, a link on every row (the owner: "I can't target any of this", "the view isn't consistent either", then "Build" on `docs/mockups/nested-links.html`)
+
+- **Every knob inside a group can be linked.** A nested path's place, turn, scale, radius, start and `along`, a layout's knobs, and what a shape in a group looks like, for all copies or for each. `controlsOf` lists them, `withControl` opens one as a property when it is first linked. A formula that reads a moving value is written as nodes (`src/scene/live.ts`), only the part that moves, shared by the copies that work out the same thing; the rest stays numbers.
+- **`math`**, a primitive node (sine, cosine, atan2, root, power, floor, hash): no composition of the others gives these, and the layouts need them live.
+- **`spins`**, an expression: a steady rate added up, round and round. In the tray, for what goes round (a turn, a hue, a ring's start).
+- **One view** (`web/ui/focus.ts`): a group, a path in it or a step in either reads the same: Transform, Layout (or Look, for a shape), Holds with ＋ Fill. The crumbs show the whole chain down, each a touch away.
+- **A link on every row** (`web/ui/link-rows.ts`): touched, the motions come up under the row as chips; linked, the row is the motion's, with its amount as a slider and ✕. Nothing is chosen for you: a motion in hand touched to a shape or ring opens its rows with Link on each, where before it took a usual property.
+- **Stepping in by touch**: each touch on the scene goes one level in toward what is under it, one outside comes back out (`steppedInto`, `steppedOut`). ↻ on the chosen path: dragged it turns it, touched it asks what should turn it.
+- Unlinked or removed parts take their links with them (`pruned`). All properties shows a nested path as a folder of its own.
+- Fixed on the way: a touch near an inner ring's centre jumped out two levels, as the outer ring's line runs through it; the handles could leave the scene; the "x → y" message stayed after Undo; All properties failed on a link that starts from a fixed value (Comets' lights).
+
+Cost: the bench is as before within its noise (tiles ×1,951: 4.4 to 5.2 ms a step after, 4.9 to 5.3 before).
+
+Checked: type check, tests (ten new: `test/nested-links.test.ts`), build; on an emulated iPhone 13, ring in ring in shape built by touch, linked at each level, held in Play, undone, kept over a reload, and the Garden, Comets, Hum, Circle and Kaleidoscope scenes opened; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -2801,7 +2816,7 @@ Checked: type check, tests, build. On an emulated phone: a WAV with a second of 
 | Mappings: snap to the beat, feeds as mappings, parameters as macros, one sound only (docs/mappings-plan.md) | Mappings with set, nudge, toggle and hold built (step 97); these are not |
 | Operators: accumulate with decay and cap (built as the expression `accumulates`, step 186), rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | The rest not built. Hysteresis would steady the red derivation near its threshold |
 | Component states | First one built (the swing behaviour's `amount`: calm, excited, settle), readable anywhere as `"excitement.amount=excited"` (step 88) |
-| A formula node: text such as `radius / 80 - 1` that compiles to primitives | Formulas are parsed and worked out once for arrangements (step 161, `src/scene/formula.ts`); compiling one to primitives, so a knob can be linked, is not built |
+| A formula node: text such as `radius / 80 - 1` that compiles to primitives | Formulas are parsed and worked out once for arrangements (step 161, `src/scene/formula.ts`); those that read a linked knob compile to primitives (step 196). Not yet: one typed in by hand as a node |
 | A property schema derived from the renderer's shapes | Built as component kinds (step 62): each kind lists its typed properties. Not yet: the engine refusing a link between types that do not fit |
 | Compound shapes | Several components per entity, each drawn (step 62). A smooth union of shapes is still deferred |
 | Event payloads inside the core's `history` node | Events from the events module carry values; the core's `history` still records times only |
