@@ -1,7 +1,11 @@
-// The top of an entity's Graph: what it responds to, one line per parameter its
-// feeds give, in plain words:
+// The top of an entity's Graph: the events it responds to, and under each the
+// expressions it feeds, what each moves, and what each plays in turn:
 //
-//   beat + amount › a pulse › energy → size, brightness        ╱╲__╱╲__
+//   tap
+//     pulse + amount › size, brightness        ╱╲__╱╲__
+//   hold
+//     squeeze › size, shake                    __╱‾‾╲__
+//       shake › x
 //
 // Tapping a line opens it to one big phase diagram (docs/mockups/expression-phase.html):
 // time across, what comes in (a band for a hold, a stroke per tap, as tall as
@@ -9,7 +13,7 @@
 //
 //   live      while the inputs it reads move, it draws the last few seconds
 //             of what is actually happening
-//   example   otherwise, the entity's own feeds run alone on an example (two
+//   example   otherwise, the entity's own expressions run alone on an example (two
 //             beats, the second half as hard; a hold, then lighter, then let
 //             go): the engine is pure, so it is the same calculation
 //
@@ -21,11 +25,12 @@
 
 import { CURVES } from "../../src/core/index.ts";
 import type { EntityDefinition, Feeds, Json, LiveEntity, Registry } from "../../src/scene/index.ts";
-import { actsAt, cellsOn, exampleOf, feedsAsWritten, feedsWith, firings, handlesOf, knobPages, playedBy, runOn, writeAt, EXAMPLE_SECONDS, type EntityGraph, type Example, type FeedPart, type FeedRow, type Handle } from "./entity-graph.ts";
+import { actsAt, byEvent, reachedBy, exampleOf, feedsAsWritten, feedsWith, firings, handlesOf, knobPages, playedBy, runOn, writeAt, EXAMPLE_SECONDS, type EntityGraph, type Example, type FeedPart, type FeedRow, type Handle, type Fed } from "./entity-graph.ts";
+import { playedBy as playedRacks } from "./motion-links.ts";
 import { el } from "./dom.ts";
-import { icon, shapeIcon } from "./icons.ts";
+import { expressionIcon, icon, shapeIcon } from "./icons.ts";
 import { reveal } from "./shell.ts";
-import { wordOf } from "../vocabulary.ts";
+import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 
 export interface ResponsesContext {
   readonly name: string;
@@ -39,7 +44,7 @@ export interface ResponsesContext {
   readonly phone: boolean;
   /** Rebuild the entity with this definition; a message if it was refused. */
   readonly change: (definition: EntityDefinition) => string | undefined;
-  /** Open a feed's expression. */
+  /** Open an expression. */
   readonly openPart: (part: FeedPart) => void;
   readonly redraw: () => void;
 }
@@ -75,11 +80,10 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<st
   return node;
 }
 
-/** What a parameter moves, as a person calls each: "size, brightness". */
-function targetsOf(context: ResponsesContext, parameter: string): string[] {
-  const out: string[] = [];
-  for (const page of knobPages(context.live, context.registry))
-    for (const knob of page.knobs) if (cellsOn(context.graph, knob, parameter).length > 0 && !out.includes(knob.label)) out.push(knob.label);
+/** What an expression moves, as a person calls each ("size, brightness"), then the expressions it plays. */
+function targetsOf(context: ResponsesContext, rack: string): string[] {
+  const out = reachedBy(context.live, knobPages(context.live, context.registry), rack);
+  for (const played of playedRacks(context.live.definition, rack)) if (played.rack !== rack && !out.includes(played.rack)) out.push(played.rack);
   return out;
 }
 
@@ -95,7 +99,7 @@ function spark(values: readonly number[]): SVGSVGElement {
 let clock = 0;
 
 export function renderResponses(context: ResponsesContext): { element: HTMLElement; updates: (() => void)[]; step: (dt: number) => void } {
-  const { name, live, registry } = context;
+  const { name, registry } = context;
   const section = el("section", "responses");
   const updates: (() => void)[] = [];
   const recorders: ((now: number, dt: number) => void)[] = [];
@@ -104,54 +108,54 @@ export function renderResponses(context: ResponsesContext): { element: HTMLEleme
     for (const record of recorders) record(clock, dt);
   };
   section.append(el("h4", "section-head", icon("param"), "Responds to"));
-  const feeds = live.feeds;
-  const rows = feeds === undefined ? [] : context.graph.feeds;
-  if (feeds === undefined || rows.length === 0) {
+  const feeds = context.graph.played;
+  const rows = context.graph.feeds;
+  if (rows.length === 0) {
     section.append(el("p", "none", "nothing"));
     return { element: section, updates, step };
   }
   const open = opened.get(name);
-  for (const row of rows) {
-    const handles = handlesOf(feeds, row, registry);
-    recorders.push(recorder(context, feeds, row, handles));
-    const isOpen = open === row.parameter;
+  const handles = new Map(rows.map((row) => [row.name, handlesOf(feeds, row, registry)]));
+  for (const row of rows) recorders.push(recorder(context, feeds, row, handles.get(row.name)!));
+  // One expression can answer two events: the line that was tapped is the one that opens.
+  const line = (event: string, { row, beside, plays }: Fed, depth: number): HTMLElement[] => {
+    const key = `${event}\u0000${row.name}`;
+    const isOpen = open === key;
     const item = el("div", `response${isOpen ? " open" : ""}`);
-    const line = el("button", "response-line");
-    line.type = "button";
-    line.setAttribute("aria-expanded", String(isOpen));
-    // One line: the input as a chip with its shape's icon › the expression or step, short › the parameter.
-    const words = el("span", "response-words");
-    const causes = row.causes.length > 0 ? row.causes : ["nothing"];
-    for (const [i, cause] of causes.entries()) {
-      if (i > 0) words.append(el("span", "sep", "+"));
-      words.append(el("span", "cause", icon(shapeIcon(shapeOf(cause))), plain(cause)));
-    }
-    for (const part of row.parts) {
-      const short = el("span", part.kind === "op" ? "step" : "expr", part.kind === "op" ? (part.label === "as it is" ? "=" : part.name) : part.name);
-      short.title = part.label;
-      words.append(icon("chev", "sep"), short);
-    }
-    words.append(icon("chev", "sep"), el("b", "parameter", row.parameter));
-    const targets = targetsOf(context, row.parameter);
-    line.title = targets.length > 0 ? `${row.parts.map((p) => p.label).join(", ")} → ${targets.join(", ")}` : row.parts.map((p) => p.label).join(", ");
-    line.append(words);
-    if (!isOpen) line.append(spark(exampleOf(feeds, row, registry, shapeOf, [], 3).parameter));
-    line.addEventListener("click", () => {
-      opened.set(name, isOpen ? undefined : row.parameter);
-      justOpened = isOpen ? undefined : `${name}\u0000${row.parameter}`;
+    item.style.setProperty("--depth", String(depth));
+    const button = el("button", "response-line");
+    button.type = "button";
+    button.setAttribute("aria-expanded", String(isOpen));
+    const itself = row.parts[row.parts.length - 1]!;
+    const words = el("span", "response-words", el("span", "expr", icon(expressionIcon(itself.name)), itself.id));
+    words.title = itself.label;
+    for (const input of beside) words.append(el("span", "sep", "+"), el("span", "cause", icon(shapeIcon(shapeOf(input))), plain(input)));
+    const targets = targetsOf(context, row.name);
+    if (targets.length > 0) words.append(icon("chev", "sep"), el("b", "parameter", targets.join(", ")));
+    button.append(words);
+    if (!isOpen) button.append(spark(exampleOf(feeds, row, registry, shapeOf, [], 3).parameter));
+    button.addEventListener("click", () => {
+      opened.set(name, isOpen ? undefined : key);
+      justOpened = isOpen ? undefined : `${name}\u0000${key}`;
       context.redraw();
     });
-    item.append(line);
+    item.append(button);
     if (isOpen) {
-      const { element, update } = diagram(context, feeds, row, handles);
+      const { element, update } = diagram(context, feeds, row, handles.get(row.name)!);
       item.append(element);
       updates.push(update);
-      if (justOpened === `${name}\u0000${row.parameter}`) {
+      if (justOpened === `${name}\u0000${key}`) {
         justOpened = undefined;
         requestAnimationFrame(() => reveal(item));
       }
     }
-    section.append(item);
+    return [item, ...plays.flatMap((played) => line(event, played, depth + 1))];
+  };
+  for (const { event, fed } of byEvent(rows, shapeOf)) {
+    const shape = shapeOf(event);
+    const head = el("h5", "response-event", icon(shapeIcon(shape)), plain(event));
+    if (shape !== undefined) head.style.setProperty("--c", SHAPE_COLOURS[shape]);
+    section.append(el("div", "response-group", head, ...fed.flatMap((it) => line(event, it, 0))));
   }
   return { element: section, updates, step };
 }
@@ -162,17 +166,17 @@ export function renderResponses(context: ResponsesContext): { element: HTMLEleme
  * lasts one step, and two steps can pass between frames.
  */
 function recorder(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles: readonly Handle[]): (now: number, dt: number) => void {
-  const key = `${context.name}\u0000${row.parameter}`;
+  const key = `${context.name}\u0000${row.name}`;
   const played = playedBy(row, shapeOf);
   const watch = [...new Set(handles.flatMap((h) => (h.starts === undefined ? [] : [h.starts])))];
-  const giver = feeds.gives[row.parameter]!;
+  const giver = feeds.gives[row.name]!;
   return (now, dt) => {
     let at = recordings.get(key);
     if (at === undefined || Object.keys(at.inputs).join() !== played.join() || Object.keys(at.watched).join() !== watch.join()) {
       at = { dt, times: [], inputs: Object.fromEntries(played.map((p) => [p, []])), parameter: [], watched: Object.fromEntries(watch.map((w) => [w, []])) };
       recordings.set(key, at);
     }
-    const nodes = context.current().feed?.state.nodes ?? {};
+    const nodes = context.current().state.nodes;
     at.dt = dt;
     at.times.push(now);
     for (const p of played) at.inputs[p]!.push(context.input(p));
@@ -203,7 +207,7 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
   const W = context.phone ? 340 : 640, H = context.phone ? 250 : 300;
   const top = 66, bottom = H - 20, left = 26, right = W - 6;
   const seconds = EXAMPLE_SECONDS;
-  const key = `${context.name}\u0000${row.parameter}`;
+  const key = `${context.name}\u0000${row.name}`;
   const editable = live.placedFeeds === undefined;
   const watch = [...new Set(handles.flatMap((h) => (h.starts === undefined ? [] : [h.starts])))];
 
@@ -221,12 +225,12 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
     back.disabled = !editable;
     back.addEventListener("click", () => {
       let definition = live.definition;
-      for (const h of handles) if (h.value !== h.original) definition = writeAt(definition, ["feeds", "nodes", h.part, "knobs", h.key], undefined);
+      for (const h of handles) if (h.value !== h.original) definition = writeAt(definition, ["racks", h.part, "knobs", h.key], undefined);
       context.change(definition);
     });
     head.append(back);
   }
-  const part = row.parts.find((p) => p.kind === "expression");
+  const part = row.parts[row.parts.length - 1];
   if (part !== undefined) {
     const inside = el("button", "inside", "inside ›");
     inside.type = "button";
@@ -235,13 +239,13 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
   }
   box.append(head);
 
-  const plot = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "response-plot", role: "img", "aria-label": `${row.parameter} over time` });
+  const plot = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "response-plot", role: "img", "aria-label": `${row.name} over time` });
   plot.style.aspectRatio = `${W} / ${H}`;
   box.append(plot);
   const played = playedBy(row, shapeOf);
   const legend = el("div", "legend");
   for (const input of played) legend.append(el("span", "", el("i", "given"), plain(input)));
-  legend.append(el("span", "", el("i", "answer"), row.parameter));
+  legend.append(el("span", "", el("i", "answer"), row.name));
   box.append(legend);
   if (!editable && handles.length > 0) box.append(el("p", "note", "Set in the scene"));
   const said = el("p", "refused");
@@ -422,7 +426,7 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
     const value = dragged.get(h);
     dragged.delete(h);
     if (value === undefined || value === h.value) { redrawNow(); return; }
-    const message = context.change(writeAt(live.definition, ["feeds", "nodes", h.part, "knobs", h.key], value === h.original ? undefined : value));
+    const message = context.change(writeAt(live.definition, ["racks", h.part, "knobs", h.key], value === h.original ? undefined : value));
     said.hidden = message === undefined;
     said.textContent = message ?? "";
   };

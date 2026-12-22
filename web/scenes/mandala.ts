@@ -4,8 +4,8 @@
 // turn, nested in the ring's wheel, and a petal out along the arm. Turning a
 // wheel turns its whole ring.
 //
-//   a tap     energy: it blooms: the rings open out and the petals swell
-//   a hold    heat: it closes in on itself and warms; let go and it opens past rest
+//   a tap     it blooms: the rings open out and the petals swell
+//   a hold    it closes in on itself and warms; let go and it opens past rest
 //   build-up  the rings turn faster
 //
 // Relationships tried: radial symmetry (a repeat, each copy a share of a
@@ -17,7 +17,7 @@
 import type { Link } from "../../src/core/index.ts";
 import type { ComponentUse, EntityDefinition, NodeDefinition, RepeatDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, PLAYED, PLAYED_PARAMETERS, turning } from "./build.ts";
+import { colour, HELD, TAPPED, turning } from "./build.ts";
 
 /** A ring of `count` petals on `wheel`, `out` px from the middle: each an arm turned by its share, and a petal of `shape` along it. */
 const ring = (count: number, wheel: string, out: number, petal: ComponentUse, size: number, links: readonly Link[] = [], nodes: Readonly<Record<string, NodeDefinition>> = {}): RepeatDefinition => ({
@@ -30,8 +30,8 @@ const ring = (count: number, wheel: string, out: number, petal: ComponentUse, si
   links: [
     { from: "at", to: "arm.angle", scale: 1 },
     { from: "open", to: "petal.x", scale: out },
-    { from: "energy", to: "petal.radius", scale: size * 0.5 },
-    { from: "heat", to: "petal.fill.h", scale: -70 },
+    { from: "bloom.amount", to: "petal.radius", scale: size * 0.5 },
+    { from: "close.amount", to: "petal.fill.h", scale: -70 },
     { from: "breath", to: "petal.fill.l", scale: 0.08 },
     ...links,
   ],
@@ -55,7 +55,7 @@ export const MANDALA_ENTITY = {
       links: [
         { from: "at", to: "spoke.angle", scale: 1 },
         { from: "open", to: "spoke.length", scale: 110 },
-        { from: "energy", to: "spoke.alpha", scale: 0.4 },
+        { from: "bloom.amount", to: "spoke.alpha", scale: 0.4 },
       ],
     },
     // Triangles pointing out (a corner points up at turn 0; a quarter turn points it along the arm).
@@ -69,15 +69,15 @@ export const MANDALA_ENTITY = {
   nodes: {
     // A slow breath: 0 to 1 every 6 s.
     breath: { preset: "oscillator", low: 0, high: 1, period: 6 },
-    // How open it is: 1, plus a breath of 0.06, plus 0.35 of energy, less 0.45 of heat.
+    // How open it is: 1, plus a breath of 0.06, plus 0.35 of the bloom, less 0.45 of the close.
     breathes: { op: "multiply", a: "breath", b: 0.06 },
-    blooms: { op: "multiply", a: "energy", b: 0.35 },
-    closes: { op: "multiply", a: "heat", b: -0.45 },
+    blooms: { op: "multiply", a: "bloom.amount", b: 0.35 },
+    closes: { op: "multiply", a: "close.amount", b: -0.45 },
     open1: { op: "add", a: "breathes", b: "blooms" },
     open2: { op: "add", a: "open1", b: "closes" },
     open: { op: "add", a: "open2", b: 1 },
     // One clock: 0.04 turns a second, up to 0.2 with build-up. Each wheel turns at its own rate of it, in degrees.
-    hurry: { op: "multiply", a: "build", b: 0.16 },
+    hurry: { op: "multiply", a: "mod", b: 0.16 },
     pace: { op: "add", a: "hurry", b: 0.04 },
     ...turning("clock", "pace"),
     innerTurn: { op: "multiply", a: "clock", b: 360 },
@@ -89,15 +89,15 @@ export const MANDALA_ENTITY = {
     { from: "innerTurn", to: "innerWheel.angle", scale: 1 },
     { from: "middleTurn", to: "middleWheel.angle", scale: 1 },
     { from: "outerTurn", to: "outerWheel.angle", scale: 1 },
-    { from: "energy", to: "heart.radius", scale: 10 },
-    { from: "energy", to: "heartGlow.strength", scale: 0.4 },
-    { from: "heat", to: "heart.fill.h", scale: -40 },
   ],
-  feeds: PLAYED,
-  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+  racks: {
+    bloom: { ...TAPPED, on: "heart", moves: [{ to: "heart.radius", scale: 10 }, { to: "heartGlow.strength", scale: 0.4 }] },
+    close: { ...HELD, on: "heart", moves: [{ to: "heart.fill.h", scale: -40 }] },
+  },
+  exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 export const MANDALA = {
   inputs: DEFAULT_INPUTS,
-  entities: { mandala: { definition: MANDALA_ENTITY, racks: [], position: { x: 0, y: 0 } } },
+  entities: { mandala: { definition: MANDALA_ENTITY, racks: ["bloom", "close"], position: { x: 0, y: 0 } } },
 } as const satisfies SceneDefinition;

@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene } from "../src/scene/index.ts";
-import { blankScene, CANVAS, broughtForward, deleteMine, isMine, mineScenes, newMine, renameMine, restoreMine, saveMine } from "../web/scenes/mine.ts";
+import { createScene, stepScene } from "../src/scene/index.ts";
+import { blankScene, CANVAS, broughtForward, deleteMine, isMine, mineScenes, newMine, plainly, renameMine, restoreMine, saveMine } from "../web/scenes/mine.ts";
 
 const kept = new Map<string, string>();
 Object.assign(globalThis, {
@@ -82,4 +82,37 @@ test("a scene kept before there were roots is given one as it is read, and keeps
   createScene(read, LIBRARY);
   saveMine("mine-1", read);
   assert.deepEqual(mineScenes()["mine-1"]!.scene, read, "once");
+});
+
+// A scene as step 204 kept it, with what its properties were every third of a second over eight, as step 204 ran it.
+test("a scene kept when energy, heat and build were built in opens without them, and moves as it did", () => {
+  const { scene, seen } = JSON.parse(readFileSync(new URL("kept-scene-204.json", import.meta.url), "utf8")) as { scene: ReturnType<typeof blankScene>; seen: Record<string, Record<string, number>>[] };
+  kept.set("stimmy.mine", JSON.stringify({ "mine-1": { label: "Old", scene, changed: 1 } }));
+  const read = mineScenes()["mine-1"]!.scene;
+  for (const { definition } of Object.values(read.entities)) {
+    assert.equal(definition.feeds, undefined);
+    assert.equal(definition.exposes.parameters, undefined);
+    assert.doesNotMatch(JSON.stringify(definition), /"(energy|heat|build)"(?!:)/);
+  }
+  assert.deepEqual(plainly(read), read, "once is enough");
+  const world = createScene(read, LIBRARY);
+  let worst = 0;
+  for (let i = 0; i < 120 * 8; i++) {
+    const t = i / 120;
+    const signals = [
+      ...(i === 60 || i === 600 ? [{ input: "hit", value: i === 600 ? 0.5 : 1 }] : []),
+      ...(t > 2 && t < 4.5 ? [{ input: "note", value: 1 }] : []),
+      ...(t > 3 && t < 6 ? [{ input: "mod", value: 0.7 }] : []),
+      ...(t > 5.5 && t < 7 ? [{ input: "expression", value: 0.6 }] : []),
+    ];
+    stepScene(world, signals, 1 / 120);
+    if (i % 40 !== 39) continue;
+    for (const [name, values] of Object.entries(seen[(i - 39) / 40]!)) for (const [property, value] of Object.entries(values)) {
+      const off = Math.abs(world.entities[name]!.state.values[property]! - value);
+      // A turn, in degrees, is a step behind the hold that hurries it.
+      if (off > (property.endsWith(".angle") ? 1 : 1e-5)) assert.fail(`${name} ${property} at ${t.toFixed(2)}: ${world.entities[name]!.state.values[property]} was ${value}`);
+      worst = Math.max(worst, off);
+    }
+  }
+  assert.ok(worst < 1);
 });

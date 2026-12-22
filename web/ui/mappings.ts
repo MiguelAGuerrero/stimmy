@@ -18,10 +18,10 @@
 // The helpers at the top are pure, for the tests; the cards below build DOM.
 
 import { isMapping, type EntityDefinition, type LiveEntity, type MappingMode, type MappingTarget, type MappingUse, type Registry } from "../../src/scene/index.ts";
-import { feedRows, knobPages, type Knob } from "./entity-graph.ts";
+import { knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
 import { fallbackScale, numberControl, pairControl } from "./number.ts";
-import { icon, shapeIcon, propertyIcon, expressionIcon } from "./icons.ts";
+import { icon, shapeIcon, propertyIcon } from "./icons.ts";
 import { inputNames, plainName, SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { hexToOklch, hueTowards, oklchToHex } from "../render/colour.ts";
 
@@ -346,20 +346,4 @@ export function addMapping(context: MappingContext): HTMLElement {
   }
   box.append(chips);
   return box;
-}
-
-/** The entity's feeds, shown among its mappings as the rows they will become: input › device › macro. Edited in the Graph. */
-export function feedRowsOf(live: LiveEntity, registry: Registry): HTMLElement[] {
-  return feedRows(live, registry).map((row) => {
-    const first = row.causes[0];
-    const shape = (first === undefined ? undefined : wordOf(first)?.shape) ?? "level";
-    const line = el("small", "");
-    for (const part of row.parts) line.append(icon(part.kind === "expression" ? expressionIcon(part.name) : "param"), part.kind === "op" ? part.name : part.name, icon("chev", "sep"));
-    line.append(el("span", "to", row.parameter));
-    const badge = el("span", "badge", icon(shapeIcon(shape)));
-    const item = el("div", "feed-row", badge, el("span", "what", el("b", "", row.causes.length === 0 ? "nothing" : row.causes.map(wordName).join(" + ")), line), el("span", "mode-badge quiet", "feed"));
-    item.style.setProperty("--c", SHAPE_COLOURS[shape]);
-    item.title = `${row.parts.map((p) => p.label).join(", ")} → ${row.parameter}`;
-    return item;
-  });
 }

@@ -3,8 +3,8 @@
 // event, which carries the spark's direction, speed and hue.
 //
 //   at rest   a trickle: three sparks a second
-//   a hold    heat: a pour, up to fifty more a second
-//   a tap     energy: a burst, up to eighty more a second while it lasts
+//   a hold    a pour, up to fifty more a second
+//   a tap     a burst, up to eighty more a second while it lasts
 //   build-up  the sparks fly faster and higher
 //
 // Relationships tried: emission at a rate (a stream of moments from a
@@ -15,7 +15,7 @@
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { around, colour, every, placeLinks, PLAYED, PLAYED_PARAMETERS, scatter, turning } from "./build.ts";
+import { around, colour, every, placeLinks, HELD, TAPPED, scatter, turning } from "./build.ts";
 
 export const FOUNTAIN = {
   components: {
@@ -26,11 +26,11 @@ export const FOUNTAIN = {
   },
   properties: {},
   nodes: {
-    // How many sparks a second: 3, plus 50 × the hold's heat (held at 0 or more), plus 80 × energy.
-    held: { op: "clamp", x: "heat", min: 0, max: 1 },
-    pour: { op: "multiply", a: "held", b: 50 },
-    burst: { op: "multiply", a: "energy", b: 80 },
-    more: { op: "add", a: "pour", b: "burst" },
+    // How many sparks a second: 3, plus 50 × the pour (held at 0 or more), plus 80 × the burst.
+    held: { op: "clamp", x: "pour.amount", min: 0, max: 1 },
+    pouring: { op: "multiply", a: "held", b: 50 },
+    bursting: { op: "multiply", a: "burst.amount", b: 80 },
+    more: { op: "add", a: "pouring", b: "bursting" },
     rate: { op: "add", a: "more", b: 3 },
     ...every("emit", "rate"),
     // Each spark's share of the spread, its speed and its hue, scattered by odd rates.
@@ -40,18 +40,18 @@ export const FOUNTAIN = {
     hueWave: { op: "wave", x: "hues", shape: "sine" },
     hueSwing: { op: "multiply", a: "hueWave", b: 70 },
     hue: { op: "add", a: "hueSwing", b: 25 },
-    lift: { op: "multiply", a: "build", b: 1 },
+    lift: { op: "multiply", a: "mod", b: 1 },
   },
   links: [
-    { from: "energy", to: "nozzle.radius", scale: 8 },
-    { from: "energy", to: "nozzleGlow.strength", scale: 0.6 },
     { from: "held", to: "nozzleGlow.strength", scale: 0.4 },
   ],
-  feeds: PLAYED,
+  racks: {
+    burst: { ...TAPPED, on: "nozzle", moves: [{ to: "nozzle.radius", scale: 8 }, { to: "nozzleGlow.strength", scale: 0.6 }] },
+    pour: { ...HELD, on: "nozzle", moves: [] },
+  },
   exposes: {
     properties: [],
     events: { spark: { when: "emit", carry: { aim: "aim", speed: "pick", h: "hue", lift: "lift" } } },
-    parameters: PLAYED_PARAMETERS,
   },
 } as const satisfies EntityDefinition;
 
@@ -116,7 +116,7 @@ export const SPARK = {
 
 export const PARTICLES = {
   inputs: DEFAULT_INPUTS,
-  entities: { fountain: { definition: FOUNTAIN, racks: [], position: { x: 0, y: 0 } } },
+  entities: { fountain: { definition: FOUNTAIN, racks: ["burst", "pour"], position: { x: 0, y: 0 } } },
   templates: { spark: { definition: SPARK, racks: [], position: { x: 0, y: 0 }, size: 90, life: LIFE } },
   routes: [{ from: "fountain", on: "spark", spawn: "spark" }],
 } as const satisfies SceneDefinition;

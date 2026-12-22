@@ -20,8 +20,8 @@
 // the values in the column heads, cells lit while their link moves something.
 
 import { CURVES, type Blend } from "../../src/core/index.ts";
-import { isExpressionUse, lookOf, type EntityDefinition, type ExpressionUse, type Json, type LiveEntity, type Registry, type Scene } from "../../src/scene/index.ts";
-import { cellsAt, editCell, entityGraph, expressionNamed, insideOf, usersOf, writeAt, type Cell, type Column, type Driver, type EntityGraph, type FeedPart, type Path } from "./entity-graph.ts";
+import { isBehaviour, isExpressionUse, lookOf, type EntityDefinition, type ExpressionUse, type Json, type LiveEntity, type RackDefinition, type Registry, type Scene } from "../../src/scene/index.ts";
+import { cellsAt, editCell, entityGraph, expressionNamed, insideOf, useOfBehaviour, usersOf, writeAt, type Cell, type Column, type Driver, type EntityGraph, type FeedPart, type Path } from "./entity-graph.ts";
 import { renderModulation, selectIn } from "./modulation-view.ts";
 import { renderResponses } from "./responses-view.ts";
 import { el } from "./dom.ts";
@@ -196,7 +196,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     inputs.append(el("h3", "", "The scene's inputs"));
     for (const input of heard) {
       const row = el("div", "scene-input");
-      row.append(el("b", "", input));
+      row.append(el("b", "", wordOf(input)?.label ?? input));
       for (const source of hooks.sources().filter((s) => s.drives === input)) {
         const toggle = el("button", "source", `${source.name} ${source.on ? "on" : "off"}`);
         toggle.type = "button";
@@ -238,7 +238,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
         const { bar, value } = meter(() => parameterValue(name, entity, graph, parameter), range.min < 0);
         card.append(el("div", "param-line", el("span", "param", parameter), bar, value));
       }
-      if (graph.feeds.length > 0) card.append(el("p", "feeds-line", graph.feeds.map((row) => `${row.causes.map((c) => wordOf(c)?.label ?? c).join(", ") || "·"} → ${row.parts.map((p) => p.label).join(", ")} → ${row.parameter}`).join(" · ")));
+      if (graph.feeds.length > 0) card.append(el("p", "feeds-line", graph.feeds.map((row) => `${row.causes.map((c) => wordOf(c)?.label ?? c).join(", ")} → ${row.name}`).join(" · ")));
       for (const route of world.routes.filter((r) => r.from === name)) {
         card.append(el("p", "route-line", "spawn" in route ? `${route.on} → spawns ${world.templates[route.spawn]?.label ?? route.spawn}` : `${route.on} → ${hooks.labelOf(route.give.to)}: ${route.give.input} ${typeof route.give.value === "number" ? route.give.value : `= its ${route.give.value}`}`));
       }
@@ -277,7 +277,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       input: (input) => hooks.input(name, input),
       change: (definition) => hooks.setDefinition(name, definition),
       assign: (rack, on) => hooks.assign(name, rack, on),
-      openPart: (part) => go({ at: "expression", path: ["feeds", "nodes", part.id] }),
+      openPart: (part) => go({ at: "expression", path: ["racks", part.id] }),
       redraw: render,
       ...(phone ? {} : { matrix: matrix(name, entity, graph) }),
     });
@@ -291,7 +291,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       registry: hooks.registry,
       phone,
       change: (definition) => hooks.setDefinition(name, definition),
-      openPart: (part) => go({ at: "expression", path: ["feeds", "nodes", part.id] }),
+      openPart: (part) => go({ at: "expression", path: ["racks", part.id] }),
       redraw: render,
     });
     updates.push(...responses.updates);
@@ -404,10 +404,17 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
 
   // ---------------------------------------------------------------- an expression
 
+  /** The use of an expression written at `path`: a node, or one of its behaviours. */
+  function useAt(definition: EntityDefinition, path: Path): ExpressionUse | undefined {
+    const written = valueAt(definition as unknown as Json, path);
+    const rack = written as unknown as RackDefinition | undefined;
+    return rack !== undefined && isBehaviour(rack) ? useOfBehaviour(rack) : (written as unknown as ExpressionUse | undefined);
+  }
+
   function renderExpression(path: Path) {
     const name = hooks.selected();
     const entity = live();
-    const use = valueAt(entity.definition as unknown as Json, path) as unknown as ExpressionUse | undefined;
+    const use = useAt(entity.definition, path);
     const definition = use === undefined ? undefined : expressionNamed(use.expression, hooks.registry);
     if (use === undefined || definition === undefined) {
       main.append(el("p", "hint", "This use is no longer there."));
@@ -415,9 +422,8 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     }
     const id = String(path[path.length - 1]);
     const users = usersOf(use.expression, Object.values(hooks.world.entities).map((l) => l.definition));
-    if (users > 1) main.append(el("p", "shared", `◆ ${use.expression} ×${users} in this scene`));
-    const fromFeeds = path[0] === "feeds";
-    const node = (local: string) => (fromFeeds ? entity.feed?.state.nodes[`${id}.${local}`] : entity.state.nodes[`${id}.${local}`])?.output;
+    if (users > 1) main.append(el("p", "shared", `◆ ${definition.label ?? use.expression} ×${users} in this scene`));
+    const node = (local: string) => hooks.world.entities[name]!.state.nodes[`${id}.${local}`]?.output;
 
     const said = el("p", "refused");
     said.hidden = true;
@@ -471,7 +477,6 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       inside.append(el("div", "inside-row", el("b", "", part.id), el("em", "", part.name), el("span", "reads", reads), value));
     }
     main.append(inside, said);
-    void name;
   }
 
   // ---------------------------------------------------------------- the detail
@@ -512,7 +517,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     if (level.at === "entity") crumb(hooks.labelOf(name), undefined);
     else if (level.at === "expression") crumb(hooks.labelOf(name), { at: "entity" });
     if (level.at === "expression") {
-      const use = valueAt(live().definition as unknown as Json, level.path) as unknown as ExpressionUse | undefined;
+      const use = useAt(live().definition, level.path);
       crumb(use === undefined ? "?" : (expressionNamed(use.expression, hooks.registry)?.label ?? use.expression), undefined);
     }
     section.dataset.level = level.at;

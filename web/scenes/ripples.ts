@@ -3,7 +3,7 @@
 // rings that spread and fade over three seconds where the drop fell.
 //
 //   a tap     a ripple from the middle, as strong as the tap
-//   a hold    heat: rain, up to eight drops a second, scattered
+//   a hold    rain, up to eight drops a second, scattered
 //   build-up  the ripples spread wider
 //
 // Relationships tried: spawning at a place (each drop carries where it fell
@@ -13,7 +13,7 @@
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, every, PLAYED, PLAYED_PARAMETERS, scatter } from "./build.ts";
+import { colour, every, HELD, TAPPED, scatter } from "./build.ts";
 
 export const POND = {
   components: {
@@ -26,12 +26,12 @@ export const POND = {
   properties: {},
   nodes: {
     // A stone: each tap.
-    stoneGate: { preset: "gate", input: "energy", threshold: 0.2 },
+    stoneGate: { preset: "gate", input: "splash.amount", threshold: 0.2 },
     middle: { op: "constant", value: 0 },
-    // An event carries nodes only, not a parameter: energy passed through one.
-    hard: { op: "multiply", a: "energy", b: 1 },
+    // How hard it lands, as the event carries it.
+    hard: { op: "multiply", a: "splash.amount", b: 1 },
     // Rain: up to eight drops a second while held.
-    held: { op: "clamp", x: "heat", min: 0, max: 1 },
+    held: { op: "clamp", x: "rain.amount", min: 0, max: 1 },
     rainRate: { op: "multiply", a: "held", b: 8 },
     ...every("tick", "rainRate"),
     raining: { op: "compare", a: "held", test: ">", b: 0.05 },
@@ -43,20 +43,21 @@ export const POND = {
     downC: { op: "add", a: "down", b: -0.5 },
     dropX: { op: "multiply", a: "acrossC", b: 280 },
     dropY: { op: "multiply", a: "downC", b: 280 },
-    reachOut: { op: "add", a: "build", b: 1 },
+    reachOut: { op: "add", a: "mod", b: 1 },
   },
   links: [
-    { from: "energy", to: "shine.strength", scale: 0.15 },
     { from: "held", to: "shine.strength", scale: 0.1 },
   ],
-  feeds: PLAYED,
+  racks: {
+    splash: { ...TAPPED, on: "shine", moves: [{ to: "shine.strength", scale: 0.15 }] },
+    rain: { ...HELD, on: "shine", moves: [] },
+  },
   exposes: {
     properties: [],
     events: {
       stone: { when: "stoneGate.on", carry: { x: "middle", y: "middle", strength: "hard", reach: "reachOut" } },
       drop: { when: "drop", carry: { x: "dropX", y: "dropY", strength: "held", reach: "reachOut" } },
     },
-    parameters: PLAYED_PARAMETERS,
   },
 } as const satisfies EntityDefinition;
 
@@ -107,7 +108,7 @@ export const RIPPLE = {
 
 export const RIPPLES = {
   inputs: DEFAULT_INPUTS,
-  entities: { pond: { definition: POND, racks: [], position: { x: 0, y: 0 } } },
+  entities: { pond: { definition: POND, racks: ["splash", "rain"], position: { x: 0, y: 0 } } },
   templates: { ripple: { definition: RIPPLE, racks: [], position: { x: 0, y: 0 }, size: 24, life: LIFE } },
   routes: [
     { from: "pond", on: "stone", spawn: "ripple" },

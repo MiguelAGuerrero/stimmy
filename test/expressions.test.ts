@@ -150,6 +150,17 @@ test("an input with a default holds it unfed, and moves with what feeds it (mode
   assert.ok(one > 0.95 && one <= 1, `its default, 1 (${one})`);
   assert.ok(Math.abs(run(0.3, {}) - 0.3 * one) < 1e-9, "a number");
   assert.ok(Math.abs(run("energy", { energy: 0.6 }) - 0.6 * one) < 1e-9, "fed by an input of the scene");
+  // It sits where its base is, and pulses on top of that; a beat that lasts counts once.
+  const based = patchOf({ p: { expression: "pulse", in: { beat: "hit", base: 0.4 } } });
+  const state = createState(based);
+  let most = 0;
+  for (let i = 0; i < 120; i++) {
+    step(based, state, { hit: i >= 12 && i < 24 ? 1 : 0 }, 1 / 120);
+    if (i === 5) assert.equal(state.nodes["p.amount"]!.output, 0.4);
+    most = Math.max(most, state.nodes["p.amount"]!.output);
+    if (i === 23) assert.ok(state.nodes["p.amount"]!.output < 1.39, "falling already, though the beat is still down");
+  }
+  assert.ok(Math.abs(most - 1.4) < 0.01, `${most}`);
   // An input without a default must still be fed.
   assert.throws(() => buildNodes({ p: { expression: "pulse", in: {} } }, LIBRARY), /does not say what feeds the input "beat"/);
 });
@@ -161,7 +172,7 @@ test("a pulse rises as high as its beat is hard: its richness comes from what pl
     stepScene(world, [{ input: "hit", value: hit, to: ["circle"] }], 1 / 120);
     for (let i = 0; i < 30; i++) {
       stepScene(world, [], 1 / 120);
-      most = Math.max(most, world.entities.circle!.feed!.state.nodes["pulse.amount"]!.output);
+      most = Math.max(most, world.entities.circle!.state.nodes["pulse.amount"]!.output);
     }
     return most;
   };
@@ -266,7 +277,7 @@ test("builds while held: toward how hard it is held, and springs back from where
       const held = letGo === undefined || i < letGo * 120;
       stepScene(world, held ? [{ input: "note", value: hold, to: ["circle"] }] : [], 1 / 120);
     }
-    return world.entities.circle!.feed!.state.nodes["swell.amount"]!.output;
+    return world.entities.circle!.state.nodes["squeeze.amount"]!.output;
   };
   const easeOut = (x: number) => 1 - (1 - x) ** 3;
   const full = heatAfter(1, 1.25);

@@ -2976,6 +2976,23 @@ Measured, headless, before and after: an edit shown in 86 to 97 ms, now 71 to 76
 
 What is left is spread thin: the Inspector made afresh is about half of an edit, and the entity's rebuild a third. Keeping the Inspector's rows and changing only their values would be the next thing worth doing.
 
+### Step 212: energy and heat are expressions like any other, and expressions of one's own (the owner: "I just want them removed, and their intent is made more explicit through the UI")
+
+Every entity had values built in between what a person does and what it shows: energy (a tap), heat (a hold), build, size, beat. They were a pulse and a swell under other names, and the editor showed them as something more.
+
+- **The words** (the owner's): an **event** (a tap, a hold) is the boundary for interaction; it provides signals, from which an **input** is given or derived; an **expression** turns inputs into output, which moves a **property**. A component responds to events. This was the design already (docs/signals-plan.md, `web/bindings.ts`). The hit is labelled tap, not beat, also in scenes kept before; the Inspector's folders are Responds to and Announces.
+- **The sound editor lists tap, hold and the inputs the sound already gives**, rather than all six (the owner: "only surfacing inputs that have been defined, not necessarily those hard-coded ones"); ＋ brings out the rest. The same in every scene: a sound's settings are its own and travel with it (the owner: "if I reuse the same sound effect or other media in different scenes, then I would want my configuration to carry with it"). A pane under the wave with each event's own attributes is to replace it: `docs/mockups/control-pane.html`.
+- **Removed** from every scene and from new ones. A tap plays a behaviour called what it does there (the circle's `pulse`, the orbitals' `flare`), a hold another (`squeeze`, `gather`); each moves properties itself, or the entity's nodes read it. The circle's `shake` is played by its `squeeze`. The engine keeps `parameters` and `feeds`: templates and copies are given values by name.
+- **`pulse`** has an input for where it rests (`base`: the amount slider, as energy had), and a beat that lasts counts once.
+- **An entity hears** what its built nodes, links and racks read, rather than a list of places to look (`hearsOf`). A route is always checked against that.
+- **An effect's usual links** (hold turns it, tap zooms it) are behaviours on the root, one pulse and one swell between them.
+- **Scenes kept before** are brought forward as they are read (`web/scenes/plain.ts`): links from energy and heat become the moves of a pulse and a swell, with the settings they had.
+- **In the Graph**, Responds to is grouped by event, with each expression it feeds under it, what that moves, and what it plays in turn, further in: hold, then squeeze › size, then shake › size (`byEvent`). What it moves through the entity's own nodes is worked out (`reachedBy`). The Inspector's Mappings no longer list feeds.
+- **Expressions of one's own** (`web/library.ts`): Save expression on a behaviour's card, and a name. Its controls and settings start as they were set; behaviours that play it, by an input or an amount, are folded in; what a person does to play it stays an input, and what it moves is left out. It is a chip in the tray from then on, in every scene, linked like the rest; in hand, it can be renamed, or deleted unless something uses it.
+- Taking a component away takes the motions that were left playing nothing.
+
+Checked: every built-in scene run beside the old for 40 s of taps, holds, amount and build-up: the same values and the same events, but for the Kaleidoscope's angle, up to 0.42° behind, as the hold's push on its turn is read a step late. A scene kept by step 204 opens and moves as it did (`test/kept-scene-204.json`). Type check, tests, build; the bench as before. On an emulated iPhone 13: all eleven scenes and the kept one, an expression saved, linked in a new scene, refused deletion while used, kept over a reload, an effect added, the Graph; at 1280 px, two of them. No page errors. Not tried on a real phone. Not yet: opening a saved expression to change it for everything that uses it; release, drag and pinch as events.
+
 ## Not built yet, or open
 
 | Item | Status |

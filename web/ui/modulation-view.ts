@@ -19,7 +19,7 @@
 import type { Blend } from "../../src/core/index.ts";
 import type { EntityDefinition, Json, LiveEntity, Registry } from "../../src/scene/index.ts";
 import { oklchToHex, hexToOklch } from "../render/colour.ts";
-import { canConnect, cellsOn, connect, disconnect, editCell, knobPages, writeAt, type Cell, type Driver, type EntityGraph, type FeedPart, type Knob, type Path } from "./entity-graph.ts";
+import { canConnect, cellsOn, connect, disconnect, editCell, knobPages, reachedBy, writeAt, type Cell, type Driver, type EntityGraph, type FeedPart, type Knob, type Path } from "./entity-graph.ts";
 import { el } from "./dom.ts";
 import { fallbackScale, numberControl } from "./number.ts";
 import { wordOf } from "../vocabulary.ts";
@@ -192,10 +192,10 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
 
   // ---------------------------------------------------------------- the strip
 
-  const feedOf = (driver: Driver) => graph.feeds.find((row) => row.parameter === driver.key);
+  const feedOf = (driver: Driver) => graph.feeds.find((row) => row.name === driver.key);
   function subtitle(driver: Driver): string {
-    if (driver.kind === "parameter") return feedOf(driver)?.causes.map(plain).join(", ") || "set by hand";
-    if (driver.kind === "rack") return driver.assigned ? "on" : "off";
+    if (driver.kind === "parameter") return "set by hand";
+    if (driver.kind === "rack") return driver.assigned ? feedOf(driver)?.causes.map(plain).join(", ") || "by itself" : "off";
     return "by itself";
   }
   function strip() {
@@ -465,7 +465,7 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
     const colour = colourOf.get(driver.key)!;
     const box = el("div", "editor");
     box.style.setProperty("--c", colour);
-    const head = el("div", "head", el("i", "dot"), el("b", "", driver.key), el("span", "dim", driver.kind === "parameter" ? "over time" : "by itself"));
+    const head = el("div", "head", el("i", "dot"), el("b", "", driver.key), ...(driver.kind === "rack" ? [] : [el("span", "dim", subtitle(driver))]));
     if (driver.kind === "rack") {
       const on = el("button", "switch", driver.assigned ? "on" : "off");
       on.type = "button";
@@ -478,26 +478,26 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
       head.append(on);
     }
     box.append(head, el("div", "over-time", trace(driver, 300, 48, colour, true)));
-    if (driver.kind === "parameter") {
-      const range = live.entity.exposes.parameters?.[driver.key];
-      const feed = feedOf(driver);
-      const fed = el("div", "fed", "fed by ");
-      for (const cause of feed?.causes ?? []) {
+    // What plays it, straight or through others, and its own inside.
+    const feed = feedOf(driver);
+    if (feed !== undefined) {
+      const fed = el("div", "fed");
+      for (const cause of feed.causes) {
         const chip = el("span", "c", plain(cause));
         updates.push(() => chip.classList.toggle("on", ctx.input(cause) !== 0));
         fed.append(chip);
       }
-      for (const part of feed?.parts ?? []) {
-        if (part.kind === "expression") {
-          const open = el("button", "c part", `${part.label} ›`);
-          open.type = "button";
-          open.dataset.part = part.id;
-          open.addEventListener("click", () => ctx.openPart(part));
-          fed.append(open);
-        } else fed.append(el("span", "c dim", part.label));
+      for (const part of feed.parts) {
+        const open = el("button", "c part", `${part.id} ›`);
+        open.type = "button";
+        open.dataset.part = part.id;
+        open.addEventListener("click", () => ctx.openPart(part));
+        fed.append(open);
       }
-      if (feed !== undefined) box.append(fed);
-      if (live.placedFeeds !== undefined) box.append(el("p", "note", "Set in the scene"));
+      box.append(fed);
+    }
+    if (driver.kind === "parameter") {
+      const range = live.entity.exposes.parameters?.[driver.key];
       if (range !== undefined) box.append(el("p", "note", `${range.min} to ${range.max}`));
     } else if (driver.kind === "node") {
       const written = Object.entries(live.definition.nodes).filter(([id]) => id === driver.key || id.startsWith(`${driver.key}.`)).map(([id, node]) => ({ path: ["nodes", id] as Path, value: node as Json }));
@@ -513,7 +513,12 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
     const many = pages.length > 1;
     for (const { knob, cells } of moves) depths.append(depthRow(driver, knob, cells, many ? `${knob.component} ${knob.label}` : knob.label));
     box.append(depths);
-    if (moves.length === 0) box.append(el("p", "note", "Nothing yet"));
+    if (moves.length === 0) {
+      // What it reaches through the entity's own nodes: nothing to set here, but to see.
+      const reached = driver.kind === "rack" ? reachedBy(live, pages, driver.key) : [];
+      if (reached.length > 0) box.append(el("div", "fed", ...reached.map((name) => el("span", "c", name))));
+      else box.append(el("p", "note", "Nothing yet"));
+    }
     return box;
   }
 

@@ -8,7 +8,7 @@ import { patchGraph } from "../web/ui/patch-graph.ts";
 
 const world = createScene(SCENE, LIBRARY);
 const circle = world.entities.circle!;
-const graph = patchGraph("circle", circle, LIBRARY, [{ name: "metronome", input: "beat" }]);
+const graph = patchGraph("circle", circle, LIBRARY, [{ name: "metronome", input: "hit" }]);
 const box = (key: string) => graph.boxes.find((b) => b.key === key);
 const wire = (from: string, to: string) => graph.wires.find((w) => w.from === from && w.to === to);
 
@@ -18,7 +18,7 @@ test("every compiled node of the patch is a part of exactly one box", () => {
 });
 
 test("the groups are the entity, then its assigned racks, and each named node is in its own", () => {
-  assert.deepEqual(graph.groups, ["circle", "rise", "breathing", "redness", "shake", "excitement"]);
+  assert.deepEqual(graph.groups, ["circle", "pulse", "squeeze", "rise", "breathing", "redness", "shake", "excitement"]);
   // A behaviour's nodes are in its group, their type its expression.
   assert.equal(box("node:redness.amount")?.group, "redness");
   assert.equal(box("node:redness.amount")?.type, "tint");
@@ -32,20 +32,20 @@ test("the groups are the entity, then its assigned racks, and each named node is
 });
 
 test("wires follow what each node reads, in the colour of the group that reads it", () => {
-  assert.equal(wire("input:beat", "node:beatGate")?.group, "circle");
+  assert.equal(wire("input:hit", "node:beatGate")?.group, "circle");
   assert.equal(wire("node:breathing.amount", "property:disc.radius")?.group, "breathing");
   assert.equal(wire("node:breathing.amount", "property:glow.strength")?.group, "breathing");
   assert.equal(wire("node:excitement.amount", "property:disc.fill.h")?.group, "excitement");
   assert.equal(wire("node:excitement.hits", "node:excitement.rhythm")?.group, "excitement");
   // Reading a property is a loop.
   assert.equal(wire("property:disc.radius", "node:redness.over")?.back, true);
-  assert.equal(wire("input:beat", "node:beatGate")?.back, false);
+  assert.equal(wire("input:hit", "node:beatGate")?.back, false);
 });
 
 test("a wired source drives its input; columns run from sources to properties", () => {
-  assert.ok(wire("source:metronome", "input:beat"));
+  assert.ok(wire("source:metronome", "input:hit"));
   assert.equal(box("source:metronome")?.column, 0);
-  assert.equal(box("input:beat")?.column, 1);
+  assert.equal(box("input:hit")?.column, 1);
   const last = graph.columns - 1;
   for (const b of graph.boxes) {
     if (b.kind === "property") assert.equal(b.column, last);
@@ -55,9 +55,9 @@ test("a wired source drives its input; columns run from sources to properties", 
   for (const w of graph.wires.filter((w) => !w.back)) assert.ok(box(w.from)!.column < box(w.to)!.column, `${w.from} > ${w.to}`);
 });
 
-test("the small circle's patch is its own nodes and breathing", () => {
+test("the small circle's patch is its own nodes and its motions", () => {
   const small = patchGraph("small", world.entities.small!, LIBRARY);
-  assert.deepEqual(small.groups, ["small", "breathing"]);
+  assert.deepEqual(small.groups, ["small", "pulse", "squeeze", "breathing"]);
   assert.equal(small.boxes.filter((b) => b.kind === "source").length, 0);
 });
 

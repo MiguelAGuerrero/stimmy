@@ -6,9 +6,9 @@
 //   routes     what events cause (see routes.ts)
 //   inputs     the inputs it defines: each one's shape and shaping (inputs.ts)
 //
-// An entity hears the scene's inputs through its feeds: nodes, placed with it,
-// that turn a tap or a sound into its parameters (a tap pulses its energy).
-// Its definition carries default feeds; its placement may replace them.
+// An entity hears the scene's inputs its nodes and racks read (a tap plays its
+// pulse). It may also have feeds: nodes, stepped before it, that turn a tap or
+// a sound into its parameters; its placement may replace them.
 //
 // Every entity has a position, in CSS pixels with y pointing down, relative
 // to its parent if it names one (the parent is written on the child, so the
@@ -43,7 +43,7 @@
 // changes the result.
 
 import { carryLanes, carryState, compile, createLanes, createState, finiteInput, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Source, type State } from "../core/index.ts";
-import { buildRack, expandRepeats, instantiate, isBehaviour, isMapping, eventRules, wiresOf, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
+import { buildRack, expandRepeats, instantiate, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
 import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
@@ -249,28 +249,22 @@ function checkFeeds(who: string, feeds: Feeds, definition: EntityDefinition, pat
   }
 }
 
-/** What an entity listens to: its parameters, the scene's inputs its feeds read, and those its assigned mappings and behaviours hear. */
-function hearsOf(definition: EntityDefinition, feed: Patch | undefined, racks: readonly string[]): string[] {
-  const parameters = Object.keys(definition.exposes.parameters ?? {});
-  const heard = new Set(parameters);
+/**
+ * What an entity listens to: its parameters, the scene's inputs its feeds
+ * read, and those it reads itself, in its nodes, its links and the racks it
+ * runs. A bare name that names nothing of its own is one of the scene's
+ * inputs; a dotted one is part of an expression that is switched off, which
+ * gives nothing.
+ */
+function hearsOf(definition: EntityDefinition, feed: Patch | undefined, patch: Patch): string[] {
+  const heard = new Set(Object.keys(definition.exposes.parameters ?? {}));
   for (const name of feed === undefined ? [] : inputsRead(feed)) heard.add(name);
-  for (const rack of racks) {
-    const use = definition.racks?.[rack];
-    if (use !== undefined && isMapping(use)) heard.add(use.map);
-    // A behaviour played straight by a scene's input (a hold, a beat, one sound's marks): a bare name
-    // that is none of the entity's own nodes, properties or parameters.
-    if (use !== undefined && isBehaviour(use)) {
-      for (const from of [...Object.values(use.in ?? {}), ...wiresOf(use).map((wire) => wire.from)]) {
-        if (typeof from !== "string" || /[.=]/.test(from)) continue;
-        if (Object.hasOwn(definition.nodes ?? {}, from) || Object.hasOwn(definition.properties ?? {}, from) || Object.hasOwn(definition.racks ?? {}, from)) continue;
-        heard.add(from);
-      }
-    }
-  }
-  // A step played by a beat (a ripple from a tap): what its history remembers.
-  for (const node of Object.values(definition.nodes ?? {})) {
-    if (!("op" in node) || node.op !== "history" || typeof node.when !== "string" || /[.=]/.test(node.when)) continue;
-    if (!Object.hasOwn(definition.nodes, node.when) && !Object.hasOwn(definition.properties ?? {}, node.when)) heard.add(node.when);
+  // What a group's copies each hear for themselves (reach.ts) is given from the input itself.
+  for (const { input } of definition.reached?.inputs ?? []) heard.add(input);
+  const own = [...patch.links.flatMap((link) => (typeof link.from === "string" ? [link.from] : [])), ...inputsRead(patch)];
+  for (const name of own) {
+    if (/^~|[.=]/.test(name) || [patch.nodes, patch.properties, definition.racks].some((names) => names !== undefined && Object.hasOwn(names, name))) continue;
+    heard.add(name);
   }
   return [...heard];
 }
@@ -296,7 +290,7 @@ function live(written: Placement, registry: Registry, state?: (patch: Entity["pa
     rules: eventRules(entity),
     state: state === undefined ? createState(entity.patch) : state(entity.patch),
     ...(feeds === undefined ? {} : { feeds, feed }),
-    hears: hearsOf(placement.definition, feed?.patch, placement.racks),
+    hears: hearsOf(placement.definition, feed?.patch, entity.patch),
   };
 }
 
@@ -427,8 +421,9 @@ function checkRoute(route: Route, named: Named, eventsOf: (name: string) => Poss
     if (target === undefined) throw new Error(`${what} gives to "${to}", which is not an entity`);
     const inputs = target.definition.exposes.parameters;
     const feeds = feedsOf(target);
-    const hears = hearsOf(target.definition, feeds === undefined ? undefined : feedPatch(feeds, registry), target.racks ?? []);
-    if ((inputs !== undefined || feeds !== undefined) && !hears.includes(input)) throw new Error(`${what} gives "${input}", which "${to}" does not take`);
+    // With every rack it offers, assigned or not: which run changes nothing here.
+    const hears = hearsOf(target.definition, feeds === undefined ? undefined : feedPatch(feeds, registry), instantiate(target.definition, Object.keys(target.definition.racks ?? {}), registry).patch);
+    if (!hears.includes(input)) throw new Error(`${what} gives "${input}", which "${to}" does not take`);
     if (typeof value === "string") {
       if (!carried.includes(value)) throw new Error(`${what} gives "${value}", which "${route.on}" does not carry`);
     } else {

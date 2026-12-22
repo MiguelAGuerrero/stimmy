@@ -7,11 +7,11 @@ import { instantiate } from "../src/scene/index.ts";
 import { CIRCLE } from "../web/entities/circle.ts";
 import { deviceChain, setAt } from "../web/ui/devices.ts";
 
-const chain = deviceChain("circle", CIRCLE, ["breathing"], LIBRARY);
+const chain = deviceChain("circle", CIRCLE, ["breathing"], LIBRARY, ["hit", "note"]);
 const find = (id: string) => chain.frames.flatMap((f) => f.devices).find((d) => d.id === id)!;
 
 test("frames: the entity's own, then each rack it offers, assigned or not", () => {
-  assert.deepEqual(chain.frames.map((f) => [f.name, f.from, f.assigned]), [["circle", "own", true], ["rise", "library", false], ["breathing", "library", true], ["redness", "library", false], ["shake", "library", false], ["excitement", "library", false]]);
+  assert.deepEqual(chain.frames.map((f) => [f.name, f.from, f.assigned]), [["circle", "own", true], ["pulse", "library", false], ["squeeze", "library", false], ["rise", "library", false], ["breathing", "library", true], ["redness", "library", false], ["shake", "library", false], ["excitement", "library", false]]);
 });
 
 test("each device has its kind, what it is, what it reads, and its settings", () => {
@@ -22,22 +22,23 @@ test("each device has its kind, what it is, what it reads, and its settings", ()
   assert.deepEqual(redness.reads, ["disc.radius"]);
   assert.deepEqual(redness.settings.map((s) => s.label), ["line", "duration"]);
   assert.equal(find("beatGate").kind, "detector");
-  assert.deepEqual(find("beatGate").reads, ["beat"]);
+  assert.deepEqual(find("beatGate").reads, ["hit"]);
   const mood = find("excitement");
   assert.equal(mood.what, "swing");
-  assert.deepEqual(mood.reads, ["beat"]);
+  assert.deepEqual(mood.reads, ["hit"]);
   assert.ok(mood.settings.some((s) => s.label === "depth" && s.value === 60));
 });
 
 test("outputs carry their amounts, and devices list who reads them", () => {
   assert.deepEqual(find("shake").outputs.map((o) => [o.to, o.amount]), [["disc.radius", 4]]);
-  assert.deepEqual(find("shake").reads, ["heat"]);
+  assert.deepEqual(find("shake").reads, ["squeeze"]);
   const breath = find("breathing");
   assert.equal(breath.kind, "behaviour");
   assert.deepEqual(breath.outputs.map((o) => [o.to, o.amount]), [["disc.radius", 6.4], ["glow.strength", 0.12]]);
   assert.deepEqual(breath.settings.map((s) => [s.label, s.value]), [["period", 4.5]]);
-  assert.deepEqual(chain.inputs.find((i) => i.input === "beat")!.feeds, ["beatGate", "excitement"]);
-  assert.deepEqual(chain.inputs.find((i) => i.input === "energy")!.outputs.map((o) => o.amount), [40, 1, 0.6]);
+  assert.deepEqual(chain.inputs.find((i) => i.input === "hit")!.feeds, ["beatGate", "pulse", "excitement"]);
+  assert.deepEqual(find("pulse").outputs.map((o) => o.amount), [40, 1, 0.6]);
+  assert.deepEqual(find("squeeze").feeds, ["shake"]);
 });
 
 test("every path sets that number; an edit that makes no sense is refused when it is built", () => {

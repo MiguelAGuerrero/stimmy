@@ -61,6 +61,7 @@ const PATHS = {
   map: '<circle cx="4.5" cy="10" r="2.2"/><path d="M6.7 10h5M11.7 10l3.8-4.5M11.7 10l3.8 4.5"/><circle cx="16" cy="5" r="1.4" fill="currentColor"/><circle cx="16" cy="15" r="1.4" fill="currentColor"/>',
   learn: '<circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.5" fill="currentColor"/>',
   step: '<path d="M4 4l8 6-8 6z" fill="currentColor"/><path d="M15 4v12" stroke-width="2"/>',
+  keep: '<path d="M5.5 3h9v14L10 13.5 5.5 17z"/>',
   edit: '<path d="M4 16l1-4 8-8 3 3-8 8z"/>',
   metro: '<path d="M7 3h6l3 14H4z"/><path d="M10 13l4-7"/>',
   event: '<path d="M11 2L4 11h5l-1 7 7-9h-5z"/>',
@@ -148,6 +149,7 @@ export function propertyIcon(property: string, type?: string): IconName {
 
 /** A library expression's icon, by its name. */
 export function expressionIcon(expression: string): IconName {
+  expression = expression.split("#")[0]!;
   return expression in PATHS ? (expression as IconName) : expression === "breathes" ? "breathes" : "expression";
 }
 

@@ -11,14 +11,14 @@ import { behavioursOn, freshName, movesFor, runBehaviour, sourcesOf, targetsOf, 
 
 const live = createScene(SCENE, LIBRARY).entities.circle!;
 
-test("the circle's four behaviours are on its disc", () => {
-  assert.deepEqual(behavioursOn(CIRCLE, "disc").map(([name]) => name), ["breathing", "redness", "shake", "excitement"]);
+test("the circle's six behaviours are on its disc", () => {
+  assert.deepEqual(behavioursOn(CIRCLE, "disc").map(([name]) => name), ["pulse", "squeeze", "breathing", "redness", "shake", "excitement"]);
   assert.deepEqual(behavioursOn(CIRCLE, "glow"), []);
 });
 
-test("a behaviour is driven by a parameter or a property, and moves its component and what hangs off it", () => {
+test("a behaviour is driven by a property, and moves its component and what hangs off it", () => {
   const sources = sourcesOf(live, LIBRARY);
-  assert.ok(sources.some((s) => s.ref === "heat" && s.group === "parameter"));
+  assert.ok(sources.every((s) => s.group === "property"), "nothing is built in beside them");
   const size = sources.find((s) => s.ref === "disc.radius")!;
   assert.equal(size.group, "property");
   assert.equal(size.label, "disc size");

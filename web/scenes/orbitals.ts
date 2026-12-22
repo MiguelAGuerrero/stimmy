@@ -4,8 +4,8 @@
 // nested in the planet, and its orbit line. Each copy's distance, rate, size
 // and hue come from its index.
 //
-//   a tap     energy: the whole system turns up to four times as fast, and the sun flares
-//   a hold    heat: the orbits draw in toward the sun, and it reddens; let go and they spring out
+//   a tap     the whole system turns up to four times as fast, and the sun flares
+//   a hold    the orbits draw in toward the sun, and it reddens; let go and they spring out
 //   build-up  the orbits widen by half
 //
 // Relationships tried: rotation round a centre (an arm turned, the body out
@@ -15,7 +15,7 @@
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, PLAYED, PLAYED_PARAMETERS, turning } from "./build.ts";
+import { colour, HELD, TAPPED, turning } from "./build.ts";
 
 export const SYSTEM = {
   components: {
@@ -57,7 +57,7 @@ export const SYSTEM = {
         { from: "sized", to: "planet.radius", scale: 1 },
         { from: "hued", to: "planet.fill.h", scale: 1 },
         { from: "hued", to: "planetGlow.fill.h", scale: 1 },
-        { from: "energy", to: "planetGlow.strength", scale: 0.5 },
+        { from: "flare.amount", to: "planetGlow.strength", scale: 0.5 },
         { from: "moonTurn", to: "moonArm.angle", scale: 1 },
       ],
     },
@@ -65,27 +65,26 @@ export const SYSTEM = {
   properties: {},
   nodes: {
     // One clock for the system: 0.12 turns a second at rest (the first planet
-    // goes round in about 8 s), up to four times that with energy.
-    quick: { op: "multiply", a: "energy", b: 0.36 },
+    // goes round in about 8 s), up to four times that as it flares.
+    quick: { op: "multiply", a: "flare.amount", b: 0.36 },
     pace: { op: "add", a: "quick", b: 0.12 },
     ...turning("clock", "pace"),
-    // How wide the orbits are: 1, plus half the build-up, less 0.45 of the heat.
-    wider: { op: "multiply", a: "build", b: 0.5 },
-    tighter: { op: "multiply", a: "heat", b: -0.45 },
+    // How wide the orbits are: 1, plus half the build-up, less 0.45 of the gather.
+    wider: { op: "multiply", a: "mod", b: 0.5 },
+    tighter: { op: "multiply", a: "gather.amount", b: -0.45 },
     opened: { op: "add", a: "wider", b: "tighter" },
     reach: { op: "add", a: "opened", b: 1 },
   },
   links: [
-    { from: "energy", to: "sun.radius", scale: 16 },
-    { from: "energy", to: "sunGlow.strength", scale: 0.5 },
-    { from: "heat", to: "sun.fill.h", scale: -50 },
-    { from: "heat", to: "sunGlow.fill.h", scale: -50 },
   ],
-  feeds: PLAYED,
-  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+  racks: {
+    flare: { ...TAPPED, on: "sun", moves: [{ to: "sun.radius", scale: 16 }, { to: "sunGlow.strength", scale: 0.5 }] },
+    gather: { ...HELD, on: "sun", moves: [{ to: "sun.fill.h", scale: -50 }, { to: "sunGlow.fill.h", scale: -50 }] },
+  },
+  exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 export const ORBITALS = {
   inputs: DEFAULT_INPUTS,
-  entities: { system: { definition: SYSTEM, racks: [], position: { x: 0, y: 0 }, label: "solar system" } },
+  entities: { system: { definition: SYSTEM, racks: ["flare", "gather"], position: { x: 0, y: 0 }, label: "solar system" } },
 } as const satisfies SceneDefinition;

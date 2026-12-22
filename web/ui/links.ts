@@ -26,7 +26,7 @@ import { playedBy, tidied } from "./motion-links.ts";
 
 /** What a tray chip gives. */
 export type Driver =
-  | { readonly kind: "motion"; readonly motion: string; readonly by?: string; /** The shape of `by`. */ readonly shape?: Shape }
+  | { readonly kind: "motion"; readonly motion: string; readonly by?: string; /** The shape of `by`. */ readonly shape?: Shape; /** For one of the person's own: what each of its inputs is played by at first (web/library.ts). */ readonly takes?: Readonly<Record<string, Shape>> }
   | { readonly kind: "input"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "sound"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "shared"; readonly rack: string }
@@ -35,6 +35,9 @@ export type Driver =
 
 /** The library's motions the tray offers, in its order: `follows`, `ramp`, `accumulates` and `eases` are building blocks, not motions. */
 export const MOTIONS = ["spins", "breathes", "tremble", "pulse", "swell", "drives", "swing", "tint"] as const;
+
+/** The library expression a motion is, or was made from: one of the person's own is "pulse#1" (web/library.ts). */
+export const kindOf = (behaviour: string): string => behaviour.split("#")[0]!;
 
 /** The private input one sound gives a word on, so a link can hear that sound alone. */
 export const soundInput = (id: string, word: string) => `${word} of sound ${id}`;
@@ -59,6 +62,18 @@ export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "b
     return { behaviour: "follows", in: { value: driver.input } };
   }
   const by = driver.by;
+  if (driver.motion !== kindOf(driver.motion)) {
+    // Played by the input picked first where it takes one of its shape, or else wherever it is played; the rest by the scene's own.
+    const takes = Object.entries(driver.takes ?? {});
+    const alike = takes.some(([, shape]) => shape === driver.shape);
+    const fed: Record<string, string> = {};
+    for (const [port, shape] of takes) {
+      const from = by !== undefined && (!alike || shape === driver.shape) ? by : shape === "moment" ? defaults.moment : shape === "span" ? defaults.span : undefined;
+      if (from !== undefined) fed[port] = from;
+      else if (shape === "moment" || shape === "span") return undefined;
+    }
+    return { behaviour: driver.motion, ...(Object.keys(fed).length === 0 ? {} : { in: fed }) };
+  }
   switch (driver.motion) {
     case "spins":
       // On its own it never stops; played, it goes while it is.
@@ -104,6 +119,7 @@ const COLOURED = new Set(["swing", "tint"]);
  * are the entity's, by component; `children` the components hung on it.
  */
 export function usualProperties(behaviour: string, component: string, kind: string, knobs: readonly Knob[], children: readonly { component: string; kind: string }[]): Knob[] {
+  behaviour = kindOf(behaviour);
   if (kind === "path") return [];
   const own = knobs.filter((knob) => knob.component === component);
   if (COLOURED.has(behaviour)) {
@@ -131,6 +147,7 @@ export const goesRound = (knob: Knob): boolean => knob.type === "angle" || knob.
 
 /** Whether a motion has something to do on a property: a spin only on what goes round, a swing on an angle, a tint on a colour. */
 export function suits(behaviour: string, knob: Knob): boolean {
+  behaviour = kindOf(behaviour);
   if (behaviour === "spins") return goesRound(knob);
   if (behaviour === "swing") return knob.type === "angle" || knob.type === "colour";
   if (behaviour === "tint") return knob.type === "colour";
@@ -142,10 +159,11 @@ export function suits(behaviour: string, knob: Knob): boolean {
  * grows for as long as it goes, which suits only a turn, as it goes round; what
  * has limits (a size, a glow) moves with its speed, so it settles back.
  */
-export const outputFor = (behaviour: string, knob: Knob): { from?: string } => (behaviour === "drives" && !goesRound(knob) ? { from: "speed" } : {});
+export const outputFor = (behaviour: string, knob: Knob): { from?: string } => (kindOf(behaviour) === "drives" && !goesRound(knob) ? { from: "speed" } : {});
 
 /** The moves that make a motion move `knob` at its starting amount. */
 export function movesOn(behaviour: string, knob: Knob): BehaviourMove[] {
+  behaviour = kindOf(behaviour);
   if (knob.channels !== undefined) {
     const h = knob.rests![2]!;
     if (behaviour === "swing") return [{ to: knob.channels[2]! }];
@@ -174,6 +192,7 @@ const isSize = (property: string, { type, max }: { readonly type: string; readon
 
 /** A link's starting amount on `knob`: a share of `baseOf`; a drive turns a whole turn a second at speed 1. */
 export function startingAmount(behaviour: string, knob: Knob): number {
+  behaviour = kindOf(behaviour);
   // Its swing is in degrees already.
   if (behaviour === "swing" && knob.type === "angle") return 1;
   // A breath on a size is slow, so it takes more of it to be seen.

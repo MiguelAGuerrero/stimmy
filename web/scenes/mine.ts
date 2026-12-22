@@ -6,7 +6,7 @@
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { PLAYED, PLAYED_PARAMETERS } from "./build.ts";
+import { withoutPresets } from "./plain.ts";
 
 export interface MineEntry {
   readonly label: string;
@@ -26,6 +26,8 @@ export const isMine = (name: string): boolean => /^mine-\d+$/.test(name);
  * with it cannot be opened (test/mine.test.ts, "every version").
  *
  *   spiral with an angle   the golden-angle layout, called seeds since step 167
+ *   energy, heat, build    built into every scene until step 212 (plain.ts)
+ *   the hit called beat    called tap since step 212
  */
 export function broughtForward<T>(value: T): T {
   if (Array.isArray(value)) return value.map(broughtForward) as T;
@@ -35,12 +37,20 @@ export function broughtForward<T>(value: T): T {
   return out as T;
 }
 
+/** `scene` with nothing built into its entities (plain.ts). */
+export function plainly(scene: SceneDefinition): SceneDefinition {
+  const hit = scene.inputs?.hit;
+  if (hit?.label === "beat") scene = { ...scene, inputs: { ...scene.inputs, hit: DEFAULT_INPUTS.hit! } };
+  if (typeof scene.entities !== "object" || scene.entities === null) return scene;
+  return { ...scene, entities: Object.fromEntries(Object.entries(scene.entities).map(([name, placement]) => [name, withoutPresets(placement)])) };
+}
+
 /** The person's scenes, by name, oldest first; none if storage is refused or what it holds cannot be read. */
 export function mineScenes(): Record<string, MineEntry> {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return {};
-    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, scene: rooted(broughtForward(entry.scene)) }]));
+    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, scene: rooted(plainly(broughtForward(entry.scene))) }]));
   } catch {
     return {};
   }
@@ -50,28 +60,28 @@ function keep(all: Record<string, MineEntry>): void {
   localStorage.setItem(KEY, JSON.stringify(all));
 }
 
-/** The entity a blank scene holds: nothing to see yet, and what a tap, a hold and a build-up give (PLAYED), ready for what is added to react to. */
+/** The entity a blank scene holds: nothing to see yet, and nothing that reacts: what plays a shape is what is linked to it. */
 export const CANVAS: EntityDefinition = {
   components: {},
   properties: {},
   nodes: {},
   links: [],
-  feeds: PLAYED,
-  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+  exposes: { properties: [], events: {} },
 };
 
-/** The scene as a whole: what a hand does anywhere in it, and no effects yet (docs/effects-plan.md). */
+/** The scene as a whole, with no effects yet (docs/effects-plan.md). */
 const WHOLE: EntityDefinition = {
   effects: {},
   properties: {},
   nodes: {},
   links: [],
-  feeds: PLAYED,
-  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+  exposes: { properties: [], events: {} },
 };
 
 /** The scene with a root, for effects to be added to: a scene kept before there were roots is given one as it is read, and one that names a root it lost, that root. */
 export function rooted(scene: SceneDefinition): SceneDefinition {
+  const hit = scene.inputs?.hit;
+  if (hit?.label === "beat") scene = { ...scene, inputs: { ...scene.inputs, hit: DEFAULT_INPUTS.hit! } };
   if (typeof scene.entities !== "object" || scene.entities === null) return scene;
   if (scene.root !== undefined && Object.hasOwn(scene.entities, scene.root)) return scene;
   let root = scene.root ?? "scene";

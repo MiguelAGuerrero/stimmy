@@ -54,7 +54,7 @@ test("the circle announces excitement: excited on a steady bar, calming 3 s afte
   const state = createState(circle.patch);
   const heard: { name: string; time: number }[] = [];
   const run = (hit: number) => {
-    step(circle.patch, state, { beat: hit }, 0.01);
+    step(circle.patch, state, { hit }, 0.01);
     for (const e of collectEvents(state, rules)) heard.push({ name: e.name, time: e.time });
   };
   for (let t = 0; t < 4; t++) { run(1); for (let i = 0; i < 49; i++) run(0); }

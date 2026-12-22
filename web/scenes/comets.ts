@@ -2,13 +2,13 @@
 // (docs/effects-plan.md): trails, then bloom, so the trails shine too. The
 // scene holds seven discs; every streak is the finished picture remembered.
 //
-//   a tap     energy: the trails are thrown out from the middle, and the light flares
-//   a hold    heat: the trails lengthen, and the lights hurry
+//   a tap     the trails are thrown out from the middle, and the light flares
+//   a hold    the trails lengthen, and the lights hurry
 //   build-up  the lights draw in
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, PLAYED, PLAYED_PARAMETERS, turning } from "./build.ts";
+import { colour, HELD, TAPPED, turning } from "./build.ts";
 
 const LIGHTS = {
   components: {},
@@ -30,23 +30,26 @@ const LIGHTS = {
         { from: "fan", to: "arm.angle", scale: 1 },
         { from: "spin", to: "arm.angle", scale: 1 },
         { from: "sways", to: "light.x", scale: 55 },
-        { from: "build", to: "light.x", scale: -40 },
-        { from: "energy", to: "light.radius", scale: 4 },
+        { from: "mod", to: "light.x", scale: -40 },
+        { from: "flare.amount", to: "light.radius", scale: 4 },
         { from: "@index", to: "light.fill.h", scale: 45 },
       ],
     },
   },
   properties: {},
   nodes: {
-    hurry: { op: "multiply", a: "heat", b: 0.2 },
+    hurry: { op: "multiply", a: "chase.amount", b: 0.2 },
     pace: { op: "add", a: "hurry", b: 0.12 },
     ...turning("round", "pace"),
     ...turning("sway", 0.17),
     spin: { op: "multiply", a: "round", b: 360 },
   },
   links: [],
-  feeds: PLAYED,
-  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+  racks: {
+    flare: { ...TAPPED, on: "comet 1 light", moves: [] },
+    chase: { ...HELD, on: "comet 1 light", moves: [] },
+  },
+  exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 const WHOLE = {
@@ -57,19 +60,19 @@ const WHOLE = {
   properties: {},
   nodes: {},
   links: [
-    { from: "heat", to: "trails.length", scale: 1.2 },
-    { from: "energy", to: "trails.drift", scale: 1 },
-    { from: "energy", to: "bloom.amount", scale: 0.6 },
   ],
-  feeds: PLAYED,
-  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+  racks: {
+    throw: { ...TAPPED, on: "trails", moves: [{ to: "trails.drift", scale: 1 }, { to: "bloom.amount", scale: 0.6 }] },
+    lengthen: { ...HELD, on: "trails", moves: [{ to: "trails.length", scale: 1.2 }] },
+  },
+  exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 export const COMETS = {
   inputs: DEFAULT_INPUTS,
   root: "scene",
   entities: {
-    lights: { definition: LIGHTS, racks: [], position: { x: 0, y: 0 } },
-    scene: { definition: WHOLE, racks: [], position: { x: 0, y: 0 }, label: "whole scene" },
+    lights: { definition: LIGHTS, racks: ["flare", "chase"], position: { x: 0, y: 0 } },
+    scene: { definition: WHOLE, racks: ["throw", "lengthen"], position: { x: 0, y: 0 }, label: "whole scene" },
   },
 } as const satisfies SceneDefinition;

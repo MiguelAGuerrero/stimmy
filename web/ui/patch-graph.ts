@@ -173,7 +173,7 @@ export function patchGraph(name: string, live: LiveEntity, registry: Registry, s
     return found;
   };
   for (const source of sources) box("source", source.name, undefined, "source");
-  for (const input of Object.keys(live.entity.exposes.parameters ?? {})) box("input", input);
+  for (const input of live.hears) box("input", input);
 
   // Which box each compiled node is part of.
   const properties = Object.keys(patch.properties);

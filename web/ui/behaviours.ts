@@ -30,7 +30,7 @@ import { outputFor } from "./links.ts";
 import { linkedRow, playedControl, type Picking, type RowLinks } from "./link-rows.ts";
 import { controlsOf, fedBy, playedBy, rackOf, setBase, tidied } from "./motion-links.ts";
 import { fallbackScale, numberControl } from "./number.ts";
-import { expressionIcon, icon, propertyIcon, componentIcon } from "./icons.ts";
+import { expressionIcon, icon, propertyIcon, componentIcon, shapeIcon } from "./icons.ts";
 
 // ---------------------------------------------------------------- pure
 
@@ -172,6 +172,8 @@ export interface BehaviourContext {
   readonly controls: (name: string) => { readonly links: RowLinks; readonly picking: Picking };
   /** Bring this card into view once the entity is rebuilt. */
   readonly show: (name: string) => void;
+  /** Keep the behaviour as an expression of the person's own, called so; a message if it could not be. */
+  readonly keep: (name: string, label: string) => string | undefined;
 }
 
 /** One behaviour's card; `update` keeps its trace live. */
@@ -201,14 +203,15 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const played = ports.filter((port) => fedBy(use, port).length > 0 || (use.in?.[port] === undefined && typeof expression!.inputs[port] === "string"));
   if (ports.length === 0) line1.append("own clock");
   else if (played.length === 0) line1.append("nothing");
-  played.forEach((port, i) => {
-    const fed = fedBy(use, port);
+  // Each once, however many of its controls it plays.
+  const by = [...new Set(played.flatMap((port) => (fedBy(use, port).length === 0 ? [`${port}: –`] : fedBy(use, port).map(({ from }) => from))))];
+  by.forEach((from, i) => {
     if (i > 0) line1.append(", ");
-    if (fed.length === 0) return line1.append(`${port}: –`);
-    fed.forEach(({ from }, k) => {
-      const source = sources.find((s) => s.ref === from);
-      line1.append(k > 0 ? ", " : "", icon(source?.group === "property" ? propertyIcon(from) : "param"), labelOfRef(from));
-    });
+    if (from.endsWith(": –")) return line1.append(from);
+    const word = wordOf(from);
+    const player = rackOf(live.definition, from);
+    const played = player === undefined ? undefined : live.definition.racks![player]!;
+    line1.append(icon(sources.some((s) => s.ref === from && s.group === "property") ? propertyIcon(from) : played !== undefined && isBehaviour(played) ? expressionIcon(played.behaviour) : word !== undefined ? shapeIcon(word.shape) : "param"), labelOfRef(from));
   });
   line1.append(icon("chev", "sep"));
   const moved = targets.filter((knob) => moves(use, knob));
@@ -405,7 +408,33 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       const left = tidied(live.definition, withBehaviour(live.definition, name, undefined), live.racks.filter((r) => r !== name));
       commit(left.definition, left.racks);
     });
-    card.append(el("div", "behaviour-foot", remove));
+    // Kept as an expression of the person's own, under the name they give it.
+    const keep = el("button", "reset keep", icon("keep"), "Save expression");
+    keep.type = "button";
+    const foot = el("div", "behaviour-foot", keep, remove);
+    keep.addEventListener("click", () => {
+      const field = el("input", "own-name");
+      Object.assign(field, { type: "text", value: name, maxLength: 40, autocomplete: "off", spellcheck: false });
+      field.setAttribute("aria-label", "Name");
+      const save = el("button", "own-done", "Save");
+      save.type = "submit";
+      const form = el("form", "own-form", field, save);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const label = field.value.trim();
+        if (label === "") return field.focus();
+        const refused = context.keep(name, label);
+        if (refused !== undefined) return void (status.textContent = refused);
+        foot.replaceChildren(keep, remove);
+      });
+      field.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") foot.replaceChildren(keep, remove);
+      });
+      foot.replaceChildren(form);
+      field.focus();
+      field.select();
+    });
+    card.append(foot);
   };
   card.open = context.isOpen(name);
   if (card.open) fill();

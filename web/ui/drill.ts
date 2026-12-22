@@ -44,8 +44,8 @@ export function componentInView(entity: string): string | undefined {
 export const PARTS: readonly { readonly part: Part; readonly label: string; readonly icon: IconName }[] = [
   { part: "position", label: "Position", icon: "move" },
   { part: "mappings", label: "Mappings", icon: "map" },
-  { part: "inputs", label: "Inputs", icon: "param" },
-  { part: "events", label: "Events", icon: "event" },
+  { part: "inputs", label: "Responds to", icon: "param" },
+  { part: "events", label: "Announces", icon: "event" },
 ];
 
 export interface CrumbItem {

@@ -4,9 +4,9 @@
 // feeding the other:
 //
 //   breathing   the disc swells and the hum swells with it
-//   a tap       energy: the disc grows and glows; the hum gets louder and brighter,
+//   a tap       the disc grows and glows; the hum gets louder and brighter,
 //               and a chime is plucked an octave above it
-//   a hold      heat: the disc shrinks and trembles; the hum drops, darkens and wobbles
+//   a hold      the disc shrinks and trembles; the hum drops, darkens and wobbles
 //   excitement  a bar of four beats: the hue swings, and the pitch swings with it
 //
 // Plain data: the circle's definition, with a voice added to its components,
@@ -51,22 +51,15 @@ const HUMMING_CIRCLE = {
       },
     },
   },
-  links: [
-    ...CIRCLE.links,
-    // Energy: louder and brighter, as the disc grows and glows.
-    { from: "energy", to: "voice.level", scale: 0.5 },
-    { from: "energy", to: "voice.bright", scale: 4000 },
-    { from: "energy", to: "voice.note", scale: 2 },
-    // Heat: lower, darker and wobbling, as the disc shrinks and trembles.
-    { from: "heat", to: "voice.note", scale: -7 },
-    { from: "heat", to: "voice.bright", scale: -450 },
-    { from: "heat", to: "voice.wobble", scale: 0.5 },
-    // The chime follows the hum down as the circle tenses, and darkens.
-    { from: "heat", to: "chime.note", scale: -7 },
-    { from: "heat", to: "chime.bright", scale: -1500 },
-  ],
   racks: {
     ...CIRCLE.racks,
+    // A tap: louder, brighter and up a tone.
+    pulse: { ...CIRCLE.racks.pulse, moves: [...CIRCLE.racks.pulse.moves, { to: "voice.level", scale: 0.5 }, { to: "voice.bright", scale: 4000 }, { to: "voice.note", scale: 2 }] },
+    // A hold: down a fifth, darker, with a wobble.
+    squeeze: {
+      ...CIRCLE.racks.squeeze,
+      moves: [...CIRCLE.racks.squeeze.moves, { to: "voice.note", scale: -7 }, { to: "voice.bright", scale: -450 }, { to: "voice.wobble", scale: 0.5 }, { to: "chime.note", scale: -7 }, { to: "chime.bright", scale: -1500 }],
+    },
     // The breath moves the hum's loudness with the disc's size.
     breathing: { ...CIRCLE.racks.breathing, moves: [...CIRCLE.racks.breathing.moves, { to: "voice.level", scale: 0.15 }] },
     // Excited, the pitch swings with the hue: 60 degrees of hue to 3 semitones.
@@ -77,6 +70,6 @@ const HUMMING_CIRCLE = {
 export const HUM = {
   inputs: DEFAULT_INPUTS,
   entities: {
-    circle: { definition: HUMMING_CIRCLE, racks: ["breathing", "redness", "shake", "excitement"], position: { x: 0, y: 0 } },
+    circle: { definition: HUMMING_CIRCLE, racks: ["pulse", "squeeze", "breathing", "redness", "shake", "excitement"], position: { x: 0, y: 0 } },
   },
 } as const satisfies SceneDefinition;

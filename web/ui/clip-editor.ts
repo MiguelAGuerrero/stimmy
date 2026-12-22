@@ -31,7 +31,7 @@
 //                  the edge worked on; its strength as a chip; a bin
 //
 // The lanes are one focusable region: ← → move the cursor (Shift: by a
-// tenth), H adds a beat, N starts or ends a hold, M adds or takes away a time marker. Enter chooses the mark at
+// tenth), H adds a tap, N starts or ends a hold, M adds or takes away a time marker. Enter chooses the mark at
 // the cursor; then Tab moves between the marks and the shown levels' points,
 // Enter edits the chosen one, Escape lets it go. With nothing chosen, Tab
 // leaves, so passing by costs one press. Delete removes, Space plays or
@@ -205,11 +205,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     <div class="chips scroll-x" role="radiogroup" aria-label="What to edit">
       <button type="button" role="radio" aria-checked="true" class="chip wave-chip" data-word="">${iconMarkup("sound")} Wave</button>
       ${inputNames().map((word) => `<button type="button" role="radio" aria-checked="false" class="chip" data-word="${word}" style="--shape:${SHAPE_COLOURS[shapeOf(word)]}">${glyph(word)} ${labelOf(word)}<em></em></button>`).join("")}
+      <button type="button" class="chip more-chip" title="More inputs" aria-label="More inputs">＋</button>
     </div>
     <div class="clip-grid">
       <span class="lane-name wave-name" aria-hidden="true"></span>
       <div class="scroller scroll-x" tabindex="0" role="application" aria-roledescription="clip editor"
-        aria-label="Marks. Arrows move the cursor, H adds a beat, N starts or ends a hold, M adds or takes away a time marker. Enter chooses the mark at the cursor; then Tab moves between marks and level points, Enter edits it, Delete removes it, Escape lets it go. Space plays">
+        aria-label="Marks. Arrows move the cursor, H adds a tap, N starts or ends a hold, M adds or takes away a time marker. Enter chooses the mark at the cursor; then Tab moves between marks and level points, Enter edits it, Delete removes it, Escape lets it go. Space plays">
         <div class="track">
           <canvas class="wave-lane" aria-hidden="true"></canvas>
           <canvas class="lane moments" aria-hidden="true"></canvas>
@@ -220,9 +221,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       <canvas class="head" aria-hidden="true"></canvas>
       <span class="lane-name moment-name" style="grid-row: 2" aria-hidden="true">${glyph(MOMENT)} ${labelOf(MOMENT)}</span>
       <span class="lane-name span-name" style="grid-row: 3" aria-hidden="true">${glyph(SPAN)} ${labelOf(SPAN)}</span>
-      ${LEVELS.map((word, i) => `<span class="lane-name level-name" style="grid-row: ${4 + i}" hidden aria-hidden="true">${glyph(word)} ${labelOf(word)}</span>`).join("")}
+      ${LEVELS.map((word, i) => `<span class="lane-name level-name" data-word="${word}" style="grid-row: ${4 + i}" hidden aria-hidden="true">${glyph(word)} ${labelOf(word)}</span>`).join("")}
     </div>
-    <button type="button" class="record-pad" aria-label="Touch for a beat, hold for a hold" hidden>${glyph(MOMENT)} ${labelOf(MOMENT)}<span class="or"></span>${glyph(SPAN)} ${labelOf(SPAN)}</button>
+    <button type="button" class="record-pad" aria-label="Touch for a tap, hold for a hold" hidden>${glyph(MOMENT)} ${labelOf(MOMENT)}<span class="or"></span>${glyph(SPAN)} ${labelOf(SPAN)}</button>
     <div class="detail" hidden></div>
     <ol class="mark-list visually-hidden" aria-label="The marks"></ol>
     <p class="heard-line"></p>
@@ -433,7 +434,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const levelCanvases = [...container.querySelectorAll<HTMLCanvasElement>("canvas.level")];
   const levelsToggle = $<HTMLButtonElement>(".levels-toggle");
   const addPointButton = $<HTMLButtonElement>(".add-point");
-  // Shown with the level lanes; the add button also with a beat lane, as "Add beat".
+  // Shown with the level lanes; the add button also with a beat lane, as "Add tap".
   addPointButton.hidden = true;
   /**
    * The wand works on the lane in focus, from the sound's loudness, and says
@@ -447,7 +448,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   };
   const showWand = (word: string) => {
     const it = WAND[shapeOf(word)];
-    const clear = shapeOf(word) === "moment" ? "Clear beats" : shapeOf(word) === "span" ? "Clear holds" : "Clear";
+    const clear = shapeOf(word) === "moment" ? "Clear taps" : shapeOf(word) === "span" ? "Clear holds" : "Clear";
     setTool(clearLaneButton, "trash", clear);
     clearLaneButton.title = clear;
     wandButton.hidden = it === undefined;
@@ -458,8 +459,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const showAdd = (word: string) => {
     const beat = shapeOf(word) === "moment";
     addPointButton.hidden = !beat && (!levelsShown || !LEVELS.includes(word));
-    setTool(addPointButton, "add", beat ? "Add beat" : "Add point");
-    addPointButton.title = beat ? "Add beat (H)" : "Add point";
+    setTool(addPointButton, "add", beat ? "Add tap" : "Add point");
+    addPointButton.title = beat ? "Add tap (H)" : "Add point";
   };
   let zoom = 0;
   /** Where the keyboard adds marks, in seconds. */
@@ -710,7 +711,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     change([...record.marks.filter((mark) => !inPart(mark, part)), ...marks], false, true);
     const beats = marks.filter((m) => !isSpan(m)).length;
     const holds = marks.length - beats;
-    host.say(`Recorded ${beats} beat${beats === 1 ? "" : "s"} and ${holds} hold${holds === 1 ? "" : "s"}.`, undoAction());
+    host.say(`Recorded ${beats} tap${beats === 1 ? "" : "s"} and ${holds} hold${holds === 1 ? "" : "s"}.`, undoAction());
   };
   recordButton.addEventListener("click", async () => {
     if (record === undefined) return;
@@ -1184,7 +1185,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (record === undefined) return;
     const marks = addMoment(record.marks, laneMoment, at, record.length);
     if (marks === undefined) {
-      host.say(`There is a beat at ${seconds(at)} already.`);
+      host.say(`There is a tap at ${seconds(at)} already.`);
       return;
     }
     chosen = marks.length - 1;
@@ -1343,11 +1344,25 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     levelsShown = on;
     levelsToggle.setAttribute("aria-pressed", String(on));
     showAdd(focus);
-    for (const el of container.querySelectorAll<HTMLElement>("canvas.level, .level-name")) el.hidden = !on;
-    const rows = `72px 44px 44px${on ? " 56px 56px 56px" : ""}`;
+    draw();
+  };
+  /** The sound whose every input is shown: ＋ was tapped. */
+  let allOf: string | undefined;
+  /**
+   * The inputs shown: the taps and holds a sound is marked with, those it
+   * already gives, and the lane in hand; ＋ brings out the rest. Never by what
+   * the scene hears: a sound's settings travel with it from scene to scene.
+   */
+  const surfaced = (word: string) =>
+    record !== undefined && (allOf === record.id || word === MOMENT || word === SPAN || usedWords(record).includes(word) || (job === "lanes" && word === focus));
+  const showSurfaced = () => {
+    for (const chip of chips) if (chip.dataset.word !== "") chip.hidden = !surfaced(chip.dataset.word!);
+    for (const el of container.querySelectorAll<HTMLElement>("canvas.level, .level-name")) el.hidden = !levelsShown || !surfaced(el.dataset.word!);
+    moreChip.hidden = chips.every((chip) => !chip.hidden);
+    levelsToggle.hidden = !LEVELS.some(surfaced);
+    const rows = `72px 44px 44px${levelsShown ? LEVELS.map((word) => (surfaced(word) ? " 56px" : " 0")).join("") : ""}`;
     $<HTMLElement>(".clip-grid").style.gridTemplateRows = rows;
     track.style.gridTemplateRows = rows;
-    draw();
   };
   levelsToggle.addEventListener("click", () => showLevels(!levelsShown));
   const markerButton = $<HTMLButtonElement>(".marker");
@@ -2674,7 +2689,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   // ---- The phone's tools and lanes (docs/signals-plan.md, step 5) -----------
 
-  const chips = [...container.querySelectorAll<HTMLButtonElement>(".chip")];
+  const chips = [...container.querySelectorAll<HTMLButtonElement>(".chip:not(.more-chip)")];
+  const moreChip = $<HTMLButtonElement>(".more-chip");
+  moreChip.addEventListener("click", () => {
+    allOf = record?.id;
+    draw();
+  });
   const heardLine = $<HTMLElement>(".heard-line");
   /** The inputs a sound uses: those it marks, and its drawn lanes. */
   const usedWords = (it: SoundRecord) => [...new Set([...it.marks.map((m) => m.word), ...(it.levels ?? []).filter((l) => l.points.length > 0).map((l) => l.word)])];
@@ -2765,7 +2785,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     return partWave.peaks?.length ? { peaks: partWave.peaks, over: { start, end } } : whole;
   };
   const draw = () => {
-    if (record === undefined || width() === 0) return;
+    if (record === undefined) return;
+    showSurfaced();
+    if (width() === 0) return;
     {
       const { g, w, h } = fitLane(waveCanvas);
       // A second's tick along the top, labelled where there is room.

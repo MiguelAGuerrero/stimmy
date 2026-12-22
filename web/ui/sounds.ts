@@ -58,7 +58,7 @@ const wordsOf = (record: SoundRecord) => [...new Set([...record.marks.map((mark)
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const lengthText = (seconds: number) => (seconds < 10 ? `${seconds.toFixed(1)} s` : minutes(seconds));
 
-/** What a sound's marks say, in people's words: "1 hold (note), 1 beat (hit)". */
+/** What a sound's marks say, in people's words: "1 hold, 1 tap". */
 /** The summary strip's size, in its own units: stretched to the row's width. */
 const STRIP = { w: 300, h: 40 };
 

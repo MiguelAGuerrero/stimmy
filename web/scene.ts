@@ -13,10 +13,10 @@ export const SCENE = {
   inputs: DEFAULT_INPUTS,
   entities: {
     // At the centre of the scene.
-    circle: { definition: CIRCLE, racks: ["rise", "breathing", "redness", "shake", "excitement"], position: { x: 0, y: 0 } },
+    circle: { definition: CIRCLE, racks: ["pulse", "squeeze", "rise", "breathing", "redness", "shake", "excitement"], position: { x: 0, y: 0 } },
     // Up and to the right of the circle, and moving with it. It breathes on its
     // own, and knows the circle only through the routes below.
-    small: { definition: SMALL_CIRCLE, racks: ["breathing"], position: { x: 110, y: -150 }, parent: "circle", label: "small circle" },
+    small: { definition: SMALL_CIRCLE, racks: ["pulse", "squeeze", "breathing"], position: { x: 110, y: -150 }, parent: "circle", label: "small circle" },
   },
   templates: {
     // Four rings at most at once, each live for a second, centred on the

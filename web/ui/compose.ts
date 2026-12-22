@@ -8,7 +8,7 @@
 // selector. And taking a component or a group away with all that hangs on it.
 
 import { playedBy, tidied } from "./motion-links.ts";
-import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
+import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
 /** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
@@ -88,7 +88,7 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
   const components = Object.fromEntries(Object.entries(definition.components ?? {}).filter(([component]) => !gone.components.has(component)));
   const links = definition.links.filter((link) => !isGone(link.to));
 
-  const offered = definition.racks ?? {};
+  let offered = definition.racks ?? {};
   /** Whether anything but the rack itself reads its node. */
   const isRead = (rack: string) => {
     const others = JSON.stringify([definition.nodes, links, definition.exposes.events, Object.entries(offered).filter(([other]) => other !== rack).map(([, use]) => use)]);
@@ -129,10 +129,17 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
     }
     return { ...use, links: use.links.filter((link) => !isGone(link.to)) };
   };
-  const kept = Object.fromEntries(Object.entries(offered).flatMap(([rack, use]) => {
-    const left = cut(rack, use);
-    return left === undefined ? [] : [[rack, left]];
-  }));
+  // Again while any go: what only played one that has gone goes after it.
+  let kept = offered;
+  for (let more = true; more; ) {
+    const left = Object.entries(offered).flatMap(([rack, use]): [string, RackDefinition][] => {
+      const after = cut(rack, use);
+      return after === undefined ? [] : [[rack, after]];
+    });
+    more = left.length < Object.keys(offered).length;
+    kept = Object.fromEntries(left);
+    offered = Object.fromEntries(left.map(([rack]) => [rack, offered[rack]!]));
+  }
 
   // What still reads a property that went reads its rest.
   const was: Record<string, NodeDefinition> = {};
@@ -166,8 +173,9 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
  */
 export function pruned(definition: EntityDefinition, racks: readonly string[], registry: Registry): { definition: EntityDefinition; racks: readonly string[] } {
   const all = expandRepeats(definition, registry);
-  const components = all.components ?? {};
-  const properties = propertiesOfComponents(all, registry);
+  // What a motion may be on: a component, or on the scene's root an effect.
+  const components: Readonly<Record<string, unknown>> = { ...all.components, ...all.effects };
+  const properties = { ...propertiesOfComponents(all, registry), ...propertiesOfEffects(all, registry) };
   // A property of a component by name; an entity's own have no dot.
   const lost = (property: string) => property.includes(".") && !Object.hasOwn(properties, property) && !Object.hasOwn(definition.properties, property);
   const kept: Record<string, RackDefinition> = {};

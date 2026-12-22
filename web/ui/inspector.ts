@@ -15,7 +15,7 @@
 //               between its ends, and each link a row with its amount, either
 //               way of zero, and ✕
 //     behaviours  a card each, shown only when opened from a link's name
-//   Mappings, Inputs, Events   folders at the foot
+//   Mappings, Responds to, Announces   folders at the foot
 //
 // Arm is the link button, as a track is armed to record: arm one lane or
 // several (a folder's button arms the whole shape), then tap a driver in the
@@ -40,7 +40,7 @@ import { amountRows, type Picking, type RowLinks } from "./link-rows.ts";
 import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
-import { addMapping, wordName, feedRowsOf, learn, learningFor, mappable, mappingCard, mappingsIn, sets, toggleTarget, withMapping, type MappingContext } from "./mappings.ts";
+import { addMapping, wordName, learn, learningFor, mappable, mappingCard, mappingsIn, sets, toggleTarget, withMapping, type MappingContext } from "./mappings.ts";
 import { partLabel, pruned, removeLabel } from "./compose.ts";
 import { addPanel, arrangementLine, arrangementPanel, type ComponentsContext } from "./components.ts";
 import { changed, placeLine, planLanes, SECTION_LABELS, sectionLine, shows, Trace, type LaneFilter, type LanePlan } from "./lanes.ts";
@@ -76,6 +76,8 @@ export interface InspectorHooks {
   readonly modulation: { readonly groups: readonly string[]; readonly links: readonly Modulation[] };
   /** The routes this entity starts, as sentences ("excited tap → spawn ring"); a spawn with its live count now ("2 / 4"). */
   readonly routes: readonly { readonly text: string; readonly live?: () => string }[];
+  /** Keep a motion as an expression of the person's own, called so; a message if it could not be. */
+  readonly keepExpression: (rack: string, label: string) => string | undefined;
   /** The definition was edited: rebuild the entity from it. */
   readonly setDefinition: (definition: EntityDefinition) => void;
   /** The names the definition uses: its behaviours' expressions and its components' kinds. */
@@ -227,7 +229,7 @@ interface Folder {
   readonly sections: readonly Section[];
   readonly sub?: HTMLElement;
   readonly sectionsCount: number;
-  /** One at the foot (Mappings, Inputs, Events), or the entity's Transform: the filters set it aside. */
+  /** One at the foot (Mappings, Responds to, Announces), or the entity's Transform: the filters set it aside. */
   readonly foot: boolean;
 }
 
@@ -330,6 +332,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     isOpen: (card) => open.has(card),
     setOpen: (card, on) => (on ? open.add(card) : open.delete(card)),
     show: (card) => (revealNext = card),
+    keep: hooks.keepExpression,
     controls: hooks.controls,
   };
 
@@ -1033,26 +1036,24 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     folders.push({ element: built.element, id: "folder:", sections: [sec], sub: built.sub, sectionsCount: 1, foot: false });
   }
 
-  // At the foot: its mappings and feeds, its inputs, its events, each a folder.
+  // At the foot: its mappings, its inputs, its events, each a folder.
   const mappings = mappingsIn(definition);
-  const feedRows = feedRowsOf(live, hooks.registry);
   {
-    const built = buildFolder("foot:mappings", "map", "Mappings", false, { foot: true, line: `${mappings.length} mapping${mappings.length === 1 ? "" : "s"} · ${feedRows.length} feed${feedRows.length === 1 ? "" : "s"}` });
+    const built = buildFolder("foot:mappings", "map", "Mappings", false, { foot: true, line: `${mappings.length} mapping${mappings.length === 1 ? "" : "s"}` });
     for (const [mapping, use] of mappings) {
       const card = mappingCard(mapping, use, mappingContext);
       built.body.append(card.element);
       updates.push(card.update);
     }
-    for (const row of feedRows) built.body.append(row);
     built.body.append(addMapping(mappingContext));
     list.append(built.element);
     folders.push({ element: built.element, id: "foot:mappings", sections: [], sectionsCount: 0, foot: true });
   }
-  // What it hears: its parameters, and the scene's inputs its feeds read. Sliders, and pads for gestures.
+  // What it hears: the scene's inputs its expressions read, and what a template is given as it is spawned. Sliders, and pads for gestures.
   const parameters = live.entity.exposes.parameters ?? {};
   const inputs = live.hears.map((input): [string, Range] => [input, Object.hasOwn(parameters, input) ? parameters[input]! : rangeOfInput(input)]);
   {
-    const built = buildFolder("foot:inputs", "param", "Inputs", false, { foot: true, line: inputs.map(([input]) => hooks.inputLabel(input)).join(" · ") || "none" });
+    const built = buildFolder("foot:inputs", "param", "Responds to", false, { foot: true, line: inputs.map(([input]) => hooks.inputLabel(input)).join(" · ") || "none" });
     const pads = el("div", "pad-row");
     built.body.append(pads);
     for (const [input, range] of inputs) {
@@ -1089,7 +1090,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   }
   {
     const spawn = hooks.routes.find((route) => route.live !== undefined);
-    const built = buildFolder("foot:events", "event", "Events", false, { foot: true, line: hooks.routes.length === 0 ? "none" : hooks.routes[0]!.text.replace(/^.*→ /, "→ ") + (hooks.routes.length > 1 ? ` +${hooks.routes.length - 1}` : "") });
+    const built = buildFolder("foot:events", "event", "Announces", false, { foot: true, line: hooks.routes.length === 0 ? "none" : hooks.routes[0]!.text.replace(/^.*→ /, "→ ") + (hooks.routes.length > 1 ? ` +${hooks.routes.length - 1}` : "") });
     if (hooks.routes.length === 0) built.body.append(el("p", "none", "none"));
     else built.body.append(el("ul", "routes", ...hooks.routes.map((route) => {
       const row = el("li", "", route.text);
@@ -1294,9 +1295,9 @@ function drawTrace(canvas: HTMLCanvasElement, trace: Trace, least: number, ink: 
 
 /** A pad for an input given by gesture: held while pressed, by each finger, and by the keyboard. */
 function padFor(input: string, hooks: InspectorHooks, updates: ((live: LiveEntity) => void)[]): HTMLElement {
-  const pad = el("button", "pad", icon(shapeIcon(wordOf(input)?.shape)), input);
+  const pad = el("button", "pad", icon(shapeIcon(wordOf(input)?.shape)), hooks.inputLabel(input));
   pad.type = "button";
-  pad.setAttribute("aria-label", `${input} pad: hold to give ${input}`);
+  pad.setAttribute("aria-label", `${hooks.inputLabel(input)} pad: hold to give it`);
   pad.setAttribute("aria-pressed", "false");
   const shown = (down: boolean) => {
     pad.classList.toggle("down", down);

@@ -95,7 +95,7 @@ test("an effect added to a scene of one's own runs, a hold turning it and a tap 
   const world = createScene(blankScene(), LIBRARY);
   for (let i = 0; i < 3; i++) stepScene(world, [], 1 / 120);
   assert.ok(isSceneSettled(world), "with no effects the page can rest");
-  replaceEntity(world, "scene", { definition: second.definition });
+  replaceEntity(world, "scene", { definition: second.definition, racks: Object.keys(second.definition.racks!) });
   let zoom = 0;
   for (let i = 0; i < 120; i++) {
     stepScene(world, [{ input: "note", value: 1 }, { input: "hit", value: 1 }], 1 / 120);
@@ -118,8 +118,8 @@ test("an effect is switched off, moved in the order, and its links put on and of
   const [turns] = USUAL_LINKS.kaleidoscope!;
   const still = withLink(definition, "kaleidoscope", turns!, false);
   assert.ok(!hasLink(still, "kaleidoscope", turns!) && hasLink(still, "kaleidoscope 2", turns!));
-  assert.ok("turns" in still.nodes, "the other still turns");
-  assert.ok(!("turns" in withLink(still, "kaleidoscope 2", turns!, false).nodes));
+  assert.deepEqual(Object.keys(still.racks!).sort(), ["pulse", "swell", "turn 2"], "one tap and one hold between them, and the other still turns");
+  assert.deepEqual(Object.keys(withLink(still, "kaleidoscope 2", turns!, false).racks!), ["pulse"], "nothing left for a hold to play");
 });
 
 test("trails fade by the scene's seconds, not by pictures drawn; paused, not at all", () => {
@@ -135,7 +135,7 @@ test("trails and bloom added to a scene of one's own are played by a hold and a 
   const { definition } = withEffect(trails.definition, "bloom");
   assert.deepEqual(Object.keys(definition.effects!), ["trails", "bloom"]);
   const world = createScene(blankScene(), LIBRARY);
-  replaceEntity(world, "scene", { definition });
+  replaceEntity(world, "scene", { definition, racks: Object.keys(definition.racks!) });
   const most = { "trails.length": 0, "trails.drift": 0, "bloom.amount": 0 };
   for (let i = 0; i < 240; i++) {
     stepScene(world, [{ input: "note", value: 1 }, ...(i < 3 ? [{ input: "hit", value: 1 }] : [])], 1 / 120);

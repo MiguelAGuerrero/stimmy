@@ -5,13 +5,10 @@
 //
 //   components  what it is made of: a disc, and a ring around it as a halo;
 //               each gives it properties ("disc.radius") the renderer draws
-//   parameters  what it reacts to: energy, heat, size and beat (in exposes)
-//   nodes       a gate on its beat, announced as "hit"
-//   links       how much each parameter and node moves each property
-//   feeds       by default, what gives its parameters from the scene's
-//               inputs: a tap pulses its energy, a hold builds its heat
-//   racks       its behaviours, from the library, added to the disc:
-//               breathing, redness, shake and excitement (its mood)
+//   nodes       a gate on a tap, announced as "hit"
+//   racks       its expressions, from the library, each with what plays it and
+//               what it moves: pulse (a tap), squeeze (a hold), breathing,
+//               redness, shake and excitement (its mood)
 //   exposes     its surface: all the rest of the scene may use
 //
 // Its mood is not readable from outside; entering and leaving excitement are
@@ -65,41 +62,30 @@ export const CIRCLE = {
   },
   properties: {},
   nodes: {
-    // A beat it was given, announced as "hit".
-    beatGate: { preset: "gate", input: "beat" },
+    // A tap, announced as "hit".
+    beatGate: { preset: "gate", input: "hit" },
   },
-  // What each parameter looks like.
-  links: [
-    { from: "energy", to: "disc.radius", scale: 40 },
-    { from: "energy", to: "glow.strength", scale: 1 },
-    { from: "heat", to: "disc.radius", scale: -40 },
-    { from: "heat", to: "glow.strength", scale: 0.9 },
-    { from: "size", to: "disc.radius", scale: 20 },
-    // The halo shows with energy.
-    { from: "energy", to: "halo.alpha", scale: 0.6 },
-  ],
-  // What feeds its parameters by default, from the scene's inputs: placed
-  // with it, and replaceable by the scene (docs/expressions-plan.md).
-  feeds: {
-    about: "a tap pulses its energy, as hard as the tap; the amount slider adds to it; a hold builds its heat",
-    // One simple expression per input: the richness comes from how the
-    // inputs are played (their timing and intensity), not from here.
-    nodes: {
-      hitGate: { preset: "gate", input: "hit" },
-      // A tap: a quick rise and fall, as high as the tap is hard.
-      pulse: { expression: "pulse", in: { beat: "hitGate.on", height: "hit" } },
-      // The amount slider adds to it.
-      lively: { op: "add", a: "pulse.amount", b: "expression" },
-      // A hold: heat builds slowly, and on release springs back past calm.
-      swell: { expression: "swell", in: { hold: "note" } },
-      struck: { op: "multiply", a: "hit", b: 1 },
-    },
-    gives: { energy: "lively", heat: "swell.amount", beat: "struck" },
-  },
+  links: [],
   // Its behaviours: library behaviours (src/library/expressions) added to
   // the disc, each with what drives it and what it moves, the disc or what
   // hangs off it. Assigned and removed as racks.
   racks: {
+    // A tap: it swells and glows, and its halo shows, as much as the tap is
+    // hard; the amount slider holds it there.
+    pulse: {
+      behaviour: "pulse",
+      on: "disc",
+      in: { beat: "hit", height: "hit", base: "expression" },
+      moves: [{ to: "disc.radius", scale: 40 }, { to: "glow.strength", scale: 1 }, { to: "halo.alpha", scale: 0.6 }],
+    },
+    // A hold: it tightens slowly and glows, and on release springs back past
+    // calm.
+    squeeze: {
+      behaviour: "swell",
+      on: "disc",
+      in: { hold: "note" },
+      moves: [{ to: "disc.radius", scale: -40 }, { to: "glow.strength", scale: 0.9 }],
+    },
     // A mapping (docs/mappings-plan.md): a build-up, from the slider or any
     // sound that marks one, sets the disc's size and colour at once: from
     // its rest at 0 to 135 px and red at 1, eased over 0.1 s. Breathing and
@@ -142,12 +128,12 @@ export const CIRCLE = {
           { to: "halo.fill.h", blend: "mix", toward: 389.2338851923426 },
       ],
     },
-    // Heat makes it tremble: a quick shake, from nothing when calm to 2 px
-    // either way when fully tense.
+    // The squeeze makes it tremble: a quick shake, from nothing when let go to
+    // 2 px either way when fully squeezed.
     shake: {
       behaviour: "tremble",
       on: "disc",
-      in: { by: "heat" },
+      in: { by: "squeeze.amount" },
       knobs: { period: 0.16 },
       moves: [{ to: "disc.radius", scale: 4 }],
     },
@@ -157,7 +143,7 @@ export const CIRCLE = {
     excitement: {
       behaviour: "swing",
       on: "disc",
-      in: { beat: "beat" },
+      in: { beat: "hit" },
       knobs: { depth: 60, lapse: 3, settle: 0.4 },
       moves: [{ to: "disc.fill.h" }, { to: "glow.fill.h" }, { to: "halo.fill.h" }],
       events: {
@@ -177,14 +163,6 @@ export const CIRCLE = {
     properties: [],
     // A hit landed, carrying the circle's radius at that moment.
     events: { hit: { when: "beatGate.on", carry: { from: "disc.radius" } } },
-    // The named values it reacts to. Its feeds give them from the scene's
-    // inputs; a slider or a route can give them too.
-    parameters: {
-      energy: { min: 0, max: 1, about: "how lively it is: it swells and glows" },
-      heat: { min: -1, max: 1, about: "how tense it is: it shrinks, trembles and glows; below 0 it springs out" },
-      size: { min: -1, max: 1, about: "how big it sits" },
-      beat: { min: 0, max: 1, about: "a beat landed: counted for its mood" },
-    },
   },
 } as const satisfies EntityDefinition;
 

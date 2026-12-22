@@ -6,33 +6,15 @@
 // Copies are no longer written by hand: a definition repeats a block
 // (`repeats`), and a placement repeats in a pattern (`repeat`), step 101.
 
-import type { Feeds, NodeDefinition } from "../../src/scene/index.ts";
+import type { BehaviourUse, NodeDefinition } from "../../src/scene/index.ts";
 
 type Nodes = Record<string, NodeDefinition>;
 
-/**
- * The feeds every study entity has: a tap pulses its energy as hard as the
- * tap (the amount slider adds to it), a hold builds its heat, and a build-up
- * gives its build as it is. The same as the circle's, with build-up added.
- */
-export const PLAYED: Feeds = {
-  about: "a tap pulses its energy; a hold builds its heat; a build-up gives its build",
-  nodes: {
-    hitGate: { preset: "gate", input: "hit" },
-    pulse: { expression: "pulse", in: { beat: "hitGate.on", height: "hit" } },
-    lively: { op: "add", a: "pulse.amount", b: "expression" },
-    swell: { expression: "swell", in: { hold: "note" } },
-    building: { op: "multiply", a: "mod", b: 1 },
-  },
-  gives: { energy: "lively", heat: "swell.amount", build: "building" },
-};
+/** Played by a tap: a pulse as high as the tap is hard, over the amount slider. A study's rack says what it is on and what it moves. */
+export const TAPPED = { behaviour: "pulse", in: { beat: "hit", height: "hit", base: "expression" } } as const;
 
-/** The parameters PLAYED gives. */
-export const PLAYED_PARAMETERS = {
-  energy: { min: 0, max: 1, about: "a tap: lively" },
-  heat: { min: -1, max: 1, about: "a hold: tense; below 0 it springs out" },
-  build: { min: 0, max: 1, about: "a build-up" },
-} as const;
+/** Played by a hold: it builds while held, and springs back past rest once let go. */
+export const HELD = { behaviour: "swell", in: { hold: "note" } } as const;
 
 /**
  * `id`: a phase that turns `rate` cycles a second, adding up step by step, so
@@ -50,19 +32,18 @@ export function turning(id: string, rate: string | number): Nodes {
 }
 
 /**
- * `turns`: degrees that drift slowly, faster the longer a hold is held (heat)
- * and with a build-up (build): what turns a kaleidoscope, here and wherever
- * one is added (web/ui/effect-edits.ts).
+ * What turns a kaleidoscope, here and wherever one is added
+ * (web/ui/effect-edits.ts): a slow spin of the effect `on`, faster the
+ * further `by`, a motion a hold plays, has built, and with a build-up.
  */
-export const TURNS: Nodes = {
-  held: { op: "multiply", a: "heat", b: 0.14 },
-  hurry: { op: "multiply", a: "build", b: 0.1 },
-  pushed: { op: "add", a: "held", b: "hurry" },
+export const turnsBy = (on: string, by: string): BehaviourUse => ({
+  behaviour: "spins",
+  on,
   // Turns a second.
-  pace: { op: "add", a: "pushed", b: 0.006 },
-  ...turning("wheel", "pace"),
-  turns: { op: "multiply", a: "wheel", b: 360 },
-};
+  in: { speed: 0.006 },
+  adds: { speed: [{ from: `${by}.amount`, amount: 0.14 }, { from: "mod", amount: 0.1 }] },
+  moves: [{ to: `${on}.angle`, scale: 360 }],
+});
 
 /**
  * `id.x` and `id.y`: a point on a circle of `radius` (a node or a number),

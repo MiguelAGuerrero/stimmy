@@ -7,9 +7,8 @@ import { DEFAULT_INPUTS, inputNames, rangeOf, useInputs, wordOf } from "../web/v
 import { metronomePatch, holderPatch, OUT } from "../web/sources/index.ts";
 
 test("every input the scene's entities hear is a defined input; their parameters are their own", () => {
-  // An entity hears the scene's inputs through its feeds; its parameters
-  // (energy, heat) are its own words, and a template's (the ring's `from`)
-  // are what its spawn route gives.
+  // An entity hears the scene's inputs its expressions read; a template's
+  // parameters (the ring's `from`) are what its spawn route gives.
   useInputs(SCENE.inputs);
   const world = createScene(SCENE, LIBRARY);
   for (const live of Object.values(world.entities)) {
@@ -20,7 +19,7 @@ test("every input the scene's entities hear is a defined input; their parameters
       if (word !== undefined) assert.deepEqual({ min: range.min, max: range.max }, rangeOf(word.shape), name);
     }
   }
-  assert.deepEqual(world.entities.circle!.hears, ["energy", "heat", "size", "beat", "hit", "expression", "note", "mod"]);
+  assert.deepEqual([...world.entities.circle!.hears].sort(), ["expression", "hit", "mod", "note"]);
 });
 
 test("the generators give one value, whichever input they are set to drive", () => {

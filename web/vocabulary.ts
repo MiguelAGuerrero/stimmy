@@ -21,7 +21,7 @@ export type { Shape };
 export interface Word extends InputDefinition {
   /**
    * What a person who is not a builder calls it: shown first where people
-   * mark and play sounds ("hold (note)"). The Inspector and devices lead
+   * mark and play sounds ("hold"). The Inspector and devices lead
    * with the input's name.
    */
   readonly label: string;
@@ -38,7 +38,7 @@ export interface Word extends InputDefinition {
  * so each arrives as it is given.
  */
 export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
-  hit: { shape: "moment", meaning: "a beat", label: "beat" },
+  hit: { shape: "moment", meaning: "a touch let go at once", label: "tap" },
   note: { shape: "span", meaning: "contact; its end is the release", label: "hold" },
   expression: { shape: "level", meaning: "how much", label: "amount" },
   mod: { shape: "level", meaning: "build-up", label: "build-up" },
@@ -70,10 +70,9 @@ export const SHAPE_COLOURS: Readonly<Record<Shape, string>> = {
 /** Each shape's glyph, so a shape is not told by colour alone. */
 export const SHAPE_GLYPHS: Readonly<Record<Shape, string>> = { moment: "▲", span: "▬", level: "◢", direction: "⇆" };
 
-/** How a word is named where people mark and play: its label first, the word after ("hold (note)"). */
+/** How an event is named to people: its label ("hold"). */
 export function plainName(input: string): string {
-  const word = wordOf(input);
-  return word === undefined || word.label === input ? input : `${word.label} (${input})`;
+  return wordOf(input)?.label ?? input;
 }
 
 /** The input `input` names, or undefined if it is private to its entity. */

@@ -4,8 +4,8 @@
 // finished picture, folded. The effect is on the scene's root, an entity
 // with nothing to see, which hears what the person does anywhere.
 //
-//   a tap     energy: the picture draws nearer, and the petals swell
-//   a hold    heat: the kaleidoscope turns, sweeping its wedge over the petals
+//   a tap     the picture draws nearer, and the petals swell
+//   a hold    the kaleidoscope turns, sweeping its wedge over the petals
 //   build-up  it turns by itself
 //
 // Relationships tried: a look made by the picture, not by copies; one
@@ -13,7 +13,7 @@
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, PLAYED, PLAYED_PARAMETERS, turning, TURNS } from "./build.ts";
+import { colour, HELD, TAPPED, turning, turnsBy } from "./build.ts";
 
 const PETALS = {
   components: {
@@ -39,7 +39,7 @@ const PETALS = {
         { from: "sways", to: "arm.angle", scale: 26 },
         { from: "sways", to: "leaf.x", scale: 96 },
         { from: "sways", to: "leaf.radius", scale: 14 },
-        { from: "energy", to: "leaf.radius", scale: 12 },
+        { from: "flare.amount", to: "leaf.radius", scale: 12 },
         { from: "spin", to: "leaf.angle", scale: 1 },
         { from: "@index", to: "leaf.fill.h", scale: -17 },
       ],
@@ -51,9 +51,11 @@ const PETALS = {
     ...turning("clock", 0.03),
     spin: { op: "multiply", a: "clock", b: 360 },
   },
-  links: [{ from: "energy", to: "heart.radius", scale: 6 }],
-  feeds: PLAYED,
-  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+  links: [],
+  racks: {
+    flare: { ...TAPPED, on: "heart", moves: [{ to: "heart.radius", scale: 6 }] },
+  },
+  exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 const WHOLE = {
@@ -61,20 +63,22 @@ const WHOLE = {
     mirror: { kind: "kaleidoscope", properties: { folds: { rest: 6 } } },
   },
   properties: {},
-  nodes: TURNS,
+  nodes: {},
   links: [
-    { from: "turns", to: "mirror.angle", scale: 1 },
-    { from: "energy", to: "mirror.zoom", scale: 0.3 },
   ],
-  feeds: PLAYED,
-  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+  racks: {
+    zoom: { ...TAPPED, on: "mirror", moves: [{ to: "mirror.zoom", scale: 0.3 }] },
+    push: { ...HELD, on: "mirror", moves: [] },
+    turn: turnsBy("mirror", "push"),
+  },
+  exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 export const KALEIDOSCOPE = {
   inputs: DEFAULT_INPUTS,
   root: "scene",
   entities: {
-    petals: { definition: PETALS, racks: [], position: { x: 0, y: 0 } },
-    scene: { definition: WHOLE, racks: [], position: { x: 0, y: 0 }, label: "whole scene" },
+    petals: { definition: PETALS, racks: ["flare"], position: { x: 0, y: 0 } },
+    scene: { definition: WHOLE, racks: ["zoom", "push", "turn"], position: { x: 0, y: 0 }, label: "whole scene" },
   },
 } as const satisfies SceneDefinition;

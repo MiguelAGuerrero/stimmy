@@ -33,20 +33,20 @@ import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
-import { amountSpan, byUse, followSizes, freshRack, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
+import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { closeCrumbMenu, componentInView, setLevel } from "./ui/drill.ts";
-import { attachPick, spotsAt, type Pick, type Spot } from "./ui/pick.ts";
+import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { attachFocus, located, steppedInto, steppedOut, type Focus, type FocusBar } from "./ui/focus.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from "./scenes/index.ts";
-import { deleteMine, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
+import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
-import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type BehaviourWire, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -686,10 +686,15 @@ function rebuildSized(name: string, change: { definition: EntityDefinition; rack
   rebuild(name, { ...change, definition: followSizes(world.entities[name]!.definition, change.definition, LIBRARY) });
 }
 
+/** What an input is, for an expression that takes it: a sound's own is the word it gives, called by the sound. */
+function heardAs(input: string): { shape: Shape; label: string } | undefined {
+  const word = wordOf(input) ?? (sounds?.list() ?? []).flatMap((s) => s.words.filter((w) => soundInput(s.id, w) === input).map(wordOf))[0];
+  return word === undefined ? undefined : { shape: word.shape, label: wordOf(input)?.label ?? soundInputLabel(input) };
+}
 /** What an input is called: a sound's own by the sound, any other by its name. */
 function soundInputLabel(input: string): string {
   const sound = (sounds?.list() ?? []).find((s) => s.words.some((word) => soundInput(s.id, word) === input));
-  return sound?.name ?? input;
+  return sound?.name ?? wordOf(input)?.label ?? input;
 }
 
 // The editor: the panels, built for the selected entity whether or not they
@@ -701,7 +706,7 @@ const inspectorDock = document.querySelector<HTMLElement>("#inspectorDock")!;
 const phone = window.matchMedia(PHONE);
 phone.addEventListener("change", () => showPanels());
 /** Pick in the scene (ui/pick.ts), from the phone's crumbs: attached once the scene view is. */
-let pickControl: Pick | undefined;
+let pickControl: PickControl | undefined;
 /** The lanes armed in the Inspector, by entity (`armLanes`). */
 let lanesArmed: { entity: string; targets: readonly ArmTarget[] } = { entity: "", targets: [] };
 const inspectorPanel = document.querySelector<HTMLElement>("#inspector")!;
@@ -825,6 +830,14 @@ function showPanels(): void {
     inputLabel: soundInputLabel,
     setInput: (input, value) => (given[selected]![input] = value),
     setDefinition: (definition) => rebuildSized(name, { definition }),
+    keepExpression: (rack, label) => {
+      const refused = keepExpression(world.entities[name]!.definition, rack, label, heardAs);
+      if (refused === undefined) {
+        tray?.render();
+        say(`${label} saved`);
+      }
+      return refused;
+    },
     definitionNow: () => world.entities[name]!.definition,
     announce: (text, before) => say(text, before === undefined ? [] : [{ label: "Undo", run: () => undo(name, before) }]),
     ...(tray?.current === undefined ? {} : { linking: { label: tray.current.label, link: (component: string, property?: string) => linkTo(name, [{ component, ...(property === undefined ? {} : { property }) }]) } }),
@@ -853,7 +866,7 @@ function showPanels(): void {
   });
   inspector.update(live);
   const state = live.state;
-  const chain = deviceChain(name, live.definition, live.racks, LIBRARY);
+  const chain = deviceChain(name, live.definition, live.racks, LIBRARY, live.hears);
   // The Timeline's lanes: its properties, and the state machines running now.
   const lanes = {
     properties: timelineProperties(live),
@@ -1991,7 +2004,7 @@ focusBar = attachFocus({
     const { tap, hold } = BINDINGS.touch;
     return [...new Set([tap, hold, ...inputNames()])].flatMap((input) => {
       const word = wordOf(input);
-      return word?.shape === undefined || word.shape === "direction" ? [] : [{ input, label: input === tap ? "tap" : input === hold ? "hold" : word.label, shape: word.shape }];
+      return word?.shape === undefined || word.shape === "direction" ? [] : [{ input, label: word.label, shape: word.shape }];
     });
   },
   play: () => {
@@ -2002,7 +2015,10 @@ focusBar = attachFocus({
     try {
       // What an edit takes away takes the links on it too.
       const left = pruned(definition, racks, LIBRARY);
-      rebuildSized(selected, { definition: left.definition, racks: [...left.racks] });
+      // A motion the edit brought runs from the start.
+      const had = world.entities[selected]!.definition.racks ?? {};
+      const brought = Object.keys(left.definition.racks ?? {}).filter((rack) => !Object.hasOwn(had, rack) && !left.racks.includes(rack));
+      rebuildSized(selected, { definition: left.definition, racks: [...left.racks, ...brought] });
       return undefined;
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
@@ -2213,7 +2229,10 @@ function trayChips(): TrayChip[] {
   const live = world.entities[selected]!;
   for (const [rack, use] of Object.entries(live.definition.racks ?? {})) {
     if (!isBehaviour(use) || !live.racks.includes(rack)) continue;
-    chips.push({ key: `here:${rack}`, label: rack, icon: expressionIcon(use.behaviour), colour: MOTION_COLOURS[use.behaviour] ?? "#b08cff", title: `${rack}, already on ${labelOf(selected)}: share it`, driver: { kind: "shared", rack }, group: "here" });
+    chips.push({ key: `here:${rack}`, label: rack, icon: expressionIcon(use.behaviour), colour: MOTION_COLOURS[kindOf(use.behaviour)] ?? "#b08cff", title: `${rack}, already on ${labelOf(selected)}: share it`, driver: { kind: "shared", rack }, group: "here" });
+  }
+  for (const [key, { definition, takes }] of Object.entries(ownExpressions())) {
+    chips.push({ key: `own:${key}`, label: definition.label!, icon: expressionIcon(key), colour: MOTION_COLOURS[kindOf(key)] ?? "#b08cff", title: definition.about, driver: { kind: "motion", motion: key, takes }, group: "own" });
   }
   for (const motion of MOTIONS) {
     const expression = LIBRARY.expressions?.[motion];
@@ -2238,7 +2257,7 @@ let armedFrom = "";
 function rackName(armed: Armed): string {
   const driver = armed.driver;
   if (driver.kind === "motion") {
-    const base = MOTION_RACKS[driver.motion] ?? driver.motion;
+    const base = MOTION_RACKS[driver.motion] ?? ownExpressions()[driver.motion]?.definition.label ?? driver.motion;
     return driver.by === undefined ? base : `${base} by ${wordOf(driver.by)?.label ?? driver.by}`;
   }
   if (driver.kind === "input" || driver.kind === "sound") return driver.shape === "moment" ? `${armed.chip.label} pulse` : driver.shape === "span" ? `${armed.chip.label} swell` : `follows ${armed.chip.label}`;
@@ -2276,7 +2295,7 @@ function reaches(live: LiveEntity, driver: Driver, property: string): boolean {
   const motion = motionOf(live, driver);
   const knob = knobOf(live, property);
   if (motion === undefined || knob === undefined) return false;
-  const on = motion === "tint" ? colourOf(live, property) : knob;
+  const on = kindOf(motion) === "tint" ? colourOf(live, property) : knob;
   if (on === undefined || !suits(motion, on)) return false;
   return driver.kind !== "shared" || !linksOn(live.definition, live.racks, on).some((tag) => tag.rack === driver.rack);
 }
@@ -2288,7 +2307,7 @@ const rowLinks: RowLinks = {
     const knob = knobOf(live, property);
     if (knob === undefined) return [];
     return linksOn(live.definition, live.racks, knob).map(({ rack, use, amount, mixes }) => ({
-      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: MOTION_COLOURS[use.behaviour] ?? "#b08cff", amount, mixes, span: amountSpan(knob, amount),
+      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: MOTION_COLOURS[kindOf(use.behaviour)] ?? "#b08cff", amount, mixes, span: amountSpan(knob, amount),
       ...(wiresAt(use, { to: knob.channels ?? [knob.property, ...(colourOf(live, property)?.channels ?? [])] }).length === 0 ? {} : { now: () => world.entities[selected]?.state.nodes[`${amountNode(rack, property)}.now`]?.output }),
     }));
   },
@@ -2388,7 +2407,7 @@ function sourceOf(armed: Armed, use: BehaviourUse, direct: boolean): { readonly 
   if (direct && (driver.kind === "input" || driver.kind === "sound")) return { from: driver.input, definition, racks: [...racks] };
   if (driver.kind === "shared") return { from: givesOf(driver.rack, motionAt(driver.rack)!.behaviour, LIBRARY), definition, racks: [...racks] };
   const played = useOf(driver, markWords());
-  if (played === undefined) return `${armed.label} needs a beat or a hold to play it, and the scene has none`;
+  if (played === undefined) return `${armed.label} needs a tap or a hold to play it, and the scene has none`;
   const name = freshRack(definition, rackName(armed));
   return { from: givesOf(name, played.behaviour, LIBRARY), definition: { ...definition, racks: { ...definition.racks, [name]: { ...played, on: use.on, moves: [] } } }, racks: [...racks, name] };
 }
@@ -2426,7 +2445,7 @@ function sourceTag(from: string): RowMotion {
   return {
     key: from, label: by ?? chip?.label ?? wordOf(from)?.label ?? propertyLabel(live, from),
     icon: behaviour !== undefined ? expressionIcon(behaviour) : chip?.icon ?? "param",
-    colour: (behaviour === undefined ? chip?.colour : MOTION_COLOURS[behaviour]) ?? "#b08cff",
+    colour: (behaviour === undefined ? chip?.colour : MOTION_COLOURS[kindOf(behaviour)]) ?? "#b08cff",
   };
 }
 /** The settings of the motion a reference is an output of. */
@@ -2600,7 +2619,7 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
   const defaults = markWords();
   const sharedUse = driver.kind === "shared" ? live.definition.racks?.[driver.rack] : undefined;
   const behaviour = sharedUse !== undefined && isBehaviour(sharedUse) ? sharedUse.behaviour : useOf(driver, defaults)?.behaviour;
-  if (behaviour === undefined) return `${armed.label} needs a beat or a hold to play it, and the scene has none`;
+  if (behaviour === undefined) return `${armed.label} needs a tap or a hold to play it, and the scene has none`;
   const knobs = knobPages(live, LIBRARY, true).flatMap((page) => page.knobs);
   const components = live.definition.components ?? {};
   const whole = targets.find((target) => target.property === undefined && components[target.component]?.kind === "path");
@@ -2620,7 +2639,7 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
   const chosen: Knob[] = [];
   for (const target of targets) {
     // A row asks for its own property: a hue alone; a tint, for the colour it is part of.
-    const alone = target.alone === true && target.property !== undefined ? (behaviour === "tint" ? colourOf(live, target.property) : knobOf(live, target.property)) : undefined;
+    const alone = target.alone === true && target.property !== undefined ? (kindOf(behaviour) === "tint" ? colourOf(live, target.property) : knobOf(live, target.property)) : undefined;
     const found = alone !== undefined ? [alone] : target.property !== undefined
       ? knobs.filter((knob) => (knob.channels ?? [knob.property]).includes(target.property!))
       : usualProperties(behaviour, target.component, components[target.component]?.kind ?? "", knobs, Object.entries(components).filter(([, use]) => use.parent === target.component).map(([name, use]) => ({ component: name, kind: use.kind })));
@@ -2727,6 +2746,24 @@ function used(key: string): void {
     // Private browsing: the order is for this visit only.
   }
 }
+/** To rename and delete an expression of the person's own, while it is in hand. */
+function ownTools(key: string): Pick<Aim, "rename" | "remove"> {
+  const put = (refused: string | undefined): boolean => {
+    // Put down first: that clears what the scene's top says.
+    tray!.disarm();
+    tray!.render();
+    if (refused !== undefined) say(refused);
+    return refused === undefined;
+  };
+  const was = ownExpressions()[key]!;
+  return {
+    rename: { name: was.definition.label!, set: (label) => void put(renameExpression(key, label)) },
+    remove: () => {
+      const here = { label: SCENES[sceneName]?.label ?? "this scene", scene: Object.values(world.entities).map((live) => live.definition) };
+      if (put(deleteExpression(key, [here, ...Object.values(mineScenes())]))) say(`${was.definition.label} deleted`, [{ label: "Restore", run: () => void put(restoreExpression(key, was)) }]);
+    },
+  };
+}
 let tray: ReturnType<typeof attachTray> | undefined;
 tray = attachTray(sceneView, {
   chips: trayChips,
@@ -2761,6 +2798,7 @@ tray = attachTray(sceneView, {
         if (refused !== undefined) say(refused);
       },
       cancel: () => tray!.disarm(),
+      ...(armed.chip.group === "own" || armed.chip.key.startsWith("own:") ? ownTools(armed.chip.key.slice("own:".length)) : {}),
       // What is touched is gone into as ever, and its rows take the driver: nothing is guessed.
       into: (x, y) => {
         const hit = touchedAt(x, y);

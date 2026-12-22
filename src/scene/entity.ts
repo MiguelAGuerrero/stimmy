@@ -21,8 +21,8 @@
 //
 //   properties  the values a renderer reads (radius, glow, colour ...)
 //   events      named moments, each a flag of the patch, carrying values
-//   parameters  the named values it reacts to (energy, heat ...), each with
-//               its range: what signals and its feeds give it
+//   parameters  values it is given by name, each with its range: a template's
+//               as it is spawned (where a ring starts), a copy's place
 //
 // Entities see each other only through events: nothing outside reads an
 // entity's nodes or states. A change of state that matters outside is
@@ -49,7 +49,7 @@ export interface Surface {
   readonly properties: readonly string[];
   readonly events: Readonly<Record<string, ExposedEvent>>;
   /**
-   * Its parameters: the named values it reacts to (energy, heat), each with
+   * Its parameters: the values it is given by name (where a ring starts), each with
    * the values it may take. Its nodes read them by name. Signals and its
    * feeds give them; an editor offers them.
    */
@@ -398,8 +398,8 @@ export interface EntityDefinition {
  * What feeds an entity's parameters: nodes that read the scene's inputs (a
  * tap, a hold, a sound's marks), and the node that gives each parameter.
  * Stepped before the entity, each step, with its own memory; what it gives is
- * merged with any signal for the same parameter. A tap pulsing a circle's
- * energy is a feed: the circle says what energy looks like.
+ * merged with any signal for the same parameter. No scene of
+ * the page uses them: what a tap plays is an expression on the entity (step 212).
  */
 export interface Feeds {
   /** One line saying what it does, for an editor. */
@@ -583,7 +583,7 @@ function buildAmount(move: BehaviourMove, index: number, from: string, grows: bo
 export const amountNode = (rack: string, to: string): string => `${rack}>${to}`;
 
 /** What a behaviour's `adds` come to: nodes that sum them, and the inputs fed by those sums, kept to each input's range. */
-function buildAdds(use: BehaviourUse, registry: Registry, name: string): { nodes: Record<string, Node>; in: Record<string, string> } {
+export function buildAdds(use: BehaviourUse, registry: Registry, name: string): { nodes: Record<string, Node>; in: Record<string, string> } {
   const nodes: Record<string, Node> = {};
   const fed: Record<string, string> = {};
   for (const [port, adds] of Object.entries(use.adds ?? {})) {
@@ -677,7 +677,7 @@ export function effectProperties(use: EffectUse, registry: Registry): Record<str
 }
 
 /** The properties an entity's effects give it, named "<effect>.<property>". */
-function propertiesOfEffects(definition: EntityDefinition, registry: Registry): Record<string, Property> {
+export function propertiesOfEffects(definition: EntityDefinition, registry: Registry): Record<string, Property> {
   const out: Record<string, Property> = {};
   for (const [name, use] of Object.entries(definition.effects ?? {})) {
     if (Object.hasOwn(definition.components ?? {}, name)) throw new Error(`"${name}" is both a component and an effect`);
@@ -926,14 +926,13 @@ export function isWithin(definition: EntityDefinition, on: string, component: st
 }
 
 /**
- * A behaviour is on one of the entity's components, where it was first
- * linked; it may move any property of the entity, so one motion can be shared
+ * A behaviour is on one of the entity's components (or a root's effects),
+ * where it was first linked; it may move any property of the entity, so one motion can be shared
  * by several components (one breathing for the disc and the small dot beside
  * it), as one LFO turns several knobs (docs/mockups/links.html).
  */
 function checkBehaviour(definition: EntityDefinition, name: string, behaviour: BehaviourUse): void {
-  const components = definition.components ?? {};
-  if (!Object.hasOwn(components, behaviour.on)) throw new Error(`the behaviour "${name}" is on "${behaviour.on}", which is not one of its components`);
+  if (!Object.hasOwn({ ...definition.components, ...definition.effects }, behaviour.on)) throw new Error(`the behaviour "${name}" is on "${behaviour.on}", which is not one of its components`);
 }
 
 // ---------------------------------------------------------------- entities

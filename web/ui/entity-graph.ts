@@ -1,12 +1,12 @@
 // The Graph's model (docs/mockups/graph-editor.html): what an entity does, as
 // the editor shows it. Pure: no DOM, so it can be tested.
 //
-//   feeds    one row per parameter its feeds give: the scene's inputs it comes
-//            from (causes), the expressions and presets it passes through
-//            (parts), and the parameter
-//   drivers  the rows of the modulation matrix: its parameters, then what it
-//            does of its own accord (its own nodes that drive a property, and
-//            its racks, assigned or not)
+//   feeds    one row per expression something plays: the scene's inputs it
+//            comes from (causes), the expressions it passes through (parts),
+//            the last of them itself, and what it moves
+//   drivers  the rows of the modulation matrix: its racks, assigned or not,
+//            its own nodes that drive a property, and what a template is
+//            given as it is spawned (its parameters)
 //   columns  the matrix's columns: every property, its component first
 //   cells    a link: which row drives which column, by how much and how, and
 //            where in the definition it is written, to edit it
@@ -15,27 +15,32 @@
 // link is which; the page reads live values through the indices it gives.
 
 import { createState, step, type Blend, type Patch } from "../../src/core/index.ts";
-import { buildNodes, coloursOf, isWithin, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type Registry, type Shape } from "../../src/scene/index.ts";
+import { buildAdds, buildNodes, coloursOf, isBehaviour, isWithin, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type RackDefinition, type Registry, type Shape, type BehaviourUse } from "../../src/scene/index.ts";
 
 /** Where something is written in a definition: keys and indices from its top. */
 export type Path = readonly (string | number)[];
 
-/** One of a feed's parts: an expression or preset it uses, or its last step if it uses none. */
+/** One of the expressions a row passes through. */
 export interface FeedPart {
-  /** Its id among the feeds' nodes. */
+  /** What the entity calls it: its rack. */
   readonly id: string;
-  readonly kind: "expression" | "preset" | "op";
-  /** The expression or preset's name, or the step written out ("× −1"). */
+  /** The expression in the library. */
   readonly name: string;
-  /** What a person calls it: its label in the library, else its name; a step in words ("reversed"). */
+  /** What a person calls that: its label in the library, else its name. */
   readonly label: string;
 }
 
 export interface FeedRow {
-  readonly parameter: string;
-  /** The scene's inputs it reads, in the order met. */
+  /** The expression the row is of, by its rack. */
+  readonly name: string;
+  /** The scene's inputs that play it, straight or through others, in the order met. */
   readonly causes: readonly string[];
+  /** What it passes through, first to last: itself last. */
   readonly parts: readonly FeedPart[];
+  /** The scene's inputs it reads itself, not through another expression. */
+  readonly direct: readonly string[];
+  /** The other expressions that play it. */
+  readonly by: readonly string[];
 }
 
 export type DriverKind = "parameter" | "node" | "rack";
@@ -77,6 +82,8 @@ export interface Cell {
 
 export interface EntityGraph {
   readonly feeds: readonly FeedRow[];
+  /** Those expressions as nodes to run by themselves, each giving its first output. */
+  readonly played: Feeds;
   readonly drivers: readonly Driver[];
   readonly columns: readonly Column[];
   readonly cells: readonly Cell[];
@@ -103,20 +110,7 @@ function nodeOf(ref: string, ids: ReadonlySet<string>): string | undefined {
   return undefined;
 }
 
-/** A step in plain words, for a person: "reversed", "scaled by 2". */
-function inWords(node: NodeDefinition): string {
-  if ("op" in node) {
-    const n = node as Record_;
-    if (node.op === "multiply" && n.b === -1) return "reversed";
-    if (node.op === "multiply" && n.b === 1) return "as it is";
-    if (node.op === "multiply" && typeof n.b === "number") return `scaled by ${n.b}`;
-    if (node.op === "add" && typeof n.b === "number") return `shifted by ${n.b}`;
-    return String(node.op);
-  }
-  return "moods";
-}
-
-/** A node written out in a few words, for a feed that uses no expression or preset. */
+/** A node written out in a few words. */
 function describe(node: NodeDefinition): string {
   if ("op" in node) {
     const n = node as Record_;
@@ -127,40 +121,120 @@ function describe(node: NodeDefinition): string {
   return "states";
 }
 
-/** Presets that only turn an input into moments: not worth a box of their own. */
-const QUIET = new Set(["gate"]);
+/** A behaviour as a use of its expression, without what is added to its controls. */
+export const useOfBehaviour = (use: BehaviourUse): ExpressionUse => ({ expression: use.behaviour, ...(use.in === undefined ? {} : { in: use.in }), ...(use.knobs === undefined ? {} : { knobs: use.knobs }) });
 
-/** The feed rows of `live`: for each parameter its feeds give, what it comes from and through. */
-export function feedRows(live: LiveEntity, registry?: Registry): FeedRow[] {
-  const feeds = live.feeds;
-  if (feeds === undefined) return [];
-  const nodes = feeds.nodes as Readonly<Record<string, NodeDefinition>>;
+/** The expressions `racks` runs, as nodes on their own, what is added to their controls with them; each gives its first output. */
+export function playedFeeds(definition: EntityDefinition, racks: readonly string[], registry: Registry): Feeds {
+  const nodes: Record<string, NodeDefinition> = {};
+  const gives: Record<string, string> = {};
+  for (const [rack, use] of Object.entries(definition.racks ?? {})) {
+    if (!isBehaviour(use) || !racks.includes(rack)) continue;
+    const added = buildAdds(use, registry, rack);
+    Object.assign(nodes, added.nodes);
+    nodes[rack] = useOfBehaviour({ ...use, ...(use.in === undefined && use.adds === undefined ? {} : { in: { ...use.in, ...added.in } }) });
+    gives[rack] = `${rack}.${use.moves[0]?.from ?? Object.keys(registry.expressions?.[use.behaviour]?.outputs ?? {})[0]}`;
+  }
+  // The entity's own nodes they read (a shake as strong as an excitement), and what those read.
+  const own = definition.nodes as Readonly<Record<string, NodeDefinition>>;
+  const ids = new Set(Object.keys(own));
+  const visit = (node: NodeDefinition) => {
+    for (const ref of stringsIn((isExpressionUse(node) ? node.in ?? {} : node) as Json)) {
+      const id = nodeOf(ref, ids);
+      if (id === undefined || Object.hasOwn(nodes, id)) continue;
+      nodes[id] = own[id]!;
+      visit(own[id]!);
+    }
+  };
+  for (const node of Object.values(nodes)) visit(node);
+  return { nodes, gives };
+}
+
+/** The rows of `live`: each expression one of the scene's inputs plays, straight or through others, with what it comes from and through. */
+export function feedRows(live: LiveEntity, registry: Registry): FeedRow[] {
+  const { nodes, gives } = playedFeeds(live.definition, live.racks, registry);
   const ids = new Set(Object.keys(nodes));
-  const parameters = new Set(Object.keys(live.entity.exposes.parameters ?? {}));
   const rows: FeedRow[] = [];
-  for (const [parameter, giver] of Object.entries(feeds.gives)) {
+  for (const name of Object.keys(gives)) {
     const causes: string[] = [];
     const parts: FeedPart[] = [];
+    const direct: string[] = [];
+    const by: string[] = [];
     const seen = new Set<string>();
-    const visit = (id: string) => {
+    const visit = (id: string, own: boolean) => {
       if (seen.has(id)) return;
       seen.add(id);
       const node = nodes[id]!;
-      if (isExpressionUse(node)) parts.push({ id, kind: "expression", name: node.expression, label: registry?.expressions?.[node.expression]?.label ?? node.expression });
-      else if ("preset" in node && !QUIET.has(node.preset)) parts.push({ id, kind: "preset", name: node.preset, label: registry?.presets[node.preset]?.label ?? node.preset });
-      for (const ref of stringsIn(node as Json)) {
-        const read = nodeOf(ref, ids);
-        if (read !== undefined && read !== id) visit(read);
-        else if (read === undefined && live.hears.includes(ref) && !parameters.has(ref) && !causes.includes(ref)) causes.push(ref);
+      const read = isExpressionUse(node) ? Object.values(node.in ?? {}) : stringsIn(node as Json);
+      for (const ref of read) {
+        if (typeof ref !== "string") continue;
+        const from = nodeOf(ref, ids);
+        if (from !== undefined) {
+          const other = Object.hasOwn(gives, from) && from !== name;
+          if (own && other && !by.includes(from)) by.push(from);
+          visit(from, own && !other);
+        } else if (live.hears.includes(ref)) {
+          if (!causes.includes(ref)) causes.push(ref);
+          if (own && !direct.includes(ref)) direct.push(ref);
+        }
       }
+      if (isExpressionUse(node) && Object.hasOwn(gives, id)) parts.push({ id, name: node.expression, label: registry.expressions?.[node.expression]?.label ?? node.expression });
     };
-    const start = nodeOf(giver, ids);
-    if (start !== undefined) visit(start);
-    else if (!causes.includes(giver)) causes.push(giver);
-    if (parts.length === 0 && start !== undefined) parts.push({ id: start, kind: "op", name: describe(nodes[start]!), label: inWords(nodes[start]!) });
-    rows.push({ parameter, causes, parts });
+    visit(name, true);
+    if (causes.length > 0) rows.push({ name, causes, direct, by, parts: [...parts.filter((part) => part.id !== name), ...parts.filter((part) => part.id === name)] });
   }
   return rows;
+}
+
+/** What an event feeds: an expression that takes its input, and those that one plays in turn. */
+export interface Fed {
+  readonly row: FeedRow;
+  /** The other inputs it reads beside the event ("amount"). */
+  readonly beside: readonly string[];
+  readonly plays: readonly Fed[];
+}
+
+/**
+ * `rows` by the event that plays each: every tap or hold an expression reads
+ * itself, or, where it reads none, the expressions that play it; one played by
+ * neither is under each of the levels it follows. Events first met first.
+ */
+export function byEvent(rows: readonly FeedRow[], shapeOf: (input: string) => Shape | undefined): { event: string; fed: Fed[] }[] {
+  const acts = (input: string) => shapeOf(input) === "moment" || shapeOf(input) === "span";
+  const events = new Map<string, Fed[]>();
+  const under = (row: FeedRow, on: readonly string[]): readonly Fed[] =>
+    rows.filter((r) => !r.direct.some(acts) && r.by.includes(row.name) && !on.includes(r.name))
+      .map((r) => ({ row: r, beside: r.direct, plays: under(r, [...on, r.name]) }));
+  for (const row of rows) {
+    const played = row.direct.filter(acts);
+    const placed = played.length > 0 ? played : row.by.some((name) => rows.some((r) => r.name === name)) ? [] : row.direct;
+    for (const event of placed) {
+      const list = events.get(event) ?? [];
+      events.set(event, [...list, { row, beside: row.direct.filter((input) => input !== event && !placed.includes(input)), plays: under(row, [row.name]) }]);
+    }
+  }
+  return [...events].map(([event, fed]) => ({ event, fed }));
+}
+
+/**
+ * The properties the expression `rack` moves: by its own moves, by links that
+ * read it, and through the entity's own nodes (a pulse that quickens a clock
+ * that turns a wheel). What it plays has a row of its own.
+ */
+export function movedBy(live: LiveEntity, rack: string): string[] {
+  const { patch, linkRacks } = live.entity;
+  const own = live.definition.nodes as Readonly<Record<string, NodeDefinition>>;
+  const reached = new Set([rack]);
+  const reads = (value: Json) => stringsIn(value).some((ref) => nodeOf(ref, reached) !== undefined);
+  for (let more = true; more; ) {
+    more = false;
+    for (const [id, node] of Object.entries(own)) {
+      if (reached.has(id) || !reads(node as Json)) continue;
+      reached.add(id);
+      more = true;
+    }
+  }
+  return patch.links.flatMap((link, i) => linkRacks?.[i] === rack || (linkRacks?.[i] ?? null) === null && typeof link.from === "string" && nodeOf(link.from, reached) !== undefined ? [link.to] : []);
 }
 
 /** The entity's node that a link from `from` comes out of: itself or its dotted prefix, if it is one. */
@@ -188,6 +262,8 @@ export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
     let path: Path;
     let blends = true;
     if (rack === null || rack === undefined) {
+      // A copy's fixed offset is a link from a number: nothing drives it.
+      if (typeof link.from !== "string") return;
       path = ["links", i];
       driver = Object.hasOwn(parameters, link.from) ? link.from : ownNode(link.from, definition);
       if (!known.has(driver)) {
@@ -219,7 +295,7 @@ export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
     ...(typeof use.id === "string" ? { node: use.id } : {}),
   }));
 
-  return { feeds: feedRows(live, registry), drivers: [...drivers, ...ownDrivers, ...rackDrivers], columns: columnsOf(live, cells, coloursOf(live.definition, registry)), cells };
+  return { feeds: feedRows(live, registry), played: playedFeeds(live.definition, live.racks, registry), drivers: [...rackDrivers, ...ownDrivers, ...drivers], columns: columnsOf(live, cells, coloursOf(live.definition, registry)), cells };
 }
 
 /**
@@ -264,13 +340,13 @@ export function cellsAt(graph: EntityGraph, driver: string, column: Column): Cel
 
 /** An expression use found in a definition: where, and the use itself. */
 export interface FoundUse {
-  /** Where it is written in the entity's definition ("feeds", "nodes", ...). */
+  /** Where it is written in the entity's definition ("racks", "pulse"). */
   readonly path: Path;
   readonly id: string;
   readonly use: ExpressionUse;
 }
 
-/** Every expression use written in `definition`: its nodes, its feeds' and its racks'. */
+/** Every expression use written in `definition`: its nodes, and its racks, each one's own nodes and itself if it is one. */
 export function usesIn(definition: EntityDefinition): FoundUse[] {
   const found: FoundUse[] = [];
   const scan = (nodes: unknown, path: Path) => {
@@ -280,8 +356,10 @@ export function usesIn(definition: EntityDefinition): FoundUse[] {
     }
   };
   scan(definition.nodes, ["nodes"]);
-  scan(definition.feeds?.nodes, ["feeds", "nodes"]);
-  for (const [rack, use] of Object.entries((definition.racks ?? {}) as Readonly<Record<string, Record_>>)) scan(use.nodes, ["racks", rack, "nodes"]);
+  for (const [rack, use] of Object.entries((definition.racks ?? {}) as Readonly<Record<string, Record_>>)) {
+    scan(use.nodes, ["racks", rack, "nodes"]);
+    if (isBehaviour(use as unknown as RackDefinition)) found.push({ path: ["racks", rack], id: rack, use: useOfBehaviour(use as unknown as BehaviourUse) });
+  }
   return found;
 }
 
@@ -422,6 +500,23 @@ export function knobPages(live: LiveEntity, registry: Registry, everyPlace = fal
     }
     return { component, kind: use.kind, knobs };
   });
+}
+
+/** What the expression `rack` moves, as a person calls each: "size", "brightness"; a property on no page of `pages`, by its name. */
+export function reachedBy(live: LiveEntity, pages: readonly KnobPage[], rack: string): string[] {
+  const moved = new Set(movedBy(live, rack));
+  const out = new Set<string>();
+  for (const page of pages) {
+    for (const knob of page.knobs) {
+      const keys = knob.channels ?? [knob.property];
+      if (!keys.some((key) => moved.has(key))) continue;
+      out.add(knob.label);
+      for (const key of keys) moved.delete(key);
+    }
+  }
+  // A root's effects, and an entity's own properties.
+  for (const property of moved) if (!pages.some((page) => property.startsWith(`${page.component}.`))) out.add(property.replace(".", " "));
+  return [...out];
 }
 
 /** The cells of `graph` on `knob`, from any driver or from `driver`. */
@@ -575,7 +670,6 @@ export function runOn(feeds: Feeds, row: FeedRow, registry: Registry, inputs: Re
   const state = createState(patch);
   const count = Math.max(0, ...Object.values(inputs).map((values) => values.length));
   const outOf = (part: FeedPart) => {
-    if (part.kind !== "expression") return part.id;
     const first = Object.keys(expressionNamed(part.name, registry)?.outputs ?? {})[0];
     return first === undefined ? part.id : `${part.id}.${first}`;
   };
@@ -584,7 +678,7 @@ export function runOn(feeds: Feeds, row: FeedRow, registry: Registry, inputs: Re
   const watched: Record<string, number[]> = Object.fromEntries(watch.map((ref) => [ref, [] as number[]]));
   const watching = Object.keys(watched);
   const parameter: number[] = [];
-  const giver = feeds.gives[row.parameter]!;
+  const giver = feeds.gives[row.name]!;
   for (let i = 0; i < count; i++) {
     const now: Record<string, number> = {};
     for (const [cause, values] of Object.entries(inputs)) now[cause] = values[i] ?? 0;
@@ -622,7 +716,6 @@ export interface Handle {
 export function handlesOf(feeds: Feeds, row: FeedRow, registry: Registry): Handle[] {
   const out: Handle[] = [];
   for (const part of row.parts) {
-    if (part.kind !== "expression") continue;
     const definition = expressionNamed(part.name, registry);
     const use = feeds.nodes[part.id];
     if (definition === undefined || use === undefined || !isExpressionUse(use)) continue;
@@ -677,7 +770,7 @@ export function actsAt(feeds: Feeds, row: FeedRow, registry: Registry, handle: H
   if (fired.length === 0) return [];
   const patch: Patch = { properties: {}, nodes: buildNodes(feeds.nodes, registry), links: [] };
   const nudged: Patch = { properties: {}, nodes: buildNodes(feedsWith(feeds, handle.part, handle.key, (handle.value as number) * 1.25).nodes, registry), links: [] };
-  const giver = feeds.gives[row.parameter]!;
+  const giver = feeds.gives[row.name]!;
   const inputsAt = (i: number) => Object.fromEntries(Object.entries(example.inputs).map(([cause, values]) => [cause, values[i] ?? 0]));
   // The run as it was, kept just before each firing.
   const state = createState(patch);

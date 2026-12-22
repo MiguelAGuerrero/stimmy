@@ -3,8 +3,8 @@
 // eight turning beams. Both are repeats: each light's rates and hue come
 // from its share, each beam's direction from its share plus the ball's turn.
 //
-//   a tap     energy: every light flares and the beams brighten; the colours step on a fifth of the wheel
-//   a hold    heat: the lights gather to the centre, and the beams spin up
+//   a tap     every light flares and the beams brighten; the colours step on a fifth of the wheel
+//   a hold    the lights gather to the centre, and the beams spin up
 //   build-up  the sweeps go faster
 //
 // Relationships tried: additive colour (glows and lines overlap and
@@ -14,7 +14,7 @@
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, PLAYED, PLAYED_PARAMETERS, turning } from "./build.ts";
+import { colour, HELD, TAPPED, turning } from "./build.ts";
 
 export const RIG = {
   components: {
@@ -51,8 +51,8 @@ export const RIG = {
         { from: "y", to: "light.y", scale: 1 },
         { from: "hue", to: "light.fill.h", scale: 1 },
         { from: "shift", to: "light.fill.h", scale: 1, transition: { duration: 0.5, curve: "easeOut" as const } },
-        { from: "energy", to: "light.strength", scale: 0.45 },
-        { from: "energy", to: "light.spread", scale: 40 },
+        { from: "flare.amount", to: "light.strength", scale: 0.45 },
+        { from: "flare.amount", to: "light.spread", scale: 40 },
       ],
     },
     // The beams: lines from the ball's edge, turning with it.
@@ -67,40 +67,43 @@ export const RIG = {
         { from: "at", to: "beam.angle", scale: 1 },
         { from: "hue", to: "beam.fill.h", scale: 1 },
         { from: "shift", to: "beam.fill.h", scale: 1, transition: { duration: 0.5, curve: "easeOut" as const } },
-        { from: "energy", to: "beam.alpha", scale: 0.5 },
-        { from: "energy", to: "beam.length", scale: 60 },
+        { from: "flare.amount", to: "beam.alpha", scale: 0.5 },
+        { from: "flare.amount", to: "beam.length", scale: 60 },
       ],
     },
   },
   properties: {},
   nodes: {
     // The sweeps' clock: 0.1 turns a second, up to 0.35 with build-up.
-    hurry: { op: "multiply", a: "build", b: 0.25 },
+    hurry: { op: "multiply", a: "mod", b: 0.25 },
     pace: { op: "add", a: "hurry", b: 0.1 },
     ...turning("sweep", "pace"),
-    // How far out the lights go: all the way, down to a fifth with heat.
-    held: { op: "clamp", x: "heat", min: 0, max: 1 },
+    // How far out the lights go: all the way, down to a fifth gathered.
+    held: { op: "clamp", x: "gather.amount", min: 0, max: 1 },
     pull: { op: "multiply", a: "held", b: -0.8 },
     spreadOut: { op: "add", a: "pull", b: 1 },
     spanX: { op: "multiply", a: "spreadOut", b: 300 },
     spanY: { op: "multiply", a: "spreadOut", b: 280 },
     // A colour step at each tap: 72 degrees on.
-    tapped: { preset: "gate", input: "energy", threshold: 0.25 },
+    tapped: { preset: "gate", input: "flare.amount", threshold: 0.25 },
     stepBy: { op: "multiply", a: "tapped.on", b: 72 },
     shiftWas: { op: "previous", x: "shift" },
     shift: { op: "add", a: "shiftWas", b: "stepBy" },
-    // The ball turns its beams: slowly, fast with heat.
+    // The ball turns its beams: slowly, fast while gathered.
     spinUp: { op: "multiply", a: "held", b: 0.6 },
     spin: { op: "add", a: "spinUp", b: 0.05 },
     ...turning("ballTurn", "spin"),
     ballAngle: { op: "multiply", a: "ballTurn", b: 360 },
   },
   links: [{ from: "ballAngle", to: "ball.angle", scale: 1 }],
-  feeds: PLAYED,
-  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+  racks: {
+    flare: { ...TAPPED, on: "ball", moves: [] },
+    gather: { ...HELD, on: "ball", moves: [] },
+  },
+  exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 export const LIGHT_SHOW = {
   inputs: DEFAULT_INPUTS,
-  entities: { rig: { definition: RIG, racks: [], position: { x: 0, y: 0 }, label: "light rig" } },
+  entities: { rig: { definition: RIG, racks: ["flare", "gather"], position: { x: 0, y: 0 }, label: "light rig" } },
 } as const satisfies SceneDefinition;

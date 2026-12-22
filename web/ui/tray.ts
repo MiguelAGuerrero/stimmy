@@ -20,7 +20,7 @@ export interface TrayChip {
   readonly title: string;
   readonly driver: Driver;
   /** Which group it is in: a rule falls between groups. */
-  readonly group: "here" | "used" | "motion" | "input" | "sound";
+  readonly group: "here" | "own" | "used" | "motion" | "input" | "sound";
 }
 
 /** What is armed: the chip, and the driver it gives (a motion may be played by an input picked first). */
@@ -95,7 +95,7 @@ export function attachTray(host: HTMLElement, hooks: TrayHooks): Tray {
       const by = armed.driver.input;
       const label = `${chip.label}, played by ${armed.chip.label}`;
       pending = undefined;
-      return set({ chip, driver: { kind: "motion", motion: chip.driver.motion, by, shape: armed.driver.shape }, label });
+      return set({ chip, driver: { ...chip.driver, by, shape: armed.driver.shape }, label });
     }
     pending = chip.driver.kind === "input" ? chip : undefined;
     set({ chip, driver: chip.driver, label: chip.label });

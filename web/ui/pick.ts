@@ -69,6 +69,10 @@ export interface Pick {
 export interface Aim {
   readonly text: string;
   readonly choose: (spot: Spot) => void;
+  /** Its name may be changed: the name now, and to change it. */
+  readonly rename?: { readonly name: string; readonly set: (name: string) => void };
+  /** It may be deleted. */
+  readonly remove?: () => void;
   /** Cancel was pressed. */
   readonly cancel: () => void;
   /** What is outlined while it is aimed, if not every shape. */
@@ -85,7 +89,9 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
   const done = el("button", "pick-done", "Done");
   let aimed: Aim | undefined;
   done.type = "button";
-  banner.append(done);
+  // What is one's own is renamed and deleted here, where it is in hand.
+  const tools = el("div", "pick-tools");
+  banner.append(tools, done);
   banner.hidden = true;
   const layer = el("div", "pick-layer");
   layer.setAttribute("aria-hidden", "true");
@@ -130,11 +136,43 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
       layer.append(ring);
     }
   };
+  const tool = (name: "edit" | "trash", label: string, run: () => void) => {
+    const button = el("button", "pick-tool", icon(name));
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.addEventListener("click", run);
+    return button;
+  };
+  const toolsOf = (next: Aim | undefined): HTMLElement[] => {
+    const { rename, remove } = next ?? {};
+    const out: HTMLElement[] = [];
+    if (rename !== undefined) out.push(tool("edit", "Rename", () => {
+      const field = el("input", "pick-name");
+      Object.assign(field, { type: "text", value: rename.name, maxLength: 40, autocomplete: "off", spellcheck: false });
+      field.setAttribute("aria-label", "Name");
+      const form = el("form", "pick-rename", field);
+      const finish = () => {
+        const name = field.value.trim();
+        if (aimed === next && name !== "") rename.set(name);
+      };
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        finish();
+      });
+      said.replaceChildren(form);
+      field.focus();
+      field.select();
+    }));
+    if (remove !== undefined) out.push(tool("trash", "Delete", remove));
+    return out;
+  };
   const aim = (next: Aim | undefined) => {
     aimed = next;
     banner.classList.toggle("aiming", next !== undefined);
     said.textContent = next?.text ?? "Inspect";
     done.textContent = next === undefined ? "Done" : "Cancel";
+    tools.replaceChildren(...toolsOf(next));
     on = next !== undefined;
     banner.hidden = !on;
     view.classList.toggle("picking", on);
