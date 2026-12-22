@@ -2889,6 +2889,17 @@ Measured with no graphics card (software drawing, 4 cores), Comets in Play in th
 
 Checked: type check, tests, build; Comets in Play on an emulated iPhone 13 and in the owner's window; Comets and the circle compared with the build before, frame for frame.
 
+### Step 205: the Graph and the Timeline under Debug (the owner: "graph and timeline view, because I haven't really found a good use case for them. We can roll that under the debugger")
+
+Neither has a tab of its own any more. The Inspector's Debug section has a button for each, at its top (`data-debug`, `web/ui/shell.ts`).
+
+- **Phone**: the tab bar is Scene and Sounds. The Graph still covers the scene and the Timeline is still a drawer with the Console under it; closing either (×, ‹ Debug, Escape) goes back to Debug.
+- **Desktop**: each has a tab only while it is open, the Graph beside View, the Timeline in the dock; its button, or another tab, closes it. The dock starts on Sounds. With the Graph closed the centre has no tabs, so the scene is taller by their height.
+
+Both work as before. Two things are still done only in the Graph: retuning a feed (how a tap or a hold becomes energy or heat), and switching the metronome and the holder on.
+
+Checked: type check, 614 tests, build; on an emulated iPhone 13 and at 1400 px, both opened and closed, the Debug section where it was left; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
