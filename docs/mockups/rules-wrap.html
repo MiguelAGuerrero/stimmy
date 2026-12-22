@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>stimmy: wrapping rules as expressions</title>
+<style>
+  /* The editor's grid and type scale (docs/mockups/ui-cleanup.html). */
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+    --r1: 6px; --r2: 10px;
+    --bg: #07080d; --panel: #0d0e16; --raised: #141623; --line: #23263a; --line2: #2f3350;
+    --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080; --accent: #7f95ff;
+    --guide: #ffd27a; --b2: #b08cff; --b3: #6bdfb0; --b4: #ff8c9a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #05060a; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 var(--s2); font-size: 22px; font-weight: 600; }
+  h2 { margin: 40px 0 var(--s2); font-size: 17px; font-weight: 600; }
+  .lead { max-width: 1180px; margin: 0 0 var(--s4); color: var(--dim); font-size: 14px; }
+  .lead b, li b { color: var(--text); }
+  ul.distil { max-width: 1180px; margin: 0 0 var(--s6); padding-left: 20px; color: var(--dim); font-size: 14px; }
+  ul.distil li { margin: 4px 0; }
+  
+
+.tabs { flex:none; display:flex; justify-content:space-around; height:48px; align-items:center; border-top:1px solid var(--line); background:var(--panel); color:var(--faint); font-size:11px; } .tabs .on { color:var(--accent); }
+.row { display:flex; flex-wrap:wrap; gap:28px; align-items:flex-start; }
+figure { margin:0; } figcaption { width:360px; margin-top:10px; color:var(--dim); font-size:12.5px; } figcaption b { color:var(--text); }
+.phone { width:360px; height:780px; display:flex; flex-direction:column; overflow:hidden; background:var(--bg); border:1px solid #1c1f30; border-radius:26px; }
+.top { flex:none; display:flex; align-items:center; gap:10px; height:44px; padding:0 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+.playb { padding:5px 10px; border-radius:6px; background:var(--accent); color:#0b0c12; font-weight:600; font-size:12px; } .playb.on { background:#ff8c9a; }
+.title { font-weight:600; } .mode { margin-left:auto; color:var(--faint); font-size:11px; }
+.scene { flex:none; position:relative; background:radial-gradient(circle at 50% 50%, #141b2e 0, #000 70%); }
+.badge { position:absolute; left:12px; top:10px; padding:3px 10px; border-radius:12px; background:#2a1d4a; border:1px solid #b08cff; color:#e0d2ff; font-size:12px; }
+.bar { flex:1; min-height:0; overflow:hidden; padding:10px 12px; background:var(--panel); border-top:1px solid var(--line); }
+.crumbs { color:var(--faint); font-size:12px; margin-bottom:8px; } .crumbs b { color:var(--text); }
+.goal { margin:0 0 10px; padding:8px 10px; border-left:3px solid var(--accent); background:#12142099; color:var(--text); font-size:13px; font-style:italic; }
+.state { border:1px solid var(--line2); border-radius:12px; margin-bottom:8px; background:var(--raised); overflow:hidden; }
+.state.now { border-color:#b08cff; box-shadow:0 0 0 1px #b08cff55; } .state.was { opacity:.6; }
+.sh { display:flex; align-items:center; gap:7px; padding:7px 10px 3px; font-size:13px; }
+.sdot { width:8px; height:8px; border-radius:50%; background:var(--line2); } .state.now .sdot { background:#b08cff; box-shadow:0 0 8px #b08cff; }
+.sn-note { margin-left:auto; color:var(--faint); font-size:11px; }
+.rule { display:flex; gap:8px; align-items:flex-start; padding:6px 10px 8px; font-size:13px; line-height:1.9; }
+.rule + .rule { border-top:1px solid var(--line); }
+.rule.fired { background:linear-gradient(90deg, #ff8c9a22, transparent 70%); } .rule.live { background:linear-gradient(90deg, #6bdfb022, transparent 70%); }
+.rk { flex:none; width:62px; padding-top:1px; color:var(--faint); font-size:11px; text-transform:uppercase; letter-spacing:.05em; line-height:2.1; }
+.rk.when { color:#ff8c9a; } .rk.while { color:#6bdfb0; }
+.rb { color:var(--dim); }
+.w { display:inline-block; padding:0 7px; border-radius:6px; background:#1d2350; color:#c9d2ff; line-height:22px; }
+.w.st { background:#2a1d4a; color:#e0d2ff; } .w.open { box-shadow:0 0 0 1.5px var(--accent); }
+.cv { vertical-align:-3px; }
+.add { padding:8px; text-align:center; border:1px dashed var(--line2); border-radius:12px; color:var(--accent); font-size:12px; }
+.prog { color:#ff8c9a; letter-spacing:1px; font-size:10px; margin-left:4px; }
+.timer { margin-left:4px; font:11px ui-monospace,monospace; color:var(--text); padding:1px 6px; border-radius:8px; background:#0a0b12; }
+.mh { margin:10px 0 4px; color:var(--faint); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; }
+.menu { margin:0 10px 10px 80px; padding:4px 8px 6px; border-radius:10px; background:#0d0f1c; border:1px solid var(--accent); }
+.menu .mh { margin:6px 0 2px; }
+.mi { padding:5px 4px; font-size:13px; color:var(--text); border-bottom:1px solid var(--line); } .mi:last-child { border:0; }
+.mi.on { color:var(--accent); } .mi i { color:var(--faint); }
+.then { display:flex; flex-wrap:wrap; gap:6px; align-items:center; } .then .mh { width:100%; margin-top:2px; }
+.opt { display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:14px; background:var(--raised); border:1px solid var(--line2); font-size:12px; }
+.note { margin:12px 0 0; color:var(--dim); font-size:12px; }
+.lg { display:flex; gap:10px; padding:4px 2px; font-size:12px; color:var(--dim); border-bottom:1px solid var(--line); } .lg.hot { color:var(--text); }
+.lg b { color:#e0d2ff; font-weight:500; } .lt { font:11px ui-monospace,monospace; color:var(--faint); }
+.word { border:1px solid var(--line2); border-radius:12px; background:var(--raised); padding:10px; margin-bottom:10px; }
+.wh { font-size:12px; color:var(--faint); margin-bottom:6px; } .wr { font-size:13.5px; color:var(--text); line-height:1.9; } .wr.dim { color:var(--faint); font-size:11.5px; line-height:1.4; margin-top:4px; }
+.trace { width:100%; display:block; margin-top:6px; } .tl { fill:var(--faint); font:9.5px ui-monospace,monospace; }
+.swap { display:flex; flex-wrap:wrap; gap:6px; } .swap .mh { width:100%; margin-top:0; }
+table { border-collapse:collapse; margin-top:8px; font-size:13px; max-width:1180px; }
+th, td { padding:6px 14px 6px 0; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; } th { color:var(--faint); font-weight:500; font-size:11.5px; text-transform:uppercase; } td { color:var(--dim); } td:first-child { color:var(--text); white-space:nowrap; }
+
+.values { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px; } .vh { color:var(--faint); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; margin-right:2px; }
+.vv { display:inline-flex; align-items:center; gap:5px; padding:2px 8px 2px 2px; border-radius:8px; background:var(--raised); border:1px solid var(--line2); font-size:12px; } .vv b { font:12px ui-monospace,monospace; color:var(--text); font-weight:400; }
+.vv.add { padding:2px 8px; color:var(--accent); border-style:dashed; }
+.code { padding:2px 10px 8px; } .code.one { padding:0 0 6px; }
+.ln { font-size:12.5px; line-height:26px; color:var(--dim); } .ln.fired { background:linear-gradient(90deg,#ff8c9a26,transparent 70%); border-radius:6px; } .ln.live { background:linear-gradient(90deg,#6bdfb026,transparent 70%); border-radius:6px; }
+.w.val { background:#132a22; color:#a9ecd0; } .w.ev { background:#2a1520; color:#ffc2cb; } .w.num { background:#0a0b12; color:var(--text); font:12px ui-monospace,monospace; border:1px solid var(--line2); line-height:20px; }
+.w.crv { background:#0a0b12; border:1px solid var(--line2); padding:0 5px; display:inline-flex; align-items:center; gap:2px; vertical-align:middle; line-height:20px; color:var(--faint); font-size:10px; }
+.act { color:var(--text); font-weight:600; }
+.menu2 { margin:8px 0; padding:6px 8px 8px; border-radius:10px; background:var(--raised); border:1px solid var(--line2); }
+.menu2 .mh { margin:0 0 4px; color:var(--accent); } .mg { color:var(--faint); font-size:10.5px; margin:4px 0 3px; }
+.mo { display:inline-flex; align-items:center; gap:3px; margin:0 4px 4px 0; padding:3px 8px; border-radius:12px; background:#0a0b12; border:1px solid var(--line); font-size:12px; color:var(--text); }
+.ed { width:100%; display:block; } .gr { stroke:#1a1d2c; } .hd2 { fill:#0b0c14; stroke:#ff8c9a; stroke-width:2.5; }
+.tools { display:flex; flex-wrap:wrap; gap:6px; }
+.state.editing { border-color:var(--accent); }
+
+.ln.pick { background:#1d2350; border-radius:6px; box-shadow:inset 3px 0 0 var(--accent); }
+.wrap { margin-top:8px; padding:10px; border-radius:12px; background:var(--raised); border:1px solid var(--accent); }
+.wh2 { font-size:13px; margin-bottom:6px; } .w.name { background:#0a0b12; border:1px solid var(--accent); color:var(--text); }
+.io2 { display:flex; align-items:center; gap:6px; padding:4px 0; font-size:12.5px; color:var(--dim); } .kind { margin-left:auto; color:var(--faint); font-size:11px; }
+.w.slot { background:transparent; border:1.5px dashed; line-height:19px; } .w.slot.ev { border-color:#ff8c9a; color:#ffc2cb; } .w.slot.num { border-color:#8a90a8; color:var(--text); }
+.w.slot.val { border-color:#6bdfb0; color:#a9ecd0; } .w.slot.crv { border-color:#ffc46b; color:#ffe0a8; } .w.slot.st { border-color:#b08cff; color:#e0d2ff; }
+.btn { margin-top:8px; text-align:center; padding:8px; border-radius:10px; background:var(--accent); color:#0b0c12; font-weight:600; }
+.call { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px; padding:1px 6px 1px 2px; border-radius:8px; border:1px solid #5a6aff; background:#12163a; line-height:24px; }
+.fname { padding:0 7px; border-radius:6px; background:var(--accent); color:#0b0c12; font-weight:600; line-height:20px; font-size:12px; }
+.kinds { display:flex; flex-wrap:wrap; gap:6px; }
+.sig { padding:8px 10px; border-radius:12px; background:#0d0f1c; border:1px solid var(--line2); margin-bottom:8px; line-height:28px; } .sig .mg { margin:2px 0 0; line-height:16px; }
+.try { display:flex; align-items:center; gap:8px; } .tapb { padding:8px 14px; border-radius:20px; background:#2a1520; border:1px solid #ff8c9a; color:#ffc2cb; font-size:12px; }
+.tv { font-size:12px; color:var(--faint); } .tv b { color:var(--text); font:12px ui-monospace,monospace; }
+</style></head><body>
+<h1>Wrapping rules as expressions</h1>
+<p class="lead">Rules written from the grammar (<a href="rules-values.html" style="color:var(--accent)">rules-values</a>) can be <b>wrapped</b>: pick some lines, and they become one phrase with <b>inputs</b> (what it takes) and <b>outputs</b> (what it gives). It is <b>higher-order</b>: an input can be an event, a value, a curve or a state, not only a number, so one wrapped phrase serves a tap, a hum or a fader. The library is only phrases people wrapped; none is special, and every one opens into the same grammar.</p>
+<div class="row">
+<figure><div class="phone"><div class="top"><span class="playb">▶ Play</span><span class="title">Scene 1</span><span class="mode">Edit</span></div>
+<div class="bar"><div class="crumbs">… › behaviour › <b>calm</b> · 5 lines picked</div>
+<div class="state editing"><div class="sh"><span class="sdot"></span><b>calm</b></div><div class="code"><div class="ln pick" style="padding-left:0px">When <span class="w ev">tapped</span></div><div class="ln pick" style="padding-left:16px">if <span class="w val">time since tap</span> &lt; <span class="w num">0.8 s</span></div><div class="ln pick" style="padding-left:32px"><span class="act">add</span> <span class="w num">1</span> to <span class="w val">streak</span></div><div class="ln pick" style="padding-left:16px">else <span class="act">set</span> <span class="w val">streak</span> to <span class="w num">1</span></div><div class="ln pick" style="padding-left:0px">When <span class="w val">streak</span> reaches <span class="w num">4</span></div><div class="ln " style="padding-left:16px"><span class="act">become</span> <span class="w st">excited</span></div></div></div><div class="wrap"><div class="wh2">Wrap 5 lines as <span class="w name">steady</span></div>
+<div class="mg">what it takes (found from the lines: change any to fixed)</div>
+<div class="io2"><span class="w slot ev">each</span> = <span class="w ev">tapped</span> <span class="kind">an event</span></div>
+<div class="io2"><span class="w slot num">within</span> = <span class="w num">0.8 s</span> <span class="kind">a number</span></div>
+<div class="io2"><span class="w slot num">count</span> = <span class="w num">4</span> <span class="kind">a number</span></div>
+<div class="mg">what it gives</div>
+<div class="io2"><span class="w val">streak</span> <span class="kind">a value</span></div>
+<div class="io2"><span class="w ev">reached</span> <span class="kind">an event: when streak reaches count</span></div>
+<div class="btn">Wrap</div></div></div><div class="tabs"><span class="on">Scene</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div></div><figcaption><b>1 · Pick lines, wrap them.</b> Five lines of calm picked. What they read from outside becomes the inputs, found for you: the event (tapped) as <i>each</i>, the numbers as <i>within</i> and <i>count</i>; turn any back to fixed. What they make becomes the outputs: <i>streak</i>, and <i>reached</i>, an event of its own.</figcaption></figure>
+<figure><div class="phone"><div class="top"><span class="playb">▶ Play</span><span class="title">Scene 1</span><span class="mode">Edit</span></div><div class="scene" style="height:120px"><svg viewBox="0 0 340 120" width="100%" height="120"><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(170.0 24.0) rotate(0.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(188.0 28.8) rotate(30.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(201.2 42.0) rotate(60.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(206.0 60.0) rotate(90.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(201.2 78.0) rotate(120.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(188.0 91.2) rotate(150.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(170.0 96.0) rotate(180.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(152.0 91.2) rotate(210.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(138.8 78.0) rotate(240.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(134.0 60.0) rotate(270.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(138.8 42.0) rotate(300.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#a9c0ff" transform="translate(152.0 28.8) rotate(330.0)"/></svg></div>
+<div class="bar"><div class="crumbs">Scene 1 › <b>flower</b> › behaviour</div>
+<div class="state "><div class="sh"><span class="sdot"></span><b>always</b></div><div class="code"><div class="ln " style="padding-left:0px">When <span class="w ev">tapped</span></div><div class="ln " style="padding-left:16px"><span class="act">play</span> <span class="w crv"><svg viewBox="0 0 46 18" width="46" height="18"><path d="M2 16 L8 16 L11 2 L30 16 L44 16" fill="none" stroke="#ff8c9a" stroke-width="2"/></svg>✎</span> on <span class="w val">size</span> by <span class="w num">+8</span> over <span class="w num">0.6 s</span></div></div></div>
+<div class="state "><div class="sh"><span class="sdot"></span><b>calm</b></div><div class="code"><div class="ln " style="padding-left:0px">When <span class="call"><span class="fname">steady</span><span class="w num">4</span> <span class="w ev">taps</span> within <span class="w num">0.8 s</span></span> reached</div><div class="ln " style="padding-left:16px"><span class="act">become</span> <span class="w st">excited</span></div></div></div>
+<div class="state "><div class="sh"><span class="sdot"></span><b>excited</b></div><div class="code"><div class="ln " style="padding-left:0px">While here</div><div class="ln " style="padding-left:16px"><span class="act">loop</span> <span class="w crv"><svg viewBox="0 0 46 18" width="46" height="18"><path d="M2 9 C6 1 10 1 14 9 S22 17 26 9 S34 1 38 9 S44 13 44 11" fill="none" stroke="#6bdfb0" stroke-width="2"/></svg>✎</span> on <span class="w val">hue</span> by <span class="w num">±60°</span> every <span class="w num">1 s</span></div><div class="ln " style="padding-left:0px">When <span class="w val">time since tap</span> passes <span class="w num">3 s</span></div><div class="ln " style="padding-left:16px"><span class="act">become</span> <span class="w st">calm</span></div></div></div>
+<p class="note">Five lines became one: <b>When 4 steady taps within 0.8 s reached</b>. Its numbers and its event are still blue words; tap “steady” to open it.</p></div><div class="tabs"><span class="on">Scene</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div></div><figcaption><b>2 · Five lines read as one.</b> <i>When 4 steady taps within 0.8 s reached → excited.</i> The wrapped phrase is a blue block whose inputs stay words you can change; the rest of the behaviour is unchanged.</figcaption></figure>
+<figure><div class="phone"><div class="top"><span class="playb">▶ Play</span><span class="title">Scene 1</span><span class="mode">Edit</span></div><div class="scene" style="height:110px"><svg viewBox="0 0 340 110" width="100%" height="110"><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(170.0 22.0) rotate(0.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(186.5 26.4) rotate(30.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(198.6 38.5) rotate(60.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(203.0 55.0) rotate(90.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(198.6 71.5) rotate(120.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(186.5 83.6) rotate(150.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(170.0 88.0) rotate(180.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(153.5 83.6) rotate(210.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(141.4 71.5) rotate(240.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(137.0 55.0) rotate(270.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(141.4 38.5) rotate(300.0)"/><path d="M0 0 Q7.0 -11.0 0 -22.0 Q-7.0 -11.0 0 0Z" fill="#ffd08c" transform="translate(153.5 26.4) rotate(330.0)"/></svg></div>
+<div class="bar"><div class="crumbs">Scene 1 › <b>moon</b> › behaviour</div>
+<div class="state "><div class="sh"><span class="sdot"></span><b>quiet</b><span class="sn-note">the same steady, given another event</span></div><div class="code"><div class="ln " style="padding-left:0px">When <span class="call"><span class="fname">steady</span><span class="w num">8</span> <span class="w ev">hum beats</span> within <span class="w num">0.5 s</span></span> reached</div><div class="ln " style="padding-left:16px"><span class="act">become</span> <span class="w st">singing</span></div></div></div>
+<div class="state "><div class="sh"><span class="sdot"></span><b>always</b><span class="sn-note">echo takes a curve</span></div><div class="code"><div class="ln " style="padding-left:0px">When <span class="w ev">tapped</span></div><div class="ln " style="padding-left:16px"><span class="call"><span class="fname">echo</span><span class="w crv"><svg viewBox="0 0 46 18" width="46" height="18"><path d="M2 16 L8 16 L11 2 L30 16 L44 16" fill="none" stroke="#ff8c9a" stroke-width="2"/></svg>✎</span> on <span class="w val">glow</span> <span class="w num">3</span> times, each <span class="w num">×0.6</span></span></div></div></div>
+<div class="state "><div class="sh"><span class="sdot"></span><b>singing</b></div><div class="code"><div class="ln " style="padding-left:0px">While here</div><div class="ln " style="padding-left:16px"><span class="call"><span class="fname">follow</span><span class="w val">size</span> toward <span class="w val">fader 1</span> at <span class="w num">0.3 s</span></span></div><div class="ln " style="padding-left:0px">When <span class="call"><span class="fname">calm after</span><span class="w num">3 s</span> without <span class="w ev">hum beats</span></span></div><div class="ln " style="padding-left:16px"><span class="act">become</span> <span class="w st">quiet</span></div></div></div>
+<div class="mg" style="margin-top:8px">what a wrapped one can take</div>
+<div class="kinds"><span class="k2"><span class="w slot ev">an event</span></span><span class="k2"><span class="w slot val">a value</span></span><span class="k2"><span class="w slot num">a number</span></span><span class="k2"><span class="w slot crv">a curve</span></span><span class="k2"><span class="w slot st">a state</span></span></div></div><div class="tabs"><span class="on">Scene</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div></div><figcaption><b>3 · Higher-order.</b> Another shape uses <i>steady</i> with hum beats instead of taps. <i>echo</i> takes a curve and plays it 3 times, fading; <i>follow</i> takes two values; <i>calm after</i> takes an event. Inputs come in five kinds, outlined by colour.</figcaption></figure>
+<figure><div class="phone"><div class="top"><span class="playb">▶ Play</span><span class="title">Scene 1</span><span class="mode">Edit</span></div>
+<div class="bar"><div class="crumbs">… › calm › <b>steady</b></div>
+<div class="sig"><div class="mg">takes</div><span class="w slot ev">each</span> <span class="w slot num">within</span> <span class="w slot num">count</span>
+<div class="mg">gives</div><span class="w val">streak</span> <span class="w ev">reached</span></div>
+<div class="state editing"><div class="sh"><b>inside steady</b><span class="sn-note">used in 2 places</span></div><div class="code"><div class="ln " style="padding-left:0px">When <span class="w slot ev">each</span></div><div class="ln " style="padding-left:16px">if <span class="w val">time since</span> <span class="w slot ev">each</span> &lt; <span class="w slot num">within</span></div><div class="ln " style="padding-left:32px"><span class="act">add</span> <span class="w num">1</span> to <span class="w val">streak</span></div><div class="ln " style="padding-left:16px">else <span class="act">set</span> <span class="w val">streak</span> to <span class="w num">1</span></div><div class="ln " style="padding-left:0px">When <span class="w val">streak</span> reaches <span class="w slot num">count</span></div><div class="ln " style="padding-left:16px"><span class="act">give</span> <span class="w ev">reached</span></div></div></div>
+<div class="tools"><span class="opt">edit for all 2</span><span class="opt">make a copy for this one</span><span class="opt">save to library</span><span class="opt">unwrap</span></div>
+<div class="mg" style="margin-top:12px">try it</div>
+<div class="try"><span class="w ev">each</span> <span class="tapb">tap here</span> <span class="tv">streak <b>3</b></span><span class="tv">reached <b>–</b></span></div>
+<p class="note">Inside is the same grammar as everywhere, with its inputs as dashed slots. It keeps its own values: each place it is used has its own streak.</p></div><div class="tabs"><span class="on">Scene</span><span>Graph</span><span>Timeline</span><span>Sounds</span></div></div><figcaption><b>4 · Open it.</b> On top, what it takes and gives; inside, the same lines, its inputs as dashed slots. Edit it for every place it is used, or copy it for this one; save it to the library or unwrap it back into lines. Try it with a tap, without the scene. Each use keeps its own values.</figcaption></figure>
+</div>
+<h2>How it fits</h2>
+<table>
+<tr><th>Idea</th><th>Here</th><th>After</th></tr>
+<tr><td>wrap lines into one</td><td>pick, Wrap: inputs and outputs found from what the lines read and make</td><td>Scratch’s My Blocks, Blender’s node groups, Unreal’s macros and functions</td></tr>
+<tr><td>inputs of any kind</td><td>an event, a value, a number, a curve, a state</td><td>Niagara’s dynamic inputs; functions taking functions</td></tr>
+<tr><td>outputs</td><td>values and events (and states) the rest of the behaviour reads</td><td>a node group’s outputs</td></tr>
+<tr><td>its own memory</td><td>each use keeps its own values (streak)</td><td>an instance of a Blueprint function’s locals; a rack today</td></tr>
+<tr><td>the library</td><td>only wrapped phrases, written in the grammar, opened and edited like your own</td><td>Blender’s asset library of node groups</td></tr>
+</table>
+<p class="lead" style="margin-top:16px">Underneath, a wrapped phrase is what the engine already calls an expression: a group of nodes with inputs, outputs and knobs (<code>ExpressionDefinition</code>), now written by wrapping rules rather than by hand, and taking events and curves as inputs as well as levels.</p>
+</body></html>
