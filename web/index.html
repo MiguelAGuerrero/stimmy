@@ -104,6 +104,10 @@
       #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #sceneView { position: relative; flex: 1; min-height: 0; }
       /* The scene has voices, and the browser waits for a first touch to let them sound (web/audio/voices.ts). */
+      /* Edit shows the scene plain; this shows its effects (docs/effects-plan.md). */
+      #effectsShown { position: absolute; right: var(--s3); top: var(--s3); z-index: 2; display: flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s3); font-size: var(--t-body); color: var(--dim); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 20px; }
+      #effectsShown[hidden] { display: none; }
+      #effectsShown[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
       #hearHint { position: absolute; left: 50%; bottom: var(--s4); z-index: 2; transform: translateX(-50%); padding: var(--s2) var(--s3); font-size: var(--t-body); color: var(--text); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 999px; pointer-events: none; white-space: nowrap; }
       /* Pick (ui/pick.ts): a touch inspects the component under it. */
       .pick-banner { position: absolute; left: var(--s3); right: var(--s3); top: var(--s3); z-index: 3; display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s1) 0 var(--s3); border-radius: 20px; background: #26306ae6; color: #dfe4ff; font-size: 12.5px; }
@@ -1715,6 +1719,7 @@
       </nav>
       <div id="sceneView">
           <div id="hearHint" hidden>Tap anywhere to hear the scene</div>
+        <button type="button" id="effectsShown" aria-pressed="false" title="Show what the scene's effects make of it. Play always shows them" hidden></button>
         <canvas id="view" aria-label="The scene: in Edit, touch something to choose it and edit it; in Play, touch to play"></canvas>
         <section id="looper" aria-label="The pad: play, loop and bend"></section>
         <section id="patch" class="graph-sheet" data-panel="graph" aria-label="Graph" hidden></section>

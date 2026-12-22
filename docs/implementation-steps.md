@@ -2645,11 +2645,33 @@ Checked: type check, 551 tests, build. On an emulated iPhone 13: a ring of 12 fi
 
 Checked: type check, 553 tests, build. On an emulated iPhone 13: a ring of petals with *fading on* (size 30, hue 20) shaded across the cells and the ring; *the first*, a copy touched in the scene put in, two cells tapped, "every 2nd? Use it" taken and the group renamed; its copies swapped for stars; copy 1 touched, its cascade, and a group made from it; no page errors.
 
+### Step 182: a scene's root, and the kaleidoscope (docs/effects-plan.md, step 1; the owner: "take a basic shape, a basic output, and then perform a final kaleidoscope effect", live, and Edit plain by default)
+
+- **Effect kinds** are data in the library (`src/library/effects.ts`), as component kinds are: the kaleidoscope's folds, turn, zoom, centre and mix. An entity's `effects` give it a property a knob (`mirror.angle`), so links, mappings and lanes move them.
+- **The root**: a scene names one of its entities as `root`; it has no components, and its effects act on the finished picture. Only a root may have effects so far. What a hand does to any entity reaches it.
+- **Drawn** by `web/render/effects.ts`: nothing to do, the scene is drawn as before; else into a picture off screen, a pass an effect. The wedge repeated is shown in its own place.
+- **Edit shows the scene plain**, with an Effects button in the scene's corner; Play always shows them. The root is a chip in the focus bar, its knobs lanes in the Scene drawer.
+- **Scene Kaleidoscope**: eleven petals and a circle; a hold turns the wedge over them, a tap draws the picture nearer.
+
+Not yet: adding an effect in the editor, so scenes of one's own have none; the tray's drivers do not offer an effect's knobs as targets of a touch in the scene.
+
+Checked: type check, tests, build. In a browser (WebGL): one, two and three passes that change nothing are the plain picture to the pixel; the fold the same each sixth of a turn; the wedge in its own place. On an emulated iPhone 13: Edit plain, the button, the root's lanes, a hold and its release in Play, no page errors. Not checked: WebGPU, which this machine's software GPU cannot run, and speed on a phone.
+
+### Step 183: a kaleidoscope on scenes of one's own (docs/effects-plan.md, step 4 for the whole scene; built before trails and bloom, so effects are tried on one's own shapes first)
+
+- **Every scene of one's own has a root** (`rooted`, `web/scenes/mine.ts`): a new one is made with it, and one kept before is given it as it is read.
+- **In the focus bar**: ＋ Effect (or *Effects · 1*) goes to the whole scene; ＋ kaleidoscope adds one and opens it: its knobs as sliders, on and off, a bin, and ◂ ▸ from two. *shapes* goes back. All of it is undone and kept as any edit.
+- **It arrives played**: "hold turns it" and "tap zooms it", links a chip each switches (`web/ui/effect-edits.ts`). The clock that turns it is there only while a link reads it, so a scene with none can rest.
+- **Shown while worked on**: choosing the whole scene shows the effects, choosing a shape hides them, unless the eye was used.
+- Effects' names and knobs are in the list a kept scene may use (`test/kept-names.json`).
+
+Checked: type check, tests, build. On an emulated iPhone 13 (WebGL): a scene kept with no root opened, a kaleidoscope added, 10 folds typed, a link switched off and undone, a hold in Play, back to its shapes with the effects hidden, kept over a reload, taken off; no page errors. Not checked: WebGPU, and speed on a phone.
+
 ## Not built yet, or open
 
 | Item | Status |
 |---|---|
-| Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | Proposed, with a live mockup (docs/mockups/effects.html). Not built |
+| Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | The kaleidoscope on a whole scene built (step 182), and added to scenes of one's own (step 183). Not yet: trails, bloom, effects on less than the scene |
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |

@@ -14,8 +14,9 @@ import * as THREE from "three/webgpu";
 import type { Patch, State } from "../src/core/index.ts";
 import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { drawScene } from "./render/draw.ts";
+import { createPicture, effectsNow, type EffectNow } from "./render/effects.ts";
 import { createHand } from "./ui/hand.ts";
-import { decorateIcons } from "./ui/icons.ts";
+import { decorateIcons, icon } from "./ui/icons.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
@@ -40,7 +41,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from 
 import { deleteMine, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -84,6 +85,8 @@ const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 // them, and a transparent canvas would show each square as a box against the
 // page's own background.
 let renderer = makeRenderer();
+/** The scene drawn, and its root's effects done to it (render/effects.ts). */
+let picture = createPicture(renderer);
 
 /**
  * The renderer, set to recover if the GPU is lost. Phones drop a backgrounded
@@ -106,6 +109,7 @@ async function recoverRenderer(lost: THREE.WebGPURenderer, api: string): Promise
   if (lost !== renderer) return;
   if (api === "WebGL") await new Promise((resolve) => canvas.addEventListener("webglcontextrestored", resolve, { once: true }));
   try {
+    picture.dispose();
     lost.dispose();
   } catch {
     // Its context is gone: there may be nothing left to free.
@@ -113,6 +117,7 @@ async function recoverRenderer(lost: THREE.WebGPURenderer, api: string): Promise
   const made = makeRenderer();
   await made.init();
   renderer = made;
+  picture = createPicture(renderer);
   document.body.dataset.gpuRecovered = String(Number(document.body.dataset.gpuRecovered ?? 0) + 1);
   laidOut = "";
   resize();
@@ -214,7 +219,7 @@ showHistory();
 // The app reads the inputs the scene defines, never a fixed list (docs/signals-plan.md).
 useInputs(world.inputs);
 /** The entity the inspector, the racks panel and the keys act on. */
-let selected = Object.keys(world.entities)[0]!;
+let selected = Object.keys(world.entities).find((name) => name !== world.root) ?? Object.keys(world.entities)[0]!;
 /** The focus bar under the scene (ui/focus.ts): made once the scene view is; what a touch in Edit chooses. */
 let focusBar: FocusBar | undefined;
 // The selected entity as it runs, for the debug panel; refreshed when it is
@@ -322,6 +327,8 @@ function shapeThings(): Thing[] {
   const groups = new Set<string>();
   const { tap, hold } = BINDINGS.touch;
   for (const [name, live] of Object.entries(world.entities)) {
+    // The root is no shape: it hears what the others are given (`signalsNow`).
+    if (name === world.root) continue;
     if (!live.hears.includes(tap) && !live.hears.includes(hold)) continue;
     const copy = world.copies[name];
     if (copy === undefined) {
@@ -390,10 +397,12 @@ function signalsNow(): Signal[] {
     for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
     // What it hears: its parameters, and what its feeds read (a tap, a hold).
     for (const input of GESTURES) {
-      if (!live.hears.includes(input)) continue;
+      const root = world.root !== undefined && world.entities[world.root]!.hears.includes(input);
+      if (!live.hears.includes(input) && !root) continue;
       const value = hand.read(name, input);
       if (name === selected) handNow[input] = value;
-      signals.push({ input, value, to: [name] });
+      // The root stands for the whole scene, so it hears a hand anywhere in it.
+      signals.push({ input, value, to: root && name !== world.root ? [name, world.root!] : [name] });
     }
   }
   for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
@@ -508,7 +517,7 @@ function frame(now: number): void {
       drawing.sync(world, shownInScene);
       voices.sync(world, heardInScene);
       hearHint.hidden = !voices.waiting;
-      renderer.render(stage, camera);
+      picture.render(stage, camera, rootEffects());
       markSelection();
       showData(0);
     }
@@ -563,7 +572,7 @@ function frame(now: number): void {
   drawing.sync(world, shownInScene);
   voices.sync(world, heardInScene);
   hearHint.hidden = !voices.waiting;
-  renderer.render(stage, camera);
+  picture.render(stage, camera, rootEffects());
   markSelection();
   looper.update();
   const t2 = performance.now();
@@ -660,6 +669,31 @@ let inspector: Inspector | undefined;
 let hierarchy: Hierarchy | undefined;
 /** Entities hidden from the scene view while editing, with everything under them. */
 const hidden = new Set<string>();
+// Edit shows the scene plain, since a touch lands on the real shapes, not on what an effect makes of them;
+// the button in the scene's corner, or the root's eye in the Hierarchy, shows its effects.
+if (world.root !== undefined) hidden.add(world.root);
+const effectsButton = document.querySelector<HTMLButtonElement>("#effectsShown")!;
+/** The effects were shown because the whole scene was chosen, not by its button: hidden again when something in it is. */
+let effectsLent = false;
+/** How many entities the scene holds besides its root. */
+const shapesCount = () => Object.keys(world.entities).length - (world.root === undefined ? 0 : 1);
+effectsButton.addEventListener("click", () => setHidden(world.root!, !hidden.has(world.root!)));
+/** The effects button as it is now: only in Edit, and only on a scene whose root has effects. */
+function placeEffectsButton(): void {
+  const root = world.root;
+  effectsButton.hidden = root === undefined || shell.mode !== "edit" || !shell.showing("scene") || Object.keys(world.entities[root]!.definition.effects ?? {}).length === 0;
+  if (root === undefined) return;
+  const on = !hidden.has(root);
+  effectsButton.setAttribute("aria-pressed", String(on));
+  effectsButton.replaceChildren(icon(on ? "eye" : "eyeOff"), "Effects");
+}
+/** Hide an entity in Edit, or show it again. */
+function setHidden(name: string, hide: boolean): void {
+  if (name === world.root) effectsLent = false;
+  if (hide) hidden.add(name);
+  else hidden.delete(name);
+  showPanels();
+}
 /** Whether the scene view draws an entity: in Play every one; in Edit, not one hidden or under one hidden. */
 function shownInScene(name: string): boolean {
   if (shell.mode === "play") return true;
@@ -679,10 +713,18 @@ function liveCount(template: string, spawner: string): string {
   });
   return `${lit} / ${live.size}`;
 }
+/** The root's effects to do to the picture now: in Edit, none while it is hidden. */
+const rootValues: Record<string, number> = {};
+function rootEffects(): readonly EffectNow[] {
+  const root = world.root;
+  if (root === undefined || !shownInScene(root)) return [];
+  return effectsNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, LIBRARY);
+}
 /** What the editor calls an entity. */
 const labelOf = (name: string) => world.entities[name]!.label ?? name;
 /** Build the panels for the selected entity. */
 function showPanels(): void {
+  placeEffectsButton();
   // A thumb held on a slider keeps its panel: the entity is rebuilt under it as it moves, the panels once it is let go of.
   if (dragging()) return whenSettled(showPanels);
   tray?.render();
@@ -693,11 +735,7 @@ function showPanels(): void {
   hierarchy = renderHierarchy(hierarchyRows, world, selected, hidden, {
     registry: LIBRARY,
     select,
-    setHidden: (name, hide) => {
-      if (hide) hidden.add(name);
-      else hidden.delete(name);
-      showPanels();
-    },
+    setHidden,
   });
   const name = selected;
   const modulation = modulations(name, live, LIBRARY);
@@ -716,10 +754,8 @@ function showPanels(): void {
             select(picked);
           },
           setHidden: (which, hide) => {
-            if (hide) hidden.add(which);
-            else hidden.delete(which);
             closeCrumbMenu();
-            showPanels();
+            setHidden(which, hide);
           },
         }, true),
         moved: () => {
@@ -937,6 +973,7 @@ const shell = attachShell(document.body, arrivingMode() ?? sceneArrived?.mode ??
     showPatch();
   }
   needsDraw = true;
+  placeEffectsButton();
   resize();
 });
 document.querySelector("#selected")!.textContent = labelOf(selected);
@@ -1627,7 +1664,7 @@ function markSelection(): void {
   placeTray();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
   const component = phone.matches && shell.showing("inspector") ? componentInView(selected) : undefined;
-  const on = shell.mode === "edit" && shell.showing("scene") && shownInScene(selected) && (Object.keys(world.entities).length > 1 || component !== undefined);
+  const on = shell.mode === "edit" && shell.showing("scene") && selected !== world.root && shownInScene(selected) && (shapesCount() > 1 || component !== undefined);
   if (!on) {
     selectionMark.hidden = true;
     markShown = "";
@@ -1698,7 +1735,7 @@ focusBar = attachFocus({
   definition: () => world.entities[selected]!.definition,
   where: () => {
     const scene = document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected);
-    return Object.keys(world.entities).length > 1 ? [scene, labelOf(selected)] : [scene];
+    return selected === world.root || shapesCount() > 1 ? [scene, labelOf(selected)] : [scene];
   },
   change: (definition) => {
     try {
@@ -1711,9 +1748,11 @@ focusBar = attachFocus({
   announce: (text) => say(text),
   remove: (name) => removeComponent(selected, name),
   others: () => Object.keys(world.entities)
-    .filter((name) => name !== selected && world.copies[name] === undefined && world.entities[name]!.parent === undefined)
+    .filter((name) => name !== selected && name !== world.root && world.copies[name] === undefined && world.entities[name]!.parent === undefined)
     .slice(0, 8)
-    .map((name) => ({ name, label: labelOf(name) })),
+    // From the whole scene, back to what is in it.
+    .map((name) => ({ name, label: shapesCount() === 1 ? "shapes" : labelOf(name) })),
+  root: () => (world.root === undefined ? undefined : { name: world.root, effects: Object.keys(world.entities[world.root]!.definition.effects ?? {}).length }),
   chooseEntity: (name) => select(name),
   part: (component) => {
     const live = world.entities[selected]!;
@@ -2093,6 +2132,12 @@ await renderer.init();
 function select(name: string): void {
   if (name === selected) return;
   selected = name;
+  // Effects are worked on by seeing them; shapes, by seeing where they are.
+  if (name === world.root && hidden.delete(name)) effectsLent = true;
+  else if (name !== world.root && effectsLent) {
+    hidden.add(world.root!);
+    effectsLent = false;
+  }
   focusBar?.set({ at: "none" });
   // Lanes are armed on one entity: choosing another puts them down.
   if (lanesArmed.targets.length > 0 && lanesArmed.entity !== name) {
@@ -2128,7 +2173,7 @@ attachGestures(canvas, acts.hand, {
     let hit: string | undefined;
     let nearest = Infinity;
     for (const [name, live] of Object.entries(world.entities)) {
-      if (!shownInScene(name)) continue;
+      if (name === world.root || !shownInScene(name)) continue;
       const reach = Math.max(reachNow(name) + 12, 44);
       const at = world.placed[name]!;
       const distance = Math.hypot(x - centre.x - at.x, y - centre.y - at.y);

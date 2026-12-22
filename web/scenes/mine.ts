@@ -40,7 +40,7 @@ export function mineScenes(): Record<string, MineEntry> {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return {};
-    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, scene: broughtForward(entry.scene) }]));
+    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, scene: rooted(broughtForward(entry.scene)) }]));
   } catch {
     return {};
   }
@@ -60,9 +60,28 @@ export const CANVAS: EntityDefinition = {
   exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
 };
 
-/** A blank scene: the canvas in the middle. */
+/** The scene as a whole: what a hand does anywhere in it, and no effects yet (docs/effects-plan.md). */
+const WHOLE: EntityDefinition = {
+  effects: {},
+  properties: {},
+  nodes: {},
+  links: [],
+  feeds: PLAYED,
+  exposes: { properties: [], events: {}, parameters: PLAYED_PARAMETERS },
+};
+
+/** The scene with a root, for effects to be added to: a scene kept before there were roots is given one as it is read, and one that names a root it lost, that root. */
+export function rooted(scene: SceneDefinition): SceneDefinition {
+  if (typeof scene.entities !== "object" || scene.entities === null) return scene;
+  if (scene.root !== undefined && Object.hasOwn(scene.entities, scene.root)) return scene;
+  let root = scene.root ?? "scene";
+  while (Object.hasOwn(scene.entities, root) || Object.hasOwn(scene.templates ?? {}, root)) root += "~";
+  return { ...scene, root, entities: { ...scene.entities, [root]: { definition: WHOLE, racks: [], position: { x: 0, y: 0 }, label: "whole scene" } } };
+}
+
+/** A blank scene: the canvas in the middle, and the root. */
 export function blankScene(): SceneDefinition {
-  return { inputs: DEFAULT_INPUTS, entities: { canvas: { definition: CANVAS, racks: [], position: { x: 0, y: 0 } } } };
+  return rooted({ inputs: DEFAULT_INPUTS, entities: { canvas: { definition: CANVAS, racks: [], position: { x: 0, y: 0 } } } });
 }
 
 /** A new blank scene, kept, and its name; "Scene 1", "Scene 2" … for its label. */

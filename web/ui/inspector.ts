@@ -778,7 +778,9 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     refresh();
     if (addFolder !== undefined) requestAnimationFrame(() => reveal(addFolder!));
   });
-  bar.append(addButton);
+  // A scene's root holds effects, no shapes (docs/effects-plan.md).
+  const holdsShapes = definition.effects === undefined;
+  if (holdsShapes) bar.append(addButton);
   const find = iconButton("zoomIn", "Find a property", "icon-button find");
   const field = el("input", "lane-search");
   Object.assign(field, { type: "search", placeholder: "Find a property", autocomplete: "off", spellcheck: false, value: search });
@@ -975,7 +977,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     list.append(built.element);
     folders.push({ element: built.element, id, sections: [], sectionsCount: 0, foot: true });
   }
-  {
+  if (holdsShapes) {
     const built = buildFolder("arr:+", "add", "Add from the library", false, { line: "shapes, arrangements, compositions" });
     built.element.classList.add("arrangement-folder");
     built.body.append(addPanel(composing));
@@ -984,7 +986,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     folders.push({ element: built.element, id: "arr:+", sections: [], sectionsCount: 0, foot: true });
   }
   if (loose.length > 0) {
-    const built = buildFolder("folder:", "param", Object.keys(components).length === 0 ? "properties" : "its own", plan.length === 0);
+    const built = buildFolder("folder:", "param", definition.effects !== undefined ? "effects" : Object.keys(components).length === 0 ? "properties" : "its own", plan.length === 0);
     const section = el("div", "sec");
     const body = el("div", "sec-body");
     section.append(body);

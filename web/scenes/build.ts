@@ -50,6 +50,21 @@ export function turning(id: string, rate: string | number): Nodes {
 }
 
 /**
+ * `turns`: degrees that drift slowly, faster the longer a hold is held (heat)
+ * and with a build-up (build): what turns a kaleidoscope, here and wherever
+ * one is added (web/ui/effect-edits.ts).
+ */
+export const TURNS: Nodes = {
+  held: { op: "multiply", a: "heat", b: 0.14 },
+  hurry: { op: "multiply", a: "build", b: 0.1 },
+  pushed: { op: "add", a: "held", b: "hurry" },
+  // Turns a second.
+  pace: { op: "add", a: "pushed", b: 0.006 },
+  ...turning("wheel", "pace"),
+  turns: { op: "multiply", a: "wheel", b: 360 },
+};
+
+/**
  * `id.x` and `id.y`: a point on a circle of `radius` (a node or a number),
  * `phase` cycles round (plus `offset`, a share of a turn), from the centre.
  * Five nodes a point: the core has no sine and cosine, only a wave from 0 to

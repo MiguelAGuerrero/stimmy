@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene } from "../src/scene/index.ts";
-import { blankScene, broughtForward, deleteMine, isMine, mineScenes, newMine, renameMine, restoreMine, saveMine } from "../web/scenes/mine.ts";
+import { blankScene, CANVAS, broughtForward, deleteMine, isMine, mineScenes, newMine, renameMine, restoreMine, saveMine } from "../web/scenes/mine.ts";
 
 const kept = new Map<string, string>();
 Object.assign(globalThis, {
@@ -14,7 +14,8 @@ Object.assign(globalThis, {
 
 test("a blank scene runs, with nothing to see and what a tap, a hold and a build-up give", () => {
   const scene = createScene(blankScene(), LIBRARY);
-  assert.deepEqual(Object.keys(scene.entities), ["canvas"]);
+  assert.deepEqual(Object.keys(scene.entities), ["canvas", "scene"]);
+  assert.equal(scene.root, "scene", "and the scene as a whole, for effects");
   assert.equal(Object.keys(scene.entities.canvas!.definition.components ?? {}).length, 0);
 });
 
@@ -45,7 +46,7 @@ test("new scenes are kept, numbered and labelled in turn; saved, renamed and del
 
 test("a scene kept with a spiral's old angle opens still, as the seeds it was; a spiral of today's is left as it is", () => {
   const scene = blankScene();
-  const withSteps = (steps: readonly object[]) => ({ ...scene, entities: { canvas: { ...scene.entities.canvas!, definition: { ...scene.entities.canvas!.definition, arrangements: { s: { count: 12, steps, each: { dot: { use: "circle" } } } } } } } }) as typeof scene;
+  const withSteps = (steps: readonly object[]) => ({ ...scene, entities: { ...scene.entities, canvas: { ...scene.entities.canvas!, definition: { ...scene.entities.canvas!.definition, arrangements: { s: { count: 12, steps, each: { dot: { use: "circle" } } } } } } } }) as typeof scene;
   const old = withSteps([{ use: "spiral", knobs: { spread: 10, angle: 140 } }]);
   assert.throws(() => createScene(old, LIBRARY), /no knob "angle"/);
   kept.set("stimmy.mine", JSON.stringify({ "mine-1": { label: "Old", scene: old, changed: 1 } }));
@@ -62,9 +63,23 @@ test("no entry, knob or property a kept scene may use has gone from the library"
   const names = (): string[] => [
     ...Object.entries(LIBRARY.entries!).flatMap(([name, entry]) => [`entry ${name}`, ...Object.keys(entry.knobs ?? {}).map((knob) => `entry ${name}.${knob}`)]),
     ...Object.entries(LIBRARY.expressions!).flatMap(([name, use]) => [`expression ${name}`, ...Object.keys(use.knobs ?? {}).map((knob) => `expression ${name}.${knob}`)]),
+    ...Object.entries(LIBRARY.effects!).flatMap(([name, kind]) => [`effect ${name}`, ...Object.keys(kind.properties).map((property) => `effect ${name}.${property}`)]),
     ...Object.entries(LIBRARY.components!).flatMap(([name, kind]) => [`kind ${name}`, ...Object.keys(kind.properties).map((property) => `kind ${name}.${property}`)]),
   ];
   const listed = JSON.parse(readFileSync(new URL("./kept-names.json", import.meta.url), "utf8")) as string[];
   const now = new Set(names());
   assert.deepEqual(listed.filter((name) => !now.has(name)), []);
+});
+
+test("a scene kept before there were roots is given one as it is read, and keeps its own once it has effects", () => {
+  kept.clear();
+  const at = { x: 0, y: 0 };
+  const old = { entities: { canvas: { definition: CANVAS, racks: [], position: at }, scene: { definition: CANVAS, racks: [], position: at } } };
+  assert.equal(saveMine("mine-1", old), undefined);
+  const read = mineScenes()["mine-1"]!.scene;
+  assert.equal(read.root, "scene~", "a name nothing has");
+  assert.deepEqual(read.entities.canvas, old.entities.canvas);
+  createScene(read, LIBRARY);
+  saveMine("mine-1", read);
+  assert.deepEqual(mineScenes()["mine-1"]!.scene, read, "once");
 });

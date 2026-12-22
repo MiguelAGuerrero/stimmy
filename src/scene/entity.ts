@@ -283,6 +283,20 @@ export interface ComponentUse {
   readonly made?: string;
 }
 
+/** A kind of effect on a picture already drawn (a kaleidoscope): its knobs, as a component kind's properties (docs/effects-plan.md). */
+export interface EffectKind {
+  readonly about: string;
+  readonly properties: Readonly<Record<string, PropertyKind>>;
+}
+
+/** One effect in use: its kind, and the rests and ranges it changes. */
+export interface EffectUse {
+  readonly kind: string;
+  /** Switched off: its knobs are there, and it is not done. A renderer reads this; the engine does not. */
+  readonly off?: boolean;
+  readonly properties?: Readonly<Record<string, Partial<Property>>>;
+}
+
 /**
  * A block of components, nodes and links made `count` times
  * (docs/visuals-gaps.md, point 1). Each copy's names get the block's name
@@ -322,6 +336,12 @@ export interface EntityDefinition {
    * definition, so an editor can change them and expand it again.
    */
   readonly arrangements?: Readonly<Record<string, ArrangementRoot>>;
+  /**
+   * Effects on its picture once drawn, by name, in the order they are done
+   * (docs/effects-plan.md): each knob a property, "<effect>.<property>".
+   * Only a scene's root has them so far: there they act on the whole picture.
+   */
+  readonly effects?: Readonly<Record<string, EffectUse>>;
   /** Properties of its own, besides its components'. */
   readonly properties: Readonly<Record<string, Property>>;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
@@ -375,6 +395,8 @@ export interface Registry {
   readonly expressions?: Readonly<Record<string, ExpressionDefinition>>;
   /** Component kinds, as data: what an entity can be made of. */
   readonly components?: Readonly<Record<string, ComponentKind>>;
+  /** Effect kinds, as data: what can be done to a picture once drawn. */
+  readonly effects?: Readonly<Record<string, EffectKind>>;
   /** What every component has besides its kind's properties: its place. */
   readonly place?: Readonly<Record<string, PropertyKind>>;
   /** Library entries, as data: named steps, shapes and compositions that arrangements use (src/scene/arrange.ts). */
@@ -519,6 +541,33 @@ function buildMapping(use: MappingUse, name: string): Rack {
   return { nodes, links };
 }
 
+/** An effect as it is used, its knobs with what its use changes. */
+export function effectProperties(use: EffectUse, registry: Registry): Record<string, PropertyKind> {
+  const kinds = registry.effects ?? {};
+  const kind = Object.hasOwn(kinds, use.kind) ? kinds[use.kind] : undefined;
+  if (kind === undefined) throw new Error(`no effect kind is called "${use.kind}"`);
+  const out: Record<string, PropertyKind> = { ...kind.properties };
+  for (const [key, changed] of Object.entries(use.properties ?? {})) {
+    if (!Object.hasOwn(kind.properties, key)) throw new Error(`the effect ${use.kind} has no property "${key}"`);
+    out[key] = { ...kind.properties[key]!, ...changed };
+  }
+  return out;
+}
+
+/** The properties an entity's effects give it, named "<effect>.<property>". */
+function propertiesOfEffects(definition: EntityDefinition, registry: Registry): Record<string, Property> {
+  const out: Record<string, Property> = {};
+  for (const [name, use] of Object.entries(definition.effects ?? {})) {
+    if (Object.hasOwn(definition.components ?? {}, name)) throw new Error(`"${name}" is both a component and an effect`);
+    for (const [key, kind] of Object.entries(effectProperties(use, registry))) {
+      const id = `${name}.${key}`;
+      if (Object.hasOwn(definition.properties, id)) throw new Error(`the property "${id}" is both its own and its effect's`);
+      out[id] = { rest: kind.rest, ...(kind.range === undefined ? {} : { range: kind.range }), ...(kind.maxRate === undefined ? {} : { maxRate: kind.maxRate }) };
+    }
+  }
+  return out;
+}
+
 /** A component's kind, from the registry. */
 export function componentKind(use: ComponentUse, registry: Registry): ComponentKind {
   const kinds = registry.components ?? {};
@@ -654,12 +703,14 @@ export function lookOf(definition: EntityDefinition): string | undefined {
 
 /**
  * `definition` with the property `name` set to `property`: in the component
- * it belongs to ("disc.radius" changes the disc's), else among its own.
+ * or effect it belongs to ("disc.radius" changes the disc's), else among its own.
  */
 export function withProperty(definition: EntityDefinition, name: string, property: Property): EntityDefinition {
   const dot = name.indexOf(".");
   const component = dot < 0 ? undefined : name.slice(0, dot);
   const use = component === undefined || !Object.hasOwn(definition.components ?? {}, component) ? undefined : definition.components![component]!;
+  const effect = component === undefined || !Object.hasOwn(definition.effects ?? {}, component) ? undefined : definition.effects![component]!;
+  if (effect !== undefined) return { ...definition, effects: { ...definition.effects, [component!]: { ...effect, properties: { ...effect.properties, [name.slice(dot + 1)]: property } } } };
   if (use === undefined) return { ...definition, properties: { ...definition.properties, [name]: property } };
   const key = name.slice(dot + 1);
   const components = { ...definition.components, [component!]: { ...use, properties: { ...use.properties, [key]: property } } };
@@ -692,7 +743,7 @@ export function instantiate(written: EntityDefinition, assigned: readonly string
     if (!Object.hasOwn(available, name)) throw new Error(`the entity has no rack "${name}"`);
   }
   checkNesting(definition);
-  const fromComponents = propertiesOfComponents(definition, registry);
+  const fromComponents = { ...propertiesOfComponents(definition, registry), ...propertiesOfEffects(definition, registry) };
   const base: Entity = {
     patch: { properties: { ...fromComponents, ...definition.properties }, nodes: buildNodes(definition.nodes, registry), links: definition.links },
     exposes: { ...definition.exposes, properties: [...Object.keys(fromComponents), ...definition.exposes.properties] },
