@@ -224,7 +224,7 @@ const makesStep = (made: Any): made is Step => isSetStep(made) || isMoveStep(mad
 /** The component kind of an unseen pivot: what a copy whose place moves holds is nested in it (src/library/components.ts). */
 export const PIVOT = "pivot";
 
-interface Frame {
+export interface Frame {
   readonly x: number;
   readonly y: number;
   readonly angle: number;
@@ -1179,6 +1179,8 @@ export interface Slots {
   readonly slots: GuidePoint[];
   /** The guides of the paths nested in the group's copies (a ring of spirals: each spiral's), in the group's frame. */
   readonly lines: GuidePoint[][];
+  /** Every nested path, wherever a copy put it: the names down to it, the copies it is in (1 on, outer first), its frame and its own guide. */
+  readonly paths: { readonly inner: readonly string[]; readonly chain: readonly number[]; readonly frame: Frame; readonly lines: GuidePoint[][] }[];
 }
 
 /**
@@ -1192,7 +1194,7 @@ export interface Slots {
  */
 export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly string[]): Slots {
   const { parent: _parent, layer: _layer, path, ...made } = root;
-  const out: Slots = { slots: [], lines: [], ...(at === undefined ? {} : { copies: [] }) };
+  const out: Slots = { slots: [], lines: [], paths: [], ...(at === undefined ? {} : { copies: [] }) };
   const making = (functions: Functions): Making => makingFor(registry, "slots", root, functions);
   const placing = making(FUNCTIONS);
   const steady = making(STEADY);
@@ -1237,8 +1239,11 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
       for (const [key, child] of Object.entries(arrangement.each)) walk(child, copy.frame, copy.env, depth + 1, [...keys, key], [...chain, i + 1]);
     }
     // A nested path's guide, where this copy put it; the top one is the group's own guide.
-    if (depth > 0 && count >= 2 && !steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false)) {
-      out.lines.push(...linesThrough((index) => local(index, 0.5, steady).frame, count, 8));
+    if (depth > 0) {
+      const guided = count >= 2 && !steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
+      const lines = guided ? linesThrough((index) => local(index, 0.5, steady).frame, count, 8) : [];
+      out.lines.push(...lines);
+      out.paths.push({ inner: keys, chain, frame, lines });
     }
   };
   try {

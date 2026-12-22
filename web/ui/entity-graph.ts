@@ -372,6 +372,8 @@ export interface Knob {
   readonly rests?: readonly number[];
   readonly min?: number;
   readonly max?: number;
+  /** It goes round, as an angle does: a motion may take it on for ever (where a ring starts). */
+  readonly wraps?: boolean;
 }
 
 /** A page of knobs: a component's. */
@@ -415,6 +417,7 @@ export function knobPages(live: LiveEntity, registry: Registry, everyPlace = fal
         property: id, component, label: property.label ?? key, type: property.type, rest: property.rest,
         ...(property.about === undefined ? {} : { about: property.about }),
         ...(property.range === undefined ? {} : { min: property.range.min, max: property.range.max }),
+        ...(property.wraps === true ? { wraps: true } : {}),
       });
     }
     return { component, kind: use.kind, knobs };

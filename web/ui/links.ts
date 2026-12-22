@@ -33,7 +33,7 @@ export type Driver =
   | { readonly kind: "copy"; readonly use: Pick<BehaviourUse, "behaviour" | "in" | "knobs"> };
 
 /** The library's motions the tray offers, in its order: `follows`, `ramp`, `accumulates` and `eases` are building blocks, not motions. */
-export const MOTIONS = ["breathes", "tremble", "pulse", "swell", "drives", "swing", "tint"] as const;
+export const MOTIONS = ["spins", "breathes", "tremble", "pulse", "swell", "drives", "swing", "tint"] as const;
 
 /** The private input one sound gives a word on, so a link can hear that sound alone. */
 export const soundInput = (id: string, word: string) => `${word} of sound ${id}`;
@@ -46,7 +46,7 @@ export interface Defaults {
 }
 
 /** How far a motion moves a property at first: a share of its rest (a length) or of its range. */
-const SHARE: Readonly<Record<string, number>> = { breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, drives: 0.3, follows: 0.5, swing: 1, tint: 1 };
+const SHARE: Readonly<Record<string, number>> = { spins: 0.1, breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, drives: 0.3, follows: 0.5, swing: 1, tint: 1 };
 
 /** A behaviour's expression, its inputs and its knobs, for a driver on `component`; undefined where it cannot be played. */
 export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "behaviour" | "in" | "knobs"> | undefined {
@@ -59,6 +59,9 @@ export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "b
   }
   const by = driver.by;
   switch (driver.motion) {
+    case "spins":
+      // On its own it never stops; played, it goes while it is.
+      return by === undefined ? { behaviour: "spins" } : { behaviour: "spins", in: { speed: by } };
     case "breathes":
       return { behaviour: "breathes" };
     case "tremble":
@@ -95,7 +98,7 @@ const COLOURED = new Set(["swing", "tint"]);
  * What a motion moves on a whole shape (docs/mockups/links.html, "What a
  * touch on a whole shape moves"): its size, or for a glow its brightness; a
  * tremble shakes a line's width and a glow's spread; swing and tint, its
- * colour; drives turns what shows its turn. A path (a whole group) has no usual property:
+ * colour; drives turns what shows its turn, and spins turns anything. A path (a whole group) has no usual property:
  * nothing is chosen for it, and the person is asked. Breathing also lifts the brightness of a glow hung on it. `knobs`
  * are the entity's, by component; `children` the components hung on it.
  */
@@ -106,7 +109,7 @@ export function usualProperties(behaviour: string, component: string, kind: stri
     const colour = own.find((knob) => knob.type === "colour");
     if (colour !== undefined) return [colour];
   }
-  if (behaviour === "drives" && TURNS.has(kind)) {
+  if (behaviour === "spins" || (behaviour === "drives" && TURNS.has(kind))) {
     const turn = own.find((knob) => knob.type === "angle");
     if (turn !== undefined) return [turn];
   }
@@ -122,12 +125,23 @@ export function usualProperties(behaviour: string, component: string, kind: stri
   return out;
 }
 
+/** Whether a property goes round: a motion may take it on for ever, and it comes back to where it was. */
+export const goesRound = (knob: Knob): boolean => knob.type === "angle" || knob.wraps === true;
+
+/** Whether a motion has something to do on a property: a spin only on what goes round, a swing on an angle, a tint on a colour. */
+export function suits(behaviour: string, knob: Knob): boolean {
+  if (behaviour === "spins") return goesRound(knob);
+  if (behaviour === "swing") return knob.type === "angle" || knob.type === "colour";
+  if (behaviour === "tint") return knob.type === "colour";
+  return true;
+}
+
 /**
  * Which output of a motion moves `knob`, when not its first. A drive's place
  * grows for as long as it goes, which suits only a turn, as it goes round; what
  * has limits (a size, a glow) moves with its speed, so it settles back.
  */
-export const outputFor = (behaviour: string, knob: Knob): { from?: string } => (behaviour === "drives" && knob.type !== "angle" ? { from: "speed" } : {});
+export const outputFor = (behaviour: string, knob: Knob): { from?: string } => (behaviour === "drives" && !goesRound(knob) ? { from: "speed" } : {});
 
 /** The moves that make a motion move `knob` at its starting amount. */
 export function movesOn(behaviour: string, knob: Knob): BehaviourMove[] {
@@ -143,8 +157,12 @@ export function movesOn(behaviour: string, knob: Knob): BehaviourMove[] {
   return [{ to: knob.property, ...outputFor(behaviour, knob), scale: startingAmount(behaviour, knob) }];
 }
 
-/** What an amount on `knob` is a share of: its rest if it is a length that has one, a whole turn for an angle, else its range. */
+/** What an amount on `knob` is a share of: its rest if it is a length that has one, a whole turn for an angle (once round, 1, for what else goes round), else its range. */
 function baseOf(knob: Knob): number {
+  // Times, not lengths: a share of the size it is.
+  if (knob.property.endsWith(".scale")) return knob.rest > 0 ? knob.rest : 1;
+  // A place has no ends and is often 0: a share of a hand's breadth.
+  if (knob.type === "length" && knob.max === undefined) return Math.max(Math.abs(knob.rest), 60);
   if (knob.type === "length" && knob.rest > 0) return knob.rest;
   if (knob.min !== undefined && knob.max !== undefined) return knob.max - knob.min;
   return knob.type === "angle" ? 360 : 1;
@@ -152,7 +170,9 @@ function baseOf(knob: Knob): number {
 
 /** A link's starting amount on `knob`: a share of `baseOf`; a drive turns a whole turn a second at speed 1. */
 export function startingAmount(behaviour: string, knob: Knob): number {
-  const share = behaviour === "drives" && knob.type === "angle" ? 1 : SHARE[behaviour] ?? 0.25;
+  // Its swing is in degrees already.
+  if (behaviour === "swing" && knob.type === "angle") return 1;
+  const share = behaviour === "drives" && goesRound(knob) ? 1 : SHARE[behaviour] ?? 0.25;
   const amount = share * baseOf(knob);
   return +amount.toPrecision(2);
 }

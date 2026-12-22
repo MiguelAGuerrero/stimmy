@@ -7,7 +7,7 @@
 // take steps), a group repeated, a step moved, switched off or given a
 // selector. And taking a component or a group away with all that hangs on it.
 
-import { copyCentres, entryOf, isArrangement, isBehaviour, isEntryUse, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
+import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
 /** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
@@ -155,6 +155,51 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
     },
     racks: racks.filter((rack) => Object.hasOwn(kept, rack)),
   };
+}
+
+/**
+ * The definition with nothing left moving what an edit took away: a step
+ * removed takes the links on its knobs with it, a shape swapped or a copy
+ * fewer theirs. A behaviour or mapping left moving nothing goes, unless it
+ * announces events. The same objects back when nothing was lost.
+ */
+export function pruned(definition: EntityDefinition, racks: readonly string[], registry: Registry): { definition: EntityDefinition; racks: readonly string[] } {
+  const all = expandRepeats(definition, registry);
+  const components = all.components ?? {};
+  const properties = propertiesOfComponents(all, registry);
+  // A property of a component by name; an entity's own have no dot.
+  const lost = (property: string) => property.includes(".") && !Object.hasOwn(properties, property) && !Object.hasOwn(definition.properties, property);
+  const kept: Record<string, RackDefinition> = {};
+  let cut = false;
+  for (const [rack, use] of Object.entries(definition.racks ?? {})) {
+    kept[rack] = use;
+    if (isBehaviour(use)) {
+      const moves = use.moves.filter((move) => !lost(move.to));
+      const on = Object.hasOwn(components, use.on) ? use.on : moves[0]?.to.split(".")[0];
+      if (moves.length === use.moves.length && on === use.on) continue;
+      cut = true;
+      if (on === undefined || (moves.length === 0 && use.events === undefined)) delete kept[rack];
+      else kept[rack] = { ...use, on, moves };
+    } else if (isMapping(use)) {
+      const targets = use.targets.filter((target) => !lost(target.to));
+      if (targets.length === use.targets.length) continue;
+      cut = true;
+      if (targets.length === 0) delete kept[rack];
+      else kept[rack] = { ...use, targets };
+    }
+  }
+  const links = definition.links.filter((link) => isMadeNode(link.from) || !lost(link.to));
+  if (!cut && links.length === definition.links.length) return { definition, racks };
+  return { definition: { ...definition, links, ...(definition.racks === undefined ? {} : { racks: kept }) }, racks: racks.filter((rack) => definition.racks?.[rack] === undefined || Object.hasOwn(kept, rack)) };
+}
+
+/** What the editor calls a component: a group's path by its group, what is nested in it by the names down to it, the rest by name. */
+export function partLabel(definition: EntityDefinition, component: string): string {
+  const use = definition.components?.[component];
+  if (use?.made === undefined || !isUnseen(use.kind)) return component;
+  const match = /^(.*) \((?:path|each|(.+), over)\)$/.exec(component);
+  if (match === null) return component;
+  return match[2] === undefined ? match[1]! : `${match[1]} · ${match[2]}`;
 }
 
 /**

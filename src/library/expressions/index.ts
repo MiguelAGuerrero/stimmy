@@ -6,6 +6,7 @@
 //   accumulates  a building block: adds up what it is given, and leaks it away by its drag
 //   eases  a building block: goes after what it is given, a share of the way at a time
 //   drives  pushed, it gains speed; let go, it coasts: its push eased, then two accumulates, speed then place
+//   spins  a steady rate added up: round and round
 //   follows  what drives it, as it is: an input linked straight to a property
 
 import type { ExpressionDefinition } from "../../scene/index.ts";
@@ -256,6 +257,23 @@ export const BREATHES = {
   knobs: { period: { default: 4.5, min: 0.1, max: 30, about: "seconds for one breath" } },
   nodes: {
     amount: { preset: "oscillator", low: 0, high: 1, period: "$period" },
+  },
+} as const satisfies ExpressionDefinition;
+
+/**
+ * Goes on and on at a steady rate: 1 a second for each 1 of `speed`, for what
+ * goes round (a turn, a hue, where a ring starts). Driven by a hold, it goes
+ * while held and stays where it got to.
+ */
+export const SPINS = {
+  about: "goes round and round, steadily",
+  label: "spins",
+  inputs: { speed: { shape: "level", default: 1, min: -4, max: 4, about: "how fast it goes; below 0, the other way" } },
+  outputs: { place: "level" },
+  knobs: {},
+  nodes: {
+    gone: { expression: "accumulates", in: { by: "speed" } },
+    place: { op: "add", a: "gone.amount", b: 0 },
   },
 } as const satisfies ExpressionDefinition;
 
