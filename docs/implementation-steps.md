@@ -2812,6 +2812,20 @@ Found while looking: the service worker stored each new page before showing it, 
 
 Checked, with the build of 18 December installed and today's put in its place: opened online, the new page, and the new one offline after; online with storing refused, the old page before this fix and the new one after; never opened online since, the old page, as it must be. An import ends in the sound editor, its sound kept over a reload.
 
+### Step 199: a lane is safe to touch until Edit; drags follow the finger (the owner: "the dragging isn't smooth and the tooltips get in the way and open when I don't want them to", "there's also no way to really stop editing", "clear all was removed, not sure why")
+
+On a phone, with a sound open:
+
+- **A lane opens to be looked at.** A drag on it scrolls, a tap moves the cursor (and the sound, if it plays); nothing is added, chosen or opened. **Edit** makes touches change it, as before; **Done**, in its place, ends that. Choosing another lane, the wave or another sound ends it too. A larger screen's lanes are edited as before.
+- **Clear beats / Clear holds / Clear** stands beside Done and empties the lane in hand, the others kept, as one Undo step. Clear all edits had been behind ⋯ since step 116 and still is. A level lane has the same row; its wand moves there from the toolbar.
+- **The callout opens on a tap only**, on a mark or a point, and closes on a second tap, a tap elsewhere (which then adds nothing) or a scroll. Dragging or adding opens none: the time in hand shows at the top of the guide line (a hold's dragged edge, not always its start; a point's height too).
+- **Drags**: a mark, a point or a trim handle moves from where it is rather than jumping to the finger; marks land on thousandths of a second, as a hundredth is a visible jump when zoomed into a short sound; held near a side, the lane scrolls along. A scroll glides on when let go.
+- **What made it rough**: every report of the finger redrew each lane at its whole zoomed width, rebuilt the panel's rows and the hidden list of marks, and a pause of 0.3 s wrote the whole sound to storage mid-drag. Now a drag works once a frame (`onFrame`), redraws only what shows (`fitLane`: a canvas as wide as the view, sticky), and is saved in full as the finger lifts (`settle`, `showLive`).
+
+Measured in a headless browser with the processor slowed four times, one hold's edge dragged in a 58 s sound at 8×: the editor's own work fell from 15.1 to 2.5 ms a frame.
+
+Checked: type check, tests (one new), build; on an emulated iPhone 13, each of the above by touch, with Undo; at 1280 px, a beat added by mouse; no page errors. Not checked: a real iPhone.
+
 ## Not built yet, or open
 
 | Item | Status |

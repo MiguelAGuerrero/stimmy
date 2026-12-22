@@ -4,7 +4,8 @@
 // keep marks apart rather than refusing where they can: a dragged edge stops
 // at its neighbour (the review's S.L5).
 //
-// Times are kept to a hundredth of a second, the wand's step.
+// Times are kept to a hundredth of a second, the wand's step; dragged ones to
+// a thousandth, as zoomed into a short sound a hundredth is a visible jump.
 
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "./clip.ts";
 
@@ -16,6 +17,8 @@ export const RECORD_HOLD = 0.25;
 const round = (seconds: number) => Math.round(seconds * 100) / 100;
 /** `v` kept between `lo` and `hi`, to a hundredth where that stays inside: the end of a sound is rarely a round number. */
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, round(Math.min(hi, Math.max(lo, v)))));
+/** The same, to a thousandth: a time under a finger. */
+const fine = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v * 1000) / 1000));
 const valid = (marks: Mark[], length: number) => (checkMarks(marks, length).length === 0 ? marks : undefined);
 
 /** Where a new span of `word` may lie around `at`: between its neighbours, or undefined if `at` is inside one. */
@@ -41,8 +44,8 @@ export function addMoment(marks: readonly Mark[], word: string, at: number, leng
 export function addSpan(marks: readonly Mark[], word: string, a: number, b: number, length: number, strength = 1): Mark[] | undefined {
   const free = room(marks, word, a, length);
   if (free === undefined) return undefined;
-  const start = clamp(Math.min(a, b), free.lo, free.hi);
-  const end = clamp(Math.max(a, b), free.lo, free.hi);
+  const start = fine(Math.min(a, b), free.lo, free.hi);
+  const end = fine(Math.max(a, b), free.lo, free.hi);
   if (end - start < SHORTEST - 1e-9) return undefined;
   return valid([...marks, { word, start, end, strength }], length);
 }
@@ -51,7 +54,7 @@ export function addSpan(marks: readonly Mark[], word: string, a: number, b: numb
 export function moveMoment(marks: readonly Mark[], index: number, at: number, length: number): Mark[] | undefined {
   const mark = marks[index];
   if (mark === undefined || isSpan(mark)) return undefined;
-  return valid(marks.map((m, i) => (i === index ? { ...mark, at: clamp(at, 0, length) } : m)), length);
+  return valid(marks.map((m, i) => (i === index ? { ...mark, at: fine(at, 0, length) } : m)), length);
 }
 
 /** Move one edge of span `index` to `to`, stopping at its neighbours and keeping it at least SHORTEST long. */
@@ -61,8 +64,8 @@ export function moveEdge(marks: readonly Mark[], index: number, edge: "start" | 
   const free = room(marks, mark.word, (mark.start + mark.end) / 2, length, index)!;
   const moved: SpanMark =
     edge === "start"
-      ? { ...mark, start: clamp(to, free.lo, mark.end - SHORTEST) }
-      : { ...mark, end: clamp(to, mark.start + SHORTEST, free.hi) };
+      ? { ...mark, start: fine(to, free.lo, mark.end - SHORTEST) }
+      : { ...mark, end: fine(to, mark.start + SHORTEST, free.hi) };
   return valid(marks.map((m, i) => (i === index ? moved : m)), length);
 }
 

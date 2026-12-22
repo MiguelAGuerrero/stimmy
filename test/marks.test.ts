@@ -81,3 +81,9 @@ test("time markers: added in order, taken away when added again, snapped to with
   assert.equal(snapTo(markers, 1.3, 0.1), 1.3, "out of reach: as it is");
   assert.equal(snapTo(markers, 0.95, 0.5), 0.5, "the nearest");
 });
+
+test("a dragged mark lands on a thousandth of a second, so it follows a finger zoomed into a short sound", () => {
+  const marks: Mark[] = [{ word: "note", start: 0.1, end: 0.2, strength: 1 }, { word: "hit", at: 0.3, strength: 1 }];
+  assert.equal((moveEdge(marks, 0, "end", 0.2344, 1)![0] as { end: number }).end, 0.234);
+  assert.equal((moveMoment(marks, 1, 0.4567, 1)![1] as { at: number }).at, 0.457);
+});

@@ -1485,6 +1485,8 @@
       .mark-bar button:disabled { opacity: 0.35; }
       .mark-bar .icon { font-size: 15px; line-height: 1; }
       .mark-bar .label { font-size: 12px; }
+      /* A larger screen's lanes are always edited, and its toolbar clears them all. */
+      @media (min-width: 800px) and (min-height: 501px) { .mark-bar :is(.edit-lane, .clear-lane) { display: none; } }
       .mark-bar .record[aria-pressed="true"], .mark-bar .record[aria-pressed="true"]:hover:not(:disabled) { background: #5a1f2c; border-color: #ff8c9a; }
       .mark-bar .trim .icon, .mark-bar .trim-silence .icon { color: #ffd35a; }
       /* Icon-only where the icon says it: play, the tools, undo and redo, zoom. */
@@ -1555,6 +1557,8 @@
       .clip-grid .scroller:focus-visible { outline: 2px solid #8a9aff; outline-offset: 1px; }
       .clip-grid .track { display: grid; grid-template-rows: 72px 44px 44px; gap: 2px; width: 100%; }
       .clip-grid canvas { display: block; width: 100%; height: 100%; }
+      /* As wide as what shows, staying there as the lanes scroll (fitLane in ui/clip-editor.ts). */
+      .clip-grid .track canvas { position: sticky; left: 0; }
       .clip-grid .wave-lane { touch-action: pan-y; cursor: text; }
       .clip-grid .wave-lane.hand { cursor: grab; }
       .clip-grid .lane { touch-action: none; background: #12131f; cursor: crosshair; }
@@ -1563,6 +1567,8 @@
       /* On a phone a lane being edited keeps its touches, as a level lane's: the beat lane, the hold lane, and the wave while trimming. A finger wanders a little up or down; were the sheet allowed to scroll then, the browser would cancel the touch, dropping a trim handle or a hold's edge mid-drag and placing no beat. A sideways drag still scrolls the lane. */
       @media (max-width: 799px), (max-height: 500px) {
         .clip-grid .lane.moments, .clip-grid .lane.spans, .clip[data-tool="wave"] .clip-grid .wave-lane { touch-action: none; }
+        /* Not being edited, a lane has nothing to drop: up and down scrolls the sheet. */
+        .clip:not([data-editing]) .clip-grid .lane { touch-action: pan-y; cursor: grab; }
       }
       /* The playhead and the cursor, over the visible part of the lanes (ui/clip-editor.ts). */
       .clip-grid .head { grid-column: 2; grid-row: 1 / -1; align-self: start; justify-self: start; margin: 1px; pointer-events: none; position: relative; z-index: 1; }
@@ -1694,8 +1700,7 @@
         .clip[data-tool="wave"] .mark-bar [role="group"]:not(:has(> [data-for~="wave"]:not([hidden]))),
         .clip[data-tool="lanes"] .mark-bar [role="group"]:not(:has(> [data-for~="lanes"]:not([hidden]))) { display: none; }
         /* Recording plays along in beats and holds: a level lane has the wand alone (Trace loudness), a direction neither. */
-        .clip[data-tool="lanes"]:is([data-shape="level"], [data-shape="direction"]) .mark-bar .record,
-        .clip[data-tool="lanes"][data-shape="direction"] .mark-bar .job-actions { display: none; }
+        .clip[data-tool="lanes"]:is([data-shape="level"], [data-shape="direction"]) .mark-bar .record { display: none; }
         .clip .chips { flex-wrap: nowrap; margin-bottom: 10px; }
         /* What to edit, then it, then its buttons, then what it needs; who hears it last. */
         .clip-body { display: flex; flex-direction: column; }
@@ -1709,17 +1714,16 @@
         .sounds .clip .chip { flex: none; min-height: 36px; }
         /* The lane never leaves the screen while it is shaped (docs/mockups/lane-controls.html):
            the curves are one row of icons, named for a screen reader and by their tooltip;
-           on a level lane the wand is an icon in the toolbar, not a row of its own; and the lane
+           the lane
            and toolbar stay pinned at the top of the sheet while anything taller scrolls under them. */
         .detail .curves { grid-template-columns: repeat(6, 1fr); gap: 4px; }
         .detail .curve { min-height: 40px; padding: 0; justify-content: center; }
         .detail .curve svg { width: 34px; height: 20px; }
         .detail .curve-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-        .clip[data-tool="lanes"][data-shape="level"] .mark-bar .zoom-tools { order: 1; }
-        .clip[data-tool="lanes"][data-shape="level"] .mark-bar .job-actions { order: 0; flex-basis: auto; height: 44px; gap: 0; padding: 0 2px; border-left: 1px solid #2e3250; }
-        .clip[data-tool="lanes"][data-shape="level"] .mark-bar .job-actions button,
-        .clip[data-tool="lanes"][data-shape="level"] .mark-bar .job-actions button:hover:not(:disabled):not([aria-pressed="true"]) { flex: none; width: 34px; height: 36px; min-height: 36px; padding: 0; background: transparent; border-color: transparent; }
-        .clip[data-tool="lanes"][data-shape="level"] .mark-bar .job-actions .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        /* A lane's actions: to look at, Edit and what fills it; being edited, Done and Clear. */
+        .clip[data-editing] .mark-bar :is(.wand, .record), .clip:not([data-editing]) .mark-bar .clear-lane { display: none; }
+        .mark-bar .clear-lane .icon { color: #ff8c9a; }
+        @media (max-width: 360px) { .mark-bar .job-actions .icon { display: none; } }
         .clip[data-tool="lanes"] .clip-grid { position: sticky; top: 0; z-index: 3; background: var(--panel); box-shadow: 0 -8px 0 var(--panel); }
         .clip[data-tool="lanes"] .mark-bar { position: sticky; top: var(--grid-h, 0px); z-index: 3; background: var(--panel); box-shadow: 0 -4px 0 var(--panel), 0 10px 12px -10px #000; }
       }

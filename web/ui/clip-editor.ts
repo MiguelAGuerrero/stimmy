@@ -15,12 +15,15 @@
 //                  drag across empty lane to box several points, then drag
 //                  one of them to move them all, or delete them or set their
 //                  curve together (step 80)
+//                  On a phone a lane opens to be looked at: a drag scrolls
+//                  it and a tap moves the cursor. Edit makes the touches
+//                  above change it, until Done (step 199)
 //   the toolbar    a traditional editor's, in groups (step 53): play;
 //                  the Select and Hand tools; undo and redo; trim to the
 //                  selection and trim silence; the marks' wand, record,
 //                  levels and follower; zoom out, in and to fit
 //   the selection  its start and end, to type, and who hears the sound
-//   the callout    over the chosen mark: its times in a line, a field for
+//   the callout    opened by a tap on a mark or point, over it: its times in a line, a field for
 //                  the edge worked on; its strength as a chip; a bin
 //
 // The lanes are one focusable region: ← → move the cursor (Shift: by a
@@ -61,8 +64,8 @@ export interface ClipHost {
    */
   play(record: SoundRecord, from: number, ended?: () => void, loop?: boolean, range?: { start: number; end: number }, rate?: number): Promise<void>;
   stop(record: SoundRecord): void;
-  /** Keep the changed record, and show it. */
-  save(record: SoundRecord): void;
+  /** Keep the changed record, and show it. `live`: a drag's change, one of many; the last is saved without it. */
+  save(record: SoundRecord, live?: boolean): void;
   say(text: string, ...actions: { label: string; act: () => void }[]): void;
   /** The entities a sound can drive: those that read at least one of its words. */
   /** The entities that hear `words`: every one that listens to one of them. A sound is broadcast. */
@@ -71,6 +74,8 @@ export interface ClipHost {
 
 export interface ClipEditor {
   show(record: SoundRecord | undefined): void;
+  /** The shown sound as a drag changes it: only its lanes, drawn again. */
+  showLive(record: SoundRecord): void;
   /** Redraw everything. */
   draw(): void;
   /** Redraw the playhead and the cursor only: while a sound plays, each frame. */
@@ -178,6 +183,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         ${tool("fit", "fit", "Fit", "Fit")}
       </div>
       <div role="group" class="job-actions" aria-label="Actions">
+        ${tool("edit-lane", "edit", "Edit", "Edit", true)}
+        ${tool("clear-lane", "trash", "Clear", "Clear")}
         ${tool("wand", "wand", "Find beats", "Find beats")}
         ${tool("record", "record", "Record", "Record marks", true)}
         ${tool("trim", "trim", "Trim", "Trim to selection")}
@@ -235,6 +242,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const handButton = $<HTMLButtonElement>(".hand-tool");
   const trimButton = $<HTMLButtonElement>(".trim");
   const clearButton = $<HTMLButtonElement>(".clear-all");
+  const editButton = $<HTMLButtonElement>(".edit-lane");
+  const clearLaneButton = $<HTMLButtonElement>(".clear-lane");
   const silenceButton = $<HTMLButtonElement>(".trim-silence");
   const fitButton = $<HTMLButtonElement>(".fit");
   const selStart = $<HTMLInputElement>(".sel-start");
@@ -244,7 +253,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // On a phone, which job each toolbar button belongs to: the rest are put away (CSS).
   const JOBS: Record<string, string> = {
     play: "wave lanes", speed: "wave lanes", "loop-toggle": "wave lanes", "select-tool": "wave", "hand-tool": "wave",
-    wand: "lanes", record: "lanes", "add-point": "lanes", marker: "wave lanes", snap: "wave lanes", out: "wave lanes", in: "wave lanes", fit: "wave lanes",
+    "edit-lane": "lanes", "clear-lane": "lanes", wand: "lanes", record: "lanes", "add-point": "lanes", marker: "wave lanes", snap: "wave lanes", out: "wave lanes", in: "wave lanes", fit: "wave lanes",
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
   // On a phone, Undo and Redo stand in the sound's title bar; Trim silence and
@@ -384,6 +393,15 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** The inputs the moment and span lanes edit: chosen from the chips, the scene's first of each at first. */
   let laneMoment = MOMENT;
   let laneSpan = SPAN;
+  /**
+   * On a phone, whether touching a lane changes it. Off, as every lane opens,
+   * a touch only scrolls or moves the cursor; Edit turns it on, Done off. A
+   * larger screen has no such state: its lanes are always edited.
+   */
+  let editing = false;
+  const editable = () => job === "" || editing;
+  /** Whether the chosen mark's or point's callout is open: only a tap on it (or a key) opens it, never a drag. */
+  let calloutOpen = false;
   /** The input in focus: the chip chosen. */
   let focus = MOMENT;
   /**
@@ -428,6 +446,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   };
   const showWand = (word: string) => {
     const it = WAND[shapeOf(word)];
+    const clear = shapeOf(word) === "moment" ? "Clear beats" : shapeOf(word) === "span" ? "Clear holds" : "Clear";
+    setTool(clearLaneButton, "trash", clear);
+    clearLaneButton.title = clear;
     wandButton.hidden = it === undefined;
     if (it === undefined) return;
     setTool(wandButton, "wand", it.label);
@@ -504,7 +525,32 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** A change while dragging: the old marks were kept for Undo when the drag began. */
   const drag = (marks: readonly Mark[] | undefined) => {
     if (record === undefined || marks === undefined) return;
-    host.save({ ...record, marks, auto: false });
+    host.save({ ...record, marks, auto: false }, held);
+  };
+  /** Whether a finger is dragging something: its changes are shown as they come, and saved in full as it lifts. */
+  let held = false;
+  /** The drag is over: what it left is saved. */
+  const settle = () => {
+    if (!held) return;
+    held = false;
+    if (record !== undefined) host.save(record);
+  };
+  /**
+   * A drag's work, once a frame: a screen reports a finger more often than it
+   * draws, and only where the finger is now matters.
+   */
+  let framed: (() => void) | undefined;
+  let frame = 0;
+  const runFrame = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    const work = framed;
+    framed = undefined;
+    work?.();
+  };
+  const onFrame = (work: () => void) => {
+    framed = work;
+    if (frame === 0) frame = requestAnimationFrame(runFrame);
   };
   /** Go back to `step`, keeping where the sound is now on `other` (Undo's for Redo, Redo's for Undo). */
   const restore = (step: Before, other: Map<string, Before[]>) => {
@@ -568,6 +614,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     host.say(`Found ${found.length} ${found.length === 1 ? kind.slice(0, -1) : kind} in ${it.name}.`, undoAction());
   });
   const zoomTo = (level: number) => {
+    stopGlide();
     const middle = (scroller.scrollLeft + scroller.clientWidth / 2) / Math.max(1, track.clientWidth);
     zoom = Math.max(0, Math.min(ZOOMS.length - 1, level));
     track.style.width = `${ZOOMS[zoom]! * 100}%`;
@@ -602,6 +649,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** While recording, only the pad and the keys play along: the lanes, the wand, the follower and Undo wait (46.L3). */
   const live = (on: boolean) => {
     wandButton.disabled = !on;
+    editButton.disabled = !on;
     if (on) updateUndo();
     else {
       undoButton.disabled = true;
@@ -838,6 +886,35 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     host.say(`Cleared all edits of ${record.name}: marks, levels, markers and trim.`, undoAction());
     updateUndo();
   });
+  /** Whether the lane in focus has anything in it. */
+  const laneFilled = () => record !== undefined && (record.marks.some((mark) => mark.word === focus) || laneOf(levels(), focus).points.length > 0);
+  // Clear, while a lane is edited: everything in it, the other lanes kept; one Undo step.
+  clearLaneButton.addEventListener("click", () => {
+    if (record === undefined || recording !== undefined || !laneFilled()) return;
+    push(now_());
+    letGo();
+    host.save({ ...record, marks: record.marks.filter((mark) => mark.word !== focus), levels: withLane(levels(), focus, []), auto: false });
+    host.say(`${plainName(focus)} cleared.`, undoAction());
+    updateUndo();
+  });
+  /** Nothing chosen, no callout open. */
+  const letGo = () => {
+    chosen = undefined;
+    chosenPoint = undefined;
+    many = undefined;
+    calloutOpen = false;
+    showDetail();
+  };
+  const setEditing = (on: boolean) => {
+    editing = on;
+    container.toggleAttribute("data-editing", on);
+    editButton.setAttribute("aria-pressed", String(on));
+    setTool(editButton, on ? "check" : "edit", on ? "Done" : "Edit");
+    editButton.title = on ? "Done" : "Edit";
+    letGo();
+    draw();
+  };
+  editButton.addEventListener("click", () => setEditing(!editing));
   silenceButton.addEventListener("click", async () => {
     if (record === undefined || recording !== undefined) return;
     const it = record;
@@ -887,12 +964,66 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** Whether the wave selects and its handles show: always on a larger screen, with the wave in hand on a phone. */
   const trimming = () => job === "" || job === "wave";
   const HANDLE = 22;
-  let waveGesture: { id: number; x: number; t: number; moved: boolean; scroll: number; edge?: "start" | "end"; last?: number } | undefined;
+  let waveGesture: { id: number; x: number; t: number; moved: boolean; edge?: "start" | "end"; last?: number; off?: number } | undefined;
   /** A trim handle follows the finger at `clientX`; a handle stops SHORTEST_SOUND short of the other. */
   const dragEdge = (edge: "start" | "end", clientX: number) => {
-    const t = round(snapAt(clientX));
+    const t = Math.round(snapAt(clientX + (waveGesture?.off ?? 0)) * 1000) / 1000;
     const { start, end } = edges();
     select(edge === "start" ? { start: Math.min(t, end - SHORTEST_SOUND), end } : { start, end: Math.max(t, start + SHORTEST_SOUND) });
+  };
+  /**
+   * Scrolling by a drag, with the glide a phone's own lists have: let go
+   * while moving, it runs on and slows. Done here, not by the browser, so the
+   * lanes, the playhead and the markers over them move as one.
+   */
+  let pan: { x: number; from: number; last: { x: number; t: number }[] } | undefined;
+  let glide = 0;
+  const stopGlide = () => {
+    cancelAnimationFrame(glide);
+    glide = 0;
+  };
+  const panFrom = (event: PointerEvent) => {
+    pan = { x: event.clientX, from: scroller.scrollLeft, last: [{ x: event.clientX, t: event.timeStamp }] };
+    // What was open over the lane would be left behind.
+    if (calloutOpen) letGo();
+  };
+  const panTo = (event: PointerEvent) => {
+    if (pan === undefined) return;
+    pan.last.push({ x: event.clientX, t: event.timeStamp });
+    // The speed is of the last tenth of a second.
+    while (pan.last.length > 2 && event.timeStamp - pan.last[0]!.t > 100) pan.last.shift();
+    scroller.scrollLeft = pan.from - (event.clientX - pan.x);
+  };
+  const panEnd = (event: PointerEvent) => {
+    const it = pan;
+    pan = undefined;
+    if (it === undefined || event.type !== "pointerup") return;
+    const [a, b] = [it.last[0]!, it.last.at(-1)!];
+    // Held still before it was let go: it stays.
+    if (event.timeStamp - b.t > 60 || b.t <= a.t) return;
+    let speed = -(b.x - a.x) / (b.t - a.t);
+    let at = scroller.scrollLeft;
+    let then = performance.now();
+    const run = (now: number) => {
+      const dt = Math.min(50, Math.max(0, now - then));
+      then = now;
+      at += speed * dt;
+      speed *= Math.exp(-dt / 325);
+      scroller.scrollLeft = at;
+      const end = scroller.scrollWidth - scroller.clientWidth;
+      glide = Math.abs(speed) > 0.02 && at > 0 && at < end ? requestAnimationFrame(run) : 0;
+    };
+    glide = requestAnimationFrame(run);
+  };
+  // Any touch on the lanes stops the glide, as on a list.
+  scroller.addEventListener("pointerdown", stopGlide, true);
+  /** Scroll along while a drag is held near either side at `clientX`, faster the nearer; whether it moved. Not toward the side it is being dragged away from. */
+  const sideways = (clientX: number, startX = clientX): boolean => {
+    const rect = scroller.getBoundingClientRect();
+    const into = clientX < rect.left + EDGE_SCROLL ? clientX - (rect.left + EDGE_SCROLL) : clientX > rect.right - EDGE_SCROLL ? clientX - (rect.right - EDGE_SCROLL) : 0;
+    const before = scroller.scrollLeft;
+    if (into !== 0 && into * (clientX - startX) >= 0) scroller.scrollLeft += Math.max(-1, Math.min(1, into / EDGE_SCROLL)) * 12;
+    return scroller.scrollLeft !== before;
   };
   /**
    * Zoomed in, a handle held near either side of the lane scrolls the sound
@@ -907,11 +1038,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       edgeScrolling = false;
       return;
     }
-    const rect = scroller.getBoundingClientRect();
-    const into = g.last < rect.left + EDGE_SCROLL ? g.last - (rect.left + EDGE_SCROLL) : g.last > rect.right - EDGE_SCROLL ? g.last - (rect.right - EDGE_SCROLL) : 0;
-    const before = scroller.scrollLeft;
-    if (into !== 0) scroller.scrollLeft += Math.max(-1, Math.min(1, into / EDGE_SCROLL)) * 12;
-    if (scroller.scrollLeft === before) {
+    if (!sideways(g.last)) {
       edgeScrolling = false;
       return;
     }
@@ -927,12 +1054,16 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const [ds, de] = [Math.abs(x - xOf(start)), Math.abs(x - xOf(end))];
     // The nearer handle within reach; the inside one where they meet at a sound's end.
     const edge = !trimming() || Math.min(ds, de) > HANDLE ? undefined : ds < de || (ds === de && x > xOf(start)) ? "start" : "end";
-    waveGesture = { id: event.pointerId, x: event.clientX, t: timeAt(event.clientX), moved: false, scroll: scroller.scrollLeft, ...(edge ? { edge } : {}) };
+    waveGesture = { id: event.pointerId, x: event.clientX, t: timeAt(event.clientX), moved: false, ...(edge ? { edge } : {}) };
   });
   waveCanvas.addEventListener("pointermove", (event) => {
     const g = waveGesture;
     if (g?.id !== event.pointerId || record === undefined) return;
     if (!g.moved && Math.abs(event.clientX - g.x) < MOVED) return;
+    const scrolls = g.edge === undefined && (handTool || !trimming());
+    if (!g.moved && scrolls) panFrom(event);
+    // From where it is as the drag begins: a handle does not jump to the finger.
+    if (!g.moved && g.edge !== undefined) g.off = track.getBoundingClientRect().left + xOf(edges()[g.edge]) - event.clientX;
     g.moved = true;
     const t = round(timeAt(event.clientX));
     if (g.edge !== undefined) {
@@ -942,13 +1073,14 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         edgeScrolling = true;
         requestAnimationFrame(edgeScroll);
       }
-    } else if (handTool || !trimming()) scroller.scrollLeft = g.scroll - (event.clientX - g.x);
+    } else if (scrolls) panTo(event);
     else select({ start: round(g.t), end: t });
   });
   const waveEnd = (event: PointerEvent) => {
     const g = waveGesture;
     if (g?.id !== event.pointerId || record === undefined) return;
     waveGesture = undefined;
+    panEnd(event);
     if (g.moved) {
       if (selection !== undefined) host.say(`Selected ${seconds(selection.start)} to ${seconds(selection.end)}.`);
       return;
@@ -994,72 +1126,135 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     chosen = marks.length - 1;
     markEdge = undefined;
+    calloutOpen = false;
     change(marks, false, true);
     host.say(`${describe(marks.at(-1)!)} added.`);
   };
-  const attachLane = (canvas: HTMLCanvasElement, span: boolean) => {
-    let gesture: { id: number; x: number; t: number; found?: ReturnType<typeof markAt>; moved: boolean; scroll: number; start: readonly Mark[]; pushed?: Before } | undefined;
+  /**
+   * A touch on a lane that is not being edited: a drag scrolls it, a tap
+   * moves the cursor there (and the sound, if it plays). Nothing is changed,
+   * nothing opens.
+   */
+  const attachView = (canvas: HTMLCanvasElement) => {
+    let gesture: { id: number; x: number; y: number; moved: boolean } | undefined;
     canvas.addEventListener("pointerdown", (event) => {
-      if (record === undefined || gesture !== undefined || recording !== undefined) return;
+      if (record === undefined || editable() || gesture !== undefined || event.button !== 0) return;
+      canvas.setPointerCapture(event.pointerId);
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (gesture?.id !== event.pointerId) return;
+      if (!gesture.moved) {
+        if (Math.abs(event.clientX - gesture.x) < MOVED) return;
+        gesture.moved = true;
+        panFrom(event);
+      }
+      panTo(event);
+    });
+    const end = (event: PointerEvent) => {
+      if (gesture?.id !== event.pointerId) return;
+      const it = gesture;
+      gesture = undefined;
+      panEnd(event);
+      if (it.moved || event.type !== "pointerup" || record === undefined || recording !== undefined) return;
+      cursor = timeAt(event.clientX);
+      scroller.focus({ preventScroll: true });
+      const playing = player.playing(record.id);
+      if (playing !== undefined) void host.play(record, cursor, undefined, undefined, undefined, speed);
+      drawHead();
+    };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
+  };
+  const attachLane = (canvas: HTMLCanvasElement, span: boolean) => {
+    attachView(canvas);
+    /** `open`: the touched mark's callout was open already; `wasOpen`: some callout was, which a tap elsewhere only closes. */
+    let gesture: { id: number; x: number; t: number; found?: ReturnType<typeof markAt>; moved: boolean; off: number; start: readonly Mark[]; open: boolean; wasOpen: boolean; pushed?: Before } | undefined;
+    canvas.addEventListener("pointerdown", (event) => {
+      if (record === undefined || !editable() || gesture !== undefined || recording !== undefined) return;
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
       scroller.focus({ preventScroll: true });
       const found = markAt(event.clientX, span);
-      gesture = { id: event.pointerId, x: event.clientX, t: timeAt(event.clientX), found, moved: false, scroll: scroller.scrollLeft, start: record.marks };
+      gesture = { id: event.pointerId, x: event.clientX, t: timeAt(event.clientX), found, moved: false, off: 0, start: record.marks, open: calloutOpen && found !== undefined && found.index === chosen, wasOpen: calloutOpen };
       if (found !== undefined) {
         chosen = found.index;
-        // An edge touched shows its time as a field; the body or a beat, the one line.
+        chosenPoint = undefined;
+        // An edge touched is the one its time is shown for; the body or a beat, the one line.
         markEdge = found.part === "start" || found.part === "end" ? found.part : undefined;
+        if (!gesture.open) calloutOpen = false;
         showDetail();
         draw();
       }
     });
-    canvas.addEventListener("pointermove", (event) => {
-      if (gesture?.id !== event.pointerId || record === undefined) return;
-      if (!gesture.moved && Math.abs(event.clientX - gesture.x) < MOVED) return;
-      if (!gesture.moved) {
-        gesture.moved = true;
-        // The old marks are kept for Undo once, as the drag begins.
-        if (gesture.found !== undefined && gesture.found.part !== "body") {
-          gesture.pushed = push({ ...now_(), marks: gesture.start });
-        }
-      }
-      const t = snapAt(event.clientX);
-      const found = gesture.found;
-      if (found === undefined && span) {
+    /** What a drag held at `clientX` does to the marks; near a side it scrolls along, so it can go past what shows. */
+    const dragTo = (clientX: number) => {
+      if (gesture === undefined || record === undefined) return;
+      const it = gesture;
+      const found = it.found;
+      const along = sideways(clientX, it.x);
+      const t = snapAt(clientX + it.off);
+      if (found === undefined) {
         // A drag across empty space makes a hold, shown as it is drawn.
-        const marks = addSpan(gesture.start, laneSpan, gesture.t, t, record.length);
+        const marks = addSpan(it.start, laneSpan, it.t, t, record.length);
         if (marks !== undefined) {
           chosen = marks.length - 1;
-          markEdge = t < gesture.t ? "start" : "end";
-          host.save({ ...record, marks, auto: false });
+          markEdge = t < it.t ? "start" : "end";
+          drag(marks);
         }
-      } else if (found === undefined || found.part === "body") {
-        // Elsewhere, a drag scrolls.
-        scroller.scrollLeft = gesture.scroll - (event.clientX - gesture.x);
-      } else if (found.part === "at") {
-        // A beat dragged shows its time as a field.
-        if (markEdge !== "at") {
-          markEdge = "at";
-          showDetail();
+      } else if (found.part === "at") drag(moveMoment(record.marks, found.index, t, record.length));
+      else if (found.part !== "body") drag(moveEdge(record.marks, found.index, found.part, t, record.length));
+      if (along) onFrame(() => dragTo(clientX));
+    };
+    canvas.addEventListener("pointermove", (event) => {
+      if (gesture?.id !== event.pointerId || record === undefined) return;
+      const it = gesture;
+      const found = it.found;
+      const scrolls = found === undefined ? !span : found.part === "body";
+      if (!it.moved) {
+        if (Math.abs(event.clientX - it.x) < MOVED) return;
+        it.moved = true;
+        calloutOpen = false;
+        showDetail();
+        if (scrolls) panFrom(event);
+        else {
+          held = true;
+          if (found !== undefined) {
+            // The old marks are kept for Undo once, as the drag begins; and the mark moves from where it is, with no jump to the finger.
+            it.pushed = push({ ...now_(), marks: it.start });
+            const mark = record.marks[found.index]!;
+            it.off = track.getBoundingClientRect().left + xOf(isSpan(mark) ? (found.part === "start" ? mark.start : mark.end) : mark.at) - event.clientX;
+          }
         }
-        drag(moveMoment(record.marks, found.index, t, record.length));
       }
-      else drag(moveEdge(record.marks, found.index, found.part, t, record.length));
+      if (scrolls) panTo(event);
+      else {
+        const { clientX } = event;
+        onFrame(() => dragTo(clientX));
+      }
     });
     const end = (event: PointerEvent) => {
       if (gesture?.id !== event.pointerId || record === undefined) return;
+      if (held) runFrame();
+      // A side reached by the last move does not go on scrolling.
+      framed = undefined;
       const it = gesture;
       gesture = undefined;
+      panEnd(event);
+      settle();
       if (it.pushed !== undefined) unpush(it.pushed);
       if (it.found === undefined && span && it.moved && record.marks !== it.start) {
         // The new hold: one Undo takes it away.
         push({ ...now_(), marks: it.start });
         host.say(`${describe(record.marks[chosen!]!)} added.`);
-      } else if (!it.moved && it.found === undefined) {
-        if (span) {
-          chosen = undefined;
-          showDetail();
+      } else if (!it.moved && it.found !== undefined) {
+        // A tap on a mark opens its callout, or closes it.
+        calloutOpen = event.type === "pointerup" && !it.open;
+        showDetail();
+        draw();
+      } else if (!it.moved) {
+        if (span || it.wasOpen) {
+          letGo();
           draw();
         } else if (event.type === "pointerup") {
           // A beat is placed on lift, so a touch that became a scroll adds none.
@@ -1080,7 +1275,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** The points chosen together, if they still are. */
   const manyNow = () =>
     many !== undefined && chosenPoint === undefined && chosen === undefined && laneOf(levels(), many.word).points === many.points ? many : undefined;
-  const saveLevels = (lanes: readonly LevelLane[]) => host.save({ ...record!, levels: lanes });
+  const saveLevels = (lanes: readonly LevelLane[]) => host.save({ ...record!, levels: lanes }, held);
   const showLevels = (on: boolean) => {
     levelsShown = on;
     levelsToggle.setAttribute("aria-pressed", String(on));
@@ -1279,6 +1474,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const index = points.findIndex((p) => Math.abs(p.at - Math.min(record!.length, Math.max(0, Math.round(at * 100) / 100))) < 0.005);
     chosen = undefined;
     chosenPoint = index < 0 ? undefined : { word, index };
+    calloutOpen = false;
     saveLevels(withLane(levels(), word, points));
     if (index >= 0) host.say(`${describePoint(word, points[index]!)} added.`, undoAction());
     updateUndo();
@@ -1286,9 +1482,10 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
 
   const attachLevel = (canvas: HTMLCanvasElement, word: string) => {
     /** A touch on the lane: on a point (`found`), on one of several chosen (`group`), or on empty lane (a tap adds, a drag boxes). */
-    let gesture: { id: number; x: number; y: number; found?: number; group?: number; moved: boolean; before: Before } | undefined;
+    let gesture: { id: number; x: number; y: number; found?: number; group?: number; segment?: number; dx: number; dy: number; open: boolean; wasOpen: boolean; moved: boolean; before: Before } | undefined;
+    attachView(canvas);
     canvas.addEventListener("pointerdown", (event) => {
-      if (record === undefined || gesture !== undefined || recording !== undefined) return;
+      if (record === undefined || !editable() || gesture !== undefined || recording !== undefined) return;
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
       scroller.focus({ preventScroll: true });
@@ -1323,19 +1520,19 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const group = manyNow();
       const inGroup = found !== undefined && !found.segment && group?.word === word && group.indexes.includes(found.index);
       gesture = {
-        id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, before: now_(),
-        ...(found === undefined || found.segment ? {} : inGroup ? { group: found.index } : { found: found.index }),
+        id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, moved: false, before: now_(), wasOpen: calloutOpen,
+        open: calloutOpen && found !== undefined && !found.segment && chosenPoint?.word === word && chosenPoint.index === found.index,
+        ...(found === undefined ? {} : found.segment ? { segment: found.index } : inGroup ? { group: found.index } : { found: found.index }),
       };
-      // One of several chosen: they stay chosen, to be dragged together.
-      if (found !== undefined && !inGroup) {
+      // One of several chosen: they stay chosen, to be dragged together. A diamond is chosen on lift.
+      if (found !== undefined && !inGroup && !found.segment) {
         chosen = undefined;
         many = undefined;
-        chosenPoint = { word, index: found.index, ...(found.segment ? { segment: true } : {}) };
+        chosenPoint = { word, index: found.index };
+        if (!gesture.open) calloutOpen = false;
         showDetail();
         draw();
       }
-      // A touch on a diamond chooses its curve; it is not dragged.
-      if (found?.segment) gesture = undefined;
     });
     canvas.addEventListener("pointermove", (event) => {
       if (shaping?.id === event.pointerId && record !== undefined) {
@@ -1352,6 +1549,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
             : { damping: nudgeKnob("damping", from.damping, Math.round((event.clientY - it.y) / HANDLE_STEP.damping)) };
         if (!it.moved) {
           it.moved = true;
+          held = true;
           push(it.before);
         }
         saveLevels(withLane(levels(), word, setWobble(laneOf(levels(), word).points, it.index, knobs)));
@@ -1361,6 +1559,17 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (!gesture.moved && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < MOVED) return;
       const first = !gesture.moved;
       gesture.moved = true;
+      if (first) {
+        calloutOpen = false;
+        showDetail();
+        const point = gesture.found === undefined ? undefined : laneOf(levels(), word).points[gesture.found];
+        if (point !== undefined) {
+          // The point moves from where it is, with no jump to the finger.
+          const rect = canvas.getBoundingClientRect();
+          gesture.dx = track.getBoundingClientRect().left + xOf(point.at) - event.clientX;
+          gesture.dy = rect.top + yOf(word, point.value, rect.height) - event.clientY;
+        }
+      }
       if (gesture.found === undefined && gesture.group === undefined) {
         // Across empty lane: a box, choosing the points inside it when let go.
         const rect = canvas.getBoundingClientRect();
@@ -1370,25 +1579,34 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         return;
       }
       if (first) push(gesture.before);
+      held = true;
+      const { clientX, clientY } = event;
+      onFrame(() => pointsTo(clientX, clientY));
+    });
+    /** The dragged point, or the several chosen, taken to where the finger is. */
+    const pointsTo = (clientX: number, clientY: number) => {
+      if (gesture === undefined || record === undefined) return;
       if (gesture.group !== undefined && many !== undefined) {
         // Several chosen, dragged together: by the finger's move in time and value since it touched.
-        const dt = timeAt(event.clientX) - timeAt(gesture.x);
-        const dv = valueAt(canvas, word, event.clientY) - valueAt(canvas, word, gesture.y);
+        const dt = timeAt(clientX) - timeAt(gesture.x);
+        const dv = valueAt(canvas, word, clientY) - valueAt(canvas, word, gesture.y);
         const points = moveGroup(laneOf(gesture.before.levels, word).points, word, many.indexes, dt, dv, record.length);
         many = { ...many, points };
         saveLevels(withLane(gesture.before.levels, word, points));
         return;
       }
       // A point dragged: between its neighbours, to the height of the finger.
-      const at = snapAt(event.clientX);
-      const value = valueAt(canvas, word, event.clientY);
-      saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, gesture.found!, at, value, record.length)));
-    });
+      if (gesture.found === undefined) return;
+      const at = snapAt(clientX + gesture.dx);
+      const value = valueAt(canvas, word, clientY + gesture.dy);
+      saveLevels(withLane(levels(), word, movePoint(laneOf(levels(), word).points, word, gesture.found, at, value, record.length)));
+    };
     const end = (event: PointerEvent) => {
       if (shaping?.id === event.pointerId && record !== undefined) {
         const it = shaping;
         shaping = undefined;
         delete container.dataset.shaping;
+        settle();
         if (it.moved) {
           unpush(it.before);
           const w = wobbleOf(laneOf(levels(), word).points[it.index] ?? { at: 0, value: 0 });
@@ -1399,8 +1617,10 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         return;
       }
       if (gesture?.id !== event.pointerId || record === undefined) return;
+      if (held) runFrame();
       const it = gesture;
       gesture = undefined;
+      settle();
       if (box !== undefined && box.word === word) {
         // The points inside the box are chosen: one as one, several together.
         const { x0, y0, x1, y1 } = box;
@@ -1428,9 +1648,25 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         chosenPoint = { word, index: it.group };
         showDetail();
         draw();
-      }
-      // A touch on empty space adds a point there.
-      if (!it.moved && it.found === undefined && it.group === undefined && event.type === "pointerup") {
+      } else if (!it.moved && it.segment !== undefined && event.type === "pointerup") {
+        // A tap on a diamond chooses its curve.
+        many = undefined;
+        chosen = undefined;
+        calloutOpen = false;
+        chosenPoint = { word, index: it.segment, segment: true };
+        showDetail();
+        draw();
+      } else if (!it.moved && it.found !== undefined) {
+        // A tap on a point opens its callout, or closes it.
+        calloutOpen = event.type === "pointerup" && !it.open;
+        showDetail();
+        draw();
+      } else if (!it.moved && it.wasOpen) {
+        // With a callout open, a tap elsewhere only closes it.
+        letGo();
+        draw();
+      } else if (!it.moved && event.type === "pointerup") {
+        // A touch on empty space adds a point there.
         many = undefined;
         addLevelPoint(word, timeAt(it.x), valueAt(canvas, word, it.y), it.before);
       }
@@ -1460,6 +1696,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     all.findIndex((stop) => ("mark" in stop ? stop.mark === chosen : chosenPoint?.word === stop.word && chosenPoint.index === stop.index));
   const choose = (stop: Stop) => {
     cursor = timeOf(stop);
+    calloutOpen = true;
     if ("mark" in stop) {
       chosen = stop.mark;
       markEdge = undefined;
@@ -1526,6 +1763,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (all.length === 0) return;
       if (chosenStop(all) >= 0) {
         // The chosen one's first field, to type into: a mark's times become fields.
+        calloutOpen = true;
+        showDetail();
         if (!markCallout.hidden && markEdge === undefined) {
           const m = record.marks[chosen!];
           markEdge = m !== undefined && isSpan(m) ? "both" : "at";
@@ -1627,6 +1866,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     detail.hidden = true;
     detail.replaceChildren();
     shownKey = "";
+    if (!calloutOpen) return true;
     callout.hidden = false;
     const key = `point:${record.id}:${word}:${index}`;
     if (key === calloutKey) {
@@ -1695,7 +1935,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const grid = $<HTMLElement>(".clip-grid").getBoundingClientRect();
     const lane = canvas.getBoundingClientRect();
     const view = scroller.getBoundingClientRect();
-    const x = lane.left + xOf(point.at);
+    const x = track.getBoundingClientRect().left + xOf(point.at);
     const y = lane.top + yOf(chosenPoint!.word, point.value, lane.height);
     callout.style.visibility = x < view.left - 1 || x > view.right + 1 ? "hidden" : "visible";
     const w = callout.offsetWidth;
@@ -1885,7 +2125,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const dx = event.clientX - drag.x;
       if (!drag.moved && Math.abs(dx) < MOVED) return;
       if (!drag.moved) chip.classList.add("live");
-      drag.moved = true;
+      drag.moved = held = true;
       set(drag.from + Math.round(dx / perStep) * step);
     });
     const lift = (event: PointerEvent) => {
@@ -1893,6 +2133,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const it = drag;
       drag = undefined;
       chip.classList.remove("live");
+      settle();
       if (it.moved) done();
       else if (event.type === "pointerup") type();
     };
@@ -2121,13 +2362,14 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (markCallout.hidden || mark === undefined || record === undefined) return;
     const lane = (isSpan(mark) ? spanCanvas : momentCanvas).getBoundingClientRect();
     if (lane.height === 0) return;
+    const left0 = track.getBoundingClientRect().left;
     const grid = $<HTMLElement>(".clip-grid").getBoundingClientRect();
     const view = scroller.getBoundingClientRect();
     const [a, b] = isSpan(mark) ? [mark.start, mark.end] : [mark.at, mark.at];
-    const x0 = Math.max(view.left, lane.left + xOf(a));
-    const x1 = Math.min(view.right, lane.left + xOf(b));
+    const x0 = Math.max(view.left, left0 + xOf(a));
+    const x1 = Math.min(view.right, left0 + xOf(b));
     markCallout.style.visibility = x1 < view.left - 1 || x0 > view.right + 1 ? "hidden" : "visible";
-    const x = markEdge === "start" ? lane.left + xOf(a) : markEdge === "end" ? lane.left + xOf(b) : (x0 + x1) / 2;
+    const x = markEdge === "start" ? left0 + xOf(a) : markEdge === "end" ? left0 + xOf(b) : (x0 + x1) / 2;
     const w = markCallout.offsetWidth;
     const h = markCallout.offsetHeight;
     const left = Math.min(Math.max(view.left - grid.left, x - grid.left - w / 2), view.right - grid.left - w);
@@ -2156,7 +2398,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       markEdge = undefined;
       return;
     }
-    showMarkCallout(chosen!, mark);
+    if (calloutOpen) showMarkCallout(chosen!, mark);
   };
 
   // ---- Drawing --------------------------------------------------------------
@@ -2173,6 +2415,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.clearRect(0, 0, w, h);
     return { g, w, h };
+  };
+  /**
+   * A lane's canvas is only as wide as what shows, and stays there as the
+   * lanes scroll under it (CSS: sticky); it is drawn as if it were the whole
+   * lane, moved along. So zoomed in, a drag redraws a screen, not a song.
+   */
+  const fitLane = (canvas: HTMLCanvasElement) => {
+    const shown = `${scroller.clientWidth}px`;
+    if (canvas.style.width !== shown) canvas.style.width = shown;
+    const { g, h } = fit(canvas);
+    g.translate(-scroller.scrollLeft, 0);
+    return { g, w: width(), h };
   };
   /** What an empty lane takes, drawn in it dashed where it shows: a beat, a hold with its handles, or a line through points. */
   const ghost = (g: CanvasRenderingContext2D, h: number, what: "beat" | "hold" | "point") => {
@@ -2293,7 +2547,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const x = xOf(at) - left;
       g.fillStyle = "#ffffffb0";
       for (let y = 0; y < h; y += 7) g.fillRect(x - 0.75, y, 1.5, 4);
-      const text = seconds(at);
+      // A point's height too, as it is dragged.
+      const point = chosenPoint === undefined || chosenPoint.segment ? undefined : laneOf(levels(), chosenPoint.word).points[chosenPoint.index];
+      const text = point === undefined ? seconds(at) : `${seconds(at)} · ${point.value.toFixed(2)}`;
       g.font = "500 10px ui-monospace, Menlo, monospace";
       const tw = g.measureText(text).width + 8;
       const tx = Math.min(Math.max(x + 4, 0), w - tw);
@@ -2303,12 +2559,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       g.fillText(text, tx + 4, 11);
     }
   };
-  /** The time of the chosen mark (its start, for a hold) or level point, if any. */
+  /** The time of the chosen mark (a hold's edge in hand, or its start) or level point, if any. */
   const guideAt = (): number | undefined => {
     if (record === undefined) return undefined;
     if (chosenPoint !== undefined) return laneOf(levels(), chosenPoint.word).points[chosenPoint.index]?.at;
     const mark = chosen === undefined ? undefined : record.marks[chosen];
-    return mark === undefined ? undefined : isSpan(mark) ? mark.start : mark.at;
+    return mark === undefined ? undefined : isSpan(mark) ? (markEdge === "end" ? mark.end : mark.start) : mark.at;
   };
 
   /**
@@ -2368,6 +2624,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   };
   /** Put `word`'s lane in focus: the moment or span lane edits it, or its level lane shows. */
   const setFocus = (word: string) => {
+    // A lane opens to be looked at: touching it changes nothing until Edit.
+    if (editing && word !== focus) setEditing(false);
     focus = word;
     const shape = shapeOf(word);
     if (shape === "moment") laneMoment = word;
@@ -2384,6 +2642,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (chosenPoint !== undefined && chosenPoint.word !== word) chosenPoint = undefined;
     showWand(word);
     showAdd(word);
+    updateUndo();
     showDetail();
     draw();
   };
@@ -2396,6 +2655,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     setFocus(word);
   });
   const setJob = (next: Job) => {
+    if (editing) setEditing(false);
     job = next;
     container.dataset.tool = next;
     if (next === "lanes") setFocus(focus);
@@ -2411,22 +2671,24 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const draw = () => {
     if (record === undefined || width() === 0) return;
     {
-      const { g, w, h } = fit(waveCanvas);
+      const { g, w, h } = fitLane(waveCanvas);
       // A second's tick along the top, labelled where there is room.
       g.fillStyle = "#ffffff40";
       g.font = "10px system-ui, sans-serif";
       const every = record.length / (w / 60) > 1 ? Math.ceil(record.length / (w / 60)) : record.length > 4 ? 1 : 0.5;
+      const [from, to] = [scroller.scrollLeft, scroller.scrollLeft + scroller.clientWidth];
       for (let t = 0; t <= record.length; t += every) {
+        if (xOf(t) < from - 40 || xOf(t) > to) continue;
         g.fillRect(xOf(t), 0, 1, 5);
         g.fillText(`${+t.toFixed(1)}`, xOf(t) + 3, 10);
       }
       g.fillStyle = "#9aa3d6";
       const bar = w / record.peaks.length;
       const middle = h / 2 + 5;
-      record.peaks.forEach((peak, i) => {
-        const half = Math.max(0.5, peak * (h / 2 - 8));
+      for (let i = Math.max(0, Math.floor(from / bar)); i < Math.min(record.peaks.length, to / bar); i++) {
+        const half = Math.max(0.5, record.peaks[i]! * (h / 2 - 8));
         g.fillRect(i * bar, middle - half, Math.max(1, bar - 0.5), half * 2);
-      });
+      }
       preview(g, h);
       // What a trim would cut is dimmed; the selection is tinted; a handle at each of its ends.
       const { start, end } = edges();
@@ -2453,8 +2715,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       }
     }
     {
-      const { g, h } = fit(momentCanvas);
-      if (!record.marks.some((mark) => !isSpan(mark) && mark.word === laneMoment)) ghost(g, h, "beat");
+      const { g, h } = fitLane(momentCanvas);
+      if (!record.marks.some((mark) => !isSpan(mark) && mark.word === laneMoment) && editable()) ghost(g, h, "beat");
       for (const [i, mark] of record.marks.entries()) {
         if (isSpan(mark)) continue;
         const x = xOf(mark.at);
@@ -2476,8 +2738,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       }
     }
     {
-      const { g, h } = fit(spanCanvas);
-      if (!record.marks.some((mark) => isSpan(mark) && mark.word === laneSpan) && opened === undefined) ghost(g, h, "hold");
+      const { g, h } = fitLane(spanCanvas);
+      if (!record.marks.some((mark) => isSpan(mark) && mark.word === laneSpan) && opened === undefined && editable()) ghost(g, h, "hold");
       for (const [i, mark] of record.marks.entries()) {
         if (!isSpan(mark)) continue;
         const [a, b] = [xOf(mark.start), xOf(mark.end)];
@@ -2505,7 +2767,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (!levelsShown) return;
     for (const canvas of levelCanvases) {
       const word = canvas.dataset.word!;
-      const { g, w, h } = fit(canvas);
+      const { g, w, h } = fitLane(canvas);
       const colour = SHAPE_COLOURS[shapeOf(word)];
       const { min } = rangeOfWord(word);
       // The resting line: 0, at the bottom of a level and the middle of a direction.
@@ -2513,7 +2775,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       g.fillRect(0, yOf(word, 0, h) - 0.5, w, 1);
       const points = laneOf(levels(), word).points;
       if (points.length === 0) {
-        ghost(g, h, "point");
+        if (editable()) ghost(g, h, "point");
       } else {
         const chosenHere = chosenPoint?.word === word ? chosenPoint : undefined;
         const lit = chosenHere?.segment && points[chosenHere.index + 1] !== undefined ? [points[chosenHere.index]!, points[chosenHere.index + 1]!] : undefined;
@@ -2676,6 +2938,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     trimButton.disabled = busy || selection === undefined;
     silenceButton.disabled = busy;
     clearButton.disabled = busy || !hasEdits(record!);
+    clearLaneButton.disabled = busy || !laneFilled();
     roving();
   };
 
@@ -2683,7 +2946,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   new ResizeObserver(() => draw()).observe(scroller);
   scroller.addEventListener("focus", () => drawHead());
   scroller.addEventListener("blur", () => drawHead());
-  scroller.addEventListener("scroll", () => drawHead(), { passive: true });
+  scroller.addEventListener("scroll", () => draw(), { passive: true });
 
   /** What "Heard by" and the hidden list last showed, so a drag does not rebuild them each move (46.L7). */
   let drivesShown = "";
@@ -2714,6 +2977,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (next === undefined) return;
       loopToggle.setAttribute("aria-pressed", String(next.loop ?? false));
       if (switched) {
+        if (editing) setEditing(false);
+        calloutOpen = false;
+        stopGlide();
         selection = undefined;
         playTo = undefined;
         chosenPoint = undefined;
@@ -2762,6 +3028,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (selection !== undefined && selection.end > next.length) selection = undefined;
       showSelection();
       updateUndo();
+      showDetail();
+      draw();
+    },
+    showLive(next) {
+      if (next.id !== record?.id) return;
+      record = next;
       showDetail();
       draw();
     },
