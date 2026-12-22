@@ -2993,6 +2993,18 @@ Every entity had values built in between what a person does and what it shows: e
 
 Checked: every built-in scene run beside the old for 40 s of taps, holds, amount and build-up: the same values and the same events, but for the Kaleidoscope's angle, up to 0.42° behind, as the hold's push on its turn is read a step late. A scene kept by step 204 opens and moves as it did (`test/kept-scene-204.json`). Type check, tests, build; the bench as before. On an emulated iPhone 13: all eleven scenes and the kept one, an expression saved, linked in a new scene, refused deletion while used, kept over a reload, an effect added, the Graph; at 1280 px, two of them. No page errors. Not tried on a real phone. Not yet: opening a saved expression to change it for everything that uses it; release, drag and pinch as events.
 
+### Step 213: how strong each tap and hold is, in a pane under the wave (the owner: "much how in Fruity Loop Studio, the velocity and pitch of notes are configured in its own separate control pane")
+
+A tap's strength was a chip in its callout, one at a time.
+
+- **The wave says when, the pane says how**: under the lanes, a stem for each tap of the input in view, as tall as it is strong; a hold's as long as it lasts. On a phone, taps and holds are now marked on the wave itself, which has the room the lane had.
+- **Drawn as velocities are**: a finger across the pane sets every one it passes; one touched follows it up and down. One Undo step a stroke. On a phone only between Edit and Done, as the lanes.
+- **Only the event in view, and only what it has**: strength. No build-up on a hold: the owner is weighing that as an event of its own.
+- **Defaults** (`strengthThere`, `web/sources/marks.ts`): a tap or hold placed, or recorded, starts as strong as the sound is loud there. With none marked there is no pane.
+- On a larger screen each level lane has a row of its own by name: with some left out (step 212), those after them were squeezed to nothing.
+
+Checked: type check, tests (two new), build; on an emulated iPhone 13 and at 1280 px, taps added, strengths drawn across and undone, a hold's changed; no page errors. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

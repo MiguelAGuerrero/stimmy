@@ -8,8 +8,9 @@
   same time, holds how: the attributes of the event in view and no others (the
   owner: "only surface the relevant attributes of an event, not a sum of all").
     tap    happens at once, so each attribute is one value: a stem per tap.
-    hold   lasts, so an attribute can change while it is held: a curve inside
-           each hold, and nothing between them.
+    hold   the same, as long as it lasts. No build-up (the owner: "if hold
+           currently doesn't have that specified, we shouldn't have it"); one
+           may come as an event of its own.
     Wave   what runs through the whole sound and belongs to no event: amount.
   The second row: an event also happens somewhere (the owner: a drag "has a
   beginning and end and placement coordinates, and that should all be
@@ -22,9 +23,10 @@
   can be marked and left. The settings are the sound's own and the same in
   every scene, so they travel with it; a scene that does not care where a tap
   lands ignores its place. Defaults: strength from the sound's loudness there;
-  place the shape's centre; build-up a steady rise over the hold; a drag
-  straight across the shape at an even speed.
-  Proposed, not built. The sound and the values are invented.
+  place the shape's centre; a drag straight across the shape at an even speed.
+  Built (step 213): the pane, with strength for a tap and a hold. On a phone
+  the taps and holds are marked on the wave itself, as here. Place, and the
+  drag event, not built. The sound and the values are invented.
 -->
 <html lang="en">
 <meta charset="utf-8" />
@@ -80,10 +82,7 @@
   const y = (v) => PANE - 10 - v * (PANE - 24);
   const drops = (times) => times.map((t) => `<path d="M${x(t)},0V${PANE}" stroke="#ffffff1c" stroke-dasharray="2 3"/>`).join("");
   const stems = (chosen) => TAPS.map(([t, s], i) => `<path d="M${x(t)},${y(0)}V${y(s)}" stroke="#ff8c9a" stroke-width="${i === chosen ? 4 : 2.5}"/><circle cx="${x(t)}" cy="${y(s)}" r="${i === chosen ? 9 : 6}" fill="${i === chosen ? "#0e0f18" : "#ff8c9a"}" stroke="#ff8c9a" stroke-width="3"/>${i === chosen ? `<text x="${x(t) + 15}" y="${y(s) + 4}" fill="#ff8c9a">${s}</text>` : ""}`).join("");
-  const build = () => HOLDS.map(([a, b]) => {
-    const d = `M${x(a)},${y(0.05)}C${x(a + 0.6)},${y(0.1)} ${x(b - 0.4)},${y(0.9)} ${x(b)},${y(0.95)}`;
-    return `<rect x="${x(a)}" y="0" width="${x(b) - x(a)}" height="${PANE}" fill="#7fb0ff12"/><path d="${d}V${y(0)}H${x(a)}Z" fill="#7fb0ff22"/><path d="${d}" fill="none" stroke="#7fb0ff" stroke-width="2.5"/>` + [[a, 0.05], [b, 0.95]].map(([t, v]) => `<circle cx="${x(t)}" cy="${y(v)}" r="6" fill="#0e0f18" stroke="#7fb0ff" stroke-width="2.5"/>`).join("");
-  }).join("");
+  const lengths = () => HOLDS.map(([a, b, v]) => `<rect x="${x(a)}" y="${y(v)}" width="${x(b) - x(a)}" height="${y(0) - y(v)}" fill="#7fb0ff28"/><path d="M${x(a)},${y(0)}V${y(v)}H${x(b)}" fill="none" stroke="#7fb0ff" stroke-width="2.5"/><circle cx="${x(a)}" cy="${y(v)}" r="6" fill="#7fb0ff"/>`).join("");
   const curve = () => {
     const d = `M0,${y(0.1)}C${x(0.8)},${y(0.1)} ${x(1.2)},${y(0.5)} ${x(2)},${y(0.5)}S${x(2.8)},${y(0.95)} ${x(3.1)},${y(0.95)}L${x(3.5)},${y(0.2)}H${W}`;
     return `<path d="${d}V${y(0)}H0Z" fill="#6bdfb01c"/><path d="${d}" fill="none" stroke="#6bdfb0" stroke-width="2.5"/>` + [[0, 0.1], [2, 0.5], [3.1, 0.95], [3.5, 0.2]].map(([t, v]) => `<circle cx="${Math.max(7, x(t))}" cy="${y(v)}" r="6" fill="#0e0f18" stroke="#6bdfb0" stroke-width="2.5"/>`).join("");
@@ -92,7 +91,7 @@
   const head = `<path d="M${x(1.05)},0V200" stroke="#fff" stroke-width="1.5"/>`;
   const VIEWS = {
     tap: { attributes: ["strength"], picked: "strength", shape: "tap", draw: () => drops(TAPS.map(([t]) => t)) + stems(2) },
-    hold: { attributes: ["strength", "build-up"], picked: "build-up", shape: "hold", draw: () => drops(HOLDS.flatMap(([a, b]) => [a, b])) + build() },
+    hold: { attributes: ["strength"], picked: "strength", shape: "hold", draw: () => drops(HOLDS.flatMap(([a, b]) => [a, b])) + lengths() },
     Wave: { attributes: ["amount"], picked: "amount", shape: "level", draw: curve },
   };
   // The second row: where. A drag from 0.6 s to 3 s, its path in the scene's own space.
