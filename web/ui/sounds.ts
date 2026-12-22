@@ -17,9 +17,10 @@ import { marksIn, partOf, withoutQuiet, type Part } from "../sources/trim.ts";
 import { slicesOf } from "../sources/slices.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
-import { followClip, type Mark } from "../sources/clip.ts";
+import { followClip, spanValue, type Mark } from "../sources/clip.ts";
+import { asBuildUps } from "../sources/rise.ts";
 import { levelAt, levelInputs, rangeOfWord, thinLanes } from "../sources/levels.ts";
-import { markWords, plainName, SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
+import { markWords, plainName, rises, SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
 import { icon } from "./icons.ts";
@@ -91,7 +92,13 @@ export function summaryStrip(record: Pick<SoundRecord, "length" | "peaks" | "mar
   }
   if (wave !== "") parts.push(`<path d="${wave}" stroke="#9aa3d6" stroke-opacity="0.3" stroke-width="${(w / bars) * 0.6}" fill="none"/>`);
   for (const mark of marks) {
-    if ("start" in mark) parts.push(`<rect x="${x(mark.start)}" y="${h - 6}" width="${Math.max(1, x(mark.end) - x(mark.start))}" height="5" rx="1" fill="${colour(mark.word)}" fill-opacity="${0.45 + 0.45 * mark.strength}"/>`);
+    if ("start" in mark && mark.rise !== undefined) {
+      const [from, to] = [Math.max(mark.start, part.start), Math.min(mark.end, part.end)];
+      const height = (v: number) => (3 + (1 - v) * (h - 12)).toFixed(1);
+      let d = `M${x(from)} ${height(0)}`;
+      for (let i = 0; i <= 40; i++) d += `L${x(from + ((to - from) * i) / 40)} ${height(spanValue(mark, from + ((to - from) * i) / 40))}`;
+      parts.push(`<path d="${d}L${x(to)} ${height(0)}" stroke="${colour(mark.word)}" stroke-width="1.5" fill="none" vector-effect="non-scaling-stroke"/>`);
+    } else if ("start" in mark) parts.push(`<rect x="${x(mark.start)}" y="${h - 6}" width="${Math.max(1, x(mark.end) - x(mark.start))}" height="5" rx="1" fill="${colour(mark.word)}" fill-opacity="${0.45 + 0.45 * mark.strength}"/>`);
   }
   for (const lane of record.levels ?? []) {
     if (lane.points.length === 0) continue;
@@ -1020,8 +1027,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         const dip = checkDip(storedDip);
         const record: SoundRecord = dip === undefined ? plain : { ...plain, dip };
         const levels = record.levels === undefined ? undefined : thinLanes(record.levels);
-        if (levels === undefined || levels === record.levels) return record;
-        const thinned = { ...record, levels };
+        // A build-up drawn as a lane before step 214 is an event of its own.
+        const built = asBuildUps({ marks: record.marks, levels, length: record.length });
+        if (built === undefined && (levels === undefined || levels === record.levels)) return record;
+        const thinned = { ...record, levels, ...built };
         void store!.put(thinned).catch(() => undefined);
         return thinned;
       });
@@ -1096,6 +1105,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
             own = louder(tail, followed.follow(marks, playing, position, start) ?? {});
           } else own = followed.follow(marks, playing, position, pass === 0 ? playing.from : start);
           if (own === undefined) continue;
+          // A build-up is a level: stopped partway, it eases back to rest as the lanes do.
+          for (const word of Object.keys(own).filter(rises)) {
+            levels = louder(levels, { [word]: own[word]! });
+            delete own[word];
+          }
           marked = louder(marked ?? {}, own);
           levels = louder(levels, levelInputs(record.levels ?? [], position));
         }

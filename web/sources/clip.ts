@@ -5,14 +5,16 @@
 //   a moment mark   a word at a time, with a strength: given once, in the
 //                   frame whose stretch of playback holds its time
 //   a span mark     a word from a start to an end, with a strength: given
-//                   while the playhead is inside it. Its end is its release
+//                   while the playhead is inside it. Its end is its release.
+//                   One with a rise (a build-up) gives its value along it
 //
 // A release is always seen: in a frame whose stretch holds a span's end, that
 // word gives 0, even if another span of it starts at the same moment. So two
 // notes that touch read as two, and a response that acts on the release (the
 // circle's spring) sees each one.
 
-import { wordOf } from "../vocabulary.ts";
+import { eventOf, wordOf } from "../vocabulary.ts";
+import { levelAt, type LevelPoint } from "./levels.ts";
 
 export interface MomentMark {
   readonly word: string;
@@ -25,6 +27,8 @@ export interface SpanMark {
   readonly start: number;
   readonly end: number;
   readonly strength: number;
+  /** How its value goes, each point's `at` a share of the way from start to end, so it stretches with the span. A build-up's; none: even throughout. */
+  readonly rise?: readonly LevelPoint[];
 }
 
 export type Mark = MomentMark | SpanMark;
@@ -43,10 +47,13 @@ export function checkMarks(marks: readonly Mark[], length: number): string[] {
     const word = wordOf(mark.word);
     const shape = isSpan(mark) ? "span" : "moment";
     if (word === undefined) problems.push(`${mark.word} is not a word of the vocabulary`);
-    else if (word.shape !== shape) problems.push(`${mark.word} is a ${word.shape}, not a ${shape}`);
+    else if ((eventOf(mark.word)?.kind === "continuous") !== isSpan(mark) || eventOf(mark.word) === undefined) problems.push(`${mark.word} is a ${word.shape}, not a ${shape}`);
     if (!(mark.strength >= 0 && mark.strength <= 1)) problems.push(`${mark.word}'s strength must be from 0 to 1`);
     const [from, to] = isSpan(mark) ? [mark.start, mark.end] : [mark.at, mark.at];
     if (!(from >= 0 && to <= length && from <= to)) problems.push(`${mark.word} at ${from}–${to} s is outside the clip`);
+    const rise = isSpan(mark) ? mark.rise : undefined;
+    if ((eventOf(mark.word)?.attributes.includes("rise") ?? false) !== (rise !== undefined)) problems.push(`${mark.word} ${rise === undefined ? "needs a" : "has no"} rise`);
+    if (rise !== undefined && (rise.length === 0 || rise.some((p, i) => !(p.at >= (rise[i - 1]?.at ?? 0) && p.at <= 1 && p.value >= 0 && p.value <= 1)))) problems.push(`${mark.word}'s rise must be points in order, from 0 to 1`);
     if (isSpan(mark) && !(mark.end > mark.start)) problems.push(`${mark.word} must end after it starts`);
   }
   const spans = marks.filter(isSpan).sort((a, b) => a.start - b.start);
@@ -59,6 +66,12 @@ export function checkMarks(marks: readonly Mark[], length: number): string[] {
     if (moments.slice(i + 1).some((b) => b.word === a.word && b.at === a.at)) problems.push(`two ${a.word}s at ${a.at} s`);
   });
   return problems;
+}
+
+/** What a span gives at `t`, inside it: its strength, or its rise there (a wobble's swing kept within 0 and 1). */
+export function spanValue(mark: SpanMark, t: number): number {
+  if (mark.rise === undefined) return mark.strength;
+  return mark.strength * Math.min(1, Math.max(0, levelAt(mark.rise, (t - mark.start) / (mark.end - mark.start)) ?? 0));
 }
 
 /**
@@ -75,7 +88,7 @@ export function clipInputs(marks: readonly Mark[], from: number, to: number): Re
   }
   for (const mark of marks) {
     const on = isSpan(mark) ? mark.start <= to && to < mark.end && !released.has(mark.word) : mark.at > from && mark.at <= to;
-    if (on) values[mark.word] = Math.max(values[mark.word]!, mark.strength);
+    if (on) values[mark.word] = Math.max(values[mark.word]!, isSpan(mark) ? spanValue(mark, to) : mark.strength);
   }
   return values;
 }

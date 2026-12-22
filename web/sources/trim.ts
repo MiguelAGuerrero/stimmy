@@ -15,6 +15,7 @@ import { HOP } from "./analyse.ts";
 import { isSpan, type Mark } from "./clip.ts";
 import { levelAt, APART, type LevelLane, type LevelPoint } from "./levels.ts";
 import { SHORTEST } from "./marks.ts";
+import { riseLane, withRise } from "./rise.ts";
 
 /** The shortest a sound may be trimmed to, in seconds. */
 export const SHORTEST_SOUND = 0.1;
@@ -48,12 +49,17 @@ export function setPart(length: number, a: number, b: number): { part: Part | un
 /** Whether any of `mark` is in `part`: a moment within it, or a hold that reaches into it. */
 export const inPart = (mark: Mark, part: Part): boolean =>
   isSpan(mark) ? mark.end > part.start + 1e-9 && mark.start < part.end - 1e-9 : mark.at >= part.start - 1e-9 && mark.at <= part.end + 1e-9;
-/** The marks heard when `part` plays: moments within it, holds cut at its edges; in the file's time, unmoved. */
+/** The marks heard when `part` plays: moments within it, holds cut at its edges, build-ups whole; in the file's time, unmoved. */
 export function marksIn(marks: readonly Mark[], part: Part): Mark[] {
   const kept: Mark[] = [];
   for (const mark of marks) {
     if (!isSpan(mark)) {
       if (mark.at >= part.start - 1e-9 && mark.at <= part.end + 1e-9) kept.push(mark);
+      continue;
+    }
+    // A build-up goes on as drawn, from wherever the part starts in it.
+    if (mark.rise !== undefined) {
+      if (inPart(mark, part)) kept.push(mark);
       continue;
     }
     const a = Math.max(mark.start, part.start);
@@ -74,7 +80,13 @@ export function trimMarks(marks: readonly Mark[], start: number, length: number)
     }
     const a = Math.max(0, round(Math.max(mark.start, start) - start));
     const b = Math.min(length, round(Math.min(mark.end, end) - start));
-    if (b - a >= SHORTEST - 1e-9) kept.push({ ...mark, start: a, end: b });
+    if (b - a < SHORTEST - 1e-9) continue;
+    const cut = { ...mark, start: a, end: b };
+    if (mark.rise === undefined) kept.push(cut);
+    else {
+      const [lane] = trimLevels([{ word: mark.word, points: riseLane(mark) }], start + a, b - a);
+      kept.push(withRise(cut, lane!.points.map((p) => ({ ...p, at: p.at + a }))));
+    }
   }
   // Two moments of a word rounded onto one time: the first is kept.
   return kept.filter((mark, i) => isSpan(mark) || !kept.slice(0, i).some((m) => !isSpan(m) && m.word === mark.word && m.at === mark.at));

@@ -7,7 +7,9 @@
 // Times are kept to a hundredth of a second, the wand's step; dragged ones to
 // a thousandth, as zoomed into a short sound a hundredth is a visible jump.
 
+import { rises } from "../vocabulary.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "./clip.ts";
+import { RISE } from "./rise.ts";
 
 /** The shortest span the editor makes, in seconds. */
 export const SHORTEST = 0.05;
@@ -40,14 +42,14 @@ export function addMoment(marks: readonly Mark[], word: string, at: number, leng
   return valid([...marks, mark], length);
 }
 
-/** Add a span of `word` from `a` to `b` (either way round), shortened to the free room around `a`. */
+/** Add a span of `word` from `a` to `b` (either way round), shortened to the free room around `a`; a build-up with a new one's rise. */
 export function addSpan(marks: readonly Mark[], word: string, a: number, b: number, length: number, strength = 1): Mark[] | undefined {
   const free = room(marks, word, a, length);
   if (free === undefined) return undefined;
   const start = fine(Math.min(a, b), free.lo, free.hi);
   const end = fine(Math.max(a, b), free.lo, free.hi);
   if (end - start < SHORTEST - 1e-9) return undefined;
-  return valid([...marks, { word, start, end, strength }], length);
+  return valid([...marks, rises(word) ? { word, start, end, strength: 1, rise: RISE } : { word, start, end, strength }], length);
 }
 
 /** Move moment `index` to `at`; refused onto another moment of its word. */
@@ -75,8 +77,8 @@ export function setMark(marks: readonly Mark[], index: number, changes: Partial<
   if (mark === undefined) return undefined;
   const rounded = Object.fromEntries(Object.entries(changes).map(([key, v]) => [key, key === "strength" ? Math.round(v * 100) / 100 : round(v)]));
   const changed = isSpan(mark)
-    ? { word: mark.word, start: rounded.start ?? mark.start, end: rounded.end ?? mark.end, strength: rounded.strength ?? mark.strength }
-    : { word: mark.word, at: rounded.at ?? mark.at, strength: rounded.strength ?? mark.strength };
+    ? { ...mark, start: rounded.start ?? mark.start, end: rounded.end ?? mark.end, strength: rounded.strength ?? mark.strength }
+    : { ...mark, at: rounded.at ?? mark.at, strength: rounded.strength ?? mark.strength };
   return valid(marks.map((m, i) => (i === index ? changed : m)), length);
 }
 

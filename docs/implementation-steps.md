@@ -3005,6 +3005,16 @@ A tap's strength was a chip in its callout, one at a time.
 
 Checked: type check, tests (two new), build; on an emulated iPhone 13 and at 1280 px, taps added, strengths drawn across and undone, a hold's changed; no page errors. Not tried on a real phone.
 
+### Step 214: two kinds of event, and build-up as one of its own (the owner: taps and holds are "structurally analogous to discrete and continuous events, but those two things aren't quite modeled explicitly")
+
+- **Two kinds** (`eventOf`, `web/vocabulary.ts`): a discrete event happens at a moment (a tap); a continuous one has a start and an end and may change in between (a hold, a build-up). Each names its attributes, and the pane under the wave shows those and no others: strength for a tap and a hold, a rise for a build-up.
+- **A build-up is marked on the wave**, as a hold is, with a rise from nothing at its start, dropping at its end. Kept as a span mark with a `rise` (`web/sources/clip.ts`), its points a share of the way along, so it stretches with its edges. It gives the same input as before, `mod`, so what listens to it is unchanged.
+- **Its rise is drawn in the pane** with the level lanes' own tools: points, curves, wobbles, Trace loudness (over its length). Several in a sound, the others faint; a touch on one takes it in hand.
+- **Curves drawn before become build-ups** as the sounds are read, giving the same values (`asBuildUps`, `web/sources/rise.ts`).
+- Marked in sounds only, by the owner's choice: a long hold gives none.
+
+Checked: type check, tests (seven new), build; on an emulated iPhone 13 and at 1280 px, an old curve brought forward, a second build-up drawn, its rise shaped, undone and traced; played, `mod` rises and drops with it. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

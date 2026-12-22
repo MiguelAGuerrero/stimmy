@@ -17,6 +17,22 @@ import { rangeOfShape, type InputDefinition, type InputDefinitions, type Shape }
 
 export type { Shape };
 
+/**
+ * What an event has besides when it happens, each drawn in the pane under a
+ * sound's wave: how strong it is, or how its value goes from start to end.
+ */
+export type Attribute = "strength" | "rise";
+
+/**
+ * The two kinds of event. A discrete one happens at a moment (a tap). A
+ * continuous one has a start and an end, and may change in between (a hold, a
+ * build-up). Each has its own attributes and no others.
+ */
+export interface EventForm {
+  readonly kind: "discrete" | "continuous";
+  readonly attributes: readonly Attribute[];
+}
+
 /** An input as the app shows it: its definition, with a label and a meaning always given. */
 export interface Word extends InputDefinition {
   /**
@@ -27,6 +43,8 @@ export interface Word extends InputDefinition {
   readonly label: string;
   /** What it is for here, in a few words: shown beside it in the editor. */
   readonly meaning: string;
+  /** Whether a level comes from an event of its own: a rise from a start to an end, rather than a line over the whole sound. */
+  readonly rises?: boolean;
 }
 
 /**
@@ -41,7 +59,7 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   hit: { shape: "moment", meaning: "a touch let go at once", label: "tap" },
   note: { shape: "span", meaning: "contact; its end is the release", label: "hold" },
   expression: { shape: "level", meaning: "how much", label: "amount" },
-  mod: { shape: "level", meaning: "build-up", label: "build-up" },
+  mod: { shape: "level", meaning: "build-up", label: "build-up", rises: true },
   pressure: { shape: "level", meaning: "how hard, while a note is on", label: "pressure" },
   bend: { shape: "direction", meaning: "a lean", label: "lean" },
 };
@@ -78,8 +96,21 @@ export function plainName(input: string): string {
 /** The input `input` names, or undefined if it is private to its entity. */
 export function wordOf(input: string): Word | undefined {
   const found = Object.hasOwn(defined, input) ? defined[input]! : undefined;
-  return found === undefined ? undefined : { ...found, label: found.label ?? input, meaning: found.meaning ?? "" };
+  if (found === undefined) return undefined;
+  // A scene kept before build-ups were events (step 214) has its inputs without it: the default's.
+  const rising = (found as Partial<Word>).rises ?? (Object.hasOwn(DEFAULT_INPUTS, input) && DEFAULT_INPUTS[input]!.rises);
+  return { ...found, label: found.label ?? input, meaning: found.meaning ?? "", ...(rising ? { rises: true } : {}) };
 }
+
+/** The event that gives `input` in a sound, or undefined where none does: a level drawn over all of it. */
+export function eventOf(input: string): EventForm | undefined {
+  const word = wordOf(input);
+  if (word?.shape === "moment") return { kind: "discrete", attributes: ["strength"] };
+  if (word?.shape === "span") return { kind: "continuous", attributes: ["strength"] };
+  return word?.shape === "level" && word.rises ? { kind: "continuous", attributes: ["rise"] } : undefined;
+}
+/** Whether `input`'s event has a rise. */
+export const rises = (input: string): boolean => eventOf(input)?.attributes.includes("rise") ?? false;
 
 /** The range a shape's values keep to. */
 export const rangeOf = rangeOfShape;
