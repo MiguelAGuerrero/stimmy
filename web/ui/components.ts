@@ -23,7 +23,7 @@
 import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
-import { fallbackScale, numberControl } from "./number.ts";
+import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
 import { applyEntry, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
@@ -72,7 +72,11 @@ function formulaField(label: string, value: Formula, set: (formula: Formula) => 
 export interface Ui {
   readonly registry: Registry;
   readonly live: boolean;
+  /** A slider's row, by what it sets (a knob, a property): given, it adds what links it (web/ui/link-rows.ts). */
+  readonly row?: (key: string, control: NumberControl) => HTMLElement;
 }
+/** A slider as its row. */
+const rowOf = (ui: Ui, key: string, control: NumberControl) => ui.row?.(key, control) ?? control.element;
 
 /** How a group's controls are built: live while it is small enough to make afresh as a slider moves. */
 export function uiFor(definition: EntityDefinition, name: string, registry: Registry): Ui {
@@ -102,7 +106,7 @@ export function knobRows(use: EntryUse, ui: Ui, set: (knobs: Record<string, Form
       head: [el("span", "knob-name", spec.label ?? knob), ...(spec.whole ? [el("span", "fixed-badge", "fixed")] : [])],
       set: (value, final) => (final || ui.live ? write(spec.whole ? Math.round(value) : +value.toFixed(3)) : undefined),
     });
-    box.append(control.element);
+    box.append(rowOf(ui, knob, control));
   }
   return box;
 }
@@ -137,7 +141,7 @@ function onlyRow(step: Step, ui: Ui, set: (step: Step) => string | undefined, pa
   });
   const row = el("div", "only", el("span", "only-name", "only"), pick);
   const box = el("div", "only-box", row);
-  if (typeof where === "object") box.append(knobRows(where, ui, (knobs) => set(selected(step, { ...where, knobs })), `${path}~where`));
+  if (typeof where === "object") box.append(knobRows(where, ui.row === undefined ? ui : { ...ui, row: (key, control) => ui.row!(`only.${key}`, control) }, (knobs) => set(selected(step, { ...where, knobs })), `${path}~where`));
   else if (where !== undefined) box.append(formulaField("where", where, (formula) => set(selected(step, formula))));
   return box;
 }
@@ -226,12 +230,13 @@ export function madeBody(made: Made, ui: Ui, set: (made: Made) => string | undef
 /** A property's range as a slider shows it: an angle round the circle. */
 const rangeOf = (spec: { readonly type: string; readonly range?: { readonly min: number; readonly max: number } }) => spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: 0, max: 1 });
 
-/** What a colour channel is called on a slider: "colour" and its hue, lightness or chroma. */
-function propertyLabel(key: string, spec: { readonly label?: string }, labels: Readonly<Record<string, string>>): string {
+/** What a property is called on a slider: a colour's channel by its hue, lightness or chroma, and which colour when there are several. */
+export function propertyLabel(key: string, spec: { readonly label?: string }, labels: Readonly<Record<string, string>>): string {
   const dot = key.lastIndexOf(".");
   if (dot > 0) {
     const channel = { l: "lightness", c: "chroma", h: "hue" }[key.slice(dot + 1)] ?? key.slice(dot + 1);
-    return `${labels[key.slice(0, dot)] ?? key.slice(0, dot)} ${channel}`;
+    // With one colour, its channel says it.
+    return Object.keys(labels).length <= 1 ? channel : `${labels[key.slice(0, dot)] ?? key.slice(0, dot)} ${channel}`;
   }
   return spec.label ?? key;
 }
@@ -294,7 +299,7 @@ export function shapeRowsOf(of: ShapeOf): { key: string; label: string; base: Fo
 /** One property's slider, or its formula when it is not a number. */
 function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number } }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
   if (typeof value !== "number") return formulaField(row.label, value, (formula) => write(formula));
-  return numberControl({
+  return rowOf(ui, row.key, numberControl({
     label: row.label,
     value,
     // A wide range (a size up to 1000) narrowed to around the value, so a small one is not jammed at the start.
@@ -303,7 +308,7 @@ function propertyRow(row: { key: string; label: string; rest: number; range: { m
     key,
     head: [...head, el("span", "knob-name", row.label)],
     set: (v, final) => (final || ui.live ? write(v) : undefined),
-  }).element;
+  }));
 }
 
 /**

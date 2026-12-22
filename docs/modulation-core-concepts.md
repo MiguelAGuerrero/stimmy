@@ -61,6 +61,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (repeats and a turn, step 102):** a definition may repeat a block of components, nodes and links (`repeats`), and a scene may repeat a placement in a hex, a ring or a grid (`repeat`); both are expanded to plain data before anything is built, each copy reading its number (`@index`, `@share`, or the parameters `index`, `share`, `out`, `around`). Every component has a turn (`angle`) that its nested components follow, as a transform's rotation does in Unity and Unreal. See `docs/visuals-gaps.md`.
 
+> **As built (formulas that move, step 196):** a primitive was added, `math` (sine, cosine, atan2, root, power, floor, hash), as no composition of the others gives them. An arrangement's formulas become nodes where what they read is driven (`src/scene/live.ts`), and stay numbers everywhere else.
+
 > **As built (the scene, step 27):** a scene is plain data too (`src/scene/scene.ts`): entities by name, each with its definition and assigned behaviours. `stepScene` steps every entity on its own inputs, then collects their events, tagged with the entity. Entities do not read each other during a step, so the order they step in does not matter.
 
 > **As built (inputs on the surface, step 28):** an entity may declare the inputs it reads, each with its range, so an editor can offer them. Definitions are edited while running: the scene rebuilds the entity and carries over every unchanged node's memory.

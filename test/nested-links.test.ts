@@ -6,6 +6,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { controlName, controlsOf, createScene, expandRepeats, exposedValues, layout, slotsOf, stepScene, withProperty, type ArrangementRoot, type BehaviourUse, type EntityDefinition } from "../src/scene/index.ts";
 import { partLabel, pruned, withArrangement } from "../web/ui/compose.ts";
 import { goesRound, startingAmount, suits } from "../web/ui/links.ts";
+import { steppedInto, steppedOut, type Focus } from "../web/ui/focus.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 
 const RINGS: ArrangementRoot = {
@@ -106,4 +107,20 @@ test("a spin suits only what goes round, and starts at a tenth of a turn a secon
   assert.equal(startingAmount("spins", knob("c.angle", "angle")), 36);
   assert.equal(startingAmount("breathes", knob("c.scale", "number", { rest: 1, min: 0, max: 10 })), 0.08);
   assert.ok(startingAmount("breathes", knob("c.x", "length")) > 1, "a place at 0 still moves enough to see");
+});
+
+test("touches go in a level at a time, wherever they land, and one outside goes back out the same way", () => {
+  const touchDot = (from: Focus) => steppedInto(from, "ring", ["ring", "dot"], true);
+  const outer: Focus = { at: "group", group: "ring" };
+  const middle: Focus = { at: "group", group: "ring", inner: ["ring"] };
+  const held: Focus = { at: "held", group: "ring", inner: ["ring"], key: "dot" };
+  assert.deepEqual(touchDot({ at: "none" }), outer);
+  assert.deepEqual(touchDot({ at: "group", group: "another" }), outer);
+  assert.deepEqual(touchDot(outer), middle);
+  assert.deepEqual(touchDot(middle), held);
+  assert.deepEqual(touchDot(held), held);
+  assert.deepEqual(steppedInto(held, "ring", ["ring"], false), middle, "a ring's line, from its dot");
+  assert.deepEqual(steppedInto({ at: "group", group: "ring", inner: ["spiral"] }, "ring", ["ring", "dot"], true), middle, "in another branch, where they part");
+  assert.deepEqual([held, middle, outer].map(steppedOut), [middle, { ...outer, inner: [] }, { at: "none" }]);
+  assert.deepEqual(steppedOut({ at: "step", group: "ring", inner: ["ring"], step: 0 }), middle);
 });

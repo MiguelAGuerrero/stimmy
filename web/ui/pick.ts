@@ -71,6 +71,10 @@ export interface Aim {
   readonly choose: (spot: Spot) => void;
   /** Cancel was pressed. */
   readonly cancel: () => void;
+  /** What is outlined while it is aimed, if not every shape. */
+  readonly targets?: () => readonly Spot[];
+  /** A touch at (x, y) on the page, first: true if it went to something else (a group stepped into). */
+  readonly into?: (clientX: number, clientY: number) => boolean;
 }
 
 /** Attach pick to `view`, the scene's box: its banner, its outlines and its list sit over it. */
@@ -117,7 +121,7 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
   });
   /** Every target, outlined faintly, while a driver is aimed. */
   const targets = () => {
-    for (const spot of hooks.spots()) {
+    for (const spot of aimed?.targets?.() ?? hooks.spots()) {
       if (spot.reach <= 0) continue;
       const ring = el("i", "pick-ring target");
       const size = 2 * spot.reach + 6;
@@ -154,6 +158,7 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
     event.stopPropagation();
     event.preventDefault();
     clear();
+    if (aimed?.into?.(event.clientX, event.clientY) === true) return targets();
     const box = view.getBoundingClientRect();
     const [x, y] = [event.clientX - box.left, event.clientY - box.top];
     const hits = spotsAt(x, y, hooks.spots());

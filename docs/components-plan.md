@@ -190,3 +190,5 @@ This sits with the drill-down Inspector (`docs/mockups/inspector-drill.html`) an
 - **The Garden scene** (`web/scenes/garden.ts`) uses Mandala and Constellation from the library; the mandala study keeps its hand-written repeats, since its petals' links need linked knobs.
 
 **As built (step 167):** spiral is one curve winding out (a turn and a step out a copy); the golden-angle layout Sunflower uses is **seeds**, with `guide: false`, since its copies sit on arms winding both ways rather than on one path.
+
+**As built (step 196):** linked knobs. A layout's knobs and a made shape's look can be driven by links; formulas that read them compile to nodes (docs/path-plan.md, stage 2). Counts stay fixed.

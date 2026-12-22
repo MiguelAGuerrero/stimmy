@@ -28,7 +28,7 @@
 
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { componentIcon, expressionIcon, icon, propertyIcon, shapeIcon, type IconName } from "./icons.ts";
-import { PATH, isBehaviour, isMapping, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
+import { PATH, pathName, isBehaviour, isMapping, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
 import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
@@ -40,7 +40,7 @@ import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
 import { addMapping, wordName, feedRowsOf, learn, learningFor, mappable, mappingCard, mappingsIn, sets, toggleTarget, withMapping, type MappingContext } from "./mappings.ts";
-import { removeLabel } from "./compose.ts";
+import { partLabel, pruned, removeLabel } from "./compose.ts";
 import { addPanel, arrangementLine, arrangementPanel, type ComponentsContext } from "./components.ts";
 import { changed, placeLine, planLanes, SECTION_LABELS, sectionLine, shows, Trace, type LaneFilter, type LanePlan } from "./lanes.ts";
 
@@ -48,6 +48,8 @@ import { changed, placeLine, planLanes, SECTION_LABELS, sectionLine, shows, Trac
 export interface ArmTarget {
   readonly component: string;
   readonly property?: string;
+  /** That property by itself, a channel of a colour not the colour (a row of the focus bar). */
+  readonly alone?: true;
 }
 
 export interface InspectorHooks {
@@ -883,7 +885,9 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   if (focus !== undefined) {
     focusNext = undefined;
     // A component an arrangement made opens its arrangement's folder.
-    const made = components[focus]?.made;
+    // What is nested in it (a ring in a ring, what its copies hold) has a folder of its own.
+    const own = components[focus]?.made;
+    const made = own !== undefined && focus !== own && focus !== pathName(own) && plan.some((f) => f.component === focus) ? undefined : own;
     setOpen(made === undefined ? `folder:${focus}` : `arr:${made}`, true);
     // And is brought into view, as a component's folder is.
     if (made !== undefined) arrangementNext = made;
@@ -892,7 +896,16 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const composing: ComponentsContext = {
     definition,
     registry: hooks.registry,
-    change: (next) => hooks.change(next, live.racks),
+    change: (next) => {
+      // What an edit takes away takes the links on it too.
+      let left;
+      try {
+        left = pruned(next, live.racks, hooks.registry);
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      return hooks.change(left.definition, left.racks);
+    },
     announce: (text, before) => hooks.announce?.(text, before === undefined ? undefined : { definition: before, racks: live.racks }),
     reveal: (arrangement) => {
       setOpen(`arr:${arrangement}`, true);
@@ -906,13 +919,14 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   plan.forEach((folderPlan, index) => {
     const { component, kind } = folderPlan;
     // A group's path is the group: its folder is named for the group, its place first, then its copies and what they hold.
-    const group = kind === PATH ? components[component]?.made : undefined;
+    const made = components[component]?.made;
+    const group = made !== undefined && (component === pathName(made) || component === made) ? made : undefined;
     const root = group === undefined ? undefined : definition.arrangements?.[group];
     const id = root !== undefined ? `arr:${group}` : `folder:${component}`;
     const target = { component };
     const built = root !== undefined
       ? buildFolder(id, "arrange", group!, false, { depth: folderPlan.depth, arm: target, line: arrangementLine(group!, root, definition), title: "A group: its path (where it sits, turned and scaled), its copies and what each holds" })
-      : buildFolder(id, componentIcon(kind), component, index === 0, { depth: folderPlan.depth, arm: target });
+      : buildFolder(id, componentIcon(kind), partLabel(definition, component), index === 0, { depth: folderPlan.depth, arm: target });
     if (root !== undefined) {
       grouped.add(group!);
       built.element.classList.add("arrangement-folder");
@@ -942,7 +956,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const built_sections = folderPlan.sections.map((sectionPlan) => {
       const sid = `section:${component}:${sectionPlan.section}`;
       // A group's place is its path's.
-      const label = root !== undefined && sectionPlan.section === "transform" ? "Path" : SECTION_LABELS[sectionPlan.section];
+      const label = root !== undefined && kind === PATH && sectionPlan.section === "transform" ? "Path" : SECTION_LABELS[sectionPlan.section];
       // Transform folded until something moves or changed it; the others open.
       const openFirst = sectionPlan.section === "transform" ? (built: readonly Lane[]) => built.some((l) => l.moving || l.changed) : () => true;
       const line = sectionPlan.section === "transform"

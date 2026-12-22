@@ -43,7 +43,9 @@ Going back up (step 176): the bar's head is a trail of crumbs, the entity, the g
 
 Not yet: a moved group's shapes are not resized, only its places; the fitting step reads "set" on its chip.
 
-## Stage 2 (not built)
+## Stage 2 (built, step 196)
+
+**As built:** as below, for every nested path as well as the group's own. A formula is worked out to a number unless something it reads moves; then only that part becomes nodes (`src/scene/live.ts`), and a control becomes a property when it is first linked (`controlsOf`, `withControl` in `src/scene/arrange.ts`). How many copies there are stays fixed. The editor's side is `docs/mockups/nested-links.html`.
 
 Live path shape and live along: the layout's knobs (spread, turn, radius) and `along` as properties links can drive, so a hum breathes a spiral or a motion makes copies flow along it. The layout formulas are worked out once when the scene is built today; this needs them compiled to nodes ("a formula compiled to primitives", docs/components-plan.md).
 

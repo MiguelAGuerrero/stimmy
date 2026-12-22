@@ -28,20 +28,22 @@ import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
-import { byUse, link, MOTIONS, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
+import type { RowLinks } from "./ui/link-rows.ts";
+import { propertyLabel as propertyName } from "./ui/components.ts";
+import { amountSpan, byUse, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { closeCrumbMenu, componentInView, setLevel } from "./ui/drill.ts";
 import { attachPick, spotsAt, type Pick, type Spot } from "./ui/pick.ts";
-import { attachFocus, type Focus, type FocusBar, type PartRow } from "./ui/focus.ts";
+import { attachFocus, located, steppedInto, steppedOut, type Focus, type FocusBar } from "./ui/focus.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from "./scenes/index.ts";
 import { deleteMine, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
-import { madeCount, unmade, nestedCount, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -195,6 +197,8 @@ function replay(at: number): void {
   if (at < 0 || at >= history.states.length) return;
   const scene = JSON.parse(history.states[at]!) as typeof SCENE;
   history.replaying = true;
+  // What was said of the edit is no longer so.
+  document.querySelector<HTMLElement>(".link-toast")?.setAttribute("hidden", "");
   try {
     for (const [name, placement] of Object.entries(scene.entities)) {
       if (world.entities[name] === undefined) continue;
@@ -1218,7 +1222,7 @@ interface Guide {
   /** Where nothing is held yet: an empty path's copies, at any depth (docs/path-plan.md, "Filling a path"). */
   readonly slots: readonly GuidePoint[];
   /** The paths nested in its copies, each where its copy put it. */
-  readonly inner: readonly GuidePoint[][];
+  readonly paths: Slots["paths"];
 }
 /** Marks past this many are left out: a field of thousands would bury the guide. */
 const MARKS_UP_TO = 400;
@@ -1227,14 +1231,52 @@ function guidesFor(root: ArrangementRoot): Guide {
   let guide = guideCache.get(root);
   if (guide === undefined) {
     try {
-      const { slots, lines: inner } = slotsOf(root, LIBRARY);
-      guide = { lines: guideOf(root, LIBRARY), centres: copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO), slots: slots.slice(0, MARKS_UP_TO), inner };
+      const { slots, paths } = slotsOf(root, LIBRARY);
+      guide = { lines: guideOf(root, LIBRARY), centres: copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO), slots: slots.slice(0, MARKS_UP_TO), paths };
     } catch {
-      guide = { lines: [], centres: [], slots: [], inner: [] };
+      guide = { lines: [], centres: [], slots: [], paths: [] };
     }
     guideCache.set(root, guide);
   }
   return guide;
+}
+/** The links on what a group is made of, by group, kept while the entity runs as it is: which of its paths' properties something moves. */
+const movedCache = new WeakMap<object, Map<string, readonly { component: string; key: string; property: string }[]>>();
+function movedPaths(live: LiveEntity, group: string): readonly { component: string; key: string; property: string }[] {
+  let byGroup = movedCache.get(live.entity);
+  if (byGroup === undefined) movedCache.set(live.entity, (byGroup = new Map()));
+  let moved = byGroup.get(group);
+  if (moved === undefined) {
+    const components = live.definition.components ?? {};
+    const to = [...new Set(live.entity.patch.links.map((link) => link.to))];
+    moved = to.map((property) => ({ property, component: property.slice(0, property.indexOf(".")), key: property.slice(property.indexOf(".") + 1) }))
+      // The group's own place is in where its path is drawn already.
+      .filter(({ component, key }) => components[component]?.kind === "path" && components[component]!.made === group && !(component === pathName(group) && ["x", "y", "angle", "scale"].includes(key)));
+    byGroup.set(group, moved);
+  }
+  return moved;
+}
+/** A group as its links have it now (a radius that breathes, rings that turn), so its lines and handles follow what is drawn; as written when nothing in it moves, or it is too big to work out every frame. */
+function liveRoot(live: LiveEntity, group: string): ArrangementRoot | undefined {
+  let root = knobPreview?.name === group ? knobPreview.root : live.definition.arrangements?.[group];
+  if (root === undefined) return undefined;
+  const moved = movedPaths(live, group);
+  if (moved.length === 0 || madeCount(live.definition, group) > KNOB_LIVE_UP_TO) return root;
+  for (const { component, key, property } of moved) root = withControl(group, root, component, key, live.state.values[property] ?? 0, LIBRARY) ?? root;
+  return root;
+}
+/** Where a group's path is on the screen, and `at`, a point in its frame there. */
+function placeOf(live: LiveEntity, group: string, root: ArrangementRoot, places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY)): { x: number; y: number; angle: number; scale: number; at: (p: GuidePoint) => { x: number; y: number } } | undefined {
+  // The path's own frame, its place, turn and scale (docs/path-plan.md); a lone shape has none, and sits in its parent's.
+  const frame = places[pathName(group)] ?? (root.parent === undefined ? { x: 0, y: 0, angle: 0, scale: 1 } : places[root.parent]);
+  if (frame === undefined) return undefined;
+  const centre = origin();
+  const placed = world.placed[selected]!;
+  const turn = (frame.angle * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  const x = centre.x + placed.x + frame.x;
+  const y = centre.y + placed.y + frame.y;
+  return { x, y, angle: frame.angle, scale: frame.scale, at: (p) => ({ x: x + (p.x * cos - p.y * sin) * frame.scale, y: y + (p.x * sin + p.y * cos) * frame.scale }) };
 }
 /** A nested path's copies, in the group's frame, kept for the root they were worked out from: drawn every frame while it is chosen. */
 const copiesCache = new WeakMap<ArrangementRoot, Map<string, readonly GuidePoint[]>>();
@@ -1374,19 +1416,19 @@ function drawGuides(): void {
   const placed = world.placed[selected]!;
   const places = layout(live!.definition, exposedValues(live!.entity, live!.state), LIBRARY);
   const toScreen = (x: number, y: number) => `${(centre.x + placed.x + x).toFixed(1)} ${(centre.y + placed.y + y).toFixed(1)}`;
-  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] }; knobs: { spot: string; knob: string; copy: number; label: string }[]; count?: { spot: string; label: string } }[] = [];
+  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] }; knobs: { spot: string; knob: string; copy: number; label: string }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string; x: number; y: number; turn: [number, number]; component: string } }[] = [];
   for (const name of names) {
-    const root = knobPreview?.name === name ? knobPreview.root : roots![name];
-    if (root === undefined) continue;
-    // The path's own frame, its place, turn and scale (docs/path-plan.md); a lone shape has none, and sits in its parent's.
-    const frame = places[pathName(name)] ?? (root.parent === undefined ? { x: 0, y: 0, angle: 0, scale: 1 } : places[root.parent]);
-    if (frame === undefined) continue;
+    const root = liveRoot(live!, name);
+    const frame = root === undefined ? undefined : placeOf(live!, name, root, places);
+    if (root === undefined || frame === undefined) continue;
+    const { x: ox, y: oy } = frame;
     const turn = (frame.angle * Math.PI) / 180;
     const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-    const ox = centre.x + placed.x + frame.x;
-    const oy = centre.y + placed.y + frame.y;
-    const at = (p: GuidePoint) => `${(ox + (p.x * cos - p.y * sin) * frame.scale).toFixed(1)} ${(oy + (p.x * sin + p.y * cos) * frame.scale).toFixed(1)}`;
-    const { lines, centres, slots, inner } = guidesFor(root);
+    const at = (p: GuidePoint) => {
+      const to = frame.at(p);
+      return `${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
+    };
+    const { lines, centres, slots, paths } = guidesFor(root);
     // Each copy's centre, where it lies on the path; the first larger, the path's way read from it.
     const marks = centres.map(at);
     if (lines.length === 0 && marks.length === 0 && slots.length === 0) continue;
@@ -1399,8 +1441,8 @@ function drawGuides(): void {
     } else if (focus.at === "held" && focus.over !== undefined && focus.group === name) {
       // A group of a held shape chosen: the copies it picks, ringed.
       acted = heldPicked(root, chosenInner, focus.key, focus.over).map(at);
-    } else if (chosenInner.length > 0 && "group" in focus && focus.group === name) {
-      // A nested path chosen: its copies ringed, wherever its holders put them.
+    } else if (focus.at === "held" && focus.group === name) {
+      // What a path's copies hold: every one, wherever its holders put them.
       acted = copiesAt(root, chosenInner).map(at);
     }
     // The chosen group's handles: its middle moves it, the round one turns it, the square scales it.
@@ -1421,8 +1463,27 @@ function drawGuides(): void {
       const r = Math.max(reach * frame.scale, 36) + 26;
       count = { spot: `${(ox + r * 0.7).toFixed(1)} ${(oy - r * 0.7).toFixed(1)}`, label: `×${root.count}` };
     }
+    // A nested path chosen: every copy of it drawn bright, the one touched brightest, with a handle that turns it (a tap links it).
+    let nested: (typeof drawn)[number]["nested"];
+    if (chosenInner.length > 0 && focus.at !== "held" && "group" in focus && focus.group === name) {
+      const own = paths.filter((p) => p.inner.join("\u0000") === chosenInner.join("\u0000"));
+      const here = own.find((p) => p.chain.every((n, k) => touchedChain[k] === n)) ?? own[0];
+      if (here !== undefined) {
+        const middle = frame.at(here.frame);
+        let reach = 0;
+        for (const p of here.lines.flat()) reach = Math.max(reach, Math.hypot(p.x - here.frame.x, p.y - here.frame.y));
+        const r = Math.max(reach * frame.scale, 14) + 24;
+        const way = turn + (here.frame.angle * Math.PI) / 180;
+        nested = {
+          lines: own.map((p) => p.lines.map((line) => `M${line.map(at).join("L")}`).join("")).join(""),
+          here: here.lines.map((line) => `M${line.map(at).join("L")}`).join(""),
+          x: middle.x, y: middle.y, turn: [middle.x + r * Math.sin(way), middle.y - r * Math.cos(way)],
+          component: controlName.path(name, chosenInner),
+        };
+      }
+    }
     const path = (list: readonly GuidePoint[][]) => list.map((line) => `M${line.map(at).join("L")}`).join("");
-    drawn.push({ name, lines: path(lines), inner: path(inner), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }), knobs, ...(count === undefined ? {} : { count }) });
+    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }), knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }) });
   }
   // A part chosen: ringed where it is.
   let partRing: { at: string; r: number } | undefined;
@@ -1431,7 +1492,7 @@ function drawGuides(): void {
     if (place !== undefined) partRing = { at: toScreen(place.x, place.y), r: Math.max(place.reach, 8) + 5 };
   }
   const bright = focus.at === "step";
-  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}`).join(";");
+  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}${d.nested?.turn ?? ""}`).join(";");
   if (key === guidesShown) return;
   guidesShown = key;
   const svg = (tag: string, attributes: Record<string, string>) => {
@@ -1444,14 +1505,27 @@ function drawGuides(): void {
     const [x, y] = xy(spot);
     return svg("circle", { cx: x, cy: y, class: className, r: className === "first" ? "2.25" : "1.5" });
   };
+  /** A handle never out of sight: held within the scene, clear of its edges and of the tray along its foot. */
+  const view = sceneView.getBoundingClientRect();
+  const inSight = (x: number, y: number): [number, number] => [Math.min(Math.max(x, 18), view.width - 18), Math.min(Math.max(y, 18), view.height - 66)];
+  /** ↻ on a path: dragged, it turns it; tapped, it asks what to link. In the colour of what turns it, if something does. */
+  const turnHandle = ([x, y]: readonly [number, number], name: string, component: string): Element[] => {
+    const tag = rowLinks.tags(`${component}.angle`)[0];
+    [x, y] = inSight(x, y);
+    const at = { transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` };
+    const knob = svg("circle", { ...at, class: "handle turn", r: "14", "data-arrangement": name, "data-handle": "turn", "data-component": component });
+    if (tag !== undefined) knob.setAttribute("style", `stroke:${tag.colour}`);
+    return [knob, svg("path", { ...at, class: "handle-turn", d: "M5.500 -2.500A6 6 0 1 0 6 1.500M6.500 -6.500V-2.500H2.500" })];
+  };
   const children: Element[] = [];
-  for (const { name, lines, inner, slots, marks, first, acted, handles, knobs, count } of drawn) {
+  for (const { name, lines, inner, slots, marks, first, acted, handles, knobs, count, nested } of drawn) {
     const all = [...(first === undefined ? marks : [first, ...marks]), ...slots];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
     const hit = svg("path", { class: "guide-hit", d: lines + inner + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
     const group = svg("g", { class: `guide${name === guideDragging ? " dragging" : ""}${bright ? " bright" : ""}` });
     group.append(hit, svg("path", { class: "guide-line", d: lines }));
     if (inner !== "") group.append(svg("path", { class: "guide-line inner", d: inner }));
+    if (nested !== undefined) group.append(svg("path", { class: "guide-line chosen", d: nested.lines }), svg("path", { class: "guide-line chosen here", d: nested.here }));
     // Where nothing is yet: an empty path's slots, hollow, waiting to be filled.
     for (const spot of slots) {
       const [x, y] = xy(spot);
@@ -1463,14 +1537,19 @@ function drawGuides(): void {
     }
     group.append(...marks.map((spot) => dot(spot, "copy")), ...(first === undefined ? [] : [dot(first, "first")]));
     if (handles !== undefined) {
-      const { ox, oy, turn, scale } = handles;
+      const { ox, oy, turn } = handles;
+      const scale = inSight(...handles.scale);
       group.append(
         svg("line", { class: "handle-arm", x1: String(ox), y1: String(oy), x2: String(turn[0]), y2: String(turn[1]) }),
         svg("circle", { class: "handle move", cx: String(ox), cy: String(oy), r: "10", "data-arrangement": name, "data-handle": "move" }),
         svg("path", { class: "handle-cross", d: `M${ox - 4} ${oy}h8M${ox} ${oy - 4}v8` }),
-        svg("circle", { class: "handle turn", cx: String(turn[0]), cy: String(turn[1]), r: "8", "data-arrangement": name, "data-handle": "turn" }),
+        ...turnHandle(turn, name, pathName(name)),
         svg("rect", { class: "handle scale", x: String(scale[0] - 7), y: String(scale[1] - 7), width: "14", height: "14", rx: "2", "data-arrangement": name, "data-handle": "scale" }),
       );
+    }
+    if (nested !== undefined) {
+      const { x, y, turn, component } = nested;
+      group.append(svg("line", { class: "handle-arm", x1: String(x), y1: String(y), x2: String(turn[0]), y2: String(turn[1]) }), ...turnHandle(turn, name, component));
     }
     for (const k of knobs) {
       const [x, y] = xy(k.spot);
@@ -1513,6 +1592,10 @@ guideMark.addEventListener("pointerdown", (event) => {
   const entity = selected;
   const start = { x: event.clientX, y: event.clientY };
   if (handle === "knob" || handle === "count") return dragKnob(event, entity, name!, root, handle, target);
+  // A nested path's ↻ turns that path on every copy; its lines are touched, not dragged: a drag there would move the whole group.
+  const component = target.getAttribute("data-component");
+  if (handle === "turn" && component !== null && component !== pathName(name!)) return dragNested(event, entity, name!, component);
+  const still = handle === "line" && focusBar !== undefined && "inner" in focusBar.focus && (focusBar.focus.inner ?? []).length > 0;
   const from = { x: root.path?.x ?? 0, y: root.path?.y ?? 0, angle: root.path?.angle ?? 0, scale: root.path?.scale ?? 1 };
   // Where the path's middle is on the screen: what a turn and a scale are about.
   const box = guideMark.getBoundingClientRect();
@@ -1559,7 +1642,7 @@ guideMark.addEventListener("pointerdown", (event) => {
     return { x: Math.round(from.x + dx * cos - dy * sin), y: Math.round(from.y + dx * sin + dy * cos) };
   };
   const move = (e: PointerEvent) => {
-    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+    if (still || (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6)) return;
     if (!moved) {
       moved = true;
       guideDragging = name!;
@@ -1574,14 +1657,60 @@ guideMark.addEventListener("pointerdown", (event) => {
     guideDragging = undefined;
     guidesShown = "";
     if (moved) return write(next(e), true);
+    if (handle === "turn") focusBar?.ask();
     // A touch on the line, not a drag: as a touch on the scene there (a copy under it, its group or the copy).
-    if (handle === "line" && entity === selected) chooseAt(e.clientX, e.clientY, name!);
+    if (handle === "line" && entity === selected) chooseAt(e.clientX, e.clientY);
     needsDraw = true;
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
 });
+
+/** ↻ of a nested path dragged: its turn, the same on every copy, made afresh as it goes while the group is small; tapped, it asks what to link. */
+function dragNested(event: PointerEvent, entity: string, name: string, component: string): void {
+  const arm = guideMark.querySelector(".handle-arm");
+  if (arm === null) return;
+  const box = guideMark.getBoundingClientRect();
+  const middle = { x: box.left + Number(arm.getAttribute("x1")), y: box.top + Number(arm.getAttribute("y1")) };
+  const live = world.entities[entity]!;
+  const from = componentProperties(live.definition.components![component]!, LIBRARY).angle!.rest;
+  const small = madeCount(live.definition, name) <= KNOB_LIVE_UP_TO;
+  const start = Math.atan2(event.clientY - middle.y, event.clientX - middle.x);
+  let moved = false;
+  let angle = from;
+  let made = from;
+  let asked = false;
+  const keep = () => {
+    if (made === angle) return;
+    made = angle;
+    const refused = tryRebuild(entity, { definition: withProperty(world.entities[entity]!.definition, `${component}.angle`, { rest: angle }, LIBRARY) });
+    if (refused !== undefined) console.warn(refused);
+  };
+  const move = (e: PointerEvent) => {
+    if (!moved && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 6) return;
+    moved = true;
+    const by = ((Math.atan2(e.clientY - middle.y, e.clientX - middle.x) - start) * 180) / Math.PI;
+    angle = Math.round(((((from + by + 180) % 360) + 360) % 360) - 180);
+    if (!small || asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      keep();
+    });
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    if (moved) keep();
+    else focusBar?.ask();
+    needsDraw = true;
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}
 
 /**
  * Dragging a knob handle or the count pill (docs/mockups/group-scoped.html, C):
@@ -1667,6 +1796,7 @@ function dragKnob(event: PointerEvent, entity: string, name: string, root: Arran
 
 function markSelection(): void {
   placeFocus();
+  focusBar?.tick(world.entities[selected]!.state.values);
   drawGuides();
   placeTray();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
@@ -1746,7 +1876,9 @@ focusBar = attachFocus({
   },
   change: (definition) => {
     try {
-      rebuild(selected, { definition });
+      // What an edit takes away takes the links on it too.
+      const left = pruned(definition, world.entities[selected]!.racks, LIBRARY);
+      rebuild(selected, { definition: left.definition, racks: [...left.racks] });
       return undefined;
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
@@ -1761,29 +1893,9 @@ focusBar = attachFocus({
     .map((name) => ({ name, label: shapesCount() === 1 ? "shapes" : labelOf(name) })),
   root: () => (world.root === undefined ? undefined : { name: world.root, effects: Object.keys(world.entities[world.root]!.definition.effects ?? {}).length }),
   chooseEntity: (name) => select(name),
-  part: (component) => {
-    const live = world.entities[selected]!;
-    const use = live.definition.components?.[component];
-    if (use === undefined) return { rows: [], all: 0 };
-    const properties = componentProperties(use, LIBRARY);
-    const values = exposedValues(live.entity, live.state);
-    const rows: PartRow[] = [];
-    for (const [key, spec] of Object.entries(properties)) {
-      const value = values[`${component}.${key}`];
-      if (value === undefined) continue;
-      // What moves it: a link of the entity's own, or a motion added to it, by the motion's name, moving now or not.
-      const motion = live.racks.find((rack) => {
-        const use = live.definition.racks?.[rack];
-        return use !== undefined && isBehaviour(use) && use.moves.some((move) => move.to === `${component}.${key}`);
-      });
-      const link = live.definition.links.find((l) => l.to === `${component}.${key}`) ?? (motion === undefined ? undefined : { from: motion });
-      const moving = Math.abs(value - spec.rest) > 1e-3 * Math.max(1, Math.abs(spec.rest));
-      if (!moving && link === undefined) continue;
-      const min = spec.range?.min ?? Math.min(0, spec.rest, value);
-      const max = spec.range?.max ?? Math.max(1, Math.abs(spec.rest) * 2, value);
-      rows.push({ property: key, label: (spec as { label?: string }).label ?? key, value, rest: spec.rest, min, max, ...(link === undefined ? {} : { by: link.from.startsWith("~") ? "motion" : link.from.split("/")[0]! }) });
-    }
-    return { rows, all: Object.keys(properties).length };
+  // Made below, with the tray.
+  get links() {
+    return rowLinks;
   },
   openAll: (component) => {
     if (component !== undefined && world.entities[selected]!.definition.components?.[component] !== undefined) focusComponent(selected, component);
@@ -1825,31 +1937,104 @@ sceneView.addEventListener("pointerdown", (event) => {
   if (active instanceof HTMLInputElement || active instanceof HTMLSelectElement) active.blur();
   chooseAt(event.clientX, event.clientY);
 }, { capture: true });
-/** What a touch at (x, y) on the page chooses, for the focus bar. */
-function chooseAt(clientX: number, clientY: number, line?: string): void {
-  if (focusBar === undefined) return;
+/** What a touch at (x, y) on the page lands on in the scene: a shape, or a path's line, and in a group what it is in it. */
+interface Touched {
+  readonly entity: string;
+  /** The shape, unless a path's line was nearer. */
+  readonly component?: string;
+  readonly group?: string;
+  /** The names down to it in its group, and whether the last is what a path's copies hold. */
+  readonly path?: readonly string[];
+  readonly holds?: boolean;
+  /** Which copy of each path it is in, outer first. */
+  readonly chain?: readonly number[];
+}
+/**
+ * The shape under the finger, else the path's line. With a group chosen, the
+ * space inside it counts as it too: the nearest line or shape, so only a
+ * touch outside goes back out.
+ */
+function touchedAt(clientX: number, clientY: number): Touched | undefined {
   const box = sceneView.getBoundingClientRect();
-  const hits = spotsAt(clientX - box.left, clientY - box.top, spots());
-  const hit = hits[0];
-  // Nothing there but a path's line: its group.
-  if (hit === undefined) return focusBar.set(line === undefined ? { at: "none" } : { at: "group", group: line });
+  const [x, y] = [clientX - box.left, clientY - box.top];
+  const all = spots();
+  const hit = spotsAt(x, y, all)[0];
+  if (hit !== undefined) {
+    const definition = world.entities[hit.entity]!.definition;
+    const group = definition.components?.[hit.component]?.made;
+    if (group === undefined) return { entity: hit.entity, component: hit.component };
+    const found = located(definition.arrangements![group]!, group, hit.component);
+    return { entity: hit.entity, component: hit.component, group, path: found === undefined ? [] : [...found.inner, ...(found.key === undefined ? [] : [found.key])], holds: found?.key !== undefined, chain: found?.chain ?? [] };
+  }
+  const live = world.entities[selected]!;
+  const focus = focusBar?.focus;
+  const chosen = focus !== undefined && "group" in focus ? focus.group : focus?.at === "part" ? live.definition.components?.[focus.component]?.made : undefined;
+  let best: (Touched & { readonly d: number }) | undefined;
+  for (const group of Object.keys(live.definition.arrangements ?? {})) {
+    const drawn = pathsOnScreen(group);
+    if (drawn === undefined) continue;
+    let near = Infinity;
+    let at: { inner: readonly string[]; chain: readonly number[] } = { inner: [], chain: [] };
+    let reach = 0;
+    // Inside the chosen group, its own line is where the paths in it sit: a touch there is for one of them.
+    const nested = group === chosen && drawn.paths.length > 1;
+    for (const { inner, chain, points } of drawn.paths) {
+      for (const p of points) {
+        const d = nested && inner.length === 0 ? Infinity : Math.hypot(p.x - x, p.y - y);
+        if (d < near) [near, at] = [d, { inner, chain }];
+        reach = Math.max(reach, Math.hypot(p.x - drawn.x, p.y - drawn.y));
+      }
+    }
+    for (const spot of all) if (spot.entity === selected && live.definition.components?.[spot.component]?.made === group && spot.reach > 0) reach = Math.max(reach, Math.hypot(spot.x - drawn.x, spot.y - drawn.y) + spot.reach);
+    const inside = group === chosen && Math.hypot(x - drawn.x, y - drawn.y) < reach + 16;
+    if ((near < 18 || inside) && near < Infinity && (best === undefined || near < best.d)) best = { entity: selected, group, path: at.inner, holds: false, chain: at.chain, d: near };
+  }
+  return best;
+}
+/** A group's paths where they show: its own line and each nested one's, a point every few px, about its middle. */
+function pathsOnScreen(group: string): { x: number; y: number; paths: { inner: readonly string[]; chain: readonly number[]; points: GuidePoint[] }[] } | undefined {
+  const live = world.entities[selected]!;
+  const root = liveRoot(live, group);
+  const place = root === undefined ? undefined : placeOf(live, group, root);
+  if (root === undefined || place === undefined) return undefined;
+  const guide = guidesFor(root);
+  // Filled in between: a layout's corners may be far apart.
+  const along = (lines: readonly GuidePoint[][]) => lines.flatMap((line) => line.flatMap((p, k) => {
+    const next = line[k + 1];
+    const n = next === undefined ? 1 : Math.max(1, Math.ceil(Math.hypot(next.x - p.x, next.y - p.y) / 8));
+    return Array.from({ length: n }, (_, i) => place.at(next === undefined ? p : { x: p.x + ((next.x - p.x) * i) / n, y: p.y + ((next.y - p.y) * i) / n }));
+  }));
+  return { x: place.x, y: place.y, paths: [{ inner: [], chain: [], points: [...along(guide.lines), ...guide.centres.map(place.at), ...guide.slots.map(place.at)] }, ...guide.paths.map((p) => ({ inner: p.inner, chain: p.chain, points: along(p.lines) }))] };
+}
+/** Which copy of the chosen nested path was touched: the one its turn handle is on. */
+let touchedChain: readonly number[] = [];
+/** A touch at (x, y) on the page chooses, a level at a time: into what it lands on, or, outside, back out. */
+function chooseAt(clientX: number, clientY: number): void {
+  if (focusBar === undefined) return;
+  const hit = touchedAt(clientX, clientY);
+  if (hit === undefined) return focusBar.set(steppedOut(focusBar.focus));
+  chooseTouched(hit);
+}
+function chooseTouched(hit: Touched): void {
+  if (focusBar === undefined) return;
   // A held shape's group open: a copy touched goes in or out of it.
-  if (hit.entity === selected && focusBar.touched(hit.component)) return;
+  if (hit.entity === selected && hit.component !== undefined && focusBar.touched(hit.component)) return;
   if (hit.entity !== selected) select(hit.entity);
-  const definition = world.entities[hit.entity]!.definition;
-  const group = definition.components?.[hit.component]?.made;
+  if (hit.component !== undefined) focusBar.touched(hit.component);
+  if (hit.group === undefined) return focusBar.set({ at: "part", component: hit.component! });
+  touchedChain = hit.chain ?? [];
   const focus = focusBar.focus;
-  if (group === undefined) return focusBar.set({ at: "part", component: hit.component });
-  const inGroup = ((focus.at === "group" || focus.at === "step" || focus.at === "applying" || focus.at === "held") && focus.group === group)
-    || (focus.at === "part" && definition.components?.[focus.component]?.made === group);
-  focusBar.set(inGroup ? { at: "part", component: hit.component } : { at: "group", group });
+  // From one copy by itself, as from what it is a copy of.
+  const from: Focus = focus.at === "part" && world.entities[selected]!.definition.components?.[focus.component]?.made === hit.group && hit.holds === true && hit.path !== undefined
+    ? { at: "held", group: hit.group, inner: hit.path.slice(0, -1), key: hit.path.at(-1)! } : focus;
+  focusBar.set(steppedInto(from, hit.group, hit.path ?? [], hit.holds === true));
 }
 
 /** The colour of each motion's chip and tag. */
-const MOTION_COLOURS: Readonly<Record<string, string>> = { breathes: "#b08cff", tremble: "#ffc46b", pulse: "#ff8c9a", swell: "#6bdfb0", drives: "#ff9f5a", swing: "#7fb0ff", tint: "#ff7a6b" };
+const MOTION_COLOURS: Readonly<Record<string, string>> = { spins: "#7fd3ff", breathes: "#b08cff", tremble: "#ffc46b", pulse: "#ff8c9a", swell: "#6bdfb0", drives: "#ff9f5a", swing: "#7fb0ff", tint: "#ff7a6b" };
 /** What the tray calls a motion, and what a new one is named. */
-const MOTION_LABELS: Readonly<Record<string, string>> = { breathes: "breathes", tremble: "trembles", pulse: "pulse", swell: "swell", drives: "drives", swing: "swing", tint: "tint" };
-const MOTION_RACKS: Readonly<Record<string, string>> = { breathes: "breathing", tremble: "trembling", pulse: "pulse", swell: "swell", drives: "drive", swing: "swing", tint: "tint" };
+const MOTION_LABELS: Readonly<Record<string, string>> = { spins: "spins", breathes: "breathes", tremble: "trembles", pulse: "pulse", swell: "swell", drives: "drives", swing: "swing", tint: "tint" };
+const MOTION_RACKS: Readonly<Record<string, string>> = { spins: "spin", breathes: "breathing", tremble: "trembling", pulse: "pulse", swell: "swell", drives: "drive", swing: "swing", tint: "tint" };
 /** The sound's word a link hears: its first beat, else its first hold, else a level. */
 function soundWord(words: readonly string[]): { word: string; shape: NonNullable<ReturnType<typeof wordOf>>["shape"] } | undefined {
   const shaped = words.map((word) => ({ word, shape: wordOf(word)?.shape })).filter((w): w is { word: string; shape: NonNullable<typeof w.shape> } => w.shape !== undefined);
@@ -1891,15 +2076,108 @@ function rackName(armed: Armed): string {
   if (driver.kind === "input" || driver.kind === "sound") return driver.shape === "moment" ? `${armed.chip.label} pulse` : driver.shape === "span" ? `${armed.chip.label} swell` : `follows ${armed.chip.label}`;
   return armed.chip.label;
 }
-/** What the editor calls a component: a group's path by its group ("ring"), the rest by name. */
-function groupLabel(live: LiveEntity, component: string): string {
-  const use = live.definition.components?.[component];
-  return use?.kind === "path" ? use.made ?? component : component;
-}
+/** What the editor calls a component (`partLabel`): a group's path by its group ("ring"), the rest by name. */
+const groupLabel = (live: LiveEntity, component: string): string => partLabel(live.definition, component);
 /** What the editor calls a property: its component and its kind's label for it ("disc size"). */
 function propertyLabel(live: LiveEntity, property: string): string {
   for (const page of knobPages(live, LIBRARY, true)) for (const knob of page.knobs) if ((knob.channels ?? [knob.property]).includes(property)) return `${groupLabel(live, page.component)} ${knob.label}`;
   return property;
+}
+/** One property of `live` as a knob by itself: a colour's hue alone, not the colour. */
+function knobOf(live: LiveEntity, property: string): Knob | undefined {
+  const dot = property.indexOf(".");
+  const component = property.slice(0, dot);
+  const use = live.definition.components?.[component];
+  const spec = use === undefined ? undefined : componentProperties(use, LIBRARY)[property.slice(dot + 1)];
+  if (use === undefined || spec === undefined) return undefined;
+  return {
+    property, component, label: propertyName(property.slice(dot + 1), spec, componentKind(use, LIBRARY).colourLabels ?? {}), type: spec.type, rest: spec.rest,
+    ...(spec.range === undefined ? {} : { min: spec.range.min, max: spec.range.max }), ...(spec.wraps === true ? { wraps: true } : {}),
+  };
+}
+/** The whole colour `property` is a channel of, if it is one. */
+const colourOf = (live: LiveEntity, property: string): Knob | undefined => knobPages(live, LIBRARY).flatMap((page) => page.knobs).find((knob) => knob.channels?.includes(property) === true);
+/** The motion a driver plays, by name; undefined where nothing can play it. */
+function motionOf(live: LiveEntity, driver: Driver): string | undefined {
+  if (driver.kind !== "shared") return useOf(driver, markWords())?.behaviour;
+  const use = live.definition.racks?.[driver.rack];
+  return use !== undefined && isBehaviour(use) ? use.behaviour : undefined;
+}
+/** Whether `driver` has something to do on `property`: a tint, on the colour it is part of. */
+function reaches(live: LiveEntity, driver: Driver, property: string): boolean {
+  const motion = motionOf(live, driver);
+  const knob = knobOf(live, property);
+  if (motion === undefined || knob === undefined) return false;
+  const on = motion === "tint" ? colourOf(live, property) : knob;
+  if (on === undefined || !suits(motion, on)) return false;
+  return driver.kind !== "shared" || !linksOn(live.definition, live.racks, on).some((tag) => tag.rack === driver.rack);
+}
+/** Links as a row shows and makes them (ui/link-rows.ts), for the chosen entity. */
+const rowLinks: RowLinks = {
+  has: (property) => knobOf(world.entities[selected]!, property) !== undefined,
+  tags: (property) => {
+    const live = world.entities[selected]!;
+    const knob = knobOf(live, property);
+    if (knob === undefined) return [];
+    return linksOn(live.definition, live.racks, knob).map(({ rack, use, amount, mixes }) => ({
+      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: MOTION_COLOURS[use.behaviour] ?? "#b08cff", amount, mixes, span: amountSpan(knob, amount),
+    }));
+  },
+  others: (property) => {
+    const live = world.entities[selected]!;
+    const own = new Set(knobOf(live, property) === undefined ? [] : linksOn(live.definition, live.racks, knobOf(live, property)!).map((tag) => tag.rack));
+    const { links } = live.entity.patch;
+    const names = links.flatMap((link, k) => (link.to !== property ? [] : [live.entity.linkRacks?.[k] ?? (typeof link.from !== "string" ? "set" : link.from.startsWith("~") ? "motion" : link.from.split(/[./]/)[0]!)]));
+    return [...new Set(names)].filter((name) => !own.has(name));
+  },
+  motions: (property) => {
+    const live = world.entities[selected]!;
+    return trayChips().filter(({ driver }) => (driver.kind === "motion" || driver.kind === "shared") && reaches(live, driver, property));
+  },
+  armed: (property) => {
+    const armed = tray?.current;
+    return armed !== undefined && reaches(world.entities[selected]!, armed.driver, property) ? armed.chip.colour : undefined;
+  },
+  link: (property, key) => {
+    const chip = key === undefined ? undefined : trayChips().find((c) => c.key === key);
+    const armed = chip === undefined ? tray?.current : { chip, driver: chip.driver, label: chip.label };
+    return linkTo(selected, [{ component: property.slice(0, property.indexOf(".")), property, alone: true }], armed, selected);
+  },
+  setAmount: (property, rack, amount) => {
+    const live = world.entities[selected]!;
+    const knob = linkedKnob(live, property, rack);
+    if (knob === undefined) return undefined;
+    return tryRebuild(selected, { definition: withAmount(live.definition, rack, knob, amount) });
+  },
+  unlink: (property, rack) => {
+    const live = world.entities[selected]!;
+    const knob = linkedKnob(live, property, rack);
+    if (knob === undefined) return undefined;
+    const left = unlink(live.definition, live.racks, rack, knob);
+    return tryRebuild(selected, { definition: left.definition, racks: [...left.racks] });
+  },
+  open: (rack) => openMotion(selected, rack),
+};
+/** What `rack`'s link on `property` is an amount of: for a colour mixed, all of it. */
+function linkedKnob(live: LiveEntity, property: string, rack: string): Knob | undefined {
+  const knob = knobOf(live, property);
+  const mixes = knob !== undefined && linksOn(live.definition, live.racks, knob).some((tag) => tag.rack === rack && tag.mixes);
+  return mixes ? colourOf(live, property) ?? knob : knob;
+}
+function tryRebuild(name: string, change: { definition?: EntityDefinition; racks?: string[] }): string | undefined {
+  try {
+    rebuild(name, change);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+/** A motion's own settings, in the Inspector: on a phone, its drawer opens on them. */
+function openMotion(entity: string, rack: string): void {
+  openBehaviour(entity, rack);
+  if (entity !== selected) select(entity);
+  else showPanels();
+  if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
 }
 /**
  * Link what is armed to `targets` of `entity`, each a property alone or a
@@ -1940,11 +2218,15 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
   }
   const chosen: Knob[] = [];
   for (const target of targets) {
-    const found = target.property !== undefined
+    // A row asks for its own property: a hue alone; a tint, for the colour it is part of.
+    const alone = target.alone === true && target.property !== undefined ? (behaviour === "tint" ? colourOf(live, target.property) : knobOf(live, target.property)) : undefined;
+    const found = alone !== undefined ? [alone] : target.property !== undefined
       ? knobs.filter((knob) => (knob.channels ?? [knob.property]).includes(target.property!))
       : usualProperties(behaviour, target.component, components[target.component]?.kind ?? "", knobs, Object.entries(components).filter(([, use]) => use.parent === target.component).map(([name, use]) => ({ component: name, kind: use.kind })));
     for (const knob of found) if (!chosen.includes(knob)) chosen.push(knob);
   }
+  const useless = chosen.find((knob) => !suits(behaviour, knob));
+  if (useless !== undefined && targets.some((target) => target.property !== undefined)) return `${armed.label} cannot move ${useless.label}`;
   const made = link(live.definition, live.racks, driver, component, chosen, rackName(armed), defaults);
   if (made === undefined) return driver.kind === "shared" ? `${driver.rack} already moves that` : `${armed.label} has nothing to move on ${component}`;
   const before = { definition: live.definition, racks: [...live.racks] };
@@ -1957,17 +2239,16 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
   lanesArmed = { entity: "", targets: [] };
   tray!.disarm();
   const rack = made.rack;
+  // Linked on its row, the row shows it: nothing more to say.
+  if (targets[0]!.alone === true) {
+    focusBar?.linked(targets[0]!.property!);
+    return undefined;
+  }
   say(`${rack} → ${made.moved.map((p) => propertyLabel(world.entities[entity]!, p)).join(", ")}`, [
     { label: "Undo", run: () => undo(entity, before) },
     {
       label: "Change",
-      run: () => {
-        openBehaviour(entity, rack);
-        if (entity !== selected) select(entity);
-        else showPanels();
-        // On a phone, the Inspector's drawer opens on it.
-        if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
-      },
+      run: () => openMotion(entity, rack),
     },
   ]);
   return undefined;
@@ -2051,6 +2332,15 @@ tray = attachTray(sceneView, {
   armed: (armed) => {
     armedFrom = selected;
     toast.hidden = true;
+    // A row is waiting for a motion: this one.
+    const waiting = armed === undefined ? undefined : focusBar?.picking;
+    if (armed !== undefined && waiting !== undefined) {
+      const refused = linkTo(selected, [{ component: waiting.slice(0, waiting.indexOf(".")), property: waiting, alone: true }], armed);
+      if (refused !== undefined) say(refused);
+      tray!.disarm();
+      return;
+    }
+    refreshFocus();
     // Lanes armed first: the driver tapped links them all at once (docs/mockups/lanes.html, 3 and 4).
     if (armed !== undefined && lanesArmed.targets.length > 0) {
       const entity = lanesArmed.entity;
@@ -2070,6 +2360,19 @@ tray = attachTray(sceneView, {
         if (refused !== undefined) say(refused);
       },
       cancel: () => tray!.disarm(),
+      // What is touched is gone into as ever, and its rows take the driver: nothing is guessed.
+      into: (x, y) => {
+        const hit = touchedAt(x, y);
+        if (hit === undefined && focusBar !== undefined && "group" in focusBar.focus) {
+          focusBar.set(steppedOut(focusBar.focus));
+          return true;
+        }
+        // Behind a drawer there are no rows to take it: a shape is linked as a whole there, on what the motion usually moves.
+        if (hit === undefined || (hit.group === undefined && focusBar?.element.hidden !== false)) return false;
+        chooseTouched(hit);
+        return true;
+      },
+      targets: () => spots().filter((spot) => world.entities[spot.entity]!.definition.components?.[spot.component]?.made === undefined),
     });
     showPanels();
   },
