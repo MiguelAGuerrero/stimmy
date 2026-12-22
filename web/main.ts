@@ -504,6 +504,7 @@ function frame(now: number): void {
     carry = 0;
     if (needsDraw) {
       needsDraw = false;
+      applyDragPreview();
       drawing.sync(world, shownInScene);
       voices.sync(world, heardInScene);
       hearHint.hidden = !voices.waiting;
@@ -558,6 +559,7 @@ function frame(now: number): void {
   }
   const t1 = performance.now();
   // Each shape reads only what its entity exposes, where it is placed.
+  applyDragPreview();
   drawing.sync(world, shownInScene);
   voices.sync(world, heardInScene);
   hearHint.hidden = !voices.waiting;
@@ -1154,6 +1156,15 @@ guideMark.setAttribute("class", "guide-mark");
 guideMark.setAttribute("aria-hidden", "true");
 canvas.after(guideMark);
 let guidesShown = "";
+/** A path being dragged: its place, over what the step gives, until it is let go (the guide's pointerdown). */
+let dragPreview: { readonly entity: string; readonly values: Readonly<Record<string, number>> } | undefined;
+/** The dragged path's place written over the running values, so the picture and its guide follow the finger. */
+function applyDragPreview(): void {
+  if (dragPreview === undefined) return;
+  const live = world.entities[dragPreview.entity];
+  if (live === undefined) return;
+  for (const [property, value] of Object.entries(dragPreview.values)) if (Object.hasOwn(live.state.values, property)) live.state.values[property] = value;
+}
 /** The arrangement whose path is being dragged, drawn brighter. */
 let guideDragging: string | undefined;
 /** A guide: its lines, and the copies' centres marked on it. */
@@ -1331,10 +1342,18 @@ guideMark.addEventListener("pointerdown", (event) => {
   const middle = { x: box.left + centre.x + world.placed[entity]!.x + frame.x, y: box.top + centre.y + world.placed[entity]!.y + frame.y };
   // A move on the screen, in the frame the path sits in: its parent's turn and scale undone.
   const parent = root.parent === undefined ? undefined : places[root.parent];
-  const liveDrag = madeCount(live.definition, name!) <= 60;
   let moved = false;
   const write = (path: { x?: number; y?: number; angle?: number; scale?: number }, final: boolean) => {
-    if (!final && !liveDrag) return;
+    // While dragging, the path's place is shown as it goes, whatever the group's size: its values set over what the step gives,
+    // every copy nested in it following at once (dragPreview). Let go, and the group is made again with it kept.
+    if (!final) {
+      const component = pathName(name!);
+      dragPreview = { entity, values: Object.fromEntries(Object.entries(path).map(([key, value]) => [`${component}.${key}`, value])) };
+      applyDragPreview();
+      needsDraw = true;
+      return;
+    }
+    dragPreview = undefined;
     const now = world.entities[entity]!.definition;
     const current = now.arrangements?.[name!];
     if (current === undefined) return;

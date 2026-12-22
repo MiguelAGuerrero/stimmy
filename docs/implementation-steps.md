@@ -2607,6 +2607,12 @@ Checked: type check, 549 tests, build. On an emulated iPhone 13: Add, a ring, Fi
 
 Checked: type check, 549 tests, build. On an emulated iPhone 13: crumbs `Scene 1 › ring ×72 › ring ×6`; the drawer for a ring of rings of circles, one folder, Path, then the tree ring › ring (6 copies) › circle; Garden's crumbs; no page errors.
 
+### Step 178: a path dragged in the scene follows the finger at any size (the owner: "Drag transformations on the preview aren't live. They only drop once you release")
+
+Moving, turning or scaling a group by its handles or its line made the group again on every move only up to 60 copies; past that it waited for the release. Now, while dragging, the path's place is written over the running values each frame (`dragPreview` in `web/main.ts`), so every copy nested in it, and its guide and handles, follow at once whatever the group's size; on release the group is made once with the place kept.
+
+Checked: type check, tests, build. On an emulated iPhone 13: a ring of 12 rings of 6 circles (72 copies) moved and turned, each shown mid-drag, kept as x 60, y −40, angle 67; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
