@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>stimmy: a group's changes, said plainly</title>
+<style>
+  /* The editor's grid and type scale (docs/mockups/ui-cleanup.html). */
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
+    --r1: 6px; --r2: 10px;
+    --bg: #07080d; --panel: #0d0e16; --raised: #141623; --line: #23263a; --line2: #2f3350;
+    --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080; --accent: #7f95ff;
+    --guide: #ffd27a; --b2: #b08cff; --b3: #6bdfb0; --b4: #ff8c9a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #05060a; color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 var(--s2); font-size: 22px; font-weight: 600; }
+  h2 { margin: 40px 0 var(--s2); font-size: 17px; font-weight: 600; }
+  .lead { max-width: 1180px; margin: 0 0 var(--s4); color: var(--dim); font-size: 14px; }
+  .lead b, li b { color: var(--text); }
+  ul.distil { max-width: 1180px; margin: 0 0 var(--s6); padding-left: 20px; color: var(--dim); font-size: 14px; }
+  ul.distil li { margin: 4px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { width: 360px; margin-top: var(--s3); color: var(--dim); font-size: 12.5px; }
+  figcaption b { color: var(--text); }
+  .n { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: var(--accent); color: #0b0c14; font-weight: 700; font-size: 11px; }
+
+  
+  .phone { width: 360px; background: var(--panel); border: 1px solid #1c1f30; border-radius: 24px; padding: 14px 12px 18px; }
+  .sub-h { margin: 14px 0 6px; color: var(--faint); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; }
+  .old .card { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); }
+  .old .card .k { color: var(--faint); font-size: 11px; letter-spacing: .06em; }
+  .old .card b { flex: 1; }
+  .old .on { padding: 4px 9px; border-radius: 12px; border: 1px solid #3c6b4c; color: #7fd69a; font-size: 11px; }
+  .old .sq { width: 26px; height: 26px; border: 1px solid var(--line2); border-radius: 6px; display: grid; place-items: center; color: var(--faint); font-size: 12px; }
+  .old .add { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--line2); border-radius: var(--r2); color: var(--accent); }
+  .old .count { display: flex; align-items: center; gap: 8px; }
+  .badge { padding: 2px 7px; border-radius: 9px; background: #17321f; color: #7fd69a; font-size: 10.5px; letter-spacing: .06em; }
+  .pin { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--b4); color: #1a0b0e; font-weight: 700; font-size: 10.5px; margin-left: 6px; flex: none; }
+
+  /* Proposed: each change a sentence with a picture of what it does. */
+  .how { display: flex; align-items: center; gap: 10px; height: 40px; }
+  .how .q { color: var(--dim); width: 92px; }
+  .how .stepper { display: flex; align-items: center; border: 1px solid var(--line2); border-radius: 18px; }
+  .how .stepper span { width: 34px; text-align: center; color: var(--dim); }
+  .how .stepper b { width: 34px; text-align: center; }
+  .change { border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); margin-bottom: 6px; }
+  .change.offc { opacity: .45; }
+  .change .row1 { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+  .change svg.pic { flex: none; width: 34px; height: 34px; border-radius: 8px; background: #0a0b12; }
+  .change .say { flex: 1; }
+  .change .say b { display: block; font-weight: 600; }
+  .change .say small { color: var(--dim); }
+  .change .more { color: var(--faint); font-size: 18px; padding: 0 4px; }
+  .change .knobs { padding: 0 10px 10px 54px; }
+  .knob { display: grid; grid-template-columns: 70px 1fr 40px; align-items: center; gap: 10px; height: 34px; font-size: 12.5px; }
+  .knob .name { color: var(--dim); }
+  .knob .track { position: relative; height: 4px; border-radius: 2px; background: var(--line2); }
+  .knob .track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+  .knob .track b { position: absolute; top: -7px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: #e4e6ff; }
+  .knob .v { text-align: right; font: 12px ui-monospace, monospace; }
+  .knob-about { margin: -6px 0 4px 80px; color: var(--faint); font-size: 11px; }
+  .addc { display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border: 1px dashed var(--line2); border-radius: var(--r2); color: var(--accent); }
+  .menu { position: absolute; right: 10px; top: 46px; z-index: 2; width: 190px; border: 1px solid var(--line2); border-radius: var(--r2); background: #1a1d2e; box-shadow: 0 8px 24px #0008; }
+  .menu div { padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  .menu div:last-child { border: 0; color: var(--b4); }
+  .holds { margin: 4px 0 0 6px; padding-left: 14px; border-left: 1.5px solid #3a3f5c; }
+  .holds .hn { display: flex; align-items: center; gap: 6px; height: 34px; }
+  .holds .hn small { color: var(--faint); }
+
+  /* The add sheet: grouped by the question each answers. */
+  .sheet-h { display: flex; align-items: center; margin-bottom: 6px; }
+  .sheet-h b { flex: 1; font-size: 15px; }
+  .grp { margin: 12px 0 4px; color: var(--text); font-weight: 600; }
+  .grp small { display: block; color: var(--faint); font-weight: 400; }
+  .opt { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .opt svg { flex: none; width: 30px; height: 30px; border-radius: 7px; background: #0a0b12; }
+  .opt b { display: block; font-weight: 500; }
+  .opt small { color: var(--dim); }
+  .notes { width: 360px; margin-top: 12px; color: var(--dim); font-size: 12.5px; }
+  .notes li { margin: 4px 0; }
+
+</style>
+</head>
+<body>
+<h1>A group's changes, said plainly</h1>
+<p class="lead">The owner, on the Steps list in a group's folder: <b>"These steps aren't useful. I don't know what they do."</b> A step is a <i>change</i> applied to every copy, in order, but the panel shows the machinery (a category in capitals, ON, ↑ ↓ ✕, a dropdown called "+ step", FIXED) and hides the one thing that matters: what it does to the picture. This mockup proposes saying it.</p>
+<ul class="distil">
+  <li><b>Each change a sentence with a picture:</b> "Round a ring · radius 80" beside a little drawing of it, not "LAYOUT ring". The sentence comes from the library entry's own <code>about</code> and its main knob.</li>
+  <li><b>The machinery behind ⋯:</b> turn off, move up or down, remove. An off change is dimmed and its sentence struck, so on and off still read at a glance.</li>
+  <li><b>"＋ Add a change" opens a sheet</b>, grouped by the question each answers (<i>Where do they sit? Which way do they face? How do they differ? How do they move?</i>), every option with its picture and a line saying what it does, instead of a bare dropdown of names.</li>
+  <li><b>"How many"</b> replaces <i>count FIXED</i> and its slider: a − 12 ＋ stepper. A count written as a formula keeps its field.</li>
+  <li><b>The fit made by Fill</b> (<code>set x * 0.232</code>) reads "Shrunk to fit · 23%" with one slider, not two formulas. Any other <i>set</i> step keeps its formulas, under "Advanced".</li>
+  <li><b>Knobs open under their change</b>, each with its <code>about</code> in a line below, so "start" says "where the first sits".</li>
+</ul>
+
+<div class="row">
+<figure>
+<div class="phone old">
+  <div class="old count"><span>count</span><span class="badge">FIXED</span><span style="margin-left:auto;border:1px solid var(--line2);border-radius:6px;padding:3px 10px">12</span><span class="pin">1</span></div>
+  <div class="sub-h">Steps</div>
+  <div class="card"><span style="color:var(--faint)">›</span><span class="k">LAYOUT</span><b>ring</b><span class="pin">2</span><span class="on">ON</span><span class="sq">↑</span><span class="sq">↓</span><span class="sq">✕</span></div>
+  <div class="add">+ step ⌄<span class="pin" style="float:right">3</span></div>
+  <div class="sub-h">Each copy holds</div>
+  <div class="card" style="margin-left:14px"><span class="k">SET</span><b>x * 0.232</b><span class="pin">4</span><span class="on">ON</span><span class="sq">✕</span></div>
+</div>
+<figcaption><span class="n">A</span><b>Today.</b> <span class="pin" style="margin:0">1</span> FIXED means "a number, not a formula", which nobody asked. <span class="pin" style="margin:0">2</span> "LAYOUT ring" names the entry, not what it does; ON and the arrows take more room than the name. <span class="pin" style="margin:0">3</span> A dropdown of bare names. <span class="pin" style="margin:0">4</span> The fit Fill added shows as formulas.</figcaption>
+</figure>
+
+<figure>
+<div class="phone">
+  <div class="how"><span class="q">How many</span><span class="stepper"><span>−</span><b>12</b><span>＋</span></span></div>
+  <div class="sub-h">What happens to each copy, in order</div>
+  <div class="change">
+    <div class="row1"><svg class="pic" viewBox="0 0 34 34"><circle cx="28.0" cy="17.0" r="2.2" fill="#ffd27a"/><circle cx="25.9" cy="23.5" r="2.2" fill="#ffd27a"/><circle cx="20.4" cy="27.5" r="2.2" fill="#ffd27a"/><circle cx="13.6" cy="27.5" r="2.2" fill="#ffd27a"/><circle cx="8.1" cy="23.5" r="2.2" fill="#ffd27a"/><circle cx="6.0" cy="17.0" r="2.2" fill="#ffd27a"/><circle cx="8.1" cy="10.5" r="2.2" fill="#ffd27a"/><circle cx="13.6" cy="6.5" r="2.2" fill="#ffd27a"/><circle cx="20.4" cy="6.5" r="2.2" fill="#ffd27a"/><circle cx="25.9" cy="10.5" r="2.2" fill="#ffd27a"/></svg><div class="say"><b>Round a ring</b><small>radius 80 · first at the right</small></div><span class="more">⋯</span></div>
+    <div class="knobs"><div class="knob"><span class="name">radius</span><span class="track"><i style="width:10%"></i><b style="left:10%"></b></span><span class="v">80</span></div><div class="knob-about">from the middle</div><div class="knob"><span class="name">start</span><span class="track"><i style="width:0%"></i><b style="left:0%"></b></span><span class="v">0</span></div><div class="knob-about">where the first sits, a share of a turn</div></div>
+  </div>
+  <div class="change" style="position:relative"><div class="row1"><svg class="pic" viewBox="0 0 34 34"><path d="M27.0 17.0L32.0 17.0" stroke="#7f95ff" stroke-width="1.6"/><path d="M22.0 25.7L24.5 30.0" stroke="#7f95ff" stroke-width="1.6"/><path d="M12.0 25.7L9.5 30.0" stroke="#7f95ff" stroke-width="1.6"/><path d="M7.0 17.0L2.0 17.0" stroke="#7f95ff" stroke-width="1.6"/><path d="M12.0 8.3L9.5 4.0" stroke="#7f95ff" stroke-width="1.6"/><path d="M22.0 8.3L24.5 4.0" stroke="#7f95ff" stroke-width="1.6"/></svg><div class="say"><b>Facing out</b><small>tips point away from the middle</small></div><span class="more">⋯</span></div><div class="menu"><div>Turn off</div><div>Move up</div><div>Move down</div><div>Remove</div></div>
+  </div>
+  <div class="change offc"><div class="row1"><svg class="pic" viewBox="0 0 34 34"><path d="M17 6a11 11 0 1 1-10.5 7.7" fill="none" stroke="#ff8c9a" stroke-width="1.6"/><path d="M4 9l2.6 4.9 4.6-2.6" fill="none" stroke="#ff8c9a" stroke-width="1.6"/></svg><div class="say"><b style="text-decoration:line-through">Turning</b><small>off · 30° a second</small></div><span class="more">⋯</span></div></div>
+  <div class="addc">＋ Add a change</div>
+  <div class="sub-h">Each copy holds</div>
+  <div class="holds">
+    <div class="hn"><svg width="16" height="16" viewBox="0 0 34 34"><g fill="#ffd27a"><circle cx="17" cy="6" r="3"/><circle cx="27" cy="13" r="3"/><circle cx="23" cy="26" r="3"/><circle cx="11" cy="26" r="3"/><circle cx="7" cy="13" r="3"/></g></svg><b>ring</b><small>6 copies</small></div>
+    <div class="change"><div class="row1"><svg class="pic" viewBox="0 0 34 34"><circle cx="28.0" cy="17.0" r="2.2" fill="#ffd27a"/><circle cx="22.5" cy="26.5" r="2.2" fill="#ffd27a"/><circle cx="11.5" cy="26.5" r="2.2" fill="#ffd27a"/><circle cx="6.0" cy="17.0" r="2.2" fill="#ffd27a"/><circle cx="11.5" cy="7.5" r="2.2" fill="#ffd27a"/><circle cx="22.5" cy="7.5" r="2.2" fill="#ffd27a"/></svg><div class="say"><b>Round a ring</b><small>radius 80</small></div><span class="more">⋯</span></div></div>
+    <div class="change"><div class="row1"><svg class="pic" viewBox="0 0 34 34"><circle cx="17" cy="17" r="12" fill="none" stroke="#5a6080" stroke-dasharray="2 2"/><circle cx="17" cy="17" r="6" fill="none" stroke="#b08cff" stroke-width="1.5"/><path d="M8 8l4 4M26 8l-4 4M8 26l4-4M26 26l-4-4" stroke="#b08cff" stroke-width="1.2"/></svg><div class="say"><b>Shrunk to fit</b><small>23% · made by Fill</small></div><span class="more">⋯</span></div>
+      <div class="knobs"><div class="knob"><span class="name">size</span><span class="track"><i style="width:23%"></i><b style="left:23%"></b></span><span class="v">23%</span></div></div></div>
+  </div>
+</div>
+<figcaption><span class="n">B</span><b>Proposed.</b> Every change says what it does and shows it; one is open with its knobs, each explained. ⋯ holds the rest (open here on "Facing out"). "Turning" is off: dimmed and struck. The fit is a size, not formulas.</figcaption>
+</figure>
+
+<figure>
+<div class="phone">
+  <div class="sheet-h"><b>Add a change</b><span style="color:var(--faint)">✕</span></div>
+  <div class="grp">Where do they sit?<small>lays the copies out; replaces the layout they have</small></div>
+  <div class="opt"><svg class="pic" viewBox="0 0 34 34"><circle cx="27.0" cy="17.0" r="2" fill="#ffd27a"/><circle cx="24.1" cy="24.1" r="2" fill="#ffd27a"/><circle cx="17.0" cy="27.0" r="2" fill="#ffd27a"/><circle cx="9.9" cy="24.1" r="2" fill="#ffd27a"/><circle cx="7.0" cy="17.0" r="2" fill="#ffd27a"/><circle cx="9.9" cy="9.9" r="2" fill="#ffd27a"/><circle cx="17.0" cy="7.0" r="2" fill="#ffd27a"/><circle cx="24.1" cy="9.9" r="2" fill="#ffd27a"/></svg><div><b>Round a ring</b><small>evenly round a circle</small></div></div>
+  <div class="opt"><svg class="pic" viewBox="0 0 34 34"><circle cx="19.0" cy="17.0" r="1.6" fill="#ffd27a"/><circle cx="19.4" cy="19.2" r="1.6" fill="#ffd27a"/><circle cx="17.3" cy="21.6" r="1.6" fill="#ffd27a"/><circle cx="13.3" cy="21.6" r="1.6" fill="#ffd27a"/><circle cx="9.9" cy="18.0" r="1.6" fill="#ffd27a"/><circle cx="10.0" cy="12.1" r="1.6" fill="#ffd27a"/><circle cx="14.9" cy="7.4" r="1.6" fill="#ffd27a"/><circle cx="22.7" cy="7.5" r="1.6" fill="#ffd27a"/><circle cx="28.9" cy="13.5" r="1.6" fill="#ffd27a"/><circle cx="29.2" cy="23.2" r="1.6" fill="#ffd27a"/><circle cx="22.2" cy="31.1" r="1.6" fill="#ffd27a"/></svg><div><b>On a spiral</b><small>one curve winding out from the middle</small></div></div>
+  <div class="opt"><svg class="pic" viewBox="0 0 34 34"><circle cx="5" cy="17" r="1.8" fill="#ffd27a"/><circle cx="9" cy="17" r="1.8" fill="#ffd27a"/><circle cx="13" cy="17" r="1.8" fill="#ffd27a"/><circle cx="17" cy="17" r="1.8" fill="#ffd27a"/><circle cx="21" cy="17" r="1.8" fill="#ffd27a"/><circle cx="25" cy="17" r="1.8" fill="#ffd27a"/><circle cx="29" cy="17" r="1.8" fill="#ffd27a"/></svg><div><b>In a line</b><small>evenly along a line, across</small></div></div>
+  <div style="color:var(--accent);padding:6px 0">7 more ›</div>
+  <div class="grp">Which way do they face?</div>
+  <div class="opt"><svg class="pic" viewBox="0 0 34 34"><path d="M27.0 17.0L32.0 17.0" stroke="#7f95ff" stroke-width="1.6"/><path d="M22.0 25.7L24.5 30.0" stroke="#7f95ff" stroke-width="1.6"/><path d="M12.0 25.7L9.5 30.0" stroke="#7f95ff" stroke-width="1.6"/><path d="M7.0 17.0L2.0 17.0" stroke="#7f95ff" stroke-width="1.6"/><path d="M12.0 8.3L9.5 4.0" stroke="#7f95ff" stroke-width="1.6"/><path d="M22.0 8.3L24.5 4.0" stroke="#7f95ff" stroke-width="1.6"/></svg><div><b>Facing out</b><small>each turned away from the middle</small></div></div>
+  <div class="grp">How do they differ?</div>
+  <div class="opt"><svg class="pic" viewBox="0 0 34 34"><circle cx="28.0" cy="17.0" r="0.8" fill="#6bdfb0"/><circle cx="24.8" cy="24.8" r="1.2" fill="#6bdfb0"/><circle cx="17.0" cy="28.0" r="1.7" fill="#6bdfb0"/><circle cx="9.2" cy="24.8" r="2.2" fill="#6bdfb0"/><circle cx="6.0" cy="17.0" r="2.6" fill="#6bdfb0"/><circle cx="9.2" cy="9.2" r="3.0" fill="#6bdfb0"/><circle cx="17.0" cy="6.0" r="3.5" fill="#6bdfb0"/><circle cx="24.8" cy="9.2" r="4.0" fill="#6bdfb0"/></svg><div><b>Small to large</b><small>sizes grow along the copies</small></div></div>
+  <div style="color:var(--accent);padding:6px 0">4 more ›</div>
+  <div class="grp">How do they move?</div>
+  <div class="opt"><svg class="pic" viewBox="0 0 34 34"><path d="M17 6a11 11 0 1 1-10.5 7.7" fill="none" stroke="#ff8c9a" stroke-width="1.6"/><path d="M4 9l2.6 4.9 4.6-2.6" fill="none" stroke="#ff8c9a" stroke-width="1.6"/></svg><div><b>Turning</b><small>each copy turning on the spot, for ever</small></div></div>
+  <div style="color:var(--accent);padding:6px 0">7 more ›</div>
+</div>
+<figcaption><span class="n">C</span><b>＋ Add a change.</b> A sheet, not a dropdown: grouped by the question each group answers, every change with its picture (the Layout chips' path drawings, already built) and its <code>about</code>. The same sheet replaces the drawer's "＋ Apply a step" fold.</figcaption>
+</figure>
+</div>
+
+<h2>Names</h2>
+<table>
+<tr><th>Today</th><th>Proposed</th><th>Why</th></tr>
+<tr><td>Steps</td><td>What happens to each copy, in order</td><td>says what the list is</td></tr>
+<tr><td>LAYOUT ring</td><td>Round a ring · radius 80</td><td>what it does, and its main number</td></tr>
+<tr><td>TURN face out / spin</td><td>Facing out / Spun a little more each</td><td></td></tr>
+<tr><td>VARY grow / hues</td><td>Small to large / Colours across</td><td></td></tr>
+<tr><td>MOTION rotate</td><td>Turning</td><td>a motion reads as a verb in -ing: it keeps going</td></tr>
+<tr><td>SET x * 0.232, y * 0.232</td><td>Shrunk to fit · 23%</td><td>the fit Fill adds; other sets stay formulas, under Advanced</td></tr>
+<tr><td>ON / ↑ / ↓ / ✕</td><td>⋯ Turn off, Move up, Move down, Remove</td><td>rare actions out of the way</td></tr>
+<tr><td>+ step (dropdown)</td><td>＋ Add a change (sheet)</td><td>pictures and descriptions</td></tr>
+<tr><td>count FIXED</td><td>How many − 12 ＋</td><td></td></tr>
+</table>
+<p class="lead" style="margin-top:16px">Each entry in <code>src/library/entries.ts</code> gains a short <code>says</code> ("Round a ring") and names the knob shown in its sentence; the sentence and the picture are the same in the drawer, the focus bar and the sheet.</p>
+</body>
+</html>
