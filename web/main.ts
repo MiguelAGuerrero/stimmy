@@ -2645,7 +2645,8 @@ if (deleted !== undefined) say(`${deleted.entry.label} deleted`, [{ label: "Undo
 // and its files. Only in the built site: in development it would serve stale
 // files.
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("no offline support:", error));
+  // A newer worker is asked for on every opening: left to itself, a browser may put it off, and the old one's faults go on.
+  navigator.serviceWorker.register("./sw.js").then((worker) => (navigator.onLine ? worker.update() : undefined)).catch((error) => console.warn("no offline support:", error));
 }
 
 // Started: from here an error is the Console's, not the "could not start" panel's (index.html).
