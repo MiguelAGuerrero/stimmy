@@ -210,6 +210,7 @@ export const DRIVES = {
     drag: { shape: "level", default: 0.6, min: 0, max: 4, about: "how soon it slows; at 0 it never stops" },
   },
   outputs: { place: "level", speed: "level" },
+  grows: ["place"],
   knobs: {},
   nodes: {
     dt: { op: "age", reset: 1 },
@@ -270,6 +271,7 @@ export const SPINS = {
   label: "spins",
   inputs: { speed: { shape: "level", default: 1, min: -4, max: 4, about: "how fast it goes; below 0, the other way" } },
   outputs: { place: "level" },
+  grows: ["place"],
   knobs: {},
   nodes: {
     gone: { expression: "accumulates", in: { by: "speed" } },

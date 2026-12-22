@@ -43,7 +43,7 @@
 // changes the result.
 
 import { carryLanes, carryState, compile, createLanes, createState, finiteInput, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Source, type State } from "../core/index.ts";
-import { buildRack, expandRepeats, instantiate, isBehaviour, isMapping, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
+import { buildRack, expandRepeats, instantiate, isBehaviour, isMapping, eventRules, wiresOf, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
 import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
@@ -257,7 +257,7 @@ function hearsOf(definition: EntityDefinition, feed: Patch | undefined, racks: r
     // A behaviour played straight by a scene's input (a hold, a beat, one sound's marks): a bare name
     // that is none of the entity's own nodes, properties or parameters.
     if (use !== undefined && isBehaviour(use)) {
-      for (const from of [...Object.values(use.in ?? {}), ...Object.values(use.adds ?? {}).flatMap((adds) => adds.map((add) => add.from))]) {
+      for (const from of [...Object.values(use.in ?? {}), ...wiresOf(use).map((wire) => wire.from)]) {
         if (typeof from !== "string" || /[.=]/.test(from)) continue;
         if (Object.hasOwn(definition.nodes ?? {}, from) || Object.hasOwn(definition.properties ?? {}, from) || Object.hasOwn(definition.racks ?? {}, from)) continue;
         heard.add(from);

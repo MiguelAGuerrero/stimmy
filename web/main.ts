@@ -29,8 +29,8 @@ import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
-import type { Picking, RowLinks } from "./ui/link-rows.ts";
-import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, playPort, rackOf, setAdd, tidied } from "./ui/motion-links.ts";
+import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
+import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
 import { amountSpan, byUse, followSizes, freshRack, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
@@ -45,7 +45,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from 
 import { deleteMine, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type BehaviourUse, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type BehaviourWire, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -824,6 +824,7 @@ function showPanels(): void {
       }
     },
     controls: controlsLinked,
+    lanesLinked: { links: rowLinks, picking: pickingIn("") },
     original: PLACED[name]!.definition,
     home: PLACED[name]!.position,
     extent: sceneExtent(),
@@ -2141,6 +2142,7 @@ const rowLinks: RowLinks = {
     if (knob === undefined) return [];
     return linksOn(live.definition, live.racks, knob).map(({ rack, use, amount, mixes }) => ({
       key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: MOTION_COLOURS[use.behaviour] ?? "#b08cff", amount, mixes, span: amountSpan(knob, amount),
+      ...(wiresAt(use, { to: knob.channels ?? [knob.property, ...(colourOf(live, property)?.channels ?? [])] }).length === 0 ? {} : { now: () => world.entities[selected]?.state.nodes[`${amountNode(rack, property)}.now`]?.output }),
     }));
   },
   others: (property) => {
@@ -2186,10 +2188,21 @@ const rowLinks: RowLinks = {
     const port = armed === undefined ? undefined : playableOn(armed.driver, rack);
     return port === undefined ? undefined : playControl(rack, port, armed!);
   },
+  get amounts() {
+    return propertyAmounts;
+  },
 };
+/** What changes the amount of each link on a property. */
+const propertyAmounts = amountsLinked((key) => {
+  const found = amountOf(key);
+  const live = world.entities[selected]!;
+  const knob = found === undefined ? undefined : linkedKnob(live, found.property, found.tag);
+  const tag = knob === undefined ? undefined : linksOn(live.definition, live.racks, knob).find((t) => t.rack === found!.tag);
+  return tag === undefined ? undefined : { rack: tag.rack, at: { to: knob!.channels ?? [knob!.property] }, amount: tag.amount, span: tag.mixes ? 1 : amountSpan(knob!, tag.amount), mixes: tag.mixes };
+}, (key) => focusBar?.linked(amountOf(key)!.property));
 /** What of `use`'s says a copy on another entity keeps: those of the scene's inputs, as the entity's motions stay with it. */
 function copiedAdds(use: BehaviourUse): { adds?: BehaviourUse["adds"] } {
-  const adds = Object.fromEntries(Object.entries(use.adds ?? {}).map(([port, list]) => [port, list.filter((add) => !add.from.includes("."))]).filter(([, list]) => list!.length > 0));
+  const adds = Object.fromEntries(Object.entries(use.adds ?? {}).map(([port, list]) => [port, list.filter((add) => !add.from.includes(".")).map(({ by: _, ...add }) => add)]).filter(([, list]) => list!.length > 0));
   return Object.keys(adds).length === 0 ? {} : { adds };
 }
 /** The motion `rack` of the chosen entity. */
@@ -2217,35 +2230,24 @@ function playableOn(driver: Driver, rack: string): string | undefined {
   const port = playPort(use.behaviour, shape, LIBRARY) ?? playPort(use.behaviour, "level", LIBRARY);
   return port !== undefined && changes(driver, rack, port) ? port : undefined;
 }
-/** `armed` made to change the control `port` of `rack`: a motion of its own that moves nothing else, one already here, or an input as it is. A message if refused. */
-function playControl(rack: string, port: string, armed: Armed): string | undefined {
-  const live = world.entities[selected]!;
-  const use = motionAt(rack);
-  const control = use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === port);
-  if (use === undefined || control === undefined) return undefined;
+/**
+ * `armed` as something to be an amount of, for a control or an amount of the
+ * motion `use`: an input as it is where `direct`, one of the motions here, or
+ * a new one that moves nothing itself. A message if it cannot be.
+ */
+function sourceOf(armed: Armed, use: BehaviourUse, direct: boolean): { readonly from: string; readonly definition: EntityDefinition; readonly racks: string[] } | string {
+  const { definition, racks } = world.entities[selected]!;
   const driver = armed.driver;
-  let { definition } = live;
-  let racks = [...live.racks];
-  let next: BehaviourUse;
-  if ((driver.kind === "input" || driver.kind === "sound") && (control.shape === "moment") === (driver.shape === "moment")) {
-    // Played by nothing yet, and with no value of its own, it is played by this.
-    next = control.range === undefined && control.value === 0 && fedBy(use, port).length === 0
-      ? { ...use, in: { ...use.in, [port]: driver.input } }
-      : addsTo(use, port, driver.input, controlAmount(control));
-  } else {
-    let from: string;
-    if (driver.kind === "shared") from = givesOf(driver.rack, motionAt(driver.rack)!.behaviour, LIBRARY);
-    else {
-      const played = useOf(driver, markWords());
-      if (played === undefined) return `${armed.label} needs a beat or a hold to play it, and the scene has none`;
-      const name = freshRack(definition, rackName(armed));
-      definition = { ...definition, racks: { ...definition.racks, [name]: { ...played, on: use.on, moves: [] } } };
-      racks = [...racks, name];
-      from = givesOf(name, played.behaviour, LIBRARY);
-    }
-    next = addsTo(use, port, from, controlAmount(control));
-  }
-  const refused = tryRebuild(selected, { definition: { ...definition, racks: { ...definition.racks, [rack]: next } }, racks });
+  if (direct && (driver.kind === "input" || driver.kind === "sound")) return { from: driver.input, definition, racks: [...racks] };
+  if (driver.kind === "shared") return { from: givesOf(driver.rack, motionAt(driver.rack)!.behaviour, LIBRARY), definition, racks: [...racks] };
+  const played = useOf(driver, markWords());
+  if (played === undefined) return `${armed.label} needs a beat or a hold to play it, and the scene has none`;
+  const name = freshRack(definition, rackName(armed));
+  return { from: givesOf(name, played.behaviour, LIBRARY), definition: { ...definition, racks: { ...definition.racks, [name]: { ...played, on: use.on, moves: [] } } }, racks: [...racks, name] };
+}
+/** The motion `rack` as `next`, with what `source` brought: the edit that links it, and the tray put down. A message if refused. */
+function keepSource(rack: string, next: BehaviourUse, source: { readonly definition: EntityDefinition; readonly racks: string[] }, armed: Armed): string | undefined {
+  const refused = tryRebuild(selected, { definition: { ...source.definition, racks: { ...source.definition.racks, [rack]: next } }, racks: source.racks });
   if (refused !== undefined) return refused;
   if (armed.chip.group !== "here") used(armed.chip.key);
   controlPicked = undefined;
@@ -2253,29 +2255,126 @@ function playControl(rack: string, port: string, armed: Armed): string | undefin
   showPanels();
   return undefined;
 }
+/** `armed` made to change the control `port` of `rack`. A message if refused. */
+function playControl(rack: string, port: string, armed: Armed): string | undefined {
+  const use = motionAt(rack);
+  const control = use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === port);
+  if (use === undefined || control === undefined) return undefined;
+  const { driver } = armed;
+  const direct = (driver.kind === "input" || driver.kind === "sound") && (control.shape === "moment") === (driver.shape === "moment");
+  const source = sourceOf(armed, use, direct);
+  if (typeof source === "string") return source;
+  // Played by nothing yet, and with no value of its own, it is played by the input itself.
+  const next = direct && control.range === undefined && control.value === 0 && fedBy(use, port).length === 0
+    ? { ...use, in: { ...use.in, [port]: source.from } }
+    : addsTo(use, port, source.from, controlAmount(control));
+  return keepSource(rack, next, source, armed);
+}
+/** What plays or changes something, by its reference, as a row shows it. */
+function sourceTag(from: string): RowMotion {
+  const live = world.entities[selected]!;
+  const by = rackOf(live.definition, from);
+  const chip = by !== undefined ? undefined : trayChips().find(({ driver }) => (driver.kind === "input" || driver.kind === "sound") && driver.input === from);
+  const behaviour = by === undefined ? undefined : motionAt(by)?.behaviour;
+  return {
+    key: from, label: by ?? chip?.label ?? wordOf(from)?.label ?? propertyLabel(live, from),
+    icon: behaviour !== undefined ? expressionIcon(behaviour) : chip?.icon ?? "param",
+    colour: (behaviour === undefined ? chip?.colour : MOTION_COLOURS[behaviour]) ?? "#b08cff",
+  };
+}
+/** The settings of the motion a reference is an output of. */
+function openSource(from: string): void {
+  const by = rackOf(world.entities[selected]!.definition, from);
+  if (by !== undefined) openMotion(selected, by);
+}
+/** A change to the chosen entity's motion `rack`, with nothing left of what it no longer hears. A message if refused. */
+function editMotion(rack: string, change: (use: BehaviourUse) => BehaviourUse): string | undefined {
+  const live = world.entities[selected]!;
+  const use = motionAt(rack);
+  if (use === undefined) return undefined;
+  const left = tidied(live.definition, { ...live.definition, racks: { ...live.definition.racks, [rack]: change(use) } }, live.racks);
+  return tryRebuild(selected, { definition: left.definition, racks: [...left.racks] });
+}
+/** The amount of a link, wherever its row is: the motion it is a link of, which link, and how much it is. */
+interface AmountAt {
+  readonly rack: string;
+  readonly at: LinkAt;
+  readonly amount: number;
+  readonly span: number;
+  readonly mixes: boolean;
+}
+/** What changes each amount, as a property's row links it: `find` says which amount a key is of. */
+function amountsLinked(find: (key: string) => AmountAt | undefined, linked: (key: string) => void = () => {}): RowLinks {
+  const wiresOn = (key: string): readonly BehaviourWire[] => {
+    const found = find(key);
+    const use = found === undefined ? undefined : motionAt(found.rack);
+    return found === undefined || use === undefined ? [] : wiresAt(use, found.at);
+  };
+  /** What goes round for ever, or is in degrees, is no amount. */
+  const suited = (key: string, driver: Driver): boolean => {
+    if (driver.kind === "copy" || find(key) === undefined) return false;
+    const live = world.entities[selected]!;
+    const on = wiresOn(key);
+    if (driver.kind === "input" || driver.kind === "sound") return !on.some((wire) => wire.from === driver.input);
+    const motion = motionOf(live, driver);
+    return motion !== undefined && changesControls(motion) && (driver.kind !== "shared" || !on.some((wire) => rackOf(live.definition, wire.from) === driver.rack));
+  };
+  const edit = (key: string, change: (wires: readonly BehaviourWire[]) => readonly BehaviourWire[]) => {
+    const found = find(key);
+    return found === undefined ? undefined : editMotion(found.rack, (use) => withWires(use, found.at, change(wiresAt(use, found.at)), LIBRARY));
+  };
+  return {
+    has: (key) => find(key) !== undefined,
+    tags: (key) => {
+      const span = find(key)?.span ?? 1;
+      return wiresOn(key).map(({ from, amount }) => ({ ...sourceTag(from), amount, mixes: false, span: Math.max(span, Math.abs(amount) * 1.5) }));
+    },
+    others: () => [],
+    motions: (key) => trayChips().filter(({ driver }) => suited(key, driver)),
+    armed: (key) => {
+      const armed = tray?.current;
+      return armed !== undefined && suited(key, armed.driver) ? armed.chip.colour : undefined;
+    },
+    link: (key, chosen) => {
+      const chip = chosen === undefined ? undefined : trayChips().find((c) => c.key === chosen);
+      const armed = chip === undefined ? tray?.current : { chip, driver: chip.driver, label: chip.label };
+      const found = find(key);
+      const use = found === undefined ? undefined : motionAt(found.rack);
+      if (armed === undefined || found === undefined || use === undefined) return undefined;
+      const { driver } = armed;
+      // As on a property: a beat pulses and a hold swells, so the amount never jumps; a level is followed as it is.
+      const source = sourceOf(armed, use, (driver.kind === "input" || driver.kind === "sound") && driver.shape !== "moment" && driver.shape !== "span");
+      if (typeof source === "string") return source;
+      const wires = [...wiresAt(use, found.at), { from: source.from, amount: wireAmount(found.amount, found.span, found.mixes) }];
+      const refused = keepSource(found.rack, withWires(use, found.at, wires, LIBRARY), source, armed);
+      if (refused === undefined) linked(key);
+      return refused;
+    },
+    setAmount: (key, from, amount) => edit(key, (wires) => wires.map((wire) => (wire.from === from ? { ...wire, amount } : wire))),
+    unlink: (key, from) => edit(key, (wires) => wires.filter((wire) => wire.from !== from)),
+    open: openSource,
+  };
+}
 /** Which control's motions are open in a motion's card. */
 let controlPicked: string | undefined;
+/** Which row's motions are open in one part of the Inspector: a motion's card, or the lanes (""). */
+const pickingIn = (part: string): Picking => {
+  const start = `${selected}/${part}/`;
+  return {
+    get property() {
+      return controlPicked?.startsWith(start) === true ? controlPicked.slice(start.length) : undefined;
+    },
+    set: (key) => {
+      controlPicked = key === undefined ? undefined : start + key;
+      showPanels();
+    },
+  };
+};
 /** What plays each control of the chosen entity's motion `rack`, as a property's row links it (ui/link-rows.ts); a tag is what plays it, by its reference. */
 function controlsLinked(rack: string): { links: RowLinks; picking: Picking } {
-  const edit = (change: (use: BehaviourUse) => BehaviourUse): string | undefined => {
-    const live = world.entities[selected]!;
-    const use = motionAt(rack);
-    if (use === undefined) return undefined;
-    const left = tidied(live.definition, { ...live.definition, racks: { ...live.definition.racks, [rack]: change(use) } }, live.racks);
-    return tryRebuild(selected, { definition: left.definition, racks: [...left.racks] });
-  };
-  const key = (port: string) => `${selected}/${rack}/${port}`;
+  const edit = (change: (use: BehaviourUse) => BehaviourUse) => editMotion(rack, change);
   return {
-    picking: {
-      get property() {
-        const start = `${selected}/${rack}/`;
-        return controlPicked?.startsWith(start) === true ? controlPicked.slice(start.length) : undefined;
-      },
-      set: (port) => {
-        controlPicked = port === undefined ? undefined : key(port);
-        showPanels();
-      },
-    },
+    picking: pickingIn(rack),
     links: {
       has: () => true,
       tags: (port) => {
@@ -2283,17 +2382,10 @@ function controlsLinked(rack: string): { links: RowLinks; picking: Picking } {
         const use = motionAt(rack);
         const control = use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === port);
         if (use === undefined || control === undefined) return [];
-        return fedBy(use, port).map(({ from, amount }) => {
-          const by = rackOf(live.definition, from);
-          const chip = trayChips().find(({ driver }) => (by === undefined ? (driver.kind === "input" || driver.kind === "sound") && driver.input === from : driver.kind === "shared" && driver.rack === by));
-          const behaviour = by === undefined ? undefined : motionAt(by)?.behaviour;
-          return {
-            key: from, label: by ?? chip?.label ?? wordOf(from)?.label ?? propertyLabel(live, from),
-            icon: behaviour !== undefined ? expressionIcon(behaviour) : chip?.icon ?? "param",
-            colour: (behaviour === undefined ? chip?.colour : MOTION_COLOURS[behaviour]) ?? "#b08cff",
-            amount, mixes: false, span: controlSpan(control, amount),
-          };
-        });
+        return fedBy(use, port).map(({ from, amount, by }, i) => ({
+          ...sourceTag(from), amount, mixes: false, span: controlSpan(control, amount),
+          ...(by === undefined ? {} : { now: () => world.entities[selected]?.state.nodes[`${rack}+${port}.amount${i}.sum${by.length - 1}`]?.output }),
+        }));
       },
       others: () => [],
       motions: (port) => trayChips().filter(({ driver }) => changes(driver, rack, port)),
@@ -2308,10 +2400,15 @@ function controlsLinked(rack: string): { links: RowLinks; picking: Picking } {
       },
       setAmount: (port, from, amount) => edit((use) => setAdd(use, port, from, amount, LIBRARY)),
       unlink: (port, from) => edit((use) => cutFrom(use, port, from, LIBRARY)),
-      open: (from) => {
-        const by = rackOf(world.entities[selected]!.definition, from);
-        if (by !== undefined) openMotion(selected, by);
-      },
+      open: openSource,
+      amounts: amountsLinked((key) => {
+        const found = amountOf(key);
+        const use = motionAt(rack);
+        const control = found === undefined || use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === found.property);
+        // A beat is there or not: how hard is not a thing to change.
+        const add = control === undefined || control.shape === "moment" ? undefined : fedBy(use!, control.port).find((a) => a.from === found!.tag);
+        return add === undefined ? undefined : { rack, at: { port: control!.port, from: add.from }, amount: add.amount, span: controlSpan(control!, add.amount), mixes: false };
+      }),
     },
   };
 }
@@ -2492,7 +2589,7 @@ tray = attachTray(sceneView, {
     // A row is waiting for a motion: this one.
     const waiting = armed === undefined ? undefined : focusBar?.picking;
     if (armed !== undefined && waiting !== undefined) {
-      const refused = linkTo(selected, [{ component: waiting.slice(0, waiting.indexOf(".")), property: waiting, alone: true }], armed);
+      const refused = amountOf(waiting) !== undefined ? propertyAmounts.link(waiting) : linkTo(selected, [{ component: waiting.slice(0, waiting.indexOf(".")), property: waiting, alone: true }], armed);
       if (refused !== undefined) say(refused);
       tray!.disarm();
       return;

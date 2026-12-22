@@ -2914,6 +2914,18 @@ Both work as before. Two things are still done only in the Graph: retuning a fee
 
 Checked: type check, tests, build; on an emulated iPhone 13 and at 1400 px, both opened and closed, the Debug section where it was left; no page errors.
 
+### Step 207: a link's amount can be linked (the owner, on "let a wire's amount take a wire of its own": "Perfect. Proceed")
+
+Two expressions on one property add up; they did not influence each other, and one with no controls of its own, such as breathes, could not be influenced at all.
+
+- **`by`** on a behaviour's move and on an add (`BehaviourWire`, `src/scene/entity.ts`): the amount is its own value plus each source by an amount, read a step late as `adds` is. A hold can deepen a breath, a pulse can quicken how much another motion does. For a mix toward a colour the sum stays from 0 to 1. One level: the amount of a wire on an amount is a number.
+- **What goes on for ever changes pace** (`grows`, an expression's outputs that do: the place of spins and of drives). The amount applies to what it has gone since the last step, so a wheel turns faster or slower rather than jumping to where it would have been.
+- **In the app**, every amount row has the link button a property has, with what changes it set in under it, by how much and ✕ (`amountRows`, `web/ui/link-rows.ts`): in the focus bar, on a motion's controls, and on a lane in the Inspector. It starts at the amount itself, so it is twice as much at its fullest. A beat comes in as a pulse and a hold as a swell, as on a property, so an amount does not jump. A tick on the slider shows the amount now.
+- **With a driver in hand**, the button at a row's end links its amount, and the motion's own name, filled in, plays the motion (the shove of step 201).
+- Making a shape bigger scales what changes a link on its size with the link.
+
+Checked: type check, tests (seven new, `test/motion-links.test.ts`), build. On an emulated iPhone 13: a gear that breathes, a hold linked to how much (the breath measured in Play: 26 to 30 px at rest, 26 to 50 px held), a pulse added, undone, redone, unlinked, a driver in hand linked, kept over a reload; a drive's own push. At 1400 px, from a lane. No page errors. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

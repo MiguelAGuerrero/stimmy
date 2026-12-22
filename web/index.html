@@ -251,6 +251,14 @@
       .row-tag-name span { overflow: hidden; text-overflow: ellipsis; }
       .row-tag-name svg { flex: none; width: 16px; height: 16px; }
       .row-tag .num-fill { background: var(--c); }
+      :is(.focus-bar, .controls) .num.row-tag { grid-template-columns: 78px minmax(0, 1fr) 52px 40px 28px; column-gap: 6px; }
+      :is(.focus-bar, .controls) .row-tag .num-field { width: 52px; padding: 0 4px; }
+      :is(.focus-bar, .controls) .row-tag .row-link.cut { grid-column: 5; width: 28px; }
+      :is(.focus-bar, .controls) .num.row-wire { margin-left: 16px; grid-template-columns: 78px minmax(0, 1fr) 52px 28px; }
+      :is(.focus-bar, .controls) .row-wire .row-link.cut { grid-column: 4; }
+      .row-link.row-play { grid-column: 1; justify-self: start; display: flex; align-items: center; gap: 4px; width: auto; max-width: 78px; padding: 0 8px 0 4px; }
+      .row-play span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .row-play svg { flex: none; width: 16px; height: 16px; }
       .row-tag { border-radius: var(--r1); background: color-mix(in srgb, var(--c) 9%, transparent); }
       .row-others { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 6px; color: #b08cff; font-size: 12px; }
       .step-tools { display: flex; align-items: center; gap: 8px; min-height: 36px; }
@@ -978,6 +986,10 @@
       .lane-body > .num { margin: 0 0 var(--s2); }
       .lane-body .channel { width: 16px; color: var(--faint); font-style: normal; }
       .link-row { display: grid; grid-template-columns: minmax(0, 1fr) 36px; align-items: start; gap: var(--s1); }
+      .link-row:has(> .row-link) { grid-template-columns: minmax(0, 1fr) 36px 36px; }
+      .link-row > .row-link { grid-column: 2; width: 36px; height: 36px; }
+      .link-row > .row-link.here { width: auto; padding: 0 4px; }
+      .link-row > .controls { grid-column: 1 / -1; }
       .link-row.other { display: flex; padding: var(--s1) 0; }
       .link-row > .num { margin: 0 0 var(--s1); }
       .link-name { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 28px; padding: 0 8px; background: color-mix(in srgb, var(--c) 14%, transparent); border: 0; border-radius: 14px; color: var(--c); font-size: var(--t-label); white-space: nowrap; }

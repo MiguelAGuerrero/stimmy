@@ -293,7 +293,8 @@ export function followSizes(before: EntityDefinition, after: EntityDefinition, r
       const [from, to] = [sizeIn(was, move.to), sizeIn(now, move.to)];
       if (from === undefined || to === undefined || from === to) return move;
       changed = true;
-      return { ...move, scale: +((move.scale * to) / from).toPrecision(8) };
+      const sized = (amount: number) => +((amount * to) / from).toPrecision(8);
+      return { ...move, scale: sized(move.scale), ...(move.by === undefined ? {} : { by: move.by.map((wire) => ({ ...wire, amount: sized(wire.amount) })) }) };
     });
     racks[name] = { ...use, moves };
   }

@@ -36,7 +36,7 @@ import { el } from "./dom.ts";
 import { renderCrumbs, setLevel } from "./drill.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
 import { amountSpan, linksOn, toMove, toSet, unlink, withAmount } from "./links.ts";
-import type { Picking, RowLinks } from "./link-rows.ts";
+import { amountRows, type Picking, type RowLinks } from "./link-rows.ts";
 import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
@@ -82,6 +82,8 @@ export interface InspectorHooks {
   readonly registry: Registry;
   /** Rebuild the entity with this definition and these racks running; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
+  /** What changes the amount of each link on a lane. */
+  readonly lanesLinked: { readonly links: RowLinks; readonly picking: Picking };
   /** What plays each control of the behaviour `rack`, as rows link them. */
   readonly controls: (rack: string) => { readonly links: RowLinks; readonly picking: Picking };
   /** Take a component or an arrangement away, with what is nested in it and the links on it, and say so; a message if refused. */
@@ -504,7 +506,10 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       const refused = hooks.change(left.definition, left.racks);
       hooks.announce?.(refused ?? `${rack} no longer moves ${knob.label}` + (left.racks.includes(rack) ? "" : `; ${rack} is gone`), refused === undefined ? before : undefined);
     });
-    const row = el("div", "link-row", control.element, remove);
+    const wires = amountRows(knob.property, rack, `${rack} on ${knob.label}`, hooks.lanesLinked.links, hooks.lanesLinked.picking, true, (refused) => {
+      if (refused !== undefined) hooks.announce?.(refused);
+    });
+    const row = el("div", "link-row", control.element, ...(wires === undefined ? [] : [wires.button]), remove, ...(wires === undefined || wires.rows.length === 0 ? [] : [el("div", "controls", ...wires.rows)]));
     return {
       element: row,
       // What it adds now, as a tick on its slider.

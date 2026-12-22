@@ -87,6 +87,8 @@ export interface ExpressionDefinition {
   readonly label?: string;
   readonly inputs: Readonly<Record<string, ExpressionInput>>;
   readonly outputs: Readonly<Record<string, Shape>>;
+  /** Outputs that go on for as long as it plays (how far a wheel has gone): a changing amount changes how fast they go, not where they are. */
+  readonly grows?: readonly string[];
   readonly knobs?: Readonly<Record<string, Knob>>;
   /** Its inside. Any number or named choice may be written as a knob ("$fall", "$easing"). */
   readonly nodes: Readonly<Record<string, Knobbed<NodeDefinition>>>;
