@@ -51,7 +51,7 @@ import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, repla
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
-import { inputNames, markWords, SHAPE_COLOURS, useInputs, wordOf } from "./vocabulary.ts";
+import { givenBy, inputNames, markWords, SHAPE_COLOURS, useInputs, wordOf } from "./vocabulary.ts";
 import { createActs, soundSource } from "./acts.ts";
 import { parseSoundSource } from "./sources/slices.ts";
 import { attachLooper, type Thing } from "./ui/looper.ts";
@@ -423,14 +423,22 @@ function signalsNow(): Signal[] {
     for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
     // What it hears: its parameters, and what its feeds read (a tap, a hold).
     for (const input of GESTURES) {
-      const root = world.root !== undefined && world.entities[world.root]!.hears.includes(input);
-      if (!live.hears.includes(input) && !root) continue;
+      const heardBy = (entity: LiveEntity) => givenBy(input).some((one) => entity.hears.includes(one));
+      const root = world.root !== undefined && heardBy(world.entities[world.root]!);
+      if (!heardBy(live) && !root) continue;
       const holds = hand.read(name, input);
       if (name === selected) handNow[input] = Math.max(0, ...holds.map((hold) => hold.value));
       // The root stands for the whole scene, so it hears a hand anywhere in it.
       const to = root && name !== world.root ? [name, world.root!] : [name];
       if (holds.length === 0) signals.push({ input, value: 0, to });
       for (const { owner, value, place } of holds) signals.push({ input, value, to, by: owner, ...(place === undefined ? {} : { place }) });
+      // A drag gives where it is and how fast it goes too, as far as it is strong (a loop fading).
+      const path = wordOf(input)?.path;
+      if (path !== undefined) for (const { owner, value, place, way } of holds) {
+        if (way === undefined) continue;
+        const from = { to, by: owner, ...(place === undefined ? {} : { place }) };
+        signals.push({ input: path.across, value: way.across * value, ...from }, { input: path.up, value: way.up * value, ...from }, { input: path.speed, value: way.speed * value, ...from });
+      }
     }
   }
   for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
@@ -743,6 +751,8 @@ function setHidden(name: string, hide: boolean): void {
   if (name === world.root) effectsLent = false;
   if (hide) hidden.add(name);
   else hidden.delete(name);
+  // Seen at once, even paused or at rest.
+  needsDraw = true;
   showPanels();
 }
 /** Whether the scene view draws an entity: in Play every one; in Edit, not one hidden or under one hidden. */
@@ -3022,6 +3032,7 @@ function select(name: string): void {
     hidden.add(world.root!);
     effectsLent = false;
   }
+  needsDraw = true;
   focusBar?.set({ at: "none" });
   // Lanes are armed on one entity: choosing another puts them down.
   if (lanesArmed.targets.length > 0 && lanesArmed.entity !== name) {

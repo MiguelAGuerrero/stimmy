@@ -179,7 +179,8 @@ export function close(recording: Recording, now: number, align?: Align): Loop | 
       const held = "entity" in act.target;
       const again = held && down.has(key);
       if (!again && held) down.set(key, kept.length);
-      kept.push({ act, votes: !again, mark: again ? kept[down.get(key)!]!.mark : marks++ });
+      // A drag begins wherever the finger moves: no beat.
+      kept.push({ act, votes: !again && act.way === undefined, mark: again ? kept[down.get(key)!]!.mark : marks++ });
     } else if (down.has(key)) {
       kept.push({ act, votes: false, startedAt: down.get(key)!, mark: kept[down.get(key)!]!.mark });
       down.delete(key);

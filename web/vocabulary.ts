@@ -19,14 +19,15 @@ export type { Shape };
 
 /**
  * What an event has besides when it happens, each drawn in the pane under a
- * sound's wave: how strong it is, or how its value goes from start to end.
+ * sound's wave: how strong it is, how its value goes from start to end, or
+ * where it goes.
  */
-export type Attribute = "strength" | "rise";
+export type Attribute = "strength" | "rise" | "path";
 
 /**
  * The two kinds of event. A discrete one happens at a moment (a tap). A
  * continuous one has a start and an end, and may change in between (a hold, a
- * build-up). Each has its own attributes and no others.
+ * build-up, a drag). Each has its own attributes and no others.
  */
 export interface EventForm {
   readonly kind: "discrete" | "continuous";
@@ -45,15 +46,21 @@ export interface Word extends InputDefinition {
   readonly meaning: string;
   /** Whether a level comes from an event of its own: a rise from a start to an end, rather than a line over the whole sound. */
   readonly rises?: boolean;
+  /** Where it is an event that moves (a drag): the inputs that say where it is, from the middle of the shape, and how fast it goes. */
+  readonly path?: { readonly across: string; readonly up: string; readonly speed: string };
 }
+
+/** Where a drag is, given at most this fast, in the shape's radii a second: past FULL_SPEED (web/sources/path.ts), so only a jump is slowed. */
+const SLIDES = { preset: "limitRate", x: "signal", rate: 6, initial: 0 };
 
 /**
  * The defaults: the inputs every scene starts with, each modelled on a DAW's
  * control (hit: a drum hit; note: note on, then note off; pressure:
  * aftertouch; expression: the expression pedal; mod: the mod wheel; bend:
- * pitch bend). Nothing in the app is written for these six: it reads
- * whichever inputs the scene defines (docs/signals-plan.md). None has shaping,
- * so each arrives as it is given.
+ * pitch bend), and a drag, with where it is and how fast it goes. Nothing in
+ * the app is written for these by name: it reads whichever inputs the scene
+ * defines (docs/signals-plan.md). Each arrives as it is given, but where a drag
+ * is: that slides, so a shape goes to the finger and back rather than jumps.
  */
 export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   hit: { shape: "moment", meaning: "a touch let go at once", label: "tap" },
@@ -62,6 +69,10 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   mod: { shape: "level", meaning: "build-up", label: "build-up", rises: true },
   pressure: { shape: "level", meaning: "how hard, while a note is on", label: "pressure" },
   bend: { shape: "direction", meaning: "a lean", label: "lean" },
+  drag: { shape: "span", meaning: "moved over the shape; its end is letting go", label: "drag", path: { across: "dragAcross", up: "dragUp", speed: "dragSpeed" } },
+  dragAcross: { shape: "direction", meaning: "where a drag is, left to right: -1 and 1 at the shape's edges", label: "drag across", shaping: SLIDES },
+  dragUp: { shape: "direction", meaning: "where a drag is, down to up: -1 and 1 at the shape's edges", label: "drag up", shaping: SLIDES },
+  dragSpeed: { shape: "level", meaning: "how fast a drag goes", label: "drag speed" },
 };
 
 /** The inputs the app reads: the running scene's, set once it is made. */
@@ -106,11 +117,26 @@ export function wordOf(input: string): Word | undefined {
 export function eventOf(input: string): EventForm | undefined {
   const word = wordOf(input);
   if (word?.shape === "moment") return { kind: "discrete", attributes: ["strength"] };
-  if (word?.shape === "span") return { kind: "continuous", attributes: ["strength"] };
+  if (word?.shape === "span") return { kind: "continuous", attributes: [word.path === undefined ? "strength" : "path"] };
   return word?.shape === "level" && word.rises ? { kind: "continuous", attributes: ["rise"] } : undefined;
 }
-/** Whether `input`'s event has a rise. */
-export const rises = (input: string): boolean => eventOf(input)?.attributes.includes("rise") ?? false;
+/** Whether `input`'s event has `attribute`. */
+export const has = (input: string, attribute: Attribute): boolean => eventOf(input)?.attributes.includes(attribute) ?? false;
+export const rises = (input: string): boolean => has(input, "rise");
+export const moves = (input: string): boolean => has(input, "path");
+/** Every input `word`'s event gives: itself, and for one that moves, where it is and how fast. */
+export function givenBy(word: string): string[] {
+  const path = wordOf(word)?.path;
+  return path === undefined ? [word] : [word, path.across, path.up, path.speed];
+}
+/** The inputs a sound may be given on their own: all but those another's event gives. */
+export function soundWords(shape?: Shape): string[] {
+  const given = new Set(inputNames().flatMap((name) => givenBy(name).slice(1)));
+  return inputNames(shape).filter((name) => !given.has(name));
+}
+/** `word`'s colour and glyph where sounds are edited: its shape's, but a drag's its own, so it is not taken for a hold. */
+export const wordColour = (word: string): string => SHAPE_COLOURS[moves(word) ? "direction" : wordOf(word)?.shape ?? "level"];
+export const wordGlyph = (word: string): string => (moves(word) ? "⤳" : SHAPE_GLYPHS[wordOf(word)?.shape ?? "level"]);
 
 /** The range a shape's values keep to. */
 export const rangeOf = rangeOfShape;

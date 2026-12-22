@@ -12,6 +12,17 @@ export interface HandHold {
   readonly owner: string;
   readonly value: number;
   readonly place?: Place;
+  /** Where it has moved to, for a drag: the latest, whatever its strength was. */
+  readonly way?: Way;
+}
+/**
+ * Where a drag is and how fast it goes: `across` and `up` from -1 to 1, the
+ * edges of what it is on, 0 its middle; `speed` from 0 to 1 (`FULL_SPEED`, web/sources/path.ts).
+ */
+export interface Way {
+  readonly across: number;
+  readonly up: number;
+  readonly speed: number;
 }
 /** A place on an entity, from its middle, in the scene's pixels. */
 export interface Place {
@@ -20,8 +31,8 @@ export interface Place {
 }
 
 export interface Hand {
-  /** Owner `owner` starts (`down`) or stops holding `input` of `entity`, with a strength (`value`, 1 unless given), where it landed on it (`place`). */
-  set(entity: string, input: string, owner: string, down: boolean, value?: number, place?: Place): void;
+  /** Owner `owner` starts (`down`) or stops holding `input` of `entity`, with a strength (`value`, 1 unless given), where it landed on it (`place`), and where it is now, for a drag (`way`). */
+  set(entity: string, input: string, owner: string, down: boolean, value?: number, place?: Place, way?: Way): void;
   /** Each owner's hold, or its last since the last read (reading clears that). */
   read(entity: string, input: string): HandHold[];
   /** Is anyone holding it now (for drawing a button as pressed)? */
@@ -35,12 +46,12 @@ export function createHand(): Hand {
   const latched = new Map<string, Map<string, HandHold>>();
   const key = (entity: string, input: string) => `${entity}\u0000${input}`;
   return {
-    set(entity, input, owner, down, value = 1, place) {
+    set(entity, input, owner, down, value = 1, place, way) {
       const k = key(entity, input);
       let owners = holders.get(k);
       if (owners === undefined) holders.set(k, (owners = new Map()));
       if (down) {
-        const hold: HandHold = { owner, value, ...(place === undefined ? {} : { place }) };
+        const hold: HandHold = { owner, value, ...(place === undefined ? {} : { place }), ...(way === undefined ? {} : { way }) };
         owners.set(owner, hold);
         let since = latched.get(k);
         if (since === undefined) latched.set(k, (since = new Map()));

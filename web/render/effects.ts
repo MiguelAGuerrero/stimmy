@@ -13,6 +13,9 @@
 // Every pass draws only where something may be lit: the box the scene's
 // shapes are in, grown by what a trail still holds and how far a glow reaches.
 // A wide window is mostly black, and black costs as much to draw as light.
+// What is outside that box is left as it was, so a pass also covers where its
+// target was drawn before (`covering`), or an effect just switched off, or a
+// shape that moved, would leave light behind.
 //
 // Trails remember: they keep a picture of their own and draw it again, faded,
 // each time. They fade by the scene's seconds, not by pictures drawn, so they
@@ -153,8 +156,8 @@ interface Memory {
   /** Where what it holds may still be seen: since the last turn, and in the one before. */
   recent: Lit;
   older: Lit;
-  /** Seconds since the last turn. */
-  age: number;
+  /** How many times what was there at the last turn has halved since. */
+  halvings: number;
 }
 
 const nowhere = (): Lit => ({ left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity });
@@ -182,6 +185,27 @@ class Glow extends BloomNode {
 const BRIGHTEST = 4;
 const UNSEEN = 1 / 255 / 12.92;
 
+/** Left, top, right and bottom, in whole pixels of the picture, y down. */
+export type Box = readonly [number, number, number, number];
+
+/** How many pictures a browser may show in turn on one canvas: each may still hold what was drawn on it that many frames ago. */
+const SCREENS = 4;
+
+/**
+ * Remembers where a target was drawn, the last `turns` times, and gives the
+ * box to draw now: `box`, and all of those, so that nothing drawn there
+ * before is left outside it.
+ */
+export function covering(turns: number): (box: Box) => Box {
+  const before: Box[] = [];
+  return (box) => {
+    const all = before.reduce((a, b): Box => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])], box);
+    before.push(box);
+    if (before.length > turns) before.shift();
+    return all;
+  };
+}
+
 const picture = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
 
 export function createPicture(renderer: THREE.WebGPURenderer): Picture {
@@ -194,6 +218,11 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
   /** Kept by the effect's name, not in its pass: another effect coming or going leaves the trails there. */
   const memories = new Map<string, Memory>();
   const pixels = new THREE.Vector2();
+  /** Where each picture off screen was drawn last. */
+  const covers = new WeakMap<THREE.RenderTarget, (box: Box) => Box>();
+  const coverScreen = covering(SCREENS);
+  /** With no effect, three draws the scene into a picture of its own, then copies that to the screen. */
+  const coverPlain = covering(1);
 
   const quadOf = (output: Vec4) => {
     const material = new THREE.NodeMaterial();
@@ -260,7 +289,7 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
   const memoryOf = (name: string): Memory => {
     let memory = memories.get(name);
     if (memory === undefined) {
-      memory = { last: picture(), spare: picture(), left: 0, recent: nowhere(), older: nowhere(), age: 0 };
+      memory = { last: picture(), spare: picture(), left: 0, recent: nowhere(), older: nowhere(), halvings: 0 };
       memory.last.setSize(pixels.x, pixels.y);
       memory.spare.setSize(pixels.x, pixels.y);
       renderer.setRenderTarget(memory.last);
@@ -278,27 +307,29 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
       renderer.getDrawingBufferSize(pixels);
       const ratio = renderer.getPixelRatio();
       /** A box as a rectangle of the picture's pixels, y down, whole pixels and two to spare. */
-      const box = (a: Lit): readonly [number, number, number, number] => {
+      const box = (a: Lit): Box => {
         const x0 = Math.max(0, Math.floor(((a.left - camera.left) / width) * pixels.x) - 2);
         const x1 = Math.min(pixels.x, Math.ceil(((a.right - camera.left) / width) * pixels.x) + 2);
         const y0 = Math.max(0, Math.floor(((camera.top - a.top) / height) * pixels.y) - 2);
         const y1 = Math.min(pixels.y, Math.ceil(((camera.top - a.bottom) / height) * pixels.y) + 2);
-        return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : [0, 0, 1, 1];
+        return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : [0, 0, 1, 1];
       };
-      const only = (target: THREE.RenderTarget | null, a: Lit) => {
-        const [x, y, w, h] = box(a);
-        if (target === null) {
-          renderer.setScissor(x / ratio, y / ratio, w / ratio, h / ratio);
-          renderer.setScissorTest(true);
-        } else {
-          target.scissor.set(x, y, w, h);
-          target.scissorTest = true;
-        }
+      const onScreen = ([left, top, right, bottom]: Box) => {
+        renderer.setScissor(left / ratio, top / ratio, (right - left) / ratio, (bottom - top) / ratio);
+        renderer.setScissorTest(true);
+        renderer.setRenderTarget(null);
+      };
+      const only = (target: THREE.RenderTarget, a: Lit) => {
+        let cover = covers.get(target);
+        if (cover === undefined) covers.set(target, (cover = covering(1)));
+        const [left, top, right, bottom] = cover(box(a));
+        target.scissor.set(left, top, right - left, bottom - top);
+        target.scissorTest = true;
         renderer.setRenderTarget(target);
       };
       const everywhere: Lit = { left: camera.left, right: camera.right, bottom: camera.bottom, top: camera.top };
       if (effects.length === 0) {
-        only(null, lit);
+        onScreen(coverPlain(coverScreen(box(lit))));
         return renderer.render(stage, camera);
       }
       const resized = pictures[0].width !== pixels.x || pictures[0].height !== pixels.y;
@@ -339,8 +370,9 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
           const carry = (a: Lit): Lit => both(a, { left: at.x + (a.left - at.x) * grown, right: at.x + (a.right - at.x) * grown, bottom: -at.y + (a.bottom + at.y) * grown, top: -at.y + (a.top + at.y) * grown });
           memory.recent = both(carry(memory.recent), seen);
           memory.older = carry(memory.older);
-          memory.age += dt;
-          if (memory.age > Math.max(values.length ?? 0, 0.001) * Math.log2(BRIGHTEST / UNSEEN)) [memory.older, memory.recent, memory.age] = [memory.recent, seen, 0];
+          // Counted as it fades, since a link may change how fast that is.
+          memory.halvings -= Math.log2(pass.keep.value);
+          if (memory.halvings > Math.log2(BRIGHTEST / UNSEEN)) [memory.older, memory.recent, memory.halvings] = [memory.recent, seen, 0];
           seen = both(memory.recent, memory.older);
           only(memory.spare, seen);
           pass.remember.render(renderer);
@@ -356,7 +388,7 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
         if (pass.blooms.length > 0) seen = wider(seen, (GLOW_REACH * width * ratio) / pixels.x);
         else if (pass.remember === undefined) seen = everywhere;
         if (last) {
-          only(null, seen);
+          onScreen(coverScreen(box(seen)));
           chain.last.render();
           return;
         }

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, exposedValues, replaceEntity, stepScene, withProperty, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
-import { DRAWN, effectsNow } from "../web/render/effects.ts";
+import { covering, DRAWN, effectsNow } from "../web/render/effects.ts";
 import { KALEIDOSCOPE } from "../web/scenes/kaleidoscope.ts";
 import { changed } from "../web/ui/lanes.ts";
 import { effectMoved, effectSwitched, hasLink, USUAL_LINKS, withEffect, withLink, withoutEffect } from "../web/ui/effect-edits.ts";
@@ -144,4 +144,13 @@ test("trails and bloom added to a scene of one's own are played by a hold and a 
   assert.ok(most["trails.length"] > 1 && most["trails.drift"] > 0.5 && most["bloom.amount"] > 0.8, JSON.stringify(most));
   for (let i = 0; i < 120 * 20 && !isSceneSettled(world); i++) stepScene(world, [], 1 / 120);
   assert.ok(isSceneSettled(world), "nothing keeps the page awake but the trails themselves, until they are gone");
+});
+
+test("a target is drawn over where it was drawn before, so an effect switched off leaves nothing, and no further back than that", () => {
+  const cover = covering(2);
+  assert.deepEqual(cover([0, 0, 300, 200]), [0, 0, 300, 200]);
+  assert.deepEqual(cover([100, 50, 120, 60]), [0, 0, 300, 200], "the wide picture was drawn last");
+  assert.deepEqual(cover([90, 50, 110, 60]), [0, 0, 300, 200], "and may be on the screen's other picture");
+  assert.deepEqual(cover([90, 50, 110, 60]), [90, 50, 120, 60], "then only where the last two were");
+  assert.deepEqual(cover([90, 50, 110, 60]), [90, 50, 110, 60]);
 });

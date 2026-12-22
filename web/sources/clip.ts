@@ -6,14 +6,16 @@
 //                   frame whose stretch of playback holds its time
 //   a span mark     a word from a start to an end, with a strength: given
 //                   while the playhead is inside it. Its end is its release.
-//                   One with a rise (a build-up) gives its value along it
+//                   One with a rise (a build-up) gives its value along it;
+//                   one with a path (a drag), where it is and how fast too
 //
 // A release is always seen: in a frame whose stretch holds a span's end, that
 // word gives 0, even if another span of it starts at the same moment. So two
 // notes that touch read as two, and a response that acts on the release (the
 // circle's spring) sees each one.
 
-import { eventOf, wordOf } from "../vocabulary.ts";
+import { eventOf, givenBy, has, wordOf } from "../vocabulary.ts";
+import { dragAt, pathProblem, type PathPoint } from "./path.ts";
 import { levelAt, type LevelPoint } from "./levels.ts";
 
 export interface MomentMark {
@@ -29,6 +31,8 @@ export interface SpanMark {
   readonly strength: number;
   /** How its value goes, each point's `at` a share of the way from start to end, so it stretches with the span. A build-up's; none: even throughout. */
   readonly rise?: readonly LevelPoint[];
+  /** Where it goes. A drag's; none: it stays where it is. */
+  readonly path?: readonly PathPoint[];
 }
 
 export type Mark = MomentMark | SpanMark;
@@ -52,8 +56,12 @@ export function checkMarks(marks: readonly Mark[], length: number): string[] {
     const [from, to] = isSpan(mark) ? [mark.start, mark.end] : [mark.at, mark.at];
     if (!(from >= 0 && to <= length && from <= to)) problems.push(`${mark.word} at ${from}–${to} s is outside the clip`);
     const rise = isSpan(mark) ? mark.rise : undefined;
-    if ((eventOf(mark.word)?.attributes.includes("rise") ?? false) !== (rise !== undefined)) problems.push(`${mark.word} ${rise === undefined ? "needs a" : "has no"} rise`);
+    if (has(mark.word, "rise") !== (rise !== undefined)) problems.push(`${mark.word} ${rise === undefined ? "needs a" : "has no"} rise`);
     if (rise !== undefined && (rise.length === 0 || rise.some((p, i) => !(p.at >= (rise[i - 1]?.at ?? 0) && p.at <= 1 && p.value >= 0 && p.value <= 1)))) problems.push(`${mark.word}'s rise must be points in order, from 0 to 1`);
+    const path = isSpan(mark) ? mark.path : undefined;
+    if (has(mark.word, "path") !== (path !== undefined)) problems.push(`${mark.word} ${path === undefined ? "needs a" : "has no"} path`);
+    const wrong = path === undefined ? undefined : pathProblem(path);
+    if (wrong !== undefined) problems.push(`${mark.word}'s path ${wrong}`);
     if (isSpan(mark) && !(mark.end > mark.start)) problems.push(`${mark.word} must end after it starts`);
   }
   const spans = marks.filter(isSpan).sort((a, b) => a.start - b.start);
@@ -83,12 +91,17 @@ export function clipInputs(marks: readonly Mark[], from: number, to: number): Re
   const values: Record<string, number> = {};
   const released = new Set<string>();
   for (const mark of marks) {
-    values[mark.word] ??= 0;
+    for (const word of givenBy(mark.word)) values[word] ??= 0;
     if (isSpan(mark) && mark.end > from && mark.end <= to) released.add(mark.word);
   }
   for (const mark of marks) {
     const on = isSpan(mark) ? mark.start <= to && to < mark.end && !released.has(mark.word) : mark.at > from && mark.at <= to;
     if (on) values[mark.word] = Math.max(values[mark.word]!, isSpan(mark) ? spanValue(mark, to) : mark.strength);
+    const names = on && isSpan(mark) && mark.path !== undefined ? wordOf(mark.word)?.path : undefined;
+    if (names !== undefined) {
+      const { x, y, speed } = dragAt(mark as SpanMark, to);
+      Object.assign(values, { [names.across]: x, [names.up]: y, [names.speed]: speed });
+    }
   }
   return values;
 }
@@ -127,7 +140,7 @@ export function followClip(): (marks: readonly Mark[], play: object | undefined,
       // A play from partway gives only what is heard: what lies before its start
       // is not given, but a moment right at its start is.
       last = from > 0 ? from - 1e-6 : -Infinity;
-      if (restart) return Object.fromEntries(marks.map((mark) => [mark.word, 0]));
+      if (restart) return Object.fromEntries(marks.flatMap((mark) => givenBy(mark.word)).map((word) => [word, 0]));
     }
     if (marks !== seen && marks.length !== seen.length) {
       const old = new Set([...given].map((i) => seen[i]));

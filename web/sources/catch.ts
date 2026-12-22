@@ -39,7 +39,8 @@ export function pressesOf(acts: readonly { readonly act: Act; readonly at: numbe
   const last = new Map<string, number>();
   const presses: number[] = [];
   for (const { act, at } of acts) {
-    if (!act.down) continue;
+    // A drag is a press already counted, moving.
+    if (!act.down || act.way !== undefined) continue;
     const before = last.get(act.owner);
     // A change of strength, or the hold after a tap, or another copy: the same press.
     if (before === undefined || at - before > ONE_PRESS) presses.push(at);

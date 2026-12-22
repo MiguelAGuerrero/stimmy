@@ -15,6 +15,7 @@ import { HOP } from "./analyse.ts";
 import { isSpan, type Mark } from "./clip.ts";
 import { levelAt, APART, type LevelLane, type LevelPoint } from "./levels.ts";
 import { SHORTEST } from "./marks.ts";
+import { cutPath } from "./path.ts";
 import { riseLane, withRise } from "./rise.ts";
 
 /** The shortest a sound may be trimmed to, in seconds. */
@@ -49,7 +50,7 @@ export function setPart(length: number, a: number, b: number): { part: Part | un
 /** Whether any of `mark` is in `part`: a moment within it, or a hold that reaches into it. */
 export const inPart = (mark: Mark, part: Part): boolean =>
   isSpan(mark) ? mark.end > part.start + 1e-9 && mark.start < part.end - 1e-9 : mark.at >= part.start - 1e-9 && mark.at <= part.end + 1e-9;
-/** The marks heard when `part` plays: moments within it, holds cut at its edges, build-ups whole; in the file's time, unmoved. */
+/** The marks heard when `part` plays: moments within it, holds cut at its edges, build-ups and drags whole; in the file's time, unmoved. */
 export function marksIn(marks: readonly Mark[], part: Part): Mark[] {
   const kept: Mark[] = [];
   for (const mark of marks) {
@@ -57,8 +58,8 @@ export function marksIn(marks: readonly Mark[], part: Part): Mark[] {
       if (mark.at >= part.start - 1e-9 && mark.at <= part.end + 1e-9) kept.push(mark);
       continue;
     }
-    // A build-up goes on as drawn, from wherever the part starts in it.
-    if (mark.rise !== undefined) {
+    // A build-up or a drag goes on as drawn, from wherever the part starts in it.
+    if (mark.rise !== undefined || mark.path !== undefined) {
       if (inPart(mark, part)) kept.push(mark);
       continue;
     }
@@ -82,7 +83,10 @@ export function trimMarks(marks: readonly Mark[], start: number, length: number)
     const b = Math.min(length, round(Math.min(mark.end, end) - start));
     if (b - a < SHORTEST - 1e-9) continue;
     const cut = { ...mark, start: a, end: b };
-    if (mark.rise === undefined) kept.push(cut);
+    if (mark.path !== undefined) {
+      const share = (t: number) => Math.min(1, Math.max(0, (start + t - mark.start) / (mark.end - mark.start)));
+      kept.push({ ...cut, path: cutPath(mark.path, share(a), share(b)) });
+    } else if (mark.rise === undefined) kept.push(cut);
     else {
       const [lane] = trimLevels([{ word: mark.word, points: riseLane(mark) }], start + a, b - a);
       kept.push(withRise(cut, lane!.points.map((p) => ({ ...p, at: p.at + a }))));
