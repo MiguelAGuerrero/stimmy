@@ -187,11 +187,13 @@ export const EASES = {
 
 /**
  * Momentum: what pushes it gives it speed, and its drag slows it, so held it
- * speeds up and let go it coasts to a stop where it got to. A tap adds as much
- * speed as half a second of holding, so quick taps build. No push lands all at
- * once: each is eased twice, so its force swells and dies away. A finger gives
- * a tap as it lands and a hold a quarter of a second later (web/ui/gestures.ts);
- * eased, the tap's force hands over to the hold's as one steady push. `place`
+ * speeds up and let go it coasts to a stop where it got to. Each hold starts
+ * from no force at all and takes `rise` seconds to push fully, so it winds up
+ * gradually. A tap adds as much speed as half a second of full pushing, so
+ * quick taps build. A finger gives a tap as it lands, whatever it goes on to
+ * do, and a hold in its place a quarter of a second later
+ * (web/ui/gestures.ts); so a tap shoves as it ends, unless a hold begins then.
+ * No push lands all at once: each is eased twice. `place`
  * is how far it has gone, for what may turn for ever; `speed` is for what has
  * limits (a size, a glow): it charges up and settles back. Pushed by 1 its
  * speed levels off at `push` over `drag`; below 0, it goes the other way.
@@ -203,19 +205,31 @@ export const DRIVES = {
     by: { shape: "level", default: 0, about: "what pushes it, for as long as it lasts" },
     tap: { shape: "moment", default: 0, about: "a shove: as much speed as half a second of pushing, as hard as the tap" },
     push: { shape: "level", default: 1, min: 0, max: 4, about: "how hard it speeds up" },
+    rise: { shape: "level", default: 1.5, min: 0, max: 4, about: "seconds a hold takes to push fully; at 0 it does at once" },
     drag: { shape: "level", default: 0.6, min: 0, max: 4, about: "how soon it slows; at 0 it never stops" },
   },
   outputs: { place: "level", speed: "level" },
   knobs: {},
   nodes: {
-    force: { op: "multiply", a: "by", b: "push" },
-    // A tap counts once, on the step it lands, however long it is given.
+    dt: { op: "age", reset: 1 },
+    // How far a hold has wound up, 0 to 1, from when it began; the limit is the most `rise` can be.
+    free: { op: "compare", a: "by", test: "==", b: 0 },
+    held: { op: "age", reset: "free", limit: 4 },
+    most: { op: "clamp", x: "rise", min: "dt", max: 4 },
+    along: { op: "divide", a: "held", b: "most" },
+    wound: { op: "clamp", x: "along", min: 0, max: 1 },
+    full: { op: "multiply", a: "by", b: "push" },
+    force: { op: "multiply", a: "full", b: "wound" },
+    // A tap counts once, on the step it ends, as hard as it was; not when it became a hold.
     landed: { preset: "gate", input: "tap" },
-    struck: { op: "multiply", a: "tap", b: "landed.on" },
+    wasFree: { op: "previous", x: "free", initial: 1 },
+    began: { op: "compare", a: "free", test: "<", b: "wasFree" },
+    only: { op: "compare", a: "landed.off", test: ">", b: "began" },
+    tapWas: { op: "previous", x: "tap" },
+    struck: { op: "multiply", a: "tapWas", b: "only" },
     half: { op: "multiply", a: "push", b: 0.5 },
     shove: { op: "multiply", a: "struck", b: "half" },
     // The whole shove in one step, as a force; easing spreads it out.
-    dt: { op: "age", reset: 1 },
     blow: { op: "divide", a: "shove", b: "dt" },
     given: { op: "add", a: "force", b: "blow" },
     swelling: { expression: "eases", in: { to: "given" } },
