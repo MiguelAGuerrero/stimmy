@@ -118,6 +118,8 @@ const CURVE_ICONS: Record<Curve, string> = {
 /** The follower's detail, a step fewer or more. */
 const DETAILS: readonly Detail[] = ["few", "some", "many"];
 const EDGE = 12;
+/** What Record counts down from before the sound starts. */
+const COUNT_IN = 3;
 const MOVED = 8;
 
 const seconds = (t: number) => `${t.toFixed(2)} s`;
@@ -242,7 +244,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       <div class="path-points" role="group" aria-label="The drag's points"></div>
     </div>
     <div class="fill-panel" role="group" aria-label="Span" hidden></div>
-    <button type="button" class="record-pad" aria-label="Touch for a tap, hold for a hold" hidden>${glyph(MOMENT)} ${labelOf(MOMENT)}<span class="or"></span>${glyph(SPAN)} ${labelOf(SPAN)}</button>
+    <button type="button" class="record-pad" aria-label="Touch for a tap, hold for a hold" hidden>${glyph(MOMENT)} ${labelOf(MOMENT)}<span class="or"></span>${glyph(SPAN)} ${labelOf(SPAN)}<b class="count" aria-hidden="true"></b></button>
     <div class="detail" hidden></div>
     <ol class="mark-list visually-hidden" aria-label="The marks"></ol>
     <p class="heard-line"></p>
@@ -500,11 +502,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** Where a play of the selection stops. */
   let playTo: { play: object | undefined; at: number } | undefined;
   /**
-   * A recording: the presses so far, one held now, whether its sound has
-   * started, and the last moment of it heard (for a press still held when the
-   * sound is stopped from elsewhere).
+   * A recording: what the sound was before it, the presses so far, one held
+   * now, the count-in's timer while it counts, whether its sound has started,
+   * and the last moment of it heard (for a press still held when the sound is
+   * stopped from elsewhere).
    */
-  let recording: { presses: Press[]; down?: { at: number; by: Press["by"] }; started: boolean; heard: number } | undefined;
+  let recording: { before: Before; presses: Press[]; down?: { at: number; by: Press["by"] }; counting?: number; started: boolean; heard: number } | undefined;
 
   const width = () => track.clientWidth;
   /**
@@ -682,14 +685,38 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     return at ?? recording?.heard ?? 0;
   };
   const press = (by: Press["by"]) => {
-    if (recording === undefined || recording.down !== undefined) return;
+    if (recording === undefined || !recording.started || recording.down !== undefined) return;
     if (by === "moment") recording.presses.push({ down: now(), up: now(), by });
     else recording.down = { at: now(), by };
+    showTaken();
   };
   const lift = () => {
     if (recording?.down === undefined) return;
     recording.presses.push({ down: recording.down.at, up: now(), by: recording.down.by });
     recording.down = undefined;
+    showTaken();
+  };
+  /** The sound's marks with what the recording has so far, a press still held included; none if nothing was played. */
+  const taken = (it: NonNullable<typeof recording>): { marks: readonly Mark[]; played: readonly Mark[] } | undefined => {
+    const { peaks, length } = record!;
+    const presses = it.down === undefined ? it.presses : [...it.presses, { down: it.down.at, up: it.heard, by: it.down.by }];
+    const played = recordedMarks(presses, length, WORDS).map((mark) => ({ ...mark, strength: isSpan(mark) ? strengthThere(peaks, length, mark.start, mark.end) : strengthThere(peaks, length, mark.at) }));
+    if (played.length === 0) return undefined;
+    // What a trim left out was not played along to: its marks stay.
+    const part = partOf(record!);
+    const before = it.before.marks;
+    return { marks: [...whatIsLeft(before, before.filter((mark) => !inPart(mark, part))), ...played], played };
+  };
+  /** Show what is played as it is played: a tap as it lands, a hold growing under the finger. */
+  const showTaken = () => {
+    const marks = recording && record && taken(recording)?.marks;
+    if (marks === undefined) return;
+    host.save({ ...record!, marks, auto: false }, true);
+    showChips();
+  };
+  /** The sound as it was before a recording that kept nothing, if anything of it showed. */
+  const untake = (before: Before) => {
+    if (record!.marks !== before.marks) host.save({ ...record!, marks: before.marks, auto: before.auto });
   };
   /** While recording, only the pad and the keys play along: the lanes, the wand, the follower and Undo wait (46.L3). */
   const live = (on: boolean) => {
@@ -704,6 +731,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       clearButton.disabled = true;
       chosen = undefined;
       chosenPoint = undefined;
+      fillEditor.choose(undefined);
       showDetail();
     }
   };
@@ -715,30 +743,45 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     recording = undefined;
     padPointer = undefined;
     live(true);
-    if (it.down !== undefined) it.presses.push({ down: it.down.at, up: player.playing(record.id) ? now() : it.heard, by: it.down.by });
-    const marks = recordedMarks(it.presses, record.length, WORDS).map((mark) => ({ ...mark, strength: isSpan(mark) ? strengthThere(record!.peaks, record!.length, mark.start, mark.end) : strengthThere(record!.peaks, record!.length, mark.at) }));
+    if (it.down !== undefined) it.heard = player.playing(record.id)?.position() ?? it.heard;
+    const took = taken(it);
     setTool(recordButton, "record", "Record");
     recordButton.setAttribute("aria-pressed", "false");
     pad.hidden = true;
     pad.classList.remove("down");
-    if (marks.length === 0) {
+    if (it.counting !== undefined) {
+      // Stopped before it began.
+      window.clearTimeout(it.counting);
+      countIn(undefined);
+      host.say("");
+      return;
+    }
+    if (took === undefined) {
+      untake(it.before);
       host.say("Nothing was marked; the marks are as they were.");
       return;
     }
-    const problems = checkMarks(marks, record.length);
+    const { marks, played } = took;
+    const problems = checkMarks(played, record.length);
     if (problems.length > 0) {
+      untake(it.before);
       host.say(`The recording couldn't be kept: ${problems[0]}.`);
       return;
     }
     chosen = undefined;
-    // What a trim left out was not played along to: its marks stay.
-    const part = partOf(record);
-    change([...whatIsLeft(record.marks, record.marks.filter((mark) => !inPart(mark, part))), ...marks], false, true);
-    const beats = marks.filter((m) => !isSpan(m)).length;
-    const holds = marks.length - beats;
+    // One step for Undo, back to before the recording, however many marks showed on the way.
+    push(it.before);
+    host.save({ ...record, marks, auto: false });
+    const beats = played.filter((m) => !isSpan(m)).length;
+    const holds = played.length - beats;
     host.say(`Recorded ${beats} tap${beats === 1 ? "" : "s"} and ${holds} hold${holds === 1 ? "" : "s"}.`, undoAction());
   };
-  recordButton.addEventListener("click", async () => {
+  /** The count-in's number on the pad, or the pad as it is played. */
+  const countIn = (n: number | undefined) => {
+    pad.classList.toggle("counting", n !== undefined);
+    pad.querySelector(".count")!.textContent = n === undefined ? "" : `${n}`;
+  };
+  recordButton.addEventListener("click", () => {
     if (record === undefined) return;
     if (recording !== undefined) {
       host.stop(record);
@@ -746,20 +789,43 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       return;
     }
     setRetrimming(false);
-    recording = { presses: [], started: false, heard: 0 };
+    // Ready while the touch lasts (iOS starts audio only there), and decoded, so the sound starts as the count ends.
+    player.unlock();
+    void host.buffer(record).catch(() => undefined);
+    if (player.playing(record.id) !== undefined) host.stop(record);
+    recording = { before: now_(), presses: [], started: false, heard: 0 };
     live(false);
-    setTool(recordButton, "stop", "Stop recording");
+    setTool(recordButton, "stop", "Stop");
     recordButton.setAttribute("aria-pressed", "true");
     pad.hidden = false;
-    revealIn(pad);
-    host.say("Recording");
     const it = recording;
+    // Counted at the project's beat, kept slow enough to read and quick enough to wait for.
+    const beat = Math.min(1, Math.max(0.5, host.period())) * 1000;
+    const count = (n: number) => {
+      if (n === 0) return void start(it);
+      countIn(n);
+      host.say(`${n}`);
+      it.counting = window.setTimeout(() => count(n - 1), beat);
+    };
+    count(COUNT_IN);
+    // The lanes take their height now, so the pad does not move under a finger as marks come.
+    draw();
+    revealIn(pad);
+  });
+  /** Play the sound to record along with, once its count is over. */
+  const start = async (it: NonNullable<typeof recording>) => {
+    if (recording !== it || record === undefined) return;
+    // The editor was left as it counted: nobody is there to play along.
+    if (document.hidden || pad.offsetParent === null) return finish();
+    it.counting = undefined;
+    countIn(undefined);
+    host.say("Recording");
     // Recording along plays it once, looping or not: the marks are of one pass.
     await host.play(record, 0, finish, false, undefined, speed);
     it.started = true;
     // It could not play: nothing to record along with.
     if (recording === it && player.playing(record.id) === undefined) finish();
-  });
+  };
   pad.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     if (padPointer !== undefined) return;
@@ -1783,9 +1849,11 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /**
    * Whether the pane under the lanes shows: how hard each tap, or each hold,
    * of the input in view is (docs/mockups/control-pane.html). The lanes say
-   * when; the pane says how. With none marked there is nothing to set.
+   * when; the pane says how. With none marked there is nothing to set. While
+   * recording it stays as it is, but on a short screen gives its room to the pad.
    */
-  const strengthsShown = () => record !== undefined && !fillShown() && job !== "wave" && has(focus, "strength") && record.marks.some((mark) => mark.word === focus && inSight(mark));
+  const short = window.matchMedia("(max-height: 640px)");
+  const strengthsShown = () => record !== undefined && !fillShown() && job !== "wave" && has(focus, "strength") && (recording !== undefined ? !short.matches : record.marks.some((mark) => mark.word === focus && inSight(mark)));
   /** Whether the pane shows a span's curve instead: one is chosen. */
   const fillShown = () => job !== "wave" && fillEditor.chosen() !== undefined;
   /** Whether `word`'s level lane shows: a build-up's rise only where there is one. */
@@ -3065,7 +3133,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     fillEditor.place();
     drawPath();
     const playing = player.playing(record.id);
-    if (playing !== undefined && recording !== undefined) recording.heard = playing.position();
+    if (playing !== undefined && recording !== undefined) {
+      const grew = recording.down !== undefined && playing.position() > recording.heard;
+      recording.heard = playing.position();
+      // A hold grows to the playhead.
+      if (grew) showTaken();
+    }
     // A play of the selection stops at its end.
     if (playing !== undefined && playTo?.play === playing && playing.position() >= playTo.at) {
       playTo = undefined;
@@ -3146,11 +3219,11 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /**
    * Every lane previewed on the wave (the owner's ask: see where things line
    * up): beats as lines, holds as a band along the bottom, levels as a line.
-   * With a lane in focus, the others are faint.
+   * With a lane in focus, the others are faint; recording, taps and holds are both being made.
    */
   const preview = (g: CanvasRenderingContext2D, h: number) => {
     if (record === undefined) return;
-    const dim = (word: string) => (job === "lanes" && word !== focus ? 0.3 : 0.8);
+    const dim = (word: string) => (job === "lanes" && word !== focus && recording === undefined ? 0.3 : 0.8);
     for (const mark of record.marks) {
       g.globalAlpha = dim(mark.word);
       g.fillStyle = wordColour(mark.word);
@@ -3600,6 +3673,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         // Another sound chosen, or this one stopped from the list: the recording ends here.
         const old = record;
         finish();
+        // It was kept, and shown with what was played: `next` is from before.
+        if (!switched && record !== old) return;
         if (switched) host.stop(old);
       }
       if (switched && record !== undefined) {

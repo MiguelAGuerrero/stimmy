@@ -3082,6 +3082,14 @@ Many events are put on a sound at once: Span, then a drag across a lane, and the
 
 Checked: type check, tests (15 new), build. In Chromium at an emulated iPhone 13, at 320 by 600 and on a desktop: a span of each kind made, made denser, stretched both ways, moved, put on hits, let go, picked again, deleted and undone, broken apart, and kept after a reload. Not tried on a real phone.
 
+### Step 221: Record counts in, and shows what is played as it is played (the owner: "There should at least be a little bit of a countdown timer so I can prepare myself"; "it doesn't put the taps or any of the indicators live")
+
+- **3, 2, 1 on the pad**, a beat each at the project's tempo, kept between half a second and a second; then the sound starts. The audio is readied and decoded as Record is pressed. Stop, or leaving the editor, before it starts changes nothing.
+- **Marks as they land** (`showTaken`, `web/ui/clip-editor.ts`): a tap at the touch, a hold growing to the playhead, with the lanes' counts and strengths. The first one takes the place of the marks that were there, as a finished recording always has; a recording that keeps nothing puts them back, and Undo is one step.
+- The lanes keep their height while recording, so the pad does not move under a finger. On a short screen the strength pane gives its room to the pad, which the pinned toolbar used to cover.
+
+Checked: type check, tests, build. In Chromium at an emulated iPhone 13, at 320 by 600 and on a desktop: counted in, two taps and a hold seen as they were made, stopped, undone and redone, stopped during the count, and run out with nothing played. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
