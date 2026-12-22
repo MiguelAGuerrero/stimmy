@@ -2553,6 +2553,16 @@ See docs/copies-plan.md. Next, step 3: knobs as properties, live columns from li
 
 Checked: type check, 552 tests (every composition and layout, and Garden, held to the components they made before: places, values and the rows drawn, to the bit), build, bench (Garden: 2,808 properties to 42, build 22 to 11 ms, step 0.08 to under 0.01 ms, packing 0.23 to 0.10 ms; other scenes unchanged). On an emulated iPhone 13: Garden drawn as before; pick on a petal lists `flower (path)` and `sky (path)` once each, and choosing it opens `flower`, `mandala · 53 shapes`; no page errors.
 
+### Step 172: an arrangement's knobs linked (docs/copies-plan.md, step 3; the owner: "hold the last good value, go ahead with step 3")
+
+- **Knobs as properties of the path** (`arrangementKnobs`): a composition's own and each step's ("<entry> <knob>"), and `along`, shown under Shape in the path's folder with a link button; an edit written back where the arrangement gives it.
+- **The table's program** (`TableProgram`, `src/scene/arrange.ts`): what reads a linked knob is made as compiled steps over cells while the table is made, steps alike shared; each entity's own live values (`TableState`) worked out again only when a linked knob changes (`updateTable`), the renderer and pick reading them.
+- **The last good value held**, as the engine's nodes do; a knob that sets structure (a count, a selector, a move) refused with why.
+
+See docs/copies-plan.md. Not yet: a knob's slider set live while dragged (the 60-shape limit stays). Next, step 4: motion as live columns.
+
+Checked: type check, 560 tests (every knob of every composition and layout and Garden, linked, held to the table made with it set, to the bit, 324 knob values; along; the last good value; structure refused; a running scene; a link to a knob kept through saving), build, bench (1,000 seeds with spread linked: about 1 ms more a frame while it moves, 7 steps a copy). On an emulated iPhone 13: Garden's `flower (path)` folder shows `radius 62.0` with a link button; breathes armed and touched onto it: "breathing → flower (path) radius", the mandala breathing; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

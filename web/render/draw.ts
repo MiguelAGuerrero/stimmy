@@ -22,7 +22,7 @@
 
 import * as THREE from "three/webgpu";
 import { attribute, Fn, If, positionGeometry, varying, vec3, vec4 } from "three/tsl";
-import { componentKind, exposedInto, isLive, layout, placeRow, tableValue, type ComponentPlace, type CopyTable, type Entity, type EntityDefinition, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
+import { componentKind, exposedInto, isLive, layout, placeRow, tableState, tableValue, updateTable, type ComponentPlace, type CopyTable, type TableState, type Entity, type EntityDefinition, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
 import { KINDS, ROW, SHAPES, type ShapeKind } from "./shapes.ts";
 
@@ -49,7 +49,7 @@ interface Part {
   /** Its values this frame, as the shape reads them; reused. */
   readonly own: Record<string, number>;
   /** A row of a copy table (docs/copies-plan.md), not a component: its values are the table's, its place worked out from its anchor's into `place`. */
-  readonly row?: { readonly table: CopyTable; readonly index: number; readonly place: ComponentPlace };
+  readonly row?: { readonly table: CopyTable; readonly index: number; readonly place: ComponentPlace; readonly state: TableState | undefined };
 }
 
 /** An entity or instance, as drawn: its parts, and what this frame gives them. */
@@ -65,6 +65,8 @@ interface Drawn {
   values: Record<string, number>;
   readonly places: Record<string, ComponentPlace>;
   at: Position;
+  /** Its own live values of each table with a linked knob (a table is shared by every entity of its definition). */
+  readonly tables: readonly (readonly [CopyTable, TableState])[];
 }
 
 /** How the kind `name` is drawn, checked against what the entity exposes under `prefix`: every property the kind has. */
@@ -78,9 +80,13 @@ function shapeOf(entity: Entity, name: string, prefix: string, registry: Registr
   return shape;
 }
 
-function partsOf(entity: Entity, definition: EntityDefinition, registry: Registry): Part[] {
+function partsOf(entity: Entity, definition: EntityDefinition, registry: Registry, states: Map<CopyTable, TableState>): Part[] {
   // A table's rows are drawn where its components would have been: after its anchor, the arrangement's path.
   const tables = new Map(Object.values(definition.tables ?? {}).map((table) => [table.anchor, table]));
+  for (const table of tables.values()) {
+    const state = tableState(table);
+    if (state !== undefined) states.set(table, state);
+  }
   const parts: Part[] = [];
   for (const [component, use] of Object.entries(definition.components ?? {})) {
     const kind = componentKind(use, registry);
@@ -116,7 +122,7 @@ function partsOf(entity: Entity, definition: EntityDefinition, registry: Registr
         reach: kind.reach!,
         lengths: Object.entries(kind.properties).filter(([key, p]) => p.type === "length" && key !== kind.reach).map(([key]) => key),
         own: {},
-        row: { table, index, place: { x: 0, y: 0, scale: 1, angle: 0, reach: 0 } },
+        row: { table, index, place: { x: 0, y: 0, scale: 1, angle: 0, reach: 0 }, state: states.get(table) },
       });
     }
   }
@@ -124,9 +130,9 @@ function partsOf(entity: Entity, definition: EntityDefinition, registry: Registr
 }
 
 /** The values a table's row is drawn with, as `partValues` gives a component's: from the table's columns. */
-function rowValues(part: Part, table: CopyTable, index: number, place: ComponentPlace): Record<string, number> {
+function rowValues(part: Part, table: CopyTable, index: number, place: ComponentPlace, state: TableState | undefined): Record<string, number> {
   const own = part.own;
-  for (const [name] of part.names) own[name] = tableValue(table, name, index);
+  for (const [name] of part.names) own[name] = tableValue(table, name, index, state);
   for (const name of part.lengths) own[name]! *= place.scale;
   own[part.reach] = place.reach;
   own.angle = place.angle;
@@ -233,7 +239,8 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   const see = (key: string, entity: Entity, definition: EntityDefinition): Drawn => {
     let seen = drawn.get(key);
     if (seen === undefined || seen.definition !== definition) {
-      seen = { definition, parts: partsOf(entity, definition, registry), frame, seq, on: false, values: {}, places: {}, at: { x: 0, y: 0 } };
+      const states = new Map<CopyTable, TableState>();
+      seen = { definition, parts: partsOf(entity, definition, registry, states), frame, seq, on: false, values: {}, places: {}, at: { x: 0, y: 0 }, tables: [...states] };
       drawn.set(key, seen);
       changed = true;
     }
@@ -247,6 +254,8 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     if (!on) return;
     seen.values = values(seen.values);
     layout(seen.definition, seen.values, registry, seen.places);
+    // Linked knobs: what reads them worked out again, only when one has changed.
+    for (const [table, state] of seen.tables) updateTable(table, state, seen.values);
     seen.at = at;
   };
   const sort = () => {
@@ -295,9 +304,9 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       for (const { drawn: seen, part } of order) {
         if (seen.frame !== frame || !seen.on) continue;
         const row = part.row;
-        const place = row === undefined ? seen.places[part.component]! : placeRow(row.table, row.index, seen.places[part.component]!, registry, row.place);
+        const place = row === undefined ? seen.places[part.component]! : placeRow(row.table, row.index, seen.places[part.component]!, registry, row.place, row.state);
         const o = count * ROW;
-        part.shape.pack(row === undefined ? partValues(part, seen.values, place) : rowValues(part, row.table, row.index, place), seen.at.x + place.x, seen.at.y + place.y, rows, o);
+        part.shape.pack(row === undefined ? partValues(part, seen.values, place) : rowValues(part, row.table, row.index, place, row.state), seen.at.x + place.x, seen.at.y + place.y, rows, o);
         rows[o + 3] = part.kind;
         count++;
       }

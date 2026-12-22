@@ -29,7 +29,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
-import { arrangeAll, arrangeTable, ARRANGEMENT_BUDGET, isMadeNode, PATH, tableValue, type ArrangementRoot, type CopyTable, type LibraryEntry } from "./arrange.ts";
+import { arrangeAll, arrangeTable, ARRANGEMENT_BUDGET, isMadeNode, PATH, pathName, tableState, tableValue, updateTable, type ArrangementRoot, type CopyTable, type LibraryEntry, type TableState } from "./arrange.ts";
 import { compose, type Rack } from "./rack.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
@@ -281,6 +281,13 @@ export interface ComponentUse {
    * it is changed through the arrangement, not by itself.
    */
   readonly made?: string;
+  /**
+   * An arrangement's knobs, on its path (docs/copies-plan.md): properties of
+   * its own besides its kind's, each a number a link can drive, made with it.
+   */
+  readonly knobs?: Readonly<Record<string, PropertyKind>>;
+  /** Where each knob is written in its arrangement: its knob, in the arrangement's own use or in its step `step`. */
+  readonly knobAt?: Readonly<Record<string, { readonly knob: string; readonly step?: number }>>;
 }
 
 /**
@@ -548,7 +555,7 @@ export function componentProperties(use: ComponentUse, registry: Registry): Read
 }
 
 function propertiesOf(use: ComponentUse, registry: Registry): Record<string, PropertyKind> {
-  const all = { ...componentKind(use, registry).properties, ...(registry.place ?? {}) };
+  const all = { ...componentKind(use, registry).properties, ...(registry.place ?? {}), ...(use.knobs ?? {}) };
   const out: Record<string, PropertyKind> = {};
   for (const key of Object.keys(use.properties ?? {})) {
     if (!Object.hasOwn(all, key)) throw new Error(`a ${use.kind} has no property "${key}"`);
@@ -644,21 +651,27 @@ function placeIn(out: Mutable<ComponentPlace>, parent: ComponentPlace, x: number
  * the table's anchor): written into `into` if given, so a caller that lays
  * out every frame makes nothing.
  */
-export function placeRow(table: CopyTable, row: number, anchor: ComponentPlace, registry: Registry, into?: ComponentPlace): ComponentPlace {
+export function placeRow(table: CopyTable, row: number, anchor: ComponentPlace, registry: Registry, into?: ComponentPlace, state?: TableState): ComponentPlace {
   const kind = registry.components?.[table.kinds[table.kind[row]!]!];
   if (kind === undefined) throw new Error(`no component kind is called "${table.kinds[table.kind[row]!]}"`);
   const out = (into ?? { x: 0, y: 0, scale: 1, angle: 0, reach: 0 }) as Mutable<ComponentPlace>;
-  placeIn(out, anchor, tableValue(table, "x", row), tableValue(table, "y", row), tableValue(table, "angle", row), tableValue(table, "scale", row), kind.reach === undefined ? undefined : tableValue(table, kind.reach, row), false);
+  placeIn(out, anchor, tableValue(table, "x", row, state), tableValue(table, "y", row, state), tableValue(table, "angle", row, state), tableValue(table, "scale", row, state), kind.reach === undefined ? undefined : tableValue(table, kind.reach, row, state), false);
   return out;
 }
 
-/** Every row of every table of `definition`, placed: its arrangement, row and place, from `places` (`layout`'s). */
-export function rowPlaces(definition: EntityDefinition, places: Readonly<Record<string, ComponentPlace>>, registry: Registry): { arrangement: string; row: number; place: ComponentPlace }[] {
+/**
+ * Every row of every table of `definition`, placed: its arrangement, row and
+ * place, from `places` (`layout`'s), its linked knobs at `values` (the
+ * entity's) where given, else as made.
+ */
+export function rowPlaces(definition: EntityDefinition, places: Readonly<Record<string, ComponentPlace>>, registry: Registry, values?: Readonly<Record<string, number>>): { arrangement: string; row: number; place: ComponentPlace }[] {
   const out: { arrangement: string; row: number; place: ComponentPlace }[] = [];
   for (const [arrangement, table] of Object.entries(definition.tables ?? {})) {
     const anchor = places[table.anchor];
     if (anchor === undefined) throw new Error(`the arrangement "${arrangement}"'s rows are placed in "${table.anchor}", which is not a component`);
-    for (let row = 0; row < table.rows; row++) out.push({ arrangement, row, place: placeRow(table, row, anchor, registry) });
+    const state = values === undefined ? undefined : tableState(table);
+    if (state !== undefined) updateTable(table, state, values!);
+    for (let row = 0; row < table.rows; row++) out.push({ arrangement, row, place: placeRow(table, row, anchor, registry, undefined, state) });
   }
   return out;
 }
@@ -668,7 +681,7 @@ export function reachOf(definition: EntityDefinition, values: Readonly<Record<st
   let most = 0;
   const places = layout(definition, values, registry);
   for (const place of Object.values(places)) most = Math.max(most, Math.hypot(place.x, place.y) + place.reach);
-  for (const { place } of rowPlaces(definition, places, registry)) most = Math.max(most, Math.hypot(place.x, place.y) + place.reach);
+  for (const { place } of rowPlaces(definition, places, registry, values)) most = Math.max(most, Math.hypot(place.x, place.y) + place.reach);
   return most;
 }
 
@@ -710,10 +723,30 @@ export function withProperty(definition: EntityDefinition, name: string, propert
   const components = { ...definition.components, [component!]: { ...use, properties: { ...use.properties, [key]: property } } };
   // An arrangement's path is made afresh with it: its place, turn and scale are kept on the arrangement (docs/path-plan.md).
   const root = use.made === undefined ? undefined : definition.arrangements?.[use.made];
-  if (use.kind === PATH && root !== undefined && (key === "x" || key === "y" || key === "angle" || key === "scale")) {
+  if (use.kind === PATH && root !== undefined && (key === "x" || key === "y" || key === "angle" || key === "scale" || key === "along")) {
     return { ...definition, components, arrangements: { ...definition.arrangements, [use.made!]: { ...root, path: { ...root.path, [key]: property.rest } } } };
   }
+  // A knob of the arrangement's, shown on its path: written where the arrangement gives it.
+  const at = use.kind === PATH && root !== undefined ? use.knobAt?.[key] : undefined;
+  if (at !== undefined && property.rest !== undefined) {
+    const written = withKnob(root!, at, property.rest);
+    if (written !== undefined) return { ...definition, components, arrangements: { ...definition.arrangements, [use.made!]: written } };
+  }
   return { ...definition, components };
+}
+
+/** `root` with the knob `at` given `value`: in its own use, or in its step. */
+function withKnob(root: ArrangementRoot, at: { readonly knob: string; readonly step?: number }, value: number): ArrangementRoot | undefined {
+  if (at.step === undefined) {
+    if (!("use" in root)) return undefined;
+    return { ...root, knobs: { ...root.knobs, [at.knob]: value } };
+  }
+  if (!("count" in root)) return undefined;
+  const step = root.steps?.[at.step];
+  if (step === undefined || !("use" in step)) return undefined;
+  const steps = [...root.steps!];
+  steps[at.step] = { ...step, knobs: { ...step.knobs, [at.knob]: value } };
+  return { ...root, steps };
 }
 
 /** Refuses a component nested in itself, in one not before it, or anchored without a parent. */
@@ -904,6 +937,7 @@ function expandArrangements(written: EntityDefinition, registry: Registry): Enti
       tables[name] = tabled.table;
       continue;
     }
+    if (targeted.has(`${pathName(name)}.along`)) throw new Error(`"along" of "${name}" cannot be linked yet: its copies move or are heard`);
     const out = arrangeAll(name, root, registry);
     total += Object.keys(out.components).length;
     if (total > ARRANGEMENT_BUDGET) throw new Error(`the entity's arrangements make more than ${ARRANGEMENT_BUDGET} components`);

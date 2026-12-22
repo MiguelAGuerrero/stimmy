@@ -192,3 +192,5 @@ This sits with the drill-down Inspector (`docs/mockups/inspector-drill.html`) an
 **As built (step 167):** spiral is one curve winding out (a turn and a step out a copy); the golden-angle layout Sunflower uses is **seeds**, with `guide: false`, since its copies sit on arms winding both ways rather than on one path.
 
 **As built (step 171):** an arrangement no longer expands into components, each with every property ("It expands to what exists", above): its copies are rows of one table (`docs/copies-plan.md`), drawn and placed as components were, held to them to the bit. They stay components only where they must: a move, a voice, or a copy a link names.
+
+**As built (step 172):** plan step 6, linked knobs, as `docs/copies-plan.md` planned it: a knob is a property of the arrangement's path, and what reads it is worked out by the table's program in the frame, not as nodes a copy.

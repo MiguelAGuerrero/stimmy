@@ -1307,12 +1307,13 @@ function spots(): Spot[] {
     const at = world.placed[name]!;
     const copy = world.copies[name];
     const label = copy === undefined ? labelOf(name) : `${world.groups[copy.group]!.label ?? copy.group} · ${labelOf(name)}`;
-    const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+    const values = exposedValues(live.entity, live.state);
+    const places = layout(live.definition, values, LIBRARY);
     for (const [component, place] of Object.entries(places)) {
       out.push({ entity: name, component, label, kind: live.definition.components?.[component]?.kind ?? "", x: centre.x + at.x + place.x, y: centre.y + at.y + place.y, reach: place.reach });
     }
     // A table's copy is not a component of its own (docs/copies-plan.md): a touch on it is a touch on its group's path.
-    for (const { arrangement, row, place } of rowPlaces(live.definition, places, LIBRARY)) {
+    for (const { arrangement, row, place } of rowPlaces(live.definition, places, LIBRARY, values)) {
       const table = live.definition.tables![arrangement]!;
       out.push({ entity: name, component: table.anchor, label, kind: table.kinds[table.kind[row]!]!, x: centre.x + at.x + place.x, y: centre.y + at.y + place.y, reach: place.reach });
     }

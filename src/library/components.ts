@@ -149,7 +149,10 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
   // scale carry every copy; touching its guide selects it.
   path: {
     about: "the path an arrangement lays its copies along: unseen but for its guide; move, turn or scale it and every copy follows",
-    properties: {},
+    // Its knobs, a property each, are the arrangement's (docs/copies-plan.md): `knobs` on the use.
+    properties: {
+      along: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "along", about: "every copy moved on along the path by this share of it, their count kept", section: "transform" },
+    },
     unseen: true,
     glyph: "∿",
   },

@@ -312,15 +312,17 @@ export type Compiled = (slots: ArrayLike<number>) => number;
  * that node, in the same order, so the compiled formula gives what
  * `evaluate` gives, to the bit, and refuses what it refuses: a name in
  * neither the slots nor the constants (here, when compiled), and a result
- * that is not a finite number (when run).
+ * that is not a finite number (when run), unless `checked` is false.
  */
-export function compileFormula(formula: Formula, slots: readonly string[], functions: Readonly<Record<string, { readonly fn: (...a: number[]) => number }>> = FUNCTIONS): Compiled {
+export function compileFormula(formula: Formula, slots: readonly string[], functions: Readonly<Record<string, { readonly fn: (...a: number[]) => number }>> = FUNCTIONS, checked = true): Compiled {
   if (typeof formula === "number") return () => formula;
   const index = new Map<string, number>();
   slots.forEach((name, i) => {
     if (!index.has(name)) index.set(name, i);
   });
   const body = build(parseFormula(formula), index, formula, slots, functions);
+  // Unchecked, a result that is not a number is given back, for a caller that holds its last good value instead (a table's live cells).
+  if (!checked) return body;
   return (v) => {
     const value = body(v);
     if (!Number.isFinite(value)) throw new Error(`the formula "${formula}" gives ${value}, not a number`);
