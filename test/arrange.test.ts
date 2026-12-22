@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENTRIES, LIBRARY } from "../src/library/index.ts";
 import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, copiesActedOn, copiesAfter, groupsPicking, groupWeights, slotsOf, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
+import { isSettled } from "../src/core/index.ts";
 import { GARDEN } from "../web/scenes/garden.ts";
 
 /** What an arrangement makes but its path (the unseen component its copies nest in, tested on its own below). */
@@ -420,4 +421,52 @@ test("a weighted group mixes a hue the short way round", () => {
   assert.equal(made["g 1 dot"]!.properties!["fill.h"]!.rest, 20);
   assert.equal(made["g 2 dot"]!.properties!["fill.h"]!.rest, 320);
   assert.equal(made["g 3 dot"]!.properties!["fill.h"]!.rest, 260);
+});
+
+/** Three forms in a line 100 apart, with `steps`, stepped at 100 a second; `run` for seconds, a tap first if asked. */
+function tapped(steps: readonly object[]) {
+  const definition = {
+    components: {}, properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} },
+    arrangements: { r: { count: 3, steps: [{ use: "line", knobs: { length: 200 } }, ...steps], each: { d: { kind: "form" } } } },
+  } as unknown as EntityDefinition;
+  const scene = createScene({ inputs: { hit: { shape: "moment", meaning: "a beat" } }, entities: { e: { definition, racks: [], position: { x: 0, y: 0 } } } } as never, LIBRARY);
+  const run = (seconds: number, tap = false) => {
+    for (let k = 0; k < Math.round(seconds * 100); k++) stepScene(scene, tap && k === 0 ? [{ input: "hit", value: 1 }] : [], 0.01);
+    return exposedInto(scene, "e", {});
+  };
+  return { scene, run };
+}
+
+test("tap ripple: still until a tap, then a swell from the middle that reaches the ends later, and still again", () => {
+  const { scene, run } = tapped([{ use: "tap ripple", knobs: { amount: 1, seconds: 0.4, speed: 200 } }]);
+  const sizes = (values: Readonly<Record<string, number>>) => [1, 2, 3].map((i) => Math.round(values[`r ${i} d.scale`]! * 100) / 100);
+  assert.deepEqual(scene.entities.e!.hears, ["hit"], "the page can tell that a tap does something here");
+  assert.deepEqual(sizes(run(1)), [1, 1, 1]);
+  assert.deepEqual(sizes(run(0.2, true)), [1, 2, 1], "the middle at its biggest");
+  assert.deepEqual(sizes(run(0.5)), [2, 1, 2], "the ends half a second after");
+  assert.deepEqual(sizes(run(0.5)), [1, 1, 1]);
+  assert.ok(isSettled(scene.entities.e!.state), "nothing left to work out");
+  run(0.5, true);
+  assert.deepEqual(sizes(run(0.2, true)), [2, 2, 2], "a second tap sets off its own while the first is still going out");
+});
+
+test("burst: a tap throws the copies out from the middle, fading, and they come back where they were", () => {
+  const { scene, run } = tapped([{ use: "burst", knobs: { distance: 100, seconds: 0.5 } }]);
+  const start = { ...run(0.5) };
+  const flying = { ...run(0.4, true) };
+  assert.ok(flying["r 1 d.x"]! < start["r 1 d.x"]! - 50 && flying["r 3 d.x"]! > start["r 3 d.x"]! + 50, "away from the middle");
+  assert.ok(Math.hypot(flying["r 2 d.x"]! - start["r 2 d.x"]!, flying["r 2 d.y"]!) > 50, "the middle one too, some way");
+  const alpha = (values: Readonly<Record<string, number>>) => values["r 1 d.alpha"]!;
+  assert.ok(alpha(flying) < 0.5 * alpha(start));
+  const back = { ...run(0.12) };
+  near(back["r 1 d.x"]!, start["r 1 d.x"]!, "home");
+  assert.ok(alpha(back) < 0.2 * alpha(start), "unseen as it comes home");
+  assert.deepEqual({ ...run(0.5) }, start);
+  assert.ok(isSettled(scene.entities.e!.state));
+});
+
+test("a move that plays once needs to be told by what, and takes some time", () => {
+  const made = (move: object) => () => arrange("r", { count: 1, steps: [{ move }], each: { d: { kind: "disc" } } } as never, LIBRARY);
+  assert.throws(made({ x: { by: "once", amount: 1 } }), /plays once, but nothing plays it/);
+  assert.throws(made({ x: { by: "once", on: "hit", amount: 1, period: 0 } }), /period/);
 });

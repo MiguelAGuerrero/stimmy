@@ -105,6 +105,8 @@ feeds: {
 
 Spread needs **where the finger landed** as an input: item 5 of `docs/visuals-gaps.md`, built with this step.
 
+**As built in part (step 202):** the step `tap ripple` travels out from a group's middle this way, for one arrangement: one history of taps, each copy reading it later by its distance (`by: "once"`, `src/scene/arrange.ts`). Spread itself, on feeds, in other orders or from the finger, stays deferred.
+
 Not in this step: spread on a whole scene's entities by name, and routes with a delay (`docs/visuals-gaps.md`, 6). Both fall out of the same history later.
 
 ### E. Control rate: measured first, not built

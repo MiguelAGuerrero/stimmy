@@ -2841,6 +2841,18 @@ From a test of the app as a newcomer would use it, on an emulated iPhone: eight 
 
 Checked: type check, tests (one new), build; on an emulated iPhone 13, a sound linked with no error, and a circle of 12 made 60, its breathing going from 2.4 to 12, seen in Play, and undone.
 
+### Step 202: tap ripple and burst, steps a tap plays
+
+From the same test: a ripple from a tap could not be made. The `ripple` step runs on its own clock and takes no notice of taps, and nothing threw copies outward. The owner chose both, as a small part of the deferred spread (docs/performance-plan.md, D).
+
+- **A move that plays once** (`by: "once"`, `src/scene/arrange.ts`): each beat of the input `on` plays it over `period` seconds, starting `phase` seconds later, and it is still between. `way` says how it goes: `swell` (up and back; the last three beats overlap), `leave` (out, then home at once), `fade` (gone as a `leave` goes, then eased back). It is made of the core's own nodes, one `history` an arrangement and a `recall` read with each copy's delay, so no primitive is new, a swell costs one history whatever the number of copies, and the scene still settles between taps.
+- **tap ripple** (amount, seconds, speed in pixels a second): a swell out from the group's middle, each copy as late as it is far. **burst** (distance, seconds): copies thrown away from the middle, one at the middle some scattered way, fading, then back. Both are library entries, on Apply's Motion chips; their knobs link like any other.
+- An entity **hears** an input its histories read (`hearsOf`), so its zone on the pad appears and a tap reaches it with no feed or mapping made.
+
+Not in it: a ripple from where the finger lands, steps played by another input than a tap, how hard the tap was, and a plain `disc` fading in a burst (it has no transparency; the library's shapes are forms, which do).
+
+Checked: type check, tests (three new), build, bench (the same nodes in every scene as before); on an emulated iPhone 13, a hex of 12 with each step, made and tapped through the screen: still, playing once a tap, again on a second tap, and still again; a ripple's speed linked to breathing.
+
 ## Not built yet, or open
 
 | Item | Status |

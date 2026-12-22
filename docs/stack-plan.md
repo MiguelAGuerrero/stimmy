@@ -37,6 +37,10 @@ Saving to a file and importing, sharing between devices, a selector picked by to
 - Pick (⌖, the Inspector's crumbs) is the touch that selects a group: a made shape opens its group's folder.
 - Rename and Delete are in the scene menu, under New scene, for one's own scene.
 
+## As built: moves a tap plays (step 202)
+
+A move may also be `by: "once"`: still until the input `on` (a tap, `hit`) gives a beat, then played over `period` seconds, `phase` seconds after it, in one of three ways (`swell`, `leave`, `fade`). The entries `tap ripple` and `burst` use it.
+
 ## As built: guides (step 165)
 
 An arrangement's copies are points; the function placing them is a path. `guideOf` (`src/scene/arrange.ts`) samples that path between copies (fractional `i`, `t`, `u`; `hash` steady; moves and steps switched off left out), closes it when it comes round, and breaks it at jumps. Edit draws it under the Scene panel's selection as a thin continuous line; each Layout chip shows it in little. Not yet: guides for compositions (an entry that makes several arrangements) and for nested groups' inner arrangements, and a guide that follows a knob while it is linked and moving.

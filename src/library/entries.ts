@@ -172,6 +172,26 @@ const MOTION: Readonly<Record<string, LibraryEntry>> = {
     knobs: { amount: { default: 0.25, min: 0, max: 1 }, period: { default: 2, min: 0.1, max: 60 }, length: { default: 160, min: 10, max: 2000, about: "how far out one wave reaches" } },
     makes: { move: { scale: { amount: "amount", period: "period", phase: "-sqrt(x * x + y * y) / length" } } },
   },
+  "tap ripple": {
+    group: "motion",
+    about: "a swell out from the middle at each tap",
+    knobs: { amount: { default: 0.6, min: 0, max: 3, about: "how much bigger, as a share" }, seconds: { default: 0.6, min: 0.05, max: 10, about: "how long each copy swells" }, speed: { default: 250, min: 10, max: 3000, about: "how fast it travels, in pixels a second" } },
+    makes: { move: { scale: { by: "once", on: "hit", way: "swell", amount: "amount", period: "seconds", phase: "sqrt(x * x + y * y) / speed" } } },
+  },
+  burst: {
+    group: "motion",
+    about: "copies thrown outward at each tap, fading",
+    knobs: { distance: { default: 160, min: 0, max: 2000 }, seconds: { default: 0.9, min: 0.05, max: 10, about: "how long they fly" } },
+    makes: {
+      // Away from the middle, one that is there a scattered way; some farther than others.
+      let: { off: "x * x + y * y > 0.01", a: "off * atan2(y, x) + (1 - off) * hash * tau", d: "distance * mix(0.6, 1, hash(i + 0.5))" },
+      move: {
+        x: { by: "once", on: "hit", way: "leave", amount: "d * cos(a)", period: "seconds" },
+        y: { by: "once", on: "hit", way: "leave", amount: "d * sin(a)", period: "seconds" },
+        alpha: { by: "once", on: "hit", way: "fade", amount: -1, period: "seconds" },
+      },
+    },
+  },
   bob: {
     group: "motion",
     about: "each copy rising and falling",

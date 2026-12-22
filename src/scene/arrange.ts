@@ -116,16 +116,27 @@ export interface Override {
  * How a value moves while the scene runs, each field a formula of the copy:
  * `wave` sways it `amount` either side of where it is, a cycle every
  * `period` seconds, `phase` (a share of a cycle) on; `turn` adds `amount`
- * every second. A scale is multiplied (an amount of 0.1 is ±10%); any
- * other value is added to.
+ * every second; `once` plays each time the input `on` gives a beat, over
+ * `period` seconds, starting `phase` seconds after it, and is still between.
+ * A scale is multiplied (an amount of 0.1 is ±10%); any other value is added to.
  */
 export interface MoveSpec {
-  readonly by?: "wave" | "turn";
+  readonly by?: "wave" | "turn" | "once";
+  /** What plays a `once`: one of the scene's inputs (a tap). */
+  readonly on?: string;
+  /**
+   * How a `once` goes, from 0 when it starts. `swell`: up to `amount` and back;
+   * beats close together overlap. `leave`: out to `amount`, slowing, then at
+   * once back at 0. `fade`: to `amount` as a `leave` goes, then eased back.
+   */
+  readonly way?: Way;
   readonly amount: Formula;
   readonly period?: Formula;
   readonly phase?: Formula;
   readonly shape?: Shape;
 }
+
+export type Way = "swell" | "leave" | "fade";
 
 /** A step that makes values move: a move for each, by name ("angle", "scale", "fill.h" …). */
 export interface MoveStep extends StepOptions {
@@ -315,7 +326,9 @@ function composeLive(outer: LiveFrame, local: LiveFrame, sums: Sums): LiveFrame 
 
 /** A move worked out for one copy: values, not formulas. */
 interface Move {
-  readonly by: "wave" | "turn";
+  readonly by: "wave" | "turn" | "once";
+  readonly on?: string;
+  readonly way?: Way;
   readonly amount: Val;
   readonly period: Val;
   readonly phase: Val;
@@ -344,6 +357,8 @@ interface Making {
   readonly functions: Functions;
   /** Arithmetic on values that may be live, its nodes written into `nodes`. */
   readonly sums: Sums;
+  /** Writes a node, once for each thing worked out. */
+  readonly emit: Emit;
   /** What is driven, by the part of the group it is on (`controlsOf`); none when nothing is. */
   readonly live?: ReadonlyMap<object, Driven>;
 }
@@ -370,7 +385,7 @@ function makingFor(registry: Registry, root: string, use: ArrangementRoot, funct
     nodes[id] = node;
     return id;
   };
-  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sums: new Sums(emit), ...(live === undefined ? {} : { live }) };
+  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sums: new Sums(emit), emit, ...(live === undefined ? {} : { live }) };
 }
 
 /** The functions a formula may call, by name. */
@@ -438,8 +453,9 @@ function doStep(step: Step, env: Env, doing: Doing, making: Making): void {
       const scope = scopeOf(env, own);
       const by = spec.by ?? "wave";
       const period = spec.period === undefined ? 1 : workOut(spec.period, scope, sums);
-      if (by === "wave" && !(atRest(period) > 0)) throw new Error(`a move of "${name}" has a period of ${atRest(period)}: it must be more than 0 seconds`);
-      const move: Move = { by, amount: workOut(spec.amount, scope, sums), period, phase: spec.phase === undefined ? 0 : workOut(spec.phase, scope, sums), shape: spec.shape ?? "sine" };
+      if (by === "once" && spec.on === undefined) throw new Error(`a move of "${name}" plays once, but nothing plays it: say which input in "on"`);
+      if (by !== "turn" && !(atRest(period) > 0)) throw new Error(`a move of "${name}" has a period of ${atRest(period)}: it must be more than 0 seconds`);
+      const move: Move = { by, amount: workOut(spec.amount, scope, sums), period, phase: spec.phase === undefined ? 0 : workOut(spec.phase, scope, sums), shape: spec.shape ?? "sine", ...(by === "once" ? { on: spec.on!, way: spec.way ?? "swell" } : {}) };
       (doing.moves[name] ??= []).push(move);
     }
     return;
@@ -452,6 +468,7 @@ function doStep(step: Step, env: Env, doing: Doing, making: Making): void {
 
 /** The node a move's value comes from, made once and shared by every copy that moves alike. */
 function moveNode(move: Move, making: Making): string {
+  if (move.by === "once") return onceNode(move, making);
   const prefix = `~${making.root}/`;
   const clock = `${prefix}clock`;
   if (!Object.hasOwn(making.nodes, clock)) making.nodes[clock] = { op: "age", reset: 0 };
@@ -470,6 +487,46 @@ function moveNode(move: Move, making: Making): string {
     making.nodes[id] = { op: "mix", a: -1, b: 1, t: `${id}.wave` };
   }
   return id;
+}
+
+/** How many beats of a `swell` overlap: the latest few, so quick taps each send their own. */
+const OVERLAP = 3;
+
+/**
+ * A move played by each beat of `on`, from 0 to 1: the core's history of the
+ * latest beats, read as the time since each. Copies that start together share it.
+ */
+function onceNode(move: Move, making: Making): string {
+  const { sums, nodes } = making;
+  const beats = `~${making.root}/beats of ${move.on}`;
+  nodes[beats] ??= { op: "history", when: move.on!, size: OVERLAP };
+  // A `fade` comes back over half as long again. Older than all of it, a beat is done with, and the patch can rest;
+  // where a link moves how long it takes, it is remembered for as long as the longest could.
+  const lasts = isLive(move.period) || isLive(move.phase) ? 60 : atRest(move.phase) + atRest(move.period) * 1.5;
+  const since = (k: number): Live => {
+    const ref = `${beats}, ${k} back`;
+    const had = nodes[ref];
+    nodes[ref] = { op: "recall", from: beats, index: k, limit: Math.max(lasts, had?.op === "recall" ? had.limit! : 0) };
+    return { ref, at: 1e6 };
+  };
+  const share = (age: Val, of: Val) => sums.clamp(sums.divide(age, of), 0, 1) as Live;
+  if (move.way === "swell") {
+    let all: Val = 0;
+    for (let k = 0; k < OVERLAP; k++) {
+      const gone = share(sums.subtract(since(k), move.phase), move.period);
+      // Up and back down: a cycle of the sine from its lowest.
+      all = sums.add(all, { ref: making.emit({ op: "wave", x: (sums.add(gone, -0.25) as Live).ref, shape: "sine" }), at: 0 });
+    }
+    return (sums.min(all, 1) as Live).ref;
+  }
+  const age = sums.subtract(since(0), move.phase);
+  const gone = share(age, move.period);
+  if (move.way === "leave") {
+    const out: Live = { ref: making.emit({ op: "curve", x: gone.ref, curve: "easeOut" }), at: 1 };
+    return (sums.multiply(out, sums.compare(gone, "<", 1)) as Live).ref;
+  }
+  const back = share(sums.subtract(age, move.period), sums.multiply(move.period, 0.5));
+  return (sums.multiply(sums.multiply(gone, gone), sums.subtract(1, back)) as Live).ref;
 }
 
 /** A move whose speed or phase is itself driven: how far it has gone is added up, so a change of speed carries on from where it is. */
@@ -495,7 +552,7 @@ function moveLinks(component: string, property: string, moves: readonly Move[], 
     if (move.amount === 0) continue;
     let from = moveNode(move, making);
     let scale = factor;
-    if (move.by === "wave") {
+    if (move.by !== "turn") {
       if (isLive(move.amount)) from = (making.sums.multiply({ ref: from, at: 0 }, move.amount) as Live).ref;
       else scale = move.amount * factor;
     }

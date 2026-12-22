@@ -264,6 +264,11 @@ function hearsOf(definition: EntityDefinition, feed: Patch | undefined, racks: r
       }
     }
   }
+  // A step played by a beat (a ripple from a tap): what its history remembers.
+  for (const node of Object.values(definition.nodes ?? {})) {
+    if (!("op" in node) || node.op !== "history" || typeof node.when !== "string" || /[.=]/.test(node.when)) continue;
+    if (!Object.hasOwn(definition.nodes, node.when) && !Object.hasOwn(definition.properties ?? {}, node.when)) heard.add(node.when);
+  }
   return [...heard];
 }
 
