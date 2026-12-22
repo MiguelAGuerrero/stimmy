@@ -473,6 +473,18 @@ export function lastActs(play: LoopPlay, span: number, now: number): { act: Act;
   return out.sort((a, b) => a.at - b.at);
 }
 
+/**
+ * An act as it is done while Play fades out, at `level` (1, in Play; 0, gone):
+ * what loops and effects start is that much softer, and at 0 a loop starts
+ * nothing. A stop is always done, so nothing stays down; and what the person
+ * does by hand is left alone.
+ */
+export function asPlayFades(act: Act, level: number): Act | undefined {
+  if (level >= 1 || !act.down || !(isLoopOwner(act.owner) || act.effect === true)) return act;
+  if (level > 0) return { ...act, value: (act.value ?? 1) * level };
+  return isLoopOwner(act.owner) ? undefined : act;
+}
+
 /** Let go of everything a loop holds: for muting it, or removing it. */
 export function letGo(play: LoopPlay): Act[] {
   const acts = [...play.held.values()].map((act) => ({ ...act, down: false }));

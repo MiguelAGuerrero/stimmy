@@ -396,6 +396,11 @@ const looper = attachLooper(looperElement, acts, {
       .filter((sound) => sound.slices.length > 0),
   // The tempo is the metronome's: one beat a period.
   period: () => sources.find((source) => source.name === "metronome")!.settings.period!.value,
+  fadeSounds: (over, source) => {
+    if (source === undefined) return sounds?.fadeOut(over);
+    const id = parseSoundSource(source)?.id;
+    if (id !== undefined) sounds?.fadeOut(over, id);
+  },
   setPeriod: (period) => {
     setTempoPeriod(period);
     transport.showTempo();
@@ -1013,11 +1018,17 @@ document.addEventListener("contextmenu", (event) => {
 });
 // A kit loaded on another scene moved the page there: it opens in the mode it was loaded in.
 const sceneArrived = sceneArriving();
+/** The mode when last looked at: only a change of it leaves or enters Play. */
+let modeWas: "edit" | "play" | undefined;
 const shell = attachShell(document.body, arrivingMode() ?? sceneArrived?.mode ?? (installed ? "play" : "edit"), () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
-  if (shell.mode !== "play") looper.leave();
-  else {
+  if (shell.mode !== modeWas) {
+    if (shell.mode === "play") looper.enter();
+    else looper.leave();
+    modeWas = shell.mode;
+  }
+  if (shell.mode === "play") {
     tray?.disarm();
     if (lanesArmed.targets.length > 0) armLanes("", []);
     pickControl?.set(false);
@@ -1035,6 +1046,7 @@ const shell = attachShell(document.body, arrivingMode() ?? sceneArrived?.mode ??
   placeEffectsButton();
   resize();
 });
+modeWas = shell.mode;
 document.querySelector("#selected")!.textContent = labelOf(selected);
 
 // Imported sounds, kept on this device; where IndexedDB cannot be used, for this visit.

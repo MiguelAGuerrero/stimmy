@@ -70,8 +70,8 @@ export interface Player {
    * `space`, how far away it sounds (dry and close unless said).
    */
   play(id: string, buffer: AudioBuffer, part: Span, ended: () => void, from?: number, overlap?: boolean, loop?: boolean, strength?: number, rate?: number, space?: Space): Playing;
-  /** Stop every voice of `id`. */
-  stop(id: string): void;
+  /** Stop every voice of `id`, fading over `fade` seconds (a few milliseconds unless said). */
+  stop(id: string, fade?: number): void;
   /** The newest voice of `id`, if any plays: its playhead is the one shown. */
   playing(id: string): Playing | undefined;
   /** Every voice of `id` playing, oldest first. */
@@ -300,7 +300,7 @@ export function createPlayer(): Player {
       return audio().decodeAudioData(await bytes.arrayBuffer());
     },
     play: start,
-    stop: (id) => stop(id),
+    stop,
     playing: (id) => voices.filter((v) => v.id === id).at(-1)?.playing,
     voices: (id) => voices.filter((v) => v.id === id).map((v) => v.playing),
     nudge(seconds) {

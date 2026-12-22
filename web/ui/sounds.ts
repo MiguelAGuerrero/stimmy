@@ -205,6 +205,8 @@ export interface Sounds {
   /** Play slice `n` of a sound over what plays, with the marks in it. */
   playSlice(id: string, n: number, strength?: number, echo?: number): void;
   stop(id: string): void;
+  /** Fade out what plays of a sound, or of every sound, over `seconds`: Play was left. What starts after is not touched. */
+  fadeOut(seconds: number, id?: string): void;
   /** The kits: the loaded one's sounds are the pad's (web/ui/kits.ts). */
   readonly kits: Kits;
 }
@@ -1183,6 +1185,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     },
     stop(id) {
       player.stop(id);
+      show();
+      hooks.changed();
+    },
+    fadeOut(seconds, id) {
+      const fading = sounds.filter((record) => (id === undefined || record.id === id) && player.playing(record.id) !== undefined);
+      if (fading.length === 0) return;
+      for (const record of fading) player.stop(record.id, seconds);
       show();
       hooks.changed();
     },

@@ -53,7 +53,7 @@
 // Loops are live only.
 
 import { isLoopOwner, soundSource, type Act, type Acts, type Target } from "../acts.ts";
-import { advance, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, SHORTEST_LOOP, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
+import { advance, asPlayFades, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, SHORTEST_LOOP, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
 import { catchAct, caught, ontoBar, periodFor, pulseOf, retime, startCatch, type Catch } from "../sources/catch.ts";
 import type { Place } from "./hand.ts";
 import { momentary, type Undo } from "./momentary.ts";
@@ -77,6 +77,8 @@ const STRENGTH_SPAN = 140;
 const SOFTEST = 0.1;
 /** CSS pixels below its zone a ring is dragged to let its loop go. */
 const LET_GO_BELOW = 14;
+/** Seconds loops and sounds take to fade out when Play is left. */
+const LEAVE_FADE = 1.5;
 /** Seconds Undo stays in a zone after its loop was let go. */
 const UNDO_FOR = 6;
 /** How fast a loop can fade: the share of strength each pass loses. Slow ends after about 28 passes, fast after about 8. */
@@ -145,6 +147,8 @@ export interface LooperHooks {
   readonly trail?: readonly HTMLElement[];
   /** The pad folded or opened by its grip: the scene fills what it leaves. */
   readonly folded?: (folded: boolean) => void;
+  /** Fade out what plays of a sound over `seconds`, or of every sound with no `source`: Play was left. */
+  readonly fadeSounds: (seconds: number, source?: string) => void;
   /** Set it, from tap tempo. */
   readonly setPeriod: (period: number) => void;
 }
@@ -161,8 +165,13 @@ export interface Looper {
   update(): void;
   /** Whether anything is playing or being caught, so the page does not rest. */
   active(): boolean;
-  /** Play mode ended: what is caught is dropped, what is pressed let go, and Mix closes. */
+  /**
+   * Play mode ended: what is caught is dropped, what is pressed let go, and Mix
+   * closes. Loops and sounds fade out; the loops wait on their zones for `enter`.
+   */
   leave(): void;
+  /** Play mode began: the loops play again, where the clock says they are. */
+  enter(): void;
   /** How many loops play (not echoing out). */
   loops(): number;
   /** Every loop stopped at once, what it held let go, and what is caught dropped: another kit was loaded (web/ui/kits.ts). */
@@ -225,6 +234,15 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   /** Whether what loops record lands on the adaptive grid. */
   let aligned = true;
   let count = 0;
+  /** Set once Play is left: seconds of the fade still to go (0, faded: the loops wait), and the sounds loops started in it, which fade with it. */
+  let away: { left: number; readonly started: Set<string> } | undefined;
+  /** Do a loop's or an effect's act, softer as Play fades out. */
+  const perform = (act: Act) => {
+    const done = asPlayFades(act, away === undefined ? 1 : away.left / LEAVE_FADE);
+    if (done === undefined) return;
+    acts.apply(done);
+    if (away !== undefined && away.left > 0 && done.down && "source" in done.target) away.started.add(done.target.source);
+  };
   interface Ring {
     play: LoopPlay;
     /** The zone it loops: its key. */
@@ -1848,8 +1866,21 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     step(dt, behind = 0) {
       const d = dt / hooks.period();
       beats += d;
-      for (const ring of [...rings]) {
-        for (const act of advance(ring.play, d)) acts.apply(act);
+      if (away !== undefined && away.left > 0) {
+        away.left = Math.max(0, away.left - dt);
+        // A sound may start a moment after it is asked to, so each is looked for until the fade ends.
+        for (const source of away.started) hooks.fadeSounds(Math.max(away.left, 0.05), source);
+        if (away.left === 0) {
+          for (const ring of rings) {
+            for (const act of letGo(ring.play)) acts.apply(act);
+            endRepeats(fx, ring.play.owner);
+          }
+          forgetEchoes(fx, () => true);
+        }
+      }
+      // Faded out, the loops wait for Play.
+      if (away?.left !== 0) for (const ring of [...rings]) {
+        for (const act of advance(ring.play, d)) perform(act);
         // Faded out by its decay: it ends by itself.
         if (ring.play.faded) removeRing(ring);
       }
@@ -1857,7 +1888,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         // Done now, at the end of this step, `behind` before the frame: how late, from when it was due.
         late.push(((beats - at) * hooks.period() + behind) * 1000);
         if (late.length > LATE_KEPT) late.shift();
-        acts.apply(act);
+        perform(act);
       }
       for (const ring of [...rings]) if (ring.echoing && !pending(fx, ring.play.owner)) removeRing(ring);
     },
@@ -1873,10 +1904,14 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       showAll();
       editor.update();
     },
-    // While catching, the clock must run under what is caught. A muted loop keeps its time, so it counts too.
-    active: () => rings.length > 0 || busy(fx) || catching !== undefined,
-    // Leaving Play: nothing caught is kept, and nothing stays pressed or on.
+    // While catching, the clock must run under what is caught. A muted loop keeps its time, so it counts too. Faded out in Edit, loops wait and count for nothing.
+    active: () => (rings.length > 0 && away?.left !== 0) || busy(fx) || catching !== undefined,
+    // Leaving Play: nothing caught is kept, nothing stays pressed or on, and what plays fades out.
     leave() {
+      if (away === undefined) {
+        away = { left: LEAVE_FADE, started: new Set() };
+        hooks.fadeSounds(LEAVE_FADE);
+      }
       catching = undefined;
       endLoop();
       endRoll();
@@ -1886,6 +1921,16 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       editor.close();
       closeMix();
       showAll();
+    },
+    enter() {
+      if (away === undefined) return;
+      const waited = away.left === 0;
+      away = undefined;
+      // Back before they had faded: they never stopped.
+      if (!waited) return;
+      // The clock may have rested with the page: it carries on from here.
+      wallAt = seconds();
+      for (const ring of rings) for (const act of reshape(ring.play, ring.play.loop, now())) acts.apply(act);
     },
     loops: () => playing().length,
     clear() {

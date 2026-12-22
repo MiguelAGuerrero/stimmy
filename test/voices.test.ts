@@ -14,7 +14,8 @@ class FakeSource {
   stopped = false;
   connect(next: unknown) { return next; }
   start() { started.push(this); }
-  stop() { this.stopped = true; }
+  stoppedAt?: number;
+  stop(at?: number) { this.stopped = true; this.stoppedAt = at; }
   /** The sound reached its end by itself. */
   end() { this.onended?.(); }
 }
@@ -178,4 +179,15 @@ test("every voice reaches the speakers through the master bus: a gain under full
   const master = [...ctx.wires.entries()].find(([, next]) => next === limiter)![0] as { gain: { value: number } };
   assert.equal(master.gain.value, MASTER_GAIN);
   assert.equal([...ctx.wires.values()].filter((next) => next === ctx.destination).length, 1, "nothing else goes straight out");
+});
+
+test("stopped with a fade, a looping voice fades over that long, then ends; one started after is not touched", () => {
+  const player = createPlayer();
+  started.length = 0;
+  player.play("a", { duration: 2 } as AudioBuffer, TWO, () => {}, 0, true, true);
+  player.stop("a", 1.5);
+  assert.equal(started[0]!.stoppedAt, 1.5);
+  assert.equal(player.playing("a"), undefined);
+  player.play("a", buffer, TWO, () => {}, 0, true);
+  assert.equal(started[1]!.stopped, false);
 });

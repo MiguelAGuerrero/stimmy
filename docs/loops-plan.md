@@ -71,7 +71,7 @@ Replaying an act does what the person did: a hold goes back into the Hand under 
 - A hold still down when the loop closes is let go at the loop's end in the recording (the finger itself stays held, live). An act that stops something started before recording began is dropped.
 - At the end of each pass, anything the loop holds is let go, so a hold never runs into the next pass by accident.
 - **Mute** keeps a loop's time and gives nothing, letting go of what it holds. **Remove** lets go of what it holds; a sound it started plays out.
-- **Transport:** loops run on the scene clock, so pausing pauses them and Step steps them. They keep playing in Edit, as the scene does; their controls show only in Play.
+- **Transport:** loops run on the scene clock, so pausing pauses them and Step steps them. They play only in Play: leaving it fades them and every sound out over 1.5 s, and they wait on their zones, playing again on the way back (step 217; before it, they kept playing in Edit).
 
 ## Where it lives
 

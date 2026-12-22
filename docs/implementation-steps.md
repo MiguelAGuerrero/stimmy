@@ -3037,6 +3037,16 @@ Each expression was played by a tap, a hold and a build-up at full, half and a q
 
 Not on that scale, on purpose: a lean goes from -1 to 1, as it has two sides, and a drag's place will too; `swings` hears only when beats come, and `tints` only whether a line is passed. Open: a pulse is struck as its beat lands, so a build-up, which starts from nothing, barely plays one; and a tap, one step long, barely moves what builds while held, so linking gives it a pulse.
 
+### Step 217: leaving Play fades out what plays (the owner: "returning back to edit, the loop continues instead of fading out")
+
+Loops had kept playing in Edit by design (step 74), with nothing there to stop them. Now, on leaving Play:
+
+- **Everything fades over 1.5 s** (`LEAVE_FADE`, `web/ui/looper.ts`): what sounds, a looping sound too (`fadeOut`, `web/ui/sounds.ts`), and each hit loops and effects still start, softer as it goes (`asPlayFades`, `web/sources/loop.ts`). Then what loops hold is let go.
+- **The loops are kept**: they wait on their zones, and play again on the way back to Play, where the clock says they are. Back before the fade ends, they never stopped. A looping sound started by hand does not start again.
+- While they wait, they no longer keep the page awake. A sound played from Edit is not touched.
+
+Checked: type check, tests (two new), build; on an emulated iPhone 13 and at 1400 px, two loops made on the pad: before, sounds kept starting in Edit; now none do after the fade, and both play again back in Play; no page errors. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

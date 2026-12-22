@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createActs, type Act } from "../web/acts.ts";
 import { createHand, type Hand } from "../web/ui/hand.ts";
-import { advance, close, fitBars, resize, letGo, marksOf, play, record, SHORTEST_LOOP, startRecording } from "../web/sources/loop.ts";
+import { advance, asPlayFades, close, fitBars, resize, letGo, marksOf, play, record, SHORTEST_LOOP, startRecording } from "../web/sources/loop.ts";
 
 const tap = (down: boolean, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner });
 const pad = (down: boolean): Act => ({ target: { source: "sound:a" }, down, owner: "pad" });
@@ -392,4 +392,16 @@ test("where a touch landed is kept by a loop, and given again; its stop, landing
   assert.deepEqual(hand.read("circle", "hit").map((hold) => hold.place), [{ x: 40, y: -10 }]);
   for (const act of advance(playing, 0.3)) acts.apply(act);
   assert.equal(hand.isHeld("circle", "hit"), false);
+});
+
+test("as Play fades out, loops and effects start softer, then loops start nothing; stops and the person's own acts are left alone", () => {
+  const hit: Act = { target: { source: "sound:a" }, down: true, owner: "loop 1 pad", value: 0.8 };
+  assert.equal(asPlayFades(hit, 1), hit, "in Play, as it is");
+  assert.equal(asPlayFades(hit, 0.5)?.value, 0.4);
+  assert.equal(asPlayFades(hit, 0), undefined);
+  const stop: Act = { target: { entity: "circle", input: "expression" }, down: false, owner: "loop 1 pointer 1" };
+  assert.equal(asPlayFades(stop, 0), stop, "nothing stays held");
+  const key: Act = { target: { entity: "circle", input: "hit" }, down: true, owner: "key f" };
+  assert.equal(asPlayFades(key, 0), key);
+  assert.equal(asPlayFades({ ...hit, owner: "pad echo 1", effect: true }, 0.5)?.value, 0.4, "an echo of the pad fades too");
 });
