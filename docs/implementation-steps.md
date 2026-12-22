@@ -2714,6 +2714,20 @@ Still open: inside a nested ring no row can be linked, and a touch on the scene 
 
 Checked: type check, 575 tests, build. On an emulated iPhone 13, in a new scene with a ring of 12 rings: pulse and breathes linked from the ring's own button land on turn, and from each of its four rows on that row; no page errors.
 
+### Step 188: the empty band at the bottom of the installed app
+
+On an iPhone the installed app stopped short of the bottom of the screen: a band under the tab bar, 62 px on the owner's phone, just the height of the status bar. iOS 26 lays out an app with a see-through status bar one status bar short while its document is no taller than that (WebKit bug 301108), and clips everything to it, so no panel could be moved down into the band. The document is now as tall as the screen in the installed app (`web/index.html`, one rule), which makes iOS give the app the whole screen; the panels follow, as they are placed from its edges. This is not the strip of step 53, left by a page scrolled for the keyboard: that guard stays.
+
+Checked: type check, tests, build; on an emulated phone of 402 × 874 with a notch, the rule applied as if installed (a headless browser cannot be), the document as tall as the screen, nothing to scroll and the tab bar at the bottom. The band itself shows only on a real iPhone, so whether it is gone is to be seen there.
+
+### Step 189: a link on a whole group asks what to move (the owner: "I don't want the outer link to be hard coded to anything")
+
+- **Nothing is preset**: step 187 had every motion turn a group. A group's path now has no usual property at all, `drives` included (`usualProperties`, `web/ui/links.ts`).
+- **It asks**: with a motion and a group both picked, in either order, a question stands over the scene, "pulse: what should it move on ring?", with across, down, scale and turn as its answers and Cancel (`ask`, `linkTo`, `web/main.ts`). It stays until answered. A row's own link still moves that row without asking, and a touch on a single shape still moves its usual property.
+- **The mockup** (`docs/mockups/nested-links.html`) likewise: a tap on the ring's handle asks which property, then what moves it.
+
+Checked: type check, 575 tests, build. On an emulated iPhone 13: pulse, breathes and drives each linked to across and to turn from the ring's own button; swell picked first, then the ring, then scale; Cancel links nothing; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

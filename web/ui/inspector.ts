@@ -924,7 +924,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     built.element.dataset.component = component;
     built.head.title = `${kind}: ${componentDescription(kind, hooks.registry)}`;
     // Its arm button: the whole shape, what a driver usually moves on it (as a touch on it in the scene).
-    const arm = iconButton("link", `Link ${component}: arm the whole shape, then tap a driver`, "arm");
+    const arm = iconButton("link", root !== undefined ? `Link ${group}: tap a driver, then choose what it moves` : `Link ${component}: arm the whole shape, then tap a driver`, "arm");
     arm.setAttribute("aria-pressed", String(isArmed(target)));
     arm.addEventListener("click", (event) => {
       event.stopPropagation();
