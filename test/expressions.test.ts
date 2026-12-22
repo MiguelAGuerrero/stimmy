@@ -211,11 +211,36 @@ test("drives: held, it speeds up toward push over drag; let go, it coasts and st
 
 test("drives: each tap shoves it once, as hard as it is, and quick taps build", () => {
   const taps = (times: number[], length: number, tap = 1) => (t: number) => ({ tap: times.some((at) => t >= at - 1e-9 && t < at + length) ? tap : 0 });
-  const one = driven(taps([0], 1 / 120), 0.1).speed;
-  assert.ok(one > 0.4 && one < 0.5, `about half its push (${one})`);
-  assert.equal(driven(taps([0], 0.09), 0.1).speed, one, "however long it is given");
-  assert.ok(Math.abs(driven(taps([0], 1 / 120, 0.5), 0.1).speed - one / 2) < 1e-9, "a softer one, less");
-  assert.ok(driven(taps([0, 0.3, 0.6], 1 / 120), 0.7).speed > 2 * one, "three build");
+  const one = driven(taps([0], 1 / 120), 1, { drag: 0 }).speed;
+  assert.ok(Math.abs(one - 0.5) < 0.005, `half its push (${one})`);
+  assert.equal(driven(taps([0], 0.09), 1, { drag: 0 }).speed, one, "however long it is given");
+  assert.ok(Math.abs(driven(taps([0], 1 / 120, 0.5), 1, { drag: 0 }).speed - one / 2) < 1e-4, "a softer one, less");
+  assert.ok(driven(taps([0, 0.3, 0.6], 1 / 120), 1).speed > 2 * driven(taps([0], 1 / 120), 0.4).speed, "three build");
+});
+
+test("drives: held, let go and held again, as a finger does it, its speed never jerks", () => {
+  // Each touch taps as it lands and holds from a quarter of a second on; three, half a second apart.
+  const touches = (t: number) => {
+    const since = t % 1.5;
+    return since > 1 ? {} : since < 0.25 - 1e-9 ? { tap: 1 } : { by: 1 };
+  };
+  const patch = patchOf({ d: { expression: "drives", in: { by: "held", tap: "tapped" } } });
+  const state = createState(patch);
+  let speed = 0;
+  let pull = 0;
+  let steepest = 0;
+  let sharpest = 0;
+  for (let i = 0; i < 4.5 * 120; i++) {
+    const { by = 0, tap = 0 } = touches(i / 120) as { by?: number; tap?: number };
+    step(patch, state, { held: by, tapped: tap }, 1 / 120);
+    const next = state.nodes["d.speed"]!.output;
+    steepest = Math.max(steepest, Math.abs(next - speed));
+    sharpest = Math.max(sharpest, Math.abs((next - speed) * 120 - pull));
+    pull = (next - speed) * 120;
+    speed = next;
+  }
+  assert.ok(steepest < 0.02, `no jump in speed (${steepest} in a step)`);
+  assert.ok(sharpest < 0.3, `nor in how hard it is pushed (${sharpest})`);
 });
 
 test("drives moves the same at 60 and 120 steps a second, within a hundredth", () => {

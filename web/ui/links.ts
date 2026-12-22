@@ -32,7 +32,7 @@ export type Driver =
   /** A motion of another entity, copied: entities do not share nodes, so a motion touched onto another is its own. */
   | { readonly kind: "copy"; readonly use: Pick<BehaviourUse, "behaviour" | "in" | "knobs"> };
 
-/** The library's motions the tray offers, in its order: `follows`, `ramp` and `accumulates` are building blocks, not motions. */
+/** The library's motions the tray offers, in its order: `follows`, `ramp`, `accumulates` and `eases` are building blocks, not motions. */
 export const MOTIONS = ["breathes", "tremble", "pulse", "swell", "drives", "swing", "tint"] as const;
 
 /** The private input one sound gives a word on, so a link can hear that sound alone. */

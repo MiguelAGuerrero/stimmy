@@ -114,7 +114,7 @@ export function attachTray(host: HTMLElement, hooks: TrayHooks): Tray {
       button.type = "button";
       button.dataset.driver = chip.key;
       button.style.setProperty("--c", chip.colour);
-      button.title = chip.title;
+      button.ariaDescription = chip.title;
       button.setAttribute("aria-pressed", String(on));
       button.addEventListener("click", () => tap(chip));
       strip.append(button);

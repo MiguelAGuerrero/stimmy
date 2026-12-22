@@ -9,8 +9,11 @@
 //          the same gap after its start's echo (`echoGenerator`)
 //   roll   a hold started while rolling repeats every `roll` beats (on for
 //          half of each) until it is let go; a source started repeats until
-//          the roll ends (`rollGenerator`). Loops roll on their own (`rollOf`
-//          in ./loop.ts: a Beat Repeat of what plays, not a note repeat)
+//          the roll ends (`rollGenerator`). Rolled as everything is, loops
+//          roll on their own (`rollOf` in ./loop.ts: a Beat Repeat of what
+//          plays, not a note repeat)
+//   given  each thing may have its own roll and echo, at its own rate, gap
+//          and fade (`Fx.given`, step 190); a loop's hits then roll too
 //   echo out  a stopped loop's last acts, once a beat, weaker each time
 //
 // What an effect makes is marked `effect`: never heard again by an effect,
@@ -21,7 +24,7 @@
 // it makes since the last time it was asked.
 
 import { isLoopOwner, type Act, type Target } from "../acts.ts";
-import { echoGenerator, generate, makesAfter, offAt, rollGenerator, ECHO_FEEDBACK, ECHO_GAP, ECHOES, ROLL, type Heard, type Made, type Note } from "./generate.ts";
+import { echoGenerator, generate, makesAfter, offAt, rollGenerator, ECHO_FEEDBACK, ECHO_GAP, ECHOES, ROLL, type Generator, type Heard, type Made, type Note } from "./generate.ts";
 
 export { ECHO_FEEDBACK, ECHO_GAP, ECHOES, ROLL };
 
@@ -53,6 +56,19 @@ const ECHO_OUT = echoGenerator(ECHO_OUT_GAP);
 /** A note rolling, and what it was given last (its target, owner and strength). */
 interface Rolling extends Note {
   readonly act: Act;
+  /** Beats between its repeats. */
+  readonly rate: number;
+}
+
+/** What one thing is given: a roll's length in beats, and an echo's gap in beats with how strong each echo is of the one before. */
+export interface Given {
+  readonly roll?: number;
+  readonly echo?: { readonly gap: number; readonly fade: number };
+}
+
+/** An act to echo, and how. */
+interface Echoed extends Heard {
+  readonly gen: Generator;
 }
 
 export interface Fx {
@@ -60,80 +76,105 @@ export interface Fx {
   /** Rolling, at this length in beats; undefined, not. */
   roll: number | undefined;
   /** What Echo has heard and still echoes. */
-  readonly echoed: Heard[];
+  readonly echoed: Echoed[];
   /** What Echo Out was given and still echoes. */
   readonly out: Heard[];
   /** What rolls, by target and owner. */
   readonly rolling: Map<string, Rolling>;
-  /** Holds whose starts were echoed, by target and owner: their stops echo too, even once echo is off. */
-  readonly echoing: Set<string>;
+  /** Holds whose starts were echoed, by target and owner, and how: their stops echo the same way, even once echo is off or changed. */
+  readonly echoing: Map<string, Generator>;
   /** Up to where on the shared clock the generators have been asked. */
   asked: number;
-  /** Echo only what this lets through (the pad's zones touched with Echo held); missing, everything. */
-  echoOnly?: (target: Target) => boolean;
-  /** Roll only what this lets through; missing, everything. */
-  rollOnly?: (target: Target) => boolean;
+  /**
+   * What single things are given (the pad's sounds, each with its own roll and
+   * echo), beside what is on for everything. A roll given here repeats a
+   * loop's hits too, each until the next; `retune` after it changes.
+   */
+  given?: (target: Target) => Given | undefined;
 }
 
 export function createFx(): Fx {
-  return { echo: false, roll: undefined, echoed: [], out: [], rolling: new Map(), echoing: new Set(), asked: -Infinity };
+  return { echo: false, roll: undefined, echoed: [], out: [], rolling: new Map(), echoing: new Map(), asked: -Infinity };
 }
 
 const keyOf = (target: Target, owner: string) =>
   "entity" in target ? `e\u0000${target.entity}\u0000${target.input}\u0000${owner}` : `s\u0000${target.source}\u0000${owner}`;
 
+/** How long `target`'s repeats are under `owner`, or undefined: it does not roll. */
+const rateFor = (fx: Fx, target: Target, owner: string): number | undefined =>
+  // Rolled as everything is, loops roll on their own (`rollOf` in ./loop.ts); only what the person does repeats here.
+  fx.given?.(target)?.roll ?? (isLoopOwner(owner) ? undefined : fx.roll);
+
 /** Hear an act just done at `now`: echo it, and roll it, as the effects are. */
 export function hear(fx: Fx, act: Act, now: number): void {
   if (act.effect === true) return;
+  hearEcho(fx, act, now);
+  hearRoll(fx, act, now);
+}
+
+/** Echo an act done at `now`, if it is to echo: one done before too, whose echoes still to come then come. */
+export function hearEcho(fx: Fx, act: Act, now: number): void {
   const key = keyOf(act.target, act.owner);
   const hold = "entity" in act.target;
   // A source's stop is not echoed: it would stop the echoes of its start.
-  const echoOn = fx.echo && (fx.echoOnly?.(act.target) ?? true);
-  const echoes = act.down ? echoOn : hold && fx.echoing.has(key);
+  const echo = fx.given?.(act.target)?.echo;
+  const on = echo !== undefined ? echoGenerator(echo.gap, echo.fade) : fx.echo ? ECHO : undefined;
+  // A hold keeps the echo it started with, so its stop's echoes land with its start's.
+  const gen = hold ? (act.down && on === undefined ? undefined : (fx.echoing.get(key) ?? (act.down ? on : undefined))) : act.down ? on : undefined;
   if (hold) {
-    if (act.down && echoOn) fx.echoing.add(key);
+    if (act.down && gen !== undefined) fx.echoing.set(key, gen);
     else if (!act.down) fx.echoing.delete(key);
   }
-  if (echoes) fx.echoed.push({ act, at: now });
-  // Loops roll on their own; only what the person does now repeats here.
-  if (fx.roll !== undefined && !isLoopOwner(act.owner) && (fx.rollOnly?.(act.target) ?? true)) {
+  if (gen !== undefined) fx.echoed.push({ act, at: now, gen });
+}
+
+/** Roll an act done at `now`, if it is to roll: one done before too, whose repeats then join in on its own time. */
+export function hearRoll(fx: Fx, act: Act, now: number): void {
+  const key = keyOf(act.target, act.owner);
+  const hold = "entity" in act.target;
+  const rate = rateFor(fx, act.target, act.owner);
+  if (rate !== undefined) {
     const note = fx.rolling.get(key);
     const value = act.value ?? 1;
     // Given again while down is a change of strength: kept for the next repeat, in the same time.
     if (act.down && note !== undefined && hold) fx.rolling.set(key, { ...note, act, values: [...note.values, { at: now, value }] });
     // A sound started again starts its repeats again from here.
-    else if (act.down) fx.rolling.set(key, { target: act.target, owner: act.owner, start: now, values: [{ at: now, value }], act });
+    else if (act.down) {
+      // A loop's hit rolls until its next, whichever slice of the sound that is.
+      if (!hold && isLoopOwner(act.owner)) for (const [k, n] of fx.rolling) if (n.owner === act.owner && soundOf(n.target) === soundOf(act.target)) fx.rolling.delete(k);
+      fx.rolling.set(key, { target: act.target, owner: act.owner, start: now, values: [{ at: now, value }], act, rate });
+    }
     else if (hold) fx.rolling.delete(key);
   }
 }
+
+/** A source's sound, whichever slice of it: "sound:a" for "sound:a#2". */
+const soundOf = (target: Target): string | undefined => ("source" in target ? target.source.split("#")[0] : undefined);
 
 /** The acts due by `now`, with when each was due: echoes come, and repeats turn off and on. */
 export function dueTimed(fx: Fx, now: number): Made[] {
   const from = fx.asked;
   fx.asked = now;
-  const echoes = [...generate(ECHO, { heard: fx.echoed }, from, now), ...generate(ECHO_OUT, { heard: fx.out }, from, now)].sort((a, b) => a.at - b.at);
+  const echoes = [...fx.echoed.flatMap((h) => generate(h.gen, { heard: [h] }, from, now)), ...generate(ECHO_OUT, { heard: fx.out }, from, now)].sort((a, b) => a.at - b.at);
   const made: Made[] = [...echoes];
-  if (fx.roll !== undefined) {
-    const roll = rollGenerator(fx.roll);
-    for (const note of fx.rolling.values()) {
-      for (const m of generate(roll, { notes: [note] }, from, now)) {
-        // What a repeat gives is what the person gave last; a sound repeats by starting again.
-        const { act } = note;
-        made.push({ at: m.at, act: { ...act, down: m.act.down, effect: true } });
-      }
+  for (const note of fx.rolling.values()) {
+    for (const m of generate(rollGenerator(note.rate), { notes: [note] }, from, now)) {
+      // What a repeat gives is what the person gave last; a sound repeats by starting again.
+      const { act } = note;
+      made.push({ at: m.at, act: { ...act, down: m.act.down, effect: true } });
     }
   }
   // What can make nothing more is forgotten.
-  prune(fx.echoed, ECHO, now);
-  prune(fx.out, ECHO_OUT, now);
+  prune(fx.echoed, (h) => h.gen, now);
+  prune(fx.out, () => ECHO_OUT, now);
   return made;
 }
 
 /** The acts due by `now`. */
 export const due = (fx: Fx, now: number): Act[] => dueTimed(fx, now).map((m) => m.act);
 
-const prune = (heard: Heard[], gen: ReturnType<typeof echoGenerator>, now: number) => {
-  for (let i = heard.length - 1; i >= 0; i--) if (!makesAfter(gen, heard[i]!, now)) heard.splice(i, 1);
+const prune = <H extends Heard>(heard: H[], gen: (h: H) => Generator, now: number) => {
+  for (let i = heard.length - 1; i >= 0; i--) if (!makesAfter(gen(heard[i]!), heard[i]!, now)) heard.splice(i, 1);
 };
 
 /**
@@ -142,15 +183,23 @@ const prune = (heard: Heard[], gen: ReturnType<typeof echoGenerator>, now: numbe
  * by the roll, so what the person holds is still held.
  */
 export function setRoll(fx: Fx, length: number | undefined): Act[] {
-  const was = fx.roll;
   fx.roll = length;
-  if (length !== undefined) return [];
+  return retune(fx);
+}
+
+/**
+ * What things are given has changed: what repeats goes on at its new length,
+ * and what rolls no more is handed back as `setRoll` does (the acts returned).
+ */
+export function retune(fx: Fx): Act[] {
   const acts: Act[] = [];
-  if (was !== undefined) {
-    const roll = rollGenerator(was);
-    for (const note of fx.rolling.values()) if ("entity" in note.target && offAt(roll, note, fx.asked)) acts.push({ ...note.act, down: true, effect: true });
+  for (const [key, note] of [...fx.rolling]) {
+    const rate = rateFor(fx, note.target, note.owner);
+    if (rate === undefined) {
+      if ("entity" in note.target && offAt(rollGenerator(note.rate), note, fx.asked)) acts.push({ ...note.act, down: true, effect: true });
+      fx.rolling.delete(key);
+    } else if (rate !== note.rate) fx.rolling.set(key, { ...note, rate });
   }
-  fx.rolling.clear();
   return acts;
 }
 
@@ -161,6 +210,16 @@ export function setRoll(fx: Fx, length: number | undefined): Act[] {
  */
 export function endRepeat(fx: Fx, target: Target, owner: string): void {
   fx.rolling.delete(keyOf(target, owner));
+}
+
+/** Stop rolling everything done by owners starting with `prefix`: a loop muted or taken away. */
+export function endRepeats(fx: Fx, prefix: string): void {
+  for (const [key, note] of [...fx.rolling]) if (note.owner.startsWith(prefix)) fx.rolling.delete(key);
+}
+
+/** The echoes still to come of sounds `match` picks are not made. A hold's always are: its stop's echo must follow its start's. */
+export function forgetEchoes(fx: Fx, match: (target: Target) => boolean): void {
+  for (let i = fx.echoed.length - 1; i >= 0; i--) if ("source" in fx.echoed[i]!.act.target && match(fx.echoed[i]!.act.target)) fx.echoed.splice(i, 1);
 }
 
 /**
@@ -177,19 +236,19 @@ export function echoOut(fx: Fx, acts: readonly { act: Act; at: number }[]): void
 
 /** Whether echoes of acts by owners starting with `prefix` are still to come. */
 export const pending = (fx: Fx, prefix: string): boolean =>
-  fx.echoed.some((h) => h.act.owner.startsWith(prefix) && makesAfter(ECHO, h, fx.asked)) ||
+  fx.echoed.some((h) => h.act.owner.startsWith(prefix) && makesAfter(h.gen, h, fx.asked)) ||
   fx.out.some((h) => h.act.owner.startsWith(prefix) && makesAfter(ECHO_OUT, h, fx.asked));
 
 /** Whether an act is done now: a hold's change of strength waits while a roll has it let go. */
 export function passes(fx: Fx, act: Act): boolean {
-  if (act.effect === true || !act.down || !("entity" in act.target) || fx.roll === undefined) return true;
+  if (act.effect === true || !act.down || !("entity" in act.target)) return true;
   const note = fx.rolling.get(keyOf(act.target, act.owner));
-  return note === undefined || !offAt(rollGenerator(fx.roll), note, fx.asked);
+  return note === undefined || !offAt(rollGenerator(note.rate), note, fx.asked);
 }
 
 /** How many acts the echoes still have to give. */
 export const waiting = (fx: Fx): number =>
-  [...generate(ECHO, { heard: fx.echoed }, fx.asked, Infinity), ...generate(ECHO_OUT, { heard: fx.out }, fx.asked, Infinity)].length;
+  [...fx.echoed.flatMap((h) => generate(h.gen, { heard: [h] }, fx.asked, Infinity)), ...generate(ECHO_OUT, { heard: fx.out }, fx.asked, Infinity)].length;
 
 /** What repeats under the roll now. */
 export const rolling = (fx: Fx): Target[] => [...fx.rolling.values()].map((note) => note.target);

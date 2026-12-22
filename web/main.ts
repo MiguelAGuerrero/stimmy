@@ -430,7 +430,6 @@ let lanesShown = { name: "", lanes: "" };
     options.label = label;
     for (const [name, entry] of entries) {
       const option = new Option(entry.label, name, false, name === sceneName);
-      option.title = entry.about;
       options.append(option);
     }
     pick.append(options);

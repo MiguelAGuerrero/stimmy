@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createActs, type Act } from "../web/acts.ts";
 import { createHand } from "../web/ui/hand.ts";
-import { createFx, due, endRepeat, ECHO_FEEDBACK, ECHO_GAP, ECHOES, echoColour, hear, passes, rolling, ROLL, setRoll, waiting } from "../web/sources/fx.ts";
-import { advance, close, play, record, reshape, rollOf, startRecording, type Loop } from "../web/sources/loop.ts";
+import { createFx, due, dueTimed, endRepeat, endRepeats, ECHO_FEEDBACK, ECHO_GAP, ECHOES, echoColour, hear, passes, retune, rolling, ROLL, setRoll, waiting } from "../web/sources/fx.ts";
+import { advance, close, marksOf, play, record, reshape, rollOf, startRecording, type Loop } from "../web/sources/loop.ts";
 
 const hold = (down: boolean, value?: number, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner, ...(value === undefined ? {} : { value }) });
 const pad = (down: boolean): Act => ({ target: { source: "sound:a" }, down, owner: "pad" });
@@ -216,26 +216,59 @@ test("echo: each echo says which it is, and each further one is wetter and darke
   }
 });
 
-test("echo and roll held on some zones act on those zones alone", () => {
+test("given: each thing has its own roll and echo, and what is given nothing has none", () => {
   const fx = createFx();
-  fx.echo = true;
-  fx.echoOnly = (target) => "entity" in target && target.entity === "circle";
+  fx.given = (target) => ("entity" in target ? (target.entity === "circle" ? { echo: { gap: 0.75, fade: 0.35 } } : undefined) : { roll: 0.5 });
   hear(fx, { target: { entity: "circle", input: "hit" }, down: true, owner: "pad 1" }, 0);
   hear(fx, { target: { entity: "ring", input: "hit" }, down: true, owner: "pad 2" }, 0);
-  const echoed = due(fx, 10);
-  assert.ok(echoed.length > 0);
-  assert.ok(echoed.every((act) => "entity" in act.target && act.target.entity === "circle"));
-  setRoll(fx, 0.25);
-  fx.rollOnly = (target) => "source" in target;
+  const echoed = dueTimed(fx, 10);
+  assert.deepEqual(echoed.map((m) => m.at), [0.75, 1.5]);
+  assert.ok(echoed.every(({ act }) => "entity" in act.target && act.target.entity === "circle"));
   hear(fx, { target: { entity: "circle", input: "note" }, down: true, owner: "pad 1" }, 10);
   hear(fx, { target: { source: "sound:bell" }, down: true, owner: "pad" }, 10);
   assert.deepEqual(rolling(fx).map((t) => ("source" in t ? t.source : "")), ["sound:bell"]);
+  const rolls = dueTimed(fx, 11).filter((m) => "source" in m.act.target).map((m) => m.at);
+  assert.deepEqual(rolls, [10.5, 11]);
+});
+
+test("given: a loop's hit rolls until its next, changes rate as it goes, and stops with its loop", () => {
+  const fx = createFx();
+  let roll: number | undefined = 0.5;
+  fx.given = () => (roll === undefined ? undefined : { roll });
+  due(fx, 0);
+  const hit = (slice: string): Act => ({ target: { source: `sound:a${slice}` }, down: true, owner: "loop 2 pad" });
+  hear(fx, hit("#0"), 0);
+  assert.equal(due(fx, 1).length, 2);
+  hear(fx, hit("#1"), 1);
+  assert.deepEqual(rolling(fx), [{ source: "sound:a#1" }], "the next slice takes over");
+  roll = 0.25;
+  assert.deepEqual(retune(fx), []);
+  assert.equal(due(fx, 2).length, 4);
+  endRepeats(fx, "loop 2 ");
+  assert.equal(fx.rolling.size, 0);
+  hear(fx, hit(""), 2);
+  roll = undefined;
+  retune(fx);
+  assert.equal(fx.rolling.size, 0, "given no more");
+});
+
+test("given: a hold let go by its roll is handed back when the roll is taken off; its echoes keep the gap it started with", () => {
+  const fx = createFx();
+  let gap = 0.5;
+  let roll: number | undefined = 1;
+  fx.given = () => ({ ...(roll === undefined ? {} : { roll }), echo: { gap, fade: 0.2 } });
+  hear(fx, hold(true), 0);
+  assert.equal(due(fx, 0.6).filter((a) => a.owner === "pointer 1" && !a.down).length, 1);
+  roll = undefined;
+  assert.deepEqual(brief(retune(fx)), ["down pointer 1"]);
+  gap = 1;
+  hear(fx, hold(false), 0.7);
+  assert.deepEqual(dueTimed(fx, 5).map((m) => [m.at, m.act.down]), [[1.2, false]]);
 });
 
 test("roll kept on one zone: only what it lets through repeats, and a sound's roll ends when its finger lifts", () => {
   const fx = createFx();
-  setRoll(fx, ROLL);
-  fx.rollOnly = (target) => "source" in target && target.source === "sound:kick";
+  fx.given = (target) => ("source" in target && target.source === "sound:kick" ? { roll: ROLL } : undefined);
   hear(fx, { target: { source: "sound:kick" }, down: true, owner: "pad" }, 0);
   hear(fx, { target: { source: "sound:snare" }, down: true, owner: "pad" }, 0);
   assert.equal(fx.rolling.size, 1);
@@ -249,4 +282,9 @@ test("roll kept on one zone: only what it lets through repeats, and a sound's ro
   endRepeat(fx, { source: "sound:kick" }, "pad");
   assert.equal(fx.rolling.size, 0);
   assert.deepEqual(until(ROLL * 4), []);
+});
+
+test("a loop's ring marks every hit of a sound, though a sound gives no stop", () => {
+  const hit = (at: number) => ({ ...pad(true), at });
+  assert.deepEqual(marksOf([hit(0), hit(1), hit(3)], 4).map((m) => m.from), [0, 0.25, 0.75]);
 });

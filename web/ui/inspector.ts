@@ -132,7 +132,6 @@ function wordLabel(input: string, parameter: boolean, about?: string): HTMLEleme
   const mark = icon(parameter ? "param" : shapeIcon(word?.shape));
   const label = el("span", "word", mark, el("span", "", input));
   if (!parameter && word !== undefined) mark.style.color = SHAPE_COLOURS[word.shape];
-  label.title = parameter ? about ?? "one of its parameters" : word?.meaning ?? "only this entity's";
   return label;
 }
 
@@ -261,7 +260,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   if (hooks.parentLabel !== undefined) parts.append(el("span", "", `in ${hooks.parentLabel}`));
   if (hooks.group !== undefined) {
     const watching = el("span", "", `watching ${hooks.group.watching}`);
-    watching.title = `Edits change all ${hooks.group.count} copies; moving it moves them all. Tap a copy in the scene to watch it.`;
+    watching.title = `${hooks.group.count} copies`;
     parts.append(watching);
   }
   header.append(el("span", "entity-glyph", icon("entity")), el("div", "", el("h3", "entity-name", hooks.label), parts));
@@ -291,7 +290,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       learn(name, undefined);
       hooks.change(definition, live.racks);
     });
-    const banner = el("div", "learn-banner", icon("learn"), el("span", "", "Map ", el("b", "", wordName(learnUse.use.map)), ": tap what it changes"), done);
+    const banner = el("div", "learn-banner", icon("learn"), el("span", "", "Map ", el("b", "", wordName(learnUse.use.map)), " to"), done);
     banner.setAttribute("role", "status");
     container.append(banner);
   }
@@ -395,7 +394,6 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const knob = knobOf.get(property);
     let held = false;
     if (knob !== undefined && knob.channels === undefined) {
-      chip.title += ". Hold to move it by an amount instead";
       onHold(chip, () => {
         held = true;
         const before = { definition, racks: live.racks };
@@ -464,7 +462,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const named = el("button", "link-name", icon(expressionIcon(use.behaviour)), el("span", "", rack));
     named.type = "button";
     named.style.setProperty("--c", colour(rack));
-    named.title = `${rack}: tap to open it; hold to switch between moving it by an amount and setting it`;
+    named.title = rack;
     let held = false;
     named.addEventListener("click", (event) => {
       event.preventDefault();
@@ -477,7 +475,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       const made = toSet(definition, live.racks, rack, knob, (input) => wordOf(input)?.shape);
       if (typeof made === "string") return hooks.announce?.(made);
       const refused = hooks.change(made.definition, made.racks);
-      hooks.announce?.(refused ?? `${rack} now sets ${knob.label}: hold its name again to move it by an amount`, refused === undefined ? before : undefined);
+      hooks.announce?.(refused ?? `${rack} now sets ${knob.label}`, refused === undefined ? before : undefined);
     });
     // Either way of zero, out to twice the rest of a length, or its range (`amountSpan`); a colour's mix from 0 to 1.
     const span = tag.mixes ? 1 : amountSpan(knob, tag.amount);
@@ -586,7 +584,6 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
           tag.chip.classList.toggle("quiet", most < 1e-6);
         });
       }
-      if (knob !== undefined && groups.length === 0) body.append(el("p", "lane-hint", "Nothing moves it. Tap ", icon("link"), " then a driver below the scene."));
     };
     const setLaneOpen = (on: boolean) => {
       element.classList.toggle("open", on);
@@ -769,7 +766,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   let addFolder: HTMLElement | undefined;
   const addButton = el("button", "filter add-components", icon("add"), "Add");
   addButton.type = "button";
-  addButton.title = "Add shapes, arrangements and compositions from the library";
+  addButton.title = "Add";
   addButton.addEventListener("click", () => {
     filter = "all";
     search = "";
@@ -922,7 +919,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       built.element.dataset.arrangement = group!;
     }
     built.element.dataset.component = component;
-    built.head.title = `${kind}: ${componentDescription(kind, hooks.registry)}`;
+    built.head.title = kind;
     // Its arm button: the whole shape, what a driver usually moves on it (as a touch on it in the scene).
     const arm = iconButton("link", root !== undefined ? `Link ${group}: tap a driver, then choose what it moves` : `Link ${component}: arm the whole shape, then tap a driver`, "arm");
     arm.setAttribute("aria-pressed", String(isArmed(target)));
@@ -969,7 +966,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   for (const [arrangement, root] of Object.entries(definition.arrangements ?? {})) {
     if (grouped.has(arrangement)) continue;
     const id = `arr:${arrangement}`;
-    const built = buildFolder(id, "arrange", arrangement, false, { line: arrangementLine(arrangement, root, definition), title: "An arrangement: copies placed by formulas, made when the scene is made" });
+    const built = buildFolder(id, "arrange", arrangement, false, { line: arrangementLine(arrangement, root, definition) });
     built.element.classList.add("arrangement-folder");
     built.element.dataset.arrangement = arrangement;
     addBin(built.head, arrangement, `Remove ${arrangement}`);
@@ -1062,7 +1059,6 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       if (wired.length > 0) built.body.append(el("p", "hint", ...wired));
     }
     if (pads.childElementCount === 0) pads.remove();
-    else pads.title = `Or touch the ${hooks.label} in the scene; keys F holds and J taps`;
     list.append(built.element);
     folders.push({ element: built.element, id: "foot:inputs", sections: [], sectionsCount: 0, foot: true });
   }
@@ -1074,7 +1070,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       const row = el("li", "", route.text);
       if (route.live !== undefined) {
         const count = el("span", "count");
-        count.title = "Live now, of how many it can have";
+        count.title = "Live now";
         row.append(" ", count);
         let shown = "";
         const read = route.live;
@@ -1274,7 +1270,6 @@ function drawTrace(canvas: HTMLCanvasElement, trace: Trace, least: number, ink: 
 /** A pad for an input given by gesture: held while pressed, by each finger, and by the keyboard. */
 function padFor(input: string, hooks: InspectorHooks, updates: ((live: LiveEntity) => void)[]): HTMLElement {
   const pad = el("button", "pad", icon(shapeIcon(wordOf(input)?.shape)), input);
-  pad.title = wordOf(input)?.meaning ?? "";
   pad.type = "button";
   pad.setAttribute("aria-label", `${input} pad: hold to give ${input}`);
   pad.setAttribute("aria-pressed", "false");

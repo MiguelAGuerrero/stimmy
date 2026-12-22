@@ -85,7 +85,7 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
     glyph.append(icon("entity"));
     pick.append(glyph, el("span", "label", label));
     if (group !== undefined) {
-      pick.title = `${group.copies.length} copies, running as one: edits change them all`;
+      pick.title = `${group.copies.length} copies`;
       if (name === selected) pick.append(el("span", "count", live.label ?? name));
     }
     pick.addEventListener("click", () => hooks.select(name));

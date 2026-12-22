@@ -2584,7 +2584,6 @@ Adding a layout made twelve dots on it; it now makes an empty path, its slots ho
 
 Checked: type check, 543 tests (an empty path's slots, filling, nesting, moving in, fitting), build. On an emulated iPhone 13: a ring added, 12 slots; filled with a spiral, 72 slots and twelve small spirals; filled with a star; a line added and the ring moved into it, line ×864, holds ring ×12 › spiral ×6 › star; no page errors.
 
-
 ### Step 175: every nested path a level, filled beside what it holds; a removed group's guide cleared (the owner: "Nested paths don't have the ability to be filled", a path already holding a path; "when deleting a path, it doesn't update the preview")
 
 The focus bar's levels take a path inside a group (`inner`, the names down to it): its chips (count, steps, ＋ Apply), its holds row, its Fill, its bin, its copies ringed. Fill adds beside what each copy holds, so a ring's copies can hold a spiral and a star; a shape held opens Change, with Take it off. A deleted group's guide stayed drawn: the overlay was cleared only when its key said something was drawn, and a rebuild forgets the key; it now clears what is there. See `docs/path-plan.md`, "Filling a path".
@@ -2733,6 +2732,45 @@ Checked: type check, 575 tests, build. On an emulated iPhone 13: pulse, breathes
 Gone: the notes under a path, `along`, tapping copies in and out, and groups on a composition. The banner while linking names only what is picked and what is wanted: "pulse → …", "… → turn". Errors stay.
 
 Checked: type check, 575 tests, build, and linking from both ends on an emulated iPhone 13.
+
+### Step 191: no explanatory text (the owner: "Remove the explanatory text. The UI should make it self evident")
+
+Hints, instructions and descriptions are gone from the sounds, the sound editor, the synthesizer, Even out, kits, the Inspector, the Graph and the focus bar. Names, values, refusals and warnings that something may be lost stay, and so do the names screen readers hear; what an entry or a mode does is now its `ariaDescription`, not a tooltip. A tooltip is a short name, with its key where it has one. **From here on, a new control is made clear by its shape, not by a line under it.**
+
+Where a control leaned on its text, the control changed:
+
+- **The scene, nothing chosen**: the shapes on it are chips beside ＋ Add, so what can be edited is there to tap (`web/ui/focus.ts`).
+- **An empty lane** in the sound editor shows, dashed, what goes in it, a beat, a hold with its handles or a line through points, with a plus on it (`ghost`, `web/ui/clip-editor.ts`). The recording pad shows the marks for a beat and a hold.
+- **A note** in the synthesizer has a grip at its end; the shot's pad is a play button.
+- **A kit with no sounds** offers Import, Make one and Library in place of a sentence.
+- **Sound waiting for a touch** is a crossed-out speaker in Play.
+- **Cut away the rest** is now Delete outside trim.
+
+Loop, Roll, Echo, Mix and the loop editor are done with their own rework.
+
+Checked: type check, tests, build; every panel above on an emulated iPhone 13, with no page errors.
+
+### Step 192: Roll and Echo on the zone in hand, heard as they are set; a loop drawn as it is caught (the owner: "Rework the loop, roll, echo sfx. The user flow has too much friction"; what slows them: "Setting them up and getting feedback"; "Remove the explanatory text. The UI should make it self evident")
+
+Before, Roll took a tap to arm it, taps on zones that played nothing while they were picked, then Done, then a press to hear it, with no rate to set. A loop said only "caught" until it closed. Replaces step 151's arming.
+
+- **In hand** (`web/ui/looper.ts`): the zone played last is outlined, and Roll and Echo act on it. Tapped, an effect stays on that zone until tapped again; held, only while held, on zones played meanwhile too.
+- **Heard at once** (`audition`): with nothing playing on the zone, it is played for it, a beat of a roll or one hit and its echoes. Its loop, if it has one, takes the effect from its last hit on.
+- **Settings, new, per zone:** a roll every 1/2, 1/3, 1/4 or 1/8 beat; an echo 1/4, 1/2, 3/4 or 1 beat apart, with a short, medium or long tail. They float over the pad as pictures drawn to scale, and each touched is heard. The same pictures are on the buttons and on the zone, where they light at each repeat.
+- **The engine** (`web/sources/fx.ts`): `Fx.given` says what each thing is given, in place of `rollOnly` and `echoOnly`; `retune` applies a change as it plays. A zone's roll repeats each of its loop's hits until the next, where before the loop became its next quarter beat over and over, which was silence if that quarter was empty. Mix's Roll is still that beat repeat, on everything.
+- **● Loop:** a red dot, a square while it catches: tap, play, tap (holding works as before). Each zone played draws its ring as it would close now, with its hits, length and playhead, at the tempo the first loop would set (`wouldLoop`).
+- **Rings:** a sound's loop marks every hit, where only the first was drawn (`marksOf`); a ring fits its zone's height, with its length in its middle.
+- **Text gone** from the pad, Mix and the loop editor: hints, instructions, small print. Names, values and labels for screen readers stay. A zone's own ⋯ went too: the row's ⋯ opens Mix on the loop in hand.
+
+Checked: type check, tests (4 new, and the 20 random sessions held to the old effects), build. On an emulated iPhone 13, counting the sounds started: a roll tried, its rate changed, a rolled zone pressed and lifted, an echo and its long tail, Roll held, a loop caught and rolled; Roll and ● Loop held by one finger with another playing; a ring dragged off, with Undo. Looked at on an iPhone SE and on its side. Not tried on a real phone.
+
+### Step 193: drives pushes smoothly from one hold to the next (the owner: "Drives is abrupt between hold events")
+
+- **The fault**: a finger gives a tap as it lands and a hold a quarter of a second later. The tap's whole shove landed in one step, then nothing pushed until the hold did, so each new hold was a jump in speed, a sag, then a push.
+- **`eases`**, a building block: goes after what it is given, a share of the way each step, and sums to the same. `drives` eases its push twice, a tap's shove with it, so the shove's force dies away as the hold's comes on: one steady push. Same speeds reached as before, about a quarter of a second later.
+- Measured over three touches in a row at full strength: the most the speed changes in one step (1/120 s) went from 0.50 to 0.01.
+
+Checked: type check, 579 tests (one new: held, let go and held again), build; on an emulated iPhone 13, a gear linked to drives and held three times in a row, no page errors.
 
 ## Not built yet, or open
 

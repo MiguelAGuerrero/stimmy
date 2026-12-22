@@ -151,7 +151,6 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
   const badge = el("span", "badge", icon(shapeIcon(shape)));
   const what = el("span", "what", el("b", "", wordName(use.map)), line);
   const modeBadge = el("span", "mode-badge", mode);
-  modeBadge.title = MODE_TITLES[mode];
   const toggle = el("input", "switch");
   toggle.type = "checkbox";
   toggle.checked = running;
@@ -196,7 +195,7 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
     for (const m of MODES) {
       const button = el("button", "", m);
       button.type = "button";
-      button.title = MODE_TITLES[m];
+      button.ariaDescription = MODE_TITLES[m];
       button.setAttribute("role", "radio");
       button.setAttribute("aria-checked", String(m === mode));
       button.addEventListener("click", () => m !== mode && set({ ...use, mode: m }));
@@ -218,7 +217,7 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
           return undefined;
         },
       });
-      control.element.title = title;
+      control.element.ariaDescription = title;
       numbers.append(control.element);
     };
     number("glide", use.glide ?? 0, "s", "how long each target takes to reach a new value");
@@ -288,7 +287,7 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
     }
     const learnButton = el("button", "reset learn-button", icon("learn"), "Learn");
     learnButton.type = "button";
-    learnButton.title = "Tap the properties it should change";
+    learnButton.title = "Learn";
     learnButton.addEventListener("click", () => {
       learn(context.name, mapping);
       commit(live.definition);
@@ -334,7 +333,7 @@ export function addMapping(context: MappingContext): HTMLElement {
     const chip = el("button", "chip", icon(shapeIcon(shape)), wordName(input));
     chip.style.color = SHAPE_COLOURS[shape];
     chip.type = "button";
-    chip.title = wordOf(input)?.meaning ?? input;
+    chip.ariaDescription = wordOf(input)?.meaning ?? input;
     chip.addEventListener("click", () => {
       const name = freshMappingName(live.definition, input);
       context.setOpen("+mapping", false);
@@ -360,7 +359,7 @@ export function feedRowsOf(live: LiveEntity, registry: Registry): HTMLElement[] 
     const badge = el("span", "badge", icon(shapeIcon(shape)));
     const item = el("div", "feed-row", badge, el("span", "what", el("b", "", row.causes.length === 0 ? "nothing" : row.causes.map(wordName).join(" + ")), line), el("span", "mode-badge quiet", "feed"));
     item.style.setProperty("--c", SHAPE_COLOURS[shape]);
-    item.title = `${row.parts.map((p) => p.label).join(", ")} → ${row.parameter}: a feed into one of its parameters, edited in the Graph`;
+    item.title = `${row.parts.map((p) => p.label).join(", ")} → ${row.parameter}`;
     return item;
   });
 }
