@@ -153,35 +153,35 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     <div class="clip-body">
     <div class="mark-bar" role="toolbar" aria-label="Sound editor">
       <div role="group" class="transport-tools" aria-label="Transport">
-        ${tool("play", "play", "Play", "Play the selection, or from the cursor (Space)")}
-        ${tool("speed", "1×", "Speed", "Playback speed in the editor: 1×, ½×, ¼×, to place marks precisely (slower is lower, as tape)")}
-        ${tool("loop-toggle", "loop", "Loop", "Loop: when it ends it plays again from the start, its marks with it, until stopped; its pad starts and stops it", true)}
+        ${tool("play", "play", "Play", "Play (Space)")}
+        ${tool("speed", "1×", "Speed", "Speed")}
+        ${tool("loop-toggle", "loop", "Loop", "Loop", true)}
       </div>
       <div role="group" class="wave-tools" aria-label="Tools">
-        ${tool("select-tool", "select", "Select", "Select tool: drag across the wave to select a part", true)}
-        ${tool("hand-tool", "hand", "Hand", "Hand tool: drag the wave to scroll", true)}
+        ${tool("select-tool", "select", "Select", "Select", true)}
+        ${tool("hand-tool", "hand", "Hand", "Hand", true)}
       </div>
       <div role="group" class="edit-tools" aria-label="Edit">
         ${tool("undo", "undo", "Undo", "Undo (Ctrl+Z)")}
         ${tool("redo", "redo", "Redo", "Redo (Ctrl+Shift+Z)")}
-        ${tool("clear-all", "clear", "Clear all", "Clear all edits: marks, levels, markers and trim (Undo brings them back)")}
+        ${tool("clear-all", "clear", "Clear all", "Clear all edits")}
       </div>
       <div role="group" class="place-tools" aria-label="Place">
-        ${tool("levels-toggle", "level", "Levels", "Show the level lanes", true)}
-        ${tool("add-point", "add", "Add point", "Add a point to the level at the cursor or playhead")}
-        ${tool("marker", "flag", "Marker", "Add a time marker at the playhead or cursor, or take away the one there (M)")}
-        ${tool("snap", "magnet", "Snap", "Snap to markers: beats, hold edges, level points and trim handles dragged near a marker land on it", true)}
+        ${tool("levels-toggle", "level", "Levels", "Levels", true)}
+        ${tool("add-point", "add", "Add point", "Add point")}
+        ${tool("marker", "flag", "Marker", "Marker (M)")}
+        ${tool("snap", "magnet", "Snap", "Snap to markers", true)}
       </div>
       <div role="group" class="zoom-tools" aria-label="Zoom">
         ${tool("out", "zoomOut", "Zoom out", "Zoom out")}
         ${tool("in", "zoomIn", "Zoom in", "Zoom in")}
-        ${tool("fit", "fit", "Fit", "Zoom to fit the whole sound")}
+        ${tool("fit", "fit", "Fit", "Fit")}
       </div>
       <div role="group" class="job-actions" aria-label="Actions">
-        ${tool("wand", "wand", "Find beats", "Find beats: put beats where the sound hits, from its loudness")}
-        ${tool("record", "record", "Record", "Record marks by playing along", true)}
-        ${tool("trim", "trim", "Trim", "Trim to selection: only the selected part plays; the rest is kept, to widen it again")}
-        ${tool("trim-silence", "silence", "Silence", "Trim silence: narrow the part to the sound within its quiet start and end")}
+        ${tool("wand", "wand", "Find beats", "Find beats")}
+        ${tool("record", "record", "Record", "Record marks", true)}
+        ${tool("trim", "trim", "Trim", "Trim to selection")}
+        ${tool("trim-silence", "silence", "Silence", "Trim silence")}
       </div>
     </div>
     <div class="selection-bar">
@@ -213,7 +213,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       <span class="lane-name span-name" style="grid-row: 3" aria-hidden="true">${glyph(SPAN)} ${labelOf(SPAN)}</span>
       ${LEVELS.map((word, i) => `<span class="lane-name level-name" style="grid-row: ${4 + i}" hidden aria-hidden="true">${glyph(word)} ${labelOf(word)}</span>`).join("")}
     </div>
-    <button type="button" class="record-pad" hidden>Touch for a beat, hold for a hold</button>
+    <button type="button" class="record-pad" aria-label="Touch for a beat, hold for a hold" hidden>${glyph(MOMENT)} ${labelOf(MOMENT)}<span class="or"></span>${glyph(SPAN)} ${labelOf(SPAN)}</button>
     <div class="detail" hidden></div>
     <ol class="mark-list visually-hidden" aria-label="The marks"></ol>
     <p class="heard-line"></p>
@@ -253,7 +253,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const titleTools = document.createElement("div");
   titleTools.className = "title-tools";
   titleTools.innerHTML = `<button type="button" class="more" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">${iconMarkup("more")}</button>
-    <div class="more-menu" role="menu" hidden><button type="button" role="menuitem" class="silence-item">${iconMarkup("silence")}<span>Trim silence</span><small>The rest is kept</small></button><button type="button" role="menuitem" class="cut-rest-item">${iconMarkup("trim")}<span>Cut away the rest</span><small>Undo restores</small></button><button type="button" role="menuitem" class="clear-all-item">${iconMarkup("clear")}<span>Clear all edits</span><small>Undo restores</small></button></div>`;
+    <div class="more-menu" role="menu" hidden><button type="button" role="menuitem" class="silence-item">${iconMarkup("silence")}<span>Trim silence</span></button><button type="button" role="menuitem" class="cut-rest-item">${iconMarkup("trim")}<span>Delete outside trim</span></button><button type="button" role="menuitem" class="clear-all-item">${iconMarkup("clear")}<span>Clear all edits</span></button></div>`;
   const moreButton = titleTools.querySelector<HTMLButtonElement>(".more")!;
   const moreMenu = titleTools.querySelector<HTMLElement>(".more-menu")!;
   const clearItem = titleTools.querySelector<HTMLButtonElement>(".clear-all-item")!;
@@ -261,7 +261,6 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // Cut away the rest: the audio outside the trim, for good. Behind ⋯, away
   // from Trim, which keeps the rest.
   const cutItem = titleTools.querySelector<HTMLButtonElement>(".cut-rest-item")!;
-  cutItem.title = "Delete the audio, marks and levels outside the trim, for good. Undo brings them back until you choose another sound";
   const showMore = (on: boolean) => {
     moreMenu.hidden = !on;
     moreButton.setAttribute("aria-expanded", String(on));
@@ -284,7 +283,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   cutItem.addEventListener("click", () => {
     showMore(false);
     const part = record?.part;
-    if (part !== undefined) void trim(part.start, part.end, "Cut away the rest");
+    if (part !== undefined) void trim(part.start, part.end, "Deleted outside trim");
   });
   moreMenu.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -422,23 +421,23 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
    * what it will do there: beats where it hits, holds where it rings, or the
    * level traced (the follower). A direction lane has nothing to find.
    */
-  const WAND: Record<string, { label: string; tip: string } | undefined> = {
-    moment: { label: "Find beats", tip: "Find beats: put beats where the sound hits, from its loudness. Holds stay" },
-    span: { label: "Find holds", tip: "Find holds: put holds where the sound rings, from its loudness. Beats stay" },
-    level: { label: "Trace loudness", tip: "Trace loudness: draw this level from the sound's own loudness" },
+  const WAND: Record<string, { label: string } | undefined> = {
+    moment: { label: "Find beats" },
+    span: { label: "Find holds" },
+    level: { label: "Trace loudness" },
   };
   const showWand = (word: string) => {
     const it = WAND[shapeOf(word)];
     wandButton.hidden = it === undefined;
     if (it === undefined) return;
     setTool(wandButton, "wand", it.label);
-    wandButton.title = it.tip;
+    wandButton.title = it.label;
   };
   const showAdd = (word: string) => {
     const beat = shapeOf(word) === "moment";
     addPointButton.hidden = !beat && (!levelsShown || !LEVELS.includes(word));
     setTool(addPointButton, "add", beat ? "Add beat" : "Add point");
-    addPointButton.title = beat ? "Add a beat at the cursor or playhead (H)" : "Add a point to the level at the cursor or playhead";
+    addPointButton.title = beat ? "Add beat (H)" : "Add point";
   };
   let zoom = 0;
   /** Where the keyboard adds marks, in seconds. */
@@ -526,7 +525,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const before = record && undos.get(record.id)?.pop();
     if (record === undefined || before === undefined) return;
     restore(before, redos);
-    host.say(before.audio ? "Trim undone: the selection shows what was kept." : "Undone.");
+    host.say(before.audio ? "Trim undone." : "Undone.");
   };
   const redo = () => {
     const after = record && redos.get(record.id)?.pop();
@@ -657,7 +656,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     recordButton.setAttribute("aria-pressed", "true");
     pad.hidden = false;
     revealIn(pad);
-    host.say("Recording: play along on the pad, or with H and N. Your marks replace the old ones.");
+    host.say("Recording");
     const it = recording;
     // Recording along plays it once, looping or not: the marks are of one pass.
     await host.play(record, 0, finish, false, undefined, speed);
@@ -771,7 +770,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     host.say(
       set.part === undefined
         ? `${what}: all of it plays again.`
-        : `${what}: plays ${seconds(part.start)} to ${seconds(part.end)}. The rest is kept: drag a handle out and Trim to widen it, or ⋯ Cut away the rest to delete it for good.`,
+        : `${what}: plays ${seconds(part.start)} to ${seconds(part.end)}.`,
       undoAction(),
     );
   };
@@ -818,7 +817,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       part: undefined,
     });
     zoomTo(0);
-    host.say(`${what}: kept ${seconds(start)} to ${seconds(end)}, now ${seconds(length)} long; the rest is gone. Undo brings it back until you choose another sound.`, undoAction());
+    host.say(`${what}: kept ${seconds(start)} to ${seconds(end)}, now ${seconds(length)} long. Undo lasts until you choose another sound.`, undoAction());
   };
   trimButton.addEventListener("click", () => {
     if (selection !== undefined) narrow(selection.start, selection.end, "Trimmed");
@@ -957,7 +956,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (g?.id !== event.pointerId || record === undefined) return;
     waveGesture = undefined;
     if (g.moved) {
-      if (selection !== undefined) host.say(`Selected ${seconds(selection.start)} to ${seconds(selection.end)}: ✂ Trim keeps only this.`);
+      if (selection !== undefined) host.say(`Selected ${seconds(selection.start)} to ${seconds(selection.end)}.`);
       return;
     }
     if (event.type !== "pointerup") return;
@@ -1130,7 +1129,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     setTool(speedButton, SPEED_TEXT[speed]!, "Speed");
     speedButton.setAttribute("aria-label", `Speed ${SPEED_TEXT[speed]}`);
     speedButton.setAttribute("aria-pressed", String(speed !== 1));
-    host.say(speed === 1 ? "Playing at full speed." : `Playing at ${SPEED_TEXT[speed]} speed, lower as tape: marks land where you hear them.`);
+    host.say(speed === 1 ? "Playing at full speed." : `Playing at ${SPEED_TEXT[speed]} speed.`);
     // Playing, it goes on from where it is at the new speed.
     const playing = record && player.playing(record.id);
     if (record !== undefined && playing !== undefined && recording === undefined) void host.play(record, playing.position(), undefined, undefined, selection, speed);
@@ -1141,7 +1140,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const next = { ...record, loop: !record.loop };
     const playing = player.playing(record.id);
     host.save(next);
-    host.say(next.loop ? `${next.name} loops: it plays round until stopped, and its pad starts and stops it.` : `${next.name} plays once.`);
+    host.say(next.loop ? `${next.name} loops.` : `${next.name} plays once.`);
     // Playing, it goes on from where it is, looping now or not.
     if (playing !== undefined) void host.play(next, playing.position(), undefined, undefined, undefined, playing.rate);
   });
@@ -2181,13 +2180,48 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     g.clearRect(0, 0, w, h);
     return { g, w, h };
   };
-  /** What an empty lane is for, written in it where it shows. */
-  const hint = (g: CanvasRenderingContext2D, h: number, text: string) => {
-    g.fillStyle = "#ffffff70";
-    g.font = "13px system-ui, sans-serif";
-    g.textBaseline = "middle";
-    g.fillText(text, 10 + scroller.scrollLeft, h / 2);
-    g.textBaseline = "alphabetic";
+  /** What an empty lane takes, drawn in it dashed where it shows: a beat, a hold with its handles, or a line through points. */
+  const ghost = (g: CanvasRenderingContext2D, h: number, what: "beat" | "hold" | "point") => {
+    const x = scroller.scrollLeft + scroller.clientWidth / 2;
+    g.save();
+    g.strokeStyle = g.fillStyle = SHAPE_COLOURS[what === "beat" ? "moment" : what === "hold" ? "span" : "level"];
+    g.globalAlpha = 0.6;
+    g.lineWidth = 1.5;
+    g.setLineDash([4, 4]);
+    g.beginPath();
+    if (what === "beat") {
+      g.moveTo(x, 6);
+      g.lineTo(x, h - 16);
+      g.moveTo(x - 7, h - 4);
+      g.lineTo(x + 7, h - 4);
+      g.lineTo(x, h - 16);
+      g.closePath();
+    } else if (what === "hold") {
+      g.rect(x - 60, 6, 120, h - 12);
+      g.fillRect(x - 60, 6, 3, h - 12);
+      g.fillRect(x + 57, 6, 3, h - 12);
+    } else {
+      g.moveTo(x - 70, h * 0.75);
+      g.lineTo(x, h * 0.3);
+      g.lineTo(x + 70, h * 0.6);
+    }
+    g.stroke();
+    g.setLineDash([]);
+    // A plus on it: a touch adds one.
+    const [px, py] = what === "beat" ? [x + 20, h / 2] : what === "hold" ? [x, h / 2] : [x, h * 0.3];
+    g.beginPath();
+    g.arc(px, py, 9, 0, 2 * Math.PI);
+    g.globalAlpha = 1;
+    g.fillStyle = "#1c1f30";
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.moveTo(px - 4, py);
+    g.lineTo(px + 4, py);
+    g.moveTo(px, py - 4);
+    g.lineTo(px, py + 4);
+    g.stroke();
+    g.restore();
   };
   /**
    * Scroll so `t` shows, when zoomed (46.L1): the cursor to the middle, the
@@ -2335,8 +2369,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (record === undefined) return;
     const words = job === "wave" ? usedWords(record) : [focus];
     const by = host.heardBy(words).map(({ label }) => label);
-    heardLine.textContent = words.length === 0 ? "Nothing marked yet: pick a lane above to add to it."
-      : by.length === 0 ? "Nothing in the scene listens to this." : `Heard by ${by.join(", ")}`;
+    heardLine.textContent = words.length === 0 ? ""
+      : by.length === 0 ? "Heard by nothing" : `Heard by ${by.join(", ")}`;
   };
   /** Put `word`'s lane in focus: the moment or span lane edits it, or its level lane shows. */
   const setFocus = (word: string) => {
@@ -2426,7 +2460,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     {
       const { g, h } = fit(momentCanvas);
-      if (!record.marks.some((mark) => !isSpan(mark) && mark.word === laneMoment)) hint(g, h, "touch here to add a beat");
+      if (!record.marks.some((mark) => !isSpan(mark) && mark.word === laneMoment)) ghost(g, h, "beat");
       for (const [i, mark] of record.marks.entries()) {
         if (isSpan(mark)) continue;
         const x = xOf(mark.at);
@@ -2449,7 +2483,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     {
       const { g, h } = fit(spanCanvas);
-      if (!record.marks.some((mark) => isSpan(mark) && mark.word === laneSpan) && opened === undefined) hint(g, h, "drag here to add a hold");
+      if (!record.marks.some((mark) => isSpan(mark) && mark.word === laneSpan) && opened === undefined) ghost(g, h, "hold");
       for (const [i, mark] of record.marks.entries()) {
         if (!isSpan(mark)) continue;
         const [a, b] = [xOf(mark.start), xOf(mark.end)];
@@ -2485,7 +2519,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       g.fillRect(0, yOf(word, 0, h) - 0.5, w, 1);
       const points = laneOf(levels(), word).points;
       if (points.length === 0) {
-        hint(g, h, "touch here to add a point");
+        ghost(g, h, "point");
       } else {
         const chosenHere = chosenPoint?.word === word ? chosenPoint : undefined;
         const lit = chosenHere?.segment && points[chosenHere.index + 1] !== undefined ? [points[chosenHere.index]!, points[chosenHere.index + 1]!] : undefined;

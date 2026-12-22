@@ -76,7 +76,7 @@ export interface Aim {
 /** Attach pick to `view`, the scene's box: its banner, its outlines and its list sit over it. */
 export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
   let on = false;
-  const said = el("span", "", "Touch what to inspect");
+  const said = el("span", "", "Inspect");
   const banner = el("div", "pick-banner", icon("pick"), said);
   const done = el("button", "pick-done", "Done");
   let aimed: Aim | undefined;
@@ -129,7 +129,7 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
   const aim = (next: Aim | undefined) => {
     aimed = next;
     banner.classList.toggle("aiming", next !== undefined);
-    said.textContent = next?.text ?? "Touch what to inspect";
+    said.textContent = next?.text ?? "Inspect";
     done.textContent = next === undefined ? "Done" : "Cancel";
     on = next !== undefined;
     banner.hidden = !on;

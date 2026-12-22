@@ -132,10 +132,8 @@ export function createEvenOut(hooks: EvenOutHooks): EvenOut {
           <button type="button" class="set-side" data-side="before" aria-pressed="false"><span class="set-icon"></span>Play the set before</button>
           <button type="button" class="set-side" data-side="after" aria-pressed="false"><span class="set-icon"></span>Play the set after</button>
         </div>
-        <p class="synth-hint meet-note"></p>
-        <h4>Each sound <span class="aside">tap Before, then After</span></h4>
+        <h4>Each sound</h4>
         <ul class="even-rows"></ul>
-        <p class="synth-hint">Only what you hear changes: the file stays as it is, and its marks move the scene as before. A gain never takes a sound's peak past −1 dB, so nothing clips: a sound held back by its peak can be tamed, then lifted further.</p>
       </div>
       <div class="even-foot">
         <button type="button" class="suggested">Suggested</button>
@@ -156,12 +154,10 @@ export function createEvenOut(hooks: EvenOutHooks): EvenOut {
           <button type="button" class="half-play" data-side="after"><span class="half-icon"></span>After</button>
           <div class="tame-wave"><svg viewBox="0 0 ${WAVE.w} ${WAVE.h}" preserveAspectRatio="none" aria-hidden="true"></svg><span class="len"></span><span class="head" hidden></span></div>
         </div>
-        <p class="synth-hint">Above, as it is; below, as it will play, the dip in amber: flat at the top where nothing changes. Both are drawn on one scale.</p>
-        <h4>Tame loud parts <span class="aside">only where a part sticks out</span></h4>
+        <h4>Tame loud parts</h4>
         <label class="knob"><span>Louder than the rest by</span><input type="range" class="above" min="${TAME_RANGE.above.min}" max="${TAME_RANGE.above.max}" step="${TAME_RANGE.above.step}"><output class="above-out"></output></label>
         <label class="knob"><span>Bring it down</span><input type="range" class="amount" min="${TAME_RANGE.amount.min}" max="${TAME_RANGE.amount.max}" step="${TAME_RANGE.amount.step}"><output class="amount-out"></output></label>
         <ul class="tame-parts" aria-live="polite"></ul>
-        <p class="synth-hint">Each dip ramps in and out over about a tenth of a second, so the part sounds calmer rather than cut. The quiet parts are never raised, so their noise is not either.</p>
       </div>
       <div class="even-foot">
         <button type="button" class="tame-none">Leave it</button>
@@ -331,13 +327,11 @@ export function createEvenOut(hooks: EvenOutHooks): EvenOut {
     overview.replaceChildren(column("before"), column("after"));
     const before = spreadOf(playable.map((row) => levelOf(row, "before")));
     const after = spreadOf(playable.map((row) => levelOf(row, "after")));
-    $<HTMLElement>(".spread").textContent = `apart by ${before.toFixed(0)} dB → ${after.toFixed(1)} dB`;
-    const note = $<HTMLElement>(".meet-note");
-    note.textContent = `The dashed line is where they meet: ${dbText(meeting)} LUFS. ${playable.some((row) => row.measure.peak > 0 && headroomOf(row.measure.peak) < 3) ? "Some sounds are already as loud as a file goes, so the rest come down to meet them: the set plays quieter, and matches." : ""}`;
+    $<HTMLElement>(".spread").textContent = `${before.toFixed(0)} dB apart → ${after.toFixed(1)} dB · meet at ${dbText(meeting)} LUFS`;
   };
 
   const rowText = (row: Row): string => {
-    if (!Number.isFinite(row.measure.loudness) || meeting === undefined) return "nothing to hear: left as it is";
+    if (!Number.isFinite(row.measure.loudness) || meeting === undefined) return "silent";
     return `${row.record.made === undefined ? "imported" : "made"}${row.dip === undefined ? "" : " · tamed"} · peak ${dbText(decibels(row.measure.peak))} dB`;
   };
   const showRow = (row: Row, x = scale()) => {
@@ -435,7 +429,6 @@ export function createEvenOut(hooks: EvenOutHooks): EvenOut {
     meeting = undefined;
     list.replaceChildren();
     overview.replaceChildren();
-    $<HTMLElement>(".meet-note").textContent = "";
     $<HTMLElement>(".count").textContent = `${sounds.length} sound${sounds.length === 1 ? "" : "s"}`;
     applyButton.disabled = true;
     applyButton.textContent = "Measuring…";
@@ -545,7 +538,7 @@ export function createEvenOut(hooks: EvenOutHooks): EvenOut {
     if (parts.length === 0) {
       const none = document.createElement("li");
       none.className = "none";
-      none.textContent = "Nothing sticks out by that much: the sound is left as it is.";
+      none.textContent = "No loud parts";
       listed.append(none);
     }
     for (const part of parts) {

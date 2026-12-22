@@ -2584,7 +2584,6 @@ Adding a layout made twelve dots on it; it now makes an empty path, its slots ho
 
 Checked: type check, 543 tests (an empty path's slots, filling, nesting, moving in, fitting), build. On an emulated iPhone 13: a ring added, 12 slots; filled with a spiral, 72 slots and twelve small spirals; filled with a star; a line added and the ring moved into it, line ×864, holds ring ×12 › spiral ×6 › star; no page errors.
 
-
 ### Step 175: every nested path a level, filled beside what it holds; a removed group's guide cleared (the owner: "Nested paths don't have the ability to be filled", a path already holding a path; "when deleting a path, it doesn't update the preview")
 
 The focus bar's levels take a path inside a group (`inner`, the names down to it): its chips (count, steps, ＋ Apply), its holds row, its Fill, its bin, its copies ringed. Fill adds beside what each copy holds, so a ring's copies can hold a spiral and a star; a shape held opens Change, with Take it off. A deleted group's guide stayed drawn: the overlay was cleared only when its key said something was drawn, and a rebuild forgets the key; it now clears what is there. See `docs/path-plan.md`, "Filling a path".
@@ -2723,10 +2722,33 @@ Checked: type check, tests, build; on an emulated phone of 402 × 874 with a not
 ### Step 189: a link on a whole group asks what to move (the owner: "I don't want the outer link to be hard coded to anything")
 
 - **Nothing is preset**: step 187 had every motion turn a group. A group's path now has no usual property at all, `drives` included (`usualProperties`, `web/ui/links.ts`).
-- **It asks**: with a motion and a group both picked, in either order, a question stands over the scene, "pulse: what should it move on ring?", with across, down, scale and turn as its answers and Cancel (`ask`, `linkTo`, `web/main.ts`). It stays until answered. A row's own link still moves that row without asking, and a touch on a single shape still moves its usual property.
-- **The mockup** (`docs/mockups/nested-links.html`) likewise: a tap on the ring's handle asks which property, then what moves it.
+- **It asks**: with a motion and a group both picked, in either order, a question stands over the scene, "pulse → ring", with across, down, scale and turn as its answers and Cancel (`ask`, `linkTo`, `web/main.ts`). It stays until answered. A row's own link still moves that row without asking, and a touch on a single shape still moves its usual property.
+- **The mockup** (`docs/mockups/nested-links.html`) likewise: a tap on the ring's handle asks which property, then what moves it, in chips with no text to explain them (the owner: "Remove the explanatory text. The UI should make it self evident").
 
 Checked: type check, 575 tests, build. On an emulated iPhone 13: pulse, breathes and drives each linked to across and to turn from the ring's own button; swell picked first, then the ring, then scale; Cancel links nothing; no page errors.
+
+### Step 190: linking and paths without explanatory text (the owner: "Remove the explanatory text. The UI should make it self evident")
+
+Gone: the notes under a path, `along`, tapping copies in and out, and groups on a composition. The banner while linking names only what is picked and what is wanted: "pulse → …", "… → turn". Errors stay.
+
+Checked: type check, 575 tests, build, and linking from both ends on an emulated iPhone 13.
+
+### Step 191: no explanatory text (the owner: "Remove the explanatory text. The UI should make it self evident")
+
+Hints, instructions and descriptions are gone from the sounds, the sound editor, the synthesizer, Even out, kits, the Inspector, the Graph and the focus bar. Names, values, refusals and warnings that something may be lost stay, and so do the names screen readers hear; what an entry or a mode does is now its `ariaDescription`, not a tooltip. A tooltip is a short name, with its key where it has one. **From here on, a new control is made clear by its shape, not by a line under it.**
+
+Where a control leaned on its text, the control changed:
+
+- **The scene, nothing chosen**: the shapes on it are chips beside ＋ Add, so what can be edited is there to tap (`web/ui/focus.ts`).
+- **An empty lane** in the sound editor shows, dashed, what goes in it, a beat, a hold with its handles or a line through points, with a plus on it (`ghost`, `web/ui/clip-editor.ts`). The recording pad shows the marks for a beat and a hold.
+- **A note** in the synthesizer has a grip at its end; the shot's pad is a play button.
+- **A kit with no sounds** offers Import, Make one and Library in place of a sentence.
+- **Sound waiting for a touch** is a crossed-out speaker in Play.
+- **Cut away the rest** is now Delete outside trim.
+
+Loop, Roll, Echo, Mix and the loop editor are done with their own rework.
+
+Checked: type check, tests, build; every panel above on an emulated iPhone 13, with no page errors.
 
 ### Step 192: Roll and Echo on the zone in hand, heard as they are set; a loop drawn as it is caught (the owner: "Rework the loop, roll, echo sfx. The user flow has too much friction"; what slows them: "Setting them up and getting feedback"; "Remove the explanatory text. The UI should make it self evident")
 

@@ -234,7 +234,7 @@ export function createKits(hooks: KitsHooks): Kits {
     else {
       kits = [...kits, next];
       if (loadedId === kit.id) setLoaded(next.id);
-      toast(`${kit.name} is a starter: your changes are kept as ${next.name}.`);
+      toast(`${kit.name} copied to ${next.name}`);
     }
     void put(next);
     if (loadedId === next.id) {
@@ -333,11 +333,9 @@ export function createKits(hooks: KitsHooks): Kits {
     menuButton.setAttribute("aria-expanded", String(menuOpen));
     if (!menuOpen) return menu.replaceChildren();
     if (kit === undefined) {
-      const hint = el("p", "kit-hint", "No kit: the list has every sound, and the pad plays them all. A kit is a scene, its sounds and a tempo, loaded in one tap. ");
       const make = el("button", "kit-go", "New kit from what plays");
       make.addEventListener("click", newKit);
-      hint.append(make);
-      return menu.replaceChildren(hint);
+      return menu.replaceChildren(make);
     }
     const field = (label: string, control: HTMLElement, after?: string) => {
       const it = el("label", "kit-field");
@@ -363,14 +361,11 @@ export function createKits(hooks: KitsHooks): Kits {
       if (bpm !== kit.tempo) edit(kit, (it) => ({ ...it, tempo: bpm }));
     });
     const parts: HTMLElement[] = [];
-    if (kit.starter !== undefined) parts.push(el("p", "kit-hint", "A starter: a change saves your own copy, and the starter stays as it came."));
     parts.push(field("Name", name), field("Scene", scene), field("Tempo", tempo, "BPM"));
     if (kit.scene !== hooks.scene) {
-      const note = el("p", "kit-hint", `Its scene is ${sceneLabel(kit.scene)}; the page runs ${sceneLabel(hooks.scene)}. `);
       const go = el("button", "kit-go", `Go to ${sceneLabel(kit.scene)}`);
       go.addEventListener("click", () => void load(kit));
-      note.append(go);
-      parts.push(note);
+      parts.push(go);
     }
     // Its sounds, ticked from the library: a sound imported or made while it is loaded joins it on its own.
     const sounds = hooks.sounds();
@@ -389,7 +384,6 @@ export function createKits(hooks: KitsHooks): Kits {
     parts.push(head, box);
     if (kit.starter === undefined) {
       const del = el("button", "kit-delete", "Delete kit");
-      del.title = "Its sounds stay in the library";
       del.addEventListener("click", () => {
         kits = kits.filter((it) => it.id !== kit.id);
         void store?.removeKit(kit.id);
@@ -427,8 +421,8 @@ export function createKits(hooks: KitsHooks): Kits {
   };
   const earlier = tool(undefined, "↑", "Earlier on the pad");
   const later = tool(undefined, "↓", "Later on the pad");
-  const starts = tool("play", "Starts", "Starts playing when the kit loads; a looping sound loops");
-  const takeOut = tool(undefined, "Take out", "Take it out of the kit; it stays in the library");
+  const starts = tool("play", "Starts", "Starts with the kit");
+  const takeOut = tool(undefined, "Take out", "Take out of the kit");
   const toolsLabel = el("span", "kit-tools-label");
   tools.prepend(toolsLabel);
   earlier.addEventListener("click", () => picked !== undefined && loaded() !== undefined && edit(loaded()!, (it) => moved(it, picked!, -1)));

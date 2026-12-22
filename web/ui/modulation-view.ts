@@ -194,8 +194,8 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
 
   const feedOf = (driver: Driver) => graph.feeds.find((row) => row.parameter === driver.key);
   function subtitle(driver: Driver): string {
-    if (driver.kind === "parameter") return feedOf(driver)?.causes.map(plain).join(", ") || driver.about || "set by hand";
-    if (driver.kind === "rack") return driver.assigned ? (driver.about ?? "on") : "off";
+    if (driver.kind === "parameter") return feedOf(driver)?.causes.map(plain).join(", ") || "set by hand";
+    if (driver.kind === "rack") return driver.assigned ? "on" : "off";
     return "by itself";
   }
   function strip() {
@@ -478,7 +478,6 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
       head.append(on);
     }
     box.append(head, el("div", "over-time", trace(driver, 300, 48, colour, true)));
-    if (driver.about !== undefined && driver.kind !== "rack") box.append(el("p", "note", driver.about));
     if (driver.kind === "parameter") {
       const range = live.entity.exposes.parameters?.[driver.key];
       const feed = feedOf(driver);
@@ -498,8 +497,8 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
         } else fed.append(el("span", "c dim", part.label));
       }
       if (feed !== undefined) box.append(fed);
-      if (live.placedFeeds !== undefined) box.append(el("p", "note", "This scene gives it its own way of being fed: that is changed in the scene."));
-      if (range !== undefined) box.append(el("p", "note", `From ${range.min} to ${range.max}. Its slider in the Scene panel adds to what feeds it.`));
+      if (live.placedFeeds !== undefined) box.append(el("p", "note", "Set in the scene"));
+      if (range !== undefined) box.append(el("p", "note", `${range.min} to ${range.max}`));
     } else if (driver.kind === "node") {
       const written = Object.entries(live.definition.nodes).filter(([id]) => id === driver.key || id.startsWith(`${driver.key}.`)).map(([id, node]) => ({ path: ["nodes", id] as Path, value: node as Json }));
       box.append(numbers(written));
@@ -514,14 +513,13 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
     const many = pages.length > 1;
     for (const { knob, cells } of moves) depths.append(depthRow(driver, knob, cells, many ? `${knob.component} ${knob.label}` : knob.label));
     box.append(depths);
-    box.append(el("p", "note", moves.length === 0 ? "Nothing yet: tap a + on a knob to connect it." : "Each knob it does not move shows a + to connect it."));
+    if (moves.length === 0) box.append(el("p", "note", "Nothing yet"));
     return box;
   }
 
   function knobEditor(knob: Knob) {
     const box = el("div", "editor knob-editor");
     box.append(el("div", "head", el("b", "", knob.label), el("span", "dim", `of the ${knob.component}`)));
-    if (knob.about !== undefined) box.append(el("p", "note", knob.about));
     const fields = el("div", "fields");
     const restPath = (key: string) => ["components", knob.component, "properties", key.slice(knob.component.length + 1), "rest"] as Path;
     if (knob.channels !== undefined) {
