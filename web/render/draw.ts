@@ -75,23 +75,24 @@ interface Drawn {
   at: Position;
 }
 
-/** How the kind `name` is drawn, checked against what the entity exposes under `prefix`: every property the kind has. */
-function shapeOf(entity: Entity, name: string, prefix: string, registry: Registry): ShapeKind {
+/** How the kind `name` is drawn, checked against the properties its entity has `exposed` under `prefix`: every property the kind has. */
+function shapeOf(exposed: ReadonlySet<string>, name: string, prefix: string, registry: Registry): ShapeKind {
   const shape = Object.hasOwn(SHAPES, name) ? SHAPES[name] : undefined;
   const kind = Object.hasOwn(registry.components ?? {}, name) ? registry.components![name] : undefined;
   if (shape === undefined || kind === undefined) throw new Error(`no component kind is drawn as "${name}"`);
   for (const property of Object.keys(kind.properties)) {
-    if (!entity.exposes.properties.includes(prefix + property)) throw new Error(`a ${name} draws "${prefix + property}", which the entity does not expose`);
+    if (!exposed.has(prefix + property)) throw new Error(`a ${name} draws "${prefix + property}", which the entity does not expose`);
   }
   return shape;
 }
 
 function partsOf(entity: Entity, definition: EntityDefinition, registry: Registry): Part[] {
+  const exposed = new Set(entity.exposes.properties);
   // A kind that is heard (a voice) is played by web/audio/voices.ts, not drawn.
   // An unseen kind (a pivot) is neither.
   return Object.entries(definition.components ?? {}).filter(([, use]) => componentKind(use, registry).heard !== true && componentKind(use, registry).unseen !== true).map(([component, use]) => {
     const kind = componentKind(use, registry);
-    const shape = shapeOf(entity, use.kind, `${component}.`, registry);
+    const shape = shapeOf(exposed, use.kind, `${component}.`, registry);
     return {
       shape,
       kind: KINDS.indexOf(use.kind),

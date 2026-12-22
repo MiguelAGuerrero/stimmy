@@ -100,6 +100,17 @@ test("every nested path is found where its copy put it", () => {
   near(paths[3]!.frame.y, 100, "copy 4 at the bottom");
 });
 
+test("the guide of a nested path is the same drawn for every copy alike, and its own where the copies differ", () => {
+  const ringAt = (radius: string | number): ArrangementRoot => ({ ...RINGS, each: { ring: { ...(RINGS.each.ring as object), steps: [{ use: "ring", knobs: { radius } }] } } }) as unknown as ArrangementRoot;
+  // How far each inner ring's line keeps from its own centre.
+  const radii = (root: ArrangementRoot) => slotsOf(root, LIBRARY).paths.map(({ frame, lines }) => lines.flat().map((p) => Math.hypot(p.x - frame.x, p.y - frame.y)));
+  for (const all of radii(ringAt(20))) {
+    assert.ok(all.length > 20);
+    for (const r of all) near(r, 20, "every ring alike");
+  }
+  radii(ringAt("20 + parent.i")).forEach((all, i) => all.forEach((r) => near(r, 20 + i, `ring ${i + 1}, by its own number`)));
+});
+
 test("a spin suits only what goes round, and starts at a tenth of a turn a second", () => {
   const knob = (property: string, type: Knob["type"], more: Partial<Knob> = {}): Knob => ({ property, component: "c", label: property, type, rest: 0, ...more });
   assert.ok(goesRound(knob("c.angle", "angle")) && goesRound(knob("c.ring.start", "number", { wraps: true })));

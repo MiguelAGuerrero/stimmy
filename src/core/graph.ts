@@ -307,7 +307,10 @@ function renameFields(node: Node, rename: (ref: Ref) => Ref): Node {
 
 /** A node's references resolved to sources, by field name. */
 function sourcesOf(node: Node, resolve: (ref: Ref) => Source): Record<string, Source> {
-  return Object.fromEntries(Object.entries(refsOf(node)).map(([field, ref]) => [field, resolve(ref)]));
+  const refs = refsOf(node);
+  const sources: Record<string, Source> = {};
+  for (const field in refs) sources[field] = resolve(refs[field]!);
+  return sources;
 }
 
 /**
@@ -413,27 +416,34 @@ export function compile(patch: Patch): Compiled {
   // toward each mixing one's value, then its range, then its maximum rate.
   // `wanted` is rest or a node just added, so it resolves now as it would later.
   const properties: CompiledProperty[] = [];
+  // Links by the property they move, so a patch of many properties and links costs their sum, not their product.
+  const linksTo = new Map<string, number[]>();
+  links.forEach(({ to }, i) => {
+    const into = linksTo.get(to);
+    if (into === undefined) linksTo.set(to, [i]);
+    else into.push(i);
+  });
   for (const [name, property] of Object.entries(patch.properties)) {
     let sum: Ref = property.rest;
-    const blendOf = (i: number) => patch.links[i]!.blend ?? "add";
-    links.forEach((link, i) => {
-      if (link.to !== name || blendOf(i) !== "set") return;
+    const blended = (blend: string) => (linksTo.get(name) ?? []).filter((i) => (patch.links[i]!.blend ?? "add") === blend);
+    blended("set").forEach((i) => {
+      const link = links[i]!;
       nodes.set(`${name}.set ${i}`, { op: "add", a: patch.links[i]!.offset ?? 0, b: link.output });
       sum = `${name}.set ${i}`;
     });
-    links.forEach((link, i) => {
-      if (link.to !== name || blendOf(i) !== "add") return;
+    blended("add").forEach((i) => {
+      const link = links[i]!;
       nodes.set(`${name}.sum ${i}`, { op: "add", a: sum, b: link.output });
       sum = `${name}.sum ${i}`;
     });
-    links.forEach((link, i) => {
-      if (link.to !== name || blendOf(i) !== "multiply") return;
+    blended("multiply").forEach((i) => {
+      const link = links[i]!;
       nodes.set(`${name}.factor ${i}`, { op: "add", a: link.output, b: 1 });
       nodes.set(`${name}.times ${i}`, { op: "multiply", a: sum, b: `${name}.factor ${i}` });
       sum = `${name}.times ${i}`;
     });
-    links.forEach((link, i) => {
-      if (link.to !== name || blendOf(i) !== "mix") return;
+    blended("mix").forEach((i) => {
+      const link = links[i]!;
       nodes.set(`${name}.by ${i}`, { op: "clamp", x: link.output, min: 0, max: 1 });
       nodes.set(`${name}.mix ${i}`, { op: "mix", a: sum, b: patch.links[i]!.toward!, t: `${name}.by ${i}` });
       sum = `${name}.mix ${i}`;

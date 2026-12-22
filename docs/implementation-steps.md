@@ -2948,7 +2948,7 @@ Measured with software drawing, 4 cores, 2576 × 987 at 1.3 pixels a point, in P
 
 The canvas is black behind (`canvas#view`): what is not drawn is clear, and in Edit the page's own background showed round the lit box until this was set.
 
-Found and not built: a rebuild (any edit) of a group of 400 copies takes 30 to 40 ms, most of it compiling and comparing every node again (`carryState`, `compile`).
+Found and not built: a rebuild (any edit) of a group of 400 copies takes 30 to 40 ms, most of it compiling and comparing every node again (`carryState`, `compile`). Made less in step 211.
 
 ### Step 210: a trimmed sound shows only its part (the owner: "the default view should just be that clipped region. The regions that were clipped out shouldn't be scrollable. You only access it when you're ready to retrim the audio")
 
@@ -2960,6 +2960,20 @@ A song trimmed to 11 s showed all of itself, the rest dimmed, in every lane.
 - **What is out of sight is left alone**: Clear and Record change only the marks that show, or were played along to. Chips and the sound list count, and the list's strip draws, only the part.
 
 Checked: type check, tests (one new), build. On an emulated iPhone 13 and at 1400 px: trimmed by handles and by times, scrolled and zoomed, trimmed again, undone and redone, the outside deleted and brought back, a level lane across the edges; no page errors. Not tried on a real phone.
+
+### Step 211: a big group is edited sooner, and costs nothing at rest (the owner, on the pause at each edit of a big group: "Proceed")
+
+A ring of 20 rings of 20 dots, its radius typed, timed from the edit to the frame that shows it. The same things were worked out again for every copy, or several times in one edit.
+
+- **A nested path's guide is traced once** (`slotsOf`, `src/scene/arrange.ts`). Copies that hold the same path hold the same line: it is traced about its own centre and put where each copy is. It is traced again only where a name its steps read (`parent.i`, a knob, a value handed down) differs. 10.7 ms to 0.7. Copies that hold only shapes are not worked out for it at all.
+- **Compiling goes by link** (`compile`, `src/core/graph.ts`): each property finds its links in a map rather than reading them all.
+- **Memory carried over is compared as it is** (`carryState`, `src/core/step.ts`), not written out as text first, and copied by hand.
+- **A definition's component properties are kept** (`propertiesOfComponents`), as its expansion is, and the renderer looks a property up in a set.
+- **A settled scene is not looked over again each frame** (`resting`, `web/main.ts`) until something changes it.
+
+Measured, headless, before and after: an edit shown in 86 to 97 ms, now 71 to 76; at a quarter of the speed, about a phone's, 376 to 389 ms, now 280. The same scene at rest in Edit: 11 to 15% of a core, now 2 to 3; at a quarter of the speed 60% or more, now 6.
+
+What is left is spread thin: the Inspector made afresh is about half of an edit, and the entity's rebuild a third. Keeping the Inspector's rows and changing only their values would be the next thing worth doing.
 
 ## Not built yet, or open
 

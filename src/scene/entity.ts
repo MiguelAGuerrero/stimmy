@@ -733,17 +733,35 @@ function propertiesOf(use: ComponentUse, registry: Registry): Record<string, Pro
   return out;
 }
 
+/** What the patch needs of a component's property, kept by its kind: hundreds of copies, and every edit, share it. */
+const propertyKept = new WeakMap<PropertyKind, Property>();
+function propertyOf(kind: PropertyKind): Property {
+  let kept = propertyKept.get(kind);
+  if (kept === undefined) {
+    const { type: _, about: __, label: ___, section: ____, advanced: _____, wraps: ______, ...property } = kind;
+    propertyKept.set(kind, (kept = property));
+  }
+  return kept;
+}
+
+/** Each definition's component properties, kept by the definition: one edit asks for them several times over. */
+const propertiesGiven = new WeakMap<Registry, WeakMap<EntityDefinition, Readonly<Record<string, Property>>>>();
+
 /** The properties an entity's components give it, named "<component>.<property>". */
-export function propertiesOfComponents(definition: EntityDefinition, registry: Registry): Record<string, Property> {
+export function propertiesOfComponents(definition: EntityDefinition, registry: Registry): Readonly<Record<string, Property>> {
+  let byDefinition = propertiesGiven.get(registry);
+  if (byDefinition === undefined) propertiesGiven.set(registry, (byDefinition = new WeakMap()));
+  const kept = byDefinition.get(definition);
+  if (kept !== undefined) return kept;
   const out: Record<string, Property> = {};
   for (const [name, use] of Object.entries(definition.components ?? {})) {
     for (const [key, kind] of Object.entries(componentProperties(use, registry))) {
       const id = `${name}.${key}`;
       if (Object.hasOwn(definition.properties, id)) throw new Error(`the property "${id}" is both its own and its component's`);
-      const { type: _, about: __, label: ___, section: ____, advanced: _____, wraps: ______, ...property } = kind;
-      out[id] = property;
+      out[id] = propertyOf(kind);
     }
   }
+  byDefinition.set(definition, out);
   return out;
 }
 

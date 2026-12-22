@@ -5,6 +5,7 @@ import { breathing, LIBRARY } from "../src/library/index.ts";
 import type { Patch } from "../src/core/index.ts";
 import { carryState, createState, step } from "../src/core/index.ts";
 import { CIRCLE } from "../web/entities/circle.ts";
+import { everyNode } from "./every-node.ts";
 
 const circleWith = (names: readonly string[]) => instantiate(CIRCLE, names, LIBRARY);
 
@@ -51,6 +52,19 @@ test("carryState keeps the memory of unchanged nodes, starts new ones and drops 
   assert.equal(next.nodes.fresh!.output, 0);
   assert.ok(!("breath" in next.nodes) && !("breath.clock" in next.nodes));
   assert.deepEqual(JSON.parse(JSON.stringify(next)), next);
+});
+
+test("carryState gives the new state memory of its own, whatever a node keeps", () => {
+  const patch = everyNode();
+  const state = createState(patch);
+  const press = (i: number) => ({ press: Math.floor(i / 20) % 2 });
+  for (let i = 0; i < 100; i++) step(patch, state, press(i), 0.01);
+  const kept = JSON.stringify(state.nodes);
+  const next = carryState(patch, state, { ...patch });
+  assert.equal(JSON.stringify(next.nodes), kept);
+  for (let i = 100; i < 200; i++) step(patch, next, press(i), 0.01);
+  assert.notEqual(JSON.stringify(next.nodes), kept);
+  assert.equal(JSON.stringify(state.nodes), kept, "running on does not reach back into the old state");
 });
 
 test("carryState starts afresh a node whose definition changed", () => {

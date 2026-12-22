@@ -1252,6 +1252,33 @@ function linesThrough(at: (index: number) => GuidePoint, count: number, samples:
   return lines.filter((l) => l.length >= 2 && length(l) >= 2);
 }
 
+/** Whether what a copy holds is an arrangement, straight or by its library entry: a path to draw or fill. */
+function leadsToPath(held: Made, registry: Registry): boolean {
+  for (let k = 0; k < 64 && isEntryUse(held); k++) {
+    const entries = registry.entries ?? {};
+    if (!Object.hasOwn(entries, held.use)) return false;
+    held = entries[held.use]!.makes as Made;
+  }
+  return isArrangement(held);
+}
+
+/** Every name steps may read, in them and in the entries they use: what can make the same steps lay copies out differently. */
+function namesRead(steps: readonly Step[], registry: Registry): Set<string> {
+  const names = new Set<string>();
+  const seen = new Set<string>();
+  const read = (part: unknown): void => {
+    if (typeof part === "string") {
+      for (const name of part.match(/[A-Za-z_][\w.]*/g) ?? []) names.add(name);
+      const entry = registry.entries !== undefined && Object.hasOwn(registry.entries, part) ? registry.entries[part] : undefined;
+      if (entry === undefined || seen.has(part)) return;
+      seen.add(part);
+      read(entry.makes);
+    } else if (typeof part === "object" && part !== null) Object.values(part).forEach(read);
+  };
+  read(steps);
+  return names;
+}
+
 /** Where nothing is held yet, and the paths inside a group: what Edit draws for nested and empty paths. */
 export interface Slots {
   /** With `at`: each copy of that path, by the numbers in its name (1 on, outer first), and the numbers what it holds is made with. */
@@ -1280,6 +1307,19 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
   const placing = making(FUNCTIONS);
   const steady = making(STEADY);
   let visited = 0;
+  // Every copy of a ring of rings holds the same ring: its lines are worked out once, about its own centre, and put where each copy is.
+  const traced = new Map<string, GuidePoint[][]>();
+  const drawnAt = (frame: Frame, steps: readonly Step[], count: number, scope: Scope, trace: (index: number) => GuidePoint): GuidePoint[][] => {
+    const key = `${JSON.stringify(steps)}|${count}|${frame.scale}|${[...namesRead(steps, registry)].map((name) => scope[name]).join()}`;
+    const turn = (frame.angle * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    let about = traced.get(key);
+    if (about === undefined) {
+      const own = (p: GuidePoint) => ({ x: (p.x - frame.x) * cos + (p.y - frame.y) * sin, y: (p.y - frame.y) * cos - (p.x - frame.x) * sin });
+      traced.set(key, (about = linesThrough((index) => own(trace(index)), count, 8)));
+    }
+    return about.map((line) => line.map((p) => ({ x: frame.x + p.x * cos - p.y * sin, y: frame.y + p.x * sin + p.y * cos })));
+  };
   const here = (keys: readonly string[]) => at !== undefined && keys.length === at.length && keys.every((key, k) => key === at[k]);
   const walk = (held: Made, frame: Frame, env: Env, depth: number, keys: readonly string[], chain: readonly number[] = []): void => {
     // The group's own place is its path's; a nested one's is on each copy.
@@ -1310,19 +1350,22 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
       return { frame: placed, env: { numbers, knobs: env.knobs, values: handed } };
     };
     const empty = Object.keys(arrangement.each).length === 0;
-    for (let i = 0; i < count; i++) {
+    // Copies that hold only shapes have nothing to say here: none is worked out.
+    const wanted = at === undefined ? empty : here(keys);
+    const within = Object.entries(arrangement.each).filter(([, child]) => leadsToPath(child, registry));
+    for (let i = 0; wanted || within.length > 0 ? i < count : false; i++) {
       const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
       const copy = local(at_, hash(i + depth * 7919 + atRest(env.numbers.i ?? 0) * 104729), placing);
-      if (at === undefined ? empty : here(keys)) {
+      if (wanted) {
         out.slots.push({ x: copy.frame.x, y: copy.frame.y });
         out.copies?.push({ chain: [...chain, i + 1], scope: restsOf(scopeOf(copy.env)) });
       }
-      for (const [key, child] of Object.entries(arrangement.each)) walk(child, copy.frame, copy.env, depth + 1, [...keys, key], [...chain, i + 1]);
+      for (const [key, child] of within) walk(child, copy.frame, copy.env, depth + 1, [...keys, key], [...chain, i + 1]);
     }
     // A nested path's guide, where this copy put it; the top one is the group's own guide.
     if (depth > 0) {
       const guided = count >= 2 && !steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
-      const lines = guided ? linesThrough((index) => local(index, 0.5, steady).frame, count, 8) : [];
+      const lines = guided ? drawnAt(frame, steps, count, restsOf({ ...env.values, ...env.knobs, ...parentNumbers, depth }), (index) => local(index, 0.5, steady).frame) : [];
       out.lines.push(...lines);
       out.paths.push({ inner: keys, chain, frame, lines });
     }

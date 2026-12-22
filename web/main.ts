@@ -519,6 +519,8 @@ let lastFrame: number | undefined;
 let carry = 0;
 /** Set when the picture is out of date for a reason other than the patch, such as a resize. */
 let needsDraw = true;
+/** The scene was found settled and nothing has stepped or changed it since, so it is not looked through again every frame. */
+let resting = false;
 /** Milliseconds spent in each part of the last active frame, and recent gaps between frames. */
 const timing = { step: 0, draw: 0, panel: 0, gaps: [] as number[], frames: 0, skipped: 0 };
 
@@ -552,7 +554,8 @@ function frame(now: number): void {
   inputs = heard;
   // A source that is on changes over time by itself, so never rest while one is.
   if (sources.some((source) => source.state) || sounds?.active() || looper.active()) changed = true;
-  if (!changed && isSceneSettled(world)) {
+  if (!changed && (resting || isSceneSettled(world))) {
+    resting = true;
     // Trails left by what has stopped go on fading; nothing else is done.
     if (picture.fading && lastFrame !== undefined) picture.render(stage, camera, rootEffects(), drawing.lit, Math.min(0.1, (now - lastFrame) / 1000), true);
     // Idle: time still passes, so the next active step is one frame long, not
@@ -562,6 +565,7 @@ function frame(now: number): void {
     timing.skipped++;
     return;
   }
+  resting = false;
   // Whole engine steps since the last frame, at a fixed rate; the rest carries
   // over. A step asked for while paused is exactly one.
   let steps = 1;

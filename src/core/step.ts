@@ -67,6 +67,24 @@ export interface State {
   values: Record<string, number>;
 }
 
+/** Whether two pieces of plain data say the same; a field left undefined is one not there. */
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  for (const key in x) if (!same(x[key], y[key])) return false;
+  for (const key in y) if (y[key] !== undefined && x[key] === undefined) return false;
+  return true;
+}
+
+/** A node's memory, apart from the one it was copied from. */
+function copyOf(node: NodeState): NodeState {
+  const copy = { ...node };
+  if (node.events !== undefined) copy.events = [...node.events];
+  if (node.group !== undefined) copy.group = { ...node.group };
+  return copy;
+}
+
 /**
  * A state for the patch `to`, continuing from `state`, which was stepped with
  * the patch `from`: for changing a running entity's patch, such as when a
@@ -76,11 +94,11 @@ export interface State {
  * `state` itself is not changed.
  */
 export function carryState(from: Patch, state: State, to: Patch): State {
-  const before = new Map(compile(from).order.map(({ id, node }) => [id, JSON.stringify(node)]));
+  const before = new Map(compile(from).order.map(({ id, node }) => [id, node]));
   const next = createState(to);
   next.time = state.time;
   for (const { id, node } of compile(to).order) {
-    if (before.get(id) === JSON.stringify(node) && state.nodes[id]) next.nodes[id] = structuredClone(state.nodes[id]);
+    if (state.nodes[id] && same(before.get(id), node)) next.nodes[id] = copyOf(state.nodes[id]);
   }
   for (const name of Object.keys(next.values)) {
     if (name in state.values) {
