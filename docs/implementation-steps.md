@@ -2772,6 +2772,15 @@ Checked: type check, tests (4 new, and the 20 random sessions held to the old ef
 
 Checked: type check, 579 tests (one new: held, let go and held again), build; on an emulated iPhone 13, a gear linked to drives and held three times in a row, no page errors.
 
+### Step 194: drives winds up gradually (the owner: "It's still there ... there's no gradual acceleration at the start")
+
+- **The fault**: step 193 smoothed the shove, but every hold still began with one, as a finger taps when it lands: most of the speed came in the first fifth of a second.
+- **A tap that becomes a hold is no shove.** The shove comes as a tap ends, and not when a hold begins on that step.
+- **`rise`**, an input beside push and drag (1.5 s, 0 to 4, a slider): the seconds a hold takes to push fully, from no force, each time. At 0 it pushes fully at once.
+- Measured from rest, seconds after a finger lands, speed in turns a second: 0.00 at 0.5 s (about 0.5 before), 0.09 at 1 s, 0.58 at 2 s, still gaining.
+
+Checked: type check, 580 tests (one new), build; on an emulated iPhone 13, a drop linked to drives, one press held and its turn watched frame by frame.
+
 ## Not built yet, or open
 
 | Item | Status |

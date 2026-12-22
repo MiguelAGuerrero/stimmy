@@ -209,11 +209,11 @@ test("drives: held, it speeds up toward push over drag; let go, it coasts and st
   assert.equal(driven(hold(60), 60, { drag: 0, push: 4 }).speed, 10, "never past its limit");
 });
 
-test("drives: each tap shoves it once, as hard as it is, and quick taps build", () => {
+test("drives: each tap shoves it once, as it ends, as hard as it is, and quick taps build", () => {
   const taps = (times: number[], length: number, tap = 1) => (t: number) => ({ tap: times.some((at) => t >= at - 1e-9 && t < at + length) ? tap : 0 });
   const one = driven(taps([0], 1 / 120), 1, { drag: 0 }).speed;
   assert.ok(Math.abs(one - 0.5) < 0.005, `half its push (${one})`);
-  assert.equal(driven(taps([0], 0.09), 1, { drag: 0 }).speed, one, "however long it is given");
+  assert.ok(Math.abs(driven(taps([0], 0.09), 1, { drag: 0 }).speed - one) < 0.01, "however long it is given");
   assert.ok(Math.abs(driven(taps([0], 1 / 120, 0.5), 1, { drag: 0 }).speed - one / 2) < 1e-4, "a softer one, less");
   assert.ok(driven(taps([0, 0.3, 0.6], 1 / 120), 1).speed > 2 * driven(taps([0], 1 / 120), 0.4).speed, "three build");
 });
@@ -241,6 +241,16 @@ test("drives: held, let go and held again, as a finger does it, its speed never 
   }
   assert.ok(steepest < 0.02, `no jump in speed (${steepest} in a step)`);
   assert.ok(sharpest < 0.3, `nor in how hard it is pushed (${sharpest})`);
+});
+
+test("drives: a hold winds up gradually from rest; the tap that began it is no shove", () => {
+  const press = (t: number) => (t < 0.25 - 1e-9 ? { tap: 1 } : { by: 1 });
+  const speeds = [0.25, 0.5, 0.75, 1.25, 2.25].map((t) => driven(press, t).speed);
+  assert.equal(speeds[0], 0, "nothing before it is a hold");
+  assert.ok(speeds[1]! < 0.02 && speeds[2]! < 0.08, `slow to start (${speeds})`);
+  const gains = speeds.slice(1).map((v, i) => v - speeds[i]!);
+  assert.ok(gains.every((gain, i) => i === 0 || gain > gains[i - 1]!), `then faster and faster (${gains})`);
+  assert.ok(driven(press, 0.75, { rise: 0 }).speed > 0.2, "with no rise, it pushes fully at once");
 });
 
 test("drives moves the same at 60 and 120 steps a second, within a hundredth", () => {
