@@ -8,7 +8,7 @@
 // selector. And taking a component or a group away with all that hangs on it.
 
 import { playedBy, tidied } from "./motion-links.ts";
-import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
+import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
 /** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
@@ -31,7 +31,7 @@ export function withArrangement(definition: EntityDefinition, name: string, root
   const components = Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made !== name));
   // What moves made goes too: expanding makes it afresh for the arrangements left.
   const nodes = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
-  const links = definition.links.filter((link) => !isMadeNode(link.from));
+  const links = definition.links.filter((link) => !isMadeLink(link, definition));
   const { arrangements: _old, ...rest } = definition;
   return { ...rest, components, nodes, links, ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
 }
@@ -198,7 +198,7 @@ export function pruned(definition: EntityDefinition, racks: readonly string[], r
       else kept[rack] = { ...use, targets };
     }
   }
-  const links = definition.links.filter((link) => isMadeNode(link.from) || !lost(link.to));
+  const links = definition.links.filter((link) => isMadeLink(link, definition) || !lost(link.to));
   if (!cut && links.length === definition.links.length) return { definition, racks };
   return tidied(definition, { ...definition, links, ...(definition.racks === undefined ? {} : { racks: kept }) }, racks.filter((rack) => definition.racks?.[rack] === undefined || Object.hasOwn(kept, rack)));
 }
@@ -234,7 +234,9 @@ export function openAsComponents(definition: EntityDefinition, name: string): En
     if (id.startsWith(own)) nodes[id.slice(1)] = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, rename(value)])) as unknown as NodeDefinition;
     else if (!isMadeNode(id)) nodes[id] = node;
   }
-  const links: Link[] = definition.links.filter((link) => !isMadeNode(link.from) || link.from.startsWith(own)).map((link) => ({ ...link, from: rename(link.from) as string }));
+  // So do its controls' links: what followed a control follows it still.
+  const its = (link: Link) => link.from.startsWith(own) || (!isMadeNode(link.from) && definition.components?.[link.from.slice(0, link.from.indexOf("."))]?.made === name);
+  const links: Link[] = definition.links.filter((link) => !isMadeLink(link, definition) || its(link)).map((link) => ({ ...link, from: rename(link.from) as string }));
   const arrangements = { ...(definition.arrangements ?? {}) };
   delete arrangements[name];
   const { arrangements: _old, ...rest } = definition;
@@ -483,7 +485,7 @@ export function unmade(definition: EntityDefinition): EntityDefinition {
     ...written,
     components: Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined)),
     nodes: Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id))),
-    links: definition.links.filter((link) => !isMadeNode(link.from)),
+    links: definition.links.filter((link) => !isMadeLink(link, definition)),
   };
 }
 

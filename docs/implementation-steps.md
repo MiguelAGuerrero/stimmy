@@ -2993,6 +2993,18 @@ Every entity had values built in between what a person does and what it shows: e
 
 Checked: every built-in scene run beside the old for 40 s of taps, holds, amount and build-up: the same values and the same events, but for the Kaleidoscope's angle, up to 0.42° behind, as the hold's push on its turn is read a step late. A scene kept by step 204 opens and moves as it did (`test/kept-scene-204.json`). Type check, tests, build; the bench as before. On an emulated iPhone 13: all eleven scenes and the kept one, an expression saved, linked in a new scene, refused deletion while used, kept over a reload, an effect added, the Graph; at 1280 px, two of them. No page errors. Not tried on a real phone. Not yet: opening a saved expression to change it for everything that uses it; release, drag and pinch as events.
 
+### Step 213: an edit to a linked group leaves nothing behind (the owner: "The app crashed when I was changing the colors mid-preview")
+
+Where something moves a group's control (what its copies hold, a nested path), each copy follows it by a link. Those links were not known as made by the arrangement, so expanding the group again kept the old ones and added them afresh: one more set for every edit. Nothing looked wrong, since each set says the same, but every step and edit took longer, and the scene was kept on the device with all of them. The person's own scene was not at hand, so this is the likeliest cause of the crash, not one seen on the phone.
+
+- **Made links are known as made** (`isMadeLink`, `src/scene/arrange.ts`): from a node of the arrangement's moves, or from a control to a copy that follows it. They are dropped when the group is made afresh, taken away or kept. A scene already kept with them opens without them, and is kept without them at its next edit.
+- **A group opened as components keeps them**, as its own.
+- **The Timeline records what has lanes in the Inspector** (`hasLanes`, `web/ui/lanes.ts`): a group's path and what its copies hold, not every copy's every property at each step.
+
+Measured on a ring of 20 rings of 20 with three links: after 30 edits, 37,200 links, now 1,200; a step 24 ms, now 1; an edit about 600 ms, now 60; kept in 3.7 MB, now 1 kB. In the page, headless, with two links, after 12 drags of the lightness: 138 MB of memory, now 23.
+
+Checked: type check, tests (three new), build. On an emulated iPhone 13: the drags above with effects on, and the Timeline opened; no page errors. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

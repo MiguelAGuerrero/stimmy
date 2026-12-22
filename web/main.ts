@@ -39,6 +39,7 @@ import { dragging, whenSettled } from "./ui/number.ts";
 import { closeCrumbMenu, componentInView, setLevel } from "./ui/drill.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { attachFocus, located, steppedInto, steppedOut, type Focus, type FocusBar } from "./ui/focus.ts";
+import { hasLanes } from "./ui/lanes.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
@@ -894,11 +895,12 @@ function showPanels(): void {
 function timelineProperties(live: LiveEntity): TimelineProperty[] {
   const specs = live.entity.patch.properties;
   const rangeOf = (property: string) => (specs[property]?.range === undefined ? {} : { range: specs[property]!.range! });
-  const lanes: TimelineProperty[] = knobPages(live, LIBRARY).flatMap((page) => page.knobs.map((knob) => ({
+  const components = live.definition.components ?? {};
+  // A group's hundreds of copies would be thousands of lanes, each recorded every step: its path and what its copies hold stand for them.
+  const lanes: TimelineProperty[] = knobPages(live, LIBRARY).filter((page) => hasLanes(page.component, components[page.component]!)).flatMap((page) => page.knobs.map((knob) => ({
     name: knob.property, label: knob.label, group: knob.component,
     ...(knob.channels === undefined ? rangeOf(knob.property) : { colour: knob.channels }),
   })));
-  const components = live.definition.components ?? {};
   for (const property of Object.keys(specs)) if (!Object.hasOwn(components, property.split(".")[0]!)) lanes.push({ name: property, ...rangeOf(property) });
   return lanes;
 }
