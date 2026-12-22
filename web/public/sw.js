@@ -56,17 +56,18 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith((async () => {
+      let response;
       try {
-        const response = await fetch(request);
-        if (response.ok) {
-          const cache = await caches.open(CACHE);
-          await cache.put("./", response.clone());
-          event.waitUntil(prune().catch(() => {}));
-        }
-        return response;
+        response = await fetch(request);
       } catch {
         return (await caches.match("./")) ?? Response.error();
       }
+      // Stored beside, never in the way: a device with no room left still gets the page that has just arrived, not the old copy.
+      if (response.ok) {
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE).then((cache) => cache.put("./", copy)).then(prune).catch(() => {}));
+      }
+      return response;
     })());
     return;
   }

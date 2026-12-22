@@ -2804,6 +2804,14 @@ Cost: the bench is as before within its noise (tiles ×1,951: 4.4 to 5.2 ms a st
 
 Checked: type check, tests (ten new: `test/nested-links.test.ts`), build; on an emulated iPhone 13, ring in ring in shape built by touch, linked at each level, held in Play, undone, kept over a reload, and the Garden, Comets, Hum, Circle and Kaleidoscope scenes opened; no page errors.
 
+### Step 197: a full device no longer brings an old page back
+
+The owner, after importing a sound, was on the page as it was on 18 December (loudness and charge sliders). Today's app holds no such page and no import leads to one. Its sliders stood at 1.00, and that build starts them at 0, so it had been played by hand: most likely a second, older copy of the app on the phone, which keeps its own storage.
+
+Found while looking: the service worker stored each new page before showing it, and fell back to its stored copy if storing failed. A phone with no room left was shown an old version while online. The page is now shown first and stored beside (`web/public/sw.js`).
+
+Checked, with the build of 18 December installed and today's put in its place: opened online, the new page, and the new one offline after; online with storing refused, the old page before this fix and the new one after; never opened online since, the old page, as it must be. An import ends in the sound editor, its sound kept over a reload.
+
 ## Not built yet, or open
 
 | Item | Status |
