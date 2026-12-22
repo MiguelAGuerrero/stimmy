@@ -1689,6 +1689,9 @@
       .fill-times input { box-sizing: border-box; width: 5em; min-height: 40px; padding: 2px 4px; border: 1px solid #2e3250; border-radius: 6px; background: #12131f; color: #e8eaf6; font: 600 16px ui-monospace, Menlo, monospace; text-align: center; appearance: textfield; }
       .record-pad { display: block; width: 100%; min-height: 64px; margin-top: 8px; font-size: 15px; background: #2a1b2a !important; border-color: #ff8c9a !important; touch-action: none; user-select: none; -webkit-user-select: none; }
       .record-pad .or { display: inline-block; width: 1px; height: 20px; margin: 0 16px; vertical-align: middle; background: #ff8c9a60; }
+      .record-pad { position: relative; }
+      .record-pad .count { position: absolute; inset: 0; display: none; place-items: center; border-radius: inherit; background: #2a1b2a; font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; color: #ff8c9a; }
+      .record-pad.counting .count { display: grid; }
       .record-pad.down { background: #5a1f2c !important; }
       .detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; font-size: 12px; }
       .detail .which { font-weight: 600; }
