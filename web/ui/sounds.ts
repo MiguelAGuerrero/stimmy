@@ -66,25 +66,31 @@ const STRIP = { w: 300, h: 40 };
  * A sound over time, as a small picture (the owner: "a phase diagram would be
  * a better summary"): its waveform faint, each hold a band along the bottom,
  * each beat a line, and each level a line at its height, all in their shape's
- * colour. Numbers only go into it, so it is safe as markup.
+ * colour. A trimmed sound's is of the part it plays. Numbers only go into it,
+ * so it is safe as markup.
  */
-export function summaryStrip(record: Pick<SoundRecord, "length" | "peaks" | "marks" | "levels">): string {
+export function summaryStrip(record: Pick<SoundRecord, "length" | "peaks" | "marks" | "levels" | "part">): string {
   const { w, h } = STRIP;
-  const x = (t: number) => +((t / Math.max(record.length, 1e-6)) * w).toFixed(2);
+  const part = partOf(record);
+  const long = Math.max(part.end - part.start, 1e-6);
+  const x = (t: number) => +(((t - part.start) / long) * w).toFixed(2);
+  const marks = marksIn(record.marks, part);
   const colour = (word: string) => SHAPE_COLOURS[wordOf(word)?.shape ?? "moment"];
   const parts: string[] = [];
   // The waveform, a bar per few peaks.
-  const bars = Math.min(100, record.peaks.length);
-  const per = record.peaks.length / Math.max(bars, 1);
+  const a = Math.floor((part.start / Math.max(record.length, 1e-6)) * record.peaks.length);
+  const peaks = record.peaks.slice(a, Math.max(a + 1, Math.ceil((part.end / Math.max(record.length, 1e-6)) * record.peaks.length)));
+  const bars = Math.min(100, peaks.length);
+  const per = peaks.length / Math.max(bars, 1);
   let wave = "";
   for (let i = 0; i < bars; i++) {
     let top = 0;
-    for (let k = Math.floor(i * per); k < Math.floor((i + 1) * per); k++) top = Math.max(top, record.peaks[k] ?? 0);
+    for (let k = Math.floor(i * per); k < Math.floor((i + 1) * per); k++) top = Math.max(top, peaks[k] ?? 0);
     const half = Math.max(0.3, top * (h / 2 - 4));
     wave += `M${((i + 0.5) * w) / bars} ${(h / 2 - half).toFixed(1)}V${(h / 2 + half).toFixed(1)}`;
   }
   if (wave !== "") parts.push(`<path d="${wave}" stroke="#9aa3d6" stroke-opacity="0.3" stroke-width="${(w / bars) * 0.6}" fill="none"/>`);
-  for (const mark of record.marks) {
+  for (const mark of marks) {
     if ("start" in mark) parts.push(`<rect x="${x(mark.start)}" y="${h - 6}" width="${Math.max(1, x(mark.end) - x(mark.start))}" height="5" rx="1" fill="${colour(mark.word)}" fill-opacity="${0.45 + 0.45 * mark.strength}"/>`);
   }
   for (const lane of record.levels ?? []) {
@@ -92,13 +98,13 @@ export function summaryStrip(record: Pick<SoundRecord, "length" | "peaks" | "mar
     const { min, max } = rangeOfWord(lane.word);
     let d = "";
     for (let i = 0; i <= 60; i++) {
-      const t = (i / 60) * record.length;
+      const t = part.start + (i / 60) * long;
       const v = levelAt(lane.points, t)!;
       d += `${i === 0 ? "M" : "L"}${x(t)} ${(3 + (1 - (v - min) / (max - min)) * (h - 12)).toFixed(1)}`;
     }
     parts.push(`<path d="${d}" stroke="${colour(lane.word)}" stroke-width="1.5" fill="none" vector-effect="non-scaling-stroke"/>`);
   }
-  for (const mark of record.marks) {
+  for (const mark of marks) {
     if (!("start" in mark)) parts.push(`<path d="M${x(mark.at)} 0V${h}" stroke="${colour(mark.word)}" stroke-opacity="${0.5 + 0.5 * mark.strength}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`);
   }
   return `<svg class="strip" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${parts.join("")}</svg>`;
@@ -845,17 +851,19 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const heard = words.length === 0 ? [] : hooks.heardBy(words).map((entity) => entity.label);
       // What it gives, not who hears it (the owner: a list of every tile was too long); only that nothing hears it is said.
       const drives = words.length > 0 && heard.length === 0 ? " · heard by nothing" : "";
-      const gives = [...(record.marks.length > 0 ? [marksSummary(record.marks)] : []), ...levels.map((level) => `${level} level`)].join(", ");
+      const heardMarks = marksIn(record.marks, partOf(record));
+      const gives = [...(heardMarks.length > 0 ? [marksSummary(heardMarks)] : []), ...levels.map((level) => `${level} level`)].join(", ");
       // Its summary is a picture of it over time, and in words its length, its gain and what it gives.
       const part = partOf(record);
       // A trimmed sound plays its part: that is its length; the rest, kept, is said too.
       const length = record.part === undefined ? lengthText(record.length) : `${lengthText(part.end - part.start)} of ${lengthText(record.length)}`;
       const gain = gainOf(record);
       const evened = `${gain === 0 ? "" : ` · ${gain > 0 ? "+" : "−"}${Math.abs(gain).toFixed(1)} dB`}${record.dip === undefined ? "" : " · tamed"}`;
-      const said = `${length}${evened}${record.made === undefined ? "" : ` · made: ${record.made.kind}`} · ${marksSummary(record.marks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
-      if (about.dataset.said !== said || about.dataset.peaks !== String(record.peaks.length)) {
+      const said = `${length}${evened}${record.made === undefined ? "" : ` · made: ${record.made.kind}`} · ${marksSummary(heardMarks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
+      const drawn = `${record.peaks.length} ${part.start} ${part.end}`;
+      if (about.dataset.said !== said || about.dataset.drawn !== drawn) {
         about.dataset.said = said;
-        about.dataset.peaks = String(record.peaks.length);
+        about.dataset.drawn = drawn;
         about.innerHTML = `${summaryStrip(record)}<span class="strip-words"></span><span class="visually-hidden"></span>`;
         about.querySelector(".strip-words")!.textContent = `${length}${evened}${gives === "" ? "" : ` · ${gives}`}${drives}`;
         about.querySelector(".visually-hidden")!.textContent = said;

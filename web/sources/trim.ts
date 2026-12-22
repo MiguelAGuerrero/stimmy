@@ -45,6 +45,9 @@ export function setPart(length: number, a: number, b: number): { part: Part | un
   if (end - start < SHORTEST_SOUND - 1e-9) return { tooShort: true };
   return { part: isWhole({ start, end }, length) ? undefined : { start, end } };
 }
+/** Whether any of `mark` is in `part`: a moment within it, or a hold that reaches into it. */
+export const inPart = (mark: Mark, part: Part): boolean =>
+  isSpan(mark) ? mark.end > part.start + 1e-9 && mark.start < part.end - 1e-9 : mark.at >= part.start - 1e-9 && mark.at <= part.end + 1e-9;
 /** The marks heard when `part` plays: moments within it, holds cut at its edges; in the file's time, unmoved. */
 export function marksIn(marks: readonly Mark[], part: Part): Mark[] {
   const kept: Mark[] = [];

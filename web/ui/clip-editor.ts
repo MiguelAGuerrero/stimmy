@@ -4,7 +4,11 @@
 //   the wave       touch it to play from there; with the Select tool, drag
 //                  across it to select a part; with the Hand tool, drag it
 //                  sideways to scroll. A handle at each end of the selection
-//                  (at each end of the sound when none) drags inward to trim
+//                  moves it
+//   a trimmed sound  shows only the part that plays: the lanes start and end
+//                  with it, and nothing scrolls or zooms past it. Trim, with
+//                  nothing selected, brings the whole sound back with a
+//                  handle at each end of the part, until Done
 //   beat lane      touch empty space to add a beat (hit); touch one to choose
 //                  it, drag it to move it
 //   hold lane      drag across empty space to make a hold (note); drag an
@@ -34,9 +38,9 @@
 // stops, Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z or Ctrl+Y redoes. The toolbar
 // is one Tab stop: ← → move along it, Home and End to its ends.
 //
-// Trimming cuts the audio for good (the owner's choice): the kept part is
-// stored as a WAV, and the marks and levels move with it. Undo brings the cut
-// audio back until another sound is chosen.
+// Trimming keeps the rest, out of sight. Only Delete outside trim (the ⋯ menu)
+// cuts the audio for good: the kept part is stored as a WAV, and the marks and
+// levels move with it. Undo brings the cut audio back until another sound is chosen.
 //
 // The wave and the lanes are drawn when they change; the playhead and the
 // cursor on a canvas of their own over the visible part, each frame (50.L3).
@@ -46,7 +50,7 @@ import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
 import { wavFile } from "../audio/example.ts";
 import { snapTo, toggleMarker } from "../sources/markers.ts";
 import { trimDip, type DipPoint } from "../sources/tame.ts";
-import { cutSamples, hasEdits, partOf, setPart, SHORTEST_SOUND, trimLevels, trimMarks, withoutQuiet, type Part } from "../sources/trim.ts";
+import { cutSamples, hasEdits, inPart, partOf, setPart, SHORTEST_SOUND, trimLevels, trimMarks, withoutQuiet, type Part } from "../sources/trim.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { addMoment, addSpan, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, type Press } from "../sources/marks.ts";
@@ -117,8 +121,6 @@ interface Before {
   readonly auto: boolean;
   /** The audio before a trim, for undoing one: kept only while its sound stays chosen. */
   readonly audio?: Pick<SoundRecord, "bytes" | "length" | "peaks">;
-  /** The selection to show again when this step is undone or redone. */
-  readonly selection?: Selection;
   /** The part that played (a trim kept the rest): undone with the step. */
   readonly part?: Part | undefined;
   /** The time markers: undone with the step. */
@@ -187,7 +189,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         ${tool("clear-lane", "trash", "Clear", "Clear")}
         ${tool("wand", "wand", "Find beats", "Find beats")}
         ${tool("record", "record", "Record", "Record marks", true)}
-        ${tool("trim", "trim", "Trim", "Trim to selection")}
+        ${tool("trim", "trim", "Trim", "Trim", true)}
         ${tool("trim-silence", "silence", "Silence", "Trim silence")}
       </div>
     </div>
@@ -257,8 +259,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   };
   for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) button.dataset.for = JOBS[button.classList[0]!] ?? "";
   // On a phone, Undo and Redo stand in the sound's title bar; Trim silence and
-  // Clear all behind its ⋯ menu; and Trim beside the selection's times, there
-  // only while a part is selected. A larger screen keeps them in the toolbar. The title bar is the sounds panel's: it places these.
+  // Clear all behind its ⋯ menu; and Trim beside the selection's times, on the wave. A larger screen keeps them in the toolbar. The title bar is the sounds panel's: it places these.
   const titleTools = document.createElement("div");
   titleTools.className = "title-tools";
   titleTools.innerHTML = `<button type="button" class="more" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">${iconMarkup("more")}</button>
@@ -482,19 +483,36 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   let recording: { presses: Press[]; down?: { at: number; by: Press["by"] }; started: boolean; heard: number } | undefined;
 
   const width = () => track.clientWidth;
+  /**
+   * Whether the sound is being trimmed: all of it shows, with a handle at each
+   * end of what is kept, until Done. Else what a trim left out is out of sight.
+   */
+  let retrimming = false;
+  /** What the lanes span, in the file's seconds: the part that plays, or all of the sound while it is trimmed. */
+  const view = (): Part => (retrimming ? { start: 0, end: record!.length } : partOf(record!));
+  /** Whether `mark` shows in what the lanes span. */
+  const inSight = (mark: Mark) => inPart(mark, view());
+  const within = (t: number) => t >= view().start - 1e-6 && t <= view().end + 1e-6;
   /** Whether dragged things snap to the time markers. */
   let snapping = true;
   /** Within this many pixels of a marker, a time dragged lands on it. */
   const SNAP_PX = 12;
   /** `t` on the nearest time marker within reach, with snapping on; else as it is. */
-  const snapped = (t: number) => (snapping && record?.markers?.length ? snapTo(record.markers, t, (SNAP_PX / Math.max(1, width())) * record.length) : t);
+  const snapped = (t: number) => {
+    if (!snapping || !record?.markers?.length) return t;
+    return snapTo(record.markers.filter(within), t, (SNAP_PX / Math.max(1, width())) * (view().end - view().start));
+  };
   /** The time under `clientX`, snapped to a marker within reach. */
   const snapAt = (clientX: number) => snapped(timeAt(clientX));
   const timeAt = (clientX: number) => {
     const rect = track.getBoundingClientRect();
-    return Math.min(record!.length, Math.max(0, ((clientX - rect.left) / rect.width) * record!.length));
+    const { start, end } = view();
+    return Math.min(end, Math.max(start, start + ((clientX - rect.left) / rect.width) * (end - start)));
   };
-  const xOf = (t: number) => (t / record!.length) * width();
+  const xOf = (t: number) => {
+    const { start, end } = view();
+    return ((t - start) / (end - start)) * width();
+  };
 
   // ---- Changing the marks ----------------------------------------------
 
@@ -556,14 +574,14 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const restore = (step: Before, other: Map<string, Before[]>) => {
     const it = record!;
     const stack = other.get(it.id) ?? [];
-    stack.push({ ...now_(), ...(step.audio ? { audio: { bytes: it.bytes, length: it.length, peaks: it.peaks } } : {}), ...(step.selection ? { selection: step.selection } : {}) });
+    stack.push({ ...now_(), ...(step.audio ? { audio: { bytes: it.bytes, length: it.length, peaks: it.peaks } } : {}) });
     other.set(it.id, stack);
     chosen = undefined;
     chosenPoint = undefined;
     const { marks, levels, auto, audio, part, markers, dip } = step;
     if (audio !== undefined) {
       host.stop(it);
-      selection = step.selection !== undefined && audio.length > it.length ? step.selection : undefined;
+      selection = undefined;
     }
     host.save({ ...it, marks, levels, auto, part, markers: markers ?? [], dip, ...(audio ?? {}) });
   };
@@ -611,7 +629,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (found.length === 0) return host.say(`No ${kind} found in ${it.name}: it is too quiet or too even.`);
     chosen = undefined;
     change([...it.marks.filter((mark) => mark.word !== word), ...found], it.auto, true);
-    host.say(`Found ${found.length} ${found.length === 1 ? kind.slice(0, -1) : kind} in ${it.name}.`, undoAction());
+    const shown = found.filter(inSight).length;
+    host.say(`Found ${shown} ${shown === 1 ? kind.slice(0, -1) : kind} in ${it.name}.`, undoAction());
   });
   const zoomTo = (level: number) => {
     stopGlide();
@@ -686,7 +705,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       return;
     }
     chosen = undefined;
-    change(marks, false, true);
+    // What a trim left out was not played along to: its marks stay.
+    const part = partOf(record);
+    change([...record.marks.filter((mark) => !inPart(mark, part)), ...marks], false, true);
     const beats = marks.filter((m) => !isSpan(m)).length;
     const holds = marks.length - beats;
     host.say(`Recorded ${beats} beat${beats === 1 ? "" : "s"} and ${holds} hold${holds === 1 ? "" : "s"}.`, undoAction());
@@ -698,6 +719,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       finish();
       return;
     }
+    setRetrimming(false);
     recording = { presses: [], started: false, heard: 0 };
     live(false);
     setTool(recordButton, "stop", "Stop recording");
@@ -734,11 +756,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // ---- The selection, the tools and trimming --------------------------------
 
   const round = (t: number) => Math.round(t * 100) / 100;
-  /** Set the selection, kept inside the sound and at least SHORTEST_SOUND long; the part that plays (all of it, untrimmed) is none. */
+  /** Set the selection, kept inside what shows and at least SHORTEST_SOUND long; the part that plays (all of it, untrimmed) is none. */
   const select = (next: Selection | undefined) => {
     if (next !== undefined && record !== undefined) {
-      const start = Math.max(0, Math.min(next.start, next.end));
-      const end = Math.min(record.length, Math.max(next.start, next.end));
+      const seen = view();
+      const start = Math.max(seen.start, Math.min(next.start, next.end));
+      const end = Math.min(seen.end, Math.max(next.start, next.end));
       const part = partOf(record);
       next = end - start < SHORTEST_SOUND - 1e-9 || (Math.abs(start - part.start) <= 0.005 && Math.abs(end - part.end) <= 0.005) ? undefined : { start, end };
     }
@@ -750,20 +773,20 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** The selection's fields: its start and end, or the part's that plays (all of it, untrimmed). */
   const showSelection = () => {
     const part = record === undefined ? { start: 0, end: 0 } : partOf(record);
-    // On a phone the times show only when there is a part to speak of.
-    selectionBar.classList.toggle("whole", selection === undefined && record?.part === undefined);
+    // On a phone the times show only while there are edges to move.
+    selectionBar.classList.toggle("whole", selection === undefined && !retrimming);
     const [a, b] = selection === undefined ? [part.start, part.end] : [selection.start, selection.end];
     for (const [input, v] of [[selStart, a], [selEnd, b]] as const) {
-      input.max = String(record?.length ?? 0);
+      input.min = record === undefined ? "0" : view().start.toFixed(2);
+      input.max = record === undefined ? "0" : view().end.toFixed(2);
       if (document.activeElement !== input) input.value = v.toFixed(2);
     }
-    selLength.textContent = selection === undefined ? (record?.part === undefined ? "all of it" : `the part, ${(b - a).toFixed(2)} s`) : `${(b - a).toFixed(2)} s`;
+    selLength.textContent = seconds(b - a);
   };
   const typed = (input: HTMLInputElement, edge: "start" | "end") => {
     const v = input.value.trim() === "" ? NaN : Number(input.value);
     if (record === undefined || !Number.isFinite(v)) return showSelection();
-    const now = selection ?? { start: 0, end: record.length };
-    const next = { ...now, [edge]: Math.min(record.length, Math.max(0, v)) };
+    const next = { ...edges(), [edge]: Math.min(view().end, Math.max(view().start, v)) };
     if (next.end - next.start < SHORTEST_SOUND) {
       host.say(`A selection is at least ${SHORTEST_SOUND} s long, with its start before its end.`);
       return showSelection();
@@ -809,7 +832,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       host.say(`A sound can't be shorter than ${SHORTEST_SOUND} s.`);
       return;
     }
-    push({ ...now_(), selection: selection ?? partOf(record) });
+    push(now_());
     host.stop(record);
     selection = undefined;
     const part = partOf({ length: record.length, part: set.part });
@@ -849,7 +872,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       host.say(`A sound can't be shorter than ${SHORTEST_SOUND} s.`);
       return;
     }
-    push({ ...now_(), audio: { bytes: before, length: it.length, peaks: it.peaks }, selection: { start, end } });
+    push({ ...now_(), audio: { bytes: before, length: it.length, peaks: it.peaks } });
     chosen = undefined;
     chosenPoint = undefined;
     selection = undefined;
@@ -867,8 +890,45 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     zoomTo(0);
     host.say(`${what}: kept ${seconds(start)} to ${seconds(end)}, now ${seconds(length)} long. Undo lasts until you choose another sound.`, undoAction());
   };
+  /**
+   * Bring the whole sound back to trim it, or put away what is left out. It
+   * opens zoomed to the kept part with room either side, so its handles are apart.
+   */
+  const setRetrimming = (on: boolean) => {
+    if (on === retrimming) return;
+    retrimming = on;
+    setTool(trimButton, on ? "check" : "trim", on ? "Done" : "Trim");
+    trimButton.title = on ? "Done" : "Trim";
+    trimButton.setAttribute("aria-pressed", String(on));
+    selection = undefined;
+    letGo();
+    if (record === undefined) return;
+    const playing = player.playing(record.id);
+    if (!on && playing !== undefined && !within(playing.position())) host.stop(record);
+    const part = partOf(record);
+    let level = 0;
+    while (on && level + 1 < ZOOMS.length && (part.end - part.start) * ZOOMS[level + 1]! <= record.length / 2) level++;
+    resetView(level);
+    scroller.scrollLeft = (xOf(part.start) + xOf(part.end)) / 2 - scroller.clientWidth / 2;
+    showSelection();
+    showChips();
+    updateUndo();
+  };
+  /** What the lanes span as they were last laid out: another span starts zoomed out. */
+  let spanned = "";
+  const resetView = (level = 0) => {
+    const { start, end } = view();
+    spanned = `${start} ${end}`;
+    cursor = Math.min(end, Math.max(start, cursor));
+    zoomTo(level);
+  };
+  // With a part selected, Trim keeps only it. With none, it opens the whole sound to trim; Done keeps what is between the handles.
   trimButton.addEventListener("click", () => {
-    if (selection !== undefined) narrow(selection.start, selection.end, "Trimmed");
+    if (record === undefined || recording !== undefined) return;
+    const kept = selection;
+    if (kept === undefined && !retrimming) return setRetrimming(true);
+    setRetrimming(false);
+    if (kept !== undefined) narrow(kept.start, kept.end, "Trimmed");
   });
   // Clear all: every edit of the sound at once (marks, levels, time markers,
   // the part kept), one Undo step. Its Loop setting stays, and so does what
@@ -887,13 +947,13 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     updateUndo();
   });
   /** Whether the lane in focus has anything in it. */
-  const laneFilled = () => record !== undefined && (record.marks.some((mark) => mark.word === focus) || laneOf(levels(), focus).points.length > 0);
-  // Clear, while a lane is edited: everything in it, the other lanes kept; one Undo step.
+  const laneFilled = () => record !== undefined && (record.marks.some((mark) => mark.word === focus && inSight(mark)) || laneOf(levels(), focus).points.length > 0);
+  // Clear, while a lane is edited: every mark that shows in it, or its line; the other lanes, and marks a trim left out, kept; one Undo step.
   clearLaneButton.addEventListener("click", () => {
     if (record === undefined || recording !== undefined || !laneFilled()) return;
     push(now_());
     letGo();
-    host.save({ ...record, marks: record.marks.filter((mark) => mark.word !== focus), levels: withLane(levels(), focus, []), auto: false });
+    host.save({ ...record, marks: record.marks.filter((mark) => mark.word !== focus || !inSight(mark)), levels: withLane(levels(), focus, []), auto: false });
     host.say(`${plainName(focus)} cleared.`, undoAction());
     updateUndo();
   });
@@ -959,10 +1019,12 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   // The wave: a touch plays from there. A drag from a handle moves that edge
   // of the selection; elsewhere, with the Select tool it selects, with the
   // Hand tool it scrolls.
-  /** The selection's edges, or the sound's ends: where the trim handles are. */
+  /** The selection's edges, or the part's: where the trim handles are. */
   const edges = () => selection ?? partOf(record!);
-  /** Whether the wave selects and its handles show: always on a larger screen, with the wave in hand on a phone. */
+  /** Whether the wave selects: always on a larger screen, with the wave in hand on a phone. */
   const trimming = () => job === "" || job === "wave";
+  /** Whether the handles show: on a selection, and all through a trim. */
+  const handled = () => trimming() && (retrimming || selection !== undefined);
   const HANDLE = 22;
   let waveGesture: { id: number; x: number; t: number; moved: boolean; edge?: "start" | "end"; last?: number; off?: number } | undefined;
   /** A trim handle follows the finger at `clientX`; a handle stops SHORTEST_SOUND short of the other. */
@@ -1053,7 +1115,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const { start, end } = edges();
     const [ds, de] = [Math.abs(x - xOf(start)), Math.abs(x - xOf(end))];
     // The nearer handle within reach; the inside one where they meet at a sound's end.
-    const edge = !trimming() || Math.min(ds, de) > HANDLE ? undefined : ds < de || (ds === de && x > xOf(start)) ? "start" : "end";
+    const edge = !handled() || Math.min(ds, de) > HANDLE ? undefined : ds < de || (ds === de && x > xOf(start)) ? "start" : "end";
     waveGesture = { id: event.pointerId, x: event.clientX, t: timeAt(event.clientX), moved: false, ...(edge ? { edge } : {}) };
   });
   waveCanvas.addEventListener("pointermove", (event) => {
@@ -1086,10 +1148,10 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       return;
     }
     if (event.type !== "pointerup") return;
-    // A touch: the cursor goes there and it plays; outside the selection, the selection goes.
+    // A touch: the cursor goes there and it plays; outside the selection, the selection goes. While trimming, all of the sound can be heard, and the handles stay.
     cursor = g.t;
-    if (selection !== undefined && (g.t < selection.start || g.t > selection.end)) select(undefined);
-    void host.play(record, cursor, undefined, undefined, undefined, speed);
+    if (!retrimming && selection !== undefined && (g.t < selection.start || g.t > selection.end)) select(undefined);
+    void host.play(record, cursor, undefined, undefined, retrimming ? view() : undefined, speed);
   };
   waveCanvas.addEventListener("pointerup", waveEnd);
   waveCanvas.addEventListener("pointercancel", waveEnd);
@@ -1099,7 +1161,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const x = clientX - track.getBoundingClientRect().left;
     let best: { index: number; part: "at" | "start" | "end" | "body"; d: number } | undefined;
     for (const [index, mark] of record!.marks.entries()) {
-      if (isSpan(mark) !== span || mark.word !== (span ? laneSpan : laneMoment)) continue;
+      if (isSpan(mark) !== span || mark.word !== (span ? laneSpan : laneMoment) || !inSight(mark)) continue;
       if (!isSpan(mark)) {
         const d = Math.abs(xOf(mark.at) - x);
         if (d <= NEAR && (best === undefined || d < best.d)) best = { index, part: "at", d };
@@ -1109,7 +1171,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       // Edges first, so a short span can still be stretched.
       for (const [part, edge] of [["start", a], ["end", b]] as const) {
         const d = Math.abs(edge - x);
-        if (d <= EDGE && (best === undefined || d < best.d)) best = { index, part, d };
+        // An edge a trim left out is not there to take.
+        if (within(mark[part]) && d <= EDGE && (best === undefined || d < best.d)) best = { index, part, d };
       }
       if (best === undefined && x > a && x < b) best = { index, part: "body", d: EDGE };
     }
@@ -1447,7 +1510,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** A lane's line, curves and all, from the left edge to `w`: a path begun, not stroked. */
   const trace = (g: CanvasRenderingContext2D, word: string, points: readonly LevelPoint[], w: number, h: number) => {
     g.beginPath();
-    g.moveTo(0, yOf(word, points[0]!.value, h));
+    g.moveTo(Math.min(0, xOf(points[0]!.at)), yOf(word, points[0]!.value, h));
     g.lineTo(xOf(points[0]!.at), yOf(word, points[0]!.value, h));
     for (let i = 1; i < points.length; i++) {
       const [a, b] = [points[i - 1]!, points[i]!];
@@ -1459,12 +1522,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         // wobble's swings each get enough, and it is kept within the range as it plays.
         const { min, max } = rangeOfWord(word);
         const swings = curve === "wobble" ? wobbleOf(a).cycles * 16 : 0;
-        const n = Math.max(2, Math.min(256, Math.max(Math.ceil((x1 - x0) / 3), swings)));
-        for (let k = 1; k < n; k++) g.lineTo(x0 + ((x1 - x0) * k) / n, yOf(word, Math.min(max, Math.max(min, segmentValue(a, b, k / n))), h));
+        // Only the stretch in view: a long curve in a short part would else have a few bends to a screen.
+        const from = Math.max(x0, scroller.scrollLeft - 8);
+        const to = Math.min(x1, scroller.scrollLeft + scroller.clientWidth + 8);
+        const n = to <= from ? 0 : Math.max(2, Math.min(256, Math.max(Math.ceil((to - from) / 3), swings)));
+        for (let k = 0; k <= n && n > 0; k++) {
+          const x = from + ((to - from) * k) / n;
+          g.lineTo(x, yOf(word, Math.min(max, Math.max(min, segmentValue(a, b, (x - x0) / (x1 - x0)))), h));
+        }
       }
       g.lineTo(x1, yOf(word, b.value, h));
     }
-    g.lineTo(w, yOf(word, points.at(-1)!.value, h));
+    g.lineTo(Math.max(w, xOf(points.at(-1)!.at)), yOf(word, points.at(-1)!.value, h));
   };
 
   /** Add a point to `word`'s lane and choose it; `before` is kept for Undo. */
@@ -1509,7 +1578,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       let found: { index: number; segment: boolean } | undefined;
       let best = Infinity;
       points.forEach((p, i) => {
-        const d = Math.hypot(xOf(p.at) - x, yOf(word, p.value, rect.height) - y);
+        const d = within(p.at) ? Math.hypot(xOf(p.at) - x, yOf(word, p.value, rect.height) - y) : Infinity;
         if (d <= GRAB * 1.5 && d < best) [found, best] = [{ index: i, segment: false }, d];
         const next = points[i + 1];
         if (next === undefined) return;
@@ -1682,8 +1751,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   /** What Tab moves between: the marks in time order, then each shown level lane's points (50.L4). */
   type Stop = { mark: number } | { word: string; index: number };
   const stops = (): Stop[] => [
-    ...inOrder(record!.marks).map((mark) => ({ mark })),
-    ...(levelsShown ? LEVELS.flatMap((word) => laneOf(levels(), word).points.map((_, index) => ({ word, index }))) : []),
+    ...inOrder(record!.marks).filter((mark) => inSight(record!.marks[mark]!)).map((mark) => ({ mark })),
+    ...(levelsShown ? LEVELS.flatMap((word) => laneOf(levels(), word).points.flatMap((p, index) => (within(p.at) ? [{ word, index }] : []))) : []),
   ];
   const timeOf = (stop: Stop) => {
     if ("mark" in stop) {
@@ -1736,8 +1805,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     const step = event.shiftKey ? 0.1 : 0.01;
     if (key === "arrowleft" || key === "arrowright") {
-      cursor = Math.min(record.length, Math.max(0, cursor + (key === "arrowleft" ? -step : step)));
-      cursor = Math.round(cursor * 100) / 100;
+      cursor = Math.round((cursor + (key === "arrowleft" ? -step : step)) * 100) / 100;
+      cursor = Math.min(view().end, Math.max(view().start, cursor));
       keepInView(cursor, false);
       host.say(seconds(cursor));
     } else if (key === "m") {
@@ -1798,7 +1867,10 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     } else if ((key === "delete" || key === "backspace") && chosen !== undefined) {
       remove(chosen);
     } else if (key === "escape") {
-      if (chosen === undefined && chosenPoint === undefined && manyNow() === undefined && opened === undefined) select(undefined);
+      if (chosen === undefined && chosenPoint === undefined && manyNow() === undefined && opened === undefined) {
+        if (retrimming) setRetrimming(false);
+        else select(undefined);
+      }
       chosenPoint = undefined;
       many = undefined;
       chosen = undefined;
@@ -2512,10 +2584,10 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     const { g } = fit(headCanvas);
     const left = scroller.scrollLeft;
-    // Outside the part that plays (a trim keeps it): dimmed over every lane, there to widen into.
-    if (record.part !== undefined) {
+    // While trimming, what is outside the handles: dimmed over every lane, there to widen into.
+    if (retrimming) {
       g.fillStyle = "#07080fb8";
-      const [a, b] = [xOf(record.part.start) - left, xOf(record.part.end) - left];
+      const [a, b] = [xOf(edges().start) - left, xOf(edges().end) - left];
       if (a > 0) g.fillRect(0, 0, a, h);
       if (b < w) g.fillRect(b, 0, w - b, h);
     }
@@ -2613,7 +2685,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       const word = chip.dataset.word!;
       chip.setAttribute("aria-checked", String(word === inHand));
       if (word === "" || record === undefined) continue;
-      const marks = record.marks.filter((mark) => mark.word === word).length;
+      const marks = record.marks.filter((mark) => mark.word === word && inSight(mark)).length;
       chip.querySelector("em")!.textContent = marks > 0 ? `${marks}` : laneOf(levels(), word).points.length > 0 ? "✓" : "";
     }
     if (record === undefined) return;
@@ -2656,6 +2728,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   });
   const setJob = (next: Job) => {
     if (editing) setEditing(false);
+    setRetrimming(false);
     job = next;
     container.dataset.tool = next;
     if (next === "lanes") setFocus(focus);
@@ -2668,6 +2741,29 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     draw();
   };
   phone.addEventListener("change", () => setJob(phone.matches ? "wave" : ""));
+  /**
+   * The waveform to draw, and what it is over: the sound's own peaks, or, for
+   * a part on its own, peaks read from its samples, as a few of a long
+   * sound's would be coarse. The sound's own until those are read.
+   */
+  let partWave: { bytes: Blob; start: number; end: number; peaks?: readonly number[] } | undefined;
+  const waveform = (): { peaks: readonly number[]; over: Part } => {
+    const it = record!;
+    const whole = { peaks: it.peaks, over: { start: 0, end: it.length } };
+    if (retrimming || it.part === undefined) return whole;
+    const { start, end } = it.part;
+    if (partWave === undefined || partWave.bytes !== it.bytes || partWave.start !== start || partWave.end !== end) {
+      const wanted: NonNullable<typeof partWave> = { bytes: it.bytes, start, end };
+      partWave = wanted;
+      host.buffer(it).then((buffer) => {
+        if (partWave !== wanted) return;
+        const rate = buffer.sampleRate;
+        wanted.peaks = peaksOf(monoSamples(buffer, it.length).subarray(Math.round(start * rate), Math.round(end * rate)));
+        draw();
+      }, () => {});
+    }
+    return partWave.peaks?.length ? { peaks: partWave.peaks, over: { start, end } } : whole;
+  };
   const draw = () => {
     if (record === undefined || width() === 0) return;
     {
@@ -2675,28 +2771,34 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       // A second's tick along the top, labelled where there is room.
       g.fillStyle = "#ffffff40";
       g.font = "10px system-ui, sans-serif";
-      const every = record.length / (w / 60) > 1 ? Math.ceil(record.length / (w / 60)) : record.length > 4 ? 1 : 0.5;
+      const seen = view();
+      const long = seen.end - seen.start;
+      const every = long / (w / 60) > 1 ? Math.ceil(long / (w / 60)) : long > 4 ? 1 : 0.5;
       const [from, to] = [scroller.scrollLeft, scroller.scrollLeft + scroller.clientWidth];
-      for (let t = 0; t <= record.length; t += every) {
+      for (let t = Math.ceil(seen.start / every) * every; t <= seen.end; t += every) {
         if (xOf(t) < from - 40 || xOf(t) > to) continue;
         g.fillRect(xOf(t), 0, 1, 5);
         g.fillText(`${+t.toFixed(1)}`, xOf(t) + 3, 10);
       }
       g.fillStyle = "#9aa3d6";
-      const bar = w / record.peaks.length;
+      const { peaks, over } = waveform();
+      const x0 = xOf(over.start);
+      const bar = (xOf(over.end) - x0) / peaks.length;
       const middle = h / 2 + 5;
-      for (let i = Math.max(0, Math.floor(from / bar)); i < Math.min(record.peaks.length, to / bar); i++) {
-        const half = Math.max(0.5, record.peaks[i]! * (h / 2 - 8));
-        g.fillRect(i * bar, middle - half, Math.max(1, bar - 0.5), half * 2);
+      for (let i = Math.max(0, Math.floor((from - x0) / bar)); i < Math.min(peaks.length, (to - x0) / bar); i++) {
+        const half = Math.max(0.5, peaks[i]! * (h / 2 - 8));
+        g.fillRect(x0 + i * bar, middle - half, Math.max(1, bar - 0.5), half * 2);
       }
       preview(g, h);
-      // What a trim would cut is dimmed; the selection is tinted; a handle at each of its ends.
+      // What a trim would leave out is dimmed (while trimming, over every lane: drawHead); the selection is tinted; a handle at each of its ends.
       const { start, end } = edges();
-      if (trimming()) {
+      if (handled()) {
       const [a, b] = [xOf(start), xOf(end)];
-      g.fillStyle = "#0e0f18c0";
-      g.fillRect(0, 0, a, h);
-      g.fillRect(b, 0, w - b, h);
+      if (!retrimming) {
+        g.fillStyle = "#0e0f18c0";
+        g.fillRect(0, 0, a, h);
+        g.fillRect(b, 0, w - b, h);
+      }
       if (selection !== undefined) {
         g.fillStyle = "#8a9aff26";
         g.fillRect(a, 0, b - a, h);
@@ -2716,7 +2818,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     {
       const { g, h } = fitLane(momentCanvas);
-      if (!record.marks.some((mark) => !isSpan(mark) && mark.word === laneMoment) && editable()) ghost(g, h, "beat");
+      if (!record.marks.some((mark) => !isSpan(mark) && mark.word === laneMoment && inSight(mark)) && editable()) ghost(g, h, "beat");
       for (const [i, mark] of record.marks.entries()) {
         if (isSpan(mark)) continue;
         const x = xOf(mark.at);
@@ -2739,7 +2841,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     }
     {
       const { g, h } = fitLane(spanCanvas);
-      if (!record.marks.some((mark) => isSpan(mark) && mark.word === laneSpan) && opened === undefined && editable()) ghost(g, h, "hold");
+      if (!record.marks.some((mark) => isSpan(mark) && mark.word === laneSpan && inSight(mark)) && opened === undefined && editable()) ghost(g, h, "hold");
       for (const [i, mark] of record.marks.entries()) {
         if (!isSpan(mark)) continue;
         const [a, b] = [xOf(mark.start), xOf(mark.end)];
@@ -2935,7 +3037,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const busy = record === undefined || recording !== undefined;
     undoButton.disabled = busy || (undos.get(record!.id)?.length ?? 0) === 0;
     redoButton.disabled = busy || (redos.get(record!.id)?.length ?? 0) === 0;
-    trimButton.disabled = busy || selection === undefined;
+    trimButton.disabled = busy;
     silenceButton.disabled = busy;
     clearButton.disabled = busy || !hasEdits(record!);
     clearLaneButton.disabled = busy || !laneFilled();
@@ -2972,6 +3074,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         stack.splice(0, last + 1);
         redos.delete(record.id);
       }
+      // Another sound opens on what it plays.
+      if (switched) setRetrimming(false);
       record = next;
       container.hidden = next === undefined;
       if (next === undefined) return;
@@ -2987,11 +3091,16 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         chosen = undefined;
         opened = undefined;
         cursor = 0;
-        zoomTo(0);
+        resetView();
         // Another sound opens on its wave, nothing in hand.
         if (job !== "") setJob("wave");
       }
-      if (chosen !== undefined && chosen >= next.marks.length) chosen = undefined;
+      // Trimmed, or a trim undone: another part shows, from its start to its end.
+      else if (spanned !== `${view().start} ${view().end}`) {
+        stopGlide();
+        resetView();
+      }
+      if (chosen !== undefined && (next.marks[chosen] === undefined || !inSight(next.marks[chosen]!))) chosen = undefined;
       $<HTMLElement>(".wave-name").textContent = next.name;
       // A sound is broadcast: every entity that listens to its marks hears it (docs/signals-plan.md).
       const heard = host.heardBy(usedWords(next)).map(({ label }) => label);
@@ -3025,7 +3134,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         }
       }
       // A sound trimmed elsewhere, or a selection outside it after an undo.
-      if (selection !== undefined && selection.end > next.length) selection = undefined;
+      if (selection !== undefined && !(within(selection.start) && within(selection.end))) selection = undefined;
       showSelection();
       updateUndo();
       showDetail();

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cutSamples, quietEnds, trimLevels, trimMarks, withoutQuiet } from "../web/sources/trim.ts";
+import { cutSamples, inPart, quietEnds, trimLevels, trimMarks, withoutQuiet } from "../web/sources/trim.ts";
 import { checkMarks } from "../web/sources/clip.ts";
 import { checkLevels } from "../web/sources/levels.ts";
 
@@ -92,4 +92,12 @@ test("Clear all has something to clear when any of marks, levels, markers or a p
   assert.equal(hasEdits({ marks: [], levels: [{}] }), true);
   assert.equal(hasEdits({ marks: [], markers: [0.5] }), true);
   assert.equal(hasEdits({ marks: [], part: { start: 0.2, end: 1 } }), true);
+});
+
+test("a mark is in a part when any of it shows there", () => {
+  const part = { start: 10, end: 20 };
+  const hold = (start: number, end: number) => ({ word: "note", start, end, strength: 1 });
+  const beat = (at: number) => ({ word: "hit", at, strength: 1 });
+  assert.deepEqual([9.99, 10, 20, 20.01].map((at) => inPart(beat(at), part)), [false, true, true, false]);
+  assert.deepEqual([hold(8, 10), hold(8, 11), hold(5, 25), hold(19, 22), hold(20, 22)].map((m) => inPart(m, part)), [false, true, true, true, false]);
 });

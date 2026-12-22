@@ -1583,7 +1583,7 @@
         }
         /* The job's own actions, in words, a row of their own. */
         /* Trim, beside the selection's times, only while a part is selected. */
-        .selection-bar.whole { display: none; }
+        .selection-bar.whole label { display: none; }
         .selection-bar .trim { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin-left: auto; padding: 0 14px; background: #2b3258; border: 1px solid #8a9aff; border-radius: var(--r2); }
         .selection-bar .trim:disabled { display: none; }
         .selection-bar .trim .icon { color: #ffd35a; }
@@ -1603,7 +1603,7 @@
         .selection-bar label { white-space: nowrap; }
         .selection-bar input { width: 4em; }
         .selection-bar .sel-length { white-space: nowrap; }
-        .selection-bar:has(.trim:not(:disabled)) .sel-length { display: none; }
+        .selection-bar:not(.whole) .sel-length { display: none; }
       }
       .selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 6px; font-size: 12px; }
       .selection-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
