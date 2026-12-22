@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { controlName, controlsOf, createScene, expandRepeats, exposedValues, layout, slotsOf, stepScene, withProperty, type ArrangementRoot, type BehaviourUse, type EntityDefinition } from "../src/scene/index.ts";
-import { partLabel, pruned, withArrangement } from "../web/ui/compose.ts";
+import { controlName, controlsOf, createScene, expandRepeats, exposedValues, layout, replaceEntity, slotsOf, stepScene, withProperty, type ArrangementRoot, type BehaviourUse, type EntityDefinition } from "../src/scene/index.ts";
+import { openAsComponents, partLabel, pruned, unmade, withArrangement } from "../web/ui/compose.ts";
 import { goesRound, startingAmount, suits } from "../web/ui/links.ts";
 import { steppedInto, steppedOut, type Focus } from "../web/ui/focus.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
@@ -134,4 +134,41 @@ test("touches go in a level at a time, wherever they land, and one outside goes 
   assert.deepEqual(steppedInto({ at: "group", group: "ring", inner: ["spiral"] }, "ring", ["ring", "dot"], true), middle, "in another branch, where they part");
   assert.deepEqual([held, middle, outer].map(steppedOut), [middle, { ...outer, inner: [] }, { at: "none" }]);
   assert.deepEqual(steppedOut({ at: "step", group: "ring", inner: ["ring"], step: 0 }), middle);
+});
+
+test("editing a group with links again and again leaves nothing behind", () => {
+  const moves = { a: spins(dot, "radius", 3), b: spins(inner, "ring.radius", 10), c: spins(second, "radius", 1) };
+  const world = createScene({ entities: { e: { definition: entityOf(moves), racks: Object.keys(moves), position: { x: 0, y: 0 } } }, routes: [] } as never, LIBRARY);
+  const size = () => [world.entities.e!.definition.links.length, Object.keys(world.entities.e!.definition.nodes).length, world.entities.e!.entity.patch.links.length];
+  const first = size();
+  assert.ok(first[0]! > 0, "its copies follow their controls by links");
+  for (let k = 1; k <= 5; k++) {
+    const live = world.entities.e!;
+    const spec = live.entity.patch.properties[`${dot}.fill.l`]!;
+    replaceEntity(world, "e", { definition: withProperty(live.definition, `${dot}.fill.l`, { ...spec, rest: k / 10 }, LIBRARY) });
+    assert.deepEqual(size(), first, `after edit ${k}`);
+  }
+  assert.deepEqual(unmade(world.entities.e!.definition).links, [], "and none of them is kept");
+});
+
+test("a scene kept with links left behind by earlier edits opens without them", () => {
+  const moves = { a: spins(dot, "radius", 3) };
+  const clean = expandRepeats(entityOf(moves), LIBRARY);
+  const heavy = expandRepeats({ ...entityOf(moves), links: [...clean.links, ...clean.links, ...clean.links] }, LIBRARY);
+  assert.deepEqual(heavy.links, clean.links);
+});
+
+test("links of the entity's own stay, and those of a group opened as components, beside another group", () => {
+  const moves = { a: spins(dot, "radius", 3) };
+  const own = { from: "one", to: "ring 1 ring 1 dot.alpha", scale: 1, blend: "set" as const };
+  const followed = { from: `${dot}.radius`, to: "mine.radius", scale: 1, blend: "set" as const };
+  const written: EntityDefinition = { ...entityOf(moves), components: { mine: { kind: "disc" } }, nodes: { one: { op: "constant", value: 1 } }, links: [own, followed] };
+  const made = expandRepeats(written, LIBRARY);
+  assert.deepEqual(unmade(made).links, [own, followed]);
+  const both = expandRepeats({ ...written, links: [], arrangements: { ring: RINGS, other: RINGS } }, LIBRARY);
+  const opened = expandRepeats(openAsComponents(both, "ring"), LIBRARY);
+  const follow = (d: EntityDefinition) => d.links.filter((link) => link.from === `${dot}.radius`).length;
+  assert.ok(follow(both) > 0);
+  assert.equal(follow(opened), follow(both), "its copies follow their control still");
+  assert.equal(follow(expandRepeats(unmade(opened), LIBRARY)), follow(both), "kept and opened again too");
 });

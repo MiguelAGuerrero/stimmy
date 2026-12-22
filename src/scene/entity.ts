@@ -29,7 +29,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
-import { arrangeAll, ARRANGEMENT_BUDGET, copyCentres, isMadeNode, pathName, withControl, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
+import { arrangeAll, ARRANGEMENT_BUDGET, copyCentres, isMadeLink, isMadeNode, pathName, withControl, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
 import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, ownOf, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import { checkEvents, type EventRule } from "./events.ts";
@@ -1038,7 +1038,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const components: Record<string, ComponentUse> = Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined));
   // The nodes and links earlier moves made go too: they are made afresh.
   const nodes: Record<string, NodeDefinition> = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
-  const links: Link[] = definition.links.filter((link) => !isMadeNode(link.from));
+  const links: Link[] = definition.links.filter((link) => !isMadeLink(link, definition));
   const driven = drivenBy({ ...definition, links });
   const controls: Record<string, ComponentUse> = {};
   const inputs: Reached[] = [];

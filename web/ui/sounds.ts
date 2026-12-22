@@ -1027,7 +1027,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         const dip = checkDip(storedDip);
         const record: SoundRecord = dip === undefined ? plain : { ...plain, dip };
         const levels = record.levels === undefined ? undefined : thinLanes(record.levels);
-        // A build-up drawn as a lane before step 214 is an event of its own.
+        // A build-up drawn as a lane before step 215 is an event of its own.
         const built = asBuildUps({ marks: record.marks, levels, length: record.length });
         if (built === undefined && (levels === undefined || levels === record.levels)) return record;
         const thinned = { ...record, levels, ...built };

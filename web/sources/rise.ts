@@ -1,8 +1,8 @@
 // A build-up: a continuous event with a start, an end and a rise between them
-// (docs/mockups/control-pane.html, step 214). It is kept as a span mark whose
+// (docs/mockups/control-pane.html, step 215). It is kept as a span mark whose
 // `rise` is points a share of the way along, and edited as a level lane's
 // points are, in the sound's seconds: `riseLane` gives those, `withRise` keeps
-// them. Until step 214 it was a level drawn over the whole sound; `asBuildUps`
+// them. Until step 215 it was a level drawn over the whole sound; `asBuildUps`
 // brings those forward, giving the same values.
 
 import { rises } from "../vocabulary.ts";

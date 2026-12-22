@@ -3005,7 +3005,19 @@ A tap's strength was a chip in its callout, one at a time.
 
 Checked: type check, tests (two new), build; on an emulated iPhone 13 and at 1280 px, taps added, strengths drawn across and undone, a hold's changed; no page errors. Not tried on a real phone.
 
-### Step 214: two kinds of event, and build-up as one of its own (the owner: taps and holds are "structurally analogous to discrete and continuous events, but those two things aren't quite modeled explicitly")
+### Step 214: an edit to a linked group leaves nothing behind (the owner: "The app crashed when I was changing the colors mid-preview")
+
+Where something moves a group's control (what its copies hold, a nested path), each copy follows it by a link. Those links were not known as made by the arrangement, so expanding the group again kept the old ones and added them afresh: one more set for every edit. Nothing looked wrong, since each set says the same, but every step and edit took longer, and the scene was kept on the device with all of them. The person's own scene was not at hand, so this is the likeliest cause of the crash, not one seen on the phone.
+
+- **Made links are known as made** (`isMadeLink`, `src/scene/arrange.ts`): from a node of the arrangement's moves, or from a control to a copy that follows it. They are dropped when the group is made afresh, taken away or kept. A scene already kept with them opens without them, and is kept without them at its next edit.
+- **A group opened as components keeps them**, as its own.
+- **The Timeline records what has lanes in the Inspector** (`hasLanes`, `web/ui/lanes.ts`): a group's path and what its copies hold, not every copy's every property at each step.
+
+Measured on a ring of 20 rings of 20 with three links: after 30 edits, 37,200 links, now 1,200; a step 24 ms, now 1; an edit about 600 ms, now 60; kept in 3.7 MB, now 1 kB. In the page, headless, with two links, after 12 drags of the lightness: 138 MB of memory, now 23.
+
+Checked: type check, tests (three new), build. On an emulated iPhone 13: the drags above with effects on, and the Timeline opened; no page errors. Not tried on a real phone.
+
+### Step 215: two kinds of event, and build-up as one of its own (the owner: taps and holds are "structurally analogous to discrete and continuous events, but those two things aren't quite modeled explicitly")
 
 - **Two kinds** (`eventOf`, `web/vocabulary.ts`): a discrete event happens at a moment (a tap); a continuous one has a start and an end and may change in between (a hold, a build-up). Each names its attributes, and the pane under the wave shows those and no others: strength for a tap and a hold, a rise for a build-up.
 - **A build-up is marked on the wave**, as a hold is, with a rise from nothing at its start, dropping at its end. Kept as a span mark with a `rise` (`web/sources/clip.ts`), its points a share of the way along, so it stretches with its edges. It gives the same input as before, `mod`, so what listens to it is unchanged.

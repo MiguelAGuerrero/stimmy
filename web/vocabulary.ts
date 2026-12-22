@@ -97,7 +97,7 @@ export function plainName(input: string): string {
 export function wordOf(input: string): Word | undefined {
   const found = Object.hasOwn(defined, input) ? defined[input]! : undefined;
   if (found === undefined) return undefined;
-  // A scene kept before build-ups were events (step 214) has its inputs without it: the default's.
+  // A scene kept before build-ups were events (step 215) has its inputs without it: the default's.
   const rising = (found as Partial<Word>).rises ?? (Object.hasOwn(DEFAULT_INPUTS, input) && DEFAULT_INPUTS[input]!.rises);
   return { ...found, label: found.label ?? input, meaning: found.meaning ?? "", ...(rising ? { rises: true } : {}) };
 }

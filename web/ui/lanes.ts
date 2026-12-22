@@ -40,16 +40,21 @@ export interface FolderPlan {
 export const SECTION_LABELS: Readonly<Record<PropertySection, string>> = { transform: "Transform", shape: "Shape", appearance: "Appearance", sound: "Sound" };
 
 /**
+ * Whether a component has lanes of its own. What an arrangement made is its
+ * folder's (web/ui/components.ts), not a folder each; but its path is a folder
+ * of its own, its place, turn and scale lanes that can be linked like any
+ * (docs/path-plan.md); so is what its copies hold, and a group that is one shape.
+ */
+export const hasLanes = (component: string, use: ComponentUse): boolean => use.made === undefined || use.kind === PATH || use.kind === EACH || use.made === component;
+
+/**
  * The entity's components as folders, each nested one after the component it
  * hangs off, its knobs (every one, its place included) in sections in the
  * Inspector's order, each section's lanes in its kind's order.
  */
 export function planLanes(components: Readonly<Record<string, ComponentUse>>, knobs: readonly Knob[], registry: Registry): FolderPlan[] {
   const out: FolderPlan[] = [];
-  // What an arrangement made is its folder's (web/ui/components.ts), not a folder each; but its path is a folder of its own,
-  // its place, turn and scale lanes that can be linked like any (docs/path-plan.md); so is what its copies hold, and a group that is one shape.
-  const shown = (component: string, use: ComponentUse) => use.made === undefined || use.kind === PATH || use.kind === EACH || use.made === component;
-  const children = (parent: string | undefined) => Object.entries(components).filter(([component, use]) => use.parent === parent && shown(component, use));
+  const children = (parent: string | undefined) => Object.entries(components).filter(([component, use]) => use.parent === parent && hasLanes(component, use));
   const visit = (parent: string | undefined, depth: number) => {
     for (const [component, use] of children(parent)) {
       const properties = componentProperties(use, registry);
@@ -67,7 +72,7 @@ export function planLanes(components: Readonly<Record<string, ComponentUse>>, kn
   visit(undefined, 0);
   // Anything nested in what is not there yet (a definition the engine would refuse) still shows.
   for (const [component, use] of Object.entries(components)) {
-    if (!shown(component, use) || out.some((f) => f.component === component)) continue;
+    if (!hasLanes(component, use) || out.some((f) => f.component === component)) continue;
     const lanes = knobs.filter((knob) => knob.component === component).map((knob): LanePlan => ({ knob, section: "shape", advanced: false }));
     out.push({ component, kind: use.kind, depth: 0, sections: lanes.length === 0 ? [] : [{ section: "shape", lanes }] });
   }

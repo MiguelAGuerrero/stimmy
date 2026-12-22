@@ -1091,6 +1091,27 @@ export function arrange(name: string, use: ArrangementRoot, registry: Registry):
 /** Whether a node of an entity was made by an arrangement's moves (and is made afresh with it). */
 export const isMadeNode = (id: string): boolean => id.startsWith("~");
 
+/** A control's name (`controlName`) at the start of a reference to one of its properties. */
+const OF_CONTROL = /^.* \((?:path|each|.+, over)\)(?=\.)/;
+
+/**
+ * Whether one of `definition`'s links was made by an arrangement (and is made
+ * afresh with it): from a node its moves run on, or from one of its controls,
+ * driven, to a copy that follows it (`settle`). Such a control is not among
+ * the definition's own components: it was made, or, in a definition kept
+ * without what was made, is not there. One written out as the entity's own
+ * (the editor's Open as components) is, and its links are the entity's.
+ */
+export function isMadeLink(link: Link, definition: { readonly components?: Readonly<Record<string, ComponentUse>> }): boolean {
+  if (isMadeNode(link.from)) return true;
+  if (link.blend !== "set" || link.scale !== 1) return false;
+  const control = OF_CONTROL.exec(link.from)?.[0];
+  if (control === undefined) return false;
+  const components = definition.components ?? {};
+  const own = (component: string) => Object.hasOwn(components, component) && components[component]!.made === undefined;
+  return !own(control) && !own(link.to.slice(0, link.to.indexOf(".")));
+}
+
 /** A point of a guide, in the arrangement's frame. */
 export interface GuidePoint {
   readonly x: number;
