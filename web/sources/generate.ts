@@ -73,7 +73,7 @@ export const ECHOES = Math.floor(Math.log(FADED) / Math.log(ECHO_FEEDBACK));
 /** Roll: each held note again every `rate` beats, down for half of each. */
 export const rollGenerator = (rate = ROLL): Generator => ({ order: "repeat", rate, steps: [1], gate: 0.5, swing: 0, runs: { kind: "held" } });
 /** Echo: each act again every `gap` beats, weaker each time. */
-export const echoGenerator = (gap = ECHO_GAP): Generator => ({ order: "repeat", rate: gap, steps: [1], gate: 0.5, swing: 0, runs: { kind: "after", repeats: ECHOES, fade: ECHO_FEEDBACK } });
+export const echoGenerator = (gap = ECHO_GAP, fade = ECHO_FEEDBACK): Generator => ({ order: "repeat", rate: gap, steps: [1], gate: 0.5, swing: 0, runs: { kind: "after", repeats: Math.floor(Math.log(FADED) / Math.log(fade)), fade } });
 /** Arp: the notes held, in turn, up, on sixteenths, through an accented bar. */
 export const ARP: Generator = { order: "up", rate: 0.25, steps: [1, 0, 0.6, 0, 0.8, 0, 0.6, 0.4, 1, 0, 0.6, 0, 0.8, 0.5, 0.6, 0], gate: 0.5, swing: 0, runs: { kind: "held" } };
 

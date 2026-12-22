@@ -122,8 +122,7 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
   const roll = el("div", "le-roll");
   const strengthLabel = el("p", "mix-label le-strength-label");
   const strength = el("div", "le-lane le-strength");
-  const hint = el("p", "mix-hint", "Tap hits to select them · ◂ ▸ nudge the selection, or everything · drag a hit or a hold's end · tap an empty step for a copy of the nearest hit");
-  body.append(roll, strengthLabel, strength, hint);
+  body.append(roll, strengthLabel, strength);
   const foot = el("div", "le-foot");
   const deleteButton = el("button", "le-delete", "Delete");
   const duplicateButton = el("button", "le-duplicate", "Duplicate");
@@ -233,7 +232,7 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
     }
     ruler.append(el("span", "le-name"), rulerTrack);
     roll.append(ruler);
-    if (rows.length === 0) roll.append(el("p", "mix-empty", "No loops playing. Hold ● Loop on the pad and play zones: let go, and each loops."));
+    if (rows.length === 0) roll.append(el("p", "mix-empty", "No loops"));
     for (const row of rows) {
       const loop = loopOf(row);
       const line = el("div", "le-row");

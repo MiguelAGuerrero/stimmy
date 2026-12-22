@@ -487,8 +487,8 @@ export function marksOf(acts: readonly TimedAct[], length: number): { target: Ta
   const f = (at: number) => (length > 0 ? Math.min(at / length, 1) : 0);
   for (const act of acts) {
     const key = keyOf(act.target, act.owner);
-    // Given again while down is a change of strength, not a new mark.
-    if (act.down && open.has(key)) continue;
+    // Given again while down is a change of strength, not a new mark; a sound has no stop, so each start is its own.
+    if (act.down && "entity" in act.target && open.has(key)) continue;
     if (act.down) {
       const mark = { target: act.target, from: f(act.at) };
       marks.push(mark);

@@ -2728,6 +2728,20 @@ Checked: type check, tests, build; on an emulated phone of 402 × 874 with a not
 
 Checked: type check, 575 tests, build. On an emulated iPhone 13: pulse, breathes and drives each linked to across and to turn from the ring's own button; swell picked first, then the ring, then scale; Cancel links nothing; no page errors.
 
+### Step 192: Roll and Echo on the zone in hand, heard as they are set; a loop drawn as it is caught (the owner: "Rework the loop, roll, echo sfx. The user flow has too much friction"; what slows them: "Setting them up and getting feedback"; "Remove the explanatory text. The UI should make it self evident")
+
+Before, Roll took a tap to arm it, taps on zones that played nothing while they were picked, then Done, then a press to hear it, with no rate to set. A loop said only "caught" until it closed. Replaces step 151's arming.
+
+- **In hand** (`web/ui/looper.ts`): the zone played last is outlined, and Roll and Echo act on it. Tapped, an effect stays on that zone until tapped again; held, only while held, on zones played meanwhile too.
+- **Heard at once** (`audition`): with nothing playing on the zone, it is played for it, a beat of a roll or one hit and its echoes. Its loop, if it has one, takes the effect from its last hit on.
+- **Settings, new, per zone:** a roll every 1/2, 1/3, 1/4 or 1/8 beat; an echo 1/4, 1/2, 3/4 or 1 beat apart, with a short, medium or long tail. They float over the pad as pictures drawn to scale, and each touched is heard. The same pictures are on the buttons and on the zone, where they light at each repeat.
+- **The engine** (`web/sources/fx.ts`): `Fx.given` says what each thing is given, in place of `rollOnly` and `echoOnly`; `retune` applies a change as it plays. A zone's roll repeats each of its loop's hits until the next, where before the loop became its next quarter beat over and over, which was silence if that quarter was empty. Mix's Roll is still that beat repeat, on everything.
+- **● Loop:** a red dot, a square while it catches: tap, play, tap (holding works as before). Each zone played draws its ring as it would close now, with its hits, length and playhead, at the tempo the first loop would set (`wouldLoop`).
+- **Rings:** a sound's loop marks every hit, where only the first was drawn (`marksOf`); a ring fits its zone's height, with its length in its middle.
+- **Text gone** from the pad, Mix and the loop editor: hints, instructions, small print. Names, values and labels for screen readers stay. A zone's own ⋯ went too: the row's ⋯ opens Mix on the loop in hand.
+
+Checked: type check, tests (4 new, and the 20 random sessions held to the old effects), build. On an emulated iPhone 13, counting the sounds started: a roll tried, its rate changed, a rolled zone pressed and lifted, an echo and its long tail, Roll held, a loop caught and rolled; Roll and ● Loop held by one finger with another playing; a ring dragged off, with Undo. Looked at on an iPhone SE and on its side. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

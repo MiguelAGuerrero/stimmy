@@ -341,61 +341,70 @@
       .pad-empty { margin: auto; padding: 0 16px; text-align: center; font-size: 13px; color: #8a8fa8; }
       /* Room on the right for the scroll bar, so it never lies over the zones (the owner's report, step 151). */
       .pad-zones { display: grid; grid-template-columns: repeat(var(--zone-columns, 2), minmax(0, 1fr)); grid-auto-rows: minmax(64px, 1fr); gap: 8px; align-content: stretch; padding-right: 10px; scrollbar-gutter: stable; }
-      /* Roll and Echo kept on single zones: a mark on each, and while one is armed, the hint and dashed zones. */
-      .pad-zone.kept-roll, .pad-zone.kept-echo { border-color: #8f96ffaa; }
-      .pad-zone:not([data-fx=""])[data-fx]::after { content: attr(data-fx); position: absolute; left: 12px; bottom: 8px; color: #b8c0ff; font-size: 15px; letter-spacing: 4px; pointer-events: none; }
-      .pad-zone.arming { border-style: dashed; border-color: #8f96ff88; }
-      /* Over the scene, just above the pad: it never moves the zones under a finger about to pick one (step 154). */
-      .pad-arm { position: absolute; z-index: 3; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); bottom: calc(100% + 6px); box-shadow: 0 8px 24px #000c; display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border-radius: 12px; background: #1e2448; border: 1px solid #8f96ff; color: #e4e6f0; font-size: 12px; }
-      .pad-arm[hidden] { display: none; }
-      @media (max-height: 500px) { .pad-arm { bottom: auto; top: calc(8px + env(safe-area-inset-top)); } }
-      .pad-arm-text { flex: 1; min-width: 0; }
-      .pad-arm button { flex: none; min-height: 32px; padding: 0 12px; border-radius: 10px; background: #151724; border: 1px solid #3a3f6c; color: #e4e6f0; font-size: 12px; }
-      .pad-arm .pad-arm-done { background: #343a80; border-color: #d0d4ff; }
+      /* What a zone is given (its roll, its echo), drawn on it to scale: each lit as it repeats. */
+      .zone-marks { position: absolute; left: 12px; bottom: 9px; display: flex; gap: 6px; pointer-events: none; }
+      .zone-mark { width: 26px; height: 13px; color: #c3c8ff; opacity: 0.6; }
+      .zone-mark[hidden] { display: none; }
+      :where(.zone-mark, .pad-mod i, .pad-set-chip, .fx-pad) svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+      .pad-zone.in-hand:not(.rec, .live) { border-color: #8f96ff; }
+      /* The settings of what the zone in hand is given: over the scene, just above the pad, so the zones never move under a finger. */
+      .pad-set { position: absolute; z-index: 3; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); bottom: calc(100% + 6px); display: flex; flex-direction: column; gap: 6px; }
+      @media (max-height: 500px) { .pad-set { bottom: auto; top: calc(8px + env(safe-area-inset-top)); } }
+      .pad-set-row { display: flex; gap: 10px; }
+      .pad-set-group { flex: 4; min-width: 0; display: flex; border: 1px solid #3a3f6c; border-radius: 12px; background: #0b0c12e6; overflow: hidden; }
+      .pad-set-group + .pad-set-group { flex: 3; }
+      .pad-set-chip { flex: 1; min-width: 0; height: 44px; padding: 13px 7px; background: none; border: 0; border-radius: 0; color: #8a8fa8; }
+      .pad-set-chip[aria-pressed="true"] { background: #343a80; color: #fff; }
       .pad-zone { position: relative; min-width: 0; border-radius: 16px; background: #12131cd9; border: 1px solid #262a3d; color: #e4e6f0; touch-action: none; outline: none; overflow: hidden;
         transition: background 0.12s, border-color 0.12s, box-shadow 0.12s; -webkit-touch-callout: none; }
       .pad-zone:focus-visible { box-shadow: 0 0 0 2px #8f96ff; }
-      .zone-name { position: absolute; left: 12px; top: 9px; right: 56px; display: flex; flex-direction: column; font-size: 14px; font-weight: 600; line-height: 1.2; pointer-events: none; }
-      .zone-name, .zone-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .zone-name small { font-size: 11px; font-weight: 400; color: #8a8fa8; }
-      .zone-badge { position: absolute; right: 8px; top: 8px; padding: 2px 8px; border-radius: 10px; background: #0b0c12cc; font: 600 11px ui-monospace, Menlo, monospace; color: #c9f7e4; pointer-events: none; white-space: nowrap; }
-      .zone-badge.bent { color: #fff; background: #1d5a46; }
+      .zone-name { position: absolute; left: 12px; top: 9px; right: 12px; font-size: 14px; font-weight: 600; line-height: 1.2; pointer-events: none; }
+      .pad-zone:is(.looping, .rec) .zone-name { right: 72px; }
+      /* Three across, a name has no room beside the ring: it lies over it. */
+      .pad-zones.many .zone-name { right: 8px !important; z-index: 1; text-shadow: 0 0 4px #0b0c12, 0 0 4px #0b0c12; }
+      .zone-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* What the loop says of itself, in the middle of its ring: its length, or what is bent. */
+      .zone-badge { position: absolute; z-index: 1; right: 8px; bottom: 6px; height: min(68px, calc(100% - 12px)); aspect-ratio: 1; display: grid; place-items: center; text-align: center; white-space: pre-line; font: 600 10px/1.15 ui-monospace, Menlo, monospace; color: #c9f7e4; pointer-events: none; }
+      .zone-badge.bent { color: #fff; }
       .pad-zone.live { background: #343a80e6; border-color: #d0d4ff; box-shadow: 0 0 18px #8f96ff55; }
       .pad-zone.rec { border-color: #ff5c6c; box-shadow: inset 0 0 0 1px #ff5c6c, 0 0 18px #ff5c6c44; background: #2a0f16d9; }
-      .pad-zone.rec .zone-badge { color: #ffb3bf; background: #4a1a24; }
+      .pad-zone.rec .zone-badge { color: #ffb3bf; }
       .pad-zone.looping { border-color: #2c5a49; background: #0f1d1ad9; }
       .pad-zone.muted .zone-ring, .pad-zone.muted .zone-badge { opacity: 0.4; }
-      .pad-zone.rolling, .pad-zone.echoed { box-shadow: inset 0 0 0 2px #8f96ff; }
       .pad-zone.echoing { animation: echoing 1s ease-in-out infinite alternate; }
       .pad-zone.leaving { border-style: dashed; border-color: #ff8c9a; }
       .pad-zone.born { animation: zone-born 0.5s ease-out; }
       @keyframes zone-born { 40% { box-shadow: 0 0 0 3px #7cf0c0, 0 0 24px #7cf0c088; } }
       @keyframes echoing { to { opacity: 0.35; } }
       /* The ring: the loop's handle, at the zone's right. Dragged, it bends the loop; tapped, it mutes it. */
-      .zone-ring { position: absolute; right: 6px; bottom: 6px; width: clamp(48px, 52%, 68px); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: none; touch-action: none; cursor: grab;
+      .zone-ring { position: absolute; right: 8px; bottom: 6px; height: min(68px, calc(100% - 12px)); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: none; touch-action: none; cursor: grab;
         opacity: calc(0.45 + 0.55 * var(--gain, 1)); }
       .zone-ring svg { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; filter: drop-shadow(0 0 8px #7cf0c033); }
       .zone-ring svg > circle:first-child { stroke: #7cf0c0; fill: #7cf0c00d; }
       .pad-zone.bending .zone-ring { cursor: grabbing; transform: scale(1.08); }
       .pad-zone.leaving .zone-ring { opacity: 0.3; }
-      .zone-mix, .zone-undo { position: absolute; left: 6px; bottom: 6px; min-width: 44px; height: 32px; padding: 0 10px; border-radius: 16px; background: #0b0c12cc; border: 1px solid #2e3250; color: #d8d8e0; font-size: 15px; line-height: 1; }
+      .zone-undo { position: absolute; left: 6px; bottom: 6px; min-width: 44px; height: 32px; padding: 0 10px; border-radius: 16px; background: #0b0c12cc; border: 1px solid #2e3250; color: #d8d8e0; font-size: 15px; line-height: 1; }
+      /* The loop being caught, drawn as it would close now, where its ring will be. */
+      .zone-catching { position: absolute; right: 8px; bottom: 6px; height: min(68px, calc(100% - 12px)); aspect-ratio: 1; overflow: visible; pointer-events: none; }
+      .pad-zone.rec .zone-ring { visibility: hidden; }
       .zone-undo { font-size: 13px; border-color: #7cf0c0; color: #e4fff4; }
       .pad-mods { display: flex; gap: 8px; }
       .pad-mod { flex: 1; min-width: 0; min-height: 50px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; font-size: 14px; touch-action: none; }
-      .pad-mod small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 10px; color: #8a8fa8; white-space: nowrap; }
-      .pad-mod.arming { background: #343a80; border-color: #d0d4ff; box-shadow: 0 0 18px #8f96ff66; }
-      .pad-mod.kept small { color: #c8d0ff; }
-      .pad-mod.loop { flex: 1.5; border-color: #ff5c6c88; }
+      .pad-mod i { width: 28px; height: 14px; display: grid; place-items: center; }
+      .pad-mod { gap: 5px; padding: 0; font-size: 13px; }
+      .pad-mod.loop i::before { content: ""; width: 14px; height: 14px; border-radius: 7px; background: #ff5c6c; transition: border-radius 0.12s; }
+      .pad-mod.loop.held i::before { border-radius: 3px; animation: catching 0.6s ease-in-out infinite alternate; }
+      @keyframes catching { to { opacity: 0.4; } }
+      .pad-mod.loop { flex: 1.2; border-color: #ff5c6c88; }
       .pad-mod.held { background: #343a80; border-color: #d0d4ff; box-shadow: 0 0 18px #8f96ff66; }
       .pad-mod.loop.held { background: #3a1219; border-color: #ff5c6c; box-shadow: 0 0 18px #ff5c6c66; }
-      .pad-mod.latched small::after { content: " · on"; color: #fff; }
-      .pad-mix { flex: none; width: 48px; min-height: 50px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 18px; }
+      .pad-mix { flex: none; width: 42px; padding: 0; min-height: 50px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 18px; }
       /* The grip (ui/looper.ts): the zones fold away, the row of modifiers staying, and the scene takes the room. */
       .pad-grip { flex: none; align-self: center; width: 72px; height: 18px; margin: -6px 0 -2px; padding: 0; background: none; border: 0; display: grid; place-items: center; }
       .pad-grip::before { content: ""; width: 40px; height: 5px; border-radius: 3px; background: #8a90a8; opacity: 0.7; }
       #looper.folded { height: auto; top: auto; background: linear-gradient(#0b0c1200, #0b0c12cc 16px); }
-      #looper.folded :is(.pad-zones, .pad-empty, .pad-arm) { display: none !important; }
-      .pad-edit { flex: none; min-width: 56px; min-height: 50px; padding: 0 10px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 13px; }
+      #looper.folded :is(.pad-zones, .pad-empty, .pad-set) { display: none !important; }
+      .pad-edit { flex: none; min-width: 44px; min-height: 50px; padding: 0 6px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 13px; }
       body[data-mode="play"] #topbar { display: none; }
       .pad-mix.on { border-color: #8f96ff; box-shadow: 0 0 10px #8f96ff55; }
 
@@ -463,7 +472,6 @@
       .mix-body { display: flex; flex-direction: column; }
       .mix-body[data-tab="xy"] { overflow: hidden; }
       .mix-panel[hidden] { display: none !important; }
-      .mix-hint { margin: 0 0 8px; font-size: 12px; color: #8a8fa8; }
       .mix-label { margin: 6px 0 6px; font-size: 11px; color: #8a8fa8; text-transform: uppercase; letter-spacing: 0.06em; }
       .mix-empty { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: #151724; color: #a8acc4; font-size: 13px; line-height: 1.4; }
       /* Every control in Mix: no scroll may steal a hold; held, it is lit until the finger lifts (web/ui/momentary.ts). */
@@ -484,7 +492,7 @@
       .loop-tools { margin: -2px 0 10px; }
       .tool-row, .every-row { display: flex; gap: 6px; margin-bottom: 8px; }
       .tool-row button, .every-row button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px; border-radius: 10px; background: #0d0e16; border: 1px solid #262a3d; color: #e4e6f0; font-size: 14px; white-space: nowrap; }
-      .tool-row .echo-out { flex-grow: 1.6; }
+      .tool-row :is(.fade, .echo-out) { flex-grow: 1.6; }
       .tool-row .remove { color: #ff8c9a; border-color: #4a2630; }
       .trigs-link { width: 100%; min-height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 0 12px; border-radius: 10px; background: #0d0e16; border: 1px solid #262a3d; color: #a8acc4; font-size: 13px; }
       /* Stems: a chip per input or sound a loop acts on; off, that part is muted. */
@@ -505,7 +513,7 @@
       /* Effects: three big pads, then what acts on the loops, then the mute groups. */
       .fx-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
       .fx-pad { min-height: 84px; border-radius: 16px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 16px; }
-      .fx-pad small { font-size: 11px; color: #8a8fa8; }
+      .fx-pad svg { width: 40px; height: 20px; }
       .fx-pad[aria-pressed="true"], .fx-pad[aria-pressed="true"]:hover:not(:disabled) { background: #23264a; border-color: #8f96ff; }
       /* XY: the tab is the pad. */
       .xy-panel { flex: 1 1 auto; display: flex; min-height: 160px; }
@@ -1434,7 +1442,8 @@
       .kit-foot { margin-top: var(--s4); }
       .kit-delete { min-height: 0; height: 36px; background: none; color: #ff8c9a; border-color: #ff8c9a55; }
       /* The pad's chip and the picker, in Play. */
-      .pad-kit { flex: 0 1 96px; min-width: 0; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 8px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; font-size: 12px; }
+      .pad-kit { flex: 0 1 78px; min-width: 0; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 8px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; font-size: 12px; }
+      @media (max-width: 360px), (max-height: 500px) { .pad-mods { gap: 5px; } .pad-kit { flex-basis: 56px; padding: 0 5px; font-size: 11px; } .pad-mod { font-size: 12px; } }
       .pad-kit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .pad-kit-more { color: var(--dim); font-size: 10px; }
       body:not([data-mode="play"]) .kit-picker { display: none !important; }
