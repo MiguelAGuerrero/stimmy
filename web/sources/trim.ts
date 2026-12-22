@@ -126,6 +126,20 @@ export function quietEnds(curve: readonly number[], quiet = QUIET, room = ROOM):
 }
 
 /**
+ * `within` narrowed to the sound inside its quiet ends, from the volume curve
+ * of `within` alone: "silent" if it is all quiet, "none" if neither end has
+ * quiet worth trimming, or if what is left would be shorter than a sound may be.
+ */
+export function withoutQuiet(curve: readonly number[], within: Part): Part | "silent" | "none" {
+  const ends = quietEnds(curve);
+  if (ends === undefined) return "silent";
+  const start = round(within.start + ends.start);
+  const end = Math.min(within.end, within.start + ends.end);
+  if (start <= within.start + 0.01 && end >= within.end - 0.01) return "none";
+  return end - start < SHORTEST_SOUND ? "none" : { start, end };
+}
+
+/**
  * `samples` from `start` to `end` seconds, at `rate` a second, with the cut
  * edges faded over `fade` seconds so they do not click. An edge at the
  * sound's own start or end is left as it was.

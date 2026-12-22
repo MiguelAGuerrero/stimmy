@@ -13,7 +13,7 @@ import { soundInput } from "./links.ts";
 import { inMemory, type SoundRecord, type SoundStore } from "../audio/store.ts";
 import { monoSamples, peaksOf, trimmed, type Player, type Space, type Span } from "../audio/player.ts";
 import { echoColour } from "../sources/fx.ts";
-import { marksIn, partOf, type Part } from "../sources/trim.ts";
+import { marksIn, partOf, withoutQuiet, type Part } from "../sources/trim.ts";
 import { slicesOf } from "../sources/slices.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
@@ -354,6 +354,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const cut = length < buffer.duration;
     buffer = trimmed(buffer, length);
     const samples = monoSamples(buffer, length);
+    const curve = volumeCurve(samples, buffer.sampleRate);
+    // An imported file's quiet ends are trimmed off, so it sounds as soon as it is played; they are kept, as by any trim.
+    // The example comes as it is, with marks of its own.
+    const part = marks === undefined ? withoutQuiet(curve, { start: 0, end: length }) : "none";
     const record: SoundRecord = {
       id: crypto.randomUUID(),
       name,
@@ -362,8 +366,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       length,
       peaks: peaksOf(samples),
       // The wand marks it, so it does something at once; the marks can be changed.
-      marks: marks ?? suggestMarks(volumeCurve(samples, buffer.sampleRate), markWords()),
+      marks: marks ?? suggestMarks(curve, markWords()),
       auto: marks === undefined,
+      ...(typeof part === "string" ? {} : { part }),
       added: Date.now(),
     };
     try {
@@ -377,7 +382,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     kits.joined(record.id);
     chosen = record.id;
     open(true);
-    say(`${name} kept${record.auto ? ", marked by the wand" : ""}.`);
+    say(`${name} kept${record.auto ? ", marked by the wand" : ""}${record.part === undefined ? "" : ", its silence trimmed"}.`);
     show();
     reveal();
     hooks.changed();

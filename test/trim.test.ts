@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cutSamples, quietEnds, trimLevels, trimMarks } from "../web/sources/trim.ts";
+import { cutSamples, quietEnds, trimLevels, trimMarks, withoutQuiet } from "../web/sources/trim.ts";
 import { checkMarks } from "../web/sources/clip.ts";
 import { checkLevels } from "../web/sources/levels.ts";
 
@@ -36,6 +36,15 @@ test("quiet ends: from the first loud stretch to the last, with room either side
   const curve = [...Array(1500).fill(0.001), ...Array(300).fill(0.5), ...Array(10).fill(0)];
   assert.deepEqual(quietEnds(curve), { start: 14.95, end: 18.05 });
   assert.equal(quietEnds(Array(10).fill(0)), undefined);
+});
+
+test("without its quiet ends: within the part given, nothing when there is none to trim or too little left", () => {
+  const curve = [...Array(100).fill(0), ...Array(100).fill(0.5), ...Array(100).fill(0)];
+  assert.deepEqual(withoutQuiet(curve, { start: 0, end: 3 }), { start: 0.95, end: 2.05 });
+  assert.deepEqual(withoutQuiet(curve, { start: 2, end: 5 }), { start: 2.95, end: 4.05 });
+  assert.equal(withoutQuiet(Array(300).fill(0.5), { start: 0, end: 3 }), "none");
+  assert.equal(withoutQuiet(Array(300).fill(0), { start: 0, end: 3 }), "silent");
+  assert.equal(withoutQuiet([1, ...Array(300).fill(0)], { start: 0, end: 3.01 }), "none", "a click alone is under the shortest sound");
 });
 
 test("a cut is faded at its cut edges only", () => {
