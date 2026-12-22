@@ -27,6 +27,8 @@ import { defaultDepth, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
 import { wordOf } from "../vocabulary.ts";
 import { outputFor } from "./links.ts";
+import { linkedRow, playedControl, type Picking, type RowLinks } from "./link-rows.ts";
+import { controlsOf, fedBy, playedBy, rackOf, setBase, tidied } from "./motion-links.ts";
 import { fallbackScale, numberControl } from "./number.ts";
 import { expressionIcon, icon, propertyIcon, componentIcon } from "./icons.ts";
 
@@ -121,7 +123,8 @@ export function runBehaviour(use: BehaviourUse, registry: Registry, sources: rea
   const expression = registry.expressions?.[use.behaviour];
   if (expression === undefined) throw new Error(`no expression is called "${use.behaviour}"`);
   // An input left at its default, or set to a number, holds that; the rest are swept.
-  const ports = Object.entries(expression.inputs).filter(([port, input]) => typeof use.in?.[port] === "string" || (use.in?.[port] === undefined && typeof input === "string"));
+  // What is only added to a control of its own value is left out; what plays one with none is swept.
+  const ports = controlsOf(use, registry).filter(({ port, value, range }) => typeof use.in?.[port] === "string" || (use.in?.[port] === undefined && typeof expression.inputs[port] === "string") || (fedBy(use, port).length > 0 && (range === undefined || value === 0))).map(({ port }) => [port, expression.inputs[port]!] as const);
   const held = Object.fromEntries(Object.entries(use.in ?? {}).filter((entry): entry is [string, number] => typeof entry[1] === "number"));
   const ranges = Object.fromEntries(ports.map(([port, input]) => {
     const source = sources.find((s) => s.ref === use.in?.[port]);
@@ -165,6 +168,8 @@ export interface BehaviourContext {
   /** Whether the card is open, and to open or close it. */
   readonly isOpen: (name: string) => boolean;
   readonly setOpen: (name: string, open: boolean) => void;
+  /** What plays each control of the behaviour, and which control's motions are open. */
+  readonly controls: (name: string) => { readonly links: RowLinks; readonly picking: Picking };
   /** Bring this card into view once the entity is rebuilt. */
   readonly show: (name: string) => void;
 }
@@ -175,7 +180,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const expression = registry.expressions?.[use.behaviour] as ExpressionDefinition | undefined;
   const sources = sourcesOf(live, registry);
   const targets = targetsOf(live, registry, use.on);
-  const labelOfRef = (ref: string) => sources.find((s) => s.ref === ref)?.label ?? wordOf(ref)?.label ?? ref;
+  const labelOfRef = (ref: string) => sources.find((s) => s.ref === ref)?.label ?? rackOf(live.definition, ref) ?? wordOf(ref)?.label ?? ref;
   const running = live.racks.includes(name);
   const card = el("details", "behaviour");
   card.dataset.behaviour = name;
@@ -193,19 +198,22 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const line1 = el("small", "");
   const ports = Object.keys(expression?.inputs ?? {});
   // An input at its default, or set by hand, drives nothing: it is left out.
-  const played = ports.filter((port) => typeof use.in?.[port] === "string" || (use.in?.[port] === undefined && typeof expression!.inputs[port] === "string"));
+  const played = ports.filter((port) => fedBy(use, port).length > 0 || (use.in?.[port] === undefined && typeof expression!.inputs[port] === "string"));
   if (ports.length === 0) line1.append("own clock");
   else if (played.length === 0) line1.append("nothing");
   played.forEach((port, i) => {
-    const ref = use.in?.[port];
+    const fed = fedBy(use, port);
     if (i > 0) line1.append(", ");
-    if (ref === undefined) return line1.append(`${port}: –`);
-    const source = sources.find((s) => s.ref === ref);
-    line1.append(icon(source?.group === "property" ? propertyIcon(String(ref)) : "param"), labelOfRef(String(ref)));
+    if (fed.length === 0) return line1.append(`${port}: –`);
+    fed.forEach(({ from }, k) => {
+      const source = sources.find((s) => s.ref === from);
+      line1.append(k > 0 ? ", " : "", icon(source?.group === "property" ? propertyIcon(from) : "param"), labelOfRef(from));
+    });
   });
   line1.append(icon("chev", "sep"));
   const moved = targets.filter((knob) => moves(use, knob));
-  line1.append(el("span", "to", moved.length === 0 ? "nothing" : moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)).join(", ")));
+  const plays = playedBy(live.definition, name);
+  line1.append(el("span", "to", [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...plays.map((p) => `${p.rack} ${p.port}`)].join(", ") || "nothing"));
   line1.title = `${expression?.label ?? use.behaviour}`;
   const badge = el("span", "badge", icon(expressionIcon(use.behaviour)));
   const what = el("span", "what", el("b", "", name), line1);
@@ -231,56 +239,57 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
 
   // Its inside is built when it is first opened: by a tap on it or on a tag.
   let filled = false;
+  /** The controls something plays, which follow their value now. */
+  const nows: [string, (value: number) => void][] = [];
   const fill = () => {
     if (filled) return;
     filled = true;
     // What drives it: a sentence with its picks, then its numbers.
     const driving = el("div", "behaviour-sec", el("h5", "", "Driven by"));
     if (expression === undefined || Object.keys(expression.inputs).length === 0) driving.append(el("p", "sent", "its own clock"));
-    for (const port of Object.keys(expression?.inputs ?? {})) {
+    const controls = el("div", "controls");
+    const { links, picking } = context.controls(name);
+    for (const control of controlsOf(use, registry)) {
+      const { port, label, value, range } = control;
+      const row = linkedRow(port, `${name} ${port}`, range === undefined ? playedControl(label) : numberControl({
+        label: `${name} ${port}`,
+        key: `${name}:${port}`,
+        value,
+        scale: { min: range.min, max: range.max },
+        head: [el("span", "knob-name", label)],
+        home: range.home,
+        set: (v) => {
+          if (v < range.min) return `at least ${range.min}`;
+          if (v > range.max) return `at most ${range.max}`;
+          set(setBase(use, port, v));
+          return undefined;
+        },
+      }), links, picking, true);
+      if (row.now !== undefined) nows.push([port, row.now]);
+      controls.append(row.element);
+      // What else can feed it: the entity's own parameters and properties, beside the motions offered.
+      const fed = use.in?.[port];
+      const own = sources.some((s) => s.ref === fed);
+      if (picking.property !== port || sources.length === 0) continue;
       const pick = el("select", "pick");
       pick.setAttribute("aria-label", `${name} ${port} from`);
-      pick.append(new Option("nothing", ""));
+      pick.append(new Option("properties", ""));
       for (const group of ["parameter", "property"] as const) {
         const options = sources.filter((s) => s.group === group);
         if (options.length === 0) continue;
         const optgroup = el("optgroup", "");
         optgroup.label = group === "parameter" ? "its parameters" : "its properties";
-        for (const s of options) optgroup.append(new Option(s.label, s.ref, false, use.in?.[port] === s.ref));
+        for (const s of options) optgroup.append(new Option(s.label, s.ref, false, fed === s.ref));
         pick.append(optgroup);
       }
-      // One of the scene's inputs, which is not among them, is shown as what it is.
-      const fed = use.in?.[port];
-      if (typeof fed === "string" && !sources.some((s) => s.ref === fed)) pick.append(new Option(labelOfRef(fed), fed, false, true));
       pick.addEventListener("change", () => {
-        const into: Record<string, string | number> = { ...(use.in ?? {}) };
-        if (pick.value === "") delete into[port];
-        else into[port] = pick.value;
-        set({ ...use, in: into });
+        const { [port]: _, ...rest } = use.in ?? {};
+        picking.set(undefined);
+        set({ ...use, in: pick.value === "" ? (own ? rest : use.in ?? {}) : { ...rest, [port]: pick.value } });
       });
-      const sentence = ports.length > 1 ? el("p", "sent", el("em", "", port), pick) : pick;
-      driving.append(sentence);
-      // Fed by nothing, an input with a range is set here, as a knob is, above what else could drive it.
-      const input = expression!.inputs[port]!;
-      if (typeof input === "string" || input.min === undefined || input.max === undefined || typeof fed === "string") continue;
-      const { min, max } = input;
-      pick.options[0]!.text = "driven by nothing";
-      const control = numberControl({
-        label: `${name} ${port}`,
-        key: `${name}:${port}`,
-        value: fed ?? input.default,
-        scale: { min, max },
-        head: [el("span", "num-name", port)],
-        home: input.default,
-        set: (v) => {
-          if (v < min) return `at least ${min}`;
-          if (v > max) return `at most ${max}`;
-          set({ ...use, in: { ...(use.in ?? {}), [port]: v } });
-          return undefined;
-        },
-      });
-      sentence.replaceWith(control.element, pick);
+      row.element.append(pick);
     }
+    driving.append(controls);
     const knobs = el("div", "knobs");
     driving.append(knobs);
     for (const [key, knob] of Object.entries(expression?.knobs ?? {})) {
@@ -392,7 +401,10 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     const remove = el("button", "reset", icon("x"), "Remove");
     remove.type = "button";
     remove.setAttribute("aria-label", `remove ${name}`);
-    remove.addEventListener("click", () => commit(withBehaviour(live.definition, name, undefined), live.racks.filter((r) => r !== name)));
+    remove.addEventListener("click", () => {
+      const left = tidied(live.definition, withBehaviour(live.definition, name, undefined), live.racks.filter((r) => r !== name));
+      commit(left.definition, left.racks);
+    });
     card.append(el("div", "behaviour-foot", remove));
   };
   card.open = context.isOpen(name);
@@ -407,6 +419,11 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const samples: number[] = [];
   const update = (now: LiveEntity) => {
     if (!now.racks.includes(name)) return;
+    for (const [port, show] of nows) {
+      const last = (use.adds?.[port]?.length ?? 0) - 1;
+      const value = now.state.nodes[`${name}+${port}.kept`] ?? now.state.nodes[`${name}+${port}.sum${last}`];
+      if (value !== undefined) show(value.output);
+    }
     samples.push(now.state.nodes[out]?.output ?? 0);
     if (samples.length > 240) samples.shift();
     if (samples.length < 2) return;

@@ -49,6 +49,8 @@ export interface Knob {
 export interface InputWithDefault {
   readonly shape: Shape;
   readonly default: number;
+  /** What an editor calls it, where its name alone does not say. */
+  readonly label?: string;
   /** The values an editor's slider offers while nothing feeds it. */
   readonly min?: number;
   readonly max?: number;

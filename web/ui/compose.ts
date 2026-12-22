@@ -7,6 +7,7 @@
 // take steps), a group repeated, a step moved, switched off or given a
 // selector. And taking a component or a group away with all that hangs on it.
 
+import { playedBy, tidied } from "./motion-links.ts";
 import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
@@ -107,6 +108,9 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
         if (on !== undefined) return { ...use, on, moves };
       }
       if (moves.length === 0 && use.events === undefined && !isRead(rack)) return undefined;
+      // It plays a motion that stays, and moves nothing itself: a motion still.
+      const at = Object.keys(components)[0];
+      if (moves.length === 0 && at !== undefined && playedBy(written, rack).some((played) => played.rack !== rack)) return { ...use, on: gone.components.has(use.on) ? at : use.on, moves };
       // On no component any more, but still needed: its expression by itself, under the same name.
       const { behaviour, on: _on, moves: _moves, about, in: given, knobs, events } = use;
       const own = moves.map((move): Link => {
@@ -144,17 +148,14 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
     return value;
   };
   const read = reread({ nodes: definition.nodes, links, racks: kept, events: definition.exposes.events });
-  return {
-    definition: {
-      ...definition,
-      components,
-      nodes: { ...read.nodes, ...was },
-      links: read.links,
-      ...(definition.racks === undefined ? {} : { racks: read.racks }),
-      exposes: { ...definition.exposes, events: read.events },
-    },
-    racks: racks.filter((rack) => Object.hasOwn(kept, rack)),
-  };
+  return tidied(written, {
+    ...definition,
+    components,
+    nodes: { ...read.nodes, ...was },
+    links: read.links,
+    ...(definition.racks === undefined ? {} : { racks: read.racks }),
+    exposes: { ...definition.exposes, events: read.events },
+  }, racks.filter((rack) => Object.hasOwn(kept, rack)));
 }
 
 /**
@@ -175,10 +176,11 @@ export function pruned(definition: EntityDefinition, racks: readonly string[], r
     kept[rack] = use;
     if (isBehaviour(use)) {
       const moves = use.moves.filter((move) => !lost(move.to));
-      const on = Object.hasOwn(components, use.on) ? use.on : moves[0]?.to.split(".")[0];
+      const plays = playedBy(definition, rack).some((played) => played.rack !== rack);
+      const on = Object.hasOwn(components, use.on) ? use.on : moves[0]?.to.split(".")[0] ?? (plays ? Object.keys(components)[0] : undefined);
       if (moves.length === use.moves.length && on === use.on) continue;
       cut = true;
-      if (on === undefined || (moves.length === 0 && use.events === undefined)) delete kept[rack];
+      if (on === undefined || (moves.length === 0 && use.events === undefined && !plays)) delete kept[rack];
       else kept[rack] = { ...use, on, moves };
     } else if (isMapping(use)) {
       const targets = use.targets.filter((target) => !lost(target.to));
@@ -190,7 +192,7 @@ export function pruned(definition: EntityDefinition, racks: readonly string[], r
   }
   const links = definition.links.filter((link) => isMadeNode(link.from) || !lost(link.to));
   if (!cut && links.length === definition.links.length) return { definition, racks };
-  return { definition: { ...definition, links, ...(definition.racks === undefined ? {} : { racks: kept }) }, racks: racks.filter((rack) => definition.racks?.[rack] === undefined || Object.hasOwn(kept, rack)) };
+  return tidied(definition, { ...definition, links, ...(definition.racks === undefined ? {} : { racks: kept }) }, racks.filter((rack) => definition.racks?.[rack] === undefined || Object.hasOwn(kept, rack)));
 }
 
 /** What the editor calls a component: a group's path by its group, what is nested in it by the names down to it, the rest by name. */

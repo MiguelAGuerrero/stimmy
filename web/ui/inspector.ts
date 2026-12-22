@@ -36,6 +36,7 @@ import { el } from "./dom.ts";
 import { renderCrumbs, setLevel } from "./drill.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
 import { amountSpan, linksOn, toMove, toSet, unlink, withAmount } from "./links.ts";
+import type { Picking, RowLinks } from "./link-rows.ts";
 import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
 import { reveal } from "./shell.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
@@ -81,6 +82,8 @@ export interface InspectorHooks {
   readonly registry: Registry;
   /** Rebuild the entity with this definition and these racks running; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
+  /** What plays each control of the behaviour `rack`, as rows link them. */
+  readonly controls: (rack: string) => { readonly links: RowLinks; readonly picking: Picking };
   /** Take a component or an arrangement away, with what is nested in it and the links on it, and say so; a message if refused. */
   readonly remove?: (name: string) => string | undefined;
   /** The entity's definition as it is now, which a drag's edits have moved on from the one shown. */
@@ -325,6 +328,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     isOpen: (card) => open.has(card),
     setOpen: (card, on) => (on ? open.add(card) : open.delete(card)),
     show: (card) => (revealNext = card),
+    controls: hooks.controls,
   };
 
   // Every knob, a component's place included: a lane each (a colour one, by its first channel).

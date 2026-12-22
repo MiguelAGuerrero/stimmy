@@ -28,9 +28,10 @@ import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
-import type { RowLinks } from "./ui/link-rows.ts";
+import type { Picking, RowLinks } from "./ui/link-rows.ts";
+import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, playPort, rackOf, setAdd, tidied } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
-import { amountSpan, byUse, followSizes, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
+import { amountSpan, byUse, followSizes, freshRack, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { closeCrumbMenu, componentInView, setLevel } from "./ui/drill.ts";
@@ -43,7 +44,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from 
 import { deleteMine, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, type BehaviourUse, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -817,6 +818,7 @@ function showPanels(): void {
         return error instanceof Error ? error.message : String(error);
       }
     },
+    controls: controlsLinked,
     original: PLACED[name]!.definition,
     home: PLACED[name]!.position,
     extent: sceneExtent(),
@@ -2170,7 +2172,144 @@ const rowLinks: RowLinks = {
     return tryRebuild(selected, { definition: left.definition, racks: [...left.racks] });
   },
   open: (rack) => openMotion(selected, rack),
+  plays: (rack) => {
+    const armed = tray?.current;
+    return armed === undefined || playableOn(armed.driver, rack) === undefined ? undefined : armed.chip.colour;
+  },
+  play: (rack) => {
+    const armed = tray?.current;
+    const port = armed === undefined ? undefined : playableOn(armed.driver, rack);
+    return port === undefined ? undefined : playControl(rack, port, armed!);
+  },
 };
+/** What of `use`'s says a copy on another entity keeps: those of the scene's inputs, as the entity's motions stay with it. */
+function copiedAdds(use: BehaviourUse): { adds?: BehaviourUse["adds"] } {
+  const adds = Object.fromEntries(Object.entries(use.adds ?? {}).map(([port, list]) => [port, list.filter((add) => !add.from.includes("."))]).filter(([, list]) => list!.length > 0));
+  return Object.keys(adds).length === 0 ? {} : { adds };
+}
+/** The motion `rack` of the chosen entity. */
+function motionAt(rack: string): BehaviourUse | undefined {
+  const use = world.entities[selected]!.definition.racks?.[rack];
+  return use !== undefined && isBehaviour(use) ? use : undefined;
+}
+/** Whether `driver` can change the control `port` of `rack`: a beat what is struck, all else what is not, and nothing twice. */
+function changes(driver: Driver, rack: string, port: string): boolean {
+  const live = world.entities[selected]!;
+  const use = motionAt(rack);
+  const control = use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === port);
+  if (use === undefined || control === undefined || driver.kind === "copy") return false;
+  const on = fedBy(use, port);
+  if (driver.kind === "input" || driver.kind === "sound") return (control.shape !== "moment" || driver.shape === "moment") && !on.some((add) => add.from === driver.input);
+  const motion = motionOf(live, driver);
+  if (control.shape === "moment" || motion === undefined || !changesControls(motion)) return false;
+  return driver.kind !== "shared" || !on.some((add) => rackOf(live.definition, add.from) === driver.rack);
+}
+/** The control `driver` plays the motion `rack` on, if it can: a touch shoves a drive, a hold pushes it. */
+function playableOn(driver: Driver, rack: string): string | undefined {
+  const use = motionAt(rack);
+  if (use === undefined || (driver.kind === "shared" && driver.rack === rack)) return undefined;
+  const shape = driver.kind === "input" || driver.kind === "sound" ? driver.shape : "level";
+  const port = playPort(use.behaviour, shape, LIBRARY) ?? playPort(use.behaviour, "level", LIBRARY);
+  return port !== undefined && changes(driver, rack, port) ? port : undefined;
+}
+/** `armed` made to change the control `port` of `rack`: a motion of its own that moves nothing else, one already here, or an input as it is. A message if refused. */
+function playControl(rack: string, port: string, armed: Armed): string | undefined {
+  const live = world.entities[selected]!;
+  const use = motionAt(rack);
+  const control = use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === port);
+  if (use === undefined || control === undefined) return undefined;
+  const driver = armed.driver;
+  let { definition } = live;
+  let racks = [...live.racks];
+  let next: BehaviourUse;
+  if ((driver.kind === "input" || driver.kind === "sound") && (control.shape === "moment") === (driver.shape === "moment")) {
+    // Played by nothing yet, and with no value of its own, it is played by this.
+    next = control.range === undefined && control.value === 0 && fedBy(use, port).length === 0
+      ? { ...use, in: { ...use.in, [port]: driver.input } }
+      : addsTo(use, port, driver.input, controlAmount(control));
+  } else {
+    let from: string;
+    if (driver.kind === "shared") from = givesOf(driver.rack, motionAt(driver.rack)!.behaviour, LIBRARY);
+    else {
+      const played = useOf(driver, markWords());
+      if (played === undefined) return `${armed.label} needs a beat or a hold to play it, and the scene has none`;
+      const name = freshRack(definition, rackName(armed));
+      definition = { ...definition, racks: { ...definition.racks, [name]: { ...played, on: use.on, moves: [] } } };
+      racks = [...racks, name];
+      from = givesOf(name, played.behaviour, LIBRARY);
+    }
+    next = addsTo(use, port, from, controlAmount(control));
+  }
+  const refused = tryRebuild(selected, { definition: { ...definition, racks: { ...definition.racks, [rack]: next } }, racks });
+  if (refused !== undefined) return refused;
+  if (armed.chip.group !== "here") used(armed.chip.key);
+  controlPicked = undefined;
+  tray!.disarm();
+  showPanels();
+  return undefined;
+}
+/** Which control's motions are open in a motion's card. */
+let controlPicked: string | undefined;
+/** What plays each control of the chosen entity's motion `rack`, as a property's row links it (ui/link-rows.ts); a tag is what plays it, by its reference. */
+function controlsLinked(rack: string): { links: RowLinks; picking: Picking } {
+  const edit = (change: (use: BehaviourUse) => BehaviourUse): string | undefined => {
+    const live = world.entities[selected]!;
+    const use = motionAt(rack);
+    if (use === undefined) return undefined;
+    const left = tidied(live.definition, { ...live.definition, racks: { ...live.definition.racks, [rack]: change(use) } }, live.racks);
+    return tryRebuild(selected, { definition: left.definition, racks: [...left.racks] });
+  };
+  const key = (port: string) => `${selected}/${rack}/${port}`;
+  return {
+    picking: {
+      get property() {
+        const start = `${selected}/${rack}/`;
+        return controlPicked?.startsWith(start) === true ? controlPicked.slice(start.length) : undefined;
+      },
+      set: (port) => {
+        controlPicked = port === undefined ? undefined : key(port);
+        showPanels();
+      },
+    },
+    links: {
+      has: () => true,
+      tags: (port) => {
+        const live = world.entities[selected]!;
+        const use = motionAt(rack);
+        const control = use === undefined ? undefined : controlsOf(use, LIBRARY).find((c) => c.port === port);
+        if (use === undefined || control === undefined) return [];
+        return fedBy(use, port).map(({ from, amount }) => {
+          const by = rackOf(live.definition, from);
+          const chip = trayChips().find(({ driver }) => (by === undefined ? (driver.kind === "input" || driver.kind === "sound") && driver.input === from : driver.kind === "shared" && driver.rack === by));
+          const behaviour = by === undefined ? undefined : motionAt(by)?.behaviour;
+          return {
+            key: from, label: by ?? chip?.label ?? wordOf(from)?.label ?? propertyLabel(live, from),
+            icon: behaviour !== undefined ? expressionIcon(behaviour) : chip?.icon ?? "param",
+            colour: (behaviour === undefined ? chip?.colour : MOTION_COLOURS[behaviour]) ?? "#b08cff",
+            amount, mixes: false, span: controlSpan(control, amount),
+          };
+        });
+      },
+      others: () => [],
+      motions: (port) => trayChips().filter(({ driver }) => changes(driver, rack, port)),
+      armed: (port) => {
+        const armed = tray?.current;
+        return armed !== undefined && changes(armed.driver, rack, port) ? armed.chip.colour : undefined;
+      },
+      link: (port, chosen) => {
+        const chip = chosen === undefined ? undefined : trayChips().find((c) => c.key === chosen);
+        const armed = chip === undefined ? tray?.current : { chip, driver: chip.driver, label: chip.label };
+        return armed === undefined ? undefined : playControl(rack, port, armed);
+      },
+      setAmount: (port, from, amount) => edit((use) => setAdd(use, port, from, amount, LIBRARY)),
+      unlink: (port, from) => edit((use) => cutFrom(use, port, from, LIBRARY)),
+      open: (from) => {
+        const by = rackOf(world.entities[selected]!.definition, from);
+        if (by !== undefined) openMotion(selected, by);
+      },
+    },
+  };
+}
 /** What `rack`'s link on `property` is an amount of: for a colour mixed, all of it. */
 function linkedKnob(live: LiveEntity, property: string, rack: string): Knob | undefined {
   const knob = knobOf(live, property);
@@ -2207,7 +2346,7 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
     // Entities share nothing but events: a motion touched onto another entity is copied.
     const use = world.entities[from]?.definition.racks?.[driver.rack];
     if (use === undefined || !isBehaviour(use)) return "that motion is gone";
-    driver = { kind: "copy", use: { behaviour: use.behaviour, ...(use.in === undefined ? {} : { in: use.in }), ...(use.knobs === undefined ? {} : { knobs: use.knobs }) } };
+    driver = { kind: "copy", use: { behaviour: use.behaviour, ...(use.in === undefined ? {} : { in: use.in }), ...(use.knobs === undefined ? {} : { knobs: use.knobs }), ...copiedAdds(use) } };
   }
   const defaults = markWords();
   const sharedUse = driver.kind === "shared" ? live.definition.racks?.[driver.rack] : undefined;

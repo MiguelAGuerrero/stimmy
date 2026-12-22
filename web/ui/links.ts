@@ -22,6 +22,7 @@
 
 import { componentProperties, expandRepeats, isBehaviour, isMapping, type BehaviourMove, type BehaviourUse, type EntityDefinition, type MappingUse, type Registry, type Shape } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
+import { playedBy, tidied } from "./motion-links.ts";
 
 /** What a tray chip gives. */
 export type Driver =
@@ -30,7 +31,7 @@ export type Driver =
   | { readonly kind: "sound"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "shared"; readonly rack: string }
   /** A motion of another entity, copied: entities do not share nodes, so a motion touched onto another is its own. */
-  | { readonly kind: "copy"; readonly use: Pick<BehaviourUse, "behaviour" | "in" | "knobs"> };
+  | { readonly kind: "copy"; readonly use: Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> };
 
 /** The library's motions the tray offers, in its order: `follows`, `ramp`, `accumulates` and `eases` are building blocks, not motions. */
 export const MOTIONS = ["spins", "breathes", "tremble", "pulse", "swell", "drives", "swing", "tint"] as const;
@@ -49,7 +50,7 @@ export interface Defaults {
 const SHARE: Readonly<Record<string, number>> = { spins: 0.1, breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, drives: 0.3, follows: 0.5, swing: 1, tint: 1 };
 
 /** A behaviour's expression, its inputs and its knobs, for a driver on `component`; undefined where it cannot be played. */
-export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "behaviour" | "in" | "knobs"> | undefined {
+export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> | undefined {
   if (driver.kind === "shared") return undefined;
   if (driver.kind === "copy") return driver.use;
   if (driver.kind === "input" || driver.kind === "sound") {
@@ -306,9 +307,10 @@ export function unlink(definition: EntityDefinition, racks: readonly string[], r
   const keys = keysOf(knob);
   const moves = use.moves.filter((move) => !keys.includes(move.to));
   const all = { ...definition.racks };
-  if (moves.length > 0) return { definition: { ...definition, racks: { ...all, [rack]: { ...use, moves } } }, racks };
+  // Moving nothing, it stays while it plays another motion.
+  if (moves.length > 0 || playedBy(definition, rack).some((played) => played.rack !== rack)) return { definition: { ...definition, racks: { ...all, [rack]: { ...use, moves } } }, racks };
   delete all[rack];
-  return { definition: { ...definition, racks: all }, racks: racks.filter((r) => r !== rack) };
+  return tidied(definition, { ...definition, racks: all }, racks.filter((r) => r !== rack));
 }
 
 /** What a link's amount slider spans: either way of zero, out to twice the rest of a length, a whole turn, or its range. */

@@ -44,6 +44,10 @@ export interface RowLinks {
   readonly unlink: (property: string, tag: string) => string | undefined;
   /** Open a motion's own settings. */
   readonly open: (tag: string) => void;
+  /** The colour of the driver in hand, when it could play the motion `tag` itself, as a touch shoves a drive. */
+  readonly plays?: (tag: string) => string | undefined;
+  /** The driver in hand plays the motion `tag`. */
+  readonly play?: (tag: string) => string | undefined;
 }
 
 /** What draws the row again shows: which property's motions are open. */
@@ -56,6 +60,12 @@ export interface LinkedRow {
   readonly element: HTMLElement;
   /** Show its value now, while something moves it. */
   readonly now?: (value: number) => void;
+}
+
+/** The row of what is only played (a drive's push, a pulse's beat): a name, with nothing of its own to set. */
+export function playedControl(label: string): NumberControl {
+  const rail = el("div", "num-rail");
+  return { element: el("div", "num", el("div", "num-head", el("span", "knob-name", label))), rail, fraction: () => 0, setNow: () => {} };
 }
 
 /**
@@ -113,11 +123,22 @@ export function linkedRow(property: string, label: string, control: NumberContro
       head: [named],
       set: (value, final) => (final || live ? links.setAmount(property, tag.key, value) : undefined),
     });
-    const cut = el("button", "row-link cut", icon("x"));
-    cut.type = "button";
-    cut.setAttribute("aria-label", `Unlink ${tag.label} from ${label}`);
-    cut.addEventListener("click", () => done(links.unlink(property, tag.key)));
-    amount.element.append(cut);
+    const plays = links.plays?.(tag.key);
+    if (plays !== undefined) {
+      // On the property itself, the driver would move it; here, it plays what moves it.
+      const here = el("button", "row-link here", "Link");
+      here.type = "button";
+      here.style.setProperty("--c", plays);
+      here.setAttribute("aria-label", `Link here: ${tag.label}`);
+      here.addEventListener("click", () => done(links.play!(tag.key)));
+      amount.element.append(here);
+    } else {
+      const cut = el("button", "row-link cut", icon("x"));
+      cut.type = "button";
+      cut.setAttribute("aria-label", `Unlink ${tag.label} from ${label}`);
+      cut.addEventListener("click", () => done(links.unlink(property, tag.key)));
+      amount.element.append(cut);
+    }
     amount.element.classList.add("row-tag");
     amount.element.style.setProperty("--c", tag.colour);
     box.append(amount.element);
