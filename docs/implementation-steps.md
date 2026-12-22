@@ -2832,6 +2832,15 @@ Measured in a headless browser with the processor slowed four times, one hold's 
 
 Checked: type check, tests (one new), build; on an emulated iPhone 13, each of the above by touch, with Undo; at 1280 px, a beat added by mouse; no page errors. Not checked: a real iPhone.
 
+### Step 200: a sound links without an error; breathing shows, and links on a size follow it
+
+From a test of the app as a newcomer would use it, on an emulated iPhone: eight effects tried through the screen alone. Two of the causes found, fixed:
+
+- **Linking a sound to a shape** showed "Cannot read properties of undefined (reading 'toFixed')" and left the sound in hand, though the link was made. The Inspector's Inputs asked what a slider gave the sound's own input, heard only since the link, and had no answer; now it is 0. Inputs names it after the sound, not by its id.
+- **Breathing was too faint to see**, for two reasons. It started at 8% of a size: now a fifth (what is not a size keeps 8%). And an amount stayed as it was when the shape was made bigger, so breathing set on a small shape vanished on a large one: a link on a size or a scale now changes as much as the size does (`followSizes`, `web/ui/links.ts`), by slider, handle or step. An amount changed by hand in the same edit is left alone, and Undo puts back both.
+
+Checked: type check, tests (one new), build; on an emulated iPhone 13, a sound linked with no error, and a circle of 12 made 60, its breathing going from 2.4 to 12, seen in Play, and undone.
+
 ## Not built yet, or open
 
 | Item | Status |
