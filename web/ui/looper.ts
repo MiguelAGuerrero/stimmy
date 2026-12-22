@@ -55,12 +55,13 @@
 import { isLoopOwner, soundSource, type Act, type Acts, type Target } from "../acts.ts";
 import { advance, asPlayFades, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, SHORTEST_LOOP, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
 import { catchAct, caught, ontoBar, periodFor, pulseOf, retime, startCatch, type Catch } from "../sources/catch.ts";
+import { startDrag } from "./gestures.ts";
 import type { Place } from "./hand.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { createLoopEditor, LONG_PRESS } from "./loop-editor.ts";
 import { busy, createFx, dueTimed, ECHO_FEEDBACK, ECHO_GAP, echoOut, endRepeat, endRepeats, forgetEchoes, hear, hearEcho, hearRoll, passes, pending, retune, ROLL, setRoll, type Given } from "../sources/fx.ts";
 import { alignAdaptive, BEATS_PER_BAR, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
-import { plainName, SHAPE_COLOURS, SHAPE_GLYPHS, wordOf } from "../vocabulary.ts";
+import { moves, plainName, wordColour, wordGlyph, wordOf } from "../vocabulary.ts";
 
 /** Each grid's colour on a ring's beat dots: eighths plain, sixteenths and triplets told apart. */
 const GRID_COLOURS: Readonly<Record<string, string>> = { "1/8": "#8a9aff", "1/16": "#6bdfb0", "1/3": "#ffc46b" };
@@ -127,8 +128,8 @@ export type Thing =
 export interface LooperHooks {
   /** What the pad plays, in order: each shape the scene can be played with, and each sound. */
   readonly things: () => readonly Thing[];
-  /** The inputs a tap and a hold give a shape (web/bindings.ts). */
-  readonly touch: { readonly tap: string; readonly hold: string };
+  /** The inputs a tap, a hold and a drag give a shape (web/bindings.ts). */
+  readonly touch: { readonly tap: string; readonly hold: string; readonly drag?: string };
   /** A source's name for people: a sound's own name for `sound:<id>`. */
   readonly sourceName?: (source: string) => string;
   /** The sounds that have slices (a beat or more): each with its slices in seconds, and its waveform (peaks over its length). */
@@ -213,9 +214,11 @@ function ringMarks(acts: readonly TimedAct[], length: number, recording: boolean
       continue;
     }
     const shape = wordOf(mark.target.input)?.shape ?? "moment";
-    const colour = SHAPE_COLOURS[shape];
+    const colour = wordColour(mark.target.input);
     if (shape === "span" && mark.to !== undefined && mark.to > mark.from) {
-      svg += `<path d="${arc(mark.from, mark.to, R)}" stroke="${colour}" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+      // A drag inside the hold it was made with.
+      const inside = moves(mark.target.input);
+      svg += `<path d="${arc(mark.from, mark.to, inside ? R - 6 : R)}" stroke="${colour}" stroke-width="${inside ? 3 : 5}" fill="none" stroke-linecap="round"/>`;
     } else {
       const [x1, y1] = point(mark.from, R - 6);
       const [x2, y2] = point(mark.from, R + 4);
@@ -640,11 +643,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       if (zone.presses.size === 0) endRepeat(fx, { source: soundSource(thing.sound) }, "pad");
       return;
     }
-    const { tap, hold } = hooks.touch;
-    for (const entity of thing.entities) {
-      acts.hand.set(entity, tap, owner, false);
-      acts.hand.set(entity, hold, owner, false);
-    }
+    const { tap, hold, drag } = hooks.touch;
+    for (const entity of thing.entities) for (const input of [tap, hold, drag]) if (input !== undefined) acts.hand.set(entity, input, owner, false);
   };
   /** A zone's map drawn: each copy a dot, all of them fitted to the zone, a pixel of the scene the same both ways. */
   const drawMap = (zone: Zone) => {
@@ -712,14 +712,31 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     undo.hidden = true;
     element.append(map, label, badge, marksBox, ringButton, catchSvg, undo);
     const zone: Zone = { thing, element, label, badge, ringButton, marks, catching: catchSvg, undo, presses: new Map(), map, landed: new Map() };
+    const drags = new Map<number, ReturnType<typeof startDrag>>();
     // A finger anywhere on it but its buttons plays it, as the finger comes down.
     element.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || (event.target as Element).closest("button") !== null) return;
       event.preventDefault();
       element.setPointerCapture(event.pointerId);
-      pressZone(zone, `pad ${event.pointerId}`, onZone(zone, event.clientX, event.clientY));
+      const owner = `pad ${event.pointerId}`;
+      const place = onZone(zone, event.clientX, event.clientY);
+      pressZone(zone, owner, place);
+      // The zone stands for its shape: a finger dragged over it drags over the shape, edge to edge (step 218).
+      const { drag } = hooks.touch;
+      const thing = zone.thing;
+      if ("sound" in thing || drag === undefined) return;
+      const box = element.getBoundingClientRect();
+      const [across, up] = [Math.max(box.width / 2, 1), Math.max(box.height / 2, 1)];
+      drags.set(event.pointerId, startDrag({ x: box.left + across, y: box.top + up, across, up }, event.clientX, event.clientY, event.timeStamp / 1000, (way) => {
+        if (zone.presses.has(owner)) for (const entity of thing.entities) acts.hand.set(entity, drag, owner, true, 1, place, way);
+      }));
     });
-    const lift = (event: PointerEvent) => liftZone(zone, `pad ${event.pointerId}`);
+    element.addEventListener("pointermove", (event) => drags.get(event.pointerId)?.move(event.clientX, event.clientY, event.timeStamp / 1000));
+    const lift = (event: PointerEvent) => {
+      drags.get(event.pointerId)?.end();
+      drags.delete(event.pointerId);
+      liftZone(zone, `pad ${event.pointerId}`);
+    };
     element.addEventListener("pointerup", lift);
     element.addEventListener("pointercancel", lift);
     element.addEventListener("lostpointercapture", lift);
@@ -1361,10 +1378,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
 
   /** A stem's name and colour: an input's glyph and plain name, or a sound's name. */
   const stemLabel = (target: Target) => {
-    if ("entity" in target) {
-      const shape = wordOf(target.input)?.shape ?? "moment";
-      return { text: `${SHAPE_GLYPHS[shape]} ${plainName(target.input)}`, colour: SHAPE_COLOURS[shape] };
-    }
+    if ("entity" in target) return { text: `${wordGlyph(target.input)} ${plainName(target.input)}`, colour: wordColour(target.input) };
     return { text: `● ${hooks.sourceName?.(target.source) ?? target.source}`, colour: SOURCE_COLOUR };
   };
   /**
@@ -1420,7 +1434,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     for (const act of starts) {
       const mark = act.mark!;
       const [x, y] = point(act.at / loop.length, R);
-      const colour = "entity" in act.target ? SHAPE_COLOURS[wordOf(act.target.input)?.shape ?? "moment"] : SOURCE_COLOUR;
+      const colour = "entity" in act.target ? wordColour(act.target.input) : SOURCE_COLOUR;
       const condition = conditions.get(mark) ?? "always";
       const chosenHere = mark === trigMark;
       svg += `<g data-mark="${mark}" class="trig${chosenHere ? " chosen" : ""}">`;

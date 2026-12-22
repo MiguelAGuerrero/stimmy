@@ -181,7 +181,7 @@ export function generate(
         const at = stepAt(gen, heard.at, k);
         if (!within(at)) continue;
         const { act } = heard;
-        made.push({ at, act: { target: act.target, down: act.down, owner: `${act.owner} echo ${k}`, effect: true, echo: k, ...(act.down ? { value } : {}) } });
+        made.push({ at, act: { target: act.target, down: act.down, owner: `${act.owner} echo ${k}`, effect: true, echo: k, ...(act.down ? { value } : {}), ...(act.way === undefined ? {} : { way: act.way }) } });
       }
     }
   } else if (!Number.isFinite(to)) {

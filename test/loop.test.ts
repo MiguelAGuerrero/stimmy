@@ -141,18 +141,14 @@ test("an act's strength is held, the strongest read, and a soft tap replays soft
 test("a strength from a touch's properties: terms added, kept within 0 and 1", async () => {
   const { strengthOf } = await import("../web/bindings.ts");
   const { measureTouch } = await import("../web/ui/gestures.ts");
-  const strength = [{ of: "centre", from: 0.4, to: 1 }, { of: "rise", from: 0, to: 0.6 }];
+  const strength = [{ of: "centre", from: 0.4, to: 1 }];
   assert.equal(strengthOf(undefined, {}), 1, "no strength: always full");
   const entity = { x: 100, y: 100, reach: 50 };
-  const middle = measureTouch({ landed: { x: 100, y: 100 }, now: { x: 100, y: 100 }, entity });
-  assert.deepEqual(middle, { centre: 1, rise: 0 });
+  const middle = measureTouch({ landed: { x: 100, y: 100 }, entity });
+  assert.deepEqual(middle, { centre: 1 });
   assert.equal(strengthOf(strength, middle), 1);
-  const edge = measureTouch({ landed: { x: 150, y: 100 }, now: { x: 150, y: 100 }, entity });
-  assert.ok(Math.abs(strengthOf(strength, edge) - 0.4) < 1e-9, "at the edge, soft");
-  const slidUp = measureTouch({ landed: { x: 150, y: 100 }, now: { x: 150, y: 20 }, entity });
-  assert.ok(Math.abs(strengthOf(strength, slidUp) - 0.7) < 1e-9, "half a slide up adds 0.3");
-  const slidDown = measureTouch({ landed: { x: 150, y: 100 }, now: { x: 150, y: 400 }, entity });
-  assert.equal(strengthOf(strength, slidDown), 0, "a long slide down: none");
+  assert.ok(Math.abs(strengthOf(strength, measureTouch({ landed: { x: 150, y: 100 }, entity })) - 0.4) < 1e-9, "at the edge, soft");
+  assert.equal(strengthOf([{ of: "centre", from: 1, to: 3 }], middle), 1, "never past 1");
   assert.equal(strengthOf([{ of: "unknown", from: 0.5, to: 1 }], middle), 0.5, "a property not measured counts as 0");
 });
 

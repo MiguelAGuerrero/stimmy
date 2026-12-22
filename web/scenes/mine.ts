@@ -28,6 +28,7 @@ export const isMine = (name: string): boolean => /^mine-\d+$/.test(name);
  *   spiral with an angle   the golden-angle layout, called seeds since step 167
  *   energy, heat, build    built into every scene until step 212 (plain.ts)
  *   the hit called beat    called tap since step 212
+ *   no drag among the inputs   the defaults since step 218
  *   a pulse's height fed by its own beat   the beat's strength is heard on its own since step 216
  */
 export function broughtForward<T>(value: T): T {
@@ -58,6 +59,7 @@ function heardOnce(pulse: Record<string, unknown>): void {
 export function plainly(scene: SceneDefinition): SceneDefinition {
   const hit = scene.inputs?.hit;
   if (hit?.label === "beat") scene = { ...scene, inputs: { ...scene.inputs, hit: DEFAULT_INPUTS.hit! } };
+  if (hit !== undefined && Object.keys(DEFAULT_INPUTS).some((name) => !Object.hasOwn(scene.inputs!, name))) scene = { ...scene, inputs: { ...DEFAULT_INPUTS, ...scene.inputs } };
   if (typeof scene.entities !== "object" || scene.entities === null) return scene;
   return { ...scene, entities: Object.fromEntries(Object.entries(scene.entities).map(([name, placement]) => [name, withoutPresets(placement)])) };
 }

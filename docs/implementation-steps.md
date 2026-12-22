@@ -1293,7 +1293,7 @@ Checked: 280 tests, among them one where a beat of 0.4 gives a pulse 0.4 high an
 The owner: in Play the person changes the strength of a signal with gestures, so complex behaviour comes from outside the circle; and the strength should not be coded for any gesture, but come from properties. So the gestures measure **touch properties**, and the bindings say, as data, how they make a strength:
 
 - **Touch properties** (`TOUCH_PROPERTIES`, `web/ui/gestures.ts`), each measured from where the touch landed, where it is now and the entity's centre and reach: `centre` (1 at the entity's centre, 0 at its edge, where it landed) and `rise` (how far it has slid up since, −1 to 1 over 160 px). A new property is one entry there; nothing else reads them.
-- **A strength is data** (`Strength`, `web/bindings.ts`): terms, each a property mapped in a line (`{of, from, to}`), added and kept within 0 and 1. None: always 1. The default binding is strongest at the centre and softer toward the edge (0.4 to 1), and sliding up adds up to 0.6, down takes it away. Dropping either is deleting its line.
+- **A strength is data** (`Strength`, `web/bindings.ts`): terms, each a property mapped in a line (`{of, from, to}`), added and kept within 0 and 1. None: always 1. The default binding is strongest at the centre and softer toward the edge (0.4 to 1), and sliding up adds up to 0.6, down takes it away. Dropping either is deleting its line. (Sliding no longer does since step 218: a finger that moves drags.)
 - The tap and the hold carry the strength as their value (step 74's acts); a finger that moves gives its hold again at the new strength when it changes by 0.02 or more. A loop records those changes and replays them; a ring shows a hold whose strength changed as one arc.
 
 What a strength does is the listener's own: the circle's pulse is as high as its beat (step 75), so a soft tap gives a small pulse with no change to the circle.
@@ -3046,6 +3046,17 @@ Loops had kept playing in Edit by design (step 74), with nothing there to stop t
 - While they wait, they no longer keep the page awake. A sound played from Edit is not touched.
 
 Checked: type check, tests (two new), build; on an emulated iPhone 13 and at 1400 px, two loops made on the pad: before, sounds kept starting in Edit; now none do after the fade, and both play again back in Play; no page errors. Not tried on a real phone.
+
+### Step 218: a drag, one event from a finger or a sound (the owner: "a drag event has a beginning and end and placement coordinates, and that should all be representable in a sound"; "a drag can be drawn or expressed explicitly in terms of relative coordinates"; and of a finger's, "both, the same event")
+
+- **A drag is a continuous event with a path** (`drag` in `web/vocabulary.ts`): it gives `drag` while it is on, where it is as `dragAcross` and `dragUp` (-1 to 1, the shape's edges, 0 its middle, up positive) and `dragSpeed` (0 to 1, full at four radii a second). They are inputs like any other, linked from the tray.
+- **In a sound** it is marked on the wave as a hold is, and its attribute, a path, is drawn in the pane under it, as fast and as slowly as the finger goes, or typed as points: across, up and when (`web/sources/path.ts`). A new one goes straight across, evenly, so nothing has to be set. Only its points are kept, each a share of the way through and relative to the shape, so it stretches with its edges and fits any shape.
+- **From a finger**: a touch that moves 8 px gives the same event, on the shape in the scene or on its zone of the pad, which stands for the shape edge to edge (`startDrag`, `web/ui/gestures.ts`). It drags beside its tap and hold. **Sliding up no longer strengthens a hold** (step 76): a strength is where the finger landed.
+- **One act carries it whole** (`way`, `web/acts.ts`), so a loop records one drag, drawn inside its hold on the ring, echoes follow it, a fading loop's drag shrinks, and it is no press of its own to the tempo.
+- **Where it is slides** at up to six radii a second, the two inputs' own shaping, so a shape goes to the finger and back when it lifts rather than jumps.
+- Scenes kept before are given the new inputs as they are read (`plainly`, `web/scenes/mine.ts`).
+
+Checked: type check, tests (fourteen new), build; on an emulated iPhone 13 at 390 and 320 px and at 1280 px, a drag marked, drawn, typed, undone and played; at 390 px, a circle linked to it moved by a finger in the scene and on the pad, and by a loop of one. Not tried on a real phone. Not built: a tap's place in a sound; gestures of more than one finger.
 
 ## Not built yet, or open
 

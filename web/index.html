@@ -1646,6 +1646,19 @@
       }
       /* The playhead and the cursor, over the visible part of the lanes (ui/clip-editor.ts). */
       .clip-grid .head { grid-column: 2; grid-row: 1 / -1; align-self: start; justify-self: start; margin: 1px; pointer-events: none; position: relative; z-index: 1; }
+      /* A drag's path, over the shape that hears it (docs/mockups/control-pane.html), and its points. */
+      .path-pane[hidden] { display: none; }
+      .path-pane { margin-top: 6px; }
+      .path-pane canvas { display: block; box-sizing: border-box; width: 100%; height: 148px; border: 1px solid #23263a; border-radius: 6px; background: #12131f; touch-action: none; cursor: crosshair; }
+      .path-points[hidden] { display: none; }
+      .path-list { display: flex; gap: 6px; margin-top: 6px; }
+      .path-list button { flex: none; min-width: 84px; min-height: 44px; padding: 4px 8px; border-radius: 8px; font: 500 12px ui-monospace, Menlo, monospace; }
+      .path-list small { display: block; color: var(--dim); font-size: 11px; }
+      .path-fields { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 6px; }
+      .path-fields label { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; color: var(--dim); font-size: 12px; }
+      .path-fields input { box-sizing: border-box; flex: 1; width: 0; min-width: 0; max-width: 6em; min-height: 36px; padding: 2px 4px; border: 1px solid #2e3250; border-radius: 6px; background: #12131f; color: #e8eaf6; font: 600 14px ui-monospace, Menlo, monospace; text-align: center; appearance: textfield; }
+      .path-fields button { flex: none; min-width: 40px; min-height: 40px; }
+      .path-fields .delete { margin-left: auto; color: #ff8c9a; }
       .record-pad { display: block; width: 100%; min-height: 64px; margin-top: 8px; font-size: 15px; background: #2a1b2a !important; border-color: #ff8c9a !important; touch-action: none; user-select: none; -webkit-user-select: none; }
       .record-pad .or { display: inline-block; width: 1px; height: 20px; margin: 0 16px; vertical-align: middle; background: #ff8c9a60; }
       .record-pad.down { background: #5a1f2c !important; }
@@ -1765,12 +1778,12 @@
         .clip .track .lane { height: 88px; }
         .clip:not([data-tool="lanes"]) .track .lane,
         .clip[data-tool="lanes"]:not([data-shape="moment"]) .track .moments,
-        .clip[data-tool="lanes"]:not([data-shape="span"], [data-shape="rise"]) .track .spans,
+        .clip[data-tool="lanes"]:not([data-shape="span"], [data-shape="rise"], [data-shape="path"]) .track .spans,
         .clip[data-tool="lanes"] .track .level:not(.focus) { display: none; }
         .clip:not([data-tool="lanes"]) :is(.detail, .record-pad) { display: none !important; }
         /* Events are marked on the wave itself; how strong each is, or how it rises, in the pane under it (docs/mockups/control-pane.html). */
-        .clip[data-tool="lanes"]:is([data-shape="moment"], [data-shape="span"], [data-shape="rise"]) .track :is(.wave-lane, .moments, .spans) { grid-area: 1 / 1; height: 132px; }
-        .clip[data-tool="lanes"]:is([data-shape="moment"], [data-shape="span"], [data-shape="rise"]) .track :is(.moments, .spans) { background: transparent; }
+        .clip[data-tool="lanes"]:is([data-shape="moment"], [data-shape="span"], [data-shape="rise"], [data-shape="path"]) .track :is(.wave-lane, .moments, .spans) { grid-area: 1 / 1; height: 132px; }
+        .clip[data-tool="lanes"]:is([data-shape="moment"], [data-shape="span"], [data-shape="rise"], [data-shape="path"]) .track :is(.moments, .spans) { background: transparent; }
         .clip .track .lane.strengths, .clip[data-shape="rise"] .track .lane.level { height: 104px; margin-top: 6px; }
         .clip:not([data-tool="wave"]) .selection-bar, .selection-bar .drives { display: none; }
         .clip[data-tool="wave"] .mark-bar button:not([data-for~="wave"]),
@@ -1779,12 +1792,16 @@
         .clip[data-tool="wave"] .mark-bar [role="group"]:not(:has(> [data-for~="wave"]:not([hidden]))),
         .clip[data-tool="lanes"] .mark-bar [role="group"]:not(:has(> [data-for~="lanes"]:not([hidden]))) { display: none; }
         /* Recording plays along in beats and holds: a level lane has the wand alone (Trace loudness), a direction neither. */
-        .clip[data-tool="lanes"]:is([data-shape="level"], [data-shape="direction"], [data-shape="rise"]) .mark-bar .record { display: none; }
+        .clip[data-tool="lanes"]:is([data-shape="level"], [data-shape="direction"], [data-shape="rise"], [data-shape="path"]) .mark-bar .record { display: none; }
         .clip .chips { flex-wrap: nowrap; margin-bottom: 10px; }
         /* What to edit, then it, then its buttons, then what it needs; who hears it last. */
         .clip-body { display: flex; flex-direction: column; }
         .clip-body > .chips { order: 1; }
         .clip-body > .clip-grid { order: 2; }
+        .clip-body > .path-pane { order: 2; }
+        .path-fields label { flex-direction: column; align-items: stretch; gap: 2px; font-size: 11px; }
+        .path-fields input { flex: none; width: 100%; font-size: 16px; }
+        .clip:not([data-editing]) .path-pane canvas { touch-action: pan-y; cursor: default; }
         .clip-body > .mark-bar { order: 3; }
         .clip-body > .record-pad { order: 4; }
         .clip-body > :is(.selection-bar, .detail) { order: 5; }

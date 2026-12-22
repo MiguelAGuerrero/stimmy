@@ -20,7 +20,7 @@ import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
 import { followClip, spanValue, type Mark } from "../sources/clip.ts";
 import { asBuildUps } from "../sources/rise.ts";
 import { levelAt, levelInputs, rangeOfWord, thinLanes } from "../sources/levels.ts";
-import { markWords, plainName, rises, SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
+import { givenBy, markWords, moves, plainName, wordColour, wordOf } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
 import { icon } from "./icons.ts";
@@ -55,7 +55,7 @@ const KEPT_DECODED = 3;
 /** Seconds a sound's levels take to ease back to rest when it stops (50.L5). */
 const EASE = 0.3;
 
-const wordsOf = (record: SoundRecord) => [...new Set([...record.marks.map((mark) => mark.word), ...(record.levels ?? []).map((lane) => lane.word)])];
+const wordsOf = (record: SoundRecord) => [...new Set([...record.marks.flatMap((mark) => givenBy(mark.word)), ...(record.levels ?? []).map((lane) => lane.word)])];
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const lengthText = (seconds: number) => (seconds < 10 ? `${seconds.toFixed(1)} s` : minutes(seconds));
 
@@ -76,7 +76,7 @@ export function summaryStrip(record: Pick<SoundRecord, "length" | "peaks" | "mar
   const long = Math.max(part.end - part.start, 1e-6);
   const x = (t: number) => +(((t - part.start) / long) * w).toFixed(2);
   const marks = marksIn(record.marks, part);
-  const colour = (word: string) => SHAPE_COLOURS[wordOf(word)?.shape ?? "moment"];
+  const colour = wordColour;
   const parts: string[] = [];
   // The waveform, a bar per few peaks.
   const a = Math.floor((part.start / Math.max(record.length, 1e-6)) * record.peaks.length);
@@ -98,7 +98,7 @@ export function summaryStrip(record: Pick<SoundRecord, "length" | "peaks" | "mar
       let d = `M${x(from)} ${height(0)}`;
       for (let i = 0; i <= 40; i++) d += `L${x(from + ((to - from) * i) / 40)} ${height(spanValue(mark, from + ((to - from) * i) / 40))}`;
       parts.push(`<path d="${d}L${x(to)} ${height(0)}" stroke="${colour(mark.word)}" stroke-width="1.5" fill="none" vector-effect="non-scaling-stroke"/>`);
-    } else if ("start" in mark) parts.push(`<rect x="${x(mark.start)}" y="${h - 6}" width="${Math.max(1, x(mark.end) - x(mark.start))}" height="5" rx="1" fill="${colour(mark.word)}" fill-opacity="${0.45 + 0.45 * mark.strength}"/>`);
+    } else if ("start" in mark) parts.push(`<rect x="${x(mark.start)}" y="${h - (moves(mark.word) ? 12 : 6)}" width="${Math.max(1, x(mark.end) - x(mark.start))}" height="5" rx="1" fill="${colour(mark.word)}" fill-opacity="${0.45 + 0.45 * mark.strength}"/>`);
   }
   for (const lane of record.levels ?? []) {
     if (lane.points.length === 0) continue;
@@ -1107,8 +1107,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
             own = louder(tail, followed.follow(marks, playing, position, start) ?? {});
           } else own = followed.follow(marks, playing, position, pass === 0 ? playing.from : start);
           if (own === undefined) continue;
-          // A build-up is a level: stopped partway, it eases back to rest as the lanes do.
-          for (const word of Object.keys(own).filter(rises)) {
+          // A build-up is a level, and so is where a drag is: stopped partway, it eases back to rest as the lanes do.
+          for (const word of Object.keys(own).filter((name) => ["level", "direction"].includes(wordOf(name)?.shape ?? ""))) {
             levels = louder(levels, { [word]: own[word]! });
             delete own[word];
           }

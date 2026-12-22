@@ -53,7 +53,7 @@ type Shaping =
   | { smooth?: number };                                                     // level, direction
 ```
 
-The six words are the defaults, **with no shaping**, so everything feels as it does today. The circle's `adsr` and `transition` nodes stay where they are: they are its behaviours (a 2.5 s build, a spring), not the signal's shape.
+The six words are the defaults, **with no shaping**, so everything feels as it does today. (Since step 218 a drag is a default too, and where it is has shaping: it slides.) The circle's `adsr` and `transition` nodes stay where they are: they are its behaviours (a 2.5 s build, a spring), not the signal's shape.
 
 **Signals** (`web/signals.ts`): what every means gives each frame.
 
