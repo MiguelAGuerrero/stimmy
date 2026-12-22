@@ -21,7 +21,8 @@
 //   [data-mode-toggle]    the Edit/Play button
 //   [data-centre="name"]  a tab of the centre (scene, graph), desktop
 //   [data-dock="name"]    a tab of the bottom dock (timeline, while open; console, project, sounds), desktop
-//   [data-drawer="name"]  a tab of the tab bar (inspector, sounds), phone
+//   [data-scene-tab]      the tab bar's Scene, phone: back to the scene from a drawer; there already, up to its top (the page does it)
+//   [data-drawer="name"]  a tab of the tab bar (sounds), phone
 //   [data-debug="name"]   a button in the Debug section: opens or closes the graph or the timeline.
 //                         On a phone the Timeline drawer holds the Console under it,
 //                         and the Project panel is not shown
@@ -46,6 +47,8 @@ export interface Shell {
   /** The part of the screen a drawer covers over the scene, if one is open (phones only). */
   covering(): DOMRect | undefined;
   setMode(mode: Mode): void;
+  /** On a phone, open a panel's drawer, or, with null, put it away: back to the scene. */
+  open(drawer: "inspector" | "sounds" | null): void;
 }
 
 /** The phone layout: narrow, or short (a phone on its side, 36.H1). */
@@ -163,6 +166,8 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       button.setAttribute("aria-expanded", String(open));
       button.classList.toggle("open", open);
     }
+    // The Scene tab is where one is whenever nothing but the scene, or its properties, is over it.
+    root.querySelector<HTMLElement>("[data-scene-tab]")?.classList.toggle("open", drawer === null || drawer === "inspector");
     // What Debug opens has a tab only while it is open; the View alone needs no tabs.
     root.querySelector<HTMLElement>('[role=tablist]:has([data-centre])')!.hidden = centre !== "graph";
     root.querySelector<HTMLElement>('[data-dock="timeline"]')!.hidden = dock !== "timeline";
@@ -332,6 +337,13 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       const box = (holder.querySelector<HTMLElement>("[data-covers]") ?? holder).getBoundingClientRect();
       // A drawer put away (a sound previewing over the whole scene) covers nothing.
       return box.height === 0 ? undefined : box;
+    },
+    open(next) {
+      if (!phone.matches || drawer === next) return;
+      drawer = next;
+      centre = "scene";
+      if (next === "sounds") dock = next;
+      apply();
     },
     setMode(next) {
       mode = next;

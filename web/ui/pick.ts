@@ -1,6 +1,6 @@
 // Pick: a touch in the scene goes to the component under it, rather than
-// playing a tap (docs/mockups/inspector-drill.html, 5). Turned on by the pick
-// button in the Inspector's crumbs (ui/drill.ts).
+// playing a tap (docs/mockups/inspector-drill.html, 5). Turned on by a driver
+// aimed from the tray (`aim`).
 //
 // While it is on, a banner says so along the scene's top, with Done. A touch
 // finds every component under the finger: one goes straight to it; several

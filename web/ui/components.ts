@@ -536,7 +536,12 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
   applying.open = openHolds.get(`apply:${name}`) ?? false;
   applying.addEventListener("toggle", () => openHolds.set(`apply:${name}`, applying.open));
   applying.append(el("summary", "add-step", "＋ Apply a step"), strip);
-  return el("div", "arrangement-panel", status, pathBox, body, applying, tools);
+  // Its steps' knobs, closed until asked for, as every property is (step 222).
+  const layout = el("details", "apply-fold");
+  layout.open = openHolds.get(`layout:${name}`) ?? false;
+  layout.addEventListener("toggle", () => openHolds.set(`layout:${name}`, layout.open));
+  layout.append(el("summary", "add-step", isArrangement(root) ? "Layout" : "Look"), pathBox, body);
+  return el("div", "arrangement-panel", status, layout, applying, tools);
 }
 
 /** The library to add from: shapes, arrangements (a place entry's copies) and compositions. */

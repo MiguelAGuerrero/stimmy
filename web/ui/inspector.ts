@@ -33,7 +33,6 @@ import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
-import { renderCrumbs, setLevel } from "./drill.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
 import { amountSpan, linksOn, toMove, toSet, unlink, withAmount } from "./links.ts";
 import { amountRows, type Picking, type RowLinks } from "./link-rows.ts";
@@ -112,15 +111,12 @@ export interface InspectorHooks {
   /** Say what an edit did along the scene's top, with Undo back to `before` if given (docs/mockups/links.html). */
   readonly announce?: (text: string, before?: { readonly definition: EntityDefinition; readonly racks: readonly string[] }) => void;
   /**
-   * On a phone: a crumb bar along the drawer's top (ui/drill.ts) that names the
-   * entity, its menu the scene's tree, with pick. `moved` is told when the
-   * component in view changes, for the outline in the scene.
+   * On a phone, a level at a time (ui/focus.ts): only the folder of `scope`,
+   * the component chosen, or every one with none. The trail over it says
+   * which. `moved` is told when a folder opens or closes.
    */
   readonly drill?: {
-    readonly crumbs: HTMLElement;
-    readonly holder: HTMLElement;
-    readonly tree: (into: HTMLElement) => void;
-    readonly pick?: { readonly on: boolean; readonly toggle: () => void };
+    readonly scope?: string;
     readonly moved: () => void;
   };
 }
@@ -257,7 +253,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   if (!openLanes.has(name)) openLanes.set(name, new Set());
   const lanesOpen = openLanes.get(name)!;
 
-  // Header: what it is, its name, and its components as icons; on a phone, the crumb says it.
+  // Header: what it is, its name, and its components as icons; on a phone, the trail says it.
   const header = el("div", "inspector-head");
   const parts = el("small", "entity-parts");
   // One icon a kind, counted where there are several (a repeat makes many).
@@ -277,14 +273,6 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   header.append(el("span", "entity-glyph", icon("entity")), el("div", "", el("h3", "entity-name", hooks.label), parts));
   header.title = [lookOf(definition) ?? "no shape", ...(hooks.label === name ? [] : [`“${name}” in the scene`])].join(" · ");
   if (!phone) container.append(header);
-  else renderCrumbs(drill.crumbs, drill.holder, {
-    entity: { label: hooks.label, icon: "entity", tree: drill.tree },
-    components: [],
-    properties: () => [],
-    level: { at: "entity" },
-    go: () => undefined,
-    ...(drill.pick === undefined ? {} : { pick: drill.pick }),
-  });
   const debug = container.parentElement?.querySelector<HTMLElement>("#debugFold");
   if (debug) debug.hidden = false;
 
@@ -736,7 +724,6 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       setOpen(id, on);
       // The component in view: the scene's outline rings it (web/main.ts).
       if (options.arm !== undefined && phone) {
-        setLevel(name, on ? { at: "component", component: options.arm.component } : { at: "entity" });
         drill.moved();
       }
       refresh();
@@ -829,9 +816,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const list = el("div", "lanes");
   container.append(list);
 
-  // The entity's Transform: where it is, in one line, folded until opened (Unity puts Transform first).
+  // The entity's Transform: where it is, in one line, closed until opened (Unity puts Transform first).
   {
-    const changedHere = live.position.x !== hooks.home.x || live.position.y !== hooks.home.y;
     const from = live.parent === undefined ? "from the centre" : `from ${hooks.parentLabel ?? live.parent}`;
     const element = el("div", "sec top");
     element.dataset.id = "entity:transform";
@@ -879,7 +865,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     place.append(home);
     body.append(place);
     const toggle = () => {
-      setOpen("entity:transform", !isOpen("entity:transform", changedHere));
+      setOpen("entity:transform", !isOpen("entity:transform", false));
       refresh();
     };
     head.addEventListener("click", toggle);
@@ -890,11 +876,11 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       }
     });
     list.append(element);
-    sections.push({ element, lanes: [], advanced: [], id: "entity:transform", open: () => isOpen("entity:transform", changedHere) });
+    sections.push({ element, lanes: [], advanced: [], id: "entity:transform", open: () => isOpen("entity:transform", false) });
     folders.push({ element, id: "entity:transform", sections: [], sectionsCount: 0, foot: true });
   }
 
-  // A folder a component, nested after the one it hangs off; the first open.
+  // A folder a component, nested after the one it hangs off; each closed until touched.
   const focus = focusNext?.entity === name ? focusNext.component : undefined;
   if (focus !== undefined) {
     focusNext = undefined;
@@ -930,7 +916,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   const values = live.state.values;
   /** Groups whose folder is their path's: one folder, where the path hangs, holding where it sits and what it makes. */
   const grouped = new Set<string>();
-  plan.forEach((folderPlan, index) => {
+  plan.forEach((folderPlan) => {
     const { component, kind } = folderPlan;
     // A group's path is the group: its folder is named for the group, its place first, then its copies and what they hold.
     const made = components[component]?.made;
@@ -940,7 +926,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const target = { component };
     const built = root !== undefined
       ? buildFolder(id, "arrange", group!, false, { depth: folderPlan.depth, arm: target, line: arrangementLine(group!, root, definition), title: "A group: its path (where it sits, turned and scaled), its copies and what each holds" })
-      : buildFolder(id, componentIcon(kind), partLabel(definition, component), index === 0, { depth: folderPlan.depth, arm: target });
+      : buildFolder(id, componentIcon(kind), partLabel(definition, component), false, { depth: folderPlan.depth, arm: target });
     if (root !== undefined) {
       grouped.add(group!);
       built.element.classList.add("arrangement-folder");
@@ -971,8 +957,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       const sid = `section:${component}:${sectionPlan.section}`;
       // A group's place is its path's.
       const label = root !== undefined && kind === PATH && sectionPlan.section === "transform" ? "Path" : SECTION_LABELS[sectionPlan.section];
-      // Transform folded until something moves or changed it; the others open.
-      const openFirst = sectionPlan.section === "transform" ? (built: readonly Lane[]) => built.some((l) => l.moving || l.changed) : () => true;
+      // Closed until touched, its line saying what is in it (step 222).
+      const openFirst = () => false;
       const line = sectionPlan.section === "transform"
         ? () => placeLine({ x: values[`${component}.x`] ?? 0, y: values[`${component}.y`] ?? 0, angle: values[`${component}.angle`] ?? 0, scale: values[`${component}.scale`] ?? 1 })
         : () => sectionLine(sectionPlan.lanes.map((l) => ({ label: l.knob.label, ...(l.knob.channels === undefined ? { value: values[l.knob.property] ?? l.knob.rest } : {}) })));
@@ -1020,7 +1006,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     folders.push({ element: built.element, id: "arr:+", sections: [], sectionsCount: 0, foot: true });
   }
   if (loose.length > 0) {
-    const built = buildFolder("folder:", "param", definition.effects !== undefined ? "effects" : Object.keys(components).length === 0 ? "properties" : "its own", plan.length === 0);
+    const built = buildFolder("folder:", "param", definition.effects !== undefined ? "effects" : Object.keys(components).length === 0 ? "properties" : "its own", false);
     const section = el("div", "sec");
     const body = el("div", "sec-body");
     section.append(body);
@@ -1118,7 +1104,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     folders.push({ element: built.element, id: "foot:events", sections: [], sectionsCount: 0, foot: true });
   }
 
-  if (definition !== hooks.original) {
+  if (definition !== hooks.original && drill?.scope === undefined) {
     const reset = el("button", "reset", icon("reset"), "Reset changes");
     reset.type = "button";
     reset.setAttribute("aria-label", "Reset to the definition");
@@ -1127,7 +1113,17 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   }
 
   // The filters' counts, once every lane is built.
+  // On a phone, the chosen component's folder alone: what an arrangement made is in its arrangement's.
+  const scoped = ((): HTMLElement | undefined => {
+    if (drill?.scope === undefined) return undefined;
+    const owner = components[drill.scope]?.made;
+    return (folders.find((f) => f.element.dataset.component === drill.scope)
+      ?? folders.find((f) => f.element.dataset.arrangement !== undefined && f.element.dataset.arrangement === (owner ?? drill.scope)))?.element;
+  })();
+  scoped?.classList.add("scoped");
+  bar.classList.toggle("scoped", scoped !== undefined);
   for (const lane of lanes) {
+    if (scoped !== undefined && !scoped.contains(lane.element)) continue;
     counts.all++;
     if (lane.moving) counts.moving++;
     if (lane.changed) counts.changed++;
@@ -1151,10 +1147,15 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       section.element.hidden = active && section.lanes.length > 0 ? !section.lanes.some((lane) => lane.match) : active && section.lanes.length === 0 ? true : false;
     }
     for (const folder of folders) {
+      if (scoped !== undefined && folder.element !== scoped) {
+        folder.element.hidden = true;
+        for (const lane of folder.sections.flatMap((section) => section.lanes)) lane.shown = false;
+        continue;
+      }
       if (folder.foot) {
-        folder.element.hidden = active;
+        folder.element.hidden = active && folder.element !== scoped;
         if (folder.sections.length === 0 && folder.element.matches("section.folder")) {
-          const open = isOpen(folder.id, false);
+          const open = folder.element === scoped || isOpen(folder.id, false);
           folder.element.classList.toggle("folded", !open);
           folder.element.querySelector<HTMLElement>(":scope > .folder-body")!.hidden = !open;
         }
@@ -1162,7 +1163,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       }
       const any = folder.sections.some((section) => !section.element.hidden);
       folder.element.hidden = active && !any;
-      const open = active || isOpen(folder.id, folder === folders.find((f) => !f.foot));
+      const open = active || folder.element === scoped || isOpen(folder.id, false);
       folder.element.classList.toggle("folded", !open);
       folder.element.querySelector<HTMLElement>(":scope > .folder-body")!.hidden = !open;
       if (folder.sub !== undefined) {

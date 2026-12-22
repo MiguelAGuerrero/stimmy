@@ -3082,6 +3082,25 @@ Many events are put on a sound at once: Span, then a drag across a lane, and the
 
 Checked: type check, tests (15 new), build. In Chromium at an emulated iPhone 13, at 320 by 600 and on a desktop: a span of each kind made, made denser, stretched both ways, moved, put on hits, let go, picked again, deleted and undone, broken apart, and kept after a reload. Not tried on a real phone.
 
+### Step 222: the scene as one hierarchy, a level at a time (the owner: "There's no way to distinguish where you are. And you can't navigate back"; "Just be one consistent hierarchy"; "you don't expand the listing, you just scope into it"; "a UI to quickly navigate between siblings. Maybe like a card panel")
+
+The focus bar and the phone's Scene drawer were two views of the same things, each with its own idea of where one was. They are one hierarchy now, shown a level at a time (`web/ui/focus.ts`), and every level has the same parts in the same order:
+
+| Part | What it is |
+|---|---|
+| The trail | the scene, the entity, the group, each path in it, down to here; ‹ goes up one, a crumb straight to its level |
+| The siblings | a strip of cards, what is beside it, a touch going across without going up first |
+| What it holds | cards again, a touch going in; nothing opens in place |
+| Its sections | Transform, Layout or Look, Played: closed until touched, a line saying what is in each, and kept open by level |
+
+- **The scene is a level**: its effects and entities as cards, with ＋ Effect; a scene with one entity shows what that holds there too, with ＋ Add. Every scene has a root as it is opened (`rooted`), so an effect can be added to the built-in ones.
+- **All properties is the last step of the trail**, not another place: the drawer has the same trail and siblings over it, and on a phone the lanes of what is chosen alone, their sections closed. Its entity menu and its pick button went (`web/ui/drill.ts`): the trail and a touch in the scene do both.
+- **The Scene tab** goes back to the scene from Sounds, to where one was; pressed there, up to the scene's top.
+- On a desktop the entities' tree stays over the Inspector, and the Inspector's folders and sections start closed.
+- **Fixed on the way**: taking off an effect whose motions went with it was refused ("the entity has no rack").
+
+Checked: type check, tests, build. In Chromium at an emulated iPhone 13 and on a desktop: rings in a ring gone into and back out of, siblings gone across in the bar and in All properties, an effect added, reached and taken off, a step opened, Sounds and back, a touch outside. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

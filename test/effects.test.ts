@@ -10,7 +10,8 @@ import { covering, DRAWN, effectsNow } from "../web/render/effects.ts";
 import { KALEIDOSCOPE } from "../web/scenes/kaleidoscope.ts";
 import { changed } from "../web/ui/lanes.ts";
 import { effectMoved, effectSwitched, hasLink, USUAL_LINKS, withEffect, withLink, withoutEffect } from "../web/ui/effect-edits.ts";
-import { blankScene } from "../web/scenes/mine.ts";
+import { blankScene, rooted } from "../web/scenes/mine.ts";
+import { BUILT_IN } from "../web/scenes/index.ts";
 import { isSceneSettled } from "../src/scene/index.ts";
 
 const at = { x: 0, y: 0 };
@@ -153,4 +154,15 @@ test("a target is drawn over where it was drawn before, so an effect switched of
   assert.deepEqual(cover([90, 50, 110, 60]), [0, 0, 300, 200], "and may be on the screen's other picture");
   assert.deepEqual(cover([90, 50, 110, 60]), [90, 50, 120, 60], "then only where the last two were");
   assert.deepEqual(cover([90, 50, 110, 60]), [90, 50, 110, 60]);
+});
+
+test("an effect can be added to every built-in scene, as it is opened", () => {
+  for (const [name, { scene }] of Object.entries(BUILT_IN)) {
+    const opened = rooted(scene);
+    const world = createScene(opened, LIBRARY);
+    const root = world.entities[world.root!]!.definition;
+    const { definition } = withEffect(root, "bloom");
+    replaceEntity(world, world.root!, { definition, racks: Object.keys(definition.racks ?? {}) });
+    assert.ok(Object.keys(world.entities[world.root!]!.definition.effects!).length > Object.keys(root.effects!).length, name);
+  }
 });

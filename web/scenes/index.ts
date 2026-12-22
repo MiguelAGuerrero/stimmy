@@ -19,7 +19,7 @@ import { HUM } from "./hum.ts";
 import { GARDEN } from "./garden.ts";
 import { KALEIDOSCOPE } from "./kaleidoscope.ts";
 import { COMETS } from "./comets.ts";
-import { isMine, mineScenes } from "./mine.ts";
+import { isMine, mineScenes, rooted } from "./mine.ts";
 
 export interface SceneEntry {
   readonly label: string;
@@ -51,7 +51,7 @@ export const SCENES: Readonly<Record<string, SceneEntry>> = {
   ...Object.fromEntries(Object.entries(mineScenes()).map(([name, entry]) => [name, { label: entry.label, about: "your own scene, kept on this device", scene: entry.scene, mine: true }])),
 };
 
-export { isMine };
+export { isMine, rooted };
 
 const KEPT = "stimmy.scene";
 

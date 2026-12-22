@@ -28,6 +28,7 @@ import { createTimeline, type TimelineProperty } from "./ui/timeline.ts";
 import { knobPages, type Knob } from "./ui/entity-graph.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
+import { behavioursOn } from "./ui/behaviours.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
@@ -36,18 +37,17 @@ import { propertyLabel as propertyName } from "./ui/components.ts";
 import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
-import { closeCrumbMenu, componentInView, setLevel } from "./ui/drill.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
-import { attachFocus, located, steppedInto, steppedOut, type Focus, type FocusBar } from "./ui/focus.ts";
+import { attachFocus, located, steppedInto, steppedOut, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { hasLanes } from "./ui/lanes.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { BUILT_IN, chosenScene, isMine, pickScene, sceneArriving, SCENES } from "./scenes/index.ts";
+import { BUILT_IN, chosenScene, isMine, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type EntityDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -143,17 +143,22 @@ camera.position.z = 1;
 // Which scene: the one picked in the Project panel, or named in the address (scenes/index.ts).
 // One that cannot be opened (kept by an older version, or damaged) must not leave the page blank, since it
 // would be opened again every time: the circle opens instead, and says so (below, at the end).
-const opened = ((): { name: string; world: ReturnType<typeof createScene>; refused?: { name: string; why: string } } => {
+// Every scene has a root, so an effect can be added to any (scenes/mine.ts, `rooted`).
+const opened = ((): { name: string; scene: SceneDefinition; world: ReturnType<typeof createScene>; refused?: { name: string; why: string } } => {
   const name = chosenScene();
+  const open = (which: string) => {
+    const scene = rooted(SCENES[which]!.scene);
+    return { name: which, scene, world: createScene(scene, LIBRARY) };
+  };
   try {
-    return { name, world: createScene(SCENES[name]!.scene, LIBRARY) };
+    return open(name);
   } catch (error) {
     if (name === "circle") throw error;
-    return { name: "circle", world: createScene(SCENES.circle!.scene, LIBRARY), refused: { name, why: error instanceof Error ? error.message : String(error) } };
+    return { ...open("circle"), refused: { name, why: error instanceof Error ? error.message : String(error) } };
   }
 })();
 const sceneName = opened.name;
-const SCENE = SCENES[sceneName]!.scene;
+const SCENE = opened.scene;
 const world = opened.world;
 /** The scene with its repeats made: each entity's placement as written, for a reset, copies included. */
 const PLACED = expandScene(SCENE, LIBRARY).entities;
@@ -715,8 +720,7 @@ function soundInputLabel(input: string): string {
 // show, and kept live only while they do.
 const hierarchyRows = document.querySelector<HTMLElement>("#hierarchyRows")!;
 const crumbBar = document.querySelector<HTMLElement>("#crumbs")!;
-const inspectorDock = document.querySelector<HTMLElement>("#inspectorDock")!;
-/** A phone shows the Inspector a level at a time (ui/drill.ts); turning a phone on its side, or a window narrowing, rebuilds it. */
+/** A phone shows the Inspector a level at a time (`showTrail`); turning a phone on its side, or a window narrowing, rebuilds it. */
 const phone = window.matchMedia(PHONE);
 phone.addEventListener("change", () => showPanels());
 /** Pick in the scene (ui/pick.ts), from the phone's crumbs: attached once the scene view is. */
@@ -783,6 +787,10 @@ function rootEffects(): readonly EffectNow[] {
 }
 /** What the editor calls an entity. */
 const labelOf = (name: string) => world.entities[name]!.label ?? name;
+/** The trail and the siblings over All properties, as the focus bar has them (ui/focus.ts): a crumb goes back to the bar, a sibling stays. */
+function showTrail(): void {
+  focusBar?.trail(crumbBar, () => shell.open(null));
+}
 /** Build the panels for the selected entity. */
 function showPanels(): void {
   placeEffectsButton();
@@ -793,6 +801,7 @@ function showPanels(): void {
   // A pad held from the keyboard is about to be replaced, and would never be
   // let go of. A finger's hold lets go wherever the finger lifts.
   for (const name of Object.keys(world.entities)) for (const input of GESTURES) hand.set(name, input, "pad key", false);
+  showTrail();
   hierarchy = renderHierarchy(hierarchyRows, world, selected, hidden, {
     registry: LIBRARY,
     select,
@@ -803,27 +812,14 @@ function showPanels(): void {
   const copy = world.copies[name];
   const group = copy === undefined ? undefined : world.groups[copy.group]!;
   inspector = renderInspector(inspectorPanel, name, live, {
-    // A phone: a level at a time, under crumbs; the entity crumb's menu is the scene's tree.
+    // A phone: a level at a time, under the focus bar's trail (`showTrail`): the chosen component alone, or the whole entity.
     ...(phone.matches ? {
       drill: {
-        crumbs: crumbBar,
-        holder: inspectorDock,
-        tree: (into: HTMLElement) => renderHierarchy(into, world, selected, hidden, {
-          registry: LIBRARY,
-          select: (picked) => {
-            closeCrumbMenu();
-            select(picked);
-          },
-          setHidden: (which, hide) => {
-            closeCrumbMenu();
-            setHidden(which, hide);
-          },
-        }, true),
+        ...(focusBar?.scope === undefined ? {} : { scope: focusBar.scope }),
         moved: () => {
           needsDraw = true;
           markShown = "";
         },
-        ...(pickControl === undefined ? {} : { pick: { on: pickControl.on, toggle: () => pickControl!.set(!pickControl!.on) } }),
       },
     } : {}),
     label: group === undefined ? labelOf(name) : `${group.label ?? copy!.group} ×${group.copies.length}`,
@@ -1949,7 +1945,7 @@ function markSelection(): void {
   drawGuides();
   placeTray();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
-  const component = phone.matches && shell.showing("inspector") ? componentInView(selected) : undefined;
+  const component = phone.matches && shell.showing("inspector") ? focusBar?.scope : undefined;
   const on = shell.mode === "edit" && shell.showing("scene") && selected !== world.root && shownInScene(selected) && (shapesCount() > 1 || component !== undefined);
   if (!on) {
     selectionMark.hidden = true;
@@ -1989,7 +1985,6 @@ function spots(): Spot[] {
 pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
   spots,
   choose: (spot) => {
-    setLevel(spot.entity, { at: "component", component: spot.component });
     focusComponent(spot.entity, spot.component);
     if (spot.entity !== selected) select(spot.entity);
     else showPanels();
@@ -2016,12 +2011,37 @@ const sceneView = document.querySelector<HTMLElement>("#sceneView")!;
 // The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): in Edit, a touch
 // in the scene chooses what to edit, and the bar under the scene shows only
 // what is on it. Every property is behind "All properties", the Scene drawer.
+/** An entity as a card: a repeated placement's copies as one, the copy watched standing for them (ui/hierarchy.ts). */
+function cardOf(name: string): EntityCard {
+  const copy = world.copies[name];
+  if (copy === undefined) return { name, label: labelOf(name), key: name, hidden: hidden.has(name) };
+  const group = world.groups[copy.group]!;
+  return { name: group.copies.includes(selected) ? selected : name, label: `${group.label ?? copy.group} ×${group.copies.length}`, key: copy.group, hidden: hidden.has(copy.group) };
+}
+/** What belongs to `parent` (to any copy of it), or, with none, to the scene. */
+function cardsUnder(parent: string | undefined): EntityCard[] {
+  const copy = parent === undefined ? undefined : world.copies[parent];
+  const parents: readonly (string | undefined)[] = copy === undefined ? [parent] : world.groups[copy.group]!.copies;
+  return Object.entries(world.entities)
+    .filter(([name, live]) => name !== world.root && parents.includes(live.parent) && (world.copies[name]?.lane ?? 0) === 0)
+    .map(([name]) => cardOf(name));
+}
 focusBar = attachFocus({
   registry: LIBRARY,
   definition: () => world.entities[selected]!.definition,
-  where: () => {
-    const scene = document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected);
-    return selected === world.root || shapesCount() > 1 ? [scene, labelOf(selected)] : [scene];
+  scene: {
+    label: () => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected),
+    chosen: () => selected,
+    root: () => world.root,
+    only: () => (cardsUnder(undefined).length === 1 && shapesCount() === 1 ? cardsUnder(undefined)[0]!.name : undefined),
+    definition: (name) => world.entities[name]!.definition,
+    down: (name) => {
+      const out: EntityCard[] = [];
+      for (let at: string | undefined = name; at !== undefined; at = world.entities[at]!.parent) out.unshift(cardOf(at));
+      return out;
+    },
+    under: (name) => cardsUnder(name),
+    setHidden,
   },
   racks: () => world.entities[selected]!.racks,
   heard: () => {
@@ -2042,7 +2062,9 @@ focusBar = attachFocus({
       // A motion the edit brought runs from the start.
       const had = world.entities[selected]!.definition.racks ?? {};
       const brought = Object.keys(left.definition.racks ?? {}).filter((rack) => !Object.hasOwn(had, rack) && !left.racks.includes(rack));
-      rebuildSized(selected, { definition: left.definition, racks: [...left.racks, ...brought] });
+      // Nor is one it took away (an effect's, with the effect) asked for.
+      const stay = left.racks.filter((rack) => !Object.hasOwn(had, rack) || Object.hasOwn(left.definition.racks ?? {}, rack));
+      rebuildSized(selected, { definition: left.definition, racks: [...stay, ...brought] });
       return undefined;
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
@@ -2050,12 +2072,6 @@ focusBar = attachFocus({
   },
   announce: (text) => say(text),
   remove: (name) => removeComponent(selected, name),
-  others: () => Object.keys(world.entities)
-    .filter((name) => name !== selected && name !== world.root && world.copies[name] === undefined && world.entities[name]!.parent === undefined)
-    .slice(0, 8)
-    // From the whole scene, back to what is in it.
-    .map((name) => ({ name, label: shapesCount() === 1 ? "shapes" : labelOf(name) })),
-  root: () => (world.root === undefined ? undefined : { name: world.root, effects: Object.keys(world.entities[world.root]!.definition.effects ?? {}).length }),
   chooseEntity: (name) => select(name),
   // Made below, with the tray.
   get links() {
@@ -2063,10 +2079,12 @@ focusBar = attachFocus({
   },
   openAll: (component) => {
     if (component !== undefined && world.entities[selected]!.definition.components?.[component] !== undefined) focusComponent(selected, component);
-    if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
+    if (phone.matches) shell.open("inspector");
     showPanels();
   },
   moved: (focus) => {
+    // All properties is on what is chosen: it follows.
+    if (phone.matches && shell.showing("inspector")) showPanels();
     // Another group: not played yet, so its middle.
     const group = focus.at === "group" ? `${selected}/${focus.group}` : undefined;
     if (group !== undefined && group !== playedGroup) {
@@ -2081,11 +2099,18 @@ focusBar = attachFocus({
   },
 });
 document.querySelector<HTMLElement>("#centre")!.append(focusBar.element);
+// The phone's Scene tab: from a drawer of its own (Sounds), back to where one was; there already, up to the scene.
+document.querySelector<HTMLElement>("[data-scene-tab]")!.addEventListener("click", () => {
+  const away = shell.covering() !== undefined && !shell.showing("inspector") || shell.showing("graph");
+  shell.open(null);
+  if (!away) focusBar?.home();
+});
 /** The bar drawn again after an edit or an undo, once no slider is held. */
 function refreshFocus(): void {
   if (focusBar === undefined) return;
   if (dragging()) return whenSettled(refreshFocus);
   focusBar.refresh();
+  showTrail();
 }
 /** Whether the bar shows: in Edit, under the scene, while no drawer stands over it. */
 let focusShown: boolean | undefined;
@@ -2220,7 +2245,8 @@ function playTouched(clientX: number, clientY: number): (() => void) | undefined
 function chooseAt(clientX: number, clientY: number): void {
   if (focusBar === undefined) return;
   const hit = touchedAt(clientX, clientY);
-  if (hit === undefined) return focusBar.set(steppedOut(focusBar.focus));
+  // Out of an effect, up to the scene; out of anything else, a level.
+  if (hit === undefined) return focusBar.focus.at === "effect" ? focusBar.home() : focusBar.set(steppedOut(focusBar.focus));
   chooseTouched(hit);
 }
 function chooseTouched(hit: Touched): void {
@@ -2618,10 +2644,13 @@ function tryRebuild(name: string, change: { definition?: EntityDefinition; racks
 }
 /** A motion's own settings, in the Inspector: on a phone, its drawer opens on them. */
 function openMotion(entity: string, rack: string): void {
-  openBehaviour(entity, rack);
   if (entity !== selected) select(entity);
-  else showPanels();
-  if (phone.matches && !shell.showing("inspector")) document.querySelector<HTMLElement>('[data-drawer="inspector"]')?.click();
+  // Its card is with what it moves: on what is chosen, if it moves that; else on the whole entity.
+  const scope = focusBar?.scope;
+  if (scope !== undefined && !behavioursOn(world.entities[entity]!.definition, scope).some(([on]) => on === rack)) focusBar?.set({ at: "none" });
+  openBehaviour(entity, rack);
+  if (phone.matches) shell.open("inspector");
+  showPanels();
 }
 /**
  * Link what is armed to `targets` of `entity`, each a property alone or a

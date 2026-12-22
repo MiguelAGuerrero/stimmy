@@ -3,6 +3,9 @@
 // at the top of the Inspector, which shows the entity selected in it: one
 // panel, not two (step 142).
 //
+// It is the desktop's; a phone goes through the scene a level at a time in the
+// focus bar (ui/focus.ts).
+//
 // With one entity, and nothing under it, the strip hides: the Inspector's
 // header already names it.
 //
@@ -49,8 +52,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return node;
 }
 
-/** Fill `container` with the scene's tree; `always` shows it with one row too (the crumb menu, ui/drill.ts). */
-export function renderHierarchy(container: HTMLElement, world: Scene, selected: string, hidden: ReadonlySet<string>, hooks: HierarchyHooks, always = false): Hierarchy {
+/** Fill `container` with the scene's tree. */
+export function renderHierarchy(container: HTMLElement, world: Scene, selected: string, hidden: ReadonlySet<string>, hooks: HierarchyHooks): Hierarchy {
   const updates: ((world: Scene) => void)[] = [];
   const names = Object.keys(world.entities);
   /** A copy in a group, other than its first, has no row: its group's row stands for it. */
@@ -121,7 +124,7 @@ export function renderHierarchy(container: HTMLElement, world: Scene, selected: 
   const key = focused !== null && container.contains(focused) ? focused.dataset.key : undefined;
   container.replaceChildren(tree);
   // One row says nothing the Inspector's header below it does not: the strip shows from two.
-  container.hidden = !always && tree.querySelectorAll("li").length < 2;
+  container.hidden = tree.querySelectorAll("li").length < 2;
   if (key !== undefined) tree.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   const hierarchy = { update: (world: Scene) => updates.forEach((update) => update(world)) };
   hierarchy.update(world);
