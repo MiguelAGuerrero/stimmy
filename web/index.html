@@ -1429,10 +1429,18 @@
       ul.sound-list .strip { display: block; width: 100%; height: 34px; border-radius: 4px; background: #0e0f18; }
       ul.sound-list .strip-words { opacity: 0.65; }
 
-      /* Kits (web/ui/kits.ts, docs/mockups/kits.html): the Sounds panel shows Kits or All sounds;
+      /* Kits (web/ui/kits.ts, docs/mockups/kits.html): the Sounds panel shows a kit, Your sounds or All sounds;
          a kit is a card with its pad in miniature, opened to change its scene, tempo and pad. */
       ul.sound-list .kit-dots { grid-column: 3; grid-row: 2; display: flex; gap: 3px; justify-content: center; align-self: start; }
       ul.sound-list li[hidden] { display: none; }
+      /* A preset among the person's own sounds, in a kit: at the end of its name's line. */
+      ul.sound-list .kit-badge { grid-column: 2; grid-row: 1; justify-self: end; pointer-events: none; }
+      ul.sound-list :is(.play, .name, .delete) { grid-row: 1; }
+      ul.sound-list .play { grid-column: 1; }
+      ul.sound-list .name { grid-column: 2; }
+      ul.sound-list .delete { grid-column: 3; }
+      ul.sound-list .kit-badge[hidden] { display: none; }
+      ul.sound-list li:has(> .kit-badge:not([hidden])) .name { padding-right: 58px; }
       /* The kit in the Sounds panel's toolbar (web/ui/kits.ts): its picker scopes the list and loads it. */
       .sounds .sounds-bar .kit-bar { order: 0; display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 120px; max-width: 280px; }
       .sounds .kit-bar .kit-select { flex: 1; min-width: 0; height: 32px; min-height: 0; padding: 0 var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); color: var(--text); font: inherit; font-weight: 600; }

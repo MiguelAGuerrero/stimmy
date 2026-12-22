@@ -9,7 +9,7 @@
 //             A tab opens its panel as a drawer over the lower half of the
 //             scene, which stays visible and touchable above it.
 //   debug     the Graph and the Timeline open from the Inspector's Debug
-//             section, not from tabs of their own (step 205). On a desktop each
+//             section, not from tabs of their own (step 206). On a desktop each
 //             has a tab only while it is open: the Graph beside the View, the
 //             Timeline in the dock. On a phone the Graph covers the scene and
 //             the Timeline is a drawer, and closing either goes back to Debug.

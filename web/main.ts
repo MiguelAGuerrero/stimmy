@@ -57,7 +57,6 @@ import { createPlayer } from "./audio/player.ts";
 import { createVoices, voicesOf } from "./audio/voices.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
 import { arrivingMode } from "./ui/kits.ts";
-import { padSounds } from "./sources/kits.ts";
 
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
@@ -359,11 +358,11 @@ const padEdit = Object.assign(document.createElement("button"), { type: "button"
 padEdit.setAttribute("aria-label", "Edit: show the editor");
 padEdit.addEventListener("click", () => shell.setMode("edit"));
 const looper = attachLooper(looperElement, acts, {
-  // What the pad plays: the shapes, then the loaded kit's sounds in its order, or with no kit, every sound (web/sources/kits.ts).
+  // What the pad plays: the shapes, then the loaded kit's sounds in its order, or with no kit, the person's own or the presets (web/sources/kits.ts).
   things: () => {
     const things = shapeThings();
     const listed = sounds?.list() ?? [];
-    for (const id of padSounds(sounds?.kits.loaded(), listed.map((sound) => sound.id))) {
+    for (const id of sounds?.kits.pad() ?? []) {
       const sound = listed.find((it) => it.id === id)!;
       things.push({ key: `sound:${sound.id}`, name: sound.name, sound: sound.id });
     }

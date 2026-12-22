@@ -85,7 +85,7 @@ A **rack** groups devices and their links under a name, and is switched on and o
 
 The debug panel's remaining text (timing, and node values that the Graph does not show) moves to a **Debug** section at the foot of the Inspector, folded by default.
 
-**As built (step 205): the Graph and the Timeline open from the Debug section.** The owner found no everyday use for them, so neither has a tab of its own: a tab shows only while one is open (desktop), and a phone's tab bar is Scene and Sounds.
+**As built (step 206): the Graph and the Timeline open from the Debug section.** The owner found no everyday use for them, so neither has a tab of its own: a tab shows only while one is open (desktop), and a phone's tab bar is Scene and Sounds.
 
 **As built (step 142): the Hierarchy is part of the Inspector.** The owner found the two redundant: with a handful of entities, the Hierarchy was mostly a way to pick what the Inspector shows, and on a phone that took two drawers. It is now a strip pinned at the top of the Inspector, the scene's tree, at most two fifths of the panel, with the selected entity's Inspector scrolling below it; with a single entity the strip hides, as the header already names it. The desktop has no left column: the scene takes its width, and the Inspector, on the right, is the one side panel. The phone's tab bar is Inspector, Graph, Timeline and Sounds. Rows keep the shape in its colour, the label, the eye and `tile ×61`; the activity meter is gone (the Inspector's bars show the selected entity moving), and a template is no longer a row: its live count ("0 / 4") is on the spawn route in the spawner's Events.
 
