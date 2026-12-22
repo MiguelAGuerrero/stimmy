@@ -58,7 +58,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith((async () => {
       let response;
       try {
-        response = await fetch(request);
+        // Asked of the server every time: going back to a page, a browser would take its own copy of it, however old.
+        response = await fetch(request, { cache: "no-cache" });
       } catch {
         return (await caches.match("./")) ?? Response.error();
       }

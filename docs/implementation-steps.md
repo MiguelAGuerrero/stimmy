@@ -2812,6 +2812,12 @@ Found while looking: the service worker stored each new page before showing it, 
 
 Checked, with the build of 18 December installed and today's put in its place: opened online, the new page, and the new one offline after; online with storing refused, the old page before this fix and the new one after; never opened online since, the old page, as it must be. An import ends in the sound editor, its sound kept over a reload.
 
+### Step 198: going back no longer opens an old page (the owner: "When importing a sound I landed into this"; one icon on the phone, so not a second copy, as step 197 guessed)
+
+Going back in an app's history, as a swipe from the screen's edge does, a browser takes its own stored copy of the page, however old, and puts its sliders back where they were left. The service worker passed that on. It now asks the server on every page load (`web/public/sw.js`); a page that has not changed is still not downloaded again. The page also asks for a newer worker each time it opens (`web/main.ts`), as a browser may put that off.
+
+Reproduced in Chromium with the build of 18 December: its sliders set to 1.00, today's app opened after it, then back: the old page, sliders at 1.00, as in the owner's screenshot. With this fix, today's app; offline, the stored page. Not known: what went back on the owner's iPhone during the import, and it was not tried on Safari.
+
 ## Not built yet, or open
 
 | Item | Status |
