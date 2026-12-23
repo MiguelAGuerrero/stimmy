@@ -319,6 +319,26 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       setSplit(side, current(side) + (event.key === grow ? 16 : -16));
     });
   }
+  // A phone turned on its side and back can keep the tab bar as wide as it was,
+  // its second tab past the edge (iOS): the bar is laid out afresh, at once and
+  // when the turn has ended.
+  const tabs = root.querySelector<HTMLElement>("#tabbar")!;
+  const layTabs = () => {
+    tabs.style.display = "none";
+    void tabs.offsetWidth;
+    tabs.style.display = "";
+  };
+  let turned = 0;
+  const turn = () => {
+    layTabs();
+    window.clearTimeout(turned);
+    turned = window.setTimeout(layTabs, 500);
+  };
+  window.addEventListener("resize", turn);
+  // Turned while it was away, too.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) turn();
+  });
   // A smaller window re-clamps every split that was set.
   window.addEventListener("resize", () => {
     for (const side of Object.keys(sizes) as (keyof typeof SPLITS)[]) if (sizes[side] !== undefined) setSplit(side, sizes[side]!);
