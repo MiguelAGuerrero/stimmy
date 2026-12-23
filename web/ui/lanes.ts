@@ -62,7 +62,7 @@ export function planLanes(components: Readonly<Record<string, ComponentUse>>, kn
       const heard = registry.components?.[use.kind]?.heard === true;
       const lanes = knobs.filter((knob) => knob.component === component).map((knob): LanePlan => {
         const own = properties[knob.property.slice(component.length + 1)];
-        return { knob, section: own?.section ?? "shape", advanced: own?.advanced === true };
+        return { knob, section: own?.section ?? "shape", advanced: own?.advanced === true || (own?.with !== undefined && !(properties[own.with]!.rest > 0)) };
       }).filter((lane) => !(heard && lane.section === "transform"));
       const sections = SECTIONS.map((section) => ({ section, lanes: lanes.filter((lane) => lane.section === section) })).filter((s) => s.lanes.length > 0);
       out.push({ component, kind: use.kind, depth, sections });

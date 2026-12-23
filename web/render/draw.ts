@@ -26,6 +26,9 @@
 // clipped to the one beneath it is drawn in that one's picture, or cut by it;
 // a filter is a step of its own, on what is drawn so far.
 //
+// A shape with a shadow is two rows: the same shape moved, blurred and in the
+// shadow's colour, then itself. One without costs nothing more.
+//
 // The renderer names no kind and no property: a kind's reach and its lengths
 // come from the kind, its look from shapes.ts. Each component's properties are
 // looked up once, when it is first drawn, not on every frame.
@@ -35,7 +38,7 @@ import { attribute, clamp, floor, Fn, If, max, positionGeometry, varying, vec2, 
 import { baseAt, componentKind, componentProperties, exposedInto, isLive, layersOf, layout, type ComponentPlace, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { BLENDS, EFFECTS, THROUGH } from "../../src/library/index.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
-import { ADDS, AS_IT_IS, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
+import { ADDS, AS_IT_IS, blurShadow, casts, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, packShadow, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
 
 /** A box of the scene, y up. */
 export interface Lit {
@@ -113,6 +116,8 @@ interface Part {
   readonly component: string;
   /** Its own names and the entity's names for them: ["radius", "disc.radius"] ... */
   readonly names: readonly (readonly [string, string])[];
+  /** Those read only while another is above 0 (its kind's `with`), by that one's name in the entity. */
+  readonly only: readonly { readonly by: string; readonly names: readonly (readonly [string, string])[]; readonly lengths: readonly string[] }[];
   readonly reach: string;
   readonly lengths: readonly string[];
   /** Its values this frame, as the shape reads them; reused. */
@@ -176,6 +181,8 @@ interface Drawn {
   on: boolean;
   /** Its values and its components' places this frame: kept, and written over each frame. */
   values: Record<string, number>;
+  /** Where they were last read from (`exposedInto`). */
+  readonly kept: { from?: unknown };
   readonly places: Record<string, ComponentPlace>;
   at: Position;
 }
@@ -232,6 +239,9 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
         return { filter: use.kind, component, opacity: `${component}.opacity`, names: Object.keys(EFFECTS[use.kind]!.properties).filter((name) => Object.hasOwn(kind.properties, name)).map((name) => [name, `${component}.${name}`] as const) };
       }
       const shape = shapeOf(exposed, use.kind, `${component}.`, registry);
+      const read = (which: (by: string | undefined) => boolean) => Object.entries(kind.properties).filter(([, property]) => which(property.with));
+      const named = (which: (by: string | undefined) => boolean) => read(which).map(([name]) => [name, `${component}.${name}`] as const);
+      const lengths = (which: (by: string | undefined) => boolean) => read(which).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name);
       const part: Part = {
         shape,
         kind: KINDS.indexOf(use.kind),
@@ -240,9 +250,10 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
         light: kind.light === true,
         blend: holds.length > 1 ? undefined : blend,
         component,
-        names: Object.keys(kind.properties).map((name) => [name, `${component}.${name}`] as const),
+        names: named((by) => by === undefined),
+        only: [...new Set(Object.values(kind.properties).flatMap((property) => property.with ?? []))].map((by) => ({ by: `${component}.${by}`, names: named((it) => it === by), lengths: lengths((it) => it === by) })),
         reach: kind.reach!,
-        lengths: Object.entries(kind.properties).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name),
+        lengths: lengths((by) => by === undefined),
         own: {},
       };
       parts.push(part);
@@ -284,6 +295,11 @@ function partValues(part: Part, values: Readonly<Record<string, number>>, place:
   const own = part.own;
   for (const [name, full] of part.names) own[name] = values[full]!;
   for (const name of part.lengths) own[name]! *= place.scale;
+  for (const { by, names, lengths } of part.only) {
+    if (!(values[by]! > 0)) continue;
+    for (const [name, full] of names) own[name] = values[full]!;
+    for (const name of lengths) own[name]! *= place.scale;
+  }
   own[part.reach] = place.reach;
   // Its turn as laid out: its parents' added to its own.
   own.angle = place.angle;
@@ -319,6 +335,8 @@ function batch(capacity: number, cornered: boolean): Batch {
   geometry.setAttribute("shapeColour", new THREE.InterleavedBufferAttribute(buffer, 4, 4));
   geometry.setAttribute("shapeOwn", new THREE.InterleavedBufferAttribute(buffer, 4, 8));
   geometry.setAttribute("shapeFrame", new THREE.InterleavedBufferAttribute(buffer, 4, 12));
+  geometry.setAttribute("shapeEdge", new THREE.InterleavedBufferAttribute(buffer, 4, 16));
+  geometry.setAttribute("shapeStroke", new THREE.InterleavedBufferAttribute(buffer, 4, 20));
   let corners: Batch["corners"];
   if (cornered) {
     const at = new Float32Array(capacity * CORNER_ROW);
@@ -343,6 +361,9 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
   // OKLCH to linear RGB once a corner, in the vertex stage, not once a pixel.
   const colour = vec4(varying(oklchToLinearNode(lcha.xyz)), lcha.w);
   const own = attribute<"vec4">("shapeOwn", "vec4");
+  // With the corners, all a phone passes to the fragment stage: 15 vectors at least.
+  const at = attribute<"vec4">("shapeEdge", "vec4");
+  const edge = { rounding: at.x, stroke: at.y, blur: at.z, line: varying(oklchToLinearNode(attribute<"vec4">("shapeStroke", "vec4").xyz)) };
   const corners = !cornered ? [] : Array.from({ length: CORNER_ROW / 4 }, (_, k) => attribute<"vec4">(`shapeCorners${k}`, "vec4"));
   const listed = corners.slice(0, corners.length * 2 / 3).flatMap((two) => [two.xy, two.zw]).map((at, k) => ({ at, side: corners[corners.length * 2 / 3 + Math.floor(k / 4)]![(["x", "y", "z", "w"] as const)[k % 4]!] }));
   // The square reaches `extent` each way from the row's centre.
@@ -358,7 +379,7 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
     KINDS.forEach((name, i) => {
       if (!cornered && SHAPES[name]!.corners !== undefined) return;
       const draw = () => {
-        out.assign(SHAPES[name]!.shade(p, colour, own, stretch, listed));
+        out.assign(SHAPES[name]!.shade(p, colour, own, stretch, edge, listed));
       };
       const is = kind.lessThan(i + 0.5);
       chain = chain === undefined ? If(is, draw) : chain.ElseIf(is, draw);
@@ -439,7 +460,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   const see = (key: string, entity: Entity, definition: EntityDefinition, seq: number): Drawn => {
     let seen = drawn.get(key);
     if (seen === undefined || seen.definition !== definition) {
-      seen = { key, definition, ...drawnFrom(entity, definition, registry), frame, seq, on: false, values: atRest(definition, registry), places: {}, at: { x: 0, y: 0 } };
+      seen = { key, definition, ...drawnFrom(entity, definition, registry), frame, seq, on: false, values: atRest(definition, registry), kept: {}, places: {}, at: { x: 0, y: 0 } };
       drawn.set(key, seen);
       changed = true;
     }
@@ -477,6 +498,10 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   let laid = false;
   /** What is drawn is only to cut something: filters change nothing of it. */
   let cutting = false;
+  /** Whether shapes are drawn with their shadows, without them, or their shadows alone. */
+  let shadows: "with" | "without" | "alone" = "with";
+  /** Shapes faded with their shadows as one picture, this frame. */
+  let faded = 0;
   /** The centre and extent of each shape of the last layer, while more can join it. */
   let joined: number[] | undefined;
   const last = nowhere();
@@ -501,17 +526,18 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     stage.add(made.mesh);
     return made;
   };
-  /** Write one part's row, its box into `last`. */
-  const write = (seen: Drawn, part: Part, cover: Cover, opacity: number) => {
+  /** Write one part's row, or its shadow's, its box into `last`. */
+  const write = (seen: Drawn, part: Part, own: Record<string, number>, cover: Cover, opacity: number, shadow: boolean) => {
     const into = room(1);
     if (rows === 0) ops.push(into.mesh);
     const place = seen.places[part.component]!;
     const o = rows * ROW;
-    const own = partValues(part, seen.values, place);
     part.shape.pack(own, seen.at.x + place.x, seen.at.y + place.y, into.rows, o);
     if (into.corners !== undefined) part.shape.corners?.(own, into.corners.rows, rows * CORNER_ROW);
     into.rows[o + 3] = part.kind;
+    if (shadow) packShadow(own, into.rows, o);
     packFrame(own, into.rows, o);
+    if (shadow) blurShadow(own, into.rows, o);
     into.rows[o + 15] = laidAs(cover, opacity);
     const [x, y, reach] = [into.rows[o]!, into.rows[o + 1]!, into.rows[o + 2]!];
     last.left = x - reach;
@@ -524,6 +550,20 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     if (last.top > box.top) box.top = last.top;
     rows++;
     count++;
+  };
+  /** Draw one part, its shadow behind it; the two are faded as one picture, while a frame has few of those. */
+  const put = (seen: Drawn, part: Part, cover: Cover, opacity: number) => {
+    const own = partValues(part, seen.values, seen.places[part.component]!);
+    if (shadows === "without" || !casts(own)) {
+      if (shadows !== "alone") write(seen, part, own, cover, opacity, false);
+      return;
+    }
+    if (shadows === "with" && opacity < 1 && faded < MOST_READS) {
+      faded++;
+      return lay(cover === ADDS ? "add" : "normal", opacity, () => put(seen, part, cover, 1));
+    }
+    write(seen, part, own, cover, opacity, true);
+    if (shadows === "with") write(seen, part, own, cover, opacity, false);
   };
   /** End the run: what is drawn next is on another mesh. */
   const close = () => {
@@ -563,7 +603,11 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     const { blend } = part;
     if (!reads(blend) || reading >= MOST_READS) {
       if (joined !== undefined) close();
-      return write(seen, part, part.cover, opacity);
+      return put(seen, part, part.cover, opacity);
+    }
+    if (shadows !== "without" && seen.values[`${part.component}.shadowAmount`]! > 0) {
+      reading++;
+      return lay(blend!, opacity, () => put(seen, part, part.cover, 1));
     }
     // Shapes that meet nowhere blend with the same things beneath, so they are one layer.
     const before = ops.at(-1);
@@ -574,7 +618,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       rows = batches[run]!.geometry.instanceCount;
       ops = before.ops;
       box = nowhere();
-      write(seen, part, part.cover, opacity);
+      put(seen, part, part.cover, opacity);
       const [x, y, reach] = [(last.left + last.right) / 2, (last.bottom + last.top) / 2, (last.right - last.left) / 2];
       let clear = true;
       for (let k = 0; clear && k < joined.length; k += 3) clear = Math.hypot(joined[k]! - x, joined[k + 1]! - y) >= joined[k + 2]! + reach;
@@ -592,7 +636,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       ({ ops, box, run, rows } = outer);
     }
     reading++;
-    lay(blend!, 1, () => write(seen, part, part.cover, opacity));
+    lay(blend!, 1, () => put(seen, part, part.cover, opacity));
     joined = [(last.left + last.right) / 2, (last.bottom + last.top) / 2, (last.right - last.left) / 2];
   };
   /** Change what is drawn so far, by as much as the filter shows. */
@@ -622,7 +666,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     if (!isNode(it)) {
       if (only?.has(it.component) === false) return;
       if (joined !== undefined) close();
-      return write(seen, it, it.cover === COVERS ? COVERS : AS_IT_IS, opacity);
+      return put(seen, it, it.cover === COVERS ? COVERS : AS_IT_IS, opacity);
     }
     const inside = (each: number) => {
       for (const held of it.holds) drawLayer(seen, held, each, only, it.opacity);
@@ -648,12 +692,14 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     const cutter = () => {
       if (cut !== undefined) return cut;
       close();
-      const before = { ops, box, count, cutting };
+      const before = { ops, box, count, cutting, shadows };
       cut = { ops: (ops = []), box: (box = nowhere()) };
       cutting = true;
+      // A shadow is no part of the shape that cuts.
+      shadows = "without";
       if (own > 0) drawPlain(seen, base, own, only);
       close();
-      ({ ops, box, count, cutting } = before);
+      ({ ops, box, count, cutting, shadows } = before);
       return cut;
     };
     const masked = (it: Node | Part | Filter, out: boolean) => {
@@ -669,10 +715,19 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     if (hidden) for (const it of inside) masked(it, false);
     else if (inside.length === 0) drawLayer(seen, base, opacity, only, whole);
     else if (own * opacity > 0) {
+      const were = { shadows, cutting };
+      // Its shadow is beneath the picture the rest is kept inside of, or they would show on it too.
+      if (shadows !== "without") {
+        [shadows, cutting] = ["alone", true];
+        drawPlain(seen, base, own * opacity, only);
+        ({ shadows, cutting } = were);
+      }
       reading++;
-      lay(laying(base), own * opacity, () => {
+      if (shadows !== "alone") lay(laying(base), own * opacity, () => {
+        shadows = "without";
         drawPlain(seen, base, 1, only);
         close();
+        shadows = "with";
         const where = { ...box };
         for (const it of inside) {
           const all = opacityOf(it);
@@ -682,6 +737,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
             lay(laying(it), all, () => drawPlain(seen, it, 1, only), { inside: where });
           }
         }
+        ({ shadows } = were);
       });
     }
     for (const it of outside) masked(it, true);
@@ -724,7 +780,8 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       for (const name in scene.entities) {
         const live = scene.entities[name]!;
         if (templates.length > 0) ranks.set(name, rank);
-        give(see(`entity\u0000${name}`, live.entity, live.definition, ++rank * APART), shown(name), (into) => exposedInto(scene, name, into), scene.placed[name]!);
+        const seen = see(`entity\u0000${name}`, live.entity, live.definition, ++rank * APART);
+        give(seen, shown(name), (into) => exposedInto(scene, name, into, seen.kept), scene.placed[name]!);
       }
       // What an entity spawned is just behind it; what nothing did, behind everything.
       let spawned = 0;
@@ -745,7 +802,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         sort();
       }
       Object.assign(lit, nowhere());
-      [count, run, rows, reading, laid, joined, ops, box] = [0, 0, 0, 0, false, undefined, [], lit];
+      [count, run, rows, reading, faded, laid, joined, ops, box] = [0, 0, 0, 0, 0, false, undefined, [], lit];
       for (const seen of order) {
         if (seen.frame !== frame || !seen.on) continue;
         const { values } = seen;
@@ -768,7 +825,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         if (joined !== undefined) close();
         for (const part of seen.parts) {
           const opacity = clamped(values[part.opacity]);
-          if (opacity > 0 && only?.has(part.component) !== false) write(seen, part, part.cover, opacity);
+          if (opacity > 0 && only?.has(part.component) !== false) put(seen, part, part.cover, opacity);
         }
       }
       close();

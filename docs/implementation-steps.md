@@ -3499,6 +3499,17 @@ Checked: type check, tests, build; on emulated phones upright and on their side 
 
 Checked: type check, tests, build; on an emulated phone the picker, the swipes both ways and each section. Not tried on a real phone.
 
+### Step 258: stroke, corner radius and shadow (the owner, asked whether to add them: "Add")
+
+- **On every body** (disc, polygon, free polygon, form), in Appearance: `strokeWidth`, `shadowAmount`, and a colour, a place and a blur for them; `rounding`, the corner radius, on the two kinds with corners. Light (ring, line, glow) has none: it has no edge and casts none. Each is a property like any other: a tile, a link, a lane.
+- **The stroke is just inside the edge**, so a shape's size, its box and where it is touched stay. It is in the shape's own row, so it costs no more to draw.
+- **The shadow is the shape drawn once more** behind itself, moved, blurred and coloured: a second row, only while there is one (`packShadow`). It falls the same way however the shape is turned. A shape fades with its shadow as one picture (up to 64 a frame), and what is clipped inside a shape is not on its shadow. It starts as a deep violet, as the canvas is black.
+- **Corners.** A polygon's and a star's are circles that touch both sides, the inner ones too. A free polygon is drawn in and let out again (`roundedCorners`, src/library/corners.ts): corners that point in stay sharp, as does one with sides that ease or that crosses itself. A radius larger than there is room for is as large as there is.
+- **What only goes with another** (`with` on a property's kind) is shown once that one is above 0 or linked: Appearance has a stroke's colour once there is a stroke.
+- **The engine.** A property nothing moves is held to its range when compiled, not on every step, and a copy's is read once rather than on every frame (`moving`), which makes room for the nine to thirteen more a body has. 1,951 tiles: a step 2.8 to 4.1 ms, now 2.8 to 3.4; drawing 2.3 to 3.0 ms, now 2.5 to 4.4 (runs vary by as much).
+
+Checked: type check, tests, build; every kind drawn in a headless browser with each, turned, stretched, faded and clipped; on an emulated phone, each set in Circle, Tessellation and Garden, and a corner radius linked. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).
+
 ## Not built yet, or open
 
 | Item | Status |

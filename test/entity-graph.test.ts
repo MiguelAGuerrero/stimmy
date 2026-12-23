@@ -100,8 +100,8 @@ test("knobs: a page per component, each property a knob, a colour as one, the pl
   const pages = knobPages(circle, LIBRARY);
   assert.deepEqual(pages.map((p) => p.component), ["disc", "glow", "halo"]);
   const disc = pages[0]!.knobs;
-  assert.deepEqual(disc.map((k) => k.label), ["size", "width", "colour"], "plain words, from the kind");
-  assert.deepEqual(disc.map((k) => k.property), ["disc.radius", "disc.stretch", "disc.fill.l"]);
+  assert.deepEqual(disc.map((k) => k.label), ["size", "width", "colour", "stroke", "stroke colour", "shadow", "shadow colour", "shadow x", "shadow y", "blur"], "plain words, from the kind");
+  assert.deepEqual(disc.map((k) => k.property).slice(0, 3), ["disc.radius", "disc.stretch", "disc.fill.l"]);
   assert.equal(disc[2]!.type, "colour");
   assert.deepEqual(disc[2]!.channels, ["disc.fill.l", "disc.fill.c", "disc.fill.h"]);
   assert.ok(cellsOn(graph, disc[0]!).some((cell) => cell.driver === "pulse"));

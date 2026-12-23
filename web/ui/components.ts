@@ -243,8 +243,8 @@ export function propertyLabel(key: string, spec: { readonly label?: string }, la
   const dot = key.lastIndexOf(".");
   if (dot > 0) {
     const channel = { l: "lightness", c: "chroma", h: "hue" }[key.slice(dot + 1)] ?? key.slice(dot + 1);
-    // With one colour, its channel says it.
-    return Object.keys(labels).length <= 1 ? channel : `${labels[key.slice(0, dot)] ?? key.slice(0, dot)} ${channel}`;
+    // With one colour, or for the shape's own, its channel says it.
+    return Object.keys(labels).length <= 1 || labels[key.slice(0, dot)] === "colour" ? channel : `${labels[key.slice(0, dot)] ?? key.slice(0, dot)} ${channel}`;
   }
   return spec.label ?? key;
 }
@@ -261,7 +261,7 @@ export function propertyLabel(key: string, spec: { readonly label?: string }, la
 export interface ShapeOf {
   readonly shape: ShapeMade;
   readonly fromKnob: Readonly<Record<string, string>>;
-  readonly kind: { readonly properties: Readonly<Record<string, { readonly type: string; readonly rest: number; readonly range?: { readonly min: number; readonly max: number }; readonly label?: string; readonly advanced?: boolean; readonly choices?: readonly string[] }>>; readonly colourLabels?: Readonly<Record<string, string>> };
+  readonly kind: { readonly properties: Readonly<Record<string, { readonly type: string; readonly rest: number; readonly range?: { readonly min: number; readonly max: number }; readonly label?: string; readonly advanced?: boolean; readonly with?: string; readonly choices?: readonly string[] }>>; readonly colourLabels?: Readonly<Record<string, string>> };
 }
 export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
   let shape: ShapeMade;
@@ -299,8 +299,10 @@ export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
 /** The properties a held shape's sliders show: its kind's, the advanced left out unless wanted. */
 export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () => false): { key: string; label: string; base: Formula; rest: number; range: { min: number; max: number }; choices?: readonly string[] }[] {
   const labels = of.kind.colourLabels ?? {};
+  // What only goes with another shows once that one does something, or may.
+  const idle = (other: string | undefined) => other !== undefined && Number(of.shape.properties?.[other] ?? of.kind.properties[other]!.rest) <= 0 && !wanted(other);
   return Object.entries(of.kind.properties)
-    .filter(([key, spec]) => spec.advanced !== true || wanted(key))
+    .filter(([key, spec]) => (spec.advanced !== true && !idle(spec.with)) || wanted(key))
     .map(([key, spec]) => ({ key, label: propertyLabel(key, spec, labels), base: of.shape.properties?.[key] ?? spec.rest, rest: spec.rest, range: rangeOf(spec), ...(spec.choices === undefined ? {} : { choices: spec.choices }) }));
 }
 

@@ -458,9 +458,13 @@ export function compile(patch: Patch): Compiled {
     const range = property.range;
     let start = property.rest;
     if (range !== undefined) {
-      nodes.set(`${name}.range`, { op: "clamp", x: sum, min: range.min, max: range.max });
-      wanted = `${name}.range`;
       start = Math.min(range.max, Math.max(range.min, start));
+      // One that nothing moves is held to its range here, once, not on every step.
+      if (typeof sum === "number") wanted = start;
+      else {
+        nodes.set(`${name}.range`, { op: "clamp", x: sum, min: range.min, max: range.max });
+        wanted = `${name}.range`;
+      }
     }
     add(limitRate(name, wanted, property.maxRate ?? Infinity, start));
     properties.push({ name, start, wanted: resolveOuter(wanted) });
