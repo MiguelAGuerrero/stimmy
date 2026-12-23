@@ -3192,6 +3192,16 @@ The circle and Hum are as they were: their "excitement" is still a swing, which 
 
 Checked: type check, tests (`test/state.test.ts`), build. In Chromium as an iPhone 13: added, turned on by four steady taps and off after three seconds, set to a count and the next tap, renamed, linked to the disc's size, removed. Not tried on a real phone.
 
+### Step 228: a state as a diagram (the owner: "In making state more digestible, it might be nice to have a state diagram")
+
+Each card in States (`web/ui/states.ts`) is a small state diagram: off and on as nodes, on called by the state's name (typed over to change it) and filled as far as it is on; an arrow each way that says what turns it ("steady", "4 taps", "quiet 3 s"). The node it is in is lit, and the arrow just taken lights and fades. An arrow touched opens what it waits for under the diagram, one at a time.
+
+An entity's states are apart from each other, each on or off, so each has its own diagram. Not yet: one machine of several states, with arrows drawn between any two.
+
+Also in, with nothing in the editor yet: **`delay`**, a primitive (`src/core/delay.ts`), a value as it was some seconds ago. No composition gave this: `history` keeps times, not values. It keeps a value only as it changes, so a still one costs nothing and the page can rest; a loop may pass through it, as through `previous`.
+
+Checked: type check, tests (`test/delay.test.ts`; the compiled engine and lanes held to the reference on it), build, bench. In Chromium at 390 and 320 points: two states, their arrows opened and changed, turned on by taps and off by quiet. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
