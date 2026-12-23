@@ -3767,6 +3767,16 @@ The dulled picture was upside down: a thing off the middle (the small circle) sh
 
 Checked at phone size in a headless browser on Circle and Garden; not tried on a phone.
 
+### Step 294: a shape that holds others is a group, its own shape a row in it (the owner: "A group shouldn't have a shape associated at its top level. So that disc would be then a group with the circle, halo, and glow"; "ensure we have properly controls surfaces for group components")
+
+The disc held a halo and a glow, and its level listed those two with the disc's own Shape and Appearance as tabs over them: nothing in the list was the circle. Now such a level is a group (`web/ui/focus.ts`, the `part` level): its list is its own shape, named for its kind (`SHAPE_NAMES`, a disc a circle), then what it holds. The group's views are Transform (turn, scale, across, down: where all of it is), Appearance (opacity and blend of all of it, Clip, Mask, Group), States and All. The shape's row goes into a level of its own (`own` on a `part` focus) with Shape and Appearance (colour, stroke, shadow), no Transform and no blend, those being the group's. A touch on the scene goes to the group, and a second to its shape (`chooseTouched`). On the scene the group shows ↻ and ✛ and no others; the shape's handles are in its own level (`handlesNow`). One of no size that only holds others (Garden's wheel) lists no shape.
+
+Nothing is changed in what a scene keeps: what is nested is still nested in the shape, so every scene and preset draws as before.
+
+The first edit to a built-in scene made the copy and drew the drawer again under the finger, ending a drag at its first move: the drawer is drawn again once the drag is over (`ownCopy`, `web/main.ts`). At the highest, Appearance names its opacity.
+
+Checked at phone size in a headless browser on Circle and Garden, the group's views at mid and at the highest, the dial dragged to 90; not tried on a phone. Not built: a shape with nothing nested is as it was, one level with all its views; the group lit by its row while dulled (it stays lit whole).
+
 ## Not built yet, or open
 
 | Item | Status |

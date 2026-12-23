@@ -74,7 +74,7 @@ export type Focus =
   | { readonly at: "step"; readonly group: string; readonly inner?: readonly string[]; readonly step: number | "count" | "use" | "along" }
   | { readonly at: "held"; readonly group: string; readonly inner?: readonly string[]; readonly key: string; readonly over?: number }
   | { readonly at: "effect"; readonly effect: string }
-  | { readonly at: "part"; readonly component: string };
+  | { readonly at: "part"; readonly component: string; /** The shape itself, of one that holds others: that one is a group, and its shape a row in it beside what it holds (the owner, step 294). */ readonly own?: true };
 
 export interface FocusHooks {
   readonly registry: Registry;
@@ -1251,7 +1251,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       scale: { min: 0, max: 1 },
       home: 1,
       key: `level:${component}.opacity`,
-      head: [el("span", "knob-name", "opacity")],
       set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.opacity`, { rest: Math.min(1, Math.max(0, value)), range: { min: 0, max: 1 } }, hooks.registry)) : undefined),
     }))];
   };
@@ -1561,7 +1560,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // At its highest the modes are there to choose from, each in small, with no button to open them.
     const modes = rich && !mode.disabled ? (entity ? entityBlends(definition) : blendChoices(component!)) : undefined;
     modes?.classList.add("blend-rows");
-    const look = el("section", "level-section", el("div", "layer-look", ...(modes === undefined ? [mode] : []), opacity.element), ...(modes === undefined ? [] : [el("div", "tiles-head", "Blend"), modes]));
+    const look = el("section", "level-section", ...(modes === undefined ? [] : [el("div", "tiles-head", "Opacity")]), el("div", "layer-look", ...(modes === undefined ? [mode] : []), opacity.element), ...(modes === undefined ? [] : [el("div", "tiles-head", "Blend"), modes]));
     // ---- what is done to it
     if (at === undefined) return look;
     const name = saidOf(at.key);
@@ -1648,6 +1647,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const at: LayerAt | undefined = to.at === "part" ? { key: to.component }
         : to.at === "group" ? (to.inner === undefined ? { key: to.group } : { in: { group: to.group, inner: to.inner.slice(0, -1) }, key: to.inner.at(-1)! })
         : to.at === "held" ? { in: { group: to.group, inner: to.inner ?? [] }, key: to.key } : undefined;
+      if (card.own === true && to.at === "part") return [{ ...plain, id: `to ${JSON.stringify(to)}`, detail: "", face: pictureOf(`own ${to.component}`, (name) => name === to.component), shows: { only: new Set([to.component]) } }];
       if (at === undefined || card.empty === true) return [{ ...plain, id: `to ${JSON.stringify(to)}`, detail: "" }];
       const component = componentOf(definition, at, hooks.registry);
       const use = definition.components?.[component];
@@ -1952,7 +1952,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       arriving = undefined;
     }
     // A view of the level like its others, the first of them.
-    const laid = laidOn(definition);
+    // The shape of a group, itself: how the group is laid on is the group's, a level up.
+    const laid = focus.at === "part" && focus.own === true ? undefined : laidOn(definition);
     layerPart = undefined;
     if (laid !== undefined) {
       // Under Appearance where it has one; its Appearance where it has none (a group, a whole entity): never a view called Layer beside the others (the owner, step 281).
@@ -2466,10 +2467,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const use = definition.components?.[component];
         const made = use?.made;
         scope = component;
+        // One that holds others is a group: its own shape is a row in it, beside what it holds, with the shape's values; the group's are where it is.
+        const holds = made === undefined ? contentsOf(hooks.scene.chosen(), component) : [];
+        const kind = use === undefined ? undefined : componentKind(use, hooks.registry);
+        // One of no size that only holds others (a pivot) has no shape to list.
+        const pivot = use !== undefined && kind?.reach !== undefined && componentProperties(use, hooks.registry)[kind.reach]?.rest === 0 && !hooks.links.tags(`${component}.${kind.reach}`).length;
+        const group = holds.length > 0 && focus.own !== true;
+        const self = holds.length > 0 && focus.own === true;
         if (made === undefined) {
-          head.append(crumbs([...downTo(definition, component), { label: component }]));
-          const holds = contentsOf(hooks.scene.chosen(), component);
-          if (holds.length > 0) body.append(layered(definition, holds));
+          const itself: Card = { label: SHAPE_NAMES[use?.kind ?? ""] ?? use?.kind ?? "shape", face: icon(componentIcon(use?.kind ?? "")), to: { at: "part", component, own: true }, own: true };
+          head.append(crumbs([...downTo(definition, component), ...(self ? [{ label: component, to: { at: "part", component } as Focus }, { label: itself.label }] : [{ label: component }])]));
+          if (group) body.append(layered(definition, [...(pivot ? [] : [itself]), ...holds]));
         }
         else {
           // A copy: the paths it sits in, read from its name, each a crumb to go up to.
@@ -2502,7 +2510,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // A copy's properties are its group's to change (above); a shape of the entity's own has its rows here.
         if (use !== undefined && made === undefined) {
           const own: Ui = { registry: hooks.registry, live: true };
-          body.append(...transform(component, own), ...looks(component, own, opacityOf(component, own)));
+          body.append(...(self ? [] : transform(component, own)), ...(group ? [] : looks(component, own, self ? [] : opacityOf(component, own))));
         }
         const tools = el("div", "focus-tools", allLink(component));
         // One of several copies is made by its group, so it is the group that goes: said in words, not a bin beside the copy's name.
@@ -2757,7 +2765,12 @@ interface Card {
   readonly blend?: string;
   /** What a touch does, where it is not to go to it. */
   readonly run?: () => void;
+  /** The shape of the group it is listed in, itself: no layer to hide, move or remove apart from the group. */
+  readonly own?: true;
 }
+
+/** What a kind's shape is called as a row of its own, where that is not the kind's name. */
+const SHAPE_NAMES: Readonly<Record<string, string>> = { disc: "circle" };
 
 /**
  * Where a made component sits in its group, read from its name ("ring 3 ring

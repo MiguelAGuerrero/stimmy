@@ -235,7 +235,8 @@ function ownCopy(scene: SceneDefinition): string | undefined {
   docDelete.hidden = false;
   listScenes();
   project.scenes(sceneName, scenesAll());
-  focusBar?.refresh();
+  // Not under a finger: the edit that made the copy may be a drag still going.
+  whenSettled(() => focusBar?.refresh());
   // What was done, and its Undo, is said already; else, whose scene this is now.
   if (toast.hidden) say(SCENES[sceneName]!.label);
   return undefined;
@@ -2105,7 +2106,11 @@ let handlesFrame = 0;
 function handlesNow(): { readonly set: HandleSet; readonly opacity: number } {
   const view = focusBar?.view;
   // A driver in hand may go on any of them.
-  const set: HandleSet = view === undefined || tray?.current !== undefined ? "all" : HANDLES_OF[view] ?? "none";
+  // A shape that holds others is a group there: where it is, and no more; its own shape's are a level in.
+  const at = focusBar?.focus;
+  const group = at?.at === "part" && at.own !== true && Object.values(world.entities[selected]?.definition.components ?? {}).some((use) => use.parent === at.component);
+  const of: HandleSet = view === undefined ? "all" : HANDLES_OF[view] ?? "none";
+  const set: HandleSet = tray?.current !== undefined ? "all" : !group ? of : of === "all" || of === "place" ? "place" : "none";
   const key = `${set}|${focusBar?.tall === true}`;
   const now = performance.now();
   const passed = Math.min(now - handles.at, 50);
@@ -3196,7 +3201,12 @@ function chooseTouched(hit: Touched): void {
   if (hit.entity === selected && hit.component !== undefined && focusBar.touched(hit.component)) return;
   if (hit.entity !== selected) select(hit.entity);
   if (hit.component !== undefined) focusBar.touched(hit.component);
-  if (hit.group === undefined) return focusBar.set({ at: "part", component: hit.component! });
+  if (hit.group === undefined) {
+    // One that holds others is a group: touched there again, it is its own shape that is gone into.
+    const at = focusBar.focus;
+    const again = at.at === "part" && at.component === hit.component && Object.values(world.entities[selected]!.definition.components ?? {}).some((use) => use.parent === hit.component);
+    return focusBar.set({ at: "part", component: hit.component!, ...(again ? { own: true as const } : {}) });
+  }
   touchedChain = hit.chain ?? [];
   const focus = focusBar.focus;
   // From one copy by itself, as from what it is a copy of.
