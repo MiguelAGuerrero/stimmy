@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An emitter, beside a layout</title>
+<style>
+:root{color-scheme:dark;--panel:#0d0e16;--raised:#141623;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8f9fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#05060a;color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+#app{height:100%;max-width:440px;margin:auto;display:flex;flex-direction:column;background:var(--panel);border-inline:1px solid var(--line)}
+#view{flex:1 1 44%;min-height:200px;width:100%;background:#000;display:block}
+#panel{flex:1 1 56%;overflow-y:auto;border-top:1px solid var(--line);padding:10px 14px 20px}
+.seg{display:flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.seg button{flex:1;height:44px;padding:0 6px;color:var(--dim)}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button[aria-pressed=true]{background:#2a2f5c;color:var(--text)}
+#chain{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none}
+.chip{flex:none;padding:8px 13px;border-radius:20px;background:var(--raised);border:1px solid var(--line2);white-space:nowrap}
+#chain i{color:#5a6080;font-style:normal}
+label{display:flex;align-items:center;gap:12px;height:44px}
+label span{width:92px;color:var(--dim)}label output{width:56px;text-align:right;font:14px ui-monospace,Menlo,monospace}
+input{flex:1;accent-color:var(--accent);height:44px;margin:0}
+.value{border-top:1px solid var(--line);margin-top:8px;padding-top:4px}
+#clear{width:100%;height:44px;margin-top:14px;border-radius:10px;border:1px solid var(--line2);background:var(--raised)}
+</style>
+</head>
+<body>
+<div id="app">
+<canvas id="view" aria-label="The group as it runs"></canvas>
+<div id="panel">
+<div class="seg" id="kind" role="group" aria-label="Kind of group"><button data-k="layout">Layout</button><button data-k="emitter">Emitter</button></div>
+<div id="chain"></div>
+<div id="knobs"></div>
+<div id="values"></div>
+<button id="clear">Clear</button>
+</div>
+</div>
+<script>
+const ARMS = 5, FAR = 330;
+const knobs = { count: { label: "Count", min: 6, max: 60, step: 1, at: 44, only: "layout" }, rate: { label: "Rate", min: 2, max: 24, step: 1, at: 14, unit: "/s", only: "emitter" }, life: { label: "Life", min: 1, max: 6, step: 0.1, at: 3.2, unit: " s", only: "emitter" }, grows: { label: "Turn grows", min: 0, max: 3, step: 0.05, at: 0.6, unit: "°" } };
+const values = {
+  hue: { label: "Hue", min: 0, max: 360, at: 200, from: "thrown", by: (u) => 200 + 200 * u },
+  speed: { label: "Speed", min: 0, max: 200, at: 105, from: "thrown", by: (u) => 180 - 150 * u },
+  size: { label: "Size", min: 1, max: 14, at: 6, from: "follows", by: (u) => 2 + 11 * u },
+};
+let kind = "emitter", volleys = [], n = 0, due = 0, turn = 0, step = 0;
+const $ = (id) => document.getElementById(id);
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+function slider(it) {
+  const out = make("output", {}, it.at + (it.unit ?? ""));
+  const input = make("input", { type: "range", min: it.min, max: it.max, step: it.step ?? 1, value: it.at });
+  input.addEventListener("input", () => { it.at = +input.value; out.textContent = it.at + (it.unit ?? ""); });
+  return make("label", {}, make("span", {}, it.label), input, out);
+}
+function draw() {
+  for (const b of $("kind").children) b.setAttribute("aria-pressed", b.dataset.k === kind);
+  $("chain").replaceChildren(...[kind === "layout" ? "44 places" : "◌ thrown", kind === "layout" ? "along a line" : "flies", "ring ×5", "orb"].flatMap((t, i) => [...(i ? [make("i", {}, "›")] : []), make("span", { className: "chip" }, i === 0 && kind === "layout" ? knobs.count.at + " places" : t)]));
+  $("knobs").replaceChildren(...Object.values(knobs).filter((k) => !k.only || k.only === kind).map(slider));
+  $("values").replaceChildren(...Object.values(values).filter((v) => kind === "emitter" || v !== values.speed).map((v) => {
+    const from = kind === "layout" && v.from === "thrown" ? "follows" : v.from;
+    const seg = make("div", { className: "seg" });
+    for (const [key, text] of [["by", kind === "layout" ? "By place" : "By age"], ...(kind === "layout" ? [] : [["thrown", "As thrown"]]), ["follows", "Follows"]]) {
+      const b = make("button", {}, text);
+      b.setAttribute("aria-pressed", from === key);
+      b.onclick = () => { v.from = key; draw(); };
+      seg.append(b);
+    }
+    const row = slider(v);
+    row.hidden = from === "by";
+    return make("div", { className: "value" }, row, ...(from === "by" ? [make("label", {}, make("span", {}, v.label))] : []), seg);
+  }));
+  $("clear").hidden = kind === "layout";
+}
+for (const b of $("kind").children) b.onclick = () => { kind = b.dataset.k; draw(); };
+$("clear").onclick = () => { for (const v of volleys) v.life = Math.min(v.life, v.age + 0.35); };
+const read = (name, v, u) => { const it = values[name]; return it.from === "by" ? it.by(u) : it.from === "thrown" && v ? v[name] : it.at; };
+function advance(dt) {
+  if (kind !== "emitter") return;
+  due += dt * knobs.rate.at;
+  while (due >= 1) {
+    due--; n++;
+    step = (step + knobs.grows.at) % 360; turn = (turn + step) % 360;
+    volleys.push({ age: 0, life: knobs.life.at, out: 0, turn, hue: values.hue.at, speed: values.speed.at, size: values.size.at });
+  }
+  for (const v of volleys) { v.age += dt; v.out += read("speed", v, v.age / knobs.life.at) * dt; }
+  volleys = volleys.filter((v) => v.age < v.life);
+}
+const canvas = $("view"), g = canvas.getContext("2d");
+function paint() {
+  const { clientWidth: w, clientHeight: h } = canvas, r = devicePixelRatio;
+  if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(h * r)) [canvas.width, canvas.height] = [Math.round(w * r), Math.round(h * r)];
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h); g.translate(w / 2, h / 2);
+  const ring = (turn, out, hue, size) => {
+    for (let k = 0; k < ARMS; k++) {
+      const a = ((turn + (k * 360) / ARMS) * Math.PI) / 180;
+      g.beginPath(); g.arc(out * Math.cos(a), out * Math.sin(a), Math.max(size, 0.1), 0, 7);
+      g.fillStyle = "#fbfaf4"; g.fill(); g.lineWidth = 2; g.strokeStyle = `oklch(0.7 0.18 ${hue})`; g.stroke();
+    }
+  };
+  if (kind === "layout") {
+    const count = knobs.count.at;
+    for (let i = count - 1; i >= 0; i--) { const u = i / (count - 1); const back = count - i; ring((knobs.grows.at * back * (back + 1)) / 2, u * FAR, read("hue", undefined, u), read("size", undefined, u)); }
+  } else for (const v of volleys) { const u = v.age / v.life; ring(v.turn, v.out, read("hue", v, u), read("size", v, u) * Math.min(1, v.age * 6, (v.life - v.age) * 4)); }
+}
+let last = performance.now();
+function frame(now) { let dt = Math.min(0.1, (now - last) / 1000); last = now; for (; dt > 0; dt -= 1 / 120) advance(Math.min(dt, 1 / 120)); paint(); requestAnimationFrame(frame); }
+draw();
+for (let i = 0; i < 480; i++) advance(1 / 120);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

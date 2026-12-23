@@ -4094,6 +4094,25 @@ Not yet: a machine is read, not edited; what takes a state on is called by its n
 Checked: type check, tests (`test/machines.test.ts`), build. On an emulated iPhone 13, each of the three scenes: its machines listed, a state opened and reached by Tap here (a tap, a hold, three taps), its motion opened and back, and the next state gone to. Not tried on a real phone.
 
 
+### Step 327: Vigil, a scene of three trials, and what particles lack (the owner: "use the current system and those possibility of states to model something like a spell card battle ... phases have elaborate backgrounds, tessellations, and particles"; "see where the gaps are in creating particle systems or particle pools")
+
+`web/scenes/vigil.ts`, a preset, built with nothing new in the engine. After the form of a shooting game's boss fight; its shapes, colours and names are its own.
+
+| Trial | Its sparks | Its ground |
+|---|---|---|
+| first | five orbs a volley, 15 volleys a second | hexagons, rippling |
+| second | eight leaves, each volley mirroring the last | tumbling blocks |
+| third | nine stars, quick and slow by turns, bending | triangles that turn on their hinges |
+
+- **The pattern is one rule**: the turn from one volley to the next is itself a little more each time, so arms form, scatter and form again. It is added up a volley at a time, so it does not depend on when in a step one falls.
+- **One machine** (`trial`) is the fight: its value is the time left in a trial, and in a break the ring filling again. Eight strikes or 26 seconds end one. A break is 2.4 seconds, and after the third it rests and starts again.
+- **A volley is one instance** of a template, its sparks a ring whose radius grows: up to 324 sparks are 36 instances.
+- A tap strikes, a hold slows what is thrown from then on, a drag leads the caster.
+- Two entities, as what one throws is drawn just behind it: `ground` hears the touches and passes them on, `caster` throws. Routes keep them in step.
+- **What it lacked** is in `docs/particles-plan.md`, with a proposal: an emitter as a layout whose copies have a time instead of a place, each value by age, as thrown, or following. Mockup to play with: `docs/mockups/emitter.html`. Not built.
+
+Checked: type check, tests (2 new: the three trials by strikes and by time, and the rule of the turn), build, bench (its step 0.8 ms and its drawing 1.7 ms, the most of any scene here). On an emulated iPhone 13 and at 1400 px: played, struck through to the second trial, opened in Edit, and its card in the launcher; no page errors. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

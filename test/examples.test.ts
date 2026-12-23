@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene, exposedInto, stepScene, type Signal } from "../src/scene/index.ts";
+import { createScene, exposedInto, isLive, stepScene, type Signal } from "../src/scene/index.ts";
 import * as THREE from "three/webgpu";
 import { drawScene } from "../web/render/draw.ts";
 import { layersOf } from "../src/scene/index.ts";
@@ -241,4 +241,47 @@ test("seasons: season, weather and light each go their own way", () => {
 
 test("every built-in scene is drawn as it is written, parts clipped to what holds them included", () => {
   for (const [name, { scene }] of Object.entries(BUILT_IN)) assert.doesNotThrow(() => drawScene(new THREE.Scene()).sync(createScene(scene, LIBRARY)), name);
+});
+
+test("vigil: three trials, each with its own ground and its own sparks, ended by time or by strikes", () => {
+  const { world, run } = start("vigil");
+  const trial = () => world.entities.caster!.state.nodes.trial!.group!.phase;
+  const shown = (tiles: string) => world.entities.ground!.state.values[`${tiles} (path).opacity`]!;
+  const flying = (template: string) => { const { pool } = world.templates[template]!; return pool.instances.filter((it) => isLive(pool, it)).length; };
+  const strike = () => { run(0.05, [{ input: "hit", value: 1 }]); run(0.1); };
+  for (const [name, tiles, sparks, then] of [["first", "hexagons", "orbs", "after first"], ["second", "blocks", "leaves", "after second"], ["third", "hinges", "stars", "rest"]] as const) {
+    assert.equal(trial(), name);
+    run(4);
+    assert.equal(shown(tiles), 1, `${tiles} are all there`);
+    const many = flying(sparks);
+    assert.ok(many > 20, `${many} volleys of ${sparks}`);
+    for (let i = 0; i < 6; i++) strike();
+    assert.equal(trial(), name, "six strikes, and the time gone, leave a little");
+    strike();
+    assert.equal(trial(), then);
+    run(name === "third" ? 4.8 : 2.3);
+    assert.ok(shown(tiles) < 0.05 && flying(sparks) < many / 2, "what was goes out in the break");
+    run(0.3);
+  }
+  assert.equal(trial(), "first", "and round again");
+  run(26);
+  assert.equal(trial(), "after first", "or time ends it");
+});
+
+test("vigil: the turn from one volley to the next grows by the same each time, and a hold slows what is thrown", () => {
+  const { world } = start("vigil");
+  const aims: number[] = [];
+  let speed = 0;
+  const go = (seconds: number, signals: Omit<Signal, "to">[] = []) => {
+    for (let k = 0; k < seconds * 120; k++) for (const event of stepScene(world, signals.map((it) => ({ ...it, to: ["ground"] })), DT).events) if (event.name === "volley first") { aims.push(event.values.aim!); speed = event.values.speed!; }
+  };
+  go(5);
+  assert.ok(aims.length > 60);
+  const turned = (a: number, b: number) => (((b - a) % 1) + 1) % 1;
+  for (let i = 2; i < aims.length; i++) assert.ok(Math.abs(turned(aims[i - 1]!, aims[i]!) - turned(aims[i - 2]!, aims[i - 1]!) - 0.0008) < 1e-9);
+  const free = speed;
+  go(2, [{ input: "note", value: 1 }]);
+  assert.ok(speed < free / 2);
+  go(2);
+  assert.equal(speed, free);
 });

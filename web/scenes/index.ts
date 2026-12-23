@@ -6,7 +6,7 @@
 // The circle is the scene the editor was built on. The next six are examples of
 // what a scene can be: voices, what a layout gives its slots, motions that play
 // one another (step 319), and five more of layers and blend modes and three
-// of states: moods, a sequence, and machines side by side (step 324). The others are studies
+// of states: moods, a sequence, and machines side by side (step 324), and a fight of three phases thrown in particles (step 327). The others are studies
 // of visual relationships made from the same three component kinds (disc,
 // ring, glow), to find what the core needs for richer audio-visual scenes.
 
@@ -36,6 +36,7 @@ import { LATTICE } from "./lattice.ts";
 import { PEBBLE } from "./pebble.ts";
 import { LOCKET } from "./locket.ts";
 import { SEASONS } from "./seasons.ts";
+import { VIGIL } from "./vigil.ts";
 import { isMine, mineScenes, rooted } from "./mine.ts";
 import { leaveFor } from "../opening.ts";
 import { ownParts, partScene } from "../parts.ts";
@@ -66,6 +67,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   pebble: { label: "Pebble", about: "a small creature with moods: wake it with two taps, tap in time and it dances, quickly and it hides, hold to soothe it", scene: PEBBLE },
   locket: { label: "Locket", about: "opened in three steps: three taps, a long hold, four steady taps; the wrong touch takes it back a step", scene: LOCKET },
   seasons: { label: "Seasons", about: "a tree in four seasons, three weathers, day and night: tap for the next season, hold for a storm, leave it and night falls", scene: SEASONS },
+  vigil: { label: "Vigil", about: "three trials, each a pattern of sparks over a field of its own: tap to strike it, hold to slow what it throws, drag to lead it", scene: VIGIL },
   orbitals: { label: "Orbitals", about: "a sun, planets and moons: tap to speed them, hold to draw them in, build-up to widen", scene: ORBITALS },
   particles: { label: "Particles", about: "a fountain of sparks: hold to pour, tap for a burst", scene: PARTICLES },
   lights: { label: "Light show", about: "coloured lights crossing and mixing: tap to step the colours, hold to gather them", scene: LIGHT_SHOW },
