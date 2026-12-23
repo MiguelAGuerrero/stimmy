@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>States that turn each other</title>
+<meta name="claude:search" content="A playable phone mockup of a flower whose states turn each other on and off. Four steps add one rule at a time: excited, spent, restless, then neighbours, where the flower becomes a quilt and excitement travels in waves. Every arrow of each state's diagram opens to change what turns it. A strip shows the last twenty seconds. Dark, like the app; a small simulation of an excitable medium.">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#161824;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff}
+*{box-sizing:border-box;min-width:0;min-height:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--text);font:15px/1.35 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:grid;place-items:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+[hidden]{display:none!important}
+main{width:100%;max-width:430px;height:100%;max-height:900px;display:flex;flex-direction:column;overflow:hidden}
+#steps{flex:none;display:grid;grid-template-columns:repeat(4,auto);gap:6px;padding:10px 12px 0}
+#steps button{height:44px;border:1px solid var(--line2);border-radius:22px;color:var(--dim);font-size:clamp(12px,3.6vw,14px);white-space:nowrap}
+#steps .in{color:#fff;border-color:var(--c)}
+#steps [aria-current]{background:color-mix(in oklab,var(--c) 28%,#000)}
+#say{flex:none;margin:0;padding:8px 16px 0;color:var(--dim);font-size:14px;text-align:center;height:46px}
+#scene{flex:1;min-height:150px;touch-action:none;display:block;width:100%;height:0}
+#trace{flex:none;width:100%;height:54px;display:block}
+#drawer{flex:none;height:46%;background:var(--panel);border-top:1px solid var(--line2);border-radius:20px 20px 0 0;padding:12px 12px 0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+#drawer::-webkit-scrollbar{display:none}
+.card{border:1px solid var(--line2);border-radius:14px;background:#11131d;margin-bottom:8px;padding:8px 10px}
+.dia{display:grid;grid-template-columns:44px minmax(0,1fr) 104px;gap:8px;align-items:center}
+.off{width:44px;height:44px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;color:var(--dim);font-size:13px}
+.node{height:48px;border-radius:24px;border:1px solid var(--c);position:relative;overflow:hidden;display:grid;place-items:center;font-weight:600}
+.node i{position:absolute;inset:0;background:var(--c);opacity:.5;transform-origin:left;transform:scaleX(0)}
+.node span{position:relative}
+.arrow{display:block;width:100%;min-height:44px;font-size:13px;line-height:1.25;color:var(--dim);position:relative;text-align:center;padding:4px 6px}
+.arrow.on{padding-bottom:9px}.arrow.offs{padding-top:9px}
+.arrow::before{content:"";position:absolute;left:0;right:0;height:2px;background:currentColor;opacity:.75}
+.arrow::after{content:"";position:absolute;border:5px solid transparent}
+.arrow.on::before{bottom:3px}.arrow.on::after{bottom:-1px;right:-5px;border-left-color:currentColor}
+.arrow.offs::before{top:3px}.arrow.offs::after{top:-1px;left:-5px;border-right-color:currentColor}
+.arrow[aria-expanded=true]{color:#fff}
+.arrow.lit{animation:lit .9s ease-out}@keyframes lit{from{color:var(--c)}40%{color:var(--c)}}
+.does{margin-top:6px;padding-top:6px;border-top:1px solid var(--line);color:var(--dim);font-size:13px}
+.ways{margin-top:8px;border-top:1px solid var(--line);padding-top:4px}
+.ways h2{margin:6px 0 2px;font-size:13px;font-weight:400;color:var(--dim)}
+.way{display:flex;align-items:center;min-height:44px;gap:6px}
+.way>button:first-child{flex:1;height:44px;display:flex;align-items:center;gap:10px;text-align:left}
+.way>button:first-child::before{content:"";flex:none;width:18px;height:18px;border-radius:5px;border:1.5px solid var(--dim)}
+.way [aria-checked=true]::before{background:var(--c);border-color:var(--c)}
+.way [aria-checked=false]{color:var(--dim)}
+.way .n{width:44px;height:40px;border:1px solid var(--line2);border-radius:10px;font-size:18px;flex:none}
+.way output{width:52px;text-align:center;font-variant-numeric:tabular-nums;font-size:14px;flex:none}
+#energy .bar{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;width:100%;height:36px;text-align:left}
+#energy b{font-weight:600}
+#energy u{display:block;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+#energy u i{display:block;height:100%;background:#f4f1d8;transform-origin:left}
+@media(min-width:600px){main{border:1px solid var(--line);border-radius:32px}}
+@media(prefers-reduced-motion:reduce){.arrow.lit{animation:none;color:var(--c)}}
+</style>
+</head>
+<body>
+<main>
+  <nav id="steps" aria-label="Rules, one more at a time"></nav>
+  <p id="say" aria-live="polite"></p>
+  <canvas id="scene" role="img" aria-label="The scene: tap or hold it"></canvas>
+  <canvas id="trace" role="img" aria-label="Which states were on in the last twenty seconds"></canvas>
+  <div id="drawer"></div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;if(tag==='button')e.type='button';return e};
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const C={excited:'#ff9d6b',spent:'#6d8bd6',restless:'#5fd6b0'},NAMES=Object.keys(C);
+
+/* What can turn a state: the one list, for every arrow. `at` is its number. */
+const WAYS={
+  taps:{label:()=>'taps',says:n=>n===1?'1 tap':`${n} taps`,at:3,min:1,max:8,by:1,unit:''},
+  quiet:{label:()=>'nothing for',says:n=>`nothing ${n} s`,at:3,min:.5,max:8,by:.5,unit:' s'},
+  held:{label:()=>'a hold of',says:n=>`hold ${n} s`,at:1,min:.5,max:4,by:.5,unit:' s'},
+  under:{label:()=>'energy under',says:n=>`energy < ${n}%`,at:10,min:5,max:95,by:5,unit:'%'},
+  over:{label:()=>'energy over',says:n=>`energy > ${n}%`,at:80,min:5,max:95,by:5,unit:'%'},
+  near:{label:()=>'a neighbour excited for',says:n=>`neighbour excited ${n} s`,at:.2,min:.1,max:1,by:.1,unit:' s'},
+};
+for(const s of NAMES)WAYS[s]={label:()=>`${s} for`,says:n=>n===0?s:`${s} ${n} s`,at:0,min:0,max:8,by:.5,unit:' s',state:s};
+
+/* The four steps, each the last with one rule more. */
+const rules={
+  excited:()=>({on:{taps:3},off:{quiet:3},not:[],does:'grows, warms, glows'}),
+  spent:()=>({on:{under:10},off:{over:80},not:[],does:'shrinks, cools, droops'}),
+  restless:()=>({on:{quiet:3},off:{taps:1,excited:0,spent:0},not:['excited','spent'],does:'trembles'}),
+};
+const STEPS=[
+  {name:'excited',c:C.excited,say:'Tap it three times, then stop.',make:()=>({states:{excited:rules.excited()}})},
+  {name:'+ spent',c:C.spent,say:'Keep tapping and it burns out. Hold it and it lasts, or recovers sooner.',make:()=>{const e=rules.excited();e.off={spent:0};e.not=['spent'];return{states:{excited:e,spent:rules.spent()},energy:{drain:25,fill:20,tap:10,hold:40}}}},
+  {name:'+ restless',c:C.restless,say:'Leave it alone.',make:()=>{const m=STEPS[1].make();m.states.excited.on.restless=3;m.states.restless=rules.restless();return m}},
+  {name:'+ neighbours',c:'#e58cff',say:'Leave it alone, tap a tile, or keep one held.',make:()=>{const m=STEPS[2].make();m.states.excited.on={taps:1,restless:3,near:.2};m.energy={drain:100,fill:45,tap:10,hold:125};m.quilt=true;return m}},
+];
+
+/* ---- the rules, run ---- */
+let step=1,model,cells,cols,rows,t=0,seen=[],lastSeen=0;
+const fresh=(i,n)=>({e:1,taps:[],hold:0,touched:-9,busy:-9,tap:0,since:{},on:{},amt:{excited:0,spent:0,restless:0},x:i%cols,y:Math.floor(i/cols),
+  // No two tiles are quite as patient as each other.
+  patience:n===1?1:1+.7*((Math.sin(i*127.1+3)*43758.5453)%1+1)%1,bump:0,spin:0});
+function load(i){step=i;model=STEPS[i].make();[cols,rows]=model.quilt?[9,8]:[1,1];const n=cols*rows;cells=Array.from({length:n},(_,k)=>fresh(k,n));for(const c of cells){c.touched=c.busy=t;c.hold=0;for(const s of NAMES)c.since[s]=t}seen=[];opened=null;pointers.clear();draw()}
+const near=(c)=>[[1,0],[-1,0],[0,1],[0,-1]].map(([x,y])=>c.x+x<0||c.x+x>=cols||c.y+y<0||c.y+y>=rows?null:cells[(c.y+y)*cols+c.x+x]).filter(Boolean);
+/* Is it so, for cell c, of state s? Others are read as they were a step ago. */
+function so(way,at,c,s){
+  if(way==='taps')return c.taps.filter(x=>x>c.since[s]-1e-6&&t-x<2).length>=at;
+  if(way==='quiet')return t-Math.max(c.touched,c.busy)>=at*c.patience;
+  if(way==='held')return c.hold>0&&t-c.hold>=at;
+  if(way==='under')return c.e*100<at;
+  if(way==='over')return c.e*100>at;
+  if(way==='near')return near(c).some(o=>o.was.excited&&t-o.since.excited>=at);
+  return !!c.was[way]&&t-c.since[way]>=at;
+}
+const flashes={};
+function tick(dt){
+  t+=dt;const E=model.energy;
+  for(const c of cells)c.was={...c.on};
+  for(const c of cells){
+    if(c.hold)c.touched=t;
+    if(c.was.excited||c.was.spent)c.busy=t;
+    if(E)c.e=clamp(c.e+dt/100*((c.was.excited?-E.drain:E.fill)+(c.hold&&t-c.hold>.25?E.hold:0)),0,1);
+    for(const s in model.states){const r=model.states[s],word=c.was[s]?'off':'on';
+      const turns=Object.entries(r[word]).some(([w,at])=>so(w,at,c,s))&&(c.was[s]||!r.not.some(x=>c.was[x]));
+      if(turns){c.on[s]=!c.was[s];c.since[s]=t;flashes[s+' '+word]=t}
+    }
+    for(const s of NAMES)c.amt[s]+=((c.on[s]?1:0)-c.amt[s])*(1-Math.exp(-dt/(model.quilt?.12:.22)));
+    c.bump*=Math.exp(-dt*7);c.spin+=dt*(.12+1.3*c.amt.excited-.1*c.amt.spent);
+  }
+  if(t-lastSeen>.1){lastSeen=t;seen.push(NAMES.map(s=>cells.reduce((a,c)=>a+c.amt[s],0)/cells.length));if(seen.length>200)seen.shift()}
+}
+function tapped(c){c.taps.push(t);if(c.taps.length>8)c.taps.shift();c.touched=t;c.hold=t;c.bump=1;if(model.energy)c.e=clamp(c.e-model.energy.tap/100,0,1)}
+
+/* ---- the scene ---- */
+const scene=$('scene'),g=scene.getContext('2d'),trace=$('trace'),h=trace.getContext('2d');
+let W=0,H=0,TW=0,TH=0;
+const fit=(cv,c)=>{const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);cv.width=r.width*d;cv.height=r.height*d;c.setTransform(d,0,0,d,0,0);return[r.width,r.height]};
+const size=()=>{[W,H]=fit(scene,g);[TW,TH]=fit(trace,h)};
+const ro=new ResizeObserver(size);ro.observe(scene);
+const room=()=>{const s=Math.min((W-20)/cols,(H-12)/rows);return{s,x:(W-s*cols)/2,y:(H-s*rows)/2}};
+const REST=[268,.12,.76],HOT=[405,.17,.76],COLD=[262,.055,.42],ITCH=[170,.12,.78];
+const blend=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
+const ok=([hue,c,l],a=1)=>`oklch(${l.toFixed(3)} ${c.toFixed(3)} ${(hue%360).toFixed(1)} / ${a.toFixed(3)})`;
+const glow=(x,y,r,col,a)=>{if(a<.02)return;const f=g.createRadialGradient(x,y,0,x,y,r);f.addColorStop(0,ok(col,a));f.addColorStop(.45,ok(col,a*.35));f.addColorStop(1,ok(col,0));g.fillStyle=f;g.fillRect(x-r,y-r,2*r,2*r)};
+function petals(n,len,wide,from){for(let i=0;i<n;i++){const a=from+i/n*2*Math.PI;g.save();g.rotate(a);g.beginPath();g.moveTo(0,0);g.bezierCurveTo(len*.25,-wide,len*.8,-wide*.9,len,0);g.bezierCurveTo(len*.8,wide*.9,len*.25,wide,0,0);g.fill();g.restore()}}
+function paint(){
+  g.clearRect(0,0,W,H);const{s,x,y}=room(),one=!model.quilt;
+  for(const c of cells){const{excited:e,spent:p,restless:r}=c.amt,cx=x+(c.x+.5)*s,cy=y+(c.y+.5)*s;
+    const lasted=c.on.restless?clamp((t-c.since.restless)/3,.25,1):.4;
+    const shake=still?0:r*lasted*Math.sin(t*38+c.x*2+c.y);
+    let col=blend(REST,ITCH,r*.75);col=blend(col,COLD,p);col=blend(col,HOT,e);
+    const size=s*(one?.265:.3)*(1+.32*e-.3*p+.12*c.bump+(still?0:.03*Math.sin(t*1.4+c.x+c.y)*(1-p)));
+    glow(cx,cy,size*(one?2.1:2),col,(one?.3:.12)+.5*e-.25*p);
+    g.save();g.translate(cx+shake*s*.012,cy+p*s*.03);g.rotate(shake*.07+(one?c.spin*.6:.5*e*Math.PI));
+    if(one){g.fillStyle=ok(blend(col,[col[0]-18,col[1],col[2]-.14],1),.75);petals(8,size*1.28,size*.36*(1-.35*p),.2);g.fillStyle=ok(col,.8);petals(8,size,size*.34*(1-.35*p),0);g.fillStyle=ok([col[0]+30,col[1]*.6,Math.min(col[2]+.16,.96)]);g.beginPath();g.arc(0,0,size*.24,0,7);g.fill()}
+    else if((c.x+c.y)%2){g.fillStyle=ok(col);petals(5,size*1.25,size*.4,-Math.PI/2)}
+    else{g.fillStyle=ok(col);g.beginPath();g.roundRect(-size*.85,-size*.85,size*1.7,size*1.7,size*.28);g.fill()}
+    g.restore();
+  }
+  // The last twenty seconds, a lane a state.
+  h.clearRect(0,0,TW,TH);const list=Object.keys(model.states),lane=(TH-10)/3,L=76,step_=(TW-L-14)/199;
+  h.font='13px Inter,system-ui,sans-serif';h.textBaseline='middle';
+  list.forEach((s,i)=>{const k=NAMES.indexOf(s),base=5+lane*(i+1)-2,top=lane-5;h.fillStyle=C[s];h.fillText(s,14,base-top/2);
+    h.globalAlpha=.25;h.fillRect(L,base,TW-L-14,1);h.globalAlpha=1;h.beginPath();h.moveTo(L+(200-seen.length)*step_,base);
+    seen.forEach((v,j)=>h.lineTo(L+(200-seen.length+j)*step_,base-v[k]*top));h.lineTo(TW-14,base);h.fill()});
+}
+
+/* ---- touch ---- */
+const pointers=new Map();
+const at=ev=>{const b=scene.getBoundingClientRect(),{s,x,y}=room(),cx=Math.floor((ev.clientX-b.left-x)/s),cy=Math.floor((ev.clientY-b.top-y)/s);return cx<0||cy<0||cx>=cols||cy>=rows?null:cells[cy*cols+cx]};
+const letGo=id=>{const c=pointers.get(id);if(c)c.hold=0;pointers.delete(id)};
+scene.addEventListener('pointerdown',ev=>{const c=at(ev);if(!c)return;try{scene.setPointerCapture(ev.pointerId)}catch{}tapped(c);pointers.set(ev.pointerId,c)});
+scene.addEventListener('pointermove',ev=>{if(!pointers.has(ev.pointerId))return;const c=at(ev);if(c&&c!==pointers.get(ev.pointerId)){letGo(ev.pointerId);tapped(c);pointers.set(ev.pointerId,c)}});
+for(const e of['pointerup','pointercancel'])scene.addEventListener(e,ev=>letGo(ev.pointerId));
+scene.addEventListener('contextmenu',ev=>ev.preventDefault());
+
+/* ---- the drawer: a diagram a state, an arrow opened to change it ---- */
+let opened=null,live={};
+const words=list=>Object.entries(list).map(([w,n])=>WAYS[w].says(n)).join(', or ')||'never';
+const num=(name,value,unit,min,max,by,set)=>{const less=el('button','n','−'),more=el('button','n','+'),out=el('output','',value+unit);less.setAttribute('aria-label',`${name}: less`);more.setAttribute('aria-label',`${name}: more`);
+  const go=d=>()=>set(+clamp(value+d*by,min,max).toFixed(1));less.onclick=go(-1);more.onclick=go(1);return[less,out,more]};
+function draw(){
+  const keep=$('drawer').scrollTop,focus=document.activeElement?.getAttribute?.('aria-label');live={};
+  $('steps').replaceChildren(...STEPS.map((s,i)=>{const b=el('button',i<=step?'in':'',s.name);b.style.setProperty('--c',s.c);if(i===step)b.setAttribute('aria-current','step');b.onclick=()=>load(i);return b}));
+  $('say').textContent=STEPS[step].say;
+  const cards=Object.entries(model.states).map(([s,r])=>{
+    const card=el('div','card');card.style.setProperty('--c',C[s]);
+    const arrow=(word,cls)=>{const b=el('button',`arrow ${cls}`,words(r[word])),key=`${s} ${word}`;b.setAttribute('aria-expanded',opened===key);b.setAttribute('aria-label',`${s} turns ${word}: ${words(r[word])}`);b.onclick=()=>{opened=opened===key?null:key;draw()};live[key]=b;return b};
+    const dia=el('div','dia'),mid=el('div'),node=el('div','node'),fill=el('i');
+    node.append(fill,el('span','',s));live[s]=fill;mid.append(arrow('on','on'),arrow('off','offs'));dia.append(el('div','off','off'),mid,node);
+    card.append(dia,el('div','does',`While ${s}: ${r.does}${model.energy&&s==='excited'?', uses energy':''}${r.not.length?`. Never while ${r.not.join(' or ')}`:''}`));
+    if(opened?.startsWith(s+' ')){const word=opened.split(' ')[1],box=el('div','ways');box.append(el('h2','',`Turns ${word} by any of`));
+      for(const w in WAYS){const W=WAYS[w];if(W.state===s||W.state&&!model.states[W.state]||(w==='under'||w==='over')&&!model.energy||w==='near'&&!model.quilt)continue;
+        const has=w in r[word],row=el('div','way'),b=el('button','',W.label());b.setAttribute('role','checkbox');b.setAttribute('aria-checked',has);b.setAttribute('aria-label',`turns ${word} by ${W.label()}`);
+        b.onclick=()=>{if(has)delete r[word][w];else r[word][w]=W.at;draw()};row.append(b);
+        if(has)row.append(...num(W.label(),r[word][w],W.unit,W.min,W.max,W.by,v=>{r[word][w]=v;draw()}));box.append(row)}
+      const others=Object.keys(model.states).filter(o=>o!==s);
+      if(word==='on'&&others.length){box.append(el('h2','','Never while'));for(const o of others){const has=r.not.includes(o),row=el('div','way'),b=el('button','',o);b.setAttribute('role','checkbox');b.setAttribute('aria-checked',has);b.setAttribute('aria-label',`never while ${o}`);b.onclick=()=>{r.not=has?r.not.filter(x=>x!==o):[...r.not,o];draw()};row.append(b);box.append(row)}}
+      card.append(box)}
+    return card});
+  if(model.energy){const E=model.energy,card=el('div','card');card.id='energy';card.style.setProperty('--c','#f4f1d8');
+    const b=el('button','bar'),u=el('u'),i=el('i');u.append(i);live.energy=i;b.append(el('b','','energy'),u);b.setAttribute('aria-expanded',opened==='energy');b.setAttribute('aria-label','energy');b.onclick=()=>{opened=opened==='energy'?null:'energy';draw()};card.append(b);
+    if(opened==='energy'){const box=el('div','ways');for(const[k,label,max]of[['drain','used a second while excited',200],['tap','used by a tap',50],['fill','back a second otherwise',200],['hold','given a second by a hold',200]]){const row=el('div','way'),l=el('span','',label);l.style.flex='1';row.append(l,...num(label,E[k],'%',0,max,5,v=>{E[k]=v;draw()}));box.append(row)}card.append(box)}
+    cards.splice(1,0,card)}
+  $('drawer').replaceChildren(...cards);$('drawer').scrollTop=keep;
+  if(focus)[...document.querySelectorAll('[aria-label]')].find(e=>e.getAttribute('aria-label')===focus)?.focus({preventScroll:true});
+}
+let last=0;const lit={};
+function show(){
+  const mean=f=>cells.reduce((a,c)=>a+f(c),0)/cells.length;
+  for(const s in model.states)if(live[s])live[s].style.transform=`scaleX(${mean(c=>c.amt[s]).toFixed(3)})`;
+  if(live.energy)live.energy.style.transform=`scaleX(${mean(c=>c.e).toFixed(3)})`;
+  for(const k in flashes)if(live[k]&&flashes[k]>(lit[k]??-1)+(model.quilt?1:0)){lit[k]=flashes[k];const b=live[k];b.classList.remove('lit');void b.offsetWidth;b.classList.add('lit');setTimeout(()=>b.classList.remove('lit'),900)}
+}
+function frame(now){const dt=Math.min((now-last)/1000,.1);last=now;const n=Math.max(1,Math.round(dt*60));for(let i=0;i<n;i++)tick(dt/n);paint();show();requestAnimationFrame(frame)}
+load(0);size();requestAnimationFrame(n=>{last=n;requestAnimationFrame(frame)});
+}
+</script>
+</body>
+</html>
