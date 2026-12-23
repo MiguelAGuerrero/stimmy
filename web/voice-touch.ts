@@ -1,7 +1,7 @@
 // Which voices a touch plays (docs/voices-plan.md): every played voice of the
 // scene (web/ui/voices.ts), brought up to date each frame, and told each step
 // who touches it. In Play those shown are heard; in Edit, only the one played
-// on its own pad (web/ui/voice-view.ts).
+// from its view (web/ui/voice-view.ts).
 //
 // A finger, a pad and a loop say where they are, so of the voices on one
 // entity's shapes the one on the shape nearest the touch answers, and any on

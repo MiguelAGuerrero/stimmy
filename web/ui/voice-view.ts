@@ -1,28 +1,35 @@
-// A voice's view (docs/voices-plan.md), one of a shape's or a voice's own:
+// A voice's view (docs/voices-plan.md), one of a shape's or a voice's own.
+// At rest, only what it is (docs/mockups/voice-simple.html):
 //
-//   sound        what it plays, one of them: none, a tone, a sound of the
-//                scene's or the library's; Import; and a bin
-//   behaviours   what a touch plays, as cards drawn from the steps they make
-//   the pad      held and slid over, it is played here as the shape is, in
-//                Play and in the scene over this view; it shows the steps as
-//                they sound, and where the touch is
-//   slots        what each part of a touch plays: how, and on which stretch
-//   bends        what the rest of the touch does to them
-//   the tries    always in view: a tap, a hold, a drag and a flick made for
-//                the person, and each part of a touch by itself. A behaviour
-//                chosen is heard at once, by the last of them.
+//   two fields   its sound, and its behaviour
+//   the parts    a touch as one picture: at rest, touched, held, let go
+//   gestures     a tap, a hold, across, up and a flick, each with what it bends
+//
+// What is chosen from shows for the one pressed alone, a level of the trail
+// (`at`), and pressing it is hearing it: a part, and the sequences that suit
+// it, on the sound's own wave for the stretch it reads; a gesture, and what it
+// bends, by how much; the sounds; the behaviours. Any choice made is heard at
+// once by the same touch. A finger plays it on the shape, in the scene over
+// this view.
 //
 // Its loudness, pitch and brightness are values like any other, in its Sound view.
 
 import type { Loaded } from "../audio/played.ts";
-import { BEHAVIOURS, BEND_LABELS, BENDS, behaviourOf, BENT, BENT_LABELS, gestureAt, GESTURES, HOWS, MOST_PULLS, PART_GESTURES, sketch, SKETCHED, slotAlone, SLOT_LABELS, SLOTS, SPOT_LABELS, SPOTS, type Behaviour, type Bend, type Bent, type Gesture, type Play, type Pull, type Slot, type Spot, type Touch, type VoiceStep } from "../sources/voice.ts";
+import { BEHAVIOURS, behaviourOf, BENT, BENT_LABELS, GESTURE_BENDS, gestureAt, GESTURES, MOST_PULLS, PART_GESTURES, proposed, sketch, SKETCHED, slotAlone, SLOT_LABELS, SLOTS, SPOT_LABELS, type Behaviour, type Gesture, type GestureName, type Play, type Pull, type Slot, type Spot, type Touch, type VoiceStep } from "../sources/voice.ts";
 import { phaseAt } from "../sources/phases.ts";
 import { el } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
 
+/** Where the view is: the part of it gone into, by its label, and how to go to another, or back up. */
+export interface VoiceAt {
+  readonly open: string | undefined;
+  readonly go: (part: string | undefined) => void;
+}
+
 export interface VoiceViewHooks {
   /** Whose view it is. */
   readonly key: string;
+  readonly at: VoiceAt;
   /** What it plays; undefined where there is no voice yet. */
   readonly play: Play | undefined;
   readonly sounds: Readonly<Record<"scene" | "library", readonly { readonly id: string; readonly name: string }[]>>;
@@ -35,22 +42,25 @@ export interface VoiceViewHooks {
   /** The sound it plays, once it is read. */
   readonly loaded: () => Loaded | undefined;
   readonly period: () => number;
-  /** Played: where the finger is, or let go; or one part of it alone (at rest, without a touch). */
+  /** Played: where the touch is, or let go; or one part of it alone (at rest, without a touch). */
   readonly press: (touch: Touch | undefined, alone?: Slot) => void;
   readonly trace: () => { readonly steps: readonly VoiceStep[]; readonly now: number };
 }
 
 const SPOT_COLOURS: Record<Spot, string> = { windup: "#ffd35a", attack: "#ff8c9a", release: "#6fc3ff", hit: "#c3a6e8", all: "#9ba4dc" };
-/** Seconds the pad shows. */
-const SHOWN = 3;
-/** What the view is on that is not the voice's data: the slot worked on, by nothing else than where the person left it. */
-let slotNow: Slot = "touch";
-/** The gesture last tried, the one a chosen behaviour is heard by; and whether what is being chosen is to be heard. */
-let triedLast: keyof typeof GESTURES = "Across";
-let toHear = false;
+const SOUND = "Sound";
+const BEHAVIOUR = "Behaviour";
+/** The seconds of a sketch each part is shown by. */
+const SHOWN: Readonly<Record<Slot, readonly [number, number]>> = { rest: [0, 1.6], touch: [SKETCHED.down, 1.1], hold: [SKETCHED.down, SKETCHED.up], go: [SKETCHED.up, SKETCHED.end] };
+const FACES: Record<GestureName, IconName> = { Tap: "moment", Hold: "span", Across: "direction", Up: "direction", Flick: "swell" };
+const NAMES = Object.keys(GESTURES) as GestureName[];
+/** The first and last phase each stretch of a sound takes in. */
+const SPANS: Readonly<Record<Spot, readonly [number, number]>> = { windup: [0, 0], attack: [1, 1], release: [2, 2], hit: [1, 2], all: [0, 2] };
+
+/** What is to be heard by the view made next: a gesture, or a part alone. */
+let toHear: GestureName | Slot | undefined;
 /** The view whose touch the voice is under, so that one taken off the page lets go of its own alone. */
 let playedBy: HTMLElement | undefined;
-const TRY_ICONS: Record<keyof typeof GESTURES, IconName> = { Tap: "moment", Hold: "span", Across: "direction", Up: "direction", Flick: "swell" };
 /** Where each row was swiped to, by voice, so an edit does not send it back to its start. */
 const swiped = new Map<string, number>();
 
@@ -90,283 +100,268 @@ function bars({ g, w, h }: { g: CanvasRenderingContext2D; w: number; h: number }
 }
 
 export function voiceView(hooks: VoiceViewHooks): HTMLElement {
-  const { play } = hooks;
+  const { play, at } = hooks;
   const box = el("div", "voice-view");
-  const loaded = hooks.loaded();
-  const row = (label: string, className: string, items: readonly HTMLElement[]) => {
-    const it = el("div", `voice-row scroll-x ${className}`, ...items);
+  const open = play === undefined ? SOUND : at.open;
+  if (open !== undefined) box.dataset.open = open;
+
+  /** Make a change, or go to a part, and hear it: the view is made anew by it. */
+  const heard = (by: GestureName | Slot, run: () => void) => {
+    toHear = by;
+    run();
+    toHear = undefined;
+  };
+  /** Into a part, heard, or back up from it. */
+  const into = (part: string, by?: GestureName | Slot) => () => (open === part ? at.go(undefined) : by === undefined ? at.go(part) : heard(by, () => at.go(part)));
+  const button = (className: string, label: string, pressed: boolean, run: () => void, ...inside: (Node | string)[]) => {
+    const b = el("button", className, ...inside);
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.setAttribute("aria-pressed", String(pressed));
+    b.addEventListener("click", run);
+    return b;
+  };
+  const group = (label: string, className: string, items: readonly Node[]) => {
+    const it = el("div", className, ...items);
     it.setAttribute("role", "group");
     it.setAttribute("aria-label", label);
+    return it;
+  };
+
+  // ---- Pictures, drawn once they are in the page and the sound is read ----
+  const pictures: { readonly canvas: HTMLCanvasElement; readonly draw: (on: { g: CanvasRenderingContext2D; w: number; h: number }, loaded: Loaded | undefined) => void }[] = [];
+  const picture = (draw: (typeof pictures)[number]["draw"]) => {
+    const canvas = el("canvas", "");
+    canvas.setAttribute("aria-hidden", "true");
+    pictures.push({ canvas, draw });
+    return canvas;
+  };
+  /** What a touch plays, between two moments of it. */
+  const stepsOf = (it: Behaviour, [from, to]: readonly [number, number] = [0, SKETCHED.end], margin = 0) => picture((on, loaded) => {
+    if (loaded === undefined) return;
+    const { w } = on;
+    bars(on, sketch(it, loaded.ground, hooks.period()).filter((step) => step.at < to), loaded, (t) => margin + ((t - from) / (to - from)) * (w - margin));
+  });
+  const paint = () => {
+    const loaded = hooks.loaded();
+    for (const { canvas, draw } of pictures) {
+      const on = canvas.isConnected ? sized(canvas) : undefined;
+      if (on !== undefined) draw(on, loaded);
+    }
+  };
+
+  const cards = (label: string, className: string, items: readonly HTMLElement[]) => {
+    const it = group(label, `voice-cards scroll-x ${className}`, items);
     const key = `${hooks.key} ${label}`;
     it.addEventListener("scroll", () => void swiped.set(key, it.scrollLeft), { passive: true });
     requestAnimationFrame(() => {
       const on = it.querySelector<HTMLElement>('[aria-pressed="true"]');
-      it.scrollLeft = swiped.get(key) ?? (on === null ? 0 : on.offsetLeft - it.offsetLeft - 40);
+      it.scrollLeft = swiped.get(key) ?? (on === null ? 0 : on.offsetLeft - it.offsetLeft - 96);
     });
     return it;
   };
-  const chip = (label: string, on: boolean, run: () => void, face?: IconName) => {
-    const b = el("button", "focus-chip", ...(face === undefined ? [] : [icon(face)]), label);
-    b.type = "button";
-    b.setAttribute("aria-pressed", String(on));
-    b.addEventListener("click", run);
-    return b;
-  };
+  const card = (name: string, on: boolean, run: () => void, face: Node) => button("voice-card", name, on, run, el("span", "", name), face);
 
-  /** Make an edit, and hear what it made: the view is made anew by it. */
-  const heard = (run: () => void) => {
-    toHear = true;
-    run();
-    toHear = false;
-  };
+  // ---- What it is ----
+  const all = [...hooks.sounds.scene, ...hooks.sounds.library];
+  const soundName = play === undefined ? "None" : play.sound === undefined ? "Tone" : all.find(({ id }) => id === play.sound)?.name ?? "Missing";
+  const field = (part: string, value: string, face: IconName) => button("voice-field", `${part}: ${value}`, open === part, into(part), icon(face), el("span", "", value), icon("down"));
 
-  // ---- What it plays ----
-  const missing = play?.sound !== undefined && ![...hooks.sounds.scene, ...hooks.sounds.library].some(({ id }) => id === play.sound);
-  const TONE = "tone";
-  const sound = el("select", "");
-  sound.setAttribute("aria-label", "Sound");
-  const now = play === undefined ? "" : play.sound === undefined ? TONE : `:${play.sound}`;
-  const option = (name: string, value: string) => new Option(name, value, false, value === now);
-  const options = (label: string, all: readonly { readonly id: string; readonly name: string }[]) => {
-    const group = el("optgroup", "", ...all.map(({ id, name }) => option(name, `:${id}`)));
-    group.label = label;
-    return all.length === 0 ? [] : [group];
+  const sounds = () => {
+    const one = (name: string, face: IconName, on: boolean, run: () => void) => button("voice-field", name, on, run, icon(face), el("span", "", name));
+    const some = (list: readonly { readonly id: string; readonly name: string }[]) => list.map(({ id, name }) => one(name, "sound", play?.sound === id, () => heard("Hold", () => hooks.choose(id))));
+    return group("Sounds", "voice-sounds", [
+      one("None", "x", play === undefined, () => play !== undefined && hooks.remove()),
+      one("Tone", "voice", play !== undefined && play.sound === undefined, () => heard("Hold", () => hooks.choose(undefined))),
+      one("Import", "import", false, hooks.import),
+      ...some(hooks.sounds.scene),
+      ...(hooks.sounds.library.length === 0 ? [] : [el("small", "", "Library"), ...some(hooks.sounds.library)]),
+    ]);
   };
-  sound.append(option("None", ""), option("Tone", TONE), ...(missing ? [option("Missing", now)] : []), ...options("Scene", hooks.sounds.scene), ...options("Library", hooks.sounds.library));
-  sound.addEventListener("change", () => {
-    if (sound.value === "") return hooks.remove();
-    heard(() => hooks.choose(sound.value === TONE ? undefined : sound.value.slice(1)));
-  });
-  const does = (label: string, face: IconName, run: () => void) => {
-    const b = el("button", "voice-more", icon(face));
-    b.type = "button";
-    b.title = b.ariaLabel = label;
-    b.addEventListener("click", run);
-    return b;
-  };
-  box.append(el("div", "voice-sound", icon(play === undefined || play.sound === undefined ? "voice" : "sound"), sound, does("Import a sound", "import", hooks.import), ...(play === undefined ? [] : [does("Remove the voice", "trash", hooks.remove)])));
-  if (play === undefined) return box;
-
-  // ---- Pictures, drawn once they are in the page and the sound is read ----
-  const pictures: { canvas: HTMLCanvasElement; steps: () => readonly VoiceStep[] }[] = [];
-  const picture = (steps: () => readonly VoiceStep[]) => {
-    const canvas = el("canvas", "");
-    canvas.setAttribute("aria-hidden", "true");
-    pictures.push({ canvas, steps });
-    return canvas;
-  };
-  const card = (label: string, on: boolean, steps: () => readonly VoiceStep[], run: () => void) => {
-    const b = el("button", "voice-card", el("span", "", label), picture(steps));
-    b.type = "button";
-    b.setAttribute("aria-pressed", String(on));
-    b.addEventListener("click", run);
-    return b;
-  };
-  const sketched = (it: Behaviour) => {
-    const now = hooks.loaded();
-    return now === undefined ? [] : sketch(it, now.ground, hooks.period());
-  };
-  const kept = { ...(play.sound === undefined ? {} : { sound: play.sound }), ...(play.on === undefined ? {} : { on: play.on }) };
-  const chosen = behaviourOf(play);
-  box.append(row("Behaviour", "voice-cards", Object.entries(BEHAVIOURS).map(([name, it]) => card(name, name === chosen, () => sketched(it), () => {
-    heard(() => hooks.set({ ...kept, ...it }));
-  }))));
-
-  // ---- The pad ----
-  const pad = el("button", "voice-pad", icon("hand"), el("canvas", ""));
-  pad.type = "button";
-  pad.setAttribute("aria-label", "Play it");
-  const screen = pad.querySelector("canvas")!;
-  let finger: { id: number; x: number; y: number; at: number; speed: number } | undefined;
-  /** What is tried now: since when, and which part of the voice alone, if it is one. */
-  let trying: { readonly button: HTMLElement; readonly gesture: Gesture; readonly from: number; readonly alone?: Slot } | undefined;
-  /** Where the touch is, by a finger or a gesture. */
-  let touched: Touch | undefined;
-  const press = (touch: Touch | undefined, alone?: Slot) => {
-    touched = touch;
-    playedBy = touch === undefined && alone === undefined ? undefined : box;
-    hooks.press(touch, alone);
-  };
-  const place = (event: PointerEvent, speed: number): Touch => {
-    const at = pad.getBoundingClientRect();
-    const share = (v: number, from: number, size: number) => Math.max(-1, Math.min(1, ((v - from) / size) * 2 - 1));
-    return { strength: 1, across: share(event.clientX, at.left, at.width), up: -share(event.clientY, at.top, at.height), speed };
-  };
-  pad.addEventListener("pointerdown", (event) => {
-    if (finger !== undefined || event.button !== 0) return;
-    pad.setPointerCapture(event.pointerId);
-    stopTry();
-    finger = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, speed: 0 };
-    press(place(event, 0));
-  });
-  pad.addEventListener("pointermove", (event) => {
-    if (finger?.id !== event.pointerId) return;
-    const dt = Math.max(4, event.timeStamp - finger.at);
-    finger.speed = Math.min(1, Math.hypot(event.clientX - finger.x, event.clientY - finger.y) / dt / 0.6);
-    [finger.x, finger.y, finger.at] = [event.clientX, event.clientY, event.timeStamp];
-    press(place(event, finger.speed));
-  });
-  const up = (event: PointerEvent) => {
-    if (finger?.id !== event.pointerId) return;
-    finger = undefined;
-    press(undefined);
-  };
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) pad.addEventListener(type, up);
-  pad.addEventListener("contextmenu", (event) => event.preventDefault());
-  for (const [type, down] of [["keydown", true], ["keyup", false]] as const) {
-    pad.addEventListener(type, (event) => {
-      if (event.key !== " " && event.key !== "Enter") return;
-      event.preventDefault();
-      if (event.repeat) return;
-      stopTry();
-      press(down ? { strength: 1, across: 0, up: 0, speed: 0 } : undefined);
-    });
+  if (play === undefined) {
+    box.append(sounds());
+    return box;
   }
-  box.append(pad);
+  const chosen = behaviourOf(play);
+  box.append(el("div", "voice-fields", field(SOUND, soundName, play.sound === undefined ? "voice" : "sound"), field(BEHAVIOUR, chosen ?? "Custom", "sequence")));
 
-  // ---- Each part of a touch ----
-  if (play.slots[slotNow] === undefined) slotNow = SLOTS.find((slot) => slot !== "rest" && play.slots[slot] !== undefined) ?? "touch";
-  const slots = el("div", "voice-slots");
-  const drawSlots = () => {
-    const slot = slotNow;
+  // ---- A touch, in its parts ----
+  const parts = new Map(SLOTS.map((slot) => {
+    const label = SLOT_LABELS[slot];
+    const plays = play.slots[slot];
+    return [slot, button("voice-part", `${label}: ${plays?.how ?? "nothing"}`, open === label, into(label, slot), el("span", "", label), plays === undefined ? icon("add") : stepsOf(slotAlone(play, slot), SHOWN[slot], 4))] as const;
+  }));
+  box.append(group("Parts of a touch", "voice-parts", [...parts.values()]));
+
+  // ---- What is chosen from ----
+  /** The stretch of the sound a part reads, on its wave: a touch for one phase, a drag over more. */
+  const stretch = (slot: Slot, { how, spot }: NonNullable<Play["slots"][Slot]>) => {
+    let over = SPANS[spot];
+    let from: number | undefined;
+    const wave = button("voice-wave", `Part of the sound: ${SPOT_LABELS[spot]}`, false, () => {}, picture(({ g, w, h }, loaded) => {
+      if (loaded === undefined) return;
+      const { part, phases, peak } = loaded.ground;
+      const long = part.end - part.start;
+      for (let x = 0; x < w; x += 3) {
+        const t = part.start + (x / w) * long;
+        const high = Math.max(1, peak(t) * (h - 6));
+        g.fillStyle = SPOT_COLOURS[phaseAt(t, phases)];
+        g.fillRect(x, (h - high) / 2, 2, high);
+      }
+      const edges = [part.start, phases.attack, phases.release, part.end].map((t) => ((t - part.start) / long) * w);
+      const [left, right] = [edges[over[0]]!, edges[over[1] + 1]!];
+      g.fillStyle = "#0a0b12c8";
+      g.fillRect(0, 0, left, h);
+      g.fillRect(right, 0, w - right, h);
+      g.strokeStyle = "#e8eaf6";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.roundRect(left + 1, 1, Math.max(2, right - left - 2), h - 2, 8);
+      g.stroke();
+    }));
+    wave.removeAttribute("aria-pressed");
+    const phaseUnder = (event: PointerEvent) => {
+      const ground = hooks.loaded()?.ground;
+      if (ground === undefined) return undefined;
+      const { left, width } = wave.getBoundingClientRect();
+      const { part, phases } = ground;
+      const t = part.start + ((event.clientX - left) / width) * (part.end - part.start);
+      return t < phases.attack ? 0 : t < phases.release ? 1 : 2;
+    };
+    const set = (next: Spot) => heard(slot, () => hooks.set({ ...play, slots: { ...play.slots, [slot]: { how, spot: next } } }));
+    const cover = (to: number) => {
+      over = [Math.min(from!, to), Math.max(from!, to)];
+      // A wind-up and its attack go with the rest: there is no stretch of the two alone.
+      if (over[0] === 0 && over[1] === 1) over = [0, 2];
+      paint();
+    };
+    wave.addEventListener("pointerdown", (event) => {
+      const on = event.button === 0 ? phaseUnder(event) : undefined;
+      if (on === undefined) return;
+      wave.setPointerCapture(event.pointerId);
+      from = on;
+      cover(on);
+    });
+    wave.addEventListener("pointermove", (event) => from !== undefined && cover(phaseUnder(event) ?? from));
+    wave.addEventListener("pointerup", () => {
+      if (from === undefined) return;
+      from = undefined;
+      set((Object.keys(SPANS) as Spot[]).find((it) => SPANS[it][0] === over[0] && SPANS[it][1] === over[1])!);
+    });
+    wave.addEventListener("pointercancel", () => {
+      from = undefined;
+      over = SPANS[spot];
+      paint();
+    });
+    wave.addEventListener("keydown", (event) => {
+      const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      const order: readonly Spot[] = ["windup", "attack", "release", "hit", "all"];
+      const next = order[order.indexOf(spot) + by];
+      if (by === 0 || next === undefined) return;
+      event.preventDefault();
+      set(next);
+      document.querySelector<HTMLElement>(".voice-wave")?.focus();
+    });
+    return wave;
+  };
+  const sequences = (slot: Slot) => {
     const now = play.slots[slot];
-    const setSlot = (next: Play["slots"][Slot]) => {
+    const set = (next: Play["slots"][Slot]) => {
       const { [slot]: _was, ...others } = play.slots;
       hooks.set({ ...play, slots: next === undefined ? others : { ...others, [slot]: next } });
     };
-    slots.replaceChildren(
-      row("Part of the touch", "voice-cards parts", SLOTS.map((which) => card(SLOT_LABELS[which], which === slot, () => sketched(slotAlone(play, which)), () => {
-        slotNow = which;
-        drawSlots();
-        paint();
-      }))),
-      row(`${SLOT_LABELS[slot]}: how it plays`, "", [
-        chip("None", now === undefined, () => setSlot(undefined)),
-        ...Object.keys(HOWS).map((how) => chip(how, now?.how === how, () => setSlot({ how, spot: now?.spot ?? (slot === "hold" ? "release" : "hit") }))),
-      ]),
-      row(`${SLOT_LABELS[slot]}: which part of the sound`, "voice-spots", SPOTS.map((spot) => {
-        const b = chip(SPOT_LABELS[spot], now?.spot === spot, () => now !== undefined && setSlot({ ...now, spot }));
-        b.style.setProperty("--k", SPOT_COLOURS[spot]);
-        b.disabled = now === undefined;
-        return b;
-      })),
-    );
+    const label = SLOT_LABELS[slot];
+    box.append(cards(`${label}: sequences`, "", [
+      ...proposed(slot, now).map((it) => card(it.how, it.how === now?.how, () => heard(slot, () => set(it)), stepsOf({ slots: { [slot]: it }, bends: {} }, slot === "hold" ? SHOWN.hold : slot === "go" ? SHOWN.go : [slot === "rest" ? 0 : SKETCHED.down, slot === "rest" ? 2.4 : 2]))),
+      ...(now === undefined ? [] : [card("None", false, () => set(undefined), icon("x"))]),
+    ]));
+    if (now !== undefined) box.append(stretch(slot, now));
   };
-  drawSlots();
-  box.append(slots);
-
-  // ---- What bends it ----
-  const setPulls = (bend: Bend, pulls: readonly Pull[]) => {
-    const { [bend]: _was, ...others } = play.bends;
-    hooks.set({ ...play, bends: pulls.length === 0 ? others : { ...others, [bend]: pulls } });
-  };
-  box.append(el("div", "voice-bends", ...BENDS.flatMap((bend) => {
+  const bends = (gesture: GestureName) => {
+    const bend = GESTURE_BENDS[gesture];
     const pulls = play.bends[bend] ?? [];
-    return (pulls.length === 0 ? [undefined] : pulls).map((pull, k) => {
-      const name = BEND_LABELS[bend];
-      const to = el("select", "");
-      to.setAttribute("aria-label", `${name} changes`);
-      to.append(new Option("None", "", false, pull === undefined), ...BENT.map((it) => new Option(BENT_LABELS[it], it, false, pull?.to === it)));
-      to.addEventListener("change", () => {
-        const next = { to: to.value as Bent, amount: pull?.amount ?? 0.5 };
-        setPulls(bend, to.value === "" ? pulls.filter((_, i) => i !== k) : pull === undefined ? [next] : pulls.map((it, i) => (i === k ? next : it)));
-      });
-      const amount = el("input", "");
-      Object.assign(amount, { type: "range", min: "-1", max: "1", step: "0.05", value: String(pull?.amount ?? 0), disabled: pull === undefined });
-      amount.setAttribute("aria-label", `${name}, how much`);
-      amount.addEventListener("change", () => pull !== undefined && setPulls(bend, pulls.map((it, i) => (i === k ? { ...it, amount: Math.abs(+amount.value) < 0.04 ? 0 : +amount.value } : it))));
-      const more = el("button", "voice-more", icon("add"));
-      more.type = "button";
-      more.setAttribute("aria-label", `${name} changes one more thing`);
-      more.disabled = pull === undefined || k < pulls.length - 1 || pulls.length >= MOST_PULLS;
-      more.addEventListener("click", () => setPulls(bend, [...pulls, { to: BENT.find((it) => !pulls.some((p) => p.to === it))!, amount: 0.5 }]));
-      return el("div", `voice-bend${pull === undefined ? " off" : ""}`, el("span", "", k === 0 ? name : ""), to, amount, more);
+    const set = (next: readonly Pull[]) => heard(gesture, () => {
+      const { [bend]: _was, ...others } = play.bends;
+      hooks.set({ ...play, bends: next.length === 0 ? others : { ...others, [bend]: next } });
     });
-  })));
+    box.append(group(`${gesture} changes`, "voice-tos", BENT.map((to) => {
+      const on = pulls.some((pull) => pull.to === to);
+      return button("voice-to", BENT_LABELS[to], on, () => set(on ? pulls.filter((pull) => pull.to !== to) : [...pulls.slice(-(MOST_PULLS - 1)), { to, amount: 0.5 }]), BENT_LABELS[to]);
+    })));
+    pulls.forEach((pull, k) => {
+      const amount = el("input", "");
+      Object.assign(amount, { type: "range", min: "-1", max: "1", step: "0.05", value: String(pull.amount) });
+      amount.setAttribute("aria-label", `${BENT_LABELS[pull.to]}, how much`);
+      amount.addEventListener("change", () => set(pulls.map((it, i) => (i === k ? { ...it, amount: Math.abs(+amount.value) < 0.04 ? 0 : +amount.value } : it))));
+      box.append(el("div", "voice-amount", el("span", "", BENT_LABELS[pull.to]), amount));
+    });
+  };
+
+  const slot = SLOTS.find((it) => SLOT_LABELS[it] === open);
+  const gesture = NAMES.find((it) => it === open);
+  if (open === SOUND) box.append(sounds());
+  else if (open === BEHAVIOUR) {
+    const kept = { ...(play.sound === undefined ? {} : { sound: play.sound }), ...(play.on === undefined ? {} : { on: play.on }) };
+    box.append(cards("Behaviours", "two", Object.entries(BEHAVIOURS).map(([name, it]) => card(name, name === chosen, () => heard("Across", () => hooks.set({ ...kept, ...it })), stepsOf(it)))));
+  } else if (slot !== undefined) sequences(slot);
+  else if (gesture !== undefined) bends(gesture);
+  else {
+    box.append(group("Gestures", "voice-gestures", NAMES.map((name) => {
+      const what = (play.bends[GESTURE_BENDS[name]] ?? []).map(({ to }) => BENT_LABELS[to]);
+      const b = button(`voice-gesture ${name.toLowerCase()}`, [name, ...what].join(", "), false, into(name, name), icon(FACES[name]), el("span", "", name), ...(what.length === 0 ? [] : [el("small", "", what.length > 1 ? `${what[0]} +${what.length - 1}` : what[0]!)]));
+      b.removeAttribute("aria-pressed");
+      return b;
+    })));
+  }
 
   // ---- Heard without a finger ----
-  const stopTry = () => {
+  let trying: { readonly gesture: Gesture; readonly from: number; readonly alone?: Slot } | undefined;
+  const press = (touch: Touch | undefined, alone?: Slot) => {
+    playedBy = touch === undefined && alone === undefined ? undefined : box;
+    hooks.press(touch, alone);
+  };
+  const start = (gesture: Gesture, from: number, alone?: Slot) => {
+    trying = { gesture, from, ...(alone === undefined ? {} : { alone }) };
+    if (from <= performance.now()) press(alone === "rest" ? undefined : gestureAt(gesture, 0), alone);
+  };
+  const go = () => {
     if (trying === undefined) return;
-    trying.button.setAttribute("aria-pressed", "false");
-    trying = undefined;
+    const { gesture, from, alone } = trying;
+    const t = (performance.now() - from) / 1000;
+    if (t < 0) return;
+    const touch = gestureAt(gesture, t);
+    if (touch !== undefined) return void (alone !== "rest" && press(touch, alone));
     press(undefined);
+    trying = undefined;
+    if (gesture.then !== undefined) start(gesture.then, performance.now() + gesture.then.after * 1000);
   };
-  const tries = new Map<string, HTMLButtonElement>();
-  const start = (button: HTMLElement, gesture: Gesture, alone?: Slot) => {
-    stopTry();
-    trying = { button, gesture, from: performance.now(), ...(alone === undefined ? {} : { alone }) };
-    button.setAttribute("aria-pressed", "true");
-    press(alone === "rest" ? undefined : gestureAt(gesture, 0), alone);
-  };
-  const tryIt = (label: string, name: string, face: IconName, gesture: Gesture, alone?: Slot) => {
-    const b = el("button", `voice-try ${alone === undefined ? label.toLowerCase() : "part"}`, icon(face), el("span", "", label));
-    b.type = "button";
-    b.setAttribute("aria-label", name);
-    b.setAttribute("aria-pressed", "false");
-    b.disabled = alone !== undefined && play.slots[alone] === undefined;
-    b.addEventListener("click", () => {
-      if (trying?.button === b) return stopTry();
-      if (alone === undefined) triedLast = label as keyof typeof GESTURES;
-      start(b, gesture, alone);
-    });
-    tries.set(name, b);
-    return b;
-  };
-  const bar = el("div", "voice-tries",
-    ...(Object.keys(GESTURES) as (keyof typeof GESTURES)[]).map((name) => tryIt(name, `Try ${name}`, TRY_ICONS[name], GESTURES[name])),
-    el("i", ""),
-    ...SLOTS.map((slot) => tryIt(SLOT_LABELS[slot], `Play ${SLOT_LABELS[slot]} alone`, "play", PART_GESTURES[slot], slot)),
-  );
-  bar.setAttribute("role", "group");
-  bar.setAttribute("aria-label", "Try the voice");
-  box.append(bar);
 
-  // ---- Drawing ----
-  const paint = () => {
-    for (const { canvas, steps } of pictures.filter((it) => it.canvas.isConnected)) {
-      const at = sized(canvas);
-      if (at !== undefined) bars(at, steps(), hooks.loaded(), (t) => (t / SKETCHED.end) * at.w);
-    }
-  };
-  let was = loaded;
-  let first = true;
+  let was: Loaded | undefined;
+  let shape = "";
   const frame = () => {
     if (!box.isConnected) {
       if (playedBy === box) hooks.press(undefined);
       return;
     }
-    if (trying !== undefined) {
-      const { gesture, from, alone } = trying;
-      const touch = gestureAt(gesture, (performance.now() - from) / 1000);
-      if (touch === undefined) stopTry();
-      else if (alone !== "rest") press(touch, alone);
-    }
+    go();
+    // Drawn as the sound is read, and as the drawer changes its height.
     const now = hooks.loaded();
-    if (first || now !== was) {
-      [first, was] = [false, now];
+    const size = `${box.clientWidth} ${box.clientHeight} ${parts.get("hold")!.clientHeight}`;
+    if (now !== was || size !== shape) {
+      [was, shape] = [now, size];
       paint();
     }
-    const at = sized(screen);
-    if (at !== undefined) {
-      const { steps, now: t } = hooks.trace();
-      const sounding = steps.filter((step) => step.at <= t && step.at + step.lasts > t - SHOWN);
-      pad.classList.toggle("played", sounding.length > 0 || touched !== undefined);
-      bars(at, sounding, now, (s) => at.w - ((t - s) / SHOWN) * at.w);
-      if (touched !== undefined) {
-        at.g.strokeStyle = "#e8eaf6";
-        at.g.lineWidth = 2;
-        at.g.beginPath();
-        at.g.arc(8 + ((touched.across + 1) / 2) * (at.w - 16), 8 + ((1 - touched.up) / 2) * (at.h - 16), 6, 0, 2 * Math.PI);
-        at.g.stroke();
-      }
-    }
+    const { steps, now: t } = hooks.trace();
+    for (const [name, part] of parts) part.classList.toggle("sounds", steps.some((step) => step.slot === name && step.at <= t && t < step.at + Math.max(0.09, Math.min(0.5, step.lasts))));
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
   // At once, while the press that chose it may still let the page sound.
-  if (toHear) {
-    toHear = false;
-    start(tries.get(`Try ${triedLast}`)!, GESTURES[triedLast]);
-  }
+  const by = toHear;
+  toHear = undefined;
+  const alone = SLOTS.find((it) => it === by);
+  if (alone !== undefined) {
+    if (play.slots[alone] !== undefined) start(PART_GESTURES[alone], performance.now(), alone);
+  } else if (by !== undefined) start(GESTURES[by as GestureName], performance.now());
   return box;
 }

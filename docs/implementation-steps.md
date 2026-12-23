@@ -4066,7 +4066,7 @@ The owner: "several examples of layering and expressiveness through that", and "
 | Seasons | Three machines side by side (season, weather, light), and what is seen where they meet |
 
 - The machines are states written in the entity's `nodes`, which say only where they are; what a state looks like is a motion of its own, `whileIn` (`web/scenes/build.ts`), `eases` driven by `"mood=asleep"`. So states blend as they change, and each look is written once.
-- The States view listed the library's `state` alone, so these machines were not in it (they are since step 325).
+- The States view listed the library's `state` alone, so these machines were not in it (they are since step 326).
 - A finger's hold lands as a tap first. A machine that tells them apart takes a tap as it is let go, unless a hold began then.
 - A machine told by something that reads where it is must read where it was (`previous`).
 - **A fault found:** a group with something blended first in it was blended over what it drew the frame before, on WebGL: three's `renderer.clear()` clears only the last box drawn in. Its pictures are now emptied by drawing nothing on them (`empties`, `web/render/layers.ts`).
@@ -4074,7 +4074,14 @@ The owner: "several examples of layering and expressiveness through that", and "
 
 Checked: type check, tests (7 new, each machine walked through its states), build, bench. On an emulated iPhone 13: each scene's touches in screenshots, its sound's level, and opened in Edit. Not tried on a real phone.
 
-### Step 325: state machines in the States view
+### Step 325: the Voice view made compact (the owner: "make this view more compact and simplified"; "if I'm defining my hold phase, it should then propose a sequence"; "Proceed", on `docs/mockups/voice-simple.html`)
+
+- **At rest** the view is its sound, its behaviour, a touch as one picture in four parts, and five gestures, each with what it bends under it. It fits the drawer at its middle height with nothing to scroll.
+- **What is chosen from shows only for the part pressed**, a level of the trail (`VoiceAt`; the focus bar keeps it as it does a motion's or a state's). Pressing it is hearing it. A part proposes every sequence, those that suit it first (`proposed`), drawn on the sound chosen; the stretch it reads is touched or dragged on the sound's own wave, and one chosen by hand stays as sequences are tried. A gesture shows what it bends, by how much: the tries and the bends are one control, so a tap is now made twice, soft then hard, for strength to be heard.
+- The sounds are a grid, None and Import among them, so the bin went. The view's own pad went too: the shape in the scene plays while the view is open.
+- With the drawer lower than its highest, a part gone into hides the two fields, and a gesture, the sounds and the behaviours the picture too.
+
+### Step 326: state machines in the States view
 
 The states of Pebble, Locket and Seasons were not in States: it read an entity's racks, and these machines are written in its `nodes`.
 
@@ -4085,6 +4092,7 @@ The states of Pebble, Locket and Seasons were not in States: it read an entity's
 Not yet: a machine is read, not edited; what takes a state on is called by its node's name ("landed", "loose"); a machine inside a repeat's copies would be a card each.
 
 Checked: type check, tests (`test/machines.test.ts`), build. On an emulated iPhone 13, each of the three scenes: its machines listed, a state opened and reached by Tap here (a tap, a hold, three taps), its motion opened and back, and the next state gone to. Not tried on a real phone.
+
 
 ## Not built yet, or open
 
