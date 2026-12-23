@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { arrange, controlsOf, createScene, expandRepeats, layout, roomsOf, slotsLeft, slotsOf, stepScene, withComponents, type ArrangementRoot, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type Registry } from "../src/scene/index.ts";
+import { arrange, controlsOf, createScene, expandRepeats, layout, roomsOf, slotsLeft, slotsOfEntry, slotsOf, standsIn, stepScene, withComponents, type ArrangementRoot, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type Registry } from "../src/scene/index.ts";
 import { atRest, Sums } from "../src/scene/live.ts";
 
 const EYE: LibraryEntry = {
@@ -208,4 +208,17 @@ test("a row cut to an oval: its rooms tallest in the middle, the same on both si
   const bars = seen(entity({ g: { count: 5, steps: [{ use: "row", knobs: { width: 200, height: 100, gap: 0 } }, { use: "oval" }], each: { it: { use: "circle", fit: "fill" } } } }));
   assert.deepEqual(bars.map(({ h }) => Math.round(h)), [60, 92, 100, 92, 60]);
   assert.deepEqual(bars.map(({ w }) => w), [40, 40, 40, 40, 40]);
+});
+
+test("a composition is a template: as it was until a slot is filled, what fills it as large as what was there", () => {
+  assert.deepEqual(["mandala", "sunflower", "constellation"].map((name) => slotsOfEntry(name, LIBRARY)), [["spoke", "petal", "star", "heart"], ["seed"], ["star", "ring"]]);
+  assert.deepEqual(slotsOfEntry("mandala", LIBRARY, true), [], "none of them bare");
+  assert.equal((standsIn("mandala", "star", LIBRARY) as { use: string }).use, "star");
+  const heart = (fill: Record<string, Made>) => seen(entity({ g: { use: "mandala", fill } })).at(-1)!;
+  const [was, now] = [heart({}), heart({ heart: { use: "squircle" } })];
+  assert.ok(Math.abs(now.h - was.h) / was.h < 0.2, `${was.h} then ${now.h}`);
+  // A template in a template.
+  const deep = seen(entity({ g: { use: "bloom", knobs: { each: 2 }, fill: { petal: { use: "tunnel", knobs: { count: 3 }, fill: { shape: { use: "star" } } } } } }));
+  assert.equal(deep.length, 24);
+  assert.ok(deep.every(({ h }) => h > 0 && h < 20));
 });

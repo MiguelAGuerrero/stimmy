@@ -3351,7 +3351,15 @@ Checked: type check, 787 tests (four new), build. In Chromium on an emulated iPh
 - **Nothing blended costs what it did:** one mesh in one call.
 - **A group saved as a component was moved by its own offset twice**; its place now stays with its use alone.
 
-### Step 241: each of a level's sections a view of its own (the owner: "It should just be part of the breadcrumbs. Think of the breadcrumbs as just pathing within the data model representing that component, and states are just one of them")
+### Step 241: compositions as templates (the owner: "Compositions were supposed to be templates to fill in with slots, but they're hard-coded preset geometries, which was not my intent")
+
+Each composition (sunflower, mandala, bloom, tunnel, constellation, rose, tiles) names what it holds as slots, drawn as before until they are filled: a mandala's spoke, petal, star and heart. What fills one, a shape, a layout, a component or another composition, is as large as what was there, and takes the colour it is handed unless it has its own. Emptied, a slot shows its own shape again. Put inside offers them too. A slot not yet filled is a dashed card with the shape it draws (`standsIn`).
+
+In `src/library/entries.ts` a slot is `slot(name, otherwise)`: a hole with an `else`. A hole's own `fit` is for what is put there; what it holds until then is as written. Where copies are not spaced by their neighbours, a step gives the slot's size (`slot.w`, `slot.h`).
+
+Checked: every composition makes exactly what it made before, component by component; type check, tests, build. In Chromium on an emulated iPhone 13: a mandala, its heart a star, its petals tunnels, emptied again, put inside a row; a star put inside bloom and rose. A mandala inside rose is refused, as it would make more than 2,000 components. Not tried on a real phone.
+
+### Step 242: each of a level's sections a view of its own (the owner: "It should just be part of the breadcrumbs. Think of the breadcrumbs as just pathing within the data model representing that component, and states are just one of them")
 
 - **Gone into, not opened in place.** Transform, Look, Layout, Played, History, States and the rest are buttons on their level still, and each is now a level below it: `Scene 1 › ring › States`, with only that in it. ‹, the crumb above and a touch outside in the scene go back up to the level (`opened`, `out`, in `web/ui/focus.ts`).
 - **A step is in its layout**: `Scene 1 › ring › Layout › spiral`, and removing it, or leaving Apply, goes back to Layout.

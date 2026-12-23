@@ -789,17 +789,19 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
 const handedDown = (values: Readonly<Record<string, Val>>): Record<string, Val> => Object.fromEntries(Object.entries(values).filter(([key]) => !(FRAME as readonly string[]).includes(key) && !key.startsWith("room.") && !key.startsWith("slot.")));
 
 /** What fills a slot, and what it reads; what is no slot is itself, and a slot nothing fills is undefined. */
-function filling(made: Made, env: Env): { made: Exclude<Made, Hole>; env: Env } | undefined {
+function filling(made: Made, env: Env): { made: Exclude<Made, Hole>; env: Env; own: boolean } | undefined {
+  // Held here, or put in the slot by what uses it; not what the slot holds until then.
+  let own = true;
   while (isHole(made)) {
     const given: Made | undefined = env.fill !== undefined && Object.hasOwn(env.fill.with, made.slot) ? env.fill.with[made.slot] : undefined;
     if (given !== undefined) {
       const { env: outer } = env.fill!;
       env = { numbers: env.numbers, values: env.values, knobs: outer.knobs, base: env.base ?? 0, ...(outer.fill === undefined ? {} : { fill: outer.fill }) };
-      made = given;
-    } else if (made.else !== undefined) made = made.else;
+      [made, own] = [given, true];
+    } else if (made.else !== undefined) [made, own] = [made.else, false];
     else return undefined;
   }
-  return { made, env };
+  return { made, env, own };
 }
 
 /** What a copy holds: each thing whose `where` holds for it, a slot's filler in its place, and how it is fitted. */
@@ -823,7 +825,8 @@ function heldBy(made: Arrangement, i: number, env: Env, values: Readonly<Record<
     if (!holdsHere(held, i, env, making)) continue;
     const its = filling(held, env);
     if (its === undefined) continue;
-    const how = its.made.fit ?? held.fit;
+    // A slot's own fit is for what is put there: what it holds until then is as it was written.
+    const how = its.made.fit ?? (its.own ? held.fit : undefined);
     if (how === undefined) {
       // A component's own contents are where it is: its room is theirs.
       const room = made.open === true ? Object.fromEntries(["room.w", "room.h"].filter((name) => values[name] !== undefined).map((name) => [name, values[name]!])) : {};
@@ -896,7 +899,10 @@ export function spacing(points: readonly GuidePoint[]): number {
 
 /** How far apart an arrangement's copies are at rest, when something it holds is fitted to that; 0 when nothing is. */
 function roomOf(made: Arrangement, count: number, laid: Laid, env: Env, making: Making): number {
-  if (count < 2 || !Object.values(made.each).some((held) => held.fit !== undefined || (isHole(held) && filling(held, env)?.made.fit !== undefined))) return 0;
+  if (count < 2 || !Object.values(made.each).some((held) => {
+    const its = filling(held, env);
+    return its !== undefined && (its.made.fit ?? (its.own ? held.fit : undefined)) !== undefined;
+  })) return 0;
   const { env: still, making: aside } = atStill(env, making);
   const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
   const cells = cellsOf(made, count, still, aside);

@@ -10,7 +10,7 @@
 // angle, scale, "fill.h" ...). Angles in formulas are radians (`rad`, `deg`
 // convert); a component's `angle` is degrees, clockwise.
 
-import type { LibraryEntry, Step } from "../scene/index.ts";
+import type { LibraryEntry, Made, Step } from "../scene/index.ts";
 import { cornersTo } from "./corners.ts";
 import { FORMS } from "./forms.ts";
 
@@ -373,6 +373,10 @@ const ROUNDED: Record<string, LibraryEntry> = Object.fromEntries(
   ]),
 );
 
+/** What a composition holds until something else is put there, fitted where it was. */
+const slot = (name: string, otherwise: Made): Made => ({ slot: name, else: otherwise, fit: "fit" });
+
+/** Templates: each a layout with slots, holding shapes of its own until they are filled. */
 const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
   sunflower: {
     group: "composition",
@@ -387,7 +391,7 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
     makes: {
       count: "seeds",
       steps: [{ use: "seeds", knobs: { spread: "spread" } }, { set: { scale: "0.5 + grow * u", "fill.h": "hue + hues * u", "fill.c": 0.14, "fill.l": 0.78 } }],
-      each: { seed: { kind: "form", properties: { radius: 3.4, points: 0 } } },
+      each: { seed: slot("seed", { kind: "form", properties: { radius: 3.4, points: 0 } }) },
     },
   },
   mandala: {
@@ -405,19 +409,19 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
         spokes: {
           count: "petals * 2",
           steps: [{ use: "ring", knobs: { radius: "radius * 0.45" } }, { use: "face out", knobs: { offset: 0 } }, { set: { "fill.h": "hue + 230" } }],
-          each: { spoke: { kind: "line", properties: { length: "radius * 1.7", width: 1.2, alpha: 0.5 } } },
+          each: { spoke: slot("spoke", { kind: "line", properties: { length: "radius * 1.7", width: 1.2, alpha: 0.5 } }) },
         },
         petals: {
           count: "petals",
-          steps: [{ use: "ring", knobs: { radius: "radius" } }, { use: "face out" }, { use: "swell", knobs: { low: 0.75, high: 1, waves: 3 } }, { set: { "fill.h": "hue + 40 * wave(t * 3)" } }],
-          each: { petal: { use: "petal", knobs: { size: "radius * 0.36" } } },
+          steps: [{ use: "ring", knobs: { radius: "radius" } }, { use: "face out" }, { use: "swell", knobs: { low: 0.75, high: 1, waves: 3 } }, { set: { "fill.h": "hue + 40 * wave(t * 3)", "slot.w": "radius * 0.72", "slot.h": "radius * 0.72" } }],
+          each: { petal: slot("petal", { use: "petal", knobs: { size: "radius * 0.36" } }) },
         },
         stars: {
           count: "petals + 4",
-          steps: [{ use: "ring", knobs: { radius: "radius * 2.15" } }, { use: "face out" }, { set: { "fill.h": "hue + 190" } }],
-          each: { star: { use: "star", knobs: { size: "radius * 0.11" } } },
+          steps: [{ use: "ring", knobs: { radius: "radius * 2.15" } }, { use: "face out" }, { set: { "fill.h": "hue + 190", "slot.w": "radius * 0.36", "slot.h": "radius * 0.36" } }],
+          each: { star: slot("star", { use: "star", knobs: { size: "radius * 0.11" } }) },
         },
-        heart: { count: 1, steps: [{ set: { "fill.h": "hue + 60" } }], each: { "": { use: "flower", knobs: { size: "radius * 0.42" } } } },
+        heart: { count: 1, steps: [{ set: { "fill.h": "hue + 60", "slot.w": "radius * 0.84", "slot.h": "radius * 0.84" } }], each: { "": slot("heart", { use: "flower", knobs: { size: "radius * 0.42" } }) } },
       },
     },
   },
@@ -435,8 +439,8 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
           each: {
             dot: {
               count: "each",
-              steps: [{ use: "ring", knobs: { radius: "radius * 0.1" } }, { use: "face out" }],
-              each: { petal: { use: "petal", knobs: { size: "radius * 0.07" } } },
+              steps: [{ use: "ring", knobs: { radius: "radius * 0.1" } }, { use: "face out" }, { set: { "slot.w": "radius * 0.14", "slot.h": "radius * 0.14" } }],
+              each: { petal: slot("petal", { use: "petal", knobs: { size: "radius * 0.07" } }) },
             },
           },
         },
@@ -452,9 +456,9 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
       steps: [
         { set: { scale: "mix(1, 0.1, u)" } },
         { use: "spin", knobs: { by: "twist" } },
-        { set: { "fill.h": "hue + 60 * u", "fill.c": 0.12, "fill.l": "mix(0.35, 0.85, u)" } },
+        { set: { "fill.h": "hue + 60 * u", "fill.c": 0.12, "fill.l": "mix(0.35, 0.85, u)", "slot.w": "size * 2", "slot.h": "size * 2" } },
       ],
-      each: { square: { use: "squircle", knobs: { size: "size" } } },
+      each: { square: slot("shape", { use: "squircle", knobs: { size: "size" } }) },
     },
   },
   constellation: {
@@ -466,13 +470,13 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
       each: {
         stars: {
           count: "stars",
-          steps: [{ use: "scatter", knobs: { radius: "radius", seed: "seed" } }, { set: { "fill.h": "200 + 60 * hash(i + 17)", "fill.c": 0.1 } }],
-          each: { star: { kind: "glow", properties: { radius: "0.6 + 1.6 * hash(i * 5 + 1)", strength: "0.2 + 0.5 * hash(i * 5 + 3)", spread: "1 + 2.5 * hash(i * 7 + 2)" } } },
+          steps: [{ use: "scatter", knobs: { radius: "radius", seed: "seed" } }, { set: { "fill.h": "200 + 60 * hash(i + 17)", "fill.c": 0.1, "slot.w": "6 + 14 * hash(i * 5 + 1)", "slot.h": "6 + 14 * hash(i * 5 + 1)" } }],
+          each: { star: slot("star", { kind: "glow", properties: { radius: "0.6 + 1.6 * hash(i * 5 + 1)", strength: "0.2 + 0.5 * hash(i * 5 + 3)", spread: "1 + 2.5 * hash(i * 7 + 2)" } }) },
         },
         rings: {
           count: 3,
-          steps: [{ set: { scale: "mix(0.45, 1, u)" } }],
-          each: { ring: { kind: "ring", properties: { radius: "radius", alpha: 0.25 } } },
+          steps: [{ set: { scale: "mix(0.45, 1, u)", "slot.w": "radius * 2", "slot.h": "radius * 2" } }],
+          each: { ring: slot("ring", { kind: "ring", properties: { radius: "radius", alpha: 0.25 } }) },
         },
       },
     },
@@ -488,7 +492,7 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
         { use: "swell", knobs: { low: 0.5, high: 1.2, waves: 4 } },
         { set: { "fill.h": "hue + 120 * wave(t * 2)", "fill.c": 0.15, "fill.l": 0.8 } },
       ],
-      each: { dot: { kind: "disc", properties: { radius: 2.6 } } },
+      each: { dot: slot("dot", { kind: "disc", properties: { radius: 2.6 } }) },
     },
   },
   tiles: {
@@ -501,7 +505,7 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
         { use: "hex", knobs: { gap: "gap" } },
         { let: { out: "sqrt(x * x + y * y) / (gap * rings)" }, set: { angle: "out * 120", scale: "mix(1, 0.45, out)", "fill.h": "hue + 90 * out", "fill.c": 0.12, "fill.l": 0.75 } },
       ],
-      each: { tile: { use: "blob", knobs: { size: "gap * 0.45" } } },
+      each: { tile: slot("tile", { use: "blob", knobs: { size: "gap * 0.45" } }) },
     },
   },
 };

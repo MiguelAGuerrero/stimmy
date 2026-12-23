@@ -27,7 +27,7 @@
 //   the siblings  a strip of cards, what is beside it one touch away
 //   what it holds cards again, a touch going into one
 //   its sections  one row of buttons, each a view of its own: a level below
-//                 this one, with its crumb, and nothing else in it (step 241)
+//                 this one, with its crumb, and nothing else in it (step 242)
 // `contents` is that hierarchy: a level's cards are what it holds, and its
 // siblings what its parent holds.
 //
@@ -49,7 +49,7 @@ import { linkedRow, type RowLinks } from "./link-rows.ts";
 import { fallbackScale, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
 import { PLAYED_MOTIONS, playedSection, playing, withPlayed, type Heard } from "./reach.ts";
-import { ARRANGEMENT_BUDGET, blendOf, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, blendOf, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
 import { BLENDS } from "../../src/library/index.ts";
 
 export type Focus =
@@ -359,7 +359,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       : slotsOfEntry(level.use, hooks.registry).map((slot) => [slotKey(slot), slot, level.fill?.[slot]]);
     const cardFor = (key: string, name: string, made: Made | undefined): Card => {
       // An empty slot is filled by a touch.
-      if (made === undefined) return { label: name, face: icon("add"), to: { at: "filling", group, inner, replace: key }, empty: true };
+      if (made === undefined) {
+        const to: Focus = { at: "filling", group, inner, replace: key };
+        // What a template draws there until then is what is seen.
+        const other = isEntryUse(level) ? standsIn(level.use, name, hooks.registry) : undefined;
+        return other === undefined ? { label: name, face: icon("add"), to, empty: true } : { ...madeCard(name, other, definition, to), standing: true };
+      }
       const label = isArrangement(level) ? madeName(made, hooks.registry, key) : madeName(made, hooks.registry, isEntryUse(made) ? made.use : name);
       return isLevel(made)
         ? madeCard(heldLabel(label, made), made, definition, { at: "group", group, inner: [...inner, key] })
@@ -419,7 +424,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   const cardButton = (card: Card): HTMLButtonElement => {
     const face = el("span", "card-face", card.face);
-    const b = el("button", `focus-card${card.empty === true ? " empty" : ""}${card.off === true ? " off" : ""}${card.eye?.hidden === true ? " unseen" : ""}`, face, el("span", "card-name", card.label), ...(card.blend === undefined ? [] : [el("span", "card-blend", card.blend)]));
+    const b = el("button", `focus-card${card.empty === true ? " empty" : ""}${card.standing === true ? " standing" : ""}${card.off === true ? " off" : ""}${card.eye?.hidden === true ? " unseen" : ""}`, face, el("span", "card-name", card.label), ...(card.blend === undefined ? [] : [el("span", "card-blend", card.blend)]));
     b.type = "button";
     b.addEventListener("click", card.run ?? (() => visit(card)));
     return b;
@@ -1109,7 +1114,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           takeOff.type = "button";
           takeOff.title = takeOff.ariaLabel = slotName(inner.at(-1)!) === undefined ? `Take ${inner.at(-1)} off every copy` : `Empty ${slotName(inner.at(-1)!)}`;
           takeOff.addEventListener("click", () => {
-            if (setRoot(group, takenOffAt(root, up, inner.at(-1)!), `${inner.at(-1)} taken off`) === undefined) go({ at: "group", group, inner: up });
+            if (setRoot(group, takenOffAt(root, up, inner.at(-1)!), `${slotName(inner.at(-1)!) ?? inner.at(-1)} taken off`) === undefined) go({ at: "group", group, inner: up });
           });
           head.append(...tools, takeOff);
         }
@@ -1222,7 +1227,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           // On to the next slot nothing fills: what was put in, if it has any, else beside it.
           const added = isLevel(made) ? Object.keys(isArrangement(level) ? (madeAt(next, inner) as Arrangement).each : {}).find((key) => isArrangement(level) && !Object.hasOwn(level.each, key)) ?? replace : undefined;
           if (added !== undefined && isLevel(madeAt(next, [...inner, added]))) return go({ at: "group", group, inner: [...inner, added] });
-          const [another] = vacant ? emptySlots(next, inner, hooks.registry) : [];
+          const [another] = vacant ? emptySlots(next, inner, hooks.registry, true) : [];
           go(another === undefined ? { at: "group", group, inner } : { at: "filling", group, inner, replace: another });
         };
         const box = el("div", "add-body");
@@ -1289,6 +1294,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         };
         into("Layouts", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined));
         into("Yours", hooks.parts.offered().filter(([name]) => slotsOfEntry(name, hooks.registry).length > 0));
+        into("Compositions", entriesIn(hooks.registry, "composition"));
         into("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined));
         body.append(box);
         break;
@@ -1351,7 +1357,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           off.type = "button";
           off.title = off.ariaLabel = slotName(key) === undefined ? `Take ${key} off every copy` : `Empty ${slotName(key)}`;
           off.addEventListener("click", () => {
-            if (setRoot(group, takenOffAt(root, inner, key), `${key} taken off`) === undefined) go({ at: "group", group, inner });
+            if (setRoot(group, takenOffAt(root, inner, key), `${slotName(key) ?? key} taken off`) === undefined) go({ at: "group", group, inner });
           });
           head.append(off);
         } else {
@@ -1773,6 +1779,8 @@ interface Card {
   readonly off?: boolean;
   /** A slot nothing fills yet. */
   readonly empty?: true;
+  /** A slot not filled, drawn as what its template holds there until then. */
+  readonly standing?: true;
   /** An entity's, to hide it in Edit. */
   readonly eye?: EntityCard;
   /** Its place among those it can be put in front of or behind, the front 0; the place of the first it takes with it, and how many; and to move it so that `above` others are in front. */
