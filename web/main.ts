@@ -38,6 +38,7 @@ import { behaviourCard, behavioursOn } from "./ui/behaviours.ts";
 import { addMapping, learn, mappingCard, mappingsIn } from "./ui/mappings.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
+import { machineAt } from "./ui/machines.ts";
 import { createStates, STATE_COLOUR, statesIn, withoutState, withState, type States } from "./ui/states.ts";
 import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
@@ -3227,6 +3228,7 @@ states = createStates({
     const on = node?.group?.phase === phase;
     return { amount: inside === undefined ? node?.output ?? 0 : on ? 1 : 0, on };
   },
+  phase: (node) => world.entities[selected]!.state.nodes[node]?.group?.phase,
 });
 /** The history's pad: a tap of the chosen entity at once, a hold in its place if it stays down, as a finger's (ui/gestures.ts). */
 let padTimer: ReturnType<typeof setTimeout> | undefined;
@@ -3328,7 +3330,7 @@ focusBar = attachFocus({
     requestAnimationFrame(() => states!.draw());
     return states!.render(at);
   },
-  stateName: (rack) => statesIn(world.entities[selected]!.definition, LIBRARY).find((state) => state.rack === rack)?.name,
+  stateName: (rack) => machineAt(world.entities[selected]!.definition, rack)?.phase ?? statesIn(world.entities[selected]!.definition, LIBRARY).find((state) => state.rack === rack)?.name,
   voice: voiceOfChosen,
   addVoice,
   changed: (key) => PLACED[selected] !== undefined && changed(world.entities[selected]!.definition, PLACED[selected]!.definition, [key]),

@@ -4066,13 +4066,25 @@ The owner: "several examples of layering and expressiveness through that", and "
 | Seasons | Three machines side by side (season, weather, light), and what is seen where they meet |
 
 - The machines are states written in the entity's `nodes`, which say only where they are; what a state looks like is a motion of its own, `whileIn` (`web/scenes/build.ts`), `eases` driven by `"mood=asleep"`. So states blend as they change, and each look is written once.
-- The States view lists the library's `state` alone, so these machines are not in it; the motions they play are in Motions. Showing them there is open.
+- The States view listed the library's `state` alone, so these machines were not in it (they are since step 325).
 - A finger's hold lands as a tap first. A machine that tells them apart takes a tap as it is let go, unless a hold began then.
 - A machine told by something that reads where it is must read where it was (`previous`).
 - **A fault found:** a group with something blended first in it was blended over what it drew the frame before, on WebGL: three's `renderer.clear()` clears only the last box drawn in. Its pictures are now emptied by drawing nothing on them (`empties`, `web/render/layers.ts`).
 - **Two smaller ones:** a part clipped to the very shape that holds it stopped the drawing when a scene was not first set apart (`allApart`), as the bench reads it; and a layout's `angle` knob counted as a length, so Reduce Motion let it turn half way rather than holding it still.
 
 Checked: type check, tests (7 new, each machine walked through its states), build, bench. On an emulated iPhone 13: each scene's touches in screenshots, its sound's level, and opened in Edit. Not tried on a real phone.
+
+### Step 325: state machines in the States view
+
+The states of Pebble, Locket and Seasons were not in States: it read an entity's racks, and these machines are written in its `nodes`.
+
+- **A machine is a card** (`web/ui/machines.ts`, `web/ui/states.ts`): its name and all its states, the one it is in lit. A state pressed is a level, as excited is (step 308): what takes it on from there and to which state, each pressed to go to it, then what it turns on, lit while it is in it, each opening its motion.
+- **What a state turns on** is found from what each motion reads, followed back through the nodes. One that asks for the state by name (`"mood=asleep"`) is on in it. One that reads the machine's value (Locket's rings, Seasons' wind) is on where it is given something that it is not given in every state: those nodes alone are run with the machine held in each state. The entity's own links are found the same way, and copies of a block say what they do once (`flake opacity`).
+- The line of instructions in a state that turns on nothing is gone (step 191's rule).
+
+Not yet: a machine is read, not edited; what takes a state on is called by its node's name ("landed", "loose"); a machine inside a repeat's copies would be a card each.
+
+Checked: type check, tests (`test/machines.test.ts`), build. On an emulated iPhone 13, each of the three scenes: its machines listed, a state opened and reached by Tap here (a tap, a hold, three taps), its motion opened and back, and the next state gone to. Not tried on a real phone.
 
 ## Not built yet, or open
 
