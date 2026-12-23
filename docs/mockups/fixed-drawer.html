@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Canvas actions, fixed drawer</title>
+<meta name="claude:search" content="A working mockup of a phone scene editor. The drawer keeps one size and holds values and links; what is done to a shape appears on the canvas. Two switches compare three ways to show the actions and three ways to lay out the properties.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { color-scheme: dark; --bg: #05060a; --panel: #0d0d15; --raised: #141623; --line: #23263a; --line2: #2f3350; --text: #e4e6f0; --dim: #9aa0b8; --accent: #7f95ff; --guide: #ffd27a; --bad: #ff9a8a; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; overflow-x: clip; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+main { display: grid; justify-content: center; grid-template-columns: minmax(0, 390px); gap: 10px; padding: 10px 0; }
+.picks { display: grid; gap: 6px; padding: 0 10px; }
+.pick { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 8px; }
+.pick > span { color: var(--dim); font-size: 13px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--raised); border-radius: 10px; padding: 2px; }
+.seg button { min-height: 36px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: var(--dim); font-size: 14px; }
+.seg [aria-pressed=true] { background: var(--accent); color: #0a0b14; font-weight: 600; }
+.why { margin: 0; padding: 0 12px; color: var(--dim); font-size: 14px; }
+.foot { margin: 0; padding: 0 12px 12px; color: var(--dim); font-size: 13px; }
+.phone { position: relative; height: clamp(600px, calc(100svh - 118px), 720px); display: grid; grid-template-rows: 46px minmax(0, 1fr) 45%; background: #000; overflow: hidden; border-block: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
+.top { display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.top b { flex: 1; font-size: 15px; }
+.top button { width: 44px; height: 40px; display: grid; place-items: center; background: none; border: 0; color: var(--dim); }
+.top button:disabled { opacity: .3; }
+.canvas { position: relative; overflow: hidden; touch-action: none; }
+.canvas > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tool { width: 42px; height: 42px; display: grid; place-items: center; border: 0; background: none; color: var(--text); border-radius: 50%; padding: 0; }
+.tool.on { background: var(--accent); color: #0a0b14; }
+.tool.bad { color: var(--bad); }
+.bar, .edge { position: absolute; display: flex; background: #171927ee; border: 1px solid var(--line2); border-radius: 23px; box-shadow: 0 4px 16px #000a; }
+.edge { flex-direction: column; left: 8px; top: 6px; }
+.edge .tool { height: 36px; }
+.ringed { position: absolute; background: #171927ee; border: 1px solid var(--line2); }
+.more { position: absolute; background: #171927ee; border: 1px solid var(--line2); }
+.under { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; display: flex; align-items: center; gap: 6px; padding: 0 10px; overflow-x: auto; scrollbar-width: none; background: linear-gradient(#0000, #000c 40%); touch-action: pan-x; }
+.under::-webkit-scrollbar, .cards::-webkit-scrollbar, .pages::-webkit-scrollbar { display: none; }
+.chip { flex: none; min-height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 13px; border: 1px solid var(--line2); border-radius: 20px; background: var(--raised); font-size: 14px; }
+.chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.chip.on { border-color: var(--c, var(--accent)); background: #23284a; }
+.tile { flex: none; width: 48px; height: 48px; padding: 2px; border: 1px solid var(--line2); border-radius: 10px; background: #0b0c13; }
+.tile svg { width: 100%; height: 100%; }
+.tile.on { border: 2px solid var(--guide); }
+.under input { flex: 1; height: 40px; padding: 0 12px; border: 1px solid var(--accent); border-radius: 20px; background: #0b0c13; font-size: 16px; user-select: text; -webkit-user-select: text; }
+.drawer { display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--line); overflow: hidden; }
+.trail { flex: none; display: flex; align-items: center; height: 46px; padding: 0 10px; white-space: nowrap; overflow: hidden; }
+.trail button { min-height: 44px; border: 0; background: none; color: var(--accent); padding: 0 4px; }
+.trail .back { width: 40px; color: var(--dim); display: grid; place-items: center; }
+.trail span { color: var(--dim); }
+.trail b { padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }
+.trail .next { margin-left: auto; color: var(--dim); width: 40px; display: grid; place-items: center; }
+.trail .next + .next { margin-left: 0; }
+.cards { flex: none; display: flex; gap: 6px; padding: 2px 12px 8px; overflow-x: auto; scrollbar-width: none; }
+.card { flex: none; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 12px 0 6px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--dim); }
+.card svg { width: 34px; height: 34px; }
+.card.on { background: #1d2350; border-color: var(--accent); color: var(--text); }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 12px; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cell.sec { min-height: 92px; align-content: start; }
+.cell.sec strong { font-size: 15px; }
+.cell.sec small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.cell { position: relative; display: grid; align-content: center; gap: 1px; min-height: 66px; padding: 6px 11px; text-align: left; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); overflow: hidden; }
+.cell small { color: var(--dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cell strong { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cell u { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--c, var(--accent)); }
+.can { border-color: var(--c) !important; background: #2a2148 !important; }
+.row { display: grid; grid-template-columns: 66px minmax(0, 1fr) 46px 44px; align-items: center; gap: 8px; height: 46px; padding-left: 6px; border-radius: 8px; }
+.row > span { font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.row output { text-align: right; font-variant-numeric: tabular-nums; }
+.row .link { height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--dim); }
+.row .link.has { color: var(--c); }
+.row .drivers { grid-column: 2 / 4; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.row.lit { background: #1d2350; }
+input[type=range] { width: 100%; height: 44px; margin: 0; appearance: none; -webkit-appearance: none; background: none; touch-action: pan-y; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--c, var(--accent)) var(--p), var(--line2) var(--p)); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line2); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -10px; border-radius: 50%; background: #dfe4ff; }
+input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: #dfe4ff; }
+.pages { flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.page { flex: 0 0 100%; scroll-snap-align: start; padding: 0 12px; }
+.dots { flex: none; display: flex; justify-content: center; gap: 2px; height: 30px; }
+.dots button { width: 30px; height: 30px; border: 0; background: none; display: grid; place-items: center; padding: 0; }
+.dots button::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line2); }
+.dots [aria-current]::after { background: var(--accent); }
+.big { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; height: 74px; }
+.big output { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.trace { width: 100%; height: 54px; }
+.linkline { display: grid; grid-template-columns: 92px minmax(0, 1fr) 44px 44px; align-items: center; gap: 8px; height: 46px; }
+.linkline output { text-align: right; font-variant-numeric: tabular-nums; }
+.wrap { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.x { height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--bad); }
+@media (min-width: 860px) {
+  main { grid-template-columns: 330px 390px; align-items: center; gap: 40px; min-height: 100vh; }
+  .phone { height: 760px; border: 1px solid var(--line2); border-radius: 26px; grid-row: 1 / 3; grid-column: 2; }
+  .picks { align-self: end; } .why { align-self: start; } .foot { grid-column: 1; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="picks" id="picks"></div>
+  <div class="phone">
+    <div class="top"><b>Scene 1</b><button id="undo" aria-label="Undo"></button></div>
+    <div class="canvas" id="canvas"><svg id="art" aria-label="The scene"></svg><svg id="marks"></svg><div id="tools"></div><div class="under" id="under"></div></div>
+    <div class="drawer" id="drawer"></div>
+  </div>
+  <p class="why" id="why"></p>
+<p class="foot">Sample shapes. Played, History and States would be views like Look.</p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const ICON = {
+  back: "M12 4l-6 6 6 6", next: "M8 4l6 6-6 6", undo: "M7 5L3 9l4 4M3 9h9a4 4 0 010 8h-3", add: "M10 4v12M4 10h12", more: "M5 10h.01M10 10h.01M15 10h.01", x: "M5 5l10 10M15 5L5 15",
+  fill: "M10 3l2.1 4.6 5 .5-3.8 3.3 1.1 4.9L10 13.8l-4.4 2.5 1.1-4.9L2.900 8.100l5-.5z", inside: "M3 6V3h3M14 3h3v3M17 14v3h-3M6 17H3v-3M7 7h6v6H7z",
+  order: "M10 3l7 4-7 4-7-4zM3 11l7 4 7-4", blend: "M8 5a5 5 0 100 10A5 5 0 008 5zM12 5a5 5 0 110 10 5 5 0 010-10", save: "M10 3l6 3.500v7L10 17l-6-3.500v-7zM4 6.500l6 3.500 6-3.500M10 10v7", bin: "M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11",
+  link: "M8.500 11.500l3-3M7 9l-2 2a2.800 2.800 0 004 4l2-2M9 7l2-2a2.800 2.800 0 014 4l-2 2",
+};
+const icon = (n) => `<svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+const DRIVERS = {
+  spins: { c: "#6bd5e8", at: (t) => (t / 6) % 1 }, breathes: { c: "#b08cff", at: (t) => Math.sin(t * 1.4) }, trembles: { c: "#ffc46b", at: (t) => Math.sin(t * 23) * Math.sin(t * 17) },
+  pulse: { c: "#ff8c9a", at: (t) => Math.exp(-4 * (t % 1.2)) }, swing: { c: "#6bdfb0", at: (t) => Math.sin(t * 2.6) },
+};
+const SPEC = {
+  turn: { min: -180, max: 180, span: 360, unit: "°" }, scale: { min: 0, max: 2, step: .01, span: 1 }, x: { min: -150, max: 150, span: 80 }, y: { min: -110, max: 110, span: 80 },
+  count: { min: 1, max: 24, span: 12 }, radius: { min: 0, max: 120, span: 60 }, start: { min: 0, max: 360, span: 360, unit: "°" },
+  size: { min: 4, max: 60, span: 30 }, hue: { min: 0, max: 360, span: 180, unit: "°" }, light: { min: 20, max: 95, span: 40 }, opacity: { min: 0, max: 1, step: .01, span: 1 }, points: { min: 3, max: 12, span: 5 },
+};
+const SHAPES = ["star", "circle", "petal", "square"], LAYOUTS = ["ring", "row", "grid"], BLENDS = ["normal", "screen", "multiply", "difference", "overlay", "exclusion"];
+const OPS = [["fill", "Shape"], ["inside", "Put inside"], ["order", "Order"], ["blend", "Blend"], ["save", "Save as component"], ["bin", "Remove"]];
+const WHY = {
+  bar: "A bar of actions follows what is selected.", ring: "A long press on the shape, or its ⋯, opens the actions around it; the canvas is clear until then.", edge: "A column of actions at the side, always in the same place.",
+  rows: "Rows that scroll. A link takes the place of its row.", one: "Every value at a glance; one touched has the drawer to itself.", pages: "Four rows a page, swiped sideways, never down.",
+};
+let n = 0;
+const part = (name, shape, v, layout) => ({ id: ++n, name, shape, layout, blend: "normal", v: { turn: 0, scale: 1, x: 0, y: 0, size: 14, hue: 215, light: 78, opacity: 1, points: 5, ...(layout ? { count: 12, radius: 78, start: 0 } : {}), ...v }, links: {} });
+let S = { parts: [part("halo", "circle", { size: 36, hue: 262, light: 45, opacity: .55, y: -40 }), part("ring", "star", { y: -40, size: 10, radius: 46 }, "ring"), part("heart", "petal", { size: 12, hue: 335, light: 72, y: -40 })] };
+S.parts[1].links.turn = { by: "spins", amount: .3 };
+let past = [], at = { sel: S.parts[1].id }, mode = { tools: "edge", props: "one" }, armed, strip, ringOpen = false, flipped, dragging = false;
+const kept = () => { past.push(JSON.stringify(S)); if (past.length > 60) past.shift(); $("undo").disabled = false; };
+const sel = () => S.parts.find((p) => p.id === at.sel);
+const sections = (p) => ({ Transform: ["turn", "scale", "x", "y"], ...(p.layout ? { Layout: ["count", "radius", "start"] } : {}), Look: ["size", "hue", "light", "opacity", ...(p.shape === "star" ? ["points"] : [])] });
+const sectionOf = (p, prop) => Object.entries(sections(p)).find(([, props]) => props.includes(prop))[0];
+const say = (prop, v) => (SPEC[prop].step ? +v.toFixed(2) : Math.round(v)) + (SPEC[prop].unit ?? "");
+const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const live = (p, t) => { const v = { ...p.v }; for (const [prop, l] of Object.entries(p.links)) v[prop] += l.amount * SPEC[prop].span * DRIVERS[l.by].at(t); v.count = Math.max(1, Math.round(v.count ?? 1)); v.size = Math.max(1, v.size); return v; };
+const shapeD = (kind, r, points) => {
+  if (kind === "circle") return `M${-r} 0a${r} ${r} 0 102 0a${r} ${r} 0 10-2 0`.replace("102 0", `10${2 * r} 0`).replace("10-2 0", `10${-2 * r} 0`);
+  if (kind === "square") return `M${-r * .85} ${-r * .85}h${1.7 * r}v${1.7 * r}h${-1.7 * r}z`;
+  if (kind === "petal") return `M0 ${-r * 1.3}C${r} ${-r * .5} ${r} ${r * .5} 0 ${r * 1.3}C${-r} ${r * .5} ${-r} ${-r * .5} 0 ${-r * 1.3}z`;
+  const k = Math.max(3, Math.round(points)); let d = "";
+  for (let i = 0; i < 2 * k; i++) { const a = i * Math.PI / k - Math.PI / 2, q = i % 2 ? r * .42 : r * 1.15; d += `${i ? "L" : "M"}${(q * Math.cos(a)).toFixed(1)} ${(q * Math.sin(a)).toFixed(1)}`; }
+  return d + "z";
+};
+const places = (layout, v) => {
+  if (!layout) return [[0, 0, 0]];
+  const c = v.count;
+  return Array.from({ length: c }, (_, i) => {
+    if (layout === "ring") { const a = (i / c * 360 + v.start) * Math.PI / 180; return [v.radius * Math.sin(a), -v.radius * Math.cos(a), i / c * 360 + v.start]; }
+    if (layout === "row") return [c === 1 ? 0 : (i / (c - 1) - .5) * 2 * v.radius, 0, 0];
+    const w = Math.ceil(Math.sqrt(c)), h = Math.ceil(c / w), g = 2 * v.radius / Math.max(w, 2) * .85; return [(i % w - (w - 1) / 2) * g, (Math.floor(i / w) - (h - 1) / 2) * g, 0];
+  });
+};
+const drawn = (p, v) => {
+  const d = shapeD(p.shape, v.size, v.points);
+  let inner = places(p.layout, v).map(([x, y, a]) => `<path d="${d}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a.toFixed(1)})"/>`).join("");
+  if (p.inside) inner = places(p.inside, { count: 4, radius: 80, start: 0 }).map(([x, y]) => `<g transform="translate(${x} ${y}) scale(.36)">${inner}</g>`).join("");
+  return `<g fill="hsl(${v.hue} 75% ${v.light}%)" opacity="${Math.max(0, Math.min(1, v.opacity))}">${inner}</g>`;
+};
+const half = (p, v) => { const own = v.size * 1.25; if (p.inside) return p.inside === "row" ? [80 + (v.radius ?? 0) * .36 + own * .36, ((p.layout ? v.radius : 0) + own) * .36] : [80 + ((p.layout ? v.radius : 0) + own) * .36, 80 + ((p.layout ? v.radius : 0) + own) * .36];
+  const pl = places(p.layout, v); return [Math.max(...pl.map((q) => Math.abs(q[0]))) + own, Math.max(...pl.map((q) => Math.abs(q[1]))) + own]; };
+const thumb = (p) => { const v = { ...p.v, count: Math.round(p.v.count ?? 1) }, [w, h] = half(p, v), r = Math.max(w, h, 1); return `<svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}" aria-hidden="true">${drawn(p, { ...v, opacity: 1 })}</svg>`; };
+
+/* The canvas: the scene, the box with its handles, and what can be done. */
+const size = () => [$("canvas").clientWidth, $("canvas").clientHeight];
+let clock = 0, last = performance.now();
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const frame = (now) => {
+  clock += still ? 0 : Math.min(.05, (now - last) / 1000); last = now;
+  const [w, h] = size();
+  $("art").setAttribute("viewBox", `${-w / 2} ${-h / 2} ${w} ${h}`);
+  $("art").innerHTML = S.parts.map((p) => { const v = live(p, clock); return `<g data-part="${p.id}" style="mix-blend-mode:${p.blend}" transform="translate(${v.x} ${v.y}) rotate(${v.turn}) scale(${v.scale})">${drawn(p, v)}</g>`; }).join("");
+  requestAnimationFrame(frame);
+};
+let box = [0, 0, 0, 0];
+const marks = () => {
+  const [w, h] = size(), p = sel(), m = $("marks"); m.setAttribute("viewBox", `${-w / 2} ${-h / 2} ${w} ${h}`);
+  if (!p) { m.innerHTML = ""; tools(); return; }
+  const v = { ...p.v, count: Math.round(p.v.count ?? 1) }, [hw, hh] = half(p, v).map((q) => Math.max(30, q * v.scale));
+  box = [v.x, v.y, hw, hh];
+  const c = armed ? DRIVERS[armed].c : "#7f95ff", fill = armed ? c : "#fff";
+  const side = v.x + hw + 34 < w / 2 ? 1 : -1;
+  const spot = (name, x, y, mark) => `<g data-handle="${name}" transform="translate(${x} ${y})"><circle r="22" fill="transparent"/>${mark}</g>`;
+  m.innerHTML = `<g fill="none" stroke="${c}"><rect x="${v.x - hw}" y="${v.y - hh}" width="${2 * hw}" height="${2 * hh}" stroke-width="1.2" pointer-events="none"/><path d="M${v.x + side * hw} ${v.y}h${side * 24}" stroke-dasharray="3 3"/></g>`
+    + (ringOpen ? "" : [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => spot("scale", v.x + a * hw, v.y + b * hh, `<rect x="-6" y="-6" width="12" height="12" rx="3" fill="${fill}" stroke="${c}"/>`)).join("")
+    + spot("turn", v.x + side * (hw + 24), v.y, `<circle r="13" fill="#141623" stroke="${c}"/><path d="M5 -3a6 6 0 101 4M6 -7v4h-4" fill="none" stroke="${fill}" stroke-width="1.6"/>`));
+  tools();
+};
+const toolButton = ([op, name], style = "", cls = "") => `<button class="tool ${cls} ${strip === op ? "on" : ""} ${op === "bin" ? "bad" : ""}" data-op="${op}" aria-label="${name}" title="${name}" style="${style}">${icon(op)}</button>`;
+const tools = () => {
+  const [w, h] = size(), p = sel(); let out = "";
+  if (p && !dragging && !armed) {
+    const [x, y, hw, hh] = box, cx = w / 2 + x, cy = h / 2 + y, room = h - 62;
+    if (mode.tools === "bar") {
+      const wide = 42 * OPS.length + 2, below = cy + hh + 9, top = below + 44 <= room ? below : cy - hh - 53 > 4 ? cy - hh - 53 : room - 46;
+      out = `<div class="bar" style="left:${Math.max(6, Math.min(w - wide - 6, cx - wide / 2))}px;top:${top}px">${OPS.map((o) => toolButton(o)).join("")}</div>`;
+    } else if (mode.tools === "edge") out = `<div class="edge">${OPS.map((o) => toolButton(o)).join("")}</div>`;
+    else {
+      const r = 74, ox = Math.max(r + 25, Math.min(w - r - 25, cx)), oy = Math.max(r + 24, Math.min(room - r - 20, cy));
+      if (ringOpen) out = OPS.map((o, i) => { const a = i / OPS.length * 2 * Math.PI - Math.PI / 2; return toolButton(o, `left:${ox + r * Math.cos(a) - 21}px;top:${oy + r * Math.sin(a) - 21}px`, "ringed"); }).join("") + `<button class="tool more" data-more aria-label="Close" style="left:${ox - 21}px;top:${oy - 21}px">${icon("x")}</button>`;
+      else out = `<button class="tool more" data-more aria-label="Actions" style="left:${Math.max(4, Math.min(w - 46, cx - 21))}px;top:${Math.min(room - 44, cy + hh + 6)}px">${icon("more")}</button>`;
+    }
+  }
+  $("tools").innerHTML = out;
+};
+const under = () => {
+  const p = sel(), u = $("under"), close = `<button class="tool more" style="position:static;flex:none" data-close aria-label="Done">${icon("x")}</button>`;
+  const as = (more) => ({ ...p, ...more });
+  let out;
+  if (strip === "add") out = close + SHAPES.map((s) => `<button class="tile" data-add="${s}" aria-label="${s}">${thumb(part(s, s, { size: 14 }))}</button>`).join("");
+  else if (strip === "fill" && p) out = close + SHAPES.map((s) => `<button class="tile ${p.shape === s ? "on" : ""}" data-fill="${s}" aria-label="${s}">${thumb(as({ shape: s }))}</button>`).join("");
+  else if (strip === "inside" && p) out = close + LAYOUTS.map((l) => `<button class="tile" data-inside="${l}" aria-label="${l}">${thumb(p.layout ? as({ inside: l }) : as({ layout: l, v: { ...p.v, size: 14, count: 6, radius: 60, start: 0 } }))}</button>`).join("");
+  else if (strip === "blend" && p) out = close + BLENDS.map((b) => `<button class="chip ${p.blend === b ? "on" : ""}" data-blend="${b}">${b}</button>`).join("");
+  else if (strip === "order" && p) { const i = S.parts.indexOf(p); out = close + `<button class="tool" data-shift="-1" aria-label="Back one" ${i === 0 ? "disabled style='opacity:.3'" : ""}>${icon("back")}</button>` + S.parts.map((q) => `<span class="tile ${q === p ? "on" : ""}">${thumb(q)}</span>`).join("") + `<button class="tool" data-shift="1" aria-label="Forward one" ${i === S.parts.length - 1 ? "disabled style='opacity:.3'" : ""}>${icon("next")}</button>`; }
+  else if (strip === "save" && p) out = close + `<input id="saveName" aria-label="Name" value="${esc(p.name)}"><button class="chip" data-save>Save</button>`;
+  else out = `<button class="tool more" style="position:static;flex:none" data-op="add" aria-label="Add">${icon("add")}</button>` + Object.entries(DRIVERS).map(([d, { c }]) => `<button class="chip ${armed === d ? "on" : ""}" style="--c:${c}" data-arm="${d}"><i></i>${d}</button>`).join("");
+  const was = u.scrollLeft, same = u.dataset.of === String(strip); u.innerHTML = out; u.dataset.of = String(strip); u.scrollLeft = same ? was : 0;
+};
+
+/* The drawer: one size, the trail, and the data of where it is. */
+const range = (prop, v, extra = "") => { const s = SPEC[prop]; return `<input type="range" aria-label="${prop}" data-prop="${prop}" min="${s.min}" max="${s.max}" step="${s.step ?? 1}" value="${v}" style="--p:${(v - s.min) / (s.max - s.min) * 100}%" ${extra}>`; };
+const amount = (prop, l) => `<input type="range" aria-label="${l.by} on ${prop}" data-amount="${prop}" min="-1" max="1" step=".01" value="${l.amount}" style="--c:${DRIVERS[l.by].c};--p:${(l.amount + 1) * 50}%">`;
+const canStyle = () => (armed ? `style="--c:${DRIVERS[armed].c}"` : "");
+const row = (p, prop) => {
+  const l = p.links[prop], c = l ? `style="--c:${DRIVERS[l.by].c}"` : "";
+  if (flipped === prop && !armed) return `<div class="row lit">${l ? `<span ${c}><b style="color:${DRIVERS[l.by].c}">${l.by}</b></span>${amount(prop, l)}<output>${Math.round(l.amount * 100)}%</output><button class="x" data-cut="${prop}" aria-label="Unlink">${icon("x")}</button>`
+    : `<span>${prop}</span><div class="drivers">${Object.entries(DRIVERS).map(([d, q]) => `<button class="chip" style="--c:${q.c}" data-put="${d}" data-on="${prop}"><i></i>${d}</button>`).join("")}</div><button class="link" data-flip="${prop}" aria-label="Close">${icon("x")}</button>`}</div>`;
+  return `<div class="row ${armed ? "can" : ""}" ${canStyle()} data-row="${prop}"><span>${prop}</span>${range(prop, p.v[prop])}<output>${say(prop, p.v[prop])}</output><button class="link ${l ? "has" : ""}" ${c} data-flip="${prop}" aria-label="Link ${prop}">${icon("link")}</button></div>`;
+};
+const cell = (p, prop) => { const l = p.links[prop], s = SPEC[prop]; return `<button class="cell ${armed ? "can" : ""}" data-open="${prop}" style="${armed ? `--c:${DRIVERS[armed].c}` : l ? `--c:${DRIVERS[l.by].c}` : ""}"><small>${prop}${l ? ` · <span style="color:${DRIVERS[l.by].c}">${l.by}</span>` : ""}</small><strong>${say(prop, p.v[prop])}</strong><u style="width:${(p.v[prop] - s.min) / (s.max - s.min) * 100}%"></u></button>`; };
+const trace = (l) => { let d = ""; for (let i = 0; i <= 120; i++) d += `${i ? "L" : "M"}${i * 3} ${(27 - 22 * l.amount * DRIVERS[l.by].at(i / 30)).toFixed(1)}`; return `<svg class="trace" viewBox="0 0 360 54" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${DRIVERS[l.by].c}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`; };
+const card = (p) => `<button class="card ${p.id === at.sel ? "on" : ""}" data-sel="${p.id}">${thumb(p)}${esc(p.name)}</button>`;
+const drawer = () => {
+  const d = $("drawer"), p = sel(), old = d.querySelector(".scroll,.pages"), key = JSON.stringify(at) + mode.props, kept_ = d.dataset.key === key && old ? [old.scrollTop, old.scrollLeft] : [0, 0];
+  const crumbs = [["Scene 1", {}]]; if (p) crumbs.push([p.name, { sel: p.id }]); if (at.sec) crumbs.push([at.sec, { sel: p.id, sec: at.sec }]); if (at.prop) crumbs.push([at.prop, at]);
+  const up = crumbs.at(-2);
+  let out = `<nav class="trail" aria-label="Where you are">${up ? `<button class="back" data-go='${JSON.stringify(up[1])}' aria-label="Back to ${esc(up[0])}">${icon("back")}</button>` : ""}${crumbs.map(([name, to], i) => (i === crumbs.length - 1 ? `<b aria-current="location">${esc(name)}</b>` : `<button data-go='${JSON.stringify(to)}'>${esc(name)}</button><span>›</span>`)).join("")}`;
+  if (at.prop) { const of = sections(p)[at.sec], i = of.indexOf(at.prop); out += [-1, 1].map((by) => `<button class="next" data-open="${of[(i + by + of.length) % of.length]}" data-step aria-label="${of[(i + by + of.length) % of.length]}">${icon(by < 0 ? "back" : "next")}</button>`).join(""); }
+  out += "</nav>";
+  if (!p) out += `<div class="scroll"><div class="grid two">${S.parts.map(card).join("")}</div></div>`;
+  else if (!at.sec) out += `<div class="cards">${S.parts.map(card).join("")}</div><div class="scroll"><div class="grid">${Object.entries(sections(p)).map(([name, props]) => `<button class="cell sec ${armed ? "can" : ""}" ${canStyle()} data-sec="${name}"><strong>${name}</strong><small>${props.map((q) => (p.links[q] ? `<span style="color:${DRIVERS[p.links[q].by].c}">${q} ${p.links[q].by}</span>` : `${q} ${say(q, p.v[q])}`)).join(" · ")}</small></button>`).join("")}</div></div>`;
+  else if (at.prop) { const l = p.links[at.prop]; out += `<div class="scroll"><div class="big"><output>${say(at.prop, p.v[at.prop])}</output>${range(at.prop, p.v[at.prop])}</div>${l ? `<div class="linkline"><b style="color:${DRIVERS[l.by].c}">${l.by}</b>${amount(at.prop, l)}<output>${Math.round(l.amount * 100)}%</output><button class="x" data-cut="${at.prop}" aria-label="Unlink">${icon("x")}</button></div>${trace(l)}` : `<div class="wrap">${Object.entries(DRIVERS).map(([q, { c }]) => `<button class="chip" style="--c:${c}" data-put="${q}" data-on="${at.prop}"><i></i>${q}</button>`).join("")}</div>`}</div>`; }
+  else { const props = sections(p)[at.sec];
+    if (mode.props === "one") out += `<div class="scroll"><div class="grid">${props.map((q) => cell(p, q)).join("")}</div></div>`;
+    else if (mode.props === "rows") out += `<div class="scroll">${props.map((q) => row(p, q)).join("")}</div>`;
+    else { const pages = []; for (let i = 0; i < props.length; i += 4) pages.push(props.slice(i, i + 4)); out += `<div class="pages">${pages.map((q) => `<div class="page">${q.map((r) => row(p, r)).join("")}</div>`).join("")}</div>${pages.length > 1 ? `<div class="dots">${pages.map((_, i) => `<button data-page="${i}" aria-label="Page ${i + 1}" ${i === 0 ? "aria-current" : ""}></button>`).join("")}</div>` : ""}`; } }
+  d.innerHTML = out; d.dataset.key = key;
+  const now = d.querySelector(".scroll,.pages"); if (now) [now.scrollTop, now.scrollLeft] = kept_;
+  const pages = d.querySelector(".pages"); if (pages) { const mark = () => d.querySelectorAll(".dots button").forEach((b, i) => b.toggleAttribute("aria-current", i === Math.round(pages.scrollLeft / pages.clientWidth))); pages.addEventListener("scroll", mark, { passive: true }); mark(); }
+};
+const draw = () => { if (at.sel && !sel()) at = {}; if (at.sec && !sections(sel())[at.sec]) at = { sel: at.sel }; if (at.prop && !sections(sel())[at.sec].includes(at.prop)) at = { sel: at.sel, sec: at.sec }; if (!sel() && strip !== "add") strip = undefined; marks(); under(); drawer(); };
+const go = (to) => { if (to.sel !== at.sel) { strip = undefined; ringOpen = false; } at = { ...to }; flipped = undefined; draw(); };
+const toProp = (prop) => { const p = sel(), sec = sectionOf(p, prop); if (mode.props === "one") return go({ sel: p.id, sec, prop }); go({ sel: p.id, sec }); const r = document.querySelector(`[data-row="${prop}"]`); if (r) { r.scrollIntoView({ block: "nearest" }); r.classList.add("lit"); setTimeout(() => r.classList.remove("lit"), 900); } };
+const put = (by, prop) => { kept(); sel().links[prop] = { by, amount: prop === "turn" && by === "spins" ? 1 : .3 }; armed = undefined; };
+
+const picks = () => {
+  $("picks").innerHTML = [["tools", "Canvas", { edge: "Edge", bar: "Bar", ring: "Ring" }], ["props", "Drawer", { one: "One value", rows: "Rows", pages: "Pages" }]].map(([k, name, of]) => `<div class="pick"><span>${name}</span><div class="seg">${Object.entries(of).map(([v, label]) => `<button data-mode="${k}" data-to="${v}" aria-pressed="${mode[k] === v}">${label}</button>`).join("")}</div></div>`).join("");
+  $("why").textContent = `${WHY[mode.tools]} ${WHY[mode.props]}`;
+};
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset, p = sel();
+  if (d.mode) { mode[d.mode] = d.to; ringOpen = false; flipped = undefined; if (at.prop && mode.props !== "one") at = { sel: at.sel, sec: at.sec }; picks(); return draw(); }
+  if (b.id === "undo") { const was = past.pop(); if (was) S = JSON.parse(was); b.disabled = past.length === 0; return draw(); }
+  if (d.go) return go(JSON.parse(d.go));
+  if (d.sel) return go({ sel: +d.sel });
+  if (d.sec) return go({ sel: at.sel, sec: d.sec });
+  if (d.open) { if (armed && !("step" in d)) { put(armed, d.open); return go({ ...at, prop: d.open }); } return go({ sel: at.sel, sec: at.sec, prop: d.open }); }
+  if (d.page) { const g = document.querySelector(".pages"); return g.scrollTo({ left: d.page * g.clientWidth, behavior: "smooth" }); }
+  if (d.flip) { if (armed) { put(armed, d.flip); flipped = d.flip; } else flipped = flipped === d.flip ? undefined : d.flip; return draw(); }
+  if (d.put) { put(d.put, d.on); return draw(); }
+  if (d.cut) { kept(); delete p.links[d.cut]; flipped = undefined; return draw(); }
+  if (d.arm) { armed = armed === d.arm ? undefined : d.arm; ringOpen = false; return draw(); }
+  if ("more" in d) { ringOpen = !ringOpen; return draw(); }
+  if ("close" in d) { strip = undefined; return draw(); }
+  if (d.op) { ringOpen = false; armed = undefined; if (d.op === "bin") { kept(); S.parts = S.parts.filter((q) => q !== p); return go({}); } strip = strip === d.op ? undefined : d.op; draw(); if (strip === "save") $("saveName").select(); return; }
+  if (d.add) { kept(); const q = part(d.add, d.add, { size: 22, hue: 40 + 70 * n % 360 }); S.parts.push(q); return go({ sel: q.id }); }
+  if (d.fill) { kept(); p.shape = d.fill; return draw(); }
+  if (d.inside) { kept(); if (p.layout) p.inside = d.inside; else { p.layout = d.inside; Object.assign(p.v, { size: Math.min(p.v.size, 18), count: 6, radius: 60, start: 0 }); } p.name = `${d.inside} of ${p.name}`; strip = undefined; return draw(); }
+  if (d.blend) { kept(); p.blend = d.blend; return draw(); }
+  if (d.shift) { kept(); const i = S.parts.indexOf(p); S.parts.splice(i, 1); S.parts.splice(i + +d.shift, 0, p); return draw(); }
+  if ("save" in d) return keepName();
+});
+const keepName = () => { kept(); sel().name = $("saveName").value.trim() || sel().name; strip = undefined; draw(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "saveName") keepName(); });
+let holding = false;
+document.addEventListener("input", (e) => {
+  const { prop, amount: on } = e.target.dataset, p = sel(); if (!prop && !on) return;
+  if (!holding) { kept(); holding = true; }
+  const v = +e.target.value, out = e.target.parentElement.querySelector("output"), s = SPEC[prop];
+  if (prop) { p.v[prop] = v; out.textContent = say(prop, v); e.target.style.setProperty("--p", `${(v - s.min) / (s.max - s.min) * 100}%`); marks(); }
+  else { p.links[on].amount = v; out.textContent = `${Math.round(v * 100)}%`; e.target.style.setProperty("--p", `${(v + 1) * 50}%`); }
+});
+document.addEventListener("change", (e) => { holding = false; if (e.target.dataset.amount) drawer(); });
+$("canvas").addEventListener("pointerdown", (e) => {
+  if (e.target.closest("#tools,#under")) return;
+  const area = $("canvas").getBoundingClientRect(), [w, h] = size(), pos = (q) => [q.clientX - area.left - w / 2, q.clientY - area.top - h / 2], from = pos(e);
+  const handle = e.target.closest("[data-handle]")?.dataset.handle;
+  const art = document.elementsFromPoint(e.clientX, e.clientY).map((q) => q.closest?.("[data-part]")).find(Boolean), hit = art && +art.dataset.part;
+  const cur = sel(), within = cur && Math.abs(from[0] - box[0]) < box[2] && Math.abs(from[1] - box[1]) < box[3];
+  const p = handle || (within && (!hit || hit === at.sel)) ? cur : S.parts.find((q) => q.id === hit) ?? (within ? cur : undefined), fresh = p && p !== cur;
+  let moved = false, pressed = false;
+  const press = setTimeout(() => { if (moved || !p || handle || mode.tools !== "ring") return; pressed = true; if (fresh) go({ sel: p.id }); armed = undefined; ringOpen = true; draw(); }, 450);
+  const start = p && { ...p.v }, was = JSON.stringify(S);
+  $("canvas").setPointerCapture(e.pointerId);
+  const move = (q) => {
+    const to = pos(q), dx = to[0] - from[0], dy = to[1] - from[1]; if (!moved && Math.hypot(dx, dy) < 6 || !p || pressed) return;
+    if (!moved) { moved = dragging = true; past.push(was); $("undo").disabled = false; if (fresh) go({ sel: p.id }); }
+    const c = [start.x, start.y];
+    if (handle === "scale") p.v.scale = Math.max(.05, Math.min(2, start.scale * Math.hypot(to[0] - c[0], to[1] - c[1]) / Math.max(1, Math.hypot(from[0] - c[0], from[1] - c[1]))));
+    else if (handle === "turn") { const a = (q) => Math.atan2(q[1] - c[1], q[0] - c[0]) * 180 / Math.PI; p.v.turn = ((start.turn + a(to) - a(from) + 540) % 360) - 180; }
+    else { p.v.x = Math.max(-150, Math.min(150, start.x + dx)); p.v.y = Math.max(-110, Math.min(110, start.y + dy)); }
+    marks(); drawer();
+  };
+  const end = () => {
+    clearTimeout(press);
+    $("canvas").removeEventListener("pointermove", move); $("canvas").removeEventListener("pointerup", end); $("canvas").removeEventListener("pointercancel", end); dragging = false;
+    if (pressed) return;
+    if (moved) return draw();
+    if (handle) { if (armed) put(armed, handle); return toProp(handle); }
+    if (fresh) return go({ sel: p.id });
+    if (!p) { armed = undefined; strip = undefined; ringOpen = false; if (at.prop) return go({ sel: at.sel, sec: at.sec }); if (at.sec) return go({ sel: at.sel }); return go({}); }
+  };
+  $("canvas").addEventListener("pointermove", move); $("canvas").addEventListener("pointerup", end); $("canvas").addEventListener("pointercancel", end);
+});
+$("undo").innerHTML = icon("undo"); $("undo").disabled = true;
+const ro = new ResizeObserver(marks); ro.observe($("canvas"));
+picks(); draw(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
