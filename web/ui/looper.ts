@@ -142,8 +142,10 @@ export interface LooperHooks {
   }[];
   /** Seconds a beat: the metronome's period. */
   readonly period: () => number;
-  /** A control put first in the modifiers' row: the loaded kit's chip (web/ui/kits.ts). */
+  /** A control put first in the modifiers' row: a sound brought in (main.ts). */
   readonly lead?: HTMLElement;
+  /** What fills the pad while there is nothing to play: the ways to bring a sound in. */
+  readonly empty?: readonly HTMLElement[];
   /** Controls put last in the modifiers' row: the way back to Edit (main.ts). */
   readonly trail?: readonly HTMLElement[];
   /** The pad folded or opened by its grip: the scene fills what it leaves. */
@@ -173,10 +175,6 @@ export interface Looper {
   leave(): void;
   /** Play mode began: the loops play again, where the clock says they are. */
   enter(): void;
-  /** How many loops play (not echoing out). */
-  loops(): number;
-  /** Every loop stopped at once, what it held let go, and what is caught dropped: another kit was loaded (web/ui/kits.ts). */
-  clear(): void;
 }
 
 const seconds = () => performance.now() / 1000;
@@ -277,7 +275,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
 
   // ---- Play: the pad, its zones and its modifiers ----
   const zonesBox = el("div", "pad-zones");
-  const emptyPad = el("p", "pad-empty", "Nothing to play");
+  const emptyPad = el("div", "pad-empty");
+  emptyPad.append(...(hooks.empty ?? []));
   const mods = el("div", "pad-mods");
   /** The settings of what is on the zone in hand: a row each for Roll and Echo, over the scene, so the zones never move. */
   const settings = el("div", "pad-set");
@@ -1945,26 +1944,6 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       // The clock may have rested with the page: it carries on from here.
       wallAt = seconds();
       for (const ring of rings) for (const act of reshape(ring.play, ring.play.loop, now())) acts.apply(act);
-    },
-    loops: () => playing().length,
-    clear() {
-      catching = undefined;
-      endLoop();
-      endRoll();
-      endEcho();
-      for (const zone of zones.values()) {
-        for (const owner of [...zone.presses.keys()]) liftZone(zone, owner);
-        clearUndo(zone);
-      }
-      for (const ring of [...rings]) removeRing(ring);
-      // Another kit: its sounds are other zones; what was kept on the old goes.
-      endAudition();
-      inHand = undefined;
-      given.clear();
-      lastSet.clear();
-      applyGiven();
-      editor.close();
-      showAll();
     },
   };
 }

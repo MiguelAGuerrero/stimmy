@@ -47,7 +47,7 @@ export interface Shell {
   /** The part of the screen a drawer covers over the scene, if one is open (phones only). */
   covering(): DOMRect | undefined;
   setMode(mode: Mode): void;
-  /** On a phone, open a panel's drawer, or, with null, put it away: back to the scene. */
+  /** On a phone, open a panel's drawer, or, with null, put it away: back to the scene. On a larger screen, only the Sounds' tab. */
   open(drawer: "inspector" | "sounds" | null): void;
 }
 
@@ -339,6 +339,11 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       return box.height === 0 ? undefined : box;
     },
     open(next) {
+      // On a larger screen the Sounds are a tab of the dock.
+      if (!phone.matches && next === "sounds" && dock !== next) {
+        dock = next;
+        apply();
+      }
       if (!phone.matches || drawer === next) return;
       drawer = next;
       centre = "scene";
