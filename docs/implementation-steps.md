@@ -3966,9 +3966,22 @@ A bar visualizer from a row meant a rectangle put in each slot by hand, and noth
 - **Filling**: an empty slot's choices ask every slot or that one, every slot first, and go on to Slots. A rectangle fills its room, standing on its foot in a row.
 - The Vary steps these replace (oval, grow, swell, alternate, hues, fade) are no longer offered on a group; those a group has are kept.
 
-Not yet: a look (height, hue ...) that follows the touch, which needs a value for each copy worked out at each touch: from the touch is offered for delay and strength. A value follows one reading at a time.
+Not yet: a look (height, hue ...) that follows the touch (built, step 318). A value follows one reading at a time.
 
 Checked: type check, tests (20 new), build, the bench beside main's (the same nodes, times within its noise). On an emulated iPhone 13: a row, a column, cells, a ring, a spiral, a sunflower and a column in a row given curves; the curve dragged on the scene; a tap's wave across twelve bars; a value made the shape's own; every built-in scene run.
+
+### Step 318: looks that follow the touch (step 317's gap; the owner: "Proceed")
+
+- **From the touch is a reading for every value now**: height, width, turn, scale, hue and opacity, as delay and strength had it. As a touch lands each slot takes the curve's value by how near it is, and keeps it until the next (`src/scene/touched.ts`). Until one does, a layout is as if touched at its middle, so it looks like something at rest, and its pictures show that.
+- **When a slot changes is the group's own delay and strength**, not a time of its own: the looks spread as the touch does. A value glides to its next in under a tenth of a second, so none jumps.
+- **In any layout**: worked out from the copies' places, in the frame each layout is in, so one inside another's slot takes the touch where it is itself.
+- A copy's value is its rest, plus how far off it the running scene says (`offBy`), read by the patch as an input; memory is the scene's (`Scene.leaning`). Nothing is added to an entity with no such curve.
+- A curve never changed starts afresh along another reading: the most where it is touched, or in the middle, and falling away.
+- The pad shows such a group's slots as a map, and in Edit a touch on the chosen group plays it.
+
+Not yet: a finger dragged does not carry the looks with it (a touch is where it landed); and a layout in a slot made higher or wider by the touch has its copies moved apart, its rooms as they were.
+
+Checked: type check, tests (8 new), build, bench (the same nodes). On an emulated iPhone 13: a row's height, hue and opacity by taps on the scene and on the pad, with a pulse on top; cells by scale and hue; a spiral.
 
 ## Not built yet, or open
 

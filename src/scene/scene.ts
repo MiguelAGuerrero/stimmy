@@ -51,6 +51,7 @@ import { mergeBy, rangeOfShape, reaches, shapingPatch, SHAPES, SIGNAL, type Inpu
 import type { Patch } from "../core/index.ts";
 import { buildNodes, layout } from "./entity.ts";
 import { travel, type Sent, type Reached, type Reaching } from "./reach.ts";
+import { isStill, lean, leaning, type Leaning, type Touching } from "./touched.ts";
 
 /** A point in the scene, in CSS pixels; y points down. */
 export interface Position {
@@ -203,6 +204,8 @@ export interface Scene {
   readonly shaped: Record<string, Record<string, { readonly patch: Patch; readonly state: State }>>;
   /** What is on its way through the entities' groups, by entity and by group and input. */
   readonly reaching: Record<string, Record<string, Reaching>>;
+  /** The looks of the entities' layouts that follow the touch, by entity and layout. */
+  readonly leaning: Record<string, Record<string, Leaning>>;
   /** Instances a spawn cut short during the last step: each announces "ended" on the next. */
   cut: { readonly entity: string; readonly instance: number }[];
   /** Seconds the scene has run: every event is stamped with it. */
@@ -527,7 +530,7 @@ export function createScene(written: SceneDefinition, registry: Registry, option
       placed: pool.instances.map(() => template.position),
     };
   }
-  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, reaching: {}, cut: [], time: 0, placed: {}, ...(definition.root === undefined ? {} : { root: definition.root }) };
+  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, reaching: {}, leaning: {}, cut: [], time: 0, placed: {}, ...(definition.root === undefined ? {} : { root: definition.root }) };
   if (options.lanes !== false) {
     for (const [name, placement] of Object.entries(written.entities)) {
       if (placement.repeat === undefined) continue;
@@ -713,6 +716,30 @@ export function gather(scene: Scene, signals: readonly Signal[]): Record<string,
   return heard;
 }
 
+const placesNow = (scene: Scene, name: string): ReturnType<typeof layout> => {
+  const { definition, state } = scene.entities[name]!;
+  return layout(definition, state.values, scene.registry);
+};
+/** A place, in a frame it is outside of. */
+function within(place: Position, frame: { readonly x: number; readonly y: number; readonly angle: number; readonly scale: number } | undefined): Position {
+  const [x, y] = [place.x - (frame?.x ?? 0), place.y - (frame?.y ?? 0)];
+  const turn = (-(frame?.angle ?? 0) * Math.PI) / 180;
+  const scale = frame?.scale || 1;
+  return { x: (x * Math.cos(turn) - y * Math.sin(turn)) / scale, y: (x * Math.sin(turn) + y * Math.cos(turn)) / scale };
+}
+/** The looks of the entity's layouts that follow the touch, into `heard` (src/scene/touched.ts): any tap or hold with a place is one. */
+function leanCopies(scene: Scene, name: string, touching: readonly Touching[], signals: readonly Signal[], heard: Record<string, number>, dt: number): void {
+  if (touching.length === 0) return void delete scene.leaning[name];
+  const running = (scene.leaning[name] ??= {});
+  for (const key in running) if (!touching.some((one) => one.name === key)) delete running[key];
+  const touches = signals.filter(({ input, value, place }) => place !== undefined && value !== 0 && Number.isFinite(value) && Object.hasOwn(scene.inputs, input) && ["moment", "span"].includes(scene.inputs[input]!.shape)).filter((signal) => reaches(signal, name));
+  const places = touches.length === 0 ? {} : placesNow(scene, name);
+  for (const one of touching) {
+    const given = touches.map(({ input, value, by, place }) => ({ input, value, by: by ?? "", at: within(within(place!, one.on === undefined ? undefined : places[one.on]), one.frame) }));
+    lean((running[one.name] ??= leaning(one)), one, given, heard, dt, scene.registry);
+  }
+}
+
 /** What each copy of the entity's groups hears for itself this step, into `heard` (src/scene/reach.ts). Raw: an input's shaping is the entity's. */
 function reachCopies(scene: Scene, name: string, reached: readonly Reached[], signals: readonly Signal[], heard: Record<string, number>, dt: number): void {
   const running = (scene.reaching[name] ??= {});
@@ -727,17 +754,8 @@ function reachCopies(scene: Scene, name: string, reached: readonly Reached[], si
     const given: Sent[] = [];
     for (const signal of signals) {
       if (signal.input !== one.input || signal.value === 0 || !Number.isFinite(signal.value) || !reaches(signal, name)) continue;
-      let at: Sent["at"];
-      if (signal.place !== undefined) {
-        // Into the frame of the group's path, as it is now.
-        const live = scene.entities[name]!;
-        places ??= layout(live.definition, live.state.values, scene.registry);
-        const path = places[one.path];
-        const [x, y] = [signal.place.x - (path?.x ?? 0), signal.place.y - (path?.y ?? 0)];
-        const turn = (-(path?.angle ?? 0) * Math.PI) / 180;
-        const scale = path?.scale || 1;
-        at = { x: (x * Math.cos(turn) - y * Math.sin(turn)) / scale, y: (x * Math.sin(turn) + y * Math.cos(turn)) / scale };
-      }
+      // Into the frame of the group's path, as it is now.
+      const at = signal.place === undefined ? undefined : within(signal.place, (places ??= placesNow(scene, name))[one.path]);
       given.push({ by: signal.by ?? "", value: signal.value, ...(at === undefined ? {} : { at }) });
     }
     if (given.length === 0 && going.touches.length === 0) continue;
@@ -842,8 +860,14 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
   const heard = gather(scene, given.length === 0 ? signals : [...signals, ...given]);
   for (const name in scene.entities) {
     const { reached } = scene.entities[name]!.definition;
-    if (reached === undefined) delete scene.reaching[name];
-    else reachCopies(scene, name, reached.inputs, given.length === 0 ? signals : [...signals, ...given], heard[name]!, dt);
+    if (reached === undefined) {
+      delete scene.reaching[name];
+      delete scene.leaning[name];
+      continue;
+    }
+    const now = given.length === 0 ? signals : [...signals, ...given];
+    reachCopies(scene, name, reached.inputs, now, heard[name]!, dt);
+    leanCopies(scene, name, reached.touching, now, heard[name]!, dt);
   }
   const cut = scene.cut;
   if (cut.length > 0) scene.cut = [];
@@ -956,6 +980,7 @@ export function exposedInto(scene: Scene, name: string, out: Record<string, numb
 export function isSceneSettled(scene: Scene): boolean {
   if (scene.pending.length > 0 || scene.cut.length > 0) return false;
   for (const name in scene.reaching) for (const key in scene.reaching[name]) if (scene.reaching[name]![key]!.touches.length > 0) return false;
+  for (const name in scene.leaning) for (const key in scene.leaning[name]) if (!isStill(scene.leaning[name]![key]!)) return false;
   for (const name in scene.entities) {
     if (Object.hasOwn(scene.copies, name)) continue;
     const entity = scene.entities[name]!;

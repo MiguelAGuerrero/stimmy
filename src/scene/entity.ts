@@ -33,6 +33,7 @@ import { arrangeAll, ARRANGEMENT_BUDGET, controlLook, copyCentres, isMadeLink, i
 import { heardIn, resolveHeld, withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, ownOf, says, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
+import type { Touching } from "./touched.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
 import type { LayOut } from "./flex.ts";
@@ -1195,6 +1196,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const racks: Record<string, Spread[]> = {};
   const properties: Record<string, Property> = {};
   const starts: Link[] = [];
+  const touching: Touching[] = [];
   let total = 0;
   for (const [name, root] of Object.entries(definition.arrangements!)) {
     if (root.parent !== undefined && !Object.hasOwn(components, root.parent)) throw new Error(`the arrangement "${name}" is nested in "${root.parent}", which is not one of the entity's own components`);
@@ -1240,6 +1242,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     Object.assign(controls, out.controls);
     Object.assign(nodes, out.nodes);
     links.push(...out.links);
+    touching.push(...out.touching);
   }
   for (const [part, use] of Object.entries(controls)) {
     if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${use.made}" makes the component "${part}", which the entity already has`);
@@ -1255,7 +1258,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     }
   }
   const { reached: _reached, within: _within, holding: _holding, ...written } = definition;
-  return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(inputs.length === 0 && Object.keys(racks).length === 0 ? {} : { reached: { inputs, racks, properties, links: starts } }) };
+  return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(inputs.length === 0 && Object.keys(racks).length === 0 && touching.length === 0 ? {} : { reached: { inputs, racks, properties, links: starts, touching } }) };
 }
 
 /** Every name the entity's links and racks mention, running or not: among them, each property something may drive. */

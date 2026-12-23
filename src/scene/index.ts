@@ -33,5 +33,6 @@ export * from "./flex.ts";
 export * from "./reach.ts";
 export * from "./curves.ts";
 export * from "./given.ts";
+export * from "./touched.ts";
 export * from "./layers.ts";
 export type { Live, Val } from "./live.ts";

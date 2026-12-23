@@ -43,6 +43,14 @@ export const VALUES: Readonly<Record<Value, Shown>> = {
   delay: { min: 0, max: 2, rest: 0, per: 1, unit: " s", start: across("touch", [0, 0], [1, 0.5]) },
   strength: { min: 0, max: 1, rest: 1, per: 100, unit: "%", start: hill(0.3, 1) },
 };
+/** What a value starts from along a reading: one that goes out from somewhere is the most there, and falls away. */
+export function startFor(value: Value, along: Along): Across {
+  const { start } = VALUES[value];
+  const [first, most] = start.points;
+  return { ...start, along, ...(start.points.length === 3 && (along === "touch" || along === "middle") ? { points: [{ ...most!, at: 0 }, { at: 1, value: first!.value }] } : {}) };
+}
+/** `given` along another reading: its own curve, or, one never changed, what that reading starts from. */
+export const alongOther = (value: Value, given: Across, along: Along): Across => (JSON.stringify(given.points) === JSON.stringify(startFor(value, given.along).points) ? startFor(value, along) : { ...given, along });
 /** How far a value's lane goes: a delay's to a second, and to all of it once a point of it is that late. */
 const spanOf = (value: Value, given: Across): Shown => (value === "delay" && given.points.every((p) => p.value < 1) ? { ...VALUES.delay, max: 1 } : VALUES[value]);
 const LOOK_NAMES = Object.keys(LOOKS) as Look[];
@@ -70,7 +78,7 @@ export function alongFor(value: Value, spots: readonly Spot[]): Along[] {
   };
   return [
     "order",
-    ...(value === "delay" || value === "strength" ? ["touch" as const] : []),
+    "touch",
     "middle",
     ...(["across", "down"] as const).filter(own),
     "chance",
@@ -288,11 +296,9 @@ const draw = (tag: string, attributes: Readonly<Record<string, string | number>>
 /** Which of many slots a small picture shows. */
 const some = (count: number, most: number) => Array.from({ length: Math.min(count, most) }, (_, k) => (count <= most ? k : Math.round((k * (count - 1)) / (most - 1))));
 
-/** What reads the touch is pictured as the first slot touched. */
-const shownTouched = (spots: readonly Spot[]) => (spots[0] === undefined ? undefined : { x: spots[0].x, y: spots[0].y, tap: 0 });
 /** A value over the slots, a bar each. */
 export function pictureOf(value: Value, given: Given, spots: readonly Spot[]): SVGElement {
-  const all = givenEach(given, spots, VALUES[value], shownTouched(spots));
+  const all = givenEach(given, spots, VALUES[value]);
   const { min, max } = typeof given === "object" ? spanOf(value, given) : VALUES[value];
   const shown = some(all.length, 24);
   const wide = 70 / Math.max(1, shown.length);
@@ -396,7 +402,7 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
   const chosen = () => (inHand?.key === key ? inHand : { key, piece: 0 });
   let points = given.points;
   const all = alongFor(value, hooks.spots);
-  const row = el("div", "slot-chips scroll-x", ...(all.includes(given.along) ? all : [given.along, ...all]).map((along) => chip(ALONG_NAMES[along].label, along === given.along, () => void hooks.set({ ...given, along }, true))));
+  const row = el("div", "slot-chips scroll-x", ...(all.includes(given.along) ? all : [given.along, ...all]).map((along) => chip(ALONG_NAMES[along].label, along === given.along, () => void hooks.set(alongOther(value, given, along), true))));
   requestAnimationFrame(() => {
     const on = row.querySelector<HTMLElement>(".on");
     if (on !== null && on.offsetLeft + on.offsetWidth > row.clientWidth + row.offsetLeft) row.scrollLeft = on.offsetLeft - row.offsetLeft - 40;
@@ -412,7 +418,7 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
   let width = 340;
   const X = (at: number) => SIDE + at * (width - 2 * SIDE);
   const Y = (v: number) => HIGH - FOOT - kept((v - span.min) / (span.max - span.min), 0, 1) * (HIGH - TOP - FOOT);
-  const at = readings(given.along, hooks.spots, shownTouched(hooks.spots));
+  const at = readings(given.along, hooks.spots);
   const { ends } = ALONG_NAMES[given.along];
   const middle = (k: number) => {
     const x = (points[k]!.at + points[k + 1]!.at) / 2;
@@ -420,7 +426,7 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
   };
   const paint = () => {
     const { dot, piece } = chosen();
-    const values = givenEach({ along: given.along, points }, hooks.spots, span, shownTouched(hooks.spots));
+    const values = givenEach({ along: given.along, points }, hooks.spots, span);
     const zero = Y(kept(0, span.min, span.max));
     lane.setAttribute("viewBox", `0 0 ${width} ${HIGH}`);
     const bars = some(values.length, 60).map((i) => {

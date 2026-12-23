@@ -50,10 +50,11 @@ import type { Link, Node, Property, Shape } from "../core/index.ts";
 import { evaluate, FUNCTIONS, hash, type Formula, type Scope } from "./formula.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
 import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
-import { ownOf, type OrderMade, type Reach } from "./reach.ts";
+import { copyScope, ownOf, type OrderMade, type Reach } from "./reach.ts";
 import { belongsTo, withComponents } from "./component.ts";
 import { roomsOf, type Container, type LiveItem } from "./flex.ts";
-import { checkGiven, givenEach, LOOKS, type Gives, type Here, type Look, type Spot } from "./given.ts";
+import { checkGiven, givenEach, LOOKS, type Across, type Gives, type Here, type Look, type Spot } from "./given.ts";
+import { offBy, type Touching } from "./touched.ts";
 
 /** A knob of a library entry: its default and range, and whether it is a whole number (a count). */
 export interface KnobSpec {
@@ -478,6 +479,8 @@ interface Making {
   readonly sizes: Map<object, Map<string, Size | undefined>>;
   /** By group (the root, or one a component keeps, by its name): properties each of its copies has for itself (`ownOf`), in place of the control's: what a reach plays a copy at a time. */
   own?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The layouts whose looks follow the touch, as they are made. */
+  readonly touching: Touching[];
 }
 
 /** What is driven, as copy `i` reads it: its own version of what it has for itself. */
@@ -510,7 +513,7 @@ function makingFor(registry: Registry, root: string, use: ArrangementRoot, funct
     nodes[id] = node;
     return id;
   };
-  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sizes: new Map(), sums: new Sums(emit), emit, ...(live === undefined ? {} : { live }) };
+  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sizes: new Map(), sums: new Sums(emit), emit, touching: [], ...(live === undefined ? {} : { live }) };
 }
 
 /** The room a group of the scene has, where it fills it (`fit: "fill"`): the scene's own, which the registry says. None otherwise: it is as large as it says. */
@@ -805,7 +808,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   const liveFor = (i: number) => (own !== undefined && all.live !== undefined ? ownLive(all.live, as!, i, own) : all.live);
   const cells = cellsOf(made, count, env, making, liveFor);
   const spaced = roomOf(made, count, laid, env, making);
-  const gives = givesOf(made, count, laid, env, making);
+  const gives = givesOf(made, count, laid, env, making, name, at, depth);
   for (let i = 0; i < count; i++) {
     if (own !== undefined && all.live !== undefined) making = { ...all, live: liveFor(i)! };
     const at_ = on === 0 ? i : sums.remainder(sums.add(i, on), count);
@@ -840,8 +843,14 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
       if (!clipped) base = k;
       const over = clipped && base < 0 ? { layers: {}, unclipped: true } : !clipped && looks[k + 1]?.clip !== undefined ? { layers: {}, whole: true } : undefined;
       const [turn, scale] = [given?.turn ?? 0, given?.scale ?? 1];
-      const slot = turn === 0 && scale === 1 ? inner.frame : composeLive(inner.frame, { x: 0, y: 0, angle: turn, scale }, sums);
-      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, { frame: fit === undefined ? slot : composeLive(slot, fit, sums), anchor: inner.anchor }, its, handedMoves, depth + 1, making, handedFrame, given === undefined ? over : { ...(over ?? { layers: {} }), given });
+      let slot = turn === 0 && scale === 1 ? inner.frame : composeLive(inner.frame, { x: 0, y: 0, angle: turn, scale }, sums);
+      let anchor = inner.anchor;
+      // Turned or scaled as it runs: one shape takes that itself, anything else is nested in what does.
+      if (FRAME.some((key) => isLive(slot[key])) && !(isShapeMade(held) || loneKind(held, making.registry) !== undefined)) {
+        anchor = pivotAt(`${name} ${i + 1}${child === "" ? "" : ` ${child}`} (turned)`, slot, anchor, making);
+        slot = HOME;
+      }
+      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, { frame: fit === undefined ? slot : composeLive(slot, fit, sums), anchor }, its, handedMoves, depth + 1, making, handedFrame, given === undefined ? over : { ...(over ?? { layers: {} }), given });
     }
   }
 }
@@ -879,7 +888,7 @@ interface Holds {
 }
 
 /** What each copy gives what is on it (`Arrangement.gives`), by where they all are at rest; undefined where it gives nothing. */
-function givesOf(made: Arrangement, count: number, laid: Laid, env: Env, making: Making): Here[] | undefined {
+function givesOf(made: Arrangement, count: number, laid: Laid, env: Env, making: Making, name: string, at: Anchored, depth: number): Here[] | undefined {
   const given = Object.entries(made.gives ?? {}) as [Look, NonNullable<Gives[Look]>][];
   if (given.length === 0) return undefined;
   for (const [look, one] of given) {
@@ -888,7 +897,14 @@ function givesOf(made: Arrangement, count: number, laid: Laid, env: Env, making:
   }
   const spots = spotsOf(made, count, laid, env, making);
   const all = given.map(([look, one]) => [look, givenEach(one, spots, LOOKS[look])] as const);
-  return spots.map((_, i) => Object.fromEntries(all.map(([look, each]) => [look, each[i]!])));
+  // Those that follow the touch: at rest as if touched at the middle, off that by what the running scene says.
+  const looks = Object.fromEntries(given.filter(([, one]) => typeof one === "object" && one.along === "touch")) as Partial<Record<Look, Across>>;
+  if (Object.keys(looks).length > 0) {
+    const reach = depth === 0 ? made.reach ?? making.use.reach ?? {} : made.reach ?? {};
+    making.touching.push({ name, on: at.anchor, frame: Object.fromEntries(FRAME.map((key) => [key, atRest(at.frame[key])])) as unknown as Frame, copies: spots.map((spot, i) => ({ ...copyScope(spot, i, spots.length), u: spot.u })), looks, reach });
+  }
+  const live = (look: Look, i: number, rest: number): Val => (Object.hasOwn(looks, look) ? making.sums.add({ ref: offBy(name, i, look), at: 0 }, rest) : rest);
+  return spots.map((_, i) => Object.fromEntries(all.map(([look, each]) => [look, live(look, i, each[i]!)])));
 }
 
 /** What of `here` a thing held takes: not what it has of its own. */
@@ -931,7 +947,7 @@ function heldBy(made: Arrangement, i: number, env: Env, values: Readonly<Record<
     // from there; anything else is given a room that much higher and wider.
     const { height = 1, width = 1, ...rest } = given ?? {};
     const itself = loneKind(its.made, making.registry)?.properties.tall !== undefined;
-    const cut = !itself && how !== "own" ? { w: room.w * Math.max(width, 0.001), h: room.h * Math.max(height, 0.001) } : room;
+    const cut = !itself && how !== "own" ? { w: room.w * Math.max(atRest(width), 0.001), h: room.h * Math.max(atRest(height), 0.001) } : room;
     const { frame, given: reads, edge } = fitIn(its.made, its.env, cut, how, its.made.share ?? held.share, align, making);
     const [dx, dy] = [((room.w - cut.w) / 2) * align[0], ((room.h - cut.h) / 2) * align[1]];
     const fit = dx === 0 && dy === 0 ? frame : { ...(frame ?? HOME), x: (frame?.x ?? 0) + dx, y: (frame?.y ?? 0) + dy };
@@ -1344,6 +1360,8 @@ export interface Arranged {
   readonly links: readonly Link[];
   /** What each copy of a group has for itself, by the group, then the control's property it stands for (`ownOf`). */
   readonly own: ReadonlyMap<string, Readonly<Record<string, Property>>>;
+  /** Its layouts whose looks follow the touch. */
+  readonly touching: readonly Touching[];
 }
 
 /**
@@ -1403,7 +1421,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   if (isPath) making.out[(anchor = pathName(name))] = own[pathName(name)]!;
   make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: {}, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
-  return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_ };
+  return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, touching: making.touching };
 }
 
 /** The controls of a group whose components are put in place: those of the group as written, and of its components what their motions drive. */

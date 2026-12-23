@@ -408,6 +408,8 @@ const acts = createActs(hand, (name, down, value, effect, echo) => {
 });
 /** Loops of what the person did, in Play (ui/looper.ts): stepped with the scene. */
 const looperElement = document.querySelector<HTMLElement>("#looper")!;
+/** Whether a layout of it gives its slots a look by where it is touched (src/scene/touched.ts). */
+const followsTouch = (live: LiveEntity): boolean => (live.definition.reached?.touching.length ?? 0) > 0;
 /** The shapes the pad plays: each that hears a tap or a hold, a group's copies as one. */
 function shapeThings(): Thing[] {
   const things: Thing[] = [];
@@ -416,7 +418,7 @@ function shapeThings(): Thing[] {
   for (const [name, live] of Object.entries(world.entities)) {
     // The root is no shape: it hears what the others are given (`signalsNow`).
     if (name === world.root) continue;
-    if (!live.hears.includes(tap) && !live.hears.includes(hold)) continue;
+    if (!live.hears.includes(tap) && !live.hears.includes(hold) && !followsTouch(live)) continue;
     const copy = world.copies[name];
     if (copy === undefined) {
       things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? {} : { map: () => reachedCopies(live) }) });
@@ -432,7 +434,8 @@ function shapeThings(): Thing[] {
 /** Where the copies are that hear a touch by who and order, from the entity's middle: a pad zone's map (src/scene/reach.ts). */
 function reachedCopies(live: LiveEntity): GuidePoint[] {
   const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
-  const groups = new Map(live.definition.reached?.inputs.map((one) => [one.arrangement, one]));
+  const { inputs = [], touching = [] } = live.definition.reached ?? {};
+  const groups = new Map([...touching.filter((one) => one.on === pathName(one.name)).map((one) => [one.name, { path: pathName(one.name), copies: one.copies }] as const), ...inputs.map((one) => [one.arrangement, one] as const)]);
   return [...groups.values()].flatMap((one) => {
     const { x = 0, y = 0, angle = 0, scale = 1 } = places[one.path] ?? {};
     const [cos, sin] = [Math.cos((angle * Math.PI) / 180) * scale, Math.sin((angle * Math.PI) / 180) * scale];
@@ -520,7 +523,7 @@ function signalsNow(peek = false): Signal[] {
     for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
     // What it hears: its parameters, and what its feeds read (a tap, a hold).
     for (const input of GESTURES) {
-      const heardBy = (entity: LiveEntity) => [...givenBy(input), ...Object.values(wordOf(input)?.lands ?? {})].some((one) => entity.hears.includes(one));
+      const heardBy = (entity: LiveEntity) => followsTouch(entity) || [...givenBy(input), ...Object.values(wordOf(input)?.lands ?? {})].some((one) => entity.hears.includes(one));
       const root = world.root !== undefined && heardBy(world.entities[world.root]!);
       // The chosen entity's hand is read whatever it hears: what it remembers shows it (ui/history.ts).
       if (!heardBy(live) && !root && name !== selected) continue;
@@ -3587,12 +3590,14 @@ function pressGroup(place: { x: number; y: number }): (() => void) | undefined {
   needsDraw = true;
   return () => hand.set(entity, input, "edit", false);
 }
-/** A touch at (x, y) on the page on the chosen group, where it says who answers: it plays there. What lets go, or undefined if it is not one. */
+/** A touch at (x, y) on the page on the chosen group, where it says who answers or its looks follow the touch: it plays there. What lets go, or undefined if it is not one. */
 function playTouched(clientX: number, clientY: number): (() => void) | undefined {
   const focus = focusBar?.focus;
   const input = focusBar?.hearing;
   if (focus?.at !== "group" || input === undefined) return undefined;
-  if (world.entities[selected]!.definition.arrangements?.[focus.group]?.reach?.[input] === undefined) return undefined;
+  const root = world.entities[selected]!.definition.arrangements?.[focus.group];
+  const follows = followsTouch(world.entities[selected]!) && Object.values(root?.gives ?? {}).some((given) => typeof given === "object" && given.along === "touch");
+  if (root?.reach?.[input] === undefined && !follows) return undefined;
   const hit = touchedAt(clientX, clientY);
   if (hit?.entity !== selected || hit.group !== focus.group) return undefined;
   const box = sceneView.getBoundingClientRect();

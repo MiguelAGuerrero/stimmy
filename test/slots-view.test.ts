@@ -6,7 +6,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { copyScope, expandRepeats, givenEach, isArrangement, type Across, type Arrangement, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { allAlike, inEverySlot, inRoom, starterRoot, STARTERS } from "../web/ui/compose.ts";
 import { copiesOf, playing, type Heard, type Played } from "../web/ui/reach.ts";
-import { addedPoint, alongFor, curvedPoint, heardAs, motionRule, movedPoint, ruled, VALUES, withExpression, withGiven, withHeard, withMotionOn } from "../web/ui/slots.ts";
+import { addedPoint, alongFor, alongOther, curvedPoint, heardAs, motionRule, movedPoint, ruled, VALUES, withExpression, withGiven, withHeard, withMotionOn } from "../web/ui/slots.ts";
 
 const TAP: Heard = { input: "hit", label: "tap", shape: "moment" };
 const span = { min: 0, max: 1 };
@@ -52,7 +52,7 @@ test("the readings offered are those that say something of these slots", () => {
   const spots = (layout: object) => copiesOf({ count: 9, steps: [layout], each: {} } as unknown as ArrangementRoot, LIBRARY).map(({ x, y, u }) => ({ x: x!, y: y!, u: u! }));
   assert.equal(alongFor("height", spots({ use: "row", knobs: { width: 200, height: 100 } })).includes("across"), false);
   for (const along of ["across", "down"] as const) assert.ok(alongFor("height", spots({ use: "cells", knobs: { width: 200, height: 200, columns: 3 } })).includes(along));
-  assert.ok(alongFor("delay", spots({ use: "ring" })).includes("touch") && !alongFor("height", spots({ use: "ring" })).includes("touch"));
+  for (const value of ["delay", "height", "hue"] as const) assert.ok(alongFor(value, spots({ use: "ring" })).includes("touch"));
 });
 
 test("a who and an order made before curves are shown as the curves they come to, and changing one keeps the other", () => {
@@ -80,4 +80,13 @@ test("motions go by a rule, each kind of slot its own, and its expression is cha
   const { rack } = its(all)[0]!;
   assert.equal(its(withExpression(all, rack, TAP, "bump") ?? all).length, 1);
   assert.ok(expandRepeats(split.definition, LIBRARY));
+});
+
+test("a curve never changed starts afresh along another reading, the most where it is touched; one changed is kept", () => {
+  const start = VALUES.height.start;
+  const touch = alongOther("height", start, "touch");
+  assert.deepEqual(touch.points.map(({ at, value }) => [at, value]), [[0, 1], [1, 0.2]]);
+  assert.deepEqual(alongOther("height", touch, "order"), start);
+  const own: Across = { along: "order", points: movedPoint(start.points, 1, 0.3, 0.5, span) };
+  assert.deepEqual(alongOther("height", own, "touch"), { ...own, along: "touch" });
 });

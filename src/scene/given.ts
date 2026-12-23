@@ -14,13 +14,17 @@
 //                are as far: a ring)
 //   every other  the odd ones, then the even
 //   chance       scattered; for a touch, afresh each time
-//   touch        the copy touched to the farthest from it
+//   touch        the copy touched to the farthest from it (from the middle
+//                until something is)
 //   next         the copy whose turn it is, then those after it
 //
-// The last two are readings of a touch: only what a touch does can follow them.
+// The last two are readings of a touch. What a copy hears of one follows them
+// as it lands (reach.ts); how it looks may follow the touch, from then on
+// (touched.ts).
 
 import { curveAt, type CurvePoint } from "./curves.ts";
 import { hash } from "./formula.ts";
+import type { Val } from "./live.ts";
 
 export type Along = "order" | "across" | "down" | "middle" | "every other" | "chance" | "touch" | "next";
 export const ALONG: readonly Along[] = ["order", "across", "down", "middle", "every other", "chance", "touch", "next"];
@@ -35,8 +39,8 @@ export type Given = number | Across;
 /** What a slot is given of how what is in it looks. */
 export type Look = "height" | "width" | "turn" | "scale" | "hue" | "opacity";
 export type Gives = Readonly<Partial<Record<Look, Given>>>;
-/** The same, worked out for one slot. */
-export type Here = Readonly<Partial<Record<Look, number>>>;
+/** The same, worked out for one slot; live where it follows the touch. */
+export type Here = Readonly<Partial<Record<Look, Val>>>;
 
 /** What each may be, and what it is when nothing is given (a hue: the shape's own). */
 export const LOOKS: Readonly<Record<Look, { readonly min: number; readonly max: number; readonly rest: number | undefined }>> = {
@@ -91,10 +95,9 @@ export function readings(along: Along, spots: readonly Spot[], touched?: Touched
     case "every other": return spots.map((_, i) => i % 2);
     case "chance": return spots.map((_, i) => hash(i * 5 + 1 + (touched?.tap ?? 0) * 7919));
     case "touch": {
-      if (touched === undefined) return together();
       // How far along what the copies cover, not off it: high on a row's bars is over the one below.
       const [[left, right], [top, bottom]] = sides();
-      const [x, y] = [kept(touched.x, left, right), kept(touched.y, top, bottom)];
+      const [x, y] = [touched === undefined ? (left + right) / 2 : kept(touched.x, left, right), touched === undefined ? (top + bottom) / 2 : kept(touched.y, top, bottom)];
       return shares(spots.map((s) => Math.hypot(s.x - x, s.y - y))) ?? together();
     }
     case "next": return spots.map((_, i) => (n > 1 ? ((((i - (touched?.tap ?? 0)) % n) + n) % n) / (n - 1) : 0));

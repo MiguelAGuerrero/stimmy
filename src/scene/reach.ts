@@ -27,6 +27,7 @@ import { mergeBy, type Shape } from "./inputs.ts";
 import { checkGiven, givenEach, type Given } from "./given.ts";
 import type { EntryUse } from "./arrange.ts";
 import type { Registry } from "./entity.ts";
+import type { Touching } from "./touched.ts";
 
 /** How one input reaches a group's copies. */
 export interface Reach {
@@ -91,6 +92,8 @@ export interface ReachedParts {
   /** Each copy's own version of what they move, and the links that start it from the group's. */
   readonly properties: Readonly<Record<string, Property>>;
   readonly links: readonly Link[];
+  /** The layouts whose slots' looks follow the touch (touched.ts). */
+  readonly touching: readonly Touching[];
 }
 
 /** What copy `i` (from 0) of `arrangement` hears `input` as. */
