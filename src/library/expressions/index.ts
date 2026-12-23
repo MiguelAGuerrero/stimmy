@@ -571,7 +571,7 @@ export const STATE = {
   },
   outputs: { amount: "level" },
   knobs: {
-    taps: { default: 0, min: 0, max: 8, about: "on: this many taps lately" },
+    taps: { default: 0, min: 0, max: 8, whole: true, about: "on: this many taps lately" },
     pace: { default: 0, min: 0, max: FASTEST, about: "on: taps this fast, in ones a second" },
     steady: { default: 1, min: 0, max: 1, about: "on: at 1, four taps at an even pace" },
     held: { default: 0, min: 0, max: LONGEST, about: "on: a hold this long, in seconds" },

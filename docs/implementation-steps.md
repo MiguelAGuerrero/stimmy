@@ -3859,6 +3859,14 @@ And a fault of step 295: a tab pressed for the row in the band opened that view 
 
 Checked: type check, 874 tests, build. On an emulated iPhone 13: Circle's motions listed and pulse opened and left; All filtered to what moves and by name; Graph and Timeline opened from the menu and closed to the scene; every tab of the row in the band on Circle and Orbitals opened and ‹ back to the list; the crawl of every level's tabs on Circle. Not tried on a real phone. Not built: a + in Motions (a motion is still made from a value's link), a count on the tab, and the trace on each row of All beyond what its tiles show.
 
+### Step 306: counts are whole numbers (the owner: "for discrete properties, such as the number of columns provided by a template, it provides decimals ... It should just be natural numbers")
+
+A count was rounded where it was used, but its control was any number's: columns, how many, sides and points showed decimals as they were dragged, and snapped after. A scale may now say it is a count (`whole`, `counted` in `web/ui/number.ts`): its field, thumb, ends and arrows go from one whole number to the next, a typed 7.6 is 8, and a phone gives digits alone. A library knob already said `whole`; a property's kind says it too now (`PropertyKind.whole`: a polygon's sides, a free shape's corners, a form's points, a voice's wave, a kaleidoscope's folds), and an expression's knob (a state's taps). Every panel that sets one reads it: the drawer, a template's knobs, the Inspector's lanes, the Graph and a mapping's ends.
+
+Checked: type check, 878 tests, build. On an emulated iPhone 13: a grid's columns and how many and a polygon's corners dragged, typed as 7.6 and moved by an arrow key, whole all the way; a grid's gap still takes decimals. Not tried on a real phone.
+
+Not counts, and left as they were: how far a motion moves a count (an amount), and a rose's petals, whose halves draw curves of their own.
+
 ## Not built yet, or open
 
 | Item | Status |

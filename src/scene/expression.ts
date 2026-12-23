@@ -34,6 +34,8 @@ export interface Knob {
   readonly default: Json;
   readonly min?: number;
   readonly max?: number;
+  /** A count: whole numbers only. */
+  readonly whole?: boolean;
   /** One line saying what it changes, for an editor. */
   readonly about?: string;
   /**

@@ -19,6 +19,7 @@
 //     is true, so the page can leave the panel as it is until it is let go of;
 //   - a double tap on the thumb puts it back to `home`, if there is one.
 // Arrows move it by a hundredth of the track, with Shift a tenth; Home and End go to the ends.
+// A count (`whole`) takes whole numbers only: the thumb goes from one to the next.
 
 import { CURVES, type Curve } from "../../src/core/index.ts";
 import { el } from "./dom.ts";
@@ -28,7 +29,12 @@ export interface Scale {
   readonly min: number;
   readonly max: number;
   readonly log?: boolean;
+  /** A count: it takes whole numbers only, dragged or typed. */
+  readonly whole?: boolean;
 }
+
+/** `scale` for a count when `whole`: whole numbers only. */
+export const counted = (scale: Scale, whole: boolean | undefined): Scale => (whole === true ? { ...scale, whole } : scale);
 
 /** How far along the track `value` is, 0 to 1, held to the ends. */
 export function toFraction(value: number, scale: Scale): number {
@@ -55,12 +61,13 @@ export function fineFactor(below: number): number {
 
 /** Decimals worth showing for a value on this track: about a thousandth of it, at most 4. */
 export function decimalsFor(scale: Scale, value?: number): number {
+  if (scale.whole === true) return 0;
   const span = useLog(scale) && value !== undefined ? Math.max(Math.abs(value), scale.min) : scale.max - scale.min;
   if (!(span > 0)) return 2;
   return Math.min(Math.max(Math.ceil(-Math.log10(span / 1000)), 0), 4);
 }
 
-/** A value rounded to what the track can show, so a drag gives 80.5, not 80.49731. */
+/** A value rounded to what the track can show, so a drag gives 80.5, not 80.49731, and a count a whole number. */
 export function rounded(value: number, scale: Scale): number {
   const d = decimalsFor(scale, value);
   return +value.toFixed(d);
@@ -142,9 +149,9 @@ export interface NumberControl {
 }
 
 /** Text with a number's own pattern, so a phone gives its number keys and a minus can be typed. */
-function numberField(label: string, value: string, key?: string): HTMLInputElement {
+function numberField(label: string, value: string, key?: string, scale?: Scale): HTMLInputElement {
   const input = el("input", "num-field");
-  Object.assign(input, { type: "text", inputMode: "decimal", autocomplete: "off", spellcheck: false, value });
+  Object.assign(input, { type: "text", inputMode: scale?.whole === true && scale.min >= 0 ? "numeric" : "decimal", autocomplete: "off", spellcheck: false, value });
   input.setAttribute("aria-label", label);
   if (key !== undefined) input.dataset.key = key;
   return input;
@@ -160,6 +167,12 @@ function parse(text: string): number {
   const t = text.trim().replace(",", ".").replace("−", "-");
   return t === "" ? NaN : Number(t);
 }
+
+/** What was typed, as `scale` keeps it: as it is, or for a count the nearest whole number. */
+const typedOn = (typed: number, scale: Scale) => (scale.whole === true ? Math.round(typed) : typed);
+
+/** How far along the track an arrow key moves: a hundredth, a tenth with Shift, and on a count at least one. */
+export const arrowStep = (shift: boolean, scale: Scale): number => Math.max(shift ? 0.1 : 0.01, scale.whole === true ? 1 / Math.max(scale.max - scale.min, 1) : 0);
 
 /** A choice's picture, for one that is a curve: drawn from the curve itself. */
 function curvePicture(name: string): SVGSVGElement | undefined {
@@ -213,7 +226,7 @@ export function numberControl(options: NumberOptions): NumberControl {
   const root = el("div", "num");
   const why = el("p", "num-why");
   why.setAttribute("role", "status");
-  const field = numberField(options.label, String(rounded(value, scale)), options.key);
+  const field = numberField(options.label, String(rounded(value, scale)), options.key, scale);
   const head = el("div", "num-head", ...(options.head ?? []), el("span", "num-gap"));
   head.append(field);
   const refuse = (text: string) => {
@@ -252,7 +265,9 @@ export function numberControl(options: NumberOptions): NumberControl {
       field.value = String(rounded(value, scale));
       return;
     }
-    commit(typed, true);
+    commit(typedOn(typed, scale), true);
+    // A count typed as 7.6 is 8.
+    if (scale.whole === true) field.value = String(rounded(value, scale));
   });
 
   // The track.
@@ -269,10 +284,10 @@ export function numberControl(options: NumberOptions): NumberControl {
   const end = (which: "min" | "max") => {
     const at = scale[which];
     if (options.setEnd === undefined) return el("span", "num-end fixed", short(at, scale));
-    const input = numberField(`${options.label} ${which}`, short(at, scale), options.key === undefined ? undefined : `${options.key}:${which}`);
+    const input = numberField(`${options.label} ${which}`, short(at, scale), options.key === undefined ? undefined : `${options.key}:${which}`, scale);
     input.classList.add("num-end");
     input.addEventListener("change", () => {
-      const typed = parse(input.value);
+      const typed = typedOn(parse(input.value), scale);
       const refused = Number.isFinite(typed) ? options.setEnd!(which, typed) : "not a number";
       if (refused !== undefined) {
         refuse(`${which}: ${refused}`);
@@ -280,6 +295,7 @@ export function numberControl(options: NumberOptions): NumberControl {
         return;
       }
       clear();
+      input.value = short(typed, scale);
       scale = { ...scale, [which]: typed };
       place();
     });
@@ -382,7 +398,7 @@ export function numberControl(options: NumberOptions): NumberControl {
     },
   });
   thumb.addEventListener("keydown", (event) => {
-    const step = event.shiftKey ? 0.1 : 0.01;
+    const step = arrowStep(event.shiftKey, scale);
     const f = fraction(value);
     const to = event.key === "ArrowRight" || event.key === "ArrowUp" ? f + step
       : event.key === "ArrowLeft" || event.key === "ArrowDown" ? f - step
@@ -443,8 +459,8 @@ export function pairControl(options: PairOptions): NumberControl {
   const root = el("div", "num pair-num");
   const why = el("p", "num-why");
   const fields = {
-    from: numberField(`${options.label} at 0`, String(rounded(values.from, scale))),
-    at: numberField(`${options.label} at 1`, String(rounded(values.at, scale))),
+    from: numberField(`${options.label} at 0`, String(rounded(values.from, scale)), undefined, scale),
+    at: numberField(`${options.label} at 1`, String(rounded(values.at, scale)), undefined, scale),
   };
   root.append(el("div", "num-head", ...(options.head ?? []), el("span", "num-gap"), fields.from, el("span", "num-arrow", "→"), fields.at));
   const rail = el("div", "num-rail");
@@ -481,12 +497,13 @@ export function pairControl(options: PairOptions): NumberControl {
         why.textContent = "not a number";
         return;
       }
-      values[which] = typed;
+      values[which] = typedOn(typed, scale);
+      fields[which].value = String(rounded(values[which], scale));
       place();
       commit(true);
     });
     thumbs[which].addEventListener("keydown", (event) => {
-      const step = event.shiftKey ? 0.1 : 0.01;
+      const step = arrowStep(event.shiftKey, scale);
       const f = fraction(values[which]);
       const to = event.key === "ArrowRight" || event.key === "ArrowUp" ? f + step : event.key === "ArrowLeft" || event.key === "ArrowDown" ? f - step : undefined;
       if (to === undefined) return;

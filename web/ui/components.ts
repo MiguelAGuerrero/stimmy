@@ -23,7 +23,7 @@
 import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, looksOf, parseFormula, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
-import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
+import { counted, fallbackScale, numberControl, type NumberControl } from "./number.ts";
 import { givesRooms, applyEntry, byItself, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
@@ -108,7 +108,7 @@ export function knobRows(use: EntryUse, ui: Ui, set: (knobs: Record<string, Form
     const control = numberControl({
       label: `${use.use} ${knob}`,
       value: now,
-      scale: fallbackScale(now, spec.min, spec.max),
+      scale: counted(fallbackScale(now, spec.min, spec.max), spec.whole),
       home: spec.default,
       key: `knob:${path}:${knob}`,
       head: [el("span", "knob-name", spec.label ?? knob), ...(spec.whole ? [el("span", "fixed-badge", "fixed")] : [])],
@@ -261,7 +261,7 @@ export function propertyLabel(key: string, spec: { readonly label?: string }, la
 export interface ShapeOf {
   readonly shape: ShapeMade;
   readonly fromKnob: Readonly<Record<string, string>>;
-  readonly kind: { readonly properties: Readonly<Record<string, { readonly type: string; readonly rest: number; readonly range?: { readonly min: number; readonly max: number }; readonly label?: string; readonly advanced?: boolean; readonly with?: string; readonly choices?: readonly string[] }>>; readonly colourLabels?: Readonly<Record<string, string>> };
+  readonly kind: { readonly properties: Readonly<Record<string, { readonly type: string; readonly rest: number; readonly range?: { readonly min: number; readonly max: number }; readonly label?: string; readonly advanced?: boolean; readonly with?: string; readonly whole?: boolean; readonly choices?: readonly string[] }>>; readonly colourLabels?: Readonly<Record<string, string>> };
 }
 export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
   let shape: ShapeMade;
@@ -297,23 +297,23 @@ export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
 }
 
 /** The properties a held shape's sliders show: its kind's, the advanced left out unless wanted. */
-export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () => false): { key: string; label: string; base: Formula; rest: number; range: { min: number; max: number }; choices?: readonly string[] }[] {
+export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () => false): { key: string; label: string; base: Formula; rest: number; range: { min: number; max: number }; whole?: boolean; choices?: readonly string[] }[] {
   const labels = of.kind.colourLabels ?? {};
   // What only goes with another shows once that one does something, or may.
   const idle = (other: string | undefined) => other !== undefined && Number(of.shape.properties?.[other] ?? of.kind.properties[other]!.rest) <= 0 && !wanted(other);
   return Object.entries(of.kind.properties)
     .filter(([key, spec]) => (spec.advanced !== true && !idle(spec.with)) || wanted(key))
-    .map(([key, spec]) => ({ key, label: propertyLabel(key, spec, labels), base: of.shape.properties?.[key] ?? spec.rest, rest: spec.rest, range: rangeOf(spec), ...(spec.choices === undefined ? {} : { choices: spec.choices }) }));
+    .map(([key, spec]) => ({ key, label: propertyLabel(key, spec, labels), base: of.shape.properties?.[key] ?? spec.rest, rest: spec.rest, range: rangeOf(spec), ...(spec.whole === true ? { whole: true } : {}), ...(spec.choices === undefined ? {} : { choices: spec.choices }) }));
 }
 
 /** One property's slider, or its formula when it is not a number. */
-function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; choices?: readonly string[] }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
+function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; whole?: boolean; choices?: readonly string[] }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
   if (typeof value !== "number") return formulaField(row.label, value, (formula) => write(formula));
   return rowOf(ui, row.key, numberControl({
     label: row.label,
     value,
     // A wide range (a size up to 1000) narrowed to around the value, so a small one is not jammed at the start.
-    scale: fallbackScale(value, row.range.min, row.range.max >= 500 ? Math.min(row.range.max, Math.max(60, Math.abs(value) * 4)) : row.range.max),
+    scale: counted(fallbackScale(value, row.range.min, row.range.max >= 500 ? Math.min(row.range.max, Math.max(60, Math.abs(value) * 4)) : row.range.max), row.whole),
     home: row.rest,
     key,
     ...(row.choices === undefined ? {} : { choices: row.choices }),
@@ -434,7 +434,7 @@ function arrangementBody(arrangement: Arrangement, ui: Ui, set: (a: Arrangement)
     box.append(numberControl({
       label: "count",
       value: count,
-      scale: fallbackScale(count, 1, Math.min(ARRANGEMENT_BUDGET, Math.max(64, count * 4))),
+      scale: counted(fallbackScale(count, 1, Math.min(ARRANGEMENT_BUDGET, Math.max(64, count * 4))), true),
       key: `count:${path}`,
       head: [el("span", "knob-name", "count"), el("span", "fixed-badge", "fixed")],
       set: (value, final) => (final || ui.live ? set({ ...arrangement, count: Math.max(1, Math.round(value)) }) : undefined),

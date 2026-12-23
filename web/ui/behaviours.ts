@@ -29,7 +29,7 @@ import { isLanding, markWords, wordOf } from "../vocabulary.ts";
 import { heardShape, outputFor, suits, swapped } from "./links.ts";
 import { amountOf, linkedRow, playedControl, type Picking, type RowLinks } from "./link-rows.ts";
 import { controlsOf, fedBy, playedBy, rackOf, setBase, tidied } from "./motion-links.ts";
-import { fallbackScale, numberControl } from "./number.ts";
+import { counted, fallbackScale, numberControl } from "./number.ts";
 import { expressionIcon, icon, propertyIcon, componentIcon, shapeIcon } from "./icons.ts";
 
 // ---------------------------------------------------------------- pure
@@ -401,7 +401,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
           label: `${name} ${key}`,
           key: `${name}:${key}`,
           value,
-          scale: fallbackScale(value, knob.min, knob.max, time),
+          scale: counted(fallbackScale(value, knob.min, knob.max, time), knob.whole),
           head: [el("span", "num-name", time ? `${key} (s)` : key)],
           home: typeof knob.default === "number" ? knob.default : undefined,
           set: (v) => {

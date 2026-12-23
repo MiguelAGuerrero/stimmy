@@ -12,7 +12,7 @@ import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
 import { freshRack, useOf, type Defaults } from "./links.ts";
 import { isState, tidied } from "./motion-links.ts";
-import { numberControl } from "./number.ts";
+import { counted, numberControl } from "./number.ts";
 
 /** Its card and its links (`.state-card` in web/index.html). */
 export const STATE_COLOUR = "#e58cff";
@@ -112,7 +112,7 @@ export function createStates(hooks: StatesHooks): States {
       label: `${rack}: ${turn.label}`,
       key: `${rack}:${turn.knob}`,
       value: at,
-      scale: { min: number.min, max: number.max },
+      scale: counted({ min: number.min, max: number.max }, number.whole),
       home: turn.at,
       head: [el("span", "state-unit", number.unit)],
       set: (value, final) => {

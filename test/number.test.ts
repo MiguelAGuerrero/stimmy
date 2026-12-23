@@ -2,7 +2,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decimalsFor, fallbackScale, fineFactor, fromFraction, rounded, toFraction } from "../web/ui/number.ts";
+import { arrowStep, counted, decimalsFor, fallbackScale, fineFactor, fromFraction, rounded, toFraction } from "../web/ui/number.ts";
+import { LIBRARY } from "../src/library/index.ts";
 
 test("a straight track maps a value to its share and back, held to the ends", () => {
   const scale = { min: 20, max: 160 };
@@ -38,4 +39,23 @@ test("a number with no range of its own starts in the middle of its track", () =
   assert.deepEqual(fallbackScale(0.25), { min: 0, max: 1 });
   assert.deepEqual(fallbackScale(4.5, 0.1), { min: 0.1, max: 9 });
   assert.deepEqual(fallbackScale(4.5, 0.1, 20, true), { min: 0.1, max: 20, log: true });
+});
+
+test("a count takes whole numbers only, on any track", () => {
+  const few = counted({ min: 1, max: 5 }, true);
+  assert.equal(decimalsFor(few), 0);
+  for (let k = 0; k <= 50; k++) assert.ok(Number.isInteger(rounded(fromFraction(k / 50, few), few)));
+  assert.equal(rounded(4.6, few), 5);
+  assert.equal(rounded(4.6, counted({ min: 1, max: 5 }, undefined)), 4.6);
+});
+
+test("an arrow key moves a count by one at least", () => {
+  const next = (value: number, scale: { min: number; max: number; whole?: boolean }) => rounded(fromFraction(toFraction(value, scale) + arrowStep(false, scale), scale), scale);
+  assert.equal(next(3, counted({ min: 1, max: 40 }, true)), 4);
+  assert.equal(next(300, counted({ min: 0, max: 1000 }, true)), 310);
+});
+
+test("what is drawn to a whole number says it is a count", () => {
+  for (const [kind, key] of [["polygon", "sides"], ["free", "corners"], ["form", "points"], ["voice", "wave"]] as const) assert.equal(LIBRARY.components![kind]!.properties[key]!.whole, true, `${kind}.${key}`);
+  assert.equal(LIBRARY.effects!.kaleidoscope!.properties.folds!.whole, true);
 });

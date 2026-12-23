@@ -454,6 +454,8 @@ export interface Knob {
   readonly max?: number;
   /** It goes round, as an angle does: a motion may take it on for ever (where a ring starts). */
   readonly wraps?: boolean;
+  /** A count: whole numbers only. */
+  readonly whole?: boolean;
 }
 
 /** A page of knobs: a component's. */
@@ -499,6 +501,7 @@ export function knobPages(live: LiveEntity, registry: Registry, everyPlace = fal
         ...(property.about === undefined ? {} : { about: property.about }),
         ...(property.range === undefined ? {} : { min: property.range.min, max: property.range.max }),
         ...(property.wraps === true ? { wraps: true } : {}),
+        ...(property.whole === true ? { whole: true } : {}),
       });
     }
     return { component, kind: use.kind, knobs };
@@ -512,6 +515,7 @@ export function effectKnobs(definition: EntityDefinition, registry: Registry): K
       property: `${effect}.${key}`, component: effect, label: property.label ?? key, type: property.type, rest: property.rest,
       ...(property.range === undefined ? {} : { min: property.range.min, max: property.range.max }),
       ...(property.wraps === true ? { wraps: true } : {}),
+      ...(property.whole === true ? { whole: true } : {}),
     })));
 }
 
