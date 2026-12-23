@@ -4003,6 +4003,18 @@ Checked: type check, tests (8 new), build, bench (the same nodes). On an emulate
 
 Checked: type check, tests (7 new, each scene doing what it is there to show), build, bench. On an emulated iPhone 13: each scene tapped, held and dragged, its voice's level read at the speakers, and opened in Edit. Not tried on a real phone.
 
+### 320. The pad keeps one layout
+
+The owner: the pad in Play should be divided to include the effects in use, "so that we have a consistent surface and we don't shift layouts". Until now Roll's and Echo's settings came up over the scene as each was turned on (step 192), covering up to 98 px of it.
+
+- The pad has three parts, each always in its place: the zones, the effects (a row for Roll and one for Echo: its button, then its settings), and the foot (Sound, Loop, Mix, Edit). Nothing appears, leaves or moves as an effect comes on or another zone is played (`.pad-fx`, `web/ui/looper.ts`).
+- The rows are those of the zone in hand. A setting is lit when it is on, underlined when it is what the effect would come on with. Touched while the effect is off, it turns it on, so set.
+- The pad's size is as it was, so the zones gave up the room: two rows of them show on a phone, and more than six things scroll. A row of zones is at least 48 px tall, from 64.
+- Folded, the pad is still one row of buttons, Roll and Echo among them.
+- On a phone on its side, the room kept at the pad's top for the settings goes to the zones.
+
+Checked: type check, tests, build. In a headless browser, as an iPhone 13 upright and on its side and as a desktop: the pad's parts measured with nothing, Roll, and Roll and Echo on, the same each time; a setting, a tap and a hold on the effects. Four and eight zones by layout only. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

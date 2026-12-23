@@ -13,10 +13,12 @@
 //                  Echo    the same echo, each weaker
 //                tapped, the effect stays on it until tapped again; held, only
 //                while held, on every zone played meanwhile too. Either way it
-//                is heard at once: the zone plays if nothing on it does. Its
-//                settings float over the pad as pictures to scale (a roll's
-//                rate; an echo's gap and fade), heard as each is touched. Each
-//                zone keeps its own, drawn on it, lit at each repeat
+//                is heard at once: the zone plays if nothing on it does. Each
+//                has a row of the pad, always there, so nothing moves as it
+//                comes on: its button, then its settings as pictures to scale
+//                (a roll's rate; an echo's gap and fade). A setting touched
+//                gives the zone the effect so set, and is heard. Each zone
+//                keeps its own, drawn on it, lit at each repeat
 //   ● Loop       tapped (or held), what is played is caught, each zone's loop
 //                drawn on it as it would close now; tapped again (or let go),
 //                each zone played loops on its own, fitted to the beat. The
@@ -279,20 +281,26 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const emptyPad = el("div", "pad-empty");
   emptyPad.append(...(hooks.empty ?? []));
   const mods = el("div", "pad-mods");
-  /** The settings of what is on the zone in hand: a row each for Roll and Echo, over the scene, so the zones never move. */
-  const settings = el("div", "pad-set");
-  settings.hidden = true;
-  const modButton = (name: string, text: string, label: string) => {
+  /** The effects' part of the pad: a row each for Roll and Echo, whatever is on, so neither the zones nor the scene ever move. */
+  const effects = el("div", "pad-fx");
+  const modButton = (into: HTMLElement, name: string, text: string, label: string) => {
     const it = el("button", `pad-mod ${name}`);
     it.innerHTML = `<i></i><span>${text}</span>`;
     it.setAttribute("aria-label", label);
     it.setAttribute("aria-pressed", "false");
-    mods.append(it);
+    into.append(it);
     return it;
   };
-  const loopMod = modButton("loop", "Loop", "Loop");
-  const rollMod = modButton("roll", "Roll", "Roll");
-  const echoMod = modButton("echo", "Echo", "Echo");
+  const effectRow = (kind: Kind) => {
+    const it = el("div", `pad-fx-row ${kind}`);
+    it.setAttribute("role", "group");
+    effects.append(it);
+    return it;
+  };
+  const effectRows = { roll: effectRow("roll"), echo: effectRow("echo") };
+  const loopMod = modButton(mods, "loop", "Loop", "Loop");
+  const rollMod = modButton(effectRows.roll, "roll", "Roll", "Roll");
+  const echoMod = modButton(effectRows.echo, "echo", "Echo", "Echo");
   const mixButton = el("button", "pad-mix");
   mixButton.append(icon("faders"));
   mixButton.setAttribute("aria-label", "Mix");
@@ -323,7 +331,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   } catch {
     foldedBefore = false;
   }
-  container.append(grip, emptyPad, settings, zonesBox, mods);
+  container.append(grip, emptyPad, zonesBox, effects, mods);
   fold(foldedBefore);
 
   // ---- Mix: a sheet of its own over the scene, above the pad, which stays in hand (after GarageBand's Remix FX and Koala's Perform) ----
@@ -1123,50 +1131,61 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const endRoll = effectButton(rollMod, "roll");
   const endEcho = effectButton(echoMod, "echo");
 
-  /** The settings: a chip a choice, drawn to scale; the one on lit. Set, it is heard. */
+  /**
+   * The settings: a chip a choice, drawn to scale. Made once and only redrawn,
+   * so a finger's chip stays under it. Lit, it is on the zone in hand;
+   * outlined, it is what the effect would come on with.
+   */
+  interface Choice {
+    readonly kind: Kind;
+    readonly label: string;
+    readonly picture: (last: Required<Given>) => string;
+    readonly chosen: (last: Required<Given>) => boolean;
+    readonly set: (last: Required<Given>) => Given;
+  }
+  const choices: readonly (readonly Choice[])[] = [
+    ROLLS.map((rate): Choice => ({ kind: "roll", label: `Every ${noteName(rate)}`, picture: () => rollPicture(rate), chosen: ({ roll }) => roll === rate, set: () => ({ roll: rate }) })),
+    GAPS.map((gap): Choice => ({ kind: "echo", label: `Echoes ${noteName(gap)} apart`, picture: ({ echo }) => echoPicture(gap, echo.fade), chosen: ({ echo }) => echo.gap === gap, set: ({ echo }) => ({ echo: { gap, fade: echo.fade } }) })),
+    TAILS.map((fade, i): Choice => ({ kind: "echo", label: ["Short", "Medium", "Long"][i]!, picture: ({ echo }) => echoPicture(echo.gap, fade), chosen: ({ echo }) => echo.fade === fade, set: ({ echo }) => ({ echo: { gap: echo.gap, fade } }) })),
+  ];
+  const chips = choices.flatMap((group) => {
+    const box = el("div", "pad-set-group");
+    effectRows[group[0]!.kind].append(box);
+    return group.map((choice) => {
+      const chip = el("button", "pad-set-chip");
+      chip.setAttribute("aria-label", choice.label);
+      chip.addEventListener("click", () => {
+        const zone = zoneInHand();
+        if (zone === undefined) return;
+        inHand = zone.thing.key;
+        give(inHand, choice.kind, choice.set(lastOf(inHand)));
+        audition(zone, choice.kind);
+      });
+      box.append(chip);
+      return { chip, choice };
+    });
+  });
   let settingsLook = "";
   const showSettings = () => {
     const zone = zoneInHand();
-    const what = zone === undefined ? undefined : given.get(zone.thing.key);
-    settings.hidden = what === undefined;
-    const look = what === undefined ? "" : `${zone!.thing.key}\u0000${zone!.thing.name}\u0000${what.roll} ${what.echo?.gap} ${what.echo?.fade}`;
+    const key = zone?.thing.key ?? "";
+    const on = zone === undefined ? undefined : givenNow(key);
+    const last = lastOf(key);
+    const look = `${key}\u0000${zone?.thing.name}\u0000${on?.roll !== undefined} ${on?.echo !== undefined} ${last.roll} ${last.echo.gap} ${last.echo.fade}`;
     if (look === settingsLook) return;
     settingsLook = look;
-    if (zone === undefined || what === undefined) return;
-    const key = zone.thing.key;
-    const row = (kind: Kind, groups: readonly (readonly { picture: string; label: string; on: boolean; set: Given }[])[]) => {
-      const it = el("div", `pad-set-row ${kind}`);
-      it.setAttribute("role", "group");
-      it.setAttribute("aria-label", `${zone.thing.name}'s ${kind}`);
-      for (const group of groups) {
-        const box = el("div", "pad-set-group");
-        for (const { picture, label, on, set } of group) {
-          const chip = el("button", "pad-set-chip");
-          chip.innerHTML = picture;
-          chip.setAttribute("aria-label", label);
-          chip.setAttribute("aria-pressed", String(on));
-          chip.addEventListener("click", () => {
-            give(key, kind, set);
-            audition(zone, kind);
-          });
-          box.append(chip);
-        }
-        it.append(box);
+    for (const kind of KINDS) effectRows[kind].setAttribute("aria-label", zone === undefined ? kind : `${zone.thing.name}'s ${kind}`);
+    for (const { chip, choice } of chips) {
+      const chosen = zone !== undefined && choice.chosen(last);
+      const picture = choice.picture(last);
+      if (chip.dataset.picture !== picture) {
+        chip.dataset.picture = picture;
+        chip.innerHTML = picture;
       }
-      return it;
-    };
-    const { roll, echo } = what;
-    settings.replaceChildren(
-      ...(roll === undefined ? [] : [row("roll", [ROLLS.map((rate) => ({ picture: rollPicture(rate), label: `Every ${noteName(rate)}`, on: rate === roll, set: { roll: rate } }))])]),
-      ...(echo === undefined
-        ? []
-        : [
-            row("echo", [
-              GAPS.map((gap) => ({ picture: echoPicture(gap, echo.fade), label: `Echoes ${noteName(gap)} apart`, on: gap === echo.gap, set: { echo: { gap, fade: echo.fade } } })),
-              TAILS.map((fade, i) => ({ picture: echoPicture(echo.gap, fade), label: ["Short", "Medium", "Long"][i]!, on: fade === echo.fade, set: { echo: { gap: echo.gap, fade } } })),
-            ]),
-          ]),
-    );
+      chip.disabled = zone === undefined;
+      chip.classList.toggle("next", chosen);
+      chip.setAttribute("aria-pressed", String(chosen && on?.[choice.kind] !== undefined));
+    }
   };
   mixButton.addEventListener("click", () => {
     const ring = zoneInHand()?.ring;

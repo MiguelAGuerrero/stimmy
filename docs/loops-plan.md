@@ -266,6 +266,8 @@ How it works:
 - **Roll and Echo:** held, they act on the zones played meanwhile: their live acts and their loops (`fx.rollOnly`, `fx.echoOnly` in `web/sources/fx.ts`). Held with nothing played, or latched by a tap, they act on everything.
   **As built (step 151):** a tap no longer latches them on everything. It arms them: each zone tapped then keeps Roll or Echo, on that zone only, until tapped again while armed (a hint bar has All and Done; the zone shows ⟳ or ◌; the button says "on 2"). Held, they act as before. A sound kept rolling rolls while its zone is pressed. Loading another kit drops what was kept.
   **As built (step 192):** no arming. They act on the zone in hand (the one played last), are heard as they are set, and each zone has its own rate, gap and tail, set on pictures over the pad. Held, they are on that zone and those played meanwhile; everything at once is Mix's. ● Loop draws each ring as it is caught.
+
+  **As built (step 320):** the settings have rows of their own in the pad, always there, rather than coming up over the scene.
 - **The ring:** a looping zone shows its loop as a ring at its right, the playhead going round. Dragged across, speed in steps from ½ to ×2; up and down, strength (10% to 100%, the loop's `gain`). Dragged down below the zone, its loop echoes out, and the zone offers Undo for 6 seconds. Tapped, it mutes. The badge says the length, or what is bent. Keys: arrows bend it, Enter mutes, Delete lets it go.
 - Halving, doubling, fades, trigs and stems stay in Mix.
 

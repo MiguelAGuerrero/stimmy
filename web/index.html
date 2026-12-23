@@ -832,7 +832,7 @@
         padding: 8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
         background: linear-gradient(#0b0c1200, #0b0c12e6 24px); user-select: none; -webkit-user-select: none; }
       #looper[hidden], #looper [hidden] { display: none !important; }
-      @media (max-height: 500px) { #looper { left: auto; top: 0; width: min(46vw, 420px); height: auto; padding-top: calc(60px + env(safe-area-inset-top)); background: linear-gradient(90deg, #0b0c1200, #0b0c12e6 24px); } }
+      @media (max-height: 500px) { #looper { left: auto; top: 0; width: min(46vw, 420px); height: auto; padding-top: calc(8px + env(safe-area-inset-top)); background: linear-gradient(90deg, #0b0c1200, #0b0c12e6 24px); } }
       /* Nothing on the pad yet: two cards in its middle, a way to fill it each (ui/bring-cards.ts). */
       #looper > .pad-empty { flex: 1 1 0; }
       .pad-empty { min-height: 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 6px; }
@@ -847,21 +847,24 @@
       :is(.pad-empty, .empty-cards) > .bring-card:active { background: #1a1d2e; border-color: var(--accent); }
       @media (max-height: 500px) { .pad-empty > .bring-card { height: min(100%, 128px); } .pad-empty > .bring-card svg { margin-bottom: 4px; } }
       /* Room on the right for the scroll bar, so it never lies over the zones (the owner's report, step 151). */
-      .pad-zones { display: grid; grid-template-columns: repeat(var(--zone-columns, 2), minmax(0, 1fr)); grid-auto-rows: minmax(64px, 1fr); gap: 8px; align-content: stretch; padding-right: 10px; scrollbar-gutter: stable; }
+      .pad-zones { display: grid; grid-template-columns: repeat(var(--zone-columns, 2), minmax(0, 1fr)); grid-auto-rows: minmax(48px, 1fr); gap: 8px; align-content: stretch; padding-right: 10px; scrollbar-gutter: stable; }
       /* What a zone is given (its roll, its echo), drawn on it to scale: each lit as it repeats. */
       .zone-marks { position: absolute; left: 12px; bottom: 9px; display: flex; gap: 6px; pointer-events: none; }
       .zone-mark { width: 26px; height: 13px; color: #c3c8ff; opacity: 0.6; }
       .zone-mark[hidden] { display: none; }
       :where(.zone-mark, .pad-mod i, .pad-set-chip, .fx-pad) svg { display: block; width: 100%; height: 100%; fill: currentColor; }
       .pad-zone.in-hand:not(.rec, .live) { border-color: #8f96ff; }
-      /* The settings of what the zone in hand is given: over the scene, just above the pad, so the zones never move under a finger. */
-      .pad-set { position: absolute; z-index: 3; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); bottom: calc(100% + 6px); display: flex; flex-direction: column; gap: 6px; }
-      @media (max-height: 500px) { .pad-set { bottom: auto; top: calc(8px + env(safe-area-inset-top)); } }
-      .pad-set-row { display: flex; gap: 10px; }
-      .pad-set-group { flex: 4; min-width: 0; display: flex; border: 1px solid #3a3f6c; border-radius: 12px; background: #0b0c12e6; overflow: hidden; }
+      /* The effects' part of the pad: Roll's row and Echo's, always there and of one size, so nothing moves as one comes on. */
+      .pad-fx { flex: none; display: flex; flex-direction: column; gap: 6px; }
+      .pad-fx-row { display: flex; gap: 8px; min-width: 0; }
+      .pad-fx-row > .pad-mod { flex: 0 0 60px; min-height: 44px; gap: 3px; }
+      .pad-set-group { flex: 4; min-width: 0; display: flex; border: 1px solid #262a3d; border-radius: 12px; background: #0b0c12e6; overflow: hidden; }
       .pad-set-group + .pad-set-group { flex: 3; }
       .pad-set-chip { flex: 1; min-width: 0; height: 44px; padding: 13px 7px; background: none; border: 0; border-radius: 0; color: #8a8fa8; }
-      .pad-set-chip[aria-pressed="true"] { background: #343a80; color: #fff; }
+      /* What the effect would come on with, while it is off. */
+      .pad-set-chip.next { color: #d8d8e0; box-shadow: inset 0 -2px #8f96ff88; }
+      .pad-set-chip[aria-pressed="true"] { background: #343a80; color: #fff; box-shadow: none; }
+      .pad-set-chip:disabled { opacity: 0.4; }
       .pad-zone { position: relative; min-width: 0; border-radius: 16px; background: #12131cd9; border: 1px solid #262a3d; color: #e4e6f0; touch-action: none; outline: none; overflow: hidden;
         transition: background 0.12s, border-color 0.12s, box-shadow 0.12s; -webkit-touch-callout: none; }
       .pad-zone:focus-visible { box-shadow: 0 0 0 2px #8f96ff; }
@@ -915,11 +918,16 @@
       .pad-mod.held { background: #343a80; border-color: #d0d4ff; box-shadow: 0 0 18px #8f96ff66; }
       .pad-mod.loop.held { background: #3a1219; border-color: #ff5c6c; box-shadow: 0 0 18px #ff5c6c66; }
       .pad-mix { flex: none; width: 42px; padding: 0; min-height: 50px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 18px; }
-      /* The grip (ui/looper.ts): the zones fold away, the row of modifiers staying, and the scene takes the room. */
+      /* The grip (ui/looper.ts): the zones and the effects' settings fold away, the buttons staying in one row, and the scene takes the room. */
       .pad-grip { flex: none; align-self: center; width: 96px; height: 28px; margin: -11px 0 -7px; padding: 0; background: none; border: 0; display: grid; place-items: center; }
       .pad-grip::before { content: ""; width: 40px; height: 5px; border-radius: 3px; background: #8a90a8; opacity: 0.7; }
       #looper.folded { height: auto; top: auto; background: linear-gradient(#0b0c1200, #0b0c12cc 16px); }
-      #looper.folded :is(.pad-zones, .pad-empty, .pad-set) { display: none !important; }
+      #looper.folded :is(.pad-zones, .pad-empty, .pad-set-group) { display: none !important; }
+      #looper.folded { flex-flow: row wrap; justify-content: center; }
+      #looper.folded .pad-grip { margin-inline: calc(50% - 48px); }
+      #looper.folded .pad-fx { flex-direction: row; gap: 8px; }
+      #looper.folded .pad-fx-row > .pad-mod { flex-basis: 48px; min-height: 50px; }
+      #looper.folded .pad-mods { flex: 1 1 0; min-width: 0; }
       .pad-edit { flex: none; min-width: 44px; min-height: 50px; padding: 0 6px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 13px; }
       body[data-mode="play"] #topbar { display: none; }
       .pad-mix.on { border-color: #8f96ff; box-shadow: 0 0 10px #8f96ff55; }
