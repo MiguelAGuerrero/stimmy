@@ -360,7 +360,12 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       setOpen(folder.dataset.id, true);
       refresh();
     }
-    if (card.open) return void requestAnimationFrame(() => reveal(card));
+    // Drawn again before the next frame, as an edit may, it is another element.
+    const shown = () => container.querySelector<HTMLElement>(`details.behaviour[data-behaviour="${CSS.escape(behaviour)}"]`);
+    if (card.open) return void requestAnimationFrame(() => {
+      const now = shown();
+      if (now !== null) reveal(now);
+    });
     card.addEventListener("toggle", () => requestAnimationFrame(() => reveal(card)), { once: true });
     card.open = true;
   };
