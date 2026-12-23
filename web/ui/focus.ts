@@ -58,7 +58,7 @@ import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, icon, type IconName } from "./icons.ts";
 import { amountOf, linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { playedIn, withMotion } from "../parts.ts";
-import { fallbackScale, heldIn, numberControl } from "./number.ts";
+import { counted, fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
 import type { StatesAt } from "./states.ts";
 import { PLAYED_MOTIONS, playedSection, playing, withPlayed, type Heard } from "./reach.ts";
@@ -1247,7 +1247,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       // Opened from a state that turns it on, it is under that state: ‹ goes back there.
       const from = open.name === MOTIONS && via !== undefined && via.rack === valued ? hooks.stateName(via.state) : undefined;
       const states: Crumb = { label: STATES, to: focus, section: STATES };
-      if (from !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { ...states, label: from, value: via!.state }, { label: valued! }]));
+      if (from !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { ...states, label: from, value: via!.state }, { label: valued === from ? "settings" : valued! }]));
       if (open.name === MOTIONS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: MOTIONS, to: focus, section: MOTIONS }, { label: valued }]));
       // And so is a state.
       if (open.name === STATES && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { label: hooks.stateName(valued)! }]));
@@ -1393,7 +1393,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     // One of a colour's numbers is under its colour.
     const under = inColour(it.key) ? colours.get(it.key.slice(0, -2)) : undefined;
-    head.replaceChildren(crumbs([...trail.slice(0, -1), here, ...(under === undefined ? [] : [{ label: under.label, to: focus, section: name, value: it.key.slice(0, -2) }]), { label: it.label }]));
+    // A level named for its one value (a layout's "how many") says it once.
+    const same = under === undefined && here.label === it.label;
+    head.replaceChildren(crumbs([...trail.slice(0, -1), here, ...(under === undefined ? [] : [{ label: under.label, to: focus, section: name, value: it.key.slice(0, -2) }]), ...(same ? [] : [{ label: it.label }])]));
     if (found.length > 1 && under === undefined) {
       head.append(...([[-1, "back"], [1, "chev"]] as const).map(([by, face]) => {
         const to = found[(found.indexOf(it) + by + found.length) % found.length]!;
@@ -1482,7 +1484,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         label,
         value: spec.rest,
         // A wide range (a size up to 1000) narrowed to around the value.
-        scale: fallbackScale(spec.rest, min, max >= 500 ? Math.min(max, Math.max(60, Math.abs(spec.rest) * 4)) : max),
+        scale: counted(fallbackScale(spec.rest, min, max >= 500 ? Math.min(max, Math.max(60, Math.abs(spec.rest) * 4)) : max), spec.whole),
         home: kind.properties[key]?.rest ?? spec.rest,
         key: `level:${component}.${key}`,
         ...(spec.choices === undefined ? {} : { choices: spec.choices }),
@@ -1520,7 +1522,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return numberControl({
       label: "how many",
       value: count,
-      scale: fallbackScale(count, 1, Math.min(ARRANGEMENT_BUDGET, Math.max(64, count * 4))),
+      scale: counted(fallbackScale(count, 1, Math.min(ARRANGEMENT_BUDGET, Math.max(64, count * 4))), true),
       key: `focus-count:${group}/${inner.join("/")}`,
       head: [el("span", "knob-name", "how many")],
       set: (value, final) => (final || ui.live ? setLevel(group, inner, { ...level, count: Math.max(1, Math.round(value)) } as ArrangementRoot) : undefined),
@@ -2702,16 +2704,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const linked = linkable(ui(name), name);
         for (const [key, spec] of Object.entries(effectProperties(use, hooks.registry))) {
           const label = spec.label ?? key;
-          // Only the folds are counted; the rest run on.
-          const whole = use.kind === "kaleidoscope" && key === "folds";
           knobs.push(linked.row!(key, numberControl({
             label,
             value: spec.rest,
-            scale: spec.range ?? (spec.type === "angle" ? { min: -180, max: 180 } : { min: Math.min(-200, spec.rest), max: Math.max(200, spec.rest) }),
+            scale: counted(spec.range ?? (spec.type === "angle" ? { min: -180, max: 180 } : { min: Math.min(-200, spec.rest), max: Math.max(200, spec.rest) }), spec.whole),
             home: hooks.registry.effects![use.kind]!.properties[key]!.rest,
             key: `focus-effect:${name}/${key}`,
             head: [el("span", "knob-name", label)],
-            set: (value) => edit(withProperty(hooks.definition(), `${name}.${key}`, { rest: whole ? Math.round(value) : value, ...(spec.range === undefined ? {} : { range: spec.range }) })),
+            set: (value) => edit(withProperty(hooks.definition(), `${name}.${key}`, { rest: value, ...(spec.range === undefined ? {} : { range: spec.range }) })),
           })));
         }
         body.append(section("Effect", ...knobs));

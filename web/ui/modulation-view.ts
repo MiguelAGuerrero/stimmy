@@ -21,7 +21,7 @@ import type { EntityDefinition, Json, LiveEntity, Registry } from "../../src/sce
 import { oklchToHex, hexToOklch } from "../render/colour.ts";
 import { canConnect, cellsOn, connect, disconnect, editCell, knobPages, reachedBy, writeAt, type Cell, type Driver, type EntityGraph, type FeedPart, type Knob, type Path } from "./entity-graph.ts";
 import { el } from "./dom.ts";
-import { fallbackScale, numberControl } from "./number.ts";
+import { counted, fallbackScale, numberControl } from "./number.ts";
 import { wordOf } from "../vocabulary.ts";
 import { icon } from "./icons.ts";
 
@@ -96,7 +96,7 @@ function withUnit(knob: Knob, value: number): string {
   if (knob.type === "length") return `${format(value)} px`;
   if (knob.type === "amount") return `${Math.round(value * 100)}%`;
   if (knob.type === "angle") return `${Math.round(value)}°`;
-  return format(value);
+  return knob.whole === true ? String(Math.round(value)) : format(value);
 }
 
 /** A colour's CSS from three values. */
@@ -409,7 +409,7 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
         const toward = numberControl({
           label: `${who}: toward`,
           value: now,
-          scale: knob.min !== undefined && knob.max !== undefined ? { min: knob.min, max: knob.max } : fallbackScale(now, Math.min(0, now)),
+          scale: counted(knob.min !== undefined && knob.max !== undefined ? { min: knob.min, max: knob.max } : fallbackScale(now, Math.min(0, now)), knob.whole),
           head: [el("span", "num-name dim", "toward")],
           set: (v) => {
             commit(editCell(live.definition, lead, { toward: v }));
@@ -544,7 +544,7 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
       const rest = numberControl({
         label: `${knob.label}: rests at`,
         value: knob.rest,
-        scale: knob.min !== undefined && knob.max !== undefined ? { min: knob.min, max: knob.max } : fallbackScale(knob.rest, Math.min(0, knob.rest)),
+        scale: counted(knob.min !== undefined && knob.max !== undefined ? { min: knob.min, max: knob.max } : fallbackScale(knob.rest, Math.min(0, knob.rest)), knob.whole),
         head: [el("span", "num-name dim", "rests at"), nowText],
         set: (v) => {
           commit(writeAt(live.definition, restPath(knob.property), v));

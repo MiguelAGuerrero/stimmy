@@ -10,7 +10,7 @@ import { componentProperties, controlName, copyCentres, copyScope, entryOf, isAr
 import { el } from "./dom.ts";
 import { withArrangement } from "./compose.ts";
 import { freshRack, useOf } from "./links.ts";
-import { numberControl } from "./number.ts";
+import { counted, numberControl } from "./number.ts";
 import type { Shape } from "../vocabulary.ts";
 
 /** Who can answer, besides everyone; and when, besides together. */
@@ -261,7 +261,7 @@ function knobs(what: Reach["who"], copies: readonly Scope[], hooks: PlayedHooks,
     return numberControl({
       label: knob,
       value,
-      scale: { min: spec.min, max, ...(spec.whole === true ? { whole: true } : {}) },
+      scale: counted({ min: spec.min, max }, spec.whole),
       home: spec.default,
       key: `reach:${key}/${knob}`,
       head: [el("span", "knob-name", knob)],

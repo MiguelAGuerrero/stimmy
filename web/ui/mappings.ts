@@ -20,7 +20,7 @@
 import { isMapping, type EntityDefinition, type LiveEntity, type MappingMode, type MappingTarget, type MappingUse, type Registry } from "../../src/scene/index.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
-import { fallbackScale, numberControl, pairControl } from "./number.ts";
+import { counted, fallbackScale, numberControl, pairControl } from "./number.ts";
 import { icon, shapeIcon, propertyIcon } from "./icons.ts";
 import { inputNames, plainName, SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { hexToOklch, hueTowards, oklchToHex } from "../render/colour.ts";
@@ -260,7 +260,7 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
           label: labelOf(knob),
           from: of[0]!.from,
           at: of[0]!.at,
-          scale: fallbackScale(Math.max(Math.abs(of[0]!.from), Math.abs(of[0]!.at)), knob.min ?? Math.min(0, of[0]!.from, of[0]!.at), knob.max),
+          scale: counted(fallbackScale(Math.max(Math.abs(of[0]!.from), Math.abs(of[0]!.at)), knob.min ?? Math.min(0, of[0]!.from, of[0]!.at), knob.max), knob.whole),
           set: (from, at) => {
             set({ ...use, targets: use.targets.map((t) => (t.to === knob.property ? { ...t, from, at } : t)) });
             return undefined;
