@@ -8,6 +8,7 @@ export * from "./expressions/index.ts";
 export * from "./components.ts";
 export * from "./corners.ts";
 export * from "./effects.ts";
+export * from "./blends.ts";
 export * from "./forms.ts";
 export * from "./entries.ts";
 export * from "./registry.ts";

@@ -26,7 +26,7 @@ const LAYERED: EntityDefinition = {
     glow: { kind: "glow", properties: { x: { rest: 1 } } },
     disc: { kind: "disc", properties: { x: { rest: 2 } } },
     ring: { kind: "ring", properties: { x: { rest: 3 } } },
-    top: { kind: "ring", layer: 9, properties: { x: { rest: 4 } } },
+    top: { kind: "ring", properties: { x: { rest: 4 } } },
   },
   properties: {},
   nodes: {},
@@ -36,13 +36,14 @@ const LAYERED: EntityDefinition = {
 
 const scene = (entities: SceneDefinition["entities"]): SceneDefinition => ({ inputs: DEFAULT_INPUTS, entities });
 
-test("draws every component as a row, by layer, then in the entity's order; a component's own layer wins", () => {
+test("draws every component as a row, back to front in the entity's order, else as they are written", () => {
   const stage = new THREE.Scene();
   const drawing = drawScene(stage);
   drawing.sync(createScene(scene({ a: { definition: LAYERED, racks: [], position: { x: 0, y: 0 } } }), LIBRARY));
   assert.equal(drawing.count, 4);
-  // Rings (1), discs (2), glows (3), then the ring put on layer 9.
-  assert.deepEqual(rows(stage, 4).map((r) => [r.kind, r.x]), [["ring", 3], ["disc", 2], ["glow", 1], ["ring", 4]]);
+  assert.deepEqual(rows(stage, 4).map((r) => [r.kind, r.x]), [["glow", 1], ["disc", 2], ["ring", 3], ["ring", 4]]);
+  drawing.sync(createScene(scene({ a: { definition: { ...LAYERED, order: ["top", "disc"] }, racks: [], position: { x: 0, y: 0 } } }), LIBRARY));
+  assert.deepEqual(rows(stage, 4).map((r) => r.x), [4, 2, 1, 3], "what the order does not name is in front");
 });
 
 test("an entity not shown is left out, and the rows stay packed", () => {
@@ -82,7 +83,7 @@ test("an entity and a template's instance never share a key: \"spark 0\" is draw
   assert.equal(drawing.count, 4, "the entity's four components; the instances are not live");
 });
 
-test("within a layer, rows follow the scene's order, and follow it again when it changes", () => {
+test("across entities, rows follow the scene's order, and follow it again when it changes", () => {
   const stage = new THREE.Scene();
   const drawing = drawScene(stage);
   const one: EntityDefinition = { ...LAYERED, components: { disc: { kind: "disc" } } };

@@ -29,7 +29,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
-import { arrangeAll, ARRANGEMENT_BUDGET, copyCentres, isMadeLink, isMadeNode, pathName, withControl, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
+import { arrangeAll, ARRANGEMENT_BUDGET, controlBlend, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlBlend, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
 import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, ownOf, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import { checkEvents, type EventRule } from "./events.ts";
@@ -278,6 +278,8 @@ export interface ComponentKind {
    * (web/audio/voices.ts), the drawing leaves it out, and it reaches nowhere.
    */
   readonly heard?: boolean;
+  /** It gives light, adding to what is beneath it; another seen kind is a body, and covers it. */
+  readonly light?: boolean;
   /** Neither drawn nor heard: a point others nest in (a pivot), with no reach. */
   readonly unseen?: boolean;
   /** Its colours, each three of its properties, "<name>.l", ".c" and ".h" (OKLCH); the first is its colour. */
@@ -342,10 +344,11 @@ export interface ComponentUse {
   /** Where its reach is measured from: the parent's centre (the default) or its edge. */
   readonly anchor?: "centre" | "edge";
   /**
-   * Where a renderer draws it among the others: higher is drawn later, over
-   * what is beneath. None: its kind's own layer. The engine does not read it.
+   * How it meets what is beneath it, with all that is nested in it: one of the
+   * registry's `blends`. None: as its kind does, a body covering, light
+   * adding. The engine does not read it (docs/layers-plan.md).
    */
-  readonly layer?: number;
+  readonly blend?: string;
   /**
    * Events of its entity that strike it: a heard component plays a note at
    * each (a voice's pluck, web/audio/voices.ts). The engine does not read it.
@@ -407,6 +410,12 @@ export interface EntityDefinition {
    * They are exposed without being listed.
    */
   readonly components?: Readonly<Record<string, ComponentUse>>;
+  /**
+   * Its components and groups, by name, back to front, where that is not the
+   * order they are written in (src/scene/layers.ts): one not named here is in
+   * front of those that are, one before its own parent behind it.
+   */
+  readonly order?: readonly string[];
   /** Blocks made many times, by name (`RepeatDefinition`): their copies come after `components`, in order. */
   readonly repeats?: Readonly<Record<string, RepeatDefinition>>;
   /**
@@ -920,6 +929,26 @@ export function withProperty(definition: EntityDefinition, name: string, propert
     if (changed !== undefined) return { ...definition, components, arrangements: { ...definition.arrangements, [use.made!]: changed } };
   }
   return { ...definition, components };
+}
+
+/** How the component `name` blends, or a group's control does, as it is written; undefined where it is as its kind does. */
+export function blendOf(definition: EntityDefinition, name: string, registry: Registry): string | undefined {
+  const use = definition.components?.[name];
+  const root = use?.made === undefined ? undefined : definition.arrangements?.[use.made];
+  return root === undefined ? use?.blend : controlBlend(use!.made!, root, name, registry);
+}
+
+/** `definition` with the component `name`, or a group's control, blended as `blend` says; undefined, as its kind does. */
+export function withBlend(definition: EntityDefinition, name: string, blend: string | undefined, registry: Registry): EntityDefinition {
+  const use = definition.components?.[name];
+  if (use === undefined) return definition;
+  const root = use.made === undefined ? undefined : definition.arrangements?.[use.made];
+  if (root !== undefined) {
+    const changed = withControlBlend(use.made!, root, name, blend, registry);
+    return changed === undefined ? definition : { ...definition, arrangements: { ...definition.arrangements, [use.made!]: changed } };
+  }
+  const { blend: _was, ...rest } = use;
+  return { ...definition, components: { ...definition.components, [name]: blend === undefined ? rest : { ...rest, blend } } };
 }
 
 /** Refuses a component nested in itself, in one not before it, or anchored without a parent. */

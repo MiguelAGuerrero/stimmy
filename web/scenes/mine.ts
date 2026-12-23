@@ -6,6 +6,7 @@
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
+import { sceneAsDrawn } from "./listed.ts";
 import { withoutPresets } from "./plain.ts";
 
 export interface MineEntry {
@@ -13,6 +14,8 @@ export interface MineEntry {
   readonly scene: SceneDefinition;
   /** When it was last changed, in ms since 1970. */
   readonly changed: number;
+  /** Kept since the list has been the order things are drawn in (listed.ts). */
+  readonly listed?: true;
 }
 
 const KEY = "stimmy.mine";
@@ -29,6 +32,7 @@ export const isMine = (name: string): boolean => /^mine-\d+$/.test(name);
  *   energy, heat, build    built into every scene until step 212 (plain.ts)
  *   the hit called beat    called tap since step 212
  *   no drag among the inputs   the defaults since step 218
+ *   an entry not `listed`  drawn by kind until step 236, its order written out (listed.ts)
  *   a pulse's height fed by its own beat   the beat's strength is heard on its own since step 216
  */
 export function broughtForward<T>(value: T): T {
@@ -69,7 +73,7 @@ export function mineScenes(): Record<string, MineEntry> {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return {};
-    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, scene: rooted(plainly(broughtForward(entry.scene))) }]));
+    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, listed: true, scene: ((scene) => (entry.listed === true ? scene : sceneAsDrawn(scene)))(rooted(plainly(broughtForward(entry.scene)))) }]));
   } catch {
     return {};
   }
@@ -121,7 +125,7 @@ export function newMine(): string {
   const labels = new Set(Object.values(all).map((entry) => entry.label));
   let k = 1;
   while (labels.has(`Scene ${k}`)) k++;
-  keep({ ...all, [`mine-${n}`]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now() } });
+  keep({ ...all, [`mine-${n}`]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now(), listed: true } });
   return `mine-${n}`;
 }
 
@@ -130,7 +134,7 @@ export function saveMine(name: string, scene: SceneDefinition): string | undefin
   const all = mineScenes();
   const was = all[name];
   try {
-    keep({ ...all, [name]: { label: was?.label ?? name, scene, changed: Date.now() } });
+    keep({ ...all, [name]: { label: was?.label ?? name, scene, changed: Date.now(), listed: true } });
     return undefined;
   } catch (error) {
     return `not saved: ${error instanceof Error ? error.message : String(error)}`;

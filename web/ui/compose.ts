@@ -9,6 +9,7 @@
 
 import { isState, playedBy, tidied } from "./motion-links.ts";
 import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
+import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
 
 /** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
@@ -32,7 +33,7 @@ export function withArrangement(definition: EntityDefinition, name: string, root
   // What moves made goes too: expanding makes it afresh for the arrangements left.
   const nodes = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
   const links = definition.links.filter((link) => !isMadeLink(link, definition));
-  const { arrangements: _old, ...rest } = definition;
+  const { arrangements: _old, ...rest } = root === undefined ? unlisted(definition, new Set([name])) : definition;
   return { ...rest, components, nodes, links, ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
 }
 
@@ -83,7 +84,7 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
   const gone = goneWith(written, name);
   const rests = propertiesOfComponents(written, registry);
   const isGone = (property: string) => Object.hasOwn(rests, property) && gone.components.has(property.split(".")[0]!);
-  let definition = written;
+  let definition = unlisted(written, gone.components);
   for (const group of gone.arrangements) definition = withArrangement(definition, group, undefined);
   const components = Object.fromEntries(Object.entries(definition.components ?? {}).filter(([component]) => !gone.components.has(component)));
   const links = definition.links.filter((link) => !isGone(link.to));
@@ -245,7 +246,10 @@ export function openAsComponents(definition: EntityDefinition, name: string): En
   const arrangements = { ...(definition.arrangements ?? {}) };
   delete arrangements[name];
   const { arrangements: _old, ...rest } = definition;
-  return { ...rest, components, nodes, links, ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
+  // Its parts where it was.
+  const parts = Object.keys(components).filter((component) => definition.components![component]!.made === name);
+  const order = definition.order?.flatMap((listed) => (listed === name ? parts : [listed]));
+  return { ...rest, components, nodes, links, ...(order === undefined ? {} : { order }), ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
 }
 
 /**
@@ -434,10 +438,10 @@ function childName(made: Made): string {
   return isEntryUse(made) ? made.use : isShapeMade(made) ? made.kind : "group";
 }
 
-/** A root without where it is nested, its layer, its path and who answers it, and a way to put them back. */
+/** A root without where it is nested, its path and who answers it, and a way to put them back. */
 function unrooted(root: ArrangementRoot): { made: Made; back: (made: Arrangement | EntryUse) => ArrangementRoot } {
-  const { parent, layer, path, reach, ...made } = root;
-  return { made: made as Made, back: (next) => ({ ...next, ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) }) };
+  const { parent, path, reach, ...made } = root;
+  return { made: made as Made, back: (next) => ({ ...next, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) }) };
 }
 
 /**

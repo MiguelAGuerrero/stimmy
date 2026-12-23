@@ -38,6 +38,8 @@ const ring = (count: number, wheel: string, out: number, petal: ComponentUse, si
 });
 
 export const MANDALA_ENTITY = {
+  // The spokes behind, and the heart's light over the petals.
+  order: ["middleWheel", "innerWheel", "outerWheel", "heart"],
   components: {
     heart: { kind: "disc", properties: { radius: { rest: 20, range: { min: 4, max: 80 } }, ...colour("fill", 0.92, 0.09, 60) } },
     heartGlow: { kind: "glow", parent: "heart", anchor: "edge", properties: { strength: { rest: 0.5, maxRate: 4 }, spread: { rest: 50 }, ...colour("fill", 0.8, 0.14, 40) } },

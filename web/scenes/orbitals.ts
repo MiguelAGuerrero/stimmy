@@ -18,6 +18,8 @@ import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { colour, HELD, TAPPED, turning } from "./build.ts";
 
 export const SYSTEM = {
+  // The orbits' lines behind the sun and every planet.
+  order: ["planet 1 orbit", "planet 2 orbit", "planet 3 orbit", "sun"],
   components: {
     sun: { kind: "disc", properties: { radius: { rest: 34, range: { min: 10, max: 120 } }, ...colour("fill", 0.9, 0.12, 85) } },
     sunGlow: { kind: "glow", parent: "sun", anchor: "edge", properties: { strength: { rest: 0.3, maxRate: 4 }, spread: { rest: 22 }, ...colour("fill", 0.85, 0.16, 70) } },

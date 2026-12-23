@@ -270,6 +270,17 @@
       .focus-holding { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 2px 0 8px; }
       .focus-holding:empty { display: none; }
       .focus-cell-card { position: relative; display: grid; }
+      /* What is in front of what (docs/layers-plan.md): one column, front first, each with a grip and how it blends. */
+      .focus-holding.layered { grid-template-columns: minmax(0, 1fr); }
+      .focus-holding.layered .focus-cell-card:has(.card-grip) { grid-template-columns: 40px minmax(0, 1fr); }
+      .card-grip { display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--faint); touch-action: none; cursor: grab; }
+      .focus-cell-card { transition: transform 120ms; }
+      .focus-cell-card.dragged { z-index: 2; transition: none; }
+      .focus-cell-card.dragged .focus-card { border-color: var(--accent); }
+      .focus-holding .card-blend { margin-left: auto; color: var(--accent); font-size: 12px; }
+      .focus-beside .card-blend { display: none; }
+      .blend-strip { align-items: flex-start; }
+      .blend-strip .focus-pattern-rule { flex: none; align-self: auto; height: 48px; margin: 0 2px; }
       .focus-holding .focus-card { min-height: 48px; background: var(--raised); color: var(--text); }
       .focus-cell-card:has(.card-eye) .focus-card { padding-right: 44px; }
       .card-eye { position: absolute; right: 0; top: 0; bottom: 0; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--dim); }

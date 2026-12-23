@@ -79,6 +79,7 @@ const PATHS = {
   // The sound editor's toolbar (docs/mockups/sound-toolbar.html).
   undo: '<path d="M7 4L3.5 7.5 7 11"/><path d="M3.5 7.5H12a4.5 4.5 0 0 1 0 9H8"/>',
   redo: '<path d="M13 4l3.5 3.5L13 11"/><path d="M16.5 7.5H8a4.5 4.5 0 0 0 0 9h4"/>',
+  grip: '<path d="M4 7h12M4 10h12M4 13h12"/>',
   more: '<circle cx="4.5" cy="10" r="1.3" fill="currentColor"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor"/>',
   flag: '<path d="M5 17.5V3"/><path d="M5 3.5h9.5l-2.5 3.5 2.5 3.5H5" fill="currentColor" fill-opacity=".3"/>',
   magnet: '<path d="M4 3.5v6.5a6 6 0 0 0 12 0V3.5h-3.5V10a2.5 2.5 0 0 1-5 0V3.5z"/><path d="M4 7h3.5M12.5 7H16"/>',

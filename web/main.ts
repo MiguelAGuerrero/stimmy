@@ -15,6 +15,7 @@ import type { Patch, State } from "../src/core/index.ts";
 import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { drawScene } from "./render/draw.ts";
 import { createInset, type Frame } from "./render/inset.ts";
+import { createPreviews } from "./render/previews.ts";
 import { softness } from "./render/shapes.ts";
 import { createPicture, effectsNow, type EffectNow } from "./render/effects.ts";
 import { createPace } from "./render/pace.ts";
@@ -55,7 +56,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, rooted, sceneArriving, SCENES
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -259,6 +260,8 @@ let state = world.entities[selected]!.state;
 const drawing = drawScene(stage);
 /** The whole scene in small, while the view is fitted to a part. */
 const inset = createInset(stage);
+/** The scene in every blend mode, in small, while a Blend section is open. */
+const previews = createPreviews();
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
@@ -584,6 +587,13 @@ const timing = { step: 0, draw: 0, panel: 0, gaps: [] as number[], frames: 0, sk
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  const before = timing.frames;
+  const drawn = needsDraw;
+  advance(now);
+  previews.tick(renderer, world, notHidden, drawn || timing.frames !== before);
+}
+
+function advance(now: number): void {
   // Paused: nothing steps and the hand is not read, so a touch waits for play;
   // the picture is still redrawn when it needs to be. A step asked for runs one STEP.
   const stepping = transport.paused && transport.takeStep();
@@ -600,7 +610,7 @@ function frame(now: number): void {
       drawInset();
       voices.sync(world, heardInScene);
       hearHint.hidden = !voices.waiting;
-      picture.render(stage, camera, rootEffects(), drawing.lit);
+      picture.render(stage, camera, rootEffects(), drawing);
       markSelection();
       showData(0);
     }
@@ -617,7 +627,7 @@ function frame(now: number): void {
   if (!changed && (resting || isSceneSettled(world))) {
     resting = true;
     // Trails left by what has stopped go on fading; nothing else is done.
-    if (picture.fading && lastFrame !== undefined) picture.render(stage, camera, rootEffects(), drawing.lit, Math.min(0.1, (now - lastFrame) / 1000), true);
+    if (picture.fading && lastFrame !== undefined) picture.render(stage, camera, rootEffects(), drawing, Math.min(0.1, (now - lastFrame) / 1000), true);
     // Idle: time still passes, so the next active step is one frame long, not
     // zero (which would swallow a tap) and not the whole pause.
     lastFrame = now;
@@ -664,7 +674,7 @@ function frame(now: number): void {
   history_?.draw();
   states?.draw();
   hearHint.hidden = !voices.waiting;
-  picture.render(stage, camera, rootEffects(), drawing.lit, steps * STEP);
+  picture.render(stage, camera, rootEffects(), drawing, steps * STEP);
   markSelection();
   watchReach(now);
   looper.update();
@@ -2646,6 +2656,12 @@ focusBar = attachFocus({
     }
   },
   announce: (text) => say(text),
+  preview: (choices) => previewBlends(choices),
+  blending: () => {
+    if (inScene) return;
+    inScene = true;
+    needsDraw = true;
+  },
   remove: (name) => removeComponent(selected, name),
   chooseEntity: (name) => select(name),
   history: () => {
@@ -3723,6 +3739,25 @@ function filled(live: LiveEntity, now: Shown, places: Readonly<Record<string, Co
     boxes.push(oval === undefined ? round(place.x, place.y, place.reach) : round(oval.x, oval.y, Math.max(oval.across, oval.down)));
   }
   return boxes;
+}
+/** The Blend section's pictures: the chosen entity as each has it, each cut round what is chosen. */
+function previewBlends(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition }[]): void {
+  if (choices.length === 0) return previews.show([]);
+  const live = world.entities[selected]!;
+  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  const now = aloneOf(live.definition, focusBar?.focus ?? { at: "none" }, touchedChain, places, LIBRARY);
+  const boxes = now === undefined ? [] : filled(live, now, places);
+  const at = world.placed[selected]!;
+  const box = boxes.length === 0 ? round(0, 0, 100) : boxes.reduce(joined);
+  // The tiles' proportions, with some of what is round it.
+  const height = 1.25 * Math.max(box.bottom - box.top, ((box.right - box.left) * 100) / 128, 24);
+  const width = (height * 128) / 100;
+  const name = selected;
+  const ways = choices.map(({ canvas, definition }) => {
+    let of: EntityDefinition | undefined;
+    return { canvas, scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= expandRepeats(definition(), LIBRARY)) } } }) };
+  });
+  previews.show(ways, { left: at.x + (box.left + box.right - width) / 2, top: at.y + (box.top + box.bottom - height) / 2, width, height });
 }
 /** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
 function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {

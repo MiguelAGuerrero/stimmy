@@ -42,6 +42,7 @@ export const PLACE: Readonly<Record<string, PropertyKind>> = {
   y: { type: "length", rest: 0, label: "down", section: "transform", about: "down from the entity's centre" },
   scale: { type: "number", rest: 1, range: { min: 0, max: 10 }, section: "transform", about: "its lengths, multiplied" },
   angle: { type: "angle", rest: 0, label: "turn", section: "transform", about: "its turn in degrees, clockwise; what is nested in it turns with it" },
+  opacity: { type: "amount", rest: 1, range: { min: 0, max: 1 }, section: "appearance", about: "how much of it shows, with all that is nested in it, as one picture" },
 };
 
 /** A colour in OKLCH, one property per channel: lightness, chroma, and hue in degrees (it wraps). */
@@ -186,6 +187,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     colours: ["fill"],
     colourLabels: { fill: "colour" },
     ...ROUND,
+    light: true,
     glyph: "○",
   },
   glow: {
@@ -202,6 +204,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     colourLabels: { fill: "colour" },
     // Its light has no edge: its box is where it has faded to a third.
     ...stretched("(radius + spread)", (edge) => ({ spread: `max(${edge} - radius, 1)` })),
+    light: true,
     glyph: "✺",
   },
   line: {
@@ -222,6 +225,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       { name: "end", x: "length", y: 0, set: { length: "sqrt(x * x + y * y)" }, turn: "deg(atan2(y, x))" },
       { name: "thickness", x: "length / 2", y: "0.5 * width", set: { width: "clamp(2 * abs(y), 0.5, 200)" } },
     ],
+    light: true,
     glyph: "╱",
   },
   polygon: {

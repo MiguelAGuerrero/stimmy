@@ -17,6 +17,8 @@ import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { colour, HELD, TAPPED, turning } from "./build.ts";
 
 export const RIG = {
+  // The beams come from behind the ball, and the lights are over it.
+  order: ["stage", ...Array.from({ length: 8 }, (_, i) => `beam ${i + 1}`), "ball"],
   components: {
     ball: { kind: "disc", properties: { radius: { rest: 16 }, ...colour("fill", 0.88, 0.02, 250) } },
     // Faint, wide, so a tap anywhere on the stage is a tap on the rig.
