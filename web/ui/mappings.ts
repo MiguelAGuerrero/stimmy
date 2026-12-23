@@ -8,7 +8,7 @@
 //            Mode    set, nudge, toggle or hold
 //            glide, and for a nudge its amount
 //            To      each target with its range (a colour from one colour to
-//                    another); ✕ takes one off; + Target and Learn add one
+//                    another); a broken link takes one off; + Target and Learn add one
 //            Now     where it is in its ranges, live
 //            remove
 //

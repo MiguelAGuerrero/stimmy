@@ -9,7 +9,7 @@
 //                         Dice and Mutate, and the entry's line
 //   an arrangement        its count (fixed: worked out when the scene is made),
 //                         its stack of steps in order, each a card folded under
-//                         its head (on or off, up, down, ✕): an entry's knobs or
+//                         its head (on or off, up, down, a bin): an entry's knobs or
 //                         a set of formulas, and "only", the copies it acts on;
 //                         and what each copy holds, nested
 //   a shape               its kind and its properties' formulas

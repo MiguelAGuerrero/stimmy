@@ -3,7 +3,7 @@
 //
 //   the row    its name, its slider, its number, and a link button
 //   picking    the button pressed: the motions that suit it, as chips, under it
-//   linked     each motion that moves it, under it: how far, and ✕
+//   linked     each motion that moves it, under it: how far, and unlink
 //   ago        a link reads what drives it as it was, up to 2 seconds ago: a row
 //              under it while it does, or while its amount is being linked
 //   amount     each amount links the same way, what changes it under it, set in

@@ -3470,6 +3470,19 @@ Checked: type check, tests, build; on an emulated phone a pan, a pinch, the butt
 
 Checked: type check, tests, build; on emulated phones 568 and 664 px tall, one on its side, and a desktop: both cards open what they say. Not tried on a real phone.
 
+### Step 255: an edit to a built-in scene is kept, and fixes from the UI audit (the owner, of the audit's findings: "Keep edits, then quick fixes")
+
+- **Kept.** The first edit to a built-in scene makes a copy of the person's own, "Circle 2", with the scene's sounds and tempo, running on as it was: no reload, and the built-in one stays as made (`ownCopy` in `web/main.ts`, `copyBuiltIn` in `web/scenes/mine.ts`). Its history starts with the scene before the edit, so Undo takes the first one back. Playing, or opening, copies nothing. A copy is marked with what it is `of`, so it is not read as a scene kept before step 212.
+- **Written down.** `web/scenes/written.ts` writes a running scene as data. A repeated placement (`tile ×61`) stays one, with the edits and the move of its first copy; before, it would have been lost.
+- **Keys.** Ctrl or Cmd+Z, with Shift or Y to redo, in Edit; a field being typed in, and the Sounds panel, keep their own.
+- **Dim text.** `--faint` is `#7c83a3`, 4.4 to 5.2 to 1 on the panels, from 2.7 to 3.2. The tab bar's labels are 11 px.
+- **One meaning a symbol.** ✕ closes; a bin deletes; a broken link unlinks; a plain magnifier finds, one with a plus zooms; faders are Mix, ⋯ is a menu; ▶ plays a sound, and two arrows outward show only the scene (Play, Preview); Import is an arrow into a box.
+- **Duplicate.** In the column on the canvas, for a shape, a group and what a group's copies hold (`web/ui/duplicate.ts`). All that is in it is made again, a little to the side and just in front. A motion that is on it alone is made again too, to be changed by itself; one that moves other things as well, or a state, moves both. Where copies take turns, it goes to the next empty slot, or one more. Not offered in a component's slots, for a mask or for a filter.
+
+Not yet: undo for the sounds and tempo of a scene.
+
+Checked: type check, tests (each built-in scene copied, read back and played the same; everything in each duplicated), build; on an emulated phone and a desktop: an edit, undo, redo, the keys, a reload, the built-in scene unchanged, Duplicate in Circle and Garden, and all 11 scenes touched and played with nothing copied. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -10,7 +10,7 @@
 //                   a ring per thing that moves it (three at most, then "+n")
 //
 // Connecting is arm-then-tap: with a tile selected, every knob it can move and
-// does not shows a +. A depth is a slider; ✕ takes the link away. On a desktop
+// does not shows a +. A depth is a slider; a broken link takes it away. On a desktop
 // the three are columns, the knob pages all shown, with the matrix beside.
 //
 // Edits go through `change`, which rebuilds the entity and draws the Graph

@@ -13,7 +13,7 @@
 //               that moves it, its value now, a trace of its last seconds and
 //               its arm button. A tap opens it in place: its rest on a slider
 //               between its ends, and each link a row with its amount, either
-//               way of zero, and ✕
+//               way of zero, and unlink
 //     behaviours  a card each, shown only when opened from a link's name
 //   Mappings, Responds to, Announces   folders at the foot
 //
@@ -470,7 +470,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     });
   };
 
-  /** A behaviour's link on an opened lane: its name (a tap opens its card; held, it sets instead), its amount on a slider, and ✕. */
+  /** A behaviour's link on an opened lane: its name (a tap opens its card; held, it sets instead), its amount on a slider, and unlink. */
   const behaviourRow = (rack: string, knob: Knob, links: readonly Modulation[]): { element: HTMLElement; update: (now: LiveEntity) => void } | undefined => {
     const tag = linksOn(definition, live.racks, knob).find((t) => t.rack === rack);
     const use = racks[rack];
