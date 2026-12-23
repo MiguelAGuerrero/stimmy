@@ -3750,6 +3750,14 @@ Nothing was misplaced: a row added to the circle is listed first, in front of th
 
 Add was offered only inside a thing the scene holds, so what was added was always that thing's. At the scene's own level there is now ＋ Add beside ＋ Effect (`web/ui/focus.ts`). A scene's entities are fixed while it runs, so `addAtTop` (`web/main.ts`) keeps the scene with one more entity, an empty holder named `layer` in the middle, and opens it again on that holder with the library open (`SceneArriving.entity`). A built-in scene becomes the person's copy first, as with any edit. A holder left empty is not listed (`holdsNothing`, step 289) and is used again by the next Add. Checked at phone size in a headless browser on the Circle scene; not tried on a phone. The page is opened again, so Undo does not reach back past it. Not built: what is added at the top shown without its holder as a level between, and holders removed from the scene's data.
 
+### Step 292: several copies picked first, then changed together (the owner: "multi select doesn't seem implemented")
+
+- Step 282 had the step first and its copies touched after; this is the other way round, as the owner described it.
+- A copy of a group pressed and held in the scene (450 ms, `web/main.ts`) is the first picked (`FocusBar.pick`); each touch after it puts another in or takes it out, the picked ringed, the trail naming them (`copy 1, 4`). The focus is `applying` with `only`, the copies' numbers.
+- The drawer then offers what changes each copy (Turn and Vary; `applyStrip`'s `some`), and the one chosen is added as a step on those copies alone (`where: "i == 0 or i == 3"`), opened, its copies still changed by touch (`stepTouched`).
+- Checked on an emulated iPhone 13: cells 2×2 of four shapes, the first held, the fourth touched, `size` chosen: those two shrink.
+- Not yet: picked from the drawer's list; a value changed directly (a colour, a turn) with several picked, without a step chosen first; across nested layouts.
+
 ## Not built yet, or open
 
 | Item | Status |

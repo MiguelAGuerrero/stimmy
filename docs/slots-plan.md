@@ -96,6 +96,8 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 
 **As built** (step 282): several slots are changed together by a step with a selector: `size` and `same size` say how large what is in the rooms comes out, and a copy touched while a step is open goes into or out of those it acts on (`stepTouched`).
 
+**As built** (step 292): several copies are picked first, by a press held on one and a touch on each other, and what is then applied is one step on those alone (`FocusBar.pick`, `only`).
+
 **As built** (step 267): Add opens on layouts to start from, each a picture of its rooms; every empty room on the scene has a plus that fills it, the choices opening by it.
 
 **As built** (step 249): a slot that nothing fills is gone into as anything else is, showing what the template draws there; replacing it is an action on the canvas. A number set there fills the slot with what was drawn, marked `template`, so it reads the template's numbers still.
