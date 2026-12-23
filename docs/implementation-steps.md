@@ -3377,6 +3377,17 @@ Checked: type check, 802 tests, build. In Chromium on an emulated iPhone 13 and 
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13: an empty row made to swell in turn, kept as Trio, filled with a star, a petal and a circle, made to jump in one use, reset, put in another Trio, reloaded; the drawer the same height throughout. Not tried on a real phone. Not yet: compositions (a mandala's petals), which keep no motions; a component with no path of copies has no Played section where it is used; one slot answering another.
 
+### Step 244: one value at a time, and actions on the canvas (the owner, choosing "One value at a time" and "Edge column" from `docs/mockups/fixed-drawer.html`: "leverage the canvas as a means to disclose operations and have the drawer be specific, data-driven interactions")
+
+- **Values are tiles** (`web/ui/value-tiles.ts`). Transform, Look, Sound, Layout and a step's knobs show each number as a tile: its name, its value, how far along it is and what moves it. One touched has the drawer to itself, the last of the trail: a large slider and field, its links under it (or, unlinked, the motions to pick from), its last seconds drawn while it moves, and ‹ › to the values beside it. A driver in hand goes straight onto a tile. A handle tapped, or a link made, opens that value.
+- **Actions are a column at the canvas's left edge** (`web/ui/canvas-actions.ts`): Fill or Change, Put inside, Order, Blend, Save as component and Remove, only those that apply to what is chosen. Each level says its own (`actions`, in `web/ui/focus.ts`). Their choices open in a strip over the scene, where the tray is, and the drawer stays where it was. The column hides while a driver is in hand, and handles keep clear of it.
+- Order is one step back or forward in the strip; a card's grip still moves it any distance. Opacity, a value, is with the look, or with Transform where there is none.
+- On a wide window the drawer is shorter than it was, so the scene keeps more room.
+
+Not yet: Played, History, States and Slot keep their own layouts; adding to the scene and applying a step still list in the drawer.
+
+Checked: type check, tests, build. In Chromium on an emulated iPhone 13 and a desktop: every action, a value typed, linked and stepped through, a driver put on a tile, and the drawer the same height throughout. Not tried on a real phone.
+
 ### Step 245: a played slot takes room from its neighbours (the owner: "Proceed", to slots answering each other)
 
 - **Push**, a sixth thing a group's copies can do, in Played beside swell and jump, offered on a row and a column: the copy that answers takes as much room again as it has, and the others give way. With who set to the one touched, a touch pushes its neighbours aside; in an order, the push travels along the row. All answering alike, nothing moves, as each takes what the others give.
