@@ -3820,7 +3820,20 @@ Opened while a value was open, the Scene drawer's trail read circle › scale �
 
 `docs/mockups/inspector-retired.html`: what only the Inspector does, each given a place. The Inspector tab goes; a Motions tab lists what moves the component, each a level of its own under the trail (what plays it › the expression › what it moves, its knobs, its mappings, Keep as expression); All gains the Moving and Changed filters, Find, a live trace on each row and the advanced values folded; Graph and Timeline open from Project. Open: where Keep as expression and Remove go, since operations are not buttons in the drawer.
 
-### Step 301: Add in a group of shapes (the owner: "There's no more add button")
+### Step 301: what could move a value, under its row (the owner: "it makes more sense to have the expressions be co-located next to the link itself. It being in the canvas is a bit jarring")
+
+- **The tray is under the row whose link is pressed**, one line that swipes, no longer over the scene (step 247 had put it there). The same strip goes under a link's amount, and in the Inspector under the lane armed last (`under` in `web/ui/tray.ts`, `strip` in `web/ui/link-rows.ts` and `web/ui/inspector.ts`). It keeps its place when the row is edited, and offers only what does something to that value.
+- With the drawer at its highest, a list of values, a link opens in the list; it no longer goes to the value by itself. With the drawer at its lowest, asking for a link (a handle on the scene too) raises it to the middle.
+- A driver picked up from History or States is named in the banner over the scene, with no strip.
+- **A bug found on the way**: with the drawer left at its highest, the page did not start again ("Cannot access 'rowLinks' before initialization"): the drawer drew its list before the page had made what it reads. The list is now drawn once the page runs (`begun` in `web/ui/focus.ts`).
+
+Checked: type check, 874 tests, build. On an emulated iPhone 13 at the three heights of the drawer, and at 1400 px: a value linked, searched for, edited with the strip open, its amount linked; a handle on the scene; the Inspector's folders and lanes; a state in hand; the page started with the drawer at each height. Not tried on a phone.
+
+### Step 302: the drawer stays put under a pad or a dial (the owner: "the grid pad above is dragging the entire drawer around instead of locking in place")
+
+- **What drags itself is not a swipe.** The drawer's swipe between levels (step 285) left out sliders, colours and grips by name, and the pad and the dial of step 288 were not in the list: the drawer went aside with the finger that moved the dot, and stayed there. A touch on anything that takes every way a finger goes (`touch-action: none`) is now left to it (`dragsItself`, `web/ui/focus.ts`), so the next such control needs no name added.
+- **Checked** with touches in a headless browser as a phone: before, the pad and the dial moved the drawer 72 px and left it there; after, it does not move while the dot and the needle do; a swipe on a row still goes. Not tried on a real phone.
+### Step 303: Add in a group of shapes (the owner: "There's no more add button")
 
 A shape that holds others (the circle's disc, with its halo and glow) had no Add at its level: only the entity's and a layout's did. It has one now, beside the trail: what is added there is nested in the group (`into` on the focus bar's `adding`, the new arrangement's `parent`), listed with what the group holds, and opened. Checked at phone size in a headless browser on Circle: row ×2 added to disc, listed there, kept.
 

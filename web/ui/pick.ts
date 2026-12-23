@@ -63,7 +63,7 @@ export interface PickHooks {
   readonly changed: (on: boolean) => void;
   /** How far down the view shows, in its px: above any drawer. */
   readonly bottom: () => number;
-  /** What a touch passes through to, never a pick: the tray, whose driver answers armed lanes. */
+  /** What a touch passes through to, never a pick: a handle a driver in hand links. */
   readonly through?: (target: Node) => boolean;
 }
 

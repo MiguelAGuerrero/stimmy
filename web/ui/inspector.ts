@@ -109,6 +109,8 @@ export interface InspectorHooks {
   readonly linking?: { readonly label: string; readonly link: (component: string, property?: string) => string | undefined };
   /** The lanes armed now, and arming or disarming them: a driver tapped in the tray then links them all (docs/mockups/lanes.html, 3 and 4). */
   readonly armed?: readonly ArmTarget[];
+  /** The drivers to pick from, as a strip to put under the lane armed last (web/ui/tray.ts). */
+  readonly strip?: (row: string) => HTMLElement;
   readonly arm?: (targets: readonly ArmTarget[]) => void;
   /** Say what an edit did along the scene's top, with Undo back to `before` if given (docs/mockups/links.html). */
   readonly announce?: (text: string, before?: { readonly definition: EntityDefinition; readonly racks: readonly string[] }) => void;
@@ -1222,7 +1224,13 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     }
     for (const folder of container.querySelectorAll<HTMLElement>("section.folder[data-component]")) linkOn(folder.querySelector(".folder-head")!, folder.dataset.component!);
   }
-  if (armed.length > 0) container.classList.add("arming");
+  if (armed.length > 0) {
+    container.classList.add("arming");
+    const { component, property } = armed.at(-1)!;
+    const lane = property === undefined ? undefined : container.querySelector<HTMLElement>(`.lane[data-property="${CSS.escape(property)}"]`);
+    const row = lane ?? container.querySelector<HTMLElement>(`section.folder[data-component="${CSS.escape(component)}"] > .folder-head`);
+    if (hooks.strip !== undefined) row?.after(hooks.strip(property ?? component));
+  }
   // Learning: every lane is outlined; a tap sets it, or stops setting it.
   if (learnUse !== undefined) {
     container.classList.add("learning");
