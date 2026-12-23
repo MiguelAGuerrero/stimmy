@@ -101,3 +101,58 @@ The owner took the defaults (step 158): generators on a pad zone first, Print wa
 - **Where generators live first:** a pad zone's chain (live) or a loop's row (kept). Recommended: the zone, since a loop played back goes through its zones' chains as a DAW clip goes through its track's.
 - **Print:** wanted, or only the live view.
 - **Lookahead scheduling:** only if the measurement says the jitter is heard.
+
+## 5. Sequences from one asset (the owner: "any way of generating a sequence of events from a base asset"; a sound's phases "chopped up and then remixed")
+
+Heard side by side on one sound: `docs/mockups/sequences.html`. Sources were read for this section, except where it says otherwise.
+
+### What others do
+
+| Where | What it makes from one sound | What to take |
+|---|---|---|
+| [Simpler's Slice mode](https://musicradar.com/tuition/tech/how-to-chop-beats-with-ableton-simplers-new-slice-mode-632939) (Live) | Cut at its transients, each slice a note | Parts are notes, so any note effect works on them |
+| [Live's Arpeggiator](https://www.ableton.com/en/live-manual/12/live-midi-effect-reference/) | Order, rate, gate (above 100% overlaps), the pattern transposed by a distance each step | Pitch belongs to the step; gate above 1 |
+| [Beat Repeat](https://www.soundonsound.com/techniques/ableton-beat-repeat-plugin) (Live) | A piece caught and repeated: how much, how long, pitch and volume falling, a chance | Stutter |
+| [Bitwig's Repeats](https://www.bitwig.com/userguide/latest/operators/) | One event cut into many, bunched to one end by a curve, strength moving to an end value; Slice At Repeats makes them separate | Nearest to our fills: one object, curves over it, broken apart on request |
+| [RVRSE](https://bedroomproducersblog.com/2026/04/13/rvrse-reverb-riser/) | A one-shot reversed, reverbed and stretched to a length in beats, leading into the hit itself | A riser is made from the sound it leads to, its length in beats |
+| [Granular synthesis](https://ircam-ismm.github.io/webaudio-tutorials/scheduling/granular-synthesis.html) | Many short overlapping grains; where they read moves apart from time | Freeze and stretch; an oscillator can move where it reads |
+| [Euclidean rhythms](https://cgm.cs.mcgill.ca/~godfried/publications/banff.pdf) | k hits spread as evenly as can be over n steps | A rhythm from two numbers |
+
+Finding the phases by itself is only a suggestion: in [one study](https://mural.maynoothuniversity.ie/4098/1/ASA2012.pdf) of 36 samples, attacks' starts were found 97% of the time, the release's start 31 to 39%. So Find phases, then edges a finger can move (`docs/mockups/phases.html`).
+
+### One model
+
+Every sequence in the mockup is the same data, played by one function: **stages in a row, each a run of steps over one part of the asset.** Each step has a part, a time, a length, a strength, a pitch and a direction, and each of those follows the fills' rule (step 220): the same for every step, read off a curve across the run, or a pattern taken in turn.
+
+| Made | Part | What changes over the steps |
+|---|---|---|
+| Riser | wind-up | read forward, quickening, pitch and strength climbing, into the attack |
+| Swell | release | backwards, into the attack |
+| Stutter | attack | shorter and shorter |
+| Arp | release | pitch, in a pattern |
+| Bounce | attack | gaps and strength shrinking |
+| Euclid | attack and wind-up | a rhythm each, together |
+| Shuffle | all, cut in eight | order by chance, some backwards |
+| Freeze | a point in the release | grains, where they read swaying on an oscillator |
+| Pulse | release | strength on an oscillator that speeds up |
+| Remix | each its own | riser, stutter, arp, then a fading repeat |
+
+An **oscillator** is one more curve: it makes a sequence once something samples it, a step at a time.
+
+**Other assets.** The steps carry over; only what a part and a pitch mean changes. For a group, a part is a copy and the pitch its size, distance or colour. A recorded loop's parts are its hits. The mockup's petals play the sound's own events. Nearest built: the wave from a finger (step 208).
+
+### Set beside what is built
+
+- `web/sources/fill.ts` has when, strength and length, on curves, but its events are marks: they move the picture and are not heard.
+- `web/sources/generate.ts` has order, rate, strengths, gate and swing, heard, but over whole sounds, with no part or pitch.
+- `web/sources/slices.ts` has parts, one pad each, with nothing that plays them in turn.
+- The player takes a part, a strength and a speed (`start` in `web/audio/player.ts`), but not a direction, an end with a fade, or a time ahead; it keeps 6 voices a sound, 24 in all, too few for grains.
+
+### Recommended
+
+1. **Phases on a sound** (`docs/mockups/phases.html`), kept with it: every sequence reads them.
+2. **A sequence made into a new sound**, as the synthesizer's phrases are: rendered ahead, its recipe kept so it can be changed, its marks written from its own steps, so shapes follow it with nothing more to set. Rendering ahead also avoids the player's voices and late starts. Start with those the owner picks, with Steps, Pitch and Dice.
+3. **The same recipe over a group's copies.**
+4. **Live on the pad**: held for the riser, let go for the attack. Last, as it needs sounds started ahead on the audio clock (§3, step 4) and a player with more voices.
+
+Open: which of them are worth keeping, and whether making a new sound comes before playing live.
