@@ -82,8 +82,10 @@
       svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 
       /* The launcher (ui/launcher.ts), and nothing of the editor until it is known which of the two opens (start.ts). */
-      html:not([data-at="scene"]) body > :not(#launcher, #noStart, #opening) { display: none !important; }
-      #launcher { position: fixed; inset: 0; }
+      html:not([data-at="scene"], [data-at="over"]) body > :not(#launcher, #noStart, #opening) { display: none !important; }
+      /* Over a scene held behind it (behind.ts): the scene keeps its layout, so it is back at once. */
+      html[data-at="over"] body > :not(#launcher, #noStart, #opening) { visibility: hidden !important; }
+      #launcher { position: fixed; inset: 0; z-index: 80; background: #07070c; }
       #launcher .launch-page { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: calc(var(--s6) + env(safe-area-inset-top)) calc(var(--s4) + env(safe-area-inset-right)) calc(var(--s6) + env(safe-area-inset-bottom)) calc(var(--s4) + env(safe-area-inset-left)); }
       #launcher h1 { margin: 0 0 var(--s4); font-size: var(--t-head); }
       #launcher h2 { margin: var(--s6) 0 var(--s3); font-size: var(--t-body); font-weight: 600; color: var(--dim); }
@@ -95,12 +97,24 @@
       .launch-new .launch-still { background: var(--panel); border: 1px dashed var(--line2); color: var(--accent); }
       .launch-new .launch-still svg.icon { width: 28px; height: 28px; }
       .launch-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-title); }
+      /* One of the person's own: its name's row is a finger's height, with ⋯ at its end (Edit, Rename, Delete). */
+      .launch-own { position: relative; min-width: 0; }
+      .launch-own .launch-card { width: 100%; }
+      .launch-own .launch-name { padding-right: 40px; }
+      :is(.launch-own, .launch-new) .launch-name { line-height: 28px; }
+      #launcher .launch-more { position: absolute; right: -8px; bottom: -8px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--dim); }
+      #launcher .launch-more:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--text); }
+      .launch-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 2; min-width: 148px; padding: 6px; background: #1c1f30; border: 1px solid #3a4066; border-radius: 12px; box-shadow: 0 16px 40px #000c; }
+      #launcher .launch-menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 10px; border-radius: var(--r1); font-size: 14px; }
+      #launcher .launch-menu button:is(:hover, :focus-visible) { background: #2a2f4a; }
+      #launcher .launch-menu .launch-delete { color: #ff8c9a; }
+      .launch-field { position: absolute; left: 0; right: 0; bottom: -4px; z-index: 1; width: 100%; height: 36px; box-sizing: border-box; padding: 0 var(--s2); font: inherit; font-size: 16px; color: var(--text); background: var(--well); border: 1px solid var(--accent); border-radius: var(--r1); }
       #launcher .launch-last { display: flex; align-items: center; gap: var(--s3); box-sizing: border-box; width: 100%; max-width: 420px; padding: var(--s2) var(--s3) var(--s2) var(--s2); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r2); }
       .launch-last .launch-still { flex: none; width: 64px; border-radius: var(--r1); }
       .launch-last > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
       .launch-last b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-title); }
       .launch-last small { font-size: var(--t-label); color: var(--dim); }
-      .launch-note { display: flex; align-items: center; gap: var(--s2); min-height: 44px; margin: 0 0 var(--s4); padding: 0 var(--s3); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r2); }
+      .launch-note { position: sticky; top: calc(var(--s2) + env(safe-area-inset-top)); z-index: 3; display: flex; align-items: center; gap: var(--s2); min-height: 44px; margin: 0 0 var(--s4); padding: 0 var(--s3); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r2); }
       .launch-note span { flex: 1; min-width: 0; }
       #launcher .launch-note button { min-height: 44px; padding: 0 var(--s2); color: var(--accent); font-weight: 600; }
       /* The way back to it: in the top bar in Edit, in the scene's corner in Play. */
@@ -345,7 +359,8 @@
       /* It fills what room the drawer has, its band at the top: the row there first, those after it under it (the owner, step 283). */
       .layer-rows.scrub { position: relative; flex: none; height: calc(var(--drawer) - 124px); min-height: 100px; overflow: hidden; touch-action: none; }
       .layer-band { position: absolute; left: 0; right: 0; top: 2px; height: 44px; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: 10px; pointer-events: none; }
-      .layer-rows.scrub .layer-row { border-bottom-color: transparent; background: none; }
+      /* No line under a row: each is 44 px and no more, as the scrub counts them (`high` in ui/layers-panel.ts). */
+      .layer-rows.scrub .layer-row { border-bottom: 0; background: none; }
       .layer-rows.scrub .layer-row:not(.pointed) .layer-name { color: var(--dim); }
       .layer-rows.scrub.none .layer-row .layer-name { color: inherit; }
       .layer-band { transition: opacity 0.15s; }

@@ -77,6 +77,7 @@ web/                     the app: one consumer of the engine
   stepper.ts             the engine's clock: 120 fixed steps a second, the remainder carried
   start.ts               what the page opens: the scene its address names, or the launcher (ui/launcher.ts, step 322)
   opening.ts             what shows while a scene opens: its picture, a ring and its name, handed from the page left to the next (step 323)
+  behind.ts              the scene left open behind the launcher, held as it was, so going back and in again loads nothing (step 333)
   main.ts                the page of a scene: runs the scene, frame loop, editor wiring, debug panel
 test/                    node --test, TypeScript run directly
 bench/                   npm run bench: what a step and a frame's drawing cost, by scene and at scale

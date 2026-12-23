@@ -26,7 +26,8 @@ export interface Stills {
 }
 
 export async function createStills(registry: Registry): Promise<Stills> {
-  const renderer = new THREE.WebGPURenderer({ canvas: document.createElement("canvas"), antialias: false, alpha: false });
+  // On a canvas of its own making: three gives back the GPU context, once disposed of, of no other.
+  const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false });
   renderer.setClearColor(0x000000, 1);
   await renderer.init();
   renderer.setPixelRatio(PIXELS / ACROSS);

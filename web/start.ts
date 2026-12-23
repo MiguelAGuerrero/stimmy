@@ -14,6 +14,10 @@ try {
   if (at === "scene") await import("./main.ts");
   else {
     (await import("./ui/launcher.ts")).openLauncher(document.querySelector<HTMLElement>("#launcher")!);
+    // Gone back to by the browser, which kept the page as it was left: the scenes may have changed since.
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) location.reload();
+    });
     document.documentElement.dataset.started = "";
   }
   opened();
