@@ -3313,6 +3313,20 @@ Found while trying it: slots named by numbers alone came out of order (JavaScrip
 
 Checked: type check, 782 tests, build, bench (no scene slower). In Chromium on an emulated iPhone 13: a row filled with a ring, a circle and a star, saved, used, its slot filled with itself, edited with a swell and back, played; rules and layouts changed; a row's padding linked and played on the built site; undo; rename and delete. A glance on a desktop. Not tried on a real phone.
 
+### Step 238: a finished design put inside another, and what stopped three designs (the owner, agreeing to "fix wrapping and fixed colors first")
+
+A fresh tester made 13 designs in the slots mockup and failed at three: a parting curtain, a striped bee and a meadow with green stems. A second look found why.
+
+- **Put inside**, beside Save as component and in the Slot section: what is chosen, the whole group or a thing in it, goes into a row, any layout, a path or a component with a slot, where it is, and the next empty slot is offered (`wrappedIn`, `web/ui/compose.ts`). Its motions follow it, renamed by where it now is, and so does who answers it and in what order: any group nested in another may say (`withComponents`), as only a component's could.
+- **A set colour stays.** It did in the app already, inside a component too; a test holds it. A motion put on colour itself, `colour cycle`, still turns it.
+- **One shape fills a room of any size.** It was fitted by its scale, which stops at 10, so a tall panel came out half as high. It is now made that large itself, its scale left for what moves it.
+- **A stroke set to fill** lies along its room's longer side, as thick as the other.
+- **Oval**, a step for layouts: their rooms cut down to an oval, the tallest in the middle. A step that needs rooms is offered only where there are some.
+
+Checked: type check, tests, build. In Chromium on an emulated iPhone 13, by touch: the bee (a stack of a circle and a row cut to an oval), put inside a column; the curtain (a row of two rows, a swell on its gap), held; the meadow (a flower over a stem, put inside a row with hues); a ring rippling in turn, put inside a row, still rippling. Not tried on a real phone.
+
+Still open: what is in a room keeps its size as the room is moved by a link, so the curtain's halves slide apart rather than bunch up; who answers a group nested in another is set before it is put there.
+
 ## Not built yet, or open
 
 | Item | Status |

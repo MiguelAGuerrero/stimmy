@@ -181,3 +181,31 @@ test("a row's rooms may be what its things are long, inset by its padding, and m
   assert.match(JSON.stringify(left!.w), /-0\.5/);
   assert.equal(left!.h, 100);
 });
+
+test("a shape fills a room however small it was made, and is moved by its scale on top", () => {
+  const [tall] = seen(entity({ g: { count: 5, steps: [{ use: "row", knobs: { width: 300, height: 320, gap: 0 } }], each: { it: { use: "circle", fit: "fill" } } } }));
+  assert.deepEqual([tall!.w, tall!.h], [60, 320]);
+  const made = expandRepeats(entity({ g: { count: 1, steps: [{ use: "row", knobs: { width: 300, height: 400, gap: 0 } }], each: { it: { use: "square", fit: "fill" } } } }), registry).components!;
+  const it = Object.values(made).find((use) => use.kind === "free")!.properties as Record<string, { rest: number }>;
+  assert.equal(it.scale!.rest, 1);
+  assert.ok(it.radius!.rest > 200);
+});
+
+test("a stroke that fills its room lies along its longer side, as thick as the other", () => {
+  const lines = (use: string, knobs: Record<string, number>) => {
+    const all = expandRepeats(entity({ g: { count: 2, steps: [{ use, knobs: { width: 200, height: 300, gap: 0, ...knobs } }], each: { it: { use: "straight line", fit: "fill" } } } }), registry);
+    const places = layout(all, {}, registry);
+    return Object.entries(all.components!).filter(([, it]) => it.kind === "line").map(([name, it]) => {
+      const rest = it.properties as Record<string, { rest: number }>;
+      return [places[name]!.x, places[name]!.y, places[name]!.angle, rest.length!.rest, rest.width!.rest];
+    });
+  };
+  assert.deepEqual(lines("row", {}), [[-50, -150, 90, 300, 100], [50, -150, 90, 300, 100]]);
+  assert.deepEqual(lines("column", {})[0], [-100, -75, 0, 200, 150]);
+});
+
+test("a row cut to an oval: its rooms tallest in the middle, the same on both sides", () => {
+  const bars = seen(entity({ g: { count: 5, steps: [{ use: "row", knobs: { width: 200, height: 100, gap: 0 } }, { use: "oval" }], each: { it: { use: "circle", fit: "fill" } } } }));
+  assert.deepEqual(bars.map(({ h }) => Math.round(h)), [60, 92, 100, 92, 60]);
+  assert.deepEqual(bars.map(({ w }) => w), [40, 40, 40, 40, 40]);
+});

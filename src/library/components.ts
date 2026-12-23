@@ -213,6 +213,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       ...colour("fill", 0.812, 0.086, 258.2),
     },
     reach: "length",
+    thick: "width",
     colours: ["fill"],
     colourLabels: { fill: "colour" },
     box: { left: 0, right: "length", top: "-0.5 * width", bottom: "0.5 * width" },

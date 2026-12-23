@@ -7,6 +7,7 @@
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
 import { componentsIn, controlsOf, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, SELF, slotsOfEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type LibraryEntry, type Made, type RackDefinition, type Registry, type SceneDefinition } from "../src/scene/index.ts";
 import { blankScene, broughtForward } from "./scenes/mine.ts";
+import { rackBy } from "./ui/compose.ts";
 
 /** What a component keeps: one copy of its groups, by their names, and its motions (`SELF` where it is used). */
 export interface Part {
@@ -82,25 +83,6 @@ export function withSlots(made: Made, registry: Registry, taken = new Set<string
     return { ...it, fill: Object.fromEntries(slots.map((slot) => [slot, it.fill?.[slot] === undefined ? { slot: named(slot) } : visit(it.fill[slot]!)])) };
   };
   return visit(made);
-}
-
-/** Every string in `value` that names a thing on `from`, by `to`. */
-function reread<T>(value: T, to: (component: string) => string): T {
-  if (typeof value === "string") {
-    const dot = value.indexOf(".");
-    return (dot < 0 ? to(value) : `${to(value.slice(0, dot))}${value.slice(dot)}`) as T;
-  }
-  if (Array.isArray(value)) return value.map((item) => reread(item, to)) as T;
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, reread(inner, to)])) as T;
-}
-/** A rack with what it is on, reads and moves named by `to`; what it is made of keeps its words. */
-function rackBy(rack: RackDefinition, to: (component: string) => string): RackDefinition {
-  if (isBehaviour(rack)) {
-    const { events: _events, ...use } = rack;
-    return { ...use, on: to(use.on), moves: reread(use.moves, to), ...(use.in === undefined ? {} : { in: reread(use.in, to) }), ...(use.adds === undefined ? {} : { adds: reread(use.adds, to) }) };
-  }
-  return isMapping(rack) ? { ...rack, map: reread(rack.map, to), targets: reread(rack.targets, to) } : rack;
 }
 
 /** Whether `rack` moves `components` and nothing else, or moves nothing but is on one. */
