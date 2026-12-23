@@ -3855,11 +3855,8 @@ const playScale = (width: number, height: number): number => (phone.matches ? 1 
 function editRoom(): { width: number; height: number } {
   const box = canvas.getBoundingClientRect();
   const drawer = shell.covering();
-  const height = drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0);
-  // On a phone held upright the bar at the scene's foot has two rows (the views over the view's tools): the canvas is fitted over it, always, so nothing shifts as they come and go.
-  return { width: box.width, height: phone.matches && !sideways.matches ? Math.max(height - FOOT_ROOM, 0) : height };
+  return { width: box.width, height: drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0) };
 }
-const FOOT_ROOM = 48;
 /** The workspace round the canvas in Edit, in CSS pixels each side at most: room for the handles of what reaches its edge, and for what is past it. */
 const WORKSPACE = 48;
 /** A phone on its side, and the room kept each side of the canvas there for the controls that stand on the scene. */

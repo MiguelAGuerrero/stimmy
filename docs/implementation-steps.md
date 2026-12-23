@@ -3662,6 +3662,12 @@ Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emu
 - The list's drags and the drawer's swipes are the other way, as pages are pushed and popped: to the left goes into the row in the band, the level arriving from the right; to the right goes back out (`scrubbed` in `web/ui/layers-panel.ts`, the swipes in `web/ui/focus.ts`). The mockups (`docs/mockups/scrub.html`, `docs/mockups/views-on-canvas.html`) are as they were proposed.
 - Checked in a headless browser emulating a phone, upright and on its side: a new scene, cells 2×2 and a square in a slot, Garden and Orbitals; nothing off the scene, nothing over the column or the switch. Not tried on a real phone.
 
+### Step 279: the views and the view's tools in one line (the owner: "It seems like the pills aren't joined. They should be just one line. They're stacked on top of each other. That's not what I meant")
+
+- Step 278 put the views over the view's tools, two rows of one bar. They are one row now: the views, a line, then the tools (`.scene-nav`), in `#sceneTools`.
+- To fit across a phone held upright, the views there are their pictures alone (each still named for a screen reader and by the crumb of the view opened), and the zoom is its readout, pressed to reset, with two fingers to zoom: − and + are there only where no views are (adding, and the Sounds tab) and on wider screens. The bar is as wide as the scene whatever it holds, the tools at its right end and the eye in its corner. The room step 278 kept under the canvas (`FOOT_ROOM`) is gone with the second row.
+- Checked in a headless browser emulating a phone, upright and on its side. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

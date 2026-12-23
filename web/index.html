@@ -128,9 +128,9 @@
       /* The canvas's edge in Edit: what Play shows, dimmed beyond it; and how large the view is beside Play's (main.ts, placeEdge). */
       #sceneEdge { position: absolute; left: 0; top: 0; z-index: 1; box-sizing: border-box; border: 1px solid #ffffff33; box-shadow: 0 0 0 4000px #0d0d1599; pointer-events: none; }
       /* The view's tools, in the scene's corner: Pan (a drag moves the view, two fingers or the wheel zoom it, nothing is chosen), and the zoom, pressed to see the whole canvas again. */
-      #sceneTools { position: absolute; left: 50%; bottom: calc(var(--s2) + var(--lift, 0px)); z-index: 2; display: flex; flex-direction: column; align-items: center; max-width: calc(100% - 12px); transform: translateX(-50%); background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 20px; overflow: hidden; }
-      /* Its two compartments: the views of what is chosen over the view's own tools, one bar that keeps its place (the owner, step 278). */
-      .scene-nav { display: flex; align-items: center; height: 40px; }
+      #sceneTools { position: absolute; left: 50%; bottom: calc(var(--s2) + var(--lift, 0px)); z-index: 2; display: flex; align-items: center; max-width: calc(100% - 12px); transform: translateX(-50%); background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 20px; overflow: hidden; }
+      /* Its two compartments in one line: the views of what is chosen, a line, the view's own tools; one bar that keeps its place (the owner, steps 278 and 279). */
+      .scene-nav { display: flex; align-items: center; flex: none; height: 44px; margin-left: auto; }
       #sceneTools .scene-nav > button { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 8px; background: none; color: var(--dim); border: 0; border-radius: 0; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
       #sceneTools .scene-nav > button[hidden] { display: none; }
       #sceneTools .scene-nav > button[aria-pressed="true"] { color: var(--text); background: #2a3170; }
@@ -409,18 +409,22 @@
       .value-trace path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
       /* A level's sections, one row of buttons, each a view of its own. */
       /* The views of what is chosen, a pill by it in the scene (main.ts, placeViews; docs/mockups/views-on-canvas.html). */
-      .canvas-views { display: flex; box-sizing: border-box; max-width: 100%; height: 48px; padding: 0 6px; overflow-x: auto; border-bottom: 1px solid var(--line2); scrollbar-width: none; }
+      .canvas-views { display: flex; flex: 0 1 auto; min-width: 0; box-sizing: border-box; height: 44px; overflow-x: auto; border-right: 1px solid var(--line2); scrollbar-width: none; }
       .canvas-views::-webkit-scrollbar { display: none; }
       .canvas-views[hidden], #sceneView.listening .canvas-views { display: none; }
-      /* The column of actions ends over them. */
-      @media (min-height: 501px) { #sceneView:has(#sceneTools:not([hidden]) .canvas-views:not([hidden])):not(.listening) .canvas-actions:not(:has(~ .canvas-choices:not([hidden]))) { bottom: calc(108px + var(--lift, 0px)); } }
-      /* On a phone held upright the bar is as wide as the scene, whatever is in it, and the eye is in its corner. */
+      .canvas-views > .level-action { display: grid; place-items: center; align-content: center; gap: 3px; flex: 1 0 auto; min-width: 44px; height: 44px; padding: 0 6px; background: none; border: 0; border-radius: 0; color: var(--dim); font-size: 12.5px; }
+      /* On a phone held upright the bar is as wide as the scene, whatever is in it: the views by their pictures alone, the zoom by its readout and two fingers, and the eye in its corner. */
       @media (max-width: 799px) and (min-height: 501px) {
-        #sceneTools { left: 6px; right: 6px; max-width: none; transform: none; }
-        .canvas-views { justify-content: safe center; align-self: stretch; }
-        #sceneView:not(.bare):not(.picking):not(:has(> .canvas-choices:not([hidden]))) #sceneBare { background: none; border-color: transparent; }
+        #sceneTools { left: 6px; right: 6px; max-width: none; transform: none; padding-right: 38px; }
+        .canvas-views { flex: 1 1 0; }
+        .canvas-views > .level-action { flex: 1 1 0; min-width: 30px; max-width: 48px; padding: 0; }
+        .canvas-views > .level-action small { display: none; }
+        /* Beside the views there is no room for − and +: the readout and two fingers zoom. */
+        #sceneView:not(.listening) #sceneTools:has(.canvas-views:not([hidden])) :is(#sceneOut, #sceneIn) { display: none; }
+        #sceneTools .scene-nav > button { min-width: 36px; padding: 0 4px; }
+        #sceneTools #sceneZoom { min-width: 42px; }
+        #sceneView:not(.bare):not(.picking):not(:has(> .canvas-choices:not([hidden]))) #sceneBare { bottom: calc(var(--s2) + 2px + var(--lift, 0px)); background: none; border-color: transparent; }
       }
-      .canvas-views > .level-action { display: grid; place-items: center; align-content: center; gap: 4px; flex: none; min-width: 44px; height: 47px; padding: 0 5px; background: none; border: 0; border-radius: 0; color: var(--dim); font-size: 12.5px; }
       .canvas-views > .level-action svg { width: 18px; height: 18px; }
       .canvas-views > .level-action small { font-size: 10px; line-height: 1; letter-spacing: 0.01em; }
       .canvas-views > .level-action[aria-pressed="true"] { color: #fff; background: #2a3170; }
@@ -675,7 +679,7 @@
         .scene-nav { flex-direction: column-reverse; height: auto; background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 20px; overflow: hidden; }
         #sceneTools .scene-nav > button { width: 40px; min-width: 0; height: 36px; padding: 0; font-size: 12px; }
         /* The views along the foot there, beside the view's tools. */
-        #sceneTools .canvas-views { position: absolute; right: 48px; bottom: 0; width: max-content; max-width: calc(100vw - 200px); background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 18px; }
+        #sceneTools .canvas-views { position: absolute; right: 48px; bottom: 0; width: max-content; height: 46px; max-width: calc(100vw - 200px); background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 18px; }
         /* The view's tools stand at the right there: the eye goes to the other corner. */
         #sceneBare { right: auto; left: var(--s2); }
       }
