@@ -45,7 +45,7 @@ import { dragging, whenSettled } from "./ui/number.ts";
 import { hueTowards, oklchToHex, type Oklch } from "./render/colour.ts";
 import { bringCards } from "./ui/bring-cards.ts";
 import { attachColourPad } from "./ui/colour-pad.ts";
-import { draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
+import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
@@ -1832,7 +1832,7 @@ function drawGuides(): void {
   const column = focusBar === undefined || !focusBar.actions.isConnected || focusBar.actions.lastElementChild === null ? undefined : { right: focusBar.actions.getBoundingClientRect().right, bottom: focusBar.actions.lastElementChild.getBoundingClientRect().bottom, height: focusBar.actions.offsetHeight };
   // Nor under the bar at the foot: the view's tools, and the views over them.
   const tools = document.querySelector<HTMLElement>("#sceneTools");
-  const footRoom = tools === null || tools.offsetHeight === 0 || sideways.matches ? 66 : tools.offsetHeight + 26;
+  const footRoom = compact() ? 18 : tools === null || tools.offsetHeight === 0 || sideways.matches ? 66 : tools.offsetHeight + 26;
   const inSight = (x: number, y: number): [number, number] => {
     [x, y] = [Math.min(Math.max(x, 18), view.width - 18), Math.min(Math.max(y, 18), view.height - footRoom)];
     // Nor under the column of actions at the left.
@@ -2090,12 +2090,25 @@ function copiesOf(root: ArrangementRoot, inner: readonly string[]): readonly { r
 const BOX_OUT = { shape: 10, path: 20, pointed: 26 };
 /** The least a box is drawn, half across, in px, so its handles never sit on each other. */
 const BOX_LEAST = 30;
+/** The same in a compact view, where they are light enough to sit on the box itself: a path's just clear of its line. */
+const BOX_OUT_COMPACT = { shape: 0, path: 8 };
+const BOX_LEAST_COMPACT = 9;
+/** Narrower than this on the screen, in px, a shape's own points would cover it: only its box's handles show. */
+const OWN_LEAST = 44;
+/** A phone upright, the only one whose drawer has three heights (web/index.html). */
+const upright = window.matchMedia("(max-width: 799px) and (min-height: 501px)");
+/** Whether the scene is the little left over the drawer at its highest: what is chosen fills it, its handles light. */
+function compact(): boolean {
+  return focusBar?.tall === true && upright.matches;
+}
 /** Where a point of a box's frame is drawn: pushed out with the side it is on, so a small shape's handles are still apart; one of the shape's own, right where it is. `out` and `aside` go further down and across. */
 function boxPoint(boxed: Boxed, p: Point & { readonly own?: boolean }, out = 0, aside = 0): Point {
   const { sides, frame } = boxed;
   const push = (v: number, low: number, high: number) => {
     const half = ((high - low) / 2) * frame.scale;
-    const by = Math.max(boxed.path !== undefined ? BOX_OUT.path : boxed.handles.some((h) => h.own === true) ? BOX_OUT.pointed : BOX_OUT.shape, BOX_LEAST - half);
+    const by = compact()
+      ? Math.max(boxed.path !== undefined ? BOX_OUT_COMPACT.path : BOX_OUT_COMPACT.shape, BOX_LEAST_COMPACT - half)
+      : Math.max(boxed.path !== undefined ? BOX_OUT.path : boxed.handles.some((h) => h.own === true) ? BOX_OUT.pointed : BOX_OUT.shape, BOX_LEAST - half);
     if (p.own === true) return v * frame.scale;
     const middle = (low + high) / 2;
     if (high - low < 0.01 || Math.abs(v - middle) > (high - low) * 0.499) return v * frame.scale + (v > middle ? by : v < middle ? -by : 0);
@@ -2111,7 +2124,7 @@ function boxKey(boxed: Boxed): string {
   const n = (v: number) => v.toFixed(1);
   const tint = shape?.colour === undefined ? "" : ["l", "c", "h"].map((k) => (shape.drawn[`${shape.colour}.${k}`] ?? 0).toFixed(2)).join();
   const shown = handlesNow();
-  return `|box ${shown.set} ${shown.opacity.toFixed(2)} ${control} ${n(frame.x)} ${n(frame.y)} ${n(frame.angle)} ${frame.scale.toFixed(3)} ${Object.values(sides).map(n).join()} ${handles.map((h) => `${n(h.x)},${n(h.y)}`).join()} ${tint}`;
+  return `|box ${compact() ? "compact " : ""}${shown.set} ${shown.opacity.toFixed(2)} ${control} ${n(frame.x)} ${n(frame.y)} ${n(frame.angle)} ${frame.scale.toFixed(3)} ${Object.values(sides).map(n).join()} ${handles.map((h) => `${n(h.x)},${n(h.y)}`).join()} ${tint}`;
 }
 /** The colour of what is boxed, as it is drawn. */
 function boxColour(shape: NonNullable<Boxed["shape"]>): Oklch {
@@ -2216,10 +2229,30 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
     return Math.hypot(x - spot.x, y - spot.y) < 12;
   };
   const none = !handles.some(within);
+  const light = compact();
+  // Its own points go where they would hide it, if its box has corners to do without them.
+  const cornered = handles.some((h) => h.own !== true && Math.abs(h.x - mx) > (right - left) * 0.499 && Math.abs(h.y - my) > (bottom - top) * 0.499);
+  const boxOnly = cornered && (light || Math.min(right - left, bottom - top) * frame.scale < OWN_LEAST);
+  // Light: each edge of the box is its side's handle, all along it, and each corner a dot; without corners (a line, its ends), all of them dots.
+  const edges: Element[] = [];
+  const dots: Element[] = [];
   handles.forEach((h, k) => {
-    if (!shows("shape") || (!none && !within(h))) return;
+    if (!shows("shape") || (!none && !within(h)) || (boxOnly && h.own === true)) return;
     const [side, level] = h.own === true ? [false, false] : [Math.abs(h.x - mx) > (right - left) * 0.499 && right > left, Math.abs(h.y - my) > (bottom - top) * 0.499 && bottom > top];
     const spot = { transform: `${put(boxPoint(boxed, h))} rotate(${frame.angle.toFixed(1)})` };
+    if (light) {
+      const along = (x: number, y: number) => boxPoint(boxed, { x, y });
+      const [from, to] = !cornered ? [undefined, undefined] : side && !level ? [along(h.x, top), along(h.x, bottom)] : level && !side ? [along(left, h.y), along(right, h.y)] : [undefined, undefined];
+      if (from === undefined || to === undefined) {
+        dots.push(svg("circle", { ...spot, class: "box-hit", r: "14", "data-box": String(k) }), svg("circle", { ...spot, ...linked(String(k)), class: "box-dot", r: "3.5" }));
+        return;
+      }
+      const ends = { x1: from.x.toFixed(1), y1: from.y.toFixed(1), x2: to.x.toFixed(1), y2: to.y.toFixed(1) };
+      edges.push(svg("line", { ...ends, class: "box-edge-hit", "data-box": String(k) }));
+      // A short thicker stretch says it can be dragged, where the corners' dots leave room for one.
+      if (Math.hypot(to.x - from.x, to.y - from.y) > 36) edges.push(svg("rect", { ...spot, ...linked(String(k)), class: "box-grip", x: side ? "-1.5" : "-8", y: side ? "-8" : "-1.5", width: side ? "3" : "16", height: side ? "16" : "3", rx: "1.5" }));
+      return;
+    }
     // A corner square, a side a bar along it, a point of the shape's own round.
     const [w, high] = side && level ? [12, 12] : side ? [8, 20] : level ? [20, 8] : h.between === true ? [9, 9] : [14, 14];
     tools.append(
@@ -2227,6 +2260,8 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
       svg("rect", { ...spot, ...linked(String(k)), class: "box-handle", x: String(-w / 2), y: String(-high / 2), width: String(w), height: String(high), rx: side !== level ? "4" : side ? "3" : "7" }),
     );
   });
+  // The corners over the edges they end.
+  tools.append(...edges, ...dots);
   group.append(tools);
   return group;
 }
@@ -4330,6 +4365,8 @@ function heldIn(made: Made): string {
 }
 /** The box `r` each way about a point. */
 const round = (x: number, y: number, r: number): Box => ({ left: x - r, right: x + r, top: y - r, bottom: y + r });
+/** The kinds that are ovals within their boxes: turned, they reach less far than the box's corners. */
+const OVALS: ReadonlySet<string> = new Set(["disc", "ring", "glow"]);
 /** The boxes of everything `now` draws, from the entity's middle; an entity's of its own, from the scene's. */
 function filled(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): Box[] {
   const boxes: Box[] = [];
@@ -4341,9 +4378,10 @@ function filled(live: LiveEntity, now: Shown, places: Readonly<Record<string, Co
     }
   } else for (const name of now.members) {
     const place = places[name]!;
-    const oval = ovalAt(live, name, place, place);
-    // An oval turned any way is within a circle as wide as it is.
-    boxes.push(oval === undefined ? round(place.x, place.y, place.reach) : round(oval.x, oval.y, Math.max(oval.across, oval.down)));
+    const use = live.definition.components![name]!;
+    const kind = isUnseen(use.kind) ? undefined : componentKind(use, LIBRARY);
+    const sides = kind === undefined ? undefined : sidesOf(kind, drawnValues(name, use, kind, place, live.state.values, LIBRARY));
+    boxes.push(sides === undefined ? round(place.x, place.y, place.reach) : boundsOf(sides, place, OVALS.has(use.kind)));
   }
   return boxes;
 }
@@ -4380,9 +4418,11 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
   // The notch counts only as far as it reaches into the view: on a phone the bar over the scene is clear of it already.
   const safe = Math.max(parseFloat(getComputedStyle(document.querySelector("#safeArea")!).paddingTop) - view.top, 0);
   const drawer = shell.covering();
-  const bottom = (drawer === undefined ? view.height : Math.min(view.height, drawer.top - view.top)) - 60;
-  const [top, middle] = [safe + 48, view.width / 2];
-  const [w, h] = [Math.max(middle - 36, 24), Math.max((bottom - top) / 2 - 36, 24)];
+  // With the drawer at its highest there are no tools and no switch to keep clear of, and the handles sit on the shape: only the button at the corner.
+  const [above, below, across, down] = compact() ? [0, 0, 56, 20] : [48, 60, 36, 36];
+  const bottom = (drawer === undefined ? view.height : Math.min(view.height, drawer.top - view.top)) - below;
+  const [top, middle] = [safe + above, view.width / 2];
+  const [w, h] = [Math.max(middle - across, 24), Math.max((bottom - top) / 2 - down, 24)];
   const room: Box = { left: middle - w, right: middle + w, top: (top + bottom) / 2 - h, bottom: (top + bottom) / 2 + h };
   const boxes = filled(live, now, places);
   // What holds it carries it: a place in that, now.

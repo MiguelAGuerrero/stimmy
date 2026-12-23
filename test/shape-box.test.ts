@@ -7,7 +7,7 @@ import { COMPONENTS, cornerAt, LIBRARY, SIDE_CURVES, SIDE_HOLDS, sideOf, sideOff
 import { componentKind, controlName, evaluate, copyCentres, guideOf, isUnseen, layout, slotsOf, withProperty, arrange, controlsOf, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { createScene } from "../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
-import { draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed, sidesOf, snapped, turned, written, type Shaping } from "../web/ui/shape-box.ts";
+import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed, sidesOf, snapped, turned, written, type Shaping } from "../web/ui/shape-box.ts";
 import { spotsAt } from "../web/ui/pick.ts";
 
 const BASE: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
@@ -201,4 +201,16 @@ test("a free polygon's corner goes to the finger, stretched or not; its box size
   near(v["it.radius"]!, 200); near(v["it.stretch"]!, 1);
   v = drag("bottom right", side * 4, side * 2).next.values;
   near(v["it.radius"]!, 200); near(v["it.stretch"]!, 2);
+});
+
+test("the room a shape takes is its box's, turned; an oval's is its own, not its box's corners", () => {
+  const near = (a: object, b: object) => assert.deepEqual(Object.values(a).map((v: number) => +v.toFixed(3)), Object.values(b));
+  const tall = { left: -10, right: 10, top: -40, bottom: 40 };
+  near(boundsOf(tall, { x: 5, y: 0, angle: 0, scale: 2 }), { left: -15, right: 25, top: -80, bottom: 80 });
+  near(boundsOf(tall, { x: 0, y: 0, angle: 90, scale: 1 }), { left: -40, right: 40, top: -10, bottom: 10 });
+  const even = { left: -10, right: 10, top: -10, bottom: 10 };
+  near(boundsOf(even, { x: 0, y: 0, angle: 45, scale: 1 }), { left: -14.142, right: 14.142, top: -14.142, bottom: 14.142 });
+  near(boundsOf(even, { x: 0, y: 0, angle: 45, scale: 1 }, true), { left: -10, right: 10, top: -10, bottom: 10 });
+  // A line lies along its turn from its place.
+  near(boundsOf({ left: 0, right: 20, top: -1, bottom: 1 }, { x: 0, y: 0, angle: 90, scale: 1 }), { left: -1, right: 1, top: 0, bottom: 20 });
 });

@@ -66,6 +66,16 @@ export function sidesOf(kind: ComponentKind, drawn: Scope): Sides | undefined {
   return { left: evaluate(left, drawn), right: evaluate(right, drawn), top: evaluate(top, drawn), bottom: evaluate(bottom, drawn) };
 }
 
+/** The box, unturned, round a shape's own box put at `at`; for an `oval` within it, round that alone. */
+export function boundsOf(sides: Sides, at: { readonly x: number; readonly y: number; readonly angle: number; readonly scale: number }, oval = false): Sides {
+  const middle = turned({ x: (sides.left + sides.right) / 2, y: (sides.top + sides.bottom) / 2 }, at.angle, at.scale);
+  const a = (at.angle * Math.PI) / 180;
+  const [cos, sin] = [Math.abs(Math.cos(a) * at.scale), Math.abs(Math.sin(a) * at.scale)];
+  const [w, h] = [Math.abs(sides.right - sides.left) / 2, Math.abs(sides.bottom - sides.top) / 2];
+  const [across, down] = oval ? [Math.hypot(w * cos, h * sin), Math.hypot(w * sin, h * cos)] : [w * cos + h * sin, w * sin + h * cos];
+  return { left: at.x + middle.x - across, right: at.x + middle.x + across, top: at.y + middle.y - down, bottom: at.y + middle.y + down };
+}
+
 /** Its handles, where they are; one whose `when` is not above 0 is not there. */
 export function handlesOf(kind: ComponentKind, drawn: Scope): HandleAt[] {
   return (kind.handles ?? []).filter((h) => h.when === undefined || evaluate(h.when, drawn) > 0).map((h) => ({ name: h.name, x: evaluate(h.x, drawn), y: evaluate(h.y, drawn), ...(h.own === true ? { own: true } : {}), ...(h.between === true ? { between: true } : {}) }));

@@ -3834,6 +3834,16 @@ Checked: type check, 874 tests, build. On an emulated iPhone 13 at the three hei
 - **What drags itself is not a swipe.** The drawer's swipe between levels (step 285) left out sliders, colours and grips by name, and the pad and the dial of step 288 were not in the list: the drawer went aside with the finger that moved the dot, and stayed there. A touch on anything that takes every way a finger goes (`touch-action: none`) is now left to it (`dragsItself`, `web/ui/focus.ts`), so the next such control needs no name added.
 - **Checked** with touches in a headless browser as a phone: before, the pad and the dial moved the drawer 72 px and left it there; after, it does not move while the dot and the needle do; a swipe on a row still goes. Not tried on a real phone.
 
+### Step 303: what is chosen fills the room over the drawer at its highest, its handles light (the owner: "the preview doesn't scale well in this instance"; "the handles themselves are bigger than the actual content ... maybe just dots. Or using edges instead")
+
+A rectangle filling a row's slot was 27 px tall in the 150 px over the drawer at its highest, under handles larger than it.
+
+- **The room.** The fit kept clear of the scene's tools and the Alone switch, which are put away at that height. It no longer does there (`compact`, `aloneFrame` in `web/main.ts`).
+- **The shape's own size.** The fit measured a circle through a shape's corners, so a tall one was taken for wider and taller than it is. It is now the shape's box as turned (`boundsOf`, `web/ui/shape-box.ts`), an oval's its own. This is also what Fit and the small pictures go by.
+- **Light handles at that height.** The box sits on the shape. Its edges are dragged themselves, anywhere along them, with a short mark at the middle; its corners are dots. A line, with no corners, has dots at its ends. Turn, move and colour are as they were, beside it.
+- **A shape's own points** (each corner of a free polygon, each side's bend) are not on the scene there, nor at any height on a shape under 44 px across: they covered it. They are on the scene at the other heights, and their values in the list.
+- **Checked**: type check, 875 tests, build; in a headless browser as a phone, a rectangle (110 px tall now), circle, line, triangle, wide oval and turned polygon in a row, an edge and a corner of each dragged; the Circle and Garden scenes, on its side and on a desktop too. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
