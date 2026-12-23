@@ -3816,7 +3816,11 @@ Checked at phone size in a headless browser: in a new scene, a square in cells 2
 
 Opened while a value was open, the Scene drawer's trail read circle › scale › Inspector, though what it shows is the whole component. Its trail is now the level's, then Inspector (`trail` in `web/ui/focus.ts`): the view and the value that were open are left out. Checked at phone size in a headless browser on Circle, with scale open. Whether the Inspector stays at all is the owner's to say.
 
-### Step 300: what could move a value, under its row (the owner: "it makes more sense to have the expressions be co-located next to the link itself. It being in the canvas is a bit jarring")
+### Step 300: a mockup of the phone's drawer with the Inspector retired (proposed, not built)
+
+`docs/mockups/inspector-retired.html`: what only the Inspector does, each given a place. The Inspector tab goes; a Motions tab lists what moves the component, each a level of its own under the trail (what plays it › the expression › what it moves, its knobs, its mappings, Keep as expression); All gains the Moving and Changed filters, Find, a live trace on each row and the advanced values folded; Graph and Timeline open from Project. Open: where Keep as expression and Remove go, since operations are not buttons in the drawer.
+
+### Step 301: what could move a value, under its row (the owner: "it makes more sense to have the expressions be co-located next to the link itself. It being in the canvas is a bit jarring")
 
 - **The tray is under the row whose link is pressed**, one line that swipes, no longer over the scene (step 247 had put it there). The same strip goes under a link's amount, and in the Inspector under the lane armed last (`under` in `web/ui/tray.ts`, `strip` in `web/ui/link-rows.ts` and `web/ui/inspector.ts`). It keeps its place when the row is edited, and offers only what does something to that value.
 - With the drawer at its highest, a list of values, a link opens in the list; it no longer goes to the value by itself. With the drawer at its lowest, asking for a link (a handle on the scene too) raises it to the middle.

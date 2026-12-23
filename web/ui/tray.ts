@@ -1,5 +1,5 @@
 // The tray (docs/mockups/links.html): what could move a value, in a strip right
-// under the row whose link was pressed (step 300), never over the scene. A chip
+// under the row whose link was pressed (step 301), never over the scene. A chip
 // is a driver: the motions already on the selected entity (to share one), the
 // library's motions, the scene's inputs and the sounds. A tap links the row
 // waiting (web/main.ts). With none waiting a tap arms it, and the page

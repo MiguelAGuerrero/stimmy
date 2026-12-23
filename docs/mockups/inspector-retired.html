@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Inspector retired</title>
+<meta name="claude:search" content="An interactive phone mockup of a shape editor's drawer with its Inspector panel retired. A Motions tab lists what moves a shape and opens one motion's settings, the All tab gains Moving and Changed filters with live traces and advanced values, and Graph and Timeline move to a Project sheet. Dark interface, a pulsing circle over a drawer of tabs.">
+<style>
+  :root { --bg: #0b0c14; --panel: #12131f; --line: #262a40; --line2: #343957; --text: #e9ebf7; --dim: #8d93b3; --accent: #8d9bff; --pulse: #ff9d6b; --breath: #6bd6c2; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body { margin: 0; background: #06070c; color: var(--text); font: 14px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; overscroll-behavior: none; }
+  .steps { flex: none; width: 100%; max-width: 420px; display: flex; gap: 6px; padding: 8px; }
+  .steps button { flex: 1; height: 34px; border-radius: 17px; border: 1px solid var(--line2); background: none; color: var(--dim); font: inherit; font-size: 12px; white-space: nowrap; }
+  .steps button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #0b0c14; font-weight: 600; }
+  .phone { position: relative; width: 100%; max-width: 420px; flex: 1; min-height: 0; max-height: 800px; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }
+  .top { height: 48px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 10px; border-bottom: 1px solid var(--line); }
+  .top b { background: var(--accent); color: #0b0c14; padding: 6px 12px; border-radius: 8px; font-size: 13px; }
+  .top button { margin-left: auto; height: 34px; border-radius: 8px; border: 1px solid var(--line2); background: none; color: var(--text); font: inherit; font-size: 13px; padding: 0 12px; }
+  .top button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .scene { position: relative; flex: 1; min-height: 0; background: #0d0d15; }
+  .scene svg { position: absolute; left: 0; top: 0; width: 100%; height: 44%; }
+  .drawer { position: absolute; left: 0; right: 0; bottom: 56px; top: 44%; background: var(--panel); border-top: 1px solid var(--line2); border-radius: 18px 18px 0 0; display: flex; flex-direction: column; z-index: 2; }
+  .grab { flex: none; height: 14px; display: grid; place-items: center; } .grab i { width: 40px; height: 4px; border-radius: 2px; background: var(--line2); }
+  .trail { flex: none; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 15px; white-space: nowrap; overflow: hidden; }
+  .trail button { border: 0; background: none; padding: 6px 0; font: inherit; color: var(--accent); }
+  .trail button.here { color: var(--text); font-weight: 600; } .trail i { color: var(--dim); font-style: normal; }
+  .views { flex: none; display: flex; height: 48px; padding: 0 4px; border-bottom: 1px solid var(--line); }
+  .views button { flex: 1; position: relative; border: 0; background: none; color: var(--dim); font: inherit; display: grid; place-items: center; align-content: center; gap: 3px; padding: 0; min-width: 0; }
+  .views button[aria-pressed="true"] { color: #fff; }
+  .views button[aria-pressed="true"]::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); }
+  .views small { font-size: 10px; line-height: 1; }
+  .views svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .views em { position: absolute; top: 5px; left: calc(50% + 7px); min-width: 15px; height: 15px; border-radius: 8px; background: var(--pulse); color: #0b0c14; font-style: normal; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
+  .body { flex: 1; min-height: 0; padding: 8px 12px 16px; overflow-y: auto; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tile { border: 1px solid var(--line2); border-radius: 10px; padding: 6px 8px; border-bottom: 2px solid var(--accent); min-width: 0; }
+  .tile small { color: var(--dim); display: block; font-size: 11px; } .tile b { font-size: 15px; font-variant-numeric: tabular-nums; }
+  .tile i { display: block; height: 18px; border-radius: 5px; margin-top: 2px; }
+  h4 { margin: 12px 0 2px; font-size: 11px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; display: flex; align-items: center; gap: 6px; }
+  h4 button { margin-left: auto; border: 0; background: none; color: var(--dim); font: inherit; font-size: 11px; padding: 6px 0; text-transform: none; letter-spacing: 0; }
+  .row { display: grid; grid-template-columns: 84px 1fr 48px 30px; align-items: center; gap: 8px; min-height: 44px; border-bottom: 1px solid var(--line); }
+  .row > small { color: var(--dim); font-size: 12px; } .row > b { text-align: right; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .row.changed > small { color: var(--text); } .row.changed > small::after { content: " •"; color: var(--accent); }
+  canvas.trace { width: 100%; height: 26px; display: block; border-radius: 6px; background: #1c1f30; }
+  .link { width: 30px; height: 30px; border-radius: 15px; border: 1px solid var(--line2); background: none; color: var(--dim); display: grid; place-items: center; padding: 0; }
+  .link svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .link.on { color: var(--pulse); border-color: currentColor; }
+  .bar { display: flex; gap: 6px; align-items: center; padding-bottom: 6px; }
+  .bar button { height: 32px; border-radius: 16px; border: 1px solid var(--line2); background: none; color: var(--dim); font: inherit; font-size: 12px; padding: 0 11px; white-space: nowrap; }
+  .bar button[aria-pressed="true"] { border-color: var(--accent); color: #fff; background: #8d9bff22; }
+  .bar input { flex: 1; min-width: 0; height: 32px; border-radius: 16px; border: 1px solid var(--line2); background: #1c1f30; color: var(--text); font: inherit; font-size: 13px; padding: 0 12px; }
+  .motion { display: grid; grid-template-columns: 12px 1fr 96px 16px; align-items: center; gap: 10px; width: 100%; min-height: 56px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; padding: 0; }
+  .motion > i { width: 10px; height: 10px; border-radius: 50%; } .motion > u { color: var(--dim); text-decoration: none; font-size: 18px; }
+  .motion span { display: flex; flex-direction: column; min-width: 0; } .motion span small { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .add { width: 100%; height: 44px; margin-top: 8px; border-radius: 10px; border: 1px dashed var(--line2); background: none; color: var(--dim); font: inherit; font-size: 20px; }
+  .chain { display: flex; align-items: center; gap: 6px; padding: 4px 0 8px; }
+  .chain button { flex: 1; min-width: 0; height: 40px; border-radius: 10px; border: 1px solid var(--line2); background: #1c1f30; color: var(--text); font: inherit; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+  .chain button.mid { border-color: currentColor; } .chain i { color: var(--dim); font-style: normal; }
+  .knob { display: grid; grid-template-columns: 84px 1fr 48px; align-items: center; gap: 8px; min-height: 44px; border-bottom: 1px solid var(--line); }
+  .knob small { color: var(--dim); font-size: 12px; } .knob b { text-align: right; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .knob input { width: 100%; accent-color: var(--accent); }
+  .ops { display: flex; gap: 6px; padding-top: 10px; }
+  .ops button { flex: 1; height: 38px; border-radius: 10px; border: 1px solid var(--line2); background: none; color: var(--text); font: inherit; font-size: 13px; }
+  .tabs { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; display: flex; border-top: 1px solid var(--line); background: var(--bg); color: var(--dim); font-size: 12px; z-index: 3; }
+  .tabs span { flex: 1; display: grid; place-items: center; } .tabs span:first-child { color: var(--text); box-shadow: inset 0 2px var(--accent); }
+  .sheet { position: absolute; left: 0; right: 0; top: 48px; bottom: 56px; background: var(--panel); z-index: 4; padding: 6px 14px; overflow-y: auto; }
+  .sheet[hidden] { display: none; }
+  .item { display: flex; align-items: center; width: 100%; min-height: 48px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; padding: 0; }
+  .item u { margin-left: auto; color: var(--dim); text-decoration: none; font-size: 18px; } .item small { margin-left: auto; color: var(--dim); }
+  .item.new { color: var(--accent); }
+  .big { position: absolute; inset: 48px 0 56px; background: #0d0d15; z-index: 5; display: flex; flex-direction: column; }
+  .big[hidden] { display: none; }
+  .big header { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+  .big header button { border: 0; background: none; color: var(--accent); font: inherit; padding: 8px 0; }
+  .big canvas { flex: 1; min-height: 0; width: 100%; }
+</style>
+</head>
+<body>
+<div class="steps" id="steps" role="group" aria-label="Steps"></div>
+<div class="phone">
+  <div class="top"><b>Play</b><span>Circle</span><button id="projectButton">Project</button></div>
+  <div class="scene"><svg id="stage" viewBox="-160 -110 320 220"><circle id="glow" r="92" fill="#a8c4f5" opacity="0.12"/><circle id="halo" r="70" fill="none" stroke="#a8c4f5" stroke-width="2" opacity="0.5"/><circle id="disc" r="46" fill="#a8c4f5"/></svg></div>
+  <div class="drawer">
+    <div class="grab"><i></i></div>
+    <div class="trail" id="trail"></div>
+    <div class="views" id="views" role="tablist" aria-label="Views"></div>
+    <div class="body" id="body"></div>
+  </div>
+  <div class="sheet" id="project" hidden></div>
+  <div class="big" id="big" hidden><header><button id="back">‹ Project</button><b id="bigName"></b></header><canvas id="bigCanvas"></canvas></div>
+  <div class="tabs"><span>Scene</span><span>Sounds</span></div>
+</div>
+<script>
+// The drawer with the Inspector retired: what only it did, each given a place. One circle, two motions on its scale.
+const ICON = {
+  Transform: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
+  Shape: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>',
+  Appearance: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>',
+  Motions: '<path d="M3 12c2-7 4-7 6 0s4 7 6 0 4-7 6 0"/>',
+  States: '<circle cx="6" cy="12" r="3"/><circle cx="18" cy="12" r="3"/><path d="M9 12h6M13 10l2 2-2 2"/>',
+  All: '<path d="M6 4v16M12 4v16M18 4v16M4 9h4M10 15h4M16 8h4"/>',
+};
+const VIEWS = ["Transform", "Shape", "Appearance", "Motions", "States", "All"];
+const MOTIONS = [
+  { name: "pulse", colour: "var(--pulse)", hex: "#ff9d6b", by: "tap", moves: ["scale"], knobs: [["amount", 0.35, 0, 1], ["attack", 0.04, 0, 0.5], ["decay", 0.5, 0.05, 2]] },
+  { name: "breathing", colour: "var(--breath)", hex: "#6bd6c2", by: "always", moves: ["scale", "opacity"], knobs: [["amount", 0.08, 0, 0.5], ["every", 4, 1, 12]] },
+];
+const VALUES = [
+  ["Transform", "across", 0], ["Transform", "down", 0], ["Transform", "turn", 0], ["Transform", "scale", 1],
+  ["Shape", "size", 92], ["Shape", "round", 0],
+  ["Appearance", "hue", 215], ["Appearance", "light", 0.8], ["Appearance", "opacity", 1], ["Appearance", "stroke", 0], ["Appearance", "shadow", 0],
+  ["Advanced", "order", 2], ["Advanced", "anchor", 0.5], ["Advanced", "edge", 1], ["Advanced", "softness", 0.02],
+];
+const CHANGED = new Set(["light"]);
+const state = { view: "Transform", motion: null, filter: "all", find: "", advanced: false, sheet: false, big: null };
+const $ = (q) => document.querySelector(q);
+const h = (tag, attrs = {}, ...kids) => { const it = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === "on") it.addEventListener("click", v); else if (k === "html") it.innerHTML = v; else if (v !== false) it.setAttribute(k, v === true ? "" : v); } it.append(...kids); return it; };
+const fmt = (n) => String(Math.round(n * 100) / 100);
+
+// What plays: a tap on the scene is a hit; breathing runs by itself.
+let hit = -10, now = 0;
+const knob = (m, name) => MOTIONS[m].knobs.find((k) => k[0] === name)[1];
+function pulseAt(t) { const since = t - hit, a = knob(0, "attack"), d = knob(0, "decay"); if (since < 0) return 0; return knob(0, "amount") * (since < a ? since / Math.max(a, 0.001) : Math.max(0, 1 - (since - a) / d)); }
+function breathAt(t) { return knob(1, "amount") * Math.sin((t / knob(1, "every")) * Math.PI * 2); }
+const live = (name, t) => name === "scale" ? 1 + pulseAt(t) + breathAt(t) : name === "opacity" ? 1 - Math.max(0, -breathAt(t)) * 1.5 : VALUES.find((v) => v[1] === name)[2];
+const movers = (name) => MOTIONS.filter((m) => m.moves.includes(name));
+$("#stage").addEventListener("pointerdown", () => { hit = now; });
+
+const HISTORY = 160, past = { scale: [], opacity: [], pulse: [], breathing: [] };
+const traces = [];
+function trace(key, colour, lo, hi) { const c = h("canvas", { class: "trace" }); traces.push({ c, key, colour, lo, hi }); return c; }
+function paint({ c, key, colour, lo, hi }) {
+  const w = c.clientWidth, ht = c.clientHeight; if (w === 0) return;
+  if (c.width !== w * 2) { c.width = w * 2; c.height = ht * 2; }
+  const g = c.getContext("2d"); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, w, ht); g.strokeStyle = colour; g.lineWidth = 1.5; g.beginPath();
+  const data = past[key] ?? [];
+  if (data.length === 0) { g.moveTo(0, ht / 2); g.lineTo(w, ht / 2); g.globalAlpha = 0.35; g.stroke(); g.globalAlpha = 1; return; }
+  data.forEach((v, i) => { const x = w - (data.length - 1 - i) * (w / HISTORY), y = ht - 3 - ((v - lo) / (hi - lo)) * (ht - 6); i === 0 ? g.moveTo(x, y) : g.lineTo(x, y); });
+  g.stroke();
+}
+function frame(ms) {
+  now = ms / 1000;
+  const s = live("scale", now), o = live("opacity", now);
+  $("#disc").setAttribute("r", 46 * s); $("#disc").setAttribute("opacity", o);
+  past.scale.push(s); past.opacity.push(o); past.pulse.push(pulseAt(now)); past.breathing.push(breathAt(now));
+  for (const k in past) if (past[k].length > HISTORY) past[k].shift();
+  for (const t of traces) paint(t);
+  for (const b of document.querySelectorAll("[data-live]")) b.textContent = fmt(live(b.dataset.live, now));
+  if (state.big !== null) paintBig();
+  requestAnimationFrame(frame);
+}
+
+const LINK = '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>';
+function valueRow([, name, rest]) {
+  const by = movers(name);
+  const row = h("div", { class: "row" + (CHANGED.has(name) ? " changed" : "") }, h("small", {}, name));
+  row.append(by.length > 0 ? trace(name, by[0].hex, name === "scale" ? 0.5 : 0, name === "scale" ? 1.6 : 1.1) : trace("none", "#8d93b3", 0, 1));
+  row.append(h("b", by.length > 0 ? { "data-live": name } : {}, fmt(rest)));
+  row.append(h("button", { class: "link" + (by.length > 0 ? " on" : ""), "aria-label": "Link " + name, html: LINK, on: () => { if (by.length > 0) go({ view: "Motions", motion: MOTIONS.indexOf(by[0]) }); } }));
+  return row;
+}
+
+function go(change) { Object.assign(state, change); draw(); }
+function draw() {
+  traces.length = 0;
+  // The trail: a motion is a level of its own under Motions.
+  const trail = $("#trail"); trail.replaceChildren();
+  const crumbs = [["Circle", null], ["circle", () => go({ motion: null })]];
+  if (state.motion !== null) crumbs.push(["Motions", () => go({ motion: null })], [MOTIONS[state.motion].name, null]);
+  crumbs.forEach(([label, on], i) => { if (i > 0) trail.append(h("i", {}, "›")); trail.append(h("button", { class: i === crumbs.length - 1 ? "here" : "", on: on ?? (() => {}) }, label)); });
+  const views = $("#views"); views.replaceChildren();
+  for (const name of VIEWS) views.append(h("button", { role: "tab", "aria-pressed": String(state.view === name), on: () => go({ view: name, motion: null }), html: `<svg viewBox="0 0 24 24">${ICON[name]}</svg><small>${name}</small>${name === "Motions" ? `<em>${MOTIONS.length}</em>` : ""}` }));
+  const body = $("#body"); body.replaceChildren();
+  if (state.view === "Motions") body.append(...(state.motion === null ? motionList() : motionLevel(state.motion)));
+  else if (state.view === "All") body.append(...everything());
+  else if (state.view === "States") body.append(h("div", { class: "tiles" }, tile("calm", "on"), tile("excited", "off")));
+  else body.append(h("div", { class: "tiles" }, ...VALUES.filter((v) => v[0] === state.view).map(([, name, rest]) => tile(name, fmt(rest), name))));
+  for (const b of document.querySelectorAll("#steps button")) b.setAttribute("aria-pressed", String(b.dataset.step === step()));
+  $("#project").hidden = !state.sheet; $("#big").hidden = state.big === null; $("#projectButton").setAttribute("aria-pressed", String(state.sheet));
+}
+function tile(name, value, key) {
+  const by = key === undefined ? [] : movers(key);
+  const it = h("div", { class: "tile" }, h("small", {}, name), h("b", by.length > 0 ? { "data-live": key } : {}, value));
+  if (by.length > 0) it.style.borderBottomColor = by[0].hex;
+  return it;
+}
+function motionList() {
+  return [...MOTIONS.map((m, i) => h("button", { class: "motion", on: () => go({ motion: i }) }, h("i", { style: `background:${m.colour}` }), h("span", {}, h("b", {}, m.name), h("small", {}, `${m.by} › ${m.moves.join(", ")}`)), trace(m.name, m.hex, m.name === "pulse" ? 0 : -0.5, m.name === "pulse" ? 1 : 0.5), h("u", {}, "›"))), h("button", { class: "add", "aria-label": "Add a motion" }, "+")];
+}
+function motionLevel(i) {
+  const m = MOTIONS[i];
+  const chain = h("div", { class: "chain" }, h("button", {}, m.by), h("i", {}, "›"), h("button", { class: "mid", style: `color:${m.colour}` }, m.name), h("i", {}, "›"), h("button", {}, m.moves.join(", ")));
+  const big = trace(m.name, m.hex, m.name === "pulse" ? 0 : -0.5, m.name === "pulse" ? 1 : 0.5); big.style.height = "44px";
+  const knobs = m.knobs.map((k) => { const out = h("b", {}, fmt(k[1])); const input = h("input", { type: "range", min: k[2], max: k[3], step: (k[3] - k[2]) / 100, value: k[1], "aria-label": k[0] }); input.addEventListener("input", () => { k[1] = Number(input.value); out.textContent = fmt(k[1]); }); return h("div", { class: "knob" }, h("small", {}, k[0]), input, out); });
+  const mapped = h("div", { class: "knob" }, h("small", {}, "Mappings"), h("span", {}, m.name === "pulse" ? "key A  ·  pad 1" : ""), h("b", {}, "+"));
+  return [chain, big, ...knobs, mapped, h("div", { class: "ops" }, h("button", {}, "Keep as expression"), h("button", {}, "Remove"))];
+}
+function everything() {
+  const moving = VALUES.filter((v) => movers(v[1]).length > 0).length;
+  const bar = h("div", { class: "bar" });
+  for (const [key, label] of [["all", `All ${VALUES.length}`], ["moving", `Moving ${moving}`], ["changed", `Changed ${CHANGED.size}`]]) bar.append(h("button", { "aria-pressed": String(state.filter === key), on: () => go({ filter: key }) }, label));
+  const find = h("input", { type: "search", placeholder: "Find", "aria-label": "Find", value: state.find });
+  find.addEventListener("input", () => { state.find = find.value; list(); });
+  bar.append(find);
+  const rows = h("div");
+  const list = () => {
+    traces.length = 0; rows.replaceChildren();
+    const keep = VALUES.filter((v) => (state.filter === "all" || (state.filter === "moving" ? movers(v[1]).length > 0 : CHANGED.has(v[1]))) && v[1].includes(state.find.toLowerCase()));
+    for (const section of ["Transform", "Shape", "Appearance", "Advanced"]) {
+      const its = keep.filter((v) => v[0] === section); if (its.length === 0) continue;
+      const folded = section === "Advanced" && !state.advanced && state.filter === "all" && state.find === "";
+      rows.append(h("h4", {}, section, section === "Advanced" ? h("button", { "aria-expanded": String(!folded), on: () => go({ advanced: !state.advanced }) }, folded ? `${its.length} ▸` : "▾") : ""));
+      if (!folded) rows.append(...its.map(valueRow));
+    }
+  };
+  list();
+  return [bar, rows];
+}
+
+// Graph and Timeline, in Project.
+const sheet = $("#project");
+sheet.append(h("h4", {}, "Scene"), h("button", { class: "item" }, "Circle", h("small", {}, "120 bpm")), h("button", { class: "item" }, "Scenes", h("u", {}, "›")), h("button", { class: "item" }, "Undo history", h("u", {}, "›")),
+  h("h4", {}, "Debug"), h("button", { class: "item new", on: () => go({ big: "Graph" }) }, "Graph", h("u", {}, "›")), h("button", { class: "item new", on: () => go({ big: "Timeline" }) }, "Timeline", h("u", {}, "›")), h("button", { class: "item" }, "Console", h("u", {}, "›")));
+$("#projectButton").addEventListener("click", () => go({ sheet: !state.sheet, big: null }));
+$("#back").addEventListener("click", () => go({ big: null }));
+function paintBig() {
+  const c = $("#bigCanvas"), w = c.clientWidth, ht = c.clientHeight; if (w === 0) return;
+  if (c.width !== w * 2) { c.width = w * 2; c.height = ht * 2; }
+  const g = c.getContext("2d"); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, w, ht); g.font = "12px system-ui"; $("#bigName").textContent = state.big;
+  if (state.big === "Timeline") {
+    [["scale", "#8d9bff", 0.5, 1.6], ["opacity", "#8d9bff", 0, 1.1], ["pulse", "#ff9d6b", 0, 1], ["breathing", "#6bd6c2", -0.5, 0.5]].forEach(([key, colour, lo, hi], i) => {
+      const top = 16 + i * 64; g.fillStyle = "#8d93b3"; g.fillText(key, 12, top + 10); g.strokeStyle = "#262a40"; g.strokeRect(12, top + 16, w - 24, 40); g.strokeStyle = colour; g.lineWidth = 1.5; g.beginPath();
+      past[key].forEach((v, n) => { const x = 12 + (n / HISTORY) * (w - 24), y = top + 54 - ((v - lo) / (hi - lo)) * 36; n === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }); g.stroke();
+    });
+  } else {
+    const nodes = [["tap", 24, 40, "#8d93b3"], ["pulse", 140, 40, "#ff9d6b"], ["breathing", 140, 120, "#6bd6c2"], ["scale", 270, 60, "#8d9bff"], ["opacity", 270, 140, "#8d9bff"]];
+    const at = (name) => nodes.find((n) => n[0] === name);
+    g.strokeStyle = "#343957"; g.lineWidth = 1.5;
+    for (const [a, b] of [["tap", "pulse"], ["pulse", "scale"], ["breathing", "scale"], ["breathing", "opacity"]]) { const p = at(a), q = at(b); g.beginPath(); g.moveTo(p[1] + 84, p[2] + 16); g.bezierCurveTo(p[1] + 110, p[2] + 16, q[1] - 26, q[2] + 16, q[1], q[2] + 16); g.stroke(); }
+    for (const [name, x, y, colour] of nodes) { g.fillStyle = "#1c1f30"; g.strokeStyle = colour; g.beginPath(); g.roundRect(x, y, 84, 32, 8); g.fill(); g.stroke(); g.fillStyle = "#e9ebf7"; g.fillText(name, x + 10, y + 20); }
+  }
+}
+
+// The four changes, each a place to jump to.
+const STEPS = [["tabs", "1 Tabs", { view: "Transform", motion: null, sheet: false, big: null }], ["motions", "2 Motions", { view: "Motions", motion: null, sheet: false, big: null }], ["all", "3 All", { view: "All", motion: null, sheet: false, big: null }], ["debug", "4 Debug", { sheet: true, big: null }]];
+const step = () => state.sheet ? "debug" : state.view === "Motions" ? "motions" : state.view === "All" ? "all" : "tabs";
+for (const [key, label, to] of STEPS) $("#steps").append(h("button", { "data-step": key, on: () => go(to) }, label));
+draw();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
