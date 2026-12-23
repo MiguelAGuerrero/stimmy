@@ -45,8 +45,8 @@
 import { carryLanes, carryState, compile, createLanes, createState, finiteInput, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Source, type State } from "../core/index.ts";
 import { buildRack, expandRepeats, instantiate, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
-import { createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
-import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./routes.ts";
+import { clear, createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
+import { CLEARED, ENDED, givenValue, WAKE, type Route, type Routed, type SceneEvent, type SpawnRoute } from "./routes.ts";
 import { mergeBy, rangeOfShape, reaches, shapingPatch, SHAPES, SIGNAL, type InputDefinitions, type Signal } from "./inputs.ts";
 import type { Patch } from "../core/index.ts";
 import { buildNodes, layout } from "./entity.ts";
@@ -155,6 +155,8 @@ export interface LiveTemplate {
   readonly position: Position;
   /** Each instance's parent: the entity whose event last woke it. */
   readonly parents: (string | undefined)[];
+  /** The route that last woke each instance, if it follows its parent in anything. */
+  readonly following: (SpawnRoute | undefined)[];
   /** Each instance's position in the scene, worked out when it is spawned or its parent moves; stale while it rests. */
   readonly placed: Position[];
 }
@@ -222,8 +224,6 @@ export interface SceneStep {
 
 const NO_INPUTS: Readonly<Record<string, number>> = {};
 const ORIGIN: Position = { x: 0, y: 0 };
-/** The input every pool gives an instance on its first step. */
-const WAKE = "wake";
 
 /** The feeds of a placement: its own, none if it says null, else its definition's. */
 function feedsOf(placement: { readonly definition: EntityDefinition; readonly feeds?: Feeds | null }): Feeds | undefined {
@@ -418,7 +418,7 @@ interface Named {
 function checkRoute(route: Route, named: Named, eventsOf: (name: string) => PossibleEvents, registry: Registry): void {
   const { entities, templates } = named;
   const what = `the route from "${route.from}" on "${route.on}"`;
-  if (("spawn" in route) === ("give" in route)) throw new Error(`${what} must either spawn or give`);
+  if (["spawn", "give", "clear"].filter((does) => does in route).length !== 1) throw new Error(`${what} must do one thing: spawn, give or clear`);
   const isTemplate = Object.hasOwn(templates, route.from);
   if (!Object.hasOwn(entities, route.from) && !isTemplate) throw new Error(`${what} listens to "${route.from}", which is not an entity or template`);
   const carried = isTemplate && route.on === ENDED ? [] : eventsOf(route.from).get(route.on);
@@ -427,8 +427,17 @@ function checkRoute(route: Route, named: Named, eventsOf: (name: string) => Poss
     const template = Object.hasOwn(templates, route.spawn) ? templates[route.spawn] : undefined;
     if (template === undefined) throw new Error(`${what} spawns "${route.spawn}", which is not a template`);
     for (const input of Object.keys(template.definition.exposes.parameters ?? {})) {
-      if (input !== WAKE && !carried.includes(input)) throw new Error(`${what} spawns "${route.spawn}", which takes "${input}", but "${route.on}" does not carry it`);
+      if (input !== WAKE && input !== CLEARED && !carried.includes(input)) throw new Error(`${what} spawns "${route.spawn}", which takes "${input}", but "${route.on}" does not carry it`);
     }
+    for (const input of route.follows ?? []) {
+      if (isTemplate) throw new Error(`${what} follows "${input}", but only what an entity spawns can follow it`);
+      if (!carried.includes(input)) throw new Error(`${what} follows "${input}", which "${route.on}" does not carry`);
+      if (!Object.hasOwn(template.definition.exposes.parameters ?? {}, input)) throw new Error(`${what} follows "${input}", which "${route.spawn}" does not take`);
+    }
+  } else if ("clear" in route) {
+    if (!Object.hasOwn(templates, route.clear)) throw new Error(`${what} clears "${route.clear}", which is not a template`);
+    if (isTemplate) throw new Error(`${what} clears "${route.clear}", but only an entity clears what it spawned`);
+    if (route.over !== undefined && !(Number.isFinite(route.over) && route.over >= 0)) throw new Error(`${what} clears over ${route.over} seconds: it must be 0 or more`);
   } else {
     const { to, input, value } = route.give;
     const target = Object.hasOwn(entities, to) ? entities[to] : undefined;
@@ -527,6 +536,7 @@ export function createScene(written: SceneDefinition, registry: Registry, option
       pool,
       position: template.position,
       parents: pool.instances.map(() => undefined),
+      following: pool.instances.map(() => undefined),
       placed: pool.instances.map(() => template.position),
     };
   }
@@ -847,6 +857,23 @@ function fed(entity: LiveEntity, inputs: Record<string, number>, dt: number): Re
   return out;
 }
 
+/** What each live instance follows, given to it as its parent has it at the end of this step: it steps on it in the next, as on all a route does. */
+function follow(scene: Scene): void {
+  for (const name in scene.templates) {
+    const { pool, parents, following } = scene.templates[name]!;
+    for (let i = 0; i < pool.instances.length; i++) {
+      const route = following[i];
+      const instance = pool.instances[i]!;
+      if (route === undefined || !isLive(pool, instance)) continue;
+      const parent = scene.entities[parents[i]!];
+      // An event its parent no longer has (its rack taken off) leaves what it gave as it was.
+      const carry = parent?.rules.find((rule) => rule.name === route.on)?.carry;
+      if (parent === undefined || carry === undefined) continue;
+      for (const input of route.follows!) if (Object.hasOwn(carry, input)) instance.inputs[input] = parent.state.nodes[carry[input]!]!.output;
+    }
+  }
+}
+
 /**
  * Phases 2 to 5: deliver `signals`, and what routes gave last step, to every
  * entity that listens; shape the inputs that have shaping; step every entity
@@ -931,9 +958,19 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
         if (isLive(pool, chosen) && !chosen.woken) scene.cut.push({ entity: route.spawn, instance });
         wake(pool, event.values);
         // Its parent is who announced the event; an instance's event makes it a sibling.
+        template.following[instance] = (route.follows?.length ?? 0) > 0 ? route : undefined;
         template.parents[instance] = event.instance === undefined ? event.entity : scene.templates[event.entity]!.parents[event.instance];
         routed.push({ kind: "spawn", event, route, instance });
         spawned = true;
+      } else if ("clear" in route) {
+        const { pool, parents } = scene.templates[route.clear]!;
+        let count = 0;
+        pool.instances.forEach((instance, i) => {
+          if (parents[i] !== event.entity || !isLive(pool, instance)) return;
+          clear(pool, instance, route.over ?? 0);
+          count++;
+        });
+        routed.push({ kind: "clear", event, route, count });
       } else {
         const carried = givenValue(route, event);
         if (carried === undefined) continue;
@@ -946,6 +983,7 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
       }
     }
   }
+  follow(scene);
   // Positions change only when something moves (`moveEntity`) or is spawned.
   if (spawned) place(scene);
   return { events, routed };

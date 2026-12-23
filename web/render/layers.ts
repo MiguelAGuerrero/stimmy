@@ -124,10 +124,20 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
     memory?.spare.dispose();
     memories.delete(key);
   };
+  /**
+   * Emptied by drawing nothing on it: on WebGL `renderer.clear()` clears only the last box drawn in, not this
+   * picture's, and what was left there was blended again each frame (three r187).
+   */
+  const nothing = new THREE.Scene();
+  const nowhere = new THREE.Camera();
+  const empties = () => {
+    renderer.autoClear = true;
+    renderer.render(nothing, nowhere);
+  };
   const cleared = (like: THREE.RenderTarget) => {
     const it = sized(picture(), like);
     renderer.setRenderTarget(it);
-    void renderer.clear();
+    empties();
     return it;
   };
 
@@ -154,8 +164,7 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
     const clear = () => {
       if (!empty) return;
       onto(target, box);
-      renderer.autoClear = true;
-      void renderer.clear();
+      empties();
       empty = false;
     };
     const copy = (at: Box) => {

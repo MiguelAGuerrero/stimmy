@@ -62,7 +62,8 @@ import { playedIn, withMotion } from "../parts.ts";
 import { measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type Side } from "./measures.ts";
 import { counted, fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
-import { idleIn, wayOf } from "./voices.ts";
+import type { VoiceAt } from "./voice-view.ts";
+import { idleIn, voiceOn, wayOf } from "./voices.ts";
 import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, slotsView, withGiven, type PlayedHooks } from "./slots.ts";
@@ -121,7 +122,7 @@ export interface FocusHooks {
   readonly states: (at: StatesAt) => HTMLElement;
   readonly stateName: (rack: string) => string | undefined;
   /** The voice `voice`, or the one on `target` (a component or an arrangement; the whole entity without one): what it plays, or what to choose where there is none (ui/voice-view.ts). */
-  readonly voice: (target: string | undefined, voice: string | undefined) => HTMLElement;
+  readonly voice: (target: string | undefined, voice: string | undefined, at: VoiceAt) => HTMLElement;
   /** Add a voice on `target`, playing `sound` or a tone: its name, or undefined where it was refused. */
   readonly addVoice: (target: string | undefined, sound: string | undefined) => string | undefined;
   /** What moves `scope` (a component; the whole entity without one), a card each; with `open`, that one alone, opened on its settings. `pick` is called as one is opened or closed. */
@@ -1421,7 +1422,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // Opened on by itself, a voice's view is made only now.
     const said = opened === VOICE ? sections.find(({ name }) => name === VOICE)?.element : undefined;
     const whose = said?.childElementCount === 0 ? voiceAt(hooks.definition()) : undefined;
-    if (whose !== undefined) said!.append(hooks.voice(whose.on, whose.voice));
+    if (whose !== undefined) said!.append(voiceView(whose));
     const open = sections.find(({ name }) => name === opened);
     if (open === undefined) opened = undefined;
     for (const { element: it } of sections) it.classList.toggle("folded", it !== open?.element);
@@ -1449,6 +1450,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (from !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { ...states, label: from, value: via!.state }, { label: valued === from ? "settings" : valued! }]));
       if (open.name === MOTIONS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: MOTIONS, to: focus, section: MOTIONS }, { label: valued }]));
       // And so is a state.
+      if (open.name === VOICE && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: VOICE, to: focus, section: VOICE }, { label: valued }]));
       if (open.name === SLOTS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: SLOTS, to: focus, section: SLOTS }, { label: valued }]));
       if (open.name === STATES && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { label: hooks.stateName(valued)! }]));
       valued = undefined;
@@ -1685,6 +1687,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (use === undefined || use.made !== undefined || focus.own === true) return undefined;
     if (use.plays !== undefined) return { voice: focus.component };
     return kindOf(use).heard === true ? undefined : { on: focus.component };
+  };
+  /** A voice's view, at the part of it gone into, a level of its own. */
+  const voiceView = ({ on, voice }: { readonly on?: string; readonly voice?: string }): HTMLElement => {
+    // Where there is no voice, there is only a sound to choose.
+    if (voice === undefined && voiceOn(hooks.definition(), on) === undefined) valued = undefined;
+    return hooks.voice(on, voice, { open: valued, go: (part) => go(focus, VOICE, part) });
   };
   /** The look (or the sound) of a shape of the entity's own: its kind's properties, in order, the rare ones only under All. */
   const looks = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement[] => {
@@ -2448,7 +2456,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) {
       const voice = voiceAt(definition);
       if (voice !== undefined) {
-        body.append(folding(el("section", "level-section", ...(opened === VOICE ? [hooks.voice(voice.on, voice.voice)] : [])), VOICE));
+        body.append(folding(el("section", "level-section", ...(opened === VOICE ? [voiceView(voice)] : [])), VOICE));
         // A voice's own level opens on what it plays.
         if (voice.voice !== undefined) sections.unshift(sections.pop()!);
       }

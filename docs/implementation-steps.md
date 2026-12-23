@@ -4038,6 +4038,92 @@ Not yet: renaming or deleting from a card (both are in the scene's menu); kits a
 
 Checked: type check, tests, build. On an emulated iPhone 13 and at 1280 px: every still drawn, New scene, back, a scene of one's own opened, deleted and undone, a preset opened and left from Play, the browser's back, an address of no scene; the built site opened offline. Not tried on a real phone.
 
+### Step 323: what shows while a scene opens (the owner: "there's no loading indicator when switching between screens")
+
+The mockup `docs/mockups/loading.html`, built (`web/opening.ts`, `showOpening` in `web/index.html`):
+
+- **From the launcher** a scene's picture grows from its card to where the scene will be, with a ring and "Opening Lotus" under it; the scene takes its place once its first frame is drawn. The scene's menu, New scene and the way back to the launcher show the same, with a picture where the launcher has drawn one this visit and the scene has not been edited since.
+- **Across two pages.** Opening a scene loads the page again, so the page left shows it, hands it on, and the next draws it before any script of its own has arrived. The growing adds 0.24 s before the page is left; with Reduce Motion there is none. A reload, or the app started, shows the ring only if it takes over 0.4 s.
+- **Slow:** after four seconds, "Still opening Lotus" and All scenes. **Not arrived, or stopped on an error:** "Lotus could not be opened", Try again and All scenes, over its picture dimmed (it was "stimmy could not start", and Open the circle).
+
+Not as the mockup: a scene kept but damaged still opens the circle with a message and Delete it, as before.
+
+Checked: type check, tests, build. On an emulated iPhone 13 and at 1280 px, with the app's script held back or refused: opened from the launcher and from the menu, slow, failed, New scene, back to the launcher and the browser's back. Not tried on a real phone.
+
+### Step 324: example scenes for layers and for states
+
+The owner: "several examples of layering and expressiveness through that", and "examples of complex state management too". Eight more scenes, each made to show one idea, and all of them touched, held and dragged.
+
+| Scene | Shows |
+|---|---|
+| Eclipse | Multiply: three inks over a sun make every colour, and gathered by a hold, night; a flower in Difference is dark by day and lit by the eclipse |
+| Dawn | Order, clipping and two washes (Soft light, Overlay): one landscape, night to day by a hold, its ridges sliding past each other |
+| Lens | A mask and two filters: a kaleidoscope and a change of colour, only where a glass is |
+| Moiré | A whole group blended once: two sets of rings in Difference |
+| Lattice | Each copy blended with those before it: petals that cancel where they cross |
+| Pebble | One machine of nine moods: the same touch does another thing in each |
+| Locket | A sequence with a machine inside it that counts, wrong turns, and a way back |
+| Seasons | Three machines side by side (season, weather, light), and what is seen where they meet |
+
+- The machines are states written in the entity's `nodes`, which say only where they are; what a state looks like is a motion of its own, `whileIn` (`web/scenes/build.ts`), `eases` driven by `"mood=asleep"`. So states blend as they change, and each look is written once.
+- The States view listed the library's `state` alone, so these machines were not in it (they are since step 326).
+- A finger's hold lands as a tap first. A machine that tells them apart takes a tap as it is let go, unless a hold began then.
+- A machine told by something that reads where it is must read where it was (`previous`).
+- **A fault found:** a group with something blended first in it was blended over what it drew the frame before, on WebGL: three's `renderer.clear()` clears only the last box drawn in. Its pictures are now emptied by drawing nothing on them (`empties`, `web/render/layers.ts`).
+- **Two smaller ones:** a part clipped to the very shape that holds it stopped the drawing when a scene was not first set apart (`allApart`), as the bench reads it; and a layout's `angle` knob counted as a length, so Reduce Motion let it turn half way rather than holding it still.
+
+Checked: type check, tests (7 new, each machine walked through its states), build, bench. On an emulated iPhone 13: each scene's touches in screenshots, its sound's level, and opened in Edit. Not tried on a real phone.
+
+### Step 325: the Voice view made compact (the owner: "make this view more compact and simplified"; "if I'm defining my hold phase, it should then propose a sequence"; "Proceed", on `docs/mockups/voice-simple.html`)
+
+- **At rest** the view is its sound, its behaviour, a touch as one picture in four parts, and five gestures, each with what it bends under it. It fits the drawer at its middle height with nothing to scroll.
+- **What is chosen from shows only for the part pressed**, a level of the trail (`VoiceAt`; the focus bar keeps it as it does a motion's or a state's). Pressing it is hearing it. A part proposes every sequence, those that suit it first (`proposed`), drawn on the sound chosen; the stretch it reads is touched or dragged on the sound's own wave, and one chosen by hand stays as sequences are tried. A gesture shows what it bends, by how much: the tries and the bends are one control, so a tap is now made twice, soft then hard, for strength to be heard.
+- The sounds are a grid, None and Import among them, so the bin went. The view's own pad went too: the shape in the scene plays while the view is open.
+- With the drawer lower than its highest, a part gone into hides the two fields, and a gesture, the sounds and the behaviours the picture too.
+
+### Step 326: state machines in the States view
+
+The states of Pebble, Locket and Seasons were not in States: it read an entity's racks, and these machines are written in its `nodes`.
+
+- **A machine is a card** (`web/ui/machines.ts`, `web/ui/states.ts`): its name and all its states, the one it is in lit. A state pressed is a level, as excited is (step 308): what takes it on from there and to which state, each pressed to go to it, then what it turns on, lit while it is in it, each opening its motion.
+- **What a state turns on** is found from what each motion reads, followed back through the nodes. One that asks for the state by name (`"mood=asleep"`) is on in it. One that reads the machine's value (Locket's rings, Seasons' wind) is on where it is given something that it is not given in every state: those nodes alone are run with the machine held in each state. The entity's own links are found the same way, and copies of a block say what they do once (`flake opacity`).
+- The line of instructions in a state that turns on nothing is gone (step 191's rule).
+
+Not yet: a machine is read, not edited; what takes a state on is called by its node's name ("landed", "loose"); a machine inside a repeat's copies would be a card each.
+
+Checked: type check, tests (`test/machines.test.ts`), build. On an emulated iPhone 13, each of the three scenes: its machines listed, a state opened and reached by Tap here (a tap, a hold, three taps), its motion opened and back, and the next state gone to. Not tried on a real phone.
+
+
+### Step 327: Vigil, a scene of three trials, and what particles lack (the owner: "use the current system and those possibility of states to model something like a spell card battle ... phases have elaborate backgrounds, tessellations, and particles"; "see where the gaps are in creating particle systems or particle pools")
+
+`web/scenes/vigil.ts`, a preset, built with nothing new in the engine. After the form of a shooting game's boss fight; its shapes, colours and names are its own.
+
+| Trial | Its sparks | Its ground |
+|---|---|---|
+| first | five orbs a volley, 15 volleys a second | hexagons, rippling |
+| second | eight leaves, each volley mirroring the last | tumbling blocks |
+| third | nine stars, quick and slow by turns, bending | triangles that turn on their hinges |
+
+- **The pattern is one rule**: the turn from one volley to the next is itself a little more each time, so arms form, scatter and form again. It is added up a volley at a time, so it does not depend on when in a step one falls.
+- **One machine** (`trial`) is the fight: its value is the time left in a trial, and in a break the ring filling again. Eight strikes or 26 seconds end one. A break is 2.4 seconds, and after the third it rests and starts again.
+- **A volley is one instance** of a template, its sparks a ring whose radius grows: up to 324 sparks are 36 instances.
+- A tap strikes, a hold slows what is thrown from then on (all that is in the air, since step 328), a drag leads the caster.
+- Two entities, as what one throws is drawn just behind it: `ground` hears the touches and passes them on, `caster` throws. Routes keep them in step.
+- **What it lacked** is in `docs/particles-plan.md`, with a proposal: an emitter as a layout whose copies have a time instead of a place, each value by age, as thrown, or following. Mockup to play with: `docs/mockups/emitter.html`. Not built.
+
+Checked: type check, tests (2 new: the three trials by strikes and by time, and the rule of the turn), build, bench (its step 0.8 ms and its drawing 1.7 ms, the most of any scene here). On an emulated iPhone 13 and at 1400 px: played, struck through to the second trial, opened in Edit, and its card in the launcher; no page errors. Not tried on a real phone.
+
+### Step 328: particles that follow and clear (the owner, on the proposal's first step: "yes, proceed")
+
+A route's two new words, for today's pools (`docs/particles-plan.md`):
+
+- **`follows`** on a spawn: of the values the event carries, those the instance goes on having as its spawner has them now, a step late as with all a route does. The rest it keeps as they were when it was thrown. So the choice is one word a value.
+- **`clear`**: an event brings the live instances its entity spawned to their end, at once or `over` a while. Each is given `cleared`, 1 from then on, to go in its own way, and announces "ended" as ever. Another entity's instances of the same template stay.
+- In Vigil a hold slows everything in the air (`flow`), added up in each volley so that slowing never draws one back, and a break sweeps the air clean in 0.6 seconds.
+- The console, the Graph, the Inspector and the States view say when a route clears.
+
+Checked: type check, tests (3 new, and Vigil's two widened), build, bench (Vigil's step and drawing cost what they did). On an emulated iPhone 13: held, let go, and struck to a break; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |

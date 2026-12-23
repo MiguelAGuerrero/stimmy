@@ -5,7 +5,8 @@
 //
 // The circle is the scene the editor was built on. The next six are examples of
 // what a scene can be: voices, what a layout gives its slots, motions that play
-// one another (step 319). The others are studies
+// one another (step 319), and five more of layers and blend modes and three
+// of states: moods, a sequence, and machines side by side (step 324), and a fight of three phases thrown in particles (step 327). The others are studies
 // of visual relationships made from the same three component kinds (disc,
 // ring, glow), to find what the core needs for richer audio-visual scenes.
 
@@ -27,7 +28,17 @@ import { LOTUS } from "./lotus.ts";
 import { QUILT } from "./quilt.ts";
 import { FLYWHEEL } from "./flywheel.ts";
 import { RIBBON } from "./ribbon.ts";
+import { ECLIPSE } from "./eclipse.ts";
+import { DAWN } from "./dawn.ts";
+import { LENS } from "./lens.ts";
+import { MOIRE } from "./moire.ts";
+import { LATTICE } from "./lattice.ts";
+import { PEBBLE } from "./pebble.ts";
+import { LOCKET } from "./locket.ts";
+import { SEASONS } from "./seasons.ts";
+import { VIGIL } from "./vigil.ts";
 import { isMine, mineScenes, rooted } from "./mine.ts";
+import { leaveFor } from "../opening.ts";
 import { ownParts, partScene } from "../parts.ts";
 
 export interface SceneEntry {
@@ -48,6 +59,15 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   quilt: { label: "Quilt", about: "tiles and flowers that gather where you touch: tap for a wave, hold to turn them", scene: QUILT },
   flywheel: { label: "Flywheel", about: "a heavy wheel whose speed plays its light, trails and clicks: hold to push it, let go and it coasts", scene: FLYWHEEL },
   ribbon: { label: "Ribbon", about: "a string of beads that follows your finger and sings as it goes: drag, or tap for a swell", scene: RIBBON },
+  eclipse: { label: "Eclipse", about: "three inks that mix over a sun: hold to gather them into an eclipse, tap to part them, drag to move them", scene: ECLIPSE },
+  dawn: { label: "Dawn", about: "a landscape in layers: hold to bring the sun up, tap the stars, drag the hills past each other", scene: DAWN },
+  lens: { label: "Lens", about: "a glass over a field, another world in it: drag to move it, hold to open it, tap for a wave", scene: LENS },
+  moire: { label: "Moiré", about: "two sets of rings that cancel where they agree: drag one over the other, hold to grow it", scene: MOIRE },
+  lattice: { label: "Lattice", about: "petals that cancel where they cross: tap for a wave, hold to fold them, drag to turn them", scene: LATTICE },
+  pebble: { label: "Pebble", about: "a small creature with moods: wake it with two taps, tap in time and it dances, quickly and it hides, hold to soothe it", scene: PEBBLE },
+  locket: { label: "Locket", about: "opened in three steps: three taps, a long hold, four steady taps; the wrong touch takes it back a step", scene: LOCKET },
+  seasons: { label: "Seasons", about: "a tree in four seasons, three weathers, day and night: tap for the next season, hold for a storm, leave it and night falls", scene: SEASONS },
+  vigil: { label: "Vigil", about: "three trials, each a pattern of sparks over a field of its own: tap to strike it, hold to slow all that is in the air, drag to lead it", scene: VIGIL },
   orbitals: { label: "Orbitals", about: "a sun, planets and moons: tap to speed them, hold to draw them in, build-up to widen", scene: ORBITALS },
   particles: { label: "Particles", about: "a fountain of sparks: hold to pour, tap for a burst", scene: PARTICLES },
   lights: { label: "Light show", about: "coloured lights crossing and mixing: tap to step the colours, hold to gather them", scene: LIGHT_SHOW },
@@ -89,7 +109,7 @@ export function lastScene(): string | undefined {
 export function goHome(): void {
   const url = new URL(location.href);
   url.searchParams.delete("scene");
-  location.href = url.toString();
+  leaveFor(url, "Opening scenes");
 }
 
 /** Run `name` from now on: kept, and the page reloaded on it. */
@@ -101,6 +121,21 @@ export interface SceneArriving {
   readonly add?: boolean;
   /** What is chosen as it opens, if not the first thing in it. */
   readonly entity?: string;
+}
+
+const MODE_KEPT = "stimmy.mode";
+/** The mode the page was last in: Play, if none was kept. */
+export function modeKept(): "edit" | "play" {
+  try {
+    return localStorage.getItem(MODE_KEPT) === "edit" ? "edit" : "play";
+  } catch {
+    return "play";
+  }
+}
+
+/** Open in this mode from now on. */
+export function keepMode(mode: "edit" | "play"): void {
+  try { localStorage.setItem(MODE_KEPT, mode); } catch { /* storage refused: it opens in Play */ }
 }
 
 /** What the last switch asked of this page, read once: a reload in Play (an installed app) would otherwise lose Edit. */
@@ -123,12 +158,15 @@ export function nowScene(name: string): void {
   window.history.replaceState(window.history.state, "", url);
 }
 
-export function pickScene(name: string, arriving?: SceneArriving): void {
+/** Go to the scene `name`; `from`, the picture of it that was touched. */
+export function pickScene(name: string, arriving?: SceneArriving, from?: Element): void {
   try { localStorage.setItem(KEPT, name); } catch { /* storage refused: the address carries it */ }
   try {
     if (arriving !== undefined) sessionStorage.setItem(ARRIVING, JSON.stringify(arriving));
   } catch { /* storage refused: the page opens as it would */ }
   const url = new URL(location.href);
   url.searchParams.set("scene", name);
-  location.href = url.toString();
+  // One just made is not among those there were as the page loaded.
+  const label = SCENES[name]?.label ?? mineScenes()[name]?.label ?? "";
+  leaveFor(url, `Opening ${label}`.trimEnd(), { name, mode: arriving?.mode ?? modeKept(), from });
 }

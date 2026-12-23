@@ -5,12 +5,11 @@
 
 import * as THREE from "three/webgpu";
 import { createScene, exposedInto, stepScene, type Registry, type SceneDefinition } from "../../src/scene/index.ts";
+import { ACROSS } from "../opening.ts";
 import { STEP } from "../stepper.ts";
 import { drawScene } from "./draw.ts";
 import { createPicture, effectsNow } from "./effects.ts";
 
-/** How much of the scene a still shows, in its own pixels: about what a phone's Play does. */
-const ACROSS = 400;
 /** A still's own pixels, each way. */
 const PIXELS = 360;
 /** Run before the touch, and after it, in steps. */

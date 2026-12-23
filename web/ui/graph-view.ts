@@ -240,7 +240,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       }
       if (graph.feeds.length > 0) card.append(el("p", "feeds-line", graph.feeds.map((row) => `${row.causes.map((c) => wordOf(c)?.label ?? c).join(", ")} → ${row.name}`).join(" · ")));
       for (const route of world.routes.filter((r) => r.from === name)) {
-        card.append(el("p", "route-line", "spawn" in route ? `${route.on} → spawns ${world.templates[route.spawn]?.label ?? route.spawn}` : `${route.on} → ${hooks.labelOf(route.give.to)}: ${route.give.input} ${typeof route.give.value === "number" ? route.give.value : `= its ${route.give.value}`}`));
+        card.append(el("p", "route-line", "spawn" in route ? `${route.on} → spawns ${world.templates[route.spawn]?.label ?? route.spawn}` : "clear" in route ? `${route.on} → clears ${world.templates[route.clear]?.label ?? route.clear}` : `${route.on} → ${hooks.labelOf(route.give.to)}: ${route.give.input} ${typeof route.give.value === "number" ? route.give.value : `= its ${route.give.value}`}`));
       }
       card.addEventListener("click", () => {
         level = { at: "entity" };

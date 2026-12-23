@@ -9,12 +9,17 @@
 // A state inside another expression (a swing's excited) is listed with them.
 // Pressed, a state is a level of its own: its diagram, and what it turns on,
 // each lit while the state is, each opening its motion (step 308).
+//
+// A state machine written in the entity's nodes (web/ui/machines.ts) is a card
+// with all its states, the one it is in lit, each a level like the others: with
+// what takes it on from there, and to which.
 
 import { FASTEST, LONGEST } from "../../src/library/index.ts";
 import { isBehaviour, type BehaviourUse, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { expressionIcon, icon, type IconName } from "./icons.ts";
 import { freshRack, useOf, type Defaults } from "./links.ts";
+import { machineAt, machineKey, machinesIn, turnedOnIn, waysOut, type Machine } from "./machines.ts";
 import { fedBy, isState, playedBy, portLabel, tidied } from "./motion-links.ts";
 import { counted, numberControl } from "./number.ts";
 
@@ -76,8 +81,8 @@ export const statesIn = (definition: EntityDefinition, registry: Registry): Stat
 
 /** Something a state turns on: a property it moves, or a motion it plays or changes. */
 export interface Effect {
-  /** The motion it is set in. */
-  readonly rack: string;
+  /** The motion it is set in; none for a link written in the entity. */
+  readonly rack?: string;
   readonly title: string;
   readonly says: string;
   /** How much of it, where that is one number. */
@@ -176,6 +181,8 @@ export interface StatesHooks {
   readonly press: (down: boolean) => void;
   /** How far on it is now, and whether it is on. */
   readonly now: (state: StateIn) => { readonly amount: number; readonly on: boolean };
+  /** The state the machine at `node` is in. */
+  readonly phase: (node: string) => string | undefined;
 }
 export interface States {
   /** The cards, or the one gone into, drawn afresh. */
@@ -236,7 +243,7 @@ export function createStates(hooks: StatesHooks): States {
     return it;
   };
   /** What it turns on, each lit while it is on. */
-  const effectsOf = (state: StateIn, effects: readonly Effect[], sent: readonly Sent[]): HTMLElement => {
+  const effectsOf = (state: { readonly name: string }, effects: readonly Effect[], sent: readonly Sent[]): HTMLElement => {
     const row = (kind: "button" | "div", face: IconName, title: string, says: string, ...end: Node[]) => el(kind, "state-effect", icon(face), el("span", "what", el("b", "", title), el("small", "", says)), ...end);
     const running = hooks.racks();
     const pad = el("button", "focus-chip small", "Tap here");
@@ -252,6 +259,10 @@ export function createStates(hooks: StatesHooks): States {
     pad.addEventListener("contextmenu", (e) => e.preventDefault());
     const list = el("div", "state-effects", el("div", "state-while", el("h5", "", `While ${state.name}`), pad));
     for (const { rack, title, says, amount } of effects) {
+      if (rack === undefined) {
+        list.append(row("div", "link", title, says));
+        continue;
+      }
       const off = !running.includes(rack);
       const it = row("button", expressionIcon((hooks.definition().racks![rack] as BehaviourUse).behaviour), title, off ? `${says} (switched off)` : says, ...(amount === undefined ? [] : [el("span", "by", `${amount > 0 ? "+" : ""}${+amount.toFixed(2)}`)]), icon("chev")) as HTMLButtonElement;
       it.type = "button";
@@ -261,8 +272,29 @@ export function createStates(hooks: StatesHooks): States {
       list.append(it);
     }
     for (const { title, says } of sent) list.append(row("div", "event", title, says));
-    if (effects.length + sent.length === 0) list.append(el("p", "hint", "Nothing yet. Press the link, then a value or a motion's control, and it changes while this is on."));
     return list;
+  };
+  let machines: { readonly node: string; readonly card: HTMLElement; readonly open: string | undefined; readonly chips: ReadonlyMap<string, HTMLElement> }[] = [];
+  /** A machine: its states, each the way into it; and of the one gone into, what takes it on and what it turns on. */
+  const machineCard = (machine: Machine, open?: string): HTMLElement => {
+    const { node, definition } = machine;
+    const phaseButton = (phase: string, className: string, ...before: Node[]) => {
+      const it = el("button", className, ...before, phase);
+      it.type = "button";
+      it.setAttribute("aria-label", `Open ${phase}`);
+      it.addEventListener("click", () => at.pick(machineKey(node, phase)));
+      return it;
+    };
+    const chips = new Map(Object.keys(definition.states).map((phase) => [phase, phaseButton(phase, "machine-state")]));
+    if (open !== undefined) chips.get(open)!.setAttribute("aria-current", "true");
+    const card = el("div", "state-card machine", el("h5", "", node), el("div", "machine-states", ...chips.values()));
+    if (open !== undefined) {
+      const ways = waysOut(machine, open).map(({ says, to }) => phaseButton(to, "machine-way", el("span", "", says), icon("chev")));
+      if (ways.length > 0) card.append(el("div", "machine-ways", ...ways));
+      card.append(effectsOf({ name: open }, turnedOnIn(hooks.definition(), machine, open, hooks.registry, hooks.nameOf), []));
+    }
+    machines.push({ node, card, open, chips });
+    return card;
   };
   /** One inside another expression: read here, set in its motion. */
   const insideCard = (state: StateIn): HTMLElement => {
@@ -332,6 +364,13 @@ export function createStates(hooks: StatesHooks): States {
       at = where;
       shown = [];
       opens = [];
+      machines = [];
+      const within = at.open === undefined ? undefined : machineAt(hooks.definition(), at.open);
+      if (within !== undefined) {
+        element.classList.add("alone");
+        element.replaceChildren(machineCard(within.machine, within.phase));
+        return element;
+      }
       const all = statesIn(hooks.definition(), hooks.registry);
       const one = all.find(({ rack }) => rack === at.open);
       element.classList.toggle("alone", one !== undefined);
@@ -342,11 +381,16 @@ export function createStates(hooks: StatesHooks): States {
       const add = el("button", "focus-chip small", "＋ State");
       add.type = "button";
       add.addEventListener("click", hooks.add);
-      element.replaceChildren(...all.map(cardOf), add);
+      element.replaceChildren(...machinesIn(hooks.definition()).map((machine) => machineCard(machine)), ...all.map(cardOf), add);
       return element;
     },
     draw() {
       if (!element.isConnected || element.offsetParent === null) return;
+      for (const { node, card, open, chips } of machines) {
+        const now = hooks.phase(node);
+        card.classList.toggle("on", open !== undefined && now === open);
+        for (const [phase, chip] of chips) chip.classList.toggle("now", phase === now);
+      }
       for (const one of shown) {
         const { state, card, bar, arrows } = one;
         const { amount, on } = hooks.now(state);

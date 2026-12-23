@@ -38,6 +38,7 @@ import { behaviourCard, behavioursOn } from "./ui/behaviours.ts";
 import { addMapping, learn, mappingCard, mappingsIn } from "./ui/mappings.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
+import { machineAt } from "./ui/machines.ts";
 import { createStates, STATE_COLOUR, statesIn, withoutState, withState, type States } from "./ui/states.ts";
 import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
@@ -55,7 +56,7 @@ import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
-import { voiceView } from "./ui/voice-view.ts";
+import { voiceView, type VoiceAt } from "./ui/voice-view.ts";
 import { createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
 import type { Slot, Touch } from "./sources/voice.ts";
 import { createPlayedVoices } from "./audio/played.ts";
@@ -63,8 +64,9 @@ import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { askedScene, BUILT_IN, goHome, isMine, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
+import { askedScene, BUILT_IN, goHome, isMine, keepMode, modeKept, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
+import { forgetStill, keepPlace } from "./opening.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
@@ -226,6 +228,7 @@ function edited(): void {
     history.last = performance.now();
     const refused = mine ? saved(JSON.parse(now)) : ownCopy(JSON.parse(now));
     if (refused !== undefined) say(refused);
+    forgetStill(sceneName);
     showHistory();
   });
 }
@@ -272,6 +275,7 @@ function replay(at: number): void {
     history.at = at;
     history.last = 0;
     saved(scene);
+    forgetStill(sceneName);
   } catch (error) {
     say(error instanceof Error ? error.message : String(error));
   } finally {
@@ -614,7 +618,7 @@ scenePick.addEventListener("change", () => {
   const asked = scenePick.value;
   scenePick.value = sceneName;
   if (asked === "~graph" || asked === "~timeline") return void document.querySelector<HTMLElement>(`[data-debug="${asked.slice(1)}"]`)?.click();
-  if (asked === "~new") return void choose(newMine(), true);
+  if (asked === "~new") return void choose(blank(), true);
   if (asked === "~part") {
     const made = addPart("Component");
     return "refused" in made ? say(made.refused) : openPart(made.key, true);
@@ -685,8 +689,21 @@ function leavePart(): void {
   keepBack(back);
   setTimeout(() => pickScene(to, { mode: "edit" }), 20);
 }
+/** A new blank scene; the still of a deleted one whose name it takes is not its. */
+function blank(): string {
+  const name = newMine();
+  forgetStill(name);
+  return name;
+}
+/** Where the scene is in the window, as it is before the view is moved or fitted to a part. */
+function keepSceneAt(): void {
+  if (aloneView !== undefined || viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) return;
+  const [box, at] = [canvas.getBoundingClientRect(), origin()];
+  keepPlace(shell.mode, box.left + at.x, box.top + at.y, viewScale());
+}
 /** Run another scene. */
 function choose(name: string, fresh = false): void {
+  keepSceneAt();
   // The mode now carries over; a new scene opens in Edit with the library, to add to it.
   pickScene(name, fresh ? { mode: "edit", add: true } : { mode: shell.mode });
 }
@@ -855,9 +872,9 @@ function stepOnce(behind: number): void {
   for (const event of events) {
     voices.strike(world, event, heardInScene);
     const its = routed.filter((r) => r.event === event);
-    const reached = its.some((r) => !("instance" in r) && r.route.give.to === selected);
+    const reached = its.some((r) => r.kind === "give" && r.route.give.to === selected);
     const did = its
-      .map((r) => ("instance" in r ? `${world.templates[r.route.spawn]?.label ?? r.route.spawn} ${r.instance}` : `${labelOf(r.route.give.to)}.${r.route.give.input} = ${format(r.value)}`))
+      .map((r) => (r.kind === "spawn" ? `${world.templates[r.route.spawn]?.label ?? r.route.spawn} ${r.instance}` : r.kind === "clear" ? `${world.templates[r.route.clear]?.label ?? r.route.clear} ×${r.count} cleared` : `${labelOf(r.route.give.to)}.${r.route.give.input} = ${format(r.value)}`))
       .join(", ");
     const who = event.instance === undefined ? labelOf(event.entity) : `${world.templates[event.entity]?.label ?? event.entity} ${event.instance}`;
     const carried = Object.entries(event.values).map(([name, v]) => `${name} ${format(v)}`).join(" ");
@@ -1051,6 +1068,7 @@ function showPanels(): void {
     routes: world.routes.filter((route) => route.from === name).map((route) =>
       "spawn" in route
         ? { text: `${route.on} → spawn ${world.templates[route.spawn]?.label ?? route.spawn}`, live: () => liveCount(route.spawn, name) }
+        : "clear" in route ? { text: `${route.on} → clear ${world.templates[route.clear]?.label ?? route.clear}`, live: () => liveCount(route.clear, name) }
         : { text: `${route.on} → ${labelOf(route.give.to)}.${route.give.input} = ${typeof route.give.value === "number" ? route.give.value : `its ${route.give.value}`}` }),
     // One heard only since something was linked (a sound's own) has not been given anything yet.
     inputValue: (input) => given[selected]![input] ?? 0,
@@ -1305,7 +1323,7 @@ function removeVoices(entity: string, names: readonly string[]): string | undefi
   return undefined;
 }
 /** The view of a voice of the chosen entity: `named`, or the one on `target`, or what to choose where there is none. */
-function voiceOfChosen(target: string | undefined, named: string | undefined): HTMLElement {
+function voiceOfChosen(target: string | undefined, named: string | undefined, at: VoiceAt): HTMLElement {
   const entity = selected;
   const now = () => world.entities[entity]!;
   const voice = named ?? voiceOn(now().definition, target);
@@ -1315,6 +1333,7 @@ function voiceOfChosen(target: string | undefined, named: string | undefined): H
   const all = sounds?.list() ?? [];
   return voiceView({
     key,
+    at,
     play,
     // The scene's own first, then the rest of the library.
     sounds: { scene: own, library: all.filter((sound) => !own.some(({ id }) => id === sound.id)) },
@@ -1372,15 +1391,7 @@ const transport = attachTransport(document.querySelector("#topbar")!, {
 });
 
 // Which panels show: it opens in Play, as someone uses it to feel better, the
-// site as the installed app; and again where it was left, as apps do.
-const MODE_KEPT = "stimmy.mode";
-function modeKept(): "edit" | "play" {
-  try {
-    return localStorage.getItem(MODE_KEPT) === "edit" ? "edit" : "play";
-  } catch {
-    return "play";
-  }
-}
+// site as the installed app; and again where it was left, as apps do (`modeKept`, scenes/index.ts).
 /** Whether the Graph showed, and on a phone, when last looked at: only its showing draws it again (review finding 36.M5). */
 let shown = "";
 decorateIcons(document);
@@ -1403,7 +1414,7 @@ const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () =>
     }
     else looper.leave();
     modeWas = shell.mode;
-    try { localStorage.setItem(MODE_KEPT, shell.mode); } catch { /* storage refused: it opens in Play */ }
+    keepMode(shell.mode);
   }
   if (shell.mode === "play") {
     tray?.disarm();
@@ -3186,6 +3197,7 @@ states = createStates({
     const said = new Set(events.filter(([, { when }]) => when.startsWith(`${rack}.`)).map(([name]) => name));
     return world.routes.filter((route) => route.from === selected && said.has(route.on)).map((route) => ("spawn" in route
       ? { title: world.templates[route.spawn]?.label ?? route.spawn, says: `appears on “${route.on}”` }
+      : "clear" in route ? { title: world.templates[route.clear]?.label ?? route.clear, says: `cleared on “${route.on}”` }
       : { title: labelOf(route.give.to), says: `gets a ${wordOf(route.give.input)?.label ?? route.give.input} on “${route.on}”` }));
   },
   definition: () => world.entities[selected]!.definition,
@@ -3219,6 +3231,7 @@ states = createStates({
     const on = node?.group?.phase === phase;
     return { amount: inside === undefined ? node?.output ?? 0 : on ? 1 : 0, on };
   },
+  phase: (node) => world.entities[selected]!.state.nodes[node]?.group?.phase,
 });
 /** The history's pad: a tap of the chosen entity at once, a hold in its place if it stays down, as a finger's (ui/gestures.ts). */
 let padTimer: ReturnType<typeof setTimeout> | undefined;
@@ -3320,7 +3333,7 @@ focusBar = attachFocus({
     requestAnimationFrame(() => states!.draw());
     return states!.render(at);
   },
-  stateName: (rack) => statesIn(world.entities[selected]!.definition, LIBRARY).find((state) => state.rack === rack)?.name,
+  stateName: (rack) => machineAt(world.entities[selected]!.definition, rack)?.phase ?? statesIn(world.entities[selected]!.definition, LIBRARY).find((state) => state.rack === rack)?.name,
   voice: voiceOfChosen,
   addVoice,
   changed: (key) => PLACED[selected] !== undefined && changed(world.entities[selected]!.definition, PLACED[selected]!.definition, [key]),
@@ -5049,5 +5062,7 @@ if (opened.refused !== undefined) {
   console.error(`the scene "${name}" could not be opened: ${why}`);
   say(`${SCENES[name]!.label} could not be opened: ${why}`, isMine(name) || isPart(name) ? [{ label: "Delete it", run: () => deleteScene(name) }] : [], 20000);
 }
+// Where the scene is, for the picture that stands for the next one while it opens (opening.ts).
+keepSceneAt();
 // Started: from here an error is the Console's, not the "could not start" panel's (index.html).
 document.documentElement.dataset.started = "";

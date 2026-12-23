@@ -115,3 +115,16 @@ export const played = (plays: Behaviour, on: string | undefined, rests: Readonly
   hears: HEARS,
   properties: Object.fromEntries(Object.entries(rests).map(([name, rest]) => [name, { rest }])),
 });
+
+/**
+ * What moves while a state machine is in one of its states, eased in and out
+ * over `time`: `node` is the machine and `state` one of its states. The
+ * machine says only where it is; each look is written once, by its state.
+ */
+export const whileIn = (node: string, state: string, on: string, time: number, moves: BehaviourUse["moves"]): BehaviourUse => ({
+  behaviour: "eases",
+  on,
+  in: { to: `${node}=${state}` },
+  knobs: { time },
+  moves,
+});

@@ -5,6 +5,7 @@
 // back here is Scenes (`goHome`).
 
 import { LIBRARY } from "../library.ts";
+import { forgetStill, keepStill } from "../opening.ts";
 import { createStills } from "../render/stills.ts";
 import { BUILT_IN, lastScene, pickScene, rooted, SCENES } from "../scenes/index.ts";
 import { mineScenes, newMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
@@ -33,7 +34,7 @@ export function openLauncher(container: HTMLElement): void {
   };
   const card = (name: string) => {
     const { label, about } = SCENES[name]!;
-    const made = button("launch-card", () => pickScene(name), still(name), el("span", "launch-name", label));
+    const made = button("launch-card", () => pickScene(name, undefined, made.querySelector("canvas")!), still(name), el("span", "launch-name", label));
     made.dataset.scene = name;
     made.title = about;
     return made;
@@ -49,14 +50,17 @@ export function openLauncher(container: HTMLElement): void {
   };
   const fresh = button("launch-card launch-new", () => {
     try {
-      pickScene(newMine(), { mode: "edit", add: true });
+      const name = newMine();
+      // A name freed by a scene deleted is used again.
+      forgetStill(name);
+      pickScene(name, { mode: "edit", add: true });
     } catch (error) {
       say(`No new scene could be kept: ${error instanceof Error ? error.message : String(error)}`);
     }
   }, el("span", "launch-still", icon("add")), el("span", "launch-name", "New scene"));
 
   const last = lastScene();
-  const again = last === undefined ? [] : [button("launch-last", () => pickScene(last), still(last), el("span", "", el("small", "", "Last opened"), el("b", "", SCENES[last]!.label)), icon("chev"))];
+  const again = last === undefined ? [] : [button("launch-last", () => pickScene(last, undefined, container.querySelector(".launch-last canvas")!), still(last), el("span", "", el("small", "", "Last opened"), el("b", "", SCENES[last]!.label)), icon("chev"))];
   container.replaceChildren(
     el("div", "sheet-scroll", el("div", "launch-page", el("h1", "", "stimmy"), note, ...again,
       section("Your scenes", fresh, ...mineByChanged(mineScenes()).filter((name) => Object.hasOwn(SCENES, name)).map(card)),
@@ -99,6 +103,7 @@ async function drawStills(waiting: Map<Element, string>): Promise<void> {
     try {
       stills.draw(rooted(SCENES[name]!.scene), canvas as HTMLCanvasElement);
       canvas.classList.add("drawn");
+      keepStill(name, canvas as HTMLCanvasElement);
     } catch (error) {
       // Kept by an older version, or damaged: opened, it says why (main.ts).
       console.warn(`no still of ${name}:`, error);
