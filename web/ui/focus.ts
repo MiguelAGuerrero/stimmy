@@ -66,7 +66,7 @@ import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
   | { readonly at: "none" }
-  | { readonly at: "adding" }
+  | { readonly at: "adding"; /** The group it is added to, where that is not the entity: a component others nest in. */ readonly into?: string }
   | { readonly at: "group"; readonly group: string; readonly inner?: readonly string[] }
   | { readonly at: "wrapping"; readonly group: string; readonly inner?: readonly string[] }
   | { readonly at: "applying"; readonly group: string; readonly inner?: readonly string[]; /** Only these copies, picked by touch (step 292): what is applied acts on them alone. */ readonly only?: readonly number[] }
@@ -2205,11 +2205,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           }))));
           break;
         }
-        head.append(crumbs([...roots(), { label: "Add" }]));
+        const into = focus.into !== undefined && definition.components?.[focus.into] !== undefined ? focus.into : undefined;
+        head.append(crumbs(into === undefined ? [...roots(), { label: "Add" }] : [...downTo(definition, into), { label: partLabel(definition, into), to: { at: "part", component: into } as Focus }, { label: "Add" }]));
         body.append(addPanel({
           definition,
           registry: hooks.registry,
-          change: (next) => edit(next),
+          // Added to a group, it is nested in it (the owner, step 301: "There's no more add button").
+          change: (next) => edit(into === undefined ? next : { ...next, arrangements: Object.fromEntries(Object.entries(next.arrangements ?? {}).map(([name, root]) => [name, Object.hasOwn(definition.arrangements ?? {}, name) ? root : { ...root, parent: into }])) }),
           announce: hooks.announce,
           parts: hooks.parts.offered,
           // What is added is chosen: its steps next.
@@ -2644,6 +2646,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (made === undefined) {
           const itself: Card = { label: SHAPE_NAMES[use?.kind ?? ""] ?? use?.kind ?? "shape", face: icon(componentIcon(use?.kind ?? "")), to: { at: "part", component, own: true }, own: true };
           head.append(crumbs([...downTo(definition, component), ...(self ? [{ label: component, to: { at: "part", component } as Focus }, { label: itself.label }] : [{ label: partLabel(definition, component) }])]));
+          if (group) head.append(chip("＋ Add", "Add a shape, a layout of copies or a composition to this group", () => go({ at: "adding", into: component }), "add"));
           if (group) body.append(layered(definition, [...(pivot || real ? [] : [itself]), ...holds]));
         }
         else {
