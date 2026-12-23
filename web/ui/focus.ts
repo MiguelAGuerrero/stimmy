@@ -424,8 +424,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     ];
   };
   const entityCard = (it: EntityCard): Card => ({ label: it.label, face: icon("entity"), entity: it.name, to: { at: "none" }, eye: it });
-  /** What an entity holds: its shapes, its groups, then what belongs to it. Those an arrangement made are in its group. */
-  const contentsOf = (entity: string): Card[] => {
+  /** What an entity holds, or, `within` a shape of its own, what is nested in that: its shapes, its groups, then what belongs to it. Those an arrangement made are in its group; those nested a level down, in what holds them. */
+  const contentsOf = (entity: string, within?: string): Card[] => {
     const definition = hooks.scene.definition(entity);
     // Front first; what draws nothing (a voice, a group with nothing in it) after.
     const order = stacked(definition, hooks.registry);
@@ -434,17 +434,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       ...Object.entries(definition.components ?? {}).filter(([component, use]) => use.made === undefined && component !== "" && use.kind !== "path" && !masks.has(component))
         .map(([component, use]): Card => ({ label: component, face: icon(componentIcon(use.kind)), entity, to: { at: "part", component } })),
       ...Object.entries(definition.arrangements ?? {}).filter(([group]) => !masks.has(group)).map(([group, root]): Card => ({ ...madeCard(groupLabel(definition, group, hooks.registry), root, definition, { at: "group", group }), entity })),
-    ].map((card): Card => {
+    ].flatMap((card): Card[] => {
       const name = card.to.at === "part" ? card.to.component : (card.to as { group: string }).group;
+      if (nestedIn(definition, name) !== within) return [];
       const at = order.findIndex((it) => it.name === name);
       const of = definition.components?.[name] === undefined ? pathName(name) : name;
       const blend = blendLabel(definition, of);
-      return at < 0 ? card : {
-        ...card, ...(blend === undefined ? {} : { blend }),
-        layer: { at, depth: order[at]!.depth },
-      };
+      return [at < 0 ? card : { ...card, ...(blend === undefined ? {} : { blend }), layer: { at } }];
     });
-    return [...inOrder(cards), ...hooks.scene.under(entity).map(entityCard)];
+    return [...inOrder(cards), ...(within === undefined ? hooks.scene.under(entity).map(entityCard) : [])];
   };
   /** What each copy of a group's path holds. */
   const heldCards = (definition: EntityDefinition, group: string, inner: readonly string[]): Card[] => {
@@ -474,7 +472,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const cards = held.map(([key, name, made]): Card => {
       const at = keys.indexOf(key);
       const blend = made === undefined ? undefined : blendLabel(definition, isLevel(made) || shapeOf(made, hooks.registry) === undefined ? controlName.path(group, [...inner, key]) : controlName.each(group, inner, key));
-      return { ...cardFor(key, name, made), ...(blend === undefined ? {} : { blend }), ...(layered ? { layer: { at, depth: 0 } } : {}) };
+      return { ...cardFor(key, name, made), ...(blend === undefined ? {} : { blend }), ...(layered ? { layer: { at } } : {}) };
     });
     return layered ? inOrder(cards) : cards;
   };
@@ -487,7 +485,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const siblings = (definition: EntityDefinition): Card[] => {
     const { scene } = hooks;
     const chosen = scene.chosen();
-    const inEntity = () => (scene.only() === undefined && chosen !== scene.root() ? contentsOf(chosen) : sceneContents());
+    const inEntity = (name: string) => {
+      const within = nestedIn(definition, name);
+      return within === undefined ? inIt() : contentsOf(chosen, within);
+    };
+    const inIt = () => (scene.only() === undefined && chosen !== scene.root() ? contentsOf(chosen) : sceneContents());
     switch (focus.at) {
       case "none": {
         if (scene.only() !== undefined || chosen === scene.root()) return [];
@@ -497,11 +499,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       case "effect":
         return sceneContents();
       case "part":
-        return definition.components?.[focus.component]?.made === undefined ? inEntity() : [];
+        return definition.components?.[focus.component]?.made === undefined ? inEntity(focus.component) : [];
       case "group":
       case "step": {
         const inner = focus.inner ?? [];
-        return inner.length === 0 ? inEntity() : heldCards(definition, focus.group, inner.slice(0, -1));
+        return inner.length === 0 ? inEntity(focus.group) : heldCards(definition, focus.group, inner.slice(0, -1));
       }
       case "held":
         return heldCards(definition, focus.group, focus.inner ?? []);
@@ -543,10 +545,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** What can be chosen from, a card each. */
   const holding = (cards: readonly Card[]): HTMLElement => el("div", "focus-holding", ...cards.map((card) => el("div", "focus-cell-card", cardButton(card))));
+  /** The crumbs down to a shape or group of the entity's own: the scene, the entity, and each shape it is nested in. */
+  const downTo = (definition: EntityDefinition, name: string): Crumb[] => {
+    const nest: Crumb[] = [];
+    for (let at = nestedIn(definition, name); at !== undefined; at = nestedIn(definition, at)) nest.unshift({ label: at, to: { at: "part", component: at } });
+    return [...roots(), ...nest];
+  };
   /** The crumbs down to a group's path at `inner`: the entity, the group, each nested path. */
   const trail = (definition: EntityDefinition, group: string, inner: readonly string[]): Crumb[] => {
     const root = definition.arrangements?.[group];
-    const out: Crumb[] = [...roots(), { label: groupLabel(definition, group, hooks.registry), to: { at: "group", group } }];
+    const out: Crumb[] = [...downTo(definition, group), { label: groupLabel(definition, group, hooks.registry), to: { at: "group", group } }];
     inner.forEach((key, k) => {
       const path = root === undefined ? undefined : madeAt(root, inner.slice(0, k + 1));
       out.push({ label: path === undefined ? key : heldLabel(madeName(path, hooks.registry, key.replace(/^\[(.*)\]$/, "$1")), path), to: { at: "group", group, inner: inner.slice(0, k + 1) } });
@@ -1396,26 +1404,24 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           else draw();
         } }),
         face: filter ? icon("adjust") : card.standing === true || use !== undefined && kindOf(use).heard === true ? card.face : pictureOf(id, mineOf(definition, at)),
-        ...(level !== undefined && isLevel(madeAt(definition.arrangements![level.group]!, level.inner)) ? { holds: true, ...(holdsLayers(definition, level) ? { within: listOf(level) } : {}) } : {}),
+        ...(level !== undefined && isLevel(madeAt(definition.arrangements![level.group]!, level.inner)) ? { holds: true, ...(holdsLayers(definition, level) ? { within: listOf(level) } : {}) } : to.at === "part" && contentsOf(chosen, to.component).length > 0 ? { holds: true } : {}),
       };
       if (card.layer === undefined) return [row];
-      const parent = at.in !== undefined ? undefined : definition.arrangements?.[at.key]?.parent ?? use?.parent;
-      const spot: LayerList = parent === undefined || definition.components?.[parent]?.made !== undefined ? listOf(at.in) : { list: `in:${parent}`, place: undefined };
+      const parent = at.in !== undefined ? undefined : nestedIn(definition, at.key);
+      const spot: LayerList = parent === undefined ? listOf(at.in) : { list: `in:${parent}`, place: undefined };
       const index = counts.get(spot.list) ?? 0;
       counts.set(spot.list, index + 1);
       const mask = maskOf(definition, at, hooks.registry);
       const clip = layerLook(definition, component, "clip", hooks.registry);
-      const { depth } = card.layer;
       const layer: LayerRow = {
         ...row,
-        depth,
         ...(mask === undefined ? { tie: clip } : {}),
         ...(opacity === undefined ? {} : eyeOf(component, card.label)),
         spot: { ...spot, index, free: movable(definition, at) && !spot.list.startsWith("in:") },
         move: (place, above) => void edit(movedLayer(hooks.definition(), at, place.place, above, hooks.registry).definition, `${card.label} moved`, hooks.definition()),
       };
       if (mask === undefined) return [layer];
-      return [layer, { ...plain, id: `${id} mask`, label: "Mask", detail: clip === "outside" ? "Outside" : "", depth: depth + 1, face: pictureOf(`${id} mask`, mineOf(definition, mask)), tie: "mask", go: () => visit({ to: focusOf(definition, mask) }), remove: () => void edit(withoutMask(hooks.definition(), at, hooks.registry), "mask taken off", hooks.definition()) }];
+      return [layer, { ...plain, id: `${id} mask`, label: "Mask", detail: clip === "outside" ? "Outside" : "", depth: 1, face: pictureOf(`${id} mask`, mineOf(definition, mask)), tie: "mask", go: () => visit({ to: focusOf(definition, mask) }), remove: () => void edit(withoutMask(hooks.definition(), at, hooks.registry), "mask taken off", hooks.definition()) }];
     });
     return layerList(list, inside === undefined ? undefined : outOf(definition, inside));
   };
@@ -2081,7 +2087,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const use = definition.components?.[component];
         const made = use?.made;
         scope = component;
-        if (made === undefined) head.append(crumbs([...roots(), { label: component }]));
+        if (made === undefined) {
+          head.append(crumbs([...downTo(definition, component), { label: component }]));
+          const holds = contentsOf(hooks.scene.chosen(), component);
+          if (holds.length > 0) body.append(layered(definition, holds));
+        }
         else {
           // A copy: the paths it sits in, read from its name, each a crumb to go up to.
           const root = definition.arrangements?.[made];
@@ -2147,7 +2157,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     out() {
       const above = shown.at(-2);
       if (above !== undefined && (opened !== undefined || above.section !== undefined)) visit(above);
-      else go(steppedOut(focus));
+      else {
+        const name = focus.at === "part" ? focus.component : focus.at === "group" && (focus.inner ?? []).length === 0 ? focus.group : undefined;
+        const holder = name === undefined ? undefined : nestedIn(hooks.definition(), name);
+        go(holder === undefined ? steppedOut(focus) : { at: "part", component: holder });
+      }
     },
     ask(properties = rows.map((row) => row.property)) {
       const here = properties.filter((property) => hooks.links.has(property));
@@ -2301,6 +2315,12 @@ interface Crumb {
   readonly entity?: string;
 }
 
+/** The shape of the entity's own that a shape or a group of it is nested in, if it is. */
+export function nestedIn(definition: EntityDefinition, name: string): string | undefined {
+  const parent = (definition.arrangements?.[name] ?? definition.components?.[name])?.parent;
+  return parent === undefined || definition.components?.[parent] === undefined || definition.components[parent]!.made !== undefined ? undefined : parent;
+}
+
 /** Cards by their place, those with none after. */
 const inOrder = (cards: readonly Card[]): Card[] => [...cards.filter((card) => card.layer !== undefined).sort((a, b) => a.layer!.at - b.layer!.at), ...cards.filter((card) => card.layer === undefined)];
 
@@ -2318,8 +2338,8 @@ interface Card {
   readonly standing?: true;
   /** An entity's, to hide it in Edit. */
   readonly eye?: EntityCard;
-  /** Its place among those it can be put in front of or behind, the front 0, and how deep it is nested in another. */
-  readonly layer?: { readonly at: number; readonly depth: number };
+  /** Its place among those it can be put in front of or behind, the front 0. */
+  readonly layer?: { readonly at: number };
   /** How it blends, where that was chosen. */
   readonly blend?: string;
   /** What a touch does, where it is not to go to it. */

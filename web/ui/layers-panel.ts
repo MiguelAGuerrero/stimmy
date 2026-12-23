@@ -100,7 +100,7 @@ export function dropAt(rows: readonly LayerRow[], from: number, to: number, into
   const [above, below] = [others[to - 1], others[to]];
   if (above?.spot !== undefined && fits(above.spot)) return { to: above.spot, above: beforeIt(above.spot) + 1 };
   if (below?.spot !== undefined && fits(below.spot)) return { to: below.spot, above: beforeIt(below.spot) };
-  // Under a mask, or what is nested in another: after what that goes with.
+  // Under a mask: after what it goes with.
   for (let k = to - 1; k >= 0; k--) {
     const spot = others[k]!.spot;
     if (spot !== undefined && fits(spot)) return { to: spot, above: beforeIt(spot) + 1 };
