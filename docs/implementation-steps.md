@@ -3833,6 +3833,9 @@ Checked: type check, 874 tests, build. On an emulated iPhone 13 at the three hei
 
 - **What drags itself is not a swipe.** The drawer's swipe between levels (step 285) left out sliders, colours and grips by name, and the pad and the dial of step 288 were not in the list: the drawer went aside with the finger that moved the dot, and stayed there. A touch on anything that takes every way a finger goes (`touch-action: none`) is now left to it (`dragsItself`, `web/ui/focus.ts`), so the next such control needs no name added.
 - **Checked** with touches in a headless browser as a phone: before, the pad and the dial moved the drawer 72 px and left it there; after, it does not move while the dot and the needle do; a swipe on a row still goes. Not tried on a real phone.
+### Step 303: Add in a group of shapes (the owner: "There's no more add button")
+
+A shape that holds others (the circle's disc, with its halo and glow) had no Add at its level: only the entity's and a layout's did. It has one now, beside the trail: what is added there is nested in the group (`into` on the focus bar's `adding`, the new arrangement's `parent`), listed with what the group holds, and opened. Checked at phone size in a headless browser on Circle: row ×2 added to disc, listed there, kept.
 
 ### Step 303: what is chosen fills the room over the drawer at its highest, its handles light (the owner: "the preview doesn't scale well in this instance"; "the handles themselves are bigger than the actual content ... maybe just dots. Or using edges instead")
 
