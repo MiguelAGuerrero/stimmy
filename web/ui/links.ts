@@ -26,7 +26,7 @@ import { componentProperties, expandRepeats, inputShape, isBehaviour, isMapping,
 import type { Knob } from "./entity-graph.ts";
 import { wordOf } from "../vocabulary.ts";
 import { remembers } from "./history.ts";
-import { fedBy, givesOf, playedBy, tidied } from "./motion-links.ts";
+import { fedBy, givesOf, isState, playedBy, tidied } from "./motion-links.ts";
 
 /** What a tray chip gives. */
 export type Driver =
@@ -335,8 +335,8 @@ export function unlink(definition: EntityDefinition, racks: readonly string[], r
   const keys = keysOf(knob);
   const moves = use.moves.filter((move) => !keys.includes(move.to));
   const all = { ...definition.racks };
-  // Moving nothing, it stays while it plays another motion.
-  if (moves.length > 0 || playedBy(definition, rack).some((played) => played.rack !== rack)) return { definition: { ...definition, racks: { ...all, [rack]: { ...use, moves } } }, racks };
+  // Moving nothing, it stays while it plays another motion, and a state always.
+  if (moves.length > 0 || isState(use) || playedBy(definition, rack).some((played) => played.rack !== rack)) return { definition: { ...definition, racks: { ...all, [rack]: { ...use, moves } } }, racks };
   delete all[rack];
   return tidied(definition, { ...definition, racks: all }, racks.filter((r) => r !== rack));
 }
@@ -492,4 +492,17 @@ export function byUse<T extends { readonly key: string; readonly group: string }
     .slice(0, most);
   const rest = chips.filter((chip) => chip.group !== "here" && !used.includes(chip));
   return [...here, ...used.map((chip) => ({ ...chip, used: true })), ...rest];
+}
+
+/** `rack` called `name`, and whatever reads it reading it by that. A message if it cannot be. */
+export function renamed(definition: EntityDefinition, racks: readonly string[], rack: string, name: string): { definition: EntityDefinition; racks: readonly string[] } | string {
+  if (name === "" || /[.=$@]/.test(name)) return "a name is words, without . = $ or @";
+  if (Object.hasOwn(definition.racks ?? {}, name) || Object.hasOwn(definition.nodes ?? {}, name) || Object.hasOwn(definition.components ?? {}, name)) return `there is a ${name} already`;
+  const heard = <T>(value: T): T => {
+    if (typeof value === "string") return (value.startsWith(`${rack}.`) ? `${name}${value.slice(rack.length)}` : value) as T;
+    if (Array.isArray(value)) return value.map(heard) as T;
+    return value !== null && typeof value === "object" ? (Object.fromEntries(Object.entries(value).map(([key, item]) => [key, heard(item)])) as T) : value;
+  };
+  const all = Object.fromEntries(Object.entries(definition.racks ?? {}).map(([key, use]) => [key === rack ? name : key, heard(use)]));
+  return { definition: { ...definition, nodes: heard(definition.nodes), links: heard(definition.links), exposes: heard(definition.exposes), racks: all }, racks: racks.map((one) => (one === rack ? name : one)) };
 }

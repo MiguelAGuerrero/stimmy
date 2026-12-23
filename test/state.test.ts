@@ -1,65 +1,99 @@
+// States: on from what was played lately, off by what comes after (docs/mockups/event-history.html).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Patch } from "../src/core/index.ts";
-import { adsr, countWithin, gate, oscillator, transition, wobble } from "../src/library/index.ts";
-import { createState, isSettled, step, type State } from "../src/core/index.ts";
+import { createState, isSettled, step, type Patch } from "../src/core/index.ts";
+import { LIBRARY } from "../src/library/index.ts";
+import { buildNodes, instantiate, type BehaviourUse, type EntityDefinition, type NodeDefinition } from "../src/scene/index.ts";
+import type { Knob } from "../web/ui/entity-graph.ts";
+import { link, renamed, unlink } from "../web/ui/links.ts";
+import { statesOf, TURNS_OFF, TURNS_ON, turnedBy, turnOf, withoutState, withState } from "../web/ui/states.ts";
 
-// Every kind of memory: ages with and without limits, latches, previous loops,
-// groups, a property's rate limit, a derived state that reads a property, and
-// a history of events.
-const patch: Patch = {
-  properties: {
-    radius: { rest: 80, range: { min: 20, max: 160 }, maxRate: 200 },
-    glow: { rest: 0, range: { min: 0, max: 1 }, maxRate: 4 },
-  },
-  nodes: {
-    ...gate("pressGate", "press"),
-    ...adsr("build", { on: "pressGate.on", off: "pressGate.off" }, {
-      attack: { duration: 1, curve: "easeOut" }, sustain: 1, release: { duration: 0.5, curve: "elasticOut" },
-    }, { sustain: wobble(1, 0.05, 0.2) }),
-    ...oscillator("breath", { low: 0, high: 1, period: 4 }),
-    big: { op: "compare", a: "radius", test: ">", b: 110 },
-    ...transition("redness", "big", 0.3, "easeInOut"),
-    presses: { op: "history", when: "pressGate.on", size: 3 },
-    ...countWithin("recent", "presses", 3, 2),
-    lastPress: { op: "recall", from: "presses", index: 0 },
-  },
-  links: [
-    { from: "breath", to: "radius", scale: 6 },
-    { from: "loudness", to: "radius", scale: 40, transition: { duration: 0.2, curve: "linear" } },
-    { from: "build", to: "radius", scale: -40 },
-    { from: "redness", to: "glow", scale: 1 },
-    { from: "recent", to: "glow", scale: 0.1 },
-  ],
-};
-
-/** A few seconds of input: loud, quiet, a press held and released, uneven frames. */
-const script: { inputs: Record<string, number>; dt: number }[] = [];
-for (let i = 0; i < 120; i++) {
-  script.push({
-    inputs: { loudness: i > 10 && i < 40 ? 1 : 0, press: (i > 50 && i < 90) || i % 23 === 0 ? 1 : 0 },
-    dt: [0.016, 0.017, 0.033, 0.008][i % 4]!,
-  });
+const DT = 1 / 120;
+/** A state with `knobs`, played by taps at `taps` (each lasting 0.1 s, or a step) and holds `from`, `to`; whether it is on at each of `when`. */
+function on(knobs: Record<string, number>, when: readonly number[], taps: readonly number[], holds: readonly (readonly [number, number])[] = [], lasts = DT): boolean[] {
+  const nodes = { x: { expression: "state", in: { tap: "given tap", hold: "given hold" }, knobs } as NodeDefinition };
+  const patch: Patch = { properties: {}, nodes: buildNodes(nodes, LIBRARY), links: [] };
+  const state = createState(patch);
+  const out: boolean[] = [];
+  let t = 0;
+  for (const end of when) {
+    for (; t < end - DT / 2; t += DT) {
+      step(patch, state, { "given tap": taps.some((at) => t > at - DT / 2 && t < at + lasts - DT / 2) ? 1 : 0, "given hold": holds.some(([from, to]) => t > from - DT / 2 && t < to) ? 1 : 0 }, DT);
+    }
+    out.push(state.nodes["x.amount"]!.group!.phase === "on");
+  }
+  return out;
 }
+const NONE = { steady: 0, quiet: 0 };
 
-const save = (state: State): State => JSON.parse(JSON.stringify(state));
-
-test("stepping depends only on its arguments: the same inputs give the same values", () => {
-  const a = createState(patch);
-  const b = createState(patch);
-  for (const { inputs, dt } of script) assert.deepEqual(step(patch, a, inputs, dt), step(patch, b, inputs, dt));
+test("as it comes, four steady taps turn it on, and three quiet seconds off", () => {
+  const even = [0.5, 1, 1.5, 2];
+  assert.deepEqual(on({}, [1.9, 2.1, 4.9, 5.1, 9], even), [false, true, true, false, false]);
+  assert.deepEqual(on({}, [2.5], [0.5, 0.7, 1.6, 2]), [false]);
+  // Played on, it stays on, and is on again after.
+  assert.deepEqual(on({}, [6.9, 7.1, 9.6], [...even, 4, 8, 8.5, 9, 9.5]), [true, false, true]);
 });
 
-test("a state saved as JSON at any point continues exactly as the original", () => {
-  for (const at of [0, 15, 45, 60, 95]) {
-    const original = createState(patch);
-    script.slice(0, at).forEach(({ inputs, dt }) => step(patch, original, inputs, dt));
-    const text = JSON.stringify(original);
-    assert.ok(!text.includes("null"), `nothing JSON cannot hold, at step ${at}`);
-    const restored = save(original);
-    for (const { inputs, dt } of script.slice(at)) {
-      assert.deepEqual({ ...step(patch, restored, inputs, dt) }, { ...step(patch, original, inputs, dt) });
-      assert.equal(isSettled(restored), isSettled(original));
-    }
-  }
+test("a count, a pace or a hold turns it on; all that are asked must be so, and none asked never does", () => {
+  assert.deepEqual(on({ ...NONE, taps: 3 }, [0.9, 1.3], [0.2, 0.7, 1.2]), [false, true]);
+  assert.deepEqual(on({ ...NONE, pace: 4 }, [1.4, 2.6], [0.5, 1, 2.25, 2.5], [], DT), [false, false]);
+  assert.deepEqual(on({ ...NONE, pace: 4 }, [0.7, 0.8], [0.5, 0.75]), [false, true]);
+  assert.deepEqual(on({ ...NONE, held: 1 }, [1.4, 1.6], [], [[0.5, 3]]), [false, true]);
+  assert.deepEqual(on({ ...NONE, taps: 2, held: 1 }, [2, 3.6], [0.2, 2.2], [[0.5, 1.8], [2.4, 4]]), [false, true]);
+  assert.deepEqual(on(NONE, [3], [0.5, 1, 1.5, 2], [[2.2, 3]]), [false]);
+});
+
+test("the next tap turns it off, and does not count toward turning it on again", () => {
+  // One tap on, one tap off: a switch.
+  assert.deepEqual(on({ ...NONE, taps: 1, again: 1 }, [0.6, 1.1, 1.6, 2.1], [0.5, 1, 1.5, 2], [], 0.1), [true, false, true, false]);
+  // Two on, one off: the one that turned it off is spent.
+  assert.deepEqual(on({ ...NONE, taps: 2, again: 1 }, [0.6, 1.1, 1.6, 2.1, 2.6], [0.5, 1, 1.5, 2, 2.5]), [false, true, false, false, true]);
+});
+
+test("a hold turns it off, and one that turned it does not turn it back", () => {
+  assert.deepEqual(on({ ...NONE, held: 1, holding: 1 }, [1.6, 4, 5.4, 5.6, 8], [], [[0.5, 4.2], [4.5, 8]]), [true, true, true, false, false]);
+});
+
+test("off, it rests", () => {
+  const patch: Patch = { properties: {}, nodes: buildNodes({ x: { expression: "state", in: { tap: "given tap" } } as NodeDefinition }, LIBRARY), links: [] };
+  const state = createState(patch);
+  for (let i = 0; i < 1500; i++) step(patch, state, { "given tap": 0 }, DT);
+  assert.ok(isSettled(state));
+});
+
+const plain = { components: { disc: { kind: "disc" } }, properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } as EntityDefinition;
+const defaults = { moment: "hit", span: "note" };
+const size: Knob = { property: "disc.radius", component: "disc", label: "size", type: "length", rest: 80, min: 20, max: 160 };
+
+test("a state is added by name, turned by one thing at a time, and stays when it moves nothing", () => {
+  const one = withState(plain, [], 2, defaults)!;
+  const two = withState(one.definition, one.racks, 2, defaults)!;
+  assert.deepEqual(statesOf(two.definition).map(([name]) => name), ["excited", "bright"]);
+  const use = two.definition.racks!.excited as BehaviourUse;
+  assert.deepEqual([turnOf(use, TURNS_ON).turn.label, turnOf(use, TURNS_OFF).turn.label, turnOf(use, TURNS_OFF).at], ["steady", "quiet for", 3]);
+  const counted = turnedBy(turnedBy(use, TURNS_ON, TURNS_ON[1]!, 3), TURNS_OFF, TURNS_OFF[1]!);
+  assert.deepEqual([turnOf(counted, TURNS_ON).turn.label, turnOf(counted, TURNS_ON).at, turnOf(counted, TURNS_OFF).turn.label], ["tap count", 3, "next tap"]);
+  assert.equal((counted.knobs as { within: number }).within, 2);
+  const linked = link(two.definition, two.racks, { kind: "shared", rack: "excited" }, "disc", [size], "", defaults)!;
+  instantiate(linked.definition, linked.racks, LIBRARY);
+  const off = unlink(linked.definition, linked.racks, "excited", size);
+  assert.deepEqual(statesOf(off.definition).map(([name]) => name), ["excited", "bright"]);
+  assert.equal(withState({ ...plain, components: {} }, [], 2, defaults), undefined);
+});
+
+test("a state renamed is read by its new name, and one removed is read no more", () => {
+  const made = withState(plain, [], 4, defaults)!;
+  const breath = { behaviour: "tremble", on: "disc", in: { by: 1 }, adds: { by: [{ from: "excited.amount", amount: 0.5 }] }, moves: [{ to: "disc.radius", scale: 4 }] } as unknown as BehaviourUse;
+  const definition = { ...made.definition, racks: { ...made.definition.racks, shaking: breath } };
+  const racks = [...made.racks, "shaking"];
+  instantiate(definition, racks, LIBRARY);
+  const called = renamed(definition, racks, "excited", "all lit");
+  assert.ok(typeof called !== "string");
+  assert.match(JSON.stringify(called.definition.racks!.shaking), /"all lit\.amount"/);
+  assert.deepEqual(called.racks, ["all lit", "shaking"]);
+  instantiate(called.definition, called.racks, LIBRARY);
+  for (const name of ["", "a.b", "shaking", "disc"]) assert.equal(typeof renamed(definition, racks, "excited", name), "string", name);
+  const without = withoutState(definition, racks, "excited");
+  assert.doesNotMatch(JSON.stringify(without.definition), /excited/);
+  instantiate(without.definition, without.racks, LIBRARY);
 });

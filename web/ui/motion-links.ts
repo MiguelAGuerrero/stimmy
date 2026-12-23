@@ -149,6 +149,9 @@ export function withWires(use: BehaviourUse, at: LinkAt, wires: readonly Behavio
 /** What a wire on an amount starts at: as much again at its fullest; for one already all of a mix, as much less. */
 export const wireAmount = (amount: number, span: number, mixes: boolean): number => (mixes && amount > 0.5 ? -amount : +(Math.abs(amount) || span / 4).toPrecision(2));
 
+/** Whether a behaviour is a state (web/ui/states.ts): it stays though it moves nothing. */
+export const isState = (use: BehaviourUse): boolean => use.behaviour.split("#")[0] === "state";
+
 /**
  * `after`, an edit of `before` that took racks or links away, without what
  * they leave behind: a say in a control from a motion that has gone, and a
@@ -169,7 +172,7 @@ export function tidied(before: EntityDefinition, after: EntityDefinition, racks:
       }
     }
     for (const [rack, use] of Object.entries(kept)) {
-      if (!isBehaviour(use) || use.moves.length > 0 || use.events !== undefined) continue;
+      if (!isBehaviour(use) || use.moves.length > 0 || use.events !== undefined || isState(use)) continue;
       const others = (definition: EntityDefinition) => playedBy(definition, rack).filter((p) => p.rack !== rack).length;
       const read = JSON.stringify([after.nodes, after.links, after.exposes.events, Object.entries(kept).filter(([other]) => other !== rack)]).includes(`"${rack}.`);
       if (others(before) === 0 || read) continue;

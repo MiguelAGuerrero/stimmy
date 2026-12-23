@@ -79,6 +79,8 @@ export interface FocusHooks {
   readonly chooseEntity: (name: string) => void;
   /** What the chosen entity remembers, to link (ui/history.ts). */
   readonly history: () => HTMLElement;
+  /** Its states, as cards, and their names. */
+  readonly states: () => { readonly element: HTMLElement; readonly line: string };
   /** Links on the chosen entity's properties. */
   readonly links: RowLinks;
   /** Open the Scene drawer, every property, on this component (or the entity). */
@@ -706,9 +708,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // What it remembers, on every level of the entity but its choices; the scene's root has none.
     if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) {
       const remembered = folding(el("section", "level-section", el("h3", "level-name"), hooks.history()), "History");
+      const { element: cards, line } = hooks.states();
+      const states = folding(el("section", "level-section", el("h3", "level-name"), cards), "States", line);
       const tools = [...body.children].filter((child) => child.classList.contains("focus-tools")).at(-1);
-      if (tools === undefined) body.append(remembered);
-      else tools.before(remembered);
+      if (tools === undefined) body.append(remembered, states);
+      else tools.before(remembered, states);
     }
     fillBeside(beside);
     if (asking && rows.length > 0) body.prepend(asked());
