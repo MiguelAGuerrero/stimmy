@@ -1,11 +1,11 @@
-// The layers as a photo editor lists them (docs/mockups/layers-panel.html,
+// What a level holds, as layers (docs/mockups/one-list.html,
 // docs/layers-plan.md): front first, each a row with its eye, its picture, its
-// name and how it is laid on, and a grip; those clipped marked, a group opened
-// where it is, a mask's picture beside what it cuts. Only DOM: what the rows
+// name and how it is laid on, and a grip; those clipped marked, a mask a row
+// under what it cuts. A row is gone into by a touch. Only DOM: what the rows
 // are and what is done to them is the focus bar's (web/ui/focus.ts).
 //
-// Dragged by its grip, a row goes among those beside it, or into a group that
-// is open or that it is held over, or out of one.
+// Dragged by its grip, a row goes among those beside it, into a group it is
+// held over, or, held over the trail above the list, out of the one it is in.
 
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
@@ -24,15 +24,16 @@ export interface LayerRow {
   readonly detail: string;
   readonly depth: number;
   readonly face: Node;
-  readonly on: boolean;
   readonly hidden: boolean;
-  readonly clip: "inside" | "outside" | undefined;
-  readonly mask?: { readonly face: Node; readonly go: () => void };
-  readonly folder?: { readonly open: boolean; readonly toggle: () => void; /** What is put in it goes here, if anything can be. */ readonly holds?: LayerList | undefined };
+  /** How it is tied to the row it goes with: clipped to the one beneath, or the mask of the one above. */
+  readonly tie?: "inside" | "outside" | "mask" | undefined;
+  /** It holds others, a level down. */
+  readonly holds?: boolean;
+  /** Where what is dropped on it goes, if anything can. */
+  readonly within?: LayerList | undefined;
   readonly go: () => void;
-  /** Its values, once it is chosen. */
-  readonly values?: () => void;
   readonly eye?: () => void;
+  readonly remove?: () => void;
   /** Where it is, front first, among those beside it, and whether it can go anywhere else; none for what cannot be moved. */
   readonly spot?: LayerList & { readonly index: number; readonly free: boolean };
   /** Moved to `to`, with `above` of the others there in front of it. */
@@ -47,36 +48,39 @@ const button = (className: string, label: string, content: Node, run?: () => voi
   return b;
 };
 
-export function layerList(rows: readonly LayerRow[]): HTMLElement {
+/** Where a row goes when let go of over what is above the list. */
+export interface LayerOut {
+  readonly over: HTMLElement;
+  readonly to: LayerList;
+  readonly above: number;
+}
+
+export function layerList(rows: readonly LayerRow[], out?: LayerOut): HTMLElement {
   const box = el("div", "layer-rows");
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "Layers");
   const cells = rows.map((row) => {
     const eye = row.eye === undefined ? el("span", "layer-eye") : button("layer-eye", `${row.hidden ? "Show" : "Hide"} ${row.label}`, icon(row.hidden ? "eyeOff" : "eye"), row.eye);
-    const fold = row.folder === undefined ? [] : [button(`layer-fold${row.folder.open ? " open" : ""}`, `${row.folder.open ? "Close" : "Open"} ${row.label}`, icon("chev"), row.folder.toggle)];
-    if (row.folder !== undefined) fold[0]!.setAttribute("aria-expanded", String(row.folder.open));
     const name = button("layer-name", row.label, el("span", "layer-face", row.face), row.go);
     name.append(el("span", "layer-words", el("b", "", row.label), ...(row.detail === "" ? [] : [el("small", "", row.detail)])));
-    name.setAttribute("aria-pressed", String(row.on));
-    const cell = el("div", `layer-row${row.on ? " on" : ""}${row.hidden ? " off" : ""}`, eye);
+    if (row.holds === true) name.append(icon("chev"));
+    const cell = el("div", `layer-row${row.hidden ? " off" : ""}`, eye);
     cell.dataset.layer = row.id;
     if (row.depth > 0) cell.append(Object.assign(el("span", "layer-pad"), { style: `width:${row.depth * 14}px` }));
-    if (row.clip !== undefined) {
-      const mark = el("span", `layer-clip ${row.clip}`, icon("clip"));
+    if (row.tie !== undefined) {
+      const mark = el("span", `layer-clip ${row.tie}`, icon(row.tie === "mask" ? "mask" : "clip"));
       mark.role = "img";
-      mark.ariaLabel = row.clip === "inside" ? "Clipped" : "Clipped outside";
+      mark.ariaLabel = { inside: "Clipped", outside: "Clipped outside", mask: "Mask" }[row.tie];
       cell.append(mark);
     }
-    cell.append(...fold);
-    if (row.mask !== undefined) cell.append(button("layer-mask", `${row.label}'s mask`, el("span", "layer-face", row.mask.face), row.mask.go));
     cell.append(name);
-    if (row.on && row.values !== undefined) cell.append(button("layer-values", `${row.label}'s values`, icon("inspect"), row.values));
+    if (row.remove !== undefined) cell.append(button("layer-bin", `Remove ${row.label}`, icon("trash"), row.remove));
     if (row.spot !== undefined && row.move !== undefined) cell.append(button("layer-grip", `Move ${row.label}`, icon("grip")));
     return cell;
   });
   rows.forEach((row, k) => {
     const grip = cells[k]!.querySelector<HTMLElement>(".layer-grip");
-    if (grip !== null) movedBy(grip, rows, cells, k, box);
+    if (grip !== null) movedBy(grip, rows, cells, k, box, row.spot!.free ? out : undefined);
   });
   box.append(...cells);
   return box;
@@ -90,15 +94,13 @@ export function dropAt(rows: readonly LayerRow[], from: number, to: number, into
   /** How many of a list are in front of the row at `index` in it, the one moved not counted. */
   const beforeIt = (spot: LayerList & { readonly index: number }) => spot.index - (spot.list === moved.spot!.list && spot.index > moved.spot!.index ? 1 : 0);
   if (into !== undefined) {
-    const holds = others[into]?.folder?.holds;
-    return fits(holds) ? { to: holds, above: 0 } : undefined;
+    const within = others[into]?.within;
+    return fits(within) ? { to: within, above: 0 } : undefined;
   }
   const [above, below] = [others[to - 1], others[to]];
-  if (above?.folder?.open === true && fits(above.folder.holds)) return { to: above.folder.holds, above: 0 };
-  // Under the last of a group, it stays in the group if it was in it, or goes on in it if it was deeper.
-  if (above?.spot !== undefined && fits(above.spot) && !(below?.spot !== undefined && below.depth < above.depth && moved.depth <= below.depth && fits(below.spot))) return { to: above.spot, above: beforeIt(above.spot) + 1 };
+  if (above?.spot !== undefined && fits(above.spot)) return { to: above.spot, above: beforeIt(above.spot) + 1 };
   if (below?.spot !== undefined && fits(below.spot)) return { to: below.spot, above: beforeIt(below.spot) };
-  // At the very end, out of what the last is in.
+  // Under a mask, or what is nested in another: after what that goes with.
   for (let k = to - 1; k >= 0; k--) {
     const spot = others[k]!.spot;
     if (spot !== undefined && fits(spot)) return { to: spot, above: beforeIt(spot) + 1 };
@@ -113,7 +115,7 @@ const sizeOf = (rows: readonly LayerRow[], from: number): number => {
 };
 const without = <T extends LayerRow>(rows: readonly T[], from: number): T[] => [...rows.slice(0, from), ...rows.slice(from + sizeOf(rows, from))];
 
-function movedBy(grip: HTMLElement, rows: readonly LayerRow[], cells: readonly HTMLElement[], from: number, box: HTMLElement): void {
+function movedBy(grip: HTMLElement, rows: readonly LayerRow[], cells: readonly HTMLElement[], from: number, box: HTMLElement, out: LayerOut | undefined): void {
   const row = rows[from]!;
   grip.addEventListener("keydown", (event) => {
     const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
@@ -134,7 +136,7 @@ function movedBy(grip: HTMLElement, rows: readonly LayerRow[], cells: readonly H
     const high = cells[from]!.offsetHeight;
     const scroller = box.closest<HTMLElement>(".sheet-scroll") ?? box;
     const start = scroller.scrollTop;
-    let [to, into, dragged]: [number, number | undefined, boolean] = [from, undefined, false];
+    let [to, into, dragged, leaving]: [number, number | undefined, boolean, boolean] = [from, undefined, false, false];
     let y = event.clientY;
     let scrolling = 0;
     const place = () => {
@@ -145,7 +147,10 @@ function movedBy(grip: HTMLElement, rows: readonly LayerRow[], cells: readonly H
       to = Math.min(others.length, Math.max(0, Math.round(at)));
       // Held over a closed group, not between two rows: into it.
       const over = Math.round(at - 0.5);
-      into = Math.abs(at - 0.5 - over) > 0.25 && list[over]?.folder?.open === false && dropAt(rows, from, to, over) !== undefined ? over : undefined;
+      into = Math.abs(at - 0.5 - over) > 0.25 && list[over]?.within !== undefined && dropAt(rows, from, to, over) !== undefined ? over : undefined;
+      leaving = out !== undefined && y < scroller.getBoundingClientRect().top;
+      out?.over.classList.toggle("into", leaving);
+      if (leaving) [to, into] = [from, undefined];
       for (const cell of mine) {
         cell.classList.add("dragged");
         cell.style.transform = `translateY(${by}px)`;
@@ -160,7 +165,7 @@ function movedBy(grip: HTMLElement, rows: readonly LayerRow[], cells: readonly H
     const onward = () => {
       const seen = scroller.getBoundingClientRect();
       const by = y < seen.top + 20 ? -4 : y > seen.bottom - 20 ? 4 : 0;
-      if (dragged && by !== 0) {
+      if (dragged && !leaving && by !== 0) {
         scroller.scrollTop += by;
         place();
       }
@@ -180,7 +185,9 @@ function movedBy(grip: HTMLElement, rows: readonly LayerRow[], cells: readonly H
         cell.classList.remove("dragged", "into");
         cell.style.transform = "";
       }
+      out?.over.classList.remove("into");
       if (!dragged || e.type === "pointercancel") return;
+      if (leaving) return void row.move!(out!.to, out!.above);
       const drop = dropAt(rows, from, to, into);
       if (drop === undefined || (drop.to.list === row.spot!.list && drop.above === row.spot!.index)) return;
       row.move!(drop.to, drop.above);

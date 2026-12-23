@@ -9,6 +9,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, layerLook, withLayerLook, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene, isFiltered, isLaid, type Op } from "../web/render/draw.ts";
 import { beforeGone, clippable, componentOf, grouped, maskable, maskedBy, maskOf, movedLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
+import { dropAt, type LayerRow } from "../web/ui/layers-panel.ts";
 import { restacked, stacked } from "../web/ui/stacking.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
@@ -143,4 +144,21 @@ test("hidden with nothing blended, a layer is left out; one only tried on is dra
   const tried = drawn(putBeside(THREE_, { key: "c" }, { use: "vivid" }, "vivid", LIBRARY).definition).ops!.find(isFiltered)!;
   assert.ok(Object.values(tried.values).every(Number.isFinite));
   assert.equal(tried.opacity, 1);
+});
+
+test("a row dragged goes among those beside it, into a group, or after what goes with the row above", () => {
+  const top = { list: "", place: undefined };
+  const inside = { list: '["g"]', place: { group: "g", inner: [] } };
+  const row = (id: string, index: number, more: Partial<LayerRow> = {}): LayerRow => ({ id, label: id, detail: "", depth: 0, face: null as unknown as Node, hidden: false, go: () => {}, spot: { ...top, index, free: true }, ...more });
+  const { spot: _none, ...plain } = row("mask", 0, { depth: 1, tie: "mask" });
+  const rows: LayerRow[] = [row("a", 0), plain, row("g", 1, { within: inside }), row("c", 2)];
+  assert.deepEqual(dropAt(rows, 3, 0), { to: rows[0]!.spot, above: 0 });
+  // Between a and its mask, or under the mask: behind a.
+  assert.equal(dropAt(rows, 3, 1)!.above, 1);
+  assert.equal(dropAt(rows, 3, 2)!.above, 1);
+  assert.deepEqual(dropAt(rows, 3, 3, 2), { to: inside, above: 0 });
+  // a goes with its mask: of the others, g and c, behind both.
+  assert.equal(dropAt(rows, 0, 2)!.above, 2);
+  const stuck = rows.map((it) => (it.id === "c" ? { ...it, spot: { ...top, index: 2, free: false } } : it));
+  assert.equal(dropAt(stuck, 3, 3, 2), undefined);
 });

@@ -3551,6 +3551,16 @@ On the owner's iPhone the bar showed Scene alone. Its icon stood at 213 of 393 p
 
 Checked: type check, tests, build; on an emulated phone, turned both ways, and with the bar made 852 px wide by hand. Not tried on a real phone.
 
+### Step LAYERSTEP: the scene's list and the layers, one list (the owner: "This hierarchy view is competing for functionality with the layers view"; "the layers should have a delete button next to it with the drag instead of it being located in the pill"; "the pills shouldn't have layering capability. That should be co-located with the layer panel")
+
+- **One list.** The Layers button and its panel are gone. Every level's list has what they had: an eye, a picture, the blend and opacity said under the name, a clip's mark, a mask as a row of its own, and a bin and a grip on each row (`web/ui/layers-panel.ts`). A row dragged onto a group goes in; onto the trail above, out.
+- **At a layer's own level** its blend, opacity, Clip, Mask and Group are one line under the trail, in the place of the strip of what is beside it, which is the list a step up.
+- **＋ Add and ＋ Effect** head the scene's list and a group's; an effect is picked from previews, and is a row like any other. A scene of several entities still takes one on the whole picture.
+- **The column on the canvas** keeps what is done to a thing itself: Put inside, Duplicate, Save as component, and Fill for a layout that deals out what it holds. Nothing in it is about layers, nor deletes.
+- A removal, and each edit said in words, is one step of Undo however quickly the next follows; before, two within 0.7 s were one.
+
+Checked: type check, tests (one more, where a dragged row goes), build; on an emulated iPhone 13 every action of the list in a scene of one's own; blend and opacity in Kaleidoscope, Garden and Circle, Garden also 320 px wide and on a desktop. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

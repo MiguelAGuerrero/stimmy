@@ -293,6 +293,8 @@ const inset = createInset(stage);
 const previews = createPreviews();
 /** Each layer by itself, in small, while the layers are listed. */
 const thumbs = createPreviews();
+/** The layers listed since the last frame, to be drawn in the next. */
+let toDraw: Parameters<typeof inSmall>[0] | undefined;
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
@@ -703,6 +705,8 @@ function frame(now: number): void {
   advance(now);
   previews.tick(renderer, world, notHidden, drawn || timing.frames !== before);
   // Drawn once: a list of layers is for telling them apart, and costs nothing while it is read.
+  if (toDraw !== undefined) thumbs.show(...inSmall(toDraw, true));
+  toDraw = undefined;
   thumbs.tick(renderer, world, notHidden, false);
 }
 
@@ -2774,9 +2778,13 @@ focusBar = attachFocus({
       return error instanceof Error ? error.message : String(error);
     }
   },
-  announce: (text) => say(text),
+  // One thing done, a step back by itself however soon after the last.
+  announce: (text) => {
+    history.last = 0;
+    say(text);
+  },
   preview: (choices) => previews.show(...inSmall(choices, false)),
-  thumbs: (pictures) => thumbs.show(...inSmall(pictures, true)),
+  thumbs: (pictures) => (toDraw = pictures),
   blending: () => {
     if (inScene) return;
     inScene = true;
@@ -3571,6 +3579,8 @@ function removeComponent(entity: string, name: string, from?: EntityDefinition):
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
+  // By itself, however soon after the last.
+  history.last = 0;
   say(`${what} removed${nested > 0 ? `, with ${nested} in it` : ""}`, [{ label: "Undo", run: () => undo(entity, before) }]);
   return undefined;
 }
@@ -3877,7 +3887,7 @@ function watchAlone(): boolean {
   const places = on ? layout(live.definition, exposedValues(live.entity, live.state), LIBRARY) : {};
   const now = on ? shownAlone(live, places) : aloneNow;
   // Another part: by itself again, but for what the page opens on.
-  if (now?.id !== aloneNow?.id) [inScene, fitted] = [!aloneSeen || focusBar?.layering === true, false];
+  if (now?.id !== aloneNow?.id) [inScene, fitted] = [!aloneSeen, false];
   aloneSeen ||= on;
   aloneNow = now;
   // A drag on the scene is measured in the view it began in.
