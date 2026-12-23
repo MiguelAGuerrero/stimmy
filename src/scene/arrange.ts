@@ -99,6 +99,7 @@ export interface EntryUse extends StepOptions {
   readonly share?: number;
   readonly align?: Align;
   readonly grow?: number;
+  readonly template?: true;
 }
 
 /** What a component does: its motions, on what it holds (component.ts), and for each of its groups who answers what, and when. */
@@ -136,6 +137,8 @@ export interface Held {
   readonly align?: Align;
   /** How much of what a row or a column has to share its copies take, beside the others' (CSS's flex-grow); 1 unless it says. */
   readonly grow?: number;
+  /** Filling a slot with what its template drew there, changed: it reads the template's numbers still, as that did. */
+  readonly template?: true;
 }
 
 /** A slot: left empty, for whoever uses the component it is in to fill, by its name; until then what `else` says, or nothing. */
@@ -822,8 +825,9 @@ function filling(made: Made, env: Env): { made: Exclude<Made, Hole>; env: Env; o
     const given: Made | undefined = env.fill !== undefined && Object.hasOwn(env.fill.with, made.slot) ? env.fill.with[made.slot] : undefined;
     if (given !== undefined) {
       const { env: outer } = env.fill!;
-      env = { numbers: env.numbers, values: env.values, knobs: outer.knobs, base: env.base ?? 0, ...(outer.fill === undefined ? {} : { fill: outer.fill }) };
-      [made, own] = [given, true];
+      // What the template drew there, changed: it reads what that read, and is no more fitted than that was.
+      if (given.template !== true) env = { numbers: env.numbers, values: env.values, knobs: outer.knobs, base: env.base ?? 0, ...(outer.fill === undefined ? {} : { fill: outer.fill }) };
+      [made, own] = [given, given.template !== true];
     } else if (made.else !== undefined) [made, own] = [made.else, false];
     else return undefined;
   }

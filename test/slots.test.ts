@@ -223,6 +223,21 @@ test("a composition is a template: as it was until a slot is filled, what fills 
   assert.ok(deep.every(({ h }) => h > 0 && h < 20));
 });
 
+test("what a template draws in a slot, changed, reads the template's numbers still and is no more fitted", () => {
+  const spoke = standsIn("mandala", "spoke", LIBRARY) as { kind: string; properties: Record<string, unknown> };
+  assert.equal(typeof spoke.properties.length, "string", "its length is a formula of the mandala's radius");
+  const lines = (fill: Record<string, Made>) => {
+    const all = expandRepeats(entity({ g: { use: "mandala", fill } }), registry);
+    return Object.values(all.components!).filter((use) => use.kind === "line").map((use) => use.properties as Record<string, { rest: number }>);
+  };
+  const [was, now] = [lines({}), lines({ spoke: { ...spoke, properties: { ...spoke.properties, width: 4 }, template: true } as Made })];
+  assert.equal(now.length, was.length);
+  assert.deepEqual(now.map((line) => line.length!.rest), was.map((line) => line.length!.rest));
+  assert.ok(now.every((line) => line.width!.rest === 4) && was.every((line) => line.width!.rest !== 4));
+  // Without it, a filler reads what whoever fills it reads: the mandala's radius is not known there.
+  assert.throws(() => lines({ spoke: { ...spoke } as Made }), /radius/);
+});
+
 // ---- motions that fill slots: a template's plays whatever is put in it
 
 const TEMPLATE: LibraryEntry = {

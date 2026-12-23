@@ -3411,6 +3411,23 @@ Adding a saved component was refused where one of its motions moved nothing in i
 
 Checked: type check, tests, build; on an emulated phone 664 and 844 px tall and a desktop. Not tried on a real phone.
 
+### Step 248: the canvas fitted into Edit, with its edge (the owner: "ensure that the preview panel is to scale and to fit ... I don't know if I'm seeing the entire canvas in view or I'm zoomed into a section of the canvas")
+
+- The canvas is what Play shows (`playedRoom`). Edit draws all of it, fitted into the view above the drawer and never larger than Play draws it (`editScale`), its middle the view's; a part by itself is on the same canvas, and Fit still frames the part.
+- Its edge is drawn, and what lies beyond it dimmed (`#sceneEdge`), so a shape cut off is past the canvas, not past the view. A readout in the corner says how large the view is beside Play's: 100% is as it plays (`#sceneZoom`).
+- The mark round what is chosen goes by the same scale.
+
+Checked: type check, tests, build; on emulated phones 604 and 844 px tall, one on its side, and a desktop. Not tried on a real phone.
+
+### Step 249: a slot gone into (the owner: "clicking on dot ... usually indicates scoping, but what it does is change the tray. That's not intuitive")
+
+A template's slot that nothing fills yet showed what the template draws there, and a touch on its card opened the choices to replace it, where a touch on any other card goes into it.
+
+- **Gone into as any other.** The card goes to the slot, a level of its own with its crumb and what the template draws there: its Look, or its Layout. Replacing it is an action at the canvas's edge, `Change dot`, its choices in the strip as before. A slot with nothing drawn in it is still filled by a touch: its card is a plus.
+- **Changed there.** The first number set fills the slot with what was drawn, changed. It is marked `template` (`Held`, `EntryUse`): it reads the template's numbers still, as it did (a mandala's spoke is `radius * 1.7` long, and `radius` is the mandala's), and is no more fitted to its room than it was (`filling`). Without the mark a filler reads what whoever fills it reads, as before.
+
+Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emulated iPhone 13: a rose's dot gone into and made larger, a mandala's spoke widened with its length kept, its heart gone into, the spoke changed for a petal.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -415,10 +415,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const cardFor = (key: string, name: string, made: Made | undefined): Card => {
       // An empty slot is filled by a touch.
       if (made === undefined) {
-        const to: Focus = { at: "filling", group, inner, replace: key };
-        // What a template draws there until then is what is seen.
+        // What a template draws there until then is what is seen, and gone into as anything else is.
         const other = isEntryUse(level) ? standsIn(level.use, name, hooks.registry) : undefined;
-        return other === undefined ? { label: name, face: icon("add"), to, empty: true } : { ...madeCard(name, other, definition, to), standing: true };
+        return other === undefined
+          ? { label: name, face: icon("add"), to: { at: "filling", group, inner, replace: key }, empty: true }
+          : { ...madeCard(name, other, definition, { at: "held", group, inner, key }), standing: true };
       }
       const label = isArrangement(level) ? madeName(made, hooks.registry, key) : madeName(made, hooks.registry, isEntryUse(made) ? made.use : name);
       return isLevel(made)
@@ -680,7 +681,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const level = levelOf(root, inner);
       if (!isLevel(level)) return { at: "group", group: at.group };
       const held = madeAt(root, [...inner, at.key]);
-      if (held === undefined || isHole(held) || isLevel(held)) return { at: "group", group: at.group, inner };
+      // A slot nothing fills is gone into where its template draws something there.
+      const stands = (held === undefined || isHole(held)) && isEntryUse(level) && standsIn(level.use, slotName(at.key) ?? at.key, hooks.registry) !== undefined;
+      if (!stands && (held === undefined || isHole(held) || isLevel(held))) return { at: "group", group: at.group, inner };
+      if (stands && at.over !== undefined) return { at: "held", group: at.group, inner, key: at.key };
       if (at.over !== undefined && (held as EntryUse | ShapeMade).over?.[at.over] === undefined) return { at: "held", group: at.group, inner, key: at.key };
     }
     if (at.at === "effect" && definition.effects?.[at.effect] === undefined) return { at: "none" };
@@ -1834,12 +1838,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const index = focus.over;
         const root = rootOf(group)!;
         const level = levelOf(root, inner) as Arrangement;
-        const held = madeAt(root, [...inner, key]) as EntryUse | ShapeMade;
+        // A slot nothing fills yet: what its template draws there, kept as the template has it until a number of its own is set.
+        const filled = madeAt(root, [...inner, key]);
+        const stands = filled === undefined || isHole(filled);
+        const held = (stands && isEntryUse(level) ? standsIn(level.use, slotName(key) ?? key, hooks.registry) : filled) as EntryUse | ShapeMade;
         const its = partOf(held as Made);
         const name = madeName(held as Made, hooks.registry, key.replace(/^\[(.*)\]$/, "$1"));
         const groups = held.over ?? [];
         const chosen = index === undefined ? undefined : groups[index];
-        const setHeld = (next: Made, said?: string) => setRoot(group, addedAt(root, inner, { ...placedIn(held as Made), ...next } as Made, key, key), said);
+        const setHeld = (next: Made, said?: string) => setRoot(group, addedAt(root, inner, { ...placedIn(held as Made), ...next, ...(stands ? { template: true } : {}) } as Made, key, key), said);
         const withGroups = (next: readonly Override[]) => {
           const { over: _over, ...rest } = held as EntryUse & ShapeMade;
           return (next.length === 0 ? rest : { ...rest, over: next }) as Made;
@@ -1849,8 +1856,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (chosen === undefined) {
           // The base: change what it is, or take it off.
           if (its !== undefined) head.append(chip("Edit", `Edit ${name}, everywhere it is used`, () => hooks.parts.open(its), "small"));
-          actions.push(
-            choosingAt({ at: "filling", group, inner, replace: key }, `Change ${slotName(key) ?? key}`, "swap"),
+          actions.push(choosingAt({ at: "filling", group, inner, replace: key }, `Change ${slotName(key) ?? key}`, "swap"));
+          if (!stands) actions.push(
             choosingAt({ at: "wrapping", group, inner: [...inner, key] }, "Put inside", "inside"),
             { name: slotName(key) === undefined ? `Take ${key} off every copy` : `Empty ${slotName(key)}`, icon: "trash", danger: true, run: () => {
               if (takeOff({ in: { group, inner }, key }) === undefined) go({ at: "group", group, inner });
