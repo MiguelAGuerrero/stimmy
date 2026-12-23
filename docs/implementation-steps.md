@@ -3192,6 +3192,19 @@ The circle and Hum are as they were: their "excitement" is still a swing, which 
 
 Checked: type check, tests (`test/state.test.ts`), build. In Chromium as an iPhone 13: added, turned on by four steady taps and off after three seconds, set to a count and the next tap, renamed, linked to the disc's size, removed. Not tried on a real phone.
 
+### Step 228: an expression's card says its chain (the owner: "the driven by thing could just be better expressed within the expression summary. Much like we discussed before, that event, input, expression, output")
+
+A card said what drives it twice, and the two could disagree: "nothing › turn" over a "Driven by" section.
+
+- **The chain** (`chainOf`, `web/ui/behaviours.ts`), in place of the summary's line, Driven by, Moves and the expression's picker: `tap › pulse › size`. An input is named only when there is more than one: `pushed by hold`, `shoved by tap › drives › size`. Closed, it is one line of words.
+- **Each part is pressed to change it**: what plays it, with its amounts and what else could; the expression, by its picker; what it moves, and how far. One is open at a time, under the chain. An input nothing plays is a dashed part with a link; with a driver in hand, the parts it can play say Link.
+- **What is only set stays a number below.** Once something changes it, it joins the chain (`rests at amount`).
+- **Where a tap lands** is not said beside the tap that gives it.
+- `height`, and where a `goes there` goes and rests, have ranges, so they have sliders; `adds up` is `fed by` and `bumped by`.
+- After a link, the card is brought back to its top. The form that added a behaviour by hand, no longer opened from anywhere, is gone.
+
+Checked: type check, tests, build. In Chromium at 390 and 320 points and on a desktop: a pulse's tap taken off and linked again, from its part and from the tray; made a drives, a hold added; six other expressions. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
