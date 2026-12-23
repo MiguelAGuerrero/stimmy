@@ -4088,7 +4088,8 @@ function watchAlone(): boolean {
   // A drag on the scene is measured in the view it began in.
   if (before !== undefined && on && guideDragging !== undefined) return false;
   // Going through the list, it is the row in its band that is lit, and the rest of the level dulled with everything else (the owner, step 293).
-  const point = dulled && now !== undefined ? pointed : undefined;
+  // Not in a shape that holds others: it is what is worked on there, and stays lit with what it holds.
+  const point = dulled && now !== undefined && focusBar?.focus.at !== "part" ? pointed : undefined;
   aloneEntity = point?.entity !== undefined && point.entity !== selected && world.entities[point.entity] !== undefined ? point.entity : undefined;
   const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;
   aloneView = on && lit !== undefined && !inScene ? { ...lit, ...(fitted || focusBar?.tall === true ? aloneFrame(live, lit, places) : { ...sceneOrigin(), scale: editScale() }) } : undefined;
