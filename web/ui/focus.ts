@@ -250,7 +250,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   }, { passive: true });
   /** Where a swipe can go from here: up a level, or back to the view left. */
   const ways = () => ({ back: element.querySelector<HTMLButtonElement>(".focus-where .focus-back"), again: forward.at(-1) });
-  /** The level goes aside with the finger, as the list's does (ui/layers-panel.ts): less far where there is nowhere to go. */
+  /** The level goes aside with the finger, as the list's does (ui/layers-panel.ts): not at all where there is nowhere to go. */
   let shift = 0;
   const aside = (x: number, smooth: boolean) => {
     shift = x;
@@ -268,7 +268,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const { back, again } = ways();
     // From where it began to go aside, so it does not jump as it starts.
     const by = dx - Math.sign(dx) * 8;
-    aside((dx > 0 ? back !== null : again !== undefined) ? by : by * 0.3, false);
+    // Nowhere to go that way: it stays where it is (the owner: "lock the drag for only when there is something next").
+    aside((dx > 0 ? back !== null : again !== undefined) ? by : 0, false);
   }, { passive: true });
   element.addEventListener("touchcancel", () => {
     swipe = undefined;

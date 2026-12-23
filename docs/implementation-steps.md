@@ -3940,6 +3940,10 @@ A row that is an entity (the circle's small circle, a planet of Orbitals) had an
 
 Checked: type check, tests (6 new), build. By real taps on an emulated iPhone 13 and on a wide screen: made, assigned, imported, removed by None, by the bin in the view, by its row's and from its own level, each undone, and read again after a reload; on a shape, on a whole scene and on two shapes in a row; and every try heard. Not heard on a real phone.
 
+### Step 315: the drawer stays put where a drag has nowhere to go (the owner: "You should lock the drag for only when there is something next")
+
+A sideways drag with no level that way (to the left at a leaf, with no view left to go back to; to the right at the top) still moved the drawer a third as far, which read as a move about to happen. It does not move now, in the drawer (`web/ui/focus.ts`) and in the list (`web/ui/layers-panel.ts`). Checked with touches in a headless browser as a phone: at a shape's values a drag to the left moves nothing, one to the right goes up, and one to the left then goes back in.
+
 ## Not built yet, or open
 
 | Item | Status |

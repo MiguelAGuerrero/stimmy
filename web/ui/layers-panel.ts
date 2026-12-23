@@ -217,7 +217,8 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
       } else if (lock === "across") {
         // From where it began to go aside, so it does not jump as it starts.
         across = dx - Math.sign(dx) * 8;
-        aside(can(-across) ? across : across * 0.3, false);
+        // Nowhere to go that way: it stays where it is (the owner: "lock the drag for only when there is something next").
+        aside(can(-across) ? across : 0, false);
       }
     };
     const up = (e: PointerEvent) => {
