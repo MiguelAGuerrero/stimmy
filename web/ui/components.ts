@@ -465,9 +465,11 @@ export function pathPreview(name: string, registry: Registry): SVGSVGElement | u
   return svg;
 }
 
-export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void, instead: (entry: string) => boolean = () => false): HTMLElement {
+export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void, instead: (entry: string) => boolean = () => false, some = false): HTMLElement {
   const box = el("div", "apply");
+  // For some of its copies (`some`): what changes each, not where they all go or what a touch plays.
   for (const [group, label] of STEP_GROUPS) {
+    if (some && group !== "turn" && group !== "vary") continue;
     const row = el("div", "apply-row", el("span", "apply-name", label));
     for (const [name, entry] of entriesIn(ui.registry, group)) {
       if (entry.needs === "rooms" && !(isArrangement(root) && givesRooms(root, ui.registry))) continue;
@@ -480,6 +482,7 @@ export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: Arrangem
     }
     box.append(row);
   }
+  if (some) return box;
   const more = el("div", "apply-row", el("span", "apply-name", "Group"), smallButton("repeat ×6", "Six of this group round a ring, each with its own steps", repeat, "chip apply-chip"));
   box.append(more);
   return box;

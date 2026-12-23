@@ -1750,6 +1750,9 @@ function drawGuides(): void {
     if (focus.at === "step" && typeof focus.step === "number" && focus.group === name && chosenInner.length === 0) {
       const flags = copiesActedOn(root, focus.step, LIBRARY) ?? [];
       acted = marks.filter((_, i) => flags[i] === true);
+    } else if (focus.at === "applying" && focus.only !== undefined && focus.group === name) {
+      // Several picked to change together, ringed.
+      acted = marks.filter((_, i) => focus.only!.includes(i));
     } else if (focus.at === "held" && focus.over !== undefined && focus.group === name) {
       // A group of a held shape chosen: the copies it picks, ringed.
       acted = heldPicked(root, chosenInner, focus.key, focus.over, aloneView?.chain ?? []).map(at);
@@ -3037,7 +3040,29 @@ sceneView.addEventListener("pointerdown", (event) => {
   const active = document.activeElement;
   if (active instanceof HTMLInputElement || active instanceof HTMLSelectElement) active.blur();
   const release = playTouched(event.clientX, event.clientY);
-  if (release === undefined) return chooseAt(event.clientX, event.clientY);
+  if (release === undefined) {
+    // Pressed and held on a group's copy: the first of several picked, each touch after it another (step 292).
+    const hit = touchedAt(event.clientX, event.clientY);
+    const start = { x: event.clientX, y: event.clientY };
+    let held: number | undefined = hit?.component === undefined || hit.group === undefined ? undefined : window.setTimeout(() => {
+      held = undefined;
+      done();
+      if (hit!.entity === selected && focusBar!.pick(hit!.component!)) navigator.vibrate?.(10);
+    }, 450);
+    const moved = (e: PointerEvent) => void (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8 && done());
+    const done = () => {
+      if (held !== undefined) window.clearTimeout(held);
+      window.removeEventListener("pointermove", moved);
+      window.removeEventListener("pointerup", done);
+      window.removeEventListener("pointercancel", done);
+    };
+    if (held !== undefined) {
+      window.addEventListener("pointermove", moved);
+      window.addEventListener("pointerup", done);
+      window.addEventListener("pointercancel", done);
+    }
+    return chooseAt(event.clientX, event.clientY);
+  }
   const up = () => {
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
@@ -4062,7 +4087,7 @@ function watchAlone(): boolean {
   aloneNow = now;
   // A drag on the scene is measured in the view it began in.
   if (before !== undefined && on && guideDragging !== undefined) return false;
-  // Going through the list, it is the row in its band that is lit, and the rest of the level dulled with everything else (the owner, step 292).
+  // Going through the list, it is the row in its band that is lit, and the rest of the level dulled with everything else (the owner, step 293).
   const point = dulled && now !== undefined ? pointed : undefined;
   aloneEntity = point?.entity !== undefined && point.entity !== selected && world.entities[point.entity] !== undefined ? point.entity : undefined;
   const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;

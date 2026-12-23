@@ -69,7 +69,7 @@ export type Focus =
   | { readonly at: "adding" }
   | { readonly at: "group"; readonly group: string; readonly inner?: readonly string[] }
   | { readonly at: "wrapping"; readonly group: string; readonly inner?: readonly string[] }
-  | { readonly at: "applying"; readonly group: string; readonly inner?: readonly string[] }
+  | { readonly at: "applying"; readonly group: string; readonly inner?: readonly string[]; /** Only these copies, picked by touch (step 292): what is applied acts on them alone. */ readonly only?: readonly number[] }
   | { readonly at: "filling"; readonly group: string; readonly inner?: readonly string[]; readonly replace?: string }
   | { readonly at: "step"; readonly group: string; readonly inner?: readonly string[]; readonly step: number | "count" | "use" | "along" }
   | { readonly at: "held"; readonly group: string; readonly inner?: readonly string[]; readonly key: string; readonly over?: number }
@@ -181,6 +181,8 @@ export interface FocusBar {
   readonly hearing: string | undefined;
   /** A copy touched in the scene: while a held shape's group is open, it goes in or out of the group (true), rather than being chosen. */
   touched(component: string): boolean;
+  /** A copy pressed and held in the scene: the first of several picked, to change together (true), if it is a group's copy. */
+  pick(component: string): boolean;
   /** Link what a handle on the scene does, once it is tapped: one property's motions are opened; of several, it asks which. */
   ask(properties?: readonly string[]): void;
   /** The property whose motions are open, waiting for one: the tray may give it. */
@@ -925,17 +927,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
    * those the step acts on, kept as the step's `where` ("i == 0 or i == 2"). The first touch starts with that copy
    * alone; the last one out, and the step acts on all again.
    */
+  /** Which copy of the level at `inner` a component is, or is in, from 0. */
+  const copyOf = (component: string, group: string, inner: readonly string[]): number | undefined => {
+    const root = rootOf(group);
+    const found = root === undefined ? undefined : located(root, group, component);
+    const copy = found === undefined || [...found.inner, ...(found.key === undefined ? [] : [found.key])].slice(0, inner.length).join("/") !== inner.join("/") ? undefined : found.chain[inner.length];
+    return copy === undefined ? undefined : copy - 1;
+  };
   const stepTouched = (component: string, group: string, inner: readonly string[], index: number): boolean => {
     const definition = hooks.definition();
     if (definition.components?.[component]?.made !== group) return false;
     const root = rootOf(group);
     const level = root === undefined ? undefined : levelOf(root, inner);
-    const found = root === undefined ? undefined : located(root, group, component);
     const step = level !== undefined && isArrangement(level) ? level.steps?.[index] : undefined;
-    // The copy of this level it is, or is in.
-    const copy = found === undefined || [...found.inner, ...(found.key === undefined ? [] : [found.key])].slice(0, inner.length).join("/") !== inner.join("/") ? undefined : found.chain[inner.length];
-    if (level === undefined || !isArrangement(level) || step === undefined || copy === undefined) return false;
-    const i = copy - 1;
+    const i = copyOf(component, group, inner);
+    if (level === undefined || !isArrangement(level) || step === undefined || i === undefined) return false;
     const was = typeof step.where === "string" && /^i == \d+( or i == \d+)*$/.test(step.where) ? step.where.split(" or ").map((one) => Number(one.slice(5))) : [];
     const members = was.includes(i) ? was.filter((m) => m !== i) : [...was, i].sort((a, b) => a - b);
     const { where: _all, ...plain } = step;
@@ -2191,9 +2197,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const inner = focus.inner ?? [];
         const root = rootOf(group)!;
         const level = levelOf(root, inner)!;
-        head.append(crumbs([...trail(definition, group, inner), ...(isArrangement(level) ? [layoutCrumb(group, inner)] : []), { label: "Apply" }]));
-        body.append(applyStrip(level, ui(group), (next) => {
-          const refused = setLevel(group, inner, next, `applied to ${inner.at(-1) ?? group}`);
+        const only = focus.only;
+        head.append(crumbs([...trail(definition, group, inner), ...(isArrangement(level) ? [layoutCrumb(group, inner)] : []), { label: only === undefined ? "Apply" : `copy ${only.map((m) => m + 1).join(", ")}` }]));
+        body.append(applyStrip(level, ui(group), (made) => {
+          // On the copies picked alone: the step added says which (`where`), as one touched while it is open would.
+          const added = only !== undefined && isArrangement(made) && isArrangement(level) && (made.steps ?? []).length === (level.steps ?? []).length + 1;
+          const next = added ? { ...made, steps: made.steps!.map((step, k) => (k === made.steps!.length - 1 ? { ...step, where: only.map((m) => `i == ${m}`).join(" or ") } : step)) } as ArrangementRoot : made;
+          const refused = setLevel(group, inner, next, only === undefined ? `applied to ${inner.at(-1) ?? group}` : `applied to ${only.length} of ${inner.at(-1) ?? group}`);
           // The step just added, opened.
           if (refused === undefined) go(isArrangement(next) ? { at: "step", group, inner, step: (next.steps ?? []).length - 1 } : { at: "group", group, inner });
           return refused;
@@ -2215,7 +2225,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           go({ at: "group", group }, "Played");
           hooks.play();
           return true;
-        }));
+        }, only !== undefined));
         break;
       }
       case "held": {
@@ -2593,8 +2603,28 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         following.get(row.property)?.();
       }
     },
+    pick(component) {
+      const group = hooks.definition().components?.[component]?.made;
+      if (group === undefined) return false;
+      // Among the copies of the level open, if it is one of them; else of the group itself.
+      const open = "group" in focus && focus.group === group && "inner" in focus ? focus.inner ?? [] : [];
+      const inner = copyOf(component, group, open) === undefined ? [] : open;
+      const i = copyOf(component, group, inner);
+      const level = levelOf(rootOf(group)!, inner);
+      if (i === undefined || level === undefined || !isArrangement(level)) return false;
+      go({ at: "applying", group, inner, only: [i] });
+      return true;
+    },
     touched(component) {
       lastCopy = component;
+      if (focus.at === "applying" && focus.only !== undefined) {
+        // Several being picked: this one in or out; the last one out, and none are.
+        const i = copyOf(component, focus.group, focus.inner ?? []);
+        if (i === undefined) return false;
+        const only = focus.only.includes(i) ? focus.only.filter((m) => m !== i) : [...focus.only, i].sort((a, b) => a - b);
+        go(only.length === 0 ? { at: "group", group: focus.group, inner: focus.inner ?? [] } : { ...focus, only });
+        return true;
+      }
       if (focus.at === "step" && typeof focus.step === "number") return stepTouched(component, focus.group, focus.inner ?? [], focus.step);
       if (focus.at !== "held" || focus.over === undefined) return false;
       const definition = hooks.definition();
