@@ -99,9 +99,11 @@ const SCENE = group("scene", "Scene", [
   ], "translate(128,-128)"),
   path("stars", "stars", 5, 160, leaf("star", "star", '<circle r="3.5" fill="#fff"/>'), "rotate(20)"),
 ]);
-const parentOf = new Map();
+// Over the scene, a level that holds only it: back out of the scene's parts, the scene itself is what is chosen.
+const TOP = { id: "top", name: "", kind: "group", kids: [SCENE] };
+const parentOf = new Map([[SCENE, TOP]]);
 (function walk(node) { for (const kid of node.kids) { parentOf.set(kid, node); walk(kid); } })(SCENE);
-const trailTo = (node) => { const trail = []; for (let at = node; at; at = parentOf.get(at)) trail.unshift(at); return trail; };
+const trailTo = (node) => { const trail = []; for (let at = node; at && at !== TOP; at = parentOf.get(at)) trail.unshift(at); return trail; };
 
 function draw(node) {
   if (node.kind === "shape") return `<g data-n="${node.id}" data-leaf>${node.svg}</g>`;
@@ -146,7 +148,7 @@ function show() {
   });
   const leafward = hover ?? (chosen !== level && parentOf.get(chosen) === level ? chosen : undefined);
   if (leafward) {
-    crumbs.append(Object.assign(document.createElement("i"), { textContent: "›" }));
+    if (crumbs.childElementCount > 0) crumbs.append(Object.assign(document.createElement("i"), { textContent: "›" }));
     crumbs.append(Object.assign(document.createElement("span"), { textContent: leafward.name, className: hover ? "pending" : "" }));
   }
 }
@@ -210,7 +212,7 @@ function towards(way) {
 }
 function between(x, smooth = false) {
   const to = towards(x >= 0 ? 1 : -1), wide = body.clientWidth;
-  aside(body.querySelector("#rows"), to.can ? x : x * 0.2, smooth);
+  aside(body.querySelector("#rows"), to.can ? x : x * 0.45, smooth);
   if (to.can) aside(to.rows, x - to.way * wide, smooth);
 }
 function settleBetween(go) {
@@ -244,7 +246,7 @@ function renderWheel(lean = 0, smooth = false) {
   }
   const [up, cards, down] = wheel.children;
   up.replaceChildren(); down.replaceChildren();
-  if (parentOf.get(level)) up.append(Object.assign(document.createElement("b"), { textContent: `‹ ${parentOf.get(level).name}` }));
+  if (parentOf.get(level)?.name) up.append(Object.assign(document.createElement("b"), { textContent: `‹ ${parentOf.get(level).name}` }));
   for (const kid of inBand().kids.slice(0, 4)) down.append(Object.assign(document.createElement("b"), { textContent: kid.name }));
   up.classList.toggle("near", lean < -ACROSS / 2);
   down.classList.toggle("near", lean > ACROSS / 2);
