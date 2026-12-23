@@ -650,6 +650,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         scale: fallbackScale(spec.rest, min, max >= 500 ? Math.min(max, Math.max(60, Math.abs(spec.rest) * 4)) : max),
         home: kind.properties[key]?.rest ?? spec.rest,
         key: `level:${component}.${key}`,
+        ...(spec.choices === undefined ? {} : { choices: spec.choices }),
         head: [el("span", "knob-name", label)],
         set: (value) => edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value, ...(spec.range === undefined ? {} : { range: { min: Math.min(spec.range.min, value), max: Math.max(spec.range.max, value) } }) }, hooks.registry)),
       }));

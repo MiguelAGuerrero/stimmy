@@ -30,7 +30,7 @@
 // enough to fold under Advanced (docs/mockups/lanes.html).
 
 import type { ComponentKind, PropertyKind } from "../scene/index.ts";
-import { CORNERS_LEAST, CORNERS_MOST } from "./corners.ts";
+import { CORNERS_LEAST, CORNERS_MOST, SIDE_CURVES } from "./corners.ts";
 
 /** What every component has: where it sits relative to its entity, and how large. */
 export const PLACE: Readonly<Record<string, PropertyKind>> = {
@@ -52,6 +52,14 @@ const moved: Record<string, PropertyKind> = Object.fromEntries(
   Array.from({ length: CORNERS_MOST }, (_, k) => k + 1).flatMap((n) => [
     [`x${n}`, { type: "number", rest: 0, range: { min: -3, max: 3 }, label: `corner ${n} across`, advanced: true, about: `corner ${n}, moved across from its even place: 1 is the shape's size` }],
     [`y${n}`, { type: "number", rest: 0, range: { min: -3, max: 3 }, label: `corner ${n} down`, advanced: true, about: `corner ${n}, moved down from its even place: 1 is the shape's size` }],
+  ] satisfies [string, PropertyKind][]),
+);
+
+/** What each of a free polygon's sides follows, if not what the shape says for all, and how much more or less it bends. */
+const bent: Record<string, PropertyKind> = Object.fromEntries(
+  Array.from({ length: CORNERS_MOST }, (_, k) => k + 1).flatMap((n) => [
+    [`curve${n}`, { type: "number", rest: 0, range: { min: 0, max: SIDE_CURVES.length }, choices: ["same", ...SIDE_CURVES], label: `side ${n} curve`, advanced: true, about: `what side ${n}, from corner ${n} to the next, follows: the shape's curve, or one of its own` }],
+    [`bend${n}`, { type: "number", rest: 0, range: { min: -2, max: 2 }, label: `side ${n} bend`, advanced: true, about: `added to the shape's bend, for side ${n}` }],
   ] satisfies [string, PropertyKind][]),
 );
 
@@ -120,11 +128,14 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     glyph: "⬡",
   },
   free: {
-    about: "a filled shape with straight sides and corners of its own: even until one is moved, sitting on a flat side at turn 0; a triangle, a square, a rectangle, an arrow",
+    about: "a filled shape with corners of its own and sides that may curve: even and straight until one is moved, sitting on a flat side at turn 0; a triangle, a square, a rectangle, an arrow, a leaf",
     properties: {
       radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to a corner, when even: what its corners are moved in shares of" },
       corners: { type: "number", rest: 5, range: { min: CORNERS_LEAST, max: CORNERS_MOST }, about: "how many corners: rounded to a whole number" },
+      curve: { type: "number", rest: 0, range: { min: 0, max: SIDE_CURVES.length - 1 }, choices: SIDE_CURVES, about: "what every side follows from one corner to the next" },
+      bend: { type: "number", rest: 0.5, range: { min: -1, max: 1 }, about: "how far a curved side leaves the straight one: 0 not at all, below 0 the other way" },
       ...moved,
+      ...bent,
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
       ...colour("fill", 0.812, 0.086, 258.2),
     },

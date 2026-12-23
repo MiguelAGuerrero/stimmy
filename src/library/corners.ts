@@ -6,6 +6,20 @@
 // Corners go clockwise from the lower left, so that every even shape sits on
 // a flat side: a triangle points up, a square is upright. Places are shares
 // of the shape's radius, y down, before its turn.
+//
+// A side goes from corner n to the next, the last back to the first, straight
+// or along a curve (SIDE_CURVES): an arc, or one of the curves a value takes
+// from 0 to 1 over a phase (CURVES, src/core), as if the side were its time.
+// Such a curve leaves the straight side by how far it is ahead of or behind a
+// steady climb, so it starts and ends on its corners whatever they are. `bend`
+// says how much: for an arc, its middle's height as a share of half the side
+// (1 a half circle); for the rest, of the whole side. Above 0 a curve that is
+// ahead goes outward, below 0 inward.
+//
+// The shape has a `curve` and a `bend` for every side; a side may choose its
+// own curve (`curve1` ...) and add to the bend (`bend1` ...).
+
+import { CURVES, type Curve } from "../core/index.ts";
 
 /** The most corners a free polygon has, and the fewest. */
 export const CORNERS_MOST = 8;
@@ -42,4 +56,55 @@ export function cornersTo(places: readonly Corner[]): Record<string, number> {
     out[`y${k + 1}`] = +(place.y - even.y).toFixed(4);
   });
   return out;
+}
+
+/** What a side may follow, by its number. */
+export const SIDE_CURVES = ["straight", "round", "easeIn", "easeOut", "easeInOut", "backOut", "elasticOut"] as const satisfies readonly ("straight" | "round" | Curve)[];
+const [STRAIGHT, ROUND] = [0, 1];
+
+export interface Side {
+  /** Its place in SIDE_CURVES. */
+  readonly curve: number;
+  /** -1 to 1. */
+  readonly bend: number;
+}
+
+const held = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Side `n` of a shape, from its values: its own curve if it chose one, else the shape's, with both bends. */
+export function sideOf(values: Readonly<Record<string, number>>, n: number): Side {
+  const own = held(Math.round(values[`curve${n}`]!), 0, SIDE_CURVES.length);
+  const curve = own > 0 ? own - 1 : held(Math.round(values.curve!), 0, SIDE_CURVES.length - 1);
+  return { curve, bend: held(values.bend! + values[`bend${n}`]!, -1, 1) };
+}
+
+/** How far a side is from straight at `t` of the way along it, out from it, in its own lengths. */
+export function sideOffset({ curve, bend }: Side, t: number): number {
+  if (curve === STRAIGHT) return 0;
+  if (curve === ROUND) {
+    if (Math.abs(bend) < 1e-3) return 0;
+    // An arc through both ends, `rise` high in the middle.
+    const rise = Math.abs(bend) / 2;
+    const radius = (0.25 + rise * rise) / (2 * rise);
+    return Math.sign(bend) * (Math.sqrt(Math.max(0, radius * radius - (t - 0.5) ** 2)) - radius + rise);
+  }
+  return bend * (CURVES[SIDE_CURVES[curve] as Curve](t) - t);
+}
+
+/** Steps a side is looked at in, for how far it reaches. */
+const LOOKS = 32;
+
+/** The farthest a side from `a` to `b` is from the shape's centre. */
+export function sideReach(a: Corner, b: Corner, side: Side): number {
+  let far = Math.max(Math.hypot(a.x, a.y), Math.hypot(b.x, b.y));
+  if (side.curve === STRAIGHT || side.bend === 0) return far;
+  const [ex, ey] = [b.x - a.x, b.y - a.y];
+  for (let j = 1; j < LOOKS; j++) {
+    const t = j / LOOKS;
+    // Between two looks a curve may be a little farther out.
+    const out = sideOffset(side, t) * 1.04;
+    // Out from the side: y down, going clockwise.
+    far = Math.max(far, Math.hypot(a.x + ex * t + ey * out, a.y + ey * t - ex * out));
+  }
+  return far;
 }
