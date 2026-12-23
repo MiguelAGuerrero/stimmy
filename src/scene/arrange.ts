@@ -10,7 +10,8 @@
 //   t       i / n, a share of a turn   u       i / (n − 1), 0 to 1 with both ends
 //   depth   how deeply it is nested    hash    a scatter of i, 0 up to 1
 //   cell.x, cell.y, cell.w, cell.h     in a row, a column, cells or a stack, its
-//                                      room's middle and size (flex.ts)
+//                                      room's middle and size (flex.ts), and
+//   box.w, box.h                       that of all of them together
 //   parent.i, parent.t, …              the numbers of the copy it is in
 //
 // A step sets values: `x`, `y`, `angle` (degrees, clockwise) and `scale` place
@@ -48,7 +49,7 @@
 import type { Link, Node, Property, Shape } from "../core/index.ts";
 import { evaluate, FUNCTIONS, hash, type Formula, type Scope } from "./formula.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
-import type { ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
+import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
 import { ownOf, type OrderMade, type Reach } from "./reach.ts";
 import { withComponents } from "./component.ts";
 import { roomsOf, type Container, type Item } from "./flex.ts";
@@ -276,6 +277,8 @@ export interface LibraryEntry {
   readonly racks?: Readonly<Record<string, RackDefinition>>;
   /** For a layout that gives each copy a room of its own ("slot.w", "slot.h"), as CSS's do: which, laid out by the registry's `layOut`, its copies reading theirs as "cell.x", "cell.y", "cell.w" and "cell.h". */
   readonly container?: Container;
+  /** For a step that reads the rooms a layout gives: it is offered only on one that does. */
+  readonly needs?: "rooms";
   /** False for a layout whose copies do not follow one another along a path (a sunflower's seeds): no guide is drawn for it. */
   readonly guide?: false;
 }
@@ -284,7 +287,7 @@ export interface LibraryEntry {
 export const ARRANGEMENT_BUDGET = 2000;
 
 /** The numbers every copy has; a step may not set them. */
-export const COPY_NUMBERS = ["i", "n", "t", "u", "depth", "hash", "cell.x", "cell.y", "cell.w", "cell.h"] as const;
+export const COPY_NUMBERS = ["i", "n", "t", "u", "depth", "hash", "cell.x", "cell.y", "cell.w", "cell.h", "box.w", "box.h"] as const;
 
 const FRAME = ["x", "y", "angle", "scale"] as const;
 /** What every component has besides its kind's properties: its place, and how much of it shows. */
@@ -521,6 +524,8 @@ function doStep(step: Step, env: Env, doing: Doing, making: Making): void {
   if (isEntryUse(step)) {
     const entry = entryOf(step.use, making.registry);
     if (!makesStep(entry.makes) && !isEntryUse(entry.makes)) throw new Error(`"${step.use}" makes ${isSelectMade(entry.makes) ? "a selector" : `a ${isShapeMade(entry.makes) ? "shape" : "composition"}`}, not a step: ${isSelectMade(entry.makes) ? "use it in a step's \"where\"" : "hold it in \"each\""}`);
+    // Nothing to do where the layout before it gives no rooms: a ring put in place of a row.
+    if (entry.needs === "rooms" && env.values["slot.w"] === undefined) return;
     if (++making.uses > 64) throw new Error(`the entry "${step.use}" uses entries 64 deep: it may use itself`);
     runStep(entry.makes as Step, { numbers: env.numbers, knobs: knobsOf(step, entry, env, making), values: env.values }, doing, making);
     making.uses--;
@@ -834,7 +839,7 @@ function heldBy(made: Arrangement, i: number, env: Env, values: Readonly<Record<
 
 /** The numbers a layout gives each copy, by its index (between two copies, in between): its room's middle and size; none but in a row, a column, cells or a stack. */
 type Cells = (at: number) => Readonly<Record<string, Val>>;
-const CELL = ["cell.x", "cell.y", "cell.w", "cell.h"] as const;
+const CELL = ["cell.x", "cell.y", "cell.w", "cell.h", "box.w", "box.h"] as const;
 const NO_CELLS: Cells = () => ({});
 
 function cellsOf(made: Arrangement, count: number, env: Env, making: Making): Cells {
@@ -864,7 +869,8 @@ function cellsOf(made: Arrangement, count: number, env: Env, making: Making): Ce
   // Less than 1 between them would leave some of the box empty, as CSS has it.
   const grown = items.reduce((sum, item) => sum + item.grow, 0);
   const sharing = grown > 0 && grown < 1 ? items.map((item) => ({ ...item, grow: item.grow / grown })) : items;
-  const rooms = roomsOf(registry.layOut, box, sharing, sums).map(({ x, y, w, h }) => ({ "cell.x": x, "cell.y": y, "cell.w": w, "cell.h": h }));
+  const inside = (side: Val) => sums.max(sums.add(side, sums.multiply(box.padding, -2)), 1);
+  const rooms = roomsOf(registry.layOut, box, sharing, sums).map(({ x, y, w, h }) => ({ "cell.x": x, "cell.y": y, "cell.w": w, "cell.h": h, "box.w": inside(box.width), "box.h": inside(box.height) }));
   return (at) => {
     const from = Math.min(Math.max(Math.floor(at), 0), count - 1);
     const past = at - from;
@@ -928,12 +934,21 @@ function fitIn(made: Exclude<Made, Hole>, env: Env, room: { readonly w: number; 
   const size = sizeOf(made, env, making, how === "own");
   if (size === undefined) return { given };
   const over = (whole: number, its: number, to: number) => ((whole - its) / 2) * to;
-  const at = (scale: number, more: Record<string, number> = {}) => ({ frame: { x: over(room.w, size.w * scale, align[0]) - size.x * scale, y: over(room.h, size.h * scale, align[1]) - size.y * scale, angle: 0, scale }, given: more });
+  // One shape is made that large itself, its scale left for what moves it: a scale has its limits.
+  const alone = loneKind(made, making.registry)?.reach !== undefined;
+  const at = (scale: number, more: Record<string, number> = {}) => ({ frame: { x: over(room.w, size.w * scale, align[0]) - size.x * scale, y: over(room.h, size.h * scale, align[1]) - size.y * scale, angle: 0, scale: alone ? 1 : scale }, given: { ...more, ...(alone && scale !== 1 ? { "room.fit": scale } : {}) } });
   if (how === "own") return at(1, given);
   if (how === "fill" && size.w > 0 && size.h > 0 && stretches(made, making.registry)) {
     const scale = h / size.h;
     const stretch = w / (size.w * scale);
-    return { frame: { x: over(room.w, w, align[0]) - size.x * scale * stretch, y: over(room.h, h, align[1]) - size.y * scale, angle: 0, scale }, given: { stretch } };
+    return { frame: { x: over(room.w, w, align[0]) - size.x * scale * stretch, y: over(room.h, h, align[1]) - size.y * scale, angle: 0, scale: alone ? 1 : scale }, given: { stretch, ...(alone ? { "room.fit": scale } : {}) } };
+  }
+  const kind = loneKind(made, making.registry);
+  if (how === "fill" && kind?.reach !== undefined && kind.thick !== undefined) {
+    // A stroke lies along the room's longer side, as thick as the other.
+    const [long, thick] = [Math.max(w, h), Math.min(w, h)];
+    const [x, y] = [over(room.w, w, align[0]), over(room.h, h, align[1])];
+    return { frame: w >= h ? { x: x - long / 2, y, angle: 0, scale: 1 } : { x, y: y - long / 2, angle: 90, scale: 1 }, given: { ...given, "room.long": long, "room.thick": thick } };
   }
   const scale = Math.min(size.w > 0 ? w / size.w : Infinity, size.h > 0 ? h / size.h : Infinity);
   return Number.isFinite(scale) ? at(scale) : { given };
@@ -950,6 +965,12 @@ function readsRoom(made: Made, registry: Registry): boolean {
   if (!isArrangement(made)) return false;
   const names = namesRead(made.steps ?? [], registry);
   return names.has("cell.w") || names.has("room.w") || names.has("room.h") || (made.open === true && Object.values(made.each).some((held) => held.fit === undefined && readsRoom(held, registry)));
+}
+
+/** The kind of what is one shape; undefined for what is more. */
+function loneKind(made: Made, registry: Registry): ComponentKind | undefined {
+  for (let k = 0; k < 64 && isEntryUse(made); k++) made = (registry.entries?.[made.use]?.makes ?? { count: 1, each: {} }) as Made;
+  return isShapeMade(made) ? registry.components?.[made.kind] : undefined;
 }
 
 /** Whether a thing is one shape whose width can be stretched, and says no stretch of its own. */
@@ -1101,6 +1122,9 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
     const value = base(key);
     if (value !== undefined) own[key] = value;
   }
+  // Filling its room, a stroke is as long and as thick as that.
+  const { "room.long": long, "room.thick": thick, "room.fit": grown } = env.values;
+  if (kind.reach !== undefined && kind.thick !== undefined && long !== undefined && thick !== undefined) [own[kind.reach], own[kind.thick]] = [long, thick];
   // A group's values are the copy's own, over the shape's: each mixed in by its weight, from what it had.
   for (const [key, layers] of Object.entries(overIn.layers)) {
     if (!Object.hasOwn(kind.properties, key) && !isPlace(key)) throw new Error(`a group sets "${key}", which a ${made.kind} does not have`);
@@ -1114,6 +1138,8 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
     }
     own[key] = value;
   }
+  // Made as large as its room.
+  if (grown !== undefined && kind.reach !== undefined) own[kind.reach] = sums.multiply(own[kind.reach] ?? restOf(kind.reach), grown);
   // What drives the shape, or a group of its copies: as far as it moves its control from rest, the copy's own moves.
   for (const { driven, weight } of [{ driven: overIn.driven ?? {}, weight: 1 as Val }, ...(overIn.groups ?? [])]) {
     for (const [key, by] of Object.entries(driven)) {

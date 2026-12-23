@@ -5,9 +5,10 @@
 // label, which may change without touching what uses it.
 
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
-import { componentsIn, controlsOf, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, SELF, slotsOfEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type LibraryEntry, type Made, type PathSettings, type RackDefinition, type Registry, type SceneDefinition } from "../src/scene/index.ts";
+import { componentsIn, controlsOf, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, SELF, slotsOfEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type LibraryEntry, type Made, type RackDefinition, type Registry, type SceneDefinition } from "../src/scene/index.ts";
 import { blankScene, broughtForward } from "./scenes/mine.ts";
 import { madeListed } from "./scenes/listed.ts";
+import { rackBy } from "./ui/compose.ts";
 
 /** What a component keeps: one copy of its groups, by their names, and its motions (`SELF` where it is used). */
 export interface Part {
@@ -89,25 +90,6 @@ export function withSlots(made: Made, registry: Registry, taken = new Set<string
   return visit(made);
 }
 
-/** Every string in `value` that names a thing on `from`, by `to`. */
-function reread<T>(value: T, to: (component: string) => string): T {
-  if (typeof value === "string") {
-    const dot = value.indexOf(".");
-    return (dot < 0 ? to(value) : `${to(value.slice(0, dot))}${value.slice(dot)}`) as T;
-  }
-  if (Array.isArray(value)) return value.map((item) => reread(item, to)) as T;
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, reread(inner, to)])) as T;
-}
-/** A rack with what it is on, reads and moves named by `to`; what it is made of keeps its words. */
-function rackBy(rack: RackDefinition, to: (component: string) => string): RackDefinition {
-  if (isBehaviour(rack)) {
-    const { events: _events, ...use } = rack;
-    return { ...use, on: to(use.on), moves: reread(use.moves, to), ...(use.in === undefined ? {} : { in: reread(use.in, to) }), ...(use.adds === undefined ? {} : { adds: reread(use.adds, to) }) };
-  }
-  return isMapping(rack) ? { ...rack, map: reread(rack.map, to), targets: reread(rack.targets, to) } : rack;
-}
-
 /** Whether `rack` moves `components` and nothing else, or moves nothing but is on one. */
 const isOn = (rack: RackDefinition, has: ReadonlySet<string>): boolean => {
   const to = isBehaviour(rack) ? rack.moves : isMapping(rack) ? rack.targets : [];
@@ -146,13 +128,6 @@ export function partFrom(definition: EntityDefinition, on: readonly string[], gr
     return [name, { ...rack, on: `${SELF} › ${groups[0]!}${isArrangement(each[groups[0]!]!) ? " (path)" : " (each)"}`, moves: rack.moves.filter((move) => move.to.startsWith(SELF)) }];
   }));
   return { makes: { count: 1, each }, racks, own };
-}
-
-/** A group's path in two: where it is and how it shows, which stays with what uses it once it is a component, and the shape of the path, which goes in. */
-export function pathSplit(path: PathSettings | undefined): { readonly place?: PathSettings; readonly shape?: PathSettings } {
-  const { along, wide, tall, ...place } = path ?? {};
-  const shape = Object.fromEntries(Object.entries({ along, wide, tall }).filter(([, value]) => value !== undefined));
-  return { ...(Object.keys(place).length === 0 ? {} : { place }), ...(Object.keys(shape).length === 0 ? {} : { shape }) };
 }
 
 /** The entity a component is edited as: its groups and motions, as they were arranged. */

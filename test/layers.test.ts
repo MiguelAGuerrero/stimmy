@@ -12,7 +12,8 @@ import { MODES, REFERENCE, type Rgb } from "../web/render/blends.ts";
 import { drawScene, isLaid, MOST_READS, type Op } from "../web/render/draw.ts";
 import { ROW } from "../web/render/shapes.ts";
 import { asDrawn, sceneAsDrawn } from "../web/scenes/listed.ts";
-import { partFrom, pathSplit } from "../web/parts.ts";
+import { partFrom } from "../web/parts.ts";
+import { pathSplit, wrappedIn } from "../web/ui/compose.ts";
 import { restacked, stacked, unlisted } from "../web/ui/stacking.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
@@ -126,5 +127,7 @@ test("a scene kept before layers is opened with the order it was drawn in", () =
 test("saved as a component, groups keep who is in front, and a group's place, blend and opacity stay with what uses it", () => {
   const two = entity({ arrangements: { a: { count: 1, each: { one: { use: "circle" } } }, b: { count: 1, each: { one: { use: "circle" } } } }, order: ["b", "a"] });
   assert.deepEqual(Object.keys(partFrom(two, [], ["a", "b"], LIBRARY).makes.each), ["b", "a"]);
+  const inRow = wrappedIn(two, "b", [], "row", LIBRARY);
+  assert.deepEqual(inRow.definition.order, [inRow.group, "a"], "and put inside a layout, it is where it was");
   assert.deepEqual(pathSplit({ x: 3, wide: 2, opacity: 0.5, blend: "screen" }), { place: { x: 3, opacity: 0.5, blend: "screen" }, shape: { wide: 2 } });
 });

@@ -53,9 +53,10 @@ import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
+import { saveSceneSounds, sceneSounds, scenesWith } from "./scenes/sounds.ts";
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
-import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
-import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, pathSplit, renamePart, savePart } from "./parts.ts";
+import { madeCount, unmade, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
@@ -324,6 +325,13 @@ let sounds: Sounds | undefined;
 function soundGenerators(): { label: string; id: string; words: readonly string[]; playing: boolean }[] {
   return (sounds?.list() ?? []).map((sound) => ({ ...sound, label: sound.name }));
 }
+/** The sounds offered to link and to slice: the scene's own while it has them loaded, else all. */
+function soundsOffered(): ReturnType<Sounds["list"]> {
+  const all = sounds?.list() ?? [];
+  if (sounds?.kits.own() !== true) return all;
+  const pad = sounds.kits.pad();
+  return pad.flatMap((id) => all.find((sound) => sound.id === id) ?? []);
+}
 /**
  * The device chain knows a sound's row by `sound:<id>:<word>`, never by its
  * name: a sound named "metronome" is still a sound.
@@ -395,7 +403,7 @@ const padEdit = Object.assign(document.createElement("button"), { type: "button"
 padEdit.setAttribute("aria-label", "Edit: show the editor");
 padEdit.addEventListener("click", () => shell.setMode("edit"));
 const looper = attachLooper(looperElement, acts, {
-  // What the pad plays: the shapes, then the loaded kit's sounds in its order, or with no kit, the person's own or the presets (web/sources/kits.ts).
+  // What the pad plays: the shapes, then the scene's own sounds or the loaded kit's in its order, or with neither, the person's own or the presets (web/sources/kits.ts).
   things: () => {
     const things = shapeThings();
     const listed = sounds?.list() ?? [];
@@ -416,7 +424,7 @@ const looper = attachLooper(looperElement, acts, {
     return source?.slice === undefined ? sound : `${sound} ${source.slice + 1}`;
   },
   sliceable: () =>
-    (sounds?.list() ?? [])
+    soundsOffered()
       .map(({ id, name }) => ({ id, name, slices: sounds!.slices(id), ...(sounds!.waveOf(id) ?? { peaks: [], length: 1 }) }))
       .filter((sound) => sound.slices.length > 0),
   // The tempo is the metronome's: one beat a period.
@@ -602,7 +610,7 @@ function leavePart(): void {
   keepBack(back);
   setTimeout(() => pickScene(to, { mode: "edit" }), 20);
 }
-/** Run another scene: the loaded kit, if it is the person's, keeps it (web/ui/kits.ts). */
+/** Run another scene, with its own sounds, or if it has none, what is loaded now: a kit of the person's keeps the scene (web/ui/kits.ts). */
 async function choose(name: string, fresh = false): Promise<void> {
   await sounds?.kits.sceneChosen(name);
   // The mode now carries over; a new scene opens in Edit with the library, to add to it.
@@ -1173,6 +1181,15 @@ document.querySelector("#selected")!.textContent = labelOf(selected);
 // Imported sounds, kept on this device; where IndexedDB cannot be used, for this visit.
 /** The sounds as last shown in the panels, so a change rebuilds them only when it shows there. */
 let soundsShown = "";
+/** The panels redrawn if the sounds they name changed. */
+function showSounds(): void {
+  // Only a change of names, words or which are offered rebuilds the panels: a sound
+  // starting or stopping is followed in place, so a pad held meanwhile is not let go.
+  const now = JSON.stringify([soundGenerators().map(({ playing: _, ...rest }) => rest), soundsOffered().map((sound) => sound.id)]);
+  if (now === soundsShown) return;
+  soundsShown = now;
+  showPanels();
+}
 sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), player, {
   heardBy: (words) =>
     Object.entries(world.entities)
@@ -1192,6 +1209,8 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   kits: {
     scenes: Object.entries(SCENES).map(([name, entry]) => ({ name, label: entry.label })),
     scene: sceneName,
+    ...(part === undefined ? { own: { read: () => sceneSounds(sceneName), keep: (pad) => saveSceneSounds(sceneName, pad) } } : {}),
+    hasOwn: (name) => sceneSounds(name) !== undefined,
     shapes: () => shapeThings().map((thing) => thing.name),
     tempo: () => 60 / metronome.settings.period!.value,
     setTempo: (bpm) => {
@@ -1224,16 +1243,13 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
       for (const type of types) document.addEventListener(type, once, true);
     },
     switchScene: (name: string) => pickScene(name, { mode: shell.mode }),
-    changed: () => (needsDraw = true),
+    changed: () => {
+      needsDraw = true;
+      showSounds();
+    },
   },
-  changed: () => {
-    // Only a change of names or words rebuilds the panels: a sound
-    // starting or stopping is followed in place, so a pad held meanwhile is not let go.
-    const now = JSON.stringify(soundGenerators().map(({ playing: _, ...rest }) => rest));
-    if (now === soundsShown) return;
-    soundsShown = now;
-    showPanels();
-  },
+  changed: showSounds,
+  scenesWith: (sound) => scenesWith(sound).map((name) => SCENES[name]?.label ?? name),
 });
 
 kitChipSpot.replaceWith(sounds.kits.chip);
@@ -1623,7 +1639,7 @@ function drawGuides(): void {
   const on = live !== undefined && shell.mode === "edit" && shell.showing("scene") && shownInScene(selected);
   const focus: Focus = focusBar?.focus ?? { at: "none" };
   // Which groups' paths show (docs/mockups/focus-edit.html): the chosen one's, or, with nothing chosen, every one while the Scene panel's lanes show.
-  const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "filling" || focus.at === "step" || focus.at === "held" ? focus.group
+  const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "wrapping" || focus.at === "filling" || focus.at === "step" || focus.at === "held" ? focus.group
     : focus.at === "part" ? live?.definition.components?.[focus.component]?.made : undefined;
   // An empty path always shows in Edit: with nothing drawn on it, its guide is all there is to touch.
   // A shape by itself has none: they are of the copies it is one of.
@@ -1832,7 +1848,7 @@ function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
   if (focus.at === "part") {
     // A copy's properties are its group's to change.
     if (components[focus.component]?.made === undefined) shaping = { shown: focus.component, control: focus.component, copies: [focus.component] };
-  } else if (focus.at === "group" || focus.at === "applying") {
+  } else if (focus.at === "group" || focus.at === "applying" || focus.at === "wrapping") {
     const { group } = focus;
     const inner = focus.inner ?? [];
     if (places[pathName(group)] === undefined) {
@@ -2974,7 +2990,7 @@ function trayChips(): TrayChip[] {
     const word = wordOf(input)!;
     chips.push({ key: `input:${input}`, label: word.label, icon: shapeIcon(word.shape), colour: SHAPE_COLOURS[word.shape], title: `${input}: ${word.meaning}`, driver: { kind: "input", input, shape: word.shape }, group: "input" });
   }
-  for (const sound of sounds?.list() ?? []) {
+  for (const sound of soundsOffered()) {
     const heard = soundWord(sound.words);
     if (heard === undefined) continue;
     chips.push({ key: `sound:${sound.id}`, label: sound.name, icon: "sound", colour: "#ff8c9a", title: `${sound.name}: its ${wordOf(heard.word)?.label ?? heard.word}, this sound's alone`, driver: { kind: "sound", input: soundInput(sound.id, heard.word), shape: heard.shape }, group: "sound" });

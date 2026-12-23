@@ -143,6 +143,12 @@ const TURN: Readonly<Record<string, LibraryEntry>> = {
 };
 
 const VARY: Readonly<Record<string, LibraryEntry>> = {
+  oval: {
+    group: "vary",
+    needs: "rooms",
+    about: "a layout's rooms cut down to an oval: the tallest or widest in the middle",
+    makes: { set: { "slot.h": "slot.h * sqrt(max(1 - (2 * cell.x / box.w) ^ 2, 0))", "slot.w": "slot.w * sqrt(max(1 - (2 * cell.y / box.h) ^ 2, 0))" } },
+  },
   grow: {
     group: "vary",
     about: "sizes from small to large along the copies",

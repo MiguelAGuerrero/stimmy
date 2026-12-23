@@ -275,6 +275,8 @@ export interface ComponentKind {
   readonly properties: Readonly<Record<string, PropertyKind>>;
   /** Its length that says how far it reaches from its centre ("radius"): what a touch, a frame and a nested component measure. A kind that is heard has none. */
   readonly reach?: string;
+  /** For one that lies along its turn from its place, `reach` long: its length that says how thick it is. */
+  readonly thick?: string;
   /**
    * Heard rather than seen: the audio renderer plays it from its properties
    * (web/audio/voices.ts), the drawing leaves it out, and it reaches nowhere.

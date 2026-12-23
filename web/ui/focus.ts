@@ -35,12 +35,11 @@
 // (`trail`, `scope`). The bar is a sheet (web/index.html, "Sheets"): it scrolls
 // within its own height, the scene above it.
 
-import { addedAt, emptyPath, emptySlots, entriesIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, takenOffAt, withPathAt, movedInto, movedStep, partLabel, removeLabel, repeatGroup, withArrangement } from "./compose.ts";
+import { addedAt, emptyPath, emptySlots, entriesIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, removeLabel, repeatGroup, withArrangement } from "./compose.ts";
 import { type Ui, addPanel, partName, applyStrip, propertyLabel, groupBody, knobRows, madeBody, pathPreview, shapeBody, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { blendStrip, showChosen, type BlendChoice } from "./blend-section.ts";
 import { el } from "./dom.ts";
-import { pathSplit } from "../parts.ts";
 import { restacked, stacked } from "./stacking.ts";
 import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
@@ -56,6 +55,7 @@ export type Focus =
   | { readonly at: "none" }
   | { readonly at: "adding" }
   | { readonly at: "group"; readonly group: string; readonly inner?: readonly string[] }
+  | { readonly at: "wrapping"; readonly group: string; readonly inner?: readonly string[] }
   | { readonly at: "applying"; readonly group: string; readonly inner?: readonly string[] }
   | { readonly at: "filling"; readonly group: string; readonly inner?: readonly string[]; readonly replace?: string }
   | { readonly at: "step"; readonly group: string; readonly inner?: readonly string[]; readonly step: number | "count" | "use" | "along" }
@@ -564,7 +564,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
 
   /** Still names something: a group, step or part an edit or undo took away falls back to what holds it. */
   const valid = (definition: EntityDefinition, at: Focus): Focus => {
-    if (at.at === "group" || at.at === "applying" || at.at === "filling" || at.at === "step") {
+    if (at.at === "group" || at.at === "applying" || at.at === "wrapping" || at.at === "filling" || at.at === "step") {
       const root = definition.arrangements?.[at.group];
       if (root === undefined) return { at: "none" };
       const inner = at.inner ?? [];
@@ -930,9 +930,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (inPath && (parent.steps ?? []).some((step) => isEntryUse(step) && step.off !== true && (step.use === "row" || step.use === "column"))) {
       rows_.push(slider("grow", made.grow ?? 1, { min: 0, max: 6 }, 1, (value) => put({ grow: value === 1 ? undefined : +value.toFixed(2) })));
     }
-    return [section("Slot", ...rows_)];
+    return [section("Slot", ...rows_, el("div", "focus-tools", putInside(group, keys)))];
   };
   /** Keep a group as a component of one's own: a button that asks its name, and the group a use of it from then on. */
+  /** Put a thing, where it is, inside a layout, a path or a component. */
+  const putInside = (group: string, inner?: readonly string[]) => chip("Put inside", "Put it in a layout, along a path or in a component", () => go({ at: "wrapping", group, ...(inner === undefined ? {} : { inner }) }), "add");
   const saver = (group: string): HTMLElement => {
     const box = el("div", "focus-tools part-save");
     const ask = () => {
@@ -961,7 +963,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       name.focus();
       name.select();
     };
-    box.append(chip("Save as component", "Keep it under a name, to use anywhere a shape goes", ask, "add"));
+    box.append(putInside(group), chip("Save as component", "Keep it under a name, to use anywhere a shape goes", ask, "add"));
     return box;
   };
   /** How far along its path the copies of `component` sit: once round is 1, and it goes round. */
@@ -1128,7 +1130,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
           const saving = inner.length === 0 && its === undefined ? [saver(group)] : [];
           // A component is changed where it is edited: here, only what it is used in.
-          if (its !== undefined) body.append(el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []), ...blending(component, controls));
+          if (its !== undefined) body.append(el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply), el("div", "focus-tools", putInside(group))] : []), ...blending(component, controls));
           else body.append(section(shape === undefined ? "Layout" : "Look", knobs, ...along, apply), ...blending(component, controls), ...saving, el("div", "focus-tools", allLink(component)));
           break;
         }
@@ -1261,6 +1263,35 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             if (edit(movedInto(before, group, name, fit, inner), `${name} moved into ${where}`, before) === undefined) go({ at: "group", group, inner });
           })));
         }
+        body.append(box);
+        break;
+      }
+      case "wrapping": {
+        const group = focus.group;
+        const inner = focus.inner ?? [];
+        head.append(crumbs([...trail(definition, group, inner), { label: "Put inside" }]));
+        const box = el("div", "add-body");
+        const into = (label: string, entries: readonly (readonly [string, LibraryEntry])[]) => {
+          if (entries.length > 0) box.append(el("div", "sub-h", label), el("div", "chips", ...entries.map(([name, entry]) => {
+            const b = el("button", "chip lib");
+            b.type = "button";
+            b.ariaDescription = entry.about;
+            const preview = entry.group === "place" ? pathPreview(name, hooks.registry) : undefined;
+            if (preview !== undefined) b.append(preview);
+            b.append(entry.label ?? name);
+            b.addEventListener("click", () => {
+              const before = hooks.definition();
+              const made = wrappedIn(before, group, inner, name, hooks.registry);
+              if (edit(made.definition, `put inside a ${entry.label ?? name}`, before) !== undefined) return;
+              // On to what goes beside it.
+              go(made.next === undefined ? { at: "group", group: made.group, inner: made.at } : { at: "filling", group: made.group, inner: made.at, replace: made.next });
+            });
+            return b;
+          })));
+        };
+        into("Layouts", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined));
+        into("Yours", hooks.parts.offered().filter(([name]) => slotsOfEntry(name, hooks.registry).length > 0));
+        into("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined));
         body.append(box);
         break;
       }

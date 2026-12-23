@@ -6,6 +6,7 @@
 
 import { LIBRARY } from "../../src/library/index.ts";
 import type { Arrangement, EntityDefinition, RackDefinition, Registry, SceneDefinition } from "../../src/scene/index.ts";
+import type { KitPad } from "../sources/kits.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { sceneAsDrawn } from "./listed.ts";
 import { withoutPresets } from "./plain.ts";
@@ -17,6 +18,8 @@ export interface MineEntry {
   readonly changed: number;
   /** Kept since the list has been the order things are drawn in (listed.ts). */
   readonly listed?: true;
+  /** Its own sounds (sounds.ts). Missing in scenes kept before step 239: never given any. */
+  readonly sounds?: readonly KitPad[];
 }
 
 const KEY = "stimmy.mine";
@@ -33,7 +36,7 @@ export const isMine = (name: string): boolean => /^mine-\d+$/.test(name);
  *   energy, heat, build    built into every scene until step 212 (plain.ts)
  *   the hit called beat    called tap since step 212
  *   no drag among the inputs   the defaults since step 218
- *   an entry not `listed`  drawn by kind until step 236, its order written out (listed.ts)
+ *   an entry not `listed`  drawn by kind until step 240, its order written out (listed.ts)
  *   a pulse's height fed by its own beat   the beat's strength is heard on its own since step 216
  */
 export function broughtForward<T>(value: T): T {
@@ -133,7 +136,7 @@ export function newMine(): string {
   const labels = new Set(Object.values(all).map((entry) => entry.label));
   let k = 1;
   while (labels.has(`Scene ${k}`)) k++;
-  keep({ ...all, [`mine-${n}`]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now(), listed: true } });
+  keep({ ...all, [`mine-${n}`]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now(), sounds: [], listed: true } });
   return `mine-${n}`;
 }
 
@@ -142,11 +145,18 @@ export function saveMine(name: string, scene: SceneDefinition): string | undefin
   const all = mineScenes();
   const was = all[name];
   try {
-    keep({ ...all, [name]: { label: was?.label ?? name, scene, changed: Date.now(), listed: true } });
+    keep({ ...all, [name]: { ...was, label: was?.label ?? name, scene, changed: Date.now(), listed: true } });
     return undefined;
   } catch (error) {
     return `not saved: ${error instanceof Error ? error.message : String(error)}`;
   }
+}
+
+/** Keep the scene `name`'s own sounds (sounds.ts). Throws where storage is full or refused. */
+export function saveMineSounds(name: string, sounds: readonly KitPad[]): void {
+  const all = mineScenes();
+  const was = all[name];
+  if (was !== undefined) keep({ ...all, [name]: { ...was, sounds, changed: Date.now() } });
 }
 
 /** Call the scene `name` `label`. */

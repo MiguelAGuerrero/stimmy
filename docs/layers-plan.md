@@ -1,6 +1,6 @@
 # Layers and blend modes (plan)
 
-Steps 1 to 3 are built (step 238); the live mockup is `docs/mockups/layers.html`.
+Steps 1 to 3 are built (step 240); the live mockup is `docs/mockups/layers.html`.
 
 The owner: "we should have a robust layering system, so composition and blending techniques can be applied, like contrast, exclusion, like the stuff you would see in digital drawing software or any photo editing software … and how do we incorporate that with the current component hierarchy."
 
@@ -14,7 +14,7 @@ The owner: "we should have a robust layering system, so composition and blending
 - **A component of one's own** keeps its groups in their order; the place, opacity and blend of a group saved as one stay with its use.
 - **Not built:** a blend or an opacity on a whole entity, which passes through; moving one entity in front of another by hand.
 
-## Today (before step 238)
+## Today (before step 240)
 
 - **Order.** `web/render/draw.ts` sorts every component of every entity by its kind's fixed `layer` (rings and lines 1, bodies 2, glows 3), then by the scene's order. So the list does not say what is in front: a line listed over a disc is drawn under it, and one entity's parts are interleaved with another's. A component may set `layer` in data; nothing in the editor does.
 - **Blending.** Two, fixed by kind: bodies cover, lights add.
