@@ -50,7 +50,7 @@ import { oklchToHex } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
 import { beforeGone, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
-import { layerList, type LayerList, type LayerOut, type LayerRow } from "./layers-panel.ts";
+import { layerList, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
 import { stacked } from "./stacking.ts";
 import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
@@ -121,6 +121,8 @@ export interface FocusHooks {
   readonly inspect: (component?: string) => void;
   /** The focus moved: the scene redraws what it marks. */
   readonly moved: (focus: Focus) => void;
+  /** What the list points at, the row in its band, for the scene to show; nothing when no list is in view. */
+  readonly point: (what: Pointed | undefined) => void;
   /** Take a component or a group away, with what is nested in it and the links on it, and say so; a message if refused. */
   readonly remove: (name: string, from?: EntityDefinition) => string | undefined;
 }
@@ -191,7 +193,7 @@ export interface FocusBar {
 
 export function attachFocus(hooks: FocusHooks): FocusBar {
   const element = el("section", "focus-bar sheet");
-  // A swipe to the right goes up a level, as ‹ does: across the drawer, not on what is itself dragged sideways (a slider, a row that scrolls back, a card's grip).
+  // A swipe to the left goes up a level, as ‹ does, and one to the right back to the view left (the list's own drag goes the same ways, ui/layers-panel.ts): across the drawer, not on what is itself dragged sideways (a slider, a row that scrolls back, a card's grip).
   let swipe: { readonly id: number; readonly x: number; readonly y: number } | undefined;
   /** The views a swipe went up from, the last first to go back to; anything else gone to empties it. */
   let forward: Crumb[] = [];
@@ -200,7 +202,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     swipe = undefined;
     const [touch] = event.touches;
     if (event.touches.length !== 1 || touch === undefined || !(event.target instanceof Element)) return;
-    if (event.target.closest(".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, canvas, svg.strip") !== null) return;
+    if (event.target.closest(".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, canvas, svg.strip") !== null) return;
     const strip = event.target.closest<HTMLElement>(".scroll-x, .played-tiles");
     if (strip !== null && strip.scrollLeft > 0) return;
     swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
@@ -213,10 +215,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const [dx, dy] = [touch.clientX - from.x, touch.clientY - from.y];
     if (Math.abs(dx) < 64 || Math.abs(dy) > Math.abs(dx) / 2) return;
     const back = element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
-    const again = dx < 0 ? forward.at(-1) : undefined;
-    if (dx > 0 ? back === null : again === undefined) return;
+    const again = dx > 0 ? forward.at(-1) : undefined;
+    if (dx < 0 ? back === null : again === undefined) return;
     swiping = true;
-    if (dx > 0) {
+    if (dx < 0) {
       forward.push({ label: "", entity: hooks.scene.chosen(), to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) });
       back!.click();
     } else {
@@ -267,6 +269,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** Each layer's picture, kept while the rows are made again. */
   const pictures = new Map<string, HTMLCanvasElement>();
   /** Those of the list now, to be drawn. */
+  /** The row each level's list was last on, by level; whether a list was drawn this time; and the side the level drawn next arrives from. */
+  const pointedAt = new Map<string, string>();
+  let listed = false;
+  let arriving: 1 | -1 | undefined;
   let faces: { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition; readonly only: ReadonlySet<string> }[] = [];
 
   const chip = (label: string | Node, title: string, then: () => void, className = "", colour?: string): HTMLButtonElement => {
@@ -1365,7 +1371,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (to.at === "none") {
         const it = hooks.scene.definition(card.entity!);
         const { key, hidden } = card.eye!;
-        return [{ ...plain, id: `entity ${card.entity}`, detail: laidOnAs(BLENDS[it.blend ?? ""]?.label, it.properties.opacity?.rest), hidden, holds: true, eye: () => {
+        return [{ ...plain, shows: { entity: card.entity }, id: `entity ${card.entity}`, detail: laidOnAs(BLENDS[it.blend ?? ""]?.label, it.properties.opacity?.rest), hidden, holds: true, eye: () => {
           hooks.scene.setHidden(key, !hidden);
           draw();
         } }];
@@ -1389,9 +1395,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const id = JSON.stringify([at.in?.group ?? "", ...(at.in?.inner ?? []), at.key]);
       const level = to.at === "group" ? { group: to.group, inner: to.inner ?? [] } : undefined;
       const opacity = use === undefined ? undefined : componentProperties(use, hooks.registry).opacity?.rest;
+      const mine = mineOf(definition, at);
       const row: LayerRow = {
         ...plain,
         id,
+        // What a template draws in a slot nothing fills has no place of its own in the group: its copies are found by the slot's name.
+        shows: { only: new Set(Object.keys(definition.components ?? {}).filter(card.standing === true && to.at === "held" ? (name) => definition.components![name]!.made === to.group && name.endsWith(` ${card.label}`) : mine)) },
         detail: laidOnAs(filter ? undefined : card.blend, opacity),
         // What a template draws in a slot nothing fills is the template's.
         ...(card.standing === true ? {} : { remove: () => {
@@ -1420,7 +1429,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (mask === undefined) return [layer];
       return [layer, { ...plain, id: `${id} mask`, label: "Mask", detail: clip === "outside" ? "Outside" : "", depth: 1, face: pictureOf(`${id} mask`, mineOf(definition, mask)), tie: "mask", go: () => visit({ to: focusOf(definition, mask) }), remove: () => void edit(withoutMask(hooks.definition(), at, hooks.registry), "mask taken off", hooks.definition()) }];
     });
-    return layerList(list, inside === undefined ? undefined : outOf(definition, inside));
+    const level = `${chosen} ${levelKey(focus)}`;
+    listed = true;
+    return layerList(list, inside === undefined ? undefined : outOf(definition, inside), {
+      at: pointedAt.get(level),
+      point: (row) => {
+        if (row !== undefined) pointedAt.set(level, row.id);
+        hooks.point(row?.shows);
+      },
+      back: () => {
+        const back = element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
+        return back === null ? undefined : () => back.click();
+      },
+      slide: body,
+      leaving: (way) => (arriving = way),
+    });
   };
   /** Out of the path at `inside`: just in front of it, in what holds it. */
   const outOf = (definition: EntityDefinition, { group, inner }: Place): LayerOut | undefined => {
@@ -1613,7 +1636,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     faces = [];
     actions = [];
     following.clear();
+    listed = false;
     drawLevel(definition);
+    if (!listed) hooks.point(undefined);
+    // Gone to from the list: it comes in from the side the last one did not leave by.
+    if (arriving !== undefined) {
+      body.animate([{ transform: `translateX(${-arriving * 100}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 180, easing: "ease-out" });
+      arriving = undefined;
+    }
     // A view of the level like its others, the first of them.
     const laid = laidOn(definition);
     if (laid !== undefined) {

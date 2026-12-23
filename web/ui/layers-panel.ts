@@ -32,6 +32,8 @@ export interface LayerRow {
   /** Where what is dropped on it goes, if anything can. */
   readonly within?: LayerList | undefined;
   readonly go: () => void;
+  /** What of the scene it is, for the scene to show while it is in the band: an entity, or these components of the one chosen. */
+  readonly shows?: Pointed | undefined;
   readonly eye?: () => void;
   readonly remove?: () => void;
   /** Where it is, front first, among those beside it, and whether it can go anywhere else; none for what cannot be moved. */
@@ -55,7 +57,142 @@ export interface LayerOut {
   readonly above: number;
 }
 
-export function layerList(rows: readonly LayerRow[], out?: LayerOut): HTMLElement {
+export interface Pointed {
+  readonly entity?: string | undefined;
+  readonly only?: ReadonlySet<string> | undefined;
+}
+
+/**
+ * The list scrolled as a scrub (docs/mockups/scrub.html): its rows follow the finger, and the one that comes to the
+ * band in its middle is pointed at, there and then. To the right, into it; to the left, back out; the level goes
+ * aside with the finger. A touch on a row is the same move.
+ */
+export interface LayerScrub {
+  /** The row to begin on, if it is still here. */
+  readonly at?: string | undefined;
+  /** The row in the band, as it changes: none when there are no rows. */
+  readonly point: (row: LayerRow | undefined) => void;
+  /** Out a level, where there is one above, asked as a drag begins. */
+  readonly back: () => (() => void) | undefined;
+  /** What goes aside between levels. */
+  readonly slide: HTMLElement;
+  /** A level is gone to, `way` 1 into a row or -1 back out: what is drawn next arrives from the other side. */
+  readonly leaving: (way: 1 | -1) => void;
+}
+
+/** How far aside, in px, goes to another level once let go of. */
+const GO = 24;
+
+function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[], cells: readonly HTMLElement[], scrub: LayerScrub): void {
+  const high = 44;
+  const last = rows.length - 1;
+  let pos = Math.max(0, rows.findIndex((row) => row.id === scrub.at));
+  let pointed = -1;
+  let busy = false;
+  const band = () => (box.clientHeight - high) / 2;
+  const place = (smooth: boolean) => {
+    track.style.transition = smooth ? "transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
+    track.style.transform = `translateY(${band() - pos * high}px)`;
+    const now = Math.max(0, Math.min(last, Math.round(pos)));
+    if (now === pointed) return;
+    pointed = now;
+    cells.forEach((cell, k) => cell.classList.toggle("pointed", k === now));
+    scrub.point(rows[now]);
+  };
+  const aside = (x: number, smooth: boolean) => {
+    scrub.slide.style.transition = smooth ? "transform 0.18s ease-out, opacity 0.18s" : "none";
+    scrub.slide.style.transform = x === 0 ? "" : `translateX(${x}px)`;
+    scrub.slide.style.opacity = x === 0 ? "" : String(Math.max(0, 1 - Math.abs(x) / scrub.slide.clientWidth));
+  };
+  /** To another level: this one goes off to the side, then the other is drawn. */
+  const leave = (way: 1 | -1, then: () => void) => {
+    busy = true;
+    aside(way * scrub.slide.clientWidth, true);
+    setTimeout(() => {
+      scrub.leaving(way);
+      aside(0, false);
+      then();
+    }, 180);
+  };
+  const into = (k: number) => {
+    pos = k;
+    place(true);
+    leave(1, rows[k]!.go);
+  };
+  // The list is made again at every edit: its place in the band is found once it is in the page.
+  requestAnimationFrame(() => place(false));
+  box.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    pos = Math.max(0, Math.min(last, Math.round(pos) + Math.sign(event.deltaY)));
+    place(true);
+  }, { passive: false });
+  let dragged = false;
+  box.addEventListener("click", (event) => {
+    // A drag is not a touch on what it ended over.
+    if (dragged) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+  }, true);
+  box.addEventListener("pointerdown", (event) => {
+    dragged = false;
+    if (busy || (event.target instanceof Element && event.target.closest(".layer-grip") !== null) || (event.pointerType === "mouse" && event.button !== 0)) return;
+    const [x0, y0, p0] = [event.clientX, event.clientY, pos];
+    let lock: "along" | "across" | undefined;
+    let across = 0;
+    let speed = 0;
+    let seen = { t: performance.now(), p: pos };
+    const back = scrub.back();
+    const can = (way: number) => (way > 0 ? rows[pointed] !== undefined : back !== undefined);
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return;
+      const [dx, dy] = [e.clientX - x0, e.clientY - y0];
+      if (lock === undefined && Math.hypot(dx, dy) > 8) {
+        lock = Math.abs(dy) >= Math.abs(dx) ? "along" : "across";
+        dragged = true;
+      }
+      if (lock === "along") {
+        pos = Math.max(-0.4, Math.min(last + 0.4, p0 - dy / high));
+        const now = performance.now();
+        if (now - seen.t > 16) {
+          speed = 0.6 * speed + 0.4 * ((pos - seen.p) / (now - seen.t)) * 1000;
+          seen = { t: now, p: pos };
+        }
+        place(false);
+      } else if (lock === "across") {
+        across = dx;
+        aside(can(dx) ? dx : dx * 0.3, false);
+      }
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (lock === "along") {
+        // Let go moving, it carries a little and comes to rest on a row.
+        pos = Math.max(0, Math.min(last, Math.round(pos + (performance.now() - seen.t < 80 ? speed * 0.18 : 0))));
+        place(true);
+      } else if (lock === "across") {
+        const way = across > 0 ? 1 : -1;
+        if (e.type === "pointerup" && Math.abs(across) > GO && can(way)) {
+          if (way > 0) leave(1, rows[pointed]!.go);
+          else leave(-1, back!);
+        } else aside(0, true);
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  });
+  // A touch on a row brings it to the band and goes into it, as a drag to the right does.
+  cells.forEach((cell, k) => cell.querySelector<HTMLElement>(".layer-name")!.addEventListener("click", (event) => {
+    event.stopImmediatePropagation();
+    if (!busy) into(k);
+  }, true));
+}
+
+export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: LayerScrub): HTMLElement {
   const box = el("div", "layer-rows");
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "Layers");
@@ -82,7 +219,15 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut): HTMLElemen
     const grip = cells[k]!.querySelector<HTMLElement>(".layer-grip");
     if (grip !== null) movedBy(grip, rows, cells, k, box, row.spot!.free ? out : undefined);
   });
-  box.append(...cells);
+  if (scrub === undefined) {
+    box.append(...cells);
+    return box;
+  }
+  const track = el("div", "layer-track", ...cells);
+  box.classList.add("scrub");
+  box.append(track, el("div", "layer-band"));
+  if (rows.length === 0) scrub.point(undefined);
+  else scrubbed(box, track, rows, cells, scrub);
   return box;
 }
 

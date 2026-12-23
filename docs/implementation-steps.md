@@ -3615,6 +3615,14 @@ The cards for a scene with no sounds have the app's own surface and border, no g
 
 Checked: type check, tests, build; on emulated phones upright and on their side, and a desktop, the room round them measured. Not tried on a real phone.
 
+### Step 273: the list a scrub (the owner, of `docs/mockups/scrub.html`: "let's bring back standard just scrolling and dragging and just auto select"; "dragging right should be the same interaction as clicking on the thing"; "build it so I can feel it out")
+
+The drawer's list of what a level holds is scrolled under a band in its middle (`scrubbed`, `web/ui/layers-panel.ts`): its rows follow the finger, carry a little when let go of and come to rest on one, and the row in the band is pointed at there and then, a dashed box drawn round it in the scene (`markPointed`, `web/main.ts`: one round each of its copies up to 24, round them all past that). A drag to the right goes into the row in the band and one to the left back out, the level following the finger and going off to that side once it is 24 px across, the next arriving from the other; a touch on a row brings it to the band and makes the same move. The row each level was on is kept while the drawer is. The bar's own swipes go the same ways now: left is back, right the view left (they were the other way round, step 257).
+
+- The mockup tried the drag as a stick first (how far from where it began, how fast), then a wheel of cards; the owner chose plain scrolling in the list.
+- Not as the mockup: the two levels are not side by side under the finger; the one left goes off, then the other comes in. What a template draws in a slot nothing fills is found in the scene by the slot's name. A repeated entity's row marks the one copy watched. On a wide screen the list is the same three rows high.
+- The eye that hides the scene's tools goes to the left corner on a phone on its side, where the view's tools stand at the right (it covered the hand).
+
 ## Not built yet, or open
 
 | Item | Status |

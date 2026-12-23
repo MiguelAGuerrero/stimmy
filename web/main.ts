@@ -1418,8 +1418,47 @@ function reachNow(name: string): number {
 // The selection, marked in Edit: a dashed outline around the selected
 // entity, over the canvas, so a touch shows what it chose (32.4).
 const selectionMark = Object.assign(document.createElement("div"), { className: "selection-mark", hidden: true });
+/** What the list in the drawer points at, the row in its band (ui/layers-panel.ts), and the box drawn round it in the scene. */
+let pointed: { readonly entity?: string | undefined; readonly only?: ReadonlySet<string> | undefined } | undefined;
+const pointMark = Object.assign(document.createElement("div"), { className: "point-mark", hidden: true });
+let pointShown = "";
+function markPointed(): void {
+  const name = pointed?.entity ?? selected;
+  const live = world.entities[name];
+  const at = world.placed[name];
+  // A box round each of them, while they are few enough to tell apart; round them all, past that.
+  let boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  if (pointed !== undefined && live !== undefined && at !== undefined && shell.mode === "edit" && shell.showing("scene") && !listening() && name !== world.root && shownInScene(name)) {
+    if (pointed.only === undefined) {
+      const reach = reachNow(name) || 24;
+      boxes = [{ x0: at.x - reach, y0: at.y - reach, x1: at.x + reach, y1: at.y + reach }];
+    } else {
+      for (const [component, place] of Object.entries(layout(live.definition, exposedValues(live.entity, live.state), LIBRARY))) {
+        if (!pointed.only.has(component) || isUnseen(live.definition.components?.[component]?.kind ?? "")) continue;
+        const [x, y, reach] = [at.x + place.x, at.y + place.y, place.reach || 8];
+        boxes.push({ x0: x - reach, y0: y - reach, x1: x + reach, y1: y + reach });
+      }
+      if (boxes.length > 24) boxes = [boxes.reduce((all, one) => ({ x0: Math.min(all.x0, one.x0), y0: Math.min(all.y0, one.y0), x1: Math.max(all.x1, one.x1), y1: Math.max(all.y1, one.y1) }))];
+    }
+  }
+  const centre = origin();
+  const zoom = viewScale();
+  const placed = boxes.map((box) => [centre.x + box.x0 * zoom - 3, centre.y + box.y0 * zoom - 3, (box.x1 - box.x0) * zoom + 6, (box.y1 - box.y0) * zoom + 6].map(Math.round) as [number, number, number, number]);
+  const key = placed.join(" ");
+  if (key === pointShown) return;
+  pointShown = key;
+  pointMark.hidden = placed.length === 0;
+  while (pointMark.childElementCount > placed.length) pointMark.lastElementChild!.remove();
+  while (pointMark.childElementCount < placed.length) pointMark.append(document.createElement("i"));
+  placed.forEach(([x, y, w, h], k) => {
+    const box = pointMark.children[k] as HTMLElement;
+    box.style.width = `${w}px`;
+    box.style.height = `${h}px`;
+    box.style.transform = `translate(${x}px, ${y}px)`;
+  });
+}
 selectionMark.setAttribute("aria-hidden", "true");
-canvas.after(selectionMark);
+canvas.after(selectionMark, pointMark);
 let markShown = "";
 /**
  * Guides (docs/stack-plan.md, Guides): the path each of the selected entity's
@@ -2570,6 +2609,7 @@ function markSelection(): void {
   drawGuides();
   placeTray();
   placeEdge();
+  markPointed();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
   const component = phone.matches && shell.showing("inspector") ? focusBar?.scope : undefined;
   const on = shell.mode === "edit" && shell.showing("scene") && aloneView === undefined && selected !== world.root && shownInScene(selected) && (shapesCount() > 1 || component !== undefined);
@@ -2831,6 +2871,10 @@ focusBar = attachFocus({
     if (phone.matches) return;
     if (component !== undefined && world.entities[selected]!.definition.components?.[component] !== undefined) focusComponent(selected, component);
     showPanels();
+  },
+  point: (what) => {
+    pointed = what;
+    needsDraw = true;
   },
   moved: (focus) => {
     // All properties is on what is chosen: it follows.
