@@ -3397,7 +3397,11 @@ Checked: type check, tests, build. In Chromium on an emulated iPhone 13 and a de
 
 Checked: type check, tests, build, bench. In Chromium on an emulated iPhone 13: a row of a star, a petal and a circle, Push with who touched, each touched in Play. Not tried on a real phone. Not yet: what is in a room resized as the room grows; one slot playing when another is played, later.
 
-### Step 246: a smaller drawer, All as values, and the tray only when linking (the owner: "The drawer feels too big"; of All properties, "This wasn't what I expected by one value at a time"; of a value's motions, "This is very messy"; "move the expression tray out for now and only surface it when interacting with a component towards that intent")
+### Step 246: a component with a state, added (the owner: "A bug")
+
+Adding a saved component was refused where one of its motions moved nothing in it, as a state does: `the behaviour "Column › excited" is on "Column › column › constellation (path)", which is not one of its components`. A use keeps only the insides its motions move, so what such a motion was on was not there. It is now on the group it came with (`expandArrangements`). Checked: type check, tests, build; the owner's Column, added on an emulated iPhone 13.
+
+### Step 247: a smaller drawer, All as values, and the tray only when linking (the owner: "The drawer feels too big"; of All properties, "This wasn't what I expected by one value at a time"; of a value's motions, "This is very messy"; "move the expression tray out for now and only surface it when interacting with a component towards that intent")
 
 - The drawer is 224 px whatever the screen, what three rows of values or one value with its motion take (it was 45% of the window's height, 299 to 380 px on a phone). The scene has the rest. Tiles are smaller, four to a row on a phone.
 - **All** is a view of the drawer like the others: every value of what is chosen in one grid, the rare ones included, the one touched by itself. It no longer opens the list of lanes.

@@ -155,3 +155,20 @@ test("a component with a motion, the only thing there, is removed whole", async 
   assert.equal(withArrangement(used, "row", undefined).within, undefined);
   assert.equal(deletePart(added.key, []), undefined);
 });
+
+test("a component with a state on something nested in it is added and runs", () => {
+  const blank = { nodes: {}, links: [], properties: {}, exposes: { properties: [], events: {}, parameters: {} }, components: {} } as unknown as EntityDefinition;
+  const column = { count: 2, steps: [{ use: "column" }], each: { constellation: { use: "constellation", fit: "fit" } } };
+  for (const excited of [
+    { behaviour: "state", on: "column › constellation (path)", in: { tap: "hit" }, moves: [] },
+    { behaviour: "pulse", on: "column › constellation (path)", in: { beat: "hit" }, moves: [] },
+  ]) {
+    const made = partFrom({ ...blank, arrangements: { column }, racks: { excited } } as unknown as EntityDefinition, ["excited"], ["column"], LIBRARY);
+    assert.deepEqual(Object.keys(made.racks), ["excited"]);
+    const added = addPart("Column", made.makes, made.racks);
+    assert.ok("key" in added);
+    const scene = createScene({ entities: { e: { definition: { ...blank, arrangements: { Column: { use: added.key } } } as unknown as EntityDefinition, racks: [], position: { x: 0, y: 0 } } } } as never, LIBRARY);
+    assert.equal((scene.entities.e!.definition.within!["Column › excited"] as unknown as { on: string }).on, "Column (path)");
+    assert.equal(deletePart(added.key, []), undefined);
+  }
+});
