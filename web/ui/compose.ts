@@ -99,7 +99,9 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
   let offered = definition.racks ?? {};
   /** Whether anything but the rack itself reads its node. */
   const isRead = (rack: string) => {
-    const others = JSON.stringify([definition.nodes, links, definition.exposes.events, Object.entries(offered).filter(([other]) => other !== rack).map(([, use]) => use)]);
+    // A behaviour's own name and its knobs' ("pulse", its "rise") read nothing, though a rack may be called the same.
+    const wired = (use: RackDefinition) => (isBehaviour(use) ? { ...use, behaviour: undefined, knobs: undefined } : use);
+    const others = JSON.stringify([definition.nodes, links, definition.exposes.events, Object.entries(offered).filter(([other]) => other !== rack).map(([, use]) => wired(use))]);
     return others.includes(`"${rack}.`) || others.includes(`"${rack}"`);
   };
   const cut = (rack: string, use: RackDefinition): RackDefinition | undefined => {

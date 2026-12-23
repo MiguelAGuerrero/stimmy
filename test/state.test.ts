@@ -136,7 +136,7 @@ test("the circle's excited is found inside its swing, lit by its own machine", (
   }
   assert.ok(phases.has(states[0]!.phase) && phases.has("calm"));
   // A colour's channels are one thing it moves.
-  assert.deepEqual(turnedOnBy(CIRCLE, states[0]!, LIBRARY, (property) => property.split(".")[0]! + " colour").map(({ title, says }) => [title, says]), [["disc colour, glow colour, halo colour", "excitement › swing"]]);
+  assert.deepEqual(turnedOnBy(CIRCLE, states[0]!, LIBRARY, (property) => property.split(".")[0]! + " colour").map(({ title, says }) => [title, says]), [["disc colour, glow colour, halo colour, beads › bead (each) colour, beads (path) colour", "excitement › swing"]]);
 });
 
 test("a state kept as an expression of one's own is still found by its machine", () => {

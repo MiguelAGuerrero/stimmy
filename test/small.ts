@@ -1,15 +1,14 @@
-// The small circle: the circle at under half its size. Plain data, like the
-// circle: the circle's nodes, with its own radius, and its pulse, squeeze and
-// breathing scaled to that radius (finding 32.6). A tap swells it by about
-// the same share of its size as it swells the circle, and a pulse with a
-// breath fits in its range. The circle's mood is
-// the circle's.
+// A second circle beside the page's own, for the tests of what goes between
+// entities: the circle at under half its size, pulsed by a route when the
+// circle becomes excited. The Circle scene had it until step 319.
 
-import type { EntityDefinition } from "../../src/scene/index.ts";
-import { CIRCLE } from "./circle.ts";
+import type { EntityDefinition, SceneDefinition } from "../src/scene/index.ts";
+import { SCENE } from "../web/scene.ts";
+import { CIRCLE } from "../web/entities/circle.ts";
 
 export const SMALL_CIRCLE = {
   ...CIRCLE,
+  arrangements: {},
   components: {
     disc: {
       kind: "disc",
@@ -41,3 +40,17 @@ export const SMALL_CIRCLE = {
     },
   },
 } as const satisfies EntityDefinition;
+
+/** The Circle scene with it. */
+export const PAIR = {
+  ...SCENE,
+  entities: {
+    ...SCENE.entities,
+    small: { definition: SMALL_CIRCLE, racks: ["pulse", "squeeze", "breathing"], position: { x: 110, y: -150 }, parent: "circle", label: "small circle" },
+  },
+  routes: [
+    ...SCENE.routes,
+    // A hit, given on the next step.
+    { from: "circle", on: "excited", give: { to: "small", input: "hit", value: 1 } },
+  ],
+} as const satisfies SceneDefinition;

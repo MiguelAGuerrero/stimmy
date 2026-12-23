@@ -6,7 +6,8 @@
 // Copies are no longer written by hand: a definition repeats a block
 // (`repeats`), and a placement repeats in a pattern (`repeat`), step 101.
 
-import type { BehaviourUse, NodeDefinition } from "../../src/scene/index.ts";
+import type { BehaviourUse, ComponentUse, NodeDefinition } from "../../src/scene/index.ts";
+import type { Behaviour } from "../sources/voice.ts";
 
 type Nodes = Record<string, NodeDefinition>;
 
@@ -98,3 +99,19 @@ export function placeLinks(id: string, component: string) {
     { from: `${id}.y`, to: `${component}.y`, scale: 1 },
   ];
 }
+
+/** What a finger gives, all of which a voice played by touch hears. */
+const HEARS = ["hit", "note", "drag", "dragAcross", "dragUp", "dragSpeed"] as const;
+
+/**
+ * A voice played by touch (docs/voices-plan.md), as adding one in the editor
+ * writes it: what each part of a touch `plays` and what bends it, a behaviour
+ * of the library or one written out; `on` a shape or a group, or on the whole
+ * entity without one; and its properties' rests. It plays a tone of its own.
+ */
+export const played = (plays: Behaviour, on: string | undefined, rests: Readonly<Record<string, number>>): ComponentUse => ({
+  kind: "voice",
+  plays: { ...plays, ...(on === undefined ? {} : { on }) },
+  hears: HEARS,
+  properties: Object.fromEntries(Object.entries(rests).map(([name, rest]) => [name, { rest }])),
+});

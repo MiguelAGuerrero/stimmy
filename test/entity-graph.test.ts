@@ -3,13 +3,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene, instantiate, type EntityDefinition, type Shape } from "../src/scene/index.ts";
+import { createScene, expandRepeats, instantiate, type EntityDefinition, type Shape } from "../src/scene/index.ts";
 import { SCENE } from "../web/scene.ts";
+import { PAIR } from "./small.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { wordOf } from "../web/vocabulary.ts";
 import { byEvent, canConnect, cellsAt, cellsOn, connect, defaultDepth, exampleOf, actsAt, feedsWith, handlesOf, disconnect, editCell, entityGraph, knobPages, expressionNamed, feedRows, insideOf, usersOf, reachedBy, writeAt, type FeedRow, type Fed } from "../web/ui/entity-graph.ts";
 
-const world = createScene(SCENE, LIBRARY);
+const world = createScene(PAIR, LIBRARY);
 const circle = world.entities.circle!;
 const graph = entityGraph(circle, LIBRARY);
 
@@ -98,7 +99,7 @@ test("an expression: who uses it, and what it holds inside", () => {
 
 test("knobs: a page per component, each property a knob, a colour as one, the place only when driven", () => {
   const pages = knobPages(circle, LIBRARY);
-  assert.deepEqual(pages.map((p) => p.component), ["disc", "glow", "halo"]);
+  assert.deepEqual(pages.map((p) => p.component).filter((name) => !name.startsWith("beads")), ["disc", "glow", "halo"]);
   const disc = pages[0]!.knobs;
   assert.deepEqual(disc.map((k) => k.label), ["size", "width", "height", "colour", "stroke", "stroke colour", "shadow", "shadow colour", "shadow x", "shadow y", "blur"], "plain words, from the kind");
   assert.deepEqual(disc.map((k) => k.property).slice(0, 3), ["disc.radius", "disc.stretch", "disc.tall"]);
@@ -114,12 +115,13 @@ test("connect: a value it is given, to a knob, adds a link the entity is built w
   const halo = knobPages(given, LIBRARY).find((p) => p.component === "halo")!.knobs.find((k) => k.property === "halo.radius")!;
   const share = before.drivers.find((d) => d.key === "share")!;
   assert.equal(share.kind, "parameter");
-  const connected = connect(given, before, share, halo)!;
+  // Made again as the scene does an edit: what its beads bring is after its own links.
+  const connected = expandRepeats(connect(given, before, share, halo)!, LIBRARY);
   const built = instantiate(connected, circle.racks, LIBRARY);
   assert.ok(built.patch.links.some((l) => l.from === "share" && l.to === "halo.radius" && l.scale === 12));
   const again = entityGraph({ ...given, definition: connected, entity: built }, LIBRARY);
   const removed = disconnect(connected, cellsOn(again, halo, "share"));
-  assert.deepEqual(removed.links, circle.definition.links);
+  assert.deepEqual(removed.links, definition.links);
 });
 
 test("connect: a behaviour adds a move; a colour gets three mixes; a knob already moved is not offered", () => {
@@ -187,7 +189,7 @@ test("what an entity responds to is grouped by event, with what each feeds under
     const line = (p: Fed): string => [p.row.name, ...p.beside.map((b) => `+${b}`)].join(" ") + (p.plays.length === 0 ? "" : `(${p.plays.map(line).join(", ")})`);
     return Object.fromEntries(byEvent(rows, (input) => shapes[input]).map(({ event, fed }) => [event, fed.map(line)]));
   };
-  assert.deepEqual(told(feedRows(circle, LIBRARY)), { hit: ["pulse +expression", "excitement"], note: ["squeeze(shake)"] }, "a hold squeezes it, and the squeeze shakes it");
+  assert.deepEqual(told(feedRows(circle, LIBRARY)), { hit: ["pulse +expression", "count", "excitement"], note: ["squeeze(shake)"] }, "a hold squeezes it, and the squeeze shakes it");
   assert.deepEqual(told([row("both", ["hit", "note"])]), { hit: ["both"], note: ["both"] }, "one two events play is under each");
   assert.deepEqual(told([row("follows", ["mod"])]), { mod: ["follows"] }, "a level is an event where nothing else plays it");
   assert.deepEqual(told([row("a", ["hit"], ["b"]), row("b", [], ["a"])]), { hit: ["a(b)"] }, "round and round is told once");

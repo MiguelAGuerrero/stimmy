@@ -4,9 +4,10 @@ import { compile } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, type EntityDefinition } from "../src/scene/index.ts";
 import { SCENE } from "../web/scene.ts";
+import { PAIR } from "./small.ts";
 import { patchGraph } from "../web/ui/patch-graph.ts";
 
-const world = createScene(SCENE, LIBRARY);
+const world = createScene(PAIR, LIBRARY);
 const circle = world.entities.circle!;
 const graph = patchGraph("circle", circle, LIBRARY, [{ name: "metronome", input: "hit" }]);
 const box = (key: string) => graph.boxes.find((b) => b.key === key);
@@ -18,7 +19,7 @@ test("every compiled node of the patch is a part of exactly one box", () => {
 });
 
 test("the groups are the entity, then its assigned racks, and each named node is in its own", () => {
-  assert.deepEqual(graph.groups, ["circle", "pulse", "squeeze", "rise", "breathing", "redness", "shake", "excitement"]);
+  assert.deepEqual(graph.groups, ["circle", "pulse", "squeeze", "rise", "breathing", "redness", "shake", "count", "hug", "excitement"]);
   // A behaviour's nodes are in its group, their type its expression.
   assert.equal(box("node:redness.amount")?.group, "redness");
   assert.equal(box("node:redness.amount")?.type, "tint");

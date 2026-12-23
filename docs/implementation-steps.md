@@ -3983,6 +3983,26 @@ Not yet: a finger dragged does not carry the looks with it (a touch is where it 
 
 Checked: type check, tests (8 new), build, bench (the same nodes). On an emulated iPhone 13: a row's height, hue and opacity by taps on the scene and on the pad, with a pulse on top; cells by scale and hue; a spiral.
 
+### Step 319: example scenes, and the circle's beads (the owner: "with the recently built features, I want you to create some nice presets or scenes, example scenes that demonstrate voices, that demonstrate slots, that demonstrate the full expressiveness of the engine. Also rework the circle. That's orbital second circle doesn't really mean much.")
+
+- **The circle** has lost its small circle. Round it are four beads instead: a tap lights the next (`along: "next"`), slowly fading, so the bar of four even beats that excites it is seen as it is counted. They keep outside the disc as it grows and shrinks, and turn with its swing while it is excited. Hum has them too. It has no voice, so that a person's own sounds are heard on it alone. The second circle lives on in `test/small.ts`, for the tests of what goes between entities.
+- **Six scenes**, after Circle in the list, each a few dozen lines of data:
+
+| Scene | Shows |
+|---|---|
+| Choir | a voice on each of six shapes, six behaviours of one tone; each shape moves by its own voice's loudness and pitch |
+| Bars | a row as an instrument: height from the touch, hue across, a wave by delay and strength; Arp up and down a scale |
+| Lotus | one breath read three times (`ago`) by three rings of petals and a hum; a hold closes them in turn; a state, gold after three seconds held |
+| Quilt | a layout inside a layout, by turns with tiles; size, turn, hue and opacity all follow the touch |
+| Flywheel | one motion that plays the rest: the speed of `drives` moves light, trails, bloom, colour, and how loud, high and fast the voice clicks |
+| Ribbon | a drag heard by each of thirty beads a little later than the last, and a bowed voice |
+
+- They are drawn for the room a phone leaves over the pad, about 390 by 360 px. `played` (`web/scenes/build.ts`) writes a voice as the editor does.
+- A fault found: taking a component away kept motions left with nothing to move, if another motion used an expression of the same name (`isRead`, `web/ui/compose.ts`).
+- Found, and left: a held shape's own `x` and `y` are multiplied by the scale its layout gives it, so a motion moves smaller copies less far; and a `mix` toward a hue is over what a layout gives, not to that hue.
+
+Checked: type check, tests (7 new, each scene doing what it is there to show), build, bench. On an emulated iPhone 13: each scene tapped, held and dragged, its voice's level read at the speakers, and opened in Edit. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

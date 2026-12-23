@@ -203,8 +203,8 @@ test("taking a component away: what is nested goes, a shared motion stays on wha
   assert.equal(halo.racks.length, Object.keys(CIRCLE.racks).length);
   assert.ok(!JSON.stringify(halo.definition).includes("halo."));
   const disc = withoutComponent(CIRCLE, Object.keys(CIRCLE.racks), "disc", LIBRARY);
-  assert.deepEqual(disc.definition.components, {});
-  assert.deepEqual(disc.racks, ["excitement"], "kept for its events; the rest had nothing left to move");
+  assert.ok(Object.values(disc.definition.components!).every((use) => use.made === "beads"), "the beads stay");
+  assert.deepEqual(disc.racks, ["count", "excitement"], "the beads are still counted; the rest had nothing left to move, or to follow");
   assert.equal(disc.definition.exposes.events.hit!.carry!.from, "was disc.radius");
   assert.deepEqual(disc.definition.nodes["was disc.radius"], { op: "add", a: 80, b: 0 });
 

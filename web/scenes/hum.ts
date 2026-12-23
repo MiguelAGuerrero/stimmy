@@ -70,6 +70,6 @@ const HUMMING_CIRCLE = {
 export const HUM = {
   inputs: DEFAULT_INPUTS,
   entities: {
-    circle: { definition: HUMMING_CIRCLE, racks: ["pulse", "squeeze", "breathing", "redness", "shake", "excitement"], position: { x: 0, y: 0 } },
+    circle: { definition: HUMMING_CIRCLE, racks: ["pulse", "squeeze", "breathing", "redness", "shake", "count", "hug", "excitement"], position: { x: 0, y: 0 } },
   },
 } as const satisfies SceneDefinition;

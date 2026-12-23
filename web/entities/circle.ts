@@ -5,10 +5,12 @@
 //
 //   components  what it is made of: a disc, and a ring around it as a halo;
 //               each gives it properties ("disc.radius") the renderer draws
+//   arrangements  four beads round it, one lit by each tap in turn: the bar
+//               of four beats that excites it, seen as it is counted
 //   nodes       a gate on a tap, announced as "hit"
 //   racks       its expressions, from the library, each with what plays it and
 //               what it moves: pulse (a tap), squeeze (a hold), breathing,
-//               redness, shake and excitement (its mood)
+//               redness, shake and excitement (its mood), and the beads' count and hug
 //   exposes     its surface: all the rest of the scene may use
 //
 // Its mood is not readable from outside; entering and leaving excitement are
@@ -58,6 +60,17 @@ export const CIRCLE = {
         radius: { rest: 24, range: { min: 0, max: 1000 } },
         alpha: { rest: 0, range: { min: 0, max: 0.6 }, maxRate: 4 },
       },
+    },
+  },
+  arrangements: {
+    // The bar, counted: four beads from the top, clockwise. A tap reaches one
+    // of them, the next each time (`along: "next"`).
+    beads: {
+      count: 4,
+      steps: [{ use: "ring", knobs: { radius: 118, start: 0.75 } }],
+      path: { scale: 0.5 },
+      each: { bead: { kind: "disc", properties: { radius: 5, opacity: 0.22 } } },
+      reach: { hit: { strength: { along: "next", points: [{ at: 0, value: 1, curve: "step" }, { at: 0.1, value: 0 }] } } },
     },
   },
   properties: {},
@@ -137,15 +150,33 @@ export const CIRCLE = {
       knobs: { period: 0.16 },
       moves: [{ to: "disc.radius", scale: 4 }],
     },
+    // A tap lights a bead, and it fades slowly: four in a steady row are all
+    // still lit as the last lands, and that is what excites it.
+    count: {
+      behaviour: "pulse",
+      on: "beads (path)",
+      in: { beat: "hit" },
+      knobs: { rise: 0.05, fall: 5 },
+      moves: [{ to: "beads › bead (each).opacity", scale: 0.78 }, { to: "beads › bead (each).scale", scale: 0.7 }],
+    },
+    // The beads keep outside the disc, drawn in and pushed out with it.
+    hug: {
+      behaviour: "follows",
+      on: "beads (path)",
+      in: { value: "disc.radius" },
+      // At its rest, 80 px, the path is as it is: its own scale is 0.5, and this gives the rest.
+      moves: [{ to: "beads (path).scale", scale: 0.00625 }],
+    },
     // Its mood. A detection is a beat that completes four evenly spaced
-    // beats (a bar of 4/4). Then the hue swings 60 degrees either way, one
-    // full swing every two beats, until 3 s pass without one; then it settles.
+    // beats (a bar of 4/4). Then the hue swings 60 degrees either way, and the
+    // beads turn with it, one full swing every two beats, until 3 s pass
+    // without one; then it settles.
     excitement: {
       behaviour: "swing",
       on: "disc",
       in: { beat: "hit" },
       knobs: { depth: 60, lapse: 3, settle: 0.4 },
-      moves: [{ to: "disc.fill.h" }, { to: "glow.fill.h" }, { to: "halo.fill.h" }],
+      moves: [{ to: "disc.fill.h" }, { to: "glow.fill.h" }, { to: "halo.fill.h" }, { to: "beads › bead (each).fill.h" }, { to: "beads (path).angle", scale: 0.75 }],
       events: {
         // A beat that completes a steady bar of four, carrying the tempo.
         beat: { when: "excitement.detected", carry: { tempo: "excitement.tempo" } },

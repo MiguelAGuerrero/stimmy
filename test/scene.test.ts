@@ -5,6 +5,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { assignRacks, replaceEntity, moveEntity, createScene, instantiate, isSceneSettled, stepScene, type EntityDefinition, type SceneDefinition, aimed, layout } from "../src/scene/index.ts";
 import { CIRCLE } from "../web/entities/circle.ts";
 import { SCENE } from "../web/scene.ts";
+import { PAIR } from "./small.ts";
 import { RING } from "../web/entities/ring.ts";
 
 /** The scene's origin. */
@@ -99,7 +100,7 @@ test("editing an entity's definition while it runs keeps its other memory", () =
 });
 
 test("an entity's label is kept through a rebuild and a move", () => {
-  const world = createScene(SCENE, LIBRARY);
+  const world = createScene(PAIR, LIBRARY);
   assert.equal(world.entities.small!.label, "small circle");
   assert.equal(world.entities.circle!.label, undefined, "no label: the editor uses its name");
   replaceEntity(world, "small", { racks: [] });
@@ -231,9 +232,9 @@ test("a spawned instance is placed relative to the entity that spawned it, and f
 });
 
 test("the small circle pulses when the circle becomes excited, and knows it only through that route", () => {
-  const world = createScene(SCENE, LIBRARY);
+  const world = createScene(PAIR, LIBRARY);
   const small = () => world.entities.small!.state.values["disc.radius"]!;
-  const rest = SCENE.entities.small.definition.components.disc.properties.radius.rest;
+  const rest = PAIR.entities.small.definition.components.disc.properties.radius.rest;
   // Four steady hits on the circle alone: the small one is never touched.
   let excitedAt: number | undefined;
   let pulsed = 0;
@@ -247,7 +248,7 @@ test("the small circle pulses when the circle becomes excited, and knows it only
   assert.ok(excitedAt !== undefined, "the circle became excited");
   assert.ok(pulsed > 6, `the small circle pulsed (${pulsed.toFixed(1)} px)`);
   // Without the route, the same hits leave it breathing only.
-  const quiet = createScene({ ...SCENE, routes: SCENE.routes.filter((r) => !("give" in r)) }, LIBRARY);
+  const quiet = createScene({ ...PAIR, routes: PAIR.routes.filter((r) => !("give" in r)) }, LIBRARY);
   let most = 0;
   for (let i = 0; i < 300; i++) {
     stepScene(quiet, aimed({ circle: BAR(i) }), 0.01);
@@ -324,7 +325,7 @@ test("a route's action, carried value, spawned inputs and given number are check
 });
 
 test("a new definition is checked against the routes that name the entity, and refused whole (29.6)", () => {
-  const world = createScene(SCENE, LIBRARY);
+  const world = createScene(PAIR, LIBRARY);
   const small = world.entities.small!;
   // With nothing that reads a tap, it does not hear one.
   const deaf: EntityDefinition = { components: small.definition.components!, properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {}, parameters: { note: { min: 0, max: 1 } } } };

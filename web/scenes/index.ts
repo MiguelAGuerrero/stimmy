@@ -3,7 +3,9 @@
 // circle. Picking one in the Project panel keeps it and reloads the page,
 // so every panel starts afresh on it (docs/visuals-gaps.md).
 //
-// The circle is the scene the editor was built on. The others are studies
+// The circle is the scene the editor was built on. The next six are examples of
+// what a scene can be: voices, what a layout gives its slots, motions that play
+// one another (step 319). The others are studies
 // of visual relationships made from the same three component kinds (disc,
 // ring, glow), to find what the core needs for richer audio-visual scenes.
 
@@ -19,6 +21,12 @@ import { HUM } from "./hum.ts";
 import { GARDEN } from "./garden.ts";
 import { KALEIDOSCOPE } from "./kaleidoscope.ts";
 import { COMETS } from "./comets.ts";
+import { CHOIR } from "./choir.ts";
+import { BARS } from "./bars.ts";
+import { LOTUS } from "./lotus.ts";
+import { QUILT } from "./quilt.ts";
+import { FLYWHEEL } from "./flywheel.ts";
+import { RIBBON } from "./ribbon.ts";
 import { isMine, mineScenes, rooted } from "./mine.ts";
 import { ownParts, partScene } from "../parts.ts";
 
@@ -33,7 +41,13 @@ export interface SceneEntry {
 
 /** The built-in scenes. */
 export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
-  circle: { label: "Circle", about: "the circle, its small circle and rings: tap, hold, a bar of four beats", scene: SCENE },
+  circle: { label: "Circle", about: "the circle, with a bead for each beat of a bar: tap four times evenly to excite it, hold to squeeze it", scene: SCENE },
+  choir: { label: "Choir", about: "six shapes, each with a voice of its own: tap, hold and drag each one", scene: CHOIR },
+  bars: { label: "Bars", about: "a row of bars to play like keys: tap for a wave, hold for an arpeggio, drag to change its notes", scene: BARS },
+  lotus: { label: "Lotus", about: "a flower to breathe with: hold to close its petals, three seconds or more for gold, tap for light", scene: LOTUS },
+  quilt: { label: "Quilt", about: "tiles and flowers that gather where you touch: tap for a wave, hold to turn them", scene: QUILT },
+  flywheel: { label: "Flywheel", about: "a heavy wheel whose speed plays its light, trails and clicks: hold to push it, let go and it coasts", scene: FLYWHEEL },
+  ribbon: { label: "Ribbon", about: "a string of beads that follows your finger and sings as it goes: drag, or tap for a swell", scene: RIBBON },
   orbitals: { label: "Orbitals", about: "a sun, planets and moons: tap to speed them, hold to draw them in, build-up to widen", scene: ORBITALS },
   particles: { label: "Particles", about: "a fountain of sparks: hold to pour, tap for a burst", scene: PARTICLES },
   lights: { label: "Light show", about: "coloured lights crossing and mixing: tap to step the colours, hold to gather them", scene: LIGHT_SHOW },

@@ -11,7 +11,7 @@ const chain = deviceChain("circle", CIRCLE, ["breathing"], LIBRARY, ["hit", "not
 const find = (id: string) => chain.frames.flatMap((f) => f.devices).find((d) => d.id === id)!;
 
 test("frames: the entity's own, then each rack it offers, assigned or not", () => {
-  assert.deepEqual(chain.frames.map((f) => [f.name, f.from, f.assigned]), [["circle", "own", true], ["pulse", "library", false], ["squeeze", "library", false], ["rise", "library", false], ["breathing", "library", true], ["redness", "library", false], ["shake", "library", false], ["excitement", "library", false]]);
+  assert.deepEqual(chain.frames.map((f) => [f.name, f.from, f.assigned]), [["circle", "own", true], ["pulse", "library", false], ["squeeze", "library", false], ["rise", "library", false], ["breathing", "library", true], ["redness", "library", false], ["shake", "library", false], ["count", "library", false], ["hug", "library", false], ["excitement", "library", false]]);
 });
 
 test("each device has its kind, what it is, what it reads, and its settings", () => {
@@ -36,7 +36,7 @@ test("outputs carry their amounts, and devices list who reads them", () => {
   assert.equal(breath.kind, "behaviour");
   assert.deepEqual(breath.outputs.map((o) => [o.to, o.amount]), [["disc.radius", 6.4], ["glow.strength", 0.12]]);
   assert.deepEqual(breath.settings.map((s) => [s.label, s.value]), [["period", 4.5]]);
-  assert.deepEqual(chain.inputs.find((i) => i.input === "hit")!.feeds, ["beatGate", "pulse", "excitement"]);
+  assert.deepEqual(chain.inputs.find((i) => i.input === "hit")!.feeds, ["beatGate", "pulse", "count", "excitement"]);
   assert.deepEqual(find("pulse").outputs.map((o) => o.amount), [40, 1, 0.6]);
   assert.deepEqual(find("squeeze").feeds, ["shake"]);
 });

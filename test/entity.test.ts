@@ -152,8 +152,8 @@ test("an entity records which rack brought each of its links, in the order compi
   const circle = circleWith(["excitement", "breathing"]);
   const links = compile(circle.patch).links;
   assert.equal(circle.linkRacks?.length, links.length);
-  const own = CIRCLE.links.length;
-  assert.ok(circle.linkRacks!.slice(0, own).every((r) => r === null), "the entity's own links first");
+  // Its beads', made with it, are the entity's own.
+  const own = circle.linkRacks!.findIndex((r) => r !== null);
   // Racks are assigned in the definition's order, whatever order they are named in.
   const order = Object.keys(CIRCLE.racks).filter((r) => r === "excitement" || r === "breathing");
   assert.deepEqual([...new Set(circle.linkRacks!.slice(own))], order);
