@@ -1744,8 +1744,11 @@ function drawGuides(): void {
   /** A handle never out of sight: held within the scene, clear of its edges and of the tray along its foot. */
   const view = sceneView.getBoundingClientRect();
   const over = bar?.getBoundingClientRect();
+  const column = focusBar?.actions.lastElementChild == null ? undefined : { right: focusBar.actions.getBoundingClientRect().right, bottom: focusBar.actions.lastElementChild.getBoundingClientRect().bottom, height: focusBar.actions.offsetHeight };
   const inSight = (x: number, y: number): [number, number] => {
     [x, y] = [Math.min(Math.max(x, 18), view.width - 18), Math.min(Math.max(y, 18), view.height - 66)];
+    // Nor under the column of actions at the left.
+    if (column !== undefined && column.height > 0 && x < column.right - view.left + 16 && y < column.bottom - view.top + 16) x = column.right - view.left + 16;
     // Nor under what is at the top.
     if (over !== undefined && x > over.left - view.left - 16 && y < over.bottom - view.top + 16) y = over.bottom - view.top + 16;
     return [x, y];
@@ -2784,6 +2787,7 @@ focusBar = attachFocus({
   },
 });
 document.querySelector<HTMLElement>("#centre")!.append(focusBar.element);
+sceneView.append(focusBar.actions, focusBar.choices);
 // The phone's Scene tab: from a drawer of its own (Sounds), back to where one was; there already, up to the scene.
 document.querySelector<HTMLElement>("[data-scene-tab]")!.addEventListener("click", () => {
   const away = shell.covering() !== undefined && !shell.showing("inspector") || shell.showing("graph");
@@ -3616,11 +3620,14 @@ function placeTray(): void {
   const drawer = shell.covering();
   const lift = drawer === undefined ? 0 : Math.max(box.bottom - drawer.top, 0);
   const shown = shell.mode === "edit" && shell.showing("scene") && !previewed();
-  const key = `${Math.round(lift)} ${shown}`;
+  const choosing = focusBar?.choosing === true;
+  const key = `${Math.round(lift)} ${shown} ${choosing}`;
   if (key === trayAt) return;
   trayAt = key;
   tray!.element.style.bottom = `${lift}px`;
-  tray!.element.hidden = !shown;
+  // The choices of an action on the canvas are where the tray is.
+  if (focusBar !== undefined) focusBar.choices.style.bottom = tray!.element.style.bottom;
+  tray!.element.hidden = !shown || choosing;
   if (!shown) {
     tray!.disarm();
     if (lanesArmed.targets.length > 0) setTimeout(() => armLanes("", []));

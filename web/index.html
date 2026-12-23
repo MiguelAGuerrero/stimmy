@@ -166,6 +166,7 @@
       .link-toast[hidden] { display: none; }
       /* Said and gone (main.ts, say): a pill in the corner, not a bar across the scene; touches go through it. */
       .link-toast.quiet { right: auto; min-height: 0; padding: 4px 10px; border-radius: 999px; background: #171a2ab3; box-shadow: none; font-size: 11.5px; color: var(--dim); pointer-events: none; }
+      #sceneView:has(> .canvas-actions:not([hidden])) .link-toast.quiet { left: 60px; }
       .link-toast span { flex: 1; min-width: 0; }
       .link-toast button { flex: none; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r1); background: none; color: var(--accent); font-weight: 600; }
       /* A question (main.ts, ask): its answers under it, as chips. */
@@ -174,8 +175,34 @@
       .link-toast.asking button { min-height: 44px; border: 1px solid var(--line2); border-radius: 999px; }
       .link-toast.asking button:last-child { margin-left: auto; border-color: transparent; color: var(--dim); }
       body[data-mode="play"] .tray { display: none; }
+      /* What can be done to what is chosen, at the scene's edge, and the choices of one, where the tray is (ui/canvas-actions.ts). */
+      .canvas-actions { position: absolute; left: var(--s2); top: var(--s2); bottom: 60px; z-index: 2; display: flex; flex-flow: column wrap; justify-content: flex-start; pointer-events: none; }
+      .canvas-actions[hidden], .picking .canvas-actions, body[data-mode="play"] :is(.canvas-actions, .canvas-choices) { display: none; }
+      .canvas-actions > * { pointer-events: auto; }
+      .canvas-action { flex: 1 1 28px; display: grid; place-items: center; width: 44px; max-height: 40px; padding: 0; background: #1c1f30e6; color: var(--text); border: 1px solid var(--line2); border-width: 0 1px; }
+      .canvas-actions > :first-child { border-top-width: 1px; border-radius: 22px 22px 0 0; }
+      .canvas-actions > :last-child { border-bottom-width: 1px; border-radius: 0 0 22px 22px; }
+      .canvas-actions > :only-child { border-radius: 22px; }
+      .canvas-action.danger { color: #ff9a8a; }
+      .canvas-action[aria-expanded="true"] { background: var(--accent); color: #0b0c14; }
+      .canvas-choices { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 6px; min-height: 60px; padding: var(--s1) var(--s3); box-sizing: border-box; background: #0d0e16f2; border-top: 1px solid var(--line); }
+      .canvas-choices[hidden] { display: none; }
+      .canvas-close { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: var(--raised); color: var(--dim); border: 1px solid var(--line2); border-radius: 20px; }
+      .canvas-choice-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; scrollbar-width: none; }
+      .canvas-choice-row::-webkit-scrollbar { display: none; }
+      .canvas-choice-row > * { flex: none; }
+      .canvas-choice-row .chip { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 var(--s3); background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: 20px; font: inherit; font-size: 12.5px; white-space: nowrap; }
+      .canvas-choice-row .path-preview { width: 20px; height: 20px; }
+      .canvas-choice-row .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+      .canvas-family { color: var(--faint); font-size: var(--t-label); }
+      .canvas-choice-row .canvas-action { width: 40px; height: 40px; border-width: 1px; border-radius: 20px; }
+      .canvas-choice-row .canvas-action:disabled { opacity: 0.3; }
+      .canvas-choice-row .part-name { flex: 1 1 auto; min-width: 0; height: 40px; box-sizing: border-box; font-size: 16px; }
+      .order-face { display: grid; place-items: center; width: 44px; height: 44px; box-sizing: border-box; background: #0a0b12; border: 1px solid var(--line2); border-radius: 10px; }
+      .order-face svg { width: 32px; height: 32px; }
+      .order-face.on { border-color: #ffd27a; box-shadow: 0 0 0 1px #ffd27a; }
       /* The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): under the scene in Edit, only what is on what was touched. */
-      .focus-bar { flex: none; height: min(48vh, 440px); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
+      .focus-bar { flex: none; box-sizing: border-box; height: clamp(220px, 34vh, 340px); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
       /* One size whatever is on it, so the scene over it never moves; on a phone the scene keeps the larger part, and the drawers are the same size. */
       @media (max-width: 799px) { .focus-bar { box-sizing: border-box; height: 45vh; } }
       .focus-bar[hidden] { display: none; }
@@ -279,11 +306,28 @@
       .focus-cell-card.dragged .focus-card { border-color: var(--accent); }
       .focus-holding .card-blend { margin-left: auto; color: var(--accent); font-size: 12px; }
       .focus-beside .card-blend { display: none; }
-      .blend-strip { align-items: flex-start; }
-      .blend-strip .focus-pattern-rule { flex: none; align-self: auto; height: 48px; margin: 0 2px; }
+      .canvas-choice-row .focus-pattern-rule { flex: none; align-self: auto; height: 48px; margin: 0 2px; }
       .focus-holding .focus-card { min-height: 48px; background: var(--raised); color: var(--text); }
       .focus-cell-card:has(.card-eye) .focus-card { padding-right: 44px; }
       .card-eye { position: absolute; right: 0; top: 0; bottom: 0; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--dim); }
+      /* A view's values, a tile each; the one touched by itself, large (ui/value-tiles.ts). */
+      .focus-body .value-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+      .focus-body .value-tiles > :not(.value-tile) { grid-column: 1 / -1; }
+      .focus-body .value-tiles .value-through { display: contents; }
+      .focus-body .value-through > :not(.value-tile) { grid-column: 1 / -1; }
+      .value-tile { position: relative; display: grid; align-content: center; gap: 2px; min-width: 0; min-height: 60px; padding: 6px 10px; overflow: hidden; text-align: left; background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: var(--r2); font: inherit; }
+      .value-tile small { overflow: hidden; color: var(--dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+      .value-tile small span { color: var(--c); }
+      .value-tile b { overflow: hidden; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+      .value-level { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--c, var(--accent)); }
+      .value-tile.can { background: #1a1630; border-color: var(--c); }
+      .value-alone { display: grid; gap: var(--s1); }
+      .focus-bar .value-alone > .num, .focus-bar .value-alone > .linked-row > .num:first-child { grid-template-columns: 96px minmax(0, 1fr) 40px; min-height: 60px; }
+      .value-alone > .num > .num-head > .knob-name, .value-alone > .linked-row > .num:first-child > .num-head > .knob-name { display: none; }
+      .focus-bar .value-alone > .num .num-field, .focus-bar .value-alone > .linked-row > .num:first-child .num-field { grid-column: 1; width: 96px; height: 48px; font-size: 24px; font-weight: 600; }
+      .focus-bar .value-alone > .linked-row > .num:first-child > .row-link { grid-column: 3; }
+      .value-trace { width: 100%; height: 48px; background: var(--well); border-radius: var(--r2); }
+      .value-trace path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
       /* A level's sections, one row of buttons, each a view of its own. */
       .level-actions { display: flex; gap: 4px; padding: 4px 0; scrollbar-width: none; }
       .level-actions::-webkit-scrollbar { display: none; }
@@ -1917,7 +1961,7 @@
         @media (max-height: 500px) { :root { --strip: 0px; } .sounds[data-open] { padding-top: env(safe-area-inset-top); border-radius: 0; border-top: 0; } }
         body[data-sound-open] #topbar { display: none; }
         /* The strip is the sound's preview, not a place to edit: no drivers, outlines or buttons over it, the whole scene fitted in it (web/main.ts, `framing`). */
-        body[data-sound-open] :is(.tray, #effectsShown, #sceneScope, #sceneFit, .selection-mark, .guide-mark) { display: none; }
+        body[data-sound-open] :is(.tray, .canvas-actions, .canvas-choices, #effectsShown, #sceneScope, #sceneFit, .selection-mark, .guide-mark) { display: none; }
         body[data-sound-open] #centre { top: 0; }
         .sounds[data-open] { top: var(--strip); padding-top: 0; border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
         .sounds[data-open] .clip-top { border-radius: 14px 14px 0 0; }
