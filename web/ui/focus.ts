@@ -34,9 +34,9 @@
 // `contents` is that hierarchy: a level's cards are what it holds, and its
 // siblings what its parent holds.
 //
-// "All properties ›" is a level too, the last of the trail: the Scene drawer
-// (its lanes) on what is chosen alone, under the same trail and siblings
-// (`trail`, `scope`). The bar is a sheet (web/index.html, "Sheets"): it scrolls
+// "All" is a view too: every value of the level, in one grid. A whole entity
+// has the Inspector instead, the Scene drawer (its lanes) under the same trail
+// and siblings (`trail`, `scope`). The bar is a sheet (web/index.html, "Sheets"): it scrolls
 // within its own height, the scene above it.
 
 import { addedAt, emptyPath, emptySlots, entriesIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, removeLabel, repeatGroup, withArrangement } from "./compose.ts";
@@ -109,7 +109,9 @@ export interface FocusHooks {
   /** Links on the chosen entity's properties. */
   readonly links: RowLinks;
   /** Open the Scene drawer, every property, on this component (or the entity). */
-  readonly openAll: (component?: string) => void;
+  readonly openAll: () => void;
+  /** The docked Inspector, where there is one beside the bar, on `component`. */
+  readonly inspect: (component?: string) => void;
   /** The focus moved: the scene redraws what it marks. */
   readonly moved: (focus: Focus) => void;
   /** Take a component or a group away, with what is nested in it and the links on it, and say so; a message if refused. */
@@ -237,6 +239,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       next = chosenFor(next);
       if (levelKey(next) === levelKey(focus)) [into, value] = [opened, valued];
     }
+    // Another view: nothing is waiting to be linked.
+    if (into !== opened || value !== valued) picked = undefined;
     opened = into;
     valued = value;
     if (levelKey(next) !== levelKey(focus)) {
@@ -580,13 +584,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     });
     return out;
   };
-  /** Every property, in the Scene drawer: the last button of a level's row. */
+  /** The last button of a level's row: every value of it, a view like the others; for a whole entity, the Inspector. */
   const allLink = (component?: string) => {
-    const b = el("button", "focus-chip level-action", "All");
+    const whole = focus.at === "none";
+    const b = el("button", "focus-chip level-action", whole ? "Inspector" : ALL);
     b.type = "button";
     b.dataset.all = "";
-    b.title = b.ariaLabel = "All properties";
-    b.addEventListener("click", () => hooks.openAll(component));
+    b.title = b.ariaLabel = whole ? "Inspector" : "All properties";
+    b.addEventListener("click", () => {
+      if (whole) return hooks.openAll();
+      go(focus, ALL);
+      hooks.inspect(component);
+    });
     return b;
   };
   /** Take `name` (a group or a component) away, then nothing is chosen. */
@@ -772,18 +781,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       asking = undefined;
       draw();
       showRow(property);
+      // The page shows what could move it (the tray), or puts it away.
+      hooks.moved(focus);
     },
   };
-  /** The same for a row: one by itself that nothing moves yet asks at once what should. */
-  const pickingOf = (property: string): Picking => ({
-    property: picked ?? (valued === property && hooks.links.tags(property).length === 0 ? property : undefined),
-    set: picking.set,
-  });
+  /** The same for a row: what could move it is asked for by its link button, and offered over the scene (the tray), never here. */
+  const pickingOf = (_property: string): Picking => picking;
   /** A property's row in view, its section and then its value opened. */
   const showRow = (property: string | undefined) => {
     const row = rows.find((r) => r.property === property);
     if (row === undefined) return;
-    const its = sections.find(({ element: it }) => it.contains(row.element)) ?? (rows.includes(row) ? { name: opened } : undefined);
+    const its = opened === ALL ? { name: ALL } : sections.find(({ element: it }) => it.contains(row.element)) ?? (rows.includes(row) ? { name: opened } : undefined);
     if (its === undefined) return;
     if (its.name !== opened || valued !== property) {
       opened = its.name;
@@ -793,7 +801,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // Drawn again, it is another row.
     reveal(rows.find((r) => r.property === property)?.element ?? row.element);
   };
-  /** Whether a rare property shows here as well as under All properties: it is linked, or a handle asks to link it. */
+  /** Whether a rare property shows here as well as under All: it is linked, or a handle asks to link it. */
   const wanted = (property: string): boolean => picked === property || asking?.includes(property) === true || hooks.links.tags(property).length > 0;
   /**
    * How the sliders of `component` are built, each its property's row with
@@ -829,8 +837,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     sections.push({ name, element: it, button });
     return it;
   };
-  /** The section gone into, by itself, its name the last crumb; else the level's sections as one row of buttons, All properties the last. */
+  /** The section gone into, by itself, its name the last crumb; else the level's sections as one row of buttons, All the last. */
   const gathered = () => {
+    if (opened === ALL && sections.length > 0 && focus.at !== "step") {
+      // Every value of the level in one grid, whichever section it is in.
+      const view = el("section", "level-section", ...sections.filter(({ name }) => BY_VALUE.has(name)).flatMap(({ element: it }) => valuesIn(it).map((row) => row.element)));
+      view.setAttribute("aria-label", "All properties");
+      body.replaceChildren(view);
+      return byValue(view, ALL, [...shown.slice(0, -1), { ...shown.at(-1)!, to: focus }, { label: ALL }]);
+    }
     const open = sections.find(({ name }) => name === opened);
     if (open === undefined) opened = undefined;
     for (const { element: it } of sections) it.classList.toggle("folded", it !== open?.element);
@@ -955,12 +970,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     strips = { component, choices };
     return strip;
   };
-  /** The look (or the sound) of a shape of the entity's own: its kind's properties, in order, the rare ones left to All properties. */
+  /** The look (or the sound) of a shape of the entity's own: its kind's properties, in order, the rare ones only under All. */
   const looks = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement => {
     const use = hooks.definition().components![component]!;
     const kind = componentKind(use, hooks.registry);
     const own = linkable(ui, component);
-    const shown = Object.entries(componentProperties(use, hooks.registry)).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && (spec.advanced !== true || wanted(`${component}.${key}`)));
+    const shown = Object.entries(componentProperties(use, hooks.registry)).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && (spec.advanced !== true || opened === ALL || wanted(`${component}.${key}`)));
     return section(kind.heard === true ? "Sound" : "Look", ...shown.map(([key, spec]) => {
       const { min, max } = spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) });
       const label = propertyLabel(key, spec, kind.colourLabels ?? {});
@@ -1847,7 +1862,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     trail(into, leave) {
       const strip = into.querySelector<HTMLElement>(".focus-beside") ?? el("div", "focus-beside scroll-x");
       const here = shown.at(-1);
-      into.replaceChildren(el("div", "focus-head", trailOf([...shown.slice(0, -1), ...(here === undefined ? [] : [{ ...here, to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) }]), { label: "All properties" }], leave)), strip);
+      into.replaceChildren(el("div", "focus-head", trailOf([...shown.slice(0, -1), ...(here === undefined ? [] : [{ ...here, to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) }]), { label: "Inspector" }], leave)), strip);
       fillBeside(strip);
     },
     home() {
@@ -1897,6 +1912,8 @@ const slotName = (key: string): string | undefined => /^\[(.*)\]$/.exec(key)?.[1
 const plainly = ({ fit: _fit, ...made }: Arrangement): Arrangement => made;
 
 /** The sections whose numbers are a tile each, and one at a time. */
+/** The view of every value a level has. */
+const ALL = "All";
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Look", "Sound", "Layout"]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */
