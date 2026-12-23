@@ -3499,7 +3499,22 @@ Checked: type check, tests, build; on emulated phones upright and on their side 
 
 Checked: type check, tests, build; on an emulated phone the picker, the swipes both ways and each section. Not tried on a real phone.
 
-### Step 258: stroke, corner radius and shadow (the owner, asked whether to add them: "Add")
+### Step 258: small things from the UI audit (the owner: "Proceed with rest of the audit")
+
+- A scene or component is renamed in a field along the scene's top, as the app asks everything else, not in the browser's own dialog (`askName` in `web/main.ts`); deleting one that cannot be brought back is asked there too.
+- The top bar no longer names what is selected beside the scene: the trail under the scene says it.
+- Roll and Echo are outlined as the zone in hand is, whose they are.
+- The pad's grip is 28 px tall to a touch, from 18; the sound editor's back arrow 40 px wide, from 16.
+
+Left as they are: the room at the pad's right is for its scroll bar (step 151), a slider is dragged by its whole rail, not its thumb, and the note that sounds may be cleared already shows only with sounds to lose, after the browser was asked to keep them. Kits, whose loading changed the scene, are gone (step 251). Not done, for the owner to choose: Reduce Motion in the scene, Mix beside the pads, one hierarchy on a desktop, the site opening in Play, larger buttons in the sound editor's toolbar.
+
+Checked: type check, tests, build; on an emulated phone and a desktop: rename by Enter and by OK, Cancel, delete with its Undo, the pad.
+
+### Step 259: the view's tools on every tab (the owner: "In the sound view the pill to move around shoukd still be there")
+
+The pill (Pan, zoom, reset, Fit) was covered on the Sounds tab while its drawer was taller than the Scene's; since step 256 every tab's drawer is one size, so it shows there. To hold that whatever drawer lies over the scene, `placeTray` hands the scene view how far the drawer covers it (`--lift`), and the pill and the column of actions keep clear of it by that much, as the tray already did. With a sound open the pill stays hidden: the strip there is a preview with nothing to move.
+
+### Step 260: stroke, corner radius and shadow (the owner, asked whether to add them: "Add")
 
 - **On every body** (disc, polygon, free polygon, form), in Appearance: `strokeWidth`, `shadowAmount`, and a colour, a place and a blur for them; `rounding`, the corner radius, on the two kinds with corners. Light (ring, line, glow) has none: it has no edge and casts none. Each is a property like any other: a tile, a link, a lane.
 - **The stroke is just inside the edge**, so a shape's size, its box and where it is touched stay. It is in the shape's own row, so it costs no more to draw.
