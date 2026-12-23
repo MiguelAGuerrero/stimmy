@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slot properties: a slot, several or all</title>
+<meta name="claude:search" content="A mockup for a phone scene editor: a layout's slots edited for their properties. One slot, several picked with a select tool or in the list, or all of them, share the same tabs a shape has; what is set is handed to whatever fills the slot, and a shape's own value wins.">
+<style>
+  :root { --bg: #0b0c12; --panel: #12131c; --line: #262838; --ink: #e9eaf2; --faint: #8b8ea6; --accent: #7f95ff; --slot: #ffd27a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 18px 0 6px; }
+  p, li { color: var(--faint); }
+  p { margin: 0 0 12px; }
+  ul { margin: 0 0 12px; padding-left: 18px; }
+  .stage { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; margin-top: 14px; }
+  .phone { width: 330px; flex: none; border: 1px solid var(--line); border-radius: 26px; overflow: hidden; background: #000; }
+  .canvas { position: relative; height: 236px; background: #000; }
+  .canvas > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .room { fill: transparent; stroke: var(--slot); stroke-opacity: .4; stroke-dasharray: 4 4; cursor: pointer; }
+  .room.on { stroke: var(--accent); stroke-opacity: 1; stroke-dasharray: none; stroke-width: 2; }
+  .dull { opacity: .35; }
+  .pill { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 22px; background: #151726ee; }
+  .pill button { width: 38px; height: 34px; border: 0; border-radius: 17px; background: none; color: var(--faint); font: inherit; cursor: pointer; display: grid; place-items: center; }
+  .pill button[aria-pressed="true"] { background: #2a2f55; color: var(--ink); }
+  .pill svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .drawer { background: var(--panel); border-top: 1px solid var(--line); height: 318px; padding: 10px 14px; overflow: auto; }
+  .trail { font-weight: 600; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trail span { color: var(--accent); font-weight: 500; cursor: pointer; }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 0 -14px 10px; padding: 0 10px; }
+  .tabs button { flex: 1; background: none; color: var(--faint); border: 0; border-bottom: 2px solid transparent; padding: 7px 0; font: inherit; font-size: 13px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); }
+  .chips { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: #1c1f31; color: var(--faint); border-radius: 10px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: 1px solid transparent; border-radius: 12px; cursor: pointer; }
+  .row.on { border-color: var(--accent); background: #171a2e; }
+  .row i { width: 38px; height: 30px; border: 1px solid var(--line); border-radius: 7px; display: grid; place-items: center; font-style: normal; background: #0a0b12; }
+  .row small { color: var(--faint); margin-left: auto; }
+  .row .tick { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; display: grid; place-items: center; font-size: 12px; color: #000; }
+  .row.on .tick { background: var(--accent); border-color: var(--accent); }
+  .value { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .value > b { width: 66px; font-weight: 500; font-size: 13px; }
+  .value .from { margin-left: auto; font-size: 11px; color: var(--faint); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; white-space: nowrap; }
+  .value .from.own { color: var(--ink); border-color: var(--accent); cursor: pointer; }
+  .sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+  .sw[aria-pressed="true"] { border-color: #fff; }
+  .seg { display: flex; gap: 4px; }
+  .seg button { border: 1px solid var(--line); background: #1c1f31; color: var(--faint); border-radius: 8px; padding: 4px 9px; font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--faint); }
+  th { color: var(--ink); }
+  .notes { flex: 1 1 260px; }
+  .try li b { color: var(--ink); }
+</style>
+</head>
+<body>
+<main>
+<h1>Slot properties</h1>
+<p>A slot is a thing you can choose, with the same tabs a shape has. What you set on it is handed to whatever fills it. One slot, several, or all of them are the same edit: only the selection differs.</p>
+
+<div class="stage">
+  <div class="phone">
+    <div class="canvas">
+      <svg id="scene" viewBox="0 0 330 236"></svg>
+      <div class="pill">
+        <button id="hand" aria-pressed="false" title="Pan" aria-label="Pan"><svg viewBox="0 0 20 20"><path d="M7 10V4.5a1.2 1.2 0 0 1 2.4 0V9m0-5.5a1.2 1.2 0 0 1 2.4 0V9m0-4a1.2 1.2 0 0 1 2.4 0v6.5c0 3-2 5-4.800 5-2.400 0-3.600-1-4.800-3L4 10.500a1.200 1.200 0 0 1 2-1.200L7 10.500"/></svg></button>
+        <button id="tool" aria-pressed="false" title="Select" aria-label="Select"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2" stroke-dasharray="3 3"/><path d="M7 10l2.200 2.200L13.500 8"/></svg></button>
+      </div>
+    </div>
+    <div class="drawer">
+      <div class="trail" id="trail"></div>
+      <div id="body"></div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>Try it</h2>
+    <ul class="try">
+      <li><b>All.</b> On <b>row ×3</b>, open Appearance and pick a colour. Every slot takes it.</li>
+      <li><b>One.</b> Tap a slot on the canvas or in the list, open Appearance, pick another colour. That slot keeps its own; the tag says where each value comes from, and tapping the tag gives it back.</li>
+      <li><b>Several.</b> Press the select tool in the pill (by the hand), then tap slots on the canvas or rows in the list. Or use the chips: all, every other, ends. Then edit as before.</li>
+      <li><b>The shape itself.</b> In a slot, the row of what fills it goes into the shape. A value set there wins over the slot's.</li>
+    </ul>
+    <h2>What changes from today</h2>
+    <ul>
+      <li>Colour, outline, shadow and size move out of Layout steps and into the slot's Appearance and Slot tabs.</li>
+      <li>The selector chips stop being a setting of a step. They become quick ways to pick slots.</li>
+      <li>Press and hold on the canvas still starts a selection. The select tool is the same thing, without the hold.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Who wins</h2>
+<table>
+  <tr><th>Set on</th><th>Reaches</th><th>Loses to</th></tr>
+  <tr><td>The layout (all slots)</td><td>Everything in it, however deep</td><td>A slot's own value, a shape's own value</td></tr>
+  <tr><td>A slot, or several picked</td><td>Whatever fills those slots, now or later</td><td>A shape's own value</td></tr>
+  <tr><td>The shape in a slot</td><td>That shape</td><td>Nothing</td></tr>
+</table>
+</main>
+<script>
+const COLOURS = ["#a8c8ff", "#27d6e0", "#ffb36b", "#ff7a9a", "#b6f07a"];
+const SHAPES = ["square", "circle", "triangle"];
+const all = { colour: 0, outline: 0, share: 0.7 };
+const own = [{}, {}, {}];
+const shapeOwn = [{}, {}, {}];
+let picked = [];      // slots chosen; none means the layout itself
+let tool = false, tab = "list", inShape = false;
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+const eff = (i, key) => shapeOwn[i][key] ?? own[i][key] ?? all[key];
+const names = () => picked.length === 3 ? "all slots" : picked.length === 1 ? `slot ${picked[0] + 1}` : `slots ${picked.map((i) => i + 1).join(", ")}`;
+
+function drawScene() {
+  const s = $("scene");
+  s.innerHTML = "";
+  const NS = "http://www.w3.org/2000/svg";
+  const add = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); s.append(n); return n; };
+  for (let i = 0; i < 3; i++) {
+    const x = 24 + i * 96, w = 90, cx = x + w / 2, cy = 100, r = 40 * eff(i, "share");
+    const dull = picked.length > 0 && !picked.includes(i);
+    const look = { fill: COLOURS[eff(i, "colour")], stroke: "#fff", "stroke-width": eff(i, "outline"), class: dull ? "dull" : "" };
+    if (i === 0) add("rect", { x: cx - r, y: cy - r, width: 2 * r, height: 2 * r, ...look });
+    if (i === 1) add("circle", { cx, cy, r, ...look });
+    if (i === 2) add("path", { d: `M${cx} ${cy - r}L${cx + r} ${cy + r}L${cx - r} ${cy + r}Z`, ...look });
+    const room = add("rect", { x, y: 30, width: w, height: 140, class: `room${picked.includes(i) ? " on" : ""}` });
+    room.addEventListener("click", () => touch(i));
+  }
+}
+function touch(i) {
+  inShape = false;
+  if (tool) picked = picked.includes(i) ? picked.filter((k) => k !== i) : [...picked, i].sort();
+  else { picked = picked.length === 1 && picked[0] === i ? [] : [i]; }
+  if (picked.length === 0) tab = "list";
+  else if (tab === "list" && !tool) tab = "list";
+  draw();
+}
+function setValue(key, value) {
+  if (inShape) shapeOwn[picked[0]][key] = value;
+  else if (picked.length === 0 || picked.length === 3) { all[key] = value; if (picked.length === 3) own.forEach((o) => delete o[key]); }
+  else picked.forEach((i) => (own[i][key] = value));
+  draw();
+}
+function tagFor(key) {
+  const tag = el("span", "from");
+  if (inShape) {
+    const i = picked[0];
+    if (shapeOwn[i][key] !== undefined) { tag.textContent = "its own ↺"; tag.classList.add("own"); tag.onclick = () => { delete shapeOwn[i][key]; draw(); }; }
+    else tag.textContent = own[i][key] !== undefined ? `from slot ${i + 1}` : "from row ×3";
+    return tag;
+  }
+  if (picked.length === 0 || picked.length === 3) { tag.textContent = "row ×3"; return tag; }
+  const has = picked.filter((i) => own[i][key] !== undefined);
+  if (has.length > 0) { tag.textContent = "its own ↺"; tag.classList.add("own"); tag.onclick = () => { picked.forEach((i) => delete own[i][key]); draw(); }; }
+  else tag.textContent = "from row ×3";
+  return tag;
+}
+function shown(key) {
+  if (inShape) return eff(picked[0], key);
+  if (picked.length === 0) return all[key];
+  const vals = picked.map((i) => own[i][key] ?? all[key]);
+  return vals.every((v) => v === vals[0]) ? vals[0] : undefined;
+}
+function draw() {
+  drawScene();
+  $("tool").setAttribute("aria-pressed", tool);
+  const trail = $("trail");
+  trail.innerHTML = "";
+  const root = el("span", "", "Scene 1 › ");
+  const row = el("span", "", "row ×3");
+  row.onclick = () => { picked = []; inShape = false; tab = "list"; draw(); };
+  trail.append(root, row);
+  if (picked.length > 0) {
+    const slot = el(inShape ? "span" : "b", "", names());
+    slot.onclick = () => { inShape = false; tab = "list"; draw(); };
+    trail.append(" › ", slot);
+  }
+  if (inShape) trail.append(" › ", el("b", "", SHAPES[picked[0]]));
+  const body = $("body");
+  body.innerHTML = "";
+  const first = inShape ? "Shape" : picked.length === 0 ? "Slots" : picked.length === 1 ? "Holds" : "Picked";
+  const tabs = el("div", "tabs");
+  for (const [key, label] of [["list", first], ["slot", inShape ? "Transform" : "Slot"], ["look", "Appearance"]]) {
+    if (inShape && key === "list") continue;
+    const b = el("button", "", label);
+    b.setAttribute("aria-selected", tab === key);
+    b.onclick = () => { tab = key; draw(); };
+    tabs.append(b);
+  }
+  if (inShape && tab === "list") tab = "look";
+  body.append(tabs);
+  if (tab === "list") {
+    if (picked.length !== 1 || tool) {
+      const chips = el("div", "chips");
+      for (const [label, set] of [["all", [0, 1, 2]], ["every other", [0, 2]], ["ends", [0, 2]], ["none", []]]) {
+        const c = el("button", "chip", label);
+        c.setAttribute("aria-pressed", label !== "none" && label !== "ends" && JSON.stringify(set) === JSON.stringify(picked));
+        c.onclick = () => { picked = set; tool = set.length > 0; draw(); };
+        chips.append(c);
+      }
+      body.append(chips);
+      for (let i = 0; i < 3; i++) {
+        const r = el("div", `row${picked.includes(i) ? " on" : ""}`, ...(tool ? [el("span", "tick", picked.includes(i) ? "✓" : "")] : []), el("i", "", ["■", "●", "▲"][i]), `slot ${i + 1}`, el("small", "", SHAPES[i]));
+        r.onclick = () => touch(i);
+        body.append(r);
+      }
+    } else {
+      const i = picked[0];
+      const r = el("div", "row", el("i", "", ["■", "●", "▲"][i]), SHAPES[i], el("small", "", "›"));
+      r.onclick = () => { inShape = true; tab = "look"; draw(); };
+      body.append(r);
+    }
+    return;
+  }
+  if (tab === "look") {
+    const c = el("div", "value", el("b", "", "colour"));
+    COLOURS.forEach((hex, k) => { const b = el("button", "sw"); b.style.background = hex; b.setAttribute("aria-pressed", shown("colour") === k); b.setAttribute("aria-label", `colour ${k + 1}`); b.onclick = () => setValue("colour", k); c.append(b); });
+    c.append(tagFor("colour"));
+    const o = el("div", "value", el("b", "", "outline"));
+    const seg = el("div", "seg");
+    for (const w of [0, 2, 4]) { const b = el("button", "", String(w)); b.setAttribute("aria-pressed", shown("outline") === w); b.onclick = () => setValue("outline", w); seg.append(b); }
+    o.append(seg, tagFor("outline"));
+    body.append(c, o);
+    return;
+  }
+  const v = el("div", "value", el("b", "", inShape ? "scale" : "size"));
+  const seg = el("div", "seg");
+  for (const share of [0.4, 0.7, 1]) { const b = el("button", "", `${share * 100}%`); b.setAttribute("aria-pressed", shown("share") === share); b.onclick = () => setValue("share", share); seg.append(b); }
+  v.append(seg, tagFor("share"));
+  body.append(v);
+}
+$("tool").onclick = () => { tool = !tool; if (!tool && picked.length > 1) picked = []; inShape = false; tab = "list"; draw(); };
+draw();
+</script>
+</body>
+</html>
