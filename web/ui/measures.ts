@@ -1,5 +1,5 @@
 // A shape's width and height, in pixels (docs/implementation-steps.md, step
-// 310). The engine keeps a size and, over it, how much wider and taller the
+// 311). The engine keeps a size and, over it, how much wider and taller the
 // shape is alone (`stretch` and `tall`, src/library/components.ts), so that one
 // link grows it evenly. A person sees what those come to: its box's width and
 // height, as on the scene.

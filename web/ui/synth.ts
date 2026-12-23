@@ -24,6 +24,9 @@ export const PAGE = 8;
 /** The voice option that plays the phrase with the shot beside it. */
 const SHOT_VOICE = "shot";
 
+/** What it makes: a sequence is made in an editor of its own (ui/sequencer.ts). */
+export type SynthKind = Exclude<Made["kind"], "sequence">;
+
 export interface SynthHooks {
   /** The live audio, readied: call inside a touch. */
   audio(): AudioContext;
@@ -37,7 +40,7 @@ export interface SynthHooks {
 
 export interface Synth {
   /** Open on a new sound of `kind`, or on a made sound to change it. */
-  open(kind: Made["kind"], from?: { made: Made; id: string; name: string }): void;
+  open(kind: SynthKind, from?: { made: Made; id: string; name: string }): void;
   close(): void;
   isOpen(): boolean;
 }
@@ -146,7 +149,7 @@ export function createSynth(hooks: SynthHooks): Synth {
   sheet(root, $<HTMLElement>(".synth-body"));
   const playButton = $<HTMLButtonElement>(".play");
 
-  let kind: Made["kind"] = "shot";
+  let kind: SynthKind = "shot";
   let shot: Recipe = PRESETS.Chime!;
   let presetName: string | undefined = "Chime";
   /** The layer the knobs show, from 0. */
@@ -634,7 +637,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     $<HTMLElement>(".synth-title b").textContent = name;
     $<HTMLElement>(".synth-title small").textContent = kind === "shot" ? "shot" : `phrase · ${phrase.voiceName === SHOT_VOICE ? "my shot" : phrase.voiceName}`;
   };
-  const setKind = (next: Made["kind"]) => {
+  const setKind = (next: SynthKind) => {
     stop();
     kind = next;
     root.dataset.kind = next;
@@ -643,7 +646,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     else phraseChanged();
     showPlay();
   };
-  root.querySelectorAll<HTMLElement>("[data-kind]").forEach((b) => b.addEventListener("click", () => setKind(b.dataset.kind as Made["kind"])));
+  root.querySelectorAll<HTMLElement>("[data-kind]").forEach((b) => b.addEventListener("click", () => setKind(b.dataset.kind as SynthKind)));
 
   // Keep: a small form over the foot, then bake and hand over.
   const form = $<HTMLFormElement>(".synth-keep");

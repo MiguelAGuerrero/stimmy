@@ -3887,7 +3887,14 @@ Checked: type check, tests, build. On an emulated iPhone 13 and at 320 px: the c
 
 With seven tabs (a layout's: Transform, Layout, Played, Appearance, Motions, States, All) each was squeezed narrower than its name, and Appearance ran into Motions. A tab is now as wide as its name and the row scrolls (`.canvas-views > .level-action` in `web/index.html`); the view open is brought into the row (`inView` in `web/ui/focus.ts`). Fewer tabs still share the width. Checked at phone size in a headless browser: seven tabs 437 px in a 366 px row, none cut; five fill the row as before.
 
-### Step 310: a shape's width and height, in pixels (the owner: "There's size and there's width, but size almost confers width. More traditional component system use width and height")
+### Step 310: a sound made into a sequence (the owner: "any way of generating a sequence of events from a base asset"; "ensure that these are just presets to an overall system"; "Build as a start")
+
+- **Sequence**, in the title bar of a sound (beside it, on a larger screen), opens an editor (`web/ui/sequencer.ts`, after the synthesizer's) of `docs/mockups/sequences.html`. Any sound, imported or made, is the source: the part of it that plays, its loud parts tamed if they are.
+- **Phases** (`web/sources/phases.ts`): a sound's wind-up, attack and release are found from its loudness (`findPhases`), and their edges dragged on its wave. They are kept with it (`SoundRecord.phases`), and found again once its audio is replaced. A sound that starts at its attack has no wind-up: a block of steps then winds up the attack.
+- **The system** (`web/sources/sequence.ts`): rows of blocks, each a phase in steps with six lanes; `stepsOf` turns one into steps, and the eleven presets are data it knows nothing of. No sequences of one's own as presets yet: a sound made is opened and kept under another name.
+- **Kept as a sound** (`web/audio/sequence.ts` bakes it offline): with its recipe (`Made`, kind `sequence`), so Remake opens it again, and its marks from its own steps (`sequenceMarks`): a tap at each, as strong as it is, and a hold under a wind-up or a held tone. As a loop it lasts whole beats, its tail folded onto its start. It keeps to the project's tempo when it is baked. Its source deleted, it plays on but cannot be opened.
+
+### Step 311: a shape's width and height, in pixels (the owner: "There's size and there's width, but size almost confers width. More traditional component system use width and height")
 
 A shape had a size, from its centre to its edge or a corner, and a width that multiplied it: 0.44 beside 1. The owner chose width and height with a lock.
 
