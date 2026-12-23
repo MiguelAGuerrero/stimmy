@@ -934,7 +934,8 @@ function under(name: string, parent: string): boolean {
 function shownInScene(name: string): boolean {
   if (shell.mode === "play") return true;
   // A part of an entity by itself, or an entity with what belongs to it.
-  if (aloneView !== undefined && name !== selected && (aloneView.members !== undefined || !under(name, selected))) return false;
+  const lone = aloneEntity ?? selected;
+  if (aloneView !== undefined && name !== lone && (aloneEntity !== undefined || aloneView.members !== undefined || !under(name, lone))) return false;
   return notHidden(name);
 }
 /** Whether an entity shows on the whole canvas in Edit: neither it nor what it is under is hidden. */
@@ -4028,12 +4029,14 @@ let inScene = true;
 /** What the switch was last pressed to, for what is chosen now; and whether the rest of the scene shows dulled behind it. */
 let scopeChoice: "alone" | "scene" | undefined;
 let dulled = false;
+/** The thing held by what is chosen that the list points at, lit in its place while the rest is dulled. */
+let aloneEntity: string | undefined;
 /** Whether the view is fitted to the part, rather than the canvas as it is. Off again for every other part. */
 let fitted = false;
 /** Whether Edit has shown yet. */
 let aloneSeen = false;
 /** What `aloneNow` was worked out from. */
-let aloneFrom: { readonly definition: EntityDefinition; readonly focus: Focus; readonly touched: readonly number[]; readonly selected: string } | undefined;
+let aloneFrom: { readonly definition: EntityDefinition; readonly focus: Focus; readonly touched: readonly number[]; readonly selected: string; readonly pointing: boolean } | undefined;
 /** What the view frames: where the part was in its holder as it was chosen, and the box about there that it filled. */
 let aloneBox: { readonly of: string; readonly at: { readonly x: number; readonly y: number }; readonly box: Box } | undefined;
 const scopeSwitch = document.querySelector<HTMLElement>("#sceneScope")!;
@@ -4054,10 +4057,10 @@ fitButton.addEventListener("click", () => {
 function shownAlone(live: LiveEntity, places: Readonly<Record<string, ComponentPlace>>): Shown | undefined {
   const focus: Focus = focusBar?.focus ?? { at: "none" };
   if (selected === world.root || focus.at === "adding" || focus.at === "effect") return undefined;
-  if (aloneFrom?.definition === live.definition && aloneFrom.focus === focus && aloneFrom.touched === touchedChain && aloneFrom.selected === selected) return aloneNow;
-  aloneFrom = { definition: live.definition, focus, touched: touchedChain, selected };
+  if (aloneFrom?.definition === live.definition && aloneFrom.focus === focus && aloneFrom.touched === touchedChain && aloneFrom.selected === selected && aloneFrom.pointing === (pointed?.only !== undefined)) return aloneNow;
+  aloneFrom = { definition: live.definition, focus, touched: touchedChain, selected, pointing: pointed?.only !== undefined };
   // An entity that is all there is is the scene.
-  if (focus.at === "none") return shapesCount() > 1 ? { id: world.copies[selected]?.group ?? selected } : undefined;
+  if (focus.at === "none") return shapesCount() > 1 || pointed?.only !== undefined ? { id: world.copies[selected]?.group ?? selected } : undefined;
   const part = aloneOf(live.definition, focus, touchedChain, places, LIBRARY);
   return part === undefined ? undefined : { ...part, id: `${world.copies[selected]?.group ?? selected} ${part.id}` };
 }
@@ -4075,7 +4078,7 @@ function watchAlone(): boolean {
   const places = on ? layout(live.definition, exposedValues(live.entity, live.state), LIBRARY) : {};
   const now = on ? shownAlone(live, places) : aloneNow;
   // Another part: by itself again, but for what the page opens on.
-  if (now?.id !== aloneNow?.id) [scopeChoice, fitted] = [aloneSeen ? undefined : "scene", false];
+  if (now?.id !== aloneNow?.id) [scopeChoice, fitted] = [undefined, false];
   // Going through the list, what is chosen is in the scene with the rest dulled; its values worked on, it is alone. The switch says otherwise until something else is chosen.
   const want = scopeChoice ?? (focusBar?.viewing === true ? "alone" : "dulled");
   inScene = want === "scene";
@@ -4084,7 +4087,11 @@ function watchAlone(): boolean {
   aloneNow = now;
   // A drag on the scene is measured in the view it began in.
   if (before !== undefined && on && guideDragging !== undefined) return false;
-  aloneView = on && now !== undefined && !inScene ? { ...now, ...(fitted || focusBar?.tall === true ? aloneFrame(live, now, places) : { ...sceneOrigin(), scale: editScale() }) } : undefined;
+  // Going through the list, it is the row in its band that is lit, and the rest of the level dulled with everything else (the owner, step 293).
+  const point = dulled && now !== undefined ? pointed : undefined;
+  aloneEntity = point?.entity !== undefined && point.entity !== selected && world.entities[point.entity] !== undefined ? point.entity : undefined;
+  const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;
+  aloneView = on && lit !== undefined && !inScene ? { ...lit, ...(fitted || focusBar?.tall === true ? aloneFrame(live, lit, places) : { ...sceneOrigin(), scale: editScale() }) } : undefined;
   scopeSwitch.hidden = !on || now === undefined;
   fitButton.hidden = aloneView === undefined;
   fitButton.setAttribute("aria-pressed", String(fitted));
