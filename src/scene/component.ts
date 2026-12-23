@@ -104,11 +104,11 @@ export function componentsIn(value: unknown, registry: Registry, out = new Set<s
 }
 const usesComponent = (made: Made, registry: Registry): boolean => componentsIn(made, registry).size > 0;
 
-/** The slots `made` leaves to whoever uses it, in order, each once. */
-export function slotsLeft(made: Made): string[] {
+/** The slots `made` leaves to whoever uses it, in order, each once; with `bare`, only those that hold nothing until then. */
+export function slotsLeft(made: Made, bare = false): string[] {
   const out = new Set<string>();
   const visit = (it: Made): void => {
-    if (isHole(it)) return void out.add(it.slot);
+    if (isHole(it)) return void (bare && it.else !== undefined ? undefined : out.add(it.slot));
     if (isArrangement(it)) for (const held of Object.values(it.each)) visit(held);
     if (isEntryUse(it) || isArrangement(it)) for (const held of Object.values(it.fill ?? {})) visit(held);
   };
@@ -116,9 +116,23 @@ export function slotsLeft(made: Made): string[] {
   return [...out];
 }
 
-/** The slots the entry `name` has. */
-export function slotsOfEntry(name: string, registry: Registry): string[] {
+/** The slots the entry `name` has; with `bare`, only those that hold nothing until they are filled. */
+export function slotsOfEntry(name: string, registry: Registry, bare = false): string[] {
   const entry = entryNamed(name, registry);
   if (entry === undefined || (entry.group !== "component" && entry.group !== "composition")) return [];
-  return slotsLeft(entry.makes as Made);
+  return slotsLeft(entry.makes as Made, bare);
+}
+
+/** What the slot `slot` of the entry `name` holds until it is filled; undefined where that is nothing. */
+export function standsIn(name: string, slot: string, registry: Registry): Made | undefined {
+  const find = (it: Made): Made | undefined => {
+    if (isHole(it)) return it.slot === slot ? it.else : undefined;
+    for (const held of [...(isArrangement(it) ? Object.values(it.each) : []), ...(isEntryUse(it) || isArrangement(it) ? Object.values(it.fill ?? {}) : [])]) {
+      const found = find(held);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  const entry = entryNamed(name, registry);
+  return entry === undefined ? undefined : find(entry.makes as Made);
 }

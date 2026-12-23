@@ -3327,6 +3327,14 @@ Checked: type check, tests, build. In Chromium on an emulated iPhone 13, by touc
 
 Still open: what is in a room keeps its size as the room is moved by a link, so the curtain's halves slide apart rather than bunch up; who answers a group nested in another is set before it is put there.
 
+### Step 239: compositions as templates (the owner: "Compositions were supposed to be templates to fill in with slots, but they're hard-coded preset geometries, which was not my intent")
+
+Each composition (sunflower, mandala, bloom, tunnel, constellation, rose, tiles) names what it holds as slots, drawn as before until they are filled: a mandala's spoke, petal, star and heart. What fills one, a shape, a layout, a component or another composition, is as large as what was there, and takes the colour it is handed unless it has its own. Emptied, a slot shows its own shape again. Put inside offers them too. A slot not yet filled is a dashed card with the shape it draws (`standsIn`).
+
+In `src/library/entries.ts` a slot is `slot(name, otherwise)`: a hole with an `else`. A hole's own `fit` is for what is put there; what it holds until then is as written. Where copies are not spaced by their neighbours, a step gives the slot's size (`slot.w`, `slot.h`).
+
+Checked: every composition makes exactly what it made before, component by component; type check, tests, build. In Chromium on an emulated iPhone 13: a mandala, its heart a star, its petals tunnels, emptied again, put inside a row; a star put inside bloom and rose. A mandala inside rose is refused, as it would make more than 2,000 components. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

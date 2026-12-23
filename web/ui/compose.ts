@@ -661,10 +661,10 @@ export function withRule(path: Arrangement, rule: Rule | undefined, without?: st
 }
 
 /** The slots at `keys` nothing fills yet, by the names they are filled by: a path's, or a component's. */
-export function emptySlots(root: ArrangementRoot, keys: readonly string[], registry: Registry): string[] {
+export function emptySlots(root: ArrangementRoot, keys: readonly string[], registry: Registry, bare = false): string[] {
   const made = madeAt(root, keys);
   if (made === undefined) return [];
-  if (isEntryUse(made)) return slotsOfEntry(made.use, registry).filter((slot) => made.fill?.[slot] === undefined).map(slotKey);
+  if (isEntryUse(made)) return slotsOfEntry(made.use, registry, bare).filter((slot) => made.fill?.[slot] === undefined).map(slotKey);
   return isArrangement(made) ? Object.entries(made.each).filter(([, held]) => isHole(held)).map(([key]) => key) : [];
 }
 
@@ -725,7 +725,7 @@ export function wrappedIn(definition: EntityDefinition, group: string, at: reado
   const name = at.at(-1)?.replace(/^\[(.*)\]$/, "$1") ?? group;
   let outer: Made;
   let key: string;
-  if (entry.group === "component") {
+  if (entry.group === "component" || entry.group === "composition") {
     const slot = slotsOfEntry(into, registry)[0];
     if (slot === undefined) throw new Error(`${entry.label ?? into} has no slot to fill`);
     key = slotKey(slot);
@@ -746,7 +746,7 @@ export function wrappedIn(definition: EntityDefinition, group: string, at: reado
     outer = holdingAt(outer, key, put);
   }
   // Each is called what it is: what takes its place by its layout, and it by the name it had.
-  const said = entry.group === "component" ? (entry.label ?? into).toLowerCase().replace(/[^a-z0-9 ]/g, "").trim() || "component" : into;
+  const said = entry.group !== "place" ? (entry.label ?? into).toLowerCase().replace(/[^a-z0-9 ]/g, "").trim() || "component" : into;
   const holder = whole ? undefined : madeAt(root, at.slice(0, -1));
   const taken = whole ? freshName(definition, said) : holder !== undefined && isArrangement(holder) ? freshChild(holder.each, said) : at.at(-1)!;
   const next = whole
@@ -762,9 +762,9 @@ export function wrappedIn(definition: EntityDefinition, group: string, at: reado
   const alone = whole && shaped;
   const to = (component: string) => (alone && component === group ? `${now} (each)` : component === was || component.startsWith(`${was} (`) || component.startsWith(`${was} › `) ? `${now}${component.slice(was.length)}` : component);
   const racks = definition.racks === undefined ? {} : { racks: Object.fromEntries(Object.entries(definition.racks).map(([rack, does]) => [rack, rackBy(does, to)])) };
-  if (!whole) return { definition: withArrangement({ ...definition, ...racks }, group, next), group, at: outside, next: emptySlots(next, outside, registry)[0] };
+  if (!whole) return { definition: withArrangement({ ...definition, ...racks }, group, next), group, at: outside, next: emptySlots(next, outside, registry, true)[0] };
   const without = withArrangement({ ...definition, ...racks }, group, undefined);
   // In its place among the groups, which are drawn in order.
   const arrangements = Object.fromEntries(Object.entries(definition.arrangements!).map(([one, was_]) => (one === group ? [taken, next] : [one, was_])));
-  return { definition: { ...without, arrangements }, group: taken, at: outside, next: emptySlots(next, outside, registry)[0] };
+  return { definition: { ...without, arrangements }, group: taken, at: outside, next: emptySlots(next, outside, registry, true)[0] };
 }
