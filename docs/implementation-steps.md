@@ -3510,6 +3510,10 @@ Left as they are: the room at the pad's right is for its scroll bar (step 151), 
 
 Checked: type check, tests, build; on an emulated phone and a desktop: rename by Enter and by OK, Cancel, delete with its Undo, the pad.
 
+### Step 259: the view's tools on every tab (the owner: "In the sound view the pill to move around shoukd still be there")
+
+The pill (Pan, zoom, reset, Fit) was covered on the Sounds tab while its drawer was taller than the Scene's; since step 256 every tab's drawer is one size, so it shows there. To hold that whatever drawer lies over the scene, `placeTray` hands the scene view how far the drawer covers it (`--lift`), and the pill and the column of actions keep clear of it by that much, as the tray already did. With a sound open the pill stays hidden: the strip there is a preview with nothing to move.
+
 ## Not built yet, or open
 
 | Item | Status |
