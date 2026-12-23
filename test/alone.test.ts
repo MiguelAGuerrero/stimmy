@@ -1,0 +1,70 @@
+// What Edit shows by itself (web/ui/alone.ts): which components, which copy
+// stands for them, and how they are framed.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LIBRARY } from "../src/library/index.ts";
+import { createScene, exposedValues, layout, pathName, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
+import { aloneOf, framed } from "../web/ui/alone.ts";
+import type { Focus } from "../web/ui/focus.ts";
+
+const RINGS: ArrangementRoot = {
+  count: 3,
+  steps: [{ use: "ring", knobs: { radius: 100 } }],
+  each: { ring: { count: 4, steps: [{ use: "ring", knobs: { radius: 20 } }], each: { dot: { kind: "disc", properties: { radius: 4 } } } }, star: { kind: "disc", properties: { radius: 6 } } },
+};
+const written: EntityDefinition = { components: { body: { kind: "disc", properties: { radius: 30 } } }, arrangements: { rings: RINGS }, properties: {}, nodes: {}, links: [], racks: {}, exposes: { properties: [], events: {} } } as never;
+const live = createScene({ entities: { e: { definition: written, racks: [], position: { x: 0, y: 0 } } }, routes: [] } as never, LIBRARY).entities.e!;
+const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+const alone = (focus: Focus, touched: readonly number[] = []) => aloneOf(live.definition, focus, touched, places, LIBRARY);
+const names = (focus: Focus, touched?: readonly number[]) => [...(alone(focus, touched)?.members ?? [])].sort();
+
+test("a part is that component; the scene and an effect on it are the whole scene", () => {
+  assert.deepEqual(names({ at: "part", component: "body" }), ["body"]);
+  assert.equal(alone({ at: "none" }), undefined);
+  assert.equal(alone({ at: "effect", effect: "bloom" }), undefined);
+});
+
+test("a part that draws nothing itself shows what it holds, and is the scene if it holds nothing", () => {
+  const definition = { ...written, arrangements: {}, components: { hub: { kind: "ring", properties: { alpha: { rest: 0 } } }, dot: { kind: "disc", properties: {}, parent: "hub" }, other: { kind: "disc", properties: {} }, hum: { kind: "voice", properties: {} } } } as EntityDefinition;
+  const of = (component: string) => aloneOf(definition, { at: "part", component }, [], {}, LIBRARY);
+  assert.deepEqual([...of("hub")!.members], ["hub", "dot"]);
+  assert.deepEqual([...of("dot")!.members], ["dot"]);
+  assert.equal(of("hum"), undefined);
+});
+
+test("what a path holds is one copy, the one touched last", () => {
+  assert.deepEqual(names({ at: "held", group: "rings", key: "star" }), ["rings 1 star"]);
+  assert.deepEqual(names({ at: "held", group: "rings", key: "star" }, [3]), ["rings 3 star"]);
+  assert.deepEqual(names({ at: "held", group: "rings", inner: ["ring"], key: "dot" }, [2, 4]), ["rings 2 ring 4 dot"]);
+});
+
+test("a group of the copies shows all of them, to choose among", () => {
+  assert.equal(names({ at: "held", group: "rings", inner: ["ring"], key: "dot", over: 0 }, [2]).length, 4);
+});
+
+test("a nested path is one copy of it, with what is on it; a group, all of it and nothing else", () => {
+  assert.deepEqual(names({ at: "group", group: "rings", inner: ["ring"] }, [2]), [1, 2, 3, 4].map((n) => `rings 2 ring ${n} dot`));
+  assert.equal(names({ at: "group", group: "rings" }).length, 15);
+});
+
+test("a copy is the same part as what it is a copy of, and a group's steps as the group", () => {
+  const held = alone({ at: "held", group: "rings", key: "star" });
+  assert.equal(alone({ at: "part", component: "rings 2 star" })!.id, held!.id);
+  assert.equal(alone({ at: "step", group: "rings", step: 0 })!.id, alone({ at: "group", group: "rings" })!.id);
+  assert.notEqual(held!.id, alone({ at: "group", group: "rings" })!.id);
+});
+
+test("a shape goes along with what holds it; a group, with what holds the group", () => {
+  assert.equal(alone({ at: "held", group: "rings", key: "star" })!.holder, live.definition.components!["rings 1 star"]!.parent);
+  assert.equal(alone({ at: "group", group: "rings", inner: ["ring"] })!.holder, pathName("rings"));
+  assert.equal(alone({ at: "group", group: "rings" })!.holder, undefined);
+});
+
+test("a box fills the room, in its middle, and a tiny one is not enlarged without end", () => {
+  const room = { left: 20, right: 220, top: 40, bottom: 140 };
+  const view = framed({ left: 90, right: 110, top: -10, bottom: 10 }, room);
+  assert.equal(view.scale, 5);
+  assert.deepEqual([view.x + 100 * view.scale, view.y + 0], [120, 90]);
+  assert.equal(framed({ left: 0, right: 1, top: 0, bottom: 1 }, room).scale, 8);
+  assert.equal(framed({ left: -200, right: 200, top: 0, bottom: 1 }, room).scale, 0.5);
+});

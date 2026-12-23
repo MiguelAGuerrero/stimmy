@@ -112,6 +112,12 @@
       #effectsShown { position: absolute; right: var(--s3); top: var(--s3); z-index: 2; display: flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s3); font-size: var(--t-body); color: var(--dim); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 20px; }
       #effectsShown[hidden] { display: none; }
       #effectsShown[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+      /* What is chosen, by itself or in the scene (ui/alone.ts). */
+      #sceneScope { position: absolute; right: var(--s3); top: var(--s3); z-index: 2; display: flex; padding: 2px; background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 20px; }
+      #sceneScope[hidden], .picking #sceneScope { display: none; }
+      #sceneScope button { min-height: 36px; padding: 0 var(--s3); font-size: var(--t-body); color: var(--dim); background: none; border: 0; border-radius: 18px; }
+      #sceneScope button[aria-pressed="true"] { color: var(--text); background: var(--line2); }
+      #sceneScope:not([hidden]) ~ #effectsShown { top: calc(var(--s3) + 48px); }
       #hearHint { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + var(--s4)); z-index: 2; transform: translateX(-50%); padding: var(--s2) var(--s3); font-size: var(--t-body); color: var(--text); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 999px; pointer-events: none; white-space: nowrap; }
       #hearHint svg.icon { display: block; width: 24px; height: 24px; }
       /* Pick (ui/pick.ts): a touch inspects the component under it. */
@@ -1776,7 +1782,7 @@
         @media (max-height: 500px) { :root { --strip: 0px; } .sounds[data-open] { padding-top: env(safe-area-inset-top); border-radius: 0; border-top: 0; } }
         body[data-sound-open] #topbar { display: none; }
         /* The strip is the sound's preview, not a place to edit: no drivers, outlines or buttons over it, the whole scene fitted in it (web/main.ts, `framing`). */
-        body[data-sound-open] :is(.tray, #effectsShown, .selection-mark, .guide-mark) { display: none; }
+        body[data-sound-open] :is(.tray, #effectsShown, #sceneScope, .selection-mark, .guide-mark) { display: none; }
         body[data-sound-open] #centre { top: 0; }
         .sounds[data-open] { top: var(--strip); padding-top: 0; border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
         .sounds[data-open] .clip-top { border-radius: 14px 14px 0 0; }
@@ -1892,6 +1898,10 @@
       <div id="sceneView">
           <div id="hearHint" role="img" aria-label="Sound is off until you tap" data-icon="muted" hidden></div>
         <span id="safeArea" aria-hidden="true"></span>
+        <div id="sceneScope" role="group" aria-label="What the scene shows" hidden>
+          <button type="button" data-scope="alone" aria-pressed="true">Alone</button>
+          <button type="button" data-scope="scene" aria-pressed="false">In scene</button>
+        </div>
         <button type="button" id="effectsShown" aria-pressed="false" title="Effects" hidden></button>
         <canvas id="view" aria-label="The scene: in Edit, touch something to choose it and edit it; in Play, touch to play"></canvas>
         <section id="looper" aria-label="The pad: play, loop and bend"></section>

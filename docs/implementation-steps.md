@@ -3109,6 +3109,43 @@ The focus bar and the phone's Scene drawer were two views of the same things, ea
 
 Checked: type check, tests, build. In Chromium at an emulated iPhone 13 and on a desktop: rings in a ring gone into and back out of, siblings gone across in the bar and in All properties, an effect added, reached and taken off, a step opened, Sounds and back, a touch outside. Not tried on a real phone.
 
+### Step 223: the part being edited, by itself (the owner: "if I'm working on a fill, I want to just focus on the individual shape and then have a button or like a switch to see how that shape looks like in the broader canvas"; the switch "going back" to the part each time)
+
+In Edit, what is chosen is drawn alone and framed large, with one switch in the scene's corner, **Alone** or **In scene**. Another part chosen is alone again. What shows follows the focus (`web/ui/alone.ts`, tested in `test/alone.test.ts`):
+
+| Chosen | Shown alone |
+|---|---|
+| A part | that component; with what it holds, if it draws nothing itself |
+| What a path holds (a fill) | one copy, the one touched last |
+| A path inside another | one copy of it, with its guide |
+| A group | the group; its steps too |
+| A group of the copies (`over`) | every copy on that path, since which are in it is what is being chosen |
+| An entity of several | the entity, with what belongs to it |
+| The scene, or an effect | the whole scene, with no switch |
+
+- **The frame holds still**: it is set as the part is chosen, goes along with what holds the part (a star on a turning ring stays in the middle), and only ever widens, so a change of size or a motion is seen rather than cancelled by the framing. It is measured anew on the next choice, or with the switch.
+- **Edit has a scale now**: `origin()` and `viewScale()` say where the scene is and how large, and everything touched or drawn over it (guides, handles, spots, drags) goes through `onScreen()`. The scene's own extent, which motions read, is that of the whole scene still.
+- Edges stay sharp enlarged (`softness`, `web/render/shapes.ts`). Effects are not drawn on a part alone.
+- The page opens on the whole scene; a touch outside a part goes up a level, as before.
+
+Checked: type check, tests, build. In Chromium at an emulated iPhone 13 and on a desktop: a fill, a ring in a ring, a group moved, scaled and turned by its handles, a link made, a turning ring's star, entities and copies of one, All properties, Play and back, paused. Not tried on a real phone.
+
+### Step 224: every expression offered alike (the owner: "there's still concepts of beats and other presets being hard afforded by the user interface when they really are just expressions")
+
+What was left after step 212: the tray knew six expressions by name and hid the rest, each with wiring written for it; an effect had ready-made switches ("hold turns it"); the Debug panel knew the circle's excitement.
+
+- **The tray offers the whole library** (`MOTIONS` in `web/ui/links.ts` is the registry's own list), with `adds up`, `eases`, `goes there` and `follows` among them, and any expression added later. Colours, icons and names fall back to what the definition says.
+- **An expression says what plays it**: `takes` (`src/scene/expression.ts`) names the inputs a link fills, each by the shape of what it hears or a number. `useOf` reads it; there is no case per expression.
+- **A link's expression can be changed** on its card, by a picker of the ones that suit what it moves: `swapped` keeps what plays it, what it moves, by how much, and what listens to it. Its name follows if it was the one it was given.
+- **An effect's usual links are ordinary links**: it still starts with them, shown as rows on its knobs with an amount, a link of their own and a cross, and as cards in All properties. The switches are gone.
+- **Words**: an expression is named by what it does (`pulse`, `swell`, `adds up`), its input is `played by`, not a beat; Find beats is Find taps. The ports keep their names inside (`beat`, `hold`), so kept scenes open as they were.
+- **Debug** lists the states of any entity.
+- **Fixed on the way**: a card asked for was opened, then scrolled past, to the top of its folder.
+
+Left as they are: the tempo and the metronome (a clock, not an expression), and the tiles for what a group does when played (swell, flash, colour, jump, leave), which are library entries. What `suits` a property and a motion's usual share of it are still kept by name for the built-in ones, with a fallback for the rest. Memory and state as expressions are designed on their own.
+
+Checked: type check, tests (7 new, `test/swapped.test.ts`), build. In Chromium at 390 and 320 points and on a desktop: a tap linked to the disc's size, made a swell, an adds up and a drives; an effect's links and their cards; every scene opened. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

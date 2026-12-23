@@ -1,0 +1,129 @@
+// What Edit shows by itself (docs/implementation-steps.md, step 223): the
+// part being edited, framed large, with one switch to see it in the scene.
+//
+// What is shown follows what is chosen (ui/focus.ts):
+//
+//   a part                  that component; with what it holds, if it draws
+//                           nothing itself
+//   what a path holds       one copy of it, the one touched last
+//   a path inside another   one copy of that path, and what is on it
+//   a group                 the group
+//   a group of the copies   the path they are on: which copies are in it is
+//   (a held shape's `over`) what is being chosen, so all of them show
+//
+// The top of the scene, and an effect on it, are the whole scene: nothing is
+// left out. What there is to draw it with, the page knows (web/main.ts); this
+// only says what, and how to frame a box.
+
+import { componentKind, componentProperties, pathName, type ComponentPlace, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
+import { located, type Focus } from "./focus.ts";
+
+export interface Alone {
+  /** What it is, whichever copy stands for it: another `id` is another part. */
+  readonly id: string;
+  /** The components drawn. None for a path with nothing on it: its guide is all there is of it. */
+  readonly members: ReadonlySet<string>;
+  /** Which copy of a nested path, or of what one holds, by the numbers in its name. */
+  readonly chain?: readonly number[];
+  /** What holds it, whose moving and turning carries it: the picture goes along, so a shape on a turning ring stays in view. */
+  readonly holder?: string;
+}
+
+/** A box round some of the scene, y down. */
+export interface Box {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** Whether a chain of copies is in `within`: the same copies, as far down as it goes. */
+export const inCopy = (chain: readonly number[], within: readonly number[]): boolean => within.every((n, k) => chain[k] === n);
+
+/**
+ * What is shown by itself while `focus` is what is chosen, or undefined for
+ * the whole entity. `touched` is the chain of the copy touched last; `places`
+ * are its components', so that a copy too small to see never stands for the rest.
+ */
+export function aloneOf(definition: EntityDefinition, focus: Focus, touched: readonly number[], places: Readonly<Record<string, ComponentPlace>>, registry: Registry): Alone | undefined {
+  const components = definition.components ?? {};
+  const seen = (name: string) => {
+    const kind = componentKind(components[name]!, registry);
+    return kind.heard !== true && kind.unseen !== true;
+  };
+  if (focus.at === "part") {
+    const use = components[focus.component];
+    if (use === undefined) return undefined;
+    // One that draws nothing itself is there for what it holds, so that is what shows.
+    const own = componentProperties(use, registry);
+    const faded = own.alpha?.rest === 0 || own[componentKind(use, registry).reach ?? ""]?.rest === 0;
+    const held = !seen(focus.component) || faded ? Object.keys(components).filter((name) => seen(name) && isIn(definition, name, focus.component)) : [];
+    if (held.length === 0 && !seen(focus.component)) return undefined;
+    const root = use.made === undefined ? undefined : definition.arrangements?.[use.made];
+    const found = root === undefined ? undefined : located(root, use.made!, focus.component);
+    // A copy is the same part as what it is a copy of.
+    const id = found?.key === undefined ? JSON.stringify(["part", focus.component]) : idOf(use.made!, found.inner, found.key);
+    return { id, members: new Set([focus.component, ...held].filter(seen)), ...(found === undefined ? {} : { chain: found.chain }), ...holderOf(use.parent) };
+  }
+  if (!("group" in focus)) return undefined;
+  const root = definition.arrangements?.[focus.group];
+  if (root === undefined) return undefined;
+  const inner = focus.inner ?? [];
+  const key = focus.at === "held" && focus.over === undefined ? focus.key : undefined;
+  const made = Object.keys(components).filter((name) => components[name]!.made === focus.group && seen(name));
+  const id = idOf(focus.group, inner, key);
+  if (inner.length === 0 && key === undefined) {
+    return { id, members: new Set(made), ...holderOf(root.parent) };
+  }
+  // The components of every copy of it, and which copy each is in.
+  const depth = inner.length + (key === undefined ? 0 : 1);
+  const copies = made.flatMap((name) => {
+    const at = located(root, focus.group, name);
+    if (at === undefined || !inner.every((n, k) => at.inner[k] === n)) return [];
+    if (key !== undefined && (at.key !== key || at.inner.length !== inner.length)) return [];
+    return [{ name, chain: at.chain.slice(0, depth) }];
+  });
+  const reach = (name: string) => places[name]?.reach ?? 0;
+  const most = copies.reduce((far, { name }) => Math.max(far, reach(name)), 0);
+  const chain = copies.find((c) => touched.length >= depth && inCopy(touched, c.chain))?.chain ?? copies.find((c) => reach(c.name) >= most / 2)?.chain ?? inner.map((_, k) => touched[k] ?? 1);
+  const members = copies.filter((c) => inCopy(c.chain, chain)).map((c) => c.name);
+  return { id, members: new Set(members), chain, ...holderOf(key === undefined ? holderOfPath(definition, focus.group, members) : components[members[0] ?? ""]?.parent) };
+}
+
+/** Whether a component is nested in `holder`, at any depth. */
+function isIn(definition: EntityDefinition, name: string, holder: string): boolean {
+  for (let at = definition.components?.[name]?.parent; at !== undefined; at = definition.components?.[at]?.parent) if (at === holder) return true;
+  return false;
+}
+
+const idOf = (group: string, inner: readonly string[], key: string | undefined): string => JSON.stringify(["group", group, ...inner, ...(key === undefined ? [] : [key])]);
+const holderOf = (holder: string | undefined): { holder?: string } => (holder === undefined ? {} : { holder });
+
+/**
+ * What holds one copy of a nested path, by what is on it: a copy that turns
+ * by itself is a component they all sit in, held by another; one at rest has
+ * none, and they sit in the group's own path.
+ */
+function holderOfPath(definition: EntityDefinition, group: string, names: readonly string[]): string | undefined {
+  const parent = (name: string | undefined) => (name === undefined ? undefined : definition.components?.[name]?.parent);
+  let shared: string[] | undefined;
+  for (const name of names) {
+    const own: string[] = [];
+    for (let at = parent(name); at !== undefined; at = parent(at)) own.push(at);
+    shared = shared === undefined ? own : shared.filter((one) => own.includes(one));
+  }
+  const nearest = shared?.[0];
+  return nearest === pathName(group) ? nearest : parent(nearest);
+}
+
+/** Both boxes in one. */
+export const joined = (a: Box, b: Box): Box => ({ left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) });
+
+/** The most a part is enlarged. */
+const LARGEST = 8;
+
+/** Where the scene's origin goes, and how large its pixel, for `box` to fill `room`: never enlarged past `LARGEST`. */
+export function framed(box: Box, room: Box): { x: number; y: number; scale: number } {
+  const scale = Math.min(LARGEST, (room.right - room.left) / Math.max(box.right - box.left, 1), (room.bottom - room.top) / Math.max(box.bottom - box.top, 1));
+  return { x: (room.left + room.right) / 2 - ((box.left + box.right) / 2) * scale, y: (room.top + room.bottom) / 2 - ((box.top + box.bottom) / 2) * scale, scale };
+}
