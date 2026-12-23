@@ -71,12 +71,13 @@ import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveM
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
+import { FINGER_FAR } from "../src/library/index.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
-import { givenBy, inputNames, isLanding, markWords, SHAPE_COLOURS, useInputs, wordOf } from "./vocabulary.ts";
+import { givenBy, inputNames, isLanding, markWords, SHAPE_COLOURS, useInputs, wordOf, type Word } from "./vocabulary.ts";
 import { createActs, soundSource } from "./acts.ts";
 import { parseSoundSource } from "./sources/slices.ts";
 import { attachLooper, type Thing } from "./ui/looper.ts";
@@ -527,10 +528,15 @@ function signalsNow(peek = false): Signal[] {
     for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
     // What it hears: its parameters, and what its feeds read (a tap, a hold).
     for (const input of GESTURES) {
-      const heardBy = (entity: LiveEntity) => followsTouch(entity) || [...givenBy(input), ...Object.values(wordOf(input)?.lands ?? {})].some((one) => entity.hears.includes(one));
+      const said = [...givenBy(input), ...Object.values(wordOf(input)?.lands ?? {})];
+      const heardBy = (entity: LiveEntity) => followsTouch(entity) || said.some((one) => entity.hears.includes(one));
+      // What others hear of a hand on this one: what the scene hears anywhere, and where a finger is.
+      const { finger } = wordOf(input) ?? {};
+      const following = finger === undefined ? [] : hearing(finger);
+      const elsewhere = following.length > 0 || said.some((one) => heardAnywhere(one, world.inputs) && Object.values(world.entities).some((entity) => entity.hears.includes(one)));
       const root = world.root !== undefined && heardBy(world.entities[world.root]!);
       // The chosen entity's hand is read whatever it hears: what it remembers shows it (ui/history.ts).
-      if (!heardBy(live) && !root && name !== selected) continue;
+      if (!heardBy(live) && !root && !elsewhere && name !== selected) continue;
       const holds = hand.read(name, input, peek);
       if (name === selected) handNow[input] = Math.max(0, ...holds.map((hold) => hold.value));
       // The root stands for the whole scene, so it hears a hand anywhere in it.
@@ -550,13 +556,34 @@ function signalsNow(peek = false): Signal[] {
         if (way === undefined) continue;
         const from = { to, by: owner, ...(place === undefined ? {} : { place }) };
         signals.push({ input: path.across, value: way.across * value, ...from }, { input: path.up, value: way.up * value, ...from }, { input: path.speed, value: way.speed * value, ...from });
+        if (finger === undefined) continue;
+        const { x, y } = way.at ?? { x: way.across * reachNow(name), y: -way.up * reachNow(name) };
+        for (const other of following) {
+          const off = { x: world.placed[name]!.x - world.placed[other]!.x, y: world.placed[name]!.y - world.placed[other]!.y };
+          signals.push(...fingerAt(finger, other, owner, value, x + off.x, y + off.y));
+        }
       }
     }
   }
   signals.push(...voiceTouch.signals());
   for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
-  for (const values of soundsNow) for (const [input, value] of Object.entries(values)) signals.push({ input, value });
+  soundsNow.forEach((values, i) => {
+    for (const [input, value] of Object.entries(values)) signals.push({ input, value });
+    // A sound's drag is a finger on each thing that follows one, as far as that thing reaches.
+    for (const word of Object.keys(values)) {
+      const { finger, path } = wordOf(word) ?? {};
+      if (finger === undefined || path === undefined || !(values[word]! > 0)) continue;
+      for (const name of hearing(finger)) signals.push(...fingerAt(finger, name, `sound ${i}`, values[word]!, (values[path.across] ?? 0) * reachNow(name), -(values[path.up] ?? 0) * reachNow(name)));
+    }
+  });
   return signals;
+}
+/** The entities that hear where a finger is. */
+const hearing = (finger: NonNullable<Word["finger"]>): string[] => Object.keys(world.entities).filter((name) => [finger.on, finger.across, finger.up].some((input) => world.entities[name]!.hears.includes(input)));
+/** A finger at (`x`, `y`) from the middle of `name`, in the scene's pixels, as it hears it. */
+function fingerAt(finger: NonNullable<Word["finger"]>, name: string, by: string, value: number, x: number, y: number): Signal[] {
+  const far = (v: number) => Math.min(1, Math.max(-1, v / FINGER_FAR));
+  return [{ input: finger.on, value, to: [name], by }, { input: finger.across, value: far(x) * value, to: [name], by }, { input: finger.up, value: far(-y) * value, to: [name], by }];
 }
 /** What the chosen entity is given now of what it remembers, heard by its links or not. */
 function heardNow(signals: readonly Signal[]): { tap: number; hold: number; x: number; y: number } {
@@ -3710,7 +3737,7 @@ function rackName(armed: Armed): string {
   const driver = armed.driver;
   if (driver.kind === "motion") {
     const base = expressionLabel(driver.motion);
-    return driver.by === undefined ? base : `${base} by ${wordOf(driver.by)?.label ?? driver.by}`;
+    return driver.by === undefined || !Object.values(useOf(driver, {})?.in ?? {}).includes(driver.by) ? base : `${base} by ${wordOf(driver.by)?.label ?? driver.by}`;
   }
   if (driver.kind === "input" || driver.kind === "sound") {
     const label = expressionLabel(useOf(driver, {})!.behaviour);
@@ -4989,6 +5016,13 @@ attachGestures(canvas, acts.hand, {
       if (distance <= reach && distance < nearest) [hit, nearest] = [name, distance];
     }
     return hit;
+  },
+  // Beside everything, a finger is still one to follow: the nearest that does.
+  beside: (x, y) => {
+    const { finger } = wordOf(BINDINGS.touch.drag ?? "") ?? {};
+    const [centre, scale] = [origin(), viewScale()];
+    const far = (name: string) => Math.hypot(x - centre.x - world.placed[name]!.x * scale, y - centre.y - world.placed[name]!.y * scale);
+    return finger === undefined ? undefined : hearing(finger).filter((name) => name !== world.root && shownInScene(name)).sort((a, b) => far(a) - far(b))[0];
   },
   onTouch: (name) => {
     // The touch's pointerdown is held back from the page, so a half-typed

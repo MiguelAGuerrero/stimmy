@@ -10,6 +10,10 @@
 //   follows  what drives it, as it is: an input linked straight to a property
 //   tap count, pace, recent, strength, steady, across, up  the taps lately, each as something to link
 //   hold length, count, recent, strength  the holds lately, the same
+//   follows finger, looks at finger  go to where the finger is, with weight; turn to face it
+//   drifts  moves about by itself, each copy its own way
+//   charges  builds while held, bursts when let go
+//   leads  takes up the pace it is tapped at, and slows it to a calm breath
 //   state  on from what is played lately, off by what comes after
 
 import type { ExpressionDefinition, NodeDefinition } from "../../scene/index.ts";
@@ -395,6 +399,286 @@ export const FOLLOWS = {
     less: { op: "multiply", a: "$middle", b: -1 },
     off: { op: "add", a: "value", b: "less" },
     amount: { op: "divide", a: "off", b: "$range" },
+  },
+} as const satisfies ExpressionDefinition;
+
+// ---------------------------------------------------------------- the finger
+//
+// A place is two outputs, `across` and `up`: linked to a thing's place, one
+// touch links both (`place`, src/scene/expression.ts).
+
+/** Pixels of the scene that 1 is, for where a finger is (`fingerAcross`, web/vocabulary.ts). */
+export const FINGER_FAR = 400;
+/** What the expressions that hear the finger are played by. */
+const FINGER = {
+  measured: { across: "x", up: "y", far: FINGER_FAR },
+  takes: { finger: { input: "finger" }, x: { input: "fingerAcross" }, y: { input: "fingerUp" } },
+  inputs: {
+    finger: "span",
+    x: { shape: "direction", default: 0, label: "across", about: "where the finger is, left to right" },
+    y: { shape: "direction", default: 0, label: "up", about: "where the finger is, down to up" },
+  },
+} as const;
+
+/** One way of a thing with weight, called by `p`, after the finger's `from`: `p` is where it is, `p v` how fast it goes. */
+function weighted(p: string, from: string): Record<string, NodeDefinition> {
+  return {
+    // Taken up again, it goes on from where it is seen, and from still.
+    [`${p} went`]: { op: "previous", x: `${p} free` },
+    [`${p} seen`]: { op: "previous", x: p },
+    [`${p} was`]: { op: "mix", a: `${p} went`, b: `${p} seen`, t: "led" },
+    [`${p} v went`]: { op: "previous", x: `${p} v` },
+    [`${p} v was`]: { op: "mix", a: `${p} v went`, b: 0, t: "taken" },
+    // After the finger; let go, home, or where it was let go.
+    [`${p} last`]: { op: "latch", value: from, when: "led" },
+    [`${p} kept`]: { op: "multiply", a: `${p} last`, b: "$stays" },
+    [`${p} goal`]: { op: "mix", a: `${p} kept`, b: from, t: "led" },
+    [`${p} back`]: { op: "multiply", a: `${p} was`, b: -1 },
+    [`${p} off`]: { op: "add", a: `${p} goal`, b: `${p} back` },
+    [`${p} pull`]: { op: "multiply", a: `${p} off`, b: "stiff" },
+    [`${p} slow`]: { op: "multiply", a: `${p} v was`, b: "damped" },
+    [`${p} force`]: { op: "add", a: `${p} pull`, b: `${p} slow` },
+    [`${p} gain`]: { op: "multiply", a: `${p} force`, b: "dt" },
+    [`${p} pulled`]: { op: "add", a: `${p} v was`, b: `${p} gain` },
+    // Or on, slower and slower.
+    [`${p} coasts`]: { op: "multiply", a: `${p} v was`, b: "keeps" },
+    [`${p} goes`]: { op: "mix", a: `${p} pulled`, b: `${p} coasts`, t: "flies" },
+    // Let go, and too near and too slow to see: there, and still.
+    [`${p} off 2`]: { op: "multiply", a: `${p} off`, b: `${p} off` },
+    [`${p} v 2`]: { op: "multiply", a: `${p} goes`, b: `${p} goes` },
+    [`${p} far`]: { op: "mix", a: `${p} off 2`, b: 0, t: "flies" },
+    [`${p} stirs`]: { op: "add", a: `${p} far`, b: `${p} v 2` },
+    [`${p} little`]: { op: "compare", a: `${p} stirs`, test: "<", b: 0.0000001 },
+    [`${p} still`]: { op: "multiply", a: `${p} little`, b: "loose" },
+    [`${p} v`]: { op: "mix", a: `${p} goes`, b: 0, t: `${p} still` },
+    [`${p} by`]: { op: "multiply", a: `${p} v`, b: "dt" },
+    [`${p} to`]: { op: "add", a: `${p} was`, b: `${p} by` },
+    [`${p} rests`]: { op: "mix", a: `${p} goal`, b: `${p} was`, t: "flies" },
+    [`${p} free`]: { op: "mix", a: `${p} to`, b: `${p} rests`, t: `${p} still` },
+    // Flying, what is past an edge is that much back from it: a triangle, there and back over four edges.
+    [`${p} turns`]: { op: "divide", a: `${p} free`, b: "round" },
+    [`${p} there`]: { op: "wave", x: `${p} turns`, shape: "triangle" },
+    [`${p} half`]: { op: "add", a: `${p} there`, b: -0.5 },
+    [`${p} wide`]: { op: "multiply", a: "$edge", b: 2 },
+    [`${p} bounced`]: { op: "multiply", a: `${p} half`, b: `${p} wide` },
+    [p]: { op: "mix", a: `${p} free`, b: `${p} bounced`, t: "flies" },
+  };
+}
+
+/**
+ * Goes to the finger as a thing with weight would: a spring, `quick` or heavy,
+ * with some `bounce`. Let go, it springs home; at `stays` 1 it stays where it
+ * was let go; and with some `glide` it flies on as it was going, slower and
+ * slower, and turns back at an `edge`.
+ */
+export const FOLLOWS_FINGER = {
+  about: "goes to the finger, and springs home when it lifts",
+  label: "follows finger",
+  ...FINGER,
+  outputs: { across: "direction", up: "direction", speed: "level" },
+  place: { across: "across", up: "up", far: FINGER_FAR },
+  knobs: {
+    quick: { default: 14, min: 2, max: 30, about: "how quickly it goes; low is heavy" },
+    bounce: { default: 0.35, min: 0, max: 0.9, about: "how far it goes past" },
+    stays: { default: 0, min: 0, max: 1, about: "let go: at 0 it goes home, at 1 it stays" },
+    glide: { default: 0, min: 0, max: 3, about: "let go: seconds it flies on; at 0 it does not" },
+    edge: { default: 0.42, min: 0.05, max: 1, about: "how far out it turns back as it flies" },
+  },
+  nodes: {
+    dt: { op: "age", reset: 1 },
+    led: { op: "compare", a: "finger", test: ">", b: 0 },
+    loose: { op: "compare", a: "finger", test: "<=", b: 0 },
+    wasLed: { op: "previous", x: "led" },
+    taken: { op: "compare", a: "led", test: ">", b: "wasLed" },
+    glides: { op: "compare", a: "$glide", test: ">", b: 0 },
+    flies: { op: "multiply", a: "glides", b: "loose" },
+    stiff: { op: "multiply", a: "$quick", b: "$quick" },
+    past: { op: "add", a: "$bounce", b: -1 },
+    twice: { op: "multiply", a: "past", b: 2 },
+    damped: { op: "multiply", a: "twice", b: "$quick" },
+    lost: { op: "divide", a: "dt", b: "$glide" },
+    less: { op: "multiply", a: "lost", b: -1 },
+    left: { op: "add", a: 1, b: "less" },
+    keeps: { op: "clamp", x: "left", min: 0, max: 1 },
+    round: { op: "multiply", a: "$edge", b: 4 },
+    ...weighted("across", "x"),
+    ...weighted("up", "y"),
+    way: { op: "add", a: "across v 2", b: "up v 2" },
+    fast: { op: "math", fn: "sqrt", a: "way" },
+    share: { op: "divide", a: "fast", b: 2.5 },
+    speed: { op: "clamp", x: "share", min: 0, max: 1 },
+  },
+} as const satisfies ExpressionDefinition;
+
+/** Turns to face the finger, the short way round: 1 is a whole turn, 0 is up. Let go, it turns back, or at `stays` 1 goes on facing where it was. */
+export const LOOKS_AT_FINGER = {
+  about: "turns to face the finger",
+  label: "looks at finger",
+  ...FINGER,
+  outputs: { turn: "direction" },
+  grows: ["turn"],
+  turns: true,
+  each: true,
+  knobs: {
+    time: { default: 0.12, min: 0.01, max: 3, about: "seconds to turn most of the way" },
+    stays: { default: 0, min: 0, max: 1, whole: true, about: "let go: at 0 it turns back, at 1 it goes on facing there" },
+  },
+  nodes: {
+    dt: { op: "age", reset: 1 },
+    led: { op: "compare", a: "finger", test: ">", b: 0 },
+    way: { op: "math", fn: "atan2", a: "x", b: "y" },
+    faces: { op: "divide", a: "way", b: 2 * Math.PI },
+    last: { op: "latch", value: "faces", when: "led" },
+    kept: { op: "multiply", a: "last", b: "$stays" },
+    to: { op: "mix", a: "kept", b: "faces", t: "led" },
+    was: { op: "previous", x: "turn" },
+    back: { op: "multiply", a: "was", b: -1 },
+    off: { op: "add", a: "to", b: "back" },
+    // Less its nearest whole turns: never more than half of one.
+    nearest: { op: "add", a: "off", b: 0.5 },
+    whole: { op: "math", fn: "floor", a: "nearest" },
+    without: { op: "multiply", a: "whole", b: -1 },
+    short: { op: "add", a: "off", b: "without" },
+    span: { op: "add", a: "dt", b: "$time" },
+    share: { op: "divide", a: "dt", b: "span" },
+    square: { op: "multiply", a: "short", b: "short" },
+    there: { op: "compare", a: "square", test: "<", b: 0.0000000001 },
+    goes: { op: "mix", a: "share", b: 1, t: "there" },
+    by: { op: "multiply", a: "short", b: "goes" },
+    turn: { op: "add", a: "was", b: "by" },
+  },
+} as const satisfies ExpressionDefinition;
+
+/** Scattered values joined smoothly: `p`, from -1 to 1, a new one each time `at` passes a whole number. */
+const wandered = (p: string, seed: number): Record<string, NodeDefinition> => ({
+  [`${p} from`]: { op: "add", a: "whole", b: seed },
+  [`${p} next`]: { op: "add", a: "whole", b: seed + 1 },
+  [`${p} a`]: { op: "math", fn: "hash", a: `${p} from` },
+  [`${p} b`]: { op: "math", fn: "hash", a: `${p} next` },
+  [`${p} joined`]: { op: "mix", a: `${p} a`, b: `${p} b`, t: "smooth" },
+  [`${p} half`]: { op: "add", a: `${p} joined`, b: -0.5 },
+  [`${p} strays`]: { op: "multiply", a: `${p} half`, b: 2 },
+  [`${p} goes`]: { op: "mix", a: `${p} loops`, b: `${p} strays`, t: "$wander" },
+  [p]: { op: "multiply", a: `${p} goes`, b: "far.amount" },
+});
+
+/**
+ * Moves about by itself: at `wander` 1 with no path to be seen, at 0 round a
+ * loop (1 a circle, 2 a figure of eight). `start` is where on its way it
+ * begins; each copy of a group has its own, so no two drift alike.
+ */
+export const DRIFTS = {
+  about: "moves about by itself, never quite the same way",
+  label: "drifts",
+  inputs: { by: { shape: "level", default: 1, min: 0, max: 1, label: "how far", about: "how far it goes" } },
+  outputs: { across: "direction", up: "direction" },
+  place: { across: "across", up: "up", far: 40 },
+  each: "start",
+  knobs: {
+    period: { default: 8, min: 0.5, max: 60, about: "seconds once round" },
+    wander: { default: 1, min: 0, max: 1, about: "at 0 it keeps to its loop, at 1 to none" },
+    loops: { default: 2, min: 1, max: 4, whole: true, about: "its loop: 1 a circle, 2 a figure of eight" },
+    start: { default: 0, min: 0, about: "where on its way it begins" },
+  },
+  nodes: {
+    clock: { op: "age", reset: 0 },
+    rounds: { op: "divide", a: "clock", b: "$period" },
+    // Any two whole starts are far apart on the way.
+    apart: { op: "multiply", a: "$start", b: 0.618034 },
+    at: { op: "add", a: "rounds", b: "apart" },
+    angle: { op: "multiply", a: "at", b: 2 * Math.PI },
+    "across loops": { op: "math", fn: "sin", a: "angle" },
+    more: { op: "multiply", a: "angle", b: "$loops" },
+    "up loops": { op: "math", fn: "cos", a: "more" },
+    // Four places to go to in the time of one loop.
+    steps: { op: "multiply", a: "at", b: 4 },
+    seeded: { op: "multiply", a: "$start", b: 101 },
+    along: { op: "add", a: "steps", b: "seeded" },
+    whole: { op: "math", fn: "floor", a: "along" },
+    under: { op: "multiply", a: "whole", b: -1 },
+    part: { op: "add", a: "along", b: "under" },
+    smooth: { op: "curve", x: "part", curve: "easeInOut" },
+    far: { expression: "eases", in: { to: "by" }, knobs: { time: 0.3 } },
+    ...wandered("across", 1),
+    ...wandered("up", 5003),
+  },
+} as const satisfies ExpressionDefinition;
+
+/**
+ * Builds while held, and lets go of what it built at once: held it draws in,
+ * let go it bursts, as far as it had built. `charge` is what has built, 0 to
+ * 1, and `burst` what is let go, each to link by itself.
+ */
+export const CHARGES = {
+  about: "builds while held; let go, it bursts as far as it built",
+  label: "charges",
+  inputs: { hold: "span" },
+  outputs: { amount: "level", charge: "level", burst: "level" },
+  knobs: {
+    build: { default: 1.5, min: 0.05, max: 10, about: "seconds to build fully", starts: "edge.on" },
+    easing: { default: "easeInOut", about: "how it builds", bends: "build" },
+    draw: { default: 0.3, min: 0, max: 1, about: "how far it draws in as it builds" },
+    release: { default: 0.12, min: 0.01, max: 5, about: "seconds for the charge to go", starts: "edge.off" },
+    fall: { default: 0.8, min: 0.05, max: 5, about: "seconds for the burst to fall", starts: "edge.off" },
+  },
+  nodes: {
+    edge: { preset: "gate", input: "hold" },
+    free: { op: "compare", a: "hold", test: "<=", b: 0 },
+    held: { op: "compare", a: "hold", test: ">", b: 0 },
+    was: { op: "previous", x: "charge" },
+    // Held: from what was left of it toward how hard it is held.
+    from: { op: "latch", value: "was", when: "edge.on" },
+    heldFor: { op: "age", reset: "free", limit: 10 },
+    share: { op: "divide", a: "heldFor", b: "$build" },
+    along: { op: "clamp", x: "share", min: 0, max: 1 },
+    built: { op: "curve", x: "along", curve: "$easing" },
+    builds: { op: "mix", a: "from", b: "hold", t: "built" },
+    // Let go: from what it had come to.
+    had: { op: "latch", value: "was", when: "edge.off" },
+    freeFor: { op: "age", reset: "held", limit: 5 },
+    since: { op: "divide", a: "freeFor", b: "$release" },
+    after: { op: "clamp", x: "since", min: 0, max: 1 },
+    gone: { op: "curve", x: "after", curve: "easeInOut" },
+    leaves: { op: "mix", a: "had", b: 0, t: "gone" },
+    charge: { op: "mix", a: "leaves", b: "builds", t: "held" },
+    let: { op: "multiply", a: "edge.off", b: "had" },
+    bursts: { expression: "pulse", in: { beat: "let" }, knobs: { rise: 0.05, fall: "$fall" } },
+    burst: { op: "add", a: "bursts.amount", b: 0 },
+    draws: { op: "multiply", a: "$draw", b: -1 },
+    drawn: { op: "multiply", a: "charge", b: "draws" },
+    amount: { op: "add", a: "burst", b: "drawn" },
+  },
+} as const satisfies ExpressionDefinition;
+
+/**
+ * Breathes, 0 to 1 and back, at the pace it is tapped, then slower and
+ * slower until it is at a calm one: four even taps and it is with you, and
+ * over `over` seconds it leads to a breath of `to` seconds. Never tapped, it
+ * breathes at the calm one. It does not jump as its pace changes.
+ */
+export const LEADS = {
+  about: "takes up the pace it is tapped at, then slows it to a calm breath",
+  label: "leads",
+  inputs: { tap: "moment" },
+  outputs: { amount: "level", pace: "level" },
+  knobs: {
+    to: { default: 10, min: 2, max: 20, about: "seconds for one breath, once calm" },
+    over: { default: 60, min: 1, max: 600, about: "seconds to get there", starts: "caught" },
+  },
+  nodes: {
+    landed: { preset: "gate", input: "tap" },
+    hits: { op: "history", when: "landed.on", size: 4 },
+    rhythm: { preset: "steadyBeat", from: "hits" },
+    caught: { op: "multiply", a: "landed.on", b: "rhythm" },
+    yours: { op: "latch", value: "rhythm.interval", when: "caught", initial: "$to" as unknown as number },
+    since: { op: "age", reset: "caught", limit: 600 },
+    share: { op: "divide", a: "since", b: "$over" },
+    along: { op: "clamp", x: "share", min: 0, max: 1 },
+    led: { op: "curve", x: "along", curve: "easeInOut" },
+    period: { op: "mix", a: "yours", b: "$to", t: "led" },
+    pace: { op: "divide", a: 1, b: "period" },
+    gone: { expression: "accumulates", in: { by: "pace" } },
+    amount: { op: "wave", x: "gone.amount", shape: "sine" },
   },
 } as const satisfies ExpressionDefinition;
 

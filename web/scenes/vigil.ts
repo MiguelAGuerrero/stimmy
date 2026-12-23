@@ -25,15 +25,18 @@
 //   a drag    the caster goes with the finger, and throws from there
 //
 // Two entities, as what one throws is drawn just behind it: `ground` first,
-// which hears the touches and passes them on, then `caster`, whose state
-// machine (`trial`) is the whole of the fight. `ground` follows it by events.
+// then `caster`, whose state machine (`trial`) is the whole of the fight.
+// `ground` follows it by events. A touch on either is heard by both, and the
+// caster goes with a finger and slows time by expressions of the library
+// (follows finger, charges; step 329).
 // A volley is one instance of a template, not a spark each: its sparks share a
 // life, a turn and a pace, kept as they were when it was thrown; how fast time
 // goes for them (`flow`) they follow, and a break clears them.
 
 import type { ArrangementRoot, EntityDefinition, Made, NodeDefinition, SceneDefinition, Step } from "../../src/scene/index.ts";
+import { FINGER_FAR } from "../../src/library/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, every, HELD, played, TAPPED, whileIn } from "./build.ts";
+import { colour, every, FOLLOWS, HELD, played, TAPPED, whileIn } from "./build.ts";
 
 /** Strikes that end a trial. */
 const STRIKES = 8;
@@ -41,8 +44,8 @@ const STRIKES = 8;
 const LASTS = 26;
 const BREAK = 2.4;
 const REST = 5;
-/** How far the finger leads the caster, in pixels. */
-const LED = 110;
+/** How far the finger leads the caster: under a third of the way to it. */
+const LED = 0.28 * FINGER_FAR;
 const TRIALS = ["first", "second", "third"] as const;
 type Trial = (typeof TRIALS)[number];
 const HUES: Readonly<Record<Trial, number>> = { first: 215, second: 325, third: 60 };
@@ -97,17 +100,6 @@ const GROUND: EntityDefinition = {
   arrangements: {},
   properties: {},
   nodes: {
-    // What a touch is, passed on: this is what a finger lands on.
-    landed: { preset: "gate", input: "hit" },
-    held: { preset: "gate", input: "note", threshold: 0.05 },
-    // An event carries a node's value, never an input's.
-    across: { op: "add", a: "dragAcross", b: 0 },
-    up: { op: "add", a: "dragUp", b: 0 },
-    "across was": { op: "previous", x: "across" },
-    "up was": { op: "previous", x: "up" },
-    "went across": { op: "compare", a: "across", test: "!=", b: "across was" },
-    "went up": { op: "compare", a: "up", test: "!=", b: "up was" },
-    led: { op: "add", a: "went across", b: "went up" },
     // Which background, as the caster says.
     scenery: {
       initial: "first",
@@ -127,15 +119,7 @@ const GROUND: EntityDefinition = {
     "field struck": { ...TAPPED, on: "aura", knobs: { rise: 0.08, fall: 0.6 }, moves: [{ to: "blocks (path).scale", scale: 0.05 }, { to: "hinges (path).scale", scale: 0.05 }, { to: "aura.strength", scale: 0.16 }] },
     held: { ...HELD, on: "aura", knobs: { build: 0.8, release: 0.8 }, moves: [{ to: "aura.spread", scale: 60 }, { to: "aura.strength", scale: 0.12 }] },
   },
-  exposes: {
-    properties: [],
-    events: {
-      struck: { when: "landed.on" },
-      pressed: { when: "held.on" },
-      loosed: { when: "held.off" },
-      led: { when: "led", carry: { across: "across", up: "up" } },
-    },
-  },
+  exposes: { properties: [], events: {} },
 };
 Object.assign(GROUND.arrangements!, {
   hexagons: waved(tiling(61, HEX, {
@@ -205,26 +189,9 @@ const CASTER: EntityDefinition = {
   },
   properties: {},
   nodes: {
-    // What it is told: by the ground, or by a pad or a sound of its own.
-    blow: { op: "add", a: "hit", b: "strike" },
-    landed: { preset: "gate", input: "blow" },
-    "held here": { preset: "gate", input: "note", threshold: 0.05 },
-    press: { op: "add", a: "held here.on", b: "pressed" },
-    loose: { op: "add", a: "held here.off", b: "loosed" },
-    // Its value is how far time has slowed.
-    focus: {
-      initial: "free",
-      states: {
-        free: { phase: { phase: "ramp", to: 0, duration: 0.5, curve: "easeInOut" }, on: { press: "held" } },
-        held: { phase: { phase: "ramp", to: 1, duration: 0.7, curve: "easeInOut" }, on: { loose: "free" } },
-      },
-    },
-    "to across": { op: "latch", value: "across", when: "leading" },
-    "to up": { op: "latch", value: "up", when: "leading" },
-    "at across": { expression: "eases", in: { to: "to across" }, knobs: { time: 0.22 } },
-    "at up": { expression: "eases", in: { to: "to up" }, knobs: { time: 0.22 } },
-    x: { op: "multiply", a: "at across.amount", b: LED },
-    y: { op: "multiply", a: "at up.amount", b: -LED },
+    landed: { preset: "gate", input: "hit" },
+    // Held at all, time slows all the way, wherever the finger is.
+    held: { op: "compare", a: "note", test: ">", b: 0.05 },
     // Strikes since the trial began. What the machine is told is from where it was a step ago.
     "was throwing": { op: "previous", x: "throwing", initial: 1 },
     counted: and("landed.on", "was throwing"),
@@ -283,7 +250,7 @@ const CASTER: EntityDefinition = {
     ...inEach("slower", { first: 0, second: 0, third: -34 }),
     slow: and("other", "slower"),
     speed: { op: "add", a: "pace", b: "slow" },
-    flow: { op: "mix", a: 1, b: 0.3, t: "focus" },
+    flow: { op: "mix", a: 1, b: 0.3, t: "slows.charge" },
     ...inEach("bends", { first: 0, second: 16, third: 24 }),
     curl: and("bends", "side"),
     ...inEach("hue apart", { first: 0, second: 60, third: -45 }),
@@ -294,13 +261,12 @@ const CASTER: EntityDefinition = {
     "throws third": and("thrown", "trial=third"),
   },
   links: [
-    { from: "x", to: "seat.x", scale: 1 },
-    { from: "y", to: "seat.y", scale: 1 },
     ...["light.fill.h", "star.fill.h", "seal › mark (each).fill.h"].map((to) => ({ from: "hue", to, scale: 1 })),
-    { from: "focus", to: "seal (path).scale", scale: -0.22 },
-    { from: "focus", to: "light.spread", scale: 22 },
   ],
   racks: {
+    // What it throws comes from where it is led, until the finger lifts.
+    follows: { ...FOLLOWS, on: "seat", knobs: { quick: 9, bounce: 0 }, moves: [{ to: "seat.x", from: "across", scale: LED }, { to: "seat.y", from: "up", scale: -LED }] },
+    slows: { behaviour: "charges", on: "light", in: { hold: "held" }, knobs: { build: 0.7, release: 0.5 }, moves: [{ to: "seal (path).scale", from: "charge", scale: -0.22 }, { to: "light.spread", from: "charge", scale: 22 }] },
     turning: { behaviour: "spins", on: "star", in: { speed: 0.05 }, moves: [{ to: "star.angle", scale: 360 }, { to: "seal (path).angle", scale: -360 }] },
     breathing: { behaviour: "breathes", on: "star", knobs: { period: 5 }, moves: [{ to: "star.scale", scale: 0.12 }, { to: "light.strength", scale: 0.12 }] },
     struck: { behaviour: "pulse", on: "star", in: { beat: "landed.on" }, knobs: { rise: 0.04, fall: 0.3 }, moves: [{ to: "star.scale", scale: 0.35 }, { to: "heart.radius", scale: -4 }, { to: "light.strength", scale: 0.35 }] },
@@ -313,17 +279,9 @@ const CASTER: EntityDefinition = {
     events: {
       ...Object.fromEntries(TRIALS.flatMap((it) => [
         [it, { when: `began ${it}` }],
-        [`volley ${it}`, { when: `throws ${it}`, carry: { x: "x", y: "y", aim: "aim", speed: "speed", flow: "flow", curl: "curl", h: "volley hue" } }],
+        [`volley ${it}`, { when: `throws ${it}`, carry: { x: "seat.x", y: "seat.y", aim: "aim", speed: "speed", flow: "flow", curl: "curl", h: "volley hue" } }],
       ])),
       ended: { when: "stopped" },
-    },
-    parameters: {
-      strike: { min: 0, max: 1, about: "the ground was tapped" },
-      pressed: { min: 0, max: 1, about: "the ground is held" },
-      loosed: { min: 0, max: 1, about: "the ground was let go" },
-      leading: { min: 0, max: 1, about: "a finger goes across the ground" },
-      across: { min: -1, max: 1, about: "where across it is" },
-      up: { min: -1, max: 1, about: "where up it is" },
     },
   },
 };
@@ -399,7 +357,8 @@ const thrower = (definition: EntityDefinition, rate: number) => ({ definition, r
 const give = (from: string, on: string, to: string, input: string, value: number | string = 1) => ({ from, on, give: { to, input, value } });
 
 export const VIGIL: SceneDefinition = {
-  inputs: DEFAULT_INPUTS,
+  // The caster is small, and what is touched is mostly the ground: a touch on one is a touch on both.
+  inputs: { ...DEFAULT_INPUTS, hit: { ...DEFAULT_INPUTS.hit!, anywhere: true }, note: { ...DEFAULT_INPUTS.note!, anywhere: true } },
   entities: {
     ground: { definition: GROUND, racks: Object.keys(GROUND.racks!), position: { x: 0, y: 0 } },
     caster: { definition: CASTER, racks: Object.keys(CASTER.racks!), position: { x: 0, y: 0 } },
@@ -414,12 +373,6 @@ export const VIGIL: SceneDefinition = {
     { from: "caster", on: "volley second", spawn: "leaves", follows: ["flow"] },
     { from: "caster", on: "volley third", spawn: "stars", follows: ["flow"] },
     ...["orbs", "leaves", "stars"].map((clear) => ({ from: "caster", on: "ended", clear, over: SWEPT })),
-    give("ground", "struck", "caster", "strike"),
-    give("ground", "pressed", "caster", "pressed"),
-    give("ground", "loosed", "caster", "loosed"),
-    give("ground", "led", "caster", "leading"),
-    give("ground", "led", "caster", "across", "across"),
-    give("ground", "led", "caster", "up", "up"),
     ...TRIALS.map((it) => give("caster", it, "ground", `to ${it}`)),
     give("caster", "ended", "ground", "to none"),
   ],

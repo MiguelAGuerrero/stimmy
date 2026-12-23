@@ -21,7 +21,7 @@
 import { CURVES, createState, step, type Curve, type Patch } from "../../src/core/index.ts";
 import {
   buildNodes, inputShape, isBehaviour, isWithin,
-  type BehaviourMove, type BehaviourUse, type EntityDefinition, type ExpressionDefinition, type Json, type LiveEntity, type Registry, type Shape,
+  type BehaviourMove, type BehaviourUse, type EntityDefinition, type ExpressionDefinition, type Json, type LiveEntity, type Registry, type Shape, type TakenInput,
 } from "../../src/scene/index.ts";
 import { defaultDepth, effectKnobs, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
@@ -204,7 +204,7 @@ export interface BehaviourContext {
   /** Keep the behaviour as an expression of the person's own, called so; a message if it could not be. */
   readonly keep: (name: string, label: string) => string | undefined;
   /** What the inputs of one of the person's own expressions are played by at first; none for the library's. */
-  readonly takes: (expression: string) => Readonly<Record<string, Shape>> | undefined;
+  readonly takes: (expression: string) => Readonly<Record<string, Shape | TakenInput>> | undefined;
 }
 
 /** One behaviour's card; `update` keeps its trace live. */

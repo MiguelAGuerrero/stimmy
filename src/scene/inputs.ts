@@ -47,6 +47,8 @@ export interface InputDefinition {
    * `trigger: { on: "signal", off: 0 }`, with `sustain: 0`.
    */
   readonly shaping?: PresetUse;
+  /** Heard by every entity that listens, whichever one a signal is aimed at: a touch on one thing is a touch on the scene. */
+  readonly anywhere?: boolean;
 }
 
 export type InputDefinitions = Readonly<Record<string, InputDefinition>>;
@@ -87,10 +89,12 @@ export function mergeBy(shape: Shape | undefined, a: number | undefined, b: numb
   return Math.max(a, b);
 }
 
-/** Whether `signal` is for the entity `name`. */
-export function reaches(signal: Signal, name: string): boolean {
-  return signal.to === undefined || signal.to.includes(name);
+/** Whether `signal` is for the entity `name`: it is aimed at it, at none, or is of an input heard anywhere. */
+export function reaches(signal: Signal, name: string, inputs: InputDefinitions = {}): boolean {
+  return signal.to === undefined || signal.to.includes(name) || heardAnywhere(signal.input, inputs);
 }
+/** Whether every entity that listens hears `input`, whichever one it is aimed at. */
+export const heardAnywhere = (input: string, inputs: InputDefinitions): boolean => Object.hasOwn(inputs, input) && inputs[input]!.anywhere === true;
 
 /** The shaping of an input as a patch of its own: the raw signal in, `value` out. */
 export function shapingPatch(

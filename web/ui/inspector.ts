@@ -30,7 +30,7 @@ import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { componentIcon, expressionIcon, icon, propertyIcon, shapeIcon, type IconName } from "./icons.ts";
 import { componentProperties, PATH, pathName, isBehaviour, isMapping, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
 import type { Property, Range } from "../../src/core/index.ts";
-import type { EntityDefinition, LiveEntity, Position, Shape } from "../../src/scene/index.ts";
+import type { EntityDefinition, LiveEntity, Position, Shape, TakenInput } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
 import { counted, fallbackScale, inWords, numberControl, type NumberControl } from "./number.ts";
@@ -77,7 +77,7 @@ export interface InspectorHooks {
   readonly routes: readonly { readonly text: string; readonly live?: () => string }[];
   /** Keep a motion as an expression of the person's own, called so; a message if it could not be. */
   /** What the inputs of one of the person's own expressions are played by at first (web/library.ts). */
-  readonly takes: (expression: string) => Readonly<Record<string, Shape>> | undefined;
+  readonly takes: (expression: string) => Readonly<Record<string, Shape | TakenInput>> | undefined;
   readonly keepExpression: (rack: string, label: string) => string | undefined;
   /** The definition was edited: rebuild the entity from it. */
   readonly setDefinition: (definition: EntityDefinition) => void;

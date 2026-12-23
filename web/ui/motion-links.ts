@@ -11,7 +11,7 @@
 // All pure, for the tests: the rows are web/ui/link-rows.ts, the page's edits
 // in web/main.ts.
 
-import { inputShape, isBehaviour, wiresOf, type BehaviourAdd, type BehaviourUse, type BehaviourWire, type EntityDefinition, type ExpressionInput, type RackDefinition, type Registry, type Shape } from "../../src/scene/index.ts";
+import { inputShape, isBehaviour, wiresOf, type BehaviourAdd, type BehaviourUse, type BehaviourWire, type EntityDefinition, type ExpressionDefinition, type ExpressionInput, type RackDefinition, type Registry, type Shape } from "../../src/scene/index.ts";
 import { kindOf } from "./links.ts";
 
 /** One input of a motion, as its row shows it. */
@@ -91,10 +91,12 @@ export function playPort(behaviour: string, shape: Shape, registry: Registry): s
 }
 
 /** What a motion gives another's control: a drive's speed, as its place grows for as long as it goes; else its first output. */
-export const givesOf = (rack: string, behaviour: string, registry: Registry): string => `${rack}.${kindOf(behaviour) === "drives" ? "speed" : Object.keys(registry.expressions![behaviour]!.outputs)[0]!}`;
+export const givesOf = (rack: string, behaviour: string, registry: Registry): string => `${rack}.${kindOf(behaviour) === "drives" ? "speed" : besidePlace(registry.expressions![behaviour]!) ?? Object.keys(registry.expressions![behaviour]!.outputs)[0]!}`;
+/** What an expression that gives a place gives where there is none to give: the first of its outputs that is a level (how fast it goes), if any. */
+export const besidePlace = (expression: ExpressionDefinition | undefined): string | undefined => (expression?.place === undefined ? undefined : Object.keys(expression.outputs).find((output) => expression.outputs[output] === "level"));
 
 /** Whether a motion can change a control: not one that goes round for ever (spins), or moves in degrees or toward a colour. */
-export const changesControls = (behaviour: string): boolean => !["spins", "swing", "tint"].includes(kindOf(behaviour));
+export const changesControls = (behaviour: string): boolean => !["spins", "looksAtFinger", "swing", "tint"].includes(kindOf(behaviour));
 
 /** A link's starting amount on a control: enough to feel, from what it is usually at. */
 export const controlAmount = (control: Control): number => (control.range === undefined ? 1 : +(Math.abs(control.range.home) || (control.range.max - control.range.min) / 4).toPrecision(2));

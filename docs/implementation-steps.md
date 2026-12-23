@@ -4124,6 +4124,28 @@ A route's two new words, for today's pools (`docs/particles-plan.md`):
 
 Checked: type check, tests (3 new, and Vigil's two widened), build, bench (Vigil's step and drawing cost what they did). On an emulated iPhone 13: held, let go, and struck to a break; no page errors.
 
+### Step 329: expressions for what took many nodes, and Vigil made of them (the owner: "follows your finger as an expression"; "build these expressions and rework [Vigil] to use them and see how much easier it was to achieve the same output")
+
+Five expressions, each data as the others are (`src/library/expressions/index.ts`), offered wherever a motion is linked:
+
+- **follows finger**: goes to the finger with weight (`quick`, `bounce`), springs home when it lifts, stays where it was let go (`stays`), or flies on and turns back at an edge (`glide`, `edge`). It rests exactly.
+- **looks at finger**: turns to face it, the short way round. Offered only on a turn. Each copy of a group faces it from where it is.
+- **drifts**: moves about by itself, from no path at all to a circle or a figure of eight. Each copy of a group begins elsewhere on its way.
+- **charges**: builds while held and bursts as far as it built; `charge` and `burst` can be linked alone.
+- **leads**: breathes at the pace it is tapped, then slows to a calm breath over a minute.
+
+What an expression can now say of itself, so nothing knows one by name: `place` (two outputs that are a place: linking across or down links both), `turns`, `each` (each copy plays its own), `measured` (a place it is given is from the middle of what it moves, not of the entity), and in `takes` one of the scene's inputs by name.
+
+**Where a finger is** is an input of its own, `finger` with `fingerAcross` and `fingerUp`: heard by whatever follows it wherever the drag began, past the edge of what was touched (1 is 400 pixels), or beside everything. `dragAcross` and `dragUp` are as they were. A sound's drag gives it too. Scenes kept from before hear it.
+
+**An input heard anywhere** (`anywhere` on an input's definition): a touch on one entity is heard by every one that listens.
+
+**Vigil** goes with the finger by `follows finger` and slows time by `charges`, and hears taps and holds anywhere. Following, slowing and passing the ground's touches on took 20 nodes, 2 states, 4 links, 4 events, 6 parameters and 6 routes; now two motions, one node and `anywhere` on two inputs. The whole file: 127 nodes to 108, 16 routes to 10, 426 lines to 379. Played side by side with the old, the caster is never more than 2.3 pixels from where it was, and time slows within a step or two of when it did. The trials, the volleys and the backgrounds are as they were: no expression here is about those. Looks, drifts and leads have no part in it.
+
+In a new scene, a shape that follows the finger is three touches: its across, the link, follows finger.
+
+Checked: type check, tests (12 new in `test/finger.test.ts`), build, bench (Vigil's step costs the same within the noise). On an emulated iPhone 13: Vigil led and let go; a star in a new scene following and facing the finger, dragged on it and from beside it; no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
