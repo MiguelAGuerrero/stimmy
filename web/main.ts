@@ -290,6 +290,8 @@ const drawing = drawScene(stage);
 const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 /** The whole scene in small, while the view is fitted to a part. */
 const inset = createInset(stage);
+/** The rest of the scene, dulled, behind what is chosen (the owner, step 284). */
+const backdrop = createInset(stage, { dim: 0.25 });
 /** The scene in every blend mode, in small, while a Blend section is open. */
 const previews = createPreviews();
 /** Each layer by itself, in small, while the layers are listed. */
@@ -713,6 +715,7 @@ function advance(now: number): void {
       drawing.calm = lessMotion.matches && shell.mode === "play";
   drawing.sync(world, shownInScene, aloneView?.members);
       drawInset();
+      drawBackdrop();
       voices.sync(world, heardInScene);
       hearHint.hidden = !voices.waiting;
       picture.render(stage, camera, rootEffects(), drawing);
@@ -776,6 +779,7 @@ function advance(now: number): void {
   drawing.calm = lessMotion.matches && shell.mode === "play";
   drawing.sync(world, shownInScene, aloneView?.members);
   drawInset();
+  drawBackdrop();
   voices.sync(world, heardInScene);
   history_?.draw();
   states?.draw();
@@ -2675,12 +2679,13 @@ function spots(): Spot[] {
   const scale = viewScale();
   const out: Spot[] = [];
   for (const [name, live] of Object.entries(world.entities)) {
-    if (!shownInScene(name)) continue;
+    // What is dulled is still there to be touched.
+    if (!(dulled ? notHidden(name) : shownInScene(name))) continue;
     const at = world.placed[name]!;
     const copy = world.copies[name];
     const label = copy === undefined ? labelOf(name) : `${world.groups[copy.group]!.label ?? copy.group} · ${labelOf(name)}`;
     for (const [component, place] of Object.entries(layout(live.definition, exposedValues(live.entity, live.state), LIBRARY))) {
-      if (aloneView?.members?.has(component) === false || isHidden(live.definition, component)) continue;
+      if ((!dulled && aloneView?.members?.has(component) === false) || isHidden(live.definition, component)) continue;
       const on = { x: centre.x + (at.x + place.x) * scale, y: centre.y + (at.y + place.y) * scale, reach: place.reach * scale };
       const oval = ovalAt(live, component, place, { ...on, angle: place.angle, scale: place.scale * scale });
       out.push({ entity: name, component, label, kind: live.definition.components?.[component]?.kind ?? "", ...on, ...(oval === undefined ? {} : { oval }) });
@@ -2856,8 +2861,8 @@ focusBar = attachFocus({
   preview: (choices) => previews.show(...inSmall(choices, false)),
   thumbs: (pictures) => (toDraw = pictures),
   blending: () => {
-    if (inScene) return;
-    inScene = true;
+    if (scopeChoice === "scene") return;
+    scopeChoice = "scene";
     needsDraw = true;
   },
   parts: {
@@ -3923,6 +3928,9 @@ let aloneNow: Shown | undefined;
 let aloneView: (Shown & { readonly x: number; readonly y: number; readonly scale: number }) | undefined;
 /** The switch: whether the scene shows round the part. Off again for every other part; on as the page opens, on the scene. */
 let inScene = true;
+/** What the switch was last pressed to, for what is chosen now; and whether the rest of the scene shows dulled behind it. */
+let scopeChoice: "alone" | "scene" | undefined;
+let dulled = false;
 /** Whether the view is fitted to the part, rather than the canvas as it is. Off again for every other part. */
 let fitted = false;
 /** Whether Edit has shown yet. */
@@ -3934,7 +3942,7 @@ let aloneBox: { readonly of: string; readonly at: { readonly x: number; readonly
 const scopeSwitch = document.querySelector<HTMLElement>("#sceneScope")!;
 for (const button of scopeSwitch.querySelectorAll("button")) {
   button.addEventListener("click", () => {
-    inScene = button.dataset.scope === "scene";
+    scopeChoice = button.dataset.scope === "scene" ? "scene" : "alone";
     needsDraw = true;
   });
 }
@@ -3970,7 +3978,11 @@ function watchAlone(): boolean {
   const places = on ? layout(live.definition, exposedValues(live.entity, live.state), LIBRARY) : {};
   const now = on ? shownAlone(live, places) : aloneNow;
   // Another part: by itself again, but for what the page opens on.
-  if (now?.id !== aloneNow?.id) [inScene, fitted] = [!aloneSeen, false];
+  if (now?.id !== aloneNow?.id) [scopeChoice, fitted] = [aloneSeen ? undefined : "scene", false];
+  // Going through the list, what is chosen is in the scene with the rest dulled; its values worked on, it is alone. The switch says otherwise until something else is chosen.
+  const want = scopeChoice ?? (focusBar?.viewing === true ? "alone" : "dulled");
+  inScene = want === "scene";
+  dulled = want === "dulled";
   aloneSeen ||= on;
   aloneNow = now;
   // A drag on the scene is measured in the view it began in.
@@ -3979,7 +3991,7 @@ function watchAlone(): boolean {
   scopeSwitch.hidden = !on || now === undefined;
   fitButton.hidden = aloneView === undefined;
   fitButton.setAttribute("aria-pressed", String(fitted));
-  for (const button of scopeSwitch.querySelectorAll("button")) button.setAttribute("aria-pressed", String((button.dataset.scope === "scene") === inScene));
+  for (const button of scopeSwitch.querySelectorAll("button")) button.setAttribute("aria-pressed", String((button.dataset.scope === "scene") === (inScene || dulled)));
   if ((before === undefined) !== (aloneView === undefined)) placeEffectsButton();
   return before !== undefined || aloneView !== undefined;
 }
@@ -4129,6 +4141,12 @@ function playedFrame(): Frame {
 }
 const insetFrame = document.querySelector<HTMLElement>("#sceneInset")!;
 const insetPart = insetFrame.querySelector("i")!;
+/** The whole scene behind what is chosen, dulled, while the list is gone through: it is seen where it is among the rest. */
+function drawBackdrop(): void {
+  if (aloneView === undefined || !dulled || fitted) return backdrop.hide();
+  const view = { left: camera.left, top: -camera.top, width: camera.right - camera.left, height: camera.top - camera.bottom };
+  backdrop.show(renderer, world, notHidden, view, view, canvas.width, drawing.lit);
+}
 /** The canvas in small, in the scene's corner while the view is fitted to a part, the part ringed on it. */
 function drawInset(): void {
   insetFrame.hidden = aloneView === undefined || !fitted;

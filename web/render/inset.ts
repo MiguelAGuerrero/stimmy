@@ -28,7 +28,8 @@ export interface Inset {
   hide(): void;
 }
 
-export function createInset(stage: THREE.Scene): Inset {
+/** `behind`: under every shape, and as bright as `dim` of what it is (the rest of the scene, dulled, behind what is chosen: main.ts, drawBackdrop). */
+export function createInset(stage: THREE.Scene, behind?: { readonly dim: number }): Inset {
   const own = new THREE.Scene();
   const drawing = drawScene(own);
   const camera = new THREE.OrthographicCamera();
@@ -39,7 +40,8 @@ export function createInset(stage: THREE.Scene): Inset {
   card.frustumCulled = false;
   let layers: Layers | undefined;
   // Over every shape.
-  card.renderOrder = 1;
+  card.renderOrder = behind === undefined ? 1 : -1;
+  if (behind !== undefined) material.color.setScalar(behind.dim);
   card.visible = false;
   stage.add(card);
   return {

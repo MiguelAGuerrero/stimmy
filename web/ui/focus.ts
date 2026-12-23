@@ -186,6 +186,8 @@ export interface FocusBar {
   linked(property: string): void;
   /** The component All properties is on: what is chosen; undefined for a whole entity. */
   readonly scope: string | undefined;
+  /** Whether a view of what is chosen is open: its values worked on, rather than the list gone through. */
+  readonly viewing: boolean;
   /** Fill `into` with the trail and the siblings, as All properties shows them: `leave` is called as a crumb goes back to the bar. */
   trail(into: HTMLElement, leave: () => void): void;
   /** Up to the scene, the top of the hierarchy. */
@@ -2422,6 +2424,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get scope() {
       return scope;
+    },
+    get viewing() {
+      return opened !== undefined;
     },
     trail(into, leave) {
       const strip = into.querySelector<HTMLElement>(".focus-beside") ?? el("div", "focus-beside scroll-x");

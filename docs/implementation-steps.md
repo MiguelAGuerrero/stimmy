@@ -3696,6 +3696,13 @@ Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emu
 - A level that shows values and no list (a shape, a view gone into) had only the drawer's swipe, which did nothing until the finger lifted. The drawer's body follows the finger there as the list does (`aside` in `web/ui/focus.ts`), less far where there is nowhere to go, goes off the way it was dragged past 24px, and what is next comes in from the other side.
 - Checked in a headless browser emulating a phone: Garden, into wheel, flower and spoke, dragged back out and in again. Not tried on a real phone.
 
+### Step 284: what is chosen in the scene with the rest dulled, and alone while its values are worked on (the owner: "when you select a component, every other component on the canvas is dulled out, and I like that as a default view. And the alone view can be something that is performed when you are editing the properties")
+
+- Choosing a thing showed it alone, everything else gone, until In scene was pressed. Going through the list now shows it where it is, the rest of the scene behind it at a quarter of its light: the scene drawn whole, off screen, and laid under what is chosen as one picture (`createInset(stage, { dim })` in `web/render/inset.ts`, `drawBackdrop` in `web/main.ts`). What is dulled is still touched to choose it (`spots`).
+- With a view of its values open (a tab: `FocusBar.viewing`) it is alone, as before. The switch says otherwise, Alone or In scene (the whole scene, nothing dulled), until something else is chosen (`scopeChoice`, `dulled` in `watchAlone`).
+- The dulled picture is the scene as drawn without the scene's own effects on it, and a light (a glow, which adds) is dulled less to the eye than a body.
+- Checked in a headless browser emulating a phone: Garden, the wheel's flower in the list (the sky dulled), Transform opened (alone), In scene (whole), a touch on the dulled sky (chosen). Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
