@@ -2,7 +2,8 @@
 // same at every level of a group and on every shape.
 //
 //   the row    its name, its slider, its number, and a link button
-//   picking    the button pressed: the motions that suit it, as chips, under it
+//   picking    the button pressed: what could move it, under it, as chips or the
+//              page's own strip of them (the tray)
 //   linked     each motion that moves it, under it: how far, and unlink
 //   ago        a link reads what drives it as it was, up to 2 seconds ago: a row
 //              under it while it does, or while its amount is being linked
@@ -44,6 +45,8 @@ export interface RowLinks {
   /** What else moves it (a mapping, a parameter), by name. */
   readonly others: (property: string) => readonly string[];
   readonly motions: (property: string) => readonly RowMotion[];
+  /** What could move it as one strip to put under its row (the tray), in place of `motions` as chips. */
+  readonly strip?: (property: string) => HTMLElement;
   /** The colour of the driver in hand, when it could move this property. */
   readonly armed: (property: string) => string | undefined;
   /** Link the motion `key` to it, or with none the driver in hand. */
@@ -200,6 +203,7 @@ function linkButton(key: string, label: string, links: RowLinks, picking: Pickin
   button.setAttribute("aria-expanded", String(open));
   button.addEventListener("click", () => picking.set(open ? undefined : key));
   if (!open) return { button };
+  if (links.strip !== undefined) return { button, chips: links.strip(key) };
   const chips = el("div", "row-motions");
   for (const motion of links.motions(key)) {
     const chip = el("button", "focus-chip row-motion", icon(motion.icon), motion.label);

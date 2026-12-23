@@ -56,7 +56,7 @@ import { stacked } from "./stacking.ts";
 import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, icon, type IconName } from "./icons.ts";
-import { linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
+import { amountOf, linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { playedIn, withMotion } from "../parts.ts";
 import { fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
@@ -190,7 +190,7 @@ export interface FocusBar {
   pick(component: string): boolean;
   /** Link what a handle on the scene does, once it is tapped: one property's motions are opened; of several, it asks which. */
   ask(properties?: readonly string[]): void;
-  /** The property whose motions are open, waiting for one: the tray may give it. */
+  /** The property whose motions are open, waiting for one: the tray under its row gives it. */
   readonly picking: string | undefined;
   /** Something was linked: what was waiting for it waits no more, and what it moves is brought into view. */
   linked(property: string): void;
@@ -306,7 +306,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   })();
   let height: Height = HEIGHTS.find((it) => it === kept) ?? "mid";
   /** Each value a control in a list, where the drawer is at its highest; told as it is dragged, by which height it is nearer. */
-  let rich = height === "high";
+  let rich = false;
+  /** The page runs: before that, what a drawer at its highest draws reads what the page has not made yet. */
+  let begun = false;
   const grab = el("button", "focus-grab");
   grab.type = "button";
   grab.setAttribute("aria-label", "Drawer height");
@@ -329,6 +331,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const enrich = (to: boolean) => {
     if (to === rich) return;
     rich = to;
+    // A row waiting for a motion in the list is still the one waiting among the tiles: gone into.
+    if (!to && picked !== undefined) valued ??= amountOf(picked)?.property ?? picked;
     draw();
     // What it holds changes into the other, not at a stroke.
     body.animate([{ opacity: 0, transform: `translateY(${to ? 10 : -10}px)` }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
@@ -1075,13 +1079,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     set: (property: string | undefined) => {
       picked = property;
       asking = undefined;
+      // At its lowest the drawer has no room for a row, nor for what could move it.
+      if (property !== undefined && height === "low" && grab.offsetParent !== null) settle("mid", element.getBoundingClientRect().height);
       draw();
       showRow(property);
-      // The page shows what could move it (the tray), or puts it away.
+      const under = property === undefined ? null : body.querySelector<HTMLElement>(".tray");
+      if (under !== null) reveal(under);
       hooks.moved(focus);
     },
   };
-  /** The same for a row: what could move it is asked for by its link button, and offered over the scene (the tray), never here. */
+  /** The same for a row: what could move it is asked for by its link button, and offered right under it (the tray). */
   const pickingOf = (_property: string): Picking => picking;
   /** A property's row in view, its section and then its value opened. */
   const showRow = (property: string | undefined) => {
@@ -1089,9 +1096,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (row === undefined) return;
     const its = opened === ALL ? { name: ALL } : sections.find(({ element: it }) => it.contains(row.element)) ?? (rows.includes(row) ? { name: opened } : undefined);
     if (its === undefined) return;
-    if (its.name !== opened || valued !== property) {
+    // In a list of every value it stays where it is: what could move it opens under it.
+    const alone = rich && valued === undefined ? undefined : property;
+    if (its.name !== opened || valued !== alone) {
       opened = its.name;
-      valued = property;
+      valued = alone;
       draw();
     }
     // Drawn again, it is another row.
@@ -2783,6 +2792,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       visit(roots()[0]!);
     },
     tick(values) {
+      if (!begun) {
+        begun = true;
+        enrich(height === "high");
+      }
       for (const row of rows) {
         const value = row.now === undefined ? undefined : values[row.property];
         if (value === undefined) continue;

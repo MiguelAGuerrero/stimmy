@@ -35,7 +35,7 @@ import { behavioursOn } from "./ui/behaviours.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
 import { createStates, STATE_COLOUR, withoutState, withState, type States } from "./ui/states.ts";
-import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
+import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
@@ -279,8 +279,8 @@ useInputs(world.inputs);
 let selected = Object.keys(world.entities).find((name) => name !== world.root) ?? Object.keys(world.entities)[0]!;
 /** The focus bar under the scene (ui/focus.ts): made once the scene view is; what a touch in Edit chooses. */
 let focusBar: FocusBar | undefined;
-/** The tray of drivers under the scene, made last: the focus bar reads what is in hand. */
-let tray: ReturnType<typeof attachTray> | undefined;
+/** The tray of drivers, made last: the focus bar reads what is in hand. */
+let tray: ReturnType<typeof createTray> | undefined;
 // The selected entity as it runs, for the debug panel; refreshed when it is
 // rebuilt or another is selected.
 let entity = world.entities[selected]!.entity;
@@ -1038,6 +1038,7 @@ function showPanels(): void {
     ...(tray?.current === undefined ? {} : { linking: { label: tray.current.label, link: (component: string, property?: string) => linkTo(name, [{ component, ...(property === undefined ? {} : { property }) }]) } }),
     armed: lanesArmed.entity === name ? lanesArmed.targets : [],
     arm: (targets) => armLanes(name, targets),
+    ...(tray === undefined ? {} : { strip: tray.under }),
     registry: LIBRARY,
     remove: (component) => removeComponent(name, component),
     change: (definition, racks) => {
@@ -1825,7 +1826,7 @@ function drawGuides(): void {
     const [x, y] = xy(spot);
     return svg("circle", { cx: x, cy: y, class: className, r: className === "first" ? "2.25" : "1.5" });
   };
-  /** A handle never out of sight: held within the scene, clear of its edges and of the tray along its foot. */
+  /** A handle never out of sight: held within the scene, clear of its edges and of what is along its foot. */
   const view = sceneView.getBoundingClientRect();
   const over = bar?.getBoundingClientRect();
   const column = focusBar === undefined || !focusBar.actions.isConnected || focusBar.actions.lastElementChild === null ? undefined : { right: focusBar.actions.getBoundingClientRect().right, bottom: focusBar.actions.lastElementChild.getBoundingClientRect().bottom, height: focusBar.actions.offsetHeight };
@@ -2703,7 +2704,7 @@ function markSelection(): void {
   placeFocus();
   focusBar?.tick(world.entities[selected]!.state.values);
   drawGuides();
-  placeTray();
+  placeOver();
   placeEdge();
   markPointed();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
@@ -2774,7 +2775,7 @@ pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
     showPanels();
     needsDraw = true;
   },
-  through: (target) => tray?.element.contains(target) === true || (tray?.current !== undefined && target instanceof Element && target.hasAttribute("data-box") && target.getAttribute("data-box") !== "move"),
+  through: (target) => tray?.current !== undefined && target instanceof Element && target.hasAttribute("data-box") && target.getAttribute("data-box") !== "move",
   bottom: () => {
     const box = canvas.getBoundingClientRect();
     const drawer = shell.covering();
@@ -2782,9 +2783,10 @@ pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
   },
 });
 
-// The tray (ui/tray.ts, docs/mockups/links.html): in Edit, every driver in a
-// strip under the scene. A chip arms it; a touch on a shape, or on a property
-// row in the Inspector, links it (ui/links.ts), and a toast says what was made.
+// The tray (ui/tray.ts, docs/mockups/links.html): every driver in a strip under
+// the row whose link was pressed; a chip links it (ui/links.ts), and a toast
+// says what was made. One picked up from History or States is in hand instead:
+// a touch on a shape, or on a property's row, links it.
 const sceneView = document.querySelector<HTMLElement>("#sceneView")!;
 const colourPad = attachColourPad();
 
@@ -2965,8 +2967,7 @@ focusBar = attachFocus({
     history.last = 0;
     say(text);
   },
-  // Opened with the drawer at its highest, the bar asks as it is made, before the page below is: shown once it is.
-  preview: (choices) => (focusBar === undefined ? queueMicrotask(() => previews.show(...inSmall(choices, false))) : previews.show(...inSmall(choices, false))),
+  preview: (choices) => previews.show(...inSmall(choices, false)),
   thumbs: (pictures) => (toDraw = pictures),
   blending: () => {
     if (scopeChoice === "scene") return;
@@ -2998,7 +2999,7 @@ focusBar = attachFocus({
   },
   // Made below, with the tray.
   get links() {
-    return rowLinks;
+    return barLinks;
   },
   openAll: () => {
     if (phone.matches) shell.open("inspector");
@@ -3427,6 +3428,8 @@ const propertyAmounts = amountsLinked((key) => {
   const tag = knob === undefined ? undefined : linksOn(live.definition, live.racks, knob).find((t) => t.rack === found!.tag);
   return tag === undefined ? undefined : { rack: tag.rack, at: { to: knob!.channels ?? [knob!.property] }, amount: tag.amount, span: tag.mixes ? 1 : amountSpan(knob!, tag.amount), mixes: tag.mixes };
 }, (key) => focusBar?.linked(amountOf(key)!.property));
+/** The same for the focus bar's rows, each with the tray under it once its link is pressed. */
+const barLinks: RowLinks = { ...rowLinks, strip: (key) => tray!.under(key), amounts: { ...propertyAmounts, strip: (key) => tray!.under(key) } };
 /** What of `use`'s says a copy on another entity keeps: those of the scene's inputs, as the entity's motions stay with it. */
 function copiedAdds(use: BehaviourUse): { adds?: BehaviourUse["adds"] } {
   const adds = Object.fromEntries(Object.entries(use.adds ?? {}).map(([port, list]) => [port, list.filter((add) => !add.from.includes(".")).map(({ by: _, ...add }) => add)]).filter(([, list]) => list!.length > 0));
@@ -3853,11 +3856,17 @@ function ownTools(key: string): Pick<Aim, "rename" | "remove"> {
     },
   };
 }
-tray = attachTray(sceneView, {
-  // With a value waiting to be linked, the other values that could move it too.
+tray = createTray({
+  // With a value waiting to be linked, only what does something there, the other values that could move it among them.
   chips: () => {
     const waiting = focusBar?.picking;
-    return waiting === undefined || amountOf(waiting) !== undefined ? trayChips() : [...trayChips(), ...valueChips(waiting)];
+    if (waiting === undefined) return trayChips();
+    if (amountOf(waiting) !== undefined) {
+      const able = new Set(propertyAmounts.motions(waiting).map(({ key }) => key));
+      return trayChips().filter(({ key }) => able.has(key));
+    }
+    const live = world.entities[selected]!;
+    return [...trayChips(), ...valueChips(waiting)].filter(({ driver }) => reaches(live, driver, waiting));
   },
   armed: (armed) => {
     armedFrom = selected;
@@ -3877,7 +3886,6 @@ tray = attachTray(sceneView, {
       const refused = linkTo(entity, lanesArmed.targets, armed);
       if (refused !== undefined) say(refused);
       lanesArmed = { entity: "", targets: [] };
-      tray!.element.classList.remove("answering");
       tray!.disarm();
       pickControl?.aim(undefined);
       showPanels();
@@ -3916,7 +3924,6 @@ tray = attachTray(sceneView, {
 function armLanes(entity: string, targets: readonly ArmTarget[]): void {
   lanesArmed = { entity, targets };
   const on = targets.length > 0;
-  tray?.element.classList.toggle("answering", on);
   if (on) tray?.disarm();
   const live = world.entities[entity];
   const named = (target: ArmTarget) => (target.property === undefined || live === undefined ? (live === undefined ? target.component : groupLabel(live, target.component)) : propertyLabel(live, target.property));
@@ -3931,28 +3938,20 @@ function armLanes(entity: string, targets: readonly ArmTarget[]): void {
   });
   showPanels();
 }
-/** Keep the tray above any drawer over the scene. */
-let trayAt = "";
-function placeTray(): void {
+/** Keep what is over the scene above any drawer, and put down what is in hand once the scene is not being edited. */
+let liftedAt = "";
+function placeOver(): void {
   const box = sceneView.getBoundingClientRect();
   const drawer = shell.covering();
   const lift = drawer === undefined ? 0 : Math.max(box.bottom - drawer.top, 0);
   const shown = shell.mode === "edit" && shell.showing("scene") && !previewed();
-  const choosing = focusBar?.choosing === true;
-  // Out of the way until something is to be linked: a value's link pressed, lanes armed, or a driver in hand.
-  const waiting = focusBar?.picking;
-  const wanted = waiting !== undefined || lanesArmed.targets.length > 0 || tray!.current !== undefined;
   sceneView.classList.toggle("listening", listening());
-  const key = `${Math.round(lift)} ${shown} ${choosing} ${wanted} ${waiting}`;
-  if (key === trayAt) return;
-  trayAt = key;
-  if (wanted) tray!.render();
-  tray!.element.style.bottom = `${lift}px`;
+  const key = `${Math.round(lift)} ${shown}`;
+  if (key === liftedAt) return;
+  liftedAt = key;
   // The view's tools and the column of actions stay clear of a drawer over the scene too (web/index.html, --lift).
   sceneView.style.setProperty("--lift", `${lift}px`);
-  // The choices of an action on the canvas are where the tray is.
-  if (focusBar !== undefined) focusBar.choices.style.bottom = tray!.element.style.bottom;
-  tray!.element.hidden = !shown || choosing || !wanted;
+  if (focusBar !== undefined) focusBar.choices.style.bottom = `${lift}px`;
   if (!shown) {
     tray!.disarm();
     if (lanesArmed.targets.length > 0) setTimeout(() => armLanes("", []));
@@ -4227,7 +4226,7 @@ const panTouches = new Map<number, { x: number; y: number }>();
 sceneView.addEventListener("pointerdown", (event) => {
   if (!panning || shell.mode !== "edit" || previewed()) return;
   // The controls over the scene are still pressed; the scene, and the handles on it, are not.
-  if (event.target instanceof Element && event.target.closest(".canvas-views, #sceneTools, #sceneBare, #sceneScope, #sceneFit, #effectsShown, .canvas-actions, .canvas-choices, .tray") !== null) return;
+  if (event.target instanceof Element && event.target.closest(".canvas-views, #sceneTools, #sceneBare, #sceneScope, #sceneFit, #effectsShown, .canvas-actions, .canvas-choices") !== null) return;
   event.stopPropagation();
   event.preventDefault();
   panTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -4376,7 +4375,7 @@ function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonl
 /** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
 function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {
   const placed = world.placed[selected]!;
-  // The room: clear of the notch and the switch, of the tray along the foot, and of any drawer; and a margin its handles fit in.
+  // The room: clear of the notch and the switch, of the tools along the foot, and of any drawer; and a margin its handles fit in.
   const view = canvas.getBoundingClientRect();
   // The notch counts only as far as it reaches into the view: on a phone the bar over the scene is clear of it already.
   const safe = Math.max(parseFloat(getComputedStyle(document.querySelector("#safeArea")!).paddingTop) - view.top, 0);
@@ -4534,7 +4533,6 @@ function select(name: string): void {
   // Lanes are armed on one entity: choosing another puts them down.
   if (lanesArmed.targets.length > 0 && lanesArmed.entity !== name) {
     lanesArmed = { entity: "", targets: [] };
-    tray?.element.classList.remove("answering");
     pickControl?.aim(undefined);
   }
   entity = world.entities[name]!.entity;

@@ -1,6 +1,6 @@
 // What can be done to what is chosen, on the canvas (docs/mockups/fixed-drawer.html):
 // a column of actions at its left edge, always in the same place, and the
-// choices of the one pressed in a strip along its foot, where the tray is.
+// choices of the one pressed in a strip along its foot.
 // The drawer keeps to values. Only DOM: which actions there are, and what one
 // does, is the focus bar's (web/ui/focus.ts).
 
