@@ -63,6 +63,7 @@
   .tile small { color: var(--dim); display: block; font-size: 11px; } .tile b { font-size: 15px; }
   .row { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 10px; margin-bottom: 6px; }
   .row em { width: 28px; height: 28px; background: #a8c4f5; border-radius: 4px; }
+  .chips { display: flex; gap: 8px; } .chip { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 18px; background: #1c2150; } .plus { width: 38px; height: 38px; display: grid; place-items: center; border: 1px dashed var(--line2); border-radius: 19px; color: var(--accent); }
   .tabs { flex: none; height: 56px; display: flex; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; }
   .tabs span { flex: 1; display: grid; place-items: center; } .tabs span:first-child { color: var(--text); box-shadow: inset 0 2px var(--accent); }
   [hidden] { display: none !important; }
@@ -94,7 +95,6 @@
 </div>
 <script>
 const ICON = {
-  Parts: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   Layer: '<path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/>',
   Transform: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
   Shape: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>',
@@ -111,16 +111,16 @@ const VALUES = {
   All: [["turn", "0"], ["scale", "1"], ["sides", "4"], ["fill", "#a8c4f5"], ["opacity", "1"], ["stroke", "0"], ["round", "0"], ["count", "0"]],
 };
 const phone = document.querySelector(".phone");
-let way = "edge", open = "Parts";
+// A shape holds nothing to list: its drawer opens on its values, the first view, and there is no list and no plus.
+let way = "edge", open = "Transform";
 function draw() {
   phone.dataset.way = way;
   const today = way === "today";
   document.querySelector("#bar").hidden = !today;
   document.querySelector("#tools").hidden = today;
   document.querySelector("#drawerViews").hidden = today;
-  const names = today ? Object.keys(ICON).filter((n) => n !== "Parts") : Object.keys(ICON);
-  if (today && open === "Parts") open = "";
-  if (!today && open === "") open = "Parts";
+  const names = Object.keys(ICON);
+  if (!today && open === "") open = "Transform";
   const make = (into, tab) => into.replaceChildren(...names.map((name) => {
     const b = document.createElement("button");
     b.innerHTML = `<svg viewBox="0 0 24 24">${ICON[name]}</svg><small>${name}</small>`;
@@ -135,13 +135,14 @@ function draw() {
   const body = document.querySelector("#body");
   const values = VALUES[open];
   body.innerHTML = values === undefined
-    ? '<div class="row"><em></em>square 2</div>'
+    ? '<div class="chips"><span class="chip">square 2</span><span class="plus">+</span></div>'
     : `<div class="tiles">${values.map(([n, v]) => `<div class="tile"><small>${n}</small><b>${v}</b></div>`).join("")}</div>`;
   const trail = document.querySelector(".trail");
   trail.innerHTML = `<i>‹</i> Scene 1 <i>›</i> cells ×4 <i>›</i> ${today && open ? `square 2 <i>›</i> <b>${open}</b>` : "<b>square 2</b>"}`;
 }
 for (const b of document.querySelectorAll(".pick button")) b.addEventListener("click", () => {
   way = b.dataset.way;
+  if (way === "today") open = "";
   for (const o of document.querySelectorAll(".pick button")) o.setAttribute("aria-pressed", String(o === b));
   draw();
 });
