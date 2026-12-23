@@ -48,8 +48,17 @@
   .rows { display: none; flex-direction: column; }
   .drawer.full .tiles { display: none; } .drawer.full .rows { display: flex; }
   .rows h4 { margin: 10px 0 2px; font-size: 11px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; }
-  .row { display: grid; grid-template-columns: 64px 1fr 48px; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: 96px 1fr 52px; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); }
   .row > small { color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 5px; } .row > small i { width: 8px; height: 8px; border-radius: 50%; }
+  .row > .name { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+  .row .name button { border: 0; background: none; color: var(--dim); font: inherit; font-size: 12px; padding: 4px 0; display: flex; align-items: center; gap: 5px; }
+  .row .name button[aria-pressed="true"] { color: #fff; }
+  .row .name button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; opacity: 0.7; }
+  .row .name .amount { border: 1px solid currentColor; border-radius: 12px; font-size: 11px; height: 24px; padding: 0 7px; touch-action: none; cursor: ew-resize; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .row > b input { width: 100%; background: #1c1f30; border: 1px solid var(--accent); border-radius: 6px; color: #fff; font: inherit; text-align: right; padding: 2px 4px; }
+  .fillpad { position: relative; height: 96px; border-radius: 10px; border: 1px solid var(--line2); touch-action: none; overflow: hidden; background: linear-gradient(to top, #000a, transparent 55%, #fffc), linear-gradient(90deg, hsl(0 80% 60%), hsl(60 80% 60%), hsl(120 80% 60%), hsl(180 80% 60%), hsl(240 80% 60%), hsl(300 80% 60%), hsl(359 80% 60%)); }
+  .fillpad u { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 1px #0008; }
+  .row > b .sw { display: inline-block; width: 24px; height: 24px; border-radius: 6px; border: 1px solid #ffffff44; vertical-align: middle; }
   .row > b { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
   .track { position: relative; height: 28px; border-radius: 14px; background: #1c1f30; border: 1px solid var(--line2); touch-action: none; overflow: hidden; }
   .track > i { position: absolute; left: 0; top: 0; bottom: 0; background: #8d9bff55; }
@@ -93,7 +102,7 @@
 </div>
 <script>
 // A shape, and the handles of one view at a time on it. The drawer is the trail and the tabs, until it is swiped up to its values.
-const SHAPE = { x: 0, y: -40, size: 120, turn: 0, scale: 1, round: 0, sides: 4, hue: 215, light: 0.8, opacity: 1, stroke: 0, shadow: 0 };
+const SHAPE = { blend: "normal", clip: "off", mask: "off",  x: 0, y: -40, size: 120, turn: 0, scale: 1, round: 0, sides: 4, hue: 215, light: 0.8, opacity: 1, stroke: 0, shadow: 0 };
 const GROUP = { order: "from here", x: 0, y: -10, turn: 0, scale: 1, columns: 2, rows: 2, gap: 12, cell: 64, ox: -40, oy: -40, reach: 0.6 };
 let S = SHAPE, level = "shape";
 const VIEWS = { shape: ["Transform", "Shape", "Appearance", "All"], group: ["Transform", "Layout", "Played", "States", "All"] };
@@ -147,7 +156,7 @@ const DRIVERS = {
   spins: { colour: "#7be0c3", at: (t) => (t / 4) % 1 },
   tap: { colour: "#ff7ad9", at: (t) => Math.exp(-(t - tapped) * 3) },
 };
-const RANGE = { columns: 2, rows: 2, gap: 24, reach: 0.4,  across: 60, turn: 90, scale: 0.5, round: 0.6, size: 50, sides: 3, hue: 120, opacity: -0.7, stroke: 10, shadow: 18 };
+const RANGE = { light: -0.3,  columns: 2, rows: 2, gap: 24, reach: 0.4,  across: 60, turn: 90, scale: 0.5, round: 0.6, size: 50, sides: 3, hue: 120, opacity: -0.7, stroke: 10, shadow: 18 };
 const LINKS = { shape: {}, group: {} };
 let links = LINKS.shape;
 let picked, choosing = false, dragging = false, tapped = -10;
@@ -197,7 +206,7 @@ function bubble() {
   if (picked === undefined) return;
   const name = document.createElement("small"); name.textContent = picked === "hue" ? "fill" : picked;
   const link = document.createElement("button"); link.innerHTML = CHAIN; link.setAttribute("aria-label", "Link"); link.setAttribute("aria-pressed", String(choosing));
-  link.addEventListener("click", () => { choosing = !choosing; bubble(); });
+  link.classList.add("link"); link.addEventListener("click", () => { choosing = !choosing; bubble(); });
   b.append(name, link);
   const linked = links[picked];
   if (linked !== undefined) {
@@ -217,9 +226,10 @@ function bubble() {
   for (const [driver, { colour }] of Object.entries(DRIVERS)) {
     const it = document.createElement("button"); it.innerHTML = `<i style="background:${colour}"></i>${driver}`;
     it.setAttribute("aria-pressed", String(linked?.driver === driver)); it.style.color = linked?.driver === driver ? colour : "";
-    it.addEventListener("click", () => { links[picked] = { driver, amount: linked?.amount ?? 0.5 }; choosing = false; bubble(); draw(); });
+    it.addEventListener("click", () => { links[picked] = { driver, amount: linked?.amount ?? 0.5 }; choosing = false; if (snap === 2) picked = undefined; bubble(); rows(); draw(); });
     tray.append(it);
   }
+  if (linked !== undefined && snap === 2) { const off = document.createElement("button"); off.textContent = "×"; off.setAttribute("aria-label", "Unlink"); off.addEventListener("click", () => { delete links[picked]; picked = undefined; choosing = false; bubble(); rows(); draw(); }); tray.append(off); }
 }
 /** The bubble kept by its handle, and each linked handle in its driver's colour. */
 function place() {
@@ -234,7 +244,7 @@ function place() {
   const b = document.querySelector("#bubble");
   if (picked === undefined) return;
   const at = stage.querySelector(`[data-prop="${picked}"]`);
-  if (at === null) { picked = undefined; choosing = false; return bubble(); }
+  if (at === null || snap === 2) { if (snap === 2) { b.hidden = true; return; } picked = undefined; choosing = false; return bubble(); }
   const [r, box] = [at.getBoundingClientRect(), stage.getBoundingClientRect()];
   const top = r.top - box.top - 48;
   b.style.left = `${Math.max(6, Math.min(box.width - b.offsetWidth - 6, r.left - box.left + r.width / 2 - b.offsetWidth / 2))}px`;
@@ -327,7 +337,7 @@ function drawn() {
   const g = el("g", { transform: `translate(${cx + S.x} ${cy + S.y}) rotate(${S.turn})` });
   if (S.shadow > 0) { const sh = outline(half, S.round, S.sides); sh.setAttribute("fill", "#000"); sh.setAttribute("opacity", "0.6"); sh.setAttribute("transform", `translate(${S.shadow} ${S.shadow})`); sh.setAttribute("filter", "blur(4px)"); g.append(sh); }
   const body = outline(half, S.round, S.sides);
-  body.setAttribute("fill", colour()); body.setAttribute("opacity", S.opacity);
+  body.setAttribute("fill", colour()); body.setAttribute("opacity", S.opacity); body.style.mixBlendMode = S.blend;
   if (S.stroke > 0) { body.setAttribute("stroke", "#fff"); body.setAttribute("stroke-width", S.stroke); }
   g.append(body);
   stage.append(g);
@@ -436,11 +446,31 @@ window.addEventListener("pointerup", (e) => {
 // The controls of a view, in a list: each a picture of what it changes.
 const html = (text) => { const t = document.createElement("template"); t.innerHTML = text.trim(); return t.content.firstChild; };
 function row(name, key, control, value) {
-  const it = html(`<div class="row"><small></small><div class="ctl"></div><b></b></div>`);
+  const it = html(`<div class="row"><div class="name"></div><div class="ctl"></div><b></b></div>`);
   const l = links[key];
-  it.children[0].innerHTML = `${l ? `<i style="background:${DRIVERS[l.driver].colour}"></i>` : ""}${name}`;
+  // Its name is its link: pressed, the drivers come up over the list; once linked it wears the driver's colour, with its amount under it.
+  if (key in RANGE) {
+    const link = html(`<button aria-label="Link ${name}">${name}${CHAIN}</button>`);
+    link.setAttribute("aria-pressed", String(picked === key && choosing));
+    if (l) link.style.color = DRIVERS[l.driver].colour;
+    link.addEventListener("click", () => { const on = picked === key && choosing; picked = on ? undefined : key; choosing = !on; bubble(); rows(); });
+    it.children[0].append(link);
+    if (l) {
+      const amount = html(`<button class="amount" aria-label="Amount" style="color:${DRIVERS[l.driver].colour}"></button>`);
+      const sayAmount = () => { amount.textContent = `${l.driver} ${l.amount.toFixed(2)}`; };
+      amount.addEventListener("pointerdown", (event) => {
+        event.preventDefault(); amount.setPointerCapture(event.pointerId);
+        const from = { x: event.clientX, amount: l.amount };
+        const on = (e) => { l.amount = Math.max(-1, Math.min(1, Math.round((from.amount + (e.clientX - from.x) / 120) * 20) / 20)); sayAmount(); };
+        const up = () => { amount.removeEventListener("pointermove", on); amount.removeEventListener("pointerup", up); amount.removeEventListener("pointercancel", up); };
+        amount.addEventListener("pointermove", on); amount.addEventListener("pointerup", up); amount.addEventListener("pointercancel", up);
+      });
+      sayAmount();
+      it.children[0].append(amount);
+    }
+  } else it.children[0].innerHTML = `<button disabled>${name}</button>`;
   it.children[1].append(control);
-  const say = () => { it.children[2].textContent = value(); };
+  const say = () => { const v = value(); if (it.children[2].querySelector("input") === null) it.children[2].innerHTML = v; };
   say();
   return [it, say];
 }
@@ -458,12 +488,22 @@ function slider(name, key, min, max, step, show, background) {
   const [it, say] = row(name, key, track, () => show(S[key]));
   const put = () => { const at = (S[key] - min) / (max - min); track.querySelector("u").style.left = `calc(11px + ${at} * (100% - 22px))`; const f = track.querySelector("i"); if (f) f.style.width = `calc(11px + ${at} * (100% - 22px))`; say(); };
   grabbed(track, (e, box) => { const at = Math.max(0, Math.min(1, (e.clientX - box.left - 11) / (box.width - 22))); S[key] = Math.round((min + at * (max - min)) / step) * step; put(); });
+  // The number itself, typed.
+  it.children[2].addEventListener("click", () => {
+    if (it.children[2].querySelector("input")) return;
+    const input = html(`<input inputmode="decimal" aria-label="${name}">`);
+    input.value = String(Math.round(S[key] * 100) / 100);
+    let over = false;
+    const done = () => { if (over) return; over = true; const v = Number.parseFloat(input.value); input.remove(); if (Number.isFinite(v)) S[key] = Math.max(min, Math.min(max, v)); put(); draw(); };
+    input.addEventListener("change", done); input.addEventListener("blur", done);
+    it.children[2].replaceChildren(input); input.focus(); input.select();
+  });
   put();
   return it;
 }
 function picks(name, key, options, face) {
   const box = html(`<div class="picks"></div>`);
-  const [it, say] = row(name, key, box, () => String(S[key]));
+  const [it, say] = row(name, key, box, () => (typeof options[0] === "string" ? "" : String(S[key])));
   const put = () => { for (const b of box.children) b.setAttribute("aria-pressed", String(String(S[key]) === b.dataset.v)); say(); };
   for (const v of options) { const b = html(`<button data-v="${v}">${face(v)}</button>`); b.addEventListener("click", () => { S[key] = v; put(); draw(); }); box.append(b); }
   put();
@@ -487,10 +527,19 @@ const CONTROLS = {
   },
   Shape: () => [picks("sides", "sides", [3, 4, 5, 6, 7, 8], poly), slider("round", "round", 0, 1, 0.01, (v) => fmt(v)), slider("size", "size", 40, 220, 1, (v) => fmt(v, 0))],
   Appearance: () => [
-    slider("fill", "hue", 0, 359, 1, (v) => `${fmt(v, 0)}°`, "linear-gradient(90deg, hsl(0 80% 65%), hsl(60 80% 65%), hsl(120 80% 65%), hsl(180 80% 65%), hsl(240 80% 65%), hsl(300 80% 65%), hsl(359 80% 65%))"),
-    slider("light", "light", 0.3, 0.95, 0.01, (v) => fmt(v), `linear-gradient(90deg, hsl(${S.hue} 80% 30%), hsl(${S.hue} 80% 95%))`),
+    (() => {
+      // Its colour, one square: across for the hue, up for how light.
+      const pad = html(`<div class="fillpad"><u></u></div>`);
+      const [it, say] = row("fill", "hue", pad, () => `<i class="sw" style="background:${colour()}"></i>`);
+      const put = () => { const u = pad.querySelector("u"); u.style.left = `${(S.hue / 359) * 100}%`; u.style.top = `${(1 - (S.light - 0.3) / 0.65) * 100}%`; u.style.background = colour(); say(); };
+      grabbed(pad, (e, box) => { S.hue = Math.round(Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * 359); S.light = 0.3 + (1 - Math.max(0, Math.min(1, (e.clientY - box.top) / box.height))) * 0.65; put(); });
+      put();
+      return it;
+    })(),
     slider("opacity", "opacity", 0.05, 1, 0.01, (v) => fmt(v), `linear-gradient(90deg, transparent, ${colour()}), repeating-conic-gradient(#333 0 25%, #1c1f30 0 50%) 0 0 / 14px 14px`),
     slider("stroke", "stroke", 0, 16, 1, (v) => fmt(v, 0)), slider("shadow", "shadow", 0, 30, 1, (v) => fmt(v, 0)),
+    picks("blend", "blend", ["normal", "multiply", "screen", "overlay"], (v) => v),
+    picks("clip", "clip", ["off", "on"], (v) => v), picks("mask", "mask", ["off", "on"], (v) => v),
   ],
   Layout: () => {
     // Columns and rows, a small grid: the corner touched is how many.
