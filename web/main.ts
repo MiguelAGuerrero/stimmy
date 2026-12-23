@@ -20,7 +20,7 @@ import { createPace } from "./render/pace.ts";
 import { createHand } from "./ui/hand.ts";
 import { decorateIcons, icon } from "./ui/icons.ts";
 import { withReach } from "./ui/reach.ts";
-import { attachGestures } from "./ui/gestures.ts";
+import { HOLD_AFTER, attachGestures } from "./ui/gestures.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { attachTransport, clock } from "./ui/transport.ts";
@@ -31,11 +31,12 @@ import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { behavioursOn } from "./ui/behaviours.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
+import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
-import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
+import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, looksBack, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
@@ -53,7 +54,7 @@ import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, repla
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
-import { givenBy, inputNames, markWords, SHAPE_COLOURS, useInputs, wordOf } from "./vocabulary.ts";
+import { givenBy, inputNames, isLanding, markWords, SHAPE_COLOURS, useInputs, wordOf } from "./vocabulary.ts";
 import { createActs, soundSource } from "./acts.ts";
 import { parseSoundSource } from "./sources/slices.ts";
 import { attachLooper, type Thing } from "./ui/looper.ts";
@@ -240,6 +241,8 @@ useInputs(world.inputs);
 let selected = Object.keys(world.entities).find((name) => name !== world.root) ?? Object.keys(world.entities)[0]!;
 /** The focus bar under the scene (ui/focus.ts): made once the scene view is; what a touch in Edit chooses. */
 let focusBar: FocusBar | undefined;
+/** The tray of drivers under the scene, made last: the focus bar reads what is in hand. */
+let tray: ReturnType<typeof attachTray> | undefined;
 // The selected entity as it runs, for the debug panel; refreshed when it is
 // rebuilt or another is selected.
 let entity = world.entities[selected]!.entity;
@@ -422,23 +425,35 @@ const looper = attachLooper(looperElement, acts, {
 let inputs: Record<string, Record<string, number>> = {};
 /** What the hand alone gives the selected entity, by input, this frame. */
 const handNow: Record<string, number> = {};
+/** What the chosen entity remembers of its taps and holds; made with the focus bar. */
+let history_: History | undefined;
+/** The entity the history's pad was pressed for. */
+let padOn = "";
 
-/** This frame's signals: aimed at one entity (a slider, a finger, a key) or broadcast (a source, a sound). */
-function signalsNow(): Signal[] {
+/** This frame's signals: aimed at one entity (a slider, a finger, a key) or broadcast (a source, a sound). A `peek` leaves a tap as short as a frame for the step to hear. */
+function signalsNow(peek = false): Signal[] {
   const signals: Signal[] = [];
   for (const [name, live] of Object.entries(world.entities)) {
     for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
     // What it hears: its parameters, and what its feeds read (a tap, a hold).
     for (const input of GESTURES) {
-      const heardBy = (entity: LiveEntity) => givenBy(input).some((one) => entity.hears.includes(one));
+      const heardBy = (entity: LiveEntity) => [...givenBy(input), ...Object.values(wordOf(input)?.lands ?? {})].some((one) => entity.hears.includes(one));
       const root = world.root !== undefined && heardBy(world.entities[world.root]!);
-      if (!heardBy(live) && !root) continue;
-      const holds = hand.read(name, input);
+      // The chosen entity's hand is read whatever it hears: what it remembers shows it (ui/history.ts).
+      if (!heardBy(live) && !root && name !== selected) continue;
+      const holds = hand.read(name, input, peek);
       if (name === selected) handNow[input] = Math.max(0, ...holds.map((hold) => hold.value));
       // The root stands for the whole scene, so it hears a hand anywhere in it.
       const to = root && name !== world.root ? [name, world.root!] : [name];
       if (holds.length === 0) signals.push({ input, value: 0, to });
       for (const { owner, value, place } of holds) signals.push({ input, value, to, by: owner, ...(place === undefined ? {} : { place }) });
+      // A tap gives where it landed: from the middle of what it is on to its edge.
+      const lands = wordOf(input)?.lands;
+      if (lands !== undefined) {
+        const reach = Math.max(reachNow(name), 1);
+        const within = (v: number) => Math.min(1, Math.max(-1, v / reach));
+        for (const { owner, place } of holds) if (place !== undefined) signals.push({ input: lands.across, value: within(place.x), to, by: owner, place }, { input: lands.up, value: within(-place.y), to, by: owner, place });
+      }
       // A drag gives where it is and how fast it goes too, as far as it is strong (a loop fading).
       const path = wordOf(input)?.path;
       if (path !== undefined) for (const { owner, value, place, way } of holds) {
@@ -451,6 +466,19 @@ function signalsNow(): Signal[] {
   for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
   for (const values of soundsNow) for (const [input, value] of Object.entries(values)) signals.push({ input, value });
   return signals;
+}
+/** What the chosen entity is given now of what it remembers, heard by its links or not. */
+function heardNow(signals: readonly Signal[]): { tap: number; hold: number; x: number; y: number } {
+  const { moment, span, lands } = markWords();
+  const now = { tap: 0, hold: 0, x: 0, y: 0 };
+  for (const { input, value, to } of signals) {
+    if (to !== undefined && !to.includes(selected)) continue;
+    if (input === moment) now.tap = Math.max(now.tap, value);
+    else if (input === span) now.hold = Math.max(now.hold, value);
+    else if (input === lands?.across) now.x = value;
+    else if (input === lands?.up) now.y = value;
+  }
+  return now;
 }
 /** What the sounds give this frame, read once per stepped frame. */
 let soundsNow: Record<string, number>[] = [];
@@ -571,11 +599,11 @@ function frame(now: number): void {
   let changed = needsDraw || stepping;
   // Sources and sounds are read below, once the step is known: only aimed signals tell a change here.
   soundsNow = [];
-  const heard = gather(world, signalsNow());
+  const heard = gather(world, signalsNow(true));
   if (JSON.stringify(heard) !== JSON.stringify(inputs)) changed = true;
   inputs = heard;
   // A source that is on changes over time by itself, so never rest while one is.
-  if (sources.some((source) => source.state) || sounds?.active() || looper.active()) changed = true;
+  if (sources.some((source) => source.state) || sounds?.active() || looper.active() || history_?.live() || GESTURES.some((input) => handNow[input]! > 0)) changed = true;
   if (!changed && (resting || isSceneSettled(world))) {
     resting = true;
     // Trails left by what has stopped go on fading; nothing else is done.
@@ -622,6 +650,7 @@ function frame(now: number): void {
   if (watchAlone()) resize();
   drawing.sync(world, shownInScene, aloneView?.members);
   voices.sync(world, heardInScene);
+  history_?.draw();
   hearHint.hidden = !voices.waiting;
   picture.render(stage, camera, rootEffects(), drawing.lit, steps * STEP);
   markSelection();
@@ -653,6 +682,7 @@ function stepOnce(behind: number): void {
   // larger lean wins.
   soundsNow = sounds?.frame(behind) ?? [];
   const signals = signalsNow();
+  history_?.step(heardNow(signals), dt);
   inputs = gather(world, signals);
   // The scene delivers each signal to the entities that listen and it reaches.
   const { events, routed } = stepScene(world, signals, dt);
@@ -2073,6 +2103,40 @@ function cardsUnder(parent: string | undefined): EntityCard[] {
     .filter(([name, live]) => name !== world.root && parents.includes(live.parent) && (world.copies[name]?.lane ?? 0) === 0)
     .map(([name]) => cardOf(name));
 }
+/** The racks of the chosen entity that remember `event`, looking back a while. */
+const rememberingOn = (event: Remembered): [string, BehaviourUse][] =>
+  Object.entries(world.entities[selected]!.definition.racks ?? {}).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && remembers(entry[1].behaviour) === event && looksBack(entry[1].behaviour));
+history_ = createHistory({
+  registry: LIBRARY,
+  within: (event) => {
+    const found = rememberingOn(event)[0]?.[1];
+    return found === undefined ? undefined : typeof found.knobs?.within === "number" ? found.knobs.within : (LIBRARY.expressions![found.behaviour]!.knobs!.within!.default as number);
+  },
+  setWithin: (event, within) => {
+    const racks = Object.fromEntries(rememberingOn(event).map(([name, use]) => [name, { ...use, knobs: { ...use.knobs, within } }]));
+    if (Object.keys(racks).length === 0) return;
+    const { definition } = world.entities[selected]!;
+    const refused = tryRebuild(selected, { definition: { ...definition, racks: { ...definition.racks, ...racks } } });
+    if (refused !== undefined) say(refused);
+  },
+  arm: (expression) => tray?.arm(`motion:${expression}`),
+  armed: () => (tray?.current?.chip.key.startsWith("motion:") === true ? tray.current.chip.key.slice("motion:".length) : undefined),
+  press: pressPad,
+});
+/** The history's pad: a tap of the chosen entity at once, a hold in its place if it stays down, as a finger's (ui/gestures.ts). */
+let padTimer: ReturnType<typeof setTimeout> | undefined;
+function pressPad(down: boolean): void {
+  const { tap, hold } = BINDINGS.touch;
+  clearTimeout(padTimer);
+  if (down) {
+    padOn = selected;
+    hand.set(padOn, tap, "history pad", true, 1, { x: 0, y: 0 });
+    padTimer = setTimeout(() => {
+      hand.set(padOn, tap, "history pad", false);
+      hand.set(padOn, hold, "history pad", true, 1, { x: 0, y: 0 });
+    }, HOLD_AFTER * 1000);
+  } else for (const input of [tap, hold]) hand.set(padOn, input, "history pad", false);
+}
 focusBar = attachFocus({
   registry: LIBRARY,
   definition: () => world.entities[selected]!.definition,
@@ -2120,6 +2184,11 @@ focusBar = attachFocus({
   announce: (text) => say(text),
   remove: (name) => removeComponent(selected, name),
   chooseEntity: (name) => select(name),
+  history: () => {
+    history_!.refresh(selected);
+    requestAnimationFrame(() => history_!.draw());
+    return history_!.element;
+  },
   // Made below, with the tray.
   get links() {
     return rowLinks;
@@ -2322,9 +2391,9 @@ function chooseTouched(hit: Touched): void {
   focusBar.set(steppedInto(from, hit.group, hit.path ?? [], hit.holds === true));
 }
 
-/** The colour of an expression's chip and tag: by its place in the library, one of the person's own as what it was made from. */
+/** The colour of an expression's chip and tag: one that remembers as its event, any other by its place in the library, one of the person's own as what it was made from. */
 const EXPRESSION_COLOURS = ["#7fd3ff", "#b08cff", "#ffc46b", "#ff8c9a", "#6bdfb0", "#ff9f5a", "#7fb0ff", "#ff7a6b", "#c9e265", "#e58cff", "#5fd0c5", "#a8b0c8"];
-const expressionColour = (behaviour: string): string => EXPRESSION_COLOURS[Math.max(0, MOTIONS.indexOf(kindOf(behaviour))) % EXPRESSION_COLOURS.length]!;
+const expressionColour = (behaviour: string): string => MEMORY_COLOURS[remembers(behaviour)!] ?? EXPRESSION_COLOURS[Math.max(0, MOTIONS.indexOf(kindOf(behaviour))) % EXPRESSION_COLOURS.length]!;
 /** What an expression is called, and what a link made of it is named. */
 const expressionLabel = (behaviour: string): string => LIBRARY.expressions?.[behaviour]?.label ?? behaviour;
 /** The sound's word a link hears: its first beat, else its first hold, else a level. */
@@ -2345,9 +2414,10 @@ function trayChips(): TrayChip[] {
   for (const motion of MOTIONS) {
     const expression = LIBRARY.expressions?.[motion];
     if (expression === undefined) continue;
-    chips.push({ key: `motion:${motion}`, label: expressionLabel(motion), icon: expressionIcon(motion), colour: expressionColour(motion), title: expression.about, driver: { kind: "motion", motion }, group: "motion" });
+    chips.push({ key: `motion:${motion}`, label: expressionLabel(motion), icon: expressionIcon(motion), colour: expressionColour(motion), title: expression.about, driver: { kind: "motion", motion, ...(looksBack(motion) ? { within: history_?.within(remembers(motion)!) } : {}) }, group: "motion" });
   }
   for (const input of inputNames()) {
+    if (isLanding(input)) continue;
     const word = wordOf(input)!;
     chips.push({ key: `input:${input}`, label: word.label, icon: shapeIcon(word.shape), colour: SHAPE_COLOURS[word.shape], title: `${input}: ${word.meaning}`, driver: { kind: "input", input, shape: word.shape }, group: "input" });
   }
@@ -2879,7 +2949,6 @@ function ownTools(key: string): Pick<Aim, "rename" | "remove"> {
     },
   };
 }
-let tray: ReturnType<typeof attachTray> | undefined;
 tray = attachTray(sceneView, {
   chips: trayChips,
   armed: (armed) => {

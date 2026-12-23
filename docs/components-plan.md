@@ -193,4 +193,4 @@ This sits with the drill-down Inspector (`docs/mockups/inspector-drill.html`) an
 
 **As built (step 196):** linked knobs. A layout's knobs and a made shape's look can be driven by links; formulas that read them compile to nodes (docs/path-plan.md, stage 2). Counts stay fixed.
 
-**As built (step 225):** straight shapes in the library beside the form's presets: straight line, triangle, square, rectangle, polygon and sharp star. All but the line and the star are one kind, `free`: 3 to 8 corners, each kept as how far it is moved from where an even shape has it (`src/library/corners.ts`), so any corner can be moved and any count is sensible.
+**As built (step 226):** straight shapes in the library beside the form's presets: straight line, triangle, square, rectangle, polygon and sharp star. All but the line and the star are one kind, `free`: 3 to 8 corners, each kept as how far it is moved from where an even shape has it (`src/library/corners.ts`), so any corner can be moved and any count is sensible.

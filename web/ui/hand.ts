@@ -33,8 +33,8 @@ export interface Place {
 export interface Hand {
   /** Owner `owner` starts (`down`) or stops holding `input` of `entity`, with a strength (`value`, 1 unless given), where it landed on it (`place`), and where it is now, for a drag (`way`). */
   set(entity: string, input: string, owner: string, down: boolean, value?: number, place?: Place, way?: Way): void;
-  /** Each owner's hold, or its last since the last read (reading clears that). */
-  read(entity: string, input: string): HandHold[];
+  /** Each owner's hold, or its last since the last read (reading clears that). A `peek` clears nothing: the next read still has it. */
+  read(entity: string, input: string, peek?: boolean): HandHold[];
   /** Is anyone holding it now (for drawing a button as pressed)? */
   isHeld(entity: string, input: string): boolean;
   /** Let go of everything, such as when the window loses focus. */
@@ -62,12 +62,12 @@ export function createHand(): Hand {
         owners.delete(owner);
       }
     },
-    read(entity, input) {
+    read(entity, input, peek = false) {
       const k = key(entity, input);
       // What is still held was latched at least as strong, unless read since.
       const now = new Map(holders.get(k));
       for (const [owner, hold] of latched.get(k) ?? []) now.set(owner, hold);
-      latched.delete(k);
+      if (!peek) latched.delete(k);
       return [...now.values()];
     },
     isHeld(entity, input) {

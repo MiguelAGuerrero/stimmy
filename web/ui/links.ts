@@ -25,11 +25,12 @@ import { LIBRARY as BUILT_IN } from "../../src/library/index.ts";
 import { componentProperties, expandRepeats, inputShape, isBehaviour, isMapping, type BehaviourMove, type BehaviourUse, type EntityDefinition, type MappingUse, type Registry, type Shape } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
 import { wordOf } from "../vocabulary.ts";
+import { remembers } from "./history.ts";
 import { fedBy, givesOf, playedBy, tidied } from "./motion-links.ts";
 
 /** What a tray chip gives. */
 export type Driver =
-  | { readonly kind: "motion"; readonly motion: string; readonly by?: string; /** The shape of `by`. */ readonly shape?: Shape; /** For one of the person's own: what each of its inputs is played by at first (web/library.ts). */ readonly takes?: Readonly<Record<string, Shape>> }
+  | { readonly kind: "motion"; readonly motion: string; readonly by?: string; /** The shape of `by`. */ readonly shape?: Shape; /** For one of the person's own: what each of its inputs is played by at first (web/library.ts). */ readonly takes?: Readonly<Record<string, Shape>>; /** How far back one that remembers looks, in seconds. */ readonly within?: number }
   | { readonly kind: "input"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "sound"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "shared"; readonly rack: string }
@@ -74,6 +75,15 @@ function playedOn(behaviour: string, takes: Readonly<Record<string, Shape | numb
   return ports.find((port) => (takes[port] === "moment") === (shape === "moment")) ?? ports[0];
 }
 
+/** Where the tap that plays a motion lands, for one that remembers it: the inputs that tap's event gives with it. */
+function landing(behaviour: string, fed: Readonly<Record<string, string | number>>): Record<string, string> {
+  const lands = remembers(behaviour) === "tap" && typeof fed.tap === "string" ? wordOf(fed.tap)?.lands : undefined;
+  const inputs = BUILT_IN.expressions?.[kindOf(behaviour)]?.inputs ?? {};
+  return lands === undefined ? {} : { ...("x" in inputs ? { x: lands.across } : {}), ...("y" in inputs ? { y: lands.up } : {}) };
+}
+/** Whether a motion looks back a while (its `within`), rather than at the last one alone. */
+export const looksBack = (behaviour: string): boolean => remembers(behaviour) !== undefined && "within" in (BUILT_IN.expressions?.[kindOf(behaviour)]?.knobs ?? {});
+
 /** A behaviour's expression, its inputs and its knobs, for a driver on `component`; undefined where it cannot be played. */
 export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> | undefined {
   if (driver.kind === "shared") return undefined;
@@ -95,7 +105,7 @@ export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "b
     if (given !== undefined) fed[port] = given;
     else if (needs(port)) return undefined;
   }
-  if (Object.keys(fed).length > 0) return { behaviour, in: fed };
+  if (Object.keys(fed).length > 0) return { behaviour, in: { ...fed, ...landing(behaviour, fed) }, ...(driver.within !== undefined && looksBack(behaviour) ? { knobs: { within: driver.within } } : {}) };
   return !own && Object.keys(takes).length > 0 ? undefined : { behaviour };
 }
 
@@ -193,7 +203,8 @@ export function startingAmount(behaviour: string, knob: Knob): number {
   // Its swing is in degrees already.
   if (behaviour === "swing" && knob.type === "angle") return 1;
   // A breath on a size is slow, so it takes more of it to be seen.
-  const share = behaviour === "drives" && goesRound(knob) ? 1 : behaviour === "breathes" && isSize(knob.property, knob) ? 0.2 : SHARE[behaviour] ?? 0.25;
+  if (remembers(behaviour) !== undefined && /(Across|Up)$/.test(behaviour)) return baseOf(knob);
+  const share = behaviour === "drives" && goesRound(knob) ? 1 : behaviour === "breathes" && isSize(knob.property, knob) ? 0.2 : SHARE[behaviour] ?? (remembers(behaviour) === undefined ? 0.25 : 0.5);
   const amount = share * baseOf(knob);
   return +amount.toPrecision(2);
 }
@@ -424,6 +435,10 @@ export function swapped(definition: EntityDefinition, racks: readonly string[], 
   const unfed = Object.entries(next.inputs).find(([port, input]) => typeof input === "string" && !Object.hasOwn(into, port) && !Object.hasOwn(adds, port));
   if (unfed !== undefined) return `${next.label ?? to.motion} needs something to play it`;
 
+  Object.assign(into, landing(to.motion, into));
+  // One that looks back as another did goes on looking as far.
+  const within = looksBack(to.motion) && looksBack(was.behaviour) ? was.knobs?.within : undefined;
+
   const afresh = [was.behaviour, to.motion].some((behaviour) => kindOf(behaviour) === "swing");
   const moves = was.moves.flatMap((move): BehaviourMove[] => {
     const knob = knobs.find((one) => keysOf(one).includes(move.to));
@@ -432,7 +447,7 @@ export function swapped(definition: EntityDefinition, racks: readonly string[], 
     return [{ ...rest, ...(knob === undefined ? {} : outputFor(to.motion, knob)) }];
   });
   const use: BehaviourUse = {
-    behaviour: to.motion, on: was.on, moves,
+    behaviour: to.motion, on: was.on, moves, ...(within === undefined ? {} : { knobs: { within } }),
     ...(Object.keys(into).length === 0 ? {} : { in: into }), ...(Object.keys(adds).length === 0 ? {} : { adds }), ...(was.events === undefined ? {} : { events: was.events }),
   };
 

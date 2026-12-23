@@ -65,3 +65,12 @@ test("swapped by way of others, a tap ends where a tap linked to it would", () =
   const there = made(to(made(to(tapped, "accumulates")), "drives"));
   assert.deepEqual((there.definition.racks![there.rack] as { in: unknown }).in, { tap: "hit" });
 });
+
+test("a memory in place of another looks as far back, and hears where a tap lands if it needs it", () => {
+  const counted = linked({ kind: "motion", motion: "tapCount", within: 2 }, "tap count");
+  const paced = made(to(counted, "tapPace"));
+  assert.deepEqual((paced.definition.racks![paced.rack] as { knobs?: unknown }).knobs, { within: 2 });
+  const across = made(to(counted, "tapAcross"));
+  assert.deepEqual((across.definition.racks![across.rack] as { in?: unknown }).in, { tap: "hit", x: "hitAcross" });
+  instantiate(across.definition, across.racks, LIBRARY);
+});

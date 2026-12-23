@@ -42,6 +42,8 @@ export interface Tray {
   readonly element: HTMLElement;
   /** Draw the chips again (the selection or the sounds changed). */
   render(): void;
+  /** Pick up the chip `key`, or put it down if it is in hand. */
+  arm(key: string): void;
   /** Put down what is armed, if anything. */
   disarm(): void;
   readonly current: Armed | undefined;
@@ -126,6 +128,10 @@ export function attachTray(host: HTMLElement, hooks: TrayHooks): Tray {
   return {
     element,
     render,
+    arm: (key) => {
+      const chip = hooks.chips().find((c) => c.key === key);
+      if (chip !== undefined) tap(chip);
+    },
     disarm: () => {
       pending = undefined;
       if (armed !== undefined) set(undefined);

@@ -77,6 +77,8 @@ export interface FocusHooks {
   /** The scene as a hierarchy: what the bar goes through. */
   readonly scene: SceneTree;
   readonly chooseEntity: (name: string) => void;
+  /** What the chosen entity remembers, to link (ui/history.ts). */
+  readonly history: () => HTMLElement;
   /** Links on the chosen entity's properties. */
   readonly links: RowLinks;
   /** Open the Scene drawer, every property, on this component (or the entity). */
@@ -701,6 +703,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // A step opened, or a sibling path's: its layout is what was asked for.
     if (focus.at === "step") unfold("Layout");
     drawLevel(definition);
+    // What it remembers, on every level of the entity but its choices; the scene's root has none.
+    if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) {
+      const remembered = folding(el("section", "level-section", el("h3", "level-name"), hooks.history()), "History");
+      const tools = [...body.children].filter((child) => child.classList.contains("focus-tools")).at(-1);
+      if (tools === undefined) body.append(remembered);
+      else tools.before(remembered);
+    }
     fillBeside(beside);
     if (asking && rows.length > 0) body.prepend(asked());
     body.scrollTop = scrolled;

@@ -8,8 +8,10 @@
 //   drives  pushed, it gains speed; let go, it coasts: its push eased, then two accumulates, speed then place
 //   spins  a steady rate added up: round and round
 //   follows  what drives it, as it is: an input linked straight to a property
+//   tap count, pace, recent, strength, steady, across, up  the taps lately, each as something to link
+//   hold length, count, recent, strength  the holds lately, the same
 
-import type { ExpressionDefinition } from "../../scene/index.ts";
+import type { ExpressionDefinition, NodeDefinition } from "../../scene/index.ts";
 
 /**
  * On `start`, moves from `from` (read at that moment) to `to` over `duration`
@@ -385,3 +387,159 @@ export const FOLLOWS = {
   knobs: {},
   nodes: { amount: { op: "add", a: "value", b: 0 } },
 } as const satisfies ExpressionDefinition;
+
+// ---------------------------------------------------------------- memory
+//
+// Event history (docs/mockups/event-history.html): an entity remembers when
+// something happened to it, not only what is given now. A hold is one entry,
+// with how long and how strong it was, so nothing grows with how long it lasts.
+// Every output is from 0 to 1, or from -1 to 1 where it has two sides.
+
+const LAST = 8;
+
+/**
+ * The nodes that remember the last eight times `when` came, for `within`
+ * seconds, called by `p`: how many (`p many`), how recent the last is
+ * (`p recent`: 1 as it comes, falling to 0), how fast they come (`p pace`, in
+ * ones a second) and whether the last four came evenly (`p steady`).
+ */
+function recalled(p: string, when: string): Record<string, NodeDefinition> {
+  const nodes: Record<string, NodeDefinition> = { [p]: { op: "history", when, size: LAST } };
+  // For each: how long ago (`ago i`), whether it is lately (`in i`), how many so far (`n i`) and, between it and the one after, how long (`gap i`).
+  for (let i = 0; i < LAST; i++) {
+    nodes[`${p} ago ${i}`] = { op: "recall", from: p, index: i, limit: "$within" as unknown as number };
+    nodes[`${p} in ${i}`] = { op: "compare", a: `${p} ago ${i}`, test: "<", b: "$within" };
+    nodes[`${p} n ${i}`] = { op: "add", a: i === 0 ? 0 : `${p} n ${i - 1}`, b: `${p} in ${i}` };
+    if (i === 0) continue;
+    nodes[`${p} back ${i}`] = { op: "multiply", a: `${p} ago ${i - 1}`, b: -1 };
+    nodes[`${p} since ${i}`] = { op: "add", a: `${p} ago ${i}`, b: `${p} back ${i}` };
+    nodes[`${p} gap ${i}`] = { op: "multiply", a: `${p} since ${i}`, b: `${p} in ${i}` };
+    nodes[`${p} sum ${i}`] = { op: "add", a: i === 1 ? 0 : `${p} sum ${i - 1}`, b: `${p} gap ${i}` };
+  }
+  return {
+    ...nodes,
+    [`${p} many`]: { op: "add", a: `${p} n ${LAST - 1}`, b: 0 },
+    [`${p} gone`]: { op: "divide", a: `${p} ago 0`, b: "$within" },
+    [`${p} less`]: { op: "multiply", a: `${p} gone`, b: -1 },
+    [`${p} recent`]: { op: "add", a: 1, b: `${p} less` },
+    // One fewer gaps than there are of them, over the time they took.
+    [`${p} fewer`]: { op: "add", a: `${p} many`, b: -1 },
+    [`${p} gaps`]: { op: "clamp", x: `${p} fewer`, min: 0, max: LAST },
+    [`${p} pace`]: { op: "divide", a: `${p} gaps`, b: `${p} sum ${LAST - 1}` },
+    [`${p} even`]: { preset: "steadyBeat", from: p },
+    [`${p} steady`]: { op: "multiply", a: `${p} even`, b: `${p} in 0` },
+  };
+}
+
+/** The fastest pace there is a difference to feel in, in taps a second: 1 as an output. */
+export const FASTEST = 6;
+/** The longest hold there is a difference to feel in, in seconds: 1 as an output. */
+export const LONGEST = 4;
+
+/** What is remembered of the taps, each eased so that nothing jumps: `TAP_MEMORY` gives them one by one. */
+const TAPS = {
+  about: "remembers the taps lately",
+  label: "taps",
+  inputs: {
+    tap: "moment",
+    x: { shape: "direction", default: 0, label: "across", about: "where a tap lands, left to right" },
+    y: { shape: "direction", default: 0, label: "up", about: "where a tap lands, down to up" },
+  },
+  outputs: { count: "level", pace: "level", recent: "level", strength: "level", steady: "level", across: "direction", up: "direction" },
+  knobs: { within: { default: 4, min: 0.5, max: 8, about: "seconds it looks back" } },
+  nodes: {
+    landed: { preset: "gate", input: "tap" },
+    ...recalled("past", "landed.on"),
+    share: { op: "divide", a: "past many", b: LAST },
+    counted: { expression: "eases", in: { to: "share" }, knobs: { time: 0.07 } },
+    count: { op: "add", a: "counted.amount", b: 0 },
+    quick: { op: "divide", a: "past pace", b: FASTEST },
+    kept: { op: "clamp", x: "quick", min: 0, max: 1 },
+    paced: { expression: "eases", in: { to: "kept" }, knobs: { time: 0.07 } },
+    pace: { op: "add", a: "paced.amount", b: 0 },
+    recent: { op: "add", a: "past recent", b: 0 },
+    hard: { op: "clamp", x: "tap", min: 0, max: 1 },
+    struck: { op: "latch", value: "hard", when: "landed.on" },
+    hit: { expression: "eases", in: { to: "struck" }, knobs: { time: 0.07 } },
+    strength: { op: "add", a: "hit.amount", b: 0 },
+    evened: { expression: "eases", in: { to: "past steady" } },
+    steady: { op: "add", a: "evened.amount", b: 0 },
+    atX: { op: "latch", value: "x", when: "landed.on" },
+    atY: { op: "latch", value: "y", when: "landed.on" },
+    slidX: { expression: "eases", in: { to: "atX" }, knobs: { time: 0.07 } },
+    slidY: { expression: "eases", in: { to: "atY" }, knobs: { time: 0.07 } },
+    across: { op: "add", a: "slidX.amount", b: 0 },
+    up: { op: "add", a: "slidY.amount", b: 0 },
+  },
+} as const satisfies ExpressionDefinition;
+
+/** What is remembered of the holds. `length` grows while held, and is kept once let go. */
+const HOLDS = {
+  about: "remembers the holds lately",
+  label: "holds",
+  inputs: { hold: "span" },
+  outputs: { length: "level", count: "level", recent: "level", strength: "level" },
+  knobs: { within: { default: 4, min: 0.5, max: 8, about: "seconds it looks back" } },
+  nodes: {
+    on: { op: "compare", a: "hold", test: ">", b: 0 },
+    edge: { preset: "gate", input: "hold" },
+    ...recalled("past", "edge.on"),
+    share: { op: "divide", a: "past many", b: LAST },
+    counted: { expression: "eases", in: { to: "share" }, knobs: { time: 0.07 } },
+    count: { op: "add", a: "counted.amount", b: 0 },
+    // Counted from when it was last free.
+    free: { op: "compare", a: "hold", test: "<=", b: 0 },
+    lasting: { op: "age", reset: "free", limit: LONGEST },
+    lasted: { op: "latch", value: "lasting", when: "on" },
+    long: { op: "divide", a: "lasted", b: LONGEST },
+    lengthened: { expression: "eases", in: { to: "long" }, knobs: { time: 0.07 } },
+    length: { op: "add", a: "lengthened.amount", b: 0 },
+    // Full while held; then falling from when it ended.
+    ...recalled("ended", "edge.off"),
+    recent: { op: "mix", a: "ended recent", b: 1, t: "on" },
+    hard: { op: "clamp", x: "hold", min: 0, max: 1 },
+    gripped: { op: "latch", value: "hard", when: "on" },
+    firmed: { expression: "eases", in: { to: "gripped" }, knobs: { time: 0.07 } },
+    strength: { op: "add", a: "firmed.amount", b: 0 },
+  },
+} as const satisfies ExpressionDefinition;
+
+/** `output` of `from` as an expression of its own, called `label`, with only the nodes it needs: so it is linked, named, set and saved as any other. */
+function alone(from: ExpressionDefinition, output: string, label: string, about: string): ExpressionDefinition {
+  const nodes: Record<string, NodeDefinition> = {};
+  const take = (id: string): void => {
+    if (Object.hasOwn(nodes, id) || !Object.hasOwn(from.nodes, id)) return;
+    nodes[id] = from.nodes[id] as NodeDefinition;
+    for (const text of JSON.stringify(nodes[id]).matchAll(/"([^"]+)"/g)) for (const name of [text[1]!, text[1]!.split(".")[0]!]) take(name);
+  };
+  take(output);
+  const { [output]: gives, ...rest } = nodes;
+  const written = JSON.stringify(rest) + JSON.stringify(gives);
+  return {
+    about,
+    label,
+    inputs: Object.fromEntries(Object.entries(from.inputs).filter(([name]) => written.includes(`:"${name}"`))),
+    outputs: { amount: from.outputs[output]! },
+    knobs: written.includes("$within") ? from.knobs! : {},
+    nodes: { ...rest, amount: gives! },
+  };
+}
+
+/** What an entity remembers of its taps, each an expression. */
+export const TAP_MEMORY = {
+  tapCount: alone(TAPS, "count", "tap count", "how many taps there were lately: full at eight"),
+  tapPace: alone(TAPS, "pace", "tap pace", "how fast the taps came: full at six a second"),
+  tapRecent: alone(TAPS, "recent", "tap recent", "how recent the last tap is: full as it lands"),
+  tapStrength: alone(TAPS, "strength", "tap strength", "how strong the last tap was"),
+  tapSteady: alone(TAPS, "steady", "tap steady", "whether the last four taps came evenly"),
+  tapAcross: alone(TAPS, "across", "tap across", "where the last tap landed, left to right"),
+  tapUp: alone(TAPS, "up", "tap up", "where the last tap landed, down to up"),
+} as const;
+
+/** What an entity remembers of its holds, each an expression. */
+export const HOLD_MEMORY = {
+  holdLength: alone(HOLDS, "length", "hold length", "how long the last hold was: full at four seconds"),
+  holdCount: alone(HOLDS, "count", "hold count", "how many holds there were lately: full at eight"),
+  holdRecent: alone(HOLDS, "recent", "hold recent", "how recent the last hold is: full while held"),
+  holdStrength: alone(HOLDS, "strength", "hold strength", "how strong the last hold was"),
+} as const;
