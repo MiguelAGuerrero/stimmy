@@ -46,7 +46,7 @@ import { attachColourPad } from "./ui/colour-pad.ts";
 import { draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
-import { attachFocus, located, steppedInto, steppedOut, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
+import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { hasLanes } from "./ui/lanes.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
@@ -2900,17 +2900,16 @@ function playTouched(clientX: number, clientY: number): (() => void) | undefined
   const scale = viewScale();
   return pressGroup({ x: (clientX - box.left - middle.x) / scale, y: (clientY - box.top - middle.y) / scale });
 }
-/** A level up; from an entity shown by itself, up to the scene. */
+/** A level up; from an effect, or an entity shown by itself, up to the scene. */
 function stepOut(bar: FocusBar): void {
-  if (bar.focus.at === "none" && aloneView !== undefined) bar.home();
-  else bar.set(steppedOut(bar.focus));
+  if (bar.section === undefined && (bar.focus.at === "effect" || (bar.focus.at === "none" && aloneView !== undefined))) bar.home();
+  else bar.out();
 }
 /** A touch at (x, y) on the page chooses, a level at a time: into what it lands on, or, outside, back out. */
 function chooseAt(clientX: number, clientY: number): void {
   if (focusBar === undefined) return;
   const hit = touchedAt(clientX, clientY);
-  // Out of an effect, up to the scene; out of anything else, a level.
-  if (hit === undefined) return focusBar.focus.at === "effect" ? focusBar.home() : stepOut(focusBar);
+  if (hit === undefined) return stepOut(focusBar);
   chooseTouched(hit);
 }
 function chooseTouched(hit: Touched): void {
@@ -3542,7 +3541,7 @@ tray = attachTray(sceneView, {
       into: (x, y) => {
         const hit = touchedAt(x, y);
         if (hit === undefined && focusBar !== undefined && "group" in focusBar.focus) {
-          focusBar.set(steppedOut(focusBar.focus));
+          focusBar.out();
           return true;
         }
         // Behind a drawer there are no rows to take it: a shape is linked as a whole there, on what the motion usually moves.

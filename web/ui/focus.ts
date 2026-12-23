@@ -26,7 +26,8 @@
 //   the trail     where it is, from the scene down, and ‹ back up a level
 //   the siblings  a strip of cards, what is beside it one touch away
 //   what it holds cards again, a touch going into one
-//   its sections  closed until touched, each saying in a line what is in it
+//   its sections  one row of buttons, each a view of its own: a level below
+//                 this one, with its crumb, and nothing else in it (step 238)
 // `contents` is that hierarchy: a level's cards are what it holds, and its
 // siblings what its parent holds.
 //
@@ -131,7 +132,11 @@ export interface SceneTree {
 export interface FocusBar {
   readonly element: HTMLElement;
   readonly focus: Focus;
+  /** The section of it gone into, if any. */
+  readonly section: string | undefined;
   set(focus: Focus): void;
+  /** Up a level, as a touch outside goes: out of a section first. */
+  out(): void;
   /** The entity changed (an edit, undo): draw again, the focus kept if what it names is still there. */
   refresh(): void;
   /** The input whose who and order the group shown is at, while a group is chosen. */
@@ -174,15 +179,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const hearing = new Map<string, string>();
   /** The copy last touched in the scene, to go to it alone from what it is a copy of. */
   let lastCopy: string | undefined;
-  /** The section open at each level: none until one is touched. */
-  const unfolded = new Map<string, string>();
-  /** The sections of the level drawn, each opened from its button in the level's row (`gathered`). */
+  /** The section gone into, the last of the trail; undefined for the level itself. A step is in its layout. */
+  let opened: string | undefined;
+  /** The sections of the level drawn, each gone into from its button in the level's row (`gathered`). */
   let sections: { readonly name: string; readonly element: HTMLElement; readonly button: HTMLButtonElement }[] = [];
   /** The trail as last drawn, for All properties; and the component that is on. */
   let shown: readonly Crumb[] = [];
   let scope: string | undefined;
-  /** The level the bar last drew. */
+  /** The level the bar last drew, and the entity it was on. */
   let drawnLevel = "";
+  let drawnEntity: string | undefined;
 
   const chip = (label: string | Node, title: string, then: () => void, className = "", colour?: string): HTMLButtonElement => {
     const b = el("button", `focus-chip ${className}`.trim());
@@ -193,7 +199,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     b.addEventListener("click", then);
     return b;
   };
-  const go = (next: Focus) => {
+  const go = (next: Focus, into?: string) => {
+    opened = into;
     if (levelKey(next) !== levelKey(focus)) {
       picked = undefined;
       asking = undefined;
@@ -231,9 +238,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return edit(withArrangement(definition, group, root), said, definition);
   };
   /** Go to a crumb or a card: on another entity, that entity first. */
-  const visit = (to: { readonly entity?: string; readonly to?: Focus }) => {
+  const visit = (to: { readonly entity?: string; readonly to?: Focus; readonly section?: string }) => {
     if (to.entity !== undefined) hooks.chooseEntity(to.entity);
-    go(to.to ?? { at: "none" });
+    go(to.to ?? { at: "none" }, to.section);
   };
   /**
    * Where the bar is, as crumbs (after Unity's and Unreal's hierarchy
@@ -245,6 +252,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     shown = items;
     return trailOf(items);
   };
+  /** A group's layout, a step's level up. */
+  const layoutCrumb = (group: string, inner: readonly string[]): Crumb => ({ label: "Layout", to: { at: "group", group, inner }, section: "Layout" });
   const trailOf = (items: readonly Crumb[], leave?: () => void) => {
     const nav = el("nav", "focus-crumbs scroll-x");
     nav.setAttribute("aria-label", "Where you are");
@@ -594,12 +603,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const showRow = (property: string | undefined) => {
     const row = rows.find((r) => r.property === property);
     if (row === undefined) return;
-    const fold = sections.find(({ element: it }) => it.contains(row.element));
-    if (fold !== undefined) {
-      unfold(fold.name);
-      sayOpen();
+    const its = sections.find(({ element: it }) => it.contains(row.element));
+    if (its !== undefined && its.name !== opened) {
+      opened = its.name;
+      draw();
     }
-    reveal(row.element);
+    // Drawn again, it is another row.
+    reveal(rows.find((r) => r.property === property)?.element ?? row.element);
   };
   /** Whether a rare property shows here as well as under All properties: it is linked, or a handle asks to link it. */
   const wanted = (property: string): boolean => picked === property || asking?.includes(property) === true || hooks.links.tags(property).length > 0;
@@ -625,37 +635,30 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return row.element;
     },
   });
-  /** A section of a level, opened from the level's row: what is in it, under `name`. */
+  /** A section of a level, gone into from the level's row: what is in it, under `name`. */
   const section = (name: string, ...content: Node[]) => folding(el("section", "level-section", ...content), name);
   const folding = (it: HTMLElement, name: string): HTMLElement => {
     const button = el("button", "focus-chip level-action", name);
     button.type = "button";
     it.setAttribute("aria-label", name);
-    button.addEventListener("click", () => {
-      const level = levelKey(focus);
-      if (unfolded.get(level) === name) unfolded.delete(level);
-      else unfolded.set(level, name);
-      sayOpen();
-      // Its row to the top, and what it opened right under it.
-      const row = button.parentElement!;
-      if (unfolded.has(level)) body.scrollTop += it.getBoundingClientRect().top - row.offsetHeight - body.getBoundingClientRect().top;
-    });
+    button.addEventListener("click", () => go(focus, name));
     // Which button is whose, for the look of one that a driver in hand can go into (web/index.html).
     it.dataset.section = button.dataset.section = String(sections.length);
     sections.push({ name, element: it, button });
     return it;
   };
-  /** One section open at a time, its button lit. */
-  const sayOpen = () => {
-    const open = unfolded.get(levelKey(focus));
-    for (const { name, element: it, button } of sections) {
-      it.classList.toggle("folded", name !== open);
-      button.setAttribute("aria-expanded", String(name === open));
-    }
-  };
-  const unfold = (name: string) => unfolded.set(levelKey(focus), name);
-  /** The level's sections as one row of buttons, All properties the last, and the open one under it. */
+  /** The section gone into, by itself, its name the last crumb; else the level's sections as one row of buttons, All properties the last. */
   const gathered = () => {
+    const open = sections.find(({ name }) => name === opened);
+    if (open === undefined) opened = undefined;
+    for (const { element: it } of sections) it.classList.toggle("folded", it !== open?.element);
+    if (open !== undefined) {
+      const above = shown.slice(0, -1);
+      const here = shown.at(-1)!;
+      head.replaceChildren(crumbs(focus.at === "step" ? shown : [...above, { ...here, to: focus }, { label: open.name }]));
+      body.replaceChildren(open.element);
+      return;
+    }
     const all = body.querySelector<HTMLElement>("[data-all]");
     const tools = all?.parentElement;
     const first = sections[0]?.element ?? tools;
@@ -664,9 +667,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     first.before(row);
     row.after(...sections.map(({ element: it }) => it));
     if (tools?.childElementCount === 0) tools.remove();
-    // A step is of its layout, which is all there is: nothing to choose.
-    row.hidden = focus.at === "step";
-    sayOpen();
   };
   /** Where `component` is, and how it is turned and scaled: the first section of every level; none for what is only heard. */
   const transform = (component: string, ui: Ui): HTMLElement[] => {
@@ -854,9 +854,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
 
   const draw = () => {
     const definition = hooks.definition();
+    const was = levelKey(focus);
     focus = valid(definition, focus);
+    const entity = hooks.scene.chosen();
+    if (levelKey(focus) !== was || (drawnEntity !== undefined && entity !== drawnEntity)) opened = undefined;
+    drawnEntity = entity;
+    if (focus.at === "step") opened = "Layout";
     // An edit draws the same level again: it stays where it was scrolled to.
-    const level = levelKey(focus);
+    const level = `${levelKey(focus)} ${opened ?? ""}`;
     const again = level === drawnLevel;
     const scrolled = again && asking === undefined ? body.scrollTop : 0;
     // And each row of tiles stays where it was swiped to.
@@ -865,8 +870,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     drawnLevel = level;
     rows = [];
     sections = [];
-    // A step opened, or a sibling path's: its layout is what was asked for.
-    if (focus.at === "step") unfold("Layout");
     drawLevel(definition);
     // What it remembers, on every level of the entity but its choices; the scene's root has none.
     if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) {
@@ -876,17 +879,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     gathered();
     body.querySelector(".level-actions")?.scrollTo(along, 0);
-    fillBeside(beside);
+    // Beside a section is nothing: it is one thing at a time.
+    if (opened === undefined) fillBeside(beside);
+    else beside.hidden = true;
     if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
     body.scrollTop = scrolled;
     for (const row of body.querySelectorAll(".played-tiles")) row.scrollLeft = swiped.find(([name]) => name === row.previousElementSibling?.textContent)?.[1] ?? 0;
-    // A step gone to from elsewhere (one just added): its place in the stack.
-    if (focus.at === "step" && !again) {
-      requestAnimationFrame(() => {
-        const stack = body.querySelector<HTMLElement>(".focus-stack");
-        if (stack !== null) body.scrollTop += stack.getBoundingClientRect().top - body.getBoundingClientRect().top - 24;
-      });
-    }
   };
   const drawLevel = (definition: EntityDefinition) => {
     element.dataset.at = focus.at;
@@ -947,7 +945,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const controls = ui(group);
         const component = inner.length === 0 && !Object.hasOwn(definition.components ?? {}, pathName(group)) ? group : controlName.path(group, inner);
         scope = component;
-        const where = crumbs(at === undefined ? trail(definition, group, inner) : [...trail(definition, group, inner), { label: stepLabel(level, at) }]);
+        const where = crumbs(at === undefined ? trail(definition, group, inner) : [...trail(definition, group, inner), layoutCrumb(group, inner), { label: stepLabel(level, at) }]);
         // Fill at hand at every level with copies, however far down it is scrolled.
         const fill = el("button", "focus-back add", icon("add"));
         fill.type = "button";
@@ -994,7 +992,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (typeof at === "number" && step !== undefined) {
           const set = (changed: Step | undefined) => {
             const refused = keep({ ...level, steps: changed === undefined ? steps.filter((_, i) => i !== at) : steps.map((s, i) => (i === at ? changed : s)) } as ArrangementRoot);
-            if (refused === undefined && changed === undefined) go({ at: "group", group, inner });
+            if (refused === undefined && changed === undefined) go({ at: "group", group, inner }, "Layout");
             return refused;
           };
           // The stack above says which and shows it; its name, off and remove, then only its knobs.
@@ -1124,7 +1122,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const inner = focus.inner ?? [];
         const root = rootOf(group)!;
         const level = levelOf(root, inner)!;
-        head.append(crumbs([...trail(definition, group, inner), { label: "Apply" }]));
+        head.append(crumbs([...trail(definition, group, inner), ...(isArrangement(level) ? [layoutCrumb(group, inner)] : []), { label: "Apply" }]));
         body.append(applyStrip(level, ui(group), (next) => {
           const refused = setLevel(group, inner, next, `applied to ${inner.at(-1) ?? group}`);
           // The step just added, opened.
@@ -1145,10 +1143,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           }
           hooks.announce(`${entry} on ${group}`, definition);
           hearing.set(group, heard.input);
-          go({ at: "group", group });
-          unfold("Played");
-          draw();
-          reveal(body.querySelector<HTMLElement>(".played")!);
+          go({ at: "group", group }, "Played");
           hooks.play();
           return true;
         }));
@@ -1434,8 +1429,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     get focus() {
       return focus;
     },
+    get section() {
+      return opened;
+    },
     set(next) {
-      go(next);
+      // Chosen again, it stays where it is.
+      go(next, JSON.stringify(next) === JSON.stringify(focus) ? opened : undefined);
+    },
+    out() {
+      const above = shown.at(-2);
+      if (above !== undefined && (opened !== undefined || above.section !== undefined)) visit(above);
+      else go(steppedOut(focus));
     },
     ask(properties = rows.map((row) => row.property)) {
       const here = properties.filter((property) => hooks.links.has(property));
@@ -1466,7 +1470,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     trail(into, leave) {
       const strip = into.querySelector<HTMLElement>(".focus-beside") ?? el("div", "focus-beside scroll-x");
       const here = shown.at(-1);
-      into.replaceChildren(el("div", "focus-head", trailOf([...shown.slice(0, -1), ...(here === undefined ? [] : [{ ...here, to: focus }]), { label: "All properties" }], leave)), strip);
+      into.replaceChildren(el("div", "focus-head", trailOf([...shown.slice(0, -1), ...(here === undefined ? [] : [{ ...here, to: focus, ...(opened === undefined ? {} : { section: opened }) }]), { label: "All properties" }], leave)), strip);
       fillBeside(strip);
     },
     home() {
@@ -1566,6 +1570,8 @@ function copyLabel(component: string, group: string): string {
 interface Crumb {
   readonly label: string;
   readonly to?: Focus;
+  /** The section of it, if the crumb is one. */
+  readonly section?: string;
   /** The entity it is on, where that may be another than the one chosen. */
   readonly entity?: string;
 }

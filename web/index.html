@@ -273,13 +273,11 @@
       .focus-holding .focus-card { min-height: 48px; background: var(--raised); color: var(--text); }
       .focus-cell-card:has(.card-eye) .focus-card { padding-right: 44px; }
       .card-eye { position: absolute; right: 0; top: 0; bottom: 0; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--dim); }
-      /* A level's sections, one row of buttons that stays in reach; the one opened is under it. */
-      .level-actions { position: sticky; top: 0; z-index: 1; display: flex; gap: 4px; padding: 4px 0; background: var(--panel); scrollbar-width: none; }
+      /* A level's sections, one row of buttons, each a view of its own. */
+      .level-actions { display: flex; gap: 4px; padding: 4px 0; scrollbar-width: none; }
       .level-actions::-webkit-scrollbar { display: none; }
-      .level-actions[hidden], .level-section.folded { display: none; }
-      .level-section { scroll-margin-top: 48px; }
+      .level-section.folded { display: none; }
       .level-action { flex: none; padding: 0 8px; font-size: 12.5px; }
-      .level-action[aria-expanded="true"] { border-color: var(--accent); background: #1d2350; }
       /* A driver in hand: the button of a closed section with a row it can go to is lit as that row is. */
       .focus-body:has(.level-section.folded[data-section="0"] .linked-row.can) .level-action[data-section="0"],
       .focus-body:has(.level-section.folded[data-section="1"] .linked-row.can) .level-action[data-section="1"],

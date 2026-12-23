@@ -3313,6 +3313,12 @@ Found while trying it: slots named by numbers alone came out of order (JavaScrip
 
 Checked: type check, 782 tests, build, bench (no scene slower). In Chromium on an emulated iPhone 13: a row filled with a ring, a circle and a star, saved, used, its slot filled with itself, edited with a swell and back, played; rules and layouts changed; a row's padding linked and played on the built site; undo; rename and delete. A glance on a desktop. Not tried on a real phone.
 
+### Step 238: each of a level's sections a view of its own (the owner: "It should just be part of the breadcrumbs. Think of the breadcrumbs as just pathing within the data model representing that component, and states are just one of them")
+
+- **Gone into, not opened in place.** Transform, Look, Layout, Played, History, States and the rest are buttons on their level still, and each is now a level below it: `Scene 1 › ring › States`, with only that in it. ‹, the crumb above and a touch outside in the scene go back up to the level (`opened`, `out`, in `web/ui/focus.ts`).
+- **A step is in its layout**: `Scene 1 › ring › Layout › spiral`, and removing it, or leaving Apply, goes back to Layout.
+- **What goes to a property goes to its view**: a handle tapped, a driver put on it or a motion applied opens the section it is in. An edit keeps the view; another entity or level starts at its own top. All properties is as it was, the last of the trail.
+
 ## Not built yet, or open
 
 | Item | Status |
