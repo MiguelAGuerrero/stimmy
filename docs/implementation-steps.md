@@ -3313,6 +3313,19 @@ Found while trying it: slots named by numbers alone came out of order (JavaScrip
 
 Checked: type check, 782 tests, build, bench (no scene slower). In Chromium on an emulated iPhone 13: a row filled with a ring, a circle and a star, saved, used, its slot filled with itself, edited with a swell and back, played; rules and layouts changed; a row's padding linked and played on the built site; undo; rename and delete. A glance on a desktop. Not tried on a real phone.
 
+### Step 238: each scene's own sounds (the owner: "scenes define their own sound assets, so that way I can work with a set of sounds that I want to be a part of the experience, but I can just import from the library of sounds that I already have")
+
+- **This scene**, first in the kit picker, in the Sounds panel and on the pad: the sounds that are part of the scene, in the pad's order (`web/scenes/sounds.ts`). A scene that was given any opens with them. A new scene starts with none; a scene never given any keeps what was loaded, as before.
+- **Library**, beside it: every sound of the person's and all twelve presets, each to hear and to tick into the scene; a preset not made yet is made then, with its starter. A kit's settings list them the same way.
+- A sound imported or made while This scene is loaded joins it. ✕ there takes a sound out of the scene, with Undo, and leaves it in the library; ✕ in Your sounds deletes it, and says which scenes it goes from.
+- While This scene is loaded, the tray under the scene and the slices in Mix offer its sounds only. A link to another sound goes on working.
+- **By reference**, as a kit's: one sound can be in many scenes, and an edit to it is heard in all. A scene of one's own keeps its set with it, through Delete and Undo; a built-in one's is kept by its name.
+- A kit or a view of the library can still be loaded over a scene's sounds, and stays over a reload; picking the scene again brings its own back. A kit no longer follows to a scene with sounds of its own.
+
+Not yet: a scene's tempo, and sounds that start as it opens (kits have both); a component being edited has no sounds of its own.
+
+Checked: type check, 787 tests (four new), build. In Chromium on an emulated iPhone 13: a new scene filled from the library, with a preset made on the way, and by an import; reordered, taken out and undone, played; away and back; a kit and Your sounds loaded over it, a reload, a sound deleted; the same on Circle. A glance on a desktop. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -5,6 +5,7 @@
 // its name in the address and the scene menu is "mine-<n>".
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
+import type { KitPad } from "../sources/kits.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { withoutPresets } from "./plain.ts";
 
@@ -13,6 +14,8 @@ export interface MineEntry {
   readonly scene: SceneDefinition;
   /** When it was last changed, in ms since 1970. */
   readonly changed: number;
+  /** Its own sounds (sounds.ts). Missing in scenes kept before step 238: never given any. */
+  readonly sounds?: readonly KitPad[];
 }
 
 const KEY = "stimmy.mine";
@@ -121,7 +124,7 @@ export function newMine(): string {
   const labels = new Set(Object.values(all).map((entry) => entry.label));
   let k = 1;
   while (labels.has(`Scene ${k}`)) k++;
-  keep({ ...all, [`mine-${n}`]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now() } });
+  keep({ ...all, [`mine-${n}`]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now(), sounds: [] } });
   return `mine-${n}`;
 }
 
@@ -130,11 +133,18 @@ export function saveMine(name: string, scene: SceneDefinition): string | undefin
   const all = mineScenes();
   const was = all[name];
   try {
-    keep({ ...all, [name]: { label: was?.label ?? name, scene, changed: Date.now() } });
+    keep({ ...all, [name]: { ...was, label: was?.label ?? name, scene, changed: Date.now() } });
     return undefined;
   } catch (error) {
     return `not saved: ${error instanceof Error ? error.message : String(error)}`;
   }
+}
+
+/** Keep the scene `name`'s own sounds (sounds.ts). Throws where storage is full or refused. */
+export function saveMineSounds(name: string, sounds: readonly KitPad[]): void {
+  const all = mineScenes();
+  const was = all[name];
+  if (was !== undefined) keep({ ...all, [name]: { ...was, sounds, changed: Date.now() } });
 }
 
 /** Call the scene `name` `label`. */

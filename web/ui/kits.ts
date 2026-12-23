@@ -14,6 +14,11 @@
 //   the picker      a sheet over the pad: every kit, one tap to load, and a
 //                   warning first if loops are playing
 //
+// A scene's own sounds (step 238, web/scenes/sounds.ts) are "This scene" in
+// the picker: the library's sounds are ticked into them, a sound imported or
+// made joins them, and a scene that has any opens with them, until a kit or
+// a view of the library is loaded over them there ("stimmy.kitOver").
+//
 // One kit is loaded at a time, kept in the page's storage ("stimmy.kit"); with
 // none, the pad has Your sounds (imported or made) or Presets. A kit on another scene loads
 // by moving the page to that scene; what it then does (its tempo, the sounds
@@ -22,7 +27,7 @@
 // view, not the person's things, and the picker is the way back. Undo is kept
 // for what deleting or changing takes away (a kit deleted).
 
-import { changed, checkKit, clampTempo, colourOf, listed, MINE, moved, padSounds, presetSounds, STARTERS, TEMPO, withoutSound, withSound, withStart, type Kit, type Starter } from "../sources/kits.ts";
+import { changed, checkKit, clampTempo, colourOf, listed, MINE, moved, movedAmong, padSounds, presetSounds, SCENE, STARTERS, TEMPO, withoutSound, withSound, withStart, type Kit, type KitPad, type Starter } from "../sources/kits.ts";
 import type { SoundStore } from "../audio/store.ts";
 import { icon } from "./icons.ts";
 
@@ -32,6 +37,13 @@ export interface KitsHooks {
   /** The scenes a kit can load, and the one the page runs. */
   readonly scenes: readonly { readonly name: string; readonly label: string }[];
   readonly scene: string;
+  /** The running scene's own sounds, and how to keep them (a message if they could not be). Missing where there are none to have (a component being edited). */
+  readonly own?: { read(): readonly KitPad[] | undefined; keep(pad: readonly KitPad[]): string | undefined };
+  /** Whether a scene has sounds of its own. */
+  hasOwn(scene: string): boolean;
+  /** Hear a sound of the library, or stop it. */
+  hear(sound: string): void;
+  playing(sound: string): boolean;
   /** What the running scene puts on the pad, before any sound: its shapes, by name. */
   shapes(): readonly string[];
   /** The tempo now, in beats a minute. */
@@ -66,25 +78,31 @@ export interface Kits {
   ready(store: SoundStore): Promise<void>;
   /** The loaded kit, if any. */
   loaded(): Kit | undefined;
+  /** Whether what is loaded is the scene's own sounds. */
+  own(): boolean;
+  /** Take a sound out of the scene's own; it stays in the library. Gives back a way to put it back where it was. */
+  takeOut(sound: string): () => void;
   /** Every kit kept: the person's and the starters made so far. */
   all(): readonly Kit[];
-  /** The sounds the pad plays and the list shows, in order: the loaded kit's, the person's own, or the presets. */
+  /** The sounds the pad plays and the list shows, in order: the scene's own, the loaded kit's, the person's own, or the presets. */
   pad(): string[];
   /** Whether a sound came with the app, rather than imported or made. */
   preset(sound: string): boolean;
-  /** A sound imported or made: it joins the loaded kit (a starter is copied first); with Presets, Your sounds is loaded, where it is. */
+  /** A sound imported or made: it joins the scene's own sounds or the loaded kit (a starter is copied first); with Presets, Your sounds is loaded, where it is. */
   joined(sound: string): void;
   /** A sound deleted: taken out of the person's kits at once. Gives back a way to put it back where it was, for Undo. */
   forget(sound: string): () => void;
   /** The tempo was set (the top bar, tap tempo): kept in the loaded kit, if it is the person's. */
   tempoChanged(bpm: number): void;
-  /** Another scene was picked from the menu: kept in the loaded kit, if it is the person's, before the page moves. */
+  /** Another scene was picked from the menu: unless it has sounds of its own, kept in the loaded kit, if it is the person's, before the page moves. */
   sceneChosen(name: string): Promise<void>;
   /** Draw the view, the chip and the picker again: the sounds changed. */
   show(): void;
 }
 
 const LOADED = "stimmy.kit";
+/** The scene a kit or a view of the library was loaded over the sounds of. */
+const OVER = "stimmy.kitOver";
 const ARRIVING = "stimmy.kitArriving";
 /** Seconds the toast (and a delete's Undo) stays. */
 const TOAST_FOR = 6000;
@@ -130,13 +148,24 @@ export function createKits(hooks: KitsHooks): Kits {
   const byId = (id: string | undefined | null) => (id == null ? undefined : kits.find((kit) => kit.id === id));
   const loaded = () => byId(loadedId);
   /** What is loaded, by name. */
-  const loadedName = () => loaded()?.name ?? (loadedId === MINE ? "Your sounds" : "Presets");
+  const loadedName = () => loaded()?.name ?? (loadedId === SCENE ? "This scene" : loadedId === MINE ? "Your sounds" : "Presets");
   /** The library's ids that a view of it has. */
   const padOf = (view: Kit | typeof MINE | undefined) => padSounds(view, hooks.sounds().map((sound) => sound.id), presetSounds(kits));
-  const pad = () => padOf(loaded() ?? (loadedId === MINE ? MINE : undefined));
+  /** The scene's own sounds: read once, as they are asked for at every drawing of the pad. */
+  let ownKept = hooks.own?.read();
+  const ownPad = (): readonly KitPad[] => ownKept ?? [];
+  const here = () => new Set(hooks.sounds().map((sound) => sound.id));
+  const ownSounds = () => {
+    const kept = here();
+    return ownPad().map((entry) => entry.sound).filter((id) => kept.has(id));
+  };
+  const pad = () => (loadedId === SCENE ? ownSounds() : padOf(loaded() ?? (loadedId === MINE ? MINE : undefined)));
   const setLoaded = (id: string | undefined) => {
     loadedId = id;
     try {
+      // The scene's own is not kept as the one loaded: a scene without any falls back to the kit or view before it.
+      if (id === SCENE) return localStorage.removeItem(OVER);
+      localStorage.setItem(OVER, byId(id)?.scene ?? hooks.scene);
       localStorage.setItem(LOADED, id ?? "");
     } catch {
       /* storage refused: for this visit */
@@ -170,6 +199,17 @@ export function createKits(hooks: KitsHooks): Kits {
     toastTimer = window.setTimeout(expire, TOAST_FOR);
   };
 
+  /** Change the scene's own sounds: kept, and shown. */
+  const editOwn = (change: (pad: readonly KitPad[]) => readonly KitPad[]) => {
+    ownKept = change(ownPad());
+    const refused = hooks.own?.keep(ownKept);
+    if (refused !== undefined) toast(refused);
+    show();
+    hooks.changed();
+  };
+  const joinOwn = (sound: string) => editOwn((pad) => (pad.some((entry) => entry.sound === sound) ? pad : [...pad, { sound }]));
+  const leaveOwn = (sound: string) => editOwn((pad) => pad.filter((entry) => entry.sound !== sound));
+
   // ---- Loading ----
 
   /** A starter's sounds made, those already made kept, and the kit kept: the starter as a kit. */
@@ -199,21 +239,21 @@ export function createKits(hooks: KitsHooks): Kits {
   };
   const starterOf = (kit: Kit) => STARTERS.find((starter) => starter.key === kit.starter);
 
-  /** Load a kit, a starter (made first if need be), the person's own sounds or none. A kit on another scene moves the page there. */
-  const load = async (target: Kit | Starter | typeof MINE | undefined, quiet = false) => {
+  /** Load a kit, a starter (made first if need be), the scene's own sounds, the person's own or none. A kit on another scene moves the page there. */
+  const load = async (target: Kit | Starter | typeof MINE | typeof SCENE | undefined, quiet = false) => {
     if (busy) return;
     busy = true;
     try {
       let kit: Kit | undefined;
-      if (target === undefined || target === MINE) kit = undefined;
+      if (target === undefined || target === MINE || target === SCENE) kit = undefined;
       else if ("presets" in target) kit = await make(target, quiet);
       else {
         const starter = starterOf(target);
         kit = starter === undefined ? target : await make(starter);
       }
-      if (target !== undefined && target !== MINE && kit === undefined) return;
+      if (target !== undefined && target !== MINE && target !== SCENE && kit === undefined) return;
       const loops = hooks.loops();
-      setLoaded(target === MINE ? MINE : kit?.id);
+      setLoaded(target === MINE || target === SCENE ? target : kit?.id);
       if (kit !== undefined && kit.scene !== hooks.scene) {
         try {
           sessionStorage.setItem(ARRIVING, JSON.stringify({ mode: document.body.dataset.mode === "play" ? "play" : "edit", loops } satisfies Arriving));
@@ -303,7 +343,7 @@ export function createKits(hooks: KitsHooks): Kits {
     select.value = loadedId ?? NONE;
     if (value === NEW) return newKit();
     if (value === NONE) return void load(undefined);
-    if (value === MINE) return void load(MINE);
+    if (value === MINE || value === SCENE) return void load(value);
     if (value.startsWith("starter:")) {
       const key = value.slice("starter:".length);
       const starter = STARTERS.find((it) => it.key === key)!;
@@ -337,10 +377,84 @@ export function createKits(hooks: KitsHooks): Kits {
     show();
     if (menuOpen) menu.querySelector<HTMLElement>("input, select")?.focus();
   });
+  /**
+   * The library, each sound to hear and to tick into the kit or the scene:
+   * the person's own, then every preset, one not made yet made as it is
+   * ticked or heard (with the starter it comes from).
+   */
+  const library = (has: ReadonlySet<string>, set: (sound: string, on: boolean) => void): HTMLElement => {
+    const sounds = hooks.sounds();
+    const kept = here();
+    const presets = presetSounds(kits);
+    interface Row {
+      readonly name: string;
+      readonly id?: string;
+      /** Its id, made first if it is not yet. */
+      get(): Promise<string | undefined>;
+    }
+    const yours = sounds.filter((sound) => !presets.has(sound.id)).map((sound): Row => ({ ...sound, get: async () => sound.id }));
+    const came = STARTERS.flatMap((starter) => starter.presets.map((preset, i): Row => {
+      const id = kits.find((kit) => kit.starter === starter.key)?.pad[i]?.sound;
+      if (id !== undefined && kept.has(id)) return { name: nameOf(id)!, id, get: async () => id };
+      return { name: preset, get: async () => (await make(starter))?.pad[i]?.sound };
+    }));
+    const box = el("div", "kit-adding");
+    for (const [title, its] of [["Your sounds", yours], ["Presets", came]] as const) {
+      if (its.length === 0) continue;
+      const head = el("div", "kit-section");
+      head.append(el("span", "", title), el("span", "kit-count", `${its.filter((row) => row.id !== undefined && has.has(row.id)).length} of ${its.length}`));
+      box.append(head);
+      for (const it of its) {
+        const row = el("div", "kit-pick");
+        const on = it.id !== undefined && hooks.playing(it.id);
+        const play = el("button", "kit-hear");
+        play.append(icon(on ? "stop" : "play"));
+        play.setAttribute("aria-label", `${on ? "Stop" : "Play"} ${it.name}`);
+        const label = el("label", "");
+        const check = el("input", "");
+        check.type = "checkbox";
+        check.checked = it.id !== undefined && has.has(it.id);
+        label.append(el("span", "", it.name), check);
+        /** One at a time: a preset is made once, however often it is asked for. */
+        const withId = async (then: (id: string) => void) => {
+          if (busy) return void (check.checked = it.id !== undefined && has.has(it.id));
+          busy = it.id === undefined;
+          try {
+            const id = await it.get();
+            // Made: the note that it was being made would cover the list.
+            if (busy && id !== undefined) toastBox.hidden = true;
+            if (id === undefined) check.checked = false;
+            else then(id);
+          } finally {
+            busy = false;
+          }
+        };
+        play.addEventListener("click", () => void withId((id) => hooks.hear(id)));
+        check.addEventListener("change", () => {
+          const wanted = check.checked;
+          void withId((id) => set(id, wanted));
+        });
+        row.append(play, label);
+        box.append(row);
+      }
+    }
+    return box;
+  };
+  /** The settings drawn again, where they were scrolled to and with the focus they had. */
   const showMenu = (kit: Kit | undefined) => {
+    const at = menu.querySelector(".kit-adding")?.scrollTop ?? 0;
+    const controls = () => [...menu.querySelectorAll<HTMLElement>("button, input, select")];
+    const focused = controls().indexOf(document.activeElement as HTMLElement);
+    drawMenu(kit);
+    const box = menu.querySelector(".kit-adding");
+    if (box !== null) box.scrollTop = at;
+    if (focused >= 0) controls()[focused]?.focus({ preventScroll: true });
+  };
+  const drawMenu = (kit: Kit | undefined) => {
     menu.hidden = !menuOpen;
     menuButton.setAttribute("aria-expanded", String(menuOpen));
     if (!menuOpen) return menu.replaceChildren();
+    if (loadedId === SCENE) return menu.replaceChildren(library(new Set(ownSounds()), (id, on) => (on ? joinOwn(id) : leaveOwn(id))));
     if (kit === undefined) {
       const make = el("button", "kit-go", "New kit from what plays");
       make.addEventListener("click", newKit);
@@ -377,32 +491,14 @@ export function createKits(hooks: KitsHooks): Kits {
       parts.push(go);
     }
     // Its sounds, ticked from the library: a sound imported or made while it is loaded joins it on its own.
-    const sounds = hooks.sounds();
-    const presets = presetSounds(kits);
-    const box = el("div", "kit-adding");
-    for (const [title, its] of [["Your sounds", sounds.filter((sound) => !presets.has(sound.id))], ["Presets", sounds.filter((sound) => presets.has(sound.id))]] as const) {
-      if (its.length === 0) continue;
-      const head = el("div", "kit-section");
-      head.append(el("span", "", title), el("span", "kit-count", `${its.filter((sound) => kit.pad.some((entry) => entry.sound === sound.id)).length} of ${its.length}`));
-      box.append(head);
-      for (const sound of its) {
-        const row = el("label", "kit-pick");
-        const check = el("input", "");
-        check.type = "checkbox";
-        check.checked = kit.pad.some((it) => it.sound === sound.id);
-        check.addEventListener("change", () => edit(kit, (it) => (check.checked ? withSound(it, sound.id) : withoutSound(it, sound.id))));
-        row.append(check, el("span", "", sound.name));
-        box.append(row);
-      }
-    }
-    parts.push(box);
+    parts.push(library(new Set(kit.pad.map((entry) => entry.sound)), (id, on) => edit(kit, (it) => (on ? withSound(it, id) : withoutSound(it, id)))));
     if (kit.starter === undefined) {
       const del = el("button", "kit-delete", "Delete kit");
       del.addEventListener("click", () => {
         kits = kits.filter((it) => it.id !== kit.id);
         void store?.removeKit(kit.id);
         const was = loadedId === kit.id;
-        if (was) setLoaded(undefined);
+        if (was) setLoaded(ownKept === undefined ? undefined : SCENE);
         menuOpen = false;
         show();
         if (was) hooks.changed();
@@ -439,8 +535,14 @@ export function createKits(hooks: KitsHooks): Kits {
   const takeOut = tool(undefined, "Take out", "Take out of the kit");
   const toolsLabel = el("span", "kit-tools-label");
   tools.prepend(toolsLabel);
-  earlier.addEventListener("click", () => picked !== undefined && loaded() !== undefined && edit(loaded()!, (it) => moved(it, picked!, -1)));
-  later.addEventListener("click", () => picked !== undefined && loaded() !== undefined && edit(loaded()!, (it) => moved(it, picked!, 1)));
+  const move = (by: number) => {
+    const sound = picked;
+    if (sound === undefined) return;
+    if (loadedId === SCENE) editOwn((pad) => movedAmong(pad, here(), sound, by));
+    else if (loaded() !== undefined) edit(loaded()!, (it) => moved(it, sound, by));
+  };
+  earlier.addEventListener("click", () => move(-1));
+  later.addEventListener("click", () => move(1));
   starts.addEventListener("click", () => {
     const kit = loaded();
     const entry = kit?.pad.find((it) => it.sound === picked);
@@ -451,6 +553,16 @@ export function createKits(hooks: KitsHooks): Kits {
     if (kit !== undefined && picked !== undefined) edit(kit, (it) => withoutSound(it, picked!));
   });
   const showTools = (kit: Kit | undefined) => {
+    starts.hidden = takeOut.hidden = loadedId === SCENE;
+    if (loadedId === SCENE) {
+      const its = ownSounds();
+      const at = picked === undefined ? -1 : its.indexOf(picked);
+      tools.hidden = at < 0;
+      toolsLabel.textContent = at < 0 ? "" : nameOf(its[at]!) ?? "";
+      earlier.disabled = at <= 0;
+      later.disabled = at === its.length - 1;
+      return;
+    }
     const entry = kit?.pad.find((it) => it.sound === picked);
     tools.hidden = kit === undefined || entry === undefined;
     if (kit === undefined || entry === undefined) return;
@@ -463,7 +575,7 @@ export function createKits(hooks: KitsHooks): Kits {
 
   const showBar = (kit: Kit | undefined) => {
     const { yours, starters } = listed(kits);
-    const options: HTMLElement[] = [new Option("Your sounds", MINE), new Option("Presets", NONE)];
+    const options: HTMLElement[] = [...(hooks.own === undefined ? [] : [new Option("This scene", SCENE)]), new Option("Your sounds", MINE), new Option("Presets", NONE)];
     if (yours.length > 0) {
       const group = el("optgroup", "");
       group.label = "Your kits";
@@ -477,6 +589,13 @@ export function createKits(hooks: KitsHooks): Kits {
     select.replaceChildren(...options);
     select.value = loadedId ?? NONE;
     dot.style.background = kit === undefined ? "#5a6080" : colourOf(kit.id);
+    // The scene has no settings but its sounds: the button is the library they come from.
+    const said = loadedId === SCENE ? "Library" : "";
+    if (menuButton.dataset.said !== said) {
+      menuButton.dataset.said = said;
+      menuButton.replaceChildren(icon(said === "" ? "more" : "project"), ...(said === "" ? [] : [el("span", "label", said)]));
+      menuButton.setAttribute("aria-label", said === "" ? "The kit: its name, scene, tempo and sounds" : said);
+    }
   };
 
   // ---- The chip and the picker, in Play ----
@@ -519,24 +638,24 @@ export function createKits(hooks: KitsHooks): Kits {
     warn.hidden = loops === 0;
     warn.textContent = `${plural(loops, "loop")} ${loops === 1 ? "is" : "are"} playing. Loading another kit stops ${loops === 1 ? "it" : "them"}.`;
     const { yours, starters } = listed(kits);
-    const card = (entry: Kit | Starter | typeof MINE | undefined) => {
-      const on = entry === undefined || entry === MINE ? loadedId === entry : isLoaded(entry);
+    const card = (entry: Kit | Starter | typeof MINE | typeof SCENE | undefined) => {
+      const on = entry === undefined || entry === MINE || entry === SCENE ? loadedId === entry : isLoaded(entry);
       const it = el("button", `kit-card${on ? " on" : ""}`);
-      if (entry === undefined || entry === MINE) {
-        const its = padOf(entry);
+      if (entry === undefined || entry === MINE || entry === SCENE) {
+        const its = entry === SCENE ? ownSounds() : padOf(entry);
         const meta = el("span", "kit-meta");
-        meta.append(el("b", "", entry === MINE ? "Your sounds" : "Presets"), el("small", "", plural(its.length, "sound")));
+        meta.append(el("b", "", entry === SCENE ? "This scene" : entry === MINE ? "Your sounds" : "Presets"), el("small", "", plural(its.length, "sound")));
         it.append(cover(its.map(colourOf)), meta);
       } else face(it, entry);
       if (on) it.append(el("span", "kit-badge", "loaded"));
-      else if (entry !== undefined && entry !== MINE && isStarter(entry)) it.append(el("span", "kit-badge star", "starter"));
+      else if (entry !== undefined && entry !== MINE && entry !== SCENE && isStarter(entry)) it.append(el("span", "kit-badge star", "starter"));
       it.addEventListener("click", () => {
         closePicker();
         if (!on) void load(entry);
       });
       return it;
     };
-    pickerList.replaceChildren(card(MINE), ...yours.map(card), ...starters.map(card), card(undefined));
+    pickerList.replaceChildren(...(hooks.own === undefined ? [] : [card(SCENE)]), card(MINE), ...yours.map(card), ...starters.map(card), card(undefined));
   };
 
   const show = () => {
@@ -546,7 +665,7 @@ export function createKits(hooks: KitsHooks): Kits {
     showTools(now);
     const dot = el("i", "kit-dot");
     dot.style.background = now === undefined ? "#5a6080" : colourOf(now.id);
-    const name = el("span", "pad-kit-name", loadedName());
+    const name = el("span", "pad-kit-name", loadedId === SCENE ? "Scene" : loadedName());
     chip.replaceChildren(dot, name, el("span", "pad-kit-more", "▾"));
     chip.setAttribute("aria-label", `Kit: ${loadedName()}. Load another`);
     if (!picker.hidden) showPicker();
@@ -573,14 +692,18 @@ export function createKits(hooks: KitsHooks): Kits {
         kits = [];
       }
       let kept: string | null = null;
+      let over: string | null = null;
       try {
         kept = localStorage.getItem(LOADED);
+        over = localStorage.getItem(OVER);
       } catch {
         /* storage refused: no kit */
       }
       loadedId = kept === MINE ? MINE : byId(kept)?.id;
       // Presets with no preset made yet, as before step 205: the person's own, so the pad is not empty.
       if (loadedId === undefined && hooks.sounds().length > 0 && pad().length === 0) setLoaded(MINE);
+      // A scene with sounds of its own opens with them, unless something else was loaded over them here.
+      if (ownKept !== undefined && over !== hooks.scene) setLoaded(SCENE);
       const arriving = readArriving();
       try {
         sessionStorage.removeItem(ARRIVING);
@@ -595,19 +718,30 @@ export function createKits(hooks: KitsHooks): Kits {
         const starting = kit.pad.filter((entry) => entry.starts && nameOf(entry.sound) !== undefined).map((entry) => entry.sound);
         if (starting.length > 0) hooks.start(starting);
         if (arriving.loops > 0) toast(`${kit.name} loaded · ${plural(arriving.loops, "loop")} stopped`);
-      } else if (kept === null && kits.length === 0 && hooks.sounds().length === 0) {
+      } else if (loadedId !== SCENE && kept === null && kits.length === 0 && hooks.sounds().length === 0) {
         // A new person: Soft, so the pad is never empty. Only on its own scene: a page asked for another stays on it.
         const soft = STARTERS[0]!;
         if (soft.scene === hooks.scene) await load(soft, true);
       }
     },
     loaded,
+    own: () => loadedId === SCENE,
+    takeOut(sound) {
+      const before = ownPad();
+      leaveOwn(sound);
+      return () => editOwn((pad) => {
+        if (pad.some((entry) => entry.sound === sound)) return pad;
+        const at = before.findIndex((entry) => entry.sound === sound);
+        return [...pad.slice(0, at), before[at] ?? { sound }, ...pad.slice(at)];
+      });
+    },
     all: () => kits,
     pad,
     preset: (sound) => presetSounds(kits).has(sound),
     joined(sound) {
       const kit = loaded();
-      if (kit !== undefined) edit(kit, (it) => withSound(it, sound));
+      if (loadedId === SCENE) joinOwn(sound);
+      else if (kit !== undefined) edit(kit, (it) => withSound(it, sound));
       else if (loadedId !== MINE) void load(MINE);
     },
     forget(sound) {
@@ -650,6 +784,13 @@ export function createKits(hooks: KitsHooks): Kits {
       }
     },
     async sceneChosen(name) {
+      try {
+        localStorage.removeItem(OVER);
+      } catch {
+        /* storage refused: nothing was kept */
+      }
+      // It opens with its own sounds, not this kit.
+      if (hooks.hasOwn(name)) return;
       const kit = loaded();
       if (kit === undefined || kit.starter !== undefined || kit.scene === name) return;
       const next = { ...kit, scene: name };

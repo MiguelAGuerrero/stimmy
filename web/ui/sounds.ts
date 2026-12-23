@@ -171,7 +171,9 @@ export interface SoundsHooks {
   /** The project's beat, in seconds: a phrase made in the synthesizer keeps to it. */
   period(): number;
   /** What kits need of the page (web/ui/kits.ts): the panel gives them the sounds, and makes the starters'. */
-  readonly kits: Omit<KitsHooks, "sounds" | "bake" | "strip" | "open">;
+  readonly kits: Omit<KitsHooks, "sounds" | "bake" | "hear" | "playing" | "strip" | "open">;
+  /** The scenes with a sound among their own, by label: said as it is deleted. */
+  scenesWith(sound: string): readonly string[];
 }
 
 /** The page's view of the sounds: what they give this frame, and each one as a generator. */
@@ -679,7 +681,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       hooks.changed();
       list.querySelector<HTMLElement>(`li[data-id="${record.id}"] .name`)?.focus();
     };
-    const inKits = kitsWith(kits.all(), record.id).filter((kit) => kit.starter === undefined).map((kit) => kit.name);
+    // A scene keeps its place for it, so Undo has nothing to put back there (web/scenes/sounds.ts).
+    const inKits = [...hooks.scenesWith(record.id), ...kitsWith(kits.all(), record.id).filter((kit) => kit.starter === undefined).map((kit) => kit.name)];
     // Out of the person's kits at once, and back in its place with Undo.
     const backInKits = kits.forget(record.id);
     const [undoButton] = say(`${record.name} deleted${inKits.length > 0 ? `, and taken out of ${inKits.join(", ")}` : ""}.`, {
@@ -790,7 +793,18 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     });
     del.addEventListener("click", () => {
       const record = current();
-      if (record !== undefined) void remove(record);
+      if (record === undefined) return;
+      if (!kits.own()) return void remove(record);
+      // Among the scene's own: out of the scene, and still in the library.
+      const back = kits.takeOut(id);
+      const [undoButton] = say(`${record.name} taken out of this scene.`, {
+        label: "Undo",
+        act: () => {
+          back();
+          say("");
+        },
+      });
+      undoButton!.focus();
     });
     // The kits it is in, a dot each in the kit's colour (docs/mockups/kits.html).
     const dots = Object.assign(document.createElement("span"), { className: "kit-dots" });
@@ -820,7 +834,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const inView = new Set(pad);
     // Empty, or a kit with nothing in it yet: the ways to fill it, the library's own sounds among them (the kit's menu ticks them).
     $<HTMLElement>(".empty").hidden = inView.size > 0;
-    $<HTMLElement>(".from-library").hidden = sounds.length === 0;
+    $<HTMLElement>(".from-library").hidden = sounds.length === 0 && !kits.own();
     $<HTMLElement>(".example").hidden = sounds.length > 0;
     kits.choose(chosen);
     // Rows in the kit's order, the rest after, hidden.
@@ -843,7 +857,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       }
       // The list is what is loaded: a kit's sounds in its pad's order, the person's own, or the presets.
       row.hidden = !inView.has(record.id);
-      badge.hidden = kit === undefined || !kits.preset(record.id);
+      badge.hidden = (kit === undefined && !kits.own()) || !kits.preset(record.id);
       const label = labels.get(record.id) ?? record.name;
       row.className = record.id === chosen ? "chosen" : "";
       const on = player.playing(record.id) !== undefined;
@@ -877,12 +891,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         about.querySelector(".strip-words")!.textContent = `${length}${evened}${gives === "" ? "" : ` · ${gives}`}${drives}`;
         about.querySelector(".visually-hidden")!.textContent = said;
       }
-      del.setAttribute("aria-label", `Delete ${label}`);
+      del.setAttribute("aria-label", kits.own() ? `Take ${label} out of this scene` : `Delete ${label}`);
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
     });
     editor.show(sounds.find((sound) => sound.id === chosen));
     // The kits name sounds: their view is drawn again when the names change, not at each play.
-    const names = [...labels].flat().join("\u0001");
+    // While its library shows, at each play too: a row there says whether it plays.
+    const names = [...labels].flat().join("\u0001") + (kits.menu.hidden ? "" : sounds.filter((sound) => player.playing(sound.id) !== undefined).map((sound) => sound.id).join());
     if (names !== kitsShown) {
       kitsShown = names;
       kits.show();
@@ -932,11 +947,18 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         return undefined;
       }
     },
+    hear: (id) => {
+      const record = sounds.find((sound) => sound.id === id);
+      if (record !== undefined) void toggle(record, false);
+    },
+    playing: (id) => player.playing(id) !== undefined,
     changed: () => {
       show();
       hooks.kits.changed();
     },
   });
+  // Audio is readied inside the tap, for iOS: a preset heard from the library may be made first.
+  kits.menu.addEventListener("click", () => player.unlock(), true);
   /** The names the kits were last drawn with. */
   let kitsShown = "";
   // The kit in the toolbar, first; its settings under the toolbar; the chosen sound's place in it over the list.
