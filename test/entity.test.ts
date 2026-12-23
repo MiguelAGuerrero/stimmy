@@ -172,7 +172,7 @@ test("components give an entity their kind's properties, named under the compone
   assert.equal(p["halo.x"]!.rest, 0);
   assert.ok(entity.exposes.properties.includes("halo.alpha"), "exposed for the renderer");
   assert.equal(lookOf(CIRCLE), "disc + glow + ring");
-  assert.deepEqual(coloursOf(CIRCLE, LIBRARY), ["disc.fill", "glow.fill", "halo.fill"]);
+  assert.deepEqual(coloursOf(CIRCLE, LIBRARY), ["disc.fill", "disc.stroke", "disc.shadow", "glow.fill", "halo.fill"]);
   assert.equal(glyphOf(CIRCLE, LIBRARY), "●");
 });
 

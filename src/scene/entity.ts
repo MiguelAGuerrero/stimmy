@@ -255,6 +255,8 @@ export interface PropertyKind extends Property {
   readonly section?: PropertySection;
   /** Rarely changed: under its section's Advanced fold, as Unreal's Details panel folds a category's rare properties. */
   readonly advanced?: boolean;
+  /** Another of its kind's properties, without which it changes nothing: read, and offered by an editor, only while that one is above 0 (a stroke's colour, with its width). */
+  readonly with?: string;
   /** It goes round, as an angle does: a link may take it on and on. */
   readonly wraps?: boolean;
   /** It is one of a few things rather than an amount: what each whole number from 0 stands for. An editor shows them to pick from. */
@@ -824,7 +826,7 @@ const propertyKept = new WeakMap<PropertyKind, Property>();
 function propertyOf(kind: PropertyKind): Property {
   let kept = propertyKept.get(kind);
   if (kept === undefined) {
-    const { type: _, about: __, label: ___, section: ____, advanced: _____, wraps: ______, choices: _______, ...property } = kind;
+    const { type: _, about: __, label: ___, section: ____, advanced: _____, with: ________, wraps: ______, choices: _______, ...property } = kind;
     propertyKept.set(kind, (kept = property));
   }
   return kept;

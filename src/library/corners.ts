@@ -122,3 +122,123 @@ export function sideReach(a: Corner, b: Corner, side: Side): number {
   }
   return far;
 }
+
+// ---------------------------------------------------------------- round corners
+//
+// A shape with its corners rounded is a smaller shape and all that is within
+// `rounding` of it: its sides moved in by that much, met again at new corners,
+// then let out by it, which leaves the sides where they were and an arc at
+// every corner that points out. One that points in stays sharp, and so does a
+// shape with a side that eases (past ROUND in SIDE_CURVES).
+
+/** A side as what a point's distance is measured to: a line, or for a round one a circle. Its distance is above 0 outside the shape. */
+type Edge = (at: Corner) => { readonly off: number; readonly x: number; readonly y: number };
+
+/** An arc's radius, from half its chord and its bend. */
+const arcRadius = (half: number, bend: number): number => (half * (1 + bend * bend)) / (2 * Math.abs(bend));
+const isArc = (side: Side): boolean => side.curve === ROUND && Math.abs(side.bend) > 1e-3;
+
+/** `round`: 1 for corners clockwise on the screen, -1 the other way. */
+function edgeOf(a: Corner, b: Corner, side: Side, round: number): Edge {
+  const long = Math.max(1e-9, Math.hypot(b.x - a.x, b.y - a.y));
+  // Out from a side of a shape that goes clockwise, y down.
+  const [nx, ny] = [(b.y - a.y) / long, -(b.x - a.x) / long];
+  if (!isArc(side)) return (at) => ({ off: round * ((at.x - a.x) * nx + (at.y - a.y) * ny), x: round * nx, y: round * ny });
+  const radius = arcRadius(long / 2, side.bend);
+  const back = Math.sign(side.bend) * (radius - (Math.abs(side.bend) * long) / 2);
+  const [cx, cy] = [(a.x + b.x) / 2 - nx * back, (a.y + b.y) / 2 - ny * back];
+  const way = round * Math.sign(side.bend);
+  return (at) => {
+    const far = Math.max(1e-9, Math.hypot(at.x - cx, at.y - cy));
+    return { off: way * (far - radius), x: (way * (at.x - cx)) / far, y: (way * (at.y - cy)) / far };
+  };
+}
+
+/** The point `by` inside both edges, near `from`. */
+function meet(from: Corner, one: Edge, two: Edge, by: number): Corner {
+  let { x, y } = from;
+  for (let k = 0; k < 12; k++) {
+    const [a, b] = [one({ x, y }), two({ x, y })];
+    const [da, db] = [a.off + by, b.off + by];
+    if (Math.abs(da) + Math.abs(db) < 1e-6) break;
+    const det = a.x * b.y - a.y * b.x;
+    if (Math.abs(det) < 1e-3) {
+      // One runs on into the other: there is no corner, only an edge to go in from.
+      x -= ((a.x + b.x) / 2) * da;
+      y -= ((a.y + b.y) / 2) * da;
+      if (Math.abs(da - db) < 1e-3) break;
+    } else {
+      x -= (da * b.y - db * a.y) / det;
+      y -= (db * a.x - da * b.x) / det;
+    }
+  }
+  return { x, y };
+}
+
+const cross = (a: Corner, b: Corner, c: Corner): number => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+/** Whether any two of its sides, taken straight, cross. */
+function crosses(all: readonly Corner[]): boolean {
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 2; j < all.length; j++) {
+      if (i === 0 && j === all.length - 1) continue;
+      const [a, b, c, d] = [all[i]!, all[i + 1]!, all[j]!, all[(j + 1) % all.length]!];
+      if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) return true;
+    }
+  }
+  return false;
+}
+
+export interface Rounded {
+  /** The smaller shape's corners, in pixels from its centre, y down, stretched but not turned. */
+  readonly corners: readonly Corner[];
+  readonly sides: readonly Side[];
+  /** How far out from it the edge is: what was asked for, or as much as there is room for. */
+  readonly rounding: number;
+}
+
+/** A free polygon with its corners rounded by its `rounding`, from its values. */
+export function roundedCorners(values: Readonly<Record<string, number>>): Rounded {
+  const count = cornerCount(values.corners!);
+  const across = values.radius! * Math.max(0.01, values.stretch ?? 1);
+  const each = Array.from({ length: count }, (_, k) => k);
+  const corners = each.map((k): Corner => {
+    const at = cornerAt(count, k + 1, values[`x${k + 1}`]!, values[`y${k + 1}`]!);
+    return { x: at.x * across, y: at.y * values.radius! };
+  });
+  const sides = each.map((k) => sideOf(values, k + 1));
+  const sharp: Rounded = { corners, sides, rounding: 0 };
+  const after = (k: number) => (k + 1) % count;
+  const round = Math.sign(each.reduce((sum, k) => sum + corners[k]!.x * corners[after(k)]!.y - corners[after(k)]!.x * corners[k]!.y, 0));
+  // One that crosses itself has no inside to draw in to; and a side that eases is, drawn in, no longer the same curve.
+  if (round === 0 || crosses(corners) || sides.some((side) => side.curve > ROUND)) return sharp;
+  const edges = each.map((k) => edgeOf(corners[k]!, corners[after(k)]!, sides[k]!, round));
+  /** The shape drawn in by `by`; undefined if there is no room. */
+  const drawnIn = (by: number): Rounded | undefined => {
+    const now = each.map((k) => meet(corners[k]!, edges[(k + count - 1) % count]!, edges[k]!, by));
+    const bent: Side[] = [];
+    for (const k of each) {
+      const [a, b, c, d] = [corners[k]!, corners[after(k)]!, now[k]!, now[after(k)]!];
+      const [was, long] = [Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(d.x - c.x, d.y - c.y)];
+      // A side gone, or turned round.
+      if (!(long > 1e-6) || (b.x - a.x) * (d.x - c.x) + (b.y - a.y) * (d.y - c.y) <= 0) return undefined;
+      const side = sides[k]!;
+      if (isArc(side)) {
+        const radius = arcRadius(was / 2, side.bend) - round * Math.sign(side.bend) * by;
+        if (radius < long / 2) return undefined;
+        bent.push({ curve: ROUND, bend: (Math.sign(side.bend) * (radius - Math.sqrt(radius * radius - (long * long) / 4))) / (long / 2) });
+      } else bent.push(side);
+    }
+    return crosses(now) ? undefined : { corners: now, sides: bent, rounding: by };
+  };
+  const asked = Math.min(values.rounding!, Math.max(...corners.map(({ x, y }) => Math.hypot(x, y))));
+  const whole = drawnIn(asked);
+  if (whole !== undefined) return whole;
+  let [best, low, high] = [sharp, 0, asked];
+  for (let k = 0; k < 14; k++) {
+    const middle = (low + high) / 2;
+    const it = drawnIn(middle);
+    if (it === undefined) high = middle;
+    else [best, low] = [it, middle];
+  }
+  return best;
+}

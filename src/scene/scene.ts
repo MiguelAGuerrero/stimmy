@@ -158,6 +158,13 @@ export interface LiveTemplate {
   readonly placed: Position[];
 }
 
+/** A property as a group's copies have it: a value a copy, or with a stride of 0 one for all. */
+interface ExposedColumn {
+  readonly name: string;
+  readonly values: Float64Array;
+  readonly stride: 0 | 1;
+}
+
 /**
  * The copies of a repeated placement, running as lanes of one program
  * (docs/performance-plan.md, B): their patches step as one, and each copy's
@@ -172,7 +179,9 @@ export interface LiveGroup {
   /** Their feeds, as lanes, if they have any. */
   readonly feed?: Lanes;
   /** Each property they expose, and its column: for reading a copy's surface without its view (`exposedInto`). */
-  readonly exposed: readonly { readonly name: string; readonly values: Float64Array; readonly stride: 0 | 1 }[];
+  readonly exposed: readonly ExposedColumn[];
+  /** Those of them that something moves: the rest stay as they are for as long as the group does. */
+  readonly moving: readonly ExposedColumn[];
 }
 
 export interface Scene {
@@ -555,7 +564,9 @@ function group(scene: Scene, name: string, copies: readonly string[], from?: Liv
     const node = lanes.state.nodes[property]!;
     return { name: property, values: node.output, stride: node.shared ? 0 as const : 1 as const };
   });
-  scene.groups[name] = { ...(label === undefined ? {} : { label }), copies, lanes, ...(feed === undefined ? {} : { feed }), exposed };
+  const linked = new Set(lives[0]!.entity.patch.links.map((link) => link.to));
+  const moving = exposed.filter(({ name: property, stride }) => stride === 1 || linked.has(property) || lives[0]!.entity.patch.properties[property]?.maxRate !== undefined);
+  scene.groups[name] = { ...(label === undefined ? {} : { label }), copies, lanes, ...(feed === undefined ? {} : { feed }), exposed, moving };
   copies.forEach((copy, lane) => {
     scene.copies[copy] = { group: name, lane };
     const live = scene.entities[copy]!;
@@ -917,18 +928,23 @@ export function stepScene(scene: Scene, signals: readonly Signal[], dt: number):
 /**
  * The properties the entity `name` exposes, written into `out` (kept from
  * frame to frame by the caller, so nothing is made): what `exposedValues`
- * gives, read straight from its group's columns if it is a copy.
+ * gives, read straight from its group's columns if it is a copy. With `kept`,
+ * the caller's own beside `out`, what nothing moves is written only when the
+ * copy's group is another than the last time.
  */
-export function exposedInto(scene: Scene, name: string, out: Record<string, number>): Record<string, number> {
+export function exposedInto(scene: Scene, name: string, out: Record<string, number>, kept?: { from?: unknown }): Record<string, number> {
   const copy = Object.hasOwn(scene.copies, name) ? scene.copies[name]! : undefined;
   if (copy !== undefined) {
-    const columns = scene.groups[copy.group]!.exposed;
+    const group = scene.groups[copy.group]!;
+    const columns = kept?.from === group ? group.moving : group.exposed;
+    if (kept !== undefined) kept.from = group;
     for (let k = 0; k < columns.length; k++) {
       const column = columns[k]!;
       out[column.name] = column.values[copy.lane * column.stride]!;
     }
     return out;
   }
+  if (kept !== undefined) kept.from = undefined;
   const live = scene.entities[name]!;
   for (const property of live.entity.exposes.properties) out[property] = live.state.values[property]!;
   return out;

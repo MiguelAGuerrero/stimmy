@@ -970,7 +970,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const pad = el("div", "value-colour", areas.field, areas.strip);
       pad.setAttribute("role", "group");
       pad.setAttribute("aria-label", `${picked.label}: hue across, lightness down, how vivid below`);
-      body.replaceChildren(el("div", "value-alone", pad, el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf(picked.rows[channel])))));
+      body.replaceChildren(el("div", "value-alone", pad, el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf({ ...picked.rows[channel], label: { l: "lightness", c: "chroma", h: "hue" }[channel] })))));
       return;
     }
     const k = all.findIndex(({ key }) => key === valued);
@@ -979,7 +979,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       valued = undefined;
       head.replaceChildren(crumbs(trail));
       for (const [prefix, { label, rows }] of colours) {
-        const tile = el("button", "value-tile colour", el("small", "", label), el("i", "value-swatch"));
+        const tile = el("button", "value-tile colour", el("small", "", label.replace(/ colour$/, "")), el("i", "value-swatch"));
         tile.type = "button";
         tile.dataset.value = prefix;
         tile.setAttribute("aria-label", label);
@@ -1089,7 +1089,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const use = hooks.definition().components![component]!;
     const kind = componentKind(use, hooks.registry);
     const own = linkable(ui, component);
-    const shown = Object.entries(componentProperties(use, hooks.registry)).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && (spec.advanced !== true || opened === ALL || wanted(`${component}.${key}`)));
+    const properties = componentProperties(use, hooks.registry);
+    // What only goes with another (a stroke's colour) shows once that one does something, or may.
+    const idle = (other: string | undefined) => other !== undefined && !(properties[other]!.rest > 0) && !wanted(`${component}.${other}`);
+    const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
     return (kind.heard === true ? (...rows: Node[]) => [section("Sound", ...rows)] : looked)(...shown.map(([key, spec]) => {
       const { min, max } = spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) });
       const label = propertyLabel(key, spec, kind.colourLabels ?? {});
