@@ -2,15 +2,17 @@
 // scene last opened, the person's own with New scene first, then the presets
 // (the built-in scenes), each a card with a still of it (render/stills.ts).
 // Opening one is going to its address (scenes/index.ts); the scene's own way
-// back here is Scenes (`goHome`).
+// back here is Scenes (`goHome`). A card of the person's own has a ⋯: Edit,
+// Rename, and Delete with its Undo.
 
 import { LIBRARY } from "../library.ts";
 import { forgetStill, keepStill } from "../opening.ts";
 import { createStills } from "../render/stills.ts";
 import { BUILT_IN, lastScene, pickScene, rooted, SCENES } from "../scenes/index.ts";
-import { mineScenes, newMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
+import { deleteMine, mineScenes, newMine, renameMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
+import { reveal } from "./shell.ts";
 
 /** The person's own scenes, the one last changed first. */
 export function mineByChanged(all: Readonly<Record<string, { readonly changed: number }>>): string[] {
@@ -39,6 +41,115 @@ export function openLauncher(container: HTMLElement): void {
     made.title = about;
     return made;
   };
+  /** The menu open, closed by a touch anywhere else, Escape, or another opened. */
+  let closeMenu = () => {};
+  /** One of the person's own: its card, with ⋯ for what can be done to it. */
+  const own = (name: string) => {
+    const opens = card(name);
+    const more = button("launch-more", () => {
+      const was = !menu.hidden;
+      closeMenu();
+      if (was) return;
+      menu.hidden = false;
+      more.setAttribute("aria-expanded", "true");
+      closeMenu = () => {
+        menu.hidden = true;
+        more.setAttribute("aria-expanded", "false");
+        closeMenu = () => {};
+      };
+      reveal(menu);
+      menu.querySelector("button")!.focus({ preventScroll: true });
+    }, icon("more"));
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    const item = (glyph: Parameters<typeof icon>[0], label: string, run: () => void) => {
+      const made = button("", () => {
+        closeMenu();
+        run();
+      }, icon(glyph), label);
+      made.setAttribute("role", "menuitem");
+      return made;
+    };
+    const remove = item("trash", "Delete", () => removeOwn(name, holder));
+    remove.classList.add("launch-delete");
+    const menu = el("div", "launch-menu",
+      item("inspect", "Edit", () => pickScene(name, { mode: "edit" }, opens.querySelector("canvas")!)),
+      item("edit", "Rename", () => rename(name, holder, more)),
+      remove);
+    menu.setAttribute("role", "menu");
+    menu.hidden = true;
+    const holder = el("div", "launch-own", opens, more, menu);
+    holder.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || menu.hidden) return;
+      closeMenu();
+      more.focus();
+    });
+    called(holder, SCENES[name]!.label);
+    return holder;
+  };
+  /** Show what a scene of one's own is called, on its card. */
+  const called = (holder: HTMLElement, label: string) => {
+    holder.querySelector(".launch-name")!.textContent = label;
+    holder.querySelector(".launch-more")!.setAttribute("aria-label", `More for ${label}`);
+  };
+  /** Its name typed where it is shown: kept by Enter or a touch elsewhere, left by Escape. */
+  const rename = (name: string, holder: HTMLElement, more: HTMLElement) => {
+    const now = SCENES[name]!.label;
+    const field = Object.assign(el("input", "launch-field"), { type: "text", value: now, enterKeyHint: "done", autocomplete: "off" });
+    field.setAttribute("aria-label", "Name of this scene");
+    let done = false;
+    const finish = (keep: boolean) => {
+      if (done) return;
+      done = true;
+      const label = field.value.trim();
+      field.remove();
+      if (!keep || label === "" || label === now) return;
+      try {
+        renameMine(name, label);
+      } catch (error) {
+        return say(`The name could not be kept: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      SCENES[name] = { ...SCENES[name]!, label };
+      called(holder, label);
+      if (name === last) container.querySelector(".launch-last b")!.textContent = label;
+    };
+    field.addEventListener("blur", () => finish(true));
+    field.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== "Escape") return;
+      // The key is the field's alone: it does not go on to press ⋯, which has the focus next.
+      event.preventDefault();
+      event.stopPropagation();
+      finish(event.key === "Enter");
+      more.focus();
+    });
+    holder.append(field);
+    field.focus();
+    field.select();
+  };
+  /** Delete a scene of one's own, its card gone from the page; Undo puts both back. */
+  const removeOwn = (name: string, holder: HTMLElement) => {
+    const { label } = SCENES[name]!;
+    let was: ReturnType<typeof deleteMine>;
+    try {
+      was = deleteMine(name);
+    } catch (error) {
+      return say(`${label} could not be deleted: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const shown = name === last ? [holder, container.querySelector<HTMLElement>(".launch-last")!] : [holder];
+    for (const it of shown) it.hidden = true;
+    if (was === undefined) return say(`${label} was already deleted`);
+    const entry = was;
+    say(`${label} deleted`, button("", () => {
+      try {
+        // Its number taken since, in another window: read afresh.
+        if (restoreMine(name, entry) !== name) return location.reload();
+      } catch (error) {
+        return say(`${label} could not be brought back: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      for (const it of shown) it.hidden = false;
+      note.hidden = true;
+    }, "Undo"));
+  };
   const section = (title: string, ...cards: HTMLElement[]) => el("section", "", el("h2", "", title), el("div", "launch-grid", ...cards));
 
   const note = el("p", "launch-note");
@@ -63,10 +174,13 @@ export function openLauncher(container: HTMLElement): void {
   const again = last === undefined ? [] : [button("launch-last", () => pickScene(last, undefined, container.querySelector(".launch-last canvas")!), still(last), el("span", "", el("small", "", "Last opened"), el("b", "", SCENES[last]!.label)), icon("chev"))];
   container.replaceChildren(
     el("div", "sheet-scroll", el("div", "launch-page", el("h1", "", "stimmy"), note, ...again,
-      section("Your scenes", fresh, ...mineByChanged(mineScenes()).filter((name) => Object.hasOwn(SCENES, name)).map(card)),
+      section("Your scenes", fresh, ...mineByChanged(mineScenes()).filter((name) => Object.hasOwn(SCENES, name)).map(own)),
       section("Presets", ...Object.keys(BUILT_IN).map(card)))),
   );
   container.hidden = false;
+  document.addEventListener("pointerdown", (event) => {
+    if (!(event.target instanceof Element) || event.target.closest(".launch-menu, .launch-more") === null) closeMenu();
+  });
 
   // A scene was deleted just before: said here, with Undo to bring it back and open it.
   const deleted = takeDeleted();

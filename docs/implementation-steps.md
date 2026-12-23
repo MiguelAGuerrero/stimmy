@@ -4034,7 +4034,7 @@ The app's own address, and its icon on a home screen, open a launcher (`web/ui/l
 - **What opens** is the address's to say (`web/start.ts`): `?scene=lotus` opens the scene, so a reload stays in it and a link still works; none, or one there is not, the launcher. Each is loaded only when it is what opens.
 - **The way back**: ‹ in the top bar in Edit and in the scene's corner in Play. A scene deleted goes to the launcher too, where Undo is.
 
-Not yet: renaming or deleting from a card (both are in the scene's menu); kits and one's own components in the launcher.
+Not yet: renaming or deleting from a card (both are in the scene's menu; built in step 332); kits and one's own components in the launcher.
 
 Checked: type check, tests, build. On an emulated iPhone 13 and at 1280 px: every still drawn, New scene, back, a scene of one's own opened, deleted and undone, a preset opened and left from Play, the browser's back, an address of no scene; the built site opened offline. Not tried on a real phone.
 
@@ -4157,6 +4157,18 @@ Checked: type check, tests, build; each dragged and let go on an emulated iPhone
 The list under the band counts its rows as 44 px each (`high` in `scrubbed`, `web/ui/layers-panel.ts`), but each was 45, a line under it left there unseen. The list fell behind by a pixel a row: in Vigil's seat, 45 rows, a whole row by the end, so the band stood on shock when light was the one pointed at, and nothing brought light up to it. The rows of a scrubbed list have no line now, so they are the 44 px they are counted as.
 
 Checked: type check, tests, build; on an emulated iPhone in Vigil's seat, scrolled to its end: light at 648 px with the band at 604 before, both at 604 after, and a tap on light opening it. Not tried on a real phone.
+
+### Step 332: one's own scenes managed from the launcher (the owner: "we should be able to delete and edit scenes from the homepage")
+
+Each card under Your scenes has a ⋯ beside its name (`own` in `web/ui/launcher.ts`):
+
+- **Edit** opens the scene in Edit, whatever mode the app was last in; a touch on the card still opens it in that mode.
+- **Rename** types the name where it is shown: Enter or a touch elsewhere keeps it, Escape leaves it.
+- **Delete** takes the card away at once, and Last opened if it was that one, with Undo in a line that stays at the top as the page scrolls. Undo is there until another scene is deleted or the page is left.
+
+The presets have no ⋯: they cannot be deleted, and one edited is kept as a scene of one's own already.
+
+Checked: type check, tests, build. On an emulated iPhone 13: renamed by Enter and left by Escape, deleted, undone, deleted and reloaded, the menu closed by a touch elsewhere, Edit from Play; the menu at 1280 px; no page errors. Not tried on a real phone.
 
 ## Not built yet, or open
 
