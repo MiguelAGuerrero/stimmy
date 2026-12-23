@@ -3,6 +3,7 @@
 // icon on a home screen name none; a reload stays in the scene it is on.
 // Each is loaded only when it is what opens: main.ts runs its scene as it loads.
 
+import { opened } from "./opening.ts";
 import { askedScene } from "./scenes/index.ts";
 
 /** Whether the page shows the launcher or the scene: the rest is hidden by its styles (index.html). */
@@ -15,6 +16,7 @@ try {
     (await import("./ui/launcher.ts")).openLauncher(document.querySelector<HTMLElement>("#launcher")!);
     document.documentElement.dataset.started = "";
   }
+  opened();
 } catch (error) {
   // As an error of the page's own, so the panel that says it could not start shows (index.html).
   reportError(error);

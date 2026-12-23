@@ -28,6 +28,7 @@ import { QUILT } from "./quilt.ts";
 import { FLYWHEEL } from "./flywheel.ts";
 import { RIBBON } from "./ribbon.ts";
 import { isMine, mineScenes, rooted } from "./mine.ts";
+import { leaveFor } from "../opening.ts";
 import { ownParts, partScene } from "../parts.ts";
 
 export interface SceneEntry {
@@ -89,7 +90,7 @@ export function lastScene(): string | undefined {
 export function goHome(): void {
   const url = new URL(location.href);
   url.searchParams.delete("scene");
-  location.href = url.toString();
+  leaveFor(url, "Opening scenes");
 }
 
 /** Run `name` from now on: kept, and the page reloaded on it. */
@@ -101,6 +102,21 @@ export interface SceneArriving {
   readonly add?: boolean;
   /** What is chosen as it opens, if not the first thing in it. */
   readonly entity?: string;
+}
+
+const MODE_KEPT = "stimmy.mode";
+/** The mode the page was last in: Play, if none was kept. */
+export function modeKept(): "edit" | "play" {
+  try {
+    return localStorage.getItem(MODE_KEPT) === "edit" ? "edit" : "play";
+  } catch {
+    return "play";
+  }
+}
+
+/** Open in this mode from now on. */
+export function keepMode(mode: "edit" | "play"): void {
+  try { localStorage.setItem(MODE_KEPT, mode); } catch { /* storage refused: it opens in Play */ }
 }
 
 /** What the last switch asked of this page, read once: a reload in Play (an installed app) would otherwise lose Edit. */
@@ -123,12 +139,15 @@ export function nowScene(name: string): void {
   window.history.replaceState(window.history.state, "", url);
 }
 
-export function pickScene(name: string, arriving?: SceneArriving): void {
+/** Go to the scene `name`; `from`, the picture of it that was touched. */
+export function pickScene(name: string, arriving?: SceneArriving, from?: Element): void {
   try { localStorage.setItem(KEPT, name); } catch { /* storage refused: the address carries it */ }
   try {
     if (arriving !== undefined) sessionStorage.setItem(ARRIVING, JSON.stringify(arriving));
   } catch { /* storage refused: the page opens as it would */ }
   const url = new URL(location.href);
   url.searchParams.set("scene", name);
-  location.href = url.toString();
+  // One just made is not among those there were as the page loaded.
+  const label = SCENES[name]?.label ?? mineScenes()[name]?.label ?? "";
+  leaveFor(url, `Opening ${label}`.trimEnd(), { name, mode: arriving?.mode ?? modeKept(), from });
 }

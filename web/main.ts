@@ -63,8 +63,9 @@ import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { askedScene, BUILT_IN, goHome, isMine, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
+import { askedScene, BUILT_IN, goHome, isMine, keepMode, modeKept, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
+import { forgetStill, keepPlace } from "./opening.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
@@ -226,6 +227,7 @@ function edited(): void {
     history.last = performance.now();
     const refused = mine ? saved(JSON.parse(now)) : ownCopy(JSON.parse(now));
     if (refused !== undefined) say(refused);
+    forgetStill(sceneName);
     showHistory();
   });
 }
@@ -272,6 +274,7 @@ function replay(at: number): void {
     history.at = at;
     history.last = 0;
     saved(scene);
+    forgetStill(sceneName);
   } catch (error) {
     say(error instanceof Error ? error.message : String(error));
   } finally {
@@ -614,7 +617,7 @@ scenePick.addEventListener("change", () => {
   const asked = scenePick.value;
   scenePick.value = sceneName;
   if (asked === "~graph" || asked === "~timeline") return void document.querySelector<HTMLElement>(`[data-debug="${asked.slice(1)}"]`)?.click();
-  if (asked === "~new") return void choose(newMine(), true);
+  if (asked === "~new") return void choose(blank(), true);
   if (asked === "~part") {
     const made = addPart("Component");
     return "refused" in made ? say(made.refused) : openPart(made.key, true);
@@ -685,8 +688,21 @@ function leavePart(): void {
   keepBack(back);
   setTimeout(() => pickScene(to, { mode: "edit" }), 20);
 }
+/** A new blank scene; the still of a deleted one whose name it takes is not its. */
+function blank(): string {
+  const name = newMine();
+  forgetStill(name);
+  return name;
+}
+/** Where the scene is in the window, as it is before the view is moved or fitted to a part. */
+function keepSceneAt(): void {
+  if (aloneView !== undefined || viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) return;
+  const [box, at] = [canvas.getBoundingClientRect(), origin()];
+  keepPlace(shell.mode, box.left + at.x, box.top + at.y, viewScale());
+}
 /** Run another scene. */
 function choose(name: string, fresh = false): void {
+  keepSceneAt();
   // The mode now carries over; a new scene opens in Edit with the library, to add to it.
   pickScene(name, fresh ? { mode: "edit", add: true } : { mode: shell.mode });
 }
@@ -1372,15 +1388,7 @@ const transport = attachTransport(document.querySelector("#topbar")!, {
 });
 
 // Which panels show: it opens in Play, as someone uses it to feel better, the
-// site as the installed app; and again where it was left, as apps do.
-const MODE_KEPT = "stimmy.mode";
-function modeKept(): "edit" | "play" {
-  try {
-    return localStorage.getItem(MODE_KEPT) === "edit" ? "edit" : "play";
-  } catch {
-    return "play";
-  }
-}
+// site as the installed app; and again where it was left, as apps do (`modeKept`, scenes/index.ts).
 /** Whether the Graph showed, and on a phone, when last looked at: only its showing draws it again (review finding 36.M5). */
 let shown = "";
 decorateIcons(document);
@@ -1403,7 +1411,7 @@ const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () =>
     }
     else looper.leave();
     modeWas = shell.mode;
-    try { localStorage.setItem(MODE_KEPT, shell.mode); } catch { /* storage refused: it opens in Play */ }
+    keepMode(shell.mode);
   }
   if (shell.mode === "play") {
     tray?.disarm();
@@ -5049,5 +5057,7 @@ if (opened.refused !== undefined) {
   console.error(`the scene "${name}" could not be opened: ${why}`);
   say(`${SCENES[name]!.label} could not be opened: ${why}`, isMine(name) || isPart(name) ? [{ label: "Delete it", run: () => deleteScene(name) }] : [], 20000);
 }
+// Where the scene is, for the picture that stands for the next one while it opens (opening.ts).
+keepSceneAt();
 // Started: from here an error is the Console's, not the "could not start" panel's (index.html).
 document.documentElement.dataset.started = "";

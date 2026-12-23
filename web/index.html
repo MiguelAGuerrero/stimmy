@@ -23,24 +23,39 @@
         panel.id = "noStart";
         panel.setAttribute("role", "alert");
         var line = function (tag, text) { var e = document.createElement(tag); e.textContent = text; panel.append(e); return e; };
-        line("b", "stimmy could not start");
-        line("p", script ? "Part of the app did not download." : event.message);
+        // A scene that was opening, by its name; what stood for it stays, dimmed, behind.
+        var opening = document.querySelector("#opening:not([hidden]) .says"), scene = opening && /opening (.+)$/i.exec(opening.textContent);
+        line("b", (scene && scene[1] !== "scenes" ? scene[1] : "stimmy") + " could not " + (scene && scene[1] !== "scenes" ? "be opened" : "start"));
+        line("p", script || /module script|imported module/i.test(event.message) ? "Part of the app did not download." : event.message);
         line("button", "Try again").onclick = function () {
           // Whatever was stored for offline may be what is wrong: fetched afresh. Scenes and sounds are kept elsewhere.
           var again = function () { location.reload(); };
           if (navigator.onLine && window.caches) caches.delete("stimmy").then(again, again); else again();
         };
-        line("button", "Open the circle").onclick = function () {
-          try { localStorage.setItem("stimmy.scene", "circle"); } catch (_) {}
-          location.href = location.pathname + "?scene=circle";
-        };
+        if (new URLSearchParams(location.search).has("scene")) line("button", "All scenes").onclick = function () { location.href = location.pathname; };
         (document.body || root).append(panel);
       }, true);
     </script>
     <style>
-      #noStart { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: #07070c; text-align: center; }
+      #noStart { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: #07070cd9; text-align: center; }
       #noStart p { margin: 0; max-width: 34em; color: #8a90a8; overflow-wrap: anywhere; }
       #noStart button { min-width: 180px; min-height: 44px; border: 1px solid #2f3350; border-radius: 10px; background: #141623; }
+      /* What shows while a scene opens (web/opening.ts): its picture where it will be, and a ring with its name. */
+      #opening { position: fixed; inset: 0; z-index: 90; overflow: hidden; background: #000; }
+      #opening.done { opacity: 0; pointer-events: none; transition: opacity 0.28s; }
+      /* Not asked for by a touch (a reload, the app started): only if it takes a while. */
+      #opening.unasked { background: #07070c; }
+      #opening.unasked .foot { animation: opening-in 0.2s 0.4s both; }
+      #opening img { position: absolute; transform-origin: 0 0; -webkit-mask: linear-gradient(90deg, #0000, #000 8% 92%, #0000), linear-gradient(#0000, #000 8% 92%, #0000); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, #0000, #000 8% 92%, #0000), linear-gradient(#0000, #000 8% 92%, #0000); mask-composite: intersect; }
+      body:has(#noStart) #opening .foot { display: none; }
+      #opening .foot { position: absolute; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); height: 104px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+      #opening .pill { display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: 100%; min-height: 44px; padding: 0 18px 0 14px; border-radius: 22px; background: #1c1f30; font-size: 15px; }
+      #opening .says { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      #opening .pill i { flex: none; box-sizing: border-box; width: 18px; height: 18px; border: 2px solid #4a5180; border-top-color: #c3ccff; border-radius: 50%; animation: opening-turn 0.9s linear infinite; }
+      #opening button { min-height: 44px; padding: 0 16px; border: 1px solid #2f3350; border-radius: 10px; background: #141623; font-size: 15px; }
+      @keyframes opening-turn { to { transform: rotate(1turn); } }
+      @keyframes opening-in { from { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { #opening .pill i { animation-duration: 3s; } }
       /* No double-tap zoom anywhere; elements that set their own touch-action keep it. */
       * { touch-action: manipulation; }
       html, body { margin: 0; height: 100%; background: #07070c; color: #d8d8e0; font: 14px system-ui, sans-serif; overflow: hidden; }
@@ -67,7 +82,7 @@
       svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 
       /* The launcher (ui/launcher.ts), and nothing of the editor until it is known which of the two opens (start.ts). */
-      html:not([data-at="scene"]) body > :not(#launcher, #noStart) { display: none !important; }
+      html:not([data-at="scene"]) body > :not(#launcher, #noStart, #opening) { display: none !important; }
       #launcher { position: fixed; inset: 0; }
       #launcher .launch-page { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: calc(var(--s6) + env(safe-area-inset-top)) calc(var(--s4) + env(safe-area-inset-right)) calc(var(--s6) + env(safe-area-inset-bottom)) calc(var(--s4) + env(safe-area-inset-left)); }
       #launcher h1 { margin: 0 0 var(--s4); font-size: var(--t-head); }
@@ -2409,6 +2424,46 @@
     </style>
   </head>
   <body data-mode="edit">
+    <div id="opening" hidden></div>
+    <script>
+      // What stands for a scene while it opens (web/opening.ts): shown by the page left, and by this one before
+      // its own script has arrived. Plain and inline, so nothing has to load for it.
+      window.showOpening = function (what) {
+        var root = document.getElementById("opening"), make = function (tag, name, into) { var e = document.createElement(tag); e.className = name; into.append(e); return e; };
+        root.replaceChildren();
+        root.classList.toggle("unasked", !what.since);
+        if (what.still && what.at) {
+          var picture = make("img", "", root);
+          picture.alt = "";
+          picture.src = what.still;
+          picture.style.cssText = "left:" + what.at.left + "px;top:" + what.at.top + "px;width:" + what.at.size + "px;height:" + what.at.size + "px";
+        }
+        var foot = make("div", "foot", root), pill = make("div", "pill", foot);
+        pill.setAttribute("role", "status");
+        make("i", "", pill);
+        var says = make("span", "says", pill);
+        says.textContent = what.says;
+        root.hidden = false;
+        // Slow: it says so, with a way out.
+        clearTimeout(root.slow);
+        root.slow = setTimeout(function () {
+          if (root.hidden || root.classList.contains("done") || document.getElementById("noStart")) return;
+          says.textContent = what.says.replace("Opening", "Still opening");
+          if (!new URLSearchParams(location.search).has("scene")) return;
+          var out = make("button", "", foot);
+          out.type = "button";
+          out.textContent = "All scenes";
+          out.onclick = function () { location.href = location.pathname; };
+        }, Math.max(0, 4000 - (what.since ? Date.now() - what.since : 0)));
+        return root;
+      };
+      (function () {
+        var what = null;
+        try { what = JSON.parse(sessionStorage.getItem("stimmy.opening")); sessionStorage.removeItem("stimmy.opening"); } catch (_) {}
+        // Left behind by an opening that never came here: not this one.
+        window.showOpening(what && typeof what.says === "string" && Date.now() - what.since < 30000 ? what : { says: "Opening" });
+      })();
+    </script>
     <main id="launcher" class="sheet" aria-label="Scenes" hidden></main>
     <header id="topbar">
       <button type="button" class="doc-button" data-home aria-label="All scenes" title="All scenes" data-icon="back"></button>

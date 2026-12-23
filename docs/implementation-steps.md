@@ -4038,6 +4038,18 @@ Not yet: renaming or deleting from a card (both are in the scene's menu); kits a
 
 Checked: type check, tests, build. On an emulated iPhone 13 and at 1280 px: every still drawn, New scene, back, a scene of one's own opened, deleted and undone, a preset opened and left from Play, the browser's back, an address of no scene; the built site opened offline. Not tried on a real phone.
 
+### Step 323: what shows while a scene opens (the owner: "there's no loading indicator when switching between screens")
+
+The mockup `docs/mockups/loading.html`, built (`web/opening.ts`, `showOpening` in `web/index.html`):
+
+- **From the launcher** a scene's picture grows from its card to where the scene will be, with a ring and "Opening Lotus" under it; the scene takes its place once its first frame is drawn. The scene's menu, New scene and the way back to the launcher show the same, with a picture where the launcher has drawn one this visit and the scene has not been edited since.
+- **Across two pages.** Opening a scene loads the page again, so the page left shows it, hands it on, and the next draws it before any script of its own has arrived. The growing adds 0.24 s before the page is left; with Reduce Motion there is none. A reload, or the app started, shows the ring only if it takes over 0.4 s.
+- **Slow:** after four seconds, "Still opening Lotus" and All scenes. **Not arrived, or stopped on an error:** "Lotus could not be opened", Try again and All scenes, over its picture dimmed (it was "stimmy could not start", and Open the circle).
+
+Not as the mockup: a scene kept but damaged still opens the circle with a message and Delete it, as before.
+
+Checked: type check, tests, build. On an emulated iPhone 13 and at 1280 px, with the app's script held back or refused: opened from the launcher and from the menu, slow, failed, New scene, back to the launcher and the browser's back. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
