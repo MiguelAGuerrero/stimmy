@@ -36,6 +36,15 @@
   .views small { font-size: 10px; line-height: 1; }
   .views svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .body { flex: 1; min-height: 0; padding: 10px 12px; overflow-y: auto; touch-action: pan-y; }
+  .where { margin-left: auto; display: flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+  .where button { border: 0; background: none; color: var(--dim); font: inherit; font-size: 12px; height: 30px; padding: 0 10px; }
+  .where button[aria-pressed="true"] { background: var(--line2); color: #fff; }
+  .cgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 0 10px; border-bottom: 1px solid var(--line); }
+  .fld { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 6px; background: #1c1f30; border: 1px solid transparent; touch-action: none; cursor: ew-resize; min-width: 0; }
+  .fld:active { border-color: var(--accent); }
+  .fld span { color: var(--dim); font-size: 12px; min-width: 18px; display: flex; justify-content: center; flex: none; } .fld b { font-weight: 500; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fld .sw { width: 18px; height: 18px; border-radius: 4px; border: 1px solid #ffffff33; flex: none; }
+  .fld.wide { grid-column: 1 / -1; }
   .rows { display: none; flex-direction: column; }
   .drawer.full .tiles { display: none; } .drawer.full .rows { display: flex; }
   .rows h4 { margin: 10px 0 2px; font-size: 11px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -72,7 +81,7 @@
 </head>
 <body>
 <div class="phone">
-  <div class="top"><b>Play</b><span>Scene 1</span></div>
+  <div class="top"><b>Play</b><span>Scene 1</span><div class="where" id="where" role="group" aria-label="Controls"><button data-as="visual">Visual</button><button data-as="compact">Compact</button></div></div>
   <div class="scene" id="scene"><svg class="stage" id="stage"></svg><div class="bubble" id="bubble" hidden></div><div class="tray" id="tray" role="toolbar" aria-label="Drivers" hidden></div></div>
   <div class="drawer" id="drawer">
     <div class="grab" id="grab"><i></i></div>
@@ -495,12 +504,52 @@ const CONTROLS = {
   Played: () => [slider("reach", "reach", 0.1, 1.2, 0.01, (v) => fmt(v)), picks("order", "order", ["from here", "at once", "in a row"], (v) => v)],
   States: () => [row("states", "", html(`<svg viewBox="0 0 220 56" width="220" height="56"><rect x="2" y="12" width="76" height="32" rx="16" stroke="#8d9bff" fill="#8d9bff22"/><rect x="142" y="12" width="76" height="32" rx="16" stroke="#343957"/><path d="M80 22H138M132 17l6 5-6 5M140 36H82M88 31l-6 5 6 5" stroke="#8d93b3"/><text x="40" y="33" fill="#fff" stroke="none" font-size="12" text-anchor="middle">calm</text><text x="180" y="33" fill="#8d93b3" stroke="none" font-size="12" text-anchor="middle">excited</text></svg>`), () => "calm")[0]],
 };
+// The same controls after a design tool's inspector: sections of small fields, each a letter and a number, dragged sideways to change.
+let as = "visual";
+function field(label, key, min, max, step, show, extra = "") {
+  const it = html(`<div class="fld${extra.includes("wide") ? " wide" : ""}"><span>${label}</span><b></b></div>`);
+  const l = links[key === "x" ? "across" : key];
+  if (l) it.style.borderColor = DRIVERS[l.driver].colour;
+  const say = () => { it.querySelector("b").textContent = show(S[key]); const sw = it.querySelector(".sw"); if (sw && key !== "stroke") sw.style.background = colour(); };
+  it.addEventListener("pointerdown", (event) => {
+    event.preventDefault(); it.setPointerCapture(event.pointerId);
+    const from = { x: event.clientX, v: S[key] };
+    const on = (e) => { S[key] = Math.max(min, Math.min(max, Math.round((from.v + ((e.clientX - from.x) / 160) * (max - min)) / step) * step)); for (const f of document.querySelectorAll("#rows .fld")) f.say?.(); draw(); };
+    const up = () => { it.removeEventListener("pointermove", on); it.removeEventListener("pointerup", up); it.removeEventListener("pointercancel", up); };
+    it.addEventListener("pointermove", on); it.addEventListener("pointerup", up); it.addEventListener("pointercancel", up);
+  });
+  it.say = say; say();
+  return it;
+}
+const sw = (c) => `<i class="sw"${c ? ` style="background:${c}"` : ""}></i>`;
+const grid = (name, ...fields) => [html(`<h4>${name}</h4>`), (() => { const g = html(`<div class="cgrid"></div>`); g.append(...fields); return g; })()];
+const COMPACT = {
+  Transform: () => grid("Position", field("X", "x", -140, 140, 1, (v) => fmt(v, 0)), field("Y", "y", -150, 150, 1, (v) => fmt(v, 0)), field("↻", "turn", -180, 180, 1, (v) => `${fmt(v, 0)}°`), field("⤢", "scale", 0.3, 2.2, 0.01, (v) => `${fmt(v * 100, 0)}%`)),
+  Shape: () => grid("Shape", field("W", "size", 40, 220, 1, (v) => fmt(v, 0)), field("◜", "round", 0, 1, 0.01, (v) => fmt(v)), field("⬡", "sides", 3, 8, 1, (v) => fmt(v, 0))),
+  Appearance: () => [
+    ...grid("Fill", field(sw(), "hue", 0, 359, 1, (v) => `${fmt(v, 0)}°`), field("◐", "opacity", 0.05, 1, 0.01, (v) => `${fmt(v * 100, 0)}%`), field("☀", "light", 0.3, 0.95, 0.01, (v) => `${fmt(v * 100, 0)}%`)),
+    ...grid("Stroke", field(sw("#fff"), "stroke", 0, 16, 1, (v) => fmt(v, 0))),
+    ...grid("Effects", field("Drop shadow", "shadow", 0, 30, 1, (v) => fmt(v, 0), "wide")),
+  ],
+  Layout: () => grid("Layout", field("▥", "columns", 1, 4, 1, (v) => fmt(v, 0)), field("▤", "rows", 1, 4, 1, (v) => fmt(v, 0)), field("↔", "gap", 0, 40, 1, (v) => fmt(v, 0))),
+  Played: () => grid("Played", field("◎", "reach", 0.1, 1.2, 0.01, (v) => fmt(v)), (() => { const it = html(`<div class="fld" style="cursor:pointer"><span>⇢</span><b></b></div>`); const all = ["from here", "at once", "in a row"]; const say = () => { it.querySelector("b").textContent = S.order; }; it.addEventListener("click", () => { S.order = all[(all.indexOf(S.order) + 1) % 3]; say(); draw(); }); say(); return it; })()),
+  States: () => [html(`<h4>States</h4>`), ...CONTROLS.States()],
+};
 function rows() {
+  if (as === "compact") {
+    const list = document.querySelector("#rows");
+    if (snap !== 2) return list.replaceChildren();
+    return list.replaceChildren(...(open === "All" ? VIEWS[level].filter((n) => n !== "All") : [open]).flatMap((n) => COMPACT[n]()));
+  }
   const list = document.querySelector("#rows");
   if (snap !== 2) return list.replaceChildren();
   const names = open === "All" ? VIEWS[level].filter((n) => n !== "All") : [open];
   list.replaceChildren(...names.flatMap((n) => [...(open === "All" ? [html(`<h4>${n}</h4>`)] : []), ...CONTROLS[n]()]));
 }
+// The mockup's own switch: the controls as pictures, or as a design tool's fields.
+function shown(to) { as = to; for (const b of document.querySelectorAll("#where button")) b.setAttribute("aria-pressed", String(b.dataset.as === to)); rows(); }
+for (const b of document.querySelectorAll("#where button")) b.addEventListener("click", () => shown(b.dataset.as));
+shown("visual");
 window.addEventListener("resize", () => settle());
 // A touch on the scene itself is a tap: what is linked to tap answers it.
 stage.addEventListener("pointerdown", () => { tapped = performance.now() / 1000; if (picked !== undefined) { picked = undefined; choosing = false; bubble(); } });
