@@ -2927,8 +2927,6 @@ const seatFocus = () => {
 seatFocus();
 phone.addEventListener("change", seatFocus);
 sceneView.append(focusBar.actions, focusBar.choices);
-// The views of what is chosen are one bar with the view's tools, over them: a place that never moves (the owner, step 278).
-document.querySelector<HTMLElement>("#sceneTools")!.prepend(focusBar.views);
 // The phone's Scene tab: from a drawer of its own (Sounds), back to where one was; there already, up to the scene.
 document.querySelector<HTMLElement>("[data-scene-tab]")!.addEventListener("click", () => {
   const away = shell.covering() !== undefined && !shell.showing("inspector") || shell.showing("graph");

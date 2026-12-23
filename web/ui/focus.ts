@@ -260,6 +260,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const views = el("div", "canvas-views scroll-x");
   views.setAttribute("role", "toolbar");
   views.setAttribute("aria-label", "Views");
+  // Under the trail, over the values they switch (the owner, step 280: "that shows that you're modifying your place in the hierarchy").
+  head.after(views);
   /** Each view's icon, by its name: one with none is its name alone. */
   const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", Played: "play", History: "ago", States: "state", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
   /** The views of the level, on the canvas, the one gone into pressed; what is added from is not a view of anything, and stays a row in the drawer. */
@@ -278,6 +280,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     views.scrollLeft = along;
   };
   let actions: CanvasAction[] = [];
+  /** The blend and opacity of what is here, shown under its Appearance. */
+  let layerPart: HTMLElement | undefined;
   /** The sections of the level drawn, each gone into from its button in the level's row (`gathered`). */
   let sections: { readonly name: string; readonly element: HTMLElement; readonly button: HTMLButtonElement }[] = [];
   /** The trail as last drawn, for All properties; and the component that is on. */
@@ -842,32 +846,53 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     button.type = "button";
     it.setAttribute("aria-label", name);
     // On the canvas it stays while its view is open: pressed again, back to the level.
-    button.addEventListener("click", () => go(focus, opened === name && onCanvas() ? undefined : name));
+    button.addEventListener("click", () => go(focus, opened === name && onCanvas() && listed ? undefined : name));
     // Which button is whose, for the look of one that a driver in hand can go into (web/index.html).
     it.dataset.section = button.dataset.section = String(sections.length);
     sections.push({ name, element: it, button });
     return it;
   };
+  const gatheredAll = () => {
+    // Every value of the level in one grid, whichever section it is in.
+    // Each view's under its name (the owner, step 280: "at least delineate and divide between the categories").
+    const view = el("section", "level-section", ...sections.filter(({ name }) => BY_VALUE.has(name)).flatMap(({ name, element: it }) => {
+      const rows = valuesIn(it).map((row) => row.element);
+      return rows.length === 0 ? [] : [el("h4", "tiles-head", name), ...rows];
+    }));
+    view.setAttribute("aria-label", "All properties");
+    showViews(body.querySelector<HTMLElement>("[data-all]"));
+    body.replaceChildren(view);
+    return byValue(view, ALL, [...shown.slice(0, -1), { ...shown.at(-1)!, to: focus }, { label: ALL }]);
+  };
   /** The section gone into, by itself, its name the last crumb; else the level's sections as one row of buttons, All the last. */
   const gathered = () => {
-    if (opened === ALL && sections.length > 0 && focus.at !== "step") {
-      // Every value of the level in one grid, whichever section it is in.
-      const view = el("section", "level-section", ...sections.filter(({ name }) => BY_VALUE.has(name)).flatMap(({ element: it }) => valuesIn(it).map((row) => row.element)));
-      view.setAttribute("aria-label", "All properties");
-      showViews(body.querySelector<HTMLElement>("[data-all]"));
-      body.replaceChildren(view);
-      return byValue(view, ALL, [...shown.slice(0, -1), { ...shown.at(-1)!, to: focus }, { label: ALL }]);
-    }
+    if (opened === ALL && sections.length > 0 && focus.at !== "step") return gatheredAll();
+    // A level that holds nothing to list opens on its values, the first of its views: there is no level to see but them (the owner, step 280).
+    const own = new Set<Element>(sections.map(({ element: it }) => it));
+    const tools_ = body.querySelector<HTMLElement>("[data-all]")?.parentElement;
+    const leaf = !listed && onCanvas() && focus.at !== "step" && sections.length > 0 && [...body.children].every((it) => own.has(it) || it === tools_);
+    if (leaf && !sections.some(({ name }) => name === opened) && opened !== ALL) opened = (sections.find(({ name }) => name === "Transform") ?? sections[0]!).name;
+    if (opened === ALL && leaf) return gatheredAll();
     const open = sections.find(({ name }) => name === opened);
     if (open === undefined) opened = undefined;
     for (const { element: it } of sections) it.classList.toggle("folded", it !== open?.element);
     if (open !== undefined) {
       const above = shown.slice(0, -1);
       const here = shown.at(-1)!;
-      const trail = focus.at === "step" ? shown : [...above, { ...here, to: focus }, { label: open.name }];
+      // Its tab says which view this is: the trail ends at the level where there is no level to go back to.
+      const trail = focus.at === "step" || leaf ? shown : [...above, { ...here, to: focus }, { label: open.name }];
       showViews(body.querySelector<HTMLElement>("[data-all]"));
       body.replaceChildren(open.element);
-      if (BY_VALUE.has(open.name)) return byValue(open.element, open.name, trail);
+      if (BY_VALUE.has(open.name)) {
+        byValue(open.element, open.name, trail);
+        // How it meets what is under it is how it looks: its blend and opacity are under its appearance, never a view beside it.
+        if (open.name === "Appearance" && valued === undefined && layerPart !== undefined) {
+          // Its opacity is a value among the others already.
+          layerPart.classList.add("beside-values");
+          body.append(layerPart);
+        }
+        return;
+      }
       valued = undefined;
       head.replaceChildren(crumbs(trail));
       return;
@@ -1723,19 +1748,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     // A view of the level like its others, the first of them.
     const laid = laidOn(definition);
+    layerPart = undefined;
     if (laid !== undefined) {
-      const first = sections[0]?.element;
-      folding(laid, "Layer");
-      sections.unshift(sections.pop()!);
-      if (first === undefined) body.append(laid);
-      else first.before(laid);
+      // Under Appearance where it has one; its Appearance where it has none (a group, a whole entity): never a view called Layer beside the others (the owner, step 280).
+      if (sections.some(({ name }) => name === "Appearance")) layerPart = laid;
+      else body.append(folding(laid, "Appearance"));
     }
     hooks.thumbs(faces);
     // What it remembers, on every level of the entity but its choices; the scene's root has none.
     if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) {
-      const remembered = folding(el("section", "level-section", hooks.history()), "History");
+      // What it remembers (History) is for making expressions: not a view of a component, for now (the owner, step 280).
       const states = folding(el("section", "level-section", hooks.states()), "States");
-      body.append(remembered, states);
+      body.append(states);
     }
     gathered();
     // A view gone into has no list: nothing is pointed at.
@@ -2043,13 +2067,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const row = el("div", "focus-chips held-groups");
         row.append(chip(name, `${name} on every copy`, () => go(base), index === undefined ? "on" : ""));
         groups.forEach((g, k) => row.append(chip(g.name, `${g.name}: what it sets, on the copies it picks`, () => go({ ...base, over: k }), `${index === k ? "on" : ""}${g.off === true ? " off" : ""}`)));
-        row.append(chip("＋", "A group of copies that changes something over the base", () => {
+        const addGroup = () => {
           const name = freshGroupName(groups);
           if (setHeld(withGroups([...groups, { name, where: PATTERNS[0]!.where, set: {} }]), `${name} added`) === undefined) go({ ...base, over: groups.length });
-        }, "add"));
+        };
         const isShape = shapeOf(held as Made, hooks.registry) !== undefined;
         // Groups change a shape's own properties, on some of a path's copies.
-        if (isShape && isArrangement(level)) body.append(row);
+        // The base and its groups are a row only once there is a group; adding one is an action, on the canvas (the owner, step 280: "What am I adding?").
+        if (isShape && isArrangement(level)) {
+          actions.push({ icon: "group", name: "Vary some copies", run: addGroup });
+          if (groups.length > 0) body.append(row);
+        }
         if (chosen === undefined) body.append(...inSlot(group, [...inner, key]));
         const component = chosen !== undefined ? controlName.over(group, inner, key, chosen) : isShape ? controlName.each(group, inner, key) : controlName.path(group, [...inner, key]);
         scope = component;
