@@ -1,7 +1,7 @@
 // The output every live sound goes through, one per audio context: a master
 // gain a little under full scale, then a limiter that acts only near the top,
 // then the speakers. Sounds, their reverb, the scene's voices and the
-// synthesizer's audition all meet here, so a kit, Roll on several zones,
+// synthesizer's audition all meet here, so a pad of them, Roll on several zones,
 // echoes and a voice sounding at once are held under clipping rather than
 // breaking up (docs/architecture-audit.md, finding 3).
 //

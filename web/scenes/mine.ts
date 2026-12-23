@@ -6,7 +6,7 @@
 
 import { LIBRARY } from "../../src/library/index.ts";
 import type { Arrangement, EntityDefinition, RackDefinition, Registry, SceneDefinition } from "../../src/scene/index.ts";
-import type { KitPad } from "../sources/kits.ts";
+import type { PadEntry } from "../sources/folders.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { sceneAsDrawn } from "./listed.ts";
 import { withoutPresets } from "./plain.ts";
@@ -21,7 +21,9 @@ export interface MineEntry {
   /** The built-in scene it is a copy of, made when that was edited (`copyBuiltIn`). */
   readonly of?: string;
   /** Its own sounds (sounds.ts). Missing in scenes kept before step 239: never given any. */
-  readonly sounds?: readonly KitPad[];
+  readonly sounds?: readonly PadEntry[];
+  /** Its tempo, in beats a minute, once set. */
+  readonly tempo?: number;
 }
 
 const KEY = "stimmy.mine";
@@ -139,18 +141,18 @@ function freeName(all: Readonly<Record<string, MineEntry>>): string {
 
 /**
  * The built-in scene `of`, called `label`, as it has been edited: kept as one
- * of the person's own, "Circle 2", with the sounds it was given, and the
+ * of the person's own, "Circle 2", with its own sounds and tempo, and the
  * built-in one left as it is. Its energy and heat are its own definition's,
  * not what scenes were once made with, so they are read as written. Throws
  * where storage is full or refused.
  */
-export function copyBuiltIn(of: string, label: string, scene: SceneDefinition, sounds?: readonly KitPad[]): { readonly name: string; readonly entry: MineEntry } {
+export function copyBuiltIn(of: string, label: string, scene: SceneDefinition, own: Pick<MineEntry, "sounds" | "tempo"> = {}): { readonly name: string; readonly entry: MineEntry } {
   const all = mineScenes();
   const labels = new Set(Object.values(all).map((entry) => entry.label));
   let k = 2;
   while (labels.has(`${label} ${k}`)) k++;
   const name = freeName(all);
-  const entry: MineEntry = { label: `${label} ${k}`, of, scene, changed: Date.now(), listed: true, ...(sounds === undefined ? {} : { sounds }) };
+  const entry: MineEntry = { label: `${label} ${k}`, of, scene, changed: Date.now(), listed: true, ...own };
   keep({ ...all, [name]: entry });
   return { name, entry };
 }
@@ -179,10 +181,17 @@ export function saveMine(name: string, scene: SceneDefinition): string | undefin
 }
 
 /** Keep the scene `name`'s own sounds (sounds.ts). Throws where storage is full or refused. */
-export function saveMineSounds(name: string, sounds: readonly KitPad[]): void {
+export function saveMineSounds(name: string, sounds: readonly PadEntry[]): void {
   const all = mineScenes();
   const was = all[name];
   if (was !== undefined) keep({ ...all, [name]: { ...was, sounds, changed: Date.now() } });
+}
+
+/** Keep the scene `name`'s tempo. Throws where storage is full or refused. */
+export function saveMineTempo(name: string, tempo: number): void {
+  const all = mineScenes();
+  const was = all[name];
+  if (was !== undefined) keep({ ...all, [name]: { ...was, tempo } });
 }
 
 /** Call the scene `name` `label`. */

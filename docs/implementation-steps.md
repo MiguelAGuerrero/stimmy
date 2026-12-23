@@ -3438,6 +3438,19 @@ Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emu
 
 Checked: type check, tests (`test/layers-panel.test.ts`), build, bench as before; colours read back pixel by pixel in WebGL 2 and WebGPU; on an emulated iPhone 13, every action of the panel in a scene of one's own, and blend and opacity in Kaleidoscope, Garden and Circle. Not tried on a real phone.
 
+### Step 251: sounds are imported into a scene (the owner: "You have to import the sounds, whether from the library or from file. If you import from file, it enters the library. Presets are just named groups, so think folders, that you can import as a whole"; of an empty pad in Play, "It can start here. This should either be import a sound or make your own")
+
+- **The Sounds panel is the scene's sounds**, and so is the pad. The kit picker, with Your sounds and Presets as things to load, is gone (steps 144, 145, 205 and 239's This scene). A scene starts with none; one linked to sounds before it had any of its own has those.
+- **Import** opens in the panel's place, a level at a time (`web/ui/sound-library.ts`): From a file, which goes into the library and the scene; then the library's folders, Your sounds, the person's own, and the presets' (Soft, Drums, Synths), each imported whole or opened to hear and import one. What is in the scene already has a tick.
+- **Folders** (`web/sources/folders.ts`) are names on groups of sounds, no more. Folder from this scene makes one; it is renamed and deleted where it is open. Kits kept before are folders of their sounds; their scene, their tempo and which sounds started on their own are no longer used.
+- **Play**: an empty pad offers Import a sound and Make your own, and ＋ Sound is first in the row otherwise. Either goes back to Play once a sound is in, or with ‹.
+- A sound is deleted from the library in Import › Your sounds; ✕ in the scene's list only takes it out.
+- **A scene keeps its tempo**, which only kits did.
+
+Not yet: adding a sound to a folder that is made already; sounds that start as a scene opens.
+
+Checked: type check, tests, build. In Chromium on an emulated iPhone 13: from an empty pad, a folder imported whole, one preset, a file, one made in the synthesizer, each back to Play; reordered, taken out and undone; a folder made, renamed, deleted and undone; a sound deleted from the library and undone; a reload. The same start on a desktop. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

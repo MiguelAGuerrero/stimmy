@@ -54,11 +54,12 @@ test("a repeated placement keeps an edit made to its copies, and goes back", () 
   assert.deepEqual(world.entities[at]!.position, position);
 });
 
-test("copies of one scene are numbered in turn, with the sounds it was given", () => {
+test("copies of one scene are numbered in turn, with its own sounds and tempo", () => {
   kept.clear();
   const scene = rooted(BUILT_IN.circle!.scene);
   copyBuiltIn("circle", "Circle", scene);
-  const two = copyBuiltIn("circle", "Circle", scene, []);
+  const two = copyBuiltIn("circle", "Circle", scene, { sounds: [], tempo: 90 });
   assert.deepEqual(Object.values(mineScenes()).map((entry) => entry.label), ["Circle 2", "Circle 3"]);
   assert.deepEqual(mineScenes()[two.name]!.sounds, []);
+  assert.equal(mineScenes()[two.name]!.tempo, 90);
 });

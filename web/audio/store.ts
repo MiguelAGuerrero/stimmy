@@ -10,7 +10,7 @@ import type { LevelLane } from "../sources/levels.ts";
 import type { Part } from "../sources/trim.ts";
 import type { Made } from "../sources/phrase.ts";
 import type { DipPoint } from "../sources/tame.ts";
-import type { Kit } from "../sources/kits.ts";
+import type { Folder } from "../sources/folders.ts";
 
 export interface SoundRecord {
   readonly id: string;
@@ -80,15 +80,15 @@ export interface SoundStore {
   persistent(): boolean;
   /** Whether the sounds are kept in memory only, so they go when the page does. */
   readonly memory: boolean;
-  /** The kits (web/sources/kits.ts), as stored: each is checked as it is read. */
-  kits(): Promise<unknown[]>;
-  putKit(kit: Kit): Promise<void>;
-  removeKit(id: string): Promise<void>;
+  /** The library's folders (web/sources/folders.ts), as stored: each is checked as it is read. */
+  folders(): Promise<unknown[]>;
+  putFolder(folder: Folder): Promise<void>;
+  removeFolder(id: string): Promise<void>;
 }
 
 const DATABASE = "stimmy";
 const SOUNDS = "sounds";
-/** Kits, from version 2 (step 144). */
+/** The folders, called kits when they came in version 2 (step 144). */
 const KITS = "kits";
 
 const done = <T>(request: IDBRequest<T>) =>
@@ -175,13 +175,13 @@ export async function openSoundStore(): Promise<SoundStore> {
     async remove(id) {
       await committed(await open(), (sounds) => sounds.delete(id));
     },
-    async kits() {
+    async folders() {
       return (await done((await open()).transaction(KITS, "readonly").objectStore(KITS).getAll())) as unknown[];
     },
-    async putKit(kit) {
-      await committed(await open(), (kits) => kits.put(kit), KITS);
+    async putFolder(folder) {
+      await committed(await open(), (kits) => kits.put(folder), KITS);
     },
-    async removeKit(id) {
+    async removeFolder(id) {
       await committed(await open(), (kits) => kits.delete(id), KITS);
     },
   };
@@ -190,15 +190,15 @@ export async function openSoundStore(): Promise<SoundStore> {
 /** A store in memory, for where IndexedDB cannot be used: kept for this visit only. */
 export function memorySoundStore(): SoundStore {
   const records = new Map<string, SoundRecord>();
-  const kits = new Map<string, Kit>();
+  const kits = new Map<string, Folder>();
   return {
     memory: true,
     persistent: () => false,
     list: async () => [...records.values()].sort((a, b) => a.added - b.added),
     put: async (record) => void records.set(record.id, record),
     remove: async (id) => void records.delete(id),
-    kits: async () => [...kits.values()],
-    putKit: async (kit) => void kits.set(kit.id, kit),
-    removeKit: async (id) => void kits.delete(id),
+    folders: async () => [...kits.values()],
+    putFolder: async (folder) => void kits.set(folder.id, folder),
+    removeFolder: async (id) => void kits.delete(id),
   };
 }
