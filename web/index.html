@@ -345,7 +345,8 @@
       /* It fills what room the drawer has, its band at the top: the row there first, those after it under it (the owner, step 283). */
       .layer-rows.scrub { position: relative; flex: none; height: calc(var(--drawer) - 124px); min-height: 100px; overflow: hidden; touch-action: none; }
       .layer-band { position: absolute; left: 0; right: 0; top: 2px; height: 44px; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: 10px; pointer-events: none; }
-      .layer-rows.scrub .layer-row { border-bottom-color: transparent; background: none; }
+      /* No line under a row: each is 44 px and no more, as the scrub counts them (`high` in ui/layers-panel.ts). */
+      .layer-rows.scrub .layer-row { border-bottom: 0; background: none; }
       .layer-rows.scrub .layer-row:not(.pointed) .layer-name { color: var(--dim); }
       .layer-rows.scrub.none .layer-row .layer-name { color: inherit; }
       .layer-band { transition: opacity 0.15s; }

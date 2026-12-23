@@ -4152,6 +4152,12 @@ Each had two motions for a drag, one for each side of a place (`eases` of `dragA
 
 Checked: type check, tests, build; each dragged and let go on an emulated iPhone 13, with no page errors.
 
+### Step 331: a long list scrolls to its last row (the owner: "when looking at Vigil, I can't scroll down after a certain point. Like light, I can't select it")
+
+The list under the band counts its rows as 44 px each (`high` in `scrubbed`, `web/ui/layers-panel.ts`), but each was 45, a line under it left there unseen. The list fell behind by a pixel a row: in Vigil's seat, 45 rows, a whole row by the end, so the band stood on shock when light was the one pointed at, and nothing brought light up to it. The rows of a scrubbed list have no line now, so they are the 44 px they are counted as.
+
+Checked: type check, tests, build; on an emulated iPhone in Vigil's seat, scrolled to its end: light at 648 px with the band at 604 before, both at 604 after, and a tap on light opening it. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
