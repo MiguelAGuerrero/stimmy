@@ -3248,7 +3248,7 @@ What is chosen in Edit has a box with handles, as in a photo editor:
 | a side | width or height alone | the size or the width |
 | a corner of the box | scales it, its proportions kept | the size |
 | ↻ | turns it, catching at each eighth | the turn |
-| the dot in its colour | | opens a colour pad under the scene, with a link button |
+| the drop in its colour (a dot until step 236) | | opens a colour pad under the scene, with a link button |
 | two fingers | scale, turn and move at once | |
 
 - **A tap links.** It opens that property's motions; with a driver in hand from the tray, it links it at once. A handle whose property something moves takes that motion's colour. A rare property (a corner's) has a row at its level only while it is linked or being linked.
@@ -3291,12 +3291,46 @@ The size was kept; the view framed itself anew round the larger part, which hid 
 
 Checked: type check, tests, build. In Chromium at an emulated iPhone 13 and on a desktop: a shape made larger and smaller by its corner, as large after letting go as before, alone, in the scene and in Play; one star of a ring fitted, scaled and let go of; a group. Not tried on a real phone.
 
+### Step 236: the shape in sight under its handles (the owner: "this is very confusing. I click circle, but it's selecting something that isn't the circle")
+
+A new circle was 12 across from its middle, all of it under the ✛ at the box's middle, and the round dot of its colour below looked like the circle.
+
+- **Nothing sits over a shape**: ✛ is beside ↻, out of the box. Dragging the shape itself still moves it. A path's ✛ stays at its middle, where it turns about.
+- **The colour is a drop on a button**, as ↻ is one, in place of a dot.
+- **A shape added by itself starts at 60** (`byItself`, `web/ui/compose.ts`), in place of 12, which is a copy's size. Laid out or repeated, it is made smaller if its copies would run together.
+
+Checked: type check, tests (`test/compose.test.ts`), build. In Chromium at an emulated iPhone 13 and at a desktop's size: a circle of 12 and a star of 9 in sight in their boxes, moved, linked and coloured by the new handles; a circle added. Not tried on a real phone.
+
+### Step 237: components of one's own, with slots, and layouts (the owner: "a component builder so that I can reuse different types of components as named references that I can effectively use as any shape"; "like think CSS, where you can position its elements with a strategy")
+
+Designed in `docs/slots-plan.md`, built from it:
+
+- **Save as component** keeps a group under a name, with the motions that are its alone. It is offered under Yours wherever a shape is, is used by reference, and **Edit** opens it as a scene of its own: a change there is a change everywhere it is used. New component starts an empty one. One in use is not deleted; the page says where it is used.
+- **Slots.** A path's copies hold the same thing, every other, the ends and the middle, or one each. What is left empty in a component is a slot, filled where it is used, with another component too, at any depth.
+- **Layouts**: row, column, cells and stack give each copy a room, drawn dashed in Edit, laid out by Yoga. What is in a room fits it, fills it or keeps its own size, in a share of it, to a side, and grows.
+
+Found while trying it: slots named by numbers alone came out of order (JavaScript puts such keys first); an empty layout inside another was shown by itself, so nothing was.
+
+Checked: type check, 782 tests, build, bench (no scene slower). In Chromium on an emulated iPhone 13: a row filled with a ring, a circle and a star, saved, used, its slot filled with itself, edited with a swell and back, played; rules and layouts changed; a row's padding linked and played on the built site; undo; rename and delete. A glance on a desktop. Not tried on a real phone.
+
+### Step 238: layers and blend modes (the owner: "we should have a robust layering system, so composition and blending techniques can be applied, like contrast, exclusion, like the stuff you would see like in digital drawing software"; "Build it, on any component")
+
+`docs/layers-plan.md`, steps 1 to 3.
+
+- **What is listed in front is in front.** Shapes were drawn by kind, lines behind bodies behind glows, whatever the list said. Now an entity's list is the order (`order`, `src/scene/layers.ts`), and a thing is drawn whole with what is nested in it. Its cards are one column, front first, each dragged by a grip or moved with the arrow keys (`web/ui/stacking.ts`). The built-in scenes were listed again to look as they did: drawn both ways, at most 0.6% of lit pixels differ, seven of eleven not at all. Scenes and components kept on the device are converted as they are read (`web/scenes/listed.ts`), once.
+- **Opacity**, on every shape, group and path, linked like any property. A group fades as one picture, so its copies do not show through each other.
+- **Blend**, 18 modes in photo editors' families (`src/library/blends.ts`), and Pass through for what holds others. Checked in a browser against each mode's formula, on WebGL and WebGPU: within 0.7 of 255.
+- **The Blend section**: the scene in each mode, live, in small, and opacity. Opening it shows the part in its scene.
+- **Nothing blended costs what it did:** one mesh in one call.
+- **A group saved as a component was moved by its own offset twice**; its place now stays with its use alone.
+
 ## Not built yet, or open
 
 | Item | Status |
 |---|---|
 | A span of drags; a span kept as a pattern of its own and used on other sounds | Not started (spans of taps, holds and build-ups are step 220) |
 | Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | The kaleidoscope on a whole scene built (step 182), and added to scenes of one's own (step 183). Trails and bloom (step 184). Not yet: effects on less than the scene |
+| Layers: clip to the one beneath, masks, an adjustment layer (contrast, a grade), a blend on a whole entity, copies blended in one call (docs/layers-plan.md) | Not started. The 64 reads a frame wait for a phone's measured time |
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |

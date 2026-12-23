@@ -4,7 +4,8 @@
 // built-in ones (scene.ts, scenes/*.ts), kept in localStorage under one key;
 // its name in the address and the scene menu is "mine-<n>".
 
-import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
+import { LIBRARY } from "../../src/library/index.ts";
+import type { Arrangement, EntityDefinition, RackDefinition, Registry, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { sceneAsDrawn } from "./listed.ts";
 import { withoutPresets } from "./plain.ts";
@@ -68,12 +69,19 @@ export function plainly(scene: SceneDefinition): SceneDefinition {
   return { ...scene, entities: Object.fromEntries(Object.entries(scene.entities).map(([name, placement]) => [name, withoutPresets(placement)])) };
 }
 
+/** The library with the components kept on this device, as they are written: what a scene made before layers may use. (web/parts.ts reads with this file, so not from there.) */
+function withParts(): Registry {
+  const parts = JSON.parse(localStorage.getItem("stimmy.components") ?? "{}") as Record<string, { readonly makes: Arrangement; readonly racks: Record<string, RackDefinition> }> | null;
+  return { ...LIBRARY, entries: { ...LIBRARY.entries, ...Object.fromEntries(Object.entries(parts ?? {}).map(([key, { makes, racks }]) => [key, { group: "component" as const, about: "", makes, racks }])) } };
+}
+
 /** The person's scenes, by name, oldest first; none if storage is refused or what it holds cannot be read. */
 export function mineScenes(): Record<string, MineEntry> {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return {};
-    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, listed: true, scene: ((scene) => (entry.listed === true ? scene : sceneAsDrawn(scene)))(rooted(plainly(broughtForward(entry.scene)))) }]));
+    const registry = withParts();
+    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, listed: true, scene: ((scene) => (entry.listed === true ? scene : sceneAsDrawn(scene, registry)))(rooted(plainly(broughtForward(entry.scene)))) }]));
   } catch {
     return {};
   }

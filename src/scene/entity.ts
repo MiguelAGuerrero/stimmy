@@ -30,10 +30,12 @@
 // without breaking anything that listens.
 
 import { arrangeAll, ARRANGEMENT_BUDGET, controlBlend, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlBlend, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
+import { withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
-import { asHeard, checkReach, copyScope, ownOf, type Reached, type ReachedParts, type Spread } from "./reach.ts";
+import { asHeard, checkReach, copyScope, ownOf, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
+import type { LayOut } from "./flex.ts";
 import type { Formula } from "./formula.ts";
 import type { Shape } from "./inputs.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
@@ -360,6 +362,8 @@ export interface ComponentUse {
    * it is changed through the arrangement, not by itself.
    */
   readonly made?: string;
+  /** For an arrangement's control: it is inside a component, there for its own motions, and changed where the component is. */
+  readonly inside?: true;
   /** For an arrangement's control (src/scene/arrange.ts, `controlsOf`): the kind whose properties it has, itself unseen. */
   readonly of?: string;
   /** Properties of its own, besides its kind's: a path's steps' knobs. */
@@ -445,6 +449,8 @@ export interface EntityDefinition {
   readonly exposes: Surface;
   /** What its groups' reaches make (src/scene/reach.ts), in an expanded definition only: never written, never kept. */
   readonly reached?: ReachedParts;
+  /** The motions of the components its groups use (component.ts), always on: made afresh each time it is expanded, never kept. */
+  readonly within?: Readonly<Record<string, RackDefinition>>;
 }
 
 /**
@@ -492,6 +498,8 @@ export interface Registry {
   readonly place?: Readonly<Record<string, PropertyKind>>;
   /** Library entries, as data: named steps, shapes and compositions that arrangements use (src/scene/arrange.ts). */
   readonly entries?: Readonly<Record<string, LibraryEntry>>;
+  /** What lays out the rooms of a row, a column, cells and a stack (src/scene/flex.ts). */
+  readonly layOut?: LayOut;
 }
 
 function lookup<T>(kind: string, entries: Readonly<Record<string, Entry<T>>>, name: string, settings: Settings): T {
@@ -967,7 +975,7 @@ function checkNesting(definition: EntityDefinition): void {
  */
 export function instantiate(written: EntityDefinition, assigned: readonly string[], registry: Registry): Entity {
   const definition = expandRepeats(written, registry);
-  const available = definition.racks ?? {};
+  const available = { ...definition.racks, ...definition.within };
   for (const name of assigned) {
     if (!Object.hasOwn(available, name)) throw new Error(`the entity has no rack "${name}"`);
   }
@@ -986,7 +994,7 @@ export function instantiate(written: EntityDefinition, assigned: readonly string
   for (const name of Object.keys(available)) {
     const rack = available[name]!;
     if (isBehaviour(rack)) checkBehaviour(definition, name, rack);
-    if (!assigned.includes(name)) continue;
+    if (!assigned.includes(name) && !Object.hasOwn(definition.within ?? {}, name)) continue;
     const spreads = reached !== undefined && Object.hasOwn(reached.racks, name) ? reached.racks[name]! : undefined;
     chosen[name] = spreads !== undefined && isBehaviour(rack) ? buildSpread(rack, registry, name, spreads) : buildRack(rack, registry, name);
   }
@@ -1117,7 +1125,10 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   // The nodes and links earlier moves made go too: they are made afresh.
   const nodes: Record<string, NodeDefinition> = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
   const links: Link[] = definition.links.filter((link) => !isMadeLink(link, definition));
-  const driven = drivenBy({ ...definition, links });
+  const placed = Object.fromEntries(Object.entries(definition.arrangements!).map(([name, root]) => [name, withComponents(name, root, registry)]));
+  const within: Record<string, RackDefinition> = Object.assign({}, ...Object.values(placed).map(({ racks }) => racks));
+  const offered = { ...definition.racks, ...within };
+  const driven = drivenBy({ ...definition, links, racks: offered });
   const controls: Record<string, ComponentUse> = {};
   const inputs: Reached[] = [];
   const racks: Record<string, Spread[]> = {};
@@ -1126,28 +1137,38 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   let total = 0;
   for (const [name, root] of Object.entries(definition.arrangements!)) {
     if (root.parent !== undefined && !Object.hasOwn(components, root.parent)) throw new Error(`the arrangement "${name}" is nested in "${root.parent}", which is not one of the entity's own components`);
-    // The expressions that hear an input this group's copies hear for themselves, and what they move.
+    // The groups whose copies hear an input for themselves: this one, and those its components keep. Where both
+    // say, this one does: what uses a component says who answers it.
     // One that says neither who nor when is as none: they answer together, as the group.
-    const reach = Object.entries(root.reach ?? {}).filter(([, one]) => one.who !== undefined || one.order !== undefined);
-    const playing = Object.entries(definition.racks ?? {}).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && heardIn(entry[1]).some((input) => reach.some(([one]) => one === input)));
-    const each = new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to)));
-    const out = arrangeAll(name, root, registry, (property) => driven.has(property), (property) => each.has(property));
-    const centres = reach.length === 0 ? [] : copyCentres(root, registry);
-    const copies = (centres.length === 0 ? [{ x: 0, y: 0 }] : centres).map((at, i, all) => copyScope(at, i, all.length));
-    for (const [input, one] of reach) {
-      checkReach(one, copies, registry);
-      if (Object.keys(out.own).length > 0) inputs.push({ arrangement: name, input, reach: one, path: pathName(name), copies });
-    }
-    const own = new Set(Object.keys(out.own));
-    for (const [rack, use] of playing) {
-      if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, inputs: reach.map(([input]) => input), arrangement: name, own });
-    }
-    for (const [ref, property] of Object.entries(out.own)) {
-      copies.forEach((_, i) => {
-        properties[ownOf(name, i, ref)] = property;
-        // It starts from the group's, moved by all that moves every copy alike.
-        starts.push({ from: ref, to: ownOf(name, i, ref), scale: 1, blend: "set" });
+    const says = (of: Readonly<Record<string, Reach>> | undefined) => Object.entries(of ?? {}).filter(([, one]) => one.who !== undefined || one.order !== undefined);
+    const above = says(root.reach);
+    const groups = [[name, root, above] as const, ...Object.entries(placed[name]!.groups).map(([as, group]) => [as, group as ArrangementRoot, says(group.reach).filter(([input]) => !above.some(([one]) => one === input))] as const)]
+      .filter(([, , reach]) => reach.length > 0)
+      .map(([as, group, reach]) => {
+        // The expressions that hear an input this group's copies hear for themselves, and what they move.
+        const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && heardIn(entry[1]).some((input) => reach.some(([one]) => one === input)));
+        return { as, group, reach, playing, each: new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to))) };
       });
+    const out = arrangeAll(name, root, registry, (property) => driven.has(property), new Map(groups.map(({ as, each }) => [as, each])));
+    for (const { as, group, reach, playing } of groups) {
+      const its = out.own.get(as) ?? {};
+      const own = new Set(Object.keys(its));
+      const centres = copyCentres(group, registry);
+      const copies = (centres.length === 0 ? [{ x: 0, y: 0 }] : centres).map((at, i, all) => copyScope(at, i, all.length));
+      for (const [input, one] of reach) {
+        checkReach(one, copies, registry);
+        if (own.size > 0) inputs.push({ arrangement: as, input, reach: one, path: pathName(as), copies });
+      }
+      for (const [rack, use] of playing) {
+        if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, inputs: reach.map(([input]) => input), arrangement: as, own });
+      }
+      for (const [ref, property] of Object.entries(its)) {
+        copies.forEach((_, i) => {
+          properties[ownOf(as, i, ref)] = property;
+          // It starts from the group's, moved by all that moves every copy alike.
+          starts.push({ from: ref, to: ownOf(as, i, ref), scale: 1, blend: "set" });
+        });
+      }
     }
     total += Object.keys(out.components).length;
     if (total > ARRANGEMENT_BUDGET) throw new Error(`the entity's arrangements make more than ${ARRANGEMENT_BUDGET} components`);
@@ -1163,8 +1184,8 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${use.made}" makes the component "${part}", which the entity already has`);
     components[part] = use;
   }
-  const { reached: _reached, ...written } = definition;
-  return { ...written, components, nodes, links, ...(inputs.length === 0 ? {} : { reached: { inputs, racks, properties, links: starts } }) };
+  const { reached: _reached, within: _within, ...written } = definition;
+  return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(inputs.length === 0 ? {} : { reached: { inputs, racks, properties, links: starts } }) };
 }
 
 /** What a behaviour hears, by name: all that feeds its inputs. */

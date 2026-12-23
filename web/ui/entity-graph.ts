@@ -469,7 +469,8 @@ export interface KnobPage {
 export function knobPages(live: LiveEntity, registry: Registry, everyPlace = false): KnobPage[] {
   const driven = new Set(live.entity.patch.links.map((link) => link.to));
   const place = new Set(Object.keys(registry.place ?? {}));
-  return Object.entries(live.definition.components ?? {}).map(([component, use]) => {
+  // What is inside a component is changed where the component is.
+  return Object.entries(live.definition.components ?? {}).filter(([, use]) => use.inside !== true).map(([component, use]) => {
     const kind = componentKind(use, registry);
     const properties = componentProperties(use, registry);
     const colours = new Set(kind.colours ?? []);

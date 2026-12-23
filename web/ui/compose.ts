@@ -8,7 +8,7 @@
 // selector. And taking a component or a group away with all that hangs on it.
 
 import { isState, playedBy, tidied } from "./motion-links.ts";
-import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
+import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
 import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
 
@@ -258,12 +258,15 @@ export function openAsComponents(definition: EntityDefinition, name: string): En
  * nothing until it is filled (`filled`) with a shape, another path or a group.
  */
 export function rootFor(entryName: string, entry: LibraryEntry): ArrangementRoot {
-  if (entry.group === "shape" || entry.group === "composition") return { use: entryName };
+  if (entry.group === "shape" || entry.group === "composition" || entry.group === "component") return { use: entryName };
+  if (entry.container !== undefined) return { ...withRule({ count: entryName === "cells" ? 9 : entryName === "stack" ? 2 : 3, steps: [{ use: entryName }], each: {} }, entryName === "cells" ? "all" : "one each") };
   return { count: 12, steps: [{ use: entryName }], each: {} };
 }
 
 /** A path to nest in another's slots: a layout's copies, holding nothing yet. */
-export function emptyPath(entryName: string): Arrangement {
+export function emptyPath(entryName: string, registry?: Registry): Arrangement {
+  const entry = registry?.entries?.[entryName];
+  if (entry?.container !== undefined) return { ...(rootFor(entryName, entry) as Arrangement), fit: "fill" };
   return { count: 6, steps: [{ use: entryName }], each: {} };
 }
 
@@ -338,23 +341,49 @@ export function movedInto(definition: EntityDefinition, target: string, source: 
  * an arrangement); undefined where there is no arrangement there.
  */
 export function pathAt(root: ArrangementRoot, keys: readonly string[]): Arrangement | undefined {
+  const made = madeAt(root, keys);
+  return made !== undefined && isArrangement(made) ? made : undefined;
+}
+
+/** What a thing holds, by name: a path what its copies hold, a use what fills its slots (`slotKey`). */
+const heldIn = (made: Made): Readonly<Record<string, Made>> =>
+  isArrangement(made) ? made.each : isEntryUse(made) ? Object.fromEntries(Object.entries(made.fill ?? {}).map(([slot, held]) => [slotKey(slot), held])) : {};
+
+/** `made` holding `held` under `key`, or nothing there when that is undefined. */
+function holdingAt<T extends Made>(made: T, key: string, held: Made | undefined): T {
+  if (isArrangement(made)) {
+    const { [key]: _was, ...others } = made.each;
+    // In its place among the others.
+    return { ...made, each: held === undefined ? others : { ...made.each, [key]: held } };
+  }
+  const slot = key.slice(1, -1);
+  const { [slot]: _was, ...others } = (made as EntryUse).fill ?? {};
+  const fill = held === undefined ? others : { ...(made as EntryUse).fill, [slot]: held };
+  const { fill: _fill, ...rest } = made as EntryUse;
+  return { ...rest, ...(Object.keys(fill).length === 0 ? {} : { fill }) } as unknown as T;
+}
+
+/** What is at `keys` in a group: down what its paths' copies hold and what fills its components' slots. */
+export function madeAt(root: ArrangementRoot, keys: readonly string[]): Made | undefined {
   let made: Made = unrooted(root).made;
   for (const key of keys) {
-    if (!isArrangement(made) || !Object.hasOwn(made.each, key)) return undefined;
-    made = made.each[key]!;
+    const held: Made | undefined = heldIn(made)[key];
+    if (held === undefined) return undefined;
+    made = held;
   }
-  return isArrangement(made) ? made : undefined;
+  return made;
 }
 
 /** A group with the path at `keys` changed to `path`; for `[]` the group itself, where it sits and its path's place kept. */
-export function withPathAt(root: ArrangementRoot, keys: readonly string[], path: Arrangement): ArrangementRoot {
+export function withPathAt(root: ArrangementRoot, keys: readonly string[], path: Arrangement | EntryUse): ArrangementRoot {
   const { made, back } = unrooted(root);
   const into = (at: Made, k: number): Made => {
     if (k === keys.length) return path;
-    if (!isArrangement(at) || !Object.hasOwn(at.each, keys[k]!)) throw new Error(`nothing is held at ${keys.slice(0, k + 1).join(" › ")}`);
-    return { ...at, each: { ...at.each, [keys[k]!]: into(at.each[keys[k]!]!, k + 1) } };
+    const held = heldIn(at)[keys[k]!];
+    if (held === undefined) throw new Error(`nothing is held at ${keys.slice(0, k + 1).join(" › ")}`);
+    return holdingAt(at, keys[k]!, into(held, k + 1));
   };
-  return back(into(made, 0) as Arrangement);
+  return back(into(made, 0) as Arrangement | EntryUse);
 }
 
 /** A name for something new in a copy: its own, else "name 2", "name 3" … among what the copy already holds. */
@@ -369,10 +398,17 @@ function freshChild(each: Readonly<Record<string, Made>>, base: string): string 
  * the thing named `replace`.
  */
 export function addedAt(root: ArrangementRoot, keys: readonly string[], filler: Made, name = childName(filler), replace?: string): ArrangementRoot {
-  const path = pathAt(root, keys);
-  if (path === undefined) throw new Error(`no path at ${keys.join(" › ") || "the group"}`);
+  const path = madeAt(root, keys);
+  if (path === undefined || !(isArrangement(path) || isEntryUse(path))) throw new Error(`no path at ${keys.join(" › ") || "the group"}`);
+  // A component's slot, or in place of what is there: held by the copies that held it, placed as it was in their rooms.
+  if (replace !== undefined && isEntryUse(path)) return withPathAt(root, keys, holdingAt(path, replace, filler));
+  if (!isArrangement(path)) throw new Error("a component holds only what fills its slots");
   if (replace !== undefined) {
-    const each = Object.fromEntries(Object.entries(path.each).map(([key, held]) => (key === replace ? [key, filler] : [key, held])));
+    const was = path.each[replace];
+    // A slot gives way to what fills it, which has its own name.
+    const others = Object.keys(path.each).filter((key) => key !== replace);
+    const named = was !== undefined && isHole(was) ? freshChild(Object.fromEntries(others.map((key) => [key, filler])), name) : replace;
+    const each = Object.fromEntries(Object.entries(path.each).map(([key, held]) => (key === replace ? [named, { ...placedIn(held), ...filler }] : [key, held])));
     return withPathAt(root, keys, { ...path, each });
   }
   return withPathAt(root, keys, { ...path, each: { ...path.each, [freshChild(path.each, name)]: filler } });
@@ -380,8 +416,13 @@ export function addedAt(root: ArrangementRoot, keys: readonly string[], filler: 
 
 /** What the copies of the path at `keys` hold, with the thing named `name` taken off. */
 export function takenOffAt(root: ArrangementRoot, keys: readonly string[], name: string): ArrangementRoot {
-  const path = pathAt(root, keys);
+  const path = madeAt(root, keys);
   if (path === undefined) return root;
+  if (isEntryUse(path)) return withPathAt(root, keys, holdingAt(path, name, undefined));
+  if (!isArrangement(path)) return root;
+  const was = path.each[name];
+  // One of what its copies take turns at: their slot is empty again.
+  if (was?.where !== undefined && !isHole(was)) return withPathAt(root, keys, withRule(path, ruleOf(path), name));
   const { [name]: _gone, ...each } = path.each;
   return withPathAt(root, keys, { ...path, each });
 }
@@ -435,7 +476,7 @@ export function formulaOf(text: string): Formula {
 
 /** What a group's copies are called when it is wrapped in another: its entry, its kind, or "group". */
 function childName(made: Made): string {
-  return isEntryUse(made) ? made.use : isShapeMade(made) ? made.kind : "group";
+  return isEntryUse(made) ? made.use : isShapeMade(made) ? made.kind : isHole(made) ? made.slot : "group";
 }
 
 /** A root without where it is nested, its path and who answers it, and a way to put them back. */
@@ -456,13 +497,15 @@ export function applyEntry(root: ArrangementRoot, entryName: string, registry: R
   const { made, back } = unrooted(root);
   const step: Step = { use: entryName };
   if (isArrangement(made)) return back({ ...made, steps: [...(made.steps ?? []), step] });
-  return back({ count: entry.group === "place" ? 12 : 1, steps: [step], each: { [childName(made)]: made } });
+  const once: Arrangement = { count: entry.group === "place" ? 12 : 1, steps: [step], each: { [childName(made)]: made } };
+  return back({ ...once, each: { [childName(made)]: roomFor(made, spacing(copyCentres(once as ArrangementRoot, registry)), registry) } });
 }
 
 /** A group repeated: six of it round a ring, each holding the group as it was (nested, so its own steps still apply inside). */
-export function repeatGroup(root: ArrangementRoot): ArrangementRoot {
+export function repeatGroup(root: ArrangementRoot, registry: Registry): ArrangementRoot {
   const { made, back } = unrooted(root);
-  return back({ count: 6, steps: [{ use: "ring", knobs: { radius: 120 } }], each: { [childName(made)]: made } });
+  // Six round a ring are as far apart as it is from its middle.
+  return back({ count: 6, steps: [{ use: "ring", knobs: { radius: 120 } }], each: { [childName(made)]: roomFor(made, 120, registry) } });
 }
 
 /** A chain with the step at `index` moved `by` places (−1 up, 1 down), kept within the chain. */
@@ -489,7 +532,7 @@ export function selected(step: Step, where: Formula | EntryUse | undefined): Ste
 /** A definition as written, to keep: what its arrangements made, and the nodes and links their moves run on, left out (expanding makes them again). */
 export function unmade(definition: EntityDefinition): EntityDefinition {
   if (definition.arrangements === undefined) return definition;
-  const { reached: _reached, ...written } = definition;
+  const { reached: _reached, within: _within, ...written } = definition;
   return {
     ...written,
     components: Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined)),
@@ -510,17 +553,20 @@ export function emptied(root: ArrangementRoot): ArrangementRoot {
   return isArrangement(made) ? back(into(made) as Arrangement) : root;
 }
 
-/** How far apart points are: the mean distance to the nearest other, over the first 200; 0 for fewer than two. */
-export function spacing(points: readonly { readonly x: number; readonly y: number }[]): number {
-  const take = points.slice(0, 200);
-  if (take.length < 2) return 0;
-  let sum = 0;
-  for (const p of take) {
-    let best = Infinity;
-    for (const q of take) if (q !== p) best = Math.min(best, Math.hypot(p.x - q.x, p.y - q.y));
-    sum += Number.isFinite(best) ? best : 0;
-  }
-  return sum / take.length;
+/** How large a shape added by itself is: seen well on a phone, its handles clear of it. */
+const ALONE = 60;
+/** A shape as it is added by itself, not to a path: large enough to see and to take hold of; anything else, as it is. */
+export function byItself(root: ArrangementRoot, registry: Registry): ArrangementRoot {
+  if (!isEntryUse(root)) return root;
+  const entry = entryOf(root.use, registry);
+  return entry.group !== "shape" || entry.knobs?.size === undefined || root.knobs?.size !== undefined ? root : { ...root, knobs: { ...(root.knobs ?? {}), size: Math.min(ALONE, entry.knobs.size.max) } };
+}
+
+/** A shape that is to be repeated `room` apart, made smaller if its copies would run together. */
+function roomFor(made: Made, room: number, registry: Registry): Made {
+  if (!isEntryUse(made) || typeof made.knobs?.size !== "number") return made;
+  const next = fitted(made, room, registry) as EntryUse;
+  return (next.knobs?.size as number) < made.knobs.size ? next : made;
 }
 
 /**
@@ -549,4 +595,93 @@ export function fitted(made: Made, room: number, registry: Registry): Made {
   const k = Math.floor(((room * 0.45) / reach) * 1000) / 1000;
   if (!(reach > 0) || !(k < 1)) return made;
   return { ...made, steps: [...(made.steps ?? []), { set: { x: `x * ${k}`, y: `y * ${k}` } }] };
+}
+
+// ---------------------------------------------------------------- slots (docs/slots-plan.md)
+
+/** Where a thing held is: which copies hold it, and how it takes its room. */
+export function placedIn({ where, fit, share, align, grow }: Made): Pick<Made, "where" | "fit" | "share" | "align" | "grow"> {
+  return {
+    ...(where === undefined ? {} : { where }), ...(fit === undefined ? {} : { fit }), ...(share === undefined ? {} : { share }),
+    ...(align === undefined ? {} : { align }), ...(grow === undefined ? {} : { grow }),
+  } as Pick<Made, "where" | "fit" | "share" | "align" | "grow">;
+}
+
+/** How a path's copies take turns: the same in all, or by a rule that says which slot each is. */
+export type Rule = "all" | "every other" | "ends" | "one each";
+export const RULES: readonly Rule[] = ["all", "every other", "ends", "one each"];
+/** The most copies that may each be a slot of their own. */
+const ONE_EACH = 12;
+
+/** A rule's slots, by name, and the copies each is. */
+function slotsBy(rule: Rule, count: number): readonly { readonly slot: string; readonly where: string }[] {
+  if (rule === "every other") return [{ slot: "odd", where: "i % 2 == 0" }, { slot: "even", where: "i % 2 == 1" }];
+  if (rule === "ends") return [{ slot: "ends", where: "i == 0 or i == n - 1" }, { slot: "middle", where: "i > 0 and i < n - 1" }];
+  return rule === "one each" ? Array.from({ length: Math.min(ONE_EACH, count) }, (_, i) => ({ slot: `slot ${i + 1}`, where: `i == ${i}` })) : [];
+}
+
+const countOf = (path: Arrangement): number => (typeof path.count === "number" ? path.count : 12);
+/** The rules a path may have: one each only while there are few enough. */
+export const rulesFor = (path: Arrangement): readonly Rule[] => (countOf(path) < 2 ? [] : RULES.filter((rule) => rule !== "one each" || countOf(path) <= ONE_EACH));
+
+/** The rule a path is by; undefined where what it holds follows none of them. */
+export function ruleOf(path: Arrangement): Rule | undefined {
+  const wheres = Object.values(path.each).map((held) => held.where);
+  if (wheres.every((where) => where === undefined)) return "all";
+  if (wheres.every((where) => typeof where === "string" && /^i == \d+$/.test(where))) return "one each";
+  return RULES.find((rule) => {
+    const slots = slotsBy(rule, 2).map(({ where }) => where);
+    return slots.length > 0 && wheres.every((where) => slots.includes(where as string));
+  });
+}
+
+/** Whether a layout gives its copies rooms of their own: a row, a column, cells, a stack. */
+export const givesRooms = (path: Arrangement, registry: Registry): boolean =>
+  (path.steps ?? []).some((step) => isEntryUse(step) && step.off !== true && registry.entries?.[step.use]?.container !== undefined);
+
+/** A path by `rule`: what it holds goes to its slots in turn, those left over empty. `without` one, whose slot is empty again. */
+export function withRule(path: Arrangement, rule: Rule | undefined, without?: string): Arrangement {
+  if (rule === undefined) {
+    const { [without ?? ""]: _gone, ...each } = path.each;
+    return { ...path, each };
+  }
+  const slots = slotsBy(rule, countOf(path));
+  const had = Object.entries(path.each).filter(([key, held]) => key !== without && !isHole(held));
+  if (rule === "all") {
+    const [first] = had;
+    if (first === undefined) return { ...path, each: {} };
+    const { where: _where, ...held } = first[1];
+    return { ...path, each: { [first[0]]: held as Made } };
+  }
+  const same = ruleOf(path) === rule;
+  const each: Record<string, Made> = {};
+  slots.forEach(({ slot, where }, k) => {
+    // By a rule it was already by, each stays where it is.
+    const its = same ? had.find(([, held]) => held.where === where) : had[k];
+    if (its !== undefined) each[its[0]] = { ...its[1], where } as Made;
+    else each[freshChild(each, slot)] = { slot, where, fit: "fit" } satisfies Hole;
+  });
+  return { ...path, each };
+}
+
+/** The slots at `keys` nothing fills yet, by the names they are filled by: a path's, or a component's. */
+export function emptySlots(root: ArrangementRoot, keys: readonly string[], registry: Registry): string[] {
+  const made = madeAt(root, keys);
+  if (made === undefined) return [];
+  if (isEntryUse(made)) return slotsOfEntry(made.use, registry).filter((slot) => made.fill?.[slot] === undefined).map(slotKey);
+  return isArrangement(made) ? Object.entries(made.each).filter(([, held]) => isHole(held)).map(([key]) => key) : [];
+}
+
+/** Another layout in place of a path's: its first place step, or one put first. What it holds is fitted in the rooms of one that gives them. */
+export function laidOutBy(path: Arrangement, layout: string, registry: Registry): Arrangement {
+  const steps = path.steps ?? [];
+  const at = steps.findIndex((step) => isEntryUse(step) && registry.entries?.[step.use]?.group === "place");
+  const next: Arrangement = { ...path, steps: at < 0 ? [{ use: layout }, ...steps] : steps.map((step, k) => (k === at ? { use: layout } : step)) };
+  if (registry.entries?.[layout]?.container === undefined) return next;
+  return { ...next, each: Object.fromEntries(Object.entries(next.each).map(([key, held]) => [key, held.fit === undefined ? ({ ...held, fit: "fit" } as Made) : held])) };
+}
+
+/** What a thing held is called by a person: a component by its own name. */
+export function madeName(made: Made, registry: Registry, otherwise: string): string {
+  return isEntryUse(made) && registry.entries?.[made.use]?.group === "component" ? registry.entries[made.use]!.label ?? otherwise : otherwise;
 }

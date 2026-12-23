@@ -12,6 +12,7 @@
 //   formula.ts    formulas: arithmetic as text, parsed to data and worked out
 //   live.ts       values worked out once, or live where something drives them
 //   arrange.ts    arrangements: copies placed by formulas; library entries
+//   component.ts  components of one's own: put in place of their uses, with their motions
 //   reach.ts      which of a group's copies hear an input, and when
 //   layers.ts     an entity's components in the order they are drawn, each whole
 
@@ -25,6 +26,8 @@ export * from "./inputs.ts";
 export * from "./expression.ts";
 export * from "./formula.ts";
 export * from "./arrange.ts";
+export * from "./component.ts";
+export * from "./flex.ts";
 export * from "./reach.ts";
 export * from "./layers.ts";
 export type { Live, Val } from "./live.ts";

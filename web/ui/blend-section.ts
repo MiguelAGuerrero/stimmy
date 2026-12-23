@@ -33,9 +33,11 @@ export function blendStrip(now: string | undefined, plain: string, holds: boolea
   };
   if (holds) tile(THROUGH, "Pass through", "through");
   for (const [mode, { label, family }] of Object.entries(BLENDS)) tile(mode, label, family);
-  requestAnimationFrame(() => {
-    const on = element.querySelector<HTMLElement>(".on");
-    if (on !== null && element.scrollLeft === 0) element.scrollLeft = on.offsetLeft - (element.clientWidth - on.offsetWidth) / 2 - element.offsetLeft;
-  });
   return { element, choices };
+}
+
+/** The mode it is in brought into sight, unless the strip has been moved. */
+export function showChosen(strip: HTMLElement): void {
+  const on = strip.querySelector<HTMLElement>(".on");
+  if (on !== null && strip.scrollLeft === 0) strip.scrollLeft = on.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - on.offsetWidth) / 2;
 }

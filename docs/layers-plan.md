@@ -1,10 +1,20 @@
 # Layers and blend modes (plan)
 
-Proposed, not built. The live mockup is `docs/mockups/layers.html`.
+Steps 1 to 3 are built (step 238); the live mockup is `docs/mockups/layers.html`.
 
 The owner: "we should have a robust layering system, so composition and blending techniques can be applied, like contrast, exclusion, like the stuff you would see in digital drawing software or any photo editing software … and how do we incorporate that with the current component hierarchy."
 
-## Today
+**As built**
+
+- **Order** is `EntityDefinition.order`, the names of an entity's components and groups, back to front; without it, the order they are written in, and what it does not name is in front. `layersOf` (`src/scene/layers.ts`) makes the tree. A component listed before the one it is nested in is drawn behind it. The kinds' `layer` is gone.
+- **Opacity** is a property of every component's place (`PLACE`), so links, mappings and copies need nothing new. **Blend** is a plain field, `blend`, on a component, on a shape a group holds, and on a path (`path.blend`). A nested path that is faded or blended gets a pivot on each copy, so each is one picture. Groups of copies laid over a shape (`over`) take an opacity, no blend.
+- **Drawing** (`web/render/draw.ts`, `layers.ts`, `blends.ts`): the shapes stay one mesh. A scene with nothing to read beneath it is that one mesh in one call, straight to the screen; otherwise the mesh is drawn in runs, with pictures between. Shapes that do not touch and blend alike share one read. At most 64 reads a frame, past which the rest cover: a guess until a phone is measured.
+- **Previews** (`web/render/previews.ts`) are the scene itself with the choice made, one tile a frame.
+- **In the editor**, an entity's components and groups, and what a group's copies all hold, are one column, front first, with a grip. The cards of things a rule deals out to different copies are not: none is over another.
+- **A component of one's own** keeps its groups in their order; the place, opacity and blend of a group saved as one stay with its use.
+- **Not built:** a blend or an opacity on a whole entity, which passes through; moving one entity in front of another by hand.
+
+## Today (before step 238)
 
 - **Order.** `web/render/draw.ts` sorts every component of every entity by its kind's fixed `layer` (rings and lines 1, bodies 2, glows 3), then by the scene's order. So the list does not say what is in front: a line listed over a disc is drawn under it, and one entity's parts are interleaved with another's. A component may set `layer` in data; nothing in the editor does.
 - **Blending.** Two, fixed by kind: bodies cover, lights add.

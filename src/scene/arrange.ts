@@ -9,6 +9,8 @@
 //   i       its index, from 0          n       the count
 //   t       i / n, a share of a turn   u       i / (n − 1), 0 to 1 with both ends
 //   depth   how deeply it is nested    hash    a scatter of i, 0 up to 1
+//   cell.x, cell.y, cell.w, cell.h     in a row, a column, cells or a stack, its
+//                                      room's middle and size (flex.ts)
 //   parent.i, parent.t, …              the numbers of the copy it is in
 //
 // A step sets values: `x`, `y`, `angle` (degrees, clockwise) and `scale` place
@@ -46,8 +48,10 @@
 import type { Link, Node, Property, Shape } from "../core/index.ts";
 import { evaluate, FUNCTIONS, hash, type Formula, type Scope } from "./formula.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
-import type { ComponentUse, PropertyKind, Registry } from "./entity.ts";
+import type { ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
 import { ownOf, type OrderMade, type Reach } from "./reach.ts";
+import { withComponents } from "./component.ts";
+import { roomsOf, type Container, type Item } from "./flex.ts";
 
 /** A knob of a library entry: its default and range, and whether it is a whole number (a count). */
 export interface KnobSpec {
@@ -85,6 +89,50 @@ export interface EntryUse extends StepOptions {
   readonly path?: PathSettings;
   /** Held by a path's copies, a shape's groups: what some copies change over it (docs/mockups/fill-groups.html). */
   readonly over?: readonly Override[];
+  /** What its slots hold, by name (docs/slots-plan.md): one left out holds what the entry says, or nothing. */
+  readonly fill?: Readonly<Record<string, Made>>;
+  /** How it takes the room each copy has (`Held`). */
+  readonly fit?: Fit;
+  readonly share?: number;
+  readonly align?: Align;
+  readonly grow?: number;
+}
+
+/** Where in its room a thing smaller than it sits, across and down: −1 at the start, 0 in the middle, 1 at the end. */
+export type Align = readonly [number, number];
+
+/**
+ * How a thing takes the room it is put in, its middle in the room's: `fit`,
+ * as large as goes in, its proportions kept; `fill`, the room's whole width
+ * and height, a shape stretched to it and a layout sharing it among its own
+ * slots (what can do neither is fitted); `own`, its own size.
+ */
+export type Fit = "fit" | "fill" | "own";
+
+/**
+ * What any thing a copy holds may say (docs/slots-plan.md): `where`, the
+ * copies that hold it (as a step's; every one if absent), so a path's copies
+ * may take turns at holding different things; and `fit`, that it is placed by
+ * the room each copy has, again whenever the layout changes. A copy's room is
+ * what its layout says ("slot.w" and "slot.h", set by its steps), else a
+ * square as far across as its nearest neighbour is away. What is in it reads
+ * it as "room.w" and "room.h" (0 where there is none to go by), so a size may
+ * be a share of it, and a layout that reads them divides the room it is in.
+ */
+export interface Held {
+  readonly where?: Formula | EntryUse;
+  readonly fit?: Fit;
+  /** How much of the room it takes, 0 to 1: nearly all when fitted, so neighbours stay apart, and all when it fills. */
+  readonly share?: number;
+  readonly align?: Align;
+  /** How much of what a row or a column has to share its copies take, beside the others' (CSS's flex-grow); 1 unless it says. */
+  readonly grow?: number;
+}
+
+/** A slot: left empty, for whoever uses the component it is in to fill, by its name; until then what `else` says, or nothing. */
+export interface Hole extends Held {
+  readonly slot: string;
+  readonly else?: Made;
 }
 
 /**
@@ -153,7 +201,7 @@ export interface SelectMade {
 }
 
 /** A shape made: a component kind, and any of its properties as formulas. */
-export interface ShapeMade {
+export interface ShapeMade extends Held {
   readonly kind: string;
   readonly properties?: Readonly<Record<string, Formula>>;
   /** How each meets what is beneath it (`ComponentUse.blend`). */
@@ -163,16 +211,22 @@ export interface ShapeMade {
 }
 
 /** `count` copies, each placed by `steps`, each holding `each`. */
-export interface Arrangement {
+export interface Arrangement extends Held {
   readonly count: Formula;
   readonly steps?: readonly Step[];
   readonly each: Readonly<Record<string, Made>>;
   /** Nested in another's copies: its path's place on each, turned and scaled, and how far along it its own copies sit. */
   readonly path?: PathSettings;
+  /** A component's contents, in place of its use (component.ts): it reads nothing of where it is but the values handed down, and `fill` fills its slots. */
+  readonly open?: true;
+  readonly fill?: Readonly<Record<string, Made>>;
+  /** A group kept in a component: who among its copies answers, and when, as it did alone; and once the component is put in place, what its controls are named by. */
+  readonly reach?: Readonly<Record<string, Reach>>;
+  readonly as?: string;
 }
 
-/** What a copy holds: a shape, an arrangement, or an entry that makes one. */
-export type Made = ShapeMade | Arrangement | EntryUse;
+/** What a copy holds: a shape, an arrangement, an entry that makes one, or a slot left empty. */
+export type Made = ShapeMade | Arrangement | EntryUse | Hole;
 
 /** An entity's arrangement: an arrangement or an entry's use, placed in its frame or nested in one of its components. */
 export type ArrangementRoot = (Arrangement | EntryUse) & {
@@ -209,7 +263,7 @@ export const PATH = "path";
 export const pathName = (arrangement: string): string => `${arrangement} (path)`;
 
 /** How the library files an entry, by what it makes: a step (place, turn, vary), a shape, or a whole composition. */
-export type EntryGroup = "place" | "turn" | "vary" | "motion" | "select" | "who" | "order" | "shape" | "composition";
+export type EntryGroup = "place" | "turn" | "vary" | "motion" | "select" | "who" | "order" | "shape" | "composition" | "component";
 
 /** A library entry: a name's meaning, as data (docs/components-plan.md, "The library"). */
 export interface LibraryEntry {
@@ -218,6 +272,10 @@ export interface LibraryEntry {
   readonly group: EntryGroup;
   readonly knobs?: Readonly<Record<string, KnobSpec>>;
   readonly makes: Step | Made | SelectMade | OrderMade;
+  /** For a component of one's own: its motions, on what it holds (component.ts). */
+  readonly racks?: Readonly<Record<string, RackDefinition>>;
+  /** For a layout that gives each copy a room of its own ("slot.w", "slot.h"), as CSS's do: which, laid out by the registry's `layOut`, its copies reading theirs as "cell.x", "cell.y", "cell.w" and "cell.h". */
+  readonly container?: Container;
   /** False for a layout whose copies do not follow one another along a path (a sunflower's seeds): no guide is drawn for it. */
   readonly guide?: false;
 }
@@ -226,7 +284,7 @@ export interface LibraryEntry {
 export const ARRANGEMENT_BUDGET = 2000;
 
 /** The numbers every copy has; a step may not set them. */
-export const COPY_NUMBERS = ["i", "n", "t", "u", "depth", "hash"] as const;
+export const COPY_NUMBERS = ["i", "n", "t", "u", "depth", "hash", "cell.x", "cell.y", "cell.w", "cell.h"] as const;
 
 const FRAME = ["x", "y", "angle", "scale"] as const;
 /** What every component has besides its kind's properties: its place, and how much of it shows. */
@@ -238,7 +296,10 @@ export const isArrangement = (made: Any): made is Arrangement => "count" in made
 export const isShapeMade = (made: Any): made is ShapeMade => "kind" in made;
 export const isSetStep = (made: Any): made is SetStep => "set" in made;
 export const isMoveStep = (made: Any): made is MoveStep => "move" in made;
-export const isSelectMade = (made: Any): made is SelectMade => "where" in made && !("set" in made) && !("move" in made) && !("use" in made);
+export const isHole = (made: Any): made is Hole => "slot" in made;
+/** A slot's name among what a use holds (`controlName`, the editor's path down to what fills it). */
+export const slotKey = (slot: string): string => `[${slot}]`;
+export const isSelectMade = (made: Any): made is SelectMade => "where" in made && !("kind" in made) && !("count" in made) && !("slot" in made) && !("set" in made) && !("move" in made) && !("use" in made);
 /** Whether an entry's `makes` is a step (set, move, or another step entry's use), as a chain holds. */
 const makesStep = (made: Any): made is Step => isSetStep(made) || isMoveStep(made);
 
@@ -265,9 +326,13 @@ interface Env {
   readonly numbers: Vals;
   readonly knobs: Vals;
   readonly values: Record<string, Val>;
+  /** What fills the slots of the component this is in, and what that reads: where the component is used. */
+  readonly fill?: { readonly with: Readonly<Record<string, Made>>; readonly env: Env; readonly keys?: readonly string[] };
+  /** How deep the component this is in is: its own copies count their depth from there. */
+  readonly base?: number;
 }
 
-const scopeOf = (env: Env, extra: Vals = {}): Vals => ({ ...env.values, ...env.knobs, ...extra, ...env.numbers });
+const scopeOf = (env: Env, extra: Vals = {}): Vals => ({ "room.w": 0, "room.h": 0, ...env.values, ...env.knobs, ...extra, ...env.numbers });
 
 /** The registry's entry `name`, or a refusal naming it. */
 export function entryOf(name: string, registry: Registry): LibraryEntry {
@@ -371,8 +436,10 @@ interface Making {
   readonly emit: Emit;
   /** What is driven, by the part of the group it is on (`controlsOf`); none when nothing is. */
   readonly live?: ReadonlyMap<object, Driven>;
-  /** Properties each of the root's copies has for itself (`ownOf`), in place of the control's: what a reach plays a copy at a time. */
-  own?: ReadonlySet<string>;
+  /** The size of what is fitted, by what it is and the knobs it reads, worked out once. */
+  readonly sizes: Map<object, Map<string, Size | undefined>>;
+  /** By group (the root, or one a component keeps, by its name): properties each of its copies has for itself (`ownOf`), in place of the control's: what a reach plays a copy at a time. */
+  own?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** What is driven, as copy `i` reads it: its own version of what it has for itself. */
@@ -403,7 +470,7 @@ function makingFor(registry: Registry, root: string, use: ArrangementRoot, funct
     nodes[id] = node;
     return id;
   };
-  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sums: new Sums(emit), emit, ...(live === undefined ? {} : { live }) };
+  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sizes: new Map(), sums: new Sums(emit), emit, ...(live === undefined ? {} : { live }) };
 }
 
 /** The functions a formula may call, by name. */
@@ -595,8 +662,7 @@ interface FrameMoves {
 }
 
 /** Whether what a copy holds is one shape at its middle, so its place's moves can be the shape's own. */
-function loneShape(each: Readonly<Record<string, Made>>, making: Making): boolean {
-  const held = Object.values(each);
+function loneShape(held: readonly Made[], making: Making): boolean {
   if (held.length !== 1) return false;
   let made = held[0]!;
   // Off its middle, or driven off it: by itself, or by a group over it.
@@ -652,15 +718,21 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
       else at = { frame: compose(at.frame as Frame, place as Frame), anchor: at.anchor };
     } else if (path !== undefined) over = { ...over, place: frameOf(path), opacity: path.opacity, blend: path.blend };
   }
+  if (isHole(made)) {
+    const held = filling(made, env);
+    if (held !== undefined) make(held.made, name, at, held.env, moves, depth, making, frameMoves, over, laid);
+    return;
+  }
   if (isEntryUse(made)) {
     const entry = entryOf(made.use, making.registry);
     if (makesStep(entry.makes) || isSelectMade(entry.makes)) throw new Error(`"${made.use}" makes a ${isSelectMade(entry.makes) ? "selector" : "step"}, not a shape or a composition: use it in "steps"`);
     if (++making.uses > 64) throw new Error(`the entry "${made.use}" uses entries 64 deep: it may use itself`);
-    make(entry.makes as Made, name, at, { numbers: env.numbers, knobs: knobsOf(made, entry, env, making), values: env.values }, moves, depth, making, frameMoves, over, laid);
+    make(entry.makes as Made, name, at, { numbers: env.numbers, knobs: knobsOf(made, entry, env, making), values: env.values, fill: { with: made.fill ?? {}, env }, base: entry.group === "component" ? depth : env.base ?? 0 }, moves, depth, making, frameMoves, over, laid);
     making.uses--;
     return;
   }
   if (isShapeMade(made)) return shape(made, name, at, env, moves, making, frameMoves, over);
+  if (made.open === true) env = { numbers: env.numbers, knobs: {}, values: env.values, fill: { with: made.fill ?? {}, env }, base: depth };
   const { sums } = making;
   // Its count is fixed: worked out as everything is at rest.
   const counted = atRest(workOut(made.count, scopeOf(env), sums));
@@ -671,23 +743,28 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   // Its copies moved on along its path: each placed where the copy `along` of the way on was, wrapping round.
   const on = sums.multiply(laid.along, count);
   const all = making;
+  const as = depth === 0 ? all.root : made.as;
+  const own = as === undefined ? undefined : all.own?.get(as);
+  const cells = cellsOf(made, count, env, making);
+  const spaced = roomOf(made, count, laid, env, making);
   for (let i = 0; i < count; i++) {
-    if (depth === 0 && all.own !== undefined && all.live !== undefined) making = { ...all, live: ownLive(all.live, all.root, i, all.own) };
+    if (own !== undefined && all.live !== undefined) making = { ...all, live: ownLive(all.live, as!, i, own) };
     const at_ = on === 0 ? i : sums.remainder(sums.add(i, on), count);
-    const numbers = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth, hash: hash(i + depth * 7919 + atRest(env.numbers.i ?? 0) * 104729) };
+    const numbers = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth: depth - (env.base ?? 0), hash: hash(i + (depth - (env.base ?? 0)) * 7919 + atRest(env.numbers.i ?? 0) * 104729), ...cells(atRest(at_)) };
     const values: Record<string, Val> = { ...env.values, ...HOME };
-    const copyEnv = { numbers, knobs: env.knobs, values };
+    const copyEnv: Env = { ...env, numbers, values };
     const doing: Doing = { values, moves: Object.fromEntries(Object.entries(moves).map(([key, list]) => [key, [...list]])) };
     for (const step of made.steps ?? []) runStep(step, copyEnv, doing, making);
     const local: LiveFrame = { x: sums.multiply(values.x!, laid.wide), y: sums.multiply(values.y!, laid.tall), angle: values.angle!, scale: values.scale! };
-    const handed = Object.fromEntries(Object.entries(values).filter(([key]) => !(FRAME as readonly string[]).includes(key)));
+    const handed = handedDown(values);
+    const holding = heldBy(made, i, { ...env, numbers, values: handed }, values, spaced, making);
     const handedMoves = Object.fromEntries(Object.entries(doing.moves).filter(([key]) => !(FRAME as readonly string[]).includes(key)));
     // A copy whose place moves is a pivot, what it holds nested in it, unless it holds one shape at its
     // middle, which takes the moves as its own; else what it holds is placed directly.
     let inner: Anchored;
     let handedFrame: FrameMoves | undefined;
     const placeMoves = FRAME.some((key) => isLive(local[key]) || (doing.moves[key] ?? []).some((move) => move.amount !== 0));
-    if (placeMoves && loneShape(made.each, making)) {
+    if (placeMoves && loneShape(holding.map((held) => held.made), making)) {
       inner = { frame: composeLive(at.frame, local, sums), anchor: at.anchor };
       handedFrame = { moves: Object.fromEntries(FRAME.map((key) => [key, doing.moves[key] ?? []])), outer: at.frame as Frame };
     } else if (placeMoves) {
@@ -695,10 +772,245 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
       for (const key of FRAME) moveLinks(pivot, key, doing.moves[key] ?? [], making);
       inner = { frame: HOME, anchor: pivot };
     } else inner = { frame: compose(at.frame as Frame, local as Frame), anchor: at.anchor };
-    for (const [child, held] of Object.entries(made.each)) {
-      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, inner, { numbers, knobs: env.knobs, values: handed }, handedMoves, depth + 1, making, handedFrame);
+    for (const { key: child, made: held, env: its, fit } of holding) {
+      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, fit === undefined ? inner : { frame: composeLive(inner.frame, fit, sums), anchor: inner.anchor }, its, handedMoves, depth + 1, making, handedFrame);
     }
   }
+}
+
+// ---------------------------------------------------------------- slots
+
+/** What the steps set that is handed on to what a copy holds: all but its place and its room. */
+const handedDown = (values: Readonly<Record<string, Val>>): Record<string, Val> => Object.fromEntries(Object.entries(values).filter(([key]) => !(FRAME as readonly string[]).includes(key) && !key.startsWith("room.") && !key.startsWith("slot.")));
+
+/** What fills a slot, and what it reads; what is no slot is itself, and a slot nothing fills is undefined. */
+function filling(made: Made, env: Env): { made: Exclude<Made, Hole>; env: Env } | undefined {
+  while (isHole(made)) {
+    const given: Made | undefined = env.fill !== undefined && Object.hasOwn(env.fill.with, made.slot) ? env.fill.with[made.slot] : undefined;
+    if (given !== undefined) {
+      const { env: outer } = env.fill!;
+      env = { numbers: env.numbers, values: env.values, knobs: outer.knobs, base: env.base ?? 0, ...(outer.fill === undefined ? {} : { fill: outer.fill }) };
+      made = given;
+    } else if (made.else !== undefined) made = made.else;
+    else return undefined;
+  }
+  return { made, env };
+}
+
+/** What a copy holds: each thing whose `where` holds for it, a slot's filler in its place, and how it is fitted. */
+interface Holds {
+  readonly key: string;
+  readonly made: Exclude<Made, Hole>;
+  readonly env: Env;
+  readonly fit?: Frame;
+}
+
+/** Whether copy `i` holds `held`. It goes by which copy it is, however far along the path it has been moved. */
+function holdsHere(held: Made, i: number, env: Env, making: Making): boolean {
+  if (held.where === undefined) return true;
+  const n = atRest(env.numbers.n!);
+  return atRest(picks(held.where, { ...env, numbers: { ...env.numbers, i, t: i / n, u: n > 1 ? i / (n - 1) : 0 } }, making)) !== 0;
+}
+
+function heldBy(made: Arrangement, i: number, env: Env, values: Readonly<Record<string, Val>>, spaced: number, making: Making): Holds[] {
+  const out: Holds[] = [];
+  for (const [key, held] of Object.entries(made.each)) {
+    if (!holdsHere(held, i, env, making)) continue;
+    const its = filling(held, env);
+    if (its === undefined) continue;
+    const how = its.made.fit ?? held.fit;
+    if (how === undefined) {
+      // A component's own contents are where it is: its room is theirs.
+      const room = made.open === true ? Object.fromEntries(["room.w", "room.h"].filter((name) => values[name] !== undefined).map((name) => [name, values[name]!])) : {};
+      out.push({ key, made: its.made, env: Object.keys(room).length === 0 ? its.env : { ...its.env, values: { ...its.env.values, ...room } } });
+      continue;
+    }
+    const room = { w: atRest(values["slot.w"] ?? spaced), h: atRest(values["slot.h"] ?? spaced) };
+    const { frame, given } = fitIn(its.made, its.env, room, how, its.made.share ?? held.share, its.made.align ?? held.align, making);
+    out.push({ key, made: its.made, env: { ...its.env, values: { ...its.env.values, ...given } }, ...(frame === undefined ? {} : { fit: frame }) });
+  }
+  return out;
+}
+
+/** The numbers a layout gives each copy, by its index (between two copies, in between): its room's middle and size; none but in a row, a column, cells or a stack. */
+type Cells = (at: number) => Readonly<Record<string, Val>>;
+const CELL = ["cell.x", "cell.y", "cell.w", "cell.h"] as const;
+const NO_CELLS: Cells = () => ({});
+
+function cellsOf(made: Arrangement, count: number, env: Env, making: Making): Cells {
+  const { registry, sums } = making;
+  const step = (made.steps ?? []).find((step): step is EntryUse => isEntryUse(step) && step.off !== true && registry.entries?.[step.use]?.container !== undefined);
+  if (step === undefined) return NO_CELLS;
+  if (registry.layOut === undefined) throw new Error(`"${step.use}" lays out rooms, and the registry has nothing to lay them out with`);
+  const entry = entryOf(step.use, registry);
+  const by = entry.container!;
+  const knobs = knobsOf(step, entry, { ...env, numbers: { ...env.numbers, ...copyNumbers(0, count, hash(0)) } }, making);
+  const [w, h] = [atRest(env.values["room.w"] ?? 0), atRest(env.values["room.h"] ?? 0)];
+  const box = { by, width: w > 0 ? w : knobs.width ?? 0, height: h > 0 ? h : knobs.height ?? 0, gap: knobs.gap ?? 0, padding: knobs.padding ?? 0, columns: atRest(knobs.columns ?? 1) };
+  const items = Array.from({ length: count }, (_, i): Item => {
+    if (by !== "row" && by !== "column") return { grow: 1 };
+    const its: Env = { ...env, numbers: { ...env.numbers, ...copyNumbers(i, count, hash(i)) } };
+    const held = Object.values(made.each).filter((one) => one.grow !== undefined && holdsHere(one, i, its, making));
+    const grow = held.length === 0 ? 1 : Math.max(...held.map((one) => one.grow!));
+    if (grow > 0) return { grow };
+    // Not growing at all, it is as long as what it holds is.
+    const lengths = held.map((one) => {
+      const its_ = filling(one, its);
+      const size = its_ === undefined ? undefined : sizeOf(its_.made, its_.env, making, true);
+      return size === undefined ? 0 : by === "row" ? size.w : size.h;
+    });
+    return { grow: 0, size: Math.max(...lengths) };
+  });
+  // Less than 1 between them would leave some of the box empty, as CSS has it.
+  const grown = items.reduce((sum, item) => sum + item.grow, 0);
+  const sharing = grown > 0 && grown < 1 ? items.map((item) => ({ ...item, grow: item.grow / grown })) : items;
+  const rooms = roomsOf(registry.layOut, box, sharing, sums).map(({ x, y, w, h }) => ({ "cell.x": x, "cell.y": y, "cell.w": w, "cell.h": h }));
+  return (at) => {
+    const from = Math.min(Math.max(Math.floor(at), 0), count - 1);
+    const past = at - from;
+    if (past === 0) return rooms[from]!;
+    // Past the last, on the way it was going.
+    const [a, b, t] = from + 1 < count ? [rooms[from]!, rooms[from + 1]!, past] : [rooms[Math.max(0, from - 1)]!, rooms[from]!, 1 + past];
+    return Object.fromEntries(CELL.map((key) => [key, sums.mix(a[key], b[key], t)]));
+  };
+}
+
+/** The mean distance from each point to its nearest other, over the first 200; 0 for fewer than two. */
+export function spacing(points: readonly GuidePoint[]): number {
+  const take = points.slice(0, 200);
+  if (take.length < 2) return 0;
+  let sum = 0;
+  for (const p of take) {
+    let best = Infinity;
+    for (const q of take) if (q !== p) best = Math.min(best, Math.hypot(p.x - q.x, p.y - q.y));
+    sum += Number.isFinite(best) ? best : 0;
+  }
+  return sum / take.length;
+}
+
+/** How far apart an arrangement's copies are at rest, when something it holds is fitted to that; 0 when nothing is. */
+function roomOf(made: Arrangement, count: number, laid: Laid, env: Env, making: Making): number {
+  if (count < 2 || !Object.values(made.each).some((held) => held.fit !== undefined || (isHole(held) && filling(held, env)?.made.fit !== undefined))) return 0;
+  const { env: still, making: aside } = atStill(env, making);
+  const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
+  const cells = cellsOf(made, count, still, aside);
+  return spacing(Array.from({ length: Math.min(count, 200) }, (_, i) => {
+    const values: Record<string, Val> = { ...still.values, ...HOME };
+    for (const step of steps) runStep(step, { ...still, numbers: { ...still.numbers, ...copyNumbers(i, count, hash(i)), ...cells(i) }, values }, { values, moves: {} }, aside);
+    return { x: atRest(values.x!) * atRest(laid.wide), y: atRest(values.y!) * atRest(laid.tall) };
+  }));
+}
+
+/** What is worked out aside, as everything is at rest: for a size, a distance. */
+function atStill(env: Env, making: Making): { env: Env; making: Making } {
+  const still = (one: Env): Env => ({ ...one, numbers: restsOf(one.numbers), knobs: restsOf(one.knobs), values: { ...restsOf(one.values) }, ...(one.fill === undefined ? {} : { fill: { ...one.fill, env: still(one.fill.env) } }) });
+  return { env: still(env), making: { ...makingFor(making.registry, "aside", { count: 1, each: {} }, making.functions), sizes: making.sizes, uses: making.uses } };
+}
+
+/** A box round something: its middle and its size. */
+export interface Size {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** How much of a room what is fitted in it takes, unless it says: neighbours stay apart. */
+const FITS = 0.88;
+
+/** What `made` is given in a room: the frame that puts it there, and what it reads (the room, a shape's stretch). */
+function fitIn(made: Exclude<Made, Hole>, env: Env, room: { readonly w: number; readonly h: number }, how: Fit, share: number | undefined, align: Align = [0, 0], making: Making): { frame?: Frame; given: Record<string, number> } {
+  if (!(room.w > 0) || !(room.h > 0)) return { given: {} };
+  const part = Math.min(1, Math.max(0.01, share ?? (how === "fill" ? 1 : FITS)));
+  const [w, h] = [room.w * part, room.h * part];
+  const given = { "room.w": w, "room.h": h };
+  if (how === "fill" && readsRoom(made, making.registry)) return { given };
+  const size = sizeOf(made, env, making, how === "own");
+  if (size === undefined) return { given };
+  const over = (whole: number, its: number, to: number) => ((whole - its) / 2) * to;
+  const at = (scale: number, more: Record<string, number> = {}) => ({ frame: { x: over(room.w, size.w * scale, align[0]) - size.x * scale, y: over(room.h, size.h * scale, align[1]) - size.y * scale, angle: 0, scale }, given: more });
+  if (how === "own") return at(1, given);
+  if (how === "fill" && size.w > 0 && size.h > 0 && stretches(made, making.registry)) {
+    const scale = h / size.h;
+    const stretch = w / (size.w * scale);
+    return { frame: { x: over(room.w, w, align[0]) - size.x * scale * stretch, y: over(room.h, h, align[1]) - size.y * scale, angle: 0, scale }, given: { stretch } };
+  }
+  const scale = Math.min(size.w > 0 ? w / size.w : Infinity, size.h > 0 ? h / size.h : Infinity);
+  return Number.isFinite(scale) ? at(scale) : { given };
+}
+
+/** Whether a thing lays its copies out by the room it is in: a layout that reads it, or a component holding one. */
+function readsRoom(made: Made, registry: Registry): boolean {
+  for (let k = 0; k < 64 && isEntryUse(made); k++) {
+    const entry = registry.entries?.[made.use];
+    if (entry === undefined) return false;
+    if (entry.group === "component") made = { ...(entry.makes as Arrangement), open: true };
+    else made = entry.makes as Made;
+  }
+  if (!isArrangement(made)) return false;
+  const names = namesRead(made.steps ?? [], registry);
+  return names.has("cell.w") || names.has("room.w") || names.has("room.h") || (made.open === true && Object.values(made.each).some((held) => held.fit === undefined && readsRoom(held, registry)));
+}
+
+/** Whether a thing is one shape whose width can be stretched, and says no stretch of its own. */
+function stretches(made: Made, registry: Registry): boolean {
+  for (let k = 0; k < 64 && isEntryUse(made); k++) made = (registry.entries?.[made.use]?.makes ?? { count: 1, each: {} }) as Made;
+  return isShapeMade(made) && made.properties?.stretch === undefined && registry.components?.[made.kind]?.properties.stretch !== undefined;
+}
+
+/** The box round what `made` makes by itself, at rest, without where it was put; nor how large a shape was then made, which is over what fits, unless `sized`. */
+function sizeOf(made: Exclude<Made, Hole>, env: Env, making: Making, sized = false): Size | undefined {
+  let known = making.sizes.get(made);
+  if (known === undefined) making.sizes.set(made, (known = new Map()));
+  const aside = atStill(env, making);
+  const key = JSON.stringify([sized, aside.env.knobs]);
+  if (known.has(key)) return known.get(key);
+  let plain: Made;
+  if (isShapeMade(made)) plain = { ...made, properties: Object.fromEntries(Object.entries(made.properties ?? {}).filter(([name]) => !(FRAME as readonly string[]).includes(name))) };
+  else {
+    const { path: _path, ...rest } = made as EntryUse | Arrangement;
+    const { size: _size, ...knobs } = (rest as EntryUse).knobs ?? {};
+    plain = !sized && isEntryUse(made) && entryOf(made.use, making.registry).group === "shape" ? ({ ...rest, knobs } as Made) : (rest as Made);
+  }
+  make(plain, "it", { frame: HOME, anchor: undefined }, aside.env, {}, 1, aside.making);
+  const size = boxRound(aside.making.out, making.registry);
+  known.set(key, size);
+  return size;
+}
+
+/** The box round all a group makes, at rest, in its own frame; undefined when nothing in it has one. */
+export function sizeOfGroup(root: ArrangementRoot, registry: Registry): Size | undefined {
+  const { parent: _parent, path: _path, reach: _reach, ...made } = root;
+  try {
+    return sizeOf(made as Exclude<Made, Hole>, { numbers: {}, knobs: {}, values: {} }, makingFor(registry, "size", root, FUNCTIONS));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The box round components at rest; undefined when none has a box. */
+function boxRound(components: Readonly<Record<string, ComponentUse>>, registry: Registry): Size | undefined {
+  let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
+  const frames: Record<string, Frame> = {};
+  for (const [name, use] of Object.entries(components)) {
+    const rest = (key: string, otherwise: number) => (use.properties?.[key] as { rest?: number } | undefined)?.rest ?? otherwise;
+    const frame = (frames[name] = compose(use.parent === undefined ? HOME : frames[use.parent]!, { x: rest("x", 0), y: rest("y", 0), angle: rest("angle", 0), scale: rest("scale", 1) }));
+    const kind = registry.components?.[use.kind];
+    if (kind?.box === undefined) continue;
+    const scope = Object.fromEntries(Object.entries(kind.properties).map(([key, property]) => [key, rest(key, property.rest)]));
+    const at = (formula: Formula) => evaluate(formula, scope);
+    const sides = { left: at(kind.box.left), right: at(kind.box.right), top: at(kind.box.top), bottom: at(kind.box.bottom) };
+    for (const x of [sides.left, sides.right]) {
+      for (const y of [sides.top, sides.bottom]) {
+        const corner = compose(frame, { x, y, angle: 0, scale: 1 });
+        left = Math.min(left, corner.x);
+        right = Math.max(right, corner.x);
+        top = Math.min(top, corner.y);
+        bottom = Math.max(bottom, corner.y);
+      }
+    }
+  }
+  return left <= right && top <= bottom ? { x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top } : undefined;
 }
 
 /** An unseen pivot at `placed`, for what it holds to nest in; its name. */
@@ -849,8 +1161,8 @@ export interface Arranged {
   readonly controls: Record<string, ComponentUse>;
   readonly nodes: Record<string, Node>;
   readonly links: readonly Link[];
-  /** What each copy has for itself, by the control's property it stands for (`ownOf`). */
-  readonly own: Readonly<Record<string, Property>>;
+  /** What each copy of a group has for itself, by the group, then the control's property it stands for (`ownOf`). */
+  readonly own: ReadonlyMap<string, Readonly<Record<string, Property>>>;
 }
 
 /**
@@ -858,20 +1170,28 @@ export interface Arranged {
  * ..." for each copy, down to its shapes (and a pivot for each copy whose
  * place moves), and the nodes and links its moves run on. Every formula is
  * worked out here, once; the components' place and properties are rests.
- * Of what is `driven`, a copy reads its own version of what is `each`: any
- * control of its steps or of what it holds, but not the group's path itself.
+ * Of what is `driven`, a copy reads its own version of what `each` has for its
+ * group (the root by its name, or one a component keeps): any control of its
+ * steps or of what it holds, but not the group's path itself.
  */
-export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: (property: string) => boolean = () => false): Arranged {
+export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: ReadonlyMap<string, ReadonlySet<string>> = new Map()): Arranged {
+  // The components it uses, put in their places; what of them has controls is only what their own motions are on.
+  const written = use;
+  use = withComponents(name, use, registry).root;
   const { parent, path } = use;
   let made = madeOf(use);
-  let controls = controlsOf(name, use, registry);
+  const controlled = (rootMade?: Made) => {
+    const all = controlsOf(name, use, registry, rootMade);
+    return use === written ? all : seenControls(all, controlsOf(name, written, registry), driven, new Set([...each.keys()].map((group) => pathName(group))));
+  };
+  let controls = controlled();
   const moving = controls.some((control) => control.use !== undefined && control.slots.some((slot) => driven(`${control.component}.${slot.property}`)));
   let live: Map<object, Driven> | undefined;
-  const own_: Record<string, Property> = {};
+  const own_ = new Map<string, Record<string, Property>>();
   if (moving) {
     // Each part its own object, so what is driven is found by the part it is on.
     made = JSON.parse(JSON.stringify(made)) as Made;
-    controls = controlsOf(name, use, registry, made);
+    controls = controlled(made);
     live = new Map();
     for (const { component, slots, use: control } of controls) {
       if (control === undefined) continue;
@@ -882,15 +1202,17 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
         part[slot.of][slot.key] = { ref, at: slot.kind.rest };
         live.set(slot.part, part);
         // The group's path, and the knobs of a composition it is, are the group's: worked out before there are copies.
-        if (slot.part !== made && each(ref)) {
+        const group = slot.part === made ? undefined : [...each].find(([as, has]) => has.has(ref) && (as === name || component.startsWith(`${as} › `) || (component === pathName(as) && (slot.part as Arrangement).as !== as)))?.[0];
+        if (group !== undefined) {
           const { type, rest, range } = slot.kind;
-          own_[ref] = { rest, ...(type === undefined ? {} : { type }), ...(range === undefined ? {} : { range }) } as Property;
+          if (!own_.has(group)) own_.set(group, {});
+          own_.get(group)![ref] = { rest, ...(type === undefined ? {} : { type }), ...(range === undefined ? {} : { range }) } as Property;
         }
       }
     }
   }
   const making = makingFor(registry, name, use, FUNCTIONS, live);
-  if (Object.keys(own_).length > 0) making.own = new Set(Object.keys(own_));
+  if (own_.size > 0) making.own = new Map([...own_].map(([group, has]) => [group, new Set(Object.keys(has))]));
   // A group of copies has a path, an unseen component they are nested in (docs/path-plan.md): one shape alone has none.
   const isPath = resolvesToArrangement(made, registry);
   const own = Object.fromEntries(controls.flatMap(({ component, use: control }) => (control === undefined ? [] : [[component, parent === undefined || control.parent !== undefined ? control : { ...control, parent }]])));
@@ -899,6 +1221,22 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making, undefined, undefined, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
   return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_ };
+}
+
+/** The controls of a group whose components are put in place: those of the group as written, and of its components what their motions drive. */
+function seenControls(all: readonly Control[], written: readonly Control[], driven: (property: string) => boolean, kept: ReadonlySet<string>): Control[] {
+  const own = new Map(written.map((control) => [control.component, new Set(control.slots.map((slot) => slot.property))]));
+  const out: Control[] = [];
+  const needed = new Set(kept);
+  for (const control of [...all].reverse()) {
+    const slots = control.slots.filter((slot) => own.get(control.component)?.has(slot.property) === true || driven(`${control.component}.${slot.property}`));
+    if (slots.length === 0 && !needed.has(control.component)) continue;
+    if (control.use?.parent !== undefined) needed.add(control.use.parent);
+    const has = new Set(slots.map((slot) => slot.property));
+    const only = <T>(of: Readonly<Record<string, T>> | undefined) => Object.fromEntries(Object.entries(of ?? {}).filter(([key]) => has.has(key)));
+    out.unshift({ ...control, slots, ...(control.use === undefined ? {} : { use: { ...control.use, properties: only(control.use.properties), ...(control.use.knobs === undefined ? {} : { knobs: only(control.use.knobs) }), ...(own.has(control.component) ? {} : { inside: true as const }) } }) });
+  }
+  return out;
 }
 
 /** What a root makes, without where it sits. */
@@ -1037,8 +1375,14 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     const placed = Object.fromEntries(slots.filter((slot) => slot.of === "place" && (PLACED as readonly string[]).includes(slot.key)).map((slot) => [slot.property, { rest: slot.kind.rest }]));
     out.push({ component, slots, use: { kind: PATH, properties: placed, knobs: extra, made: name, ...(parent === undefined ? {} : { parent }), ...(settings?.blend === undefined ? {} : { blend: settings.blend }) } });
     if (isArrangement(made)) for (const [key, held] of Object.entries(made.each)) holds(held, key, inner, [...at, "each", key], component);
+    for (const [slot, held] of Object.entries(made.fill ?? {})) holds(held, slotKey(slot), inner, [...at, "fill", slot], component);
   };
   const holds = (held: Made, key: string, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined) => {
+    if (isHole(held)) {
+      // What it holds until it is filled is the slot's: written there.
+      if (held.else !== undefined) holds(held.else, key, inner, [...at, "else"], parent);
+      return;
+    }
     if (resolvesToArrangement(held, registry)) return path(held as Arrangement | EntryUse, (held as Arrangement).path, [...inner, key], at, parent);
     const { over, slots, kind } = shapeSlots(held as EntryUse | ShapeMade, at, (held as EntryUse).path) ?? {};
     if (slots === undefined || kind === undefined) return;
@@ -1202,9 +1546,10 @@ function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functi
   const { arrangement, knobs, count, making } = resolved;
   const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
   const unguided = steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
+  const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: {} }, making);
   const at = (index: number, hashed: number): GuidePoint => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: copyNumbers(index, count, hashed), knobs, values };
+    const env = { numbers: { ...copyNumbers(index, count, hashed), ...restsOf(cells(index)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x! * (root.path?.wide ?? 1), y: values.y! * (root.path?.tall ?? 1) };
@@ -1228,10 +1573,11 @@ export function copiesActedOn(root: ArrangementRoot, index: number, registry: Re
   if (step === undefined) return undefined;
   if (step.off === true) return Array.from({ length: count }, () => false);
   const along = (root.path?.along ?? 0) * count;
+  const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: {} }, making);
   return Array.from({ length: count }, (_, i) => {
     const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: copyNumbers(at_, count, hash(i)), knobs, values };
+    const env = { numbers: { ...copyNumbers(at_, count, hash(i)), ...restsOf(cells(at_)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const before of steps.slice(0, index)) if (before.off !== true) runStep(before, env, doing, making);
     return acts(step, env, making) !== 0;
@@ -1272,9 +1618,10 @@ export function copiesAfter(root: ArrangementRoot, upto: number, registry: Regis
   const { arrangement, knobs, making } = resolved;
   const count = Math.min(resolved.count, ARRANGEMENT_BUDGET);
   const steps = (arrangement.steps ?? []).slice(0, upto).filter((step) => step.off !== true && !isMoveStep(step));
+  const cells = cellsOf({ ...arrangement, steps }, resolved.count, { numbers: {}, knobs, values: {} }, making);
   return Array.from({ length: count }, (_, i) => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: copyNumbers(i, resolved.count, hash(i)), knobs, values };
+    const env = { numbers: { ...copyNumbers(i, resolved.count, hash(i)), ...restsOf(cells(i)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x!, y: values.y!, angle: values.angle!, scale: values.scale!, values };
@@ -1364,6 +1711,8 @@ export interface Slots {
   readonly lines: GuidePoint[][];
   /** Every nested path, wherever a copy put it: the names down to it, the copies it is in (1 on, outer first), its frame and its own guide. */
   readonly paths: { readonly inner: readonly string[]; readonly chain: readonly number[]; readonly frame: Frame; readonly lines: GuidePoint[][] }[];
+  /** The room each copy of a layout like a row or a grid has, its four corners, in the group's frame. */
+  readonly rooms: { readonly inner: readonly string[]; readonly chain: readonly number[]; readonly corners: readonly GuidePoint[] }[];
 }
 
 /**
@@ -1377,7 +1726,7 @@ export interface Slots {
  */
 export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly string[]): Slots {
   const { parent: _parent, path, ...made } = root;
-  const out: Slots = { slots: [], lines: [], paths: [], ...(at === undefined ? {} : { copies: [] }) };
+  const out: Slots = { slots: [], lines: [], paths: [], rooms: [], ...(at === undefined ? {} : { copies: [] }) };
   const making = (functions: Functions): Making => makingFor(registry, "slots", root, functions);
   const placing = making(FUNCTIONS);
   const steady = making(STEADY);
@@ -1396,7 +1745,7 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     return about.map((line) => line.map((p) => ({ x: frame.x + p.x * cos - p.y * sin, y: frame.y + p.x * sin + p.y * cos })));
   };
   const here = (keys: readonly string[]) => at !== undefined && keys.length === at.length && keys.every((key, k) => key === at[k]);
-  const walk = (held: Made, frame: Frame, env: Env, depth: number, keys: readonly string[], chain: readonly number[] = []): void => {
+  const walk = (held: Made, frame: Frame, env: Env, depth: number, keys: readonly string[], chain: readonly number[] = [], within_ = false): void => {
     // The group's own place is its path's; a nested one's is on each copy.
     const settings = depth === 0 ? path : (held as Arrangement).path;
     if (depth > 0 && settings !== undefined) frame = compose(frame, frameOf(settings));
@@ -1405,7 +1754,10 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
       if (!Object.hasOwn(entries, held.use)) return;
       const entry = entries[held.use]!;
       if (makesStep(entry.makes) || isSelectMade(entry.makes)) return;
-      env = { numbers: env.numbers, knobs: knobValues(held.use, entry, held.knobs, restsOf(scopeOf(env))), values: env.values };
+      const component = entry.group === "component";
+      env = { numbers: env.numbers, knobs: knobValues(held.use, entry, held.knobs, restsOf(scopeOf(env))), values: env.values, fill: { with: held.fill ?? {}, env, keys }, base: component ? depth : env.base ?? 0 };
+      // The guides inside a component are its own, seen where it is edited.
+      within_ ||= component;
       held = entry.makes as Made;
     }
     if (!isArrangement(held)) return;
@@ -1415,32 +1767,49 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
     const parentNumbers = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [`parent.${key}`, value]));
     const along = (settings?.along ?? 0) * count;
-    const local = (at_: number, hashed: number, by: Making): { frame: Frame; env: Env } => {
-      const numbers = { ...parentNumbers, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth, hash: hashed };
-      const values: Record<string, number> = { ...env.values, x: 0, y: 0, angle: 0, scale: 1 };
-      const copyEnv = { numbers, knobs: env.knobs, values };
+    const cells = cellsOf(arrangement, count, env, placing);
+    const local = (at_: number, hashed: number, by: Making): { frame: Frame; env: Env; values: Readonly<Record<string, Val>> } => {
+      const numbers = { ...parentNumbers, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth: depth - (env.base ?? 0), hash: hashed, ...cells(at_) };
+      const values: Record<string, Val> = { ...env.values, x: 0, y: 0, angle: 0, scale: 1 };
+      const copyEnv: Env = { ...env, numbers, values };
       for (const step of steps) runStep(step, copyEnv, { values, moves: {} }, by);
-      const placed = compose(frame, { x: values.x! * (settings?.wide ?? 1), y: values.y! * (settings?.tall ?? 1), angle: values.angle!, scale: values.scale! });
-      const handed = Object.fromEntries(Object.entries(values).filter(([key]) => !(FRAME as readonly string[]).includes(key)));
-      return { frame: placed, env: { numbers, knobs: env.knobs, values: handed } };
+      const placed = compose(frame, { x: atRest(values.x!) * (settings?.wide ?? 1), y: atRest(values.y!) * (settings?.tall ?? 1), angle: atRest(values.angle!), scale: atRest(values.scale!) });
+      return { frame: placed, env: { ...env, numbers, values: handedDown(values) }, values };
     };
     const empty = Object.keys(arrangement.each).length === 0;
     // Copies that hold only shapes have nothing to say here: none is worked out.
     const wanted = at === undefined ? empty : here(keys);
-    const within = Object.entries(arrangement.each).filter(([, child]) => leadsToPath(child, registry));
-    for (let i = 0; wanted || within.length > 0 ? i < count : false; i++) {
+    const roomy = !within_ && at === undefined && steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.container !== undefined);
+    const within = Object.entries(arrangement.each).filter(([, child]) => isHole(child) || leadsToPath(child, registry));
+    const spaced = within.length === 0 ? 0 : roomOf(arrangement, count, { along: 0, wide: settings?.wide ?? 1, tall: settings?.tall ?? 1 }, env, placing);
+    for (let i = 0; wanted || roomy || within.length > 0 ? i < count : false; i++) {
       const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
-      const copy = local(at_, hash(i + depth * 7919 + atRest(env.numbers.i ?? 0) * 104729), placing);
+      const copy = local(at_, hash(i + (depth - (env.base ?? 0)) * 7919 + atRest(env.numbers.i ?? 0) * 104729), placing);
       if (wanted) {
         out.slots.push({ x: copy.frame.x, y: copy.frame.y });
         out.copies?.push({ chain: [...chain, i + 1], scope: restsOf(scopeOf(copy.env)) });
       }
-      for (const [key, child] of within) walk(child, copy.frame, copy.env, depth + 1, [...keys, key], [...chain, i + 1]);
+      if (roomy) {
+        const [w, h] = [atRest(copy.values["slot.w"] ?? 0) / 2, atRest(copy.values["slot.h"] ?? 0) / 2];
+        if (w > 0 && h > 0) {
+          const corners = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => compose(copy.frame, { x: x!, y: y!, angle: 0, scale: 1 })).map(({ x, y }) => ({ x, y }));
+          out.rooms.push({ inner: keys, chain, corners });
+        }
+      }
+      if (within.length === 0) continue;
+      for (const { key, made: child, env: its, fit } of heldBy({ ...arrangement, each: Object.fromEntries(within) }, i, copy.env, copy.values, spaced, placing)) {
+        // What fills a slot is known by where it was put: in the use, not where the component shows it.
+        const filler = isHole(arrangement.each[key]!) && copy.env.fill?.keys !== undefined && Object.values(copy.env.fill.with).includes(child);
+        const slot = (arrangement.each[key] as Hole).slot;
+        walk(child, fit === undefined ? copy.frame : compose(copy.frame, fit), its, depth + 1, filler ? [...copy.env.fill!.keys!, slotKey(slot)] : [...keys, key], [...chain, i + 1], within_ && !filler);
+      }
+      // Slots nothing fills yet.
+      if (at === undefined) for (const [, child] of within) if (isHole(child) && holdsHere(child, i, copy.env, placing) && filling(child, copy.env) === undefined) out.slots.push({ x: copy.frame.x, y: copy.frame.y });
     }
     // A nested path's guide, where this copy put it; the top one is the group's own guide.
-    if (depth > 0) {
+    if (depth > 0 && !within_) {
       const guided = count >= 2 && !steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
-      const lines = guided ? drawnAt(frame, `${settings?.wide} ${settings?.tall}`, steps, count, restsOf({ ...env.values, ...env.knobs, ...parentNumbers, depth }), (index) => local(index, 0.5, steady).frame) : [];
+      const lines = guided ? drawnAt(frame, `${settings?.wide} ${settings?.tall} ${cells === NO_CELLS ? "" : Array.from({ length: count }, (_, i) => JSON.stringify(cells(i))).join()}`, steps, count, restsOf({ ...env.values, ...env.knobs, ...parentNumbers, depth }), (index) => local(index, 0.5, steady).frame) : [];
       out.lines.push(...lines);
       out.paths.push({ inner: keys, chain, frame, lines });
     }

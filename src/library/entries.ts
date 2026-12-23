@@ -10,9 +10,12 @@
 // angle, scale, "fill.h" ...). Angles in formulas are radians (`rad`, `deg`
 // convert); a component's `angle` is degrees, clockwise.
 
-import type { LibraryEntry } from "../scene/index.ts";
+import type { LibraryEntry, Step } from "../scene/index.ts";
 import { cornersTo } from "./corners.ts";
 import { FORMS } from "./forms.ts";
+
+/** Each copy in the middle of the room the layout gives it. */
+const ROOM: Step = { set: { x: "cell.x", y: "cell.y", "slot.w": "cell.w", "slot.h": "cell.h" } };
 
 const PLACE: Readonly<Record<string, LibraryEntry>> = {
   ring: {
@@ -68,6 +71,35 @@ const PLACE: Readonly<Record<string, LibraryEntry>> = {
     about: "evenly along a line, across",
     knobs: { length: { default: 200, min: 0, max: 2000 } },
     makes: { set: { x: "(u - 0.5) * length" } },
+  },
+  row: {
+    group: "place",
+    container: "row",
+    about: "side by side, sharing the width: evenly, or by how much each grows",
+    knobs: { width: { default: 300, min: 10, max: 2000 }, height: { default: 200, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 }, padding: { default: 0, min: 0, max: 200 } },
+    makes: ROOM,
+  },
+  column: {
+    group: "place",
+    container: "column",
+    about: "one under another, sharing the height: evenly, or by how much each grows",
+    knobs: { width: { default: 200, min: 10, max: 2000 }, height: { default: 240, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 }, padding: { default: 0, min: 0, max: 200 } },
+    makes: ROOM,
+  },
+  cells: {
+    group: "place",
+    container: "cells",
+    about: "a grid of rooms, all the same",
+    knobs: { columns: { default: 3, min: 1, max: 40, whole: true }, width: { default: 240, min: 10, max: 2000 }, height: { default: 240, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 }, padding: { default: 0, min: 0, max: 200 } },
+    makes: ROOM,
+  },
+  stack: {
+    group: "place",
+    container: "stack",
+    guide: false,
+    about: "one on another, each the whole room",
+    knobs: { width: { default: 240, min: 10, max: 2000 }, height: { default: 240, min: 10, max: 2000 }, padding: { default: 0, min: 0, max: 200 } },
+    makes: ROOM,
   },
   wave: {
     group: "place",

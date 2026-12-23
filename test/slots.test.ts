@@ -1,0 +1,183 @@
+// Components with slots (docs/slots-plan.md): what a path's copies take turns
+// at holding, the room each has, components used by reference and their motions.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LIBRARY } from "../src/library/index.ts";
+import { arrange, controlsOf, createScene, expandRepeats, layout, roomsOf, slotsLeft, slotsOf, stepScene, withComponents, type ArrangementRoot, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type Registry } from "../src/scene/index.ts";
+import { atRest, Sums } from "../src/scene/live.ts";
+
+const EYE: LibraryEntry = {
+  group: "component", label: "Eye", about: "",
+  makes: { count: 1, each: {
+    lashes: { count: 8, steps: [{ use: "ring", knobs: { radius: 40 } }], each: { lash: { use: "circle", knobs: { size: 4 } } } },
+    pupil: { count: 1, each: { circle: { use: "circle", knobs: { size: 10 } } } },
+  } },
+  racks: { pulse: { behaviour: "pulse", on: "@ › pupil › circle (each)", in: { beat: "tap" }, moves: [{ to: "@ › pupil › circle (each).scale", scale: 1 }] } },
+};
+const PAIR: LibraryEntry = {
+  group: "component", label: "Pair", about: "",
+  makes: { count: 1, each: { columns: { count: 2, steps: [{ use: "row", knobs: { width: 200, height: 100, gap: 0 } }], each: { left: { slot: "left", where: "i == 0", fit: "fit" }, right: { slot: "right", where: "i == 1", fit: "fit" } } } } },
+};
+const registry: Registry = { ...LIBRARY, entries: { ...LIBRARY.entries, eye: EYE, pair: PAIR, loop: { group: "component", label: "Loop", about: "", makes: { count: 1, each: { it: { use: "loop" } } } } } };
+const entity = (arrangements: Record<string, ArrangementRoot>, more: Partial<EntityDefinition> = {}): EntityDefinition => ({ properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} }, arrangements, ...more });
+/** What is seen of a definition, laid out at rest: each shape's middle and how large it comes out. */
+const seen = (definition: EntityDefinition, by: Registry = registry) => {
+  const all = expandRepeats(definition, by);
+  const places = layout(all, {}, by);
+  return Object.entries(all.components!).filter(([, use]) => ["form", "disc", "line"].includes(use.kind)).map(([name, use]) => {
+    const rest = (use.properties as Record<string, { rest: number }>);
+    const r = (rest.radius?.rest ?? 0) * places[name]!.scale;
+    return { name, x: +places[name]!.x.toFixed(3), y: +places[name]!.y.toFixed(3), h: +(r * 2).toFixed(3), w: +(r * 2 * (rest.stretch?.rest ?? 1)).toFixed(3) };
+  });
+};
+const line = (count: number, each: Record<string, Made>, steps: ArrangementRoot extends never ? never : { use: string; knobs?: Record<string, number> }[] = [{ use: "line", knobs: { length: 100 } }]): ArrangementRoot => ({ count, steps, each });
+
+test("a path's copies take turns at what they hold; with no rule, all hold it as before", () => {
+  const all = arrange("g", line(4, { a: { use: "circle" } }), LIBRARY);
+  assert.equal(Object.keys(all).filter((name) => name.endsWith(" a")).length, 4);
+  const turns = Object.keys(arrange("g", line(4, { odd: { use: "circle", where: "i % 2 == 0" }, even: { use: "star", where: "i % 2 == 1" } }), LIBRARY)).filter((name) => !name.endsWith(")"));
+  assert.deepEqual(turns, ["g 1 odd", "g 2 even", "g 3 odd", "g 4 even"]);
+});
+
+test("moved on along the path, a copy keeps what it holds", () => {
+  const root = { ...line(4, { odd: { use: "circle", where: "i % 2 == 0" } }), path: { along: 0.1 } } as ArrangementRoot;
+  assert.deepEqual(Object.keys(arrange("g", root, LIBRARY)).filter((name) => !name.endsWith(")")), ["g 1 odd", "g 3 odd"]);
+});
+
+test("a slot nothing fills holds nothing, or what it says until then", () => {
+  const names = (made: Made) => Object.keys(arrange("g", line(2, { it: made }), LIBRARY)).filter((name) => !name.endsWith(")"));
+  assert.deepEqual(names({ slot: "it" }), []);
+  assert.deepEqual(names({ slot: "it", else: { use: "circle" } }), ["g 1 it", "g 2 it"]);
+});
+
+test("fit: as large as goes in the room, middle in middle, whatever its own size; again as the room changes", () => {
+  const at = (width: number, made: Made) => seen(entity({ g: { count: 2, steps: [{ use: "row", knobs: { width, height: 300, gap: 0 } }], each: { it: made } } }));
+  const [a, b] = at(200, { use: "circle", fit: "fit", share: 1 });
+  assert.deepEqual([a!.x, b!.x, a!.w, a!.h], [-50, 50, 100, 100]);
+  assert.equal(at(400, { use: "circle", fit: "fit", share: 1 })[0]!.w, 200);
+  // Its own size is over what fits: twice the size a circle comes as, twice what fits.
+  assert.ok(at(200, { use: "circle", knobs: { size: 24 }, fit: "fit", share: 1 })[0]!.w > 199);
+});
+
+test("fill: a shape takes the room's width and height; own: its own size, in the middle", () => {
+  const [a] = seen(entity({ g: { count: 2, steps: [{ use: "row", knobs: { width: 200, height: 300, gap: 0 } }], each: { it: { use: "circle", fit: "fill" } } } }));
+  assert.deepEqual([a!.x, a!.y, a!.w, a!.h], [-50, 0, 100, 300]);
+  const [half] = seen(entity({ g: { count: 2, steps: [{ use: "row", knobs: { width: 200, height: 300, gap: 0 } }], each: { it: { use: "circle", fit: "fill", share: 0.5 } } } }));
+  assert.deepEqual([half!.w, half!.h], [50, 150]);
+  const [own] = seen(entity({ g: { count: 2, steps: [{ use: "row", knobs: { width: 200, height: 300, gap: 0 } }], each: { it: { use: "circle", knobs: { size: 7 }, fit: "own" } } } }));
+  assert.deepEqual([own!.x, own!.w], [-50, 14]);
+});
+
+test("a layout in a room shares that room among its own slots, at every depth", () => {
+  const rows: Made = { count: 3, steps: [{ use: "column", knobs: { gap: 0 } }], each: { it: { use: "circle", fit: "fill" } }, fit: "fill" };
+  const cells = seen(entity({ g: { count: 2, steps: [{ use: "row", knobs: { width: 200, height: 300, gap: 0 } }], each: { rows } } }));
+  assert.equal(cells.length, 6);
+  assert.deepEqual([cells[0]!.x, cells[0]!.y, cells[0]!.w, cells[0]!.h], [-50, -100, 100, 100]);
+  const deeper: Made = { count: 2, steps: [{ use: "row", knobs: { gap: 0 } }], each: { it: { use: "circle", fit: "fill" } }, fit: "fill" };
+  const [cell] = seen(entity({ g: { count: 2, steps: [{ use: "row", knobs: { width: 200, height: 300, gap: 0 } }], each: { rows: { ...rows, each: { deeper } } } } }));
+  assert.deepEqual([cell!.x, cell!.w, cell!.h], [-75, 50, 100]);
+});
+
+test("a size may be a share of the room", () => {
+  const [a] = seen(entity({ g: { count: 2, steps: [{ use: "row", knobs: { width: 200, height: 300, gap: 0 } }], each: { it: { kind: "disc", properties: { radius: "room.w * 0.25", x: "room.w * 0.1" }, fit: "own", share: 1 } } } }));
+  assert.equal(a!.w, 50);
+  assert.equal(a!.x, -40);
+});
+
+test("a component is used by name: fitted in its slot, and changed everywhere when it changes", () => {
+  const definition = entity({ g: { count: 2, steps: [{ use: "row", knobs: { width: 200, height: 100, gap: 0 } }], each: { eye: { use: "eye", fit: "fit" } } } });
+  const before = seen(definition);
+  assert.equal(before.length, 18);
+  const changed: Registry = { ...registry, entries: { ...registry.entries, eye: { ...EYE, makes: { count: 1, each: { pupil: { use: "circle" } } }, racks: {} } } };
+  assert.equal(seen({ ...definition }, changed).length, 2);
+});
+
+test("a component's slots are filled where it is used, and components nest", () => {
+  assert.deepEqual(slotsLeft(PAIR.makes as Made), ["left", "right"]);
+  const pair: ArrangementRoot = { use: "pair", fill: { left: { use: "circle" }, right: { use: "pair", fill: { left: { use: "eye" } } } } };
+  const names = Object.keys(arrange("g", pair, registry)).filter((name) => !name.endsWith(")"));
+  assert.equal(names.length, 1 + 9);
+  // What fills it has controls where it was put.
+  assert.ok(controlsOf("g", pair, registry).some((control) => control.component === "g › [left] (each)"));
+});
+
+test("a slot nothing fills yet is shown where it is", () => {
+  const { slots } = slotsOf({ use: "pair", fill: { left: { use: "circle" } } }, registry);
+  assert.deepEqual(slots.map(({ x }) => x), [50]);
+});
+
+test("a component inside itself is refused, by its name", () => {
+  assert.throws(() => arrange("g", { use: "loop" }, registry), /"Loop" is inside itself/);
+});
+
+test("a component brings its motions, one set for each place it is used in", () => {
+  const { racks } = withComponents("g", { use: "pair", fill: { left: { use: "eye" }, right: { use: "eye" } } }, registry);
+  assert.deepEqual(Object.keys(racks), ["g › [left] › pulse", "g › [right] › pulse"]);
+  const scene = { inputs: { tap: { label: "tap", shape: "moment" as const } }, entities: { e: { definition: entity({ g: { use: "pair", fill: { left: { use: "eye" }, right: { use: "eye" } } } }), racks: [], position: { x: 0, y: 0 } } } };
+  const world = createScene(scene, registry);
+  const sizes = () => Object.entries(world.entities.e!.state.values).filter(([key]) => key.endsWith("pupil 1 circle.scale")).map(([, value]) => value);
+  const was = sizes();
+  assert.equal(was.length, 2);
+  stepScene(world, [{ input: "tap", value: 1, by: "hand" }], 1 / 60);
+  for (let i = 0; i < 5; i++) stepScene(world, [], 1 / 60);
+  sizes().forEach((value, k) => assert.ok(value > was[k]! * 1.2, `${value} from ${was[k]}`));
+  // Its insides are only where its motions are.
+  const inside = Object.entries(world.entities.e!.definition.components!).filter(([, use]) => (use as ComponentUse).inside === true).map(([name]) => name);
+  assert.ok(inside.includes("g › [left] › pupil › circle (each)"));
+  assert.ok(!inside.some((name) => name.includes("lashes")));
+});
+
+test("a row shares its width by how much each grows, and aligns what is smaller than its room", () => {
+  const root: ArrangementRoot = { count: 3, steps: [{ use: "row", knobs: { width: 200, height: 100, gap: 0 } }], each: { a: { use: "circle", where: "i != 1", fit: "fill" }, b: { use: "circle", where: "i == 1", fit: "fill", grow: 2 } } };
+  assert.deepEqual(seen(entity({ g: root })).map(({ x, w }) => [x, w]), [[-75, 50], [0, 100], [75, 50]]);
+  const [top] = seen(entity({ g: { ...root, count: 2, each: { a: { use: "circle", fit: "own", align: [-1, 1] } } } }));
+  assert.deepEqual([top!.x, top!.y], [-100 + top!.w / 2, 50 - top!.h / 2]);
+});
+
+test("cells and a stack give rooms too", () => {
+  const cells = seen(entity({ g: { count: 4, steps: [{ use: "cells", knobs: { columns: 2, width: 200, height: 100, gap: 0 } }], each: { a: { use: "circle", fit: "fill" } } } }));
+  assert.deepEqual(cells.map(({ x, y, w, h }) => [x, y, w, h]), [[-50, -25, 100, 50], [50, -25, 100, 50], [-50, 25, 100, 50], [50, 25, 100, 50]]);
+  const stack = seen(entity({ g: { count: 2, steps: [{ use: "stack", knobs: { width: 200, height: 100 } }], each: { back: { use: "circle", where: "i == 0", fit: "fill" }, front: { use: "circle", where: "i == 1", fit: "fit", share: 0.5 } } } }));
+  assert.deepEqual(stack.map(({ x, w, h }) => [x, w, h]), [[0, 200, 100], [0, 50, 50]]);
+});
+
+test("a group kept in a component answers as it did alone, in its order; what uses it may say otherwise", () => {
+  const DOMINO: LibraryEntry = {
+    group: "component", label: "Domino", about: "",
+    makes: { count: 1, each: { line: { ...line(3, { d: { use: "circle" } }), reach: { tap: { order: "u", over: 1 } } } as Made } },
+    racks: { pulse: { behaviour: "pulse", on: "@ › line › d (each)", in: { beat: "tap" }, moves: [{ to: "@ › line › d (each).scale", scale: 1 }] } },
+  };
+  const by: Registry = { ...registry, entries: { ...registry.entries, domino: DOMINO } };
+  const starts = (root: ArrangementRoot, names: string[]) => {
+    const world = createScene({ inputs: { tap: { label: "tap", shape: "moment" as const } }, entities: { e: { definition: entity({ g: root }), racks: [], position: { x: 0, y: 0 } } } }, by);
+    const at = names.map(() => -1);
+    for (let k = 0; k < 200; k++) {
+      stepScene(world, k === 0 ? [{ input: "tap", value: 1 }] : [], 0.01);
+      names.forEach((name, i) => { if (at[i]! < 0 && world.entities.e!.state.values[`${name}.scale`]! > 1.001) at[i] = k; });
+    }
+    return at;
+  };
+  const [a, b, c] = starts({ use: "domino" }, ["g 1 line 1 d", "g 1 line 2 d", "g 1 line 3 d"]);
+  assert.ok(a! >= 0 && Math.abs(b! - a! - 50) <= 1 && Math.abs(c! - a! - 100) <= 1, `${a} ${b} ${c}`);
+  const over = starts({ ...line(2, { it: { use: "domino" } }), reach: { tap: { order: "u", over: 0.4 } } } as ArrangementRoot, ["g 1 it 1 line 3 d", "g 2 it 1 line 1 d"]);
+  assert.ok(over[0]! >= 0 && Math.abs(over[1]! - over[0]! - 40) <= 1, over.join(" "));
+});
+
+test("a row's rooms may be what its things are long, inset by its padding, and move with a gap that moves", () => {
+  const row = (knobs: Record<string, number>, each: Record<string, Made>) => seen(entity({ g: { count: 2, steps: [{ use: "row", knobs: { width: 200, height: 100, gap: 0, ...knobs } }], each } }));
+  // The first no longer than it is, the second all that is left.
+  const [a, b] = row({}, { a: { use: "circle", knobs: { size: 10 }, fit: "own", grow: 0, where: "i == 0" }, b: { use: "circle", fit: "fill", where: "i == 1" } });
+  assert.deepEqual([a!.x, a!.w, b!.x, b!.w], [-90, 20, 10, 180]);
+  // Neither growing, they sit together in the middle.
+  assert.deepEqual(row({}, { a: { use: "circle", knobs: { size: 10 }, fit: "own", grow: 0 } }).map(({ x }) => x), [-10, 10]);
+  const [inset] = row({ padding: 10 }, { a: { use: "circle", fit: "fill" } });
+  assert.deepEqual([inset!.x, inset!.w, inset!.h], [-45, 90, 80]);
+  // Each room moves by half of what the gap gains, and nothing is laid out again.
+  const sums = new Sums((node) => JSON.stringify(node));
+  const [left] = roomsOf(LIBRARY.layOut!, { by: "row", width: 200, height: 100, gap: { ref: "hum", at: 10 }, padding: 0, columns: 1 }, [{ grow: 1 }, { grow: 1 }], sums);
+  assert.equal(atRest(left!.x), -52.5);
+  assert.match(JSON.stringify(left!.x), /-0\.25/);
+  assert.match(JSON.stringify(left!.w), /-0\.5/);
+  assert.equal(left!.h, 100);
+});

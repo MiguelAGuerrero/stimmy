@@ -386,6 +386,14 @@
       /* What a group's copies hold, level by level (focus.ts): nested paths, then Fill or what fills it. */
       .focus-holds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
       .focus-chip.path { border-color: #6b5a2a; color: #ffd27a; }
+      .focus-card.empty { border-style: dashed; border-color: #ffd27a; color: #ffd27a; }
+      .focus-strategies { display: flex; gap: 6px; margin-bottom: 8px; }
+      .focus-strategies .focus-chip { flex: none; }
+      .focus-strategies .path-preview { width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; }
+      .focus-strategies .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+      .slot-choice { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+      .slot-choice .knob-name { flex: 1; }
+      .part-name { flex: 1; min-width: 0; min-height: 36px; padding: 0 10px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); color: inherit; font: inherit; font-size: 16px; }
       .focus-chip.fill { color: #0b0c12; background: #ffd27a; border-color: #ffd27a; font-weight: 600; }
       .focus-bar .add-body .chip .path-preview { width: 18px; height: 18px; flex: none; }
       .focus-bar .add-body .chip .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
@@ -395,11 +403,11 @@
       .focus-bar .chain-step { margin: 0; }
       /* The chosen group's handles, an opened step's copies and a chosen part (main.ts, drawGuides). */
       .guide-mark .handle { fill: #1d2350; stroke: var(--accent); stroke-width: 1.8; pointer-events: all; cursor: grab; touch-action: none; }
-      .guide-mark .handle.turn, .guide-mark .handle.scale { fill: #0b0c12; }
+      .guide-mark .handle.turn, .guide-mark .handle.scale, .guide-mark .shape-box .handle.move { fill: #0b0c12; }
       .guide-mark .handle-turn { fill: none; stroke: #e4e6ff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
       .guide-mark .guide-line.chosen { stroke-opacity: 0.8; stroke-width: 1.5; }
       .guide-mark .guide-line.chosen.here { stroke-opacity: 1; stroke-width: 2.5; }
-      .guide-mark .handle-cross { stroke: #e4e6ff; stroke-width: 1.4; pointer-events: none; }
+      .guide-mark .handle-cross { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke: #e4e6ff; stroke-width: 1.4; pointer-events: none; }
       .guide-mark .near-ring { fill: #ffd27a0d; stroke: #ffd27a; stroke-width: 1.5; stroke-dasharray: 5 5; pointer-events: none; }
       .guide-mark .handle.near { stroke: #ffd27a; cursor: ew-resize; }
       .guide-mark .handle-arm { stroke: var(--accent); stroke-opacity: 0.5; stroke-dasharray: 3 3; pointer-events: none; }
@@ -415,6 +423,7 @@
       .guide-mark .guide:hover .guide-line { stroke-opacity: 0.9; }
       /* Paths nested in a group's copies, fainter than its own; an empty path's slots, hollow, waiting to be filled. */
       .guide-mark .guide-line.inner { stroke-opacity: 0.35; stroke-width: 0.8; }
+      .guide-mark .guide-line.room { stroke-dasharray: 4 4; stroke-opacity: 0.45; }
       .guide-mark .slot { fill: none; stroke: #ffd27a; stroke-opacity: 0.8; stroke-width: 1.2; }
       /* Each copy's centre on the guide: a small dot with a thin dark edge, seen over light shapes; the first a little larger. */
       .guide-mark circle { fill: #ffd27a; stroke: #0b0c12; stroke-width: 0.75; paint-order: stroke; pointer-events: none; }
@@ -423,7 +432,8 @@
       .guide-mark .box-body { fill: transparent; pointer-events: all; cursor: move; touch-action: none; }
       .guide-mark circle.box-hit { fill: transparent; stroke: none; pointer-events: all; cursor: grab; touch-action: none; }
       .guide-mark .box-handle { fill: #fff; stroke: var(--accent); stroke-width: 1.8; pointer-events: none; }
-      .guide-mark .handle.swatch { stroke: #fff; stroke-width: 2.2; cursor: pointer; }
+      .guide-mark .handle.swatch { fill: #0b0c12; cursor: pointer; }
+      .guide-mark .swatch-drop { stroke: #ffffffb0; stroke-width: 1.2; stroke-linejoin: round; pointer-events: none; }
       .colour-pad { position: fixed; z-index: 60; width: 232px; padding: 10px; display: grid; gap: 10px; border-radius: 14px; background: #141623; border: 1px solid #2c3050; box-shadow: 0 8px 28px #000a; touch-action: none; }
       .colour-pad[hidden] { display: none; }
       .colour-row { display: grid; grid-template-columns: 1fr 34px; gap: 8px; align-items: center; }
