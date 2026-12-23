@@ -3713,6 +3713,8 @@ function placeTray(): void {
   trayAt = key;
   if (wanted) tray!.render();
   tray!.element.style.bottom = `${lift}px`;
+  // The view's tools and the column of actions stay clear of a drawer over the scene too (web/index.html, --lift).
+  sceneView.style.setProperty("--lift", `${lift}px`);
   // The choices of an action on the canvas are where the tray is.
   if (focusBar !== undefined) focusBar.choices.style.bottom = tray!.element.style.bottom;
   tray!.element.hidden = !shown || choosing || !wanted;
