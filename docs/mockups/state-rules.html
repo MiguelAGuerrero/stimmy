@@ -104,7 +104,7 @@ const near=(c)=>[[1,0],[-1,0],[0,1],[0,-1]].map(([x,y])=>c.x+x<0||c.x+x>=cols||c
 /* Is it so, for cell c, of state s? Others are read as they were a step ago. */
 function so(way,at,c,s){
   if(way==='taps')return c.taps.filter(x=>x>c.since[s]-1e-6&&t-x<2).length>=at;
-  if(way==='quiet')return t-Math.max(c.touched,c.busy)>=at*c.patience;
+  if(way==='quiet')return t-Math.max(c.touched,c.was[s]?c.since[s]:c.busy)>=at*c.patience; // off, being busy is not quiet; on, only touch counts
   if(way==='held')return c.hold>0&&t-c.hold>=at;
   if(way==='under')return c.e*100<at;
   if(way==='over')return c.e*100>at;
