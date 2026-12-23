@@ -429,6 +429,20 @@ function bringButton(className: string, iconName: Parameters<typeof icon>[0], te
   button.addEventListener("click", () => bringSound(by));
   return button;
 }
+/** The empty pad's pictures: a sound coming down into a tray, and a wave being shaped by its handles. Their colours are the card's. */
+const BRING_ART = {
+  import: `<g stroke-width="4"><path d="M22 28v8M31 20v24M40 11v42M49 22v20M58 6v52M67 18v28M76 25v14M85 14v36M94 24v16M103 29v6"/></g><path d="M16 58v8a8 8 0 0 0 8 8h76a8 8 0 0 0 8-8v-8" stroke-width="2.5" opacity=".55"/>`,
+  make: `<path d="M12 42h100" stroke-width="1.5" stroke-dasharray="2 5" opacity=".45"/><path d="M12 42C22 4 37 4 47 42S72 80 82 42 102 14 112 26" stroke-width="4"/><path d="M12 13.5h35M47 70.5h35" stroke-width="1.5" opacity=".55"/><g class="art-dots" stroke-width="2.5"><circle cx="29.5" cy="13.5" r="5"/><circle cx="64.5" cy="70.5" r="5"/></g><path d="M100 48l2.2 6.8 6.8 2.2-6.8 2.2-2.2 6.8-2.2-6.8-6.8-2.2 6.8-2.2z" stroke="none" fill="currentColor"/>`,
+} as const;
+/** A way to fill an empty pad: a picture, what it does, and from what. */
+function bringCard(text: string, from: string, by: "import" | "make"): HTMLButtonElement {
+  const card = Object.assign(document.createElement("button"), { type: "button", className: `bring-card ${by}` });
+  card.innerHTML = `<svg viewBox="0 0 124 84" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BRING_ART[by]}</svg><b></b><small></small>`;
+  card.querySelector("b")!.textContent = text;
+  card.querySelector("small")!.textContent = from;
+  card.addEventListener("click", () => bringSound(by));
+  return card;
+}
 /** The way back to Edit, last in the pad's row: in Play the top bar is gone and the pad is the toolbar. */
 const padEdit = Object.assign(document.createElement("button"), { type: "button", className: "pad-edit", textContent: "Edit" });
 padEdit.setAttribute("aria-label", "Edit: show the editor");
@@ -445,7 +459,7 @@ const looper = attachLooper(looperElement, acts, {
     return things;
   },
   lead: bringButton("pad-bring", "add", "Sound", "import"),
-  empty: [bringButton("", "import", "Import a sound", "import"), bringButton("", "add", "Make your own", "make")],
+  empty: [bringCard("Import a sound", "File or library", "import"), bringCard("Make your own", "Notes and beats", "make")],
   trail: [padEdit],
   // The scene sits in what the pad leaves: folded, it takes the room back.
   folded: () => requestAnimationFrame(() => resize()),
@@ -2835,7 +2849,7 @@ function placeFocus(): void {
 // In Edit a touch in the scene chooses (docs/mockups/focus-edit.html): a group's copy chooses its group, a
 // second touch in it the copy; a thing of its own, that thing; nothing, nothing. Playing is Play's.
 sceneView.addEventListener("pointerdown", (event) => {
-  if (shell.mode !== "edit" || event.target !== canvas || pickControl?.on === true || focusBar === undefined) return;
+  if (shell.mode !== "edit" || panning || event.target !== canvas || pickControl?.on === true || focusBar === undefined) return;
   event.stopPropagation();
   event.preventDefault();
   // An open sound's preview is watched, not edited.
@@ -2964,6 +2978,8 @@ function stepOut(bar: FocusBar): void {
 }
 /** A touch at (x, y) on the page chooses, a level at a time: into what it lands on, or, outside, back out. */
 function chooseAt(clientX: number, clientY: number): void {
+  // The Pan tool moves the view; nothing is chosen with it.
+  if (panning) return;
   if (focusBar === undefined) return;
   const hit = touchedAt(clientX, clientY);
   if (hit === undefined) return stepOut(focusBar);
@@ -3709,13 +3725,27 @@ function editRoom(): { width: number; height: number } {
   const drawer = shell.covering();
   return { width: box.width, height: drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0) };
 }
-/** How large a scene pixel is in Edit: all that Play shows fitted into the view, never larger than Play draws it. */
+/** The workspace round the canvas in Edit, in CSS pixels each side at most: room for the handles of what reaches its edge, and for what is past it. */
+const WORKSPACE = 48;
+/**
+ * How large a scene pixel is in Edit: all that Play shows fitted into the
+ * view with the workspace round it (after Procreate's canvas in its
+ * workspace), never larger than Play draws it. Play crops to the canvas.
+ */
 function editScale(): number {
   const { width, height, scale } = playedRoom();
   const room = editRoom();
-  if (room.width === 0 || room.height === 0) return scale;
-  return Math.min(scale, (room.width * scale) / width, (room.height * scale) / height);
+  // Less of it where the view is small (a phone on its side).
+  const edge = Math.min(WORKSPACE, 0.12 * Math.min(room.width, room.height));
+  const [w, h] = [room.width - 2 * edge, room.height - 2 * edge];
+  if (w <= 0 || h <= 0) return scale * viewZoom;
+  return Math.min(scale, (w * scale) / width, (h * scale) / height) * viewZoom;
 }
+/** The view in Edit, moved and zoomed by the Pan tool: how much larger than the canvas fitted, and how far its middle is from the view's, in CSS pixels. */
+let viewZoom = 1;
+let viewPan = { x: 0, y: 0 };
+/** Whether a touch on the scene moves the view rather than choosing. */
+let panning = false;
 /** Where the scene's origin is on the canvas, in CSS pixels, with a part by itself or the whole scene showing. */
 function origin(): { x: number; y: number } {
   return aloneView ?? sceneOrigin();
@@ -3728,7 +3758,7 @@ function sceneOrigin(): { x: number; y: number } {
   let width = box.width;
   if (shell.mode === "play") ({ width, height } = playRoom(box));
   // In Edit the whole canvas is fitted in: its middle is the view's.
-  else if (!previewed()) return { x: width / 2, y: height / 2 };
+  else if (!previewed()) return { x: width / 2 + viewPan.x, y: height / 2 + viewPan.y };
   return keptIn(width, height, aloneView === undefined ? viewScale() : 1);
 }
 /** The middle of this much room, moved as little as keeps the selected entity in it. */
@@ -3826,6 +3856,99 @@ function playedRoom(): { width: number; height: number; scale: number } {
 }
 const sceneEdge = document.querySelector<HTMLElement>("#sceneEdge")!;
 const sceneZoom = document.querySelector<HTMLElement>("#sceneZoom")!;
+const sceneTools = document.querySelector<HTMLElement>("#sceneTools")!;
+const panButton = document.querySelector<HTMLButtonElement>("#scenePan")!;
+/** The view moved or zoomed: drawn again, with everything over the scene. */
+function viewMoved(): void {
+  // Fitted to a part, the view is that part's: moved by hand, it is the canvas's again.
+  fitted = false;
+  aloneBox = undefined;
+  sceneZoom.classList.toggle("moved", viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0);
+  watchAlone();
+  resize();
+  guidesShown = "";
+  markShown = "";
+  needsDraw = true;
+}
+/** Fitted to a part and about to be moved by hand: the view goes on from where the fit has it. */
+function fromFit(): void {
+  if (!fitted || aloneView === undefined) return;
+  const room = editRoom();
+  viewZoom = Math.min(Math.max((aloneView.scale / editScale()) * viewZoom, 0.25), 8);
+  viewPan = { x: aloneView.x - room.width / 2, y: aloneView.y - room.height / 2 };
+  fitted = false;
+}
+/** Zoom by `by` about a point of the scene view, which stays under the finger. */
+function zoomAbout(by: number, at: { x: number; y: number }): void {
+  fromFit();
+  const next = Math.min(Math.max(viewZoom * by, 0.25), 8);
+  const k = next / viewZoom;
+  const room = editRoom();
+  const from = { x: at.x - room.width / 2, y: at.y - room.height / 2 };
+  viewPan = { x: from.x - (from.x - viewPan.x) * k, y: from.y - (from.y - viewPan.y) * k };
+  viewZoom = next;
+  viewMoved();
+}
+panButton.addEventListener("click", () => {
+  panning = !panning;
+  panButton.setAttribute("aria-pressed", String(panning));
+  sceneView.classList.toggle("panning", panning);
+});
+for (const [id, by] of [["#sceneOut", 1 / 1.25], ["#sceneIn", 1.25]] as const) {
+  document.querySelector<HTMLButtonElement>(id)!.addEventListener("click", () => {
+    const room = editRoom();
+    zoomAbout(by, { x: room.width / 2, y: room.height / 2 });
+  });
+}
+sceneZoom.addEventListener("click", () => {
+  [viewZoom, viewPan] = [1, { x: 0, y: 0 }];
+  viewMoved();
+});
+/** The fingers down while panning, each where it last was. */
+const panTouches = new Map<number, { x: number; y: number }>();
+sceneView.addEventListener("pointerdown", (event) => {
+  if (!panning || shell.mode !== "edit" || previewed()) return;
+  // The controls over the scene are still pressed; the scene, and the handles on it, are not.
+  if (event.target instanceof Element && event.target.closest("#sceneTools, #sceneScope, #sceneFit, #effectsShown, .canvas-actions, .canvas-choices, .tray") !== null) return;
+  event.stopPropagation();
+  event.preventDefault();
+  panTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (panTouches.size > 1) return;
+  fromFit();
+  const middle = () => {
+    const all = [...panTouches.values()];
+    return { x: all.reduce((sum, p) => sum + p.x, 0) / all.length, y: all.reduce((sum, p) => sum + p.y, 0) / all.length, apart: all.length < 2 ? 0 : Math.hypot(all[0]!.x - all[1]!.x, all[0]!.y - all[1]!.y) };
+  };
+  const move = (moved: PointerEvent) => {
+    if (!panTouches.has(moved.pointerId)) return;
+    const before = middle();
+    panTouches.set(moved.pointerId, { x: moved.clientX, y: moved.clientY });
+    const now = middle();
+    viewPan = { x: viewPan.x + now.x - before.x, y: viewPan.y + now.y - before.y };
+    if (before.apart > 0 && now.apart > 0) {
+      const box = sceneView.getBoundingClientRect();
+      return zoomAbout(now.apart / before.apart, { x: now.x - box.left, y: now.y - box.top });
+    }
+    viewMoved();
+  };
+  const up = (lifted: PointerEvent) => {
+    panTouches.delete(lifted.pointerId);
+    if (panTouches.size > 0) return;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}, { capture: true });
+// The wheel zooms the view in Edit, about the pointer.
+sceneView.addEventListener("wheel", (event) => {
+  if (shell.mode !== "edit" || previewed() || event.target !== canvas) return;
+  event.preventDefault();
+  const box = sceneView.getBoundingClientRect();
+  zoomAbout(Math.exp(-event.deltaY / 400), { x: event.clientX - box.left, y: event.clientY - box.top });
+}, { passive: false });
 let edgeAt = "";
 /** The canvas's edge in Edit, what Play shows and no more, and how large the view is beside Play's: 100% is as it plays. */
 function placeEdge(): void {
@@ -3837,7 +3960,7 @@ function placeEdge(): void {
   const key = on ? `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} ${Math.round((scale / played) * 100)}` : "";
   if (key === edgeAt) return;
   edgeAt = key;
-  sceneEdge.hidden = sceneZoom.hidden = !on;
+  sceneEdge.hidden = sceneTools.hidden = !on;
   if (!on) return;
   sceneEdge.style.width = `${w}px`;
   sceneEdge.style.height = `${h}px`;

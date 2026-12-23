@@ -3451,6 +3451,25 @@ Not yet: adding a sound to a folder that is made already; sounds that start as a
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13: from an empty pad, a folder imported whole, one preset, a file, one made in the synthesizer, each back to Play; reordered, taken out and undone; a folder made, renamed, deleted and undone; a sound deleted from the library and undone; a reload. The same start on a desktop. Not tried on a real phone.
 
+### Step 252: a workspace round the canvas (the owner: "the handles can sometimes get way too close to the border ... in apps like Procreate where you are working outside the bounded region, it offers an outline, and when you play back it just crops out the remainder")
+
+- In Edit the canvas is fitted with 48 px of workspace on every side (`WORKSPACE`, `editScale`): what reaches the canvas's edge keeps its handles in reach, and what is past the edge shows, dimmed, outside the outline. Play draws the canvas alone, so the rest is cropped there. The canvas keeps its size in pixels; only the view of it in Edit is smaller.
+
+Checked: type check, tests, build; on emulated phones 604 and 844 px tall, one on its side, and a desktop. Not tried on a real phone.
+
+### Step 253: the view's tools, a pill at the scene's foot (the owner: "allow panning as a tool ... So it differentiates between selecting a component and moving around the canvas"; "a view reset"; "its own special pill on the bottom of the canvas that hovers. That could be zoom, move, or any other positioning tool")
+
+- One pill at the foot of the scene (`#sceneTools`): Pan, zoom out, the zoom, zoom in, and Fit, which moved there. With Pan on, a drag moves the view, two fingers zoom it about where they are, and nothing is chosen or dragged; off, a touch chooses as before. The wheel zooms about the pointer. The zoom, pressed, is the view's reset: the whole canvas in its workspace again.
+- The view is the page's (`viewZoom`, `viewPan`), over the fitted canvas; from a part fitted, a zoom or a pan goes on from where the fit had it.
+
+Checked: type check, tests, build; on an emulated phone a pan, a pinch, the buttons, the reset and a touch with Pan on and off; a desktop. Not tried on a real phone.
+
+### Step 254: the empty pad as two pictures (the owner: "Make this prettier, at least centered. Use images or icons, and maybe like a subscript")
+
+- Import a sound and Make your own are two cards in the middle of the pad, side by side: a picture drawn for each (a sound in a tray, a wave with handles), its own colour, its name, and under it what it is from or of ("File or library", "Notes and beats"), a name rather than a hint (`bringCard` in `web/main.ts`).
+
+Checked: type check, tests, build; on emulated phones 568 and 664 px tall, one on its side, and a desktop: both cards open what they say. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
