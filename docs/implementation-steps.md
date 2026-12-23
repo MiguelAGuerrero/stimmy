@@ -3859,6 +3859,18 @@ And a fault of step 295: a tab pressed for the row in the band opened that view 
 
 Checked: type check, 874 tests, build. On an emulated iPhone 13: Circle's motions listed and pulse opened and left; All filtered to what moves and by name; Graph and Timeline opened from the menu and closed to the scene; every tab of the row in the band on Circle and Orbitals opened and ‹ back to the list; the crawl of every level's tabs on Circle. Not tried on a real phone. Not built: a + in Motions (a motion is still made from a value's link), a count on the tab, and the trace on each row of All beyond what its tiles show.
 
+### Step 308: a state gone into, with what it turns on (the owner: "There's no way to inspect state ... if I was to click into that state, I should see the behaviors associated with it. Or the expressions that are active")
+
+- **Every state is listed.** States showed only those made with ＋ State. One inside another expression is there too: the circle's excited, in its swing (`statesIn`, `web/ui/states.ts`). An expression says which state it has inside (`state` on `ExpressionDefinition`: its node, the phase that is it, and what turns it in words), and one kept as the person's own still does.
+- **A state is a level** (circle › States › excited), opened by its node or by the line under its diagram, which says what it turns on. In it, the diagram, then **While excited**: a row for each property it moves, each motion it plays or changes with the amount (`turnedOnBy`), and what the scene does on its events (a ring appears, the small circle gets a tap). Rows are lit while the state is on. One switched off says so.
+- **A row opens its motion**, under the state in the trail, so ‹ comes back to it.
+- **Tap here** plays the entity from the drawer, as a touch on the scene chooses in Edit: the state can be seen to turn.
+- A state's name is changed in its level; in the list it is the way in. A motion on another component than the level's now opens too.
+
+Not yet: a state inside another expression is set in its motion, not on its arrows; what a state sends is read, not edited.
+
+Checked: type check, tests, build. On an emulated iPhone 13 and at 320 px: the circle's excited opened, turned on by steady taps and off by itself, its motion opened and back; a state added, renamed, linked to a scale, opened while on, removed. A state changing another motion is held by a test only. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

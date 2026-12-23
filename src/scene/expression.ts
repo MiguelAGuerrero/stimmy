@@ -96,6 +96,12 @@ export interface ExpressionDefinition {
   /** Outputs that go on for as long as it plays (how far a wheel has gone): a changing amount changes how fast they go, not where they are. */
   readonly grows?: readonly string[];
   readonly knobs?: Readonly<Record<string, Knob>>;
+  /**
+   * A state it has inside, for an editor to show as one: the states node, the
+   * phase that is it, the one before it, and in a word or two what turns it on
+   * and off (a knob in it as "$lapse").
+   */
+  readonly state?: { readonly node: string; readonly phase: string; readonly from: string; readonly on: string; readonly off: string };
   /** Its inside. Any number or named choice may be written as a knob ("$fall", "$easing"). */
   readonly nodes: Readonly<Record<string, Knobbed<NodeDefinition>>>;
 }

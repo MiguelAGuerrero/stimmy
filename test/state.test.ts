@@ -5,9 +5,11 @@ import { createState, isSettled, step, type Patch } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { buildNodes, instantiate, type BehaviourUse, type EntityDefinition, type NodeDefinition } from "../src/scene/index.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
+import { CIRCLE } from "../web/entities/circle.ts";
+import { ownExpression } from "../web/library.ts";
 import { withoutComponent } from "../web/ui/compose.ts";
 import { link, renamed, unlink } from "../web/ui/links.ts";
-import { statesOf, TURNS_OFF, TURNS_ON, turnedBy, turnOf, withoutState, withState } from "../web/ui/states.ts";
+import { statesIn, statesOf, turnedOnBy, TURNS_OFF, TURNS_ON, turnedBy, turnOf, withoutState, withState } from "../web/ui/states.ts";
 
 const DT = 1 / 120;
 /** A state with `knobs`, played by taps at `taps` (each lasting 0.1 s, or a step) and holds `from`, `to`; whether it is on at each of `when`. */
@@ -105,4 +107,42 @@ test("a state outlives the shape it was made on", () => {
   const left = withoutComponent(made.definition, made.racks, "disc", LIBRARY);
   assert.deepEqual([statesOf(left.definition).map(([name, use]) => [name, use.on]), left.racks], [[["excited", "glow"]], ["excited"]]);
   instantiate(left.definition, left.racks, LIBRARY);
+});
+
+test("a state says what it turns on: what it moves, the motions it plays and those it changes", () => {
+  const made = withState(plain, [], 4, defaults)!;
+  const racks = {
+    excited: { ...(made.definition.racks!.excited as BehaviourUse), moves: [{ to: "disc.radius", scale: 40 }] },
+    shaking: { behaviour: "tremble", on: "disc", in: { by: "excited.amount" }, moves: [{ to: "disc.radius", scale: 4 }] },
+    breathing: { behaviour: "breathes", on: "disc", moves: [{ to: "disc.radius", scale: 6, by: [{ from: "excited.amount", amount: -6 }] }] },
+    pulse: { behaviour: "pulse", on: "disc", in: { beat: "hit" }, moves: [{ to: "disc.radius", scale: 4 }] },
+  } as unknown as Record<string, BehaviourUse>;
+  const definition = { ...made.definition, racks } as EntityDefinition;
+  const [state] = statesIn(definition, LIBRARY);
+  const effects = turnedOnBy(definition, state!, LIBRARY, (property) => (property === "disc.radius" ? "disc size" : property));
+  assert.deepEqual(effects.map(({ rack, title, amount }) => [rack, title, amount]), [["excited", "disc size", 40], ["shaking", "shaking", undefined], ["breathing", "breathing", -6]]);
+  assert.deepEqual(effects.map(({ says }) => says), ["moves", "played by", "how far it moves disc size"]);
+});
+
+test("the circle's excited is found inside its swing, lit by its own machine", () => {
+  const states = statesIn(CIRCLE, LIBRARY);
+  assert.deepEqual(states.map(({ rack, name, inside }) => [rack, name, inside]), [["excitement", "excited", { from: "calm", on: "steady", off: "uneven 3 s" }]]);
+  const entity = instantiate(CIRCLE, ["excitement"], LIBRARY);
+  const live = createState(entity.patch);
+  const phases = new Set<string>();
+  for (let i = 0; i < 6 / DT; i++) {
+    step(entity.patch, live, { hit: i > 0 && i <= 240 && i % 60 < 6 ? 1 : 0 }, DT);
+    phases.add(live.nodes[states[0]!.node]!.group!.phase);
+  }
+  assert.ok(phases.has(states[0]!.phase) && phases.has("calm"));
+  // A colour's channels are one thing it moves.
+  assert.deepEqual(turnedOnBy(CIRCLE, states[0]!, LIBRARY, (property) => property.split(".")[0]! + " colour").map(({ title, says }) => [title, says]), [["disc colour, glow colour, halo colour", "excitement › swing"]]);
+});
+
+test("a state kept as an expression of one's own is still found by its machine", () => {
+  const { definition } = ownExpression(CIRCLE, "excitement", "mine", LIBRARY, () => undefined);
+  const registry = { ...LIBRARY, expressions: { ...LIBRARY.expressions, "swing#1": definition } };
+  const entity = { ...CIRCLE, racks: { mood: { ...CIRCLE.racks.excitement, behaviour: "swing#1", events: {} } } } as unknown as EntityDefinition;
+  const [state] = statesIn(entity, registry);
+  assert.ok(createState(instantiate(entity, ["mood"], registry).patch).nodes[state!.node]?.group !== undefined);
 });

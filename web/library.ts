@@ -102,7 +102,7 @@ export function ownExpression(definition: EntityDefinition, rack: string, label:
     ...(knob.starts === undefined || Object.hasOwn(base.inputs, knob.starts) ? {} : { starts: `${it}.${knob.starts}` }),
   }]));
   return {
-    definition: { about: base.about, label, inputs, outputs: base.outputs, ...(base.grows === undefined ? {} : { grows: base.grows }), ...(Object.keys(knobs).length === 0 ? {} : { knobs }), nodes: nodes as ExpressionDefinition["nodes"] },
+    definition: { about: base.about, label, inputs, outputs: base.outputs, ...(base.grows === undefined ? {} : { grows: base.grows }), ...(base.state === undefined ? {} : { state: { ...base.state, node: `${it}.${base.state.node}` } }), ...(Object.keys(knobs).length === 0 ? {} : { knobs }), nodes: nodes as ExpressionDefinition["nodes"] },
     takes,
   };
 }

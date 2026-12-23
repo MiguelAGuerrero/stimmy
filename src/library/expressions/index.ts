@@ -349,6 +349,7 @@ export const SWING = {
     lapse: { default: 3, min: 0.1, max: 20, about: "seconds without an even pace before it settles" },
     settle: { default: 0.4, min: 0.001, max: 10, about: "seconds to settle" },
   },
+  state: { node: "amount", phase: "excited", from: "calm", on: "steady", off: "uneven $lapse s" },
   nodes: {
     gate: { preset: "gate", input: "beat" },
     hits: { op: "history", when: "gate.on", size: 4 },
@@ -581,6 +582,7 @@ export const STATE = {
     holding: { default: 0, min: 0, max: LONGEST, about: "off: a hold this long, in seconds" },
     ease: { default: 0.4, min: 0.001, max: 4, about: "seconds it takes to go on or off" },
   },
+  state: { node: "amount", phase: "on", from: "off", on: "what is asked", off: "what is asked" },
   nodes: {
     landed: { preset: "gate", input: "tap" },
     wasOn: { op: "previous", x: "amount=on" },

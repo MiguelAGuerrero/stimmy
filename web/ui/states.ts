@@ -5,13 +5,17 @@
 // the scene's tap and hold, so what it gives links to a property, a motion's
 // control or a link's amount; unlike others it stays when it moves nothing,
 // as a thing's state is there to be asked.
+//
+// A state inside another expression (a swing's excited) is listed with them.
+// Pressed, a state is a level of its own: its diagram, and what it turns on,
+// each lit while the state is, each opening its motion (step 308).
 
 import { FASTEST, LONGEST } from "../../src/library/index.ts";
-import { isBehaviour, type BehaviourUse, type EntityDefinition } from "../../src/scene/index.ts";
+import { isBehaviour, type BehaviourUse, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
-import { icon } from "./icons.ts";
+import { expressionIcon, icon, type IconName } from "./icons.ts";
 import { freshRack, useOf, type Defaults } from "./links.ts";
-import { isState, tidied } from "./motion-links.ts";
+import { fedBy, isState, playedBy, portLabel, tidied } from "./motion-links.ts";
 import { numberControl } from "./number.ts";
 
 /** Its card and its links (`.state-card` in web/index.html). */
@@ -46,6 +50,73 @@ const NAMES = ["excited", "bright", "sleepy", "lively"];
 export const statesOf = (definition: EntityDefinition): [string, BehaviourUse][] =>
   Object.entries(definition.racks ?? {}).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && isState(entry[1]));
 
+/** A state of an entity, by the rack it is in: one of its own, or one inside another expression, which cannot be set here. */
+export interface StateIn {
+  readonly rack: string;
+  readonly use: BehaviourUse;
+  readonly name: string;
+  /** Its states node, and the phase of it that is on. */
+  readonly node: string;
+  readonly phase: string;
+  /** One inside another expression: what it is when it is off, and what turns it. */
+  readonly inside?: { readonly from: string; readonly on: string; readonly off: string };
+}
+/** Every state of `definition`: its own, and those inside its other expressions. */
+export const statesIn = (definition: EntityDefinition, registry: Registry): StateIn[] =>
+  Object.entries(definition.racks ?? {}).flatMap(([rack, use]): StateIn[] => {
+    if (!isBehaviour(use)) return [];
+    const expression = registry.expressions?.[use.behaviour];
+    const state = expression?.state;
+    if (state === undefined) return [];
+    const at = { rack, use, node: `${rack}.${state.node}`, phase: state.phase };
+    if (isState(use)) return [{ ...at, name: rack }];
+    const worded = (text: string) => text.replace(/\$(\w+)/g, (_, knob: string) => String(use.knobs?.[knob] ?? expression!.knobs?.[knob]?.default ?? ""));
+    return [{ ...at, name: state.phase, inside: { from: state.from, on: worded(state.on), off: worded(state.off) } }];
+  });
+
+/** Something a state turns on: a property it moves, or a motion it plays or changes. */
+export interface Effect {
+  /** The motion it is set in. */
+  readonly rack: string;
+  readonly title: string;
+  readonly says: string;
+  /** How much of it, where that is one number. */
+  readonly amount?: number;
+}
+/** What the state in `rack` turns on, in `definition`; `nameOf` says what a property is called, a colour's channels the same. */
+export function turnedOnBy(definition: EntityDefinition, state: StateIn, registry: Registry, nameOf: (property: string) => string): Effect[] {
+  const { rack, use, inside } = state;
+  const names = (all: BehaviourUse) => [...new Set(all.moves.map((move) => nameOf(move.to)))];
+  const own: Effect[] = inside !== undefined
+    ? [{ rack, title: names(use).join(", ") || rack, says: `${rack} › ${registry.expressions?.[use.behaviour]?.label ?? use.behaviour}` }]
+    : names(use).map((title) => {
+      const moves = use.moves.filter((move) => nameOf(move.to) === title);
+      return { rack, title, says: moves[0]!.blend === "mix" ? "goes toward a value" : "moves", ...(moves.length === 1 && moves[0]!.blend !== "mix" ? { amount: moves[0]!.scale ?? 1 } : {}) };
+    });
+  const from = (it: { readonly from: string }) => it.from.startsWith(`${rack}.`);
+  const others = new Map<string, { says: string[]; amounts: (number | undefined)[] }>();
+  for (const { rack: other, port, to } of playedBy(definition, rack)) {
+    if (other === rack) continue;
+    const it = definition.racks![other] as BehaviourUse;
+    const found = others.get(other) ?? { says: [], amounts: [] };
+    others.set(other, found);
+    const say = (text: string, amount?: number) => {
+      if (found.says.includes(text)) return;
+      found.says.push(text);
+      found.amounts.push(amount);
+    };
+    if (to !== undefined) say(`how far it moves ${nameOf(to)}`, it.moves.find((move) => move.to === to)?.by?.find(from)?.amount);
+    if (port === undefined) continue;
+    const label = portLabel(it.behaviour, port, registry);
+    for (const add of fedBy(it, port)) {
+      // What plays it whole has no amount of its own to say.
+      if (from(add)) say(label, it.in?.[port] === add.from ? undefined : add.amount);
+      else if (add.by?.some(from)) say(`how much plays its ${label}`, add.by.find(from)!.amount);
+    }
+  }
+  return [...own, ...[...others].map(([other, { says, amounts }]): Effect => ({ rack: other, title: other, says: says.join(", "), ...(amounts.length === 1 && amounts[0] !== undefined ? { amount: amounts[0] } : {}) }))];
+}
+
 const knobOf = (use: BehaviourUse, knob: string): number => {
   const own = use.knobs?.[knob];
   return typeof own === "number" ? own : DEFAULTS[knob] ?? 0;
@@ -59,12 +130,12 @@ export function turnOf(use: BehaviourUse, turns: readonly Turn[]): { turn: Turn;
 export const turnedBy = (use: BehaviourUse, turns: readonly Turn[], turn: Turn, at = turn.at): BehaviourUse => ({ ...use, knobs: { ...use.knobs, ...Object.fromEntries(turns.map(({ knob }) => [knob, knob === turn.knob ? at : 0])) } });
 
 type Edit = { readonly definition: EntityDefinition; readonly racks: readonly string[] };
-/** `definition` with a state more, looking back `within` seconds; undefined where it has nothing to be on, or the scene no tap or hold. */
-export function withState(definition: EntityDefinition, racks: readonly string[], within: number, defaults: Defaults): (Edit & { rack: string }) | undefined {
+/** `definition` with a state more, looking back `within` seconds, not called as one in `taken` is; undefined where it has nothing to be on, or the scene no tap or hold. */
+export function withState(definition: EntityDefinition, racks: readonly string[], within: number, defaults: Defaults, taken: readonly string[] = []): (Edit & { rack: string }) | undefined {
   const on = Object.keys(definition.components ?? {})[0];
   const played = useOf({ kind: "motion", motion: "state" }, defaults);
   if (on === undefined || played === undefined) return undefined;
-  const rack = freshRack(definition, NAMES.find((name) => !Object.hasOwn(definition.racks ?? {}, name)) ?? "state");
+  const rack = freshRack(definition, NAMES.find((name) => !Object.hasOwn(definition.racks ?? {}, name) && !taken.includes(name)) ?? "state");
   return { definition: { ...definition, racks: { ...definition.racks, [rack]: { ...played, on, knobs: { within }, moves: [] } } }, racks: [...racks, rack], rack };
 }
 /** `definition` without the state `rack`, and without what it had a say in. */
@@ -73,8 +144,26 @@ export function withoutState(definition: EntityDefinition, racks: readonly strin
   return tidied(definition, { ...definition, racks: others }, racks.filter((one) => one !== rack));
 }
 
+/** What a state sends beyond its entity: a thing that appears, or an input of another. */
+export interface Sent {
+  readonly title: string;
+  readonly says: string;
+}
+/** Where the cards are shown: the state gone into, if one is, how to go into one (or out), and to a motion it turns on. */
+export interface StatesAt {
+  readonly open?: string;
+  readonly pick: (rack: string | undefined) => void;
+  readonly motion: (rack: string) => void;
+}
+
 export interface StatesHooks {
+  readonly registry: Registry;
   readonly definition: () => EntityDefinition;
+  /** The racks that run. */
+  readonly racks: () => readonly string[];
+  /** What a property is called. */
+  readonly nameOf: (property: string) => string;
+  readonly sends: (rack: string) => readonly Sent[];
   /** Set the state `rack` as `use`. */
   readonly set: (rack: string, use: BehaviourUse) => void;
   readonly add: () => void;
@@ -83,19 +172,22 @@ export interface StatesHooks {
   readonly rename: (rack: string, name: string) => string | undefined;
   readonly arm: (rack: string) => void;
   readonly armed: (rack: string) => boolean;
+  /** Play the entity, a tap or a hold, from here: a touch on the scene chooses while editing. */
+  readonly press: (down: boolean) => void;
   /** How far on it is now, and whether it is on. */
-  readonly now: (rack: string) => { readonly amount: number; readonly on: boolean };
+  readonly now: (state: StateIn) => { readonly amount: number; readonly on: boolean };
 }
 export interface States {
-  /** The cards, drawn afresh. */
-  render(): HTMLElement;
+  /** The cards, or the one gone into, drawn afresh. */
+  render(at: StatesAt): HTMLElement;
   /** How far on each is now, if they show. */
   draw(): void;
 }
 
 export function createStates(hooks: StatesHooks): States {
   const element = el("div", "states");
-  let shown: { readonly rack: string; readonly card: HTMLElement; readonly bar: HTMLElement; readonly arrows: Readonly<Record<"on" | "off", HTMLElement>>; was: boolean | undefined }[] = [];
+  let at: StatesAt;
+  let shown: { readonly state: StateIn; readonly card: HTMLElement; readonly bar: HTMLElement; readonly arrows: Readonly<Record<"on" | "off", HTMLElement>>; was: boolean | undefined }[] = [];
   let opens: (() => void)[] = [];
   /** The arrow open to change, as `rack word`. */
   let opened: string | undefined;
@@ -124,13 +216,80 @@ export function createStates(hooks: StatesHooks): States {
     }).element);
     return row;
   };
-  const cardOf = ([rack, use]: [string, BehaviourUse]): HTMLElement => {
+  const diagram = (off: string, arrows: { readonly on: HTMLElement; readonly off: HTMLElement }, named: HTMLElement, ...tools: HTMLElement[]) =>
+    el("div", "state-diagram", el("div", "state-node", off), el("div", "state-arrows", arrows.on, arrows.off), named, el("div", "state-tools", ...tools));
+  /** What it turns on, in a line, and the way into it. */
+  const opens_ = (state: StateIn, effects: readonly Effect[], sent: readonly Sent[]): HTMLElement => {
+    const names = [...effects, ...sent].map(({ title }) => title);
+    const it = el("button", "state-opens", el("span", "", names.length === 0 ? "turns on nothing yet" : `turns on ${names.join(", ")}`), icon("chev"));
+    it.type = "button";
+    it.setAttribute("aria-label", `${state.name}: ${it.textContent}`);
+    it.addEventListener("click", () => at.pick(state.rack));
+    return it;
+  };
+  const nodeOf = (state: StateIn, bar: HTMLElement): HTMLElement => {
+    if (at.open !== undefined) return el("div", "state-node named", bar, el("span", "state-name", state.name));
+    const it = el("button", "state-node named", bar, el("span", "state-name", state.name));
+    it.type = "button";
+    it.setAttribute("aria-label", `Open ${state.name}`);
+    it.addEventListener("click", () => at.pick(state.rack));
+    return it;
+  };
+  /** What it turns on, each lit while it is on. */
+  const effectsOf = (state: StateIn, effects: readonly Effect[], sent: readonly Sent[]): HTMLElement => {
+    const row = (kind: "button" | "div", face: IconName, title: string, says: string, ...end: Node[]) => el(kind, "state-effect", icon(face), el("span", "what", el("b", "", title), el("small", "", says)), ...end);
+    const running = hooks.racks();
+    const pad = el("button", "focus-chip small", "Tap here");
+    pad.type = "button";
+    let down = false;
+    const press = (on: boolean) => () => {
+      if (down !== on) hooks.press((down = on));
+    };
+    pad.addEventListener("pointerdown", press(true));
+    for (const end of ["pointerup", "pointercancel", "lostpointercapture"]) pad.addEventListener(end, press(false));
+    pad.addEventListener("keydown", (e) => (e.key === " " || e.key === "Enter") && press(true)());
+    pad.addEventListener("keyup", press(false));
+    pad.addEventListener("contextmenu", (e) => e.preventDefault());
+    const list = el("div", "state-effects", el("div", "state-while", el("h5", "", `While ${state.name}`), pad));
+    for (const { rack, title, says, amount } of effects) {
+      const off = !running.includes(rack);
+      const it = row("button", expressionIcon((hooks.definition().racks![rack] as BehaviourUse).behaviour), title, off ? `${says} (switched off)` : says, ...(amount === undefined ? [] : [el("span", "by", `${amount > 0 ? "+" : ""}${+amount.toFixed(2)}`)]), icon("chev")) as HTMLButtonElement;
+      it.type = "button";
+      it.classList.toggle("off", off);
+      it.setAttribute("aria-label", `Open ${title}`);
+      it.addEventListener("click", () => at.motion(rack));
+      list.append(it);
+    }
+    for (const { title, says } of sent) list.append(row("div", "event", title, says));
+    if (effects.length + sent.length === 0) list.append(el("p", "hint", "Nothing yet. Press the link, then a value or a motion's control, and it changes while this is on."));
+    return list;
+  };
+  /** One inside another expression: read here, set in its motion. */
+  const insideCard = (state: StateIn): HTMLElement => {
+    const { on, off, from } = state.inside!;
+    const bar = el("i", "");
+    const arrow = (word: "on" | "off", text: string) => el("div", `state-arrow ${word}`, el("span", "", text));
+    const arrows = { on: arrow("on", on), off: arrow("off", off) };
+    const card = el("div", "state-card", diagram(from, arrows, nodeOf(state, bar)));
+    shown.push({ state, card, bar, arrows, was: undefined });
+    return card;
+  };
+  const cardOf = (state: StateIn): HTMLElement => {
+    const [effects, sent] = [turnedOnBy(hooks.definition(), state, hooks.registry, hooks.nameOf), hooks.sends(state.rack)];
+    const card = state.inside === undefined ? ownCard(state) : insideCard(state);
+    card.append(at.open === undefined ? opens_(state, effects, sent) : effectsOf(state, effects, sent));
+    return card;
+  };
+  const ownCard = (state: StateIn): HTMLElement => {
+    const { rack, use } = state;
     const name = el("input", "state-name");
     Object.assign(name, { type: "text", value: rack, autocomplete: "off", spellcheck: false, maxLength: 24 });
     name.setAttribute("aria-label", "State's name");
     name.addEventListener("keydown", (e) => e.key === "Enter" && name.blur());
     name.addEventListener("change", () => {
-      if (hooks.rename(rack, name.value.trim()) !== undefined) name.value = rack;
+      const called = name.value.trim();
+      if (hooks.rename(rack, called) !== undefined) name.value = rack;
+      else at.pick(called);
     });
     const bar = el("i", "");
     const link = el("button", "row-link", icon("link"));
@@ -163,34 +322,43 @@ export function createStates(hooks: StatesHooks): States {
       return it;
     };
     const arrows = { on: arrow("on", TURNS_ON), off: arrow("off", TURNS_OFF) };
-    card.append(el("div", "state-diagram", el("div", "state-node", "off"), el("div", "state-arrows", arrows.on, arrows.off), el("div", "state-node named", bar, name), el("div", "state-tools", link, bin)), rows.on, rows.off);
-    shown.push({ rack, card, bar, arrows, was: undefined });
+    // Its name is changed where it is by itself; in the list, it is the way in.
+    card.append(diagram("off", arrows, at.open === undefined ? nodeOf(state, bar) : el("div", "state-node named", bar, name), link, bin), rows.on, rows.off);
+    shown.push({ state, card, bar, arrows, was: undefined });
     return card;
   };
   return {
-    render() {
+    render(where) {
+      at = where;
       shown = [];
       opens = [];
+      const all = statesIn(hooks.definition(), hooks.registry);
+      const one = all.find(({ rack }) => rack === at.open);
+      element.classList.toggle("alone", one !== undefined);
+      if (one !== undefined) {
+        element.replaceChildren(cardOf(one));
+        return element;
+      }
       const add = el("button", "focus-chip small", "＋ State");
       add.type = "button";
       add.addEventListener("click", hooks.add);
-      element.replaceChildren(...statesOf(hooks.definition()).map(cardOf), add);
+      element.replaceChildren(...all.map(cardOf), add);
       return element;
     },
     draw() {
       if (!element.isConnected || element.offsetParent === null) return;
-      for (const state of shown) {
-        const { rack, card, bar, arrows } = state;
-        const { amount, on } = hooks.now(rack);
+      for (const one of shown) {
+        const { state, card, bar, arrows } = one;
+        const { amount, on } = hooks.now(state);
         card.classList.toggle("on", on);
         // The arrow just taken lights, and fades.
-        if (state.was !== undefined && state.was !== on) {
+        if (one.was !== undefined && one.was !== on) {
           const [taken, other] = on ? [arrows.on, arrows.off] : [arrows.off, arrows.on];
           other.classList.remove("taken");
           taken.classList.add("taken");
           taken.addEventListener("animationend", () => taken.classList.remove("taken"), { once: true });
         }
-        state.was = on;
+        one.was = on;
         bar.style.width = `${Math.min(Math.max(amount, 0), 1) * 100}%`;
       }
     },
