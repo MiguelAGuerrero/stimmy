@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<!--
+  A live mockup of components with slots (docs/slots-plan.md): one kind of
+  thing, a component, which has properties, contents and, where something in
+  it is left empty, slots. A layout is a component that places its slots.
+  Everything drawn here is data in LIB and DESIGNS, drawn by one small
+  recursive function; the editor changes that data. Not the app.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Components with slots</title>
+<meta name="claude:search" content="A live design mockup for a visual editor where components have slots. Twelve animated example designs are built from layouts such as columns, rows, frames and orbits, each filled with other components. A phone-shaped editor lets you open a design, step into a slot, fill or swap it, change colours that pass down, and save the result as a named component. Dark, glowing geometric look.">
+<style>
+:root{color-scheme:dark;--bg:#07080d;--panel:#0d0f18;--tile:#141724;--line:#262b40;--ink:#e6e8f2;--dim:#959bb6;--accent:#8f9bff;--warm:#ffc27a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:28px max(16px,3vw) 64px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 10px;letter-spacing:-.02em;font-weight:650}
+h2{font-size:22px;margin:0 0 14px;font-weight:600}
+p{margin:0;max-width:66ch;color:var(--dim)}p b{color:var(--ink);font-weight:600}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{margin-bottom:26px}
+.two{display:grid;grid-template-columns:400px minmax(0,1fr);gap:36px;align-items:start}
+.phone{border:1px solid #333952;border-radius:34px;overflow:hidden;background:var(--panel);display:flex;flex-direction:column;height:820px;position:sticky;top:16px}
+.bar{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);flex:none}
+.bar b{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon{min-width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--tile)}
+.icon:disabled{opacity:.35}
+#stage{width:100%;height:350px;display:block;flex:none;background:#05060a;touch-action:manipulation;cursor:pointer}
+.crumbs{display:flex;align-items:center;gap:2px;padding:4px 10px;overflow-x:auto;border-block:1px solid var(--line);flex:none;scrollbar-width:none}
+.crumbs button{background:none;border:0;color:var(--accent);height:44px;padding:0 6px;white-space:nowrap}
+.crumbs button:last-child{color:var(--ink);font-weight:600}
+.crumbs i{color:#566;font-style:normal}
+.panel{overflow-y:auto;flex:1;padding:14px;display:flex;flex-direction:column;gap:16px}
+.h{font-size:13px;color:var(--dim);margin-bottom:8px}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.chip{background:var(--tile);border:1px solid var(--line);border-radius:12px;padding:6px;text-align:left;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.25}
+.chip canvas{width:100%;aspect-ratio:1.3;border-radius:7px;background:#05060a;display:block}
+.chip small{color:var(--dim);font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.empty{border-style:dashed;border-color:var(--accent)}
+.row{display:grid;grid-template-columns:78px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.row input{width:100%;height:44px;accent-color:var(--accent);background:none;margin:0}
+.row.from{color:var(--dim)}.row.from input{opacity:.45}
+.row output{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+.src{display:inline-flex;align-items:center;border:1px solid var(--line);background:none;border-radius:20px;font-size:13px;padding:0 9px;height:32px;color:var(--dim);max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.src{color:var(--warm);border-color:#5b482f}
+input[type=range].hue{appearance:none;-webkit-appearance:none;height:44px}
+input.hue::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:var(--rainbow)}
+input.hue::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-6px;border-radius:50%;background:#fff;border:3px solid var(--panel)}
+input.hue::-moz-range-track{height:10px;border-radius:5px;background:var(--rainbow)}
+.seg{display:grid;grid-template-columns:repeat(4,auto);border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{height:44px;border:0;background:var(--tile);font-size:14px;padding:0 4px;color:var(--dim)}.seg button+button{border-left:1px solid var(--line)}.seg [aria-pressed=true]{background:#2a3162;color:var(--ink)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.act{height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--tile);font-size:15px}
+.act.main{background:#2a3162;border-color:var(--accent)}
+form{display:flex;gap:8px}form input{flex:1;height:44px;border-radius:10px;border:1px solid var(--accent);background:var(--tile);padding:0 12px;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 18px;align-items:start}
+.card{background:none;border:0;padding:0;text-align:left;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
+.card canvas{width:100%;aspect-ratio:1;border-radius:18px;background:#05060a;display:block;border:1px solid transparent}
+.card.on canvas{border-color:var(--accent)}
+.card b{display:block;margin-top:8px;font-weight:600}
+.card span{display:block;font-size:14px;line-height:1.4;color:var(--dim)}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 36px;margin-top:44px;padding-top:28px;border-top:1px solid var(--line)}
+.rules h3{font-size:17px;margin:0 0 4px;font-weight:600}.rules p{font-size:15px}
+@media(max-width:1000px){.two{grid-template-columns:minmax(0,1fr)}.phone{position:relative;top:0;width:100%;max-width:430px;margin:auto}}
+@media(max-width:620px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.rules{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<div class="top">
+<h1>Components with slots</h1>
+<p><b>Twelve designs, all made of the same few parts.</b> Pick one to open it in the phone. Touch a slot to step in, swap what it holds, or save it as a component. Tap an open space to send a beat through.</p>
+</div>
+<div class="two">
+<section class="phone" id="phone" aria-label="Editor">
+<div class="bar"><b id="name"></b><button class="icon" id="undo" aria-label="Undo">↶</button><button class="icon" id="beat" aria-label="Beat">●</button></div>
+<canvas id="stage" aria-label="Scene"></canvas>
+<nav class="crumbs" id="crumbs"></nav>
+<div class="panel" id="panel"></div>
+</section>
+<section><h2>Designs</h2><div class="grid" id="grid"></div></section>
+</div>
+<section class="rules">
+<div><h3>A template is a component</h3><p>A component has properties and contents. Leave something in it empty and that becomes a slot, to fill wherever it is used.</p></div>
+<div><h3>A path is a template too</h3><p>A path places its copies, and its rule says which slot each copy is. All of them is today's fill. Three on a line, one each, is a tri-column.</p></div>
+<div><h3>Every slot is a room</h3><p>A slot has a width and a height, and what goes in fits it. Change the path and everything fits again.</p></div>
+<div><h3>Used by name</h3><p>Every use points at the one component. Open Eye, press Edit Eye and change it: each design with an Eye in it changes.</p></div>
+<div><h3>Properties pass down</h3><p>Colour, light and the beat go from a component to whatever is in its slots. A slot can set its own, and hand it back.</p></div>
+<div><h3>Components inside components</h3><p>A slot takes anything, to any depth. A component is never offered to itself, nor to anything it already contains.</p></div>
+</section>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), clone = (x) => JSON.parse(JSON.stringify(x)), TAU = Math.PI * 2;
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+document.documentElement.style.setProperty("--rainbow", `linear-gradient(90deg,${Array.from({ length: 13 }, (_, i) => `oklch(.75 .14 ${i * 30})`)})`);
+
+// ---- the library: shapes, layouts (which place their slots), and components (contents, with holes for slots)
+const u = (use, fill = {}, props = {}) => ({ use, fill, props }), hole = (name) => ({ hole: name });
+const knob = (label, d, min, max, step = 1) => ({ label, d, min, max, step });
+const along = (b, n, gap, shares) => { // boxes one after another across the longer side given
+  const total = shares.reduce((a, s) => a + s, 0), room = b - gap * (n - 1); let at = -b / 2;
+  return shares.map((s) => { const size = room * s / total, c = at + size / 2; at += size + gap; return [c, size]; });
+};
+const three = (names, across) => ({
+  slots: names, knobs: { gap: knob("Gap", 4, 0, 30), wide: knob("Middle", 1.6, .4, 4, .1) },
+  cells: (w, h, k) => along(across ? w : h, 3, k.gap / 100 * Math.min(w, h), [1, k.wide, 1]).map(([c, s], i) => ({ slot: names[i], i, n: 3, x: across ? c : 0, y: across ? 0 : c, w: across ? s : w, h: across ? h : s })),
+});
+// A path places its copies; its rule says which slot each copy is.
+const RULES = [["all", () => ["each"], () => "each"], ["every other", () => ["odd", "even"], (i) => i % 2 ? "even" : "odd"],
+  ["ends", () => ["first", "between", "last"], (i, n) => i === 0 ? "first" : i === n - 1 ? "last" : "between"],
+  ["one each", (n) => Array.from({ length: n }, (_, i) => `${i + 1}`), (i) => `${i + 1}`]];
+const path_ = (count, extra, place) => ({ path: true, knobs: { count, ...extra }, slots: (p) => RULES[p.rule ?? 0][1](p.count ?? count.d),
+  cells: (w, h, k, t, p) => { const all = place(w, h, k, t); return all.map((c, i) => ({ i, n: all.length, ...c, slot: RULES[p.rule ?? 0][2](c.i ?? i, c.n ?? all.length) })); } });
+const LAYOUTS = {
+  Line: path_(knob("Count", 5, 2, 12), { gap: knob("Gap", 4, 0, 30) }, (w, h, k) => { const x = w >= h; return along(x ? w : h, k.count, k.gap / 100 * Math.min(w, h), Array(k.count).fill(1)).map(([c, s]) => ({ x: x ? c : 0, y: x ? 0 : c, w: x ? s : w, h: x ? h : s })); }),
+  Ring: path_(knob("Count", 8, 2, 24), { band: knob("Depth", 36, 8, 60), spin: knob("Spin", 0, -30, 30) }, (w, h, k, t) => { const R = Math.min(w, h) / 2, b = R * k.band / 50 * .8, r = R - b / 2, s = Math.min(b * 1.3, TAU * r / k.count) * .94;
+    return Array.from({ length: k.count }, (_, i) => { const a = i / k.count * TAU + t * k.spin / 60 * TAU / 6; return { x: Math.sin(a) * r, y: -Math.cos(a) * r, w: s, h: b, turn: a }; }); }),
+  Grid: path_(knob("Count", 16, 4, 64), { across: knob("Across", 4, 1, 8), gap: knob("Gap", 6, 0, 30) }, (w, h, k) => { const nx = Math.min(k.across, k.count), ny = Math.ceil(k.count / nx), sx = w / nx, sy = h / ny, g = 1 - k.gap / 100;
+    return Array.from({ length: k.count }, (_, q) => { const i = q % nx, j = Math.floor(q / nx); return { i: nx % 2 ? q : i + j, n: nx % 2 ? k.count : nx + ny - 1, x: -w / 2 + sx * (i + .5), y: -h / 2 + sy * (j + .5), w: sx * g, h: sy * g }; }); }),
+  Spiral: path_(knob("Count", 18, 4, 40), { turns: knob("Turns", 2, .5, 4, .1), spin: knob("Spin", 0, -30, 30) }, (w, h, k, t) => { const R = Math.min(w, h) / 2, big = R * .42;
+    return Array.from({ length: k.count }, (_, i) => { const u = (i + 1) / k.count, a = u * k.turns * TAU + t * k.spin / 60 * TAU / 6, s = big * (.2 + .8 * u), r = (R - big / 2) * (.1 + .9 * u); return { x: Math.sin(a) * r, y: -Math.cos(a) * r, w: s, h: s, turn: a }; }); }),
+  Columns: three(["left", "middle", "right"], true),
+  Rows: three(["top", "middle", "bottom"], false),
+  Mirror: { slots: ["half"], knobs: { gap: knob("Gap", 4, 0, 30) },
+    cells: (w, h, k) => { const g = k.gap / 100 * w, s = (w - g) / 2; return [-1, 1].map((d, i) => ({ slot: "half", i: 0, n: 1, x: d * (s + g) / 2, y: 0, w: s, h, flip: d > 0 })); } },
+  Orbit: { slots: ["centre", "around"], knobs: { count: knob("Count", 6, 2, 20), heart: knob("Centre", 40, 10, 80), spin: knob("Spin", 0, -30, 30) },
+    cells: (w, h, k, t) => { const R = Math.min(w, h) / 2, c = R * 2 * k.heart / 100, band = R - c / 2, s = Math.min(band, TAU * (R - band / 2) / k.count) * .96, r = R - band / 2;
+      return [{ slot: "centre", i: 0, n: k.count + 1, x: 0, y: 0, w: c, h: c }, ...Array.from({ length: k.count }, (_, i) => { const a = i / k.count * TAU + t * k.spin / 60 * TAU / 6; return { slot: "around", i: i + 1, n: k.count + 1, x: Math.sin(a) * r, y: -Math.cos(a) * r, w: s, h: band * .98, turn: a }; })]; } },
+  Frame: { slots: ["edge", "middle"], knobs: { count: knob("A side", 6, 3, 12), gap: knob("Gap", 6, 0, 30) },
+    cells: (w, h, k) => { const s = Math.min(w, h) / k.count, nx = Math.max(2, Math.round(w / s)), ny = Math.max(2, Math.round(h / s)), sx = w / nx, sy = h / ny, out = [], g = 1 - k.gap / 100;
+      const put = (x, y, turn) => out.push({ slot: "edge", x, y, w: sx * g, h: sy * g, turn });
+      for (let i = 0; i < nx - 1; i++) put(-w / 2 + sx * (i + .5), -h / 2 + sy / 2, 0);
+      for (let i = 0; i < ny - 1; i++) put(w / 2 - sx / 2, -h / 2 + sy * (i + .5), TAU / 4);
+      for (let i = 0; i < nx - 1; i++) put(w / 2 - sx * (i + .5), h / 2 - sy / 2, TAU / 2);
+      for (let i = 0; i < ny - 1; i++) put(-w / 2 + sx / 2, h / 2 - sy * (i + .5), -TAU / 4);
+      out.forEach((c, i) => { c.i = i; c.n = out.length; });
+      return [...out, { slot: "middle", i: 0, n: 1, x: 0, y: 0, w: w - 2 * sx, h: h - 2 * sy }]; } },
+  Layers: { slots: ["back", "front"], knobs: {}, cells: (w, h) => ["back", "front"].map((slot) => ({ slot, i: 0, n: 1, x: 0, y: 0, w, h })) },
+};
+const SHAPES = ["circle", "ring", "petal", "star", "square", "bar", "glow"];
+const LIB = {
+  Eye: u("Layers", { back: u("Ring", { each: u("bar", {}, { size: .8, shift: 60 }) }, { count: 16, band: 20 }),
+    front: u("Layers", { back: u("circle", {}, { size: .62 }), front: u("Layers", { back: u("circle", {}, { size: .38, light: .22 }), front: u("circle", {}, { size: .13, shift: 60, light: .95 }) }) }) }),
+  Bloom: u("Orbit", { centre: u("circle", {}, { shift: 70 }), around: u("petal") }, { count: 8, heart: 30 }),
+  Pillar: u("Line", { odd: u("circle"), even: u("circle", {}, { size: .6, shift: 50 }) }, { count: 5, gap: 8, rule: 1 }),
+  Sun: u("Layers", { back: u("glow"), front: u("Orbit", { centre: u("circle"), around: u("bar", {}, { size: .55, shift: 30 }) }, { count: 12, heart: 52, spin: 3 }) }),
+  Moon: u("Layers", { back: u("ring"), front: u("circle", {}, { size: .45, shift: 40 }) }),
+  Triptych: u("Columns", { left: hole("side"), middle: hole("centre"), right: hole("side") }),
+  Medallion: u("Orbit", { centre: hole("heart"), around: hole("rim") }, { count: 12, heart: 58 }),
+  Window: u("Frame", { edge: hole("edge"), middle: u("Triptych", { side: hole("side"), centre: hole("centre") }, { size: .94 }) }, { count: 8 }),
+};
+const DESIGNS = [
+  ["Triptych", u("Triptych", { side: u("Pillar"), centre: u("Eye") }, { hue: 210, spread: 70 })],
+  ["Stained glass", u("Window", { edge: u("petal"), side: u("Pillar"), centre: u("Medallion", { rim: u("petal"), heart: u("Eye") }, { hue: 30, spread: 60 }) }, { hue: 280, spread: 160 })],
+  ["Orrery", u("Orbit", { centre: u("Sun", {}, { hue: 70 }), around: u("Orbit", { centre: u("Moon"), around: u("circle", {}, { size: .7 }) }, { count: 5, heart: 46, spin: -12 }) }, { count: 6, heart: 36, spin: 4, hue: 200, spread: 120 })],
+  ["Quilt", u("Grid", { odd: u("Bloom"), even: u("Eye") }, { count: 16, across: 4, rule: 1, hue: 330, spread: 150 })],
+  ["Mask", u("Rows", { top: u("Mirror", { half: u("Eye") }), middle: u("petal", {}, { hue: 350, size: .9 }), bottom: u("Line", { each: u("bar") }, { count: 9, gap: 10, size: .7 }) }, { hue: 160, spread: 50, wide: .8 })],
+  ["Frames in frames", u("Frame", { edge: u("circle"), middle: u("Frame", { edge: u("petal"), middle: u("Frame", { edge: u("star"), middle: u("Bloom") }, { count: 5, hue: 60 }) }, { count: 7, hue: 340 }) }, { count: 11, hue: 250, spread: 60 })],
+  ["Triptych of triptychs", u("Triptych", { side: u("Rows", { top: u("Bloom"), middle: u("Eye"), bottom: u("Bloom") }), centre: u("Triptych", { side: u("Pillar"), centre: u("Rows", { top: u("Moon"), middle: u("petal"), bottom: u("Moon") }) }, { hue: 40, spread: 60, size: .96 }) }, { hue: 280, spread: 100 })],
+  ["Choir", u("Line", { odd: u("Rows", { top: u("Moon"), middle: u("Pillar"), bottom: u("Bloom") }, { wide: 3.4 }), even: u("Rows", { top: u("Bloom"), middle: u("bar"), bottom: u("Moon") }, { wide: 3.4 }) }, { count: 6, gap: 3, rule: 1, hue: 190, spread: 150 })],
+  ["Rose window", u("Orbit", { centre: u("Medallion", { rim: u("star"), heart: u("Bloom") }, { hue: 50 }), around: u("Rows", { top: u("Moon"), middle: u("petal"), bottom: u("circle", {}, { size: .7 }) }, { wide: 2.2 }) }, { count: 10, heart: 46, hue: 200, spread: 220, spin: 1 })],
+  ["Galaxy", u("Spiral", { odd: u("Eye"), even: u("star") }, { count: 26, turns: 2.4, spin: 3, rule: 1, hue: 180, spread: 200 })],
+  ["Garland", u("Layers", { back: u("Ring", { odd: u("Bloom"), even: u("Pillar") }, { count: 12, band: 34, rule: 1, spread: 200 }), front: u("Triptych", { side: u("petal"), centre: u("Sun", {}, { hue: 60 }) }, { size: .5 }) }, { hue: 320 })],
+  ["Procession", u("Rows", { top: u("Line", { each: u("star") }, { count: 9 }), middle: u("Line", { first: u("petal"), between: u("Medallion", { rim: u("petal"), heart: u("Moon") }), last: u("petal") }, { count: 4, rule: 2 }), bottom: u("Line", { each: u("circle") }, { count: 9 }) }, { hue: 100, spread: 140, wide: 2.2 })],
+];
+
+const isLayout = (n) => Object.hasOwn(LAYOUTS, n), isShape = (n) => SHAPES.includes(n);
+/** A component's slots: a layout's own; else the holes left in it, once each. */
+function slotsOf(name, props = {}) {
+  if (isShape(name)) return [];
+  if (isLayout(name)) { const { slots } = LAYOUTS[name]; return typeof slots === "function" ? slots(props) : slots; }
+  const out = new Set(), walk = (n) => { if (!n) return; if (n.hole) return out.add(n.hole); for (const s of slotsOf(n.use, n.props)) walk(n.fill?.[s]); };
+  walk(LIB[name]);
+  return [...out];
+}
+const uses = (node, name) => !!node && !node.hole && (node.use === name || Object.values(node.fill ?? {}).some((n) => uses(n, name)) || (Object.hasOwn(LIB, node.use) && uses(LIB[node.use], name)));
+
+// ---- drawing: a thing in a box, with what is passed down to it
+const colour = (e, a = 1) => `oklch(${(.28 + .55 * e.light).toFixed(3)} ${(.16 * (1 - Math.abs(e.light - .6) * .7)).toFixed(3)} ${(((e.hue + e.shift) % 360) + 360) % 360} / ${a})`;
+const beatAt = (e) => { let v = 0; for (const b of e.beats) { const s = e.t - b - e.delay; if (s > 0 && s < 1.4) v = Math.max(v, Math.min(1, s / .07) * Math.exp(-s * 3.4)); } return v; };
+function shape(c, kind, w, h, e) {
+  const p = beatAt(e), s = Math.min(w, h) / 2 * e.size * (1 + .16 * p), E = { ...e, light: Math.min(1, e.light + (e.light > .4 ? .25 * p : 0)) };
+  c.fillStyle = c.strokeStyle = colour(E); c.beginPath();
+  if (kind === "glow") { const g = c.createRadialGradient(0, 0, 0, 0, 0, s * 1.3); g.addColorStop(0, colour(E, .55 + .4 * p)); g.addColorStop(1, colour(E, 0)); c.fillStyle = g; c.arc(0, 0, s * 1.3, 0, TAU); return c.fill(); }
+  if (kind === "circle") c.arc(0, 0, s * .94, 0, TAU);
+  if (kind === "ring") { c.lineWidth = Math.max(1, s * .13); c.arc(0, 0, s * .88, 0, TAU); return c.stroke(); }
+  if (kind === "square") c.roundRect(-s * .86, -s * .86, s * 1.72, s * 1.72, s * .3);
+  if (kind === "bar") { const H = h / 2 * e.size * (.82 + .18 * p), W = Math.min(w * .22, H * .5); c.roundRect(-W, -H, W * 2, H * 2, W); }
+  if (kind === "petal") { const H = Math.min(h / 2, s * 1.7) * .96, W = Math.min(w / 2, H * .62) * .94; c.moveTo(0, -H); c.bezierCurveTo(W * 1.25, -H * .25, W, H * .7, 0, H); c.bezierCurveTo(-W, H * .7, -W * 1.25, -H * .25, 0, -H); }
+  if (kind === "star") for (let i = 0; i < 10; i++) { const r = i % 2 ? s * .46 : s, a = i * TAU / 10; c.lineTo(Math.sin(a) * r, -Math.cos(a) * r); }
+  c.fill();
+}
+/** `at` is where a node is written, so a touch finds it; `held` what fills this component's holes, each with its own. */
+function draw(c, node, w, h, e, held, at, rec) {
+  if (node?.hole) { const f = held?.[node.hole]; if (!f) { if (at) rec?.(c, w, h, at, true); return gap(c, w, h); } if (f.at) rec?.(c, w, h, f.at, !f.node); return draw(c, f.node, w, h, e, f.held, f.at, rec); }
+  if (!node) return gap(c, w, h);
+  const p = node.props ?? {}, E = { ...e, size: 1, hue: p.hue ?? e.hue, spread: p.spread ?? 0, light: p.light ?? e.light, shift: e.shift + (p.shift ?? 0) }, size = p.size ?? 1;
+  if (isShape(node.use)) return shape(c, node.use, w, h, { ...E, size });
+  w *= size; h *= size;
+  if (!isLayout(node.use)) {
+    const inner = Object.fromEntries(slotsOf(node.use).map((s) => [s, { node: node.fill?.[s], held, at: at && [...at, s] }]));
+    // What a use sets for spreading is its outermost layout's to do.
+    const make = LIB[node.use];
+    return draw(c, p.spread === undefined ? make : { ...make, props: { ...make.props, spread: p.spread } }, w, h, E, inner, undefined, rec);
+  }
+  const L = LAYOUTS[node.use], k = Object.fromEntries(Object.entries(L.knobs).map(([key, s]) => [key, p[key] ?? s.d]));
+  for (const cell of L.cells(w, h, k, e.t, p)) {
+    if (cell.w <= .5 || cell.h <= .5) continue;
+    c.save(); c.translate(cell.x, cell.y); if (cell.turn) c.rotate(cell.turn); if (cell.flip) c.scale(-1, 1);
+    const child = node.fill?.[cell.slot], path = at && [...at, cell.slot], share = cell.n > 1 ? cell.i / (cell.n - 1) : 0;
+    if (path && !child?.hole) rec?.(c, cell.w, cell.h, path, !child);
+    draw(c, child, cell.w, cell.h, { ...E, shift: E.shift + E.spread * share, delay: e.delay + share * .45 }, held, path, rec);
+    c.restore();
+  }
+}
+let gaps = true;
+function gap(c, w, h) { if (!gaps) return; c.save(); c.strokeStyle = "#8f9bff99"; c.lineWidth = 1; c.setLineDash([4, 4]); c.strokeRect(-w / 2 + 1.5, -h / 2 + 1.5, w - 3, h - 3); c.restore(); }
+function paint(canvas, node, t, beats, held, rec, pad = .9) {
+  const r = Math.min(2, devicePixelRatio || 1), W = canvas.clientWidth, H = canvas.clientHeight; if (!W) return;
+  if (canvas.width !== Math.round(W * r)) { canvas.width = Math.round(W * r); canvas.height = Math.round(H * r); }
+  const c = canvas.getContext("2d"); c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, W, H); c.translate(W / 2, H / 2);
+  const s = Math.min(W, H) * pad;
+  draw(c, node, rec || pad > .9 ? Math.min(W * pad, s) : s, s, { hue: 235, shift: 0, light: .75, spread: 0, t, delay: 0, beats }, held, rec ? [] : undefined, rec && ((cx, w, h, at, empty) => rec(cx.getTransform(), w, h, at, empty, r)));
+}
+
+// ---- the editor
+let at = 1, root = DESIGNS[1][1], editing = null, path = [], picking = false, naming = false, beats = [], hits = [];
+const undo = [];
+const snap = () => JSON.stringify({ LIB, designs: DESIGNS.map((d) => d[1]), at, editing, path });
+function edit(fn, key) {
+  const top = undo.at(-1);
+  if (key === undefined || top?.key !== key) undo.push({ key, was: snap() });
+  fn(); if (editing) holes(LIB[editing]); show(key !== undefined);
+}
+/** In a component, what is left empty is a slot. */
+function holes(node, taken = new Set()) { for (const s of slotsOf(node.use, node.props)) { const n = node.fill[s]; if (!n) node.fill[s] = hole(s); else if (!n.hole) holes(n); } }
+const top = () => editing ? LIB[editing] : DESIGNS[at][1];
+const nodeAt = (p) => p.reduce((n, s) => n?.fill?.[s], top());
+const setAt = (p, node) => { if (!p.length) { if (editing) LIB[editing] = node; else DESIGNS[at][1] = node; } else (nodeAt(p.slice(0, -1)).fill ??= {})[p.at(-1)] = node; };
+/** A path's rule changed: each new slot takes what its first copy held. */
+function reruled(node, rule) {
+  const n = node.props.count ?? LAYOUTS[node.use].knobs.count.d, was = node.props.rule ?? 0, old = node.fill, fill = {};
+  for (let i = 0; i < n; i++) { const s = RULES[rule][2](i, n); if (!Object.hasOwn(fill, s)) fill[s] = clone(old[RULES[was][2](i, n)] ?? null); }
+  node.props.rule = rule; node.fill = fill;
+}
+const count = (name) => DESIGNS.filter((d) => uses(d[1], name)).length;
+const go = (p) => { path = p; picking = false; naming = false; show(); };
+
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const section = (title, ...kids) => el("div", {}, ...(title ? [el("div", { className: "h", textContent: title })] : []), ...kids);
+const thumbs = [];
+function chip(label, sub, node, onclick, cls = "") {
+  const cv = el("canvas"); thumbs.push([cv, node]);
+  const b = el("button", { className: `chip ${cls}`, onclick }, cv, el("span", { textContent: label }));
+  if (sub) b.append(el("small", { textContent: sub })); return b;
+}
+function inherited(key) { for (let k = path.length - 1; k >= 0; k--) { const n = nodeAt(path.slice(0, k)); if (n?.props?.[key] !== undefined) return [n.props[key], n.use]; } return [{ hue: 235, light: .75 }[key], editing ?? DESIGNS[at][0]]; }
+function slider(node, key, s, passes) {
+  const own = node.props?.[key], [from, who] = passes ? inherited(key) : [s.d], v = own ?? from;
+  const id = `k-${key}`, out = el("output", { textContent: +(+v).toFixed(2) });
+  const input = el("input", { type: "range", id, min: s.min, max: s.max, step: s.step, value: v, className: key === "hue" ? "hue" : "" });
+  const row = el("div", { className: `row${passes && own === undefined ? " from" : ""}` }, el("label", { htmlFor: id, textContent: s.label }), input);
+  if (!passes) row.append(out);
+  else if (own === undefined) row.append(el("span", { className: "src", textContent: `↑ ${who}` }));
+  else row.append(el("button", { className: "src", textContent: "own ×", title: `Back to ${who}'s`, onclick: () => edit(() => { delete node.props[key]; }) }));
+  input.oninput = () => { const fresh = passes && node.props?.[key] === undefined; edit(() => { (node.props ??= {})[key] = +input.value; }, `${path.join(".")}/${key}`); out.textContent = input.value; if (fresh) { row.classList.remove("from"); row.lastChild.textContent = "own"; } };
+  input.onchange = () => { undo.at(-1).key = "·"; show(); };
+  return row;
+}
+const HUE = knob("Colour", 235, 0, 360), SPREAD = knob("Spread", 0, -240, 240), SIZE = knob("Size", 1, .1, 1.3, .01), LIGHT = knob("Light", .75, .1, 1, .01);
+function describe(node) { if (!node || node.hole) return "empty"; const s = slotsOf(node.use, node.props).map((k) => node.fill?.[k]).filter((n) => n && !n.hole); return s.length ? s.map((n) => n.use).join(", ") : ""; }
+
+function show(light) {
+  const name = editing ?? DESIGNS[at][0], node = nodeAt(path);
+  $("name").textContent = name; $("undo").disabled = !undo.length;
+  document.querySelectorAll(".card").forEach((c, i) => c.classList.toggle("on", !editing && i === at));
+  if (light) return;
+  const crumbs = [el("button", { textContent: editing ? name : `${name}`, onclick: () => go([]) })];
+  path.forEach((s, i) => crumbs.push(el("i", { textContent: "›" }), el("button", { textContent: s, onclick: () => go(path.slice(0, i + 1)) })));
+  if (editing) crumbs.unshift(el("button", { textContent: `‹ ${DESIGNS[at][0]}`, onclick: () => { editing = null; go([]); } }), el("i", { textContent: "·" }));
+  $("crumbs").replaceChildren(...crumbs); $("crumbs").scrollLeft = 9999;
+  thumbs.length = 0;
+  const P = $("panel"), kids = [];
+  if (picking || !node || node.hole) {
+    const put = (use) => edit(() => {
+      const fill = {}, was = node && !node.hole ? Object.values(node.fill ?? {}).filter((n) => n && !n.hole) : [];
+      slotsOf(use).forEach((s, i) => { fill[s] = node?.fill?.[s] ?? was[i] ?? null; });
+      setAt(path, u(use, fill, node?.props?.hue === undefined ? {} : { hue: node.props.hue })); picking = false;
+    });
+    const ok = (n) => !editing || (n !== editing && !uses(LIB[n], editing));
+    const list = (names) => el("div", { className: "chips" }, ...names.map((n) => chip(n, slotsOf(n).join(", "), u(n), () => put(n))));
+    if (node?.hole) kids.push(section("Slot", el("b", { textContent: node.hole })));
+    kids.push(section("Components", list(Object.keys(LIB).filter(ok))), section("Paths", list(Object.keys(LAYOUTS).filter((n) => LAYOUTS[n].path))), section("Layouts", list(Object.keys(LAYOUTS).filter((n) => !LAYOUTS[n].path))), section("Shapes", list(SHAPES)));
+  } else {
+    const slots = slotsOf(node.use, node.props), own = Object.hasOwn(LIB, node.use);
+    const acts = el("div", { className: "acts" });
+    if (path.length || editing) acts.append(el("button", { className: "act", textContent: `${node.use} ⇄`, title: "Swap", onclick: () => { picking = true; show(); } }));
+    if (own) acts.append(el("button", { className: "act main", textContent: `Edit ${node.use} · ${count(node.use)} design${count(node.use) === 1 ? "" : "s"}`, onclick: () => { editing = node.use; go([]); } }));
+    if (slots.length && !own && !editing) acts.append(el("button", { className: "act", textContent: "Save as component", onclick: () => { naming = !naming; show(); } }));
+    if (path.length) acts.append(el("button", { className: "act", textContent: "Empty", onclick: () => edit(() => setAt(path, null)) }));
+    kids.push(acts);
+    if (naming) {
+      const input = el("input", { id: "own-name", placeholder: "Name", maxLength: 24 }); input.setAttribute("aria-label", "Name");
+      const f = el("form", {}, input, el("button", { className: "act main", textContent: "Save" }));
+      f.onsubmit = (ev) => { ev.preventDefault(); const n = input.value.trim(); if (!n || Object.hasOwn(LIB, n) || isLayout(n) || isShape(n)) { input.select(); return; } edit(() => { const made = clone(node); LIB[n] = made; const names = new Set(); const mark = (x) => { for (const s of slotsOf(x.use, x.props)) { if (!x.fill[s]) { let k = s; for (let q = 2; names.has(k); q++) k = `${s} ${q}`; names.add(k); x.fill[s] = hole(k); } else mark(x.fill[s]); } }; mark(made); const { hue, spread, size, light } = made.props; delete made.props.hue; delete made.props.light; delete made.props.size; delete made.props.spread; setAt(path, u(n, {}, JSON.parse(JSON.stringify({ hue, spread, size, light })))); naming = false; }); };
+      kids.push(f); setTimeout(() => input.focus({ preventScroll: true }));
+    }
+    if (slots.length) kids.push(section("Slots", el("div", { className: "chips" }, ...slots.map((s) => { const n = node.fill?.[s]; const empty = !n || n.hole; return chip(s, empty ? (n?.hole ? `slot: ${n.hole}` : "＋") : n.use, empty ? null : n, () => go([...path, s]), empty ? "empty" : ""); }))));
+    const L = LAYOUTS[node.use];
+    if (L?.path) kids.splice(kids.length - 1, 0, section("Rule", el("div", { className: "seg" }, ...RULES.map(([label], i) => { const b = el("button", { textContent: label, onclick: () => edit(() => reruled(node, i)) }); b.setAttribute("aria-pressed", (node.props.rule ?? 0) === i); return b; }))));
+    if (L && Object.keys(L.knobs).length) kids.push(section("Layout", ...Object.entries(L.knobs).map(([k, s]) => slider(node, k, s))));
+    kids.push(section("Properties", slider(node, "hue", HUE, true), slider(node, "light", LIGHT, true), ...(slots.length ? [slider(node, "spread", SPREAD)] : []), slider(node, "size", SIZE)));
+  }
+  P.replaceChildren(...kids); P.scrollTop = 0;
+  requestAnimationFrame(() => { for (const [cv, n] of thumbs) paint(cv, n, 1, []); });
+}
+$("undo").onclick = () => { const it = undo.pop(); if (!it) return; const s = JSON.parse(it.was); for (const k of Object.keys(LIB)) delete LIB[k]; Object.assign(LIB, s.LIB); s.designs.forEach((d, i) => { DESIGNS[i][1] = d; }); at = s.at; editing = s.editing; go(s.path); };
+const now = () => performance.now() / 1000;
+const strike = () => { beats = [...beats.slice(-3), now()]; };
+$("beat").onclick = strike;
+$("stage").onclick = (ev) => {
+  const b = $("stage").getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top;
+  const hit = hits.filter((q) => { const p = q.m.inverse().transformPoint(new DOMPoint(x * q.r, y * q.r)); return Math.abs(p.x) <= q.w / 2 && Math.abs(p.y) <= q.h / 2; }).at(-1);
+  if (hit) go(hit.at); else if (path.length) go(path.slice(0, -1)); else strike();
+};
+
+// ---- the designs
+const spell = (n) => n?.hole ? n.hole : !n ? "·" : slotsOf(n.use, n.props).length ? `${n.use}(${[...new Set(slotsOf(n.use, n.props).map((s) => spell(n.fill[s])))].join(", ")})` : n.use;
+const cards = DESIGNS.map(([name, node], i) => {
+  const cv = el("canvas"), line = el("span");
+  const b = el("button", { className: "card", onclick: () => { at = i; editing = null; go([]); if (innerWidth <= 1000) $("phone").scrollIntoView({ behavior: still ? "auto" : "smooth" }); } }, cv, el("b", { textContent: name }), line);
+  $("grid").append(b); return { cv, line, seen: true, said: "" };
+});
+const seen = new IntersectionObserver((list) => list.forEach((x) => { cards.find((c) => c.cv === x.target).seen = x.isIntersecting; }));
+cards.forEach((c) => seen.observe(c.cv));
+let last = 0;
+function frame() {
+  const t = still ? 1 : now();
+  hits = [];
+  const want = path.length + 1;
+  paint($("stage"), top(), t, still ? [] : [...beats, Math.floor(t / 3) * 3], undefined, (m, w, h, p, empty, r) => { if (p.length === want && path.every((s, i) => s === p[i])) hits.push({ m, w, h, at: p, empty, r }); if (path.length && p.length === path.length && path.every((s, i) => s === p[i])) hits.push({ m, w, h, at: p, r, self: true }); });
+  const c = $("stage").getContext("2d");
+  for (const q of hits) { c.setTransform(q.m); c.lineWidth = q.self ? 2 : 1; c.strokeStyle = q.self ? "#fff" : "#8f9bff88"; c.setLineDash(q.self ? [] : [4, 4]); c.strokeRect(-q.w / 2, -q.h / 2, q.w, q.h); c.setLineDash([]); }
+  hits = hits.filter((q) => !q.self);
+  cards.forEach((card, i) => { if (!card.seen) return; paint(card.cv, DESIGNS[i][1], t, still ? [] : [Math.floor((t + i * .37) / 3) * 3 - i * .37]); });
+  if (t - last > .5 || last === 0) { last = t; cards.forEach((card, i) => { const s = spell(DESIGNS[i][1]); if (s !== card.said) card.line.textContent = card.said = s; }); }
+  requestAnimationFrame(frame);
+}
+show(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
