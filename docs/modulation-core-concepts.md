@@ -248,7 +248,7 @@ Every node's output has a name and can be read from outside, in the same way as 
 > | Kind | Primitives |
 > |---|---|
 > | No memory | `constant`, `add`, `multiply`, `divide`, `clamp`, `compare`, `curve`, `mix`, `wave` |
-> | Memory | `age`, `latch`, `previous`, `history` (the last N event times), `recall` (seconds since one of them) |
+> | Memory | `age`, `latch`, `previous`, `delay` (a value some seconds ago), `history` (the last N event times), `recall` (seconds since one of them) |
 > | Structure | `group`: one phase at a time; phases are memoryless branches reading `@age` and `@from`; switches on a trigger or when a phase is done |
 >
 > Familiar behaviours are presets that write primitives: `gate`, `scale`, `transition`, `limitRate`, `oscillator`, `countWithin`, `adsr`, and the phase helpers `hold`, `ramp`, `wobble`.

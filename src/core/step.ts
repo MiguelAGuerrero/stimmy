@@ -3,7 +3,7 @@
 // `step` moves the patch forward by `dt` seconds: every node is evaluated in
 // order (see graph.ts), properties included, since each compiles to nodes that
 // sum its links over rest, apply its range, then its maximum rate. `previous`
-// nodes take their new values last, so during a step they all read the step
+// and `delay` nodes take their new values last, so during a step they all read the step
 // before.
 //
 // All memory is in a `State` value that the caller owns. It is plain data, and
@@ -11,6 +11,7 @@
 // randomness. A state saved as JSON and loaded again continues exactly as the
 // original would.
 
+import { delayed } from "./delay.ts";
 import { finiteInput, keepFinite } from "./finite.ts";
 import type { Patch } from "./link.ts";
 import { compile, evaluate, NEVER, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
@@ -38,8 +39,10 @@ export interface NodeState {
   limit?: number;
   /** Age nodes: whether the reset fired at the last step. */
   reset?: boolean;
-  /** Previous nodes: whether the value changed at the last step. */
+  /** Previous nodes: whether the value changed at the last step. Delay nodes: that, or whether it is still to. */
   changed?: boolean;
+  /** Delay nodes: what the value has been, each time it changed: time, value, time, value, oldest first (delay.ts). */
+  past?: number[];
   /** History nodes: when each remembered event happened, newest first, in seconds on `time`'s clock. */
   events?: number[];
   /** Groups only. */
@@ -81,6 +84,7 @@ function same(a: unknown, b: unknown): boolean {
 function copyOf(node: NodeState): NodeState {
   const copy = { ...node };
   if (node.events !== undefined) copy.events = [...node.events];
+  if (node.past !== undefined) copy.past = [...node.past];
   if (node.group !== undefined) copy.group = { ...node.group };
   return copy;
 }
@@ -122,6 +126,9 @@ export function createState(patch: Patch): State {
       entry.output = entry.age;
     } else if (node.op === "latch" || node.op === "previous") {
       entry.output = node.initial ?? 0;
+      entry.changed = false;
+    } else if (node.op === "delay") {
+      entry.past = [];
       entry.changed = false;
     } else if (node.op === "group") {
       entry.group = { phase: node.start, age: 0, from: 0, level: 0, holding: true };
@@ -239,6 +246,7 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
       if (get("when") !== 0) ns.output = keepFinite(get("value"), ns.output);
       break;
     case "previous":
+    case "delay":
       // Reads the last step; takes its new value at the end of this one.
       break;
     case "group":
@@ -305,10 +313,12 @@ export function referenceStep(
 
   for (const entry of program.order) stepNode(entry, state, inputs, dt);
   for (const entry of program.order) {
-    if (entry.node.op !== "previous") continue;
+    const node = entry.node;
+    if (node.op !== "previous" && node.op !== "delay") continue;
     const ns = state.nodes[entry.id]!;
-    const value = keepFinite(read(entry.sources.x!, state, inputs), ns.output);
-    ns.changed = value !== ns.output;
+    const now = keepFinite(read(entry.sources.x!, state, inputs), ns.output);
+    const value = node.op === "delay" ? delayed(ns.past!, state.time, dt, node.seconds, now) : now;
+    ns.changed = value !== ns.output || (ns.past?.length ?? 0) > 2;
     ns.output = value;
   }
 

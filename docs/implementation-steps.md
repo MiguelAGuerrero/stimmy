@@ -3175,7 +3175,7 @@ The `line` and `polygon` kinds had been drawn since step 102, by scenes written 
 - A line's glow is no longer cut at the edge of its square.
 - Holds instead keeps a line's length as the new shape's size, as it did a radius.
 
-Dragging the corners on the canvas came with the handles for every shape (step 229).
+Dragging the corners on the canvas came with the handles for every shape (step 230).
 
 Checked: type check, tests, build, bench (no steady difference beyond its noise). In Chromium at an emulated iPhone 13: a polygon and a line added to a new scene, a ring filled with rectangles, nine free shapes even, turned, dented and crossed, in Edit and in Play. Not tried on a real phone.
 
@@ -3205,7 +3205,17 @@ A card said what drives it twice, and the two could disagree: "nothing › turn"
 
 Checked: type check, tests, build. In Chromium at 390 and 320 points and on a desktop: a pulse's tap taken off and linked again, from its part and from the tray; made a drives, a hold added; six other expressions. Not tried on a real phone.
 
-### Step 229: a shape moved, stretched, turned and coloured where it is (the owner: "you can just expand the width, move them, drag them, scale them, turn them in place without having to go through a form"; "This also includes color"; "ensure that we can quickly link based on the handles that the canvas gives to the user")
+### Step 229: a state as a diagram (the owner: "In making state more digestible, it might be nice to have a state diagram")
+
+Each card in States (`web/ui/states.ts`) is a small state diagram: off and on as nodes, on called by the state's name (typed over to change it) and filled as far as it is on; an arrow each way that says what turns it ("steady", "4 taps", "quiet 3 s"). The node it is in is lit, and the arrow just taken lights and fades. An arrow touched opens what it waits for under the diagram, one at a time.
+
+An entity's states are apart from each other, each on or off, so each has its own diagram. Not yet: one machine of several states, with arrows drawn between any two.
+
+Also in, with nothing in the editor yet: **`delay`**, a primitive (`src/core/delay.ts`), a value as it was some seconds ago. No composition gave this: `history` keeps times, not values. It keeps a value only as it changes, so a still one costs nothing and the page can rest; a loop may pass through it, as through `previous`.
+
+Checked: type check, tests (`test/delay.test.ts`; the compiled engine and lanes held to the reference on it), build, bench. In Chromium at 390 and 320 points: two states, their arrows opened and changed, turned on by taps and off by quiet. Not tried on a real phone.
+
+### Step 230: a shape moved, stretched, turned and coloured where it is (the owner: "you can just expand the width, move them, drag them, scale them, turn them in place without having to go through a form"; "This also includes color"; "ensure that we can quickly link based on the handles that the canvas gives to the user")
 
 What is chosen in Edit has a box with handles, as in a photo editor:
 

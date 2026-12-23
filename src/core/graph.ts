@@ -107,6 +107,11 @@ export type Node =
   /** `x` as it was at the end of the last step. */
   | { readonly op: "previous"; readonly x: Ref; readonly initial?: number }
   /**
+   * `x` as it was `seconds` ago, as `previous` is a step ago: a loop may pass
+   * through it. Before it has gone that long, `x` as it first was.
+   */
+  | { readonly op: "delay"; readonly x: Ref; readonly seconds: number }
+  /**
    * Remembers when its last `size` events happened: the steps on which `when`
    * was non-zero, newest first, on the patch's own clock. Its value is how many
    * it holds, from 0 up to `size`. Older events are forgotten.
@@ -252,6 +257,7 @@ function refsOf(node: Node): Record<string, Ref> {
     case "curve":
     case "wave":
     case "previous":
+    case "delay":
       return { x: node.x };
     case "mix":
       return { a: node.a, b: node.b, t: node.t };
@@ -543,7 +549,7 @@ export function compile(patch: Patch): Compiled {
       if (source.kind === "node") deps.push(source.id);
       if (source.kind === "phase") deps.push(source.group);
     };
-    if (node.op !== "previous") Object.values(sources).forEach(reads);
+    if (node.op !== "previous" && node.op !== "delay") Object.values(sources).forEach(reads);
     if (entry.group !== undefined) {
       for (const phase of entry.group.phases.values()) {
         for (const step of phase.steps) Object.values(step.sources).forEach(reads);

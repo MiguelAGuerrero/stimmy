@@ -17,6 +17,7 @@
 // entries are updated in place and never replaced, as step.ts says, so the
 // binding holds until the State's `nodes` object or the patch changes.
 
+import { delayed } from "./delay.ts";
 import { finiteInput, keepFinite } from "./finite.ts";
 import { CURVES, MATHS, NEVER, SHAPES, type Compiled, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
 import type { GroupState, LinkState, NodeState, State } from "./step.ts";
@@ -50,7 +51,7 @@ export interface Runner {
   readonly clock: Clock;
   readonly run: readonly Run[];
   /** Previous nodes, which take their new values last. */
-  readonly previous: readonly { readonly ns: NodeState; readonly x: Cell }[];
+  readonly previous: readonly { readonly ns: NodeState; readonly x: Cell; /** Delay nodes: how long ago. */ readonly seconds?: number }[];
   readonly links: readonly { readonly view: LinkState; readonly from: NodeState }[];
   readonly properties: readonly { readonly name: string; readonly wanted: Cell; readonly ns: NodeState }[];
 }
@@ -136,6 +137,9 @@ function bind(program: Compiled, state: State): Runner {
       }
       case "previous":
         previous.push({ ns, x: cell("x") });
+        break;
+      case "delay":
+        previous.push({ ns, x: cell("x"), seconds: node.seconds });
         break;
       case "group":
         run.push(bindGroup(entry, ns, outer, clock));
@@ -344,9 +348,10 @@ export function runStep(runner: Runner, state: State, inputs: Readonly<Record<st
   for (let i = 0; i < run.length; i++) run[i]!();
   const previous = runner.previous;
   for (let i = 0; i < previous.length; i++) {
-    const { ns, x } = previous[i]!;
-    const value = keepFinite(x.output, ns.output);
-    ns.changed = value !== ns.output;
+    const { ns, x, seconds } = previous[i]!;
+    const now = keepFinite(x.output, ns.output);
+    const value = seconds === undefined ? now : delayed(ns.past!, state.time, dt, seconds, now);
+    ns.changed = value !== ns.output || (seconds !== undefined && ns.past!.length > 2);
     ns.output = value;
   }
   const links = runner.links;

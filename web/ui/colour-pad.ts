@@ -1,5 +1,5 @@
 // The colour pad: a shape's colour changed on the scene, beside the shape
-// (docs/implementation-steps.md, step 229). One field, hue across and lightness
+// (docs/implementation-steps.md, step 230). One field, hue across and lightness
 // down, and under it a strip for how vivid. A finger on either shows the
 // colour as it goes; the edit is made on letting go. A touch outside closes it.
 

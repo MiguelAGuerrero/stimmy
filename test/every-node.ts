@@ -38,6 +38,7 @@ export function everyNode(k = 2): Patch {
       held: { op: "latch", value: "since", when: "lt", initial: 0.3 },
       last: { op: "previous", x: "blend", initial: 0.1 },
       echo: { op: "previous", x: "mood=on" },
+      late: { op: "delay", x: "blend", seconds: 0.3 },
       taps: { op: "history", when: "gt", size: 3 },
       latest: { op: "recall", from: "taps", index: 0, limit: 4 },
       older: { op: "recall", from: "taps", index: 2 },
