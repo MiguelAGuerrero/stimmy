@@ -3483,6 +3483,14 @@ Not yet: undo for the sounds and tempo of a scene.
 
 Checked: type check, tests (each built-in scene copied, read back and played the same; everything in each duplicated), build; on an emulated phone and a desktop: an edit, undo, redo, the keys, a reload, the built-in scene unchanged, Duplicate in Circle and Garden, and all 11 scenes touched and played with nothing copied. Not tried on a real phone.
 
+### Step 256: one drawer for every tab, and a phone on its side (from the UI audit)
+
+- **One size.** Every drawer on a phone is `--drawer` tall, the focus bar's 224 px: the Sounds, the Inspector and the Timeline were 45% of the screen, so the edge jumped 76 px between Scene and Sounds. The scene ends where the drawer begins whichever is open, so the canvas, its zoom and its tools stay as they are.
+- **On its side.** The drawer and its tabs are a column at the right (`--side`), and the scene has the height beside it: 420 by 294 on an iPhone 13, from 750 by 84; 268 by 272 on an iPhone SE, from 568 by 72. A drawer beside the scene covers none of it (`covering` in `web/ui/shell.ts`). Play is as it was.
+- The canvas's column no longer stands over the Graph on a phone.
+
+Checked: type check, tests, build; on emulated phones upright and on their side (390 and 320 px wide): Scene, a part, All, Layers, Sounds, an open sound, Timeline, Graph and Play, and turned with a part chosen; a desktop. Not tried on a real phone, so not with a real notch.
+
 ## Not built yet, or open
 
 | Item | Status |

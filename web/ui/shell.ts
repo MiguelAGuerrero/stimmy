@@ -6,7 +6,7 @@
 //             and a dock along the bottom with its own tabs. The splits
 //             between them can be dragged.
 //   phone     the Scene view under a top bar, and a tab bar along the bottom.
-//             A tab opens its panel as a drawer over the lower half of the
+//             A tab opens its panel as a drawer over the foot of the
 //             scene, which stays visible and touchable above it.
 //   debug     the Graph and the Timeline open from the Inspector's Debug
 //             section, not from tabs of their own (step 206). On a desktop each
@@ -44,7 +44,7 @@ export interface Shell {
   readonly mode: Mode;
   /** Whether a panel is on screen now. */
   showing(panel: Panel): boolean;
-  /** The part of the screen a drawer covers over the scene, if one is open (phones only). */
+  /** The part of the screen a drawer covers over the scene, if one is open (phones only): none of it, at its foot, where the drawer is beside the scene. */
   covering(): DOMRect | undefined;
   setMode(mode: Mode): void;
   /** On a phone, open a panel's drawer, or, with null, put it away: back to the scene. On a larger screen, only the Sounds' tab. */
@@ -336,7 +336,9 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       const holder = panel(isDock(drawer) ? "dock" : drawer);
       const box = (holder.querySelector<HTMLElement>("[data-covers]") ?? holder).getBoundingClientRect();
       // A drawer put away (a sound previewing over the whole scene) covers nothing.
-      return box.height === 0 ? undefined : box;
+      if (box.height === 0) return undefined;
+      // Beside the scene (a phone on its side), it is open and covers nothing: its top is the screen's foot.
+      return box.left > 0 ? new DOMRect(box.left, window.innerHeight, box.width, 0) : box;
     },
     open(next) {
       // On a larger screen the Sounds are a tab of the dock.

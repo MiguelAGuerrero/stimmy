@@ -55,7 +55,9 @@
       #console button, .selectable button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
       button { font: inherit; color: inherit; }
       [hidden] { display: none !important; }
-      :root { --top: calc(48px + env(safe-area-inset-top)); --tabbar: calc(56px + env(safe-area-inset-bottom)); --line: #23263a; --panel: #0d0d15; }
+      :root { --top: calc(48px + env(safe-area-inset-top)); --tabbar: calc(56px + env(safe-area-inset-bottom)); --line: #23263a; --panel: #0d0d15;
+        /* A phone's drawer, the same for every tab: the scene over it never changes size. */
+        --drawer: min(224px, 45vh); }
       /* The grid (docs/mockups/ui-cleanup.html): every gap, padding and row height a multiple
          of 4, most of 8; a row a finger taps is 44 px. Four type sizes, two radii. */
       :root { --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --row: 44px; --r1: 6px; --r2: 10px;
@@ -211,7 +213,7 @@
       .canvas-choice-row .canvas-action:disabled { opacity: 0.3; }
       .canvas-choice-row .part-name { flex: 1 1 auto; min-width: 0; height: 40px; box-sizing: border-box; font-size: 16px; }
       /* The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): under the scene in Edit, only what is on what was touched. */
-      .focus-bar { flex: none; box-sizing: border-box; height: min(224px, 45vh); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
+      .focus-bar { flex: none; box-sizing: border-box; height: var(--drawer); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
       /* One size whatever is on it, so the scene over it never moves: three rows of values, or one with its motion, and the scene has the rest, more of it on a taller screen. */
       .focus-bar[hidden] { display: none; }
       body[data-mode="play"] .focus-bar { display: none; }
@@ -580,7 +582,7 @@
         #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; }
         #centre { position: fixed; top: var(--top); bottom: var(--tabbar); left: 0; right: 0; }
         #centre > .tabs, .split, #dock > .tabs, .transport .tempo, .transport .frame-time { display: none; }
-        #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; height: 45vh; border: 0;
+        #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; box-sizing: border-box; height: var(--drawer); border: 0;
           border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); background: var(--panel); }
         .panel .body { padding-left: calc(var(--s4) + env(safe-area-inset-left)); padding-right: calc(var(--s4) + env(safe-area-inset-right)); }
         #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; box-sizing: border-box; height: var(--tabbar);
@@ -588,6 +590,23 @@
         #tabbar button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; font-size: 11px; background: none; border: 0; border-top: 2px solid transparent; color: var(--faint); }
         #tabbar button svg.icon { width: 20px; height: 20px; }
         #tabbar button.open { border-top-color: var(--accent); color: var(--text); }
+      }
+      /* The Graph stands over the scene there, and what is on the scene goes with it. */
+      @media (max-width: 799px), (max-height: 500px) { #centre:has(#patch:not([hidden])) .canvas-actions { display: none; } }
+      /* The scene ends where the drawer begins, whichever it is. */
+      @media (max-width: 799px) and (min-height: 501px) {
+        body:not([data-mode="play"], [data-preview], [data-sound-open]):has(:is(#inspectorDock, #dock):not([hidden])) #centre { bottom: calc(var(--tabbar) + var(--drawer)); }
+      }
+      /* A phone on its side: the drawer and its tabs are a column at the right, and the scene has the whole height beside it. */
+      @media (max-height: 500px) {
+        :root { --tabbar: calc(44px + env(safe-area-inset-bottom)); --side: calc(clamp(300px, 44vw, 380px) + env(safe-area-inset-right)); }
+        body:not([data-mode="play"], [data-preview], :has(#patch:not([hidden]))) #centre { left: env(safe-area-inset-left); right: var(--side); bottom: env(safe-area-inset-bottom); }
+        #inspectorDock, #dock, .focus-bar { position: fixed; left: auto; right: 0; top: var(--top); bottom: var(--tabbar); width: var(--side); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+        .focus-bar { padding-right: calc(12px + env(safe-area-inset-right)); }
+        :is(#inspectorDock, #dock) > .body { padding-left: var(--s4); }
+        #tabbar { left: auto; width: var(--side); padding-left: 0; border-left: 1px solid var(--line); }
+        #tabbar button { flex-direction: row; gap: 8px; }
+        body:has(#patch:not([hidden])) #tabbar { width: 100%; border-left: 0; }
       }
       /* Play: the scene alone. */
       body[data-mode="play"] #centre { position: fixed; inset: 0; }
@@ -1963,7 +1982,7 @@
         .sounds[data-open] { position: fixed; inset: 0; z-index: 20; background: var(--panel);
           padding: env(safe-area-inset-top) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); }
         .sounds[data-open] .clip-top { display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0 -12px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
-        .sounds .clip-top .preview { margin-left: 4px; min-height: 40px; flex: none; }
+        .sounds .clip-top .preview { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; min-height: 40px; flex: none; }
         /* In the drawer, only the list: a sound is edited full-screen. */
         .sounds:not([data-open]) > .clip { display: none !important; }
         .sounds[data-open] .clip-body { padding: 8px 0 calc(10px + env(safe-area-inset-bottom)); }
