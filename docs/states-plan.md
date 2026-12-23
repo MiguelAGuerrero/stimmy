@@ -1,0 +1,37 @@
+# States as one diagram
+
+Simple rules that make complex behaviour, with states as the vehicle: the owner's direction, worked out over several mockups (the approved one is `docs/mockups/group-states.html`) and built in step 334. The engine's half is `src/scene/chart.ts`; the editor's is `web/ui/state-chart.ts`, with its edits in `web/ui/chart-edits.ts`.
+
+## The model
+
+- A thing has at most one **chart** (`charts` in its definition), by what it is on: a component, a group (its path), or the whole entity. A chart is states, the arrows between them, and values of its own.
+- A state may be **inside** another, one deep. In a group, the outermost states are the group's and each copy is in one of those inside them by itself. The group is the shared store the copies read and write; nothing else is shared.
+- An arrow is taken when what it **reads** is over or under a line: any of its readings, or all. It never names an event. A tap is an input that rises; *let be a while* is a tap's memory (`tapRecent`) falling under a line; a size, a turn, a state, the time in this state and a value are read the same way.
+- A **selector** says whose value is read: this one, its group, the previous, the next, the nearest, the others, or (for the group) its copies. Where it finds several, the most, the average or the least of theirs. It may be read as it was up to two seconds ago, which is what makes a wave travel.
+- A **value** of the chart, from 0 to 1, is filled or drained by the states that say so, by so much a second. In a group it is the group's (every copy adds to it) or each copy's own.
+- What a state **moves** is a motion like any other, `follows` played by how far on the state is (`shareRef`). It is listed under Motions. Its amount may be by a reading too: size, by the nearest one's size.
+- An arrow **takes** so many seconds: the states it joins cross over at that pace, from wherever they are, so an interrupted change turns round without a jump.
+
+Everything is read as it was a step ago, or longer, so charts that read one another have no order and no loops.
+
+## In the editor
+
+The States view of whatever is chosen. At rest it is the diagram alone, with a pad for each copy to play it. An arrow is drawn by dragging the plus on a state to another, or to nowhere for a new one; a state dragged into another is inside it. An arrow opens on its last ten seconds: what it reads against its line, the states it was in under it, and where the arrow was taken; the line is dragged, the strip looks back. A low drawer shows what is open alone, the trail saying which.
+
+Nothing in it is a new sort of link: the picker is the same for an arrow and for what a state's amount is by.
+
+States made before (the library's `state`, and machines written in an entity's nodes) stay as cards under the diagram, and work as they did.
+
+## What it costs
+
+A step with a chart on a group: 7 copies 0.03 ms, 60 copies 0.17 ms, 300 copies 1.8 ms, measured in Node on a server, not on a phone.
+
+## Not built
+
+- Selectors that are worked out as it runs: the biggest, or the nearest where copies move. Nearest is by where the layout puts them.
+- Reading a separate entity. Entities still see each other through events only.
+- A curve per arrow (an overshoot, a bounce). Every change eases.
+- Changes that are not numbers do not cross over: how many copies, which layout, a swapped shape, a blend.
+- A chart saved with a component of one's own: Save as component leaves it behind.
+- A copy of a shape (Duplicate) follows the states of the one it was made from, rather than having its own.
+- Groups nested in a group: the copies of the outermost are the ones with states.

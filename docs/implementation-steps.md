@@ -4188,6 +4188,17 @@ Not yet: opening a different scene in the same page, which needs the editor to s
 
 Checked: type check, tests, build. On an emulated iPhone 13: out of Hum and in again with its sound stopped and on again, the clock still while away, twenty times over with no GPU context left behind, the browser's back and forward, another scene, a new scene, one deleted and undone; no page errors. Not tried on a real phone.
 
+### Step 334: states as one diagram that reads any value, through selectors (the owner: "build the state diagram")
+
+The owner wanted simple rules that create complex interactions, with states as the vehicle: state diagrams and transitions, an inspector for each transition, transitions that read inputs and current values rather than events, and selectors that resolve to a component whose values can be read. Built as `docs/mockups/group-states.html` showed; the model, its limits and its cost are in `docs/states-plan.md`.
+
+- **The engine** (`src/scene/chart.ts`): `charts` in a definition, compiled to nodes there were before (group nodes, comparisons, sums, delays), so no new primitive. States one inside another, a group's and each copy's own; arrows read any property, input, memory, state, time or value of the chart, of this copy, its group, the previous, next, nearest, others or all copies, now or up to two seconds ago. Each arrow takes its own time, and what states move crosses over at that pace.
+- **The States view** (`web/ui/state-chart.ts`): the diagram drawn on by dragging, a pad for each copy, an arrow's last ten seconds with its line and the states under it, one picker for whose value and which, and what each state moves and fills. ＋ State there now starts a diagram; states made before stay as cards under it.
+- **Kept whole** (`web/ui/chart-edits.ts`): a shape renamed is renamed in the charts, and one removed takes its states and what others read of it.
+- Not done: see the end of `docs/states-plan.md`. The main ones are a selector for the biggest, a curve per arrow, and a chart kept by Save as component.
+
+Checked: type check, tests (`test/chart.test.ts`, `test/chart-edits.test.ts`), build, bench; on an emulated phone (390 by 780 and 320 by 568) a diagram made from nothing by dragging, an arrow read, its line dragged and looked back on, a size moved and moved by the nearest one's, undo; and in Play one tap sent through a row of seven as a wave that dies out. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
@@ -4201,7 +4212,7 @@ Checked: type check, tests, build. On an emulated iPhone 13: out of Hum and in a
 | Property *set* and *push* inputs; spring response; wrapping ranges | *Set* is a link that mixes toward a value at full weight (step 64), and a blend of its own that mappings use (step 97); a mapping's *nudge* pushes. Spring and wrapping are not built |
 | Mappings: snap to the beat, feeds as mappings, parameters as macros, one sound only (docs/mappings-plan.md) | Mappings with set, nudge, toggle and hold built (step 97); these are not |
 | Operators: accumulate with decay and cap (built as the expression `accumulates`, step 186), rate of change, maximum and minimum, compare with separate on and off levels (hysteresis) | The rest not built. Hysteresis would steady the red derivation near its threshold |
-| Component states | First one built (the swing behaviour's `amount`: calm, excited, settle), readable anywhere as `"excitement.amount=excited"` (step 88) |
+| Component states | First one built (the swing behaviour's `amount`: calm, excited, settle), readable anywhere as `"excitement.amount=excited"` (step 88). Drawn as a diagram of one's own (step 334). Open: docs/states-plan.md, Not built |
 | A formula node: text such as `radius / 80 - 1` that compiles to primitives | Formulas are parsed and worked out once for arrangements (step 161, `src/scene/formula.ts`); those that read a linked knob compile to primitives (step 196). Not yet: one typed in by hand as a node |
 | A property schema derived from the renderer's shapes | Built as component kinds (step 62): each kind lists its typed properties. Not yet: the engine refusing a link between types that do not fit |
 | Compound shapes | Several components per entity, each drawn (step 62). A smooth union of shapes is still deferred |
