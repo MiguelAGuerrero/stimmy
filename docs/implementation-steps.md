@@ -3609,6 +3609,12 @@ A group's level stacked four unrelated rows: its blend, opacity and tools, a yel
 
 Checked: type check, tests, build; on an emulated iPhone 13: a new ring's level, its Layer and Layout, a rule picked and its two empty rows filled from, a blend picked in Garden, a mask in Circle; the drawer the same height throughout. Not tried on a real phone.
 
+### Step 272: the picture cards flat, and in the middle (the owner: "the buttons here should be centered aligned"; "I'm not sure if I like the use of the gradients here because nothing else in the app uses it")
+
+The cards for a scene with no sounds have the app's own surface and border, no gradient, glow or tinted edge; only the drawings keep their colours. In the Sounds panel they stand in the middle, the same room above as below, as they did on the pad in Play. The note that sounds may be cleared stands over the panel there, so it does not push them down.
+
+Checked: type check, tests, build; on emulated phones upright and on their side, and a desktop, the room round them measured. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
