@@ -35,7 +35,7 @@ export function createInset(stage: THREE.Scene, behind?: { readonly dim: number 
   const camera = new THREE.OrthographicCamera();
   camera.position.z = 1;
   const target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
-  const material = new THREE.MeshBasicNodeMaterial({ map: target.texture, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NoBlending });
+  const material = new THREE.MeshBasicNodeMaterial({ map: target.texture, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NoBlending, side: THREE.DoubleSide });
   const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
   card.frustumCulled = false;
   let layers: Layers | undefined;
@@ -60,7 +60,8 @@ export function createInset(stage: THREE.Scene, behind?: { readonly dim: number 
       renderer.setRenderTarget(null);
       softness.value = was;
       card.position.set(at.left + at.width / 2, -at.top - at.height / 2, 0);
-      card.scale.set(at.width, at.height, 1);
+      // A picture drawn into a target comes back upside down: turned over as it is laid on.
+      card.scale.set(at.width, -at.height, 1);
       card.visible = true;
       lit.left = Math.min(lit.left, at.left);
       lit.right = Math.max(lit.right, at.left + at.width);
