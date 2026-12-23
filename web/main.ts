@@ -23,6 +23,7 @@ import { createHand } from "./ui/hand.ts";
 import { decorateIcons, icon } from "./ui/icons.ts";
 import { withReach } from "./ui/reach.ts";
 import { HOLD_AFTER, attachGestures, startDrag } from "./ui/gestures.ts";
+import { attachSurfaces } from "./ui/surfaces.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { attachTransport, clock } from "./ui/transport.ts";
@@ -93,6 +94,8 @@ for (const type of ["gesturestart", "gesturechange", "gestureend"]) document.add
 document.addEventListener("touchmove", (event) => {
   if (event.touches.length > 1) event.preventDefault();
 }, { passive: false });
+
+attachSurfaces();
 
 // The page itself never scrolls: its panels do. iOS scrolls it anyway to show
 // a field above the keyboard, and can leave it scrolled when the keyboard

@@ -53,4 +53,6 @@ The five things a touch bends are close to those of [expressive keyboards](https
 
 **As built** (step 314): one voice on each shape, group or scene, assigned a sound in a field; tried by made gestures, by each part alone, and by touching the shape while its Voice view is open; a shape a layout holds can have one.
 
+**As built** (step 316): at most forty steps sound together, and the oldest makes room for a new one; a step cut off is stopped, not only turned down.
+
 Not decided: whether a group's copies take a step each.

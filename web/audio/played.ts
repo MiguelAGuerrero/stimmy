@@ -88,6 +88,8 @@ const clamp = (v: number, min: number, max: number) => (Number.isFinite(v) ? Mat
 const TONE_RATE = 44100;
 /** Seconds a tap waits for sound to be allowed, at most: later than that, it is not what was played. */
 const EARLY = 1;
+/** Seconds until a sound that could not be read is tried again. */
+const AGAIN = 2;
 const TONE = { attack: 0.8, release: 0.88, end: 2.4 };
 /** A tone with the parts a sound has: it swells, strikes and rings away, at ROOT. */
 export function toneSamples(wave: (typeof WAVES)[number]): Float32Array<ArrayBuffer> {
@@ -136,6 +138,27 @@ export function groundOf(channels: readonly Float32Array[], rate: number, part: 
 
 const wanting: Ground = { part: { start: 0, end: 1 }, phases: { attack: 0, release: 0.1 }, peak: () => 1 };
 
+/** One step on the audio clock: until when, and its own gain, to end it sooner. */
+interface Note {
+  readonly node: AudioBufferSourceNode;
+  readonly gain: GainNode;
+  readonly into: GainNode;
+  readonly ends: number;
+}
+/** End a note over `over` seconds: stopped, not only turned down, so that nothing unheard goes on being played. */
+function cut({ node, gain }: Note, t: number, over: number): void {
+  gain.gain.setValueAtTime(1, t);
+  gain.gain.linearRampToValueAtTime(0, t + over);
+  node.stop(t + over);
+}
+
+/** A sound as it is read: what of it is ready, and when it could not be read, to try again. */
+interface Reading {
+  readonly key: object;
+  loaded?: Loaded;
+  failed?: number;
+}
+
 interface Voice {
   readonly performer: Performer;
   now: VoiceNow;
@@ -143,9 +166,9 @@ interface Voice {
   /** What it plays, to tell a change by. */
   written: string;
   /** Its nodes, on the audio they were made on. */
-  nodes?: { readonly ctx: AudioContext; readonly filter: BiquadFilterNode; readonly out: GainNode; readonly slots: Map<Slot, GainNode>; readonly wobble: OscillatorNode; readonly depth: GainNode };
+  nodes?: { readonly ctx: AudioContext; readonly filter: BiquadFilterNode; readonly out: GainNode; readonly slots: Map<Slot, GainNode>; readonly wobble: OscillatorNode; readonly depth: GainNode; /** What each of its settings was last set to. */ readonly set: Map<AudioParam, number> };
   steps: VoiceStep[];
-  /** The last touch that landed before sound was allowed, and when, on the page's clock. */
+  /** The last touch that landed before sound was allowed, or its sound was read, and when, on the page's clock. */
   early?: { readonly at: number; readonly touch: Touch };
   level: number;
   read: number;
@@ -159,7 +182,8 @@ function shapedBy(own: Readonly<Record<string, number>>): Shaped {
 export function createPlayedVoices(current: () => AudioContext | undefined, sounds: VoiceSounds, period: () => number): PlayedVoices {
   const voices = new Map<string, Voice>();
   let timer: ReturnType<typeof setInterval> | undefined;
-  let sounding = 0;
+  /** What sounds or is about to, oldest first. */
+  let sounding: Note[] = [];
   /** Which clock steps are on: the audio's while it runs, else the page's. */
   let on: AudioContext | undefined;
   const clock = () => {
@@ -182,7 +206,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
   };
 
   const tones = new Map<number, Loaded>();
-  const kept = new Map<string, { key: object; loaded?: Loaded; failed?: true }>();
+  const kept = new Map<string, Reading>();
   const loadedOf = (sound: string | undefined, wave = 1): Loaded | undefined => {
     if (sound === undefined) {
       const which = Math.round(clamp(wave, 0, WAVES.length - 1));
@@ -201,14 +225,25 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       return undefined;
     }
     let it = kept.get(sound);
-    if (it?.key !== found.key) {
+    if (it?.key !== found.key || (it.failed !== undefined && performance.now() / 1000 - it.failed > AGAIN)) {
       // Until it is read as it is now, it plays as it was.
-      const fresh: { key: object; loaded?: Loaded; failed?: true } = { key: found.key, ...(it?.loaded === undefined ? {} : { loaded: it.loaded }) };
+      const fresh: Reading = { key: found.key, ...(it?.loaded === undefined ? {} : { loaded: it.loaded }) };
       kept.set(sound, (it = fresh));
       found.load().then(({ buffer, part, phases, gain }) => {
         const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
         fresh.loaded = { source: sourceOf(buffer), gain, ground: groundOf(channels, buffer.sampleRate, part, phases) };
-      }).catch(() => (fresh.failed = true));
+        // Touched while it was being read: heard now, unless that is too long ago.
+        const page = performance.now() / 1000;
+        for (const voice of voices.values()) {
+          const { early } = voice;
+          if (voice.now.play.sound !== sound || early === undefined || on === undefined) continue;
+          delete voice.early;
+          if (voice.owners.size === 0 && page - early.at > EARLY) continue;
+          voice.performer.down(on.currentTime, early.touch);
+          if (voice.owners.size === 0) voice.performer.lift(on.currentTime);
+        }
+        wake();
+      }).catch(() => (fresh.failed = performance.now() / 1000));
     }
     return it.loaded;
   };
@@ -224,7 +259,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     depth.gain.value = 0;
     wobble.connect(depth);
     wobble.start();
-    voice.nodes = { ctx, filter, out, slots: new Map(), wobble, depth };
+    voice.nodes = { ctx, filter, out, slots: new Map(), wobble, depth, set: new Map() };
     heard(voice, 0);
     return voice.nodes;
   };
@@ -233,7 +268,13 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     const { nodes, now: { own } } = voice;
     if (nodes === undefined || nodes.ctx.state === "closed") return;
     const bright = own.bright ?? 12000;
-    const set = (param: AudioParam, value: number) => (glide === 0 ? void (param.value = value) : void param.setTargetAtTime(value, nodes.ctx.currentTime, glide));
+    // Only when it changes: set every frame, each would leave the audio thousands of changes to go through.
+    const set = (param: AudioParam, value: number) => {
+      if (nodes.set.get(param) === value) return;
+      nodes.set.set(param, value);
+      if (glide === 0) param.value = value;
+      else param.setTargetAtTime(value, nodes.ctx.currentTime, glide);
+    };
     set(nodes.out.gain, clamp(own.level ?? 0, 0, 1) * LOUDEST);
     // At its brightest it takes nothing off: the sound as it is.
     set(nodes.filter.frequency, bright >= 11900 ? Math.min(20000, nodes.ctx.sampleRate / 2) : clamp(bright, 20, 20000));
@@ -250,6 +291,8 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     group.gain.setValueAtTime(1, t);
     group.gain.linearRampToValueAtTime(0, t + over);
     setTimeout(() => group.disconnect(), over * 1000 + 80);
+    for (const note of sounding) if (note.into === group) cut(note, t, over);
+    sounding = sounding.filter((note) => note.into !== group);
     // What was still to come, or is cut short, is not told of.
     voice.steps = voice.steps.filter((step) => step.slot !== slot || step.at <= t).map((step) => (step.slot === slot && step.at + step.lasts > t + over ? { ...step, lasts: Math.max(0.01, t + over - step.at) } : step));
   };
@@ -281,28 +324,33 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       if (on === undefined) continue;
       const nodes = nodesOf(voice, on);
       for (const step of steps) {
-        if (sounding >= MOST_SOUNDING) break;
+        // The oldest makes room: what is played now is always heard.
+        sounding = sounding.filter((note) => note.ends > on!.currentTime);
+        if (sounding.length >= MOST_SOUNDING) cut(sounding.shift()!, on.currentTime, 0.03);
         let into = nodes.slots.get(step.slot);
         if (into === undefined) {
           into = on.createGain();
           into.connect(nodes.filter);
           nodes.slots.set(step.slot, into);
         }
-        let to: AudioNode = into;
+        const gain = on.createGain();
+        gain.connect(into);
+        let to: AudioNode = gain;
         if (step.brightness < 0.98) {
           const dark = on.createBiquadFilter();
           dark.type = "lowpass";
           dark.frequency.value = 260 * 70 ** step.brightness;
-          dark.connect(into);
+          dark.connect(gain);
           to = dark;
         }
-        const node = playStep(on, to, loaded.source, { ...step, strength: step.strength * loaded.gain }, Math.max(step.at, on.currentTime + 0.002));
+        const at = Math.max(step.at, on.currentTime + 0.002);
+        const node = playStep(on, to, loaded.source, { ...step, strength: step.strength * loaded.gain }, at);
         // Not every browser bends a sound that plays: there it does not wobble.
         if (node.detune !== undefined) nodes.depth.connect(node.detune);
-        sounding++;
+        sounding.push({ node, gain, into, ends: at + step.lasts });
         node.addEventListener("ended", () => {
-          sounding--;
-          if (to !== into) to.disconnect();
+          to.disconnect();
+          gain.disconnect();
         });
       }
     }
@@ -360,7 +408,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       const t = clock();
       const latest = [...owners.entries()];
       const fresh = latest.find(([owner]) => !voice.owners.has(owner));
-      if (fresh !== undefined && on === undefined) voice.early = { at: t, touch: fresh[1] };
+      if (fresh !== undefined && (on === undefined || loadedOf(voice.now.play.sound, voice.now.own.wave) === undefined)) voice.early = { at: performance.now() / 1000, touch: fresh[1] };
       if (fresh !== undefined) voice.performer.down(t, fresh[1]);
       else if (latest.length > 0) voice.performer.move(latest.at(-1)![1]);
       else voice.performer.lift(t);

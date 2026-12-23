@@ -3944,6 +3944,14 @@ Checked: type check, tests (6 new), build. By real taps on an emulated iPhone 13
 
 A sideways drag with no level that way (to the left at a leaf, with no view left to go back to; to the right at the top) still moved the drawer a third as far, which read as a move about to happen. It does not move now, in the drawer (`web/ui/focus.ts`) and in the list (`web/ui/layers-panel.ts`). Checked with touches in a headless browser as a phone: at a shape's values a drag to the left moves nothing, one to the right goes up, and one to the left then goes back in.
 
+### Step 316: a voice that never falls silent, and holds that never select (the owner: "A component's voice will randomly stops playing. I notice it when using with imported sounds"; "holds produce a select event. Ensure that other gesture surfaces don't have this bug")
+
+- **Why it fell silent**: at most forty steps sound together, and past that a new one was not made. A step cut off by the next touch was turned down but went on playing, unheard, to its own end; and one that rings out counts for as long as its sound lasts. On a short tone neither shows; on an import of 14 seconds, 21 to 31 of 70 quick touches were silent.
+- **Now** (`web/audio/played.ts`): a step cut off is stopped, and past forty the oldest makes room, so what is played now is always heard. The count is by the clock, not by each step telling it ended, which audio made anew never does.
+- A sound that could not be read is tried again after two seconds, where the voice stayed silent until the page was opened again; a tap while its sound is still being read is heard once it is. A voice's loudness, brightness and wobble are given to the audio only as they change, not every frame.
+- **Holds** (`web/ui/surfaces.ts`): a phone's long press selects the nearest text that may be, however far off, and the sound field and the bends' sliders were such text. They are not any more, only fields that are typed in and the Console; and a touch on any surface that takes a finger's drag (`touch-action: none`) is refused to the browser, as the guides in the scene already did. The rows of the list and Mix's buttons, which live by the click, are left out, and have nothing to select.
+- Tests: a hundred touches on a sound half a minute long, by three behaviours; the settings; a tap while reading; a second try (`test/played-voices.test.ts`).
+
 ## Not built yet, or open
 
 | Item | Status |
