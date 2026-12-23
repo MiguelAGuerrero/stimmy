@@ -12,7 +12,7 @@
 import type { ArrangementRoot, EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { BEHAVIOURS } from "../sources/voice.ts";
-import { HELD, played, TAPPED } from "./build.ts";
+import { HELD, LED, played, TAPPED } from "./build.ts";
 
 const RINGS = 24;
 /** Discs from the widest in to the middle, every other one black. */
@@ -43,13 +43,12 @@ const SETS = {
     bob: { behaviour: "breathes", on: "led (path)", knobs: { period: 17 }, moves: [{ to: "led (path).y", scale: -22 }] },
     grow: { ...HELD, on: "led (path)", knobs: { build: 2.4, release: 1.8 }, moves: [{ to: "led (path).scale", scale: 0.24 }, { to: "still (path).scale", scale: -0.1 }] },
     wave: { ...TAPPED, on: "led (path)", knobs: { rise: 0.1, fall: 0.5 }, moves: [{ to: "led › disc (each).radius", scale: 7 }, { to: "still › disc (each).radius", scale: -4 }] },
-    across: { behaviour: "eases", on: "led (path)", in: { to: "dragAcross" }, knobs: { time: 0.18 }, moves: [{ to: "led (path).x", scale: 90 }] },
-    up: { behaviour: "eases", on: "led (path)", in: { to: "dragUp" }, knobs: { time: 0.18 }, moves: [{ to: "led (path).y", scale: -90 }] },
+    follows: { ...LED, on: "led (path)", knobs: { quick: 10, bounce: 0 }, moves: [{ to: "led (path).x", from: "across", scale: 90 }, { to: "led (path).y", from: "up", scale: -90 }] },
   },
   exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 export const MOIRE = {
   inputs: DEFAULT_INPUTS,
-  entities: { rings: { definition: SETS, racks: ["sway", "bob", "grow", "wave", "across", "up"], position: { x: 0, y: 0 } } },
+  entities: { rings: { definition: SETS, racks: ["sway", "bob", "grow", "wave", "follows"], position: { x: 0, y: 0 } } },
 } as const satisfies SceneDefinition;

@@ -11,7 +11,7 @@
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, HELD, played, TAPPED } from "./build.ts";
+import { colour, HELD, LED, played, TAPPED } from "./build.ts";
 
 /** How far each ink's middle is from the sun's. */
 const APART = 50;
@@ -67,13 +67,12 @@ const SKY = {
       moves: [...outward(-APART), { to: "corona (path).opacity", scale: 0.88 }, { to: "corona (path).scale", scale: 0.16 }, { to: "halo.strength", scale: 0.45 }, { to: "halo.spread", scale: 40 }, { to: "flower (path).scale", scale: 0.35 }, { to: "drone.note", scale: -7 }, { to: "drone.level", scale: 0.35 }],
     },
     part: { ...TAPPED, on: "inks", knobs: { rise: 0.1, fall: 0.9 }, moves: [...outward(34), { to: "flower (path).scale", scale: 0.5 }, { to: "drone.bright", scale: 2500 }] },
-    across: { behaviour: "eases", on: "inks", in: { to: "dragAcross" }, knobs: { time: 0.12 }, moves: [{ to: "inks.x", scale: 110 }] },
-    up: { behaviour: "eases", on: "inks", in: { to: "dragUp" }, knobs: { time: 0.12 }, moves: [{ to: "inks.y", scale: -110 }] },
+    follows: { ...LED, on: "inks", knobs: { quick: 14, bounce: 0 }, moves: [{ to: "inks.x", from: "across", scale: 110 }, { to: "inks.y", from: "up", scale: -110 }] },
   },
   exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 export const ECLIPSE = {
   inputs: DEFAULT_INPUTS,
-  entities: { eclipse: { definition: SKY, racks: ["turning", "breathing", "gather", "part", "across", "up"], position: { x: 0, y: 0 } } },
+  entities: { eclipse: { definition: SKY, racks: ["turning", "breathing", "gather", "part", "follows"], position: { x: 0, y: 0 } } },
 } as const satisfies SceneDefinition;
