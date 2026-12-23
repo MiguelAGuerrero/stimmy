@@ -4142,6 +4142,19 @@ const typing = (event: KeyboardEvent) => event.target instanceof HTMLInputElemen
 // Each key remembers the entity it went to, so a key held while the selection
 // changes is let go of from that entity, not the new one (32.2).
 const keysDown = new Map<string, string>();
+// Undo and redo from the keyboard while editing. A field typed in and not yet taken keeps its own.
+let typed = false;
+document.addEventListener("input", (event) => void (typed = event.target instanceof HTMLInputElement && event.target.type !== "range"), true);
+for (const type of ["change", "focusout"]) document.addEventListener(type, () => void (typed = false), true);
+window.addEventListener("keydown", (event) => {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented || typed || shell.mode !== "edit") return;
+  const key = event.key.toLowerCase();
+  if (key !== "z" && key !== "y") return;
+  // The Sounds panel has a history of its own.
+  if (event.target instanceof Element && event.target.closest("#sounds") !== null) return;
+  event.preventDefault();
+  replay(history.at + (key === "y" || event.shiftKey ? 1 : -1));
+});
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   const input = KEYS[key];
