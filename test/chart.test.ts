@@ -69,7 +69,7 @@ test("a state moves a property of the copies that are in it", () => {
 });
 
 test("each arrow says how long its look takes, and the shares of a level always come to one, turned back half way or not", () => {
-  const chart: Chart = { ...MEADOW, arrows: { ...MEADOW.arrows, c: { ...MEADOW.arrows.c!, over: 0.15 }, d: { ...MEADOW.arrows.d!, over: 3 } } };
+  const chart: Chart = { ...MEADOW, values: { energy: { name: "energy", start: 1 } }, arrows: { ...MEADOW.arrows, a: { ...MEADOW.arrows.a!, over: 5 }, c: { ...MEADOW.arrows.c!, over: 0.15 }, d: { ...MEADOW.arrows.d!, over: 3 } } };
   const world = sceneOf(chart);
   const share = (id: string) => out(world, ownOf("row", 2, shareRef(PATH, id)))!;
   run(world, 0.1);
@@ -79,7 +79,7 @@ test("each arrow says how long its look takes, and the shares of a level always 
   let [last, most] = [share("excited"), 0];
   for (let i = 0; i < 6 / DT; i++) {
     run(world, DT, i === 456 ? [tapOn(2)] : []);
-    assert.ok(Math.abs(share("calm") + share("excited") - 1) < 0.002);
+    assert.ok(Math.abs(share("calm") + share("excited") - 1) < 0.002, `${i}: ${share("calm")} and ${share("excited")}, energy ${out(world, ref("energy"))}`);
     most = Math.max(most, Math.abs(share("excited") - last));
     last = share("excited");
     if (i === 450) assert.ok(last < 0.7 && last > 0.3, `half way back: ${last}`);
@@ -87,6 +87,11 @@ test("each arrow says how long its look takes, and the shares of a level always 
   assert.ok(most < 0.15, `never jumps: ${most}`);
   run(world, 9);
   assert.equal(share("calm"), 1, "there, exactly");
+  const low = sceneOf({ ...chart, values: { energy: { name: "energy", start: 0.12 } } });
+  run(low, 0.1);
+  run(low, 1, [tapOn(2)]);
+  const left = out(low, ownOf("row", 0, shareRef(PATH, "calm")))!;
+  assert.ok(left > 0.4 && left < 0.7 && Math.abs(left - out(low, shareRef(PATH, "awake"))!) < 0.02, `goes off as the state it is inside does: ${left}`);
 });
 
 test("one grows, and its neighbours shrink: a motion reads through a selector", () => {

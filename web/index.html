@@ -710,6 +710,94 @@
       .focus-bar .state-turn .num-rail { grid-column: 1; }
       .focus-bar .state-turn .num-field { grid-column: 2; width: 48px; }
       .state-unit { grid-column: 3; grid-row: 1; color: var(--dim); }
+      /* A thing's states as one diagram (web/ui/state-chart.ts): over the panel of what is open, which scrolls under it. */
+      .states > .chart { justify-self: stretch; }
+      .chart { position: relative; min-width: 0; }
+      .chart-board { position: sticky; top: 0; z-index: 2; display: block; width: 100%; height: clamp(116px, var(--room, 200px) - 52px, 400px); background: var(--panel); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: height 0.22s ease-out; }
+      .chart.open .chart-board { height: clamp(64px, var(--room, 200px) * 0.36, 132px); }
+      .chart-board text { fill: var(--text); font-size: 15px; dominant-baseline: central; pointer-events: none; }
+      .chart-board .state text { text-anchor: middle; }
+      .chart-board .words { fill: var(--dim); font-size: 14px; pointer-events: all; }
+      .chart-board [role="button"] { cursor: pointer; outline: none; }
+      .chart-board .state, .chart-board .arrow { transition: opacity 0.2s; }
+      .chart-board .far { opacity: 0.28; }
+      .chart-board .box { fill: #11131d; stroke: var(--line2); stroke-width: 1.5; }
+      .chart-board .fill { fill: var(--c); stroke: var(--c); stroke-width: 1.5; pointer-events: none; }
+      .chart-board .line { fill: none; stroke: #7d84a3; stroke-width: 2; }
+      .chart-board .tip { fill: #7d84a3; }
+      .chart-board .never .line { stroke-dasharray: 5 5; }
+      .chart-board .hit { fill: none; stroke: transparent; stroke-width: 24; pointer-events: stroke; }
+      .chart-board .chosen .line, .chart-board .arrow:focus-visible .line { stroke: #fff; stroke-width: 3; }
+      .chart-board .chosen .tip, .chart-board .chosen .words { fill: #fff; }
+      .chart-board .state.chosen .box, .chart-board .state:focus-visible .box { stroke: #fff; }
+      .chart-board .aim .box { stroke: #fff; stroke-width: 3; }
+      .chart-board .dot { pointer-events: none; }
+      .chart-board .port { cursor: crosshair; }
+      .chart-board .port circle, .chart-board .ghost rect { fill: #1f2440; stroke: var(--accent); stroke-width: 1.5; }
+      .chart-board .port path, .chart-board .ghost path { stroke: #fff; stroke-width: 1.5; }
+      .chart-board .port .grab { fill: transparent; stroke: none; }
+      .chart.open .port { display: none; }
+      .chart-board .guide { fill: none; stroke: var(--accent); stroke-width: 2.5; pointer-events: none; }
+      .chart-board .ghost { pointer-events: none; }
+      .chart-board .ghost rect { stroke-dasharray: 5 4; }
+      .chart-pads { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+      .chart-play { flex: 1; display: flex; gap: 4px; min-width: 0; }
+      .chart-pads.none .chart-play { display: none; }
+      .chart-pad { flex: 1 0 38px; max-width: 96px; height: 40px; padding: 0; border: 1.5px solid var(--c, var(--line2)); border-radius: 20px; background: color-mix(in srgb, var(--c, var(--line2)) 18%, #11131d); color: var(--text); font: inherit; font-size: 13px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      .chart-pad:active { background: color-mix(in srgb, var(--c, var(--line2)) 50%, #11131d); }
+      .chart.open .chart-pad[aria-current] { border-width: 3px; }
+      .chart-pads .focus-chip { flex: none; }
+      .chart-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-bottom: 8px; }
+      .chart.short.open { display: flex; flex-direction: column; }
+      .chart.short.open .chart-board { display: none; }
+      .chart.short.open .chart-pads { order: 1; }
+      .chart.short .chart-lane { height: 100px; }
+      .chart-lane { display: block; width: 100%; height: 132px; border-radius: 10px; background: #0a0b12; cursor: ns-resize; touch-action: none; }
+      .chart-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+      .chart-row > .what { flex: 1; }
+      .chart-chips, .chart-finds { display: flex; align-items: center; gap: 6px; scrollbar-width: none; }
+      .chart-chips > *, .chart-finds > * { flex: none; }
+      .chart-chips .gap { flex: 1; }
+      .chart-chip { min-width: 44px; height: 40px; padding: 0 13px; border: 1px solid var(--line2); border-radius: 20px; background: none; color: var(--dim); font: inherit; font-size: 14px; white-space: nowrap; }
+      .chart-chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, #11131d); color: #fff; }
+      .chart-chip.add { flex: none; display: grid; place-items: center; padding: 0; }
+      .chart-chip.add svg { width: 16px; height: 16px; }
+      .chart-chip i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; box-sizing: border-box; border: 1.5px solid var(--dim); border-radius: 50%; }
+      .chart-chip i.yes { border-color: #fff; background: #fff; }
+      .chart-oneof { flex: none; display: flex; overflow: hidden; border: 1px solid var(--line2); border-radius: 10px; }
+      .chart-oneof button { flex: 1; height: 40px; padding: 0 11px; border: 0; background: none; color: var(--dim); font: inherit; font-size: 14px; }
+      .chart-oneof [aria-pressed="true"] { background: #262b4d; color: #fff; }
+      .chart-bin { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--dim); font: inherit; font-size: 18px; }
+      .chart-bin svg { width: 16px; height: 16px; }
+      .chart-bin[aria-pressed="true"] { background: #262b4d; color: #fff; }
+      .chart-reads { flex: 1; display: flex; align-items: center; gap: 5px; min-width: 0; height: 42px; padding: 0 10px; overflow: hidden; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; white-space: nowrap; }
+      .chart-reads[aria-expanded="true"] { border-color: var(--accent); }
+      .chart-reads em { color: #e58cff; font-style: normal; }
+      .chart-reads span { overflow: hidden; text-overflow: ellipsis; }
+      .chart-reads output { margin-left: auto; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+      .chart-name { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: #fff; font: inherit; font-size: 16px; }
+      .chart-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+      .chart-picker h5 { margin: 2px 2px -2px; color: var(--dim); font-size: 13px; font-weight: 400; }
+      .chart-finds button { display: grid; place-content: center; justify-items: center; gap: 5px; min-width: 74px; height: 50px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--dim); font: inherit; font-size: 13px; }
+      .chart-finds [aria-pressed="true"] { border-color: #e58cff; background: color-mix(in srgb, #e58cff 22%, #11131d); color: #fff; }
+      .chart-who { width: 58px; height: 12px; fill: #4a5072; }
+      .chart-who .this, .chart-who .all { fill: #fff; }
+      .chart-who .found { fill: #e58cff; }
+      .chart-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+      .chart-tiles button { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: 4px; height: 56px; padding: 0 4px; overflow: hidden; border: 1px solid var(--line2); border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: 13px; }
+      .chart-tiles svg { width: 18px; height: 18px; color: var(--dim); }
+      .chart-tiles span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .chart-tiles i { position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; transform-origin: left; transform: scaleX(0); background: var(--accent); }
+      .chart-tiles [aria-pressed="true"] { border-color: #fff; }
+      .chart-tiles .fresh { border-style: dashed; border-color: var(--accent); }
+      .chart-amount { display: flex; align-items: center; gap: 2px; min-height: 44px; font-size: 14px; }
+      .chart-amount > .num { flex: 1; min-width: 0; }
+      :is(.focus-bar, .controls) .chart-amount > .num { grid-template-columns: 76px minmax(0, 1fr) 54px 22px; column-gap: 6px; }
+      :is(.focus-bar, .controls) .chart-amount .num-field { width: 54px; }
+      .chart-amount .what { grid-column: 1; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .chart-amount .unit { grid-column: 4; grid-row: 1; color: var(--dim); font-size: 13px; white-space: nowrap; }
+      .chart-amount.hue .num-rail { background: linear-gradient(90deg in oklch longer hue, oklch(0.7 0.15 0), oklch(0.7 0.15 360)); border-radius: 6px; }
+      @media (prefers-reduced-motion: reduce) { .chart-board, .chart-board .state, .chart-board .arrow { transition: none; } }
       .step-tools { display: flex; align-items: center; gap: 8px; min-height: 36px; }
       .step-tools b { flex: 1; font-size: 13px; font-weight: 600; }
       /* What a group's copies hold, level by level (focus.ts): nested paths, then Fill or what fills it. */

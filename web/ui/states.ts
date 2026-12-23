@@ -1,4 +1,5 @@
-// An entity's states (docs/mockups/event-history.html): each a small state
+// An entity's states: the diagram of its own (web/ui/state-chart.ts) and, under
+// it, those made before there was one (docs/mockups/event-history.html), each a small state
 // diagram, off and on as nodes, on called by the state's name and filled as
 // far as it is on, and what turns it as an arrow each way, lit as it is
 // taken. An arrow touched opens what it waits for, under the diagram. A state is a rack like any other, the library's `state` played by
@@ -18,10 +19,10 @@ import { FASTEST, LONGEST } from "../../src/library/index.ts";
 import { isBehaviour, type BehaviourUse, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { expressionIcon, icon, type IconName } from "./icons.ts";
-import { freshRack, useOf, type Defaults } from "./links.ts";
 import { machineAt, machineKey, machinesIn, turnedOnIn, waysOut, type Machine } from "./machines.ts";
 import { fedBy, isState, playedBy, portLabel, tidied } from "./motion-links.ts";
 import { counted, numberControl } from "./number.ts";
+import { CHART, type StateChart } from "./state-chart.ts";
 
 /** Its card and its links (`.state-card` in web/index.html). */
 export const STATE_COLOUR = "#e58cff";
@@ -49,7 +50,6 @@ export const TURNS_OFF: readonly Turn[] = [
 ];
 /** What a state's knobs are when it does not say: the library's. */
 const DEFAULTS: Readonly<Record<string, number>> = { steady: 1, quiet: 3 };
-const NAMES = ["excited", "bright", "sleepy", "lively"];
 
 /** The states of `definition`, by name. */
 export const statesOf = (definition: EntityDefinition): [string, BehaviourUse][] =>
@@ -135,14 +135,6 @@ export function turnOf(use: BehaviourUse, turns: readonly Turn[]): { turn: Turn;
 export const turnedBy = (use: BehaviourUse, turns: readonly Turn[], turn: Turn, at = turn.at): BehaviourUse => ({ ...use, knobs: { ...use.knobs, ...Object.fromEntries(turns.map(({ knob }) => [knob, knob === turn.knob ? at : 0])) } });
 
 type Edit = { readonly definition: EntityDefinition; readonly racks: readonly string[] };
-/** `definition` with a state more, looking back `within` seconds, not called as one in `taken` is; undefined where it has nothing to be on, or the scene no tap or hold. */
-export function withState(definition: EntityDefinition, racks: readonly string[], within: number, defaults: Defaults, taken: readonly string[] = []): (Edit & { rack: string }) | undefined {
-  const on = Object.keys(definition.components ?? {})[0];
-  const played = useOf({ kind: "motion", motion: "state" }, defaults);
-  if (on === undefined || played === undefined) return undefined;
-  const rack = freshRack(definition, NAMES.find((name) => !Object.hasOwn(definition.racks ?? {}, name) && !taken.includes(name)) ?? "state");
-  return { definition: { ...definition, racks: { ...definition.racks, [rack]: { ...played, on, knobs: { within }, moves: [] } } }, racks: [...racks, rack], rack };
-}
 /** `definition` without the state `rack`, and without what it had a say in. */
 export function withoutState(definition: EntityDefinition, racks: readonly string[], rack: string): Edit {
   const { [rack]: _, ...others } = definition.racks ?? {};
@@ -157,6 +149,8 @@ export interface Sent {
 /** Where the cards are shown: the state gone into, if one is, how to go into one (or out), and to a motion it turns on. */
 export interface StatesAt {
   readonly open?: string;
+  /** What is chosen, whose states these are: a component or a group. */
+  readonly scope?: string;
   readonly pick: (rack: string | undefined) => void;
   readonly motion: (rack: string) => void;
 }
@@ -171,7 +165,6 @@ export interface StatesHooks {
   readonly sends: (rack: string) => readonly Sent[];
   /** Set the state `rack` as `use`. */
   readonly set: (rack: string, use: BehaviourUse) => void;
-  readonly add: () => void;
   readonly remove: (rack: string) => void;
   /** Call it `name`; a refusal says why. */
   readonly rename: (rack: string, name: string) => string | undefined;
@@ -181,6 +174,8 @@ export interface StatesHooks {
   readonly press: (down: boolean) => void;
   /** How far on it is now, and whether it is on. */
   readonly now: (state: StateIn) => { readonly amount: number; readonly on: boolean };
+  /** Its states drawn as one diagram (web/ui/state-chart.ts), above the cards. */
+  readonly chart: StateChart;
   /** The state the machine at `node` is in. */
   readonly phase: (node: string) => string | undefined;
 }
@@ -371,6 +366,13 @@ export function createStates(hooks: StatesHooks): States {
         element.replaceChildren(machineCard(within.machine, within.phase));
         return element;
       }
+      const chart = hooks.chart.render(at);
+      // A state or an arrow of the diagram gone into: the diagram alone, with what it says.
+      if (chart !== undefined && at.open?.startsWith(CHART) === true) {
+        element.classList.add("alone");
+        element.replaceChildren(chart);
+        return element;
+      }
       const all = statesIn(hooks.definition(), hooks.registry);
       const one = all.find(({ rack }) => rack === at.open);
       element.classList.toggle("alone", one !== undefined);
@@ -378,14 +380,12 @@ export function createStates(hooks: StatesHooks): States {
         element.replaceChildren(cardOf(one));
         return element;
       }
-      const add = el("button", "focus-chip small", "＋ State");
-      add.type = "button";
-      add.addEventListener("click", hooks.add);
-      element.replaceChildren(...machinesIn(hooks.definition()).map((machine) => machineCard(machine)), ...all.map(cardOf), add);
+      element.replaceChildren(...(chart === undefined ? [] : [chart]), ...machinesIn(hooks.definition()).map((machine) => machineCard(machine)), ...all.map(cardOf));
       return element;
     },
     draw() {
       if (!element.isConnected || element.offsetParent === null) return;
+      hooks.chart.draw();
       for (const { node, card, open, chips } of machines) {
         const now = hooks.phase(node);
         card.classList.toggle("on", open !== undefined && now === open);

@@ -2467,6 +2467,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const state = opened === STATES ? valued : undefined;
       const at: StatesAt = {
         ...(state === undefined ? {} : { open: state }),
+        ...(scope === undefined ? {} : { scope }),
         pick: (rack) => go(focus, STATES, rack),
         motion: (rack) => {
           via = state === undefined ? undefined : { state, rack };

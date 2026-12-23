@@ -217,7 +217,7 @@ export function movesOn(behaviour: string, knob: Knob): BehaviourMove[] {
 const TIMES = /\.(scale|stretch|tall)$/;
 
 /** What an amount on `knob` is a share of: its rest if it is a length that has one, a whole turn for an angle (once round, 1, for what else goes round), else its range. */
-function baseOf(knob: Knob): number {
+export function baseOf(knob: Knob): number {
   // Times, not lengths: a share of the size it is.
   if (TIMES.test(knob.property)) return knob.rest > 0 ? knob.rest : 1;
   // A place has no ends and is often 0: a share of a hand's breadth.

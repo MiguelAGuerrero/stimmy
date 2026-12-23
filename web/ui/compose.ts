@@ -8,8 +8,9 @@
 // selector. And taking a component or a group away with all that hangs on it.
 
 import { playedVoicesOf, strayVoices, voiceOf, voicesBy, wayTo } from "./voices.ts";
+import { chartsTidied } from "./chart-edits.ts";
 import { isState, playedBy, tidied } from "./motion-links.ts";
-import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
+import { chartsBy, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
 import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
 
@@ -172,14 +173,17 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
     return value;
   };
   const read = reread({ nodes: definition.nodes, links, racks: kept, events: definition.exposes.events });
-  return tidied(written, {
+  const left = tidied(written, {
     ...definition,
     components,
     nodes: { ...read.nodes, ...was },
     links: read.links,
     ...(definition.racks === undefined ? {} : { racks: read.racks }),
     exposes: { ...definition.exposes, events: read.events },
+    ...(definition.charts === undefined ? {} : { charts: Object.fromEntries(Object.entries(definition.charts).filter(([on]) => !gone.components.has(on))) }),
   }, racks.filter((rack) => Object.hasOwn(kept, rack)));
+  const all = expandRepeats(left.definition, registry);
+  return chartsTidied(left.definition, left.racks, all.components ?? {}, propertiesOfComponents(all, registry));
 }
 
 /**
@@ -190,11 +194,12 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
  */
 export function pruned(written: EntityDefinition, running: readonly string[], registry: Registry): { definition: EntityDefinition; racks: readonly string[] } {
   // A voice goes with what it was on.
-  const { definition, racks } = strayVoices(written).reduce((now: { definition: EntityDefinition; racks: readonly string[] }, voice) => withoutComponent(now.definition, now.racks, voice, registry), { definition: written, racks: running });
-  const all = expandRepeats(definition, registry);
+  const voiced = strayVoices(written).reduce((now: { definition: EntityDefinition; racks: readonly string[] }, voice) => withoutComponent(now.definition, now.racks, voice, registry), { definition: written, racks: running });
+  const all = expandRepeats(voiced.definition, registry);
   // What a motion may be on: a component, or on the scene's root an effect.
   const components: Readonly<Record<string, unknown>> = { ...all.components, ...all.effects };
   const properties = { ...propertiesOfComponents(all, registry), ...propertiesOfEffects(all, registry) };
+  const { definition, racks } = chartsTidied(voiced.definition, voiced.racks, components, properties);
   // A property of a component by name; an entity's own have no dot.
   const lost = (property: string) => isHeld(property) ? !Object.hasOwn(components, holderOf(property)) : property.includes(".") && !Object.hasOwn(properties, property) && !Object.hasOwn(definition.properties, property);
   const kept: Record<string, RackDefinition> = {};
@@ -755,10 +760,7 @@ export function madeName(made: Made, registry: Registry, otherwise: string): str
 
 /** Every string in `value` that names a thing on `from`, by `to`. */
 function reread<T>(value: T, to: (component: string) => string): T {
-  if (typeof value === "string") {
-    const dot = value.indexOf(".");
-    return (dot < 0 ? to(value) : `${to(value.slice(0, dot))}${value.slice(dot)}`) as T;
-  }
+  if (typeof value === "string") return readBy(value, to) as T;
   if (Array.isArray(value)) return value.map((item) => reread(item, to)) as T;
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, reread(inner, to)])) as T;
@@ -839,6 +841,7 @@ export function wrappedIn(definition: EntityDefinition, group: string, at: reado
   const alone = whole && shaped;
   const to = (component: string) => (alone && component === group ? `${now} (each)` : component === was || component.startsWith(`${was} (`) || component.startsWith(`${was} › `) ? `${now}${component.slice(was.length)}` : component);
   const racks = definition.racks === undefined ? {} : { racks: Object.fromEntries(Object.entries(definition.racks).map(([rack, does]) => [rack, rackBy(does, to)])) };
+  if (definition.charts !== undefined) definition = { ...definition, charts: chartsBy(definition.charts, to) };
   definition = voicesBy(definition, (on) => (on === was || on.startsWith(`${was} › `) ? `${now}${on.slice(was.length)}` : on));
   if (!whole) return { definition: withArrangement({ ...definition, ...racks }, group, next), group, at: outside, next: emptySlots(next, outside, registry, true)[0] };
   const without = withArrangement({ ...definition, ...racks }, group, undefined);

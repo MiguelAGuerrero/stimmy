@@ -39,7 +39,8 @@ import { addMapping, learn, mappingCard, mappingsIn } from "./ui/mappings.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
 import { machineAt } from "./ui/machines.ts";
-import { createStates, STATE_COLOUR, statesIn, withoutState, withState, type States } from "./ui/states.ts";
+import { chartWord, createStateChart } from "./ui/state-chart.ts";
+import { createStates, STATE_COLOUR, statesIn, withoutState, type States } from "./ui/states.ts";
 import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
@@ -3209,6 +3210,11 @@ function editStates(edit: { readonly definition: EntityDefinition; readonly rack
   if (refused !== undefined) say(refused);
   return refused;
 }
+/** An input of the scene, and what it is called; none where the scene has none of the name. */
+const calledNow = (input: string) => {
+  const word = wordOf(input);
+  return word === undefined ? undefined : { input, label: word.label };
+};
 states = createStates({
   registry: LIBRARY,
   racks: () => world.entities[selected]!.racks,
@@ -3232,11 +3238,6 @@ states = createStates({
     const { definition, racks } = world.entities[selected]!;
     editStates({ definition: { ...definition, racks: { ...definition.racks, [rack]: use } }, racks });
   },
-  add: () => {
-    const { definition, racks } = world.entities[selected]!;
-    const made = withState(definition, racks, history_!.within("tap"), markWords(), statesIn(definition, LIBRARY).map(({ name }) => name));
-    if (made !== undefined) editStates(made);
-  },
   remove: (rack) => {
     const [entity, { definition, racks }] = [selected, world.entities[selected]!];
     const before = { definition, racks: [...racks] };
@@ -3259,18 +3260,38 @@ states = createStates({
     return { amount: inside === undefined ? node?.output ?? 0 : on ? 1 : 0, on };
   },
   phase: (node) => world.entities[selected]!.state.nodes[node]?.group?.phase,
+  chart: createStateChart({
+    registry: LIBRARY,
+    definition: () => world.entities[selected]!.definition,
+    racks: () => world.entities[selected]!.racks,
+    knobs: () => knobPages(world.entities[selected]!, LIBRARY, true).flatMap((page) => page.knobs),
+    tap: () => calledNow(BINDINGS.touch.tap),
+    hold: () => calledNow(BINDINGS.touch.hold),
+    now: (name) => {
+      const { nodes, values } = world.entities[selected]!.state;
+      return nodes[name]?.output ?? values[name] ?? inputs[selected]?.[name] ?? 0;
+    },
+    phase: (node) => world.entities[selected]!.state.nodes[node]?.group?.phase,
+    time: () => world.time,
+    change: (definition, racks) => editStates({ definition, racks }),
+    press: (down, path, copy) => {
+      const { values } = world.entities[selected]!.state;
+      const { x, y, scale } = { x: values[`${path}.x`] ?? 0, y: values[`${path}.y`] ?? 0, scale: values[`${path}.scale`] ?? 1 };
+      pressPad(down, copy === undefined ? undefined : { x: x + copy.x! * scale, y: y + copy.y! * scale });
+    },
+  }),
 });
 /** The history's pad: a tap of the chosen entity at once, a hold in its place if it stays down, as a finger's (ui/gestures.ts). */
 let padTimer: ReturnType<typeof setTimeout> | undefined;
-function pressPad(down: boolean): void {
+function pressPad(down: boolean, place: { readonly x: number; readonly y: number } = { x: 0, y: 0 }): void {
   const { tap, hold } = BINDINGS.touch;
   clearTimeout(padTimer);
   if (down) {
     padOn = selected;
-    hand.set(padOn, tap, "history pad", true, 1, { x: 0, y: 0 });
+    hand.set(padOn, tap, "history pad", true, 1, place);
     padTimer = setTimeout(() => {
       hand.set(padOn, tap, "history pad", false);
-      hand.set(padOn, hold, "history pad", true, 1, { x: 0, y: 0 });
+      hand.set(padOn, hold, "history pad", true, 1, place);
     }, HOLD_AFTER * 1000);
   } else for (const input of [tap, hold]) hand.set(padOn, input, "history pad", false);
 }
@@ -3360,7 +3381,7 @@ focusBar = attachFocus({
     requestAnimationFrame(() => states!.draw());
     return states!.render(at);
   },
-  stateName: (rack) => machineAt(world.entities[selected]!.definition, rack)?.phase ?? statesIn(world.entities[selected]!.definition, LIBRARY).find((state) => state.rack === rack)?.name,
+  stateName: (rack) => chartWord(world.entities[selected]!.definition, focusBar?.scope, rack, LIBRARY) ?? machineAt(world.entities[selected]!.definition, rack)?.phase ?? statesIn(world.entities[selected]!.definition, LIBRARY).find((state) => state.rack === rack)?.name,
   voice: voiceOfChosen,
   addVoice,
   changed: (key) => PLACED[selected] !== undefined && changed(world.entities[selected]!.definition, PLACED[selected]!.definition, [key]),

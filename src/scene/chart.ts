@@ -122,6 +122,19 @@ export function readingOf(source: string): { readonly reading: Reading; readonly
   return { group: group!, reading: { ...(of === "this" ? {} : { of: of as Selector }), read: read!, ...(fold === "most" ? {} : { fold: fold as Fold }), ...(ago === undefined ? {} : { ago: Number(ago) }) } };
 }
 
+/** A source, or what a chart reads, with the components it names called by `to`. */
+export function readBy(text: string, to: (component: string) => string): string {
+  const source = readingOf(text);
+  if (source !== undefined) return written({ ...source.reading, read: readBy(source.reading.read, to) }, to(`${source.group} (path)`).replace(/ \(path\)$/, ""));
+  const dot = text.indexOf(".");
+  if (dot < 0) return to(text);
+  const thing = text.slice(0, dot);
+  return `${thing.endsWith(" states") ? `${to(thing.slice(0, -" states".length))} states` : to(thing)}${text.slice(dot)}`;
+}
+/** Charts with the components they are on, and read, called by `to`. */
+export const chartsBy = (charts: Readonly<Record<string, Chart>>, to: (component: string) => string): Record<string, Chart> =>
+  Object.fromEntries(Object.entries(charts).map(([on, chart]) => [to(on), { ...chart, arrows: Object.fromEntries(Object.entries(chart.arrows).map(([id, arrow]) => [id, { ...arrow, when: arrow.when.map((one) => (inputOf(one.read) !== undefined || one.read === "time" ? one : { ...one, read: readBy(one.read, to) })) }])) }]));
+
 /** What is remembered of an input: "tapRecent(hit)". */
 export const memoryOf = (read: string): { readonly expression: string; readonly input: string } | undefined => {
   const match = /^(\w+)\((.+)\)$/.exec(read);
@@ -173,8 +186,35 @@ export function foundFrom(of: Selector | undefined, i: number, copies: readonly 
   return others.filter((j) => far(j) <= least * 1.05 + 0.5);
 }
 
+/** The machine that says which of a chart's states is on: the outermost, or those inside `box`. Its phase is the state's id; while `box` is off, `OFF`. */
+export const machineRef = (on: string, box?: string): string => `${chartRef(on, "")}at${box === undefined ? "" : ` in ${box}`}`;
+
+/** Who reads, for `refOf`. */
+export interface Reader {
+  /** What the chart is on. */
+  readonly on: string;
+  /** The state the reader's is inside. */
+  readonly box?: string;
+  /** Its group, and which copy; without them, the whole. */
+  readonly arrangement?: string;
+  readonly copy?: number;
+  /** Whether each copy has `name` for itself, among a chart's states and values, and properties. */
+  readonly isOwn: (name: string) => boolean;
+  readonly hasOwn: (property: string) => boolean;
+}
+/** The node, or the input, that is `read` for the reader, now; undefined where there is none (a copy's state, asked of the whole). */
+export function refOf(read: string, reader: Reader): string | undefined {
+  const { on, box, arrangement, copy, isOwn, hasOwn } = reader;
+  const mine = (name: string) => (arrangement === undefined || copy === undefined ? name : ownOf(arrangement, copy, name));
+  if (read === "time") return mine(machineRef(on, box));
+  if (memoryOf(read) !== undefined) return `${mine(chartRef(on, ""))}${read}.amount`;
+  if (isInput(read)) return arrangement === undefined || copy === undefined ? read : heardBy(arrangement, copy, `${TOUCHED}${read}`);
+  if (arrangement !== undefined && copy === undefined) return isOwn(read) ? undefined : read;
+  return arrangement !== undefined && (isOwn(read) || hasOwn(mine(read))) ? mine(read) : read;
+}
+
 /** The phase of what is inside a state while that one is off. */
-const OFF = "off";
+export const OFF = "off";
 
 /** What the parts of a chart are built with. */
 interface Around {
@@ -205,18 +245,11 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
 
   /** Where one value is now: copy `i` of `group`'s, or the whole's; undefined where there is none. `box` is the state the reader's is inside. */
   const one = (read: string, on: string, group: Charted | undefined, i: number | undefined, box: string | undefined): string | undefined => {
-    const mine = (name: string) => (group === undefined || i === undefined ? name : ownOf(group.arrangement, i, name));
-    if (read === "time") return mine(`${chartRef(on, "")}at${box === undefined ? "" : ` in ${box}`}`);
+    const reader: Reader = { on, ...(box === undefined ? {} : { box }), ...(group === undefined ? {} : { arrangement: group.arrangement }), ...(i === undefined ? {} : { copy: i }), isOwn: (name) => own.has(name), hasOwn: (name) => Object.hasOwn(properties, name) };
+    const ref = refOf(read, reader);
     const memory = memoryOf(read);
-    if (memory !== undefined) {
-      const heard = one(memory.input, on, group, i, box)!;
-      const id = `${mine(chartRef(on, ""))}${read}`;
-      add(id, { expression: memory.expression, in: { [memory.expression.startsWith("hold") ? "hold" : "tap"]: heard } });
-      return `${id}.amount`;
-    }
-    if (isInput(read)) return group === undefined || i === undefined ? read : heardBy(group.arrangement, i, `${TOUCHED}${read}`);
-    if (i === undefined) return own.has(read) ? undefined : read;
-    return own.has(read) || Object.hasOwn(properties, mine(read)) ? mine(read) : read;
+    if (memory !== undefined) add(ref!.slice(0, -".amount".length), { expression: memory.expression, in: { [memory.expression.startsWith("hold") ? "hold" : "tap"]: refOf(memory.input, reader)! } });
+    return ref;
   };
   /** The same a step late, or `ago`. */
   const late = (ref: string, ago: number | undefined): string => {
@@ -285,16 +318,19 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
    * pace, that of the arrow taken last: `pace` is worked out from the states it
    * left and came to, and kept until the next.
    */
-  const shares = (at: string, ids: readonly string[], chart: Chart, start: string | undefined, name: (id: string) => string) => {
+  const shares = (at: string, ids: readonly string[], chart: Chart, start: string | undefined, name: (id: string) => string, outer: string | number = CHART_OVER): string | number => {
     const ways = Object.values(chart.arrows).filter(({ from, to }) => ids.includes(from) && ids.includes(to));
     const over = ways.map((arrow) => add(`${at} ${arrow.from} to ${arrow.to}`, { op: "multiply", a: add(`${at} left ${arrow.from}`, { op: "previous", x: `${at}=${arrow.from}` }), b: `${at}=${arrow.to}` }));
     const apart = ways.map((arrow, k) => ({ taken: over[k]!, more: (arrow.over ?? CHART_OVER) - CHART_OVER })).filter(({ more }) => more !== 0);
     // Two arrows between the same two are one way: the first says.
     const said = apart.filter(({ taken }, k) => apart.findIndex((other) => other.taken === taken) === k);
     let over_: string | number = CHART_OVER;
-    if (said.length > 0) {
-      const wanted = sum(`${at} over`, [CHART_OVER, ...said.map(({ taken, more }) => add(`${taken} more`, { op: "multiply", a: taken, b: more }))]);
-      const changed = sum(`${at} went`, ids.map((id) => add(`${at} came ${id}`, { op: "compare", a: `${at}=${id}`, test: ">", b: add(`${at} left ${id}`, { op: "previous", x: `${at}=${id}` }) })));
+    if (said.length > 0 || typeof outer === "string") {
+      const left = (id: string) => add(`${at} left ${id}`, { op: "previous", x: `${at}=${id}` });
+      // Turned on or off with the state it is inside, it goes as that one does.
+      const around = typeof outer === "number" ? [] : [add(`${at} around`, { op: "multiply", a: add(`${at} edge`, { op: "add", a: left(OFF), b: `${at}=${OFF}` }), b: add(`${at} around more`, { op: "add", a: outer, b: -CHART_OVER }) })];
+      const wanted = sum(`${at} over`, [CHART_OVER, ...around, ...said.map(({ taken, more }) => add(`${taken} more`, { op: "multiply", a: taken, b: more }))]);
+      const changed = sum(`${at} went`, [...ids, ...(typeof outer === "string" ? [OFF] : [])].map((id) => add(`${at} came ${id}`, { op: "compare", a: `${at}=${id}`, test: ">", b: left(id) })));
       over_ = add(`${at} pace`, { op: "latch", value: wanted, when: changed, initial: CHART_OVER });
     }
     add(`${at} dt`, { op: "age", reset: 1 });
@@ -311,6 +347,7 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
       add(`${its} square`, { op: "multiply", a: `${its} off`, b: `${its} off` });
       add(its, { op: "mix", a: `${its} near`, b: `${at}=${id}`, t: add(`${its} there`, { op: "compare", a: `${its} square`, test: "<", b: 0.000001 }) });
     }
+    return over_;
   };
   const switchesOf = (chart: Chart, box: string | undefined, on: string, group: Charted | undefined, i: number | undefined) => Object.values(chart.arrows).flatMap((arrow) => {
     if (chart.states[arrow.from] === undefined || chart.states[arrow.to] === undefined) throw new Error(`an arrow of the states of "${on}" joins "${arrow.from}" to "${arrow.to}", and one is not a state`);
@@ -326,13 +363,13 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
     const top = statesInside(chart);
     if (top.length === 0) continue;
     const group = charted.find(({ path }) => path === on);
-    const at = `${chartRef(on, "")}at`;
+    const at = machineRef(on);
     // The value of a chart that nothing asks the time of rests, and so may the page.
     const timed = Object.values(chart.arrows).some(({ when }) => when.some(({ read }) => read === "time"));
     const phase = { output: timed ? "@age" : 1 } as const;
     add(at, { op: "group", start: top[0]!, phases: Object.fromEntries(top.map((id) => [id, phase])), switches: switchesOf(chart, undefined, on, group, undefined) });
     for (const id of top) add(chartRef(on, id), { op: "add", a: `${at}=${id}`, b: 0 });
-    shares(at, top, chart, top[0], (id) => chartRef(on, id));
+    const pace = shares(at, top, chart, top[0], (id) => chartRef(on, id));
     const subjects = group === undefined ? [undefined] : group.copies.map((_, i) => i);
     for (const box of top) {
       const inside = statesInside(chart, box);
@@ -340,7 +377,7 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
       const off = add(`${at} not ${box}`, { op: "compare", a: `${at}=${box}`, test: "==", b: 0 });
       for (const i of subjects) {
         const mine = (name: string) => (i === undefined ? name : ownOf(group!.arrangement, i, name));
-        const its = mine(`${at} in ${box}`);
+        const its = mine(machineRef(on, box));
         add(its, {
           op: "group",
           start: OFF,
@@ -348,7 +385,7 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
           switches: [{ from: inside, when: off, to: OFF }, { from: OFF, when: `${at}=${box}`, to: inside[0]! }, ...switchesOf(chart, box, on, group, i)],
         });
         for (const id of inside) add(mine(chartRef(on, id)), { op: "add", a: `${its}=${id}`, b: 0 });
-        shares(its, inside, chart, box === top[0] ? inside[0] : undefined, (id) => mine(chartRef(on, id)));
+        shares(its, inside, chart, box === top[0] ? inside[0] : undefined, (id) => mine(chartRef(on, id)), pace);
       }
     }
     for (const [id, value] of Object.entries(chart.values ?? {})) {
@@ -374,6 +411,8 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
   for (const group of charted) {
     for (const source of group.readings) {
       const { reading: what } = readingOf(source)!;
+      // For a motion of the whole group, and for one each copy plays.
+      if (what.of === undefined || what.of === "group" || what.of === "copies") add(source, { op: "add", a: reading(what, group.path, group, undefined, undefined) ?? startOf(what.read), b: 0 });
       group.copies.forEach((_, i) => add(ownOf(group.arrangement, i, source), { op: "add", a: reading(what, group.path, group, i, undefined) ?? startOf(what.read), b: 0 }));
     }
   }

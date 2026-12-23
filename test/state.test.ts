@@ -9,7 +9,7 @@ import { CIRCLE } from "../web/entities/circle.ts";
 import { ownExpression } from "../web/library.ts";
 import { withoutComponent } from "../web/ui/compose.ts";
 import { link, renamed, unlink } from "../web/ui/links.ts";
-import { statesIn, statesOf, turnedOnBy, TURNS_OFF, TURNS_ON, turnedBy, turnOf, withoutState, withState } from "../web/ui/states.ts";
+import { statesIn, statesOf, turnedOnBy, TURNS_OFF, TURNS_ON, turnedBy, turnOf, withoutState } from "../web/ui/states.ts";
 
 const DT = 1 / 120;
 /** A state with `knobs`, played by taps at `taps` (each lasting 0.1 s, or a step) and holds `from`, `to`; whether it is on at each of `when`. */
@@ -66,11 +66,15 @@ test("off, it rests", () => {
 
 const plain = { components: { disc: { kind: "disc" } }, properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } as EntityDefinition;
 const defaults = { moment: "hit", span: "note" };
+/** `definition` with a state more, as those kept from before the diagram are. */
+const withState = (definition: EntityDefinition, racks: readonly string[], within: number, rack = "excited") => ({
+  definition: { ...definition, racks: { ...definition.racks, [rack]: { behaviour: "state", in: { tap: "hit", hold: "note" }, on: Object.keys(definition.components!)[0]!, knobs: { within }, moves: [] } as BehaviourUse } }, racks: [...racks, rack],
+});
 const size: Knob = { property: "disc.radius", component: "disc", label: "size", type: "length", rest: 80, min: 20, max: 160 };
 
-test("a state is added by name, turned by one thing at a time, and stays when it moves nothing", () => {
-  const one = withState(plain, [], 2, defaults)!;
-  const two = withState(one.definition, one.racks, 2, defaults)!;
+test("a state is turned by one thing at a time, and stays when it moves nothing", () => {
+  const one = withState(plain, [], 2);
+  const two = withState(one.definition, one.racks, 2, "bright");
   assert.deepEqual(statesOf(two.definition).map(([name]) => name), ["excited", "bright"]);
   const use = two.definition.racks!.excited as BehaviourUse;
   assert.deepEqual([turnOf(use, TURNS_ON).turn.label, turnOf(use, TURNS_OFF).turn.label, turnOf(use, TURNS_OFF).at], ["steady", "quiet for", 3]);
@@ -81,11 +85,10 @@ test("a state is added by name, turned by one thing at a time, and stays when it
   instantiate(linked.definition, linked.racks, LIBRARY);
   const off = unlink(linked.definition, linked.racks, "excited", size);
   assert.deepEqual(statesOf(off.definition).map(([name]) => name), ["excited", "bright"]);
-  assert.equal(withState({ ...plain, components: {} }, [], 2, defaults), undefined);
 });
 
 test("a state renamed is read by its new name, and one removed is read no more", () => {
-  const made = withState(plain, [], 4, defaults)!;
+  const made = withState(plain, [], 4);
   const breath = { behaviour: "tremble", on: "disc", in: { by: 1 }, adds: { by: [{ from: "excited.amount", amount: 0.5 }] }, moves: [{ to: "disc.radius", scale: 4 }] } as unknown as BehaviourUse;
   const definition = { ...made.definition, racks: { ...made.definition.racks, shaking: breath } };
   const racks = [...made.racks, "shaking"];
@@ -103,14 +106,14 @@ test("a state renamed is read by its new name, and one removed is read no more",
 
 test("a state outlives the shape it was made on", () => {
   const two = { ...plain, components: { disc: { kind: "disc" }, glow: { kind: "glow" } } } as EntityDefinition;
-  const made = withState(two, [], 4, defaults)!;
+  const made = withState(two, [], 4);
   const left = withoutComponent(made.definition, made.racks, "disc", LIBRARY);
   assert.deepEqual([statesOf(left.definition).map(([name, use]) => [name, use.on]), left.racks], [[["excited", "glow"]], ["excited"]]);
   instantiate(left.definition, left.racks, LIBRARY);
 });
 
 test("a state says what it turns on: what it moves, the motions it plays and those it changes", () => {
-  const made = withState(plain, [], 4, defaults)!;
+  const made = withState(plain, [], 4);
   const racks = {
     excited: { ...(made.definition.racks!.excited as BehaviourUse), moves: [{ to: "disc.radius", scale: 40 }] },
     shaking: { behaviour: "tremble", on: "disc", in: { by: "excited.amount" }, moves: [{ to: "disc.radius", scale: 4 }] },

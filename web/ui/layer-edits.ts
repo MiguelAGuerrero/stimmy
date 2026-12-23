@@ -8,7 +8,7 @@
 // of its own behind the one it cuts, which is clipped to it; it goes where
 // that goes, and the panel shows it on that one's row.
 
-import { baseAt, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layersOf, looksOf, pathName, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
+import { baseAt, chartsBy, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layersOf, looksOf, pathName, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
 import { freshName, isFilter, madeAt, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
 import { voicesBy } from "./voices.ts";
 import { stacked } from "./stacking.ts";
@@ -215,7 +215,8 @@ function renamed(definition: EntityDefinition, from: LayerAt, to: LayerAt, shape
   const [was, now] = [way(from), way(to)];
   const alone = (at: LayerAt, name: string) => (at.in === undefined ? name : `${name} (each)`);
   const name = (component: string) => (shape && component === alone(from, was) ? alone(to, now) : component === was || component.startsWith(`${was} (`) || component.startsWith(`${was} › `) ? `${now}${component.slice(was.length)}` : component);
-  const next = voicesBy(definition, (on) => (on === was || on.startsWith(`${was} › `) ? `${now}${on.slice(was.length)}` : on));
+  const charted = definition.charts === undefined ? definition : { ...definition, charts: chartsBy(definition.charts, name) };
+  const next = voicesBy(charted, (on) => (on === was || on.startsWith(`${was} › `) ? `${now}${on.slice(was.length)}` : on));
   return definition.racks === undefined ? next : { ...next, racks: Object.fromEntries(Object.entries(definition.racks).map(([rack, does]) => [rack, rackBy(does, name)])) };
 }
 

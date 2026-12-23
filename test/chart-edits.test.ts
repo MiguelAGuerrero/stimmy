@@ -1,0 +1,89 @@
+// States drawn on (web/ui/chart-edits.ts): what an edit leaves can always be run, and nothing in the diagram lies on anything else.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LIBRARY } from "../src/library/index.ts";
+import { chartRef, controlName, expandRepeats, instantiate, shareRef, written, type BehaviourUse, type Chart, type ChartArrow, type EntityDefinition } from "../src/scene/index.ts";
+import { amountOf, FIRST, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, rectOf, runOf, withMoved, withoutArrow, withoutChartState, type Rect } from "../web/ui/chart-edits.ts";
+import { withoutComponent } from "../web/ui/compose.ts";
+import type { Knob } from "../web/ui/entity-graph.ts";
+import { chartWord, subjectOf } from "../web/ui/state-chart.ts";
+
+const PATH = controlName.path("row", []);
+const EACH = controlName.each("row", [], "petal");
+const base = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } as const;
+const first = FIRST("hit");
+const inner: Chart = { ...first, states: { s0: { name: "awake", x: 0, y: 0 }, s1: { ...first.states.s1!, in: "s0" }, s2: { ...first.states.s2!, in: "s0" } } };
+const ROW = { ...base, arrangements: { row: { count: 5, steps: [{ set: { x: "i * 50" } }], each: { petal: { kind: "disc" } } } }, charts: { [PATH]: inner } } as unknown as EntityDefinition;
+const says = (arrow: ChartArrow) => arrow.when.map((one) => one.read).join();
+const apart = (a: Rect, b: Rect) => Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2;
+
+test("the first states of a thing alone and of a group both run", () => {
+  instantiate({ ...base, components: { disc: { kind: "disc" } }, charts: { disc: first } } as unknown as EntityDefinition, [], LIBRARY);
+  instantiate(expandRepeats(ROW, LIBRARY), [], LIBRARY);
+  assert.deepEqual(FIRST(undefined).arrows, {});
+});
+
+test("anywhere in a group, the states are the group's; alone, the thing's", () => {
+  const row = expandRepeats(ROW, LIBRARY);
+  for (const scope of [undefined, PATH, EACH]) assert.deepEqual([subjectOf(row, scope, LIBRARY).on, subjectOf(row, scope, LIBRARY).copies.length], [PATH, 5], String(scope));
+  const two = { ...base, components: { a: { kind: "disc" }, b: { kind: "disc" } } } as unknown as EntityDefinition;
+  assert.deepEqual([subjectOf(two, "b", LIBRARY).on, subjectOf(two, undefined, LIBRARY).on], ["b", ""]);
+  assert.deepEqual([chartWord(row, EACH, "chart:s1", LIBRARY), chartWord(row, EACH, "chart:s3", LIBRARY), chartWord(row, EACH, "chart:s9", LIBRARY)], ["calm", "calm → excited", undefined]);
+});
+
+test("a state removed takes what is inside it and its arrows; ids and names are not used twice", () => {
+  assert.deepEqual(withoutChartState(inner, "s0"), { ...inner, states: {}, arrows: {} });
+  assert.deepEqual(Object.keys(withoutChartState(inner, "s2").arrows), []);
+  assert.deepEqual(Object.keys(withoutArrow(inner, "s3").arrows), ["s4"]);
+  assert.equal(freshId(inner), "s5");
+  assert.equal(freshCalled("new", ["new", "new 2"]), "new 3");
+});
+
+test("a state dragged out loses the arrows between levels, and what it can no longer read", () => {
+  const away = movedInto(PATH, inner, "s2", undefined);
+  assert.deepEqual([away.states.s2!.in, Object.keys(away.arrows)], [undefined, []]);
+  instantiate(expandRepeats({ ...ROW, charts: { [PATH]: away } }, LIBRARY), [], LIBRARY);
+  const back = movedInto(PATH, away, "s2", "s0");
+  assert.equal(back.states.s2!.in, "s0");
+});
+
+test("states dropped on one another make way, the one put down staying; arrows pass beside the others", () => {
+  const heap: Chart = { states: { a: { name: "a", x: 0, y: 0 }, b: { name: "b", x: 10, y: 0 }, c: { name: "c", x: 0, y: 8 } }, arrows: { d: { from: "a", to: "b", when: [] } } };
+  const put = laid(heap, false, says, "b");
+  assert.deepEqual([put.states.b!.x, put.states.b!.y], [10, 0]);
+  const rects = Object.keys(put.states).map((id) => rectOf(put, pointsOf(put), id, false));
+  for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) assert.ok(apart(rects[i]!, rects[j]!), `${i} on ${j}`);
+  const run = runOf(rects[0]!, rects[1]!, false);
+  assert.ok(Math.hypot(run.x2 - run.x1, run.y2 - run.y1) > 40);
+  // A box is round what it holds.
+  const boxed = laid(inner, true, says);
+  const [box, one] = [rectOf(boxed, pointsOf(boxed), "s0", true), rectOf(boxed, pointsOf(boxed), "s1", true)];
+  assert.ok(box.x - box.w / 2 < one.x - one.w / 2 && box.y - box.h / 2 < one.y - one.h / 2);
+});
+
+test("a state moves a property by an amount, or by what a selector reads, and both can be read back", () => {
+  const knob: Knob = { property: `${EACH}.radius`, component: EACH, label: "size", type: "length", rest: 20, min: 1, max: 200 };
+  const plain = withMoved(ROW, [], PATH, "s2", knob, [{ to: knob.property, scale: 10 }]);
+  assert.deepEqual([plain.rack, movedByState(plain.definition, PATH, "s2").map(([rack]) => rack)], ["excited size", ["excited size"]]);
+  const source = written({ of: "nearest", read: knob.property, fold: "most" }, "row");
+  const by = moveBy({ to: knob.property, scale: 10 }, 10, { from: source, rest: 20, range: 40 });
+  assert.deepEqual(by, { to: knob.property, scale: -5, by: [{ from: source, amount: 0.25 }] });
+  assert.deepEqual(amountOf(by, () => 40), { amount: 10, from: source });
+  assert.deepEqual(moveBy(by, 6), { to: knob.property, scale: 6 });
+  const made = withMoved(ROW, [], PATH, "s2", knob, [by]);
+  instantiate(expandRepeats(made.definition, LIBRARY), made.racks, LIBRARY);
+});
+
+test("a component removed takes its states with it, and what others read of it", () => {
+  const when = [{ read: "a.radius", test: ">" as const, at: 90 }];
+  const chart: Chart = { ...first, arrows: { ...first.arrows, s3: { ...first.arrows.s3!, when: [...first.arrows.s3!.when, ...when] } } };
+  const follows: BehaviourUse = { behaviour: "follows", on: "b", in: { value: shareRef("a", "s2") }, moves: [{ to: "b.radius", scale: 5 }] };
+  const definition = { ...base, components: { a: { kind: "disc" }, b: { kind: "disc" } }, charts: { a: first, b: chart }, racks: { follows } } as unknown as EntityDefinition;
+  instantiate(definition, ["follows"], LIBRARY);
+  const left = withoutComponent(definition, ["follows"], "a", LIBRARY);
+  assert.deepEqual(Object.keys(left.definition.charts ?? {}), ["b"]);
+  assert.deepEqual(left.definition.charts!.b!.arrows.s3!.when.map((one) => one.read), ["hit"]);
+  assert.deepEqual([left.definition.racks, left.racks], [{}, []]);
+  instantiate(left.definition, left.racks, LIBRARY);
+  assert.equal(chartRef("a", "s2"), "a states.s2");
+});

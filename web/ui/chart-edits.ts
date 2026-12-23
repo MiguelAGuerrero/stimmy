@@ -1,0 +1,279 @@
+// Edits of a thing's states (src/scene/chart.ts), as data in and data out, and
+// where its diagram's parts are drawn (web/ui/state-chart.ts).
+//
+// What a state moves is a motion like any other, `follows` played by how far
+// on the state is (`shareRef`): it shows under Motions, and its amounts are
+// linked as any. Its move may be by what a selector reads too: "size, by the
+// nearest one's size" is the amount changed by that reading, from its rest.
+
+import { chartAt, chartRef, inputOf, isBehaviour, readingOf, shareRef, sourcesOf, statesInside, written, type BehaviourMove, type BehaviourUse, type BehaviourWire, type Chart, type ChartArrow, type ChartState, type EntityDefinition, type RackDefinition, type Reading, type Selector } from "../../src/scene/index.ts";
+import type { Knob } from "./entity-graph.ts";
+import { freshRack } from "./links.ts";
+
+/** An id no state, arrow or value of `chart` has. */
+export function freshId(chart: Chart): string {
+  const taken = { ...chart.states, ...chart.arrows, ...chart.values };
+  let n = 1;
+  while (Object.hasOwn(taken, `s${n}`)) n++;
+  return `s${n}`;
+}
+export function freshCalled(base: string, names: readonly string[]): string {
+  let name = base;
+  for (let n = 2; names.includes(name); n++) name = `${base} ${n}`;
+  return name;
+}
+
+/** The first two states of a thing that has none: one, and the one a tap turns it to until it has been let be a while. */
+export const FIRST = (tap: string | undefined): Chart => ({
+  states: { s1: { name: "calm", x: 0, y: 0 }, s2: { name: "excited", x: 230, y: 0 } },
+  arrows: tap === undefined ? {} : {
+    s3: { from: "s1", to: "s2", when: [{ read: tap, test: ">", at: 0.1, rises: true }] },
+    s4: { from: "s2", to: "s1", when: [{ read: `tapRecent(${tap})`, test: "<", at: 0.5 }] },
+  },
+});
+
+const without = <T>(all: Readonly<Record<string, T>>, gone: (id: string) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => !gone(id)));
+/** `chart` without the state `id`, what is inside it and every arrow on those. */
+export function withoutChartState(chart: Chart, id: string): Chart {
+  const gone = new Set([id, ...statesInside(chart, id)]);
+  return { ...chart, states: without(chart.states, (one) => gone.has(one)), arrows: Object.fromEntries(Object.entries(chart.arrows).filter(([, { from, to }]) => !gone.has(from) && !gone.has(to))) };
+}
+export const withoutArrow = (chart: Chart, id: string): Chart => ({ ...chart, arrows: without(chart.arrows, (one) => one === id) });
+
+/** `chart` with the state `id` inside `box`, or outermost: an arrow joins two of one level, so those it leaves behind go, and so does what its new level cannot read. */
+export function movedInto(on: string, chart: Chart, id: string, box: string | undefined): Chart {
+  const { in: _in, ...state } = chart.states[id]!;
+  const states = { ...chart.states, [id]: { ...state, ...(box === undefined ? {} : { in: box }) } };
+  const arrows = Object.fromEntries(Object.entries(chart.arrows).filter(([, { from, to }]) => states[from]!.in === states[to]!.in).map(([key, arrow]) => [key, arrow.from !== id ? arrow : { ...arrow, when: arrow.when.filter((one) => readable(on, { ...chart, states }, one, box !== undefined)) }]));
+  return { ...chart, states, arrows };
+}
+/** Whether what is inside (a copy's) or outermost (the group's) can read `what`. */
+function readable(on: string, chart: Chart, { of, read }: Reading, inside: boolean): boolean {
+  if (inside ? of === "copies" : of !== undefined && of !== "copies") return false;
+  const id = read.startsWith(chartRef(on, "")) ? read.slice(chartRef(on, "").length) : undefined;
+  return inside || of === "copies" || id === undefined || chart.states[id]?.in === undefined;
+}
+
+/** The selectors offered: in a group, a copy's or the group's own; a thing alone has only itself, and the others by name. */
+export const selectorsFor = (group: boolean, inside: boolean): readonly (Selector | undefined)[] =>
+  !group ? [undefined] : inside ? [undefined, "group", "previous", "next", "nearest", "others"] : [undefined, "copies"];
+
+type Edit = { readonly definition: EntityDefinition; readonly racks: readonly string[] };
+/** The motions that `state` of the chart on `on` plays, by rack: what it moves. */
+export const movedByState = (definition: EntityDefinition, on: string, state: string): [string, BehaviourUse][] =>
+  Object.entries(definition.racks ?? {}).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && entry[1].in?.value === shareRef(on, state));
+
+/** `definition` with `state` moving `knob`, by `moves`. */
+export function withMoved(definition: EntityDefinition, racks: readonly string[], on: string, state: string, knob: Knob, moves: readonly BehaviourMove[]): Edit & { readonly rack: string } {
+  const rack = freshRack(definition, `${definition.charts![on]!.states[state]!.name} ${knob.label}`);
+  return { definition: { ...definition, racks: { ...definition.racks, [rack]: { behaviour: "follows", on: knob.component, in: { value: shareRef(on, state) }, moves } } }, racks: [...racks, rack], rack };
+}
+/** `move` by `amount`, or by that much of `source` once it has gone `range` from `rest`. */
+export function moveBy(move: BehaviourMove, amount: number, by?: { readonly from: string; readonly rest: number; readonly range: number }): BehaviourMove {
+  const { by: _by, ...plain } = move;
+  if (by === undefined) return { ...plain, scale: amount };
+  const much = amount / by.range;
+  return { ...plain, scale: -much * by.rest || 0, by: [{ from: by.from, amount: much }] };
+}
+/** The amount a move was given by `moveBy`, and what it is by. */
+export const amountOf = (move: BehaviourMove, rangeOf: (source: string) => number): { readonly amount: number; readonly from?: string } => {
+  const [wire] = move.by ?? [];
+  return wire === undefined ? { amount: move.scale ?? 1 } : { amount: wire.amount * rangeOf(wire.from), from: wire.from };
+};
+/** A reading as a motion takes it: through its group's selectors, or, of a thing alone, by name. */
+export const sourceOf = (reading: Reading, group: string | undefined): string => (group === undefined ? reading.read : written(reading, group));
+export const readingFrom = (source: string): Reading => readingOf(source)?.reading ?? { read: source };
+
+/**
+ * `definition` with nothing left in its states of what it no longer has: a
+ * chart on a component that went, an arrow's reading of a property that did,
+ * and motions played by a state that is gone. The same object where there is
+ * nothing to drop.
+ */
+export function chartsTidied(definition: EntityDefinition, racks: readonly string[], components: Readonly<Record<string, unknown>>, properties: Readonly<Record<string, unknown>>): Edit {
+  const all = definition.charts;
+  const text = JSON.stringify(definition.racks ?? {});
+  if (all === undefined && !text.includes(" states.") && !text.includes("› ")) return { definition, racks };
+  let cut = false;
+  const charts = Object.fromEntries(Object.entries(all ?? {}).filter(([on]) => on === "" || Object.hasOwn(components, on) || ((cut = true), false)));
+  const found = (read: string): boolean => read === "time" || inputOf(read) !== undefined || Object.hasOwn(properties, read) || Object.hasOwn(definition.properties, read) || chartAt(charts, read) !== undefined;
+  for (const [on, chart] of Object.entries(charts)) {
+    const arrows = Object.fromEntries(Object.entries(chart.arrows).map(([id, arrow]): [string, ChartArrow] => {
+      const when = arrow.when.filter((one) => found(one.read));
+      return [id, when.length === arrow.when.length ? arrow : { ...arrow, when }];
+    }));
+    const states = Object.fromEntries(Object.entries(chart.states).map(([id, state]): [string, ChartState] => {
+      const does = without(state.does ?? {}, (value) => !Object.hasOwn(chart.values ?? {}, value));
+      return [id, Object.keys(does).length === Object.keys(state.does ?? {}).length ? state : { ...state, does }];
+    }));
+    if (Object.entries(arrows).every(([id, arrow]) => arrow === chart.arrows[id]) && Object.entries(states).every(([id, state]) => state === chart.states[id])) continue;
+    cut = true;
+    charts[on] = { ...chart, arrows, states };
+  }
+  // Only what a chart or a selector gives is this's business: the rest a motion reads is `pruned`'s.
+  const lost = (from: string): boolean => {
+    const read = readingOf(from)?.reading.read ?? from;
+    return (read !== from || / states\./.test(read)) && !found(read);
+  };
+  const kept: Record<string, RackDefinition> = {};
+  for (const [rack, use] of Object.entries(definition.racks ?? {})) {
+    if (!isBehaviour(use) || !sourcesOf(use).some(lost)) {
+      kept[rack] = use;
+      continue;
+    }
+    cut = true;
+    if (Object.values(use.in ?? {}).some((from) => typeof from === "string" && lost(from))) continue;
+    const wires = <T extends BehaviourWire>(these: readonly T[]) => these.filter(({ from }) => !lost(from));
+    const eased = <T extends { readonly by?: readonly BehaviourWire[] }>(it: T): T => (it.by === undefined || wiresKept(it.by, lost) ? it : { ...it, by: wires(it.by) });
+    kept[rack] = { ...use, moves: use.moves.map(eased), ...(use.adds === undefined ? {} : { adds: Object.fromEntries(Object.entries(use.adds).map(([port, adds]) => [port, wires(adds).map(eased)])) }) };
+  }
+  if (!cut) return { definition, racks };
+  const { charts: _charts, ...rest } = definition;
+  return { definition: { ...rest, ...(Object.keys(charts).length === 0 ? {} : { charts }), ...(definition.racks === undefined ? {} : { racks: kept }) }, racks: racks.filter((rack) => definition.racks?.[rack] === undefined || Object.hasOwn(kept, rack)) };
+}
+const wiresKept = (by: readonly BehaviourWire[], lost: (from: string) => boolean) => !by.some(({ from }) => lost(from));
+
+// ---------------------------------------------------------------- where it is drawn
+
+export interface Rect {
+  /** Its middle. */
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+export type Points = Record<string, { x: number; y: number }>;
+export const pointsOf = (chart: Chart): Points => Object.fromEntries(Object.entries(chart.states).map(([id, { x, y }]) => [id, { x, y }]));
+const PILL = { w: 116, h: 46 };
+/** One that holds a dot for each copy in it. */
+const HOLDS = { w: 104, h: 64 };
+
+/** Where the state `id` is drawn: a pill, or a box round those inside it. `fixed` keeps a box as it was while one of its own is dragged. */
+export function rectOf(chart: Chart, at: Readonly<Points>, id: string, dotted: boolean, fixed: Readonly<Record<string, Rect>> = {}): Rect {
+  if (fixed[id] !== undefined) return fixed[id]!;
+  const inside = statesInside(chart, id);
+  if (inside.length === 0) return { ...at[id]!, ...(dotted && chart.states[id]!.in !== undefined ? HOLDS : PILL) };
+  const rects = inside.map((one) => rectOf(chart, at, one, dotted, fixed));
+  const [left, right] = [Math.min(...rects.map((r) => r.x - r.w / 2)) - 12, Math.max(...rects.map((r) => r.x + r.w / 2)) + 12];
+  const [top, bottom] = [Math.min(...rects.map((r) => r.y - r.h / 2)) - 46, Math.max(...rects.map((r) => r.y + r.h / 2)) + 24];
+  return { x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top };
+}
+
+const wide = (text: string) => text.length * 7.2;
+/**
+ * Where the states go so that none lies on another, nor on an arrow, each with
+ * room for what its arrows say (`says`). They stay where they are otherwise;
+ * `held`, the one just put down, stays there and the others make way.
+ */
+export function settled(chart: Chart, dotted: boolean, says: (arrow: ChartArrow) => string, held?: string): Points {
+  const at = pointsOf(chart);
+  const rect = (id: string) => rectOf(chart, at, id, dotted);
+  const shift = (id: string, dx: number, dy: number) => {
+    at[id] = { x: at[id]!.x + dx, y: at[id]!.y + dy };
+    for (const one of statesInside(chart, id)) shift(one, dx, dy);
+  };
+  const arrows = Object.values(chart.arrows);
+  // What is inside first: a box is as large as what it holds.
+  for (const box of [...statesInside(chart).filter((id) => statesInside(chart, id).length > 0), undefined]) {
+    const list = statesInside(chart, box);
+    for (let round = 0; round < 40; round++) {
+      let moved = false;
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const [one, other] = [list[i]!, list[j]!];
+        const [a, b] = [rect(one), rect(other)];
+        const between = arrows.filter(({ from, to }) => (from === one && to === other) || (from === other && to === one));
+        const room = between.length > 0 ? Math.max(116, ...between.map((arrow) => wide(says(arrow)) + 24)) : 30;
+        const gx = (a.w + b.w) / 2 + room - Math.abs(a.x - b.x);
+        const gy = (a.h + b.h) / 2 + (between.length > 0 ? 66 : 26) - Math.abs(a.y - b.y);
+        if (gx <= 0.01 || gy <= 0.01) continue;
+        moved = true;
+        const across = gx - (room - 30) < gy;
+        const [dx, dy] = across ? [b.x >= a.x ? gx : -gx, 0] : [0, b.y >= a.y ? gy : -gy];
+        const stays = one === held ? 0 : other === held ? 1 : 0.5;
+        shift(one, -dx * stays, -dy * stays);
+        shift(other, dx * (1 - stays), dy * (1 - stays));
+      }
+      for (const id of list) {
+        if (statesInside(chart, id).length > 0) continue;
+        for (const { from, to } of arrows) {
+          if (from === id || to === id || chart.states[from]!.in !== box) continue;
+          const [r, a, b] = [rect(id), rect(from), rect(to)];
+          const [dx, dy] = [b.x - a.x, b.y - a.y];
+          const len = Math.hypot(dx, dy) || 1;
+          const along = ((r.x - a.x) * dx + (r.y - a.y) * dy) / len;
+          if (along < 0 || along > len) continue;
+          const [nx, ny] = [-dy / len, dx / len];
+          const off = (r.x - a.x) * nx + (r.y - a.y) * ny;
+          const need = (r.w * Math.abs(nx) + r.h * Math.abs(ny)) / 2 + 44;
+          if (Math.abs(off) >= need - 1) continue;
+          moved = true;
+          const by = (off < 0 ? -1 : 1) * (need - Math.abs(off));
+          shift(id, nx * by, ny * by);
+        }
+      }
+      if (!moved) break;
+    }
+  }
+  for (const id of statesInside(chart)) if (statesInside(chart, id).length > 0) at[id] = { x: rect(id).x, y: rect(id).y };
+  return at;
+}
+
+/** `chart` with its states where `settled` puts them. */
+export function laid(chart: Chart, dotted: boolean, says: (arrow: ChartArrow) => string, held?: string): Chart {
+  const at = settled(chart, dotted, says, held);
+  return { ...chart, states: Object.fromEntries(Object.entries(chart.states).map(([id, state]) => [id, { ...state, x: Math.round(at[id]!.x), y: Math.round(at[id]!.y) }])) };
+}
+
+/** An arrow from one edge to the other: its ends, the way it goes, and the side its words are on. One of a pair keeps to its side. */
+export interface Run {
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+  readonly ux: number;
+  readonly uy: number;
+  readonly nx: number;
+  readonly ny: number;
+}
+export function runOf(a: Rect, b: Rect, pair: boolean): Run {
+  let [ax, ay, bx, by] = [a.x, a.y, b.x, b.y];
+  // Straight up or across where the two are level that way.
+  const lap = (p: number, pw: number, q: number, qw: number) => [Math.max(p - pw / 2, q - qw / 2), Math.min(p + pw / 2, q + qw / 2)] as const;
+  const [left, right] = lap(a.x, a.w, b.x, b.w);
+  const [top, bottom] = lap(a.y, a.h, b.y, b.h);
+  if (right - left > 60 && right - left >= bottom - top) ax = bx = (left + right) / 2;
+  else if (bottom - top > 36) ay = by = (top + bottom) / 2;
+  const len = Math.hypot(bx - ax, by - ay) || 1;
+  const [ux, uy] = [(bx - ax) / len, (by - ay) / len];
+  const [nx, ny] = [uy, -ux];
+  const off = pair ? 11 + 11 * Math.abs(uy) : 0;
+  ax += nx * off;
+  bx += nx * off;
+  ay += ny * off;
+  by += ny * off;
+  const out = (r: Rect, x: number, y: number, dx: number, dy: number) => Math.min(
+    dx === 0 ? Infinity : (dx > 0 ? r.x + r.w / 2 - x : x - r.x + r.w / 2) / Math.abs(dx),
+    dy === 0 ? Infinity : (dy > 0 ? r.y + r.h / 2 - y : y - r.y + r.h / 2) / Math.abs(dy),
+  );
+  const [p, q] = [out(a, ax, ay, ux, uy) + 2, out(b, bx, by, -ux, -uy) + 3];
+  return { x1: ax + ux * p, y1: ay + uy * p, x2: bx - ux * q, y2: by - uy * q, ux, uy, nx, ny };
+}
+/** Where an arrow's words go. */
+export function wordsAt({ x1, y1, x2, y2, uy, nx, ny }: Run, text: string): { readonly x: number; readonly y: number; readonly anchor: "start" | "middle" | "end" } {
+  const side = Math.abs(nx) > 0.5;
+  const off = side ? 12 : 17 + Math.abs(uy) * text.length * 3.6;
+  return { x: (x1 + x2) / 2 + nx * off, y: (y1 + y2) / 2 + ny * off, anchor: !side ? "middle" : nx > 0 ? "start" : "end" };
+}
+/** What is shown of the whole diagram, its words included: left, top, width, height. */
+export function boundsOf(rects: readonly Rect[], runs: readonly { readonly run: Run; readonly text: string }[]): readonly [number, number, number, number] {
+  let left = Math.min(...rects.map((r) => r.x - r.w / 2));
+  let right = Math.max(...rects.map((r) => r.x + r.w / 2));
+  for (const { run, text } of runs) {
+    const { x, anchor } = wordsAt(run, text);
+    if (anchor === "start") right = Math.max(right, x + wide(text));
+    if (anchor === "end") left = Math.min(left, x - wide(text));
+  }
+  const [top, bottom] = [Math.min(...rects.map((r) => r.y - r.h / 2)), Math.max(...rects.map((r) => r.y + r.h / 2))];
+  const w = Math.max(right - left + 12, 340);
+  return [(left + right) / 2 - w / 2, top - 12, w, bottom - top + 24];
+}
