@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Views by their values</title>
+<style>
+  :root { --bg: #0b0c14; --panel: #12131f; --line: #262a40; --line2: #343957; --text: #e9ebf7; --dim: #8d93b3; --accent: #8d9bff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #06070c; color: var(--text); font: 14px/1.4 system-ui, sans-serif; display: grid; justify-items: center; gap: 14px; padding: 16px 8px 40px; }
+  h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .pick { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .pick button { padding: 8px 14px; border-radius: 18px; border: 1px solid var(--line2); background: var(--panel); color: var(--dim); font: inherit; }
+  .pick button[aria-pressed="true"] { background: var(--accent); color: #0b0c14; border-color: var(--accent); }
+  .phone { width: 390px; max-width: 100%; height: 760px; background: var(--bg); border: 1px solid var(--line2); border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; }
+  .top { height: 48px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 10px; border-bottom: 1px solid var(--line); }
+  .top b { background: var(--accent); color: #0b0c14; padding: 6px 12px; border-radius: 8px; font-size: 13px; }
+  .scene { position: relative; flex: 1; min-height: 0; background: #0d0d15; }
+  .canvas { position: absolute; inset: 18px 60px 18px; background: #000; border: 1px solid #ffffff33; }
+  .phone[data-way="today"] .canvas { bottom: 58px; }
+  .phone:not([data-way="today"]) .canvas { bottom: 14px; }
+  .phone[data-way="rail"] .canvas { inset: 18px 40px 14px; }
+  .shape { position: absolute; left: 50%; top: 46%; width: 110px; height: 110px; margin: -55px; background: #a8c4f5; }
+  .box { position: absolute; left: 50%; top: 46%; width: 150px; height: 150px; margin: -75px; border: 1.5px solid var(--accent); }
+  .box i { position: absolute; width: 12px; height: 12px; background: #fff; border: 2px solid var(--accent); border-radius: 3px; }
+  .box i:nth-child(1) { left: -7px; top: -7px; } .box i:nth-child(2) { right: -7px; top: -7px; } .box i:nth-child(3) { left: -7px; bottom: -7px; } .box i:nth-child(4) { right: -7px; bottom: -7px; }
+  .column { position: absolute; left: 8px; top: 8px; display: grid; background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 22px; overflow: hidden; }
+  .column span { width: 44px; height: 40px; display: grid; place-items: center; color: var(--text); }
+  .scope { position: absolute; right: 8px; top: 8px; display: flex; padding: 2px; background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 20px; font-size: 13px; color: var(--dim); }
+  .scope span { padding: 8px 12px; border-radius: 18px; } .scope span:first-child { background: var(--line2); color: var(--text); }
+  svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .bar { position: absolute; left: 6px; right: 6px; bottom: 8px; height: 44px; display: flex; align-items: center; background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 22px; overflow: hidden; }
+  .bar .nav { margin-left: auto; display: flex; align-items: center; color: var(--dim); font-size: 13px; }
+  .bar .nav span { min-width: 36px; height: 44px; display: grid; place-items: center; }
+  .tools { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; height: 38px; background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 19px; color: var(--dim); font-size: 13px; }
+  .tools span { min-width: 36px; height: 38px; display: grid; place-items: center; }
+  .views { display: flex; }
+  .views button { border: 0; background: none; color: var(--dim); font: inherit; display: grid; place-items: center; align-content: center; gap: 3px; padding: 0; }
+  .views button[aria-pressed="true"] { color: #fff; }
+  .bar .views { flex: 1; height: 44px; border-right: 1px solid var(--line2); }
+  .bar .views button { flex: 1; height: 44px; }
+  .bar .views button[aria-pressed="true"] { background: #2a3170; }
+  .bar .views small { display: none; }
+  .drawer { flex: none; height: 224px; background: var(--panel); border-top: 1px solid var(--line2); border-radius: 18px 18px 0 0; margin-top: -10px; position: relative; z-index: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .phone[data-way="edge"] .drawer, .phone[data-way="trail"] .drawer { height: 268px; }
+  .drawer .views { flex: none; height: 48px; padding: 0 4px; }
+  .drawer .views button { flex: 1; min-width: 0; height: 48px; position: relative; }
+  .drawer .views small { font-size: 10px; line-height: 1; }
+  .drawer .views button[aria-pressed="true"]::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); }
+  .phone[data-way="edge"] .drawer .views { border-bottom: 1px solid var(--line); background: #171929; }
+  .phone[data-way="trail"] .drawer .views { order: 2; border-bottom: 1px solid var(--line); }
+  .phone[data-way="rail"] .drawer .views { position: absolute; left: 0; top: 0; bottom: 0; width: 48px; height: auto; padding: 4px 0; flex-direction: column; border-right: 1px solid var(--line); background: #171929; }
+  .phone[data-way="rail"] .drawer .views small { display: none; }
+  .phone[data-way="rail"] .drawer .views button { height: auto; }
+  .phone[data-way="rail"] .drawer .views button[aria-pressed="true"]::after { left: 0; right: auto; top: 20%; bottom: 20%; width: 2px; height: auto; }
+  .phone[data-way="rail"] :is(.trail, .body) { margin-left: 48px; }
+  .phone[data-way="rail"] .tiles { grid-template-columns: repeat(3, 1fr); }
+  .trail { flex: none; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 16px; color: var(--accent); font-size: 15px; white-space: nowrap; }
+  .trail b { color: var(--text); font-weight: 600; } .trail i { color: var(--dim); font-style: normal; }
+  .body { order: 3; flex: 1; min-height: 0; padding: 6px 12px; overflow: auto; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tile { border: 1px solid var(--line2); border-radius: 10px; padding: 6px 8px; border-bottom: 2px solid var(--accent); }
+  .tile small { color: var(--dim); display: block; font-size: 11px; } .tile b { font-size: 15px; }
+  .row { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 10px; margin-bottom: 6px; }
+  .row em { width: 28px; height: 28px; background: #a8c4f5; border-radius: 4px; }
+  .tabs { flex: none; height: 56px; display: flex; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+  .tabs span { flex: 1; display: grid; place-items: center; } .tabs span:first-child { color: var(--text); box-shadow: inset 0 2px var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Views by their values</h1>
+<div class="pick" role="group" aria-label="Where the views are">
+  <button data-way="edge" aria-pressed="true">Tabs on the drawer</button>
+  <button data-way="trail" aria-pressed="false">Under the trail</button>
+  <button data-way="rail" aria-pressed="false">Rail at the side</button>
+  <button data-way="today" aria-pressed="false">Today</button>
+</div>
+<div class="phone" data-way="edge">
+  <div class="top"><b>Play</b><span>Scene 1</span></div>
+  <div class="scene">
+    <div class="canvas"><div class="shape"></div><div class="box"><i></i><i></i><i></i><i></i></div></div>
+    <div class="column"><span><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></span><span><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></span></div>
+    <div class="scope"><span>Alone</span><span>In scene</span></div>
+    <div class="bar" id="bar"><div class="views" id="barViews"></div><div class="nav"><span>✋</span><span>69%</span><span>⛶</span><span>👁</span></div></div>
+    <div class="tools" id="tools"><span>✋</span><span>69%</span><span>⛶</span><span>👁</span></div>
+  </div>
+  <div class="drawer">
+    <div class="views" id="drawerViews" role="tablist" aria-label="Views"></div>
+    <div class="trail"><i>‹</i> Scene 1 <i>›</i> cells ×4 <i>›</i> <b>square 2</b></div>
+    <div class="body" id="body"></div>
+  </div>
+  <div class="tabs"><span>Scene</span><span>Sounds</span></div>
+</div>
+<script>
+const ICON = {
+  Parts: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  Layer: '<path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/>',
+  Transform: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
+  Shape: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>',
+  Appearance: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>',
+  History: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4h3"/>',
+  All: '<path d="M6 4v16M12 4v16M18 4v16M4 9h4M10 15h4M16 8h4"/>',
+};
+const VALUES = {
+  Layer: [["blend", "Normal"], ["opacity", "1"], ["clip", "off"], ["mask", "off"]],
+  Transform: [["turn", "0"], ["scale", "1"], ["width", "1"], ["height", "1"], ["across", "0"], ["down", "0"]],
+  Shape: [["sides", "4"], ["round", "0"], ["stretch", "1"]],
+  Appearance: [["fill", "#a8c4f5"], ["stroke", "0"], ["shadow", "0"]],
+  History: [["count", "0"], ["pace", "0"], ["recent", "0"]],
+  All: [["turn", "0"], ["scale", "1"], ["sides", "4"], ["fill", "#a8c4f5"], ["opacity", "1"], ["stroke", "0"], ["round", "0"], ["count", "0"]],
+};
+const phone = document.querySelector(".phone");
+let way = "edge", open = "Parts";
+function draw() {
+  phone.dataset.way = way;
+  const today = way === "today";
+  document.querySelector("#bar").hidden = !today;
+  document.querySelector("#tools").hidden = today;
+  document.querySelector("#drawerViews").hidden = today;
+  const names = today ? Object.keys(ICON).filter((n) => n !== "Parts") : Object.keys(ICON);
+  if (today && open === "Parts") open = "";
+  if (!today && open === "") open = "Parts";
+  const make = (into, tab) => into.replaceChildren(...names.map((name) => {
+    const b = document.createElement("button");
+    b.innerHTML = `<svg viewBox="0 0 24 24">${ICON[name]}</svg><small>${name}</small>`;
+    b.title = name; b.setAttribute("aria-label", name);
+    b.setAttribute("aria-pressed", String(open === name));
+    if (tab) b.setAttribute("role", "tab");
+    b.addEventListener("click", () => { open = today && open === name ? "" : name; draw(); });
+    return b;
+  }));
+  make(document.querySelector("#barViews"), false);
+  make(document.querySelector("#drawerViews"), true);
+  const body = document.querySelector("#body");
+  const values = VALUES[open];
+  body.innerHTML = values === undefined
+    ? '<div class="row"><em></em>square 2</div>'
+    : `<div class="tiles">${values.map(([n, v]) => `<div class="tile"><small>${n}</small><b>${v}</b></div>`).join("")}</div>`;
+  const trail = document.querySelector(".trail");
+  trail.innerHTML = `<i>‹</i> Scene 1 <i>›</i> cells ×4 <i>›</i> ${today && open ? `square 2 <i>›</i> <b>${open}</b>` : "<b>square 2</b>"}`;
+}
+for (const b of document.querySelectorAll(".pick button")) b.addEventListener("click", () => {
+  way = b.dataset.way;
+  for (const o of document.querySelectorAll(".pick button")) o.setAttribute("aria-pressed", String(o === b));
+  draw();
+});
+draw();
+</script>
+</body>
+</html>
