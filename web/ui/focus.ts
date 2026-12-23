@@ -1382,7 +1382,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     // One of a colour's numbers is under its colour.
     const under = inColour(it.key) ? colours.get(it.key.slice(0, -2)) : undefined;
-    head.replaceChildren(crumbs([...trail.slice(0, -1), here, ...(under === undefined ? [] : [{ label: under.label, to: focus, section: name, value: it.key.slice(0, -2) }]), { label: it.label }]));
+    // A level named for its one value (a layout's "how many") says it once.
+    const same = under === undefined && here.label === it.label;
+    head.replaceChildren(crumbs([...trail.slice(0, -1), here, ...(under === undefined ? [] : [{ label: under.label, to: focus, section: name, value: it.key.slice(0, -2) }]), ...(same ? [] : [{ label: it.label }])]));
     if (found.length > 1 && under === undefined) {
       head.append(...([[-1, "back"], [1, "chev"]] as const).map(([by, face]) => {
         const to = found[(found.indexOf(it) + by + found.length) % found.length]!;

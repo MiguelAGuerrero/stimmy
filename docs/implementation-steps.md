@@ -3859,6 +3859,10 @@ And a fault of step 295: a tab pressed for the row in the band opened that view 
 
 Checked: type check, 874 tests, build. On an emulated iPhone 13: Circle's motions listed and pulse opened and left; All filtered to what moves and by name; Graph and Timeline opened from the menu and closed to the scene; every tab of the row in the band on Circle and Orbitals opened and ‹ back to the list; the crawl of every level's tabs on Circle. Not tried on a real phone. Not built: a + in Motions (a motion is still made from a value's link), a count on the tab, and the trace on each row of All beyond what its tiles show.
 
+### Step 306: a level named for its one value says it once
+
+A layout's count gone into, then its value, read row ×69 › Layout › how many › how many: the step's crumb and the value's had the same name. Where they do, the value adds no crumb (`same` in `byValue`, `web/ui/focus.ts`); ‹ goes to Layout. Checked at phone size in a headless browser on a row added to Circle.
+
 ## Not built yet, or open
 
 | Item | Status |
