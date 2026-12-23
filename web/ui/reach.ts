@@ -194,7 +194,7 @@ export function playedSection(definition: EntityDefinition, group: string, hooks
     b.addEventListener("click", () => hooks.choose(heard.input));
     return b;
   }));
-  const section = el("section", "level-section played", el("h3", "level-name", "Played"), inputs);
+  const section = el("section", "level-section played", inputs);
 
   const tiles = createTiles(copies, registry);
   const row = (label: string, ...content: HTMLElement[]) => section.append(el("div", "played-name", label), el("div", "played-tiles scroll-x", ...content));

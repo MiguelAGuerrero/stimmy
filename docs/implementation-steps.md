@@ -3271,6 +3271,16 @@ Checked: type check, tests (`test/shape-box.test.ts` new), build, bench (tiles �
 
 Checked: type check, 763 tests (a side held on its curve, bent to the finger), build, and the bench, no slower than before. On an emulated iPhone 13: a square's and a hexagon's sides bent in, one linked by a tap, and a square held by a ring bent on all six copies at once.
 
+### Step 234: more room for the scene on a phone (the owner: "The preview window is a little bit smaller, so we need to lower the drawer just a bit")
+
+- The focus bar is at most 42% of a phone's height, from 48%; what does not fit scrolls, as before.
+- **Fixed on the way**: a part shown alone was framed as if the notch reached into the view, though the bar over the scene is clear of it already, so on a phone with a notch it lost 59 px of height, most of what it had. The room under the switch is a little larger too, ↻ standing beside it.
+- **A level's sections are one row of buttons** (the owner: "have that be progressively disclosed ... At best, it can be like a row of quick actions to save more drawer space"): Transform, Layout or Look, Played, History, States and All (All properties), in place of a line each. One is open at a time, under the row, which stays in reach as it scrolls. With none open, a group's bar is 167 px of an 852 px phone, from 390. A driver in hand lights the buttons of the sections it can go into.
+- What is put on a path frames it anew, so a ring of spirals fits as a ring did.
+- A small part fills the room as a large one does: enlarged up to 32 times, from 8.
+
+Checked: type check, tests, build. In Chromium at an emulated phone of 393 × 852 with a notch's insets, and on a desktop: rings, a spiral in a ring, a small star, before and after; every section opened, a step, a link by a driver and by the turn handle, All properties. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

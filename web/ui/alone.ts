@@ -120,7 +120,7 @@ function holderOfPath(definition: EntityDefinition, group: string, names: readon
 export const joined = (a: Box, b: Box): Box => ({ left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) });
 
 /** The most a part is enlarged. */
-const LARGEST = 8;
+const LARGEST = 32;
 
 /** Where the scene's origin goes, and how large its pixel, for `box` to fill `room`: never enlarged past `LARGEST`. */
 export function framed(box: Box, room: Box): { x: number; y: number; scale: number } {

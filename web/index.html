@@ -167,6 +167,8 @@
       body[data-mode="play"] .tray { display: none; }
       /* The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): under the scene in Edit, only what is on what was touched. */
       .focus-bar { flex: none; max-height: min(48vh, 440px); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
+      /* On a phone the scene keeps the larger part, with room for its handles. */
+      @media (max-width: 799px) { .focus-bar { max-height: 42vh; } }
       .focus-bar[hidden] { display: none; }
       body[data-mode="play"] .focus-bar { display: none; }
       .focus-head { display: flex; align-items: center; gap: 8px; }
@@ -262,16 +264,20 @@
       .focus-holding .focus-card { min-height: 48px; background: var(--raised); color: var(--text); }
       .focus-cell-card:has(.card-eye) .focus-card { padding-right: 44px; }
       .card-eye { position: absolute; right: 0; top: 0; bottom: 0; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--dim); }
-      .level-section { margin: 0; border-top: 1px solid var(--line); }
-      .level-head { margin: 0; font: inherit; }
-      .level-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; }
-      .level-toggle small { flex: 1; min-width: 0; overflow: hidden; color: var(--faint); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-      .level-section:not(.folded) > .level-head small { visibility: hidden; }
-      .level-section.folded > :not(.level-head) { display: none; }
-      .level-section.folded .level-toggle .sec-chev { transform: rotate(-90deg); }
-      /* A driver in hand: a closed section with a row it can go to is lit as that row is. */
-      .level-section.folded:has(.linked-row.can) > .level-head { background: #1a1630; box-shadow: inset 2px 0 0 #b08cff; }
-      .level-section.folded:has(.linked-row.can) .level-toggle { padding: 0 8px; }
+      /* A level's sections, one row of buttons that stays in reach; the one opened is under it. */
+      .level-actions { position: sticky; top: 0; z-index: 1; display: flex; gap: 4px; padding: 4px 0; background: var(--panel); scrollbar-width: none; }
+      .level-actions::-webkit-scrollbar { display: none; }
+      .level-actions[hidden], .level-section.folded { display: none; }
+      .level-section { scroll-margin-top: 48px; }
+      .level-action { flex: none; padding: 0 8px; font-size: 12.5px; }
+      .level-action[aria-expanded="true"] { border-color: var(--accent); background: #1d2350; }
+      /* A driver in hand: the button of a closed section with a row it can go to is lit as that row is. */
+      .focus-body:has(.level-section.folded[data-section="0"] .linked-row.can) .level-action[data-section="0"],
+      .focus-body:has(.level-section.folded[data-section="1"] .linked-row.can) .level-action[data-section="1"],
+      .focus-body:has(.level-section.folded[data-section="2"] .linked-row.can) .level-action[data-section="2"],
+      .focus-body:has(.level-section.folded[data-section="3"] .linked-row.can) .level-action[data-section="3"],
+      .focus-body:has(.level-section.folded[data-section="4"] .linked-row.can) .level-action[data-section="4"],
+      .focus-body:has(.level-section.folded[data-section="5"] .linked-row.can) .level-action[data-section="5"] { background: #1a1630; border-color: #b08cff; }
       :is(.focus-bar, .controls) .num { display: grid; grid-template-columns: 78px minmax(0, 1fr) 64px 40px; align-items: center; column-gap: 8px; margin: 0; min-height: 44px; }
       :is(.focus-bar, .controls) :is(.num-head, .num-track) { display: contents; }
       :is(.focus-bar, .controls) :is(.num-end, .num-gap, .num-arrow) { display: none; }
