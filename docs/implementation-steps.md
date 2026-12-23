@@ -3837,7 +3837,16 @@ Checked: type check, 874 tests, build. On an emulated iPhone 13 at the three hei
 
 A shape that holds others (the circle's disc, with its halo and glow) had no Add at its level: only the entity's and a layout's did. It has one now, beside the trail: what is added there is nested in the group (`into` on the focus bar's `adding`, the new arrangement's `parent`), listed with what the group holds, and opened. Checked at phone size in a headless browser on Circle: row ×2 added to disc, listed there, kept.
 
-### Step 304: the Inspector retired on a phone, and a row's tab comes back to its list (the owner: "let's move forward with the inspector as drafted"; "When clicking states, it nests me in the child component")
+### Step 304: what is chosen fills the room over the drawer at its highest, its handles light (the owner: "the preview doesn't scale well in this instance"; "the handles themselves are bigger than the actual content ... maybe just dots. Or using edges instead")
+
+A rectangle filling a row's slot was 27 px tall in the 150 px over the drawer at its highest, under handles larger than it.
+
+- **The room.** The fit kept clear of the scene's tools and the Alone switch, which are put away at that height. It no longer does there (`compact`, `aloneFrame` in `web/main.ts`).
+- **The shape's own size.** The fit measured a circle through a shape's corners, so a tall one was taken for wider and taller than it is. It is now the shape's box as turned (`boundsOf`, `web/ui/shape-box.ts`), an oval's its own. This is also what Fit and the small pictures go by.
+- **Light handles at that height.** The box sits on the shape. Its edges are dragged themselves, anywhere along them, with a short mark at the middle; its corners are dots. A line, with no corners, has dots at its ends. Turn, move and colour are as they were, beside it.
+- **A shape's own points** (each corner of a free polygon, each side's bend) are not on the scene there, nor at any height on a shape under 44 px across: they covered it. They are on the scene at the other heights, and their values in the list.
+- **Checked**: type check, 875 tests, build; in a headless browser as a phone, a rectangle (110 px tall now), circle, line, triangle, wide oval and turned polygon in a row, an edge and a corner of each dragged; the Circle and Garden scenes, on its side and on a desktop too. Not tried on a real phone.
+### Step 305: the Inspector retired on a phone, and a row's tab comes back to its list (the owner: "let's move forward with the inspector as drafted"; "When clicking states, it nests me in the child component")
 
 After `docs/mockups/inspector-retired.html` (step 300). What only the Inspector did on a phone, each given a place in the focus bar:
 

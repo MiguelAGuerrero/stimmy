@@ -442,7 +442,7 @@
       .canvas-views > .level-action[aria-pressed="true"]::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); }
       .value-tiles > .tiles-head { grid-column: 1 / -1; margin: 6px 0 0; padding-bottom: 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); border-bottom: 1px solid var(--line); }
       .value-tiles > .tiles-head:first-child { margin-top: 0; }
-      /* All's filters: which values show, and a search by name (step 304). */
+      /* All's filters: which values show, and a search by name (step 305). */
       .focus-body .all-filters { display: flex; align-items: center; gap: 6px; padding: 0 0 8px; }
       .focus-body .all-filters .focus-chip { flex: none; min-height: 32px; }
       .focus-body .all-filters .focus-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -602,6 +602,10 @@
       .guide-mark .box-body { fill: transparent; pointer-events: all; cursor: move; touch-action: none; }
       .guide-mark circle.box-hit { fill: transparent; stroke: none; pointer-events: all; cursor: grab; touch-action: none; }
       .guide-mark .box-handle { fill: #fff; stroke: var(--accent); stroke-width: 1.8; pointer-events: none; }
+      /* Light, in the little room over the drawer at its highest: corners as dots, the box's edges dragged themselves. */
+      .guide-mark circle.box-dot { fill: #fff; stroke: var(--accent); stroke-width: 1.4; }
+      .guide-mark .box-grip { fill: #fff; stroke: var(--accent); stroke-width: 1; paint-order: stroke; pointer-events: none; }
+      .guide-mark .box-edge-hit { stroke: transparent; stroke-width: 24; pointer-events: stroke; cursor: grab; touch-action: none; }
       .guide-mark .handle.swatch { fill: #0b0c12; cursor: pointer; }
       .guide-mark .swatch-drop { stroke: #ffffffb0; stroke-width: 1.2; stroke-linejoin: round; pointer-events: none; }
       .colour-pad { position: fixed; z-index: 60; width: 232px; padding: 10px; display: grid; gap: 10px; border-radius: 14px; background: #141623; border: 1px solid #2c3050; box-shadow: 0 8px 28px #000a; touch-action: none; }

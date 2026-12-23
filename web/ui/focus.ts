@@ -512,7 +512,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       button.type = "button";
       button.setAttribute("aria-pressed", "false");
       button.addEventListener("click", () => {
-        // Where the row is: ‹ comes back here, not to the row's own level (the owner, step 304: "When clicking states, it nests me in the child component").
+        // Where the row is: ‹ comes back here, not to the row's own level (the owner, step 305: "When clicking states, it nests me in the child component").
         const back: Crumb = { label: shown.at(-1)?.label ?? "", entity: hooks.scene.chosen(), to: focus };
         visit({ ...(card.entity === undefined ? {} : { entity: card.entity }), to: card.to, section: name });
         peek = { key: whereKey(), back };
@@ -1172,7 +1172,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const rows = its.filter(passes).map((row) => row.element);
       return rows.length === 0 ? [] : [el("h4", "tiles-head", name), ...rows];
     }));
-    // What the Inspector's filters did (the owner, step 304): a DAW's "show only tracks with automation".
+    // What the Inspector's filters did (the owner, step 305): a DAW's "show only tracks with automation".
     // A colour's three numbers are one value.
     const flat = every.flatMap(({ rows: its }) => its).filter((row, i, all) => !/\.[ch]$/.test(row.key) || !all.some((other) => other.key === `${row.key.slice(0, -2)}.l`));
     const bar = el("div", "all-filters");
@@ -2159,7 +2159,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // What it remembers, on every level of the entity but its choices; the scene's root has none.
     if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) {
       // What it remembers (History) is for making expressions: not a view of a component, for now (the owner, step 281).
-      // What moves it, each with its own settings a level in (the owner, step 304: the Inspector retired on a phone, docs/mockups/inspector-retired.html).
+      // What moves it, each with its own settings a level in (the owner, step 305: the Inspector retired on a phone, docs/mockups/inspector-retired.html).
       const motion = opened === MOTIONS ? valued : undefined;
       body.append(folding(el("section", "level-section motions-view", ...(opened === MOTIONS ? [hooks.motions(scope, motion, (rack) => go(focus, MOTIONS, rack))] : [])), MOTIONS));
       const states = folding(el("section", "level-section", hooks.states()), "States");
