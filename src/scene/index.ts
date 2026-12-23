@@ -5,7 +5,7 @@
 //                 instantiate, and the surface (exposed properties and events)
 //   events.ts     event rules and collecting events
 //   pool.ts       pools of pre-made instances, for templates
-//   routes.ts     routes: what events cause (spawn, give)
+//   routes.ts     routes: what events cause (spawn, give, clear)
 //   inputs.ts     inputs defined with the scene, signals, shapes
 //   expression.ts expressions: groups of nodes with inputs, outputs and knobs
 //   scene.ts      the scene as data: entities, templates, routes; one step of it all

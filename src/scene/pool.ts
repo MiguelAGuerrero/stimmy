@@ -9,7 +9,9 @@
 //   - Waking claims a free instance. If none is free, the one woken longest
 //     ago is recycled: with equal lifetimes, it is the nearest to its end.
 //   - Starting values are handed in at waking and hold steady as inputs for
-//     the instance's whole life. The input "wake" is 1 on its first step only;
+//     the instance's whole life, unless who woke it goes on giving one (a route's
+//     `follows`). The input "cleared" is 1 from when it is told to end early
+//     (`clear`). The input "wake" is 1 on its first step only;
 //     the patch must restart itself on it, since its state is reused.
 //   - Only live instances are stepped. A resting one keeps its last values.
 //
@@ -30,7 +32,7 @@ export interface Instance {
   age: number;
   /** The inputs it was woken with, held for its whole life. */
   start: Record<string, number>;
-  /** What it steps on: `start` with "wake", made once at waking so a step allocates nothing. */
+  /** What it steps on: `start`, with what it follows as it is now, "wake" and "cleared"; made once at waking so a step allocates nothing. */
   inputs: Record<string, number>;
   /** True until the instance's first step after waking. */
   woken: boolean;
@@ -95,10 +97,16 @@ export function wake(pool: Pool, start: Readonly<Record<string, number>>): numbe
   const instance = pool.instances[chosen]!;
   instance.age = 0;
   instance.start = { ...start };
-  instance.inputs = { ...start, wake: 1 };
+  instance.inputs = { ...start, wake: 1, cleared: 0 };
   instance.woken = true;
   instance.wakeCount = ++pool.wakes;
   return chosen;
+}
+
+/** Bring a live instance to its end in `over` seconds, or when it would have ended if that is sooner, and tell it so. It steps once more at least, so it ends as any other does. */
+export function clear(pool: Pool, instance: Instance, over: number): void {
+  instance.age = Math.max(instance.age, pool.lifetime - Math.max(over, 1e-9));
+  instance.inputs.cleared = 1;
 }
 
 /** Step the instances `live` marks (each live), by `dt` seconds, with their starting values as inputs. */

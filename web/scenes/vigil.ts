@@ -15,19 +15,21 @@
 //   second   eight leaves, each volley mirroring the last, over tumbling blocks
 //   third    nine stars, quick and slow by turns and bending as they fly, over
 //            hinged triangles
-//   a break  nothing is thrown, what was flies out, and the ring fills again
+//   a break  what is in the air is swept away, nothing is thrown, and the ring
+//            fills again
 //   rest     after the third, then all of it again
 //
 //   a tap     a strike: an eighth off the ring, which time empties too
-//   a hold    what is thrown is slower, so the sparks gather; let go, and the
-//             quick ones overtake them
+//   a hold    everything in the air slows, and what is thrown gathers behind it;
+//             let go, and it all goes on
 //   a drag    the caster goes with the finger, and throws from there
 //
 // Two entities, as what one throws is drawn just behind it: `ground` first,
 // which hears the touches and passes them on, then `caster`, whose state
 // machine (`trial`) is the whole of the fight. `ground` follows it by events.
 // A volley is one instance of a template, not a spark each: its sparks share a
-// life, a turn and a speed. Once thrown, it hears nothing more.
+// life, a turn and a pace, kept as they were when it was thrown; how fast time
+// goes for them (`flow`) they follow, and a break clears them.
 
 import type { ArrangementRoot, EntityDefinition, Made, NodeDefinition, SceneDefinition, Step } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
@@ -209,7 +211,7 @@ const CASTER: EntityDefinition = {
     "held here": { preset: "gate", input: "note", threshold: 0.05 },
     press: { op: "add", a: "held here.on", b: "pressed" },
     loose: { op: "add", a: "held here.off", b: "loosed" },
-    // Its value is how far it has slowed.
+    // Its value is how far time has slowed.
     focus: {
       initial: "free",
       states: {
@@ -280,9 +282,8 @@ const CASTER: EntityDefinition = {
     ...inEach("pace", { first: 112, second: 92, third: 118 }),
     ...inEach("slower", { first: 0, second: 0, third: -34 }),
     slow: and("other", "slower"),
-    paced: { op: "add", a: "pace", b: "slow" },
-    slowed: { op: "mix", a: 1, b: 0.45, t: "focus" },
-    speed: and("paced", "slowed"),
+    speed: { op: "add", a: "pace", b: "slow" },
+    flow: { op: "mix", a: 1, b: 0.3, t: "focus" },
     ...inEach("bends", { first: 0, second: 16, third: 24 }),
     curl: and("bends", "side"),
     ...inEach("hue apart", { first: 0, second: 60, third: -45 }),
@@ -312,7 +313,7 @@ const CASTER: EntityDefinition = {
     events: {
       ...Object.fromEntries(TRIALS.flatMap((it) => [
         [it, { when: `began ${it}` }],
-        [`volley ${it}`, { when: `throws ${it}`, carry: { x: "x", y: "y", aim: "aim", speed: "speed", curl: "curl", h: "volley hue" } }],
+        [`volley ${it}`, { when: `throws ${it}`, carry: { x: "x", y: "y", aim: "aim", speed: "speed", flow: "flow", curl: "curl", h: "volley hue" } }],
       ])),
       ended: { when: "stopped" },
     },
@@ -331,6 +332,8 @@ const CASTER: EntityDefinition = {
 
 /** Seconds one flies: past the edge of a phone, from the middle. */
 const LIFE = 3.6;
+/** Seconds a break takes to sweep away what is in the air. */
+const SWEPT = 0.6;
 /** `count` of `spark` round a circle that grows: thrown at `aim`, turning `curl` degrees a second as they go. */
 const volley = (count: number, spark: Made, hued: readonly string[]): EntityDefinition => ({
   components: { from: { kind: "pivot" } },
@@ -340,9 +343,15 @@ const volley = (count: number, spark: Made, hued: readonly string[]): EntityDefi
   properties: {},
   nodes: {
     t: { op: "age", reset: "wake" },
-    out: { op: "multiply", a: "speed", b: "t" },
+    // How long it has flown, as its time goes: added up, so that slowing never draws it back.
+    dt: { op: "age", reset: 1 },
+    "flown by": { op: "multiply", a: "flow", b: "dt" },
+    "flown was": { op: "previous", x: "flown" },
+    "flown from": { op: "mix", a: "flown was", b: 0, t: "wake" },
+    flown: { op: "add", a: "flown from", b: "flown by" },
+    out: { op: "multiply", a: "speed", b: "flown" },
     thrown: { op: "multiply", a: "aim", b: 360 },
-    bent: { op: "multiply", a: "curl", b: "t" },
+    bent: { op: "multiply", a: "curl", b: "flown" },
     angle: { op: "add", a: "thrown", b: "bent" },
     // It comes out of the caster small, and goes the same way.
     coming: { op: "multiply", a: "t", b: 5 },
@@ -350,7 +359,13 @@ const volley = (count: number, spark: Made, hued: readonly string[]): EntityDefi
     going: { op: "add", a: "ends", b: LIFE * 2 },
     least: { op: "compare", a: "going", test: "<", b: "coming" },
     whole: { op: "mix", a: "coming", b: "going", t: "least" },
-    size: { op: "clamp", x: "whole", min: 0, max: 1 },
+    grown: { op: "clamp", x: "whole", min: 0, max: 1 },
+    // Swept away: smaller, from when it is told.
+    staying: { op: "compare", a: "cleared", test: "==", b: 0 },
+    "cleared for": { op: "age", reset: "staying", limit: SWEPT },
+    gone: { op: "divide", a: "cleared for", b: -SWEPT },
+    stays: { op: "add", a: 1, b: "gone" },
+    size: { op: "multiply", a: "grown", b: "stays" },
   },
   links: [
     { from: "x", to: "from.x", scale: 1 },
@@ -368,9 +383,11 @@ const volley = (count: number, spark: Made, hued: readonly string[]): EntityDefi
       y: { min: -400, max: 400 },
       aim: { min: -1, max: 1 },
       speed: { min: 0, max: 400 },
+      flow: { min: 0, max: 1 },
       curl: { min: -180, max: 180 },
       h: { min: 0, max: 720 },
       wake: { min: 0, max: 1 },
+      cleared: { min: 0, max: 1 },
     },
   },
 });
@@ -393,9 +410,10 @@ export const VIGIL: SceneDefinition = {
     stars: thrower(volley(9, { kind: "polygon", properties: { radius: 10, sides: 5, star: 0.45, ...RIMMED, strokeWidth: 2 } }, ["stroke"]), 10),
   },
   routes: [
-    { from: "caster", on: "volley first", spawn: "orbs" },
-    { from: "caster", on: "volley second", spawn: "leaves" },
-    { from: "caster", on: "volley third", spawn: "stars" },
+    { from: "caster", on: "volley first", spawn: "orbs", follows: ["flow"] },
+    { from: "caster", on: "volley second", spawn: "leaves", follows: ["flow"] },
+    { from: "caster", on: "volley third", spawn: "stars", follows: ["flow"] },
+    ...["orbs", "leaves", "stars"].map((clear) => ({ from: "caster", on: "ended", clear, over: SWEPT })),
     give("ground", "struck", "caster", "strike"),
     give("ground", "pressed", "caster", "pressed"),
     give("ground", "loosed", "caster", "loosed"),

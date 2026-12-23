@@ -872,9 +872,9 @@ function stepOnce(behind: number): void {
   for (const event of events) {
     voices.strike(world, event, heardInScene);
     const its = routed.filter((r) => r.event === event);
-    const reached = its.some((r) => !("instance" in r) && r.route.give.to === selected);
+    const reached = its.some((r) => r.kind === "give" && r.route.give.to === selected);
     const did = its
-      .map((r) => ("instance" in r ? `${world.templates[r.route.spawn]?.label ?? r.route.spawn} ${r.instance}` : `${labelOf(r.route.give.to)}.${r.route.give.input} = ${format(r.value)}`))
+      .map((r) => (r.kind === "spawn" ? `${world.templates[r.route.spawn]?.label ?? r.route.spawn} ${r.instance}` : r.kind === "clear" ? `${world.templates[r.route.clear]?.label ?? r.route.clear} ×${r.count} cleared` : `${labelOf(r.route.give.to)}.${r.route.give.input} = ${format(r.value)}`))
       .join(", ");
     const who = event.instance === undefined ? labelOf(event.entity) : `${world.templates[event.entity]?.label ?? event.entity} ${event.instance}`;
     const carried = Object.entries(event.values).map(([name, v]) => `${name} ${format(v)}`).join(" ");
@@ -1068,6 +1068,7 @@ function showPanels(): void {
     routes: world.routes.filter((route) => route.from === name).map((route) =>
       "spawn" in route
         ? { text: `${route.on} → spawn ${world.templates[route.spawn]?.label ?? route.spawn}`, live: () => liveCount(route.spawn, name) }
+        : "clear" in route ? { text: `${route.on} → clear ${world.templates[route.clear]?.label ?? route.clear}`, live: () => liveCount(route.clear, name) }
         : { text: `${route.on} → ${labelOf(route.give.to)}.${route.give.input} = ${typeof route.give.value === "number" ? route.give.value : `its ${route.give.value}`}` }),
     // One heard only since something was linked (a sound's own) has not been given anything yet.
     inputValue: (input) => given[selected]![input] ?? 0,
@@ -3196,6 +3197,7 @@ states = createStates({
     const said = new Set(events.filter(([, { when }]) => when.startsWith(`${rack}.`)).map(([name]) => name));
     return world.routes.filter((route) => route.from === selected && said.has(route.on)).map((route) => ("spawn" in route
       ? { title: world.templates[route.spawn]?.label ?? route.spawn, says: `appears on “${route.on}”` }
+      : "clear" in route ? { title: world.templates[route.clear]?.label ?? route.clear, says: `cleared on “${route.on}”` }
       : { title: labelOf(route.give.to), says: `gets a ${wordOf(route.give.input)?.label ?? route.give.input} on “${route.on}”` }));
   },
   definition: () => world.entities[selected]!.definition,

@@ -259,8 +259,10 @@ test("vigil: three trials, each with its own ground and its own sparks, ended by
     assert.equal(trial(), name, "six strikes, and the time gone, leave a little");
     strike();
     assert.equal(trial(), then);
-    run(name === "third" ? 4.8 : 2.3);
-    assert.ok(shown(tiles) < 0.05 && flying(sparks) < many / 2, "what was goes out in the break");
+    run(0.7);
+    assert.equal(flying(sparks), 0, "a break sweeps the air clean");
+    run(name === "third" ? 4.1 : 1.6);
+    assert.ok(shown(tiles) < 0.05, "and what was behind it goes out");
     run(0.3);
   }
   assert.equal(trial(), "first", "and round again");
@@ -268,20 +270,28 @@ test("vigil: three trials, each with its own ground and its own sparks, ended by
   assert.equal(trial(), "after first", "or time ends it");
 });
 
-test("vigil: the turn from one volley to the next grows by the same each time, and a hold slows what is thrown", () => {
+test("vigil: the turn from one volley to the next grows by the same each time, and a hold slows all that is in the air", () => {
   const { world } = start("vigil");
   const aims: number[] = [];
-  let speed = 0;
   const go = (seconds: number, signals: Omit<Signal, "to">[] = []) => {
-    for (let k = 0; k < seconds * 120; k++) for (const event of stepScene(world, signals.map((it) => ({ ...it, to: ["ground"] })), DT).events) if (event.name === "volley first") { aims.push(event.values.aim!); speed = event.values.speed!; }
+    for (let k = 0; k < Math.round(seconds * 120); k++) for (const event of stepScene(world, signals.map((it) => ({ ...it, to: ["ground"] })), DT).events) if (event.name === "volley first") aims.push(event.values.aim!);
   };
+  /** How far every volley in the air is out, by which it was. */
+  const outs = () => { const { pool } = world.templates.orbs!; return new Map(pool.instances.filter((it) => isLive(pool, it)).map((it) => [it.wakeCount, it.state.nodes.out!.output])); };
+  /** How fast those in the air all along went, in pixels a second. */
+  const speeds = () => { const was = outs(); go(0.1); return [...outs()].flatMap(([k, out]) => (was.has(k) ? [(out - was.get(k)!) / 0.1] : [])); };
   go(5);
   assert.ok(aims.length > 60);
   const turned = (a: number, b: number) => (((b - a) % 1) + 1) % 1;
   for (let i = 2; i < aims.length; i++) assert.ok(Math.abs(turned(aims[i - 1]!, aims[i]!) - turned(aims[i - 2]!, aims[i - 1]!) - 0.0008) < 1e-9);
-  const free = speed;
+  for (const speed of speeds()) assert.ok(Math.abs(speed - 112) < 1e-6);
   go(2, [{ input: "note", value: 1 }]);
-  assert.ok(speed < free / 2);
-  go(2);
-  assert.equal(speed, free);
+  const was = outs();
+  go(0.1, [{ input: "note", value: 1 }]);
+  const now = outs();
+  let seen = 0;
+  for (const [k, out] of was) if (now.has(k)) { seen++; assert.ok(Math.abs((now.get(k)! - out) / 0.1 - 112 * 0.3) < 1e-6, "slowed, and never drawn back"); }
+  assert.ok(seen > 20);
+  go(1);
+  for (const speed of speeds()) assert.ok(Math.abs(speed - 112) < 1e-6, "and let go, they all go on");
 });

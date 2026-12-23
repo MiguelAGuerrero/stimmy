@@ -1,6 +1,6 @@
 # Particles: an emitter beside a layout
 
-Status: **findings and a proposal, not built.** The owner, on the scene Vigil (step 327): "see where the gaps are in creating particle systems or particle pools. And what does that look like? Because particle generators could reasonably be thought of as layouts or paths, but this one seems particular because they are pooling a whole bunch of objects whose properties may not necessarily be inherited but be specified."
+Status: **the first step built** (step 328: `follows` and `clear` on routes, `src/scene/routes.ts`); **the emitter proposed, not built.** The owner, on the scene Vigil (step 327): "see where the gaps are in creating particle systems or particle pools. And what does that look like? Because particle generators could reasonably be thought of as layouts or paths, but this one seems particular because they are pooling a whole bunch of objects whose properties may not necessarily be inherited but be specified."
 
 Mockup, to play with: `docs/mockups/emitter.html`.
 
@@ -19,7 +19,7 @@ An emitter is a layout whose copies have a time instead of a place. The same ste
 The last row is what is particular about it. A value has three places to come from:
 
 1. **By its own numbers**: a formula of its age, its index, its scatter. Layouts and pools have this today.
-2. **Follows**: what its parent has now. Layouts have this. Pools do not.
+2. **Follows**: what its parent has now. Layouts have this. Pools had not, until step 328.
 3. **As thrown**: what its parent had when it was thrown. Pools have this. A layout has no use for it, as its copies were never thrown.
 
 Neither of the last two is right for everything, so it is a choice for each value. In Vigil the turn must be kept, or the arms would swing round as one rigid wheel. The speed would be better followed, so that a hold slows what is already in the air.
@@ -30,7 +30,7 @@ The pattern itself fits today's engine: a volley is one instance holding a ring 
 
 | # | Gap | What it cost |
 |---|---|---|
-| 1 | **A spark hears nothing once thrown**, only what it was woken with (`src/scene/pool.ts`) | A break cannot clear the air: it waits for the sparks to fly out. A hold slows new sparks only |
+| 1 (closed, step 328) | **A spark heard nothing once thrown**, only what it was woken with (`src/scene/pool.ts`) | A break could not clear the air: it waited for the sparks to fly out. A hold slowed new sparks only |
 | 2 | **There is no emitter.** A rate, a counter and "add this much each volley" are nodes by hand | About 30 nodes, and `every` in `web/scenes/build.ts`, which Particles also uses |
 | 3 | **A value is handed over by name in three places**: a node, the event's carry, the template's parameter. A parameter shares its names with the scene's inputs | Six values, 18 mentions. `bend` was refused, being an input already |
 | 4 | **Sparks are drawn behind the whole of what threw them**, never between two of its layers | The scene is two entities, background and caster, kept in step by routes, 10 of its 13 |
@@ -65,7 +65,7 @@ In the editor it is one more thing to Add beside a layout. Its level has Rate an
 
 ## In what order
 
-1. **Follows, and clear, for today's pools.** The smallest step, and the one most felt: Vigil's hold would slow everything in the air, and a break would sweep it clean.
+1. **Follows, and clear, for today's pools.** The smallest step, and the one most felt: **As built (step 328):** a spawn route says which of the values its event carries are followed (`follows: ["flow"]`), the rest being as thrown; and a route may `clear` what its entity spawned, `over` a while, each told so (`cleared`). Vigil's hold slows everything in the air, and a break sweeps it clean. A value followed is read a step late, and an instance another instance spawned cannot follow. A life is still counted in seconds however slowly it flies, so under a long hold sparks go before they are far out.
 2. **`emits` on a group**, with rate, counts, keeps and the layer. Vigil becomes one entity, and Particles and Ripples lose their hand-written emission.
 3. **The editor**: Add, Rate, Life, the switch.
 

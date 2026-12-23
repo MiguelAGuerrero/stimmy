@@ -314,8 +314,8 @@ test("a negative given value is given as it is, not floored at 0 (29.3)", () => 
 
 test("a route's action, carried value, spawned inputs and given number are checked (29.4, 29.5, 29.7)", () => {
   const bad = (route: object, pattern: RegExp) => assert.throws(() => createScene(ringed([route as never]), LIBRARY), pattern);
-  bad({ from: "circle", on: "hit" }, /must either spawn or give/);
-  bad({ from: "circle", on: "hit", spawn: "ring", give: { to: "circle", input: "hit", value: 1 } }, /must either spawn or give/);
+  bad({ from: "circle", on: "hit" }, /must do one thing/);
+  bad({ from: "circle", on: "hit", spawn: "ring", give: { to: "circle", input: "hit", value: 1 } }, /must do one thing/);
   bad({ from: "circle", on: "hit", give: { to: "circle", input: "note", value: "frm" } }, /gives "frm", which "hit" does not carry/);
   bad({ from: "circle", on: "beat", spawn: "ring" }, /spawns "ring", which takes "from", but "beat" does not carry it/);
   const taking = ringed([{ from: "circle", on: "hit", give: { to: "other", input: "swell", value: 2 } }], { entities: { other: { definition: TAKES, racks: [], position: O } } });
@@ -416,4 +416,61 @@ test("the circle's halo, a ring nested at the disc's edge, shows with a tap and 
     assert.equal(values()["halo.radius"], 24, "its own value is how far beyond the edge");
   }
   assert.ok(most > 0.3, `a tap shows it (${most.toFixed(2)})`);
+});
+
+/** A circle that spawns on a hit, carrying where from and a level it hears; and a ring that takes both, and is told when it is cleared. */
+const LEADS: EntityDefinition = { ...TAKES, nodes: { ...TAKES.nodes, level: { op: "add", a: "swell", b: 0 } }, exposes: { ...TAKES.exposes, events: { ...TAKES.exposes.events, hit: { ...CIRCLE.exposes.events.hit, carry: { ...CIRCLE.exposes.events.hit.carry, kept: "level", now: "level" } }, full: { when: "level" } } } };
+const LED: EntityDefinition = { ...PLAIN_RING, nodes: { ...PLAIN_RING.nodes, "is kept": { op: "add", a: "kept", b: 0 }, "is now": { op: "add", a: "now", b: 0 }, told: { op: "add", a: "cleared", b: 0 } }, exposes: { ...PLAIN_RING.exposes, parameters: { ...PLAIN_RING.exposes.parameters, kept: { min: 0, max: 1 }, now: { min: 0, max: 1 }, cleared: { min: 0, max: 1 } } } };
+const leading = (routes: SceneDefinition["routes"]): SceneDefinition => ({
+  entities: { circle: { definition: LEADS, racks: [], position: O }, other: { definition: LEADS, racks: [], position: O } },
+  templates: { ring: { definition: LED, racks: [], position: O, size: 4, life: 1 } },
+  routes,
+});
+const spawns = ["circle", "other"].map((from) => ({ from, on: "hit", spawn: "ring", follows: ["now"] }));
+
+test("a spawned instance keeps what it was given, and has what it follows as its own spawner has it now, a step late", () => {
+  const world = createScene(leading(spawns), LIBRARY);
+  stepScene(world, aimed({ circle: { hit: 1, swell: 0.25 }, other: { hit: 1, swell: 0.5 } }), 0.01);
+  const rings = world.templates.ring!.pool.instances;
+  const has = (i: number) => ["is kept", "is now"].map((node) => rings[i]!.state.nodes[node]!.output);
+  stepScene(world, aimed({ circle: { swell: 0.75 }, other: { swell: 0.5 } }), 0.01);
+  assert.deepEqual([has(0), has(1)], [[0.25, 0.25], [0.5, 0.5]], "first as it was thrown");
+  stepScene(world, aimed({ circle: { swell: 1 }, other: { swell: 0 } }), 0.01);
+  assert.deepEqual([has(0), has(1)], [[0.25, 0.75], [0.5, 0.5]], "no entity is read within a step");
+  stepScene(world, aimed({}), 0.01);
+  assert.deepEqual([has(0), has(1)], [[0.25, 1], [0.5, 0]]);
+});
+
+test("a clear route ends what its entity spawned, over a while or at once, each told so and saying it ended", () => {
+  for (const over of [0.1, undefined]) {
+    const world = createScene(leading([...spawns, { from: "circle", on: "full", clear: "ring", ...(over === undefined ? {} : { over }) }]), LIBRARY);
+    stepScene(world, aimed({ circle: { hit: 1 }, other: { hit: 1 } }), 0.01);
+    for (let i = 0; i < 10; i++) stepScene(world, aimed({}), 0.01);
+    const rings = world.templates.ring!.pool.instances;
+    const { routed } = stepScene(world, aimed({ circle: { swell: 1 } }), 0.01);
+    assert.deepEqual(routed.map((r) => (r.kind === "clear" ? r.count : -1)), [1], "the other's is its own");
+    let steps = 0;
+    let ended = 0;
+    while (ended === 0 && steps < 50) {
+      steps++;
+      ended += stepScene(world, aimed({}), 0.01).events.filter((e) => e.name === "ended").length;
+      assert.equal(rings[0]!.state.nodes.told!.output, 1);
+      assert.equal(rings[1]!.state.nodes.told!.output, 0);
+    }
+    assert.ok(over === undefined ? steps === 1 : steps === 10 || steps === 11, `${steps} steps`);
+    // The next to be woken there starts afresh.
+    stepScene(world, aimed({ circle: { hit: 1 } }), 0.01);
+    stepScene(world, aimed({}), 0.01);
+    assert.ok(rings.filter((ring) => ring.age < 1).every((ring) => ring.state.nodes.told!.output === 0));
+  }
+});
+
+test("follows and clear are checked as the scene is made", () => {
+  const made = (route: object) => () => createScene(leading([route as never]), LIBRARY);
+  assert.throws(made({ from: "circle", on: "hit", spawn: "ring", follows: ["swell"] }), /follows "swell", which "hit" does not carry/);
+  assert.throws(made({ from: "ring", on: "ended", spawn: "ring", follows: ["now"] }), /only what an entity spawns|does not carry it/);
+  assert.throws(made({ from: "circle", on: "full", clear: "circle" }), /not a template/);
+  assert.throws(made({ from: "circle", on: "full", clear: "ring", over: -1 }), /0 or more/);
+  assert.throws(made({ from: "circle", on: "full", clear: "ring", spawn: "ring" }), /one thing/);
+  assert.throws(made({ from: "ring", on: "ended", clear: "ring" }), /only an entity clears/);
 });

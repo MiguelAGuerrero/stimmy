@@ -4107,11 +4107,22 @@ Checked: type check, tests (`test/machines.test.ts`), build. On an emulated iPho
 - **The pattern is one rule**: the turn from one volley to the next is itself a little more each time, so arms form, scatter and form again. It is added up a volley at a time, so it does not depend on when in a step one falls.
 - **One machine** (`trial`) is the fight: its value is the time left in a trial, and in a break the ring filling again. Eight strikes or 26 seconds end one. A break is 2.4 seconds, and after the third it rests and starts again.
 - **A volley is one instance** of a template, its sparks a ring whose radius grows: up to 324 sparks are 36 instances.
-- A tap strikes, a hold slows what is thrown from then on, a drag leads the caster.
+- A tap strikes, a hold slows what is thrown from then on (all that is in the air, since step 328), a drag leads the caster.
 - Two entities, as what one throws is drawn just behind it: `ground` hears the touches and passes them on, `caster` throws. Routes keep them in step.
 - **What it lacked** is in `docs/particles-plan.md`, with a proposal: an emitter as a layout whose copies have a time instead of a place, each value by age, as thrown, or following. Mockup to play with: `docs/mockups/emitter.html`. Not built.
 
 Checked: type check, tests (2 new: the three trials by strikes and by time, and the rule of the turn), build, bench (its step 0.8 ms and its drawing 1.7 ms, the most of any scene here). On an emulated iPhone 13 and at 1400 px: played, struck through to the second trial, opened in Edit, and its card in the launcher; no page errors. Not tried on a real phone.
+
+### Step 328: particles that follow and clear (the owner, on the proposal's first step: "yes, proceed")
+
+A route's two new words, for today's pools (`docs/particles-plan.md`):
+
+- **`follows`** on a spawn: of the values the event carries, those the instance goes on having as its spawner has them now, a step late as with all a route does. The rest it keeps as they were when it was thrown. So the choice is one word a value.
+- **`clear`**: an event brings the live instances its entity spawned to their end, at once or `over` a while. Each is given `cleared`, 1 from then on, to go in its own way, and announces "ended" as ever. Another entity's instances of the same template stay.
+- In Vigil a hold slows everything in the air (`flow`), added up in each volley so that slowing never draws one back, and a break sweeps the air clean in 0.6 seconds.
+- The console, the Graph, the Inspector and the States view say when a route clears.
+
+Checked: type check, tests (3 new, and Vigil's two widened), build, bench (Vigil's step and drawing cost what they did). On an emulated iPhone 13: held, let go, and struck to a break; no page errors.
 
 ## Not built yet, or open
 
