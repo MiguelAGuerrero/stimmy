@@ -55,7 +55,7 @@ import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
-import { copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
+import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
@@ -2775,12 +2775,34 @@ function cardsUnder(parent: string | undefined): EntityCard[] {
     .map(([name]) => cardOf(name));
 }
 /**
+ * Add to the scene itself. What the scene holds is fixed while it runs, so the scene is kept with one more thing in it,
+ * an empty holder in the middle, and opened again on that, the library open to add to it. One left empty before is used again.
+ */
+function addAtTop(): void {
+  const scene = JSON.parse(sceneNow()) as SceneDefinition;
+  const empty = ([, placement]: [string, SceneDefinition["entities"][string]]) => {
+    const { definition } = placement;
+    return typeof definition === "object" && placement.parent === undefined && placement.repeat === undefined && definition.effects === undefined
+      && Object.keys(definition.components ?? {}).length === 0 && Object.keys(definition.arrangements ?? {}).length === 0;
+  };
+  let name = Object.entries(scene.entities).find(([it, placement]) => it !== scene.root && empty([it, placement]) && !Object.values(scene.entities).some((other) => other.parent === it))?.[0];
+  const next = name !== undefined ? scene : (() => {
+    name = "layer";
+    for (let k = 2; Object.hasOwn(scene.entities, name) || Object.hasOwn(scene.templates ?? {}, name); k++) name = `layer ${k}`;
+    return { ...scene, entities: { ...scene.entities, [name]: { definition: CANVAS, racks: [], position: { x: 0, y: 0 } } } };
+  })();
+  const refused = mine ? saved(next) : ownCopy(next);
+  if (refused !== undefined) return say(refused);
+  pickScene(sceneName, { mode: "edit", add: true, entity: name! });
+}
+/**
  * A thing held by another, with every shape of its own removed and nothing under it: there is nothing of it to see,
  * touch or go into, so it is not listed. It is kept, so that undoing the removal brings it back.
  */
 function holdsNothing(name: string): boolean {
   const live = world.entities[name]!;
-  if (live.parent === undefined) return false;
+  // One at the scene's top made to be added to (`addAtTop`) and left empty is the same, unless it is all the scene holds or is being added to now.
+  if (live.parent === undefined && (name === selected || shapesCount() < 2 || world.copies[name] !== undefined)) return false;
   const { components, arrangements } = live.definition;
   return Object.keys(components ?? {}).length === 0 && Object.keys(arrangements ?? {}).length === 0 && !Object.values(world.entities).some((other) => other.parent === name);
 }
@@ -2870,6 +2892,7 @@ focusBar = attachFocus({
       return out;
     },
     under: (name) => cardsUnder(name),
+    add: addAtTop,
     setHidden,
   },
   racks: () => world.entities[selected]!.racks,
@@ -4532,7 +4555,11 @@ resize();
 requestAnimationFrame(frame);
 
 // A new scene: the Scene panel open on its library, so the first thing to do is add to it.
-if (sceneArrived?.add === true && shell.mode === "edit") focusBar.set({ at: "adding" });
+if (sceneArrived?.add === true && shell.mode === "edit") {
+  // Added to at its top (`addAtTop`): the holder made for it is what is added to.
+  if (sceneArrived.entity !== undefined && world.entities[sceneArrived.entity] !== undefined) select(sceneArrived.entity);
+  focusBar.set({ at: "adding" });
+}
 // The scene asked for could not be opened: it is kept as it was, and can be deleted.
 if (opened.refused !== undefined) {
   const { name, why } = opened.refused;

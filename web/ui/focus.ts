@@ -152,6 +152,8 @@ export interface SceneTree {
   readonly down: (name: string) => readonly EntityCard[];
   /** What belongs to `name`, or to nothing. */
   readonly under: (name: string | undefined) => readonly EntityCard[];
+  /** Add to the scene itself: a holder of its own beside what the scene holds, the library open on it. */
+  readonly add: () => void;
   readonly setHidden: (key: string, hidden: boolean) => void;
 }
 
@@ -2012,7 +2014,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const atRoot = scene.chosen() === root;
         const top = atRoot || scene.only() !== undefined;
         head.append(crumbs(roots()));
-        if (!atRoot) head.append(chip("＋ Add", "Add a shape, a layout of copies or a composition from the library", () => go({ at: "adding" }), "add"));
+        // The scene itself holds things, not shapes: one added to it is in a holder of its own, beside the others.
+        head.append(chip("＋ Add", "Add a shape, a layout of copies or a composition from the library", atRoot ? scene.add : () => go({ at: "adding" }), "add"));
         if (hooks.parts.editing !== undefined) head.append(chip("Done", "Back to where this component was opened", hooks.parts.done, "fill"));
         // Where the scene holds several things, one on the finished picture; else a layer in front of all there is.
         if (atRoot && root !== undefined) head.append(chip("＋ Effect", "Add an effect on the whole scene", () => visit({ entity: root, to: { at: "adding" } }), "add"));

@@ -74,6 +74,8 @@ const ARRIVING = "stimmy.sceneArriving";
 export interface SceneArriving {
   readonly mode: "edit" | "play";
   readonly add?: boolean;
+  /** What is chosen as it opens, if not the first thing in it. */
+  readonly entity?: string;
 }
 
 /** What the last switch asked of this page, read once: a reload in Play (an installed app) would otherwise lose Edit. */

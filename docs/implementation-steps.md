@@ -3746,6 +3746,10 @@ The small circle is an entity the circle holds. Its disc removed, the entity sta
 
 Nothing was misplaced: a row added to the circle is listed first, in front of the disc, and with the disc in the band at the list's top the row had gone by above it, out of sight with no sign. Removing the disc brought it back to the band, which read as the tree changing. Past the first row the band is now 24 px lower and the row before shows over it (`PEEK`, `scrubbed` in `web/ui/layers-panel.ts`). Checked at phone size in a headless browser on Garden; not tried on a phone.
 
+### Step 291: Add at the scene's top (the owner, asked "Do you want Add at the scene's top level too?": "Yes."; "Add always targets the selection is the issue")
+
+Add was offered only inside a thing the scene holds, so what was added was always that thing's. At the scene's own level there is now ＋ Add beside ＋ Effect (`web/ui/focus.ts`). A scene's entities are fixed while it runs, so `addAtTop` (`web/main.ts`) keeps the scene with one more entity, an empty holder named `layer` in the middle, and opens it again on that holder with the library open (`SceneArriving.entity`). A built-in scene becomes the person's copy first, as with any edit. A holder left empty is not listed (`holdsNothing`, step 289) and is used again by the next Add. Checked at phone size in a headless browser on the Circle scene; not tried on a phone. The page is opened again, so Undo does not reach back past it. Not built: what is added at the top shown without its holder as a level between, and holders removed from the scene's data.
+
 ## Not built yet, or open
 
 | Item | Status |
