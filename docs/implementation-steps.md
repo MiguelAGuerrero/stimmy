@@ -3388,6 +3388,15 @@ Not yet: Played, History, States and Slot keep their own layouts; adding to the 
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13 and a desktop: every action, a value typed, linked and stepped through, a driver put on a tile, and the drawer the same height throughout. Not tried on a real phone.
 
+### Step 245: a played slot takes room from its neighbours (the owner: "Proceed", to slots answering each other)
+
+- **Push**, a sixth thing a group's copies can do, in Played beside swell and jump, offered on a row and a column: the copy that answers takes as much room again as it has, and the others give way. With who set to the one touched, a touch pushes its neighbours aside; in an order, the push travels along the row. All answering alike, nothing moves, as each takes what the others give.
+- **How much a thing grows is a property** (`grow`, on what a row or a column holds), linked as any other. The layout is still worked out once: how far every room goes for one more of a copy's share is found then, by Yoga, and the patch does the sums (`roomsOf`, `LiveItem.more`). What is in a room keeps the size it had at rest.
+- In a template it is `(held).grow`, so it pushes whatever fills the slots.
+- Fixed: removing the only group of a scene, when it was a component with a motion, was refused (what the component brought outlived it; `withArrangement`).
+
+Checked: type check, tests, build, bench. In Chromium on an emulated iPhone 13: a row of a star, a petal and a circle, Push with who touched, each touched in Play. Not tried on a real phone. Not yet: what is in a room resized as the room grows; one slot playing when another is played, later.
+
 ### Step 246: a smaller drawer, All as values, and the tray only when linking (the owner: "The drawer feels too big"; of All properties, "This wasn't what I expected by one value at a time"; of a value's motions, "This is very messy"; "move the expression tray out for now and only surface it when interacting with a component towards that intent")
 
 - The drawer is 224 px whatever the screen, what three rows of values or one value with its motion take (it was 45% of the window's height, 299 to 380 px on a phone). The scene has the rest. Tiles are smaller, four to a row on a phone.

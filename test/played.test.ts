@@ -29,12 +29,13 @@ function run(definition: EntityDefinition, racks: readonly string[], heard: Hear
 
 test("each thing the copies can do moves them, by a tap and by a hold, and is taken off again whole", () => {
   for (const heard of [TAP, HOLD]) {
-    for (const does of DOES) {
+    // Push is a row's and a column's (test/slots.test.ts): here there is no length to share.
+    for (const does of DOES.filter((one) => one !== "push")) {
       const start = group({ d: { use: "circle" } });
       const on = toggled(start, [], "g", heard, does, LIBRARY);
       assert.deepEqual(playing(on.definition, on.racks, "g", heard.input, LIBRARY).map((one) => one.does), [does]);
       const frames = run(on.definition, on.racks, heard);
-      const name = { swell: "g 1 d.scale", flash: "g 1 d.fill.l", colour: "g 1 d.fill.h", jump: "g 1 d.y", leave: "g 1 d.x" }[does];
+      const name = { swell: "g 1 d.scale", flash: "g 1 d.fill.l", colour: "g 1 d.fill.h", jump: "g 1 d.y", leave: "g 1 d.x", push: "" }[does];
       const values = frames.map((frame) => frame[name]!);
       assert.ok(Math.max(...values) - Math.min(...values) > 0.05, `${heard.label} ${does}: ${name}`);
       const off = toggled(on.definition, on.racks, "g", heard, does, LIBRARY);

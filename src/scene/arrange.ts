@@ -52,7 +52,7 @@ import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val,
 import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
 import { ownOf, type OrderMade, type Reach } from "./reach.ts";
 import { belongsTo, withComponents } from "./component.ts";
-import { roomsOf, type Container, type Item } from "./flex.ts";
+import { roomsOf, type Container, type LiveItem } from "./flex.ts";
 
 /** A knob of a library entry: its default and range, and whether it is a whole number (a count). */
 export interface KnobSpec {
@@ -456,7 +456,7 @@ interface Making {
 /** What is driven, as copy `i` reads it: its own version of what it has for itself. */
 function ownLive(live: ReadonlyMap<object, Driven>, root: string, i: number, own: ReadonlySet<string>): ReadonlyMap<object, Driven> {
   const mine = (all: Readonly<Record<string, Live>>) => Object.fromEntries(Object.entries(all).map(([key, value]) => [key, own.has(value.ref) ? { ref: ownOf(root, i, value.ref), at: value.at } : value]));
-  return new Map([...live].map(([part, { knobs, place, values }]) => [part, { knobs: mine(knobs), place: mine(place), values: mine(values) }]));
+  return new Map([...live].map(([part, { knobs, place, values, held }]) => [part, { knobs: mine(knobs), place: mine(place), values: mine(values), held: mine(held) }]));
 }
 
 /** The controls driven on one part of a group: knobs of an entry's use, its place and how far along (a path), or a shape's properties. */
@@ -464,6 +464,8 @@ interface Driven {
   readonly knobs: Record<string, Live>;
   readonly place: Record<string, Live>;
   readonly values: Record<string, Live>;
+  /** How it sits among the others its path holds: how much it grows. */
+  readonly held: Record<string, Live>;
 }
 
 /** What an expansion writes into, empty. */
@@ -758,10 +760,11 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   const all = making;
   const as = depth === 0 ? all.root : made.as;
   const own = as === undefined ? undefined : all.own?.get(as);
-  const cells = cellsOf(made, count, env, making);
+  const liveFor = (i: number) => (own !== undefined && all.live !== undefined ? ownLive(all.live, as!, i, own) : all.live);
+  const cells = cellsOf(made, count, env, making, liveFor);
   const spaced = roomOf(made, count, laid, env, making);
   for (let i = 0; i < count; i++) {
-    if (own !== undefined && all.live !== undefined) making = { ...all, live: ownLive(all.live, as!, i, own) };
+    if (own !== undefined && all.live !== undefined) making = { ...all, live: liveFor(i)! };
     const at_ = on === 0 ? i : sums.remainder(sums.add(i, on), count);
     const numbers = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth: depth - (env.base ?? 0), hash: hash(i + (depth - (env.base ?? 0)) * 7919 + atRest(env.numbers.i ?? 0) * 104729), ...cells(atRest(at_)) };
     const values: Record<string, Val> = { ...env.values, ...HOME };
@@ -853,7 +856,7 @@ type Cells = (at: number) => Readonly<Record<string, Val>>;
 const CELL = ["cell.x", "cell.y", "cell.w", "cell.h", "box.w", "box.h"] as const;
 const NO_CELLS: Cells = () => ({});
 
-function cellsOf(made: Arrangement, count: number, env: Env, making: Making): Cells {
+function cellsOf(made: Arrangement, count: number, env: Env, making: Making, liveFor?: (i: number) => ReadonlyMap<object, Driven> | undefined): Cells {
   const { registry, sums } = making;
   const step = (made.steps ?? []).find((step): step is EntryUse => isEntryUse(step) && step.off !== true && registry.entries?.[step.use]?.container !== undefined);
   if (step === undefined) return NO_CELLS;
@@ -863,12 +866,20 @@ function cellsOf(made: Arrangement, count: number, env: Env, making: Making): Ce
   const knobs = knobsOf(step, entry, { ...env, numbers: { ...env.numbers, ...copyNumbers(0, count, hash(0)) } }, making);
   const [w, h] = [atRest(env.values["room.w"] ?? 0), atRest(env.values["room.h"] ?? 0)];
   const box = { by, width: w > 0 ? w : knobs.width ?? 0, height: h > 0 ? h : knobs.height ?? 0, gap: knobs.gap ?? 0, padding: knobs.padding ?? 0, columns: atRest(knobs.columns ?? 1) };
-  const items = Array.from({ length: count }, (_, i): Item => {
+  const items = Array.from({ length: count }, (_, i): LiveItem => {
     if (by !== "row" && by !== "column") return { grow: 1 };
     const its: Env = { ...env, numbers: { ...env.numbers, ...copyNumbers(i, count, hash(i)) } };
-    const held = Object.values(made.each).filter((one) => one.grow !== undefined && holdsHere(one, i, its, making));
+    const here = Object.values(made.each).filter((one) => holdsHere(one, i, its, making)).map((one) => ({ one, filled: filling(one, its)?.made }));
+    // How much it grows is said where it is held, else by what fills the slot.
+    const held = here.map(({ one, filled }) => (one.grow !== undefined ? one : filled)).filter((one): one is Exclude<Made, Hole> => one?.grow !== undefined);
     const grow = held.length === 0 ? 1 : Math.max(...held.map((one) => one.grow!));
-    if (grow > 0) return { grow };
+    // Played, the copy takes more: as far as what drives it has moved from rest.
+    const live = liveFor?.(i);
+    const more = live === undefined ? [] : here.flatMap(({ filled }) => {
+      const driven = filled === undefined ? undefined : live.get(filled)?.held.grow;
+      return driven === undefined ? [] : [sums.add(driven, -driven.at)];
+    });
+    if (grow > 0) return { grow, ...(more.length === 0 ? {} : { more: more.reduce((sum, one) => sums.add(sum, one)) }) };
     // Not growing at all, it is as long as what it holds is.
     const lengths = held.map((one) => {
       const its_ = filling(one, its);
@@ -1239,7 +1250,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
       for (const slot of slots) {
         const ref = `${component}.${slot.property}`;
         if (!driven(ref)) continue;
-        const part = live.get(slot.part) ?? { knobs: {}, place: {}, values: {} };
+        const part = live.get(slot.part) ?? { knobs: {}, place: {}, values: {}, held: {} };
         part[slot.of][slot.key] = { ref, at: slot.kind.rest };
         live.set(slot.part, part);
         // The group's path, and the knobs of a composition it is, are the group's: worked out before there are copies.
@@ -1374,6 +1385,8 @@ function knobKind(knob: string, spec: KnobSpec, rest: number, of?: string): Prop
   };
 }
 
+/** How much of a row or a column a thing takes, beside the others there: a played one may take more (docs/slots-plan.md). */
+const GROW: PropertyKind = { type: "number", rest: 1, range: { min: 0, max: 6 }, label: "grow", about: "how much of its row or column it takes, beside the others", section: "transform" };
 const ALONG: PropertyKind = { type: "number", rest: 0, wraps: true, label: "along", about: "how far along its path the copies sit: 1 is once round", section: "shape" };
 /** A path's own width and height: what is laid along it goes farther out, itself unstretched. */
 const LAID: Readonly<Record<"wide" | "tall", PropertyKind>> = {
@@ -1402,9 +1415,28 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
   };
   const placeSlots = (part: object, path: PathSettings | undefined, at: readonly (string | number)[]): Slot[] =>
     PLACED.filter((key) => Object.hasOwn(places, key)).map((key) => ({ property: key, kind: { ...places[key]!, rest: placedOf(path)[key] }, part, of: "place", key, at: [...at, "path", key] }));
-  const path = (made: Arrangement | EntryUse, settings: PathSettings | undefined, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined) => {
+  const grown = (part: object, at: readonly (string | number)[], rest: number): Slot => ({ property: "grow", kind: { ...GROW, rest }, part, of: "held", key: "grow", at: [...at, "grow"] });
+  /** Whether a path shares its length out among its copies: a row or a column. */
+  const shares = (made: Arrangement) => (made.steps ?? []).some((step) => isEntryUse(step) && step.off !== true && ["row", "column"].includes(registry.entries?.[step.use]?.container ?? ""));
+  /** The slot `slot` of `made`, and whether what it is in shares its length out. */
+  const slotIn = (made: Made, slot: string): { readonly hole: Hole; readonly shares: boolean } | undefined => {
+    if (isEntryUse(made)) {
+      const entry = Object.hasOwn(registry.entries ?? {}, made.use) ? registry.entries![made.use]! : undefined;
+      return entry?.group === "component" || entry?.group === "composition" ? slotIn(entry.makes as Made, slot) : undefined;
+    }
+    if (!isArrangement(made)) return undefined;
+    for (const held of Object.values(made.each)) {
+      if (isHole(held) && held.slot === slot) return { hole: held, shares: shares(made) };
+      const within = isHole(held) ? held.else : isArrangement(held) && held.open !== true ? held : undefined;
+      const found = within === undefined ? undefined : slotIn(within, slot);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  const path = (made: Arrangement | EntryUse, settings: PathSettings | undefined, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined, grows?: number) => {
     const slots: Slot[] = [...placeSlots(made, settings, at), { property: "along", kind: { ...ALONG, rest: settings?.along ?? 0 }, part: made, of: "place", key: "along", at: [...at, "path", "along"] },
       ...(["wide", "tall"] as const).map((key): Slot => ({ property: key, kind: { ...LAID[key], rest: settings?.[key] ?? 1 }, part: made, of: "place", key, at: [...at, "path", key] }))];
+    if (grows !== undefined) slots.push(grown(made, at, grows));
     if (isEntryUse(made)) slots.push(...knobSlots(made, at, ""));
     else {
       const steps = made.steps ?? [];
@@ -1418,22 +1450,26 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     const extra = Object.fromEntries(slots.filter((slot) => !(slot.of === "place" && (PLACED as readonly string[]).includes(slot.key))).map((slot) => [slot.property, slot.kind]));
     const placed = Object.fromEntries(slots.filter((slot) => slot.of === "place" && (PLACED as readonly string[]).includes(slot.key)).map((slot) => [slot.property, { rest: slot.kind.rest }]));
     out.push({ component, slots, use: { kind: PATH, properties: placed, knobs: extra, made: name, ...(parent === undefined ? {} : { parent }), ...(settings?.blend === undefined ? {} : { blend: settings.blend }) } });
-    if (isArrangement(made)) for (const [key, held] of Object.entries(made.each)) holds(held, key, inner, [...at, "each", key], component);
-    for (const [slot, held] of Object.entries(made.fill ?? {})) holds(held, slotKey(slot), inner, [...at, "fill", slot], component);
+    if (isArrangement(made)) for (const [key, held] of Object.entries(made.each)) holds(held, key, inner, [...at, "each", key], component, shares(made) ? held.grow ?? 1 : undefined);
+    for (const [slot, held] of Object.entries(made.fill ?? {})) {
+      const its = slotIn(made, slot);
+      holds(held, slotKey(slot), inner, [...at, "fill", slot], component, its?.shares === true ? its.hole.grow ?? held.grow ?? 1 : undefined);
+    }
   };
-  const holds = (held: Made, key: string, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined) => {
+  const holds = (held: Made, key: string, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined, grows?: number) => {
     if (isHole(held)) {
       // What it holds until it is filled is the slot's: written there.
-      if (held.else !== undefined) holds(held.else, key, inner, [...at, "else"], parent);
+      if (held.else !== undefined) holds(held.else, key, inner, [...at, "else"], parent, grows);
       return;
     }
-    if (resolvesToArrangement(held, registry)) return path(held as Arrangement | EntryUse, (held as Arrangement).path, [...inner, key], at, parent);
-    const { over, slots, kind } = shapeSlots(held as EntryUse | ShapeMade, at, (held as EntryUse).path) ?? {};
-    if (slots === undefined || kind === undefined) return;
-    const use = (of: readonly Slot[]): ComponentUse => ({ kind: EACH, of: kind, properties: Object.fromEntries(of.map((slot) => [slot.property, { rest: slot.kind.rest }])), made: name, ...(parent === undefined ? {} : { parent }) });
+    if (resolvesToArrangement(held, registry)) return path(held as Arrangement | EntryUse, (held as Arrangement).path, [...inner, key], at, parent, grows);
+    const { over, slots: shaped, kind } = shapeSlots(held as EntryUse | ShapeMade, at, (held as EntryUse).path) ?? {};
+    if (shaped === undefined || kind === undefined) return;
+    const slots = grows === undefined ? shaped : [...shaped, grown(held, at, grows)];
+    const use = (of: readonly Slot[]): ComponentUse => ({ kind: EACH, of: kind, properties: Object.fromEntries(of.map((slot) => [slot.property, { rest: slot.kind.rest }])), ...(of.some((slot) => slot.of === "held") ? { knobs: { grow: GROW } } : {}), made: name, ...(parent === undefined ? {} : { parent }) });
     out.push({ component: controlName.each(name, inner, key), slots, use: use(slots) });
     over!.forEach((group, k) => {
-      const own = slots.map((slot): Slot => {
+      const own = shaped.map((slot): Slot => {
         const set = group.set[slot.key];
         const { opens: _opens, ...rest } = slot;
         return { ...rest, part: group, at: [...at, "over", k, "set", slot.key], ...(typeof set === "number" ? { kind: { ...slot.kind, rest: set } } : {}) };
