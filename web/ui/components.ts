@@ -345,6 +345,37 @@ export function shapeBody(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) 
 }
 
 /**
+ * A held shape's values as every level's are (the owner, step 297: "For them to lose anything that's general to their
+ * status as a component doesn't make sense"): where it is in each copy, turned and scaled there (Transform), its form
+ * (Shape) and how it looks, its opacity with it (Appearance). Its place is the copy's own, over where the layout puts it.
+ */
+export function shapeSections(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) => string | undefined, path: string): { readonly transform: HTMLElement[]; readonly shape: HTMLElement[]; readonly appearance: HTMLElement[] } | undefined {
+  const of = shapeOf(made, ui.registry);
+  if (of === undefined) return undefined;
+  const out = { transform: [] as HTMLElement[], shape: [] as HTMLElement[], appearance: [] as HTMLElement[] };
+  const write = (key: string) => (value: Formula): string | undefined => {
+    if (isEntryUse(made) && of.fromKnob[key] !== undefined && typeof value === "number") return set({ ...made, knobs: { ...(made.knobs ?? {}), [of.fromKnob[key]!]: value } });
+    return set({ ...of.shape, properties: { ...(of.shape.properties ?? {}), [key]: value }, ...(made.over === undefined ? {} : { over: made.over }) });
+  };
+  const place = ui.registry.place ?? {};
+  for (const key of ["angle", "scale", "x", "y", "opacity"]) {
+    const spec = place[key];
+    // A kind with a property of the same name keeps its own.
+    if (spec === undefined || Object.hasOwn(of.kind.properties, key)) continue;
+    const value = of.shape.properties?.[key] ?? spec.rest;
+    const reach = typeof value === "number" ? Math.max(100, 2 * Math.abs(value)) : 100;
+    const range = spec.range ?? (key === "angle" ? { min: -180, max: 180 } : { min: -reach, max: reach });
+    const row = { key, label: spec.label ?? key, rest: spec.rest, range: key === "scale" ? { min: 0, max: Math.max(2, typeof value === "number" ? 2 * value : 2) } : range };
+    (key === "opacity" ? out.appearance : out.transform).push(propertyRow(row, value, ui, write(key), `shape:${path}/${key}`));
+  }
+  const sections = of.kind.properties as Readonly<Record<string, { readonly section?: string }>>;
+  for (const row of shapeRowsOf(of, ui.wanted)) (sections[row.key]?.section === "appearance" ? out.appearance : out.shape).push(propertyRow(row, row.base, ui, write(row.key), `shape:${path}/${row.key}`));
+  // Its opacity after its colours.
+  if (out.appearance.length > 1 && place.opacity !== undefined && !Object.hasOwn(of.kind.properties, "opacity")) out.appearance.push(out.appearance.shift()!);
+  return out;
+}
+
+/**
  * A group over a held shape (docs/mockups/fill-groups.html, 2): every
  * property's slider, those the group sets marked ● with ↺ to give them
  * back, the rest dimmed, showing the base; moving a dimmed one makes the

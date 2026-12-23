@@ -40,7 +40,7 @@
 // within its own height, the scene above it.
 
 import { addedAt, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
-import { type Ui, addPanel, partName, applyStrip, propertyLabel, groupBody, knobRows, madeBody, pathPreview, shapeBody, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
+import { type Ui, addPanel, partName, applyStrip, propertyLabel, groupBody, knobRows, madeBody, pathPreview, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { dial, placePad } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
@@ -462,7 +462,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       drawLevel(definition);
       const names = sections.map(({ name }) => name);
       if (!(focus.at === "part" && focus.own === true) && !names.includes("Appearance") && laidOn(definition) !== undefined) names.push("Appearance");
-      if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) names.push("States");
+      if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) names.push("States");
       if (body.querySelector("[data-all]") !== null) names.push(ALL, ...extras.map((it) => it.textContent ?? ""));
       return names;
     } catch {
@@ -2085,7 +2085,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     hooks.thumbs(faces);
     // What it remembers, on every level of the entity but its choices; the scene's root has none.
-    if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) {
+    if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) {
       // What it remembers (History) is for making expressions: not a view of a component, for now (the owner, step 281).
       const states = folding(el("section", "level-section", hooks.states()), "States");
       body.append(states);
@@ -2456,7 +2456,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const found = only === undefined || definition.components?.[only]?.made !== group ? undefined : located(root, group, only);
           if (only !== undefined && found?.key === key && found.inner.join("/") === inner.join("/")) row.append(chip(`copy ${found.chain.join(".")}`, "This copy alone", () => go({ at: "part", component: only }), "ghost"));
           const shape = shapeBody(held, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`);
-          if (its !== undefined) body.append(...transform(component, ui(group), opacity));
+          // A shape held has what every level has: its place in each copy, its form, how it looks.
+          const parts = its === undefined && shape !== undefined ? shapeSections(held, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`) : undefined;
+          if (parts !== undefined) body.append(...(parts.transform.length === 0 ? [] : [section("Transform", ...parts.transform)]), ...(parts.shape.length === 0 ? [] : [section("Shape", ...parts.shape)]), ...(parts.appearance.length === 0 ? [] : [section("Appearance", ...parts.appearance)]));
+          else if (its !== undefined) body.append(...transform(component, ui(group), opacity));
           else body.append(...transform(component, ui(group), shape === undefined ? opacity : []), ...(shape === undefined ? [section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`))] : looked(shape, ...opacity)));
           body.append(el("div", "focus-tools", allLink(component)));
           break;

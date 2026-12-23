@@ -3796,6 +3796,12 @@ Step 294 showed a shape with others nested in it as a group, but in the data the
 - Tests (`test/apart.test.ts`): laid out and stacked the same before and after, on the circle with its place set and on every entity of every built-in scene; the circle moved by itself leaves the halo at the group's centre, still at the circle's edge; one whose place is linked is left alone. Checked at phone size in a headless browser: Circle (circle moved alone, group dragged by ✛, circle removed and undone, kept over a reload), and the crawl of step 295 on seven scenes. Not tried on a phone.
 - Not built: what a layout holds (a flower's spoke) still shows Shape or Layout and All only; a shape whose place is linked stays as in step 294; the group's corners do not scale it on the scene (its scale is in the drawer).
 
+### Step 297: what a layout holds has the general views too (the owner: "For them to lose anything that's general to their status as a component doesn't make sense. We only add more controls for special types.")
+
+A shape held by a layout's copies (a flower's spoke, the sky's star) showed Shape and All only. It now has Transform (turn, scale, across, down: its place in each copy, over where the layout puts it), Shape, Appearance (its colours and its opacity), States and All (`shapeSections` in `web/ui/components.ts`, the `held` level in `web/ui/focus.ts`). The engine already read a held shape's place and opacity (`shape` in `src/scene/arrange.ts`); only the drawer did not offer them. As with any of its values, changing one of a library shape's writes it out as a shape of its own.
+
+Checked at phone size in a headless browser on Garden: the star of sky ×113 and the spoke of flower ×53 moved, turned and faded, kept over a reload; the crawl of step 295 on five scenes. Not tried on a phone. Not built: a blend on a held shape; handles on the scene for a held shape's place; a nested layout held by another (petal, a Layout) has Layout and All as before.
+
 ## Not built yet, or open
 
 | Item | Status |
