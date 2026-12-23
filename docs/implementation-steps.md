@@ -3816,6 +3816,10 @@ Checked at phone size in a headless browser: in a new scene, a square in cells 2
 
 Opened while a value was open, the Scene drawer's trail read circle › scale › Inspector, though what it shows is the whole component. Its trail is now the level's, then Inspector (`trail` in `web/ui/focus.ts`): the view and the value that were open are left out. Checked at phone size in a headless browser on Circle, with scale open. Whether the Inspector stays at all is the owner's to say.
 
+### Step 300: a mockup of the phone's drawer with the Inspector retired (proposed, not built)
+
+`docs/mockups/inspector-retired.html`: what only the Inspector does, each given a place. The Inspector tab goes; a Motions tab lists what moves the component, each a level of its own under the trail (what plays it › the expression › what it moves, its knobs, its mappings, Keep as expression); All gains the Moving and Changed filters, Find, a live trace on each row and the advanced values folded; Graph and Timeline open from Project. Open: where Keep as expression and Remove go, since operations are not buttons in the drawer.
+
 ## Not built yet, or open
 
 | Item | Status |
