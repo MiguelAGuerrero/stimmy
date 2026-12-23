@@ -2600,7 +2600,7 @@ const colourPad = attachColourPad();
 
 // The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): in Edit, a touch
 // in the scene chooses what to edit, and the bar under the scene shows only
-// what is on it. Every property is behind "All properties", the Scene drawer.
+// what is on it. A whole entity is behind "Inspector", the Scene drawer.
 /** An entity as a card: a repeated placement's copies as one, the copy watched standing for them (ui/hierarchy.ts). */
 function cardOf(name: string): EntityCard {
   const copy = world.copies[name];
@@ -2765,9 +2765,13 @@ focusBar = attachFocus({
   get links() {
     return rowLinks;
   },
-  openAll: (component) => {
-    if (component !== undefined && world.entities[selected]!.definition.components?.[component] !== undefined) focusComponent(selected, component);
+  openAll: () => {
     if (phone.matches) shell.open("inspector");
+    showPanels();
+  },
+  inspect: (component) => {
+    if (phone.matches) return;
+    if (component !== undefined && world.entities[selected]!.definition.components?.[component] !== undefined) focusComponent(selected, component);
     showPanels();
   },
   moved: (focus) => {
@@ -3540,7 +3544,11 @@ function ownTools(key: string): Pick<Aim, "rename" | "remove"> {
   };
 }
 tray = attachTray(sceneView, {
-  chips: trayChips,
+  // With a value waiting to be linked, the other values that could move it too.
+  chips: () => {
+    const waiting = focusBar?.picking;
+    return waiting === undefined || amountOf(waiting) !== undefined ? trayChips() : [...trayChips(), ...valueChips(waiting)];
+  },
   armed: (armed) => {
     armedFrom = selected;
     toast.hidden = true;
@@ -3621,13 +3629,17 @@ function placeTray(): void {
   const lift = drawer === undefined ? 0 : Math.max(box.bottom - drawer.top, 0);
   const shown = shell.mode === "edit" && shell.showing("scene") && !previewed();
   const choosing = focusBar?.choosing === true;
-  const key = `${Math.round(lift)} ${shown} ${choosing}`;
+  // Out of the way until something is to be linked: a value's link pressed, lanes armed, or a driver in hand.
+  const waiting = focusBar?.picking;
+  const wanted = waiting !== undefined || lanesArmed.targets.length > 0 || tray!.current !== undefined;
+  const key = `${Math.round(lift)} ${shown} ${choosing} ${wanted} ${waiting}`;
   if (key === trayAt) return;
   trayAt = key;
+  if (wanted) tray!.render();
   tray!.element.style.bottom = `${lift}px`;
   // The choices of an action on the canvas are where the tray is.
   if (focusBar !== undefined) focusBar.choices.style.bottom = tray!.element.style.bottom;
-  tray!.element.hidden = !shown || choosing;
+  tray!.element.hidden = !shown || choosing || !wanted;
   if (!shown) {
     tray!.disarm();
     if (lanesArmed.targets.length > 0) setTimeout(() => armLanes("", []));
@@ -3689,6 +3701,8 @@ function sceneOrigin(): { x: number; y: number } {
 }
 /** The middle of this much room, moved as little as keeps the selected entity in it. */
 function keptIn(width: number, height: number, scale: number): { x: number; y: number } {
+  // The whole scene is nowhere of its own: the middle.
+  if (selected === world.root) return { x: width / 2, y: height / 2 };
   const at = { x: world.placed[selected]!.x * scale, y: world.placed[selected]!.y * scale };
   const margin = reach(selected) * scale;
   const keep = (centre: number, offset: number, size: number) =>

@@ -3388,6 +3388,16 @@ Not yet: Played, History, States and Slot keep their own layouts; adding to the 
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13 and a desktop: every action, a value typed, linked and stepped through, a driver put on a tile, and the drawer the same height throughout. Not tried on a real phone.
 
+### Step 246: a smaller drawer, All as values, and the tray only when linking (the owner: "The drawer feels too big"; of All properties, "This wasn't what I expected by one value at a time"; of a value's motions, "This is very messy"; "move the expression tray out for now and only surface it when interacting with a component towards that intent")
+
+- The drawer is 224 px whatever the screen, what three rows of values or one value with its motion take (it was 45% of the window's height, 299 to 380 px on a phone). The scene has the rest. Tiles are smaller, four to a row on a phone.
+- **All** is a view of the drawer like the others: every value of what is chosen in one grid, the rare ones included, the one touched by itself. It no longer opens the list of lanes.
+- **The tray is away until something is to be linked.** A value's link button brings it up over the scene, with the other values that could move it; a touch on one links it, and the tray goes again. The drawer no longer lists motions under a value. It also shows while lanes are armed or a driver is in hand.
+- The whole scene chosen (an effect of it) is framed from the middle, as a thing in it is, so the picture no longer jumps between an effect and a shape on a short screen. The drawer's head is one height at every level.
+- The list of lanes is the **Inspector**, opened from a whole entity's row, for its behaviours, inputs and Debug. It and Sounds keep their height.
+
+Checked: type check, tests, build; on an emulated phone 664 and 844 px tall and a desktop. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
