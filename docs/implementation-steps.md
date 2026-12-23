@@ -3633,6 +3633,12 @@ A row, a column, cells or a stack added to the scene was a box of its own width 
 
 Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emulated iPhone 13: column ×3 added and filled, across the whole canvas in Edit and the whole scene in Play, made its own size and back.
 
+### Step 275: a colour on a shape in a slot (the owner: "When editing a square in a layout, the color fill makes it disappear")
+
+A library shape given a property it has no knob for (a square's colour) is written out in its place, and what was written lost where it was held: which copy, and how it takes its room. The square was then its own small size on every copy. It keeps them now (`placeOf` in `src/scene/arrange.ts`). One written out before this is put right by setting its size in the Slot view, or by Undo.
+
+Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emulated iPhone 13: cells 2×2 of squares, one's colour changed, all four as they were.
+
 ## Not built yet, or open
 
 | Item | Status |

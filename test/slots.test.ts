@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { arrange, controlsOf, createScene, expandRepeats, layout, roomsOf, slotsLeft, slotsOfEntry, slotsOf, standsIn, stepScene, withComponents, type ArrangementRoot, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type Registry } from "../src/scene/index.ts";
+import { arrange, controlsOf, createScene, expandRepeats, layout, roomsOf, slotsLeft, slotsOfEntry, slotsOf, standsIn, stepScene, withComponents, withProperty, type ArrangementRoot, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type Registry } from "../src/scene/index.ts";
 import { atRest, Sums } from "../src/scene/live.ts";
 
 const EYE: LibraryEntry = {
@@ -361,4 +361,16 @@ test("a layout that fills the scene is laid out in the scene's room, whatever it
   const tall = seen(entity({ g: column("fill") }), sized);
   assert.equal(tall.length, 2);
   assert.ok(tall.every(({ h }) => h > 100), JSON.stringify(tall));
+});
+
+test("a library shape in a slot, given a property it has no knob for, is written out where it was: the same copies, fitted as before", () => {
+  const root: ArrangementRoot = { count: 2, steps: [{ use: "row" }], each: { a: { use: "circle", where: "i == 0", fit: "fit" }, b: { use: "circle", where: "i == 1", fit: "fit" } } };
+  const definition = expandRepeats(entity({ g: root }), LIBRARY);
+  const next = withProperty(definition, "g › a (each).fill.h", { rest: 30 }, LIBRARY).arrangements!.g as unknown as { each: Record<string, Record<string, unknown>> };
+  const written = Object.values(next.each).find((held) => held.kind !== undefined)!;
+  assert.equal(written.fit, "fit");
+  assert.match(String(written.where), /^i == [01]$/);
+  assert.equal((written.properties as Record<string, number>)["fill.h"], 30);
+  const place = (it: EntityDefinition) => seen(it, LIBRARY).map(({ x, y, h }) => [x, y, h]);
+  assert.deepEqual(place(entity({ g: next as unknown as ArrangementRoot })), place(entity({ g: root })));
 });

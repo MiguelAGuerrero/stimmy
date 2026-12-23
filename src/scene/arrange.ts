@@ -1524,7 +1524,7 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
       const written = isPlace && isUse ? [...at, "path", key] : fromKnob[key] !== undefined ? [...at, "knobs", fromKnob[key]!] : [...at, "properties", key];
       return {
         property: key, kind: { ...own, rest }, part: held, of: "values", key, at: written,
-        ...(isUse && !isPlace && fromKnob[key] === undefined ? { opens: { at, shape: { ...shape, ...(held.over === undefined ? {} : { over: held.over }), ...asShape(shape, settings) } } } : {}),
+        ...(isUse && !isPlace && fromKnob[key] === undefined ? { opens: { at, shape: { ...shape, ...placeOf(held), ...(held.over === undefined ? {} : { over: held.over }), ...asShape(shape, settings) } } } : {}),
       };
     });
     return { over: held.over ?? [], slots, kind: shape.kind };
@@ -1562,6 +1562,12 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
   if (at.length > 0) return setAt(root, at, opened) as ArrangementRoot;
   const { parent, path, reach } = root;
   return { ...opened, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) } as unknown as ArrangementRoot;
+}
+
+/** Where a thing held is in what holds it (which copies, how it takes its room), kept by the shape written out in its place. */
+function placeOf(held: Made): Held {
+  const { where, fit, share, align, grow, template } = held as Held;
+  return Object.fromEntries(Object.entries({ where, fit, share, align, grow, template }).filter(([, value]) => value !== undefined)) as Held;
 }
 
 /** What a library shape's use says of it, said by the shape written out: its place among its properties. */
