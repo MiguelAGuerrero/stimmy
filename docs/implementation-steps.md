@@ -3599,6 +3599,16 @@ Not yet: a nested shape dragged out of the shape it is in.
 
 Checked: type check, tests (one more, in `test/layers-panel.test.ts`), build; on an emulated iPhone 13: Orbitals, Mandala, Garden and Circle gone into and back, a nested row dragged, deleted and undone, a nested shape touched in the scene. Not tried on a real phone.
 
+### Step 271: a level is what it holds and its views, no more (the owner, of a group nothing fills yet: "the fill view is getting a little bit hard to digest. There's a lot of wasteful")
+
+A group's level stacked four unrelated rows: its blend, opacity and tools, a yellow Fill, its rule, and its views. Every level is two things now: the list of what it holds, and one row of views.
+
+- **Layer, the first view**: blend and opacity, with Clip, Mask and Group under them, by name (`laidOn` in `web/ui/focus.ts`).
+- **A group nothing fills** has one empty row, Fill, in its list, as an empty slot has; the column's Fill and the pluses on the canvas stay.
+- **The rule** (all, every other, ends, one each) is in Layout, under the layouts to pick from.
+
+Checked: type check, tests, build; on an emulated iPhone 13: a new ring's level, its Layer and Layout, a rule picked and its two empty rows filled from, a blend picked in Garden, a mask in Circle; the drawer the same height throughout. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
