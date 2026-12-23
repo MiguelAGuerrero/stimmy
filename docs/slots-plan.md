@@ -92,6 +92,8 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 
 **As built** (step 277): what fills a slot is picked a kind at a time, where it was asked for: a card by the slot touched on the scene, or the drawer's own picker for a row pressed there, the slot ringed on the scene either way (`picker`, `web/ui/focus.ts`; mockup `docs/mockups/slot-picker.html`).
 
+**As built** (step 280): a layout hands a colour, a stroke and a shadow down to all it holds, as steps (`colour`, `outline`, `shadow` in `src/library/entries.ts`), what has its own keeping it.
+
 **As built** (step 267): Add opens on layouts to start from, each a picture of its rooms; every empty room on the scene has a plus that fills it, the choices opening by it.
 
 **As built** (step 249): a slot that nothing fills is gone into as anything else is, showing what the template draws there; replacing it is an action on the canvas. A number set there fills the slot with what was drawn, marked `template`, so it reads the template's numbers still.

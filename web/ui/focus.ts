@@ -260,7 +260,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const views = el("div", "canvas-views scroll-x");
   views.setAttribute("role", "toolbar");
   views.setAttribute("aria-label", "Views");
-  // Under the trail, over the values they switch (the owner, step 280: "that shows that you're modifying your place in the hierarchy").
+  // Under the trail, over the values they switch (the owner, step 281: "that shows that you're modifying your place in the hierarchy").
   head.after(views);
   /** Each view's icon, by its name: one with none is its name alone. */
   const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", Played: "play", History: "ago", States: "state", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
@@ -854,7 +854,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   const gatheredAll = () => {
     // Every value of the level in one grid, whichever section it is in.
-    // Each view's under its name (the owner, step 280: "at least delineate and divide between the categories").
+    // Each view's under its name (the owner, step 281: "at least delineate and divide between the categories").
     const view = el("section", "level-section", ...sections.filter(({ name }) => BY_VALUE.has(name)).flatMap(({ name, element: it }) => {
       const rows = valuesIn(it).map((row) => row.element);
       return rows.length === 0 ? [] : [el("h4", "tiles-head", name), ...rows];
@@ -867,7 +867,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** The section gone into, by itself, its name the last crumb; else the level's sections as one row of buttons, All the last. */
   const gathered = () => {
     if (opened === ALL && sections.length > 0 && focus.at !== "step") return gatheredAll();
-    // A level that holds nothing to list opens on its values, the first of its views: there is no level to see but them (the owner, step 280).
+    // A level that holds nothing to list opens on its values, the first of its views: there is no level to see but them (the owner, step 281).
     const own = new Set<Element>(sections.map(({ element: it }) => it));
     const tools_ = body.querySelector<HTMLElement>("[data-all]")?.parentElement;
     const leaf = !listed && onCanvas() && focus.at !== "step" && sections.length > 0 && [...body.children].every((it) => own.has(it) || it === tools_);
@@ -1750,14 +1750,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const laid = laidOn(definition);
     layerPart = undefined;
     if (laid !== undefined) {
-      // Under Appearance where it has one; its Appearance where it has none (a group, a whole entity): never a view called Layer beside the others (the owner, step 280).
+      // Under Appearance where it has one; its Appearance where it has none (a group, a whole entity): never a view called Layer beside the others (the owner, step 281).
       if (sections.some(({ name }) => name === "Appearance")) layerPart = laid;
       else body.append(folding(laid, "Appearance"));
     }
     hooks.thumbs(faces);
     // What it remembers, on every level of the entity but its choices; the scene's root has none.
     if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) {
-      // What it remembers (History) is for making expressions: not a view of a component, for now (the owner, step 280).
+      // What it remembers (History) is for making expressions: not a view of a component, for now (the owner, step 281).
       const states = folding(el("section", "level-section", hooks.states()), "States");
       body.append(states);
     }
@@ -2073,7 +2073,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         };
         const isShape = shapeOf(held as Made, hooks.registry) !== undefined;
         // Groups change a shape's own properties, on some of a path's copies.
-        // The base and its groups are a row only once there is a group; adding one is an action, on the canvas (the owner, step 280: "What am I adding?").
+        // The base and its groups are a row only once there is a group; adding one is an action, on the canvas (the owner, step 281: "What am I adding?").
         if (isShape && isArrangement(level)) {
           actions.push({ icon: "group", name: "Vary some copies", run: addGroup });
           if (groups.length > 0) body.append(row);
