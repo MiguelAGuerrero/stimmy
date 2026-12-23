@@ -3580,6 +3580,11 @@ The layouts were in Add, under fourteen shapes, each with the same icon; an empt
 
 Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emulated iPhone 13: row ×3 and column ×3 filled from their rooms, cells 3×3 filled at once from the column's plus, Put inside opened beside its action.
 
+### Step 268: the tools over the scene hidden, and the scene a preview on the Sounds tab (the owner: "we should be able to hide the pills too"; "we have to disable inspect or selection in sound view because I was able to click on a component and it brought me out of the preview")
+
+- **An eye in the scene's corner** (`#sceneBare`, `setBare` in `web/main.ts`): pressed, the view's pill, the column of actions, Alone and In scene and the Effects switch are gone, and the eye stays, fainter and struck through, to bring them back. What is chosen keeps its handles, and a touch still chooses. Kept on the device, as the mode is.
+- **On a phone's Sounds tab the scene is a preview** (`listening`): a touch chooses nothing, the whole scene is drawn rather than the part chosen alone, and the handles, the column and the switch are away until the Scene tab is back, with what was chosen still chosen. The view's pill stays: the view is still panned and zoomed.
+
 ## Not built yet, or open
 
 | Item | Status |

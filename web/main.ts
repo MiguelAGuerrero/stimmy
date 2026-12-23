@@ -2898,7 +2898,7 @@ function placeFocus(): void {
 // In Edit a touch in the scene chooses (docs/mockups/focus-edit.html): a group's copy chooses its group, a
 // second touch in it the copy; a thing of its own, that thing; nothing, nothing. Playing is Play's.
 sceneView.addEventListener("pointerdown", (event) => {
-  if (shell.mode !== "edit" || panning || event.target !== canvas || pickControl?.on === true || focusBar === undefined) return;
+  if (shell.mode !== "edit" || panning || listening() || event.target !== canvas || pickControl?.on === true || focusBar === undefined) return;
   event.stopPropagation();
   event.preventDefault();
   // An open sound's preview is watched, not edited.
@@ -3028,7 +3028,7 @@ function stepOut(bar: FocusBar): void {
 /** A touch at (x, y) on the page chooses, a level at a time: into what it lands on, or, outside, back out. */
 function chooseAt(clientX: number, clientY: number): void {
   // The Pan tool moves the view; nothing is chosen with it.
-  if (panning) return;
+  if (panning || listening()) return;
   if (focusBar === undefined) return;
   const hit = touchedAt(clientX, clientY);
   if (hit === undefined) return stepOut(focusBar);
@@ -3737,6 +3737,7 @@ function placeTray(): void {
   // Out of the way until something is to be linked: a value's link pressed, lanes armed, or a driver in hand.
   const waiting = focusBar?.picking;
   const wanted = waiting !== undefined || lanesArmed.targets.length > 0 || tray!.current !== undefined;
+  sceneView.classList.toggle("listening", listening());
   const key = `${Math.round(lift)} ${shown} ${choosing} ${wanted} ${waiting}`;
   if (key === trayAt) return;
   trayAt = key;
@@ -3907,7 +3908,7 @@ function shownAlone(live: LiveEntity, places: Readonly<Record<string, ComponentP
 function watchAlone(): boolean {
   const before = aloneView;
   const live = world.entities[selected]!;
-  const on = shell.mode === "edit" && shell.showing("scene") && !previewed();
+  const on = shell.mode === "edit" && shell.showing("scene") && !listening();
   const places = on ? layout(live.definition, exposedValues(live.entity, live.state), LIBRARY) : {};
   const now = on ? shownAlone(live, places) : aloneNow;
   // Another part: by itself again, but for what the page opens on.
@@ -3937,6 +3938,7 @@ const sceneEdge = document.querySelector<HTMLElement>("#sceneEdge")!;
 const sceneZoom = document.querySelector<HTMLElement>("#sceneZoom")!;
 const sceneTools = document.querySelector<HTMLElement>("#sceneTools")!;
 const panButton = document.querySelector<HTMLButtonElement>("#scenePan")!;
+const bareButton = document.querySelector<HTMLButtonElement>("#sceneBare")!;
 /** The view moved or zoomed: drawn again, with everything over the scene. */
 function viewMoved(): void {
   // Fitted to a part, the view is that part's: moved by hand, it is the canvas's again.
@@ -3968,6 +3970,21 @@ function zoomAbout(by: number, at: { x: number; y: number }): void {
   viewZoom = next;
   viewMoved();
 }
+/** The tools over the scene hidden, to see it clear: kept on the device, as the mode is. */
+const BARE_KEPT = "stimmy.bare";
+function setBare(bare: boolean): void {
+  sceneView.classList.toggle("bare", bare);
+  bareButton.setAttribute("aria-pressed", String(bare));
+  bareButton.title = bare ? "Show tools" : "Hide tools";
+  bareButton.setAttribute("aria-label", bareButton.title);
+  bareButton.replaceChildren(icon(bare ? "eyeOff" : "eye"));
+}
+setBare((() => { try { return localStorage.getItem(BARE_KEPT) === "1"; } catch { return false; } })());
+bareButton.addEventListener("click", () => {
+  const bare = !sceneView.classList.contains("bare");
+  setBare(bare);
+  try { localStorage.setItem(BARE_KEPT, bare ? "1" : "0"); } catch { /* storage refused: shown next time */ }
+});
 panButton.addEventListener("click", () => {
   panning = !panning;
   panButton.setAttribute("aria-pressed", String(panning));
@@ -3988,7 +4005,7 @@ const panTouches = new Map<number, { x: number; y: number }>();
 sceneView.addEventListener("pointerdown", (event) => {
   if (!panning || shell.mode !== "edit" || previewed()) return;
   // The controls over the scene are still pressed; the scene, and the handles on it, are not.
-  if (event.target instanceof Element && event.target.closest("#sceneTools, #sceneScope, #sceneFit, #effectsShown, .canvas-actions, .canvas-choices, .tray") !== null) return;
+  if (event.target instanceof Element && event.target.closest("#sceneTools, #sceneBare, #sceneScope, #sceneFit, #effectsShown, .canvas-actions, .canvas-choices, .tray") !== null) return;
   event.stopPropagation();
   event.preventDefault();
   panTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -4039,7 +4056,7 @@ function placeEdge(): void {
   const key = on ? `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} ${Math.round((scale / played) * 100)}` : "";
   if (key === edgeAt) return;
   edgeAt = key;
-  sceneEdge.hidden = sceneTools.hidden = !on;
+  sceneEdge.hidden = sceneTools.hidden = bareButton.hidden = !on;
   if (!on) return;
   sceneEdge.style.width = `${w}px`;
   sceneEdge.style.height = `${h}px`;
@@ -4177,6 +4194,8 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
 }
 
 /** Whether a sound is open over the scene on a phone: what shows of the scene is that sound's preview, only watched. */
+/** On a phone's Sounds tab the scene is a preview: the whole of it, nothing in it chosen or shaped; its view still moved. */
+const listening = () => phone.matches && shell.mode === "edit" && shell.showing("sounds");
 const previewed = () => phone.matches && shell.mode === "edit" && shell.showing("sounds") && document.body.dataset.soundOpen !== undefined;
 
 /** The farthest each entity has been seen to reach while previewed, and the definition it was seen with. */
