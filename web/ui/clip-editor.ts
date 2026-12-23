@@ -2526,7 +2526,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       updateUndo();
     };
     const button = (text: string, label: string, act: () => void, className = "") => {
-      const it = Object.assign(document.createElement("button"), { type: "button", textContent: text, className });
+      const it = Object.assign(document.createElement("button"), { type: "button", innerHTML: isIcon(text) ? iconMarkup(text) : text, className });
       it.setAttribute("aria-label", label);
       it.addEventListener("click", act);
       return it;
@@ -2555,7 +2555,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       button("+", `Higher, by ${step}`, () => set(current().at, Math.min(max, current().value + step))),
       field("at, seconds", () => current().at, 0, record.length, (at) => set(at, current().value), "at"),
       Object.assign(document.createElement("span"), { className: "unit", textContent: "s", ariaHidden: "true" }),
-      button("✕", "Delete", () => {
+      button("trash", "Delete", () => {
         removeChosenPoint();
         updateUndo();
         scroller.focus({ preventScroll: true });

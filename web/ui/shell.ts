@@ -177,7 +177,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       for (const tab of list.querySelectorAll<HTMLElement>("[role=tab]")) tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
     }
     const toggle = root.querySelector<HTMLButtonElement>("[data-mode-toggle]")!;
-    toggle.replaceChildren(icon(mode === "edit" ? "play" : "edit"), mode === "edit" ? "Play" : "Edit");
+    toggle.replaceChildren(icon(mode === "edit" ? "full" : "edit"), mode === "edit" ? "Play" : "Edit");
     toggle.setAttribute("aria-label", mode === "edit" ? "Play: show only the scene" : "Edit: show the editor");
     if (notify) onChange();
   };

@@ -57,6 +57,7 @@ import { advance, asPlayFades, CONDITIONS, RATES, rateAt, lastActs, type Conditi
 import { catchAct, caught, ontoBar, periodFor, pulseOf, retime, startCatch, type Catch } from "../sources/catch.ts";
 import { startDrag } from "./gestures.ts";
 import type { Place } from "./hand.ts";
+import { icon } from "./icons.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { createLoopEditor, LONG_PRESS } from "./loop-editor.ts";
 import { busy, createFx, dueTimed, ECHO_FEEDBACK, ECHO_GAP, echoOut, endRepeat, endRepeats, forgetEchoes, hear, hearEcho, hearRoll, passes, pending, retune, ROLL, setRoll, type Given } from "../sources/fx.ts";
@@ -292,7 +293,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const loopMod = modButton("loop", "Loop", "Loop");
   const rollMod = modButton("roll", "Roll", "Roll");
   const echoMod = modButton("echo", "Echo", "Echo");
-  const mixButton = el("button", "pad-mix", "⋯");
+  const mixButton = el("button", "pad-mix");
+  mixButton.append(icon("faders"));
   mixButton.setAttribute("aria-label", "Mix");
   mods.append(mixButton);
   container.classList.add("sheet");
@@ -374,7 +376,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const double = el("button", "double", "×2");
   const fade = el("button", "fade");
   const echoOutButton = el("button", "echo-out", "Echo out");
-  const remove = el("button", "remove", "✕");
+  const remove = el("button", "remove");
+  remove.append(icon("trash"));
   const editButton = el("button", "edit", "Edit");
   editButton.setAttribute("aria-label", "Edit: its hits on a grid, to move, stretch, quantize and set its length");
   halve.setAttribute("aria-label", "Halve: play its first half, twice as often. Hold for only while held");

@@ -227,7 +227,7 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
     // To: each target with its range.
     const to = el("div", "behaviour-sec", el("h5", "", "To"));
     for (const knob of targeted) {
-      const remove = el("button", "rm", icon("x"));
+      const remove = el("button", "rm", icon("unlink"));
       remove.type = "button";
       remove.setAttribute("aria-label", `stop setting ${labelOf(knob)}`);
       remove.addEventListener("click", () => set(toggleTarget(use, knob)));
@@ -297,7 +297,7 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
 
     // Now: where it is in its ranges.
     const nowSec = el("div", "behaviour-sec", el("h5", "", "Now"), now);
-    const removeAll = el("button", "reset", icon("x"), "Remove");
+    const removeAll = el("button", "reset", icon("trash"), "Remove");
     removeAll.type = "button";
     removeAll.addEventListener("click", () => commit(withMapping(live.definition, mapping, undefined), live.racks.filter((r) => r !== mapping)));
     card.append(from, how, to, nowSec, el("div", "behaviour-foot", removeAll), status);

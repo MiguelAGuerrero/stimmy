@@ -132,7 +132,7 @@ export function linkedRow(property: string, label: string, control: NumberContro
     }
     const wires = amountRows(property, tag.key, `${tag.label} on ${label}`, links, picking, live, done);
     if (wires !== undefined) amount.element.append(wires.button);
-    const cut = el("button", "row-link cut", icon("x"));
+    const cut = el("button", "row-link cut", icon("unlink"));
     cut.type = "button";
     cut.setAttribute("aria-label", `Unlink ${tag.label} from ${label}`);
     cut.addEventListener("click", () => done(links.unlink(property, tag.key)));
@@ -170,7 +170,7 @@ function agoRow(property: string, tag: RowTag, label: string, links: RowLinks, d
     },
   });
   if (tag.ago > 0) {
-    const cut = el("button", "row-link cut", icon("x"));
+    const cut = el("button", "row-link cut", icon("unlink"));
     cut.type = "button";
     cut.setAttribute("aria-label", `${tag.label} on ${label} as it is now`);
     cut.addEventListener("click", () => done(setAgo(property, tag.key, 0)));
@@ -235,7 +235,7 @@ export function amountRows(property: string, tag: string, label: string, all: Ro
       head: [named],
       set: (value, final) => (final || live ? links.setAmount(key, wire.key, value) : undefined),
     });
-    const cut = el("button", "row-link cut", icon("x"));
+    const cut = el("button", "row-link cut", icon("unlink"));
     cut.type = "button";
     cut.setAttribute("aria-label", `Unlink ${wire.label} from ${label}`);
     cut.addEventListener("click", () => done(links.unlink(key, wire.key)));

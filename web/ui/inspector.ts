@@ -159,7 +159,7 @@ export function searchField(label: string, filter: (text: string) => void): HTML
   Object.assign(input, { type: "search", placeholder: label, autocomplete: "off", spellcheck: false });
   input.setAttribute("aria-label", label);
   input.addEventListener("input", () => filter(input.value.trim().toLowerCase()));
-  const box = el("label", "search-box", icon("zoomIn"), input);
+  const box = el("label", "search-box", icon("find"), input);
   return box;
 }
 
@@ -505,7 +505,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       head: [named],
       set: (value) => hooks.change(withAmount(hooks.definitionNow?.() ?? definition, rack, knob, value), live.racks),
     });
-    const remove = iconButton("x", `Unlink ${rack} from ${knob.label}`, "icon-button link-remove");
+    const remove = iconButton("unlink", `Unlink ${rack} from ${knob.label}`, "icon-button link-remove");
     remove.addEventListener("click", () => {
       const before = { definition: hooks.definitionNow?.() ?? definition, racks: live.racks };
       const left = unlink(before.definition, live.racks, rack, knob);
@@ -797,7 +797,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   // A scene's root holds effects, no shapes (docs/effects-plan.md).
   const holdsShapes = definition.effects === undefined;
   if (holdsShapes) bar.append(addButton);
-  const find = iconButton("zoomIn", "Find a property", "icon-button find");
+  const find = iconButton("find", "Find a property", "icon-button find");
   const field = el("input", "lane-search");
   Object.assign(field, { type: "search", placeholder: "Find a property", autocomplete: "off", spellcheck: false, value: search });
   field.setAttribute("aria-label", "Find a property");

@@ -52,7 +52,7 @@ export interface Tray {
 export function attachTray(host: HTMLElement, hooks: TrayHooks): Tray {
   const element = el("section", "tray");
   element.setAttribute("aria-label", "Drivers: tap one, then touch a shape or a property");
-  const find = el("button", "tray-find", icon("zoomIn"));
+  const find = el("button", "tray-find", icon("find"));
   find.type = "button";
   find.title = "Find a driver";
   find.setAttribute("aria-label", "Find a driver");

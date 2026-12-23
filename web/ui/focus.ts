@@ -46,6 +46,7 @@ import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
 import { valuesIn, valueTile, valueTrace } from "./value-tiles.ts";
 import { el } from "./dom.ts";
+import { canDuplicate, duplicated } from "./duplicate.ts";
 import { beforeGone, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt } from "./layer-edits.ts";
 import { layerList, type LayerList, type LayerRow } from "./layers-panel.ts";
 import { restacked, stacked } from "./stacking.ts";
@@ -1130,6 +1131,20 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (choice === "save") canvas.strip.querySelector("input")?.select();
     },
   });
+  /** What the bar is on made again beside itself, and that one chosen. */
+  const duplicating = (definition: EntityDefinition): CanvasAction[] => {
+    const at = layerNow(definition);
+    if (at === undefined || !canDuplicate(definition, at)) return [];
+    return [{ name: "Duplicate", icon: "duplicate", run: () => {
+      const now = hooks.definition();
+      const made = duplicated(now, hooks.racks(), at, hooks.registry)!;
+      const refused = hooks.change(made.definition, made.racks);
+      status.textContent = refused ?? "";
+      if (refused !== undefined) return;
+      hooks.announce(`${at.key} duplicated`, now);
+      go(focusOf(hooks.definition(), made.at));
+    } }];
+  };
   /** The same for one that is a place gone to: filling, or putting inside another. */
   const choosingAt = (to: Choice & object, name: string, face: IconName): CanvasAction => ({
     name,
@@ -1691,6 +1706,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (its !== undefined) head.append(chip("Edit", `Edit ${madeName(level, hooks.registry, its)}, everywhere it is used`, () => hooks.parts.open(its), "small"));
         if (isArrangement(level)) actions.push(choosingAt({ at: "filling", group, inner }, "Fill", "add"));
         actions.push(choosingAt({ at: "wrapping", group, inner }, "Put inside", "inside"));
+        actions.push(...duplicating(definition));
         if (inner.length === 0) {
           if (its === undefined) actions.push(choosing("save", "Save as component", "component"));
           actions.push({ name: `Remove ${groupLabel(definition, group, hooks.registry)}`, icon: "trash", danger: true, run: () => remove(group) });
@@ -1859,6 +1875,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           actions.push(choosingAt({ at: "filling", group, inner, replace: key }, `Change ${slotName(key) ?? key}`, "swap"));
           if (!stands) actions.push(
             choosingAt({ at: "wrapping", group, inner: [...inner, key] }, "Put inside", "inside"),
+            ...duplicating(definition),
             { name: slotName(key) === undefined ? `Take ${key} off every copy` : `Empty ${slotName(key)}`, icon: "trash", danger: true, run: () => {
               if (takeOff({ in: { group, inner }, key }) === undefined) go({ at: "group", group, inner });
             } },
@@ -2103,7 +2120,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const tools = el("div", "focus-tools", allLink(component));
         // One of several copies is made by its group, so it is the group that goes: said in words, not a bin beside the copy's name.
         if (made !== undefined && madeCount(definition, made) > 1) tools.append(removes(el("button", "focus-all danger", `Remove ${groupLabel(definition, made, hooks.registry)}`), component));
-        else actions.push({ name: removeLabel(definition, component), icon: "trash", danger: true, run: () => remove(component) });
+        else actions.push(...duplicating(definition), { name: removeLabel(definition, component), icon: "trash", danger: true, run: () => remove(component) });
         body.append(tools);
         break;
       }

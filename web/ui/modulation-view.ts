@@ -341,7 +341,7 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
 
   // ---------------------------------------------------------------- depths
 
-  /** A row for what `driver` does to `knob`: its depth as a slider, its number, ✕. */
+  /** A row for what `driver` does to `knob`: its depth as a slider, its number, unlink. */
   function depthRow(driver: Driver, knob: Knob, cells: readonly Cell[], who: string) {
     const colour = colourOf.get(driver.key)!;
     const row = el("div", "depth");
@@ -420,7 +420,7 @@ export function renderModulation(ctx: ModulationContext): { element: HTMLElement
         label.append(toward.element);
       }
     }
-    const remove = el("button", "rm", "✕");
+    const remove = el("button", "rm", icon("unlink"));
     remove.type = "button";
     remove.setAttribute("aria-label", `${who}: take away`);
     remove.addEventListener("click", () => commit(disconnect(live.definition, cells)));

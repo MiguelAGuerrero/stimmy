@@ -244,11 +244,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       <button type="button" class="back" aria-label="Back to Sounds">‹<span class="back-word"> Sounds</span></button>
       <span class="clip-title"></span>
       <button type="button" class="remake" title="Remake" aria-label="Remake in the synthesizer" hidden></button>
-      <button type="button" class="preview" title="Preview">▶ Preview</button>
+      <button type="button" class="preview" title="Preview"><span class="label">Preview</span></button>
     </div>
     <div class="clip" hidden></div>`;
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
   const importButton = $<HTMLButtonElement>(".import");
+  $<HTMLButtonElement>(".preview").prepend(icon("full"));
   importButton.prepend(icon("import"));
   $<HTMLElement>(".empty-art").append(icon("sound"));
   const importToo = $<HTMLButtonElement>(".import-too");
@@ -781,7 +782,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const play = button("play");
     const name = button("name");
     const del = button("delete");
-    del.append(icon("x"));
+    del.append(icon("trash"));
     const about = Object.assign(document.createElement("span"), { className: "about" });
     // Each reads the sound as it is now, not as it was when the row was made.
     const current = () => sounds.find((sound) => sound.id === id);

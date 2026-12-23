@@ -467,7 +467,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
         control.element.classList.add("target-num");
         row.append(control.element);
       }
-      const remove = el("button", "rm", icon("x"));
+      const remove = el("button", "rm", icon("unlink"));
       remove.type = "button";
       remove.setAttribute("aria-label", `${name}: stop moving ${label}`);
       remove.addEventListener("click", () => {
@@ -491,7 +491,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     }
     if (opened(picking) === ENDS) chain.after(moving);
 
-    const remove = el("button", "reset", icon("x"), "Remove");
+    const remove = el("button", "reset", icon("trash"), "Remove");
     remove.type = "button";
     remove.setAttribute("aria-label", `remove ${name}`);
     remove.addEventListener("click", () => {

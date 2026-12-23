@@ -60,7 +60,7 @@
          of 4, most of 8; a row a finger taps is 44 px. Four type sizes, two radii. */
       :root { --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --row: 44px; --r1: 6px; --r2: 10px;
         --t-label: 11px; --t-body: 13px; --t-title: 15px; --t-head: 20px;
-        --raised: #141623; --line2: #2f3350; --text: #e4e6f0; --dim: #8a90a8; --faint: #5a6080; --accent: #7f95ff; --well: #0b0c13; --param: #7fb0ff; }
+        --raised: #141623; --line2: #2f3350; --text: #e4e6f0; --dim: #8a90a8; --faint: #7c83a3; --accent: #7f95ff; --well: #0b0c13; --param: #7fb0ff; }
       /* An icon (ui/icons.ts): a line drawing in the current colour, 16 px unless its place says. */
       svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 
@@ -580,7 +580,7 @@
         .panel .body { padding-left: calc(var(--s4) + env(safe-area-inset-left)); padding-right: calc(var(--s4) + env(safe-area-inset-right)); }
         #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; box-sizing: border-box; height: var(--tabbar);
           padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--panel); border-top: 1px solid var(--line); }
-        #tabbar button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; font-size: 10px; background: none; border: 0; border-top: 2px solid transparent; color: var(--faint); }
+        #tabbar button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; font-size: 11px; background: none; border: 0; border-top: 2px solid transparent; color: var(--faint); }
         #tabbar button svg.icon { width: 20px; height: 20px; }
         #tabbar button.open { border-top-color: var(--accent); color: var(--text); }
       }
@@ -705,11 +705,11 @@
       .le-tools .le-slide { width: 44px; justify-content: center; padding: 0; font-size: 15px; }
       .le-ruler, .le-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px; }
       .le-ruler .le-track { height: 18px; }
-      .le-ruler .le-track span { position: absolute; top: 2px; transform: translateX(3px); font-size: 10px; color: #5a6080; font-variant-numeric: tabular-nums; }
+      .le-ruler .le-track span { position: absolute; top: 2px; transform: translateX(3px); font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; }
       .le-ruler .le-track span.bar { color: #8a90a8; font-weight: 600; }
       .le-track { position: relative; min-width: 0; }
       .le-name { min-width: 0; padding: 0 0 0 8px; border: 0; border-left: 2px solid transparent; background: none; color: #a8acc4; font-size: 12px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-      .le-name small { display: block; color: #5a6080; font-size: 10px; }
+      .le-name small { display: block; color: var(--faint); font-size: 10px; }
       .le-row.current .le-name { color: #fff; border-left-color: #8f96ff; }
       .le-lane { height: 48px; overflow: hidden; background: #0a0b12; border-bottom: 1px solid #1c1f30; touch-action: none; }
       .le-row.current .le-lane { background: #0e1020; }
@@ -941,7 +941,7 @@
       #patch .response-plot { display: block; width: 100%; height: auto; margin-top: 4px; touch-action: none; user-select: none; -webkit-user-select: none; }
       #patch .response-plot .grid { stroke: #191c2c; }
       #patch .response-plot .zero { stroke: #2a2e44; }
-      #patch .response-plot .tick { fill: #5a5f78; font-size: 10px; }
+      #patch .response-plot .tick { fill: var(--faint); font-size: 10px; }
       #patch .response-plot .given-band { fill: #ffb36b26; stroke: #ffb36b; stroke-width: 1.5; }
       #patch .response-plot .given-stroke { stroke: #ffb36b; stroke-width: 3; stroke-linecap: round; }
       #patch .response-plot .given-dot { fill: #ffb36b; }
@@ -1980,7 +1980,7 @@
         .sounds .clip-top .more-menu .silence-item { color: var(--text); }
         .more-menu span { white-space: nowrap; }
         .more-menu small { margin-left: auto; padding-left: 8px; color: var(--dim); font-size: 11px; text-align: right; }
-        .sounds .clip-top .more-menu button:disabled { color: var(--faint); opacity: 1; }
+        .sounds .clip-top .more-menu button:disabled { color: #5d6380; opacity: 1; }
         body[data-preview] :is(#inspectorDock, #dock, #tabbar) { display: none !important; }
         /* The drawer holding an open sound comes above the top bar, so the sound has the whole screen. */
         body[data-sound-open] #dock { z-index: 25; }

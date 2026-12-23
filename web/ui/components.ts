@@ -166,7 +166,7 @@ export function verbOf(step: Step, registry: Registry): string {
 /** Which steps' cards are open, by where they are, across the Inspector being built again; the last step's is open unless closed. */
 const openSteps = new Map<string, boolean>();
 
-/** One step of a stack: on or off, up, down, ✕; its knobs or formulas and which copies it acts on, folded under its head. */
+/** One step of a stack: on or off, up, down, a bin; its knobs or formulas and which copies it acts on, folded under its head. */
 export function stepRow(step: Step, ui: Ui, at: { index: number; count: number }, edit: { set: (step: Step | undefined) => string | undefined; move: (by: number) => string | undefined }, path: string, forceOpen = false): HTMLElement {
   const on = step.off !== true;
   const toggle = smallButton(on ? "on" : "off", on ? "Switch this step off" : "Switch this step on", () => edit.set(switched(step, !on)), `step-toggle${on ? " on" : ""}`);
@@ -175,7 +175,7 @@ export function stepRow(step: Step, ui: Ui, at: { index: number; count: number }
   up.disabled = at.index === 0;
   const down = smallButton("↓", "Move this step down", () => edit.move(1));
   down.disabled = at.index === at.count - 1;
-  const remove = el("button", "icon-button", icon("x"));
+  const remove = el("button", "icon-button", icon("trash"));
   remove.type = "button";
   remove.setAttribute("aria-label", "Remove this step");
   remove.addEventListener("click", () => edit.set(undefined));
