@@ -23,6 +23,7 @@ import { levelAt, levelInputs, rangeOfWord, thinLanes } from "../sources/levels.
 import { givenBy, markWords, moves, plainName, wordColour, wordOf } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
+import { bringCards } from "./bring-cards.ts";
 import { icon } from "./icons.ts";
 import { createSynth } from "./synth.ts";
 import { channelsToKeep } from "../audio/synth.ts";
@@ -232,12 +233,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     <p class="kept" hidden></p>
     <p class="hint" hidden>No sound? Check the silent switch.</p>
     <div class="empty" hidden>
-      <div class="empty-art"></div>
-      <div class="empty-actions">
-        <button type="button" class="import-too">Import a sound</button>
-        <button type="button" class="make-too">Make your own</button>
-        <button type="button" class="example">Wind-up</button>
-      </div>
+      <div class="empty-cards"></div>
+      <button type="button" class="example">Wind-up</button>
     </div>
     <ul class="sound-list"></ul>
     <div class="clip-top">
@@ -251,11 +248,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   const importButton = $<HTMLButtonElement>(".import");
   $<HTMLButtonElement>(".preview").prepend(icon("full"));
   importButton.prepend(icon("import"));
-  $<HTMLElement>(".empty-art").append(icon("sound"));
-  const importToo = $<HTMLButtonElement>(".import-too");
-  importToo.prepend(icon("import"));
+  $<HTMLElement>(".empty-cards").append(...bringCards((by) => $<HTMLButtonElement>(by === "import" ? ".import" : ".make").click()));
+  const importToo = $<HTMLButtonElement>(".bring-card.import");
   $<HTMLButtonElement>(".example").prepend(icon("play"));
-  importToo.addEventListener("click", () => importButton.click());
   // The empty state's Import follows the head's, which is off while the store opens.
   new MutationObserver(() => (importToo.disabled = importButton.disabled)).observe(importButton, { attributes: true, attributeFilter: ["disabled"] });
   const file = $<HTMLInputElement>("input[type=file]");
@@ -540,14 +535,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       else $<HTMLButtonElement>(".make").focus();
     },
   });
-  for (const selector of [".make", ".make-too"]) {
-    $<HTMLButtonElement>(selector).addEventListener("click", () => {
-      player.unlock();
-      synth.open("shot");
-    });
-  }
+  $<HTMLButtonElement>(".make").addEventListener("click", () => {
+    player.unlock();
+    synth.open("shot");
+  });
   $<HTMLButtonElement>(".make").prepend(icon("add"));
-  $<HTMLButtonElement>(".make-too").prepend(icon("add"));
   $<HTMLButtonElement>(".remake").append(icon("edit"));
   $<HTMLButtonElement>(".remake").addEventListener("click", () => {
     const record = sounds.find((sound) => sound.id === chosen);
