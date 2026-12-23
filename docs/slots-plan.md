@@ -102,6 +102,8 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 
 **As built** (step 249): a slot that nothing fills is gone into as anything else is, showing what the template draws there; replacing it is an action on the canvas. A number set there fills the slot with what was drawn, marked `template`, so it reads the template's numbers still.
 
+**As built** (step 316): a layout gives each of its slots its values, as a path does its copies: height, width, turn, scale, hue and opacity (`gives`), and how late and how strongly each hears what plays the group (`reach`), each one number for all or a curve along a reading of where the slot is (its order, across, down, from the middle, from the touch, by chance). What fills a slot inherits them until it has its own (`own`). The Slots view replaced Played; mockup `docs/mockups/slots-view.html`.
+
 **As built** (step 243): motions fill slots. A template's motion plays whatever its slots hold (`(held)`), what fills one keeps its own motion for the same input, and a use may have a motion in place of the component's (`motion`), reset to go back. Room given and taken is built (step 245): `grow` is a property of what a row or a column holds, and Push in Played moves it, the one played taking room from its neighbours. One slot playing when another is, later, and contents resized with their rooms, are next.
 
 ### Layouts and relative sizes (the owner: "think CSS, where you can position its elements with a strategy")

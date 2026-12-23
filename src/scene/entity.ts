@@ -32,11 +32,11 @@
 import { arrangeAll, ARRANGEMENT_BUDGET, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
 import { heardIn, resolveHeld, withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
-import { asHeard, checkReach, copyScope, ownOf, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
+import { asHeard, checkReach, copyScope, ownOf, says, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
 import type { LayOut } from "./flex.ts";
-import type { Formula } from "./formula.ts";
+import { evaluate, type Formula } from "./formula.ts";
 import type { Shape } from "./inputs.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
 
@@ -141,6 +141,8 @@ export interface BehaviourMove {
   readonly ago?: number;
   readonly blend?: Link["blend"];
   readonly toward?: number;
+  /** What it moves is the most it comes to: `scale` of that is taken away at rest, and given back as `from` goes to 1 (a bar that a beat fills). */
+  readonly fills?: true;
 }
 
 /**
@@ -161,6 +163,8 @@ export interface BehaviourUse {
   readonly knobs?: Readonly<Record<string, Json>>;
   /** None for a motion that only plays another (`adds`). */
   readonly moves: readonly BehaviourMove[];
+  /** On a group: the copies that play it, those for which this formula of a copy's numbers is not 0. All of them if absent. */
+  readonly slots?: Formula;
   readonly events?: Readonly<Record<string, ExposedEvent>>;
 }
 
@@ -615,6 +619,7 @@ function buildSpread(use: BehaviourUse, registry: Registry, name: string, spread
   for (const spread of spreads) {
     const moves = use.moves.filter((move) => spread.own.has(move.to));
     for (let i = 0; i < spread.copies; i++) {
+      if (spread.plays?.[i] === false) continue;
       built.push(buildRack({
         ...silent,
         ...(use.in === undefined ? {} : { in: Object.fromEntries(Object.entries(use.in).map(([port, from]) => [port, asHeard(from, spread, i)])) }),
@@ -643,8 +648,12 @@ export function buildRack(definition: RackDefinition, registry: Registry, name =
         amounts[`${amountNode(name, move.to)}.ago`] = { op: "delay", x: source, seconds: move.ago };
         source = `${amountNode(name, move.to)}.ago`;
       }
+      if (move.fills === true) {
+        amounts[`${amountNode(name, move.to)}.short`] = { op: "add", a: source, b: -1 };
+        source = `${amountNode(name, move.to)}.short`;
+      }
       const wired = (move.by ?? []).length === 0 ? undefined : buildAmount(move, i, source, expressionOf(use, registry).grows?.includes(from) === true, name, amounts);
-      return { from: wired ?? source, to: move.to, scale: wired === undefined ? move.scale ?? 1 : 1, ...(move.blend === undefined ? {} : { blend: move.blend }), ...(move.toward === undefined ? {} : { toward: move.toward }) };
+      return { from: wired ?? source, to: move.to, scale: wired === undefined ? move.scale ?? 1 : 1, ...(move.fills === true ? { blend: "multiply" as const } : move.blend === undefined ? {} : { blend: move.blend }), ...(move.toward === undefined ? {} : { toward: move.toward }) };
     });
     return { nodes: { ...added.nodes, ...buildNodes({ [name]: use }, registry), ...amounts }, links, ...(definition.events === undefined ? {} : { events: definition.events }) };
   }
@@ -1192,15 +1201,15 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     // The groups whose copies hear an input for themselves: this one, and those its components keep. Where both
     // say, this one does: what uses a component says who answers it.
     // One that says neither who nor when is as none: they answer together, as the group.
-    const says = (of: Readonly<Record<string, Reach>> | undefined) => Object.entries(of ?? {}).filter(([, one]) => one.who !== undefined || one.order !== undefined);
-    const above = says(root.reach);
-    const groups = [[name, root, above] as const, ...Object.entries(placed[name]!.groups).map(([as, group]) => [as, group as ArrangementRoot, says(group.reach).filter(([input]) => !above.some(([one]) => one === input))] as const)]
-      .filter(([, , reach]) => reach.length > 0)
+    const said = (of: Readonly<Record<string, Reach>> | undefined) => Object.entries(of ?? {}).filter(([, one]) => says(one));
+    const above = said(root.reach);
+    const groups = [[name, root, above] as const, ...Object.entries(placed[name]!.groups).map(([as, group]) => [as, group as ArrangementRoot, said(group.reach).filter(([input]) => !above.some(([one]) => one === input))] as const)]
       .map(([as, group, reach]) => {
         // The expressions that hear an input this group's copies hear for themselves, and what they move.
-        const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && heardIn(entry[1]).some((input) => reach.some(([one]) => one === input)));
+        const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && ((entry[1].slots !== undefined && entry[1].on === pathName(as)) || heardIn(entry[1]).some((input) => reach.some(([one]) => one === input))));
         return { as, group, reach, playing, each: new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to))) };
-      });
+      })
+      .filter(({ reach, playing }) => reach.length > 0 || playing.length > 0);
     const out = arrangeAll(name, root, registry, (property) => driven.has(property), new Map(groups.map(({ as, each }) => [as, each])));
     for (const { as, group, reach, playing } of groups) {
       const its = out.own.get(as) ?? {};
@@ -1212,7 +1221,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
         if (own.size > 0) inputs.push({ arrangement: as, input, reach: one, path: pathName(as), copies });
       }
       for (const [rack, use] of playing) {
-        if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, inputs: reach.map(([input]) => input), arrangement: as, own });
+        if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, ...(use.slots === undefined || use.on !== pathName(as) ? {} : { plays: copies.map((copy) => evaluate(use.slots!, copy) !== 0) }), inputs: reach.map(([input]) => input), arrangement: as, own });
       }
       for (const [ref, property] of Object.entries(its)) {
         copies.forEach((_, i) => {
@@ -1246,7 +1255,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     }
   }
   const { reached: _reached, within: _within, holding: _holding, ...written } = definition;
-  return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(inputs.length === 0 ? {} : { reached: { inputs, racks, properties, links: starts } }) };
+  return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(inputs.length === 0 && Object.keys(racks).length === 0 ? {} : { reached: { inputs, racks, properties, links: starts } }) };
 }
 
 /** Every name the entity's links and racks mention, running or not: among them, each property something may drive. */

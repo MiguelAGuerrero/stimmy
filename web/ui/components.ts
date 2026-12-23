@@ -527,6 +527,9 @@ export function pathPreview(name: string, registry: Registry): SVGSVGElement | u
   return svg;
 }
 
+/** Steps whose values the Slots view gives instead, by a curve: those a group has are kept, and no more are offered. */
+const BY_SLOTS = ["oval", "grow", "swell", "alternate", "hues", "fade"];
+
 export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void, instead: (entry: string) => boolean = () => false, some = false): HTMLElement {
   const box = el("div", "apply");
   // For some of its copies (`some`): what changes each, not where they all go or what a touch plays.
@@ -534,6 +537,7 @@ export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: Arrangem
     if (some && group !== "turn" && group !== "vary") continue;
     const row = el("div", "apply-row", el("span", "apply-name", label));
     for (const [name, entry] of entriesIn(ui.registry, group)) {
+      if (!some && BY_SLOTS.includes(name)) continue;
       if (entry.needs === "rooms" && !(isArrangement(root) && givesRooms(root, ui.registry))) continue;
       const chip = smallButton(name, `${label}: ${entry.about}`, () => void (instead(name) || apply(applyEntry(root, name, ui.registry))), "chip apply-chip");
       if (group === "place") {

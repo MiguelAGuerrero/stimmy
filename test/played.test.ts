@@ -35,7 +35,7 @@ test("each thing the copies can do moves them, by a tap and by a hold, and is ta
       const on = toggled(start, [], "g", heard, does, LIBRARY);
       assert.deepEqual(playing(on.definition, on.racks, "g", heard.input, LIBRARY).map((one) => one.does), [does]);
       const frames = run(on.definition, on.racks, heard);
-      const name = { swell: "g 1 d.scale", flash: "g 1 d.fill.l", colour: "g 1 d.fill.h", jump: "g 1 d.y", leave: "g 1 d.x", push: "" }[does];
+      const name = { height: "g 1 d.tall", width: "g 1 d.stretch", turn: "g 1 d.angle", opacity: "g 1 d.opacity", swell: "g 1 d.scale", flash: "g 1 d.fill.l", colour: "g 1 d.fill.h", jump: "g 1 d.y", leave: "g 1 d.x", push: "" }[does];
       const values = frames.map((frame) => frame[name]!);
       assert.ok(Math.max(...values) - Math.min(...values) > 0.05, `${heard.label} ${does}: ${name}`);
       const off = toggled(on.definition, on.racks, "g", heard, does, LIBRARY);

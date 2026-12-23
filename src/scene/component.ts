@@ -241,7 +241,7 @@ export function resolveHeld(racks: Readonly<Record<string, RackDefinition>>, pla
     }
     // On something it moves, or the group it is in: a component keeps only the insides its motions move.
     const group = Object.entries(placed).find(([, one]) => Object.hasOwn(one.racks, rack))?.[0];
-    const on = group === undefined ? use.on : [...moves.keys()][0]?.split(".")[0] ?? `${group} (path)`;
+    const on = group === undefined || use.slots !== undefined ? use.on : [...moves.keys()][0]?.split(".")[0] ?? `${group} (path)`;
     return [rack, { ...use, on, moves: [...moves.values()] }];
   }));
 }

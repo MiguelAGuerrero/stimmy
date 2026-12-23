@@ -657,7 +657,7 @@ export const RULES: readonly Rule[] = ["all", "every other", "ends", "one each"]
 const ONE_EACH = 12;
 
 /** A rule's slots, by name, and the copies each is. */
-function slotsBy(rule: Rule, count: number): readonly { readonly slot: string; readonly where: string }[] {
+export function slotsBy(rule: Rule, count: number): readonly { readonly slot: string; readonly where: string }[] {
   if (rule === "every other") return [{ slot: "odd", where: "i % 2 == 0" }, { slot: "even", where: "i % 2 == 1" }];
   if (rule === "ends") return [{ slot: "ends", where: "i == 0 or i == n - 1" }, { slot: "middle", where: "i > 0 and i < n - 1" }];
   return rule === "one each" ? Array.from({ length: Math.min(ONE_EACH, count) }, (_, i) => ({ slot: `slot ${i + 1}`, where: `i == ${i}` })) : [];
@@ -705,6 +705,26 @@ export function withRule(path: Arrangement, rule: Rule | undefined, without?: st
     else each[freshChild(each, slot)] = { slot, where, fit: "fit" } satisfies Hole;
   });
   return { ...path, each };
+}
+
+/** Whether a layout's slots are each their own and all still empty, so one thing may go in every one of them. */
+export function allAlike(made: Made): made is Arrangement {
+  return isArrangement(made) && ruleOf(made) === "one each" && Object.values(made.each).length > 1 && Object.values(made.each).every(isHole);
+}
+
+/** `filler` in every slot of the layout at `keys`, in place of a slot each: the group, and what it is called there. */
+export function inEverySlot(root: ArrangementRoot, keys: readonly string[], filler: Made, name = childName(filler)): { readonly root: ArrangementRoot; readonly key: string } {
+  const path = withRule(madeAt(root, keys) as Arrangement, "all");
+  const key = freshChild(path.each, name);
+  return { root: withPathAt(root, keys, { ...path, each: { [key]: filler } }), key };
+}
+
+/** A thing as it first sits in a room: as its library entry says, standing at the foot of a row's and at the start of a column's where it fills it, so one made lower or narrower stands in line; else fitted. */
+export function inRoom(made: Made, level: Made, registry: Registry): Made {
+  const how = isEntryUse(made) ? registry.entries?.[made.use]?.fit : undefined;
+  if (how !== "fill") return { ...made, fit: how ?? "fit" } as Made;
+  const by = isArrangement(level) ? (level.steps ?? []).flatMap((step) => (isEntryUse(step) && step.off !== true ? [registry.entries?.[step.use]?.container] : [])).find((one) => one !== undefined) : undefined;
+  return { ...made, fit: how, ...(by === "row" ? { align: [0, 1] } : by === "column" ? { align: [-1, 0] } : {}) } as Made;
 }
 
 /** The slots at `keys` nothing fills yet, by the names they are filled by: a path's, or a component's. */

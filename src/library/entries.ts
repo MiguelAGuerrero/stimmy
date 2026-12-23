@@ -377,6 +377,7 @@ const STRAIGHT: Readonly<Record<string, LibraryEntry>> = {
   rectangle: {
     group: "shape",
     about: "a square drawn wide, each corner its own to move",
+    fit: "fill",
     knobs: { size: { default: 12, min: 0, max: 500 } },
     makes: { kind: "free", properties: { radius: "size", ...cornersTo([{ x: -0.85, y: 0.53 }, { x: -0.85, y: -0.53 }, { x: 0.85, y: -0.53 }, { x: 0.85, y: 0.53 }]) } },
   },

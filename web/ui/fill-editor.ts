@@ -16,6 +16,7 @@
 // The clip editor owns the sound, its Undo and its lanes; this asks it for
 // them (`FillHost`).
 
+import { CURVE_NAMES, CURVE_PICTURES } from "./curve-pictures.ts";
 import type { SoundRecord } from "../audio/store.ts";
 import type { Mark, SpanMark } from "../sources/clip.ts";
 import { apart, denser, everyText, fillable, fillFrom, fillsOf, flipped, keeping, laidOver, newFill, putFill, roomOf, stepsOf, wholeOf, withFill, type Fill, type Shaped, type Size, type Spacing } from "../sources/fill.ts";
@@ -98,16 +99,7 @@ const TOP = 12, FOOT = 8;
 const yOf = (value: number, h: number) => TOP + (1 - value) * (h - TOP - FOOT);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-const CURVE_NAMES: Record<Curve, string> = { linear: "Linear", in: "Ease in", out: "Ease out", smooth: "Smooth", step: "Step", wobble: "Wobble" };
 const SPACING_NAMES: Record<Exclude<Spacing, "hits">, string> = { linear: "Even", in: "Speeds up", out: "Slows down", smooth: "Fastest in the middle" };
-/** A curve's picture, drawn from the curve itself. */
-const picture = (curve: Curve) => {
-  const [a, b]: LevelPoint[] = [{ at: 0, value: 0, curve, wobble: { cycles: 3, depth: 0.3, damping: 1.6 } }, { at: 1, value: 1 }];
-  let d = "";
-  for (let k = 0; k <= 36; k++) d += `${k === 0 ? "M" : "L"}${4 + k} ${(24 - 20 * clamp(segmentValue(a!, b!, k / 36), 0, 1.1)).toFixed(1)}`;
-  return `<svg viewBox="0 0 44 28" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>`;
-};
-const PICTURES = Object.fromEntries(CURVES.map((curve) => [curve, picture(curve)])) as Record<Curve, string>;
 
 const count = (n: number, word: string) => `${n} ${plainName(word)}${n === 1 ? "" : "s"}`;
 const continuous = (word: string) => eventOf(word)?.kind === "continuous";
@@ -536,7 +528,7 @@ export function createFillEditor(at: { grid: HTMLElement; scroller: HTMLElement;
   const choice = (does: string, now: string, all: readonly (readonly [string, string])[]) =>
     `<div class="fill-choice">${all.map(([value, label]) => `<button type="button" data-do="${does}" data-value="${value}" aria-pressed="${value === now}">${label}</button>`).join("")}</div>`;
   const curveRow = (does: string, now: string, all: readonly (readonly [Curve, string])[], more = "") =>
-    `<div class="fill-curves">${all.map(([value, label]) => `<button type="button" data-do="${does}" data-value="${value}" aria-pressed="${value === now}" aria-label="${label}" title="${label}">${PICTURES[value]}</button>`).join("")}${more}</div>`;
+    `<div class="fill-curves">${all.map(([value, label]) => `<button type="button" data-do="${does}" data-value="${value}" aria-pressed="${value === now}" aria-label="${label}" title="${label}">${CURVE_PICTURES[value]}</button>`).join("")}${more}</div>`;
   const ALL = CURVES.map((curve) => [curve, CURVE_NAMES[curve]] as const);
   // A step rises only as it ends, so a build-up with one is never heard.
   const RISES = ALL.filter(([curve]) => curve !== "step");

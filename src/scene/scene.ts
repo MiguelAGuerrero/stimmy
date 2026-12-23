@@ -50,7 +50,7 @@ import { ENDED, givenValue, type Route, type Routed, type SceneEvent } from "./r
 import { mergeBy, rangeOfShape, reaches, shapingPatch, SHAPES, SIGNAL, type InputDefinitions, type Signal } from "./inputs.ts";
 import type { Patch } from "../core/index.ts";
 import { buildNodes, layout } from "./entity.ts";
-import { travel, type Given, type Reached, type Reaching } from "./reach.ts";
+import { travel, type Sent, type Reached, type Reaching } from "./reach.ts";
 
 /** A point in the scene, in CSS pixels; y points down. */
 export interface Position {
@@ -724,10 +724,10 @@ function reachCopies(scene: Scene, name: string, reached: readonly Reached[], si
     const going = (running[key] ??= { touches: [], count: 0 });
     // Fewer or more copies than when they set out: nothing still on its way fits.
     if (going.touches.some((touch) => touch.waits.length !== one.copies.length)) going.touches.length = 0;
-    const given: Given[] = [];
+    const given: Sent[] = [];
     for (const signal of signals) {
       if (signal.input !== one.input || signal.value === 0 || !Number.isFinite(signal.value) || !reaches(signal, name)) continue;
-      let at: Given["at"];
+      let at: Sent["at"];
       if (signal.place !== undefined) {
         // Into the frame of the group's path, as it is now.
         const live = scene.entities[name]!;

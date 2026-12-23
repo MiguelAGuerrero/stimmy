@@ -12,6 +12,10 @@
 // from the library. They are worked out once, as a touch lands; from then the
 // touch's values are kept, a step each, and each copy reads them as they were.
 //
+// Or, as a layout gives its slots anything (given.ts), by curves along where
+// they are: `delay`, the seconds each waits, and `strength`, how much of the
+// input it hears, none for one that does not answer. Each says over the old.
+//
 //   the copy    x y (where it is at rest), i n t u hash, and `far`, how far
 //               the farthest copy is from the middle
 //   the touch   tx ty (where it landed: the middle if nowhere), `tap` (how
@@ -20,6 +24,7 @@
 import type { Link, Property } from "../core/index.ts";
 import { evaluate, hash, type Formula, type Scope } from "./formula.ts";
 import { mergeBy, type Shape } from "./inputs.ts";
+import { checkGiven, givenEach, type Given } from "./given.ts";
 import type { EntryUse } from "./arrange.ts";
 import type { Registry } from "./entity.ts";
 
@@ -31,6 +36,10 @@ export interface Reach {
   readonly order?: Formula | EntryUse;
   /** Seconds from the first to the last. */
   readonly over?: number;
+  /** Seconds each copy waits, in place of `order` and `over`. */
+  readonly delay?: Given;
+  /** How much of the input each copy hears, 0 to 1, in place of `who`. */
+  readonly strength?: Given;
 }
 
 /** What an `order` entry makes. */
@@ -42,6 +51,9 @@ export interface OrderMade {
 export const REACH_OVER = 0.8;
 /** The longest a copy may wait, in seconds: how much of an input is kept. */
 const LONGEST = 10;
+/** What a delay and a strength may be. */
+export const DELAY = { min: 0, max: LONGEST } as const;
+export const STRENGTH = { min: 0, max: 1 } as const;
 /** The most touches travelling through a group at once, for one input: past it the oldest is let go. */
 const TOUCHES = 16;
 
@@ -56,9 +68,14 @@ export interface Reached {
   readonly copies: readonly Scope[];
 }
 
+/** Whether a reach says anything of who answers or when: one that does not is as none, its copies playing as the group. */
+export const says = (reach: Reach): boolean => reach.who !== undefined || reach.order !== undefined || reach.delay !== undefined || reach.strength !== undefined;
+
 /** An expression played a copy at a time: which copies' inputs it hears, and where each of its moves goes. */
 export interface Spread {
   readonly copies: number;
+  /** For one only some copies play (`BehaviourUse.slots`): whether each does. */
+  readonly plays?: readonly boolean[];
   /** Each input that reaches the copies on their own, and what copy `i` hears it as (`heardBy`). */
   readonly inputs: readonly string[];
   readonly arrangement: string;
@@ -106,6 +123,22 @@ export interface Landed {
  * one that does not. So a lone copy answers at once, wherever it is.
  */
 export function waitsOf(reach: Reach, copies: readonly Scope[], landed: Landed, registry: Registry): number[] {
+  return hearsOf(reach, copies, landed, registry).waits;
+}
+
+/** The same, and how much of the touch each copy hears, 0 to 1. */
+export function hearsOf(reach: Reach, copies: readonly Scope[], landed: Landed, registry: Registry): { readonly waits: number[]; readonly strengths: number[] } {
+  const spots = copies.map((copy) => ({ x: copy.x!, y: copy.y!, u: copy.u! }));
+  const { delay, strength } = reach;
+  const strengths = strength === undefined ? copies.map(() => 1) : givenEach(strength, spots, STRENGTH, landed);
+  const { who: _who, ...unpicked } = reach;
+  const waits = answersOf(strength === undefined ? reach : unpicked, copies, landed, registry);
+  const delays = delay === undefined ? undefined : givenEach(delay, spots, DELAY, landed);
+  return { waits: waits.map((wait, i) => (wait < 0 || strengths[i] === 0 ? -1 : delays?.[i] ?? wait)), strengths };
+}
+
+/** By who and order alone. */
+function answersOf(reach: Reach, copies: readonly Scope[], landed: Landed, registry: Registry): number[] {
   let far = 0;
   let nearest = 0;
   let least = Infinity;
@@ -130,6 +163,8 @@ export function waitsOf(reach: Reach, copies: readonly Scope[], landed: Landed, 
 
 /** Throws if a reach cannot be worked out: as its group is made, not at the first touch. */
 export function checkReach(reach: Reach, copies: readonly Scope[], registry: Registry): void {
+  if (reach.delay !== undefined) checkGiven("delay", reach.delay);
+  if (reach.strength !== undefined) checkGiven("strength", reach.strength);
   waitsOf(reach, copies, { x: 0, y: 0, tap: 0 }, registry);
 }
 
@@ -142,6 +177,8 @@ interface Travelling {
   readonly by: string;
   /** Steps each copy waits; -1 for one that never hears it. */
   readonly waits: readonly number[];
+  /** How much of it each copy hears. */
+  readonly strengths: readonly number[];
   readonly longest: number;
   /** Its value at each step since `from` steps after it began. */
   readonly values: number[];
@@ -159,7 +196,7 @@ export interface Reaching {
 }
 
 /** An input given this step, by whom, and where it landed in the group's frame. */
-export interface Given {
+export interface Sent {
   readonly by: string;
   readonly value: number;
   readonly at?: { readonly x: number; readonly y: number };
@@ -169,9 +206,9 @@ export interface Given {
  * One step: what is `given` now begins or goes on travelling, and `heard`
  * gets what each copy hears of it, under its own name (`heardBy`).
  */
-export function travel(reached: Reached, running: Reaching, given: readonly Given[], shape: Shape | undefined, heard: Record<string, number>, dt: number, registry: Registry): void {
+export function travel(reached: Reached, running: Reaching, given: readonly Sent[], shape: Shape | undefined, heard: Record<string, number>, dt: number, registry: Registry): void {
   const { touches } = running;
-  const now = new Map<string, Given>();
+  const now = new Map<string, Sent>();
   for (const one of given) {
     if (one.value === 0) continue;
     const had = now.get(one.by);
@@ -187,8 +224,9 @@ export function travel(reached: Reached, running: Reaching, given: readonly Give
     }
   }
   for (const [by, one] of now) {
-    const waits = waitsOf(reached.reach, reached.copies, { x: one.at?.x ?? 0, y: one.at?.y ?? 0, tap: running.count++ }, registry).map((wait) => (wait < 0 ? -1 : Math.round(wait / dt)));
-    touches.push({ by, waits, longest: Math.max(0, ...waits), values: [one.value], from: 0, age: 0, ended: false });
+    const hears = hearsOf(reached.reach, reached.copies, { x: one.at?.x ?? 0, y: one.at?.y ?? 0, tap: running.count++ }, registry);
+    const waits = hears.waits.map((wait) => (wait < 0 ? -1 : Math.round(wait / dt)));
+    touches.push({ by, waits, strengths: hears.strengths, longest: Math.max(0, ...waits), values: [one.value], from: 0, age: 0, ended: false });
     if (touches.length > TOUCHES) touches.shift();
   }
   for (let i = 0; i < reached.copies.length; i++) {
@@ -197,7 +235,7 @@ export function travel(reached: Reached, running: Reaching, given: readonly Give
       const wait = touch.waits[i]!;
       if (wait < 0) continue;
       const was = touch.values[touch.age - wait - touch.from];
-      if (was !== undefined) value = mergeBy(shape, value, was);
+      if (was !== undefined) value = mergeBy(shape, value, was * touch.strengths[i]!);
     }
     if (value !== undefined) heard[heardBy(reached.arrangement, i, reached.input)] = value;
   }

@@ -3930,6 +3930,22 @@ Not yet: the bends as links in Motions; behaviours of one's own kept in the libr
 
 A row that is an entity (the circle's small circle, a planet of Orbitals) had an eye and no bin: only shapes and groups did. It has one now. A scene's entities stay while it runs (step 289), so it is taken away by removing all it holds, and all that those under it hold, each as its own bin would (`rowsOf` in `web/ui/focus.ts`); one that holds nothing is not listed. Undo on the toast brings back the last thing removed from it. Checked at phone size in a headless browser: the small circle removed, kept over a reload, and undone; the sun removed from Orbitals. An entity's row still has no grip to reorder it.
 
+### Step 316: what a layout gives each of its slots (the owner: "the parent provides properties for each slot, and it does that through formulas and expressions"; "using the ones like ease in, ease out"; "ensure it's generalizable to any layout, regardless of its configuration")
+
+A bar visualizer from a row meant a rectangle put in each slot by hand, and nothing to say that their heights follow a curve. Design: `docs/mockups/slots-view.html`.
+
+- **`gives`** on an arrangement, and on a composition's use (`src/scene/given.ts`): height, width, turn, scale, hue and opacity, each a number for every slot or a curve `along` a reading. The curves are the sound lanes' own, moved into the engine (`src/scene/curves.ts`; `web/sources/levels.ts` uses them).
+- **A reading is worked out from where the slots are**, never from what laid them out: order, across, down, from the middle, every other, chance, from the touch. So a row, a column, cells, a ring, a spiral, a composition and a layout inside another all read alike. Across and down are offered only where they differ from the order.
+- **Inherited, unless its own.** What a slot holds takes each value until it is made its own (`own`). A shape made higher or wider stands where it stood, by the edge it is aligned to, whatever moves it. A layout inside a slot has a room that much higher and wider, and its own `gives` come after.
+- **Who and order are curves too**: `reach.strength` and `reach.delay`, over the same readings. A who and an order from the library still run, and are shown as the curves they come to.
+- **Motions by slot**: a rack's `slots`, a formula, says which copies play it. A height or width a motion moves is what the curve gives at the motion's most (`fills`), so the curve is a ceiling.
+- **The Slots view** (`web/ui/slots.ts`) replaced Played: a tile a value, its number or its picture over the slots; opened, a slider, or the readings and a lane with points and the six curves; motion by a rule (all, every other, ends). A held shape's inherited values are marked with the parent they are from, and switched to its own where they are opened.
+- **On the scene**, height and width along the order draw their curve over the ends of what fills the slots, its points dragged there (`web/ui/slot-tops.ts`).
+- **Filling**: an empty slot's choices ask every slot or that one, every slot first, and go on to Slots. A rectangle fills its room, standing on its foot in a row.
+- The Vary steps these replace (oval, grow, swell, alternate, hues, fade) are no longer offered on a group; those a group has are kept.
+
+Not yet: a look (height, hue ...) that follows the touch, which needs a value for each copy worked out at each touch: from the touch is offered for delay and strength. A value follows one reading at a time.
+
 ## Not built yet, or open
 
 | Item | Status |

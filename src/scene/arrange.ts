@@ -53,6 +53,7 @@ import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registr
 import { ownOf, type OrderMade, type Reach } from "./reach.ts";
 import { belongsTo, withComponents } from "./component.ts";
 import { roomsOf, type Container, type LiveItem } from "./flex.ts";
+import { checkGiven, givenEach, LOOKS, type Gives, type Here, type Look, type Spot } from "./given.ts";
 
 /** A knob of a library entry: its default and range, and whether it is a whole number (a count). */
 export interface KnobSpec {
@@ -100,6 +101,9 @@ export interface EntryUse extends StepOptions {
   readonly align?: Align;
   readonly grow?: number;
   readonly template?: true;
+  readonly own?: readonly Look[];
+  /** Of a composition: what each of its copies gives what is on it (`Arrangement.gives`). */
+  readonly gives?: Gives;
 }
 
 /** What a component does: its motions, on what it holds (component.ts), and for each of its groups who answers what, and when. */
@@ -139,6 +143,8 @@ export interface Held {
   readonly grow?: number;
   /** Filling a slot with what its template drew there, changed: it reads the template's numbers still, as that did. */
   readonly template?: true;
+  /** What it does not take of what its layout gives each slot (`Arrangement.gives`): its own instead. */
+  readonly own?: readonly Look[];
 }
 
 /** A slot: left empty, for whoever uses the component it is in to fill, by its name; until then what `else` says, or nothing. */
@@ -242,6 +248,8 @@ export interface Arrangement extends Held {
   readonly count: Formula;
   readonly steps?: readonly Step[];
   readonly each: Readonly<Record<string, Made>>;
+  /** What each copy gives whatever is on it, by where the copy is (given.ts): how high and wide it stands, its turn, its size, its hue, how much of it shows. */
+  readonly gives?: Gives;
   /** Nested in another's copies: its path's place on each, turned and scaled, and how far along it its own copies sit. */
   readonly path?: PathSettings;
   /** A component's contents, in place of its use (component.ts): it reads nothing of where it is but the values handed down, and `fill` fills its slots. */
@@ -302,6 +310,8 @@ export interface LibraryEntry {
   readonly racks?: Readonly<Record<string, RackDefinition>>;
   /** For a layout that gives each copy a room of its own ("slot.w", "slot.h"), as CSS's do: which, laid out by the registry's `layOut`, its copies reading theirs as "cell.x", "cell.y", "cell.w" and "cell.h". */
   readonly container?: Container;
+  /** For a shape: how it first takes the room it is put in, when not fitted to it. */
+  readonly fit?: Fit;
   /** For a step that reads the rooms a layout gives: it is offered only on one that does. */
   readonly needs?: "rooms";
   /** False for a layout whose copies do not follow one another along a path (a sunflower's seeds): no guide is drawn for it. */
@@ -743,11 +753,21 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   }
   if (driven !== undefined) over = { ...over, driven: { ...over.driven, ...driven.values } };
   const path = (made as EntryUse | Arrangement).path;
+  const { given } = over;
+  if (given !== undefined && resolvesToArrangement(made, making.registry)) {
+    // A layout in the slot: faded as one picture, and with no room to be made higher or wider in, its copies that much farther apart.
+    const { opacity = 1, height = 1, width = 1 } = given;
+    if (opacity !== 1) at = { frame: HOME, anchor: pivotAt(`${name} (slot)`, at.frame, at.anchor, making, opacity) };
+    laid = { ...laid, wide: laid.wide === 1 ? width : laid.wide, tall: laid.tall === 1 ? height : laid.tall };
+    const { given: _given, ...rest } = over;
+    return make(made, name, at, env, moves, depth, making, frameMoves, rest, laid);
+  }
   if (depth > 0 && (path !== undefined || driven !== undefined)) {
     if (resolvesToArrangement(made, making.registry)) {
       // A nested path's place on each copy: a pivot where it is driven, else folded into its copies' own.
       const place: LiveFrame = { ...frameOf(path), ...driven?.place };
-      laid = laidBy(path, driven?.place);
+      const its = laidBy(path, driven?.place);
+      laid = { along: its.along, wide: making.sums.multiply(its.wide, laid.wide), tall: making.sums.multiply(its.tall, laid.tall) };
       // So is one that is faded or blended: what it holds is one picture on each copy.
       const opacity = driven?.place.opacity ?? path?.opacity ?? 1;
       if (FRAME.some((key) => isLive(place[key])) || opacity !== 1 || over.whole === true || Object.keys(looksOf(path ?? {})).length > 0) at = { frame: HOME, anchor: pivotAt(`${name} (pivot)`, composeLive(at.frame, place, making.sums), at.anchor, making, opacity, looksIn(path, over)) };
@@ -763,7 +783,8 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     const entry = entryOf(made.use, making.registry);
     if (makesStep(entry.makes) || isSelectMade(entry.makes)) throw new Error(`"${made.use}" makes a ${isSelectMade(entry.makes) ? "selector" : "step"}, not a shape or a composition: use it in "steps"`);
     if (++making.uses > 64) throw new Error(`the entry "${made.use}" uses entries 64 deep: it may use itself`);
-    make(entry.makes as Made, name, at, { numbers: env.numbers, knobs: knobsOf(made, entry, env, making), values: env.values, fill: { with: made.fill ?? {}, env }, base: entry.group === "component" ? depth : env.base ?? 0 }, moves, depth, making, frameMoves, over, laid);
+    const makes = made.gives === undefined || entry.group === "component" || isShapeMade(entry.makes) || isHole(entry.makes) ? entry.makes as Made : { ...(entry.makes as Arrangement | EntryUse), gives: made.gives };
+    make(makes, name, at, { numbers: env.numbers, knobs: knobsOf(made, entry, env, making), values: env.values, fill: { with: made.fill ?? {}, env }, base: entry.group === "component" ? depth : env.base ?? 0 }, moves, depth, making, frameMoves, over, laid);
     making.uses--;
     return;
   }
@@ -784,6 +805,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   const liveFor = (i: number) => (own !== undefined && all.live !== undefined ? ownLive(all.live, as!, i, own) : all.live);
   const cells = cellsOf(made, count, env, making, liveFor);
   const spaced = roomOf(made, count, laid, env, making);
+  const gives = givesOf(made, count, laid, env, making);
   for (let i = 0; i < count; i++) {
     if (own !== undefined && all.live !== undefined) making = { ...all, live: liveFor(i)! };
     const at_ = on === 0 ? i : sums.remainder(sums.add(i, on), count);
@@ -794,7 +816,8 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     for (const step of made.steps ?? []) runStep(step, copyEnv, doing, making);
     const local: LiveFrame = { x: sums.multiply(values.x!, laid.wide), y: sums.multiply(values.y!, laid.tall), angle: values.angle!, scale: values.scale! };
     const handed = handedDown(values);
-    const holding = heldBy(made, i, { ...env, numbers, values: handed }, values, spaced, making);
+    if (gives?.[i]?.hue !== undefined) handed["given.hue"] = gives[i]!.hue!;
+    const holding = heldBy(made, i, { ...env, numbers, values: handed }, values, spaced, making, gives?.[i]);
     const handedMoves = Object.fromEntries(Object.entries(doing.moves).filter(([key]) => !(FRAME as readonly string[]).includes(key)));
     // A copy whose place moves is a pivot, what it holds nested in it, unless it holds one shape at its
     // middle, which takes the moves as its own; else what it holds is placed directly.
@@ -812,11 +835,13 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     // What is clipped is clipped to the last before it on this copy that is not.
     let base = -1;
     const looks = holding.map(({ made: held }) => looksOf((isShapeMade(held) ? held : held.path) ?? {}));
-    for (const [k, { key: child, made: held, env: its, fit }] of holding.entries()) {
+    for (const [k, { key: child, made: held, env: its, fit, given }] of holding.entries()) {
       const clipped = looks[k]!.clip !== undefined;
       if (!clipped) base = k;
       const over = clipped && base < 0 ? { layers: {}, unclipped: true } : !clipped && looks[k + 1]?.clip !== undefined ? { layers: {}, whole: true } : undefined;
-      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, fit === undefined ? inner : { frame: composeLive(inner.frame, fit, sums), anchor: inner.anchor }, its, handedMoves, depth + 1, making, handedFrame, over);
+      const [turn, scale] = [given?.turn ?? 0, given?.scale ?? 1];
+      const slot = turn === 0 && scale === 1 ? inner.frame : composeLive(inner.frame, { x: 0, y: 0, angle: turn, scale }, sums);
+      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, { frame: fit === undefined ? slot : composeLive(slot, fit, sums), anchor: inner.anchor }, its, handedMoves, depth + 1, making, handedFrame, given === undefined ? over : { ...(over ?? { layers: {} }), given });
     }
   }
 }
@@ -849,6 +874,28 @@ interface Holds {
   readonly made: Exclude<Made, Hole>;
   readonly env: Env;
   readonly fit?: Frame;
+  /** What its copy gives it, that is not yet in its room; and where the edges it stands by are, from its own middle. */
+  readonly given?: Here & { readonly edge?: { readonly x: number; readonly y: number } };
+}
+
+/** What each copy gives what is on it (`Arrangement.gives`), by where they all are at rest; undefined where it gives nothing. */
+function givesOf(made: Arrangement, count: number, laid: Laid, env: Env, making: Making): Here[] | undefined {
+  const given = Object.entries(made.gives ?? {}) as [Look, NonNullable<Gives[Look]>][];
+  if (given.length === 0) return undefined;
+  for (const [look, one] of given) {
+    if (!Object.hasOwn(LOOKS, look)) throw new Error(`the arrangement "${making.root}" gives "${look}", which is nothing a slot has`);
+    checkGiven(look, one);
+  }
+  const spots = spotsOf(made, count, laid, env, making);
+  const all = given.map(([look, one]) => [look, givenEach(one, spots, LOOKS[look])] as const);
+  return spots.map((_, i) => Object.fromEntries(all.map(([look, each]) => [look, each[i]!])));
+}
+
+/** What of `here` a thing held takes: not what it has of its own. */
+function takenBy(here: Here | undefined, own: readonly Look[] | undefined): Here | undefined {
+  if (here === undefined || own === undefined || own.length === 0) return here;
+  const its = Object.fromEntries(Object.entries(here).filter(([look]) => !own.includes(look as Look)));
+  return Object.keys(its).length === 0 ? undefined : its;
 }
 
 /** Whether copy `i` holds `held`. It goes by which copy it is, however far along the path it has been moved. */
@@ -858,23 +905,40 @@ function holdsHere(held: Made, i: number, env: Env, making: Making): boolean {
   return atRest(picks(held.where, { ...env, numbers: { ...env.numbers, i, t: i / n, u: n > 1 ? i / (n - 1) : 0 } }, making)) !== 0;
 }
 
-function heldBy(made: Arrangement, i: number, env: Env, values: Readonly<Record<string, Val>>, spaced: number, making: Making): Holds[] {
+function heldBy(made: Arrangement, i: number, env: Env, values: Readonly<Record<string, Val>>, spaced: number, making: Making, here?: Here): Holds[] {
   const out: Holds[] = [];
   for (const [key, held] of Object.entries(made.each)) {
     if (!holdsHere(held, i, env, making)) continue;
     const its = filling(held, env);
     if (its === undefined) continue;
+    const own = its.made.own ?? held.own;
+    const given = takenBy(here, own);
+    if (own?.includes("hue") === true && its.env.values["given.hue"] !== undefined) {
+      const { "given.hue": _hue, ...values } = its.env.values;
+      its.env = { ...its.env, values };
+    }
     // A slot's own fit is for what is put there: what it holds until then is as it was written.
     const how = its.made.fit ?? (its.own ? held.fit : undefined);
     if (how === undefined) {
       // A component's own contents are where it is: its room is theirs.
       const room = made.open === true ? Object.fromEntries(["room.w", "room.h"].filter((name) => values[name] !== undefined).map((name) => [name, values[name]!])) : {};
-      out.push({ key, made: its.made, env: Object.keys(room).length === 0 ? its.env : { ...its.env, values: { ...its.env.values, ...room } } });
+      out.push({ key, made: its.made, env: Object.keys(room).length === 0 ? its.env : { ...its.env, values: { ...its.env.values, ...room } }, ...(given === undefined ? {} : { given }) });
       continue;
     }
     const room = { w: atRest(values["slot.w"] ?? spaced), h: atRest(values["slot.h"] ?? spaced) };
-    const { frame, given } = fitIn(its.made, its.env, room, how, its.made.share ?? held.share, its.made.align ?? held.align, making);
-    out.push({ key, made: its.made, env: { ...its.env, values: { ...its.env.values, ...given } }, ...(frame === undefined ? {} : { fit: frame }) });
+    const align = its.made.align ?? held.align ?? [0, 0];
+    // One shape is as large as the slot and made that much higher and wider itself, so what moves its height moves it
+    // from there; anything else is given a room that much higher and wider.
+    const { height = 1, width = 1, ...rest } = given ?? {};
+    const itself = loneKind(its.made, making.registry)?.properties.tall !== undefined;
+    const cut = !itself && how !== "own" ? { w: room.w * Math.max(width, 0.001), h: room.h * Math.max(height, 0.001) } : room;
+    const { frame, given: reads, edge } = fitIn(its.made, its.env, cut, how, its.made.share ?? held.share, align, making);
+    const [dx, dy] = [((room.w - cut.w) / 2) * align[0], ((room.h - cut.h) / 2) * align[1]];
+    const fit = dx === 0 && dy === 0 ? frame : { ...(frame ?? HOME), x: (frame?.x ?? 0) + dx, y: (frame?.y ?? 0) + dy };
+    // Aligned, it stands by its edge whatever moves its height or width, given one or not.
+    const stands = itself && (align[0] !== 0 || align[1] !== 0) && edge !== undefined;
+    const passed = given === undefined ? (stands ? { edge } : undefined) : cut === room ? { ...given, ...(edge === undefined ? {} : { edge }) } : rest;
+    out.push({ key, made: its.made, env: { ...its.env, values: { ...its.env.values, ...reads } }, ...(fit === undefined ? {} : { fit }), ...(passed === undefined ? {} : { given: passed }) });
   }
   return out;
 }
@@ -950,14 +1014,22 @@ function roomOf(made: Arrangement, count: number, laid: Laid, env: Env, making: 
     const its = filling(held, env);
     return its !== undefined && (its.made.fit ?? (its.own ? held.fit : undefined)) !== undefined;
   })) return 0;
+  return spacing(spotsOf(made, count, { ...laid, along: 0 }, env, making, 200));
+}
+
+/** Where an arrangement's copies are at rest, the first `most` of them, and how far along each is. */
+function spotsOf(made: Arrangement, count: number, laid: Laid, env: Env, making: Making, most = Infinity): Spot[] {
   const { env: still, making: aside } = atStill(env, making);
   const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
   const cells = cellsOf(made, count, still, aside);
-  return spacing(Array.from({ length: Math.min(count, 200) }, (_, i) => {
+  const on = atRest(laid.along) * count;
+  return Array.from({ length: Math.min(count, most) }, (_, i) => {
+    const at = on === 0 ? i : (((i + on) % count) + count) % count;
     const values: Record<string, Val> = { ...still.values, ...HOME };
-    for (const step of steps) runStep(step, { ...still, numbers: { ...still.numbers, ...copyNumbers(i, count, hash(i)), ...cells(i) }, values }, { values, moves: {} }, aside);
-    return { x: atRest(values.x!) * atRest(laid.wide), y: atRest(values.y!) * atRest(laid.tall) };
-  }));
+    const numbers = { ...still.numbers, ...copyNumbers(at, count, hash(i)), ...cells(at) };
+    for (const step of steps) runStep(step, { ...still, numbers, values }, { values, moves: {} }, aside);
+    return { x: atRest(values.x!) * atRest(laid.wide), y: atRest(values.y!) * atRest(laid.tall), u: numbers.u };
+  });
 }
 
 /** What is worked out aside, as everything is at rest: for a size, a distance. */
@@ -978,7 +1050,7 @@ export interface Size {
 const FITS = 0.88;
 
 /** What `made` is given in a room: the frame that puts it there, and what it reads (the room, a shape's stretch). */
-function fitIn(made: Exclude<Made, Hole>, env: Env, room: { readonly w: number; readonly h: number }, how: Fit, share: number | undefined, align: Align = [0, 0], making: Making): { frame?: Frame; given: Record<string, number> } {
+function fitIn(made: Exclude<Made, Hole>, env: Env, room: { readonly w: number; readonly h: number }, how: Fit, share: number | undefined, align: Align = [0, 0], making: Making): { frame?: Frame; given: Record<string, number>; edge?: { x: number; y: number } } {
   if (!(room.w > 0) || !(room.h > 0)) return { given: {} };
   const part = Math.min(1, Math.max(0.01, share ?? (how === "fill" ? 1 : FITS)));
   const [w, h] = [room.w * part, room.h * part];
@@ -989,12 +1061,14 @@ function fitIn(made: Exclude<Made, Hole>, env: Env, room: { readonly w: number; 
   const over = (whole: number, its: number, to: number) => ((whole - its) / 2) * to;
   // One shape is made that large itself, its scale left for what moves it: a scale has its limits.
   const alone = loneKind(made, making.registry)?.reach !== undefined;
-  const at = (scale: number, more: Record<string, number> = {}) => ({ frame: { x: over(room.w, size.w * scale, align[0]) - size.x * scale, y: over(room.h, size.h * scale, align[1]) - size.y * scale, angle: 0, scale: alone ? 1 : scale }, given: { ...more, ...(alone && scale !== 1 ? { "room.fit": scale } : {}) } });
+  // Where it stands in its room, from its own middle: what it is made higher or wider from (`shape`).
+  const edge = (scale: number, wide = 1) => ({ x: (size.x + (align[0] * size.w) / 2) * (alone ? scale : 1) * wide, y: (size.y + (align[1] * size.h) / 2) * (alone ? scale : 1) });
+  const at = (scale: number, more: Record<string, number> = {}) => ({ edge: edge(scale), frame: { x: over(room.w, size.w * scale, align[0]) - size.x * scale, y: over(room.h, size.h * scale, align[1]) - size.y * scale, angle: 0, scale: alone ? 1 : scale }, given: { ...more, ...(alone && scale !== 1 ? { "room.fit": scale } : {}) } });
   if (how === "own") return at(1, given);
   if (how === "fill" && size.w > 0 && size.h > 0 && stretches(made, making.registry)) {
     const scale = h / size.h;
     const stretch = w / (size.w * scale);
-    return { frame: { x: over(room.w, w, align[0]) - size.x * scale * stretch, y: over(room.h, h, align[1]) - size.y * scale, angle: 0, scale: alone ? 1 : scale }, given: { "room.wide": stretch, ...(alone ? { "room.fit": scale } : {}) } };
+    return { edge: edge(scale, stretch), frame: { x: over(room.w, w, align[0]) - size.x * scale * stretch, y: over(room.h, h, align[1]) - size.y * scale, angle: 0, scale: alone ? 1 : scale }, given: { "room.wide": stretch, ...(alone ? { "room.fit": scale } : {}) } };
   }
   const kind = loneKind(made, making.registry);
   if (how === "fill" && kind?.reach !== undefined && kind.thick !== undefined) {
@@ -1115,6 +1189,8 @@ interface Overridden {
   readonly unclipped?: boolean;
   /** Its driven properties: how far each is from its rest is added to every copy's. */
   readonly driven?: Readonly<Record<string, Live>>;
+  /** What its copy gives it (`Arrangement.gives`): over its own, under what a group of copies sets, and its height and width over all. */
+  readonly given?: Holds["given"];
   /** And its groups', each by how much the group picks the copy. */
   readonly groups?: readonly { readonly driven: Readonly<Record<string, Live>>; readonly weight: Val }[];
 }
@@ -1184,6 +1260,11 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
     const value = base(key);
     if (value !== undefined) own[key] = value;
   }
+  // What its copy gives, but for its height and width, which are over all it is.
+  const { "given.hue": hue } = env.values;
+  if (hue !== undefined && Object.hasOwn(kind.properties, "fill.h")) own["fill.h"] = hue;
+  const { given: here } = overIn;
+  if (here?.opacity !== undefined) own.opacity = sums.multiply(own.opacity ?? 1, here.opacity);
   // Filling its room, a stroke is as long and as thick as that.
   const { "room.long": long, "room.thick": thick, "room.fit": grown, "room.wide": wider } = env.values;
   if (kind.reach !== undefined && kind.thick !== undefined && long !== undefined && thick !== undefined) [own[kind.reach], own[kind.thick]] = [long, thick];
@@ -1204,6 +1285,8 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
   if (grown !== undefined && kind.reach !== undefined) own[kind.reach] = sums.multiply(own[kind.reach] ?? restOf(kind.reach), grown);
   if (wider !== undefined) own.stretch = made.fits === undefined ? wider : sums.multiply(own.stretch ?? 1, wider);
   const fitted = { ...(grown === undefined || kind.reach === undefined ? {} : { [kind.reach]: atRest(grown) }), ...(wider === undefined ? {} : { stretch: atRest(wider) }) };
+  // How high and wide it is made, before anything moves it: what it stands by is measured from its middle then.
+  const before = { tall: atRest(own.tall ?? 1), stretch: atRest(own.stretch ?? 1) };
   // What drives the shape, or a group of its copies: as far as it moves its control from rest, the copy's own moves.
   for (const { driven, weight } of [{ driven: overIn.driven ?? {}, weight: 1 as Val }, ...(overIn.groups ?? [])]) {
     for (const [key, by] of Object.entries(driven)) {
@@ -1211,6 +1294,14 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
       const value: Val = own[key] ?? restOf(key);
       own[key] = value === by.at && weight === 1 ? by : sums.add(value, sums.multiply(sums.subtract(by, by.at), weight));
     }
+  }
+  for (const [key, side, much] of [["tall", "y", here?.height], ["stretch", "x", here?.width]] as const) {
+    const { [key]: was = 1 } = own;
+    if ((much === undefined && !isLive(was)) || !Object.hasOwn(kind.properties, key)) continue;
+    own[key] = much === undefined ? was : sums.multiply(was, much);
+    // It stays standing where it stood, whatever moves it.
+    const from = here?.edge?.[side] ?? 0;
+    if (from !== 0 && before[key] !== 0) own[side] = sums.add(own[side] ?? 0, sums.multiply(sums.subtract(1, sums.multiply(own[key]!, 1 / before[key])), from));
   }
   for (const key of Object.keys(made.properties ?? {})) {
     if (!Object.hasOwn(kind.properties, key) && !isPlace(key)) throw new Error(`a ${made.kind} has no property "${key}"`);

@@ -16,21 +16,13 @@
 
 import { HOP } from "./analyse.ts";
 import { rangeOf, wordOf } from "../vocabulary.ts";
+import { curveAt, CURVES, curveOf, ease, wobbleOf, type Curve, type CurvePoint, type Wobble } from "../../src/scene/index.ts";
 
-/** How a segment goes from one point's value to the next's. */
-export type Curve = "linear" | "in" | "out" | "smooth" | "step" | "wobble";
-export const CURVES: readonly Curve[] = ["linear", "in", "out", "smooth", "step", "wobble"];
+export { CURVES, curveOf, ease, segmentValue, WOBBLE, wobbleOf, wobbleSwing, type Curve, type Wobble } from "../../src/scene/index.ts";
+
 /** The curves the envelope follower fits with: a wobble is drawn on purpose, never guessed. */
 const FITTED: readonly Curve[] = ["linear", "in", "out", "smooth", "step"];
 
-/** A wobble's knobs: how many swings over the segment, how far each swings (in the lane's values), and how fast the swing dies away. */
-export interface Wobble {
-  readonly cycles: number;
-  readonly depth: number;
-  readonly damping: number;
-}
-/** A wobble's knobs until they are turned. */
-export const WOBBLE: Wobble = { cycles: 4, depth: 0.15, damping: 2 };
 /** Each knob's range and step, for the editor and for checking. */
 export const WOBBLE_KNOBS: Readonly<Record<keyof Wobble, { min: number; max: number; step: number; label: string }>> = {
   cycles: { min: 0.5, max: 16, step: 0.5, label: "Cycles" },
@@ -39,29 +31,6 @@ export const WOBBLE_KNOBS: Readonly<Record<keyof Wobble, { min: number; max: num
 };
 /** The curve a point added by hand starts with. */
 export const NEW_CURVE: Curve = "smooth";
-
-/** How far along a segment's change it is, 0 to 1, at `f` of the way through its time. */
-export function ease(curve: Curve, f: number): number {
-  switch (curve) {
-    case "linear": return f;
-    case "in": return f * f;
-    case "out": return 1 - (1 - f) * (1 - f);
-    case "smooth": return f * f * (3 - 2 * f);
-    case "step": return f < 1 ? 0 : 1;
-    // A wobble's centre line; its swing is added by `segmentValue`.
-    case "wobble": return f * f * (3 - 2 * f);
-  }
-}
-
-/**
- * A wobble's swing at `f` of the way through its segment: a sine of `cycles`
- * swings, `depth` high, dying away by `damping` and drawn in to nothing at the
- * very end, so the segment lands on its next point.
- */
-export function wobbleSwing(wobble: Wobble, f: number): number {
-  const landing = 1 - f ** 6;
-  return wobble.depth * Math.exp(-wobble.damping * f) * landing * Math.sin(2 * Math.PI * wobble.cycles * f);
-}
 
 /**
  * A wobble's handles, shaped on the lane itself (docs/mockups/lane-controls.html):
@@ -101,27 +70,8 @@ export function nudgeKnob(knob: keyof Wobble, from: number, steps: number): numb
   return +onStep(from + steps * step, knob).toFixed(2);
 }
 
-/** The value of the segment from `a` to `b` at `f` of the way through its time. */
-export function segmentValue(a: LevelPoint, b: LevelPoint, f: number): number {
-  const curve = curveOf(a);
-  const centre = a.value + (b.value - a.value) * ease(curve, f);
-  return curve === "wobble" ? centre + wobbleSwing(wobbleOf(a), f) : centre;
-}
-
-export interface LevelPoint {
-  /** Seconds into the sound. */
-  readonly at: number;
-  readonly value: number;
-  /** The curve of the segment from this point to the next. Missing: linear (lanes kept before step 63). */
-  readonly curve?: Curve;
-  /** A wobble's knobs, when the curve is a wobble. Missing: WOBBLE. */
-  readonly wobble?: Wobble;
-}
-
-/** The curve of the segment after `point`. */
-export const curveOf = (point: LevelPoint): Curve => point.curve ?? "linear";
-/** The wobble of the segment after `point`. */
-export const wobbleOf = (point: LevelPoint): Wobble => point.wobble ?? WOBBLE;
+/** A point of a lane: `at` is seconds into the sound. */
+export type LevelPoint = CurvePoint;
 
 export interface LevelLane {
   readonly word: string;
@@ -143,15 +93,7 @@ export function rangeOfWord(word: string): { min: number; max: number } {
 }
 
 /** The lane's value at `t`, or undefined if it has no points. */
-export function levelAt(points: readonly LevelPoint[], t: number): number | undefined {
-  if (points.length === 0) return undefined;
-  if (t <= points[0]!.at) return points[0]!.value;
-  for (let i = 1; i < points.length; i++) {
-    const [a, b] = [points[i - 1]!, points[i]!];
-    if (t <= b.at) return b.at === a.at ? b.value : segmentValue(a, b, (t - a.at) / (b.at - a.at));
-  }
-  return points.at(-1)!.value;
-}
+export const levelAt = curveAt;
 
 /** Every lane's value at `t`, by word. */
 export function levelInputs(lanes: readonly LevelLane[], t: number): Record<string, number> {

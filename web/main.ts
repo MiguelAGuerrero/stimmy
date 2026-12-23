@@ -22,6 +22,8 @@ import { createPace } from "./render/pace.ts";
 import { createHand } from "./ui/hand.ts";
 import { decorateIcons, icon } from "./ui/icons.ts";
 import { withReach } from "./ui/reach.ts";
+import { heightAt, topsOf, type Tops } from "./ui/slot-tops.ts";
+import { movedPoint, VALUES, withGiven } from "./ui/slots.ts";
 import { HOLD_AFTER, attachGestures } from "./ui/gestures.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
@@ -66,7 +68,7 @@ import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -1847,7 +1849,7 @@ function drawGuides(): void {
   }
   const toScreen = onScreen();
   const places = layout(live!.definition, exposedValues(live!.entity, live!.state), LIBRARY);
-  const drawn: { name: string; lines: string; inner: string; rooms: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; knobs: { spot: string; knob: string; copy: number; label: string; step: number }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string }; near?: { x: number; y: number; r: number; scale: number } }[] = [];
+  const drawn: { name: string; lines: string; inner: string; rooms: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; knobs: { spot: string; knob: string; copy: number; label: string; step: number }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string }; near?: { x: number; y: number; r: number; scale: number }; tops?: { line: string; dots: string[] } }[] = [];
   for (const name of names) {
     const root = liveRoot(live!, name);
     const frame = root === undefined ? undefined : placeOf(live!, name, root, places);
@@ -1880,7 +1882,7 @@ function drawGuides(): void {
     // An opened step's knobs that move copies, on the copies they move; an opened count, a pill to drag sideways.
     // With the group itself chosen, its layout's: what its path is reshaped by.
     const top = focus.at === "step" && focus.group === name && chosenInner.length === 0;
-    const opened = top ? focus.step : focus.at === "group" && focus.group === name && chosenInner.length === 0 ? layoutStep(root) : undefined;
+    const opened = top ? focus.step : focus.at === "group" && focus.group === name && chosenInner.length === 0 && focusBar?.view !== "Slots" ? layoutStep(root) : undefined;
     const knobs = typeof opened === "number" ? knobHandles(root, opened).filter((h) => top || !h.wraps).map((h) => ({ spot: at(h.at), knob: h.knob, copy: h.copy, label: top ? h.label : "", step: opened })) : [];
     let count: (typeof drawn)[number]["count"];
     if (top && focus.step === "count" && isArrangement(root) && typeof root.count === "number") {
@@ -1908,8 +1910,11 @@ function drawGuides(): void {
     if (typeof who === "object" && who.use === "near") {
       near = { ...toScreen(playedAt), r: (nearPreview ?? Number(who.knobs?.reach ?? entryOf(who.use, LIBRARY).knobs!.reach!.default)) * frame.scale, scale: frame.scale };
     }
+    // Its slots' heights or widths open: their curve over the ends of what fills them, a handle for each of its points.
+    const its = topsNow(name);
+    const tops = its === undefined ? undefined : { line: topsLine(its, at), dots: its.curve.points.map((p) => at(its.top(p.at, p.value))) };
     const path = (list: readonly GuidePoint[][]) => list.map((line) => `M${line.map(at).join("L")}`).join("");
-    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), rooms: rooms.map(({ corners }) => `M${corners.map(at).join("L")}Z`).join(""), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }), ...(near === undefined ? {} : { near }) });
+    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), rooms: rooms.map(({ corners }) => `M${corners.map(at).join("L")}Z`).join(""), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }), ...(near === undefined ? {} : { near }), ...(tops === undefined ? {} : { tops }) });
   }
   // A part chosen: ringed where it is.
   let partRing: { at: string; r: number } | undefined;
@@ -1922,7 +1927,7 @@ function drawGuides(): void {
   }
   const bright = focus.at === "step";
   const fillingNow = focusBar?.filling;
-  const key = `${JSON.stringify(fillingNow ?? "")}|${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.rooms}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
+  const key = `${JSON.stringify(fillingNow ?? "")}|${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.rooms}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}|${d.tops === undefined ? "" : d.tops.line + d.tops.dots.join()}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
   // The bar along the top while a driver is in hand, or the switch in the corner: no handle goes under it.
   const bar = sceneView.querySelector<HTMLElement>(".pick-banner:not([hidden])") ?? (scopeSwitch.hidden ? undefined : scopeSwitch);
   const shownAs = `${key}|${bar?.className ?? ""}`;
@@ -1958,7 +1963,7 @@ function drawGuides(): void {
   const reshape: Element[] = [];
   /** The empty slots' touches, over everything: a slot is filled before anything at it is shaped. */
   const fills: Element[] = [];
-  for (const { name, lines, inner, rooms, slots, marks, first, acted, knobs, count, nested, near } of drawn) {
+  for (const { name, lines, inner, rooms, slots, marks, first, acted, knobs, count, nested, near, tops } of drawn) {
     // The slot being filled is ringed, whichever way it was asked for: the one named, or all where every copy holds the same.
     const fillRoot = fillingNow?.group === name ? world.entities[selected]?.definition.arrangements?.[name] : undefined;
     const fillEmpty = fillRoot === undefined ? [] : emptySlots(fillRoot, fillingNow!.inner, LIBRARY);
@@ -2008,6 +2013,16 @@ function drawGuides(): void {
       else it.append(Object.assign(svg("text", { class: "handle-label", x, y: String(+y + 26), "text-anchor": "middle" }), { textContent: k.label }));
       reshape.push(it);
     }
+    if (tops !== undefined) {
+      const it = svg("g", { class: "guide" });
+      it.append(svg("path", { class: "tops", d: tops.line }));
+      for (const [k, spot] of tops.dots.entries()) {
+        const [x, y] = xy(spot);
+        const of = { cx: x, cy: y, "data-arrangement": name, "data-handle": "top", "data-point": String(k) };
+        it.append(svg("circle", { ...of, class: "handle top", r: "8" }), svg("circle", { ...of, class: "box-hit", r: "18" }));
+      }
+      reshape.push(it);
+    }
     if (count !== undefined) {
       const [x, y] = xy(count.spot);
       group.append(
@@ -2023,6 +2038,29 @@ function drawGuides(): void {
   }
   if (boxed !== undefined) children.push(drawBox(boxed, svg, inSight));
   guideMark.replaceChildren(...children, ...reshape, ...fills);
+}
+/** The curve of a group's heights or widths, while it is what is open in the focus bar (web/ui/slot-tops.ts). */
+function topsNow(name: string): Tops | undefined {
+  const focus = focusBar?.focus;
+  if (focus?.at !== "group" || focus.group !== name || (focus.inner ?? []).length > 0 || focusBar!.view !== "Slots") return undefined;
+  const look = focusBar!.value;
+  return look === "height" || look === "width" ? topsOf(world.entities[selected]!.definition, name, look, LIBRARY) : undefined;
+}
+/** That curve as a line on the screen, broken where the next slot is not beside the last (a grid's next row). */
+function topsLine({ curve, top, breaks }: Tops, at: (p: GuidePoint) => string): string {
+  const [first, last] = [curve.points[0]!.at, curve.points.at(-1)!.at];
+  let d = "";
+  let drawing = false;
+  const steps = 160;
+  for (let k = 0; k <= steps; k++) {
+    const u = first + ((last - first) * k) / steps;
+    if (breaks.some(([from, to]) => u > from + 1e-6 && u < to - 1e-6)) drawing = false;
+    else {
+      d += `${drawing ? "L" : "M"}${at(top(u, curveAt(curve.points, u)!))}`;
+      drawing = true;
+    }
+  }
+  return d;
 }
 /** The step that lays a group's copies out: its first layout that is on. */
 function layoutStep(root: ArrangementRoot): number | undefined {
@@ -2605,7 +2643,7 @@ guideMark.addEventListener("pointerdown", (event) => {
     return dragBox(event, boxHandle);
   }
   const name = target.getAttribute?.("data-arrangement");
-  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "knob" | "count" | "near" | "slot";
+  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "knob" | "count" | "near" | "slot" | "top";
   const live = world.entities[selected];
   const root = name === null || name === undefined ? undefined : live?.definition.arrangements?.[name];
   // Picking, or aiming a driver from the tray: the touch is theirs.
@@ -2625,6 +2663,7 @@ guideMark.addEventListener("pointerdown", (event) => {
     return void focusBar?.set({ at: "filling", group: name!, inner, ...(replace === undefined ? {} : { replace }) });
   }
   if (handle === "near") return dragNear(event, entity, name!);
+  if (handle === "top") return dragTop(event, entity, name!, Number(target.getAttribute("data-point")));
   if (handle === "knob" || handle === "count") return dragKnob(event, entity, name!, root, handle, target);
   // A nested path's lines are touched, not dragged: a drag there would move the whole group.
   const still = focusBar !== undefined && "inner" in focusBar.focus && (focusBar.focus.inner ?? []).length > 0;
@@ -2690,6 +2729,58 @@ guideMark.addEventListener("pointerdown", (event) => {
   window.addEventListener("pointercancel", up);
 });
 
+/** A point of the slots' height or width curve, dragged on the scene: up and down what it stands in, as on its lane. */
+function dragTop(event: PointerEvent, entity: string, name: string, index: number): void {
+  const tops = topsNow(name);
+  const live = world.entities[entity]!;
+  const look = focusBar!.value as "height" | "width";
+  if (tops === undefined) return;
+  const box = guideMark.getBoundingClientRect();
+  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  const frame = places[pathName(name)] ?? { x: 0, y: 0, angle: 0, scale: 1 };
+  const toScreen = onScreen();
+  const middle = toScreen(frame);
+  const scale = frame.scale * toScreen.scale;
+  const inFrame = (x: number, y: number) => turned({ x: (x - box.left - middle.x) / scale, y: (y - box.top - middle.y) / scale }, -frame.angle);
+  const { at, value } = tops.curve.points[index]!;
+  const [was, from] = [tops.top(at, value), inFrame(event.clientX, event.clientY)];
+  const small = madeCount(live.definition, name) <= KNOB_LIVE_UP_TO;
+  let points = tops.curve.points;
+  let asked = false;
+  const keep = () => {
+    const now = world.entities[entity]!.definition;
+    const current = now.arrangements?.[name];
+    if (current === undefined || !isArrangement(current)) return;
+    const refused = tryRebuild(entity, { definition: withArrangement(now, name, { ...current, gives: withGiven(current.gives, look, { ...tops.curve, points }) }) });
+    if (refused !== undefined) console.warn(refused);
+  };
+  guideDragging = name;
+  const move = (e: PointerEvent) => {
+    const to = inFrame(e.clientX, e.clientY);
+    points = movedPoint(tops.curve.points, index, at, heightAt(tops, at, { x: was.x + to.x - from.x, y: was.y + to.y - from.y }), VALUES[look]);
+    if (!small || asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      keep();
+      needsDraw = true;
+    });
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    guideDragging = undefined;
+    guidesShown = "";
+    needsDraw = true;
+    if (points === tops.curve.points) return;
+    keep();
+    focusBar?.refresh();
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}
 /** The ring round where the group was last played, dragged: how far "near" reaches (src/scene/reach.ts). */
 function dragNear(event: PointerEvent, entity: string, name: string): void {
   const input = focusBar?.hearing;
