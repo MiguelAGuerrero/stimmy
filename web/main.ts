@@ -2903,6 +2903,12 @@ focusBar = attachFocus({
     under: (name) => cardsUnder(name),
     add: addAtTop,
     setHidden,
+    position: (name) => world.entities[name]!.position,
+    move: (name, position) => {
+      moveEntity(world, name, position);
+      needsDraw = true;
+      edited();
+    },
   },
   racks: () => world.entities[selected]!.racks,
   heard: () => {
@@ -3192,7 +3198,8 @@ function chooseAt(clientX: number, clientY: number): void {
   if (panning || listening()) return;
   if (focusBar === undefined) return;
   const hit = touchedAt(clientX, clientY);
-  if (hit === undefined) return stepOut(focusBar);
+  // Outside everything: the row in the band is let go of first, then a level up.
+  if (hit === undefined) return void (focusBar.deselect() || stepOut(focusBar));
   chooseTouched(hit);
 }
 function chooseTouched(hit: Touched): void {

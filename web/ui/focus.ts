@@ -51,7 +51,7 @@ import { oklchToHex } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
 import { beforeGone, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
-import { arrive, carriedOff, layerList, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
+import { arrive, carriedOff, layerList, NONE, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
 import { stacked } from "./stacking.ts";
 import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
@@ -155,6 +155,9 @@ export interface SceneTree {
   /** Add to the scene itself: a holder of its own beside what the scene holds, the library open on it. */
   readonly add: () => void;
   readonly setHidden: (key: string, hidden: boolean) => void;
+  /** Where `name` is, from what it belongs to. */
+  readonly position: (name: string) => { readonly x: number; readonly y: number };
+  readonly move: (name: string, position: { readonly x: number; readonly y: number }) => void;
 }
 
 export interface FocusBar {
@@ -177,6 +180,8 @@ export interface FocusBar {
   out(): void;
   /** The entity changed (an edit, undo): draw again, the focus kept if what it names is still there. */
   refresh(): void;
+  /** The row in the band let go of, so the level itself is what is chosen: whether there was one. */
+  deselect(): boolean;
   /** The input whose who and order the group shown is at, while a group is chosen. */
   readonly hearing: string | undefined;
   /** A copy touched in the scene: while a held shape's group is open, it goes in or out of the group (true), rather than being chosen. */
@@ -403,7 +408,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** The views of the level, on the canvas, the one gone into pressed; what is added from is not a view of anything, and stays a row in the drawer. */
   const onCanvas = () => focus.at !== "adding";
   const showViews = (all: HTMLElement | null | undefined) => {
-    const buttons = onCanvas() ? [...sections.map(({ button }) => button), ...(all == null ? [] : [all])] : [];
+    const buttons = onCanvas() ? [...sections.map(({ button }) => button), ...(all == null ? [] : [all, ...extras])] : [];
     for (const button of buttons) {
       const name = button.textContent ?? "";
       const face = VIEW_ICONS[name];
@@ -414,6 +419,86 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     views.replaceChildren(...buttons);
     views.hidden = buttons.length === 0;
     views.scrollLeft = along;
+    ownViews = buttons;
+    // What this level's views are, for when it is a row in the band of the level above.
+    if (buttons.length > 0) viewsSeen.set(`${hooks.scene.chosen()} ${JSON.stringify(focus)}`, buttons.map((button) => button.textContent ?? ""));
+  };
+  /** The views of the level itself, as last shown. */
+  let ownViews: HTMLElement[] = [];
+  /** What a level opens that is not a view of its values, after All. */
+  let extras: HTMLElement[] = [];
+  /** The views each level showed when it was last gone into, by entity and focus. */
+  const viewsSeen = new Map<string, readonly string[]>();
+  /** The rows of the list now, by id: what each goes to. */
+  let rowCards = new Map<string, Card>();
+  /** The views found for the rows of the list as it is drawn now, by entity and level. */
+  const viewsFound = new Map<string, readonly string[]>();
+  /**
+   * The views a row's level has, before it is gone into: the level drawn aside and what it shows read from it, so a row
+   * says what its level will, whatever it is. Another entity's is known by what it is: a whole entity's are always the same.
+   */
+  const viewsOf = (card: Card): readonly string[] => {
+    const entity = card.entity ?? hooks.scene.chosen();
+    const key = `${entity} ${JSON.stringify(card.to)}`;
+    const found = viewsFound.get(key);
+    if (found !== undefined) return found;
+    let names: readonly string[];
+    if (entity !== hooks.scene.chosen()) names = viewsSeen.get(key) ?? (card.to.at === "none" ? ["Transform", "Appearance", "States", ALL, "Inspector"] : card.to.at === "effect" ? ["Effect"] : []);
+    else {
+      const read = peeked(card.to);
+      if (read === undefined) return viewsSeen.get(key) ?? [];
+      names = read;
+    }
+    viewsFound.set(key, names);
+    return names;
+  };
+  /** The names of the views the level at `to` shows, in order: it is drawn as it would be, read, and what is here put back. */
+  const peeked = (to: Focus): readonly string[] | undefined => {
+    const definition = hooks.definition();
+    const kept = { focus, rows, sections, strips, faces, actions, listed, rowPointed, extras, scope, shown, listLevel, rowCards, layerPart, at: element.dataset.at, head: [...head.childNodes], body: [...body.childNodes], following: new Map(following), top: body.scrollTop };
+    try {
+      focus = valid(definition, to);
+      [rows, sections, strips, faces, actions, extras] = [[], [], [], [], [], []];
+      drawLevel(definition);
+      const names = sections.map(({ name }) => name);
+      if (!(focus.at === "part" && focus.own === true) && !names.includes("Appearance") && laidOn(definition) !== undefined) names.push("Appearance");
+      if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) names.push("States");
+      if (body.querySelector("[data-all]") !== null) names.push(ALL, ...extras.map((it) => it.textContent ?? ""));
+      return names;
+    } catch {
+      // Not yet, as the page is still being made: asked again when the row comes to the band.
+      return undefined;
+    } finally {
+      ({ focus, rows, sections, strips, faces, actions, listed, rowPointed, extras, scope, shown, listLevel, rowCards, layerPart } = kept);
+      if (kept.at === undefined) delete element.dataset.at;
+      else element.dataset.at = kept.at;
+      head.replaceChildren(...kept.head);
+      body.replaceChildren(...kept.body);
+      following.clear();
+      for (const [key, now] of kept.following) following.set(key, now);
+      body.scrollTop = kept.top;
+    }
+  };
+  /**
+   * The views shown are those of the row in the band, each opening it there (the owner, step 295: "Tabs follow the
+   * highlighted row"); with none in the band, the level's own ("when you deselect, you reference the component that you're in").
+   */
+  const showRowViews = (card: Card | undefined) => {
+    if (!onCanvas()) return;
+    const names = card === undefined ? undefined : viewsOf(card);
+    const buttons = names === undefined || card === undefined ? ownViews : names.map((name) => {
+      const face = VIEW_ICONS[name];
+      const button = el("button", "focus-chip level-action", ...(face === undefined ? [name] : [icon(face), el("small", "", name)]));
+      button.type = "button";
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => {
+        visit({ ...(card.entity === undefined ? {} : { entity: card.entity }), to: card.to, ...(name === "Inspector" ? {} : { section: name }) });
+        if (name === "Inspector") hooks.openAll();
+      });
+      return button;
+    });
+    views.replaceChildren(...buttons);
+    views.hidden = buttons.length === 0;
   };
   let actions: CanvasAction[] = [];
   /** The blend and opacity of what is here, shown under its Appearance. */
@@ -435,6 +520,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** Those of the list now, to be drawn. */
   /** The row each level's list was last on, by level; whether a list was drawn this time; and the side the level drawn next arrives from. */
   const pointedAt = new Map<string, string>();
+  /** The level whose list is shown, if one is. */
+  let listLevel: string | undefined;
+  /** Whether a row of the list shown is in the band. */
+  let rowPointed = false;
+  /** No row in the band: the level itself is what is chosen. Whether there was one. */
+  const deselect = (): boolean => {
+    if (!listed || !rowPointed || listLevel === undefined) return false;
+    pointedAt.set(listLevel, NONE);
+    rowPointed = false;
+    draw();
+    return true;
+  };
   let listed = false;
   let arriving: { readonly way: 1 | -1; readonly from: number } | undefined;
   let faces: { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition; readonly only: ReadonlySet<string> }[] = [];
@@ -546,6 +643,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       } else {
         const here = el("b", "focus-crumb here", crumb.label);
         here.setAttribute("aria-current", "location");
+        here.addEventListener("click", () => void deselect());
         nav.append(here);
       }
     });
@@ -731,13 +829,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** The last button of a level's row: every value of it, a view like the others; for a whole entity, the Inspector. */
   const allLink = (component?: string) => {
-    const whole = focus.at === "none";
-    const b = el("button", "focus-chip level-action", whole ? "Inspector" : ALL);
+    const b = el("button", "focus-chip level-action", ALL);
     b.type = "button";
     b.dataset.all = "";
-    b.title = b.ariaLabel = whole ? "Inspector" : "All properties";
+    b.title = b.ariaLabel = "All properties";
     b.addEventListener("click", () => {
-      if (whole) return hooks.openAll();
       if (opened === ALL) return go(focus);
       go(focus, ALL);
       hooks.inspect(component);
@@ -1623,7 +1719,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     /** Which of those beside it, front first, a row is, by the list they are in. */
     const counts = new Map<string, number>();
+    rowCards = new Map();
     const list = cards.flatMap((card): LayerRow[] => {
+      const rows = rowsOf(card);
+      if (rows[0] !== undefined) rowCards.set(rows[0].id, card);
+      return rows;
+    });
+    function rowsOf(card: Card): LayerRow[] {
       const { to } = card;
       const go = card.run ?? (() => visit(card));
       const plain = { label: card.label, depth: 0, face: card.face, hidden: false, go };
@@ -1692,14 +1794,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       };
       if (mask === undefined) return [layer];
       return [layer, { ...plain, id: `${id} mask`, label: "Mask", detail: clip === "outside" ? "Outside" : "", depth: 1, face: pictureOf(`${id} mask`, mineOf(definition, mask)), tie: "mask", go: () => visit({ to: focusOf(definition, mask) }), remove: () => void edit(withoutMask(hooks.definition(), at, hooks.registry), "mask taken off", hooks.definition()) }];
-    });
+    }
     const level = `${chosen} ${levelKey(focus)}`;
     listed = true;
+    listLevel = level;
     return layerList(list, inside === undefined ? undefined : outOf(definition, inside), {
       at: pointedAt.get(level),
       point: (row) => {
         if (row !== undefined) pointedAt.set(level, row.id);
+        rowPointed = row !== undefined;
         hooks.point(row?.shows);
+        showRowViews(row === undefined ? undefined : rowCards.get(row.id));
       },
       back: () => {
         const back = element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
@@ -1945,6 +2050,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     actions = [];
     following.clear();
     listed = false;
+    rowPointed = false;
+    extras = [];
+    viewsFound.clear();
     drawLevel(definition);
     // Gone to from the list: it comes in from the side the last one did not leave by.
     if (arriving !== undefined) {
@@ -1968,6 +2076,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       body.append(states);
     }
     gathered();
+    // The views of the row that will be in the band, at once: never the level's own for a frame.
+    if (listed && listLevel !== undefined && body.querySelector(".layer-rows") !== null) {
+      const at = pointedAt.get(listLevel);
+      const card = at === NONE ? undefined : (at === undefined ? undefined : rowCards.get(at)) ?? rowCards.values().next().value;
+      if (card !== undefined) showRowViews(card);
+    }
     // A view gone into has no list: nothing is pointed at.
     if (!listed || body.querySelector(".layer-rows") === null) hooks.point(undefined);
     const open = choicesNow(definition, scope);
@@ -2029,7 +2143,34 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         else head.append(effectChip());
         body.append(layered(definition, top ? sceneContents() : contentsOf(scene.chosen())));
         // The scene as a whole has no properties but its effects', which are theirs.
-        if (!atRoot) body.append(el("div", "focus-tools", allLink()));
+        // What every level has, whatever it is (the owner, step 295): its place first.
+        if (!atRoot) {
+          const name = scene.chosen();
+          body.append(section("Transform", ...(["x", "y"] as const).map((key) => {
+            const at = scene.position(name)[key];
+            const reach = Math.max(100, 2 * Math.abs(at));
+            return numberControl({
+              label: key,
+              value: at,
+              scale: { min: -reach, max: reach },
+              home: 0,
+              zero: true,
+              key: `entity:${name}.${key}`,
+              head: [el("span", "knob-name", key)],
+              set: (value) => {
+                scene.move(name, { ...scene.position(name), [key]: value });
+                return undefined;
+              },
+            }).element;
+          })));
+          // A whole entity has the Scene drawer too, behind "Inspector".
+          const inspector = el("button", "focus-chip level-action", "Inspector");
+          inspector.type = "button";
+          inspector.title = inspector.ariaLabel = "Inspector";
+          inspector.addEventListener("click", hooks.openAll);
+          extras = [inspector];
+          body.append(el("div", "focus-tools", allLink()));
+        }
         break;
       }
       case "adding": {
@@ -2646,6 +2787,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       toggleMember(focus.group, inner, focus.key, focus.over, copy.scope.i!);
       return true;
     },
+    deselect,
     refresh() {
       const before = JSON.stringify(focus);
       draw();

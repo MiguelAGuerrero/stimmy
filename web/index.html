@@ -307,6 +307,8 @@
       .layer-band { position: absolute; left: 0; right: 0; top: 2px; height: 44px; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: 10px; pointer-events: none; }
       .layer-rows.scrub .layer-row { border-bottom-color: transparent; background: none; }
       .layer-rows.scrub .layer-row:not(.pointed) .layer-name { color: var(--dim); }
+      .layer-rows.scrub.none .layer-row .layer-name { color: inherit; }
+      .layer-band { transition: opacity 0.15s; }
       .focus-bar { overflow: hidden; }
       .layer-row { position: relative; display: flex; align-items: center; height: 44px; border-bottom: 1px solid var(--line); background: var(--panel); }
       .layer-row.dragged { z-index: 2; background: #313c78; box-shadow: 0 6px 20px #000; }

@@ -3777,6 +3777,14 @@ The first edit to a built-in scene made the copy and drew the drawer again under
 
 Checked at phone size in a headless browser on Circle and Garden, the group's views at mid and at the highest, the dial dragged to 90; not tried on a phone. Not built: a shape with nothing nested is as it was, one level with all its views; the group lit by its row while dulled (it stays lit whole).
 
+### Step 295: the tabs are the highlighted row's, and deselect gives the level's (the owner: "Tabs follow the highlighted row"; "when you deselect, you reference the component that you're in"; "For them to lose anything that's general to their status as a component doesn't make sense. We only add more controls for special types.")
+
+- The tabs under the trail are those of the row in the band, and a tap on one opens that view of that row (`showRowViews` in `web/ui/focus.ts`). What a row's level shows is not kept in a table: the level is drawn aside, its views read, and what was there put back (`peeked`), so a row says exactly what its level will. Another entity's row is known by what it is (a whole entity's views are always the same).
+- Deselect: a tap on the last crumb (where one is), or on the scene outside everything, lets go of the row in the band (`deselect`; `NONE` in `web/ui/layers-panel.ts`): no row is lit, the tabs are the level's own, and the whole level is lit in the scene. A second tap outside goes up a level, as before. Scrolling the list, or a touch on a row, brings one back to the band. A level still opens with its first row in the band.
+- A whole entity (circle, small circle) has the general views too: Transform (its place, `SceneTree.position` and `move`) and All, beside Appearance and States; Inspector, the Scene drawer, is one more after them.
+- Checked: a crawl of Garden, Circle, Kaleidoscope, Hum and Orbitals at phone size (`/tmp` script): at every level gone into, what the row said its views were is what the level shows (51 levels, none differing).
+- Not built: the shape of a group itself (the circle in disc) has no Transform, opacity or blend of its own, since in the data it is the group; and what a layout holds (a flower's spoke) shows Shape or Layout and All only. Both need the owner's word on the data.
+
 ## Not built yet, or open
 
 | Item | Status |

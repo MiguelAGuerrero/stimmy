@@ -68,7 +68,7 @@ export interface Pointed {
  * aside with the finger. A touch on a row is the same move.
  */
 export interface LayerScrub {
-  /** The row to begin on, if it is still here. */
+  /** The row to begin on, if it is still here; `NONE` for none of them. */
   readonly at?: string | undefined;
   /** The row in the band, as it changes: none when there are no rows. */
   readonly point: (row: LayerRow | undefined) => void;
@@ -115,18 +115,24 @@ export function arrive(slide: HTMLElement, from: number, way: 1 | -1): void {
 
 /** How far aside, in px, goes to another level once let go of. */
 const GO = 24;
+/** `LayerScrub.at` for no row in the band. */
+export const NONE = "";
+
 /** How much of the row before the one pointed at shows over the band, in px. */
 const PEEK = 24;
 
 function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[], cells: readonly HTMLElement[], scrub: LayerScrub): void {
   const high = 44;
   const last = rows.length - 1;
-  let pos = Math.max(0, rows.findIndex((row) => row.id === scrub.at));
-  let pointed = -1;
+  const begun = rows.findIndex((row) => row.id === scrub.at);
+  let pos = Math.max(0, begun);
+  // None in the band once it was let go of (`at` given as none), until one is brought to it: the level itself is what is chosen (the owner, step 295).
+  let none = scrub.at === NONE;
+  let pointed = -2;
   let busy = false;
   // The band is at the list's top: what is pointed at first, what follows it under it.
   // Past the first, it is half a row lower and the one before shows over it: a row gone by is never out of sight with no sign of it.
-  const band = () => 2 + Math.min(Math.max(pos, 0), 1) * PEEK;
+  const band = () => (none ? 2 : 2 + Math.min(Math.max(pos, 0), 1) * PEEK);
   const frame = box.querySelector<HTMLElement>(".layer-band");
   const place = (smooth: boolean) => {
     track.style.transition = smooth ? "transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
@@ -134,8 +140,10 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
     if (frame !== null) {
       frame.style.transition = smooth ? "top 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
       frame.style.top = `${band()}px`;
+      frame.style.opacity = none ? "0" : "";
     }
-    const now = Math.max(0, Math.min(last, Math.round(pos)));
+    box.classList.toggle("none", none);
+    const now = none ? -1 : Math.max(0, Math.min(last, Math.round(pos)));
     if (now === pointed) return;
     pointed = now;
     cells.forEach((cell, k) => cell.classList.toggle("pointed", k === now));
@@ -157,6 +165,7 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
     then();
   };
   const into = (k: number) => {
+    none = false;
     pos = k;
     place(true);
     leave(1, rows[k]!.go);
@@ -167,7 +176,8 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
   });
   box.addEventListener("wheel", (event) => {
     event.preventDefault();
-    pos = Math.max(0, Math.min(last, Math.round(pos) + Math.sign(event.deltaY)));
+    pos = none ? 0 : Math.max(0, Math.min(last, Math.round(pos) + Math.sign(event.deltaY)));
+    none = false;
     place(true);
   }, { passive: false });
   let dragged = false;
@@ -194,6 +204,7 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
       if (lock === undefined && Math.hypot(dx, dy) > 8) {
         lock = Math.abs(dy) >= Math.abs(dx) ? "along" : "across";
         dragged = true;
+        if (lock === "along") none = false;
       }
       if (lock === "along") {
         pos = Math.max(-0.4, Math.min(last + 0.4, p0 - dy / high));
