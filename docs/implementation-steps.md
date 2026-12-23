@@ -4050,6 +4050,30 @@ Not as the mockup: a scene kept but damaged still opens the circle with a messag
 
 Checked: type check, tests, build. On an emulated iPhone 13 and at 1280 px, with the app's script held back or refused: opened from the launcher and from the menu, slow, failed, New scene, back to the launcher and the browser's back. Not tried on a real phone.
 
+### Step 324: example scenes for layers and for states
+
+The owner: "several examples of layering and expressiveness through that", and "examples of complex state management too". Eight more scenes, each made to show one idea, and all of them touched, held and dragged.
+
+| Scene | Shows |
+|---|---|
+| Eclipse | Multiply: three inks over a sun make every colour, and gathered by a hold, night; a flower in Difference is dark by day and lit by the eclipse |
+| Dawn | Order, clipping and two washes (Soft light, Overlay): one landscape, night to day by a hold, its ridges sliding past each other |
+| Lens | A mask and two filters: a kaleidoscope and a change of colour, only where a glass is |
+| Moiré | A whole group blended once: two sets of rings in Difference |
+| Lattice | Each copy blended with those before it: petals that cancel where they cross |
+| Pebble | One machine of nine moods: the same touch does another thing in each |
+| Locket | A sequence with a machine inside it that counts, wrong turns, and a way back |
+| Seasons | Three machines side by side (season, weather, light), and what is seen where they meet |
+
+- The machines are states written in the entity's `nodes`, which say only where they are; what a state looks like is a motion of its own, `whileIn` (`web/scenes/build.ts`), `eases` driven by `"mood=asleep"`. So states blend as they change, and each look is written once.
+- The States view lists the library's `state` alone, so these machines are not in it; the motions they play are in Motions. Showing them there is open.
+- A finger's hold lands as a tap first. A machine that tells them apart takes a tap as it is let go, unless a hold began then.
+- A machine told by something that reads where it is must read where it was (`previous`).
+- **A fault found:** a group with something blended first in it was blended over what it drew the frame before, on WebGL: three's `renderer.clear()` clears only the last box drawn in. Its pictures are now emptied by drawing nothing on them (`empties`, `web/render/layers.ts`).
+- **Two smaller ones:** a part clipped to the very shape that holds it stopped the drawing when a scene was not first set apart (`allApart`), as the bench reads it; and a layout's `angle` knob counted as a length, so Reduce Motion let it turn half way rather than holding it still.
+
+Checked: type check, tests (7 new, each machine walked through its states), build, bench. On an emulated iPhone 13: each scene's touches in screenshots, its sound's level, and opened in Edit. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

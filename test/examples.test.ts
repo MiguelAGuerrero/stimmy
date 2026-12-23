@@ -1,9 +1,12 @@
-// The example scenes of step 319: what each is there to show, shown.
+// The example scenes of steps 319 and 324: what each is there to show, shown.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, exposedInto, stepScene, type Signal } from "../src/scene/index.ts";
+import * as THREE from "three/webgpu";
+import { drawScene } from "../web/render/draw.ts";
+import { layersOf } from "../src/scene/index.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 import { playedVoicesOf, strayVoices, voiceInput, voiceOf } from "../web/ui/voices.ts";
 
@@ -21,7 +24,7 @@ const start = (name: string) => {
 };
 
 test("every voice is on something that is there, and every motion a voice plays has its voice", () => {
-  for (const name of ["choir", "bars", "lotus", "quilt", "flywheel", "ribbon"]) {
+  for (const name of ["choir", "bars", "lotus", "quilt", "flywheel", "ribbon", "eclipse", "dawn", "lens", "moire", "lattice", "pebble", "locket", "seasons"]) {
     const { definition } = start(name);
     const voices = playedVoicesOf(definition).map((it) => it.name);
     assert.ok(voices.length > 0, name);
@@ -110,4 +113,132 @@ test("ribbon: its head is at the finger first, its tail after", () => {
   assert.ok(moved(30) < 60, `${moved(30)}`);
   run(1.5, led);
   assert.ok(moved(30) > 130);
+});
+
+/** A finger, as the page gives one: a tap as it lands, and a hold in its place a quarter of a second on. */
+const fingers = (name: string) => {
+  const it = start(name);
+  const { world, entity, run } = it;
+  const tap = (then: number) => { run(0.05, [{ input: "hit", value: 1 }]); run(then); };
+  const hold = (seconds: number) => { run(0.25, [{ input: "hit", value: 1 }]); run(seconds, [{ input: "note", value: 1 }]); };
+  const at = (machine: string) => world.entities[entity]!.state.nodes[machine]!.group!.phase;
+  return { ...it, tap, hold, at };
+};
+
+test("eclipse: held, the three inks gather over the sun, and let go they part", () => {
+  const { run, read, hold } = fingers("eclipse");
+  const apart = () => { const v = read(); return Math.hypot(v["cyan.x"]!, v["cyan.y"]!); };
+  const rest = apart();
+  hold(3);
+  assert.ok(apart() < rest / 3, `${apart()} of ${rest}`);
+  assert.ok(read()["corona (path).opacity"]! > 0.9);
+  run(5);
+  assert.ok(apart() > rest * 0.8);
+});
+
+test("dawn and seasons: all inside the window is clipped to its sky, and what is over the land is in front of it", () => {
+  for (const [name, over] of [["dawn", ["warmth", "blaze"]], ["seasons", ["gloom", "dark"]]] as const) {
+    const { definition } = start(name);
+    const layers = layersOf(definition, LIBRARY);
+    const names = layers.map((layer) => layer.component);
+    const inside = layers.slice(names.indexOf("sky") + 1, names.indexOf("edge"));
+    assert.ok(inside.length > 6, name);
+    for (const layer of inside) assert.equal(layer.use.clip, "inside", `${name}: ${layer.component}`);
+    assert.deepEqual(names.slice(names.indexOf("edge") - 2, names.indexOf("edge")), over);
+  }
+});
+
+test("lens: the glass, what it does and its rim stay together wherever the finger takes them", () => {
+  const { run, read } = start("lens");
+  run(1.5, [{ input: "drag", value: 1 }, { input: "dragAcross", value: 0.6 }, { input: "dragUp", value: -0.4 }]);
+  const v = read();
+  assert.ok(v["glass.x"]! > 90);
+  for (const part of ["folded", "rim", "shine"]) assert.deepEqual([v[`${part}.x`], v[`${part}.y`]], [v["glass.x"], v["glass.y"]], part);
+});
+
+test("pebble: what a touch does depends on the mood it lands in", () => {
+  const { run, tap, hold, at } = fingers("pebble");
+  assert.equal(at("mood"), "asleep");
+  tap(2.5);
+  assert.equal(at("mood"), "asleep", "one tap only stirs it");
+  tap(0.5);
+  assert.equal(at("mood"), "stirring");
+  tap(1.2);
+  assert.equal(at("mood"), "awake");
+  for (let i = 0; i < 4; i++) tap(0.45);
+  assert.equal(at("mood"), "dancing");
+  run(2);
+  assert.equal(at("mood"), "content");
+  for (let i = 0; i < 3; i++) tap(0.1);
+  assert.equal(at("mood"), "startled");
+  run(2);
+  assert.equal(at("mood"), "wary");
+  hold(1);
+  assert.equal(at("mood"), "soothed");
+  run(0.1);
+  assert.equal(at("mood"), "content");
+  hold(5);
+  assert.equal(at("mood"), "asleep", "held on, it falls asleep");
+  run(1);
+  tap(0.3);
+  tap(0.1);
+  run(14);
+  assert.equal(at("mood"), "asleep", "and left alone");
+});
+
+test("locket: opened by its three touches in turn, and by no other order", () => {
+  const { run, tap, hold, at } = fingers("locket");
+  const three = () => { for (let i = 0; i < 3; i++) tap(0.3); };
+  tap(0.3);
+  tap(2);
+  assert.deepEqual([at("stage"), at("count")], ["sealed", "none"], "a pause, and it counts again");
+  hold(2);
+  run(1);
+  assert.equal(at("stage"), "sealed", "the second's touch first");
+  three();
+  assert.equal(at("stage"), "warm");
+  run(0.8);
+  tap(1);
+  assert.equal(at("stage"), "sealed", "a tap where it wants a hold");
+  three();
+  hold(1.7);
+  run(0.8);
+  assert.equal(at("stage"), "tuned");
+  hold(0.3);
+  run(1);
+  assert.equal(at("stage"), "warm", "back one ring, not to the start");
+  hold(1.7);
+  run(0.8);
+  for (let i = 0; i < 3; i++) tap(0.45);
+  assert.equal(at("stage"), "tuned");
+  tap(0.45);
+  assert.equal(at("stage"), "open");
+  run(20);
+  assert.equal(at("stage"), "open", "it stays");
+  hold(1.2);
+  assert.equal(at("stage"), "sealed");
+});
+
+test("seasons: season, weather and light each go their own way", () => {
+  const { run, tap, hold, at, read } = fingers("seasons");
+  const all = () => [at("season"), at("weather"), at("light")];
+  run(20);
+  assert.deepEqual(all(), ["spring", "clear", "day"]);
+  tap(1);
+  tap(1);
+  hold(2);
+  assert.deepEqual(all(), ["autumn", "storm", "day"], "a hold is no tap");
+  run(1);
+  assert.deepEqual(all(), ["autumn", "settling", "day"]);
+  run(12);
+  assert.deepEqual(all(), ["autumn", "clear", "night"]);
+  assert.ok(read()["dark.opacity"]! > 0.9);
+  tap(3);
+  assert.deepEqual(all(), ["winter", "clear", "day"]);
+  assert.ok(read()["flake 3.opacity"]! > 0.7, "it snows with no storm");
+  assert.ok(read()["leaves 5 leaf.scale"]! < 0.05, "and the tree is bare");
+});
+
+test("every built-in scene is drawn as it is written, parts clipped to what holds them included", () => {
+  for (const [name, { scene }] of Object.entries(BUILT_IN)) assert.doesNotThrow(() => drawScene(new THREE.Scene()).sync(createScene(scene, LIBRARY)), name);
 });

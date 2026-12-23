@@ -1521,10 +1521,10 @@ export function openShape(made: Made, registry: Registry): { shape: ShapeMade; f
   return { shape: { kind: makes.kind, properties, ...looksOf(makes) }, fromKnob };
 }
 
-/** A knob as a property: a wide range from 0 is a length, moved by a share of what it is; one that goes round has no ends. */
+/** A knob as a property: one called `angle` is one, and any other wide range from 0 is a length, moved by a share of what it is; one that goes round has no ends. */
 function knobKind(knob: string, spec: KnobSpec, rest: number, of?: string): PropertyKind {
   return {
-    type: spec.min === 0 && spec.max >= 60 ? "length" : "number",
+    type: knob === "angle" ? "angle" : spec.min === 0 && spec.max >= 60 ? "length" : "number",
     rest,
     ...(spec.wraps === true ? { wraps: true } : { range: { min: spec.min, max: spec.max } }),
     label: `${of === undefined ? "" : `${of} `}${spec.label ?? knob}`,

@@ -227,7 +227,7 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
       let set = clipped.get(base!);
       if (set === undefined) {
         blended = true;
-        clipped.set(base!, (set = { base: at.drawn as Node | Part, hidden: base!.use.mask === true, inside: [], outside: [] }));
+        clipped.set(base!, (set = { base: at.drawn as Node | Part, hidden: base?.use.mask === true, inside: [], outside: [] }));
         at.drawn = set;
       }
       (clip === "outside" ? set.outside : set.inside).push(drawn);
