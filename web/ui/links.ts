@@ -22,11 +22,12 @@
 
 import { componentProperties, expandRepeats, isBehaviour, isMapping, type BehaviourMove, type BehaviourUse, type EntityDefinition, type MappingUse, type Registry, type Shape } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
+import { remembers } from "./history.ts";
 import { playedBy, tidied } from "./motion-links.ts";
 
 /** What a tray chip gives. */
 export type Driver =
-  | { readonly kind: "motion"; readonly motion: string; readonly by?: string; /** The shape of `by`. */ readonly shape?: Shape; /** For one of the person's own: what each of its inputs is played by at first (web/library.ts). */ readonly takes?: Readonly<Record<string, Shape>> }
+  | { readonly kind: "motion"; readonly motion: string; readonly by?: string; /** The shape of `by`. */ readonly shape?: Shape; /** For one of the person's own: what each of its inputs is played by at first (web/library.ts). */ readonly takes?: Readonly<Record<string, Shape>>; /** How far back one that remembers looks, in seconds. */ readonly within?: number }
   | { readonly kind: "input"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "sound"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "shared"; readonly rack: string }
@@ -39,6 +40,9 @@ export const MOTIONS = ["spins", "breathes", "tremble", "pulse", "swell", "drive
 /** The library expression a motion is, or was made from: one of the person's own is "pulse#1" (web/library.ts). */
 export const kindOf = (behaviour: string): string => behaviour.split("#")[0]!;
 
+/** Whether a memory looks back a while, rather than at the last one alone. */
+const LOOKS_BACK = (motion: string): boolean => /(Count|Pace|Recent|Steady)$/.test(motion);
+
 /** The private input one sound gives a word on, so a link can hear that sound alone. */
 export const soundInput = (id: string, word: string) => `${word} of sound ${id}`;
 
@@ -47,6 +51,8 @@ export interface Defaults {
   /** The scene's first moment (a beat) and first span (a hold). */
   readonly moment?: string;
   readonly span?: string;
+  /** Where that moment lands, if it says. */
+  readonly lands?: { readonly across: string; readonly up: string };
 }
 
 /** How far a motion moves a property at first: a share of its rest (a length) or of its range. */
@@ -73,6 +79,18 @@ export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "b
       else if (shape === "moment" || shape === "span") return undefined;
     }
     return { behaviour: driver.motion, ...(Object.keys(fed).length === 0 ? {} : { in: fed }) };
+  }
+  const event = remembers(driver.motion);
+  if (event !== undefined) {
+    const own = event === "tap" ? defaults.moment : defaults.span;
+    const from = by ?? own;
+    if (from === undefined || from === "") return undefined;
+    // Where a tap lands is the scene's own tap's to say.
+    const lands = from === own ? defaults.lands : undefined;
+    const place = driver.motion === "tapAcross" ? { x: lands?.across } : driver.motion === "tapUp" ? { y: lands?.up } : {};
+    const placed = Object.fromEntries(Object.entries(place).filter((entry): entry is [string, string] => entry[1] !== undefined));
+    const looks = driver.within === undefined || !LOOKS_BACK(driver.motion) ? {} : { knobs: { within: driver.within } };
+    return { behaviour: driver.motion, in: { [event]: from, ...placed }, ...looks };
   }
   switch (driver.motion) {
     case "spins":
@@ -196,7 +214,8 @@ export function startingAmount(behaviour: string, knob: Knob): number {
   // Its swing is in degrees already.
   if (behaviour === "swing" && knob.type === "angle") return 1;
   // A breath on a size is slow, so it takes more of it to be seen.
-  const share = behaviour === "drives" && goesRound(knob) ? 1 : behaviour === "breathes" && isSize(knob.property, knob) ? 0.2 : SHARE[behaviour] ?? 0.25;
+  if (remembers(behaviour) !== undefined && /(Across|Up)$/.test(behaviour)) return baseOf(knob);
+  const share = behaviour === "drives" && goesRound(knob) ? 1 : behaviour === "breathes" && isSize(knob.property, knob) ? 0.2 : SHARE[behaviour] ?? (remembers(behaviour) === undefined ? 0.25 : 0.5);
   const amount = share * baseOf(knob);
   return +amount.toPrecision(2);
 }

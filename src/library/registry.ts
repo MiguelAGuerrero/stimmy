@@ -10,7 +10,7 @@
 import type { Curve, Envelope, Ref, Shape } from "../core/index.ts";
 import { buildPhase, type Drives, type PhaseUse, type Registry } from "../scene/index.ts";
 import { breathing } from "./racks/index.ts";
-import { ACCUMULATES, BREATHES, DRIVES, EASES, FOLLOWS, PULSE, RAMP, SPINS, SWELL, SWING, TINT, TREMBLE } from "./expressions/index.ts";
+import { ACCUMULATES, BREATHES, DRIVES, EASES, FOLLOWS, HOLD_MEMORY, PULSE, RAMP, RECALLS, SPINS, SWELL, SWING, TAP_MEMORY, TINT, TREMBLE } from "./expressions/index.ts";
 import { COMPONENTS, PLACE } from "./components.ts";
 import { EFFECTS } from "./effects.ts";
 import { ENTRIES } from "./entries.ts";
@@ -98,7 +98,7 @@ export const LIBRARY: Registry = {
       build: (s) => breathing(s.id as string, { period: optional<number>(s.period), drives: s.drives as Drives }),
     },
   },
-  expressions: { ramp: RAMP, pulse: PULSE, swell: SWELL, accumulates: ACCUMULATES, eases: EASES, drives: DRIVES, breathes: BREATHES, spins: SPINS, tint: TINT, tremble: TREMBLE, swing: SWING, follows: FOLLOWS },
+  expressions: { ramp: RAMP, pulse: PULSE, swell: SWELL, accumulates: ACCUMULATES, eases: EASES, drives: DRIVES, breathes: BREATHES, spins: SPINS, tint: TINT, tremble: TREMBLE, swing: SWING, follows: FOLLOWS, recalls: RECALLS, ...TAP_MEMORY, ...HOLD_MEMORY },
   components: COMPONENTS,
   effects: EFFECTS,
   entries: ENTRIES,
