@@ -7,6 +7,7 @@
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
 import { componentsIn, controlsOf, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, SELF, slotsOfEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type LibraryEntry, type Made, type RackDefinition, type Registry, type SceneDefinition } from "../src/scene/index.ts";
 import { blankScene, broughtForward } from "./scenes/mine.ts";
+import { madeListed } from "./scenes/listed.ts";
 import { rackBy } from "./ui/compose.ts";
 
 /** What a component keeps: one copy of its groups, by their names, and its motions (`SELF` where it is used). */
@@ -14,11 +15,15 @@ export interface Part {
   readonly label: string;
   readonly makes: Arrangement;
   readonly racks: Readonly<Record<string, RackDefinition>>;
+  /** Kept since the list has been the order things are drawn in (scenes/listed.ts). */
+  readonly listed?: true;
 }
 
 const KEY = "stimmy.components";
 
 export const isPart = (name: string): boolean => /^part-\d+$/.test(name);
+
+const listedPart = (part: Part): Part => (part.listed === true ? part : { ...part, makes: madeListed(part.makes), listed: true });
 
 function read(): Record<string, Part> {
   try {
@@ -26,7 +31,7 @@ function read(): Record<string, Part> {
     if (kept === null || typeof kept !== "object") return {};
     return Object.fromEntries(Object.entries(kept as Record<string, Part>)
       .filter(([key, part]) => isPart(key) && typeof part?.label === "string" && typeof part.makes?.each === "object" && part.makes.each !== null && typeof part.racks === "object" && part.racks !== null)
-      .map(([key, part]) => [key, broughtForward(part)]));
+      .map(([key, part]) => [key, listedPart(broughtForward(part))]));
   } catch {
     return {};
   }
@@ -98,9 +103,11 @@ export function partFrom(definition: EntityDefinition, on: readonly string[], gr
   const each: Record<string, Made> = {};
   /** What a thing of a group is called in the component. */
   const names = new Map<string, string>();
-  for (const group of groups) {
+  // As they are in front of each other: that is the order its copies hold them in.
+  const listed = definition.order?.filter((name) => groups.includes(name)) ?? [];
+  for (const group of [...listed, ...groups.filter((name) => !listed.includes(name))]) {
     const root = definition.arrangements![group]!;
-    const { parent: _parent, layer: _layer, ...made } = root;
+    const { parent: _parent, ...made } = root;
     each[group] = withSlots(made as Made, registry, taken);
     for (const { component } of controlsOf(group, root, registry)) names.set(component, component === group ? `${SELF} › ${group} (each)` : `${SELF} › ${component}`);
   }
@@ -156,7 +163,7 @@ export function addPart(label: string, makes: Arrangement = { count: 1, each: {}
   let n = 1;
   while (Object.hasOwn(own, `part-${n}`)) n++;
   const key = `part-${n}`;
-  const refused = keep({ ...own, [key]: { label: freshLabel(label), makes, racks } });
+  const refused = keep({ ...own, [key]: { label: freshLabel(label), makes, racks, listed: true } });
   return refused === undefined ? { key } : { refused };
 }
 
@@ -167,7 +174,7 @@ export function savePart(key: string, scene: SceneDefinition, registry: Registry
   if (was === undefined || canvas === undefined) return "not saved: it is gone";
   if (Object.keys(canvas.definition.components ?? {}).length > 0) return "not saved: a component is made of groups";
   const { makes, racks } = partFrom(canvas.definition, canvas.racks, Object.keys(canvas.definition.arrangements ?? {}), registry);
-  return keep({ ...own, [key]: { label: was.label, makes, racks } });
+  return keep({ ...own, [key]: { label: was.label, makes, racks, listed: true } });
 }
 
 export function renamePart(key: string, label: string): string | undefined {

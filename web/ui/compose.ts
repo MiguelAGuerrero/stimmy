@@ -8,7 +8,8 @@
 // selector. And taking a component or a group away with all that hangs on it.
 
 import { isState, playedBy, tidied } from "./motion-links.ts";
-import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
+import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
+import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
 
 /** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
@@ -32,7 +33,7 @@ export function withArrangement(definition: EntityDefinition, name: string, root
   // What moves made goes too: expanding makes it afresh for the arrangements left.
   const nodes = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
   const links = definition.links.filter((link) => !isMadeLink(link, definition));
-  const { arrangements: _old, ...rest } = definition;
+  const { arrangements: _old, ...rest } = root === undefined ? unlisted(definition, new Set([name])) : definition;
   return { ...rest, components, nodes, links, ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
 }
 
@@ -83,7 +84,7 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
   const gone = goneWith(written, name);
   const rests = propertiesOfComponents(written, registry);
   const isGone = (property: string) => Object.hasOwn(rests, property) && gone.components.has(property.split(".")[0]!);
-  let definition = written;
+  let definition = unlisted(written, gone.components);
   for (const group of gone.arrangements) definition = withArrangement(definition, group, undefined);
   const components = Object.fromEntries(Object.entries(definition.components ?? {}).filter(([component]) => !gone.components.has(component)));
   const links = definition.links.filter((link) => !isGone(link.to));
@@ -245,7 +246,10 @@ export function openAsComponents(definition: EntityDefinition, name: string): En
   const arrangements = { ...(definition.arrangements ?? {}) };
   delete arrangements[name];
   const { arrangements: _old, ...rest } = definition;
-  return { ...rest, components, nodes, links, ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
+  // Its parts where it was.
+  const parts = Object.keys(components).filter((component) => definition.components![component]!.made === name);
+  const order = definition.order?.flatMap((listed) => (listed === name ? parts : [listed]));
+  return { ...rest, components, nodes, links, ...(order === undefined ? {} : { order }), ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
 }
 
 /**
@@ -475,10 +479,10 @@ function childName(made: Made): string {
   return isEntryUse(made) ? made.use : isShapeMade(made) ? made.kind : isHole(made) ? made.slot : "group";
 }
 
-/** A root without where it is nested, its layer, its path and who answers it, and a way to put them back. */
+/** A root without where it is nested, its path and who answers it, and a way to put them back. */
 function unrooted(root: ArrangementRoot): { made: Made; back: (made: Arrangement | EntryUse) => ArrangementRoot } {
-  const { parent, layer, path, reach, ...made } = root;
-  return { made: made as Made, back: (next) => ({ ...next, ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) }) };
+  const { parent, path, reach, ...made } = root;
+  return { made: made as Made, back: (next) => ({ ...next, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) }) };
 }
 
 /**
@@ -701,6 +705,13 @@ export function rackBy(rack: RackDefinition, to: (component: string) => string):
   return isMapping(rack) ? { ...rack, map: reread(rack.map, to), targets: reread(rack.targets, to) } : rack;
 }
 
+/** A group's path in two: where it is and how it shows, which is the whole's when it is put inside something or saved as a component, and the shape of the path, which goes in with it. */
+export function pathSplit(path: PathSettings | undefined): { readonly place?: PathSettings; readonly shape?: PathSettings } {
+  const { along, wide, tall, ...place } = path ?? {};
+  const shape = Object.fromEntries(Object.entries({ along, wide, tall }).filter(([, value]) => value !== undefined));
+  return { ...(Object.keys(place).length === 0 ? {} : { place }), ...(Object.keys(shape).length === 0 ? {} : { shape }) };
+}
+
 /**
  * What is at `at` in a group (`[]` is all of it) put inside `into`: the first
  * room of a layout, the first slot of a component, or every copy of a path,
@@ -710,7 +721,7 @@ export function rackBy(rack: RackDefinition, to: (component: string) => string):
 export function wrappedIn(definition: EntityDefinition, group: string, at: readonly string[], into: string, registry: Registry): { readonly definition: EntityDefinition; readonly group: string; readonly at: readonly string[]; readonly next: string | undefined } {
   const root = definition.arrangements![group]!;
   const whole = at.length === 0;
-  const { parent, layer, path, ...bare } = root;
+  const { parent, path, ...bare } = root;
   const made = whole ? (bare as Made) : madeAt(root, at);
   if (made === undefined || isHole(made)) throw new Error("there is nothing here to put in a layout");
   // How it sits in the slot it is in goes to what takes its place.
@@ -739,9 +750,8 @@ export function wrappedIn(definition: EntityDefinition, group: string, at: reado
     else outer = { ...empty, count: entry.container === undefined ? 6 : empty.count, each: { [key]: { ...thing, fit: "fit" } as Made } };
   }
   // Its place in the scene is the whole's; how its copies are spread along its path is its own.
-  const { along, wide, tall, ...placed } = path ?? {};
-  const spread = Object.fromEntries(Object.entries({ along, wide, tall }).filter(([, value]) => value !== undefined));
-  if (whole && Object.keys(spread).length > 0) {
+  const { place: placed, shape: spread } = pathSplit(path);
+  if (whole && spread !== undefined) {
     const put = { ...madeAt(outer as ArrangementRoot, [key])!, path: spread } as Made;
     outer = holdingAt(outer, key, put);
   }
@@ -750,7 +760,7 @@ export function wrappedIn(definition: EntityDefinition, group: string, at: reado
   const holder = whole ? undefined : madeAt(root, at.slice(0, -1));
   const taken = whole ? freshName(definition, said) : holder !== undefined && isArrangement(holder) ? freshChild(holder.each, said) : at.at(-1)!;
   const next = whole
-    ? ({ ...outer, ...(Object.keys(placed).length === 0 ? {} : { path: placed }), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }) } as ArrangementRoot)
+    ? ({ ...outer, ...(placed === undefined ? {} : { path: placed }), ...(parent === undefined ? {} : { parent }) } as ArrangementRoot)
     : holder !== undefined && isArrangement(holder)
       ? withPathAt(root, at.slice(0, -1), { ...holder, each: Object.fromEntries(Object.entries(holder.each).map(([one, held]) => (one === at.at(-1) ? [taken, { ...outer, ...sits } as Made] : [one, held]))) })
       : addedAt(root, at.slice(0, -1), { ...outer, ...sits } as Made, undefined, taken);
@@ -764,7 +774,8 @@ export function wrappedIn(definition: EntityDefinition, group: string, at: reado
   const racks = definition.racks === undefined ? {} : { racks: Object.fromEntries(Object.entries(definition.racks).map(([rack, does]) => [rack, rackBy(does, to)])) };
   if (!whole) return { definition: withArrangement({ ...definition, ...racks }, group, next), group, at: outside, next: emptySlots(next, outside, registry)[0] };
   const without = withArrangement({ ...definition, ...racks }, group, undefined);
-  // In its place among the groups, which are drawn in order.
+  // In its place among the groups, and in front of what it was.
   const arrangements = Object.fromEntries(Object.entries(definition.arrangements!).map(([one, was_]) => (one === group ? [taken, next] : [one, was_])));
-  return { definition: { ...without, arrangements }, group: taken, at: outside, next: emptySlots(next, outside, registry)[0] };
+  const order = definition.order === undefined ? {} : { order: definition.order.map((one) => (one === group ? taken : one)) };
+  return { definition: { ...without, arrangements, ...order }, group: taken, at: outside, next: emptySlots(next, outside, registry)[0] };
 }

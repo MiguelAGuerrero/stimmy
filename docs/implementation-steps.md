@@ -3327,13 +3327,38 @@ Checked: type check, tests, build. In Chromium on an emulated iPhone 13, by touc
 
 Still open: what is in a room keeps its size as the room is moved by a link, so the curtain's halves slide apart rather than bunch up; who answers a group nested in another is set before it is put there.
 
-### Step 239: each of a level's sections a view of its own (the owner: "It should just be part of the breadcrumbs. Think of the breadcrumbs as just pathing within the data model representing that component, and states are just one of them")
+### Step 239: each scene's own sounds (the owner: "scenes define their own sound assets, so that way I can work with a set of sounds that I want to be a part of the experience, but I can just import from the library of sounds that I already have")
+
+- **This scene**, first in the kit picker, in the Sounds panel and on the pad: the sounds that are part of the scene, in the pad's order (`web/scenes/sounds.ts`). A scene that was given any opens with them. A new scene starts with none; a scene never given any keeps what was loaded, as before.
+- **Library**, beside it: every sound of the person's and all twelve presets, each to hear and to tick into the scene; a preset not made yet is made then, with its starter. A kit's settings list them the same way.
+- A sound imported or made while This scene is loaded joins it. ✕ there takes a sound out of the scene, with Undo, and leaves it in the library; ✕ in Your sounds deletes it, and says which scenes it goes from.
+- While This scene is loaded, the tray under the scene and the slices in Mix offer its sounds only. A link to another sound goes on working.
+- **By reference**, as a kit's: one sound can be in many scenes, and an edit to it is heard in all. A scene of one's own keeps its set with it, through Delete and Undo; a built-in one's is kept by its name.
+- A kit or a view of the library can still be loaded over a scene's sounds, and stays over a reload; picking the scene again brings its own back. A kit no longer follows to a scene with sounds of its own.
+
+Not yet: a scene's tempo, and sounds that start as it opens (kits have both); a component being edited has no sounds of its own.
+
+Checked: type check, 787 tests (four new), build. In Chromium on an emulated iPhone 13: a new scene filled from the library, with a preset made on the way, and by an import; reordered, taken out and undone, played; away and back; a kit and Your sounds loaded over it, a reload, a sound deleted; the same on Circle. A glance on a desktop. Not tried on a real phone.
+
+### Step 240: layers and blend modes (the owner: "we should have a robust layering system, so composition and blending techniques can be applied, like contrast, exclusion, like the stuff you would see like in digital drawing software"; "Build it, on any component")
+
+`docs/layers-plan.md`, steps 1 to 3.
+
+- **What is listed in front is in front.** Shapes were drawn by kind, lines behind bodies behind glows, whatever the list said. Now an entity's list is the order (`order`, `src/scene/layers.ts`), and a thing is drawn whole with what is nested in it. Its cards are one column, front first, each dragged by a grip or moved with the arrow keys (`web/ui/stacking.ts`). The built-in scenes were listed again to look as they did: drawn both ways, at most 0.6% of lit pixels differ, seven of eleven not at all. Scenes and components kept on the device are converted as they are read (`web/scenes/listed.ts`), once.
+- **Opacity**, on every shape, group and path, linked like any property. A group fades as one picture, so its copies do not show through each other.
+- **Blend**, 18 modes in photo editors' families (`src/library/blends.ts`), and Pass through for what holds others. Checked in a browser against each mode's formula, on WebGL and WebGPU: within 0.7 of 255.
+- **The Blend section**: the scene in each mode, live, in small, and opacity. Opening it shows the part in its scene.
+- **Nothing blended costs what it did:** one mesh in one call.
+- **A group saved as a component was moved by its own offset twice**; its place now stays with its use alone.
+
+### Step 241: each of a level's sections a view of its own (the owner: "It should just be part of the breadcrumbs. Think of the breadcrumbs as just pathing within the data model representing that component, and states are just one of them")
 
 - **Gone into, not opened in place.** Transform, Look, Layout, Played, History, States and the rest are buttons on their level still, and each is now a level below it: `Scene 1 › ring › States`, with only that in it. ‹, the crumb above and a touch outside in the scene go back up to the level (`opened`, `out`, in `web/ui/focus.ts`).
 - **A step is in its layout**: `Scene 1 › ring › Layout › spiral`, and removing it, or leaving Apply, goes back to Layout.
+- **The drawer is one size** (the owner: "design in such a way where the drawers just stays the same amount of size"): the focus bar, All properties and Sounds take the same height on a phone whatever is in them, and what does not fit scrolls, so the scene never moves as things are chosen. A new row goes in a view, never adds to the height.
 - **What goes to a property goes to its view**: a handle tapped, a driver put on it or a motion applied opens the section it is in. An edit keeps the view; another entity or level starts at its own top. All properties is as it was, the last of the trail.
 
-Checked: type check, 788 tests, build. In Chromium on an emulated iPhone 13 and a desktop: every section in and back, a step added to and removed, undo, a scale typed, a motion put on the turn, the turn handle, a sibling, and a touch outside. Not tried on a real phone.
+Checked: type check, 802 tests, build. In Chromium on an emulated iPhone 13 and a desktop: the drawer measured on every view, every section in and back, a step added to and removed, undo, a scale typed, a motion put on the turn, the turn handle, a sibling, and a touch outside. Not tried on a real phone.
 
 ## Not built yet, or open
 
@@ -3341,6 +3366,7 @@ Checked: type check, 788 tests, build. In Chromium on an emulated iPhone 13 and 
 |---|---|
 | A span of drags; a span kept as a pattern of its own and used on other sounds | Not started (spans of taps, holds and build-ups are step 220) |
 | Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | The kaleidoscope on a whole scene built (step 182), and added to scenes of one's own (step 183). Trails and bloom (step 184). Not yet: effects on less than the scene |
+| Layers: clip to the one beneath, masks, an adjustment layer (contrast, a grade), a blend on a whole entity, copies blended in one call (docs/layers-plan.md) | Not started. The 64 reads a frame wait for a phone's measured time |
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |

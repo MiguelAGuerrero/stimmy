@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<!--
+  A live mockup of layers and blend modes (docs/layers-plan.md). Everything
+  in the hierarchy is a layer: it is listed front to back, and has a blend
+  and an opacity. A thing that holds others is finished as one picture, then
+  blended; a blend on what is inside it acts among its parts. Drawn with
+  WebGL 2 as the app would draw it. Not the app.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layers and blend modes</title>
+<meta name="claude:search" content="A live design mockup of layers and blend modes for a visual scene editor. Pick one of six animated designs, reorder its layers front to back by dragging, and choose a blend such as multiply, overlay, exclusion or difference from small live previews, on a shape or on a whole group. Dark phone-shaped editor, like the layers panel of a photo or drawing app.">
+<style>
+:root{color-scheme:dark;--bg:#07080d;--panel:#0d0f18;--tile:#141724;--line:#262b40;--ink:#e6e8f2;--dim:#959bb6;--accent:#8f9bff;--warm:#ffc27a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:28px max(16px,3vw) 64px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 10px;letter-spacing:-.02em;font-weight:650}
+h2{font-size:22px;margin:0 0 14px;font-weight:600}
+p{margin:0;max-width:66ch;color:var(--dim)}p b{color:var(--ink);font-weight:600}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{margin-bottom:26px}
+.two{display:grid;grid-template-columns:400px minmax(0,1fr);gap:40px;align-items:start}
+.phone{border:1px solid #333952;border-radius:34px;overflow:hidden;background:var(--panel);display:flex;flex-direction:column;height:840px}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);flex:none}
+.bar b{flex:1;font-weight:600}
+.icon{min-width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--tile);display:grid;place-items:center}
+.icon:disabled{opacity:.35}
+#stage{width:100%;height:340px;display:block;flex:none;background:#000;touch-action:manipulation;cursor:pointer}
+.crumbs{display:flex;align-items:center;padding:4px 10px;overflow-x:auto;border-block:1px solid var(--line);flex:none;scrollbar-width:none}
+.crumbs button{background:none;border:0;color:var(--accent);height:44px;padding:0 6px;white-space:nowrap}
+.crumbs button:last-child{color:var(--ink);font-weight:600}.crumbs i{color:#566;font-style:normal}
+.panel{overflow-y:auto;flex:1;padding:14px;display:flex;flex-direction:column;gap:14px}
+.h{font-size:14px;color:var(--dim)}
+.modes{display:flex;gap:8px;overflow-x:auto;margin:8px -14px 0;padding:2px 14px 6px;flex:none;scrollbar-width:thin;scrollbar-color:#333952 transparent}
+.mode{flex:none;width:86px;background:none;border:0;padding:0;font-size:13px;color:var(--dim);text-align:center}
+.mode canvas{width:86px;height:70px;display:block;border-radius:10px;border:2px solid var(--line);background:#000;margin-bottom:3px}
+.mode[aria-pressed=true]{color:var(--ink);font-weight:600}.mode[aria-pressed=true] canvas{border-color:var(--accent)}
+.fam{flex:none;width:1px;background:var(--line);margin:4px 2px 24px}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr) 46px;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.row input{width:100%;height:44px;margin:0;accent-color:var(--accent)}
+.row output{text-align:right;font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{height:44px;padding:0 13px;border-radius:22px;border:1px solid var(--line);background:var(--tile);font-size:14px}
+.chips button[aria-pressed=true]{border-color:var(--warm);color:var(--warm)}
+.stack{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.item{display:flex;align-items:center;border:1px solid var(--line);background:var(--tile);border-radius:12px;height:52px}
+.item.drag{border-color:var(--accent);background:#1d2350}
+.item>button{background:none;border:0;height:100%}
+.grip{width:44px;color:var(--dim);touch-action:none;cursor:grab;flex:none}
+.eye{width:48px;color:var(--dim);flex:none}.item.off .open{opacity:.4}
+.open{flex:1;display:flex;align-items:center;gap:8px;text-align:left;padding:0}
+.open b{font-weight:500;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.open small{font-size:13px;color:var(--dim);white-space:nowrap}.open small.set{color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 18px}
+.card{background:none;border:0;padding:0;text-align:left;display:block}
+.card canvas{width:100%;aspect-ratio:1.23;border-radius:16px;background:#000;display:block;border:1px solid var(--line)}
+.card[aria-pressed=true] canvas{border-color:var(--accent)}
+.card b{display:block;margin-top:8px;font-weight:600}.card span{display:block;font-size:14px;line-height:1.4;color:var(--dim)}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 32px;margin-top:34px;padding-top:26px;border-top:1px solid var(--line)}
+.rules h3{font-size:17px;margin:0 0 4px;font-weight:600}.rules p{font-size:15px}
+.cost{margin-top:34px;padding-top:26px;border-top:1px solid var(--line)}
+.cost button{height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--accent);background:#1d2350;margin:14px 0}
+.cost button:disabled{opacity:.5}#result{color:var(--ink)}
+@media(max-width:1000px){.two{grid-template-columns:minmax(0,1fr)}.phone{width:100%;max-width:430px;margin:auto}}
+@media(max-width:620px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.rules{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<div class="top">
+<h1>Layers and blend modes</h1>
+<p><b>Everything in the hierarchy is a layer.</b> Open one, pick a blend from the live previews, and drag the grips to restack. Tap or hold the scene to play what is linked.</p>
+</div>
+<div class="two">
+<section class="phone" aria-label="Editor">
+<div class="bar"><b id="name"></b><button class="icon" id="undo" aria-label="Undo">↶</button></div>
+<canvas id="stage" aria-label="Scene: tap or hold"></canvas>
+<nav class="crumbs" id="crumbs" aria-label="Where you are"></nav>
+<div class="panel" id="panel"></div>
+</section>
+<section>
+<h2>Designs</h2><div class="grid" id="grid"></div>
+<div class="rules">
+<div><h3>Listed order is drawing order</h3><p>The top row is in front. Today each kind of shape has a fixed height, so lights always sit over bodies wherever they are listed.</p></div>
+<div><h3>Where you set it is what it does</h3><p>On a ring, the whole ring blends once with what is beneath. On the petal inside it, every petal blends with the others. Lattice and Stencil show the two.</p></div>
+<div><h3>Opacity is a property</h3><p>It says how much of a blend shows, and a tap, a hold or a breath can move it, like a radius.</p></div>
+<div><h3>Nothing beneath, nothing to blend</h3><p>Over empty space a layer shows its own colours, as on a transparent canvas in a photo editor. A background at the back, as in Eclipse, gives it something.</p></div>
+</div>
+<div class="cost">
+<h2>What it costs on your phone</h2>
+<p>This draws full-screen blended layers at a phone's full resolution and times them. It takes a few seconds, and only you see the result.</p>
+<button id="measure">Measure this device</button><p id="result" role="status"></p>
+</div>
+</section>
+</div>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), TAU = Math.PI * 2, clone = (x) => JSON.parse(JSON.stringify(x));
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---- blends, in the families photo editors use
+const FAMILIES = [["normal"], ["darken", "multiply", "colour burn"], ["lighten", "screen", "add", "colour dodge"], ["overlay", "soft light", "hard light"], ["difference", "exclusion", "subtract"], ["hue", "saturation", "colour", "luminosity"]];
+const MODES = FAMILIES.flat();
+const LIGHTS = ["ring", "glow"], KINDS = ["disc", "petal", "star", "ring", "glow", "bars", "rings", "square"];
+const resting = (n) => LIGHTS.includes(n.kind) ? "add" : "normal", modeOf = (n) => n.blend ?? resting(n);
+// Pass through: a group that is only a folder, its parts blending with whatever is beneath it.
+const nameOf = (n) => n.through ? "pass through" : modeOf(n), setMode = (n, m) => { if (m === "pass through") { n.through = true; delete n.blend; } else { delete n.through; n.blend = m; } };
+const simple = (m) => m === "normal" || m === "add"; // the graphics chip does these without reading what is beneath
+
+// ---- designs, each back to front. A path (count) places copies of what it holds.
+const s = (name, kind, r, l, c, h, more = {}) => ({ name, kind, r, col: [l, c, h], ...more });
+const g = (name, kids, more = {}) => ({ name, kind: "group", kids, ...more });
+const path = (name, count, out, kids, more = {}) => g(name, kids, { count, out, ...more });
+const petals = (blend) => path("ring", 12, 62, [s("petal", "petal", 74, .82, .13, 330, { col2: [.75, .15, 220], ...(blend ? { blend } : {}) })], { spin: .02 });
+const DESIGNS = [
+  { name: "Lattice", about: "exclusion on each petal: where they cross, they cancel", at: ["ring", "petal"], kids: [s("glow", "glow", 40, .6, .15, 280, { spread: 50 }), petals("exclusion"), s("heart", "disc", 22, .95, .06, 80, { blend: "difference", link: "tap", scaleBy: .6 })] },
+  { name: "Stencil", about: "exclusion on the ring: its petals act as one shape on the disc", at: ["ring"], kids: [s("disc", "disc", 104, .85, .12, 60, { col2: [.6, .2, 350] }), { ...petals(), blend: "exclusion", link: "breath", opacity: .7, linkBy: .3 }] },
+  { name: "Glass", about: "multiply on three panes over paper: colours mix like ink", at: ["panes", "pane"], kids: [s("paper", "disc", 138, .97, .02, 90), path("panes", 3, 46, [s("pane", "disc", 76, .82, .16, 0, { hueStep: 120, blend: "multiply" })], { spin: .04, through: true })] },
+  { name: "Contrast", about: "overlay stripes over a soft body: tap to flood the contrast", at: ["stripes"], kids: [s("body", "disc", 125, .8, .13, 200, { col2: [.45, .18, 300] }), s("glow", "glow", 30, .8, .13, 40, { spread: 40, y: -40 }), s("stripes", "bars", 135, 1, 0, 0, { blend: "overlay", opacity: .35, link: "tap", linkBy: .65, spin: .015 })] },
+  { name: "Wash", about: "a square that gives only its hue, sliding over a flower", at: ["wash"], kids: [path("flower", 9, 58, [s("petal", "petal", 72, .78, .14, 150, { col2: [.92, .1, 110] })], { spin: -.015 }), s("heart", "disc", 30, .9, .12, 85), s("wash", "square", 74, .65, .2, 350, { blend: "hue", sway: 70, spin: .03 })] },
+  { name: "Eclipse", about: "subtract cuts a moon from the sun beneath it, and the halo stays in front", at: ["moon"], kids: [s("background", "square", 400, 0, 0, 0), g("sun", [s("glow", "glow", 88, .8, .14, 60, { spread: 34 }), s("disc", "disc", 88, .9, .12, 75, { col2: [.7, .18, 40] }), path("rays", 16, 104, [s("ray", "star", 12, .9, .12, 80)], { spin: .03 })]), s("moon", "disc", 72, 1, 0, 0, { blend: "subtract", sway: 60, link: "hold", linkBy: -.8 }), s("halo", "ring", 124, .75, .12, 250)] },
+];
+
+// ---- the graphics
+const canvas = $("stage"), gl = canvas.getContext("webgl2", { alpha: false, antialias: false, preserveDrawingBuffer: true });
+if (!gl) throw Error("This page needs WebGL 2.");
+const deep = gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
+const VERT = `#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
+const FRAG = `#version 300 es
+precision highp float;precision highp int;
+uniform int src,kind,mode;uniform bool shine;uniform vec4 view,at,own;uniform vec3 c1,c2;uniform float opacity;
+uniform sampler2D pic,beneath;out vec4 o;
+float soft(float d){float w=.75/view.z;return smoothstep(w,-w,d);}
+vec4 shape(){
+  vec2 p=vec2((gl_FragCoord.x-view.x*.5)/view.z,(view.y*.5-gl_FragCoord.y)/view.z)-at.xy;
+  float cs=cos(at.w),sn=sin(at.w),z=at.z;p=vec2(p.x*cs+p.y*sn,p.y*cs-p.x*sn);float r=own.x*z,l=length(p);
+  vec3 c=mix(c1,c2,smoothstep(-r,r,p.y));
+  if(kind==3){float a=abs(l-r);return vec4(c*(smoothstep(1.9,.6,a)+exp(-a/10.)*.35),0);}
+  if(kind==4){float d=l-r;return vec4(c*(d>0.?exp(-d/(own.y*z)):1.),0);}
+  float d=l-r;
+  if(kind==1){float b=r*.42,R=(r*r+b*b)/(2.*b);d=length(vec2(abs(p.x)+R-b,p.y))-R;}
+  if(kind==2){float a=mod(atan(p.x,-p.y),1.2566)-.6283;vec2 q=l*vec2(cos(a),abs(sin(a)));vec2 e=r*vec2(.42,0),f=r*vec2(.809,.588)-e;vec2 n=normalize(vec2(f.y,-f.x));d=dot(q-e,n);}
+  if(kind==5)d=max(d,(abs(mod(p.x,26.*z)-13.*z)-6.5*z));
+  if(kind==6)d=max(d,(abs(mod(l,16.*z)-8.*z)-4.*z));
+  if(kind==7){vec2 q=abs(p)-r*.86;d=length(max(q,0.))+min(max(q.x,q.y),0.)-r*.14;}
+  float k=soft(d);return vec4(c*k,k);
+}
+vec3 enc(vec3 c){c=clamp(c,0.,1.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
+vec3 dec(vec3 c){c=clamp(c,0.,1.);return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
+float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
+float sat(vec3 c){return max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));}
+vec3 setLum(vec3 c,float l){c+=l-lum(c);float n=min(c.r,min(c.g,c.b)),x=max(c.r,max(c.g,c.b));if(n<0.)c=l+(c-l)*l/(l-n);if(x>1.)c=l+(c-l)*(1.-l)/(x-l);return c;}
+vec3 setSat(vec3 c,float s){float n=min(c.r,min(c.g,c.b)),x=max(c.r,max(c.g,c.b));return x>n?(c-n)*s/(x-n):vec3(0);}
+vec3 hard(vec3 b,vec3 s){return mix(2.*b*s,1.-2.*(1.-b)*(1.-s),step(.5,s));}
+vec3 blend(vec3 b,vec3 s){
+  if(mode==1)return min(b,s);if(mode==2)return b*s;if(mode==3)return 1.-min(vec3(1),(1.-b)/max(s,1e-4));
+  if(mode==4)return max(b,s);if(mode==5)return b+s-b*s;if(mode==7)return min(vec3(1),b/max(1.-s,1e-4));
+  if(mode==8)return hard(s,b);
+  if(mode==9){vec3 d=mix(((16.*b-12.)*b+4.)*b,sqrt(b),step(.25,b));return mix(b-(1.-2.*s)*b*(1.-b),b+(2.*s-1.)*(d-b),step(.5,s));}
+  if(mode==10)return hard(b,s);if(mode==11)return abs(b-s);if(mode==12)return b+s-2.*b*s;if(mode==13)return max(b-s,0.);
+  if(mode==14)return setLum(setSat(s,sat(b)),lum(b));if(mode==15)return setLum(setSat(b,sat(s)),lum(b));
+  if(mode==16)return setLum(s,lum(b));if(mode==17)return setLum(b,lum(s));return s;
+}
+// Light covers nothing, so to blend it, it counts as there by how bright it is.
+vec4 there(vec4 c){return vec4(c.rgb,clamp(max(c.a,max(c.r,max(c.g,c.b))),0.,1.));}
+void main(){
+  if(src==2){o=vec4(enc(texelFetch(pic,ivec2(gl_FragCoord.xy),0).rgb),1);return;}
+  vec4 s=(src==0?shape():texelFetch(pic,ivec2(gl_FragCoord.xy),0))*opacity;
+  if(mode==0){o=src==0&&shine?there(s):s;return;}
+  if(mode==6){o=vec4(s.rgb,0);return;}
+  vec4 b=there(texelFetch(beneath,ivec2(gl_FragCoord.xy),0));s=there(s);
+  vec3 cb=b.rgb/max(b.a,1e-4),c=dec(blend(enc(cb),enc(s.rgb/max(s.a,1e-4))));
+  o=vec4(s.rgb*(1.-b.a)+c*s.a*b.a+b.rgb*(1.-s.a),s.a+b.a-s.a*b.a);
+}`;
+const shader = (type, text) => { const it = gl.createShader(type); gl.shaderSource(it, text); gl.compileShader(it); if (!gl.getShaderParameter(it, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(it)); return it; };
+const prog = gl.createProgram(); gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(prog); gl.useProgram(prog);
+gl.bindVertexArray(gl.createVertexArray());
+const U = Object.fromEntries(["src", "kind", "mode", "shine", "view", "at", "own", "c1", "c2", "opacity", "pic", "beneath"].map((n) => [n, gl.getUniformLocation(prog, n)]));
+gl.uniform1i(U.pic, 0); gl.uniform1i(U.beneath, 1); gl.enable(gl.SCISSOR_TEST); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+let size = [0, 0], pics = [], under;
+const target = () => { const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, deep ? gl.RGBA16F : gl.RGBA8, ...size);
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+  const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); return { tex, fbo }; };
+const resize = (w, h) => { if (size[0] === w && size[1] === h) return; for (const p of [...pics, ...(under ? [under] : [])]) { gl.deleteTexture(p.tex); gl.deleteFramebuffer(p.fbo); } size = [w, h]; pics = []; under = target(); };
+
+const linear = (l, c, h) => { const a = c * Math.cos(h / 360 * TAU), b = c * Math.sin(h / 360 * TAU), L = (l + .3963 * a + .2158 * b) ** 3, M = (l - .1056 * a - .0639 * b) ** 3, S = (l - .0895 * a - 1.2915 * b) ** 3;
+  return [4.0767 * L - 3.3077 * M + .231 * S, -1.2684 * L + 2.6098 * M - .3413 * S, -.0042 * L - .7034 * M + 1.7076 * S].map((v) => Math.min(1, Math.max(0, v))); };
+
+// ---- drawing a tree of layers
+let now = 0, tapped = -9, held = 0, holding = false, view = [1, 1, 1], reads = 0, made = 0;
+const signal = (what) => what === "tap" ? Math.exp(-(now - tapped) * 2.2) : what === "breath" ? .5 + .5 * Math.sin(now * 1.3) : what === "hold" ? held : 0;
+const amount = (n) => Math.min(1, Math.max(0, (n.opacity ?? 1) + (n.link ? signal(n.link) * (n.linkBy ?? (n.scaleBy ? 0 : -.8)) : 0)));
+const place = (n, m) => { const x = (n.x ?? 0) + (n.sway ? Math.sin(now * .7) * n.sway : 0), y = n.y ?? 0, c = Math.cos(m.a), q = Math.sin(m.a), k = n.scaleBy && n.link ? 1 + signal(n.link) * n.scaleBy : 1;
+  return { x: m.x + (x * c - y * q) * m.z, y: m.y + (x * q + y * c) * m.z, z: m.z * k, a: m.a + (n.turn ?? 0) + (n.spin ?? 0) * now * TAU, hue: m.hue }; };
+const copies = (n, m) => !n.count ? [m] : Array.from({ length: n.count }, (_, i) => { const a = m.a + i / n.count * TAU; return { x: m.x + Math.sin(a) * n.out * m.z, y: m.y - Math.cos(a) * n.out * m.z, z: m.z, a, hue: i }; });
+const reading = (n) => !n.off && (!simple(modeOf(n)) || (n.kids ?? []).some(reading));
+const box = (n, m) => { // the pixels it can touch
+  if (n.kids) return copies(n, m).flatMap((c) => n.kids.map((k) => box(k, place(k, c)))).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])], [1e9, 1e9, -1e9, -1e9]);
+  const e = (n.kind === "glow" ? n.r + n.spread * 6 : n.kind === "ring" ? n.r + 50 : n.kind === "square" ? n.r * 1.25 : n.r + 2) * m.z; return [m.x - e, m.y - e, m.x + e, m.y + e]; };
+const scissor = ([l, t, r, b]) => { const [w, h, z] = view, x0 = Math.max(0, Math.floor(w / 2 + l * z)), x1 = Math.min(w, Math.ceil(w / 2 + r * z)), y0 = Math.max(0, Math.floor(h / 2 - b * z)), y1 = Math.min(h, Math.ceil(h / 2 - t * z)); gl.scissor(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)); return [x0, y0, Math.max(x0, x1), Math.max(y0, y1)]; };
+const blank = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, blank); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1);
+const bindUnit = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
+/** Lay what the shader is set to draw onto `to`: straight over it, or reading what is there. */
+const lay = (to, mode, area) => {
+  const px = scissor(area); if (px[2] <= px[0] || px[3] <= px[1]) return;
+  if (simple(mode)) gl.enable(gl.BLEND);
+  else { reads++; gl.disable(gl.BLEND); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, under.fbo); gl.blitFramebuffer(...px, ...px, gl.COLOR_BUFFER_BIT, gl.NEAREST); bindUnit(1, under.tex); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo); gl.uniform1i(U.mode, MODES.indexOf(mode)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+};
+const picture = (depth) => (pics[depth] ??= target());
+const paint = (n, m, depth, dim = 1) => {
+  if (n.off) return; const at = place(n, m), mode = modeOf(n), op = amount(n) * dim; if (op <= 0) return;
+  if (!n.kids) {
+    const [l, c, h] = n.col, hue = h + (n.hueStep ?? 0) * (m.hue ?? 0);
+    gl.uniform1i(U.src, 0); gl.uniform1i(U.kind, KINDS.indexOf(n.kind)); gl.uniform1i(U.shine, LIGHTS.includes(n.kind)); gl.uniform4f(U.at, at.x, at.y, at.z, at.a); gl.uniform4f(U.own, n.r, n.spread ?? 1, 0, 0);
+    gl.uniform3fv(U.c1, linear(l, c, hue)); gl.uniform3fv(U.c2, linear(...(n.col2 ?? [l, c, hue]))); gl.uniform1f(U.opacity, op);
+    const to = picture(depth); bindUnit(0, blank); // never the picture being drawn into
+    return lay(to, mode, box(n, at));
+  }
+  // A group whose parts only cover and add needs no picture of its own: laid straight down, it looks the same.
+  const own = mode !== "normal" || (!n.through && (op < 1 || n.kids.some(reading)));
+  if (own) { made++; const p = picture(depth + 1); gl.bindFramebuffer(gl.FRAMEBUFFER, p.fbo); scissor(box(n, at)); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+  for (const c of copies(n, at)) for (const k of n.kids) paint(k, c, own ? depth + 1 : depth, own ? 1 : op);
+  if (own) { bindUnit(0, picture(depth + 1).tex); gl.uniform1i(U.src, 1); gl.uniform1f(U.opacity, op); lay(picture(depth), mode, box(n, at)); }
+};
+const render = (root, w, h) => {
+  view = [w, h, Math.min(w, h * 1.12) / 330]; gl.viewport(0, 0, w, h); gl.uniform4f(U.view, ...view, 0); reads = made = 0;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, picture(0).fbo); gl.scissor(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  for (const k of root.kids) paint(k, { x: 0, y: 0, z: 1, a: 0 }, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.scissor(0, 0, w, h); gl.disable(gl.BLEND); bindUnit(0, picture(0).tex); gl.uniform1i(U.src, 2); gl.drawArrays(gl.TRIANGLES, 0, 3);
+};
+/** A small picture of `root` on a canvas of the page. */
+const small = (root, to) => { const [w, h] = [Math.min(to.width, size[0]), Math.min(to.height, size[1])]; render(root, w, h); to.getContext("2d").drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, to.width, to.height); };
+
+// ---- the editor
+let scenes = clone(DESIGNS), which = 0, trail = [], past = [], thumbs = [], turn = 0;
+const root = () => scenes[which], follow = (r, t) => t.reduce((n, i) => n.kids[i], r), chosen = () => follow(root(), trail);
+const keep = () => { past.push(JSON.stringify([which, trail, root()])); if (past.length > 60) past.shift(); };
+const el = (tag, props = {}, ...kids) => { const it = Object.assign(document.createElement(tag), props); for (const [k, v] of Object.entries(props)) if (k.startsWith("aria-")) it.setAttribute(k, v); it.append(...kids); return it; };
+const title = (n) => n.count ? `${n.name} ×${n.count}` : n.name, cap = (t) => t[0].toUpperCase() + t.slice(1);
+const go = (t) => { trail = t; show(); $("panel").scrollTop = 0; };
+
+function show() {
+  const r = root(), n = chosen(), panel = $("panel"), left = panel.querySelector(".modes")?.scrollLeft;
+  $("name").textContent = r.name; $("undo").disabled = past.length === 0;
+  $("crumbs").replaceChildren(...[r, ...trail.map((_, i) => follow(r, trail.slice(0, i + 1)))].flatMap((it, i) => [...(i ? [el("i", { textContent: "›" })] : []), el("button", { textContent: title(it), onclick: () => go(trail.slice(0, i)) })]));
+  thumbs = []; panel.replaceChildren();
+  if (trail.length) {
+    const strip = el("div", { className: "modes" });
+    (n.kids ? [["pass through", ...FAMILIES[0]], ...FAMILIES.slice(1)] : FAMILIES).forEach((family, f) => { if (f) strip.append(el("div", { className: "fam" })); for (const mode of family) { const c = el("canvas", { width: 172, height: 140 }); thumbs.push([mode, c]);
+      strip.append(el("button", { className: "mode", "aria-pressed": nameOf(n) === mode, onclick: () => { keep(); setMode(n, mode); show(); } }, c, cap(mode))); } });
+    const parent = follow(r, trail.slice(0, -1)), first = trail.at(-1) === 0 && !parent.count;
+    const says = n.through ? `What ${n.name} holds blends with whatever is beneath` : parent.count ? `Each ${n.name} blends with the ones before it` : first ? "At the back: nothing beneath it here" : `Blends with what is beneath it${trail.length > 1 && !parent.through ? ` in ${parent.name}` : ""}`;
+    panel.append(el("div", {}, el("div", { className: "h", textContent: says }), strip));
+    const out = el("output"), slide = el("input", { type: "range", min: 0, max: 100, value: Math.round((n.opacity ?? 1) * 100), id: "opacity" }); out.textContent = `${slide.value}%`;
+    slide.onpointerdown = slide.onkeydown = keep; slide.oninput = () => { n.opacity = slide.value / 100; out.textContent = `${slide.value}%`; $("undo").disabled = false; };
+    panel.append(el("div", {}, el("label", { className: "row" }, "Opacity", slide, out),
+      el("div", { className: "chips", role: "group", "aria-label": "What moves the opacity" }, ...[["tap", "tap › pulse"], ["hold", "hold › swell"], ["breath", "breathes"]].map(([k, label]) => el("button", { textContent: label, "aria-pressed": n.link === k && !n.scaleBy, onclick: () => { keep(); const on = n.link === k && !n.scaleBy; delete n.scaleBy; if (on) { delete n.link; delete n.linkBy; } else { n.link = k; n.linkBy = (n.opacity ?? 1) > .6 ? -.8 : .7; } show(); } })))));
+  }
+  if (n.kids) {
+    const list = el("div", { className: "stack" });
+    n.kids.map((k, i) => [k, i]).reverse().forEach(([k, i]) => {
+      const grip = el("button", { className: "grip", textContent: "≡", "aria-label": `Move ${k.name}: arrow keys, or drag` });
+      const row = el("div", { className: `item${k.off ? " off" : ""}` }, grip,
+        el("button", { className: "open", onclick: () => go([...trail, i]) }, el("b", { textContent: title(k) }), el("small", { className: k.through || k.blend && k.blend !== resting(k) ? "set" : "", textContent: `${cap(nameOf(k))}${(k.opacity ?? 1) < 1 ? ` ${Math.round(k.opacity * 100)}%` : ""}` })),
+        el("button", { className: "eye", textContent: k.off ? "◌" : "◉", "aria-label": `${k.off ? "Show" : "Hide"} ${k.name}`, onclick: () => { keep(); k.off = !k.off; show(); } }));
+      grip.onkeydown = (e) => { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (!d || !n.kids[i + d]) return; e.preventDefault(); keep(); n.kids.splice(i + d, 0, n.kids.splice(i, 1)[0]); show(); document.querySelectorAll(".grip")[n.kids.length - 1 - i - d].focus(); };
+      grip.onpointerdown = (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); row.classList.add("drag"); keep(); let at = n.kids.length - 1 - i; const was = at;
+        grip.onpointermove = (m) => { const want = Math.max(0, Math.min(n.kids.length - 1, Math.floor((m.clientY - list.getBoundingClientRect().top) / 58))); if (want === at) return;
+          const move = n.kids.splice(n.kids.length - 1 - at, 1)[0]; n.kids.splice(n.kids.length - want, 0, move); const others = [...list.children].filter((c) => c !== row); reorder(row, others, want); at = want; };
+        grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = null; if (at === was) past.pop(); show(); }; };
+      list.append(row);
+    });
+    panel.append(el("div", {}, el("div", { className: "h", textContent: n.count ? "On each copy, front to back" : "Front to back" }), list));
+  }
+  const strip = panel.querySelector(".modes"); if (strip) { if (left !== undefined) strip.scrollLeft = left; else { const on = strip.querySelector("[aria-pressed=true]"); strip.scrollLeft = on.offsetLeft - strip.offsetLeft - 130; } }
+  document.querySelectorAll(".card").forEach((c, i) => c.setAttribute("aria-pressed", i === which));
+}
+/** Show the dragged row at `want` without moving it in the page, which would let go of it. */
+const reorder = (row, others, want) => { others.splice(want, 0, row); others.forEach((c, i) => { c.style.order = i; }); };
+const open = (i) => { which = i; trail = []; let at = root(); for (const name of root().at) { const k = at.kids.findIndex((c) => c.name === name); if (k < 0) break; trail.push(k); at = at.kids[k]; } show(); };
+const cards = DESIGNS.map((d, i) => { const c = el("canvas", { width: 320, height: 260 }); $("grid").append(el("button", { className: "card", onclick: () => { keep(); open(i); } }, c, el("b", { textContent: d.name }), el("span", { textContent: d.about }))); return c; });
+$("undo").onclick = () => { const it = past.pop(); if (!it) return; const [w, t, r] = JSON.parse(it); which = w; scenes[w] = r; trail = t; show(); };
+canvas.onpointerdown = () => { tapped = now; holding = true; }; window.addEventListener("pointerup", () => { holding = false; }); window.addEventListener("pointercancel", () => { holding = false; });
+
+// ---- the clock
+let before = 0, measuring = false;
+const fit = () => { const d = Math.min(2, devicePixelRatio), w = Math.round(canvas.clientWidth * d), h = Math.round(canvas.clientHeight * d); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } resize(w, h); };
+const frame = (t) => {
+  requestAnimationFrame(frame); if (measuring) return;
+  const dt = Math.min(.1, (t - before) / 1000); before = t; if (!still || now - tapped < 2 || holding) now += dt; held += ((holding ? 1 : 0) - held) * (1 - Math.exp(-dt * 4));
+  fit(); turn++;
+  // One preview and, now and then, one card a frame, each drawn small and copied out before the scene is.
+  if (thumbs.length) { const [mode, c] = thumbs[turn % thumbs.length], n = chosen(), had = n.blend, thru = n.through, op = n.opacity, link = n.link; setMode(n, mode); if (!n.scaleBy) { n.opacity = Math.max(.75, op ?? 1); delete n.link; } small(root(), c); if (thru) n.through = true; else delete n.through; if (had === undefined) delete n.blend; else n.blend = had; if (op === undefined) delete n.opacity; else n.opacity = op; if (link) n.link = link; }
+  if (turn < cards.length * 2 || turn % 3 === 0) { const k = (turn < cards.length * 2 ? turn : turn / 3) % cards.length; small(scenes[k], cards[k]); }
+  render(root(), canvas.width, canvas.height); document.body.dataset.reads = reads; document.body.dataset.made = made;
+};
+
+// ---- what blending costs here: full-screen layers at 390 × 844 points, 2 pixels a point
+$("measure").onclick = async () => {
+  measuring = true; $("measure").disabled = true; $("result").textContent = "Measuring…"; await new Promise((r) => setTimeout(r, 60));
+  const [w, h] = [780, 1688]; resize(w, h); picture(0); bindUnit(0, blank); view = [w, h, 2]; gl.viewport(0, 0, w, h); gl.uniform4f(U.view, ...view, 0);
+  const one = new Uint8Array(16), all = [-300, -500, 300, 500], median = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+  const run = (mode, layers) => { const t = performance.now(); for (let i = 0; i < layers; i++) { gl.uniform1i(U.src, 0); gl.uniform1i(U.kind, 0); gl.uniform1i(U.shine, 0); gl.uniform4f(U.at, i, 0, 1, 0); gl.uniform4f(U.own, 500, 1, 0, 0); gl.uniform3f(U.c1, .8, .4, .2); gl.uniform3f(U.c2, .2, .4, .8); gl.uniform1f(U.opacity, .5); lay(picture(0), mode, all); }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, picture(0).fbo); gl.scissor(0, 0, w, h); gl.readPixels(0, 0, 1, 1, gl.RGBA, deep ? gl.FLOAT : gl.UNSIGNED_BYTE, deep ? new Float32Array(4) : one); return performance.now() - t; };
+  const each = {}; for (const mode of ["normal", "exclusion", "overlay", "hue"]) { const few = [], many = []; const until = performance.now() + 1200; run(mode, 4); do { few.push(run(mode, 4)); many.push(run(mode, 24)); } while (performance.now() < until && many.length < 25); each[mode] = Math.max(.001, (median(many) - median(few)) / 20); await new Promise((r) => setTimeout(r, 30)); }
+  const worst = Math.max(each.exclusion, each.overlay, each.hue), n = Math.floor(5 / worst), f = (v) => v.toFixed(v < 1 ? 2 : 1);
+  $("result").textContent = `A full-screen blended layer takes about ${f(worst)} ms here, against ${f(each.normal)} ms for one that only covers. ${n < 1 ? "None" : `About ${n}`} would fit in 5 ms, a comfortable share of a frame at 60 a second. (exclusion ${f(each.exclusion)}, overlay ${f(each.overlay)}, hue ${f(each.hue)})`;
+  $("measure").disabled = false; measuring = false;
+};
+open(0); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

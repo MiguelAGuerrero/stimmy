@@ -286,7 +286,7 @@ export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
         properties[key] = formula;
       }
     }
-    shape = { kind: makes.kind, properties, ...(makes.layer === undefined ? {} : { layer: makes.layer }) };
+    shape = { kind: makes.kind, properties, ...(makes.blend === undefined ? {} : { blend: makes.blend }) };
   } else if (isShapeMade(made)) shape = made;
   else return undefined;
   try {
@@ -494,8 +494,8 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     status.textContent = refused ?? "";
     return refused;
   };
-  const { parent, layer, path, reach, ...made } = root;
-  const keep = (changed: Made) => apply({ ...(changed as ArrangementRoot), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) });
+  const { parent, path, reach, ...made } = root;
+  const keep = (changed: Made) => apply({ ...(changed as ArrangementRoot), ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) });
   // Its path (docs/path-plan.md): how far along it the copies sit; its place, turn and scale are its own lanes.
   const pathBox = el("div", "path-settings");
   if (Object.hasOwn(definition.components ?? {}, pathName(name))) {

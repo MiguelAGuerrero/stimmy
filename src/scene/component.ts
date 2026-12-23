@@ -82,10 +82,10 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
       ...(made.grow === undefined ? {} : { grow: made.grow }),
     };
   };
-  const { parent, layer, path, reach, ...made } = root;
+  const { parent, path, reach, ...made } = root;
   const out = visit({ ...made, ...(path === undefined ? {} : { path }) } as Made, name, []);
   if (Object.keys(racks).length === 0 && Object.keys(groups).length === 0 && !usesComponent(made as Made, registry)) return { root, racks, groups };
-  return { root: { ...(out as Arrangement), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(reach === undefined ? {} : { reach }) }, racks, groups };
+  return { root: { ...(out as Arrangement), ...(parent === undefined ? {} : { parent }), ...(reach === undefined ? {} : { reach }) }, racks, groups };
 }
 
 /** The components `made` uses, straight or by those it uses. */

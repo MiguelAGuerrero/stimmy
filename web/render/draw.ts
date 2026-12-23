@@ -14,21 +14,26 @@
 // order; it and the shader that reads it are made only once a scene has such a
 // kind, so the others cost what they did.
 //
-// Draw order: by layer (the kind's, unless the component sets `layer`), then
-// in the scene's order (entities, then template instances), then in the
-// entity's order of components. One blend, premultiplied "over", draws bodies
-// and light alike (shapes.ts), so order is the only thing that differs
-// between kinds.
+// Draw order is the scene's (src/scene/layers.ts): its entities as listed,
+// what one spawned just behind it, and within an entity its layers, back to
+// front, each whole. One blend, premultiplied "over", draws bodies and light
+// alike (shapes.ts), so while nothing is blended otherwise it is all one call.
+//
+// Where a layer is blended, or a group is faded as one picture, `sync` breaks
+// the rows into runs, a mesh each, and says how they go together (`ops`):
+// layers.ts draws them. Only what needs a picture of its own has one. Covering
+// and adding a group's parts one by one is the same as doing it whole.
 //
 // The renderer names no kind and no property: a kind's reach and its lengths
 // come from the kind, its look from shapes.ts. Each component's properties are
 // looked up once, when it is first drawn, not on every frame.
 
 import * as THREE from "three/webgpu";
-import { attribute, Fn, If, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
-import { componentKind, exposedInto, isLive, layout, type ComponentPlace, type Entity, type EntityDefinition, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
+import { attribute, clamp, floor, Fn, If, max, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
+import { componentKind, exposedInto, isLive, layersOf, layout, type ComponentPlace, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
+import { BLENDS, THROUGH } from "../../src/library/index.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
-import { CORNER_ROW, KINDS, packFrame, ROW, SHAPES, type ShapeKind } from "./shapes.ts";
+import { ADDS, AS_IT_IS, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
 
 /** A box of the scene, y up. */
 export interface Lit {
@@ -47,15 +52,40 @@ export interface SceneDrawing {
   sync(scene: Scene, shown?: (entity: string) => boolean, only?: ReadonlySet<string>): void;
   /** How many components the last sync drew. */
   readonly count: number;
+  /** How its meshes go together, back to front; undefined when one mesh is all there is, to be drawn as it is. */
+  readonly ops: readonly Op[] | undefined;
   /** The box the last sync's shapes are in, in the scene's units, y up; empty (left past right) if it drew none. */
   readonly lit: Lit;
 }
+
+/** A step of drawing a scene with something blended in it: a mesh as it is, or a picture of its own, then laid on what is there. */
+export type Op = THREE.Mesh | Laid;
+export interface Laid {
+  readonly ops: Op[];
+  /** One of `BLENDS`. */
+  readonly blend: string;
+  readonly opacity: number;
+  /** Where it is, in the scene's units, y up. */
+  readonly box: Lit;
+}
+export const isLaid = (op: Op): op is Laid => "ops" in op;
+
+/** The most layers of one frame that are blended by reading what is beneath; past them, the rest are laid on as they are. */
+export const MOST_READS = 64;
+/** Whether a blend needs what is beneath it: covering and adding do not. */
+export const reads = (blend: string | undefined): boolean => blend !== undefined && blend !== "normal" && blend !== "add" && blend !== THROUGH;
 
 /** One component, as drawn: its shape, where its values come from, and a record they are copied into. */
 interface Part {
   readonly shape: ShapeKind;
   readonly kind: number;
-  readonly layer: number;
+  /** Its opacity's name in its entity, and how it covers when it is laid down with the rest. */
+  readonly opacity: string;
+  readonly cover: Cover;
+  /** It gives light, and covers nothing. */
+  readonly light: boolean;
+  /** Its own blend, when it holds nothing else: what holds more is a layer that blends, itself only a part of it. */
+  readonly blend: string | undefined;
   readonly component: string;
   /** Its own names and the entity's names for them: ["radius", "disc.radius"] ... */
   readonly names: readonly (readonly [string, string])[];
@@ -65,10 +95,30 @@ interface Part {
   readonly own: Record<string, number>;
 }
 
+/** A layer as drawn: what is in it back to front, itself where its own part is. */
+interface Node {
+  readonly holds: readonly (Node | Part)[];
+  /** Its opacity's name in its entity. */
+  readonly opacity: string;
+  readonly blend: string | undefined;
+  /** Something in it reads what is beneath: it is one picture unless it lets that through. */
+  readonly reading: boolean;
+  /** Laying its parts down one by one, each faded, is the same as fading them as one: there is one, or all are light. */
+  readonly parted: boolean;
+  /** All it holds is light, added. */
+  readonly light: boolean;
+}
+const isNode = (it: Node | Part): it is Node => "holds" in it;
+
 /** An entity or instance, as drawn: its parts, and what this frame gives them. */
 interface Drawn {
   readonly definition: EntityDefinition;
+  /** Its parts back to front, and the same as layers. */
   readonly parts: readonly Part[];
+  readonly layers: readonly (Node | Part)[];
+  /** Something in it is blended some way; and the opacities of what holds more than itself. */
+  readonly blended: boolean;
+  readonly holders: readonly string[];
   /** The sync that last saw it, and whether it is shown at that sync. */
   frame: number;
   /** Its place in the scene's order at that sync: entities, then template instances. */
@@ -91,24 +141,52 @@ function shapeOf(exposed: ReadonlySet<string>, name: string, prefix: string, reg
   return shape;
 }
 
-function partsOf(entity: Entity, definition: EntityDefinition, registry: Registry): Part[] {
+/** An entity's layers, as drawn. A kind that is heard (a voice) is played by web/audio/voices.ts, an unseen one (a pivot) is neither. */
+function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Registry): Pick<Drawn, "parts" | "layers" | "blended" | "holders"> {
   const exposed = new Set(entity.exposes.properties);
-  // A kind that is heard (a voice) is played by web/audio/voices.ts, not drawn.
-  // An unseen kind (a pivot) is neither.
-  return Object.entries(definition.components ?? {}).filter(([, use]) => componentKind(use, registry).heard !== true && componentKind(use, registry).unseen !== true).map(([component, use]) => {
-    const kind = componentKind(use, registry);
-    const shape = shapeOf(exposed, use.kind, `${component}.`, registry);
-    return {
-      shape,
-      kind: KINDS.indexOf(use.kind),
-      layer: use.layer ?? shape.layer,
-      component,
-      names: Object.keys(kind.properties).map((name) => [name, `${component}.${name}`] as const),
-      reach: kind.reach!,
-      lengths: Object.entries(kind.properties).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name),
-      own: {},
+  const parts: Part[] = [];
+  const holders: string[] = [];
+  let blended = false;
+  const from = ({ component, use, seen, holds }: Layer): Node | Part => {
+    const { blend } = use;
+    if (blend !== undefined && blend !== THROUGH && !Object.hasOwn(BLENDS, blend)) throw new Error(`no blend is called "${blend}"`);
+    const own = (): Part => {
+      const kind = componentKind(use, registry);
+      const shape = shapeOf(exposed, use.kind, `${component}.`, registry);
+      const part: Part = {
+        shape,
+        kind: KINDS.indexOf(use.kind),
+        opacity: `${component}.opacity`,
+        cover: holds.length > 1 || blend === undefined ? AS_IT_IS : blend === "add" ? ADDS : blend === "normal" ? COVERS : AS_IT_IS,
+        light: kind.light === true,
+        blend: holds.length > 1 ? undefined : blend,
+        component,
+        names: Object.keys(kind.properties).map((name) => [name, `${component}.${name}`] as const),
+        reach: kind.reach!,
+        lengths: Object.entries(kind.properties).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name),
+        own: {},
+      };
+      parts.push(part);
+      return part;
     };
-  });
+    if (reads(blend)) blended = true;
+    if (holds.length === 1 && holds[0] === null) return own();
+    const inside = holds.flatMap((held) => (held !== null ? [from(held)] : seen ? [own()] : []));
+    holders.push(`${component}.opacity`);
+    // One that is all light adds up the same, added whole or a part at a time.
+    const light = inside.every((it) => (isNode(it) ? it.light : ((it.light && it.cover === AS_IT_IS) || it.cover === ADDS) && !reads(it.blend)));
+    if (blend === "add" && !light) blended = true;
+    return {
+      holds: inside,
+      opacity: `${component}.opacity`,
+      blend,
+      reading: inside.some((it) => reads(it.blend) || (isNode(it) && it.blend === THROUGH && it.reading)),
+      parted: light || (inside.length === 1 && (!isNode(inside[0]!) || inside[0].parted)),
+      light: light && (blend === undefined || blend === "normal" || blend === "add" || blend === THROUGH),
+    };
+  };
+  const layers = layersOf(definition, registry).map(from);
+  return { parts, layers, blended, holders };
 }
 
 /** The values one part is drawn with: its own, unprefixed; its other lengths scaled; its reach as laid out; its turn. */
@@ -126,8 +204,8 @@ function partValues(part: Part, values: Readonly<Record<string, number>>, place:
  * The instance attributes are named `shape...`: plain names such as `where`
  * are reserved words in WGSL, WebGPU's shader language.
  *
- * The one mesh every shape is drawn on: a unit square, made once per row of
- * the instance buffer, moved and sized by its row in the vertex shader, and
+ * A mesh a run of shapes is drawn on (one for all of them, unless something
+ * is blended): a unit square, made once per row of the instance buffer, moved and sized by its row in the vertex shader, and
  * coloured by its kind's shape in the fragment shader.
  */
 interface Batch {
@@ -195,6 +273,14 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
       const is = kind.lessThan(i + 0.5);
       chain = chain === undefined ? If(is, draw) : chain.ElseIf(is, draw);
     });
+    // How it is laid down (`laidAs`): its opacity, and what of it covers.
+    const cover = floor(frame.w.div(2).add(0.1));
+    out.mulAssign(clamp(frame.w.sub(cover.mul(2)), 0, 1));
+    If(cover.greaterThan(1.5), () => {
+      out.a.assign(clamp(max(out.a, max(out.r, max(out.g, out.b))), 0, 1));
+    }).ElseIf(cover.greaterThan(0.5), () => {
+      out.a.assign(0);
+    });
     return out;
   })();
   const made = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false });
@@ -212,22 +298,34 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
   return made;
 }
 
+const nowhere = (): Lit => ({ left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity });
+const widen = (into: Lit, by: Lit): void => {
+  into.left = Math.min(into.left, by.left);
+  into.right = Math.max(into.right, by.right);
+  into.bottom = Math.min(into.bottom, by.bottom);
+  into.top = Math.max(into.top, by.top);
+};
+
+/** More instances than an entity ever has, so what one spawned is numbered between it and the one before. */
+const APART = 1e6;
+
 export function drawScene(stage: THREE.Scene): SceneDrawing {
-  let drawing = batch(256, false);
-  stage.add(drawing.mesh);
+  /** A batch a run; all but the first only for a scene with something blended. */
+  const batches: Batch[] = [];
   /** Everything drawn so far, by key: an entity's name, or a template's name and an instance's number. */
   const drawn = new Map<string, Drawn>();
-  /** Every part of everything drawn, in draw order; made again when a part is added. */
-  let order: { readonly drawn: Drawn; readonly part: Part }[] = [];
+  /** The same, in draw order; made again when one is added or moves. */
+  let order: Drawn[] = [];
   let changed = false;
   /** Whether anything drawn has corners of its own. */
   let cornered = false;
   let frame = 0;
   let count = 0;
-  const lit: Lit = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
-
-  let seq = 0;
+  const lit = nowhere();
   let registry: Registry;
+  /** Each entity's place in the scene, while it has templates. */
+  const ranks = new Map<string, number>();
+
   /**
    * What `key` draws, made on first use, and again if its definition changed
    * (the editor rebuilt it). Keys tell entities and template instances apart
@@ -235,15 +333,15 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
    * 1 of the template "spark" never meet. A change of place in the scene's
    * order puts everything in order again.
    */
-  const see = (key: string, entity: Entity, definition: EntityDefinition): Drawn => {
+  const see = (key: string, entity: Entity, definition: EntityDefinition, seq: number): Drawn => {
     let seen = drawn.get(key);
     if (seen === undefined || seen.definition !== definition) {
-      seen = { definition, parts: partsOf(entity, definition, registry), frame, seq, on: false, values: {}, places: {}, at: { x: 0, y: 0 } };
+      seen = { definition, ...drawnFrom(entity, definition, registry), frame, seq, on: false, values: {}, places: {}, at: { x: 0, y: 0 } };
       drawn.set(key, seen);
       changed = true;
     }
     if (seen.seq !== seq) changed = true;
-    seen.seq = seq++;
+    seen.seq = seq;
     seen.frame = frame;
     return seen;
   };
@@ -255,12 +353,157 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     seen.at = at;
   };
   const sort = () => {
-    order = [];
-    for (const seen of drawn.values()) for (const part of seen.parts) order.push({ drawn: seen, part });
-    // By layer, then the scene's order; within one entity, its components' order (stable).
-    order.sort((a, b) => a.part.layer - b.part.layer || a.drawn.seq - b.drawn.seq);
-    cornered = order.some(({ part }) => part.shape.corners !== undefined);
+    order = [...drawn.values()].sort((a, b) => a.seq - b.seq);
+    cornered = order.some(({ parts }) => parts.some((part) => part.shape.corners !== undefined));
     changed = false;
+  };
+  const drop = (at: number) => {
+    const { mesh, geometry } = batches[at]!;
+    stage.remove(mesh);
+    geometry.dispose();
+  };
+
+  // ---- this frame's rows and how they go together
+  /** The run rows are written to: which batch, and how many are in it. */
+  let run = 0;
+  let rows = 0;
+  /** What is being drawn into: the scene, or the picture of the layer being gone through. */
+  let ops: Op[] = [];
+  let box: Lit = lit;
+  let reading = 0;
+  let laid = false;
+  /** The centre and extent of each shape of the last layer, while more can join it. */
+  let joined: number[] | undefined;
+  const last = nowhere();
+
+  /** The batch of the run, with room for `more` rows: as large as it was, or twice. */
+  const room = (more: number): Batch => {
+    const had = batches[run];
+    const capacity = had === undefined ? 0 : had.rows.length / ROW;
+    if (had !== undefined && rows + more <= capacity && (had.corners !== undefined) === cornered) return had;
+    const made = batch(rows + more <= capacity ? capacity : Math.max(run === 0 ? 256 : 16, (rows + more) * 2), cornered);
+    if (had !== undefined) {
+      made.geometry.instanceCount = had.geometry.instanceCount;
+      if (rows > 0) {
+        made.rows.set(had.rows.subarray(0, rows * ROW));
+        if (had.corners !== undefined) made.corners?.rows.set(had.corners.rows.subarray(0, rows * CORNER_ROW));
+      }
+      drop(run);
+      // The run is drawn on the mesh there now.
+      if (ops.at(-1) === had.mesh) ops[ops.length - 1] = made.mesh;
+    }
+    batches[run] = made;
+    stage.add(made.mesh);
+    return made;
+  };
+  /** Write one part's row, its box into `last`. */
+  const write = (seen: Drawn, part: Part, cover: Cover, opacity: number) => {
+    const into = room(1);
+    if (rows === 0) ops.push(into.mesh);
+    const place = seen.places[part.component]!;
+    const o = rows * ROW;
+    const own = partValues(part, seen.values, place);
+    part.shape.pack(own, seen.at.x + place.x, seen.at.y + place.y, into.rows, o);
+    if (into.corners !== undefined) part.shape.corners?.(own, into.corners.rows, rows * CORNER_ROW);
+    into.rows[o + 3] = part.kind;
+    packFrame(own, into.rows, o);
+    into.rows[o + 15] = laidAs(cover, opacity);
+    const [x, y, reach] = [into.rows[o]!, into.rows[o + 1]!, into.rows[o + 2]!];
+    last.left = x - reach;
+    last.right = x + reach;
+    last.bottom = y - reach;
+    last.top = y + reach;
+    if (last.left < box.left) box.left = last.left;
+    if (last.right > box.right) box.right = last.right;
+    if (last.bottom < box.bottom) box.bottom = last.bottom;
+    if (last.top > box.top) box.top = last.top;
+    rows++;
+    count++;
+  };
+  /** End the run: what is drawn next is on another mesh. */
+  const close = () => {
+    joined = undefined;
+    if (rows === 0) return;
+    const { geometry, buffer, corners } = batches[run]!;
+    geometry.instanceCount = rows;
+    // Upload the rows drawn, not the whole buffer.
+    buffer.clearUpdateRanges();
+    buffer.addUpdateRange(0, rows * ROW);
+    buffer.needsUpdate = true;
+    if (corners !== undefined) {
+      corners.buffer.clearUpdateRanges();
+      corners.buffer.addUpdateRange(0, rows * CORNER_ROW);
+      corners.buffer.needsUpdate = true;
+    }
+    run++;
+    rows = 0;
+  };
+  /** What `inside` draws, as one picture laid on what is there. */
+  const lay = (blend: string, opacity: number, inside: () => void) => {
+    close();
+    laid = true;
+    const [outerOps, outerBox] = [ops, box];
+    const one: Laid = { ops: (ops = []), blend, opacity, box: (box = nowhere()) };
+    inside();
+    close();
+    [ops, box] = [outerOps, outerBox];
+    if (one.ops.length === 0) return;
+    ops.push(one);
+    widen(box, one.box);
+  };
+  const drawPart = (seen: Drawn, part: Part, opacity: number, only: ReadonlySet<string> | undefined) => {
+    if (only?.has(part.component) === false) return;
+    const { blend } = part;
+    if (!reads(blend) || reading >= MOST_READS) {
+      if (joined !== undefined) close();
+      return write(seen, part, part.cover, opacity);
+    }
+    // Shapes that meet nowhere blend with the same things beneath, so they are one layer.
+    const before = ops.at(-1);
+    if (joined !== undefined && before !== undefined && isLaid(before) && before.blend === blend) {
+      const outer = { ops, box, run, rows };
+      // Its extent is known once it is written, so it is written, and kept if it is clear of the others.
+      run--;
+      rows = batches[run]!.geometry.instanceCount;
+      ops = before.ops;
+      box = nowhere();
+      write(seen, part, part.cover, opacity);
+      const [x, y, reach] = [(last.left + last.right) / 2, (last.bottom + last.top) / 2, (last.right - last.left) / 2];
+      let clear = true;
+      for (let k = 0; clear && k < joined.length; k += 3) clear = Math.hypot(joined[k]! - x, joined[k + 1]! - y) >= joined[k + 2]! + reach;
+      if (clear) {
+        const kept = joined;
+        kept.push(x, y, reach);
+        widen(before.box, box);
+        close();
+        [ops, box] = [outer.ops, outer.box];
+        widen(box, last);
+        joined = kept;
+        return;
+      }
+      count--;
+      ({ ops, box, run, rows } = outer);
+    }
+    reading++;
+    lay(blend!, 1, () => write(seen, part, part.cover, opacity));
+    joined = [(last.left + last.right) / 2, (last.bottom + last.top) / 2, (last.right - last.left) / 2];
+  };
+  const drawLayer = (seen: Drawn, it: Node | Part, opacity: number, only: ReadonlySet<string> | undefined) => {
+    const own = clamped(seen.values[it.opacity]);
+    if (own * opacity <= 0) return;
+    if (!isNode(it)) return drawPart(seen, it, own * opacity, only);
+    const inside = (each: number) => {
+      // What is in it is faded by its own opacity: the component's is the whole's.
+      for (const held of it.holds) isNode(held) || held.opacity !== it.opacity ? drawLayer(seen, held, each, only) : drawPart(seen, held, each, only);
+    };
+    const all = own * opacity;
+    const { blend } = it;
+    if (reads(blend) && reading < MOST_READS) {
+      reading++;
+      return lay(blend!, all, () => inside(1));
+    }
+    if (blend === THROUGH || (!it.reading && (blend === "add" ? it.light : all >= 1 || it.parted))) return inside(all);
+    lay(blend === "add" ? "add" : "normal", all, () => inside(1));
   };
 
   return {
@@ -268,19 +511,28 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     get count() {
       return count;
     },
+    get ops() {
+      return laid ? ops : undefined;
+    },
     sync(scene, shown = () => true, only) {
       frame++;
-      seq = 0;
       registry = scene.registry;
+      const templates = Object.entries(scene.templates);
+      let rank = 0;
+      ranks.clear();
       for (const name in scene.entities) {
         const live = scene.entities[name]!;
-        give(see(`entity\u0000${name}`, live.entity, live.definition), shown(name), (into) => exposedInto(scene, name, into), scene.placed[name]!);
+        if (templates.length > 0) ranks.set(name, rank);
+        give(see(`entity\u0000${name}`, live.entity, live.definition, ++rank * APART), shown(name), (into) => exposedInto(scene, name, into), scene.placed[name]!);
       }
-      for (const [name, template] of Object.entries(scene.templates)) {
+      // What an entity spawned is just behind it; what nothing did, behind everything.
+      let spawned = 0;
+      for (const [name, template] of templates) {
         template.pool.instances.forEach((instance, i) => {
           const parent = template.parents[i];
           const on = only === undefined && isLive(template.pool, instance) && (parent === undefined || shown(parent));
-          give(see(`template\u0000${name}\u0000${i}`, template.entity, template.definition), on, (into) => {
+          const behind = parent === undefined ? undefined : ranks.get(parent);
+          give(see(`template\u0000${name}\u0000${i}`, template.entity, template.definition, (behind ?? -1) * APART + APART / 2 + spawned++), on, (into) => {
             for (const property of template.entity.exposes.properties) into[property] = instance.state.values[property]!;
             return into;
           }, template.placed[i]!);
@@ -291,44 +543,35 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         for (const [key, seen] of drawn) if (seen.frame !== frame) drawn.delete(key);
         sort();
       }
-      const full = order.length * ROW > drawing.rows.length;
-      if (full || cornered !== (drawing.corners !== undefined)) {
-        stage.remove(drawing.mesh);
-        drawing.geometry.dispose();
-        const had = drawing.rows.length / ROW;
-        drawing = batch(full ? Math.max(order.length, had) * 2 : had, cornered);
-        stage.add(drawing.mesh);
+      Object.assign(lit, nowhere());
+      [count, run, rows, reading, laid, joined, ops, box] = [0, 0, 0, 0, false, undefined, [], lit];
+      for (const seen of order) {
+        if (seen.frame !== frame || !seen.on) continue;
+        const { values } = seen;
+        if (seen.blended || seen.holders.some((name) => values[name]! < 1)) {
+          for (const layer of seen.layers) drawLayer(seen, layer, 1, only);
+          continue;
+        }
+        // Nothing blended and nothing faded as one: its parts, one after another.
+        if (joined !== undefined) close();
+        for (const part of seen.parts) {
+          const opacity = clamped(values[part.opacity]);
+          if (opacity > 0 && only?.has(part.component) !== false) write(seen, part, part.cover, opacity);
+        }
       }
-      const rows = drawing.rows;
-      lit.left = lit.bottom = Infinity;
-      lit.right = lit.top = -Infinity;
-      count = 0;
-      for (const { drawn: seen, part } of order) {
-        if (seen.frame !== frame || !seen.on || only?.has(part.component) === false) continue;
-        const place = seen.places[part.component]!;
-        const o = count * ROW;
-        const own = partValues(part, seen.values, place);
-        part.shape.pack(own, seen.at.x + place.x, seen.at.y + place.y, rows, o);
-        if (drawing.corners !== undefined) part.shape.corners?.(own, drawing.corners.rows, count * CORNER_ROW);
-        rows[o + 3] = part.kind;
-        packFrame(own, rows, o);
-        const [x, y, reach] = [rows[o]!, rows[o + 1]!, rows[o + 2]!];
-        if (x - reach < lit.left) lit.left = x - reach;
-        if (x + reach > lit.right) lit.right = x + reach;
-        if (y - reach < lit.bottom) lit.bottom = y - reach;
-        if (y + reach > lit.top) lit.top = y + reach;
-        count++;
+      close();
+      // One mesh is all there is, though there be nothing on it: drawn with the stage. Else layers.ts shows each in its turn.
+      if (batches.length === 0) {
+        [run, rows] = [0, 0];
+        room(1);
       }
-      drawing.geometry.instanceCount = count;
-      // Upload the rows drawn, not the whole buffer.
-      drawing.buffer.clearUpdateRanges();
-      drawing.buffer.addUpdateRange(0, count * ROW);
-      drawing.buffer.needsUpdate = true;
-      if (drawing.corners !== undefined) {
-        drawing.corners.buffer.clearUpdateRanges();
-        drawing.corners.buffer.addUpdateRange(0, count * CORNER_ROW);
-        drawing.corners.buffer.needsUpdate = true;
-      }
+      batches.forEach((each, k) => {
+        if (k >= run) each.geometry.instanceCount = 0;
+        each.mesh.visible = k === 0 && !laid;
+      });
     },
   };
 }
+
+/** An opacity from 0 to 1; one missing, whole. */
+const clamped = (opacity: number | undefined): number => (opacity === undefined ? 1 : Math.min(1, Math.max(0, opacity)));

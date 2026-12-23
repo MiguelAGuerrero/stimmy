@@ -18,8 +18,10 @@ export const GARDEN_ENTITY = {
     // Nothing to see: it turns and sizes the mandala nested in it.
     wheel: { kind: "disc", properties: { radius: { rest: 0 } } },
   },
+  // The sky behind.
+  order: ["sky", "wheel"],
   arrangements: {
-    sky: { use: "constellation", knobs: { radius: 230, stars: 110 }, layer: 0 },
+    sky: { use: "constellation", knobs: { radius: 230, stars: 110 } },
     flower: { use: "mandala", knobs: { petals: 12, radius: 62 }, parent: "wheel" },
   },
   properties: {},

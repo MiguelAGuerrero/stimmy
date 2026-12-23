@@ -15,6 +15,7 @@ import type { Patch, State } from "../src/core/index.ts";
 import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { drawScene } from "./render/draw.ts";
 import { createInset, type Frame } from "./render/inset.ts";
+import { createPreviews } from "./render/previews.ts";
 import { softness } from "./render/shapes.ts";
 import { createPicture, effectsNow, type EffectNow } from "./render/effects.ts";
 import { createPace } from "./render/pace.ts";
@@ -52,11 +53,12 @@ import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
+import { saveSceneSounds, sceneSounds, scenesWith } from "./scenes/sounds.ts";
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
-import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { madeCount, unmade, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -264,6 +266,8 @@ let state = world.entities[selected]!.state;
 const drawing = drawScene(stage);
 /** The whole scene in small, while the view is fitted to a part. */
 const inset = createInset(stage);
+/** The scene in every blend mode, in small, while a Blend section is open. */
+const previews = createPreviews();
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
@@ -320,6 +324,13 @@ let sounds: Sounds | undefined;
 /** The sounds as generators. Their names are numbered where they repeat ("knock 2") by the Sounds panel. */
 function soundGenerators(): { label: string; id: string; words: readonly string[]; playing: boolean }[] {
   return (sounds?.list() ?? []).map((sound) => ({ ...sound, label: sound.name }));
+}
+/** The sounds offered to link and to slice: the scene's own while it has them loaded, else all. */
+function soundsOffered(): ReturnType<Sounds["list"]> {
+  const all = sounds?.list() ?? [];
+  if (sounds?.kits.own() !== true) return all;
+  const pad = sounds.kits.pad();
+  return pad.flatMap((id) => all.find((sound) => sound.id === id) ?? []);
 }
 /**
  * The device chain knows a sound's row by `sound:<id>:<word>`, never by its
@@ -392,7 +403,7 @@ const padEdit = Object.assign(document.createElement("button"), { type: "button"
 padEdit.setAttribute("aria-label", "Edit: show the editor");
 padEdit.addEventListener("click", () => shell.setMode("edit"));
 const looper = attachLooper(looperElement, acts, {
-  // What the pad plays: the shapes, then the loaded kit's sounds in its order, or with no kit, the person's own or the presets (web/sources/kits.ts).
+  // What the pad plays: the shapes, then the scene's own sounds or the loaded kit's in its order, or with neither, the person's own or the presets (web/sources/kits.ts).
   things: () => {
     const things = shapeThings();
     const listed = sounds?.list() ?? [];
@@ -413,7 +424,7 @@ const looper = attachLooper(looperElement, acts, {
     return source?.slice === undefined ? sound : `${sound} ${source.slice + 1}`;
   },
   sliceable: () =>
-    (sounds?.list() ?? [])
+    soundsOffered()
       .map(({ id, name }) => ({ id, name, slices: sounds!.slices(id), ...(sounds!.waveOf(id) ?? { peaks: [], length: 1 }) }))
       .filter((sound) => sound.slices.length > 0),
   // The tempo is the metronome's: one beat a period.
@@ -599,7 +610,7 @@ function leavePart(): void {
   keepBack(back);
   setTimeout(() => pickScene(to, { mode: "edit" }), 20);
 }
-/** Run another scene: the loaded kit, if it is the person's, keeps it (web/ui/kits.ts). */
+/** Run another scene, with its own sounds, or if it has none, what is loaded now: a kit of the person's keeps the scene (web/ui/kits.ts). */
 async function choose(name: string, fresh = false): Promise<void> {
   await sounds?.kits.sceneChosen(name);
   // The mode now carries over; a new scene opens in Edit with the library, to add to it.
@@ -631,6 +642,13 @@ const timing = { step: 0, draw: 0, panel: 0, gaps: [] as number[], frames: 0, sk
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  const before = timing.frames;
+  const drawn = needsDraw;
+  advance(now);
+  previews.tick(renderer, world, notHidden, drawn || timing.frames !== before);
+}
+
+function advance(now: number): void {
   // Paused: nothing steps and the hand is not read, so a touch waits for play;
   // the picture is still redrawn when it needs to be. A step asked for runs one STEP.
   const stepping = transport.paused && transport.takeStep();
@@ -647,7 +665,7 @@ function frame(now: number): void {
       drawInset();
       voices.sync(world, heardInScene);
       hearHint.hidden = !voices.waiting;
-      picture.render(stage, camera, rootEffects(), drawing.lit);
+      picture.render(stage, camera, rootEffects(), drawing);
       markSelection();
       showData(0);
     }
@@ -664,7 +682,7 @@ function frame(now: number): void {
   if (!changed && (resting || isSceneSettled(world))) {
     resting = true;
     // Trails left by what has stopped go on fading; nothing else is done.
-    if (picture.fading && lastFrame !== undefined) picture.render(stage, camera, rootEffects(), drawing.lit, Math.min(0.1, (now - lastFrame) / 1000), true);
+    if (picture.fading && lastFrame !== undefined) picture.render(stage, camera, rootEffects(), drawing, Math.min(0.1, (now - lastFrame) / 1000), true);
     // Idle: time still passes, so the next active step is one frame long, not
     // zero (which would swallow a tap) and not the whole pause.
     lastFrame = now;
@@ -711,7 +729,7 @@ function frame(now: number): void {
   history_?.draw();
   states?.draw();
   hearHint.hidden = !voices.waiting;
-  picture.render(stage, camera, rootEffects(), drawing.lit, steps * STEP);
+  picture.render(stage, camera, rootEffects(), drawing, steps * STEP);
   markSelection();
   watchReach(now);
   looper.update();
@@ -1163,6 +1181,15 @@ document.querySelector("#selected")!.textContent = labelOf(selected);
 // Imported sounds, kept on this device; where IndexedDB cannot be used, for this visit.
 /** The sounds as last shown in the panels, so a change rebuilds them only when it shows there. */
 let soundsShown = "";
+/** The panels redrawn if the sounds they name changed. */
+function showSounds(): void {
+  // Only a change of names, words or which are offered rebuilds the panels: a sound
+  // starting or stopping is followed in place, so a pad held meanwhile is not let go.
+  const now = JSON.stringify([soundGenerators().map(({ playing: _, ...rest }) => rest), soundsOffered().map((sound) => sound.id)]);
+  if (now === soundsShown) return;
+  soundsShown = now;
+  showPanels();
+}
 sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), player, {
   heardBy: (words) =>
     Object.entries(world.entities)
@@ -1182,6 +1209,8 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   kits: {
     scenes: Object.entries(SCENES).map(([name, entry]) => ({ name, label: entry.label })),
     scene: sceneName,
+    ...(part === undefined ? { own: { read: () => sceneSounds(sceneName), keep: (pad) => saveSceneSounds(sceneName, pad) } } : {}),
+    hasOwn: (name) => sceneSounds(name) !== undefined,
     shapes: () => shapeThings().map((thing) => thing.name),
     tempo: () => 60 / metronome.settings.period!.value,
     setTempo: (bpm) => {
@@ -1214,16 +1243,13 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
       for (const type of types) document.addEventListener(type, once, true);
     },
     switchScene: (name: string) => pickScene(name, { mode: shell.mode }),
-    changed: () => (needsDraw = true),
+    changed: () => {
+      needsDraw = true;
+      showSounds();
+    },
   },
-  changed: () => {
-    // Only a change of names or words rebuilds the panels: a sound
-    // starting or stopping is followed in place, so a pad held meanwhile is not let go.
-    const now = JSON.stringify(soundGenerators().map(({ playing: _, ...rest }) => rest));
-    if (now === soundsShown) return;
-    soundsShown = now;
-    showPanels();
-  },
+  changed: showSounds,
+  scenesWith: (sound) => scenesWith(sound).map((name) => SCENES[name]?.label ?? name),
 });
 
 kitChipSpot.replaceWith(sounds.kits.chip);
@@ -2703,6 +2729,12 @@ focusBar = attachFocus({
     }
   },
   announce: (text) => say(text),
+  preview: (choices) => previewBlends(choices),
+  blending: () => {
+    if (inScene) return;
+    inScene = true;
+    needsDraw = true;
+  },
   parts: {
     offered: () => partsFor(part, LIBRARY),
     editing: part,
@@ -2710,7 +2742,7 @@ focusBar = attachFocus({
     done: leavePart,
     save: (group, label) => {
       const live = world.entities[selected]!;
-      const { makes, racks, own } = partFrom(live.definition, live.racks, [group], LIBRARY);
+      const { makes, racks, own } = partFrom(withoutPlace(live.definition, group), live.racks, [group], LIBRARY);
       const made = addPart(label, makes, racks);
       return "refused" in made ? made : { ...made, own };
     },
@@ -2957,7 +2989,7 @@ function trayChips(): TrayChip[] {
     const word = wordOf(input)!;
     chips.push({ key: `input:${input}`, label: word.label, icon: shapeIcon(word.shape), colour: SHAPE_COLOURS[word.shape], title: `${input}: ${word.meaning}`, driver: { kind: "input", input, shape: word.shape }, group: "input" });
   }
-  for (const sound of sounds?.list() ?? []) {
+  for (const sound of soundsOffered()) {
     const heard = soundWord(sound.words);
     if (heard === undefined) continue;
     chips.push({ key: `sound:${sound.id}`, label: sound.name, icon: "sound", colour: "#ff8c9a", title: `${sound.name}: its ${wordOf(heard.word)?.label ?? heard.word}, this sound's alone`, driver: { kind: "sound", input: soundInput(sound.id, heard.word), shape: heard.shape }, group: "sound" });
@@ -3791,6 +3823,31 @@ function filled(live: LiveEntity, now: Shown, places: Readonly<Record<string, Co
     boxes.push(oval === undefined ? round(place.x, place.y, place.reach) : round(oval.x, oval.y, Math.max(oval.across, oval.down)));
   }
   return boxes;
+}
+/** `definition` with the group where paths start: its place stays with what uses it. */
+function withoutPlace(definition: EntityDefinition, group: string): EntityDefinition {
+  const { path, ...root } = definition.arrangements![group]!;
+  const { shape } = pathSplit(path);
+  return { ...definition, arrangements: { ...definition.arrangements, [group]: { ...root, ...(shape === undefined ? {} : { path: shape }) } as ArrangementRoot } };
+}
+/** The Blend section's pictures: the chosen entity as each has it, each cut round what is chosen. */
+function previewBlends(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition }[]): void {
+  if (choices.length === 0) return previews.show([]);
+  const live = world.entities[selected]!;
+  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  const now = aloneOf(live.definition, focusBar?.focus ?? { at: "none" }, touchedChain, places, LIBRARY);
+  const boxes = now === undefined ? [] : filled(live, now, places);
+  const at = world.placed[selected]!;
+  const box = boxes.length === 0 ? round(0, 0, 100) : boxes.reduce(joined);
+  // The tiles' proportions, with some of what is round it.
+  const height = 1.25 * Math.max(box.bottom - box.top, ((box.right - box.left) * 100) / 128, 24);
+  const width = (height * 128) / 100;
+  const name = selected;
+  const ways = choices.map(({ canvas, definition }) => {
+    let of: EntityDefinition | undefined;
+    return { canvas, scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= expandRepeats(definition(), LIBRARY)) } } }) };
+  });
+  previews.show(ways, { left: at.x + (box.left + box.right - width) / 2, top: at.y + (box.top + box.bottom - height) / 2, width, height });
 }
 /** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
 function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {

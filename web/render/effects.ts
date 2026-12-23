@@ -2,7 +2,7 @@
 // (docs/effects-plan.md). An effect sees pixels, never shapes, so what it
 // costs depends on the screen, not on how much the scene holds.
 //
-// With no effect to do, the scene is drawn straight to the screen, as ever.
+// With no effect to do, and nothing blended in it (layers.ts), the scene is drawn straight to the screen.
 // Otherwise it is drawn into a picture off screen, in linear light that may
 // go above 1 (half floats), and each effect in turn reads the last picture
 // and gives the next; the last one gives the screen its colours.
@@ -24,7 +24,9 @@
 import * as THREE from "three/webgpu";
 import { abs, atan, cos, exp, float, length, max, mix, mod, round, sin, step, texture, uniform, uv, vec2, vec4 } from "three/tsl";
 import BloomNode from "three/examples/jsm/tsl/display/BloomNode.js";
-import type { Lit } from "./draw.ts";
+import type { Lit, SceneDrawing } from "./draw.ts";
+import { boxOn, createLayers, picture, type Box } from "./layers.ts";
+export type { Box } from "./layers.ts";
 import { effectProperties, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 
 type Vec2 = THREE.Node<"vec2">;
@@ -114,11 +116,11 @@ export function effectsNow(definition: EntityDefinition, values: Readonly<Record
 
 export interface Picture {
   /**
-   * Draw `stage`, and do `effects` to it in order, on the screen. `dt` is the
+   * Draw `stage`, which holds `drawing`, and do `effects` to it in order, on the screen. `dt` is the
    * seconds of the scene since the last time: 0 (paused) leaves what an effect
    * remembers as it was. `still`: nothing in the scene has moved since.
    */
-  render(stage: THREE.Scene, camera: THREE.OrthographicCamera, effects: readonly EffectNow[], lit: Lit, dt?: number, still?: boolean): void;
+  render(stage: THREE.Scene, camera: THREE.OrthographicCamera, effects: readonly EffectNow[], drawing: Pick<SceneDrawing, "lit" | "ops">, dt?: number, still?: boolean): void;
   /** Whether something remembered would still be seen to change, though the scene is still. */
   readonly fading: boolean;
   dispose(): void;
@@ -185,9 +187,6 @@ class Glow extends BloomNode {
 const BRIGHTEST = 4;
 const UNSEEN = 1 / 255 / 12.92;
 
-/** Left, top, right and bottom, in whole pixels of the picture, y down. */
-export type Box = readonly [number, number, number, number];
-
 /** How many pictures a browser may show in turn on one canvas: each may still hold what was drawn on it that many frames ago. */
 const SCREENS = 4;
 
@@ -206,11 +205,10 @@ export function covering(turns: number): (box: Box) => Box {
   };
 }
 
-const picture = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
-
 export function createPicture(renderer: THREE.WebGPURenderer): Picture {
   // Two pictures, turn about: each pass reads one and draws the other.
   const pictures = [picture(), picture()] as const;
+  const layers = createLayers(renderer);
   const corner = uniform(new THREE.Vector2());
   const size = uniform(new THREE.Vector2(1, 1));
   const seconds = uniform(0) as Uniform;
@@ -274,7 +272,8 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
       const passes = kinds.map((kind, i) => passOf(kind, pictures[i % 2]!));
       const quads = passes.slice(0, -1).map((pass) => quadOf(pass.output));
       // The page's own background is black: the last picture covers the screen.
-      const last = new THREE.RenderPipeline(renderer, vec4(passes.at(-1)!.output.rgb, 1));
+      // With no effect to do, a scene with something blended in it is shown as it was drawn.
+      const last = new THREE.RenderPipeline(renderer, vec4((passes.at(-1)?.output ?? texture(pictures[0].texture)).rgb, 1));
       chains.set(key, (chain = { passes, quads, last }));
     }
     return chain;
@@ -300,20 +299,14 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
   };
 
   return {
-    render(stage, camera, effects, lit, dt = 0, still = false) {
+    render(stage, camera, effects, { lit, ops }, dt = 0, still = false) {
       // One not done now has nothing to remember when it is done again.
       for (const name of [...memories.keys()]) if (!effects.some((effect) => effect.name === name)) forget(name);
       const [width, height] = [camera.right - camera.left, camera.top - camera.bottom];
       renderer.getDrawingBufferSize(pixels);
       const ratio = renderer.getPixelRatio();
       /** A box as a rectangle of the picture's pixels, y down, whole pixels and two to spare. */
-      const box = (a: Lit): Box => {
-        const x0 = Math.max(0, Math.floor(((a.left - camera.left) / width) * pixels.x) - 2);
-        const x1 = Math.min(pixels.x, Math.ceil(((a.right - camera.left) / width) * pixels.x) + 2);
-        const y0 = Math.max(0, Math.floor(((camera.top - a.top) / height) * pixels.y) - 2);
-        const y1 = Math.min(pixels.y, Math.ceil(((camera.top - a.bottom) / height) * pixels.y) + 2);
-        return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : [0, 0, 1, 1];
-      };
+      const box = (a: Lit): Box => boxOn(camera, pixels.x, pixels.y, a);
       const onScreen = ([left, top, right, bottom]: Box) => {
         renderer.setScissor(left / ratio, top / ratio, (right - left) / ratio, (bottom - top) / ratio);
         renderer.setScissorTest(true);
@@ -322,13 +315,15 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
       const only = (target: THREE.RenderTarget, a: Lit) => {
         let cover = covers.get(target);
         if (cover === undefined) covers.set(target, (cover = covering(1)));
-        const [left, top, right, bottom] = cover(box(a));
+        const covered = cover(box(a));
+        const [left, top, right, bottom] = covered;
         target.scissor.set(left, top, right - left, bottom - top);
         target.scissorTest = true;
         renderer.setRenderTarget(target);
+        return covered;
       };
       const everywhere: Lit = { left: camera.left, right: camera.right, bottom: camera.bottom, top: camera.top };
-      if (effects.length === 0) {
+      if (effects.length === 0 && ops === undefined) {
         onScreen(coverPlain(coverScreen(box(lit))));
         return renderer.render(stage, camera);
       }
@@ -353,8 +348,13 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
       /** The picture so far, and where it may be lit. */
       let shown: THREE.Texture = pictures[0].texture;
       let seen: Lit = lit;
-      only(pictures[0], lit);
-      renderer.render(stage, camera);
+      const drawnIn = only(pictures[0], lit);
+      if (ops === undefined) renderer.render(stage, camera);
+      else layers.draw(stage, ops, camera, pictures[0], drawnIn);
+      if (effects.length === 0) {
+        onScreen(coverScreen(box(lit)));
+        chain.last.render();
+      }
       let spare = 1;
       chain.passes.forEach((pass, i) => {
         const { name, kind, values, at } = effects[i]!;
@@ -406,6 +406,7 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
     },
     dispose() {
       for (const each of pictures) each.dispose();
+      layers.dispose();
       for (const name of [...memories.keys()]) forget(name);
       for (const chain of chains.values()) {
         for (const quad of chain.quads) (quad.material as THREE.Material).dispose();

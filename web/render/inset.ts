@@ -7,6 +7,7 @@
 
 import * as THREE from "three/webgpu";
 import { drawScene, type Lit } from "./draw.ts";
+import { createLayers, type Layers } from "./layers.ts";
 import { softness } from "./shapes.ts";
 import type { Scene } from "../../src/scene/index.ts";
 
@@ -36,6 +37,7 @@ export function createInset(stage: THREE.Scene): Inset {
   const material = new THREE.MeshBasicNodeMaterial({ map: target.texture, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NoBlending });
   const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
   card.frustumCulled = false;
+  let layers: Layers | undefined;
   // Over every shape.
   card.renderOrder = 1;
   card.visible = false;
@@ -51,7 +53,8 @@ export function createInset(stage: THREE.Scene): Inset {
       const was = softness.value;
       softness.value = canvas.width / width;
       renderer.setRenderTarget(target);
-      renderer.render(own, camera);
+      if (drawing.ops === undefined) renderer.render(own, camera);
+      else (layers ??= createLayers(renderer)).draw(own, drawing.ops, camera, target, [0, 0, width, height]);
       renderer.setRenderTarget(null);
       softness.value = was;
       card.position.set(at.left + at.width / 2, -at.top - at.height / 2, 0);
