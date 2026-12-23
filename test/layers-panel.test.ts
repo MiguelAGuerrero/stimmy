@@ -10,6 +10,7 @@ import { createScene, expandRepeats, layerLook, withLayerLook, type EntityDefini
 import { drawScene, isFiltered, isLaid, type Op } from "../web/render/draw.ts";
 import { beforeGone, clippable, componentOf, grouped, maskable, maskedBy, maskOf, movedLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
 import { dropAt, type LayerRow } from "../web/ui/layers-panel.ts";
+import { nestedIn } from "../web/ui/focus.ts";
 import { restacked, stacked } from "../web/ui/stacking.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
@@ -161,4 +162,14 @@ test("a row dragged goes among those beside it, into a group, or after what goes
   assert.equal(dropAt(rows, 0, 2)!.above, 2);
   const stuck = rows.map((it) => (it.id === "c" ? { ...it, spot: { ...top, index: 2, free: false } } : it));
   assert.equal(dropAt(stuck, 3, 3, 2), undefined);
+});
+
+test("a shape or a group nested in a shape of the entity's own is a level down, in what holds it; a copy's group is not", () => {
+  const definition = {
+    components: { arm: { kind: "free" }, planet: { kind: "disc", parent: "arm" }, sun: { kind: "disc" } },
+    arrangements: { moons: { kind: "disc", count: 2, parent: "planet" }, sky: { kind: "disc", count: 2 } },
+  } as unknown as EntityDefinition;
+  assert.deepEqual(["arm", "planet", "sun", "moons", "sky"].map((name) => nestedIn(definition, name)), [undefined, "arm", undefined, "planet", undefined]);
+  const made = { components: { "sky 1": { kind: "disc", made: "sky" }, dot: { kind: "disc", parent: "sky 1" } } } as unknown as EntityDefinition;
+  assert.equal(nestedIn(made, "dot"), undefined);
 });

@@ -3591,6 +3591,14 @@ Checked: type check, tests, build; on emulated phones upright and on their side,
 - **An eye in the scene's corner** (`#sceneBare`, `setBare` in `web/main.ts`): pressed, the view's pill, the column of actions, Alone and In scene and the Effects switch are gone, and the eye stays, fainter and struck through, to bring them back. What is chosen keeps its handles, and a touch still chooses. Kept on the device, as the mode is.
 - **On a phone's Sounds tab the scene is a preview** (`listening`): a touch chooses nothing, the whole scene is drawn rather than the part chosen alone, and the handles, the column and the switch are away until the Scene tab is back, with what was chosen still chosen. The view's pill stays: the view is still panned and zoomed.
 
+### Step 270: the layer list one level at a time (the owner, of the layer list: "view shouldn't be a long list. It should still follow the scoped view.")
+
+An entity's list showed every shape of its own, those nested in another indented under it: 20 rows in Orbitals, 89 in Mandala. It shows only its own level now, 7 and 4. A shape with shapes or groups nested in it has a `›`, and gone into it lists them front first, each with its eye, bin and grip, over its own values. The trail names every shape on the way (`Orbitals › planet 3 arm › planet 3`), and back, a swipe, a touch on the scene and a bin all follow it (`nestedIn`, `downTo` and `contentsOf` in `web/ui/focus.ts`). A mask is still a row under what it cuts.
+
+Not yet: a nested shape dragged out of the shape it is in.
+
+Checked: type check, tests (one more, in `test/layers-panel.test.ts`), build; on an emulated iPhone 13: Orbitals, Mandala, Garden and Circle gone into and back, a nested row dragged, deleted and undone, a nested shape touched in the scene. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
