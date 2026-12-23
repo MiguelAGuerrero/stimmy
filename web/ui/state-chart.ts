@@ -1070,7 +1070,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const renderPads = () => {
     const several = subject.group === undefined ? [undefined] : subject.copies.map((_, i) => i);
     pads.replaceChildren(el("div", "chart-play scroll-x", ...several.map((i) => {
-      const pad = el("button", "chart-pad", i === undefined ? "" : String(i + 1));
+      const pad = el("button", "chart-pad", i === undefined ? icon("moment") : String(i + 1));
       pad.type = "button";
       pad.dataset.copy = String(i ?? 0);
       pad.setAttribute("aria-label", i === undefined ? "Play it" : `Play copy ${i + 1}`);
