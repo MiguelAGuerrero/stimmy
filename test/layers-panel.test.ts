@@ -1,0 +1,146 @@
+// The Layers panel's edits (web/ui/layer-edits.ts, docs/layers-plan.md), and
+// what clipping, masks, hidden layers and filters are drawn as. What the
+// shaders make of them is checked in a browser, by hand.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as THREE from "three/webgpu";
+import { LIBRARY } from "../src/library/index.ts";
+import { createScene, expandRepeats, layerLook, withLayerLook, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
+import { drawScene, isFiltered, isLaid, type Op } from "../web/render/draw.ts";
+import { beforeGone, clippable, componentOf, grouped, maskable, maskedBy, maskOf, movedLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
+import { restacked, stacked } from "../web/ui/stacking.ts";
+import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
+
+const entity = (rest: Partial<EntityDefinition>): EntityDefinition => expandRepeats({ properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} }, ...rest }, LIBRARY);
+const again = (definition: EntityDefinition) => expandRepeats(definition, LIBRARY);
+const names = (definition: EntityDefinition) => stacked(again(definition), LIBRARY).map((it) => (it.mask === undefined ? it.name : `${it.name}+${it.mask}`));
+const circle = (x: number, more: object = {}) => ({ use: "circle", path: { x, ...more } });
+const THREE_ = entity({ arrangements: { a: circle(0), b: circle(10), c: circle(20) } });
+
+function ops(definition: EntityDefinition): unknown {
+  const drawing = drawScene(new THREE.Scene());
+  const scene: SceneDefinition = { inputs: DEFAULT_INPUTS, entities: { a: { definition: again(definition), racks: [], position: { x: 0, y: 0 } } } };
+  drawing.sync(createScene(scene, LIBRARY));
+  const shape = (all: readonly Op[] | undefined): unknown => all?.map((op) => (isFiltered(op) ? [op.filter, op.opacity, ...(op.mask === undefined ? [] : [op.mask.outside ? "out" : "in"])]
+    : isLaid(op) ? [op.blend, op.opacity, shape(op.ops), ...(op.inside === true ? ["inside"] : []), ...(op.mask === undefined ? [] : [op.mask.outside ? "out" : "in"])] : "mesh"));
+  return shape(drawing.ops);
+}
+
+test("a shape by itself in a scene keeps its own blend and opacity", () => {
+  assert.deepEqual(ops(entity({ arrangements: { a: circle(0), b: circle(10, { blend: "multiply", opacity: 0.5 }) } })), ["mesh", ["multiply", 1, ["mesh"]]]);
+  const b = entity({ arrangements: { b: circle(10, { blend: "multiply", opacity: 0.5 }) } }).components!.b!;
+  assert.equal(b.blend, "multiply");
+  assert.deepEqual(b.properties!.opacity, { rest: 0.5 });
+});
+
+test("a layer clipped to the one beneath is laid inside its picture; hidden, neither it nor what is clipped to it is drawn", () => {
+  const clipped = withClip(THREE_, { key: "b" }, "inside", LIBRARY);
+  assert.deepEqual(ops(clipped), [["normal", 1, ["mesh", ["normal", 1, ["mesh"], "inside"]]], "mesh"]);
+  assert.deepEqual(ops(withClip(THREE_, { key: "b" }, "outside", LIBRARY)), ["mesh", ["normal", 1, ["mesh"], "out"], "mesh"]);
+  assert.deepEqual(ops(withLayerLook(clipped, "a", "hidden", true, LIBRARY)), undefined, "only c is left, one plain mesh");
+  assert.equal(clippable(THREE_, { key: "a" }, LIBRARY), false, "nothing is beneath the first");
+});
+
+test("a filter changes what is beneath it; clipped, only that; masked, only within the mask", () => {
+  const { definition, at } = putBeside(THREE_, { key: "b" }, { use: "contrast" }, "contrast", LIBRARY);
+  assert.deepEqual(names(definition), ["c", "contrast", "b", "a"]);
+  assert.deepEqual(ops(definition), ["mesh", ["adjust", 1], "mesh"]);
+  assert.deepEqual(ops(withClip(definition, at, "inside", LIBRARY)), ["mesh", ["normal", 1, ["mesh", ["adjust", 1]]], "mesh"]);
+  assert.deepEqual(ops(withMask(definition, at, LIBRARY).definition), ["mesh", ["adjust", 1, "in"], "mesh"]);
+  assert.equal(clippable(definition, { key: "c" }, LIBRARY), false, "nor is anything clipped to a filter");
+});
+
+test("a mask is one with what it cuts: not listed, moved with it, and gone when taken off", () => {
+  const masked = withMask(THREE_, { key: "b" }, LIBRARY);
+  assert.deepEqual(names(masked.definition), ["c", "b+mask", "a"]);
+  assert.deepEqual(maskOf(masked.definition, { key: "b" }, LIBRARY)?.key, "mask");
+  assert.deepEqual(maskedBy(masked.definition, { key: "mask" }, LIBRARY)?.key, "b");
+  assert.equal(masked.definition.arrangements!.mask!.path!.x, 10, "where it is");
+  assert.deepEqual(ops(masked.definition), ["mesh", ["normal", 1, ["mesh"], "in"], "mesh"]);
+  assert.equal(maskable(masked.definition, { key: "b" }, LIBRARY), false);
+  assert.equal(clippable(masked.definition, { key: "c" }, LIBRARY), false, "it would be cut by the mask, not the shape");
+  assert.deepEqual(names(restacked(again(masked.definition), "b", 0, LIBRARY)), ["b+mask", "c", "a"]);
+  assert.deepEqual(names(movedLayer(masked.definition, { key: "a" }, undefined, 0, LIBRARY).definition), ["a", "c", "b+mask"]);
+  const off = withoutMask(masked.definition, { key: "b" }, LIBRARY);
+  assert.deepEqual(names(off), ["c", "b", "a"]);
+  assert.equal(layerLook(again(off), "b", "clip", LIBRARY), undefined);
+});
+
+test("a layer moved away from what it was clipped to is whole", () => {
+  const clipped = withClip(THREE_, { key: "b" }, "inside", LIBRARY);
+  const { definition } = movedLayer(clipped, { key: "b" }, undefined, 2, LIBRARY);
+  assert.deepEqual(names(definition), ["c", "a", "b"]);
+  assert.equal(layerLook(again(definition), "b", "clip", LIBRARY), undefined);
+  const base = movedLayer(clipped, { key: "a" }, undefined, 0, LIBRARY).definition;
+  assert.equal(layerLook(again(base), "b", "clip", LIBRARY), undefined, "or the other from under it");
+});
+
+test("a layer grouped, others put in with it and taken out, in their order, each where it was seen", () => {
+  const { definition, at } = grouped(THREE_, { key: "b" }, LIBRARY);
+  assert.deepEqual(names(definition), ["c", "group", "a"]);
+  const group = { group: at.key, inner: [] };
+  assert.equal(componentOf(again(definition), { in: group, key: "b" }, LIBRARY), "group › b (each)");
+  // The group is moved: what goes in goes on being where it was.
+  const away = again({ ...definition, arrangements: { ...definition.arrangements, group: { ...definition.arrangements!.group!, path: { x: 100, scale: 2 } } } });
+  const both = movedLayer(away, { key: "c" }, group, 0, LIBRARY);
+  assert.deepEqual(names(both.definition), ["group", "a"]);
+  const { each } = both.definition.arrangements!.group as { each: Record<string, { path?: { x?: number; scale?: number } }> };
+  assert.deepEqual(Object.keys(each), ["b", "c"], "in front");
+  assert.deepEqual([each.c!.path!.x, each.c!.path!.scale], [-40, 0.5]);
+  const out = movedLayer(again(both.definition), both.at, undefined, 2, LIBRARY).definition;
+  assert.deepEqual(names(out), ["group", "a", "c"]);
+  assert.deepEqual(out.arrangements!.c!.path, { x: 20 });
+  const within = movedLayer(again(both.definition), both.at, group, 1, LIBRARY).definition;
+  assert.deepEqual(Object.keys((within.arrangements!.group as { each: object }).each), ["c", "b"]);
+});
+
+test("a mask goes into a group with what it cuts, and motions follow", () => {
+  const moving = again({ ...THREE_, racks: { beat: { behaviour: "pulse", on: "b", moves: [{ to: "b.radius", from: "value", scale: 1 }] } } } as unknown as EntityDefinition);
+  const { definition } = grouped(withMask(moving, { key: "b" }, LIBRARY).definition, { key: "b" }, LIBRARY);
+  assert.deepEqual(Object.keys((definition.arrangements!.group as { each: object }).each), ["mask", "b"]);
+  assert.deepEqual((definition.racks!.beat as unknown as { on: string; moves: { to: string }[] }), { ...(moving.racks!.beat as object), on: "group › b (each)", moves: [{ to: "group › b (each).radius", from: "value", scale: 1 }] });
+  assert.equal(maskOf(again(definition), { in: { group: "group", inner: [] }, key: "b" }, LIBRARY)?.key, "mask");
+});
+
+test("a whole entity is one picture once it is faint or blended", () => {
+  const faint = entity({ properties: { opacity: { rest: 0.5 } }, exposes: { properties: ["opacity"], events: {} }, components: THREE_.components! });
+  assert.deepEqual(ops(faint), [["normal", 0.5, ["mesh"]]]);
+  assert.deepEqual(ops({ ...THREE_, blend: "difference" }), [["difference", 1, ["mesh"]]]);
+});
+
+test("an edit to a scene whose repeat links from a copy's number goes through", async () => {
+  const { pruned } = await import("../web/ui/compose.ts");
+  const { KALEIDOSCOPE } = await import("../web/scenes/kaleidoscope.ts");
+  const definition = expandRepeats(KALEIDOSCOPE.entities.petals.definition, LIBRARY);
+  assert.equal(pruned(definition, [], LIBRARY).definition, definition);
+});
+
+test("a layer taken away takes its mask, and lets go what was clipped to it", () => {
+  const three = entity({ arrangements: { under: { use: "square" }, over: { use: "circle" } } });
+  const clipped = withClip(three, { key: "over" }, "inside", LIBRARY);
+  const gone = beforeGone(clipped, { key: "under" }, LIBRARY);
+  assert.equal((gone.arrangements!.over as { path?: { clip?: string } }).path?.clip, undefined);
+  const masked = withMask(three, { key: "under" }, LIBRARY).definition;
+  assert.equal(maskOf(beforeGone(masked, { key: "under" }, LIBRARY), { key: "under" }, LIBRARY), undefined);
+});
+
+test("a whole entity faint has an opacity of its own, on its surface once", () => {
+  const faint = withEntityOpacity(withEntityOpacity(THREE_, 0.5), 0.3);
+  assert.equal(faint.properties.opacity!.rest, 0.3);
+  assert.deepEqual(faint.exposes.properties.filter((name) => name === "opacity"), ["opacity"]);
+});
+
+test("hidden with nothing blended, a layer is left out; one only tried on is drawn at rest", () => {
+  const scene = createScene({ inputs: DEFAULT_INPUTS, entities: { a: { definition: THREE_, racks: [], position: { x: 0, y: 0 } } } }, LIBRARY);
+  const drawn = (definition: EntityDefinition) => {
+    const drawing = drawScene(new THREE.Scene());
+    drawing.sync({ ...scene, entities: { a: { ...scene.entities.a!, definition: again(definition) } } });
+    return drawing;
+  };
+  assert.equal(drawn(THREE_).count, 3);
+  assert.equal(drawn(withLayerLook(THREE_, "b", "hidden", true, LIBRARY)).count, 2);
+  const tried = drawn(putBeside(THREE_, { key: "c" }, { use: "vivid" }, "vivid", LIBRARY).definition).ops!.find(isFiltered)!;
+  assert.ok(Object.values(tried.values).every(Number.isFinite));
+  assert.equal(tried.opacity, 1);
+});

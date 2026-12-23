@@ -12,7 +12,7 @@ import { buildPhase, type Drives, type PhaseUse, type Registry } from "../scene/
 import { breathing } from "./racks/index.ts";
 import { ACCUMULATES, BREATHES, DRIVES, EASES, FOLLOWS, HOLD_MEMORY, PULSE, RAMP, SPINS, STATE, SWELL, SWING, TAP_MEMORY, TINT, TREMBLE } from "./expressions/index.ts";
 import { COMPONENTS, PLACE } from "./components.ts";
-import { EFFECTS } from "./effects.ts";
+import { EFFECTS, FILTER_ENTRIES, FILTERS } from "./effects.ts";
 import { ENTRIES } from "./entries.ts";
 import { layOut } from "./flex.ts";
 import { adsr, countWithin, cycle, gate, hold, limitRate, oscillator, ramp, steadyBeat, transition, wobble } from "./presets/index.ts";
@@ -102,8 +102,8 @@ export const LIBRARY: Registry = {
   },
   // In the order an editor offers them.
   expressions: { spins: SPINS, breathes: BREATHES, tremble: TREMBLE, pulse: PULSE, swell: SWELL, drives: DRIVES, swing: SWING, tint: TINT, accumulates: ACCUMULATES, eases: EASES, ramp: RAMP, follows: FOLLOWS, ...TAP_MEMORY, ...HOLD_MEMORY, state: STATE },
-  components: COMPONENTS,
+  components: { ...COMPONENTS, ...FILTERS },
   effects: EFFECTS,
-  entries: ENTRIES,
+  entries: { ...ENTRIES, ...FILTER_ENTRIES },
   place: PLACE,
 };

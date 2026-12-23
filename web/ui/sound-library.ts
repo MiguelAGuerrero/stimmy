@@ -1,4 +1,4 @@
-// Import (the owner, step 250: "You have to import the sounds, whether from
+// Import (the owner, step 251: "You have to import the sounds, whether from
 // the library or from file. If you import from file, it enters the library.
 // Presets are just named groups, so think folders, that you can import as a
 // whole"). The Sounds panel lists the scene's own sounds and nothing else;

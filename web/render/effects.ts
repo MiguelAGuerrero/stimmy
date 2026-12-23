@@ -7,8 +7,7 @@
 // go above 1 (half floats), and each effect in turn reads the last picture
 // and gives the next; the last one gives the screen its colours.
 //
-// One entry a kind (`DRAWN`), named as the library names it
-// (src/library/effects.ts): the numbers its shader takes, and the shader.
+// Each kind's shader, and a pass of it, are in passes.ts.
 //
 // Every pass draws only where something may be lit: the box the scene's
 // shapes are in, grown by what a trail still holds and how far a glow reaches.
@@ -22,18 +21,13 @@
 // look the same at 60 and 120 a second, and stand while the scene is paused.
 
 import * as THREE from "three/webgpu";
-import { abs, atan, cos, exp, float, length, max, mix, mod, round, sin, step, texture, uniform, uv, vec2, vec4 } from "three/tsl";
-import BloomNode from "three/examples/jsm/tsl/display/BloomNode.js";
+import { texture, vec4 } from "three/tsl";
 import type { Lit, SceneDrawing } from "./draw.ts";
 import { boxOn, createLayers, picture, type Box } from "./layers.ts";
+import { BRIGHTEST, createPasses, DRAWN, GLOW_REACH, quadOf, setPass, UNSEEN, type Pass } from "./passes.ts";
 export type { Box } from "./layers.ts";
+export { DRAWN } from "./passes.ts";
 import { effectProperties, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
-
-type Vec2 = THREE.Node<"vec2">;
-type Vec4 = THREE.Node<"vec4">;
-type Read = THREE.TextureNode<"vec4">;
-type Float = THREE.Node<"float">;
-type Uniform = ReturnType<typeof uniform<"float", number>>;
 
 /** An effect to do now: its name on its entity, its kind, its knobs' values, and where its entity's centre is in the scene. */
 export interface EffectNow {
@@ -42,66 +36,6 @@ export interface EffectNow {
   readonly values: Readonly<Record<string, number>>;
   readonly at: { readonly x: number; readonly y: number };
 }
-
-/** What a kind's shader is given. Points are in the scene's units, y up, as the camera sees them. */
-interface Given {
-  /** The point this pixel shows. */
-  readonly here: Vec2;
-  /** The picture at a point: black and clear beyond its edge. */
-  readonly pictureAt: (point: Vec2) => Vec4;
-  /** The picture, for a node of three's that reads one. */
-  readonly picture: Vec4;
-  readonly knobs: Readonly<Record<string, Uniform>>;
-  /** Where the entity's centre is. */
-  readonly centre: Vec2;
-  /** Seconds since the last picture. */
-  readonly dt: Uniform;
-}
-
-/** A kind with a memory: a picture of its own, drawn again each time from the last one. */
-interface Kept {
-  /** What it remembers now. `lastAt` is what it remembered, black beyond its edge; `keep`, the share left of it. */
-  readonly draw: (given: Given & { readonly lastAt: (point: Vec2) => Vec4; readonly keep: Uniform }) => Vec4;
-  /** The share of the last memory left after `dt` seconds. */
-  readonly keep: (values: Readonly<Record<string, number>>, dt: number) => number;
-}
-
-interface Drawn {
-  readonly kept?: Kept;
-  /** The picture it gives; `kept` is what it remembers here. */
-  readonly output: (given: Given & { readonly kept: Vec4; readonly glow: (strength: Float, spread: Float, threshold: Float) => Vec4 }) => Vec4;
-}
-
-/** How each kind is drawn. */
-export const DRAWN: Readonly<Record<string, Drawn>> = {
-  kaleidoscope: {
-    output({ here, pictureAt, knobs }) {
-      // Each pixel's angle, folded back into half a wedge: the other half is its mirror, so wedges meet without a
-      // seam. The half it is folded into is shown where it is, so a shape in it is still under the finger.
-      const down = vec2(1, -1);
-      const centre = vec2(knobs.x!, knobs.y!).mul(down);
-      const from = here.sub(centre).mul(down);
-      const half = float(Math.PI).div(max(round(knobs.folds!), 1));
-      const turn = knobs.angle!.mul(Math.PI / 180);
-      const folded = abs(mod(atan(from.y, from.x).sub(turn).add(half), half.mul(2)).sub(half)).add(turn);
-      const source = vec2(cos(folded), sin(folded)).mul(length(from).div(max(knobs.zoom!, 0.001))).mul(down).add(centre);
-      return mix(pictureAt(here), pictureAt(source), knobs.mix!) as unknown as Vec4;
-    },
-  },
-  trails: {
-    kept: {
-      // The brighter of what is there now and what was, faded, and carried out from the centre (or in) by the drift.
-      draw: ({ here, pictureAt, lastAt, keep, knobs, centre, dt }) =>
-        max(pictureAt(here), lastAt(here.sub(centre).div(exp(knobs.drift!.mul(dt))).add(centre) as unknown as Vec2).mul(keep)) as unknown as Vec4,
-      // Half gone every `length` seconds, however many pictures were drawn in them.
-      keep: (values, dt) => 0.5 ** (dt / Math.max(values.length!, 0.001)),
-    },
-    output: ({ here, pictureAt, kept, knobs }) => mix(pictureAt(here), kept, knobs.mix!) as unknown as Vec4,
-  },
-  bloom: {
-    output: ({ here, pictureAt, glow, knobs }) => pictureAt(here).add(glow(knobs.amount!.mul(knobs.mix!) as unknown as Float, knobs.spread!, knobs.threshold!)) as unknown as Vec4,
-  },
-};
 
 /** The effects of `definition` that show, in order, from its exposed `values`: one switched off, or whose mix is 0, is left out. */
 export function effectsNow(definition: EntityDefinition, values: Readonly<Record<string, number>>, at: EffectNow["at"], registry: Registry): EffectNow[] {
@@ -124,21 +58,6 @@ export interface Picture {
   /** Whether something remembered would still be seen to change, though the scene is still. */
   readonly fading: boolean;
   dispose(): void;
-}
-
-/** One effect's pass: its knobs, and the picture it gives. */
-interface Pass {
-  /** The picture it reads. */
-  readonly source: { value: THREE.Texture };
-  readonly knobs: Readonly<Record<string, Uniform>>;
-  readonly centre: { readonly value: THREE.Vector2 };
-  readonly keep: Uniform;
-  /** Draws what it remembers, from what it did. */
-  readonly remember?: THREE.QuadMesh;
-  readonly last: { value: THREE.Texture };
-  readonly now: { value: THREE.Texture };
-  readonly blooms: readonly Glow[];
-  readonly output: Vec4;
 }
 
 /** The passes for one list of kinds, kept once made: a mix going to 0 and back compiles nothing again. */
@@ -165,28 +84,6 @@ interface Memory {
 const nowhere = (): Lit => ({ left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity });
 const both = (a: Lit, b: Lit): Lit => ({ left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), bottom: Math.min(a.bottom, b.bottom), top: Math.max(a.top, b.top) });
 const wider = (a: Lit, by: number): Lit => ({ left: a.left - by, right: a.right + by, bottom: a.bottom - by, top: a.top + by });
-/** How far, in points of the screen, bloom's widest blur can be seen. */
-const GLOW_REACH = 420;
-
-/** Pixels a point the glow is blurred at. A blur has no detail to lose, and at half it is a quarter of the pixels. */
-const GLOW_PIXELS = 0.5;
-
-/**
- * three's bloom, made for one pixel a point: at fewer, each of its blurs
- * reaches as many fewer pixels, so the glow is as wide on the screen.
- */
-class Glow extends BloomNode {
-  // Not in three's types: BloomNode.js makes each of its five blurs here.
-  _getSeparableBlurMaterial(context: unknown, reach: number): THREE.NodeMaterial {
-    const made = (BloomNode.prototype as unknown as { _getSeparableBlurMaterial(context: unknown, reach: number): THREE.NodeMaterial })._getSeparableBlurMaterial;
-    return made.call(this, context, reach * GLOW_PIXELS);
-  }
-}
-
-/** The most light a picture is taken to hold, and the least that is seen: under one step of 8 bits, in linear light. */
-const BRIGHTEST = 4;
-const UNSEEN = 1 / 255 / 12.92;
-
 /** How many pictures a browser may show in turn on one canvas: each may still hold what was drawn on it that many frames ago. */
 const SCREENS = 4;
 
@@ -208,10 +105,8 @@ export function covering(turns: number): (box: Box) => Box {
 export function createPicture(renderer: THREE.WebGPURenderer): Picture {
   // Two pictures, turn about: each pass reads one and draws the other.
   const pictures = [picture(), picture()] as const;
+  const { corner, size, seconds, passOf } = createPasses();
   const layers = createLayers(renderer);
-  const corner = uniform(new THREE.Vector2());
-  const size = uniform(new THREE.Vector2(1, 1));
-  const seconds = uniform(0) as Uniform;
   const chains = new Map<string, Chain>();
   /** Kept by the effect's name, not in its pass: another effect coming or going leaves the trails there. */
   const memories = new Map<string, Memory>();
@@ -222,54 +117,11 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
   /** With no effect, three draws the scene into a picture of its own, then copies that to the screen. */
   const coverPlain = covering(1);
 
-  const quadOf = (output: Vec4) => {
-    const material = new THREE.NodeMaterial();
-    material.fragmentNode = output;
-    material.depthTest = material.depthWrite = false;
-    return new THREE.QuadMesh(material);
-  };
-  // From a picture's top left, y down, to the scene's units, y up.
-  const here = corner.add(vec2(uv().x, uv().y.oneMinus()).mul(size)) as unknown as Vec2;
-  const at = (from: Read) => (point: Vec2) => {
-    const share = point.sub(corner).div(size);
-    const place = vec2(share.x, share.y.oneMinus());
-    const within = step(0, place.x).mul(step(place.x, 1)).mul(step(0, place.y)).mul(step(place.y, 1));
-    return from.sample(place).mul(within) as unknown as Vec4;
-  };
-
-  const passOf = (kind: string, from: THREE.RenderTarget): Pass => {
-    const draw = Object.hasOwn(DRAWN, kind) ? DRAWN[kind] : undefined;
-    if (draw === undefined) throw new Error(`no effect is drawn as "${kind}"`);
-    const knobs: Record<string, Uniform> = new Proxy({} as Record<string, Uniform>, {
-      get: (all, name) => (typeof name === "string" ? (all[name] ??= uniform(0) as Uniform) : undefined),
-    });
-    const centre = uniform(new THREE.Vector2());
-    const keep = uniform(0) as Uniform;
-    const source: Read = texture(from.texture);
-    // Which of its memory's two pictures each reads is set as it is drawn.
-    const last: Read = texture(from.texture);
-    const now: Read = texture(from.texture);
-    const blooms: Glow[] = [];
-    const given: Given = { here, pictureAt: at(source), picture: source as unknown as Vec4, knobs, centre: centre as unknown as Vec2, dt: seconds };
-    const glow = (strength: Float, spread: Float, threshold: Float) => {
-      const node = new Glow(given.picture, strength as unknown as number, spread as unknown as number, threshold as unknown as number);
-      // Eased in over the threshold, so a shape brightening past it does not pop.
-      node.smoothWidth.value = 0.2;
-      blooms.push(node);
-      return node as unknown as Vec4;
-    };
-    const output = draw.output({ ...given, kept: now as unknown as Vec4, glow });
-    return {
-      source, knobs, centre, keep, last, now, blooms, output,
-      ...(draw.kept === undefined ? {} : { remember: quadOf(draw.kept.draw({ ...given, lastAt: at(last), keep })) }),
-    };
-  };
-
   const chainOf = (kinds: readonly string[]): Chain => {
     const key = kinds.join(" ");
     let chain = chains.get(key);
     if (chain === undefined) {
-      const passes = kinds.map((kind, i) => passOf(kind, pictures[i % 2]!));
+      const passes = kinds.map((kind, i) => passOf(kind, pictures[i % 2]!.texture));
       const quads = passes.slice(0, -1).map((pass) => quadOf(pass.output));
       // The page's own background is black: the last picture covers the screen.
       // With no effect to do, a scene with something blended in it is shown as it was drawn.
@@ -335,22 +187,13 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
       size.value.set(width, height);
       seconds.value = dt;
       const chain = chainOf(effects.map((effect) => effect.kind));
-      chain.passes.forEach(({ knobs, centre, blooms }, i) => {
-        const { values, at } = effects[i]!;
-        for (const name in values) knobs[name]!.value = values[name]!;
-        // Placed in the frame of what carries it.
-        if ("x" in values) knobs.x!.value = values.x! + at.x;
-        if ("y" in values) knobs.y!.value = values.y! + at.y;
-        centre.value.set(at.x, -at.y);
-        // As wide on any screen: blurred at so many pixels a point.
-        for (const node of blooms) node.setResolutionScale(GLOW_PIXELS / renderer.getPixelRatio());
-      });
+      chain.passes.forEach((pass, i) => setPass(pass, effects[i]!.values, effects[i]!.at, ratio));
       /** The picture so far, and where it may be lit. */
       let shown: THREE.Texture = pictures[0].texture;
       let seen: Lit = lit;
       const drawnIn = only(pictures[0], lit);
       if (ops === undefined) renderer.render(stage, camera);
-      else layers.draw(stage, ops, camera, pictures[0], drawnIn);
+      else layers.draw(stage, ops, camera, pictures[0], drawnIn, dt, ratio, still);
       if (effects.length === 0) {
         onScreen(coverScreen(box(lit)));
         chain.last.render();
@@ -402,7 +245,7 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
     },
     get fading() {
       for (const memory of memories.values()) if (memory.left > UNSEEN) return true;
-      return false;
+      return layers.fading;
     },
     dispose() {
       for (const each of pictures) each.dispose();

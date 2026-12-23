@@ -13,6 +13,9 @@ export interface CanvasAction {
   readonly run: () => void;
   /** Its choices are open. */
   readonly on?: boolean;
+  /** It is so of what is chosen. */
+  readonly pressed?: boolean;
+  readonly disabled?: boolean;
   readonly danger?: true;
 }
 
@@ -47,6 +50,8 @@ export function canvasActions(): CanvasActions {
         const b = el("button", `canvas-action${action.danger === true ? " danger" : ""}`, icon(action.icon));
         b.type = "button";
         b.title = b.ariaLabel = action.name;
+        if (action.pressed !== undefined) b.setAttribute("aria-pressed", String(action.pressed));
+        b.disabled = action.disabled === true;
         if (action.on !== undefined) b.setAttribute("aria-expanded", String(action.on));
         b.addEventListener("click", action.run);
         return b;

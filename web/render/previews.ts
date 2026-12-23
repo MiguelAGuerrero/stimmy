@@ -17,6 +17,8 @@ export interface Preview {
   readonly canvas: HTMLCanvasElement;
   /** The scene as this one has it, from the scene as it is. */
   readonly scene: (now: Scene) => Scene;
+  /** Of one entity by itself, these of its components; the whole scene without it. */
+  readonly only?: { readonly entity: string; readonly components: ReadonlySet<string> };
 }
 
 export interface Previews {
@@ -58,7 +60,8 @@ export function createPreviews(): Previews {
       if (at !== undefined) frame = at;
       next = 0;
       left = all.length;
-      for (const { canvas } of all) [canvas.width, canvas.height] = [WIDTH, HEIGHT];
+      // Set only once: setting a size clears what is on it.
+      for (const { canvas } of all) if (canvas.width !== WIDTH) [canvas.width, canvas.height] = [WIDTH, HEIGHT];
     },
     tick(renderer, scene, shown, moved) {
       if (all.length === 0) return;
@@ -71,10 +74,10 @@ export function createPreviews(): Previews {
       if (made?.renderer !== renderer) made = make(renderer);
       left--;
       const { layers, drawn, shown: target, quad } = made;
-      const { canvas, scene: changed } = all[next]!;
+      const { canvas, scene: changed, only } = all[next]!;
       const own = (drawings[next] ??= ((stage) => ({ stage, drawing: drawScene(stage) }))(new THREE.Scene()));
       next = (next + 1) % all.length;
-      own.drawing.sync(changed(scene), shown);
+      own.drawing.sync(changed(scene), only === undefined ? shown : (entity) => entity === only.entity, only?.components);
       [camera.left, camera.right, camera.top, camera.bottom] = [frame.left, frame.left + frame.width, -frame.top, -frame.top - frame.height];
       camera.updateProjectionMatrix();
       const was = softness.value;

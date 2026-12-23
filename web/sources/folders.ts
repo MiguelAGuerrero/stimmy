@@ -1,4 +1,4 @@
-// The library's folders (the owner, step 250: "Presets are just named groups,
+// The library's folders (the owner, step 251: "Presets are just named groups,
 // so think folders, that you can import as a whole"): a name and the sounds
 // in it. A folder points at sounds by id, so one sound can be in many, and
 // deleting a folder never deletes a sound. The presets' folders are defined
@@ -6,7 +6,7 @@
 // the first time one is heard or imported; the person's are made from what a
 // scene has. A scene's own sounds (web/scenes/sounds.ts) are listed the same way.
 //
-// Until step 250 a folder was a kit, which loaded a scene and a tempo too:
+// Until step 251 a folder was a kit, which loaded a scene and a tempo too:
 // one kept then is read as a folder of its sounds.
 //
 // Pure: no storage, no audio. The library shows them (web/ui/sound-library.ts).

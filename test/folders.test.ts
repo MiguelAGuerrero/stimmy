@@ -30,7 +30,7 @@ test("every preset exists, at a tempo it can be baked at", () => {
   }
 });
 
-test("a folder read from storage is made safe, and a kit kept before step 250 is a folder of its sounds", () => {
+test("a folder read from storage is made safe, and a kit kept before step 251 is a folder of its sounds", () => {
   assert.equal(checkFolder(null), undefined);
   assert.equal(checkFolder({ id: "x", name: "X" }), undefined);
   const kit = { id: "x", name: "X", scene: "circle", tempo: 90, pad: [{ sound: "a", starts: true }, { sound: "a" }, { sound: 3 }, null], added: 4 };
