@@ -24,7 +24,8 @@ import { decorateIcons, icon } from "./ui/icons.ts";
 import { withReach } from "./ui/reach.ts";
 import { heightAt, topsOf, type Tops } from "./ui/slot-tops.ts";
 import { movedPoint, VALUES, withGiven } from "./ui/slots.ts";
-import { HOLD_AFTER, attachGestures } from "./ui/gestures.ts";
+import { HOLD_AFTER, attachGestures, startDrag } from "./ui/gestures.ts";
+import { attachSurfaces } from "./ui/surfaces.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { attachTransport, clock } from "./ui/transport.ts";
@@ -53,9 +54,10 @@ import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } fr
 import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
-import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
+import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
 import { voiceView } from "./ui/voice-view.ts";
-import { createVoiceTouch, voiceKey } from "./voice-touch.ts";
+import { createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
+import type { Slot, Touch } from "./sources/voice.ts";
 import { createPlayedVoices } from "./audio/played.ts";
 import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
@@ -94,6 +96,8 @@ for (const type of ["gesturestart", "gesturechange", "gestureend"]) document.add
 document.addEventListener("touchmove", (event) => {
   if (event.touches.length > 1) event.preventDefault();
 }, { passive: false });
+
+attachSurfaces();
 
 // The page itself never scrolls: its panels do. iOS scrolls it anyway to show
 // a field above the keyboard, and can leave it scrolled when the keyboard
@@ -1214,11 +1218,16 @@ function editVoices(edit: { readonly definition: EntityDefinition; readonly rack
   if (refused !== undefined) say(refused);
   return refused === undefined;
 }
-/** A voice added on `target` of the chosen entity, and what it is on moved by it: its name. */
+/** A voice on `target` of the chosen entity, and what it is on moved by it: its name. It has one: where there is one already, that one, given the sound. */
 function addVoice(target: string | undefined, sound: string | undefined): string | undefined {
   const live = world.entities[selected]!;
+  const has = voiceOn(live.definition, target);
+  if (has !== undefined) {
+    if (sound !== undefined) voiceSound(has, sound);
+    return has;
+  }
   const { tap, hold, drag } = BINDINGS.touch;
-  const made = withVoice(live.definition, live.racks, target, sound, [tap, hold, ...(drag === undefined ? [] : givenBy(drag))]);
+  const made = withVoice(live.definition, live.racks, target, sound, [tap, hold, ...(drag === undefined ? [] : givenBy(drag))], LIBRARY);
   if (!editVoices(made)) return undefined;
   say(`${made.name} added`);
   return made.name;
@@ -1230,6 +1239,65 @@ function voiceSound(voice: string, sound: string | undefined): void {
   if (play === undefined) return;
   const { sound: _was, ...rest } = play;
   editVoices({ definition: withPlay(definition, voice, sound === undefined ? rest : { ...rest, sound }), racks });
+}
+/** A voice played in Edit, from its view or on what it is on. */
+function pressVoice(key: string, touch: Touch | undefined, alone?: Slot): void {
+  if (touch !== undefined || alone !== undefined) {
+    player.unlock();
+    if (transport.paused) transport.setPaused(false);
+  }
+  voiceTouch.press(key, touch, alone);
+  needsDraw = true;
+}
+/** A finger on what the open Voice view is of, in the scene: it plays that voice, until it lifts, wherever it goes. Whether it landed there. */
+function playVoiceAt(event: PointerEvent): boolean {
+  const at = focusBar?.voice;
+  const live = world.entities[selected];
+  if (at === undefined || live === undefined || event.button !== 0) return false;
+  const voice = at.voice ?? voiceOn(live.definition, at.on);
+  const play = voice === undefined ? undefined : playOf(live.definition, voice);
+  if (play === undefined) return false;
+  const box = canvas.getBoundingClientRect();
+  const [scale, centre, placed] = [viewScale(), origin(), world.placed[selected]!];
+  const values = exposedValues(live.entity, live.state);
+  const whole = Math.max(1, reachNow(selected));
+  const on = play.on === undefined ? { x: 0, y: 0, reach: whole, from: (x: number, y: number) => Math.hypot(x, y) - whole } : targetIn(live.definition, play.on, layout(live.definition, values, LIBRARY));
+  if (on === undefined) return false;
+  const middle = { x: box.left + centre.x + (placed.x + on.x) * scale, y: box.top + centre.y + (placed.y + on.y) * scale };
+  if (on.from((event.clientX - middle.x) / scale + on.x, (event.clientY - middle.y) / scale + on.y) * scale > 12) return false;
+  const key = voiceKey(selected, voice!);
+  const far = Math.max(1, on.reach * scale);
+  const share = (v: number) => Math.min(1, Math.max(-1, v / far));
+  let touch: Touch = { strength: 1, across: share(event.clientX - middle.x), up: share(middle.y - event.clientY), speed: 0 };
+  const finger = startDrag({ ...middle, across: far, up: far }, event.clientX, event.clientY, event.timeStamp / 1000, (way) => pressVoice(key, (touch = { ...touch, ...way })));
+  pressVoice(key, touch);
+  const move = (e: PointerEvent) => void (e.pointerId === event.pointerId && finger.move(e.clientX, e.clientY, e.timeStamp / 1000));
+  const up = (e?: Event) => {
+    if (e instanceof PointerEvent && e.pointerId !== event.pointerId) return;
+    finger.end();
+    window.removeEventListener("pointermove", move);
+    for (const type of ["pointerup", "pointercancel", "blur"]) window.removeEventListener(type, up);
+    pressVoice(key, undefined);
+  };
+  window.addEventListener("pointermove", move);
+  for (const type of ["pointerup", "pointercancel", "blur"]) window.addEventListener(type, up);
+  return true;
+}
+/** Take voices away, as one edit. */
+function removeVoices(entity: string, names: readonly string[]): string | undefined {
+  const last = names.at(-1)!;
+  const live = world.entities[entity]!;
+  const before = { definition: live.definition, racks: [...live.racks] };
+  let left: { definition: EntityDefinition; racks: readonly string[] } = before;
+  try {
+    for (const name of names) left = withoutComponent(left.definition, left.racks, name, LIBRARY);
+    rebuild(entity, { definition: left.definition, racks: [...left.racks] });
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  history.last = 0;
+  say(`${last} removed`, [{ label: "Undo", run: () => undo(entity, before) }]);
+  return undefined;
 }
 /** The view of a voice of the chosen entity: `named`, or the one on `target`, or what to choose where there is none. */
 function voiceOfChosen(target: string | undefined, named: string | undefined): HTMLElement {
@@ -1244,7 +1312,7 @@ function voiceOfChosen(target: string | undefined, named: string | undefined): H
     key,
     play,
     // The scene's own first, then the rest of the library.
-    sounds: [...own, ...all.filter((sound) => !own.includes(sound) && !own.some(({ id }) => id === sound.id))],
+    sounds: { scene: own, library: all.filter((sound) => !own.some(({ id }) => id === sound.id)) },
     choose: (sound) => void (voice === undefined ? addVoice(target, sound) : voiceSound(voice, sound)),
     import: () => {
       bringingFor = { entity, target, voice, had: own.map(({ id }) => id) };
@@ -1252,20 +1320,15 @@ function voiceOfChosen(target: string | undefined, named: string | undefined): H
       sounds?.bring("import", true);
     },
     remove: () => {
-      const refused = voice === undefined ? undefined : removeComponent(entity, voice);
+      // All that is on it: none is left behind it, unseen.
+      const all = named === undefined ? voicesOn(now().definition, target) : [voice!];
+      const refused = voice === undefined ? undefined : removeVoices(entity, all);
       if (refused !== undefined) say(refused);
     },
     set: (next) => void (voice !== undefined && editVoices({ definition: withPlay(now().definition, voice, next), racks: now().racks })),
     loaded: () => (play === undefined ? undefined : playedVoices.loaded(play.sound, exposedValues(now().entity, now().state)[`${voice}.wave`])),
     period: () => metronome.settings.period!.value,
-    press: (touch) => {
-      if (touch !== undefined) {
-        player.unlock();
-        if (transport.paused) transport.setPaused(false);
-      }
-      voiceTouch.press(key, touch);
-      needsDraw = true;
-    },
+    press: (touch, alone) => pressVoice(key, touch, alone),
     trace: () => playedVoices.trace(key),
   });
 }
@@ -3387,6 +3450,12 @@ function placeFocus(): void {
 // In Edit a touch in the scene chooses (docs/mockups/focus-edit.html): a group's copy chooses its group, a
 // second touch in it the copy; a thing of its own, that thing; nothing, nothing. Playing is Play's.
 sceneView.addEventListener("pointerdown", (event) => {
+  // Over a shape's outline too, which is dragged in its other views.
+  if (shell.mode === "edit" && !panning && !listening() && !previewed() && pickControl?.on !== true && event.target instanceof Element && (event.target === canvas || guideMark.contains(event.target)) && playVoiceAt(event)) {
+    event.stopPropagation();
+    event.preventDefault();
+    return;
+  }
   if (shell.mode !== "edit" || panning || listening() || event.target !== canvas || pickControl?.on === true || focusBar === undefined) return;
   event.stopPropagation();
   event.preventDefault();

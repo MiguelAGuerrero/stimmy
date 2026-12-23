@@ -1,16 +1,21 @@
 // A voice's view (docs/voices-plan.md), one of a shape's or a voice's own:
 //
-//   sounds       what it plays: none, a tone, the scene's sounds, Import
+//   sound        what it plays, one of them: none, a tone, a sound of the
+//                scene's or the library's; Import; and a bin
 //   behaviours   what a touch plays, as cards drawn from the steps they make
-//   the pad      held and slid over, it is played here as the shape is in
-//                Play; it shows the steps as they sound
+//   the pad      held and slid over, it is played here as the shape is, in
+//                Play and in the scene over this view; it shows the steps as
+//                they sound, and where the touch is
 //   slots        what each part of a touch plays: how, and on which stretch
 //   bends        what the rest of the touch does to them
+//   the tries    always in view: a tap, a hold, a drag and a flick made for
+//                the person, and each part of a touch by itself. A behaviour
+//                chosen is heard at once, by the last of them.
 //
 // Its loudness, pitch and brightness are values like any other, in its Sound view.
 
 import type { Loaded } from "../audio/played.ts";
-import { BEHAVIOURS, BEND_LABELS, BENDS, behaviourOf, BENT, BENT_LABELS, HOWS, MOST_PULLS, sketch, SKETCHED, SLOT_LABELS, SLOTS, SPOT_LABELS, SPOTS, type Behaviour, type Bend, type Bent, type Play, type Pull, type Slot, type Spot, type Touch, type VoiceStep } from "../sources/voice.ts";
+import { BEHAVIOURS, BEND_LABELS, BENDS, behaviourOf, BENT, BENT_LABELS, gestureAt, GESTURES, HOWS, MOST_PULLS, PART_GESTURES, sketch, SKETCHED, slotAlone, SLOT_LABELS, SLOTS, SPOT_LABELS, SPOTS, type Behaviour, type Bend, type Bent, type Gesture, type Play, type Pull, type Slot, type Spot, type Touch, type VoiceStep } from "../sources/voice.ts";
 import { phaseAt } from "../sources/phases.ts";
 import { el } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
@@ -20,7 +25,7 @@ export interface VoiceViewHooks {
   readonly key: string;
   /** What it plays; undefined where there is no voice yet. */
   readonly play: Play | undefined;
-  readonly sounds: readonly { readonly id: string; readonly name: string }[];
+  readonly sounds: Readonly<Record<"scene" | "library", readonly { readonly id: string; readonly name: string }[]>>;
   /** A sound was chosen: undefined, a tone. Where there is no voice, one is added. */
   readonly choose: (sound: string | undefined) => void;
   readonly import: () => void;
@@ -30,8 +35,8 @@ export interface VoiceViewHooks {
   /** The sound it plays, once it is read. */
   readonly loaded: () => Loaded | undefined;
   readonly period: () => number;
-  /** Played on the pad: where the finger is, or let go. */
-  readonly press: (touch: Touch | undefined) => void;
+  /** Played: where the finger is, or let go; or one part of it alone (at rest, without a touch). */
+  readonly press: (touch: Touch | undefined, alone?: Slot) => void;
   readonly trace: () => { readonly steps: readonly VoiceStep[]; readonly now: number };
 }
 
@@ -40,6 +45,12 @@ const SPOT_COLOURS: Record<Spot, string> = { windup: "#ffd35a", attack: "#ff8c9a
 const SHOWN = 3;
 /** What the view is on that is not the voice's data: the slot worked on, by nothing else than where the person left it. */
 let slotNow: Slot = "touch";
+/** The gesture last tried, the one a chosen behaviour is heard by; and whether what is being chosen is to be heard. */
+let triedLast: keyof typeof GESTURES = "Across";
+let toHear = false;
+/** The view whose touch the voice is under, so that one taken off the page lets go of its own alone. */
+let playedBy: HTMLElement | undefined;
+const TRY_ICONS: Record<keyof typeof GESTURES, IconName> = { Tap: "moment", Hold: "span", Across: "direction", Up: "direction", Flick: "swell" };
 /** Where each row was swiped to, by voice, so an edit does not send it back to its start. */
 const swiped = new Map<string, number>();
 
@@ -102,15 +113,38 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
     return b;
   };
 
+  /** Make an edit, and hear what it made: the view is made anew by it. */
+  const heard = (run: () => void) => {
+    toHear = true;
+    run();
+    toHear = false;
+  };
+
   // ---- What it plays ----
-  const missing = play?.sound !== undefined && !hooks.sounds.some(({ id }) => id === play.sound);
-  box.append(row("Sound", "voice-sounds", [
-    chip("None", play === undefined, () => play !== undefined && hooks.remove()),
-    chip("Tone", play !== undefined && play.sound === undefined, () => hooks.choose(undefined), "voice"),
-    ...(missing ? [chip("Missing", true, () => {}, "sound")] : []),
-    ...hooks.sounds.map(({ id, name }) => chip(name, play?.sound === id, () => hooks.choose(id), "sound")),
-    chip("Import", false, hooks.import, "import"),
-  ]));
+  const missing = play?.sound !== undefined && ![...hooks.sounds.scene, ...hooks.sounds.library].some(({ id }) => id === play.sound);
+  const TONE = "tone";
+  const sound = el("select", "");
+  sound.setAttribute("aria-label", "Sound");
+  const now = play === undefined ? "" : play.sound === undefined ? TONE : `:${play.sound}`;
+  const option = (name: string, value: string) => new Option(name, value, false, value === now);
+  const options = (label: string, all: readonly { readonly id: string; readonly name: string }[]) => {
+    const group = el("optgroup", "", ...all.map(({ id, name }) => option(name, `:${id}`)));
+    group.label = label;
+    return all.length === 0 ? [] : [group];
+  };
+  sound.append(option("None", ""), option("Tone", TONE), ...(missing ? [option("Missing", now)] : []), ...options("Scene", hooks.sounds.scene), ...options("Library", hooks.sounds.library));
+  sound.addEventListener("change", () => {
+    if (sound.value === "") return hooks.remove();
+    heard(() => hooks.choose(sound.value === TONE ? undefined : sound.value.slice(1)));
+  });
+  const does = (label: string, face: IconName, run: () => void) => {
+    const b = el("button", "voice-more", icon(face));
+    b.type = "button";
+    b.title = b.ariaLabel = label;
+    b.addEventListener("click", run);
+    return b;
+  };
+  box.append(el("div", "voice-sound", icon(play === undefined || play.sound === undefined ? "voice" : "sound"), sound, does("Import a sound", "import", hooks.import), ...(play === undefined ? [] : [does("Remove the voice", "trash", hooks.remove)])));
   if (play === undefined) return box;
 
   // ---- Pictures, drawn once they are in the page and the sound is read ----
@@ -134,7 +168,9 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
   };
   const kept = { ...(play.sound === undefined ? {} : { sound: play.sound }), ...(play.on === undefined ? {} : { on: play.on }) };
   const chosen = behaviourOf(play);
-  box.append(row("Behaviour", "voice-cards", Object.entries(BEHAVIOURS).map(([name, it]) => card(name, name === chosen, () => sketched(it), () => hooks.set({ ...kept, ...it })))));
+  box.append(row("Behaviour", "voice-cards", Object.entries(BEHAVIOURS).map(([name, it]) => card(name, name === chosen, () => sketched(it), () => {
+    heard(() => hooks.set({ ...kept, ...it }));
+  }))));
 
   // ---- The pad ----
   const pad = el("button", "voice-pad", icon("hand"), el("canvas", ""));
@@ -142,6 +178,15 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
   pad.setAttribute("aria-label", "Play it");
   const screen = pad.querySelector("canvas")!;
   let finger: { id: number; x: number; y: number; at: number; speed: number } | undefined;
+  /** What is tried now: since when, and which part of the voice alone, if it is one. */
+  let trying: { readonly button: HTMLElement; readonly gesture: Gesture; readonly from: number; readonly alone?: Slot } | undefined;
+  /** Where the touch is, by a finger or a gesture. */
+  let touched: Touch | undefined;
+  const press = (touch: Touch | undefined, alone?: Slot) => {
+    touched = touch;
+    playedBy = touch === undefined && alone === undefined ? undefined : box;
+    hooks.press(touch, alone);
+  };
   const place = (event: PointerEvent, speed: number): Touch => {
     const at = pad.getBoundingClientRect();
     const share = (v: number, from: number, size: number) => Math.max(-1, Math.min(1, ((v - from) / size) * 2 - 1));
@@ -150,20 +195,21 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
   pad.addEventListener("pointerdown", (event) => {
     if (finger !== undefined || event.button !== 0) return;
     pad.setPointerCapture(event.pointerId);
+    stopTry();
     finger = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, speed: 0 };
-    hooks.press(place(event, 0));
+    press(place(event, 0));
   });
   pad.addEventListener("pointermove", (event) => {
     if (finger?.id !== event.pointerId) return;
     const dt = Math.max(4, event.timeStamp - finger.at);
     finger.speed = Math.min(1, Math.hypot(event.clientX - finger.x, event.clientY - finger.y) / dt / 0.6);
     [finger.x, finger.y, finger.at] = [event.clientX, event.clientY, event.timeStamp];
-    hooks.press(place(event, finger.speed));
+    press(place(event, finger.speed));
   });
   const up = (event: PointerEvent) => {
     if (finger?.id !== event.pointerId) return;
     finger = undefined;
-    hooks.press(undefined);
+    press(undefined);
   };
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) pad.addEventListener(type, up);
   pad.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -171,7 +217,9 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
     pad.addEventListener(type, (event) => {
       if (event.key !== " " && event.key !== "Enter") return;
       event.preventDefault();
-      if (!event.repeat) hooks.press(down ? { strength: 1, across: 0, up: 0, speed: 0 } : undefined);
+      if (event.repeat) return;
+      stopTry();
+      press(down ? { strength: 1, across: 0, up: 0, speed: 0 } : undefined);
     });
   }
   box.append(pad);
@@ -186,9 +234,8 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
       const { [slot]: _was, ...others } = play.slots;
       hooks.set({ ...play, slots: next === undefined ? others : { ...others, [slot]: next } });
     };
-    const only = (which: Slot): Behaviour => ({ slots: play.slots[which] === undefined ? {} : { [which]: play.slots[which] }, bends: play.bends });
     slots.replaceChildren(
-      row("Part of the touch", "voice-cards parts", SLOTS.map((which) => card(SLOT_LABELS[which], which === slot, () => sketched(only(which)), () => {
+      row("Part of the touch", "voice-cards parts", SLOTS.map((which) => card(SLOT_LABELS[which], which === slot, () => sketched(slotAlone(play, which)), () => {
         slotNow = which;
         drawSlots();
         paint();
@@ -237,6 +284,43 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
     });
   })));
 
+  // ---- Heard without a finger ----
+  const stopTry = () => {
+    if (trying === undefined) return;
+    trying.button.setAttribute("aria-pressed", "false");
+    trying = undefined;
+    press(undefined);
+  };
+  const tries = new Map<string, HTMLButtonElement>();
+  const start = (button: HTMLElement, gesture: Gesture, alone?: Slot) => {
+    stopTry();
+    trying = { button, gesture, from: performance.now(), ...(alone === undefined ? {} : { alone }) };
+    button.setAttribute("aria-pressed", "true");
+    press(alone === "rest" ? undefined : gestureAt(gesture, 0), alone);
+  };
+  const tryIt = (label: string, name: string, face: IconName, gesture: Gesture, alone?: Slot) => {
+    const b = el("button", `voice-try ${alone === undefined ? label.toLowerCase() : "part"}`, icon(face), el("span", "", label));
+    b.type = "button";
+    b.setAttribute("aria-label", name);
+    b.setAttribute("aria-pressed", "false");
+    b.disabled = alone !== undefined && play.slots[alone] === undefined;
+    b.addEventListener("click", () => {
+      if (trying?.button === b) return stopTry();
+      if (alone === undefined) triedLast = label as keyof typeof GESTURES;
+      start(b, gesture, alone);
+    });
+    tries.set(name, b);
+    return b;
+  };
+  const bar = el("div", "voice-tries",
+    ...(Object.keys(GESTURES) as (keyof typeof GESTURES)[]).map((name) => tryIt(name, `Try ${name}`, TRY_ICONS[name], GESTURES[name])),
+    el("i", ""),
+    ...SLOTS.map((slot) => tryIt(SLOT_LABELS[slot], `Play ${SLOT_LABELS[slot]} alone`, "play", PART_GESTURES[slot], slot)),
+  );
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Try the voice");
+  box.append(bar);
+
   // ---- Drawing ----
   const paint = () => {
     for (const { canvas, steps } of pictures.filter((it) => it.canvas.isConnected)) {
@@ -248,8 +332,14 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
   let first = true;
   const frame = () => {
     if (!box.isConnected) {
-      if (finger !== undefined) hooks.press(undefined);
+      if (playedBy === box) hooks.press(undefined);
       return;
+    }
+    if (trying !== undefined) {
+      const { gesture, from, alone } = trying;
+      const touch = gestureAt(gesture, (performance.now() - from) / 1000);
+      if (touch === undefined) stopTry();
+      else if (alone !== "rest") press(touch, alone);
     }
     const now = hooks.loaded();
     if (first || now !== was) {
@@ -260,11 +350,23 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
     if (at !== undefined) {
       const { steps, now: t } = hooks.trace();
       const sounding = steps.filter((step) => step.at <= t && step.at + step.lasts > t - SHOWN);
-      pad.classList.toggle("played", sounding.length > 0 || finger !== undefined);
+      pad.classList.toggle("played", sounding.length > 0 || touched !== undefined);
       bars(at, sounding, now, (s) => at.w - ((t - s) / SHOWN) * at.w);
+      if (touched !== undefined) {
+        at.g.strokeStyle = "#e8eaf6";
+        at.g.lineWidth = 2;
+        at.g.beginPath();
+        at.g.arc(8 + ((touched.across + 1) / 2) * (at.w - 16), 8 + ((1 - touched.up) / 2) * (at.h - 16), 6, 0, 2 * Math.PI);
+        at.g.stroke();
+      }
     }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+  // At once, while the press that chose it may still let the page sound.
+  if (toHear) {
+    toHear = false;
+    start(tries.get(`Try ${triedLast}`)!, GESTURES[triedLast]);
+  }
   return box;
 }

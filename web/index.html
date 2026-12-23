@@ -51,8 +51,8 @@
       /* No browser selection, callout or tap flash anywhere in the app: a long press is ours (holds, rings, menus,
          drags), and a selection would take the focus away mid-gesture. Typing and the Console's text opt back in. */
       html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-      input, textarea, select, [contenteditable]:not([contenteditable="false"]), #console, .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-      #console button, .selectable button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"]), textarea, [contenteditable]:not([contenteditable="false"]), #console, .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+      select, #console button, .selectable button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
       button { font: inherit; color: inherit; }
       [hidden] { display: none !important; }
       :root { --top: calc(48px + env(safe-area-inset-top)); --tabbar: calc(56px + env(safe-area-inset-bottom)); --line: #23263a; --panel: #0d0d15;
@@ -573,12 +573,23 @@
       .voice-pad > svg { position: absolute; top: 50%; left: 50%; width: 26px; height: 26px; margin: -13px; color: var(--dim); }
       .voice-pad.played > svg { opacity: 0; }
       .voice-pad:active { border-color: var(--accent); }
+      .voice-tries { position: sticky; bottom: 0; z-index: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 1px repeat(4, minmax(0, 1fr)); gap: 3px; padding: 4px 0; background: var(--panel); }
+      .voice-tries > i { margin: 6px 0; background: var(--line2); }
+      .voice-try { display: grid; justify-items: center; align-content: center; gap: 2px; height: 44px; min-width: 0; padding: 0; border: 0; border-radius: 10px; background: var(--raised); color: inherit; font: inherit; font-size: 10.5px; letter-spacing: -0.01em; white-space: nowrap; }
+      .voice-try svg { width: 16px; height: 16px; color: var(--accent); }
+      .voice-try.up svg { transform: rotate(90deg); }
+      .voice-try[aria-pressed="true"] { background: #1d2350; box-shadow: inset 0 0 0 1px var(--accent); }
+      .voice-try:disabled { opacity: 0.35; }
       .voice-bends { display: grid; gap: 4px; }
       .voice-bend { display: grid; grid-template-columns: 74px 104px minmax(0, 1fr) 40px; gap: 8px; align-items: center; min-height: 44px; }
       .voice-bend span { color: var(--dim); font-size: 13px; }
-      .voice-bend select { width: 100%; height: 36px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); color: inherit; font: inherit; font-size: 14px; }
+      .voice-sound { display: flex; gap: 8px; align-items: center; }
+      .voice-sound > svg { flex: none; width: 18px; height: 18px; color: #ff8c9a; }
+      .voice-sound select { flex: 1; min-width: 0; }
+      .voice-sound .voice-more { flex: none; width: 40px; }
+      .voice-bend select, .voice-sound select { width: 100%; height: 36px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); color: inherit; font: inherit; font-size: 14px; }
       .voice-bend input { width: 100%; min-width: 0; height: 40px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
-      .voice-bend .voice-more { height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); color: inherit; }
+      .voice-view .voice-more { height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); color: inherit; }
       .voice-bend .voice-more:disabled { opacity: 0.25; }
       .states { display: grid; gap: 8px; justify-items: start; }
       .state-card { justify-self: stretch; padding: 6px 2px 6px 8px; border: 1px solid var(--line2); border-radius: var(--r2); background: #10121f; --c: #e58cff; }

@@ -61,7 +61,7 @@ import { playedIn, withMotion } from "../parts.ts";
 import { measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type Side } from "./measures.ts";
 import { counted, fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
-import { idleIn } from "./voices.ts";
+import { idleIn, wayOf } from "./voices.ts";
 import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, slotsView, withGiven, type PlayedHooks } from "./slots.ts";
@@ -219,6 +219,8 @@ export interface FocusBar {
   readonly view: string | undefined;
   /** The value open in that view by itself, if one is. */
   readonly value: string | undefined;
+  /** What the Voice view is on, while it is open: a touch on it in the scene plays its voice. */
+  readonly voice: { readonly on?: string; readonly voice?: string } | undefined;
   /** Fill `into` with the trail and the siblings, as All properties shows them: `leave` is called as a crumb goes back to the bar. */
   trail(into: HTMLElement, leave: () => void): void;
   /** Up to the scene, the top of the hierarchy. */
@@ -251,7 +253,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   }, { passive: true });
   /** Where a swipe can go from here: up a level, or back to the view left. */
   const ways = () => ({ back: element.querySelector<HTMLButtonElement>(".focus-where .focus-back"), again: forward.at(-1) });
-  /** The level goes aside with the finger, as the list's does (ui/layers-panel.ts): less far where there is nowhere to go. */
+  /** The level goes aside with the finger, as the list's does (ui/layers-panel.ts): not at all where there is nowhere to go. */
   let shift = 0;
   const aside = (x: number, smooth: boolean) => {
     shift = x;
@@ -269,7 +271,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const { back, again } = ways();
     // From where it began to go aside, so it does not jump as it starts.
     const by = dx - Math.sign(dx) * 8;
-    aside((dx > 0 ? back !== null : again !== undefined) ? by : by * 0.3, false);
+    // Nowhere to go that way: it stays where it is (the owner: "lock the drag for only when there is something next").
+    aside((dx > 0 ? back !== null : again !== undefined) ? by : 0, false);
   }, { passive: true });
   element.addEventListener("touchcancel", () => {
     swipe = undefined;
@@ -1725,7 +1728,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** Whose voice the level is about: a voice's own, that of a shape or a group, or the whole entity's; undefined where it has none (a copy, a hum that is not played). */
   const voiceAt = (definition: EntityDefinition): { readonly on?: string; readonly voice?: string } | undefined => {
     if (focus.at === "none") return {};
-    if (focus.at === "group") return (focus.inner ?? []).length > 0 ? undefined : { on: focus.group };
+    if (focus.at === "group") return { on: wayOf(focus.group, focus.inner ?? []) };
+    if (focus.at === "held") {
+      // A slot nothing fills, or some of the copies, has none of its own.
+      const held = focus.over === undefined ? madeAt(definition.arrangements![focus.group]!, [...(focus.inner ?? []), focus.key]) : undefined;
+      return held === undefined || isHole(held) ? undefined : { on: wayOf(focus.group, focus.inner ?? [], focus.key) };
+    }
     if (focus.at !== "part") return undefined;
     const use = definition.components?.[focus.component];
     if (use === undefined || use.made !== undefined || focus.own === true) return undefined;
@@ -3167,6 +3175,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get value() {
       return element.hidden || focus.at === "none" ? undefined : valued;
+    },
+    get voice() {
+      return element.hidden || opened !== VOICE ? undefined : voiceAt(hooks.definition());
     },
     get view() {
       return element.hidden || focus.at === "none" ? undefined : opened;

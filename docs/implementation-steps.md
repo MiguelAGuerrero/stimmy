@@ -3930,7 +3930,29 @@ Not yet: the bends as links in Motions; behaviours of one's own kept in the libr
 
 A row that is an entity (the circle's small circle, a planet of Orbitals) had an eye and no bin: only shapes and groups did. It has one now. A scene's entities stay while it runs (step 289), so it is taken away by removing all it holds, and all that those under it hold, each as its own bin would (`rowsOf` in `web/ui/focus.ts`); one that holds nothing is not listed. Undo on the toast brings back the last thing removed from it. Checked at phone size in a headless browser: the small circle removed, kept over a reload, and undone; the sun removed from Orbitals. An entity's row still has no grip to reorder it.
 
-### Step 316: what a layout gives each of its slots (the owner: "the parent provides properties for each slot, and it does that through formulas and expressions"; "using the ones like ease in, ease out"; "ensure it's generalizable to any layout, regardless of its configuration")
+### Step 314: a voice tried by gestures and by its parts, and assigned (the owner: "we need a way to preview the voice"; "It should just be an assignment"; "I was able to add 2 voices and I wasn't able to remove any of them")
+
+- **Tries**, a bar always in view at the foot of the Voice view: Tap, Hold, Across, Up and Flick play a made touch (`GESTURES`, `web/sources/voice.ts`), then each part by itself, Rest, Touch, Held and Let go (`PART_GESTURES`, `slotAlone`). Pressed again, one stops. A behaviour or a sound chosen is heard at once, by the gesture last tried.
+- **The shape is the pad.** While its Voice view is open a finger on it in the scene plays its voice, held, dragged or flicked, rather than choosing or dragging the shape (`playVoiceAt`, `web/main.ts`). The pad in the drawer stays, and shows where the touch is.
+- **One voice on each thing, its sound a field**: None, Tone, the scene's sounds, the library's; with Import and a bin beside it. It was a row of chips with None the first, out of sight once a sound further along was chosen.
+- **Why none could be removed**: Add put another voice on the whole scene each time, the view showed the first of them, and None took that one, leaving another just like it. Add now goes to the one there is. A scene kept with more loses them all by None, or one by one by their bins.
+- **A voice is called by what it is on** (`circle voice`), and is kept with it: a shape made again brings a voice of its own and what it moves; put in a group or taken out, it keeps its voice, whose `on` names it by the way down to it (`row › circle`), so a shape in a layout can have one too; taken away, however, its voice goes (`strayVoices`, in `pruned`).
+
+Checked: type check, tests (6 new), build. By real taps on an emulated iPhone 13 and on a wide screen: made, assigned, imported, removed by None, by the bin in the view, by its row's and from its own level, each undone, and read again after a reload; on a shape, on a whole scene and on two shapes in a row; and every try heard. Not heard on a real phone.
+
+### Step 315: the drawer stays put where a drag has nowhere to go (the owner: "You should lock the drag for only when there is something next")
+
+A sideways drag with no level that way (to the left at a leaf, with no view left to go back to; to the right at the top) still moved the drawer a third as far, which read as a move about to happen. It does not move now, in the drawer (`web/ui/focus.ts`) and in the list (`web/ui/layers-panel.ts`). Checked with touches in a headless browser as a phone: at a shape's values a drag to the left moves nothing, one to the right goes up, and one to the left then goes back in.
+
+### Step 316: a voice that never falls silent, and holds that never select (the owner: "A component's voice will randomly stops playing. I notice it when using with imported sounds"; "holds produce a select event. Ensure that other gesture surfaces don't have this bug")
+
+- **Why it fell silent**: at most forty steps sound together, and past that a new one was not made. A step cut off by the next touch was turned down but went on playing, unheard, to its own end; and one that rings out counts for as long as its sound lasts. On a short tone neither shows; on an import of 14 seconds, 21 to 31 of 70 quick touches were silent.
+- **Now** (`web/audio/played.ts`): a step cut off is stopped, and past forty the oldest makes room, so what is played now is always heard. The count is by the clock, not by each step telling it ended, which audio made anew never does.
+- A sound that could not be read is tried again after two seconds, where the voice stayed silent until the page was opened again; a tap while its sound is still being read is heard once it is. A voice's loudness, brightness and wobble are given to the audio only as they change, not every frame.
+- **Holds** (`web/ui/surfaces.ts`): a phone's long press selects the nearest text that may be, however far off, and the sound field and the bends' sliders were such text. They are not any more, only fields that are typed in and the Console; and a touch on any surface that takes a finger's drag (`touch-action: none`) is refused to the browser, as the guides in the scene already did. The rows of the list and Mix's buttons, which live by the click, are left out, and have nothing to select.
+- Tests: a hundred touches on a sound half a minute long, by three behaviours; the settings; a tap while reading; a second try (`test/played-voices.test.ts`).
+
+### Step 317: what a layout gives each of its slots (the owner: "the parent provides properties for each slot, and it does that through formulas and expressions"; "using the ones like ease in, ease out"; "ensure it's generalizable to any layout, regardless of its configuration")
 
 A bar visualizer from a row meant a rectangle put in each slot by hand, and nothing to say that their heights follow a curve. Design: `docs/mockups/slots-view.html`.
 
@@ -3945,6 +3967,8 @@ A bar visualizer from a row meant a rectangle put in each slot by hand, and noth
 - The Vary steps these replace (oval, grow, swell, alternate, hues, fade) are no longer offered on a group; those a group has are kept.
 
 Not yet: a look (height, hue ...) that follows the touch, which needs a value for each copy worked out at each touch: from the touch is offered for delay and strength. A value follows one reading at a time.
+
+Checked: type check, tests (20 new), build, the bench beside main's (the same nodes, times within its noise). On an emulated iPhone 13: a row, a column, cells, a ring, a spiral, a sunflower and a column in a row given curves; the curve dragged on the scene; a tap's wave across twelve bars; a value made the shape's own; every built-in scene run.
 
 ## Not built yet, or open
 

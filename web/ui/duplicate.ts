@@ -6,6 +6,8 @@
 import { componentProperties, isArrangement, isBehaviour, isHole, isMadeLink, isMapping, isShapeMade, spacing, slotsOf, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type Formula, type Made, type PathSettings, type RackDefinition, type Registry } from "../../src/scene/index.ts";
 import { freshName, goneWith, madeAt, placedIn, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
 import { putBeside, type LayerAt } from "./layer-edits.ts";
+import type { Play } from "../sources/voice.ts";
+import { heardBy, playedVoicesOf, wayTo, withPlay } from "./voices.ts";
 import { isState } from "./motion-links.ts";
 import { stacked } from "./stacking.ts";
 
@@ -58,11 +60,14 @@ function ownAgain(definition: EntityDefinition, racks: readonly string[], key: s
     const group = [...arrangements].find((group) => component.startsWith(`${group} (`) || component.startsWith(`${group} › `));
     return group === undefined ? component : `${names.get(group)}${component.slice(group.length)}`;
   };
+  /** What a voice is on: a component, or a group and what is in it. */
+  const toWay = (on: string): string => [to(wayTo(on)[0]!), ...wayTo(on).slice(1)].join(" › ");
   const nested = (parent: string | undefined) => (parent === undefined ? {} : { parent: to(parent) });
 
   const added = Object.fromEntries(own.map((component): [string, ComponentUse] => {
     const use = definition.components![component]!;
-    const it = { ...use, ...nested(use.parent) };
+    const on = (use.plays as Play | undefined)?.on;
+    const it = { ...use, ...nested(use.parent), ...(on === undefined ? {} : { plays: { ...use.plays, on: toWay(on) } }) };
     const place = componentProperties(use, registry);
     if (component !== key || place.x === undefined || place.y === undefined) return [to(component), it];
     const aside = (axis: "x" | "y") => ({ ...use.properties?.[axis], rest: (use.properties?.[axis]?.rest ?? place[axis]!.rest) + ASIDE });
@@ -110,7 +115,16 @@ function heldAgain(definition: EntityDefinition, racks: readonly string[], place
   const was = [group, ...inner, key].join(" › ");
   const now = [group, ...inner, made.at.key].join(" › ");
   const to = (component: string) => (component === was || component.startsWith(`${was} (`) || component.startsWith(`${was} › `) ? `${now}${component.slice(was.length)}` : component);
-  return { ...movedAlike(definition, made.definition, racks, to), at: made.at };
+  // Its voices too, each a component beside it.
+  const voices = new Map<string, string>();
+  let next = made.definition;
+  for (const { name, play } of playedVoicesOf(definition)) {
+    if (play.on !== was && play.on?.startsWith(`${was} › `) !== true) continue;
+    const copy = freshName(next, name.replace(/ \d+$/, ""));
+    voices.set(name, copy);
+    next = withPlay({ ...next, components: { ...next.components, [copy]: definition.components![name]! } }, copy, { ...play, on: `${now}${play.on.slice(was.length)}` });
+  }
+  return { ...movedAlike(definition, next, racks, (component) => voices.get(component) ?? to(component)), at: made.at };
 }
 
 /**
@@ -148,7 +162,7 @@ function movedAlike(definition: EntityDefinition, next: EntityDefinition, racks:
     const copy = again.get(rack);
     if (copy !== undefined) {
       all[rack] = use;
-      all[copy] = rackBy(use, (name) => (to(name) !== name ? to(name) : again.get(name) ?? name));
+      all[copy] = heardBy(rackBy(use, (name) => (to(name) !== name ? to(name) : again.get(name) ?? name)), to);
     } else if (isMapping(use)) all[rack] = { ...use, targets: [...use.targets, ...alike(use.targets)] };
     else if (isBehaviour(use)) all[rack] = { ...use, moves: [...use.moves, ...alike(use.moves)] };
     else if ("rack" in use) {
