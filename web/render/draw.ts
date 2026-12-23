@@ -25,10 +25,10 @@
 // looked up once, when it is first drawn, not on every frame.
 
 import * as THREE from "three/webgpu";
-import { attribute, Fn, If, positionGeometry, varying, vec3, vec4 } from "three/tsl";
+import { attribute, Fn, If, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
 import { componentKind, exposedInto, isLive, layout, type ComponentPlace, type Entity, type EntityDefinition, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
-import { CORNER_ROW, KINDS, ROW, SHAPES, type ShapeKind } from "./shapes.ts";
+import { CORNER_ROW, KINDS, packFrame, ROW, SHAPES, type ShapeKind } from "./shapes.ts";
 
 /** A box of the scene, y up. */
 export interface Lit {
@@ -150,6 +150,7 @@ function batch(capacity: number, cornered: boolean): Batch {
   geometry.setAttribute("shapePlace", new THREE.InterleavedBufferAttribute(buffer, 4, 0));
   geometry.setAttribute("shapeColour", new THREE.InterleavedBufferAttribute(buffer, 4, 4));
   geometry.setAttribute("shapeOwn", new THREE.InterleavedBufferAttribute(buffer, 4, 8));
+  geometry.setAttribute("shapeFrame", new THREE.InterleavedBufferAttribute(buffer, 4, 12));
   let corners: Batch["corners"];
   if (cornered) {
     const at = new Float32Array(capacity * CORNER_ROW);
@@ -174,10 +175,14 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
   // OKLCH to linear RGB once a corner, in the vertex stage, not once a pixel.
   const colour = vec4(varying(oklchToLinearNode(lcha.xyz)), lcha.w);
   const own = attribute<"vec4">("shapeOwn", "vec4");
-  const corners = !cornered ? [] : Array.from({ length: CORNER_ROW / 4 }, (_, k) => attribute<"vec4">(`shapeCorners${k}`, "vec4")).flatMap((two) => [two.xy, two.zw]);
+  const corners = !cornered ? [] : Array.from({ length: CORNER_ROW / 4 }, (_, k) => attribute<"vec4">(`shapeCorners${k}`, "vec4"));
+  const listed = corners.slice(0, corners.length * 2 / 3).flatMap((two) => [two.xy, two.zw]).map((at, k) => ({ at, side: corners[corners.length * 2 / 3 + Math.floor(k / 4)]![(["x", "y", "z", "w"] as const)[k % 4]!] }));
   // The square reaches `extent` each way from the row's centre.
   const offset = positionGeometry.xy.mul(where.z.mul(2));
-  const p = varying(offset);
+  // Every shape is worked out in its own frame: the turn undone (clockwise, on a world whose y points up), then its stretch.
+  const frame = attribute<"vec4">("shapeFrame", "vec4");
+  const stretch = varying(frame.x);
+  const p = varying(vec2(offset.x.mul(frame.y).sub(offset.y.mul(frame.z)).div(frame.x), offset.x.mul(frame.z).add(offset.y.mul(frame.y))));
   const shade = Fn(() => {
     const out = vec4(0).toVar();
     const kind = where.w;
@@ -185,7 +190,7 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
     KINDS.forEach((name, i) => {
       if (!cornered && SHAPES[name]!.corners !== undefined) return;
       const draw = () => {
-        out.assign(SHAPES[name]!.shade(p, colour, own, corners));
+        out.assign(SHAPES[name]!.shade(p, colour, own, stretch, listed));
       };
       const is = kind.lessThan(i + 0.5);
       chain = chain === undefined ? If(is, draw) : chain.ElseIf(is, draw);
@@ -306,6 +311,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         part.shape.pack(own, seen.at.x + place.x, seen.at.y + place.y, rows, o);
         if (drawing.corners !== undefined) part.shape.corners?.(own, drawing.corners.rows, count * CORNER_ROW);
         rows[o + 3] = part.kind;
+        packFrame(own, rows, o);
         const [x, y, reach] = [rows[o]!, rows[o + 1]!, rows[o + 2]!];
         if (x - reach < lit.left) lit.left = x - reach;
         if (x + reach > lit.right) lit.right = x + reach;

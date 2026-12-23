@@ -100,10 +100,10 @@ test("knobs: a page per component, each property a knob, a colour as one, the pl
   const pages = knobPages(circle, LIBRARY);
   assert.deepEqual(pages.map((p) => p.component), ["disc", "glow", "halo"]);
   const disc = pages[0]!.knobs;
-  assert.deepEqual(disc.map((k) => k.label), ["size", "colour"], "plain words, from the kind");
-  assert.deepEqual(disc.map((k) => k.property), ["disc.radius", "disc.fill.l"]);
-  assert.equal(disc[1]!.type, "colour");
-  assert.deepEqual(disc[1]!.channels, ["disc.fill.l", "disc.fill.c", "disc.fill.h"]);
+  assert.deepEqual(disc.map((k) => k.label), ["size", "width", "colour"], "plain words, from the kind");
+  assert.deepEqual(disc.map((k) => k.property), ["disc.radius", "disc.stretch", "disc.fill.l"]);
+  assert.equal(disc[2]!.type, "colour");
+  assert.deepEqual(disc[2]!.channels, ["disc.fill.l", "disc.fill.c", "disc.fill.h"]);
   assert.ok(cellsOn(graph, disc[0]!).some((cell) => cell.driver === "pulse"));
 });
 
@@ -125,7 +125,7 @@ test("connect: a value it is given, to a knob, adds a link the entity is built w
 test("connect: a behaviour adds a move; a colour gets three mixes; a knob already moved is not offered", () => {
   const pages = knobPages(circle, LIBRARY);
   const alpha = pages.find((p) => p.component === "halo")!.knobs.find((k) => k.property === "halo.alpha")!;
-  const fill = pages[0]!.knobs[1]!;
+  const fill = pages[0]!.knobs.find((k) => k.channels !== undefined)!;
   const breathing = graph.drivers.find((d) => d.key === "breathing")!;
   const withBreath = connect(circle, graph, breathing, alpha)!;
   const moves = (withBreath.racks!.breathing as unknown as { moves: { to: string; scale: number }[] }).moves;

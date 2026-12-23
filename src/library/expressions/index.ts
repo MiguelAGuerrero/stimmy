@@ -385,8 +385,16 @@ export const FOLLOWS = {
   label: "follows",
   inputs: { value: "level" },
   outputs: { amount: "level" },
-  knobs: {},
-  nodes: { amount: { op: "add", a: "value", b: 0 } },
+  // A property linked to another (web/ui/links.ts): how far it is from where it rests, as a share of its range.
+  knobs: {
+    middle: { default: 0, about: "what counts as 0" },
+    range: { default: 1, about: "how far from it counts as 1" },
+  },
+  nodes: {
+    less: { op: "multiply", a: "$middle", b: -1 },
+    off: { op: "add", a: "value", b: "less" },
+    amount: { op: "divide", a: "off", b: "$range" },
+  },
 } as const satisfies ExpressionDefinition;
 
 // ---------------------------------------------------------------- memory

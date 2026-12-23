@@ -5,6 +5,7 @@ import { createState, isSettled, step, type Patch } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { buildNodes, instantiate, type BehaviourUse, type EntityDefinition, type NodeDefinition } from "../src/scene/index.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
+import { withoutComponent } from "../web/ui/compose.ts";
 import { link, renamed, unlink } from "../web/ui/links.ts";
 import { statesOf, TURNS_OFF, TURNS_ON, turnedBy, turnOf, withoutState, withState } from "../web/ui/states.ts";
 
@@ -96,4 +97,12 @@ test("a state renamed is read by its new name, and one removed is read no more",
   const without = withoutState(definition, racks, "excited");
   assert.doesNotMatch(JSON.stringify(without.definition), /excited/);
   instantiate(without.definition, without.racks, LIBRARY);
+});
+
+test("a state outlives the shape it was made on", () => {
+  const two = { ...plain, components: { disc: { kind: "disc" }, glow: { kind: "glow" } } } as EntityDefinition;
+  const made = withState(two, [], 4, defaults)!;
+  const left = withoutComponent(made.definition, made.racks, "disc", LIBRARY);
+  assert.deepEqual([statesOf(left.definition).map(([name, use]) => [name, use.on]), left.racks], [[["excited", "glow"]], ["excited"]]);
+  instantiate(left.definition, left.racks, LIBRARY);
 });

@@ -128,8 +128,8 @@ export interface FocusBar {
   readonly hearing: string | undefined;
   /** A copy touched in the scene: while a held shape's group is open, it goes in or out of the group (true), rather than being chosen. */
   touched(component: string): boolean;
-  /** The level shown asks which of its properties to link: its turn handle was tapped. */
-  ask(): void;
+  /** Link what a handle on the scene does, once it is tapped: one property's motions are opened; of several, it asks which. */
+  ask(properties?: readonly string[]): void;
   /** The property whose motions are open, waiting for one: the tray may give it. */
   readonly picking: string | undefined;
   /** Something was linked: what was waiting for it waits no more, and what it moves is brought into view. */
@@ -157,7 +157,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   let focus: Focus = { at: "none" };
   /** The property whose motions are open under its row; and whether the level asks which one to link. */
   let picked: string | undefined;
-  let asking = false;
+  let asking: readonly string[] | undefined;
   /** The rows drawn: what each links, and those something moves, which follow it. */
   let rows: { readonly property: string; readonly label: string; readonly element: HTMLElement; readonly now?: (value: number) => void }[] = [];
   /** The input the "Played" section shows, by group; the first that does something if not chosen. */
@@ -184,7 +184,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const go = (next: Focus) => {
     if (levelKey(next) !== levelKey(focus)) {
       picked = undefined;
-      asking = false;
+      asking = undefined;
     }
     focus = next;
     status.textContent = "";
@@ -555,7 +555,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     set: (property: string | undefined) => {
       picked = property;
-      asking = false;
+      asking = undefined;
       draw();
       showRow(property);
     },
@@ -568,6 +568,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (fold?.classList.contains("folded") === true) fold.querySelector<HTMLElement>(".level-toggle")!.click();
     reveal(row.element);
   };
+  /** Whether a rare property shows here as well as under All properties: it is linked, or a handle asks to link it. */
+  const wanted = (property: string): boolean => picked === property || asking?.includes(property) === true || hooks.links.tags(property).length > 0;
   /**
    * How the sliders of `component` are built, each its property's row with
    * its links; `prefix` goes before a slider's own name (a step's knobs:
@@ -575,6 +577,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
    */
   const linkable = (ui: Ui, component: string, prefix = ""): Ui => ({
     ...ui,
+    wanted: (key) => wanted(`${component}.${prefix}${key}`),
     row: (key, control) => {
       const property = `${component}.${prefix}${key}`;
       if (!hooks.links.has(property)) return control.element;
@@ -621,15 +624,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const own = linkable(ui, component);
     const at = (key: string) => properties[key]?.rest ?? 0;
     const line = placeLine({ x: at("x"), y: at("y"), angle: at("angle"), scale: properties.scale?.rest ?? 1 });
-    return [folding(el("section", "level-section", el("h3", "level-name"), ...(["angle", "scale", "x", "y"] as const).filter((key) => properties[key] !== undefined).map((key) => {
+    return [folding(el("section", "level-section", el("h3", "level-name"), ...(["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key] !== undefined).map((key) => {
       const { rest, label } = properties[key]!;
       const reach = Math.max(100, 2 * Math.abs(rest));
       return own.row!(key, numberControl({
         label: label ?? key,
         value: rest,
-        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" ? { min: 0, max: Math.max(2, 2 * rest) } : { min: -reach, max: reach },
-        home: key === "scale" ? 1 : 0,
-        zero: key !== "scale",
+        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * rest) } : { min: -reach, max: reach },
+        home: key === "scale" || key === "wide" || key === "tall" ? 1 : 0,
+        zero: key === "angle" || key === "x" || key === "y",
         key: `level:${component}.${key}`,
         head: [el("span", "knob-name", label ?? key)],
         set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value }, hooks.registry)) : undefined),
@@ -641,7 +644,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const use = hooks.definition().components![component]!;
     const kind = componentKind(use, hooks.registry);
     const own = linkable(ui, component);
-    const shown = Object.entries(componentProperties(use, hooks.registry)).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && spec.advanced !== true);
+    const shown = Object.entries(componentProperties(use, hooks.registry)).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && (spec.advanced !== true || wanted(`${component}.${key}`)));
     return section(kind.heard === true ? "Sound" : "Look", ...shown.map(([key, spec]) => {
       const { min, max } = spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) });
       const label = propertyLabel(key, spec, kind.colourLabels ?? {});
@@ -652,6 +655,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         scale: fallbackScale(spec.rest, min, max >= 500 ? Math.min(max, Math.max(60, Math.abs(spec.rest) * 4)) : max),
         home: kind.properties[key]?.rest ?? spec.rest,
         key: `level:${component}.${key}`,
+        ...(spec.choices === undefined ? {} : { choices: spec.choices }),
         head: [el("span", "knob-name", label)],
         set: (value) => edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value, ...(spec.range === undefined ? {} : { range: { min: Math.min(spec.range.min, value), max: Math.max(spec.range.max, value) } }) }, hooks.registry)),
       }));
@@ -684,9 +688,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.along`, { rest: +(((value % 1) + 1) % 1).toFixed(3) }, hooks.registry)) : undefined),
     }))];
   };
-  /** Which of the level's properties to link, once its turn handle is tapped: a touch opens that row's motions. */
-  const asked = (): HTMLElement => el("div", "row-motions asking", ...rows.map((row) => {
-    const b = chip(row.label, `Link ${row.label}`, () => picking.set(row.property));
+  /** Which of the level's properties to link, once a handle that does several is tapped: a touch opens that row's motions. */
+  const asked = (properties: readonly string[]): HTMLElement => el("div", "row-motions asking", ...rows.filter((row) => properties.includes(row.property)).map((row) => {
+    const b = chip(row.label, `Link ${row.label}`, () => {
+      // A driver in hand goes on it at once.
+      if (hooks.links.armed(row.property) === undefined) return picking.set(row.property);
+      status.textContent = hooks.links.link(row.property) ?? "";
+    });
     b.prepend(icon("link"));
     return b;
   }));
@@ -697,7 +705,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // An edit draws the same level again: it stays where it was scrolled to.
     const level = levelKey(focus);
     const again = level === drawnLevel;
-    const scrolled = again && !asking ? body.scrollTop : 0;
+    const scrolled = again && asking === undefined ? body.scrollTop : 0;
     // And each row of tiles stays where it was swiped to.
     const swiped = again ? [...body.querySelectorAll(".played-tiles")].map((row) => [row.previousElementSibling?.textContent, row.scrollLeft] as const) : [];
     drawnLevel = level;
@@ -715,7 +723,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       else tools.before(remembered, states);
     }
     fillBeside(beside);
-    if (asking && rows.length > 0) body.prepend(asked());
+    if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
     body.scrollTop = scrolled;
     for (const row of body.querySelectorAll(".played-tiles")) row.scrollLeft = swiped.find(([name]) => name === row.previousElementSibling?.textContent)?.[1] ?? 0;
     // A step gone to from elsewhere (one just added): its place in the stack.
@@ -1243,9 +1251,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     set(next) {
       go(next);
     },
-    ask() {
-      if (rows.length === 0) return;
-      asking = !asking;
+    ask(properties = rows.map((row) => row.property)) {
+      const here = properties.filter((property) => hooks.links.has(property));
+      if (here.length === 0) return;
+      // One property: its motions at once, or put away again.
+      if (here.length === 1) return picking.set(picked === here[0] ? undefined : here[0]);
+      asking = asking?.join() === here.join() ? undefined : here;
       picked = undefined;
       draw();
     },
@@ -1259,7 +1270,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     linked(property) {
       picked = undefined;
-      asking = false;
+      asking = undefined;
       draw();
       showRow(property);
     },

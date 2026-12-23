@@ -7,7 +7,7 @@
 // take steps), a group repeated, a step moved, switched off or given a
 // selector. And taking a component or a group away with all that hangs on it.
 
-import { playedBy, tidied } from "./motion-links.ts";
+import { isState, playedBy, tidied } from "./motion-links.ts";
 import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
@@ -101,6 +101,11 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
     }
     if (isBehaviour(use)) {
       const moves = use.moves.filter((move) => !isGone(move.to));
+      const stays = Object.keys(components)[0];
+      // A state is the entity's, wherever it was put.
+      if (isState(use) && stays !== undefined) return { ...use, on: gone.components.has(use.on) ? stays : use.on, moves };
+      // What followed a property that went has nothing to follow.
+      if (use.behaviour === "follows" && typeof use.in?.value === "string" && isGone(use.in.value) && !isRead(rack)) return undefined;
       if (moves.length === use.moves.length && !gone.components.has(use.on)) return use;
       if (moves.length > 0) {
         // Still moving another component: it is on that one now.

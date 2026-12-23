@@ -33,6 +33,8 @@ export type Driver =
   | { readonly kind: "motion"; readonly motion: string; readonly by?: string; /** The shape of `by`. */ readonly shape?: Shape; /** For one of the person's own: what each of its inputs is played by at first (web/library.ts). */ readonly takes?: Readonly<Record<string, Shape>>; /** How far back one that remembers looks, in seconds. */ readonly within?: number }
   | { readonly kind: "input"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "sound"; readonly input: string; readonly shape: Shape }
+  /** A property of the same entity: how far it is from its rest, as a share of its range. */
+  | { readonly kind: "value"; readonly property: string; readonly middle: number; readonly range: number }
   | { readonly kind: "shared"; readonly rack: string }
   /** A motion of another entity, copied: entities do not share nodes, so a motion touched onto another is its own. */
   | { readonly kind: "copy"; readonly use: Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> };
@@ -88,6 +90,7 @@ export const looksBack = (behaviour: string): boolean => remembers(behaviour) !=
 export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> | undefined {
   if (driver.kind === "shared") return undefined;
   if (driver.kind === "copy") return driver.use;
+  if (driver.kind === "value") return { behaviour: "follows", in: { value: driver.property }, knobs: { middle: driver.middle, range: driver.range } };
   if (driver.kind === "input" || driver.kind === "sound") return useOf({ kind: "motion", motion: PLAYS[driver.shape], by: driver.input, shape: driver.shape }, defaults);
   const { motion: behaviour, by, shape } = driver;
   const own = behaviour !== kindOf(behaviour);
@@ -254,7 +257,9 @@ export function link(definition: EntityDefinition, racks: readonly string[], dri
   const played = useOf(driver, defaults);
   if (played === undefined) return undefined;
   const rack = freshRack(definition, name);
-  const use: BehaviourUse = { ...played, on: component, moves: knobs.flatMap((knob) => movesOn(played.behaviour, knob)) };
+  // A property is followed a moment late, so it is seen to follow, and two may follow each other.
+  const late = driver.kind === "value" ? { ago: VALUE_AGO } : {};
+  const use: BehaviourUse = { ...played, on: component, moves: knobs.flatMap((knob) => movesOn(played.behaviour, knob)).map((move) => ({ ...move, ...late })) };
   return { definition: { ...definition, racks: { ...definition.racks, [rack]: use } }, racks: [...racks, rack], rack, moved: knobs.map((knob) => knob.property) };
 }
 
@@ -266,6 +271,8 @@ export interface LinkTag {
   readonly amount: number;
   /** Whether the move mixes toward a value (a colour) rather than adding. */
   readonly mixes: boolean;
+  /** How long ago what it reads was, in seconds. */
+  readonly ago: number;
   /** Whether the same rack moves other properties too. */
   readonly shared: boolean;
 }
@@ -279,9 +286,36 @@ export function linksOn(definition: EntityDefinition, running: readonly string[]
     const move = use.moves.find((m) => keys.includes(m.to));
     if (move === undefined) continue;
     const others = use.moves.some((m) => !keys.includes(m.to));
-    out.push({ rack, use, amount: move.scale ?? 1, mixes: move.blend === "mix", shared: others });
+    out.push({ rack, use, amount: move.scale ?? 1, mixes: move.blend === "mix", ago: move.ago ?? 0, shared: others });
   }
   return out;
+}
+
+/** The longest ago a link reads, in seconds, and how long ago one from a property does at first. */
+export const LONGEST_AGO = 2;
+const VALUE_AGO = 0.3;
+/** `definition` with the move of `rack` on `knob` reading what it was `seconds` ago. */
+export function withAgo(definition: EntityDefinition, rack: string, knob: Knob, seconds: number): EntityDefinition {
+  const use = definition.racks?.[rack];
+  if (use === undefined || !isBehaviour(use)) return definition;
+  const keys = keysOf(knob);
+  const moves = use.moves.map((move) => {
+    if (!keys.includes(move.to)) return move;
+    const { ago: _, ...rest } = move;
+    return seconds > 0 ? { ...rest, ago: Math.min(seconds, LONGEST_AGO) } : rest;
+  });
+  return { ...definition, racks: { ...definition.racks, [rack]: { ...use, moves } } };
+}
+
+/**
+ * The properties of an entity that something moves, as drivers for `to`: each
+ * said from its rest and its range. Not what goes round, which has no end to
+ * be a share of, nor a colour.
+ */
+export function valuesFor(definition: EntityDefinition, running: readonly string[], knobs: readonly Knob[], to: string): { knob: Knob; driver: Driver }[] {
+  return knobs
+    .filter((knob) => knob.property !== to && knob.channels === undefined && !goesRound(knob) && linksOn(definition, running, knob).length > 0)
+    .map((knob) => ({ knob, driver: { kind: "value", property: knob.property, middle: knob.rest, range: baseOf(knob) } }));
 }
 
 /** `definition` with the move of `rack` on `knob` at `amount` (each channel of a colour scaled alike). */
@@ -303,15 +337,29 @@ export function followSizes(before: EntityDefinition, after: EntityDefinition, r
   const moving = Object.entries(after.racks ?? {}).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]));
   if (moving.length === 0 || before === after) return after;
   const [was, now] = [expandRepeats(before, registry), expandRepeats(after, registry)];
-  const sizeIn = (definition: EntityDefinition, property: string): number | undefined => {
+  const specIn = (definition: EntityDefinition, property: string) => {
     const dot = property.indexOf(".");
     const use = definition.components?.[property.slice(0, dot)];
-    const spec = use === undefined ? undefined : componentProperties(use, registry)[property.slice(dot + 1)];
+    return use === undefined ? undefined : componentProperties(use, registry)[property.slice(dot + 1)];
+  };
+  const sizeIn = (definition: EntityDefinition, property: string): number | undefined => {
+    const spec = specIn(definition, property);
     if (spec === undefined || !isSize(property, { type: spec.type, ...(spec.range === undefined ? {} : { max: spec.range.max }) })) return undefined;
     return Math.max(spec.rest, property.endsWith(".scale") ? 0.01 : 1);
   };
   const racks = { ...after.racks };
   let changed = false;
+  // What follows a property follows it from where it now rests.
+  const followed = (use: BehaviourUse): { knobs?: BehaviourUse["knobs"] } => {
+    const { value } = use.in ?? {};
+    const { middle, range } = use.knobs ?? {};
+    if (typeof value !== "string" || typeof middle !== "number" || typeof range !== "number") return {};
+    const [from, to] = [specIn(was, value)?.rest, specIn(now, value)?.rest];
+    if (from === undefined || to === undefined || from === to || middle !== from) return {};
+    changed = true;
+    const [size, sized] = [sizeIn(was, value), sizeIn(now, value)];
+    return { knobs: { ...use.knobs, middle: to, range: size === undefined || sized === undefined ? range : +((range * sized) / size).toPrecision(8) } };
+  };
   for (const [name, use] of moving) {
     const had = before.racks?.[name];
     if (had === undefined || !isBehaviour(had)) continue;
@@ -323,7 +371,7 @@ export function followSizes(before: EntityDefinition, after: EntityDefinition, r
       const sized = (amount: number) => +((amount * to) / from).toPrecision(8);
       return { ...move, scale: sized(move.scale), ...(move.by === undefined ? {} : { by: move.by.map((wire) => ({ ...wire, amount: sized(wire.amount) })) }) };
     });
-    racks[name] = { ...use, moves };
+    racks[name] = { ...use, moves, ...followed(use) };
   }
   return changed ? { ...after, racks } : after;
 }

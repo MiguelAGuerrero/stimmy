@@ -34,6 +34,7 @@ import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, ownOf, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
+import type { Formula } from "./formula.ts";
 import type { Shape } from "./inputs.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
 
@@ -134,6 +135,8 @@ export interface BehaviourMove {
   readonly scale?: number;
   /** What changes its amount (`scale`), added to it. */
   readonly by?: readonly BehaviourWire[];
+  /** Moves it by what `from` was this many seconds ago. */
+  readonly ago?: number;
   readonly blend?: Link["blend"];
   readonly toward?: number;
 }
@@ -252,6 +255,8 @@ export interface PropertyKind extends Property {
   readonly advanced?: boolean;
   /** It goes round, as an angle does: a link may take it on and on. */
   readonly wraps?: boolean;
+  /** It is one of a few things rather than an amount: what each whole number from 0 stands for. An editor shows them to pick from. */
+  readonly choices?: readonly string[];
 }
 
 /** The Inspector's sections, in its order: where it is, its form, how it looks, how it sounds. */
@@ -281,6 +286,43 @@ export interface ComponentKind {
   readonly glyph?: string;
   /** Its colours in plain words, by name ("fill" is "colour"). */
   readonly colourLabels?: Readonly<Record<string, string>>;
+  /** The box round it, what an editor outlines and a finger drags to move it: with one, it can be moved and turned in place. */
+  readonly box?: ShapeBox;
+  /** What of it is shaped by dragging on the scene, besides its place and turn. */
+  readonly handles?: readonly ShapeHandle[];
+}
+
+/**
+ * The sides of a shape's box (docs/implementation-steps.md, step 232), each a
+ * formula of the kind's properties by name, as the shape is drawn: in its own
+ * frame, its place at 0, y down, before its scale and its turn.
+ */
+export interface ShapeBox {
+  readonly left: Formula;
+  readonly right: Formula;
+  readonly top: Formula;
+  readonly bottom: Formula;
+}
+
+/**
+ * A handle on a shape: where it sits, and what dragging it does, in the same
+ * frame and names as the box. What it does also reads `x` and `y`, where the
+ * finger has taken it, the properties staying as they were when it began.
+ */
+export interface ShapeHandle {
+  readonly name: string;
+  /** A point of the shape itself, drawn right on it; the others are its box's, drawn a little out from it. */
+  readonly own?: boolean;
+  readonly x: Formula;
+  readonly y: Formula;
+  /** Each property it changes, and what to. */
+  readonly set?: Readonly<Record<string, Formula>>;
+  /** Where the shape's own place goes, if the handle carries it (a line's start). */
+  readonly move?: { readonly x: Formula; readonly y: Formula };
+  /** Degrees added to its turn. */
+  readonly turn?: Formula;
+  /** There only while this is above 0 (a corner past how many there are). */
+  readonly when?: Formula;
 }
 
 /**
@@ -533,8 +575,13 @@ export function buildRack(definition: RackDefinition, registry: Registry, name =
     const links: Link[] = definition.moves.map((move, i) => {
       const from = move.from ?? outputs[0]!;
       if (!outputs.includes(from)) throw new Error(`the behaviour "${definition.behaviour}" has no output "${from}"`);
-      const wired = (move.by ?? []).length === 0 ? undefined : buildAmount(move, i, `${name}.${from}`, expressionOf(use, registry).grows?.includes(from) === true, name, amounts);
-      return { from: wired ?? `${name}.${from}`, to: move.to, scale: wired === undefined ? move.scale ?? 1 : 1, ...(move.blend === undefined ? {} : { blend: move.blend }), ...(move.toward === undefined ? {} : { toward: move.toward }) };
+      let source = `${name}.${from}`;
+      if (move.ago !== undefined && move.ago > 0) {
+        amounts[`${amountNode(name, move.to)}.ago`] = { op: "delay", x: source, seconds: move.ago };
+        source = `${amountNode(name, move.to)}.ago`;
+      }
+      const wired = (move.by ?? []).length === 0 ? undefined : buildAmount(move, i, source, expressionOf(use, registry).grows?.includes(from) === true, name, amounts);
+      return { from: wired ?? source, to: move.to, scale: wired === undefined ? move.scale ?? 1 : 1, ...(move.blend === undefined ? {} : { blend: move.blend }), ...(move.toward === undefined ? {} : { toward: move.toward }) };
     });
     return { nodes: { ...added.nodes, ...buildNodes({ [name]: use }, registry), ...amounts }, links, ...(definition.events === undefined ? {} : { events: definition.events }) };
   }
@@ -738,7 +785,7 @@ const propertyKept = new WeakMap<PropertyKind, Property>();
 function propertyOf(kind: PropertyKind): Property {
   let kept = propertyKept.get(kind);
   if (kept === undefined) {
-    const { type: _, about: __, label: ___, section: ____, advanced: _____, wraps: ______, ...property } = kind;
+    const { type: _, about: __, label: ___, section: ____, advanced: _____, wraps: ______, choices: _______, ...property } = kind;
     propertyKept.set(kind, (kept = property));
   }
   return kept;

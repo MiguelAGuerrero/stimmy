@@ -3156,7 +3156,7 @@ The first of three: what a thing remembers of its taps and holds, as drivers. Mo
 - `test/normalized.test.ts`: of the memories only strength goes half as far for half as strong a tap; the rest say how many, when, how long or where.
 - **Fixed on the way**: a tap that started and ended between two frames was lost, to the scene as well. The page looks at the hand once a frame to know whether anything changed, and that look cleared it before a step had read it (`read(..., peek)`, `web/ui/hand.ts`).
 
-Not yet: states switched by the history (step 227), and a link that reads a value of up to two seconds ago (after it). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
+States came next (step 227), then links that read a value of up to two seconds ago (step 231). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
 
 Checked: type check, tests (`test/memory.test.ts`), build. In Chromium as an iPhone 13: taps and holds on the pad, in Play on the scene and on its zones; tap count linked to the disc's size from its row; the line dragged. Not tried on a real phone.
 
@@ -3175,7 +3175,7 @@ The `line` and `polygon` kinds had been drawn since step 102, by scenes written 
 - A line's glow is no longer cut at the edge of its square.
 - Holds instead keeps a line's length as the new shape's size, as it did a radius.
 
-Dragging the corners on the canvas comes with the handles for every shape; until then they are under All properties, Shape, Advanced.
+Dragging the corners on the canvas came with the handles for every shape (step 232).
 
 Checked: type check, tests, build, bench (no steady difference beyond its noise). In Chromium at an emulated iPhone 13: a polygon and a line added to a new scene, a ring filled with rectangles, nine free shapes even, turned, dented and crossed, in Edit and in Play. Not tried on a real phone.
 
@@ -3204,6 +3204,63 @@ A card said what drives it twice, and the two could disagree: "nothing › turn"
 - After a link, the card is brought back to its top. The form that added a behaviour by hand, no longer opened from anywhere, is gone.
 
 Checked: type check, tests, build. In Chromium at 390 and 320 points and on a desktop: a pulse's tap taken off and linked again, from its part and from the tray; made a drives, a hold added; six other expressions. Not tried on a real phone.
+
+### Step 229: a state as a diagram (the owner: "In making state more digestible, it might be nice to have a state diagram")
+
+Each card in States (`web/ui/states.ts`) is a small state diagram: off and on as nodes, on called by the state's name (typed over to change it) and filled as far as it is on; an arrow each way that says what turns it ("steady", "4 taps", "quiet 3 s"). The node it is in is lit, and the arrow just taken lights and fades. An arrow touched opens what it waits for under the diagram, one at a time.
+
+An entity's states are apart from each other, each on or off, so each has its own diagram. Not yet: one machine of several states, with arrows drawn between any two.
+
+Also in, with nothing in the editor yet: **`delay`**, a primitive (`src/core/delay.ts`), a value as it was some seconds ago. No composition gave this: `history` keeps times, not values. It keeps a value only as it changes, so a still one costs nothing and the page can rest; a loop may pass through it, as through `previous`.
+
+Checked: type check, tests (`test/delay.test.ts`; the compiled engine and lanes held to the reference on it), build, bench. In Chromium at 390 and 320 points: two states, their arrows opened and changed, turned on by taps and off by quiet. Not tried on a real phone.
+
+### Step 230: sides that follow a curve (the owner: "we can use our curve functions to find the path thing between any 2 points on the polygon", and a bend as "a nice quality of life")
+
+- **`curve`** on the `free` kind says what every side follows from one corner to the next: straight, round (an arc), or a curve a value takes over a phase (ease in, ease out, ease in out, back out, elastic out; `CURVES` in `src/core/graph.ts`, no copies of them). **`bend`** says how much: a square with round sides at 0.41 is a circle, at 0 it is a square again, and it links as any property does. Each side may have a curve of its own and add to the bend (`curve1`, `bend1` ... under All properties, Shape, Advanced).
+- **How it is drawn** (`free` in `web/render/shapes.ts`): the piece between a side and its curve is turned inside out, which adds what is outside and takes away what is inside, so sides that cross still draw. A side is one float beside its corners, two more attributes in the buffer only such scenes have.
+- **`choices`** on a property kind: it is one of a few things rather than an amount, and the editor shows them to pick from, a curve as its picture (`choiceControl`, `web/ui/number.ts`).
+
+Not yet: a handle at a side's middle to bend it on the canvas.
+
+Checked: type check, tests, build. In Chromium at an emulated iPhone 13: every curve bent both ways, sides of their own, turned and crossed, in Play at full resolution; a curve picked for all sides in Look and for one side in All properties. Not tried on a real phone.
+
+### Step 231: a value from a moment ago, and a property that moves another (the owner, of three steps: "History, states, then any past value")
+
+The last of the three, on the `delay` of step 229.
+
+- **A link reads what drives it as it was**, up to 2 seconds ago (`ago` on a behaviour's move, `src/scene/entity.ts`; `withAgo`, `web/ui/links.ts`): a motion, a memory or a state. Its row, *sec ago*, is under the link while it is late, and while the link's amount is being linked.
+- **A property that moves is a driver** for the others of its entity: "disc size", among the chips of a property's link button after the entity's own motions (`valuesFor`). It is a `follows`, which says how far the property is from its rest as a share of its range (its new knobs `middle` and `range`), so it drives like any input, and goes on from the new rest when that is changed (`followSizes`). It starts 0.3 seconds late: it is seen to follow, and two properties may follow each other. Two that do so with neither late are refused: "they move each other".
+- Only what a link looks back at is kept: recording every value for ten seconds would take up to 26 MB in a large scene; this takes nothing for a still value, and a few kilobytes for a moving one.
+- **Fixed on the way**: a state is kept when the shape it was made on is taken away.
+
+Not offered: what goes round (an angle has no end to be a share of) and colours. Not yet: a value of another entity, which entities do not share; a late input to a motion or to a link's amount.
+
+Checked: type check, tests (`test/ago.test.ts`), build. In Chromium at 390 and 320 points: the glow and the halo made to follow the disc's size, set to 1.2 seconds, set to now, and the disc taken away. Not tried on a real phone.
+
+### Step 232: a shape moved, stretched, turned and coloured where it is (the owner: "you can just expand the width, move them, drag them, scale them, turn them in place without having to go through a form"; "This also includes color"; "ensure that we can quickly link based on the handles that the canvas gives to the user")
+
+What is chosen in Edit has a box with handles, as in a photo editor:
+
+| Handle | Dragged | Tapped |
+|---|---|---|
+| ✛ and the shape itself | moves it | asks: across or down |
+| a side | width or height alone | the size or the width |
+| a corner of the box | scales it, its proportions kept | the size |
+| ↻ | turns it, catching at each eighth | the turn |
+| the dot in its colour | | opens a colour pad under the scene, with a link button |
+| two fingers | scale, turn and move at once | |
+
+- **A tap links.** It opens that property's motions; with a driver in hand from the tray, it links it at once. A handle whose property something moves takes that motion's colour. A rare property (a corner's) has a row at its level only while it is linked or being linked.
+- **Any kind says its own handles**, as data: `box` and `handles` on a component kind, formulas of its properties, and of `x` and `y` where the finger is (`src/library/components.ts`; `ShapeBox`, `ShapeHandle` in `src/scene/entity.ts`). The page names no kind. A line has its two ends and its thickness; a free polygon, a round handle on each corner (`own`: drawn right on the shape, clear of the box).
+- **Width is a property**, `stretch`, on every shape but the line, linkable like the rest. A row of the instance buffer grew from 12 floats to 16 for its frame: stretch, and the turn, now undone once in the vertex stage for every kind rather than in each. Edges and outlines stay as thick all round (`apart`, `web/render/shapes.ts`).
+- **A path has the same box** (`wide` and `tall` beside its scale, `PathSettings`): its copies' places stretch, the copies do not. It replaces the group's own turn and scale handles. Its layout's knobs keep theirs, over the box.
+- **Nothing is made again while a finger is down.** What a drag asks for is written over the running values (`previewed`) and the edit made once, on letting go (`written`, `web/ui/shape-box.ts`). A colour dragged over 800 linked copies stays at about 25 MB.
+- Where the scene is too short for ↻ and the colour above and below, they go to the sides.
+
+Not yet: drawing a path freehand (the owner: "Just reshaping for now").
+
+Checked: type check, tests (`test/shape-box.test.ts` new), build, bench (tiles ×1,951: a step 3.0 to 3.4 ms, packing 2.2 to 3.0 ms; the circle no different). In Chromium at an emulated iPhone 13 and at a desktop's size: a disc, a star, a line and a free polygon shaped; a ring, and a ring inside a ring, widened and turned; taps and the tray linking a turn, a width and a corner; a pinch; colour on a star and on 800 linked copies. Not tried on a real phone.
 
 ## Not built yet, or open
 

@@ -228,7 +228,7 @@ export function patchGraph(name: string, live: LiveEntity, registry: Registry, s
         : read.kind === "input" ? box("input", read.name)
         : undefined;
       if (from === undefined) continue;
-      wire(from, to, group, entry.node.op === "previous" || from.kind === "property");
+      wire(from, to, group, entry.node.op === "previous" || entry.node.op === "delay" || from.kind === "property");
     }
   }
 

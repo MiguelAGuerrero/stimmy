@@ -4,15 +4,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three/webgpu";
-import { cornerAt, cornerCount, CORNERS_LEAST, CORNERS_MOST, cornersTo, evenCorner, LIBRARY } from "../src/library/index.ts";
+import { cornerAt, cornerCount, CORNERS_LEAST, CORNERS_MOST, cornersTo, evenCorner, LIBRARY, SIDE_CURVES, sideOf, sideOffset, sideReach } from "../src/library/index.ts";
 import { arrange, createScene, stepScene, type EntityDefinition } from "../src/scene/index.ts";
 import { drawScene } from "../web/render/draw.ts";
-import { CORNER_ROW, ROW, SHAPES } from "../web/render/shapes.ts";
+import { CORNER_ROW, packFrame, ROW, SHAPES } from "../web/render/shapes.ts";
 import { fitted } from "../web/ui/compose.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
 const near = (a: number, b: number, what = "") => assert.ok(Math.abs(a - b) < 1e-3, `${what} ${a}, not ${b}`);
-const STILL = Object.fromEntries(Array.from({ length: CORNERS_MOST }, (_, k) => [[`x${k + 1}`, 0], [`y${k + 1}`, 0]]).flat());
+const STILL = Object.fromEntries(Array.from({ length: CORNERS_MOST }, (_, k) => [[`x${k + 1}`, 0], [`y${k + 1}`, 0], [`bend${k + 1}`, 0], [`curve${k + 1}`, 0]]).flat().concat([["bend", 0.5], ["curve", 0]]));
 const LOOK = { "fill.l": 0.5, "fill.c": 0.1, "fill.h": 0, alpha: 1 };
 
 test("an even shape's corners are all as far out, and it sits on a flat side, whatever its count", () => {
@@ -37,18 +37,19 @@ test("corners put at places are found there", () => {
   });
 });
 
-test("its corners are written sized, turned and y up, those it lacks repeating the last, and its square holds one dragged far out", () => {
+test("its corners are written sized, stretched and y up, its turn left to the row's frame, those it lacks repeating the last, and its square holds one dragged far out", () => {
   const out = new Float32Array(CORNER_ROW);
-  const values = { ...LOOK, ...STILL, radius: 10, corners: 4, angle: 90 };
+  const values = { ...LOOK, ...STILL, radius: 10, corners: 4, stretch: 2, angle: 90 };
   SHAPES.free!.corners!(values, out, 0);
   const s = 10 * Math.SQRT1_2;
-  // Lower left, turned a quarter clockwise, is upper left.
-  near(out[0]!, -s);
-  near(out[1]!, s);
+  // The lower left, twice as far across.
+  near(out[0]!, -2 * s);
+  near(out[1]!, -s);
   for (let k = 4; k < CORNERS_MOST; k++) assert.deepEqual([out[k * 2], out[k * 2 + 1]], [out[6], out[7]]);
   const row = new Float32Array(ROW);
   SHAPES.free!.pack({ ...values, x2: -2 }, 0, 0, row, 0);
-  near(row[2]!, 10 * Math.hypot(Math.SQRT1_2 + 2, Math.SQRT1_2) + 2);
+  packFrame(values, row, 0);
+  near(row[2]!, 10 * Math.hypot(2 * (Math.SQRT1_2 + 2), Math.SQRT1_2) + 2);
 });
 
 const entity = (kinds: string[]): EntityDefinition => ({
@@ -93,4 +94,32 @@ test("a line and every straight shape fill a path, sized to it, and take a link 
   for (let k = 0; k < 20; k++) stepScene(scene, k === 0 ? [{ input: "hit", value: 1 }] : [], 1 / 120);
   drawing.sync(scene);
   assert.ok(drawing.lit.top > before + 1, `the top corner went up: ${before} to ${drawing.lit.top}`);
+});
+
+test("every curve starts and ends on its corners, and is held within what its shape says it reaches", () => {
+  const [a, b] = [{ x: -1, y: 0.4 }, { x: 0.8, y: -0.9 }];
+  SIDE_CURVES.forEach((name, curve) => {
+    for (const bend of [-1, -0.4, 0, 0.4, 1]) {
+      const side = { curve, bend };
+      near(sideOffset(side, 0), 0, name);
+      near(sideOffset(side, 1), 0, name);
+      let most = 0;
+      for (let j = 0; j <= 2000; j++) {
+        const [t, out] = [j / 2000, sideOffset(side, j / 2000)];
+        most = Math.max(most, Math.hypot(a.x + (b.x - a.x) * t + (b.y - a.y) * out, a.y + (b.y - a.y) * t - (b.x - a.x) * out));
+      }
+      const reach = sideReach(a, b, side);
+      assert.ok(reach > most - 0.01 && reach < most * 1.05 + 0.01, `${name} bent ${bend}: ${reach}, for ${most}`);
+    }
+  });
+  near(sideOffset({ curve: SIDE_CURVES.indexOf("round"), bend: 1 }, 0.5), 0.5, "a half circle");
+  near(sideOffset({ curve: SIDE_CURVES.indexOf("easeIn"), bend: 1 }, 0.5), 0.125 - 0.5, "behind a steady climb");
+});
+
+test("a side follows the shape's curve until it has its own, and is written with the corner it ends at", () => {
+  const values = { ...LOOK, ...STILL, radius: 10, corners: 4, curve: 1, bend: 0.25, curve2: 1, curve3: 4, bend4: -2 };
+  assert.deepEqual([1, 2, 3, 4].map((n) => sideOf(values, n)), [{ curve: 1, bend: 0.25 }, { curve: 0, bend: 0.25 }, { curve: 3, bend: 0.25 }, { curve: 1, bend: -1 }]);
+  const out = new Float32Array(CORNER_ROW);
+  SHAPES.free!.corners!(values, out, 0);
+  assert.deepEqual([...out.slice(CORNERS_MOST * 2)], [3, 4.25, 0.25, 12.25, 0, 0, 0, 0]);
 });
