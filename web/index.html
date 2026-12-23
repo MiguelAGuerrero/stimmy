@@ -177,7 +177,7 @@
       /* The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): under the scene in Edit, only what is on what was touched. */
       .focus-bar { flex: none; height: min(48vh, 440px); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
       /* One size whatever is on it, so the scene over it never moves; on a phone the scene keeps the larger part, and the drawers are the same size. */
-      @media (max-width: 799px) { .focus-bar { height: 42vh; } }
+      @media (max-width: 799px) { .focus-bar { box-sizing: border-box; height: 45vh; } }
       .focus-bar[hidden] { display: none; }
       body[data-mode="play"] .focus-bar { display: none; }
       .focus-head { display: flex; align-items: center; gap: 8px; }
@@ -491,7 +491,7 @@
         #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; }
         #centre { position: fixed; top: var(--top); bottom: var(--tabbar); left: 0; right: 0; }
         #centre > .tabs, .split, #dock > .tabs, .transport .tempo, .transport .frame-time { display: none; }
-        #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; height: 42vh; border: 0;
+        #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; height: 45vh; border: 0;
           border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); background: var(--panel); }
         .panel .body { padding-left: calc(var(--s4) + env(safe-area-inset-left)); padding-right: calc(var(--s4) + env(safe-area-inset-right)); }
         #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; box-sizing: border-box; height: var(--tabbar);
