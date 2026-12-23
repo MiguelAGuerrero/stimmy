@@ -681,3 +681,90 @@ export function laidOutBy(path: Arrangement, layout: string, registry: Registry)
 export function madeName(made: Made, registry: Registry, otherwise: string): string {
   return isEntryUse(made) && registry.entries?.[made.use]?.group === "component" ? registry.entries[made.use]!.label ?? otherwise : otherwise;
 }
+
+/** Every string in `value` that names a thing on `from`, by `to`. */
+function reread<T>(value: T, to: (component: string) => string): T {
+  if (typeof value === "string") {
+    const dot = value.indexOf(".");
+    return (dot < 0 ? to(value) : `${to(value.slice(0, dot))}${value.slice(dot)}`) as T;
+  }
+  if (Array.isArray(value)) return value.map((item) => reread(item, to)) as T;
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, reread(inner, to)])) as T;
+}
+/** A rack with what it is on, reads and moves named by `to`; what it is made of keeps its words. */
+export function rackBy(rack: RackDefinition, to: (component: string) => string): RackDefinition {
+  if (isBehaviour(rack)) {
+    const { events: _events, ...use } = rack;
+    return { ...use, on: to(use.on), moves: reread(use.moves, to), ...(use.in === undefined ? {} : { in: reread(use.in, to) }), ...(use.adds === undefined ? {} : { adds: reread(use.adds, to) }) };
+  }
+  return isMapping(rack) ? { ...rack, map: reread(rack.map, to), targets: reread(rack.targets, to) } : rack;
+}
+
+/**
+ * What is at `at` in a group (`[]` is all of it) put inside `into`: the first
+ * room of a layout, the first slot of a component, or every copy of a path,
+ * and that in its place. What moved it moves it there. The group and the way
+ * down to what took its place are given too, and the next slot to fill.
+ */
+export function wrappedIn(definition: EntityDefinition, group: string, at: readonly string[], into: string, registry: Registry): { readonly definition: EntityDefinition; readonly group: string; readonly at: readonly string[]; readonly next: string | undefined } {
+  const root = definition.arrangements![group]!;
+  const whole = at.length === 0;
+  const { parent, layer, path, ...bare } = root;
+  const made = whole ? (bare as Made) : madeAt(root, at);
+  if (made === undefined || isHole(made)) throw new Error("there is nothing here to put in a layout");
+  // How it sits in the slot it is in goes to what takes its place.
+  const { where, fit, share, align, grow, ...rest } = made;
+  const sits = Object.fromEntries(Object.entries({ where, fit, share, align, grow }).filter(([, value]) => value !== undefined));
+  const entry = entryOf(into, registry);
+  const shaped = isShapeMade(made) || (isEntryUse(made) && registry.entries?.[made.use]?.group === "shape");
+  // A library shape's size is over what fits it: as large as it was made to be seen alone, it would run out of its room.
+  const { size: _size, ...knobs } = (made as EntryUse).knobs ?? {};
+  const { knobs: _knobs, ...plain } = rest as EntryUse;
+  const thing = shaped && isEntryUse(made) ? { ...plain, ...(Object.keys(knobs).length === 0 ? {} : { knobs }) } : rest;
+  const name = at.at(-1)?.replace(/^\[(.*)\]$/, "$1") ?? group;
+  let outer: Made;
+  let key: string;
+  if (entry.group === "component") {
+    const slot = slotsOfEntry(into, registry)[0];
+    if (slot === undefined) throw new Error(`${entry.label ?? into} has no slot to fill`);
+    key = slotKey(slot);
+    outer = { use: into, fill: { [slot]: { ...thing, fit: "fit" } as Made } };
+  } else {
+    const empty = rootFor(into, entry) as Arrangement;
+    const [first] = Object.entries(empty.each);
+    key = name;
+    if (first !== undefined) outer = { ...empty, each: Object.fromEntries(Object.entries(empty.each).map(([slot, held]) => (slot === first[0] ? [key, { ...placedIn(held), ...thing, fit: "fit" }] : [slot, held]))) as Record<string, Made> };
+    // Cells all alike, or a path: every copy holds it, fitted where it has a room.
+    else outer = { ...empty, count: entry.container === undefined ? 6 : empty.count, each: { [key]: { ...thing, fit: "fit" } as Made } };
+  }
+  // Its place in the scene is the whole's; how its copies are spread along its path is its own.
+  const { along, wide, tall, ...placed } = path ?? {};
+  const spread = Object.fromEntries(Object.entries({ along, wide, tall }).filter(([, value]) => value !== undefined));
+  if (whole && Object.keys(spread).length > 0) {
+    const put = { ...madeAt(outer as ArrangementRoot, [key])!, path: spread } as Made;
+    outer = holdingAt(outer, key, put);
+  }
+  // Each is called what it is: what takes its place by its layout, and it by the name it had.
+  const said = entry.group === "component" ? (entry.label ?? into).toLowerCase().replace(/[^a-z0-9 ]/g, "").trim() || "component" : into;
+  const holder = whole ? undefined : madeAt(root, at.slice(0, -1));
+  const taken = whole ? freshName(definition, said) : holder !== undefined && isArrangement(holder) ? freshChild(holder.each, said) : at.at(-1)!;
+  const next = whole
+    ? ({ ...outer, ...(Object.keys(placed).length === 0 ? {} : { path: placed }), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }) } as ArrangementRoot)
+    : holder !== undefined && isArrangement(holder)
+      ? withPathAt(root, at.slice(0, -1), { ...holder, each: Object.fromEntries(Object.entries(holder.each).map(([one, held]) => (one === at.at(-1) ? [taken, { ...outer, ...sits } as Made] : [one, held]))) })
+      : addedAt(root, at.slice(0, -1), { ...outer, ...sits } as Made, undefined, taken);
+  const on = whole ? taken : group;
+  const outside = whole ? [] : [...at.slice(0, -1), taken];
+  // What names it, or a thing in it, by where it was.
+  const was = [group, ...at].join(" › ");
+  const now = [on, ...outside, key].join(" › ");
+  const alone = whole && shaped;
+  const to = (component: string) => (alone && component === group ? `${now} (each)` : component === was || component.startsWith(`${was} (`) || component.startsWith(`${was} › `) ? `${now}${component.slice(was.length)}` : component);
+  const racks = definition.racks === undefined ? {} : { racks: Object.fromEntries(Object.entries(definition.racks).map(([rack, does]) => [rack, rackBy(does, to)])) };
+  if (!whole) return { definition: withArrangement({ ...definition, ...racks }, group, next), group, at: outside, next: emptySlots(next, outside, registry)[0] };
+  const without = withArrangement({ ...definition, ...racks }, group, undefined);
+  // In its place among the groups, which are drawn in order.
+  const arrangements = Object.fromEntries(Object.entries(definition.arrangements!).map(([one, was_]) => (one === group ? [taken, next] : [one, was_])));
+  return { definition: { ...without, arrangements }, group: taken, at: outside, next: emptySlots(next, outside, registry)[0] };
+}

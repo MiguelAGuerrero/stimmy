@@ -7,7 +7,7 @@
 // the synthesizer's preset names, and baked into sounds the first time one is
 // loaded; changing one saves a copy, and the starter stays as it came.
 //
-// A scene has sounds of its own too (step 238, web/scenes/sounds.ts): a pad as
+// A scene has sounds of its own too (step 239, web/scenes/sounds.ts): a pad as
 // a kit's is, filled from the library, which the scene opens with.
 //
 // Pure: no storage, no audio. The Sounds panel keeps kits (web/ui/kits.ts).

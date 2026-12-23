@@ -14,7 +14,7 @@ export interface MineEntry {
   readonly scene: SceneDefinition;
   /** When it was last changed, in ms since 1970. */
   readonly changed: number;
-  /** Its own sounds (sounds.ts). Missing in scenes kept before step 238: never given any. */
+  /** Its own sounds (sounds.ts). Missing in scenes kept before step 239: never given any. */
   readonly sounds?: readonly KitPad[];
 }
 

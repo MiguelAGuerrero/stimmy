@@ -14,7 +14,7 @@
 //   the picker      a sheet over the pad: every kit, one tap to load, and a
 //                   warning first if loops are playing
 //
-// A scene's own sounds (step 238, web/scenes/sounds.ts) are "This scene" in
+// A scene's own sounds (step 239, web/scenes/sounds.ts) are "This scene" in
 // the picker: the library's sounds are ticked into them, a sound imported or
 // made joins them, and a scene that has any opens with them, until a kit or
 // a view of the library is loaded over them there ("stimmy.kitOver").

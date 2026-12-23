@@ -1629,7 +1629,7 @@ function drawGuides(): void {
   const on = live !== undefined && shell.mode === "edit" && shell.showing("scene") && shownInScene(selected);
   const focus: Focus = focusBar?.focus ?? { at: "none" };
   // Which groups' paths show (docs/mockups/focus-edit.html): the chosen one's, or, with nothing chosen, every one while the Scene panel's lanes show.
-  const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "filling" || focus.at === "step" || focus.at === "held" ? focus.group
+  const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "wrapping" || focus.at === "filling" || focus.at === "step" || focus.at === "held" ? focus.group
     : focus.at === "part" ? live?.definition.components?.[focus.component]?.made : undefined;
   // An empty path always shows in Edit: with nothing drawn on it, its guide is all there is to touch.
   // A shape by itself has none: they are of the copies it is one of.
@@ -1838,7 +1838,7 @@ function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
   if (focus.at === "part") {
     // A copy's properties are its group's to change.
     if (components[focus.component]?.made === undefined) shaping = { shown: focus.component, control: focus.component, copies: [focus.component] };
-  } else if (focus.at === "group" || focus.at === "applying") {
+  } else if (focus.at === "group" || focus.at === "applying" || focus.at === "wrapping") {
     const { group } = focus;
     const inner = focus.inner ?? [];
     if (places[pathName(group)] === undefined) {
