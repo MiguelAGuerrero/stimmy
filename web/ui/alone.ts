@@ -1,5 +1,7 @@
-// What Edit shows by itself (docs/implementation-steps.md, step 223): the
-// part being edited, framed large, with one switch to see it in the scene.
+// What Edit shows by itself (docs/implementation-steps.md, steps 223 and 235):
+// the part being edited on the canvas, where it is and as large as it is, with
+// everything else hidden. One switch shows the rest, and another button fits
+// the view to the part, the whole canvas then in small in a corner.
 //
 // What is shown follows what is chosen (ui/focus.ts):
 //
@@ -126,6 +128,6 @@ const LARGEST = 32;
 
 /** Where the scene's origin goes, and how large its pixel, for `box` to fill `room`: never enlarged past `LARGEST`. */
 export function framed(box: Box, room: Box): { x: number; y: number; scale: number } {
-  const scale = Math.min(LARGEST, (room.right - room.left) / Math.max(box.right - box.left, 1), (room.bottom - room.top) / Math.max(box.bottom - box.top, 1));
+  const scale = Math.min(LARGEST, (room.right - room.left) / Math.max(box.right - box.left, 0.1), (room.bottom - room.top) / Math.max(box.bottom - box.top, 0.1));
   return { x: (room.left + room.right) / 2 - ((box.left + box.right) / 2) * scale, y: (room.top + room.bottom) / 2 - ((box.top + box.bottom) / 2) * scale, scale };
 }

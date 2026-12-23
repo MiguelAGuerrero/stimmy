@@ -3281,6 +3281,16 @@ Checked: type check, 763 tests (a side held on its curve, bent to the finger), b
 
 Checked: type check, tests, build. In Chromium at an emulated phone of 393 × 852 with a notch's insets, and on a desktop: rings, a spiral in a ring, a small star, before and after; every section opened, a step, a link by a driver and by the turn handle, All properties. Not tried on a real phone.
 
+### Step 235: Alone is the canvas (the owner: "trying to scale it up doesn't actually reflect. It goes back to its original state"; "the alone view by default is just the canvas, but everything else is hidden. And we can have a selection strategy to scope the view to fit that component. But you always see it in context of the canvas")
+
+The size was kept; the view framed itself anew round the larger part, which hid it. This replaces step 223's framing:
+
+- **Alone** shows the canvas as In scene does, the part where it is and as large as it is, with everything else hidden.
+- **Fit**, a button under the switch, zooms to the part. The view is framed as it is pressed and stays, whatever is done to the part; pressed again, the canvas as it is. Another part starts unfitted.
+- **While fitted, the whole canvas is in a corner in small**, live, with the part ringed: what Play shows of the scene (`web/render/inset.ts`, a drawing of its own into a picture laid on the stage).
+
+Checked: type check, tests, build. In Chromium at an emulated iPhone 13 and on a desktop: a shape made larger and smaller by its corner, as large after letting go as before, alone, in the scene and in Play; one star of a ring fitted, scaled and let go of; a group. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
