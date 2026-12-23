@@ -34,6 +34,7 @@ import * as THREE from "three/webgpu";
 import { attribute, clamp, floor, Fn, If, max, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
 import { baseAt, componentKind, componentProperties, exposedInto, isLive, layersOf, layout, type ComponentPlace, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { BLENDS, EFFECTS, THROUGH } from "../../src/library/index.ts";
+import { calmed, stillsOf, type Still } from "./calm.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
 import { ADDS, AS_IT_IS, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
 
@@ -54,6 +55,8 @@ export interface SceneDrawing {
   sync(scene: Scene, shown?: (entity: string) => boolean, only?: ReadonlySet<string>): void;
   /** How many components the last sync drew. */
   readonly count: number;
+  /** Whether shapes move less than their values say (calm.ts): Reduce Motion, in Play. */
+  calm: boolean;
   /** How its meshes go together, back to front; undefined when one mesh is all there is, to be drawn as it is. */
   readonly ops: readonly Op[] | undefined;
   /** The box the last sync's shapes are in, in the scene's units, y up; empty (left past right) if it drew none. */
@@ -174,6 +177,8 @@ interface Drawn {
   /** Its place in the scene's order at that sync: entities, then template instances. */
   seq: number;
   on: boolean;
+  /** What of it moves less under Reduce Motion, once that was asked (calm.ts). */
+  stills?: readonly Still[];
   /** Its values and its components' places this frame: kept, and written over each frame. */
   values: Record<string, number>;
   readonly places: Record<string, ComponentPlace>;
@@ -424,6 +429,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   let cornered = false;
   let frame = 0;
   let count = 0;
+  let calm = false;
   const lit = nowhere();
   let registry: Registry;
   /** Each entity's place in the scene, while it has templates. */
@@ -452,6 +458,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     seen.on = on;
     if (!on) return;
     seen.values = values(seen.values);
+    if (calm) calmed(seen.values, (seen.stills ??= stillsOf(seen.definition, registry)));
     layout(seen.definition, seen.values, registry, seen.places);
     seen.at = at;
   };
@@ -711,6 +718,12 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     lit,
     get count() {
       return count;
+    },
+    get calm() {
+      return calm;
+    },
+    set calm(on: boolean) {
+      calm = on;
     },
     get ops() {
       return laid ? ops : undefined;

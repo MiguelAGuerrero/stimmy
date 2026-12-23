@@ -285,6 +285,8 @@ let state = world.entities[selected]!.state;
 // invisible. A route spawns one on every excited tap (scene.ts).
 // Every entity and live instance drawn as the shape it names (render/).
 const drawing = drawScene(stage);
+/** The device asks for less motion: in Play the scene moves less (render/calm.ts). */
+const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 /** The whole scene in small, while the view is fitted to a part. */
 const inset = createInset(stage);
 /** The scene in every blend mode, in small, while a Blend section is open. */
@@ -717,7 +719,8 @@ function advance(now: number): void {
       needsDraw = false;
       applyDragPreview();
       if (watchAlone()) resize();
-      drawing.sync(world, shownInScene, aloneView?.members);
+      drawing.calm = lessMotion.matches && shell.mode === "play";
+  drawing.sync(world, shownInScene, aloneView?.members);
       drawInset();
       voices.sync(world, heardInScene);
       hearHint.hidden = !voices.waiting;
@@ -779,6 +782,7 @@ function advance(now: number): void {
   // Each shape reads only what its entity exposes, where it is placed.
   applyDragPreview();
   if (watchAlone()) resize();
+  drawing.calm = lessMotion.matches && shell.mode === "play";
   drawing.sync(world, shownInScene, aloneView?.members);
   drawInset();
   voices.sync(world, heardInScene);
@@ -1195,9 +1199,16 @@ const transport = attachTransport(document.querySelector("#topbar")!, {
   },
 });
 
-// Which panels show: the installed app opens in Play, as someone uses it to
-// feel better; the site opens in Edit.
-const installed = window.matchMedia("(display-mode: standalone)").matches;
+// Which panels show: it opens in Play, as someone uses it to feel better, the
+// site as the installed app; and again where it was left, as apps do.
+const MODE_KEPT = "stimmy.mode";
+function modeKept(): "edit" | "play" {
+  try {
+    return localStorage.getItem(MODE_KEPT) === "edit" ? "edit" : "play";
+  } catch {
+    return "play";
+  }
+}
 /** Whether the Graph showed, and on a phone, when last looked at: only its showing draws it again (review finding 36.M5). */
 let shown = "";
 decorateIcons(document);
@@ -1210,7 +1221,7 @@ document.addEventListener("contextmenu", (event) => {
 const sceneArrived = sceneArriving();
 /** The mode when last looked at: only a change of it leaves or enters Play. */
 let modeWas: "edit" | "play" | undefined;
-const shell = attachShell(document.body, sceneArrived?.mode ?? (installed ? "play" : "edit"), () => {
+const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode !== modeWas) {
@@ -1220,6 +1231,7 @@ const shell = attachShell(document.body, sceneArrived?.mode ?? (installed ? "pla
     }
     else looper.leave();
     modeWas = shell.mode;
+    try { localStorage.setItem(MODE_KEPT, shell.mode); } catch { /* storage refused: it opens in Play */ }
   }
   if (shell.mode === "play") {
     tray?.disarm();
