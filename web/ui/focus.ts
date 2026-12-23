@@ -50,7 +50,7 @@ import { colourAreas } from "./colour-pad.ts";
 import { oklchToHex } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
-import { beforeGone, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
+import { beforeGone, groupedRound, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
 import { arrive, carriedOff, layerList, NONE, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
 import { stacked } from "./stacking.ts";
 import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
@@ -698,7 +698,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const masks = new Set(order.map((it) => it.mask));
     const cards = [
       ...Object.entries(definition.components ?? {}).filter(([component, use]) => use.made === undefined && component !== "" && use.kind !== "path" && !masks.has(component))
-        .map(([component, use]): Card => ({ label: component, face: icon(componentIcon(use.kind)), entity, to: { at: "part", component } })),
+        .map(([component, use]): Card => ({ label: partLabel(definition, component), face: icon(componentIcon(use.kind)), entity, to: { at: "part", component } })),
       ...Object.entries(definition.arrangements ?? {}).filter(([group]) => !masks.has(group)).map(([group, root]): Card => ({ ...madeCard(groupLabel(definition, group, hooks.registry), root, definition, { at: "group", group }), entity })),
     ].flatMap((card): Card[] => {
       const name = card.to.at === "part" ? card.to.component : (card.to as { group: string }).group;
@@ -812,9 +812,22 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** What can be chosen from, a card each. */
   const holding = (cards: readonly Card[]): HTMLElement => el("div", "focus-holding", ...cards.map((card) => el("div", "focus-cell-card", cardButton(card))));
   /** The crumbs down to a shape or group of the entity's own: the scene, the entity, and each shape it is nested in. */
+  /**
+   * What a component is called: a group made round a shape (`apart`) by the shape's name, and the shape in it by what
+   * it is, a disc a circle (the owner, step 294: "that disc would be then a group with the circle, halo, and glow").
+   */
+  const partLabel = (definition: EntityDefinition, component: string): string => {
+    const round = groupedRound(definition, component);
+    if (round !== undefined) return round;
+    const use = definition.components?.[component];
+    if (use?.parent !== undefined && groupedRound(definition, use.parent) === component) return SHAPE_NAMES[use.kind] ?? use.kind;
+    // The group still, its shape taken out of it.
+    if (use?.kind === "pivot" && use.made === undefined && component.endsWith(" group") && definition.components?.[component.slice(0, -6)] === undefined) return component.slice(0, -6);
+    return component;
+  };
   const downTo = (definition: EntityDefinition, name: string): Crumb[] => {
     const nest: Crumb[] = [];
-    for (let at = nestedIn(definition, name); at !== undefined; at = nestedIn(definition, at)) nest.unshift({ label: at, to: { at: "part", component: at } });
+    for (let at = nestedIn(definition, name); at !== undefined; at = nestedIn(definition, at)) nest.unshift({ label: partLabel(definition, at), to: { at: "part", component: at } });
     return [...roots(), ...nest];
   };
   /** The crumbs down to a group's path at `inner`: the entity, the group, each nested path. */
@@ -893,6 +906,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
 
   /** Still names something: a group, step or part an edit or undo took away falls back to what holds it. */
   const valid = (definition: EntityDefinition, at: Focus): Focus => {
+    // The shape of a group, itself, once the group is one in the data (`apart`): the shape, a level like any other.
+    if (at.at === "part" && at.own === true && !Object.values(definition.components ?? {}).some((other) => other.parent === at.component) && !Object.values(definition.arrangements ?? {}).some((other) => other.parent === at.component)) return valid(definition, { at: "part", component: at.component });
     if (at.at === "group" || at.at === "applying" || at.at === "wrapping" || at.at === "filling" || at.at === "step") {
       const root = definition.arrangements?.[at.group];
       if (root === undefined) return { at: "none" };
@@ -2615,10 +2630,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const pivot = use !== undefined && kind?.reach !== undefined && componentProperties(use, hooks.registry)[kind.reach]?.rest === 0 && !hooks.links.tags(`${component}.${kind.reach}`).length;
         const group = holds.length > 0 && focus.own !== true;
         const self = holds.length > 0 && focus.own === true;
+        // A group in the data (`apart`): its shape is one of what it holds already.
+        const real = use?.kind === "pivot";
         if (made === undefined) {
           const itself: Card = { label: SHAPE_NAMES[use?.kind ?? ""] ?? use?.kind ?? "shape", face: icon(componentIcon(use?.kind ?? "")), to: { at: "part", component, own: true }, own: true };
-          head.append(crumbs([...downTo(definition, component), ...(self ? [{ label: component, to: { at: "part", component } as Focus }, { label: itself.label }] : [{ label: component }])]));
-          if (group) body.append(layered(definition, [...(pivot ? [] : [itself]), ...holds]));
+          head.append(crumbs([...downTo(definition, component), ...(self ? [{ label: component, to: { at: "part", component } as Focus }, { label: itself.label }] : [{ label: partLabel(definition, component) }])]));
+          if (group) body.append(layered(definition, [...(pivot || real ? [] : [itself]), ...holds]));
         }
         else {
           // A copy: the paths it sits in, read from its name, each a crumb to go up to.

@@ -8,7 +8,7 @@
 // of its own behind the one it cuts, which is clipped to it; it goes where
 // that goes, and the panel shows it on that one's row.
 
-import { baseAt, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layersOf, looksOf, pathName, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
+import { baseAt, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layersOf, looksOf, pathName, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
 import { freshName, isFilter, madeAt, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
 import { stacked } from "./stacking.ts";
 
@@ -331,4 +331,76 @@ export function onlyLayer(expanded: EntityDefinition, mine: (component: string) 
     const { hidden: _h, clip, mask, blend, ...plain } = use;
     return [name, nestedIn(name) ? { ...plain, ...looksOf({ clip, mask, blend, hidden: _h }) } : plain];
   })) };
+}
+
+/** The properties of a component's place and how much of it shows: a group's, once it is one. */
+const OF_THE_GROUP = ["x", "y", "angle", "scale", "opacity"] as const;
+
+/** The group a shape was taken out into (`apart`): an unseen point that holds it and what was nested in it. */
+export const groupName = (shape: string): string => `${shape} group`;
+
+/** The shape a group was made round (`apart`), if `name` is such a group. */
+export function groupedRound(definition: EntityDefinition, name: string): string | undefined {
+  const use = definition.components?.[name];
+  if (use === undefined || use.kind !== "pivot" || use.made !== undefined || !name.endsWith(" group")) return undefined;
+  const shape = name.slice(0, -" group".length);
+  return definition.components?.[shape]?.parent === name ? shape : undefined;
+}
+
+/**
+ * Whether the shape `name`, which holds others, can be taken apart from them (`apart`): nothing moves its place or its
+ * opacity by name (a link, an expression, a mapping, what it exposes), and it is not clipped, a mask, or made by an arrangement.
+ * What moves its place moves all it holds, and must go on doing so.
+ */
+export function separable(definition: EntityDefinition, name: string): boolean {
+  const use = definition.components?.[name];
+  if (use === undefined || use.made !== undefined || use.clip !== undefined || use.mask !== undefined) return false;
+  // A group already, or a path: nothing of its own to take out of it.
+  if (use.kind === "pivot" || use.kind === "path" || use.kind === "each") return false;
+  if (!Object.values(definition.components ?? {}).some((other) => other.parent === name) && !Object.values(definition.arrangements ?? {}).some((it) => it.parent === name)) return false;
+  if (Object.hasOwn(definition.components ?? {}, groupName(name))) return false;
+  const { components: _components, ...rest } = definition;
+  const written = JSON.stringify(rest);
+  return !OF_THE_GROUP.some((key) => written.includes(`${name}.${key}"`));
+}
+
+/**
+ * The shape `name` and what was nested in it, as a real group (the owner, step 296): an unseen point, `groupName`,
+ * where the shape was, with the shape's place, opacity and blend; in it the shape, at rest, and beside it what the
+ * shape held, each still measured from the shape's edge where it was (`around`). Nothing is drawn differently until
+ * the shape or the group is changed: the shape's place is then its own.
+ */
+export function apart(definition: EntityDefinition, name: string): EntityDefinition {
+  if (!separable(definition, name)) return definition;
+  const group = groupName(name);
+  const shape = definition.components![name]!;
+  const { parent, anchor, around, blend, hidden, properties = {}, ...kept } = shape;
+  const theGroups = Object.fromEntries(OF_THE_GROUP.flatMap((key) => (properties[key] === undefined ? [] : [[key, properties[key]]])));
+  const itsOwn = Object.fromEntries(Object.entries(properties).filter(([key]) => !(OF_THE_GROUP as readonly string[]).includes(key)));
+  const components: Record<string, ComponentUse> = {};
+  for (const [at, use] of Object.entries(definition.components!)) {
+    if (at === name) {
+      components[group] = { kind: "pivot", properties: theGroups, ...(parent === undefined ? {} : { parent }), ...(blend === undefined ? {} : { blend }), ...(hidden === undefined ? {} : { hidden }) };
+      // Measured from the edge of what it was nested in, as before.
+      components[name] = { ...kept, properties: itsOwn, parent: group, ...(anchor === undefined ? {} : { anchor, ...(anchor === "edge" ? { around: around ?? parent! } : {}) }) };
+    } else if (use.parent === name) components[at] = { ...use, parent: group, ...(use.anchor === "edge" && use.around === undefined ? { around: name } : {}) };
+    else components[at] = use;
+  }
+  const arrangements = definition.arrangements === undefined ? undefined : Object.fromEntries(Object.entries(definition.arrangements).map(([at, it]) => [at, it.parent === name ? { ...it, parent: group } : it]));
+  // In front of what, as it was: the group where the shape was, and the shape behind all it held.
+  let order = definition.order;
+  if (order?.includes(name) === true) {
+    const held = new Set(Object.entries(definition.components!).filter(([, use]) => use.parent === name).map(([at]) => at));
+    const without = order.map((at) => (at === name ? group : at));
+    const first = without.findIndex((at) => held.has(at));
+    order = first < 0 ? without : [...without.slice(0, first), name, ...without.slice(first)];
+  }
+  return { ...definition, components, ...(arrangements === undefined ? {} : { arrangements }), ...(order === undefined ? {} : { order }) };
+}
+
+/** Every shape of `definition` that holds others and can be, as a real group (`apart`). */
+export function allApart(definition: EntityDefinition): EntityDefinition {
+  let out = definition;
+  for (const name of Object.keys(definition.components ?? {})) out = apart(out, name);
+  return out;
 }

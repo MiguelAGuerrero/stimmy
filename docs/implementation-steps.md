@@ -3785,6 +3785,17 @@ Checked at phone size in a headless browser on Circle and Garden, the group's vi
 - Checked: a crawl of Garden, Circle, Kaleidoscope, Hum and Orbitals at phone size (`/tmp` script): at every level gone into, what the row said its views were is what the level shows (51 levels, none differing).
 - Not built: the shape of a group itself (the circle in disc) has no Transform, opacity or blend of its own, since in the data it is the group; and what a layout holds (a flower's spoke) shows Shape or Layout and All only. Both need the owner's word on the data.
 
+### Step 296: a shape that holds others is a real group in the data (the owner chose "Make it a real group in the data")
+
+Step 294 showed a shape with others nested in it as a group, but in the data the shape was still the group: its place, opacity and blend were the group's, and the circle in it had none of its own. Now the two are two things.
+
+- `apart` (`web/ui/layer-edits.ts`): the shape `disc` and what was nested in it become an unseen point, `disc group` (the `pivot` kind), with the shape's place (x, y, angle, scale), opacity and blend; in it the shape, at rest, and beside it what the shape held. What was anchored at the shape's edge still is, by a new field, `around` (`ComponentUse`, read by `layout` in `src/scene/entity.ts`): a halo beside the disc stays 24 px outside it however it grows. The order of layers is kept: the shape behind what it held.
+- Nothing is renamed, so every link, expression and mapping on the shape's radius or colour is as it was. A shape whose place or opacity something moves by name (`separable` reads the definition as written), or that is clipped, a mask, or made by an arrangement, is left as it was, shown as in step 294: what moves its place must go on moving all it holds.
+- When: as a scene is read (`allApart`, `web/main.ts`, built-in and the person's own; templates, spawned in pools, are left), and after every edit. Nothing is saved by it until the person changes something.
+- In the drawer the group is called by the shape's name and the shape by what it is (`partLabel`: disc holds circle, halo, glow). The circle has Transform, Shape, Appearance with its own opacity and blend, States and All; moved by itself it leaves the halo and glow where they were. The group has Transform, Appearance, States and All, and on the scene ✛ and ↻ round all it holds (`boxNow`). A touch on the scene goes to the group first, then the circle (`chooseTouched`).
+- Tests (`test/apart.test.ts`): laid out and stacked the same before and after, on the circle with its place set and on every entity of every built-in scene; the circle moved by itself leaves the halo at the group's centre, still at the circle's edge; one whose place is linked is left alone. Checked at phone size in a headless browser: Circle (circle moved alone, group dragged by ✛, circle removed and undone, kept over a reload), and the crawl of step 295 on seven scenes. Not tried on a phone.
+- Not built: what a layout holds (a flower's spoke) still shows Shape or Layout and All only; a shape whose place is linked stays as in step 294; the group's corners do not scale it on the scene (its scale is in the drawer).
+
 ## Not built yet, or open
 
 | Item | Status |

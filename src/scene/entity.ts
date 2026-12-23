@@ -354,6 +354,12 @@ export interface ComponentUse {
   /** Where its reach is measured from: the parent's centre (the default) or its edge. */
   readonly anchor?: "centre" | "edge";
   /**
+   * Anchored at an edge, whose: an earlier component's, in place of its parent's. A ring round a disc that is beside
+   * it in a group, not nested in it, stays 24 px outside the disc however the disc grows. One that is gone, or not
+   * earlier, is of no size: the reach is then from the centre.
+   */
+  readonly around?: string;
+  /**
    * How it meets what is beneath it, with all that is nested in it: one of the
    * registry's `blends`. None: as its kind does, a body covering, light
    * adding. The engine does not read it (docs/layers-plan.md).
@@ -895,7 +901,8 @@ export function layout(
     const y = parent.y + dx * sin + dy * cos;
     const angle = parent.angle + value("angle");
     const kind = componentKind(use, registry);
-    const reach = kind.reach === undefined ? 0 : (use.anchor === "edge" ? parent.reach : 0) + value(kind.reach) * scale;
+    const edge = use.anchor !== "edge" ? 0 : use.around === undefined ? parent.reach : out[use.around]?.reach ?? 0;
+    const reach = kind.reach === undefined ? 0 : edge + value(kind.reach) * scale;
     const kept = into?.[name] as { -readonly [K in keyof ComponentPlace]: ComponentPlace[K] } | undefined;
     if (kept === undefined) out[name] = { x, y, scale, angle, reach };
     else {

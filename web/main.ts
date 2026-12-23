@@ -49,6 +49,7 @@ import { draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as prev
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
+import { allApart } from "./ui/layer-edits.ts";
 import { hasLanes } from "./ui/lanes.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
@@ -160,7 +161,9 @@ const opened = ((): { name: string; scene: SceneDefinition; world: ReturnType<ty
   const name = chosenScene();
   const open = (which: string) => {
     // A component is no scene: it has no effects on the whole picture to keep.
-    const scene = isPart(which) ? SCENES[which]!.scene : rooted(SCENES[which]!.scene);
+    const written = isPart(which) ? SCENES[which]!.scene : rooted(SCENES[which]!.scene);
+    // A shape that holds others is a group with the shape in it (the owner, step 296), as it is read; drawn as it was.
+    const scene: SceneDefinition = { ...written, entities: Object.fromEntries(Object.entries(written.entities).map(([at, placement]) => [at, { ...placement, definition: allApart(placement.definition) }])) };
     return { name: which, scene, world: createScene(scene, LIBRARY) };
   };
   try {
@@ -1948,7 +1951,27 @@ function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
   const places = layout(definition, exposedValues(live.entity, live.state), LIBRARY);
   if (focus.at === "part") {
     // A copy's properties are its group's to change.
-    if (components[focus.component]?.made === undefined) shaping = { shown: focus.component, control: focus.component, copies: [focus.component] };
+    const use = components[focus.component];
+    // A group (ui/layer-edits.ts, `apart`): round all it holds, moved, turned and scaled as a path is.
+    if (use?.kind === "pivot" && use.made === undefined) {
+      const control = focus.component;
+      const at = places[control];
+      if (at === undefined) return undefined;
+      const inIt = (name: string): boolean => {
+        for (let up = components[name]?.parent; up !== undefined; up = components[up]?.parent) if (up === control) return true;
+        return false;
+      };
+      const held = Object.keys(components).filter(inIt).map((name) => places[name]!).filter((place) => place !== undefined);
+      if (held.length === 0) return undefined;
+      const scale = at.scale || 1;
+      const spots = held.map((place) => ({ ...turned({ x: place.x - at.x, y: place.y - at.y }, -at.angle, 1 / scale), reach: place.reach / scale }));
+      const sides = { left: Math.min(...spots.map((p) => p.x - p.reach)), right: Math.max(...spots.map((p) => p.x + p.reach)), top: Math.min(...spots.map((p) => p.y - p.reach)), bottom: Math.max(...spots.map((p) => p.y + p.reach)) };
+      const to = onScreen();
+      const { corner } = PATH_HANDLES;
+      const handles = [{ name: corner, x: sides.left, y: sides.top }, { name: corner, x: sides.right, y: sides.top }, { name: corner, x: sides.right, y: sides.bottom }, { name: corner, x: sides.left, y: sides.bottom }];
+      return { frame: { ...to(at), angle: at.angle, scale: at.scale * to.scale }, sides, handles, control, own: ownOf_(control) };
+    }
+    if (use?.made === undefined) shaping = { shown: focus.component, control: focus.component, copies: [focus.component] };
   } else if (focus.at === "group" || focus.at === "applying" || focus.at === "wrapping") {
     const { group } = focus;
     const inner = focus.inner ?? [];
@@ -2314,7 +2337,7 @@ function dragBox(event: PointerEvent, what: string): void {
   let waiting = false;
   const show = () => {
     if (shape !== undefined) dragPreview = { entity, values: previewedAs(definition, shape.shaping, change, values, LIBRARY) };
-    else if (control === pathName(path!.group) && Object.keys(settings).every((key) => ["x", "y", "angle", "scale"].includes(key))) {
+    else if ((path === undefined || control === pathName(path.group)) && Object.keys(settings).every((key) => ["x", "y", "angle", "scale"].includes(key))) {
       // The group's own place carries every copy, nested in it: nothing is made again.
       dragPreview = { entity, values: Object.fromEntries(Object.entries(settings).map(([key, value]) => [`${control}.${key}`, (values[`${control}.${key}`] ?? rests[key]!.rest) - rests[key]!.rest + value])) };
     } else if (small) {
@@ -2925,7 +2948,7 @@ focusBar = attachFocus({
   change: (definition, racks = world.entities[selected]!.racks) => {
     try {
       // What an edit takes away takes the links on it too.
-      const left = pruned(definition, racks, LIBRARY);
+      const left = pruned(allApart(definition), racks, LIBRARY);
       // A motion the edit brought runs from the start.
       const had = world.entities[selected]!.definition.racks ?? {};
       const brought = Object.keys(left.definition.racks ?? {}).filter((rack) => !Object.hasOwn(had, rack) && !left.racks.includes(rack));
@@ -3209,10 +3232,16 @@ function chooseTouched(hit: Touched): void {
   if (hit.entity !== selected) select(hit.entity);
   if (hit.component !== undefined) focusBar.touched(hit.component);
   if (hit.group === undefined) {
-    // One that holds others is a group: touched there again, it is its own shape that is gone into.
     const at = focusBar.focus;
-    const again = at.at === "part" && at.component === hit.component && Object.values(world.entities[selected]!.definition.components ?? {}).some((use) => use.parent === hit.component);
-    return focusBar.set({ at: "part", component: hit.component!, ...(again ? { own: true as const } : {}) });
+    const components = world.entities[selected]!.definition.components ?? {};
+    // In a group (ui/layer-edits.ts, `apart`), a level at a time: the group first, then down toward what was touched.
+    const down: string[] = [hit.component!];
+    for (let up = components[hit.component!]?.parent; up !== undefined; up = components[up]?.parent) if (components[up]!.kind === "pivot" && components[up]!.made === undefined) down.unshift(up);
+    const here = at.at === "part" ? down.indexOf(at.component) : -1;
+    const next = down[Math.min(here + 1, down.length - 1)]!;
+    // One that holds others and is no group in the data: touched there again, it is its own shape that is gone into.
+    const again = at.at === "part" && at.component === next && components[next]!.kind !== "pivot" && Object.values(components).some((use) => use.parent === next);
+    return focusBar.set({ at: "part", component: next, ...(again ? { own: true as const } : {}) });
   }
   touchedChain = hit.chain ?? [];
   const focus = focusBar.focus;
