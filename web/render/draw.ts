@@ -22,7 +22,9 @@
 // Where a layer is blended, or a group is faded as one picture, `sync` breaks
 // the rows into runs, a mesh each, and says how they go together (`ops`):
 // layers.ts draws them. Only what needs a picture of its own has one. Covering
-// and adding a group's parts one by one is the same as doing it whole.
+// and adding a group's parts one by one is the same as doing it whole. A layer
+// clipped to the one beneath it is drawn in that one's picture, or cut by it;
+// a filter is a step of its own, on what is drawn so far.
 //
 // The renderer names no kind and no property: a kind's reach and its lengths
 // come from the kind, its look from shapes.ts. Each component's properties are
@@ -30,8 +32,8 @@
 
 import * as THREE from "three/webgpu";
 import { attribute, clamp, floor, Fn, If, max, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
-import { componentKind, exposedInto, isLive, layersOf, layout, type ComponentPlace, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
-import { BLENDS, THROUGH } from "../../src/library/index.ts";
+import { baseAt, componentKind, exposedInto, isLive, layersOf, layout, type ComponentPlace, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
+import { BLENDS, EFFECTS, THROUGH } from "../../src/library/index.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
 import { ADDS, AS_IT_IS, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
 
@@ -59,7 +61,13 @@ export interface SceneDrawing {
 }
 
 /** A step of drawing a scene with something blended in it: a mesh as it is, or a picture of its own, then laid on what is there. */
-export type Op = THREE.Mesh | Laid;
+export type Op = THREE.Mesh | Laid | Filtered;
+/** A picture that cuts another: it shows only where this one's drawing is, or, `outside`, only where it is not. */
+export interface Mask {
+  readonly ops: Op[];
+  readonly box: Lit;
+  readonly outside: boolean;
+}
 export interface Laid {
   readonly ops: Op[];
   /** One of `BLENDS`. */
@@ -67,10 +75,26 @@ export interface Laid {
   readonly opacity: number;
   /** Where it is, in the scene's units, y up. */
   readonly box: Lit;
+  /** Laid only on what is there, whose edge it keeps: it is clipped inside it. */
+  readonly inside?: boolean;
+  readonly mask?: Mask;
 }
-export const isLaid = (op: Op): op is Laid => "ops" in op;
+/** What is drawn so far, changed (src/library/effects.ts, `FILTERS`). */
+export interface Filtered {
+  readonly filter: string;
+  /** Whose it is, for one that remembers. */
+  readonly key: string;
+  readonly values: Readonly<Record<string, number>>;
+  /** Its centre, y down. */
+  readonly at: Position;
+  readonly opacity: number;
+  readonly box: Lit;
+  readonly mask?: Mask;
+}
+export const isLaid = (op: Op): op is Laid => "blend" in op;
+export const isFiltered = (op: Op): op is Filtered => "filter" in op;
 
-/** The most layers of one frame that are blended by reading what is beneath; past them, the rest are laid on as they are. */
+/** The most steps of one frame that read what is beneath, blended, clipped or filters; past them, the rest are laid on as they are. */
 export const MOST_READS = 64;
 /** Whether a blend needs what is beneath it: covering and adding do not. */
 export const reads = (blend: string | undefined): boolean => blend !== undefined && blend !== "normal" && blend !== "add" && blend !== THROUGH;
@@ -97,7 +121,7 @@ interface Part {
 
 /** A layer as drawn: what is in it back to front, itself where its own part is. */
 interface Node {
-  readonly holds: readonly (Node | Part)[];
+  readonly holds: readonly Held[];
   /** Its opacity's name in its entity. */
   readonly opacity: string;
   readonly blend: string | undefined;
@@ -108,15 +132,41 @@ interface Node {
   /** All it holds is light, added. */
   readonly light: boolean;
 }
-const isNode = (it: Node | Part): it is Node => "holds" in it;
+/** A filter: it changes what is beneath it, as far as its picture goes. */
+interface Filter {
+  readonly filter: string;
+  readonly component: string;
+  readonly opacity: string;
+  readonly names: readonly (readonly [string, string])[];
+}
+/** A layer and those clipped to it, back to front. */
+interface Clipped {
+  readonly base: Node | Part;
+  /** The base is there only to cut: it is not drawn. */
+  readonly hidden: boolean;
+  readonly inside: readonly (Node | Part | Filter)[];
+  readonly outside: readonly (Node | Part | Filter)[];
+}
+type Held = Node | Part | Filter | Clipped;
+const isNode = (it: Held): it is Node => "holds" in it;
+const isFilter = (it: Held): it is Filter => "filter" in it;
+const isClipped = (it: Held): it is Clipped => "base" in it;
+/** Whether it reads what is beneath the picture it is drawn in. */
+const readsUnder = (it: Held): boolean => {
+  if (isFilter(it)) return true;
+  if (isClipped(it)) return it.hidden ? [...it.inside, ...it.outside].some(readsUnder) : [it.base, ...it.outside].some(readsUnder);
+  return reads(it.blend) || (isNode(it) && it.blend === THROUGH && it.reading);
+};
 
 /** An entity or instance, as drawn: its parts, and what this frame gives them. */
 interface Drawn {
   readonly definition: EntityDefinition;
   /** Its parts back to front, and the same as layers. */
   readonly parts: readonly Part[];
-  readonly layers: readonly (Node | Part)[];
-  /** Something in it is blended some way; and the opacities of what holds more than itself. */
+  readonly layers: readonly Held[];
+  /** Its key among those drawn. */
+  readonly key: string;
+  /** Something in it is blended, clipped or a filter; and the opacities of what holds more than itself. */
   readonly blended: boolean;
   readonly holders: readonly string[];
   /** The sync that last saw it, and whether it is shown at that sync. */
@@ -147,11 +197,39 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
   const parts: Part[] = [];
   const holders: string[] = [];
   let blended = false;
-  const from = ({ component, use, seen, holds }: Layer): Node | Part => {
-    const { blend } = use;
+  const known = (blend: string | undefined): void => {
     if (blend !== undefined && blend !== THROUGH && !Object.hasOwn(BLENDS, blend)) throw new Error(`no blend is called "${blend}"`);
-    const own = (): Part => {
+  };
+  known(definition.blend);
+  /** Layers beside each other, back to front, those clipped with what they are clipped to (`baseAt`). `own` draws what holds them. */
+  const together = (beside: readonly (Layer | null)[], own: () => Node | Part | Filter): Held[] => {
+    const clipped = new Map<Layer | null, { base: Node | Part; hidden: boolean; inside: (Node | Part | Filter)[]; outside: (Node | Part | Filter)[] }>();
+    const all: { layer: Layer | null; drawn: Held }[] = [];
+    beside.forEach((layer, k) => {
+      const drawn = layer === null ? own() : from(layer);
+      const clip = layer?.use.clip;
+      const base = clip === undefined ? undefined : baseAt(beside, k, (it) => ({ clip: it?.use.clip !== undefined, filter: it !== null && componentKind(it.use, registry).filter === true }));
+      const at = base === undefined ? undefined : all.find((it) => it.layer === base);
+      if (at === undefined) return void all.push({ layer, drawn });
+      let set = clipped.get(base!);
+      if (set === undefined) {
+        blended = true;
+        clipped.set(base!, (set = { base: at.drawn as Node | Part, hidden: base!.use.mask === true, inside: [], outside: [] }));
+        at.drawn = set;
+      }
+      (clip === "outside" ? set.outside : set.inside).push(drawn);
+    });
+    return all.map(({ drawn }) => drawn);
+  };
+  const from = ({ component, use, seen, holds }: Layer): Node | Part | Filter => {
+    const { blend } = use;
+    known(blend);
+    const own = (): Part | Filter => {
       const kind = componentKind(use, registry);
+      if (kind.filter === true) {
+        blended = true;
+        return { filter: use.kind, component, opacity: `${component}.opacity`, names: Object.keys(EFFECTS[use.kind]!.properties).filter((name) => Object.hasOwn(kind.properties, name)).map((name) => [name, `${component}.${name}`] as const) };
+      }
       const shape = shapeOf(exposed, use.kind, `${component}.`, registry);
       const part: Part = {
         shape,
@@ -171,21 +249,23 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
     };
     if (reads(blend)) blended = true;
     if (holds.length === 1 && holds[0] === null) return own();
-    const inside = holds.flatMap((held) => (held !== null ? [from(held)] : seen ? [own()] : []));
+    const inside = together(seen ? holds : holds.filter((held) => held !== null), own);
     holders.push(`${component}.opacity`);
     // One that is all light adds up the same, added whole or a part at a time.
-    const light = inside.every((it) => (isNode(it) ? it.light : ((it.light && it.cover === AS_IT_IS) || it.cover === ADDS) && !reads(it.blend)));
+    const light = inside.every((it) => !isFilter(it) && !isClipped(it) && (isNode(it) ? it.light : ((it.light && it.cover === AS_IT_IS) || it.cover === ADDS) && !reads(it.blend)));
     if (blend === "add" && !light) blended = true;
     return {
       holds: inside,
       opacity: `${component}.opacity`,
       blend,
-      reading: inside.some((it) => reads(it.blend) || (isNode(it) && it.blend === THROUGH && it.reading)),
-      parted: light || (inside.length === 1 && (!isNode(inside[0]!) || inside[0].parted)),
+      reading: inside.some(readsUnder),
+      parted: light || (inside.length === 1 && !isFilter(inside[0]!) && !isClipped(inside[0]!) && (!isNode(inside[0]!) || inside[0].parted)),
       light: light && (blend === undefined || blend === "normal" || blend === "add" || blend === THROUGH),
     };
   };
-  const layers = layersOf(definition, registry).map(from);
+  const layers = together(layersOf(definition, registry), () => {
+    throw new Error("an entity draws nothing itself");
+  });
   return { parts, layers, blended, holders };
 }
 
@@ -299,12 +379,25 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
 }
 
 const nowhere = (): Lit => ({ left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity });
+const everywhere = (): Lit => ({ left: -Infinity, right: Infinity, bottom: -Infinity, top: Infinity });
+/** Cut `box` to `by`; one that is everywhere is so because something in it reads all of the picture. */
+const cutTo = (box: Lit, by: Lit): void => {
+  if (box.left === -Infinity) return;
+  box.left = Math.max(box.left, by.left);
+  box.right = Math.min(box.right, by.right);
+  box.bottom = Math.max(box.bottom, by.bottom);
+  box.top = Math.min(box.top, by.top);
+};
+const isEmpty = (box: Lit): boolean => !(box.right > box.left && box.top > box.bottom);
 const widen = (into: Lit, by: Lit): void => {
   into.left = Math.min(into.left, by.left);
   into.right = Math.max(into.right, by.right);
   into.bottom = Math.min(into.bottom, by.bottom);
   into.top = Math.max(into.top, by.top);
 };
+
+/** Filters that change each pixel by itself: only where something is drawn. */
+const NEAR: ReadonlySet<string> = new Set(["adjust"]);
 
 /** More instances than an entity ever has, so what one spawned is numbered between it and the one before. */
 const APART = 1e6;
@@ -336,7 +429,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   const see = (key: string, entity: Entity, definition: EntityDefinition, seq: number): Drawn => {
     let seen = drawn.get(key);
     if (seen === undefined || seen.definition !== definition) {
-      seen = { definition, ...drawnFrom(entity, definition, registry), frame, seq, on: false, values: {}, places: {}, at: { x: 0, y: 0 } };
+      seen = { key, definition, ...drawnFrom(entity, definition, registry), frame, seq, on: false, values: {}, places: {}, at: { x: 0, y: 0 } };
       drawn.set(key, seen);
       changed = true;
     }
@@ -372,6 +465,8 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   let box: Lit = lit;
   let reading = 0;
   let laid = false;
+  /** What is drawn is only to cut something: filters change nothing of it. */
+  let cutting = false;
   /** The centre and extent of each shape of the last layer, while more can join it. */
   let joined: number[] | undefined;
   const last = nowhere();
@@ -439,15 +534,17 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     rows = 0;
   };
   /** What `inside` draws, as one picture laid on what is there. */
-  const lay = (blend: string, opacity: number, inside: () => void) => {
+  const lay = (blend: string, opacity: number, inside: () => void, how: { readonly inside?: Lit; readonly mask?: Mask } = {}) => {
     close();
     laid = true;
     const [outerOps, outerBox] = [ops, box];
-    const one: Laid = { ops: (ops = []), blend, opacity, box: (box = nowhere()) };
+    const one: Laid = { ops: (ops = []), blend, opacity, box: (box = nowhere()), ...(how.inside === undefined ? {} : { inside: true }), ...(how.mask === undefined ? {} : { mask: how.mask }) };
     inside();
     close();
     [ops, box] = [outerOps, outerBox];
-    if (one.ops.length === 0) return;
+    const within = how.inside ?? (how.mask?.outside === false ? how.mask.box : undefined);
+    if (within !== undefined) cutTo(one.box, within);
+    if (one.ops.length === 0 || isEmpty(one.box)) return;
     ops.push(one);
     widen(box, one.box);
   };
@@ -488,13 +585,105 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     lay(blend!, 1, () => write(seen, part, part.cover, opacity));
     joined = [(last.left + last.right) / 2, (last.bottom + last.top) / 2, (last.right - last.left) / 2];
   };
-  const drawLayer = (seen: Drawn, it: Node | Part, opacity: number, only: ReadonlySet<string> | undefined) => {
-    const own = clamped(seen.values[it.opacity]);
+  /** Change what is drawn so far, by as much as the filter shows. */
+  const drawFilter = (seen: Drawn, it: Filter, opacity: number, only: ReadonlySet<string> | undefined, mask?: Mask) => {
+    if (cutting || opacity <= 0 || only?.has(it.component) === false || reading >= MOST_READS) return;
+    const { x, y, angle, scale } = seen.places[it.component]!;
+    const values: Record<string, number> = { mix: opacity };
+    for (const [name, full] of it.names) values[name] = seen.values[full]!;
+    // Placed as any component is: that is the kaleidoscope's centre, turn and zoom.
+    if ("x" in EFFECTS[it.filter]!.properties) Object.assign(values, { x: 0, y: 0, angle, zoom: scale });
+    const near = NEAR.has(it.filter);
+    const within = near ? { ...box } : everywhere();
+    if (mask?.outside === false) near ? cutTo(within, mask.box) : Object.assign(within, mask.box);
+    // One that remembers may still show something where there is nothing now.
+    if (isEmpty(within) || (isEmpty(box) && it.filter !== "trails")) return;
+    close();
+    laid = true;
+    reading++;
+    ops.push({ filter: it.filter, key: `${seen.key}\u0000${it.component}`, values, at: { x: seen.at.x + x, y: seen.at.y + y }, opacity, box: within, ...(mask === undefined ? {} : { mask }) });
+    // It reads, or lights, the whole picture.
+    if (!near) widen(box, everywhere());
+  };
+  /** Whether any of it is drawn, when only some of the entity is. */
+  const isIn = (it: Held, only: ReadonlySet<string> | undefined): boolean => only === undefined || (isNode(it) ? it.holds.some((held) => isIn(held, only)) : isClipped(it) ? isIn(it.base, only) : only.has(it.component));
+  /** What a layer draws, unblended, faded all together. */
+  const drawPlain = (seen: Drawn, it: Node | Part, opacity: number, only: ReadonlySet<string> | undefined) => {
+    if (!isNode(it)) {
+      if (only?.has(it.component) === false) return;
+      if (joined !== undefined) close();
+      return write(seen, it, it.cover === COVERS ? COVERS : AS_IT_IS, opacity);
+    }
+    const inside = (each: number) => {
+      for (const held of it.holds) drawLayer(seen, held, each, only, it.opacity);
+    };
+    if (opacity >= 1 || it.parted) return inside(opacity);
+    lay("normal", opacity, () => inside(1));
+  };
+  /** A layer's own blend, for what is laid as a picture. */
+  const laying = (it: Node | Part): string => (it.blend === undefined || it.blend === THROUGH ? "normal" : it.blend);
+  const drawClipped = (seen: Drawn, { base, hidden, inside, outside }: Clipped, opacity: number, only: ReadonlySet<string> | undefined, whole: string | undefined) => {
+    const opacityOf = (it: Node | Part | Filter) => (it.opacity === whole ? 1 : clamped(seen.values[it.opacity]));
+    // By itself, or past what a frame can do: as if it were not clipped.
+    if (!isIn(base, only) || reading >= MOST_READS) {
+      if (!hidden) drawLayer(seen, base, opacity, only, whole);
+      for (const it of [...inside, ...outside]) if (!isFilter(it)) drawLayer(seen, it, opacity, only, whole);
+      return;
+    }
+    const own = opacityOf(base);
+    /** The base drawn once more, to cut by; made when first needed. */
+    let cut: { ops: Op[]; box: Lit } | undefined;
+    const cutter = () => {
+      if (cut !== undefined) return cut;
+      close();
+      const before = { ops, box, count, cutting };
+      cut = { ops: (ops = []), box: (box = nowhere()) };
+      cutting = true;
+      if (own > 0) drawPlain(seen, base, own, only);
+      close();
+      ({ ops, box, count, cutting } = before);
+      return cut;
+    };
+    const masked = (it: Node | Part | Filter, out: boolean) => {
+      const { ops: by, box: where } = cutter();
+      if (by.length === 0) return out ? drawLayer(seen, it, opacity, only, whole) : undefined;
+      const mask: Mask = { ops: by, box: where, outside: out };
+      const all = opacityOf(it) * opacity;
+      if (isFilter(it)) return drawFilter(seen, it, all, only, mask);
+      if (all <= 0) return;
+      reading++;
+      lay(laying(it), all, () => drawPlain(seen, it, 1, only), { mask });
+    };
+    if (hidden) for (const it of inside) masked(it, false);
+    else if (inside.length === 0) drawLayer(seen, base, opacity, only, whole);
+    else if (own * opacity > 0) {
+      reading++;
+      lay(laying(base), own * opacity, () => {
+        drawPlain(seen, base, 1, only);
+        close();
+        const where = { ...box };
+        for (const it of inside) {
+          const all = opacityOf(it);
+          if (isFilter(it)) drawFilter(seen, it, all, only);
+          else if (all > 0) {
+            reading++;
+            lay(laying(it), all, () => drawPlain(seen, it, 1, only), { inside: where });
+          }
+        }
+      });
+    }
+    for (const it of outside) masked(it, true);
+  };
+  /** Draw a layer, faded by `opacity` too. `whole` is the opacity of what holds it, that is already faded by it: its own drawing goes by the same name. */
+  const drawLayer = (seen: Drawn, it: Held, opacity: number, only: ReadonlySet<string> | undefined, whole?: string) => {
+    if (isClipped(it)) return drawClipped(seen, it, opacity, only, whole);
+    const own = it.opacity === whole ? 1 : clamped(seen.values[it.opacity]);
     if (own * opacity <= 0) return;
+    if (isFilter(it)) return drawFilter(seen, it, own * opacity, only);
     if (!isNode(it)) return drawPart(seen, it, own * opacity, only);
     const inside = (each: number) => {
       // What is in it is faded by its own opacity: the component's is the whole's.
-      for (const held of it.holds) isNode(held) || held.opacity !== it.opacity ? drawLayer(seen, held, each, only) : drawPart(seen, held, each, only);
+      for (const held of it.holds) drawLayer(seen, held, each, only, it.opacity);
     };
     const all = own * opacity;
     const { blend } = it;
@@ -548,8 +737,19 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       for (const seen of order) {
         if (seen.frame !== frame || !seen.on) continue;
         const { values } = seen;
-        if (seen.blended || seen.holders.some((name) => values[name]! < 1)) {
-          for (const layer of seen.layers) drawLayer(seen, layer, 1, only);
+        const { blend } = seen.definition;
+        // The whole of it, its own opacity and blend.
+        const whole = clamped(values.opacity);
+        if (whole <= 0) continue;
+        if (seen.blended || whole < 1 || (blend !== undefined && blend !== "normal") || seen.holders.some((name) => values[name]! < 1)) {
+          const all = (each: number) => {
+            for (const layer of seen.layers) drawLayer(seen, layer, each, only);
+          };
+          if (blend === THROUGH || (whole >= 1 && (blend === undefined || (reads(blend) && reading >= MOST_READS)))) all(whole);
+          else {
+            if (reads(blend)) reading++;
+            lay(blend ?? "normal", whole, () => all(1));
+          }
           continue;
         }
         // Nothing blended and nothing faded as one: its parts, one after another.

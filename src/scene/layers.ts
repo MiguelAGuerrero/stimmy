@@ -41,7 +41,7 @@ export function layersOf(definition: EntityDefinition, registry: Registry): Laye
     for (const component of nested.get(parent) ?? []) {
       const use = components[component]!;
       const kind = componentKind(use, registry);
-      const seen = kind.heard !== true && kind.unseen !== true;
+      const seen = kind.heard !== true && (kind.unseen !== true || kind.filter === true);
       const holds = nested.has(component) ? within(component) : [null];
       if (seen || holds.some((held) => held !== null)) all.push({ at: placeOf(component) ?? Infinity, layer: { component, use, seen, holds } });
     }
@@ -49,4 +49,17 @@ export function layersOf(definition: EntityDefinition, registry: Registry): Laye
     return all.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map(({ layer }) => layer);
   };
   return within(undefined) as Layer[];
+}
+
+/**
+ * What the layer at `at` of `beside`, back to front, is clipped to if it is
+ * clipped: the nearest beneath it that is not clipped itself. None where there
+ * is nothing beneath, or a filter is in between, which has already changed it.
+ */
+export function baseAt<T>(beside: readonly T[], at: number, how: (it: T) => { readonly clip: boolean; readonly filter: boolean }): T | undefined {
+  for (let k = at - 1; k >= 0; k--) {
+    const { clip, filter } = how(beside[k]!);
+    if (!clip) return filter ? undefined : beside[k];
+  }
+  return undefined;
 }

@@ -204,17 +204,25 @@ export interface MoveStep extends StepOptions {
 
 export type Step = SetStep | EntryUse | MoveStep;
 
+export type Clip = "inside" | "outside";
+/** What a layer says of how it meets the others (docs/layers-plan.md), none of it a property. */
+export interface Looks {
+  readonly blend?: string | undefined;
+  readonly clip?: Clip | undefined;
+  readonly mask?: true | undefined;
+}
+/** Of what may say them, those said. */
+export const looksOf = ({ blend, clip, mask }: Looks): Pick<ComponentUse, keyof Looks> => ({ ...(blend === undefined ? {} : { blend }), ...(clip === undefined ? {} : { clip }), ...(mask === undefined ? {} : { mask }) });
+
 /** What a select entry makes: the formula a step's `where` reads, with the entry's knobs. */
 export interface SelectMade {
   readonly where: Formula;
 }
 
 /** A shape made: a component kind, and any of its properties as formulas. */
-export interface ShapeMade extends Held {
+export interface ShapeMade extends Held, Looks {
   readonly kind: string;
   readonly properties?: Readonly<Record<string, Formula>>;
-  /** How each meets what is beneath it (`ComponentUse.blend`). */
-  readonly blend?: string;
   /** Held by a path's copies: what some copies change over it (`Override`). */
   readonly over?: readonly Override[];
 }
@@ -253,7 +261,7 @@ export type ArrangementRoot = (Arrangement | EntryUse) & {
  * `along`, a share of the path (0 to 1) every copy is moved on by, its count
  * kept: a copy at `u` sits where `u + along` was.
  */
-export interface PathSettings {
+export interface PathSettings extends Looks {
   readonly x?: number;
   readonly y?: number;
   readonly angle?: number;
@@ -262,9 +270,8 @@ export interface PathSettings {
   /** Its width and its height alone, multiplied: its copies sit farther apart that way, and are not stretched themselves. */
   readonly wide?: number;
   readonly tall?: number;
-  /** How much of it shows, with all it holds, and how it meets what is beneath it, as one picture (`ComponentUse.blend`). */
+  /** How much of it shows, with all it holds, as one picture. */
   readonly opacity?: number;
-  readonly blend?: string;
 }
 
 /** The unseen component an arrangement's copies are nested in: its path. */
@@ -729,9 +736,9 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
       laid = laidBy(path, driven?.place);
       // So is one that is faded or blended: what it holds is one picture on each copy.
       const opacity = driven?.place.opacity ?? path?.opacity ?? 1;
-      if (FRAME.some((key) => isLive(place[key])) || opacity !== 1 || path?.blend !== undefined) at = { frame: HOME, anchor: pivotAt(`${name} (pivot)`, composeLive(at.frame, place, making.sums), at.anchor, making, { opacity, blend: path?.blend }) };
+      if (FRAME.some((key) => isLive(place[key])) || opacity !== 1 || over.whole === true || Object.keys(looksOf(path ?? {})).length > 0) at = { frame: HOME, anchor: pivotAt(`${name} (pivot)`, composeLive(at.frame, place, making.sums), at.anchor, making, opacity, looksIn(path, over)) };
       else at = { frame: compose(at.frame as Frame, place as Frame), anchor: at.anchor };
-    } else if (path !== undefined) over = { ...over, place: frameOf(path), opacity: path.opacity, blend: path.blend };
+    } else if (path !== undefined) over = { ...over, place: frameOf(path), opacity: path.opacity, looks: looksOf(path) };
   }
   if (isHole(made)) {
     const held = filling(made, env);
@@ -788,8 +795,14 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
       for (const key of FRAME) moveLinks(pivot, key, doing.moves[key] ?? [], making);
       inner = { frame: HOME, anchor: pivot };
     } else inner = { frame: compose(at.frame as Frame, local as Frame), anchor: at.anchor };
-    for (const { key: child, made: held, env: its, fit } of holding) {
-      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, fit === undefined ? inner : { frame: composeLive(inner.frame, fit, sums), anchor: inner.anchor }, its, handedMoves, depth + 1, making, handedFrame);
+    // What is clipped is clipped to the last before it on this copy that is not.
+    let base = -1;
+    const looks = holding.map(({ made: held }) => looksOf((isShapeMade(held) ? held : held.path) ?? {}));
+    for (const [k, { key: child, made: held, env: its, fit }] of holding.entries()) {
+      const clipped = looks[k]!.clip !== undefined;
+      if (!clipped) base = k;
+      const over = clipped && base < 0 ? { layers: {}, unclipped: true } : !clipped && looks[k + 1]?.clip !== undefined ? { layers: {}, whole: true } : undefined;
+      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, fit === undefined ? inner : { frame: composeLive(inner.frame, fit, sums), anchor: inner.anchor }, its, handedMoves, depth + 1, making, handedFrame, over);
     }
   }
 }
@@ -1059,12 +1072,18 @@ function boxRound(components: Readonly<Record<string, ComponentUse>>, registry: 
   return left <= right && top <= bottom ? { x: (left + right) / 2, y: (top + bottom) / 2, w: right - left, h: bottom - top } : undefined;
 }
 
+/** How something on a copy meets the others there. */
+function looksIn(looks: Looks | undefined, { unclipped }: Overridden): Looks {
+  const { clip, ...rest } = looksOf(looks ?? {});
+  return clip === undefined || unclipped === true ? rest : { ...rest, clip };
+}
+
 /** An unseen pivot at `placed`, for what it holds to nest in; its name. */
-function pivotAt(pivot: string, placed: LiveFrame, anchor: string | undefined, making: Making, look: { readonly opacity: Val; readonly blend: string | undefined } = { opacity: 1, blend: undefined }): string {
+function pivotAt(pivot: string, placed: LiveFrame, anchor: string | undefined, making: Making, opacity: Val = 1, looks: Looks = {}): string {
   if (Object.hasOwn(making.out, pivot)) throw new Error(`the arrangement "${making.root}" makes "${pivot}" twice`);
   const properties = Object.fromEntries(FRAME.map((key) => [key, settle(pivot, key, placed[key], making)]));
-  if (look.opacity !== 1) properties.opacity = settle(pivot, "opacity", look.opacity, making);
-  making.out[pivot] = { kind: PIVOT, properties, made: making.root, ...(anchor === undefined ? {} : { parent: anchor }), ...(look.blend === undefined ? {} : { blend: look.blend }) };
+  if (opacity !== 1) properties.opacity = settle(pivot, "opacity", opacity, making);
+  making.out[pivot] = { kind: PIVOT, properties, made: making.root, ...(anchor === undefined ? {} : { parent: anchor }), ...looksOf(looks) };
   return pivot;
 }
 
@@ -1072,10 +1091,13 @@ function pivotAt(pivot: string, placed: LiveFrame, anchor: string | undefined, m
 interface Overridden {
   readonly layers: Readonly<Record<string, readonly { readonly value: Val; readonly weight: Val }[]>>;
   readonly holds?: Made;
-  /** The shape's own place on its copy, how much of it shows and how it blends, for a library shape's use. */
+  /** The shape's own place on its copy, how much of it shows and how it meets the others, for a library shape's use. */
   readonly place?: Frame;
   readonly opacity?: number | undefined;
-  readonly blend?: string | undefined;
+  readonly looks?: Looks | undefined;
+  /** One of its copy's is clipped to it, so it is one layer; and there is nothing for it to be clipped to itself. */
+  readonly whole?: boolean;
+  readonly unclipped?: boolean;
   /** Its driven properties: how far each is from its rest is added to every copy's. */
   readonly driven?: Readonly<Record<string, Live>>;
   /** And its groups', each by how much the group picks the copy. */
@@ -1181,13 +1203,12 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
   for (const property of Object.keys(kind.properties)) if (Object.hasOwn(own, property)) properties[property] = settle(name, property, own[property]!, making);
   for (const key of FRAME) properties[key] = settle(name, key, placed[key], making);
   if (own.opacity !== undefined) properties.opacity = settle(name, "opacity", own.opacity, making);
-  const blend = made.blend ?? overIn.blend;
   making.out[name] = {
     kind: made.kind,
     properties,
     made: making.root,
     ...(at.anchor === undefined ? {} : { parent: at.anchor }),
-    ...(blend === undefined ? {} : { blend }),
+    ...looksIn({ ...overIn.looks, ...looksOf(made) }, overIn),
   };
   // Moves handed down to it: those of its properties (a hue, a size); others are not its to take.
   for (const [property, list] of Object.entries(moves)) if (Object.hasOwn(kind.properties, property) || property === "opacity") moveLinks(name, property, list, making);
@@ -1271,7 +1292,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   const own = Object.fromEntries(controls.flatMap(({ component, use: control }) => (control === undefined ? [] : [[component, parent === undefined || control.parent !== undefined ? control : { ...control, parent }]])));
   let anchor = parent;
   if (isPath) making.out[(anchor = pathName(name))] = own[pathName(name)]!;
-  make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making, undefined, undefined, laidBy(path, live?.get(made)?.place));
+  make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
   return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_ };
 }
@@ -1370,7 +1391,7 @@ export function openShape(made: Made, registry: Registry): { shape: ShapeMade; f
       properties[key] = formula;
     }
   }
-  return { shape: { kind: makes.kind, properties, ...(makes.blend === undefined ? {} : { blend: makes.blend }) }, fromKnob };
+  return { shape: { kind: makes.kind, properties, ...looksOf(makes) }, fromKnob };
 }
 
 /** A knob as a property: a wide range from 0 is a length, moved by a share of what it is; one that goes round has no ends. */
@@ -1449,7 +1470,7 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     const component = controlName.path(name, inner);
     const extra = Object.fromEntries(slots.filter((slot) => !(slot.of === "place" && (PLACED as readonly string[]).includes(slot.key))).map((slot) => [slot.property, slot.kind]));
     const placed = Object.fromEntries(slots.filter((slot) => slot.of === "place" && (PLACED as readonly string[]).includes(slot.key)).map((slot) => [slot.property, { rest: slot.kind.rest }]));
-    out.push({ component, slots, use: { kind: PATH, properties: placed, knobs: extra, made: name, ...(parent === undefined ? {} : { parent }), ...(settings?.blend === undefined ? {} : { blend: settings.blend }) } });
+    out.push({ component, slots, use: { kind: PATH, properties: placed, knobs: extra, made: name, ...(parent === undefined ? {} : { parent }), ...looksOf(settings ?? {}) } });
     if (isArrangement(made)) for (const [key, held] of Object.entries(made.each)) holds(held, key, inner, [...at, "each", key], component, shares(made) ? held.grow ?? 1 : undefined);
     for (const [slot, held] of Object.entries(made.fill ?? {})) {
       const its = slotIn(made, slot);
@@ -1493,7 +1514,7 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
       const written = isPlace && isUse ? [...at, "path", key] : fromKnob[key] !== undefined ? [...at, "knobs", fromKnob[key]!] : [...at, "properties", key];
       return {
         property: key, kind: { ...own, rest }, part: held, of: "values", key, at: written,
-        ...(isUse && !isPlace && fromKnob[key] === undefined ? { opens: { at, shape: { ...shape, ...(held.over === undefined ? {} : { over: held.over }), ...(settings === undefined ? {} : { properties: { ...shape.properties, ...settings } }) } } } : {}),
+        ...(isUse && !isPlace && fromKnob[key] === undefined ? { opens: { at, shape: { ...shape, ...(held.over === undefined ? {} : { over: held.over }), ...asShape(shape, settings) } } } : {}),
       };
     });
     return { over: held.over ?? [], slots, kind: shape.kind };
@@ -1533,22 +1554,29 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
   return { ...opened, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) } as unknown as ArrangementRoot;
 }
 
-/** Where a control's blend is written: beside its opacity, for a shape written out, beside its properties. None for a group of copies over one. */
-function blendAt(name: string, root: ArrangementRoot, component: string, registry: Registry): readonly (string | number)[] | undefined {
+/** What a library shape's use says of it, said by the shape written out: its place among its properties. */
+function asShape(shape: ShapeMade, settings: PathSettings | undefined): Partial<ShapeMade> {
+  if (settings === undefined) return {};
+  const { blend, clip, mask, ...place } = settings;
+  return { ...looksOf({ blend, clip, mask }), properties: { ...shape.properties, ...place } };
+}
+
+/** Where what a control says of how it meets the others is written: beside its opacity, for a shape written out, beside its properties. None for a group of copies over one. */
+function lookAt(name: string, root: ArrangementRoot, component: string, key: keyof Looks, registry: Registry): readonly (string | number)[] | undefined {
   const at = controlsOf(name, root, registry).find((control) => control.component === component)?.slots.find((slot) => slot.property === "opacity")?.at;
   const holder = at?.at(-2);
-  return holder === "path" ? [...at!.slice(0, -1), "blend"] : holder === "properties" ? [...at!.slice(0, -2), "blend"] : undefined;
+  return holder === "path" ? [...at!.slice(0, -1), key] : holder === "properties" ? [...at!.slice(0, -2), key] : undefined;
 }
 
-/** How the control `component` of the group `name` blends, if it says. */
-export function controlBlend(name: string, root: ArrangementRoot, component: string, registry: Registry): string | undefined {
-  return blendAt(name, root, component, registry)?.reduce<unknown>((within, key) => (within as Record<string | number, unknown> | undefined)?.[key], root) as string | undefined;
+/** How the control `component` of the group `name` blends, is clipped or is a mask, if it says. */
+export function controlLook<K extends keyof Looks>(name: string, root: ArrangementRoot, component: string, key: K, registry: Registry): Looks[K] {
+  return lookAt(name, root, component, key, registry)?.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], root) as Looks[K];
 }
 
-/** The group `name` with its control `component` blended as `blend` says; undefined if it cannot be. */
-export function withControlBlend(name: string, root: ArrangementRoot, component: string, blend: string | undefined, registry: Registry): ArrangementRoot | undefined {
-  const at = blendAt(name, root, component, registry);
-  return at === undefined ? undefined : (setAt(root, at, blend) as ArrangementRoot);
+/** The group `name` with its control `component` saying so; undefined if it cannot. */
+export function withControlLook<K extends keyof Looks>(name: string, root: ArrangementRoot, component: string, key: K, value: Looks[K], registry: Registry): ArrangementRoot | undefined {
+  const at = lookAt(name, root, component, key, registry);
+  return at === undefined ? undefined : (setAt(root, at, value) as ArrangementRoot);
 }
 
 /** Whether a made thing is, once its entry uses are followed, an arrangement (copies) rather than one shape. */

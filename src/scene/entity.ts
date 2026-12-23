@@ -29,7 +29,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
-import { arrangeAll, ARRANGEMENT_BUDGET, controlBlend, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlBlend, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
+import { arrangeAll, ARRANGEMENT_BUDGET, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
 import { heardIn, resolveHeld, withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, ownOf, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
@@ -286,6 +286,10 @@ export interface ComponentKind {
   readonly light?: boolean;
   /** Neither drawn nor heard: a point others nest in (a pivot), with no reach. */
   readonly unseen?: boolean;
+  /** Unseen, and a layer all the same: what is beneath it is changed by its properties (an effect, src/library/effects.ts). */
+  readonly filter?: true;
+  /** Where it is changes nothing: it has no place, turn or scale to set. */
+  readonly nowhere?: true;
   /** Its colours, each three of its properties, "<name>.l", ".c" and ".h" (OKLCH); the first is its colour. */
   readonly colours?: readonly string[];
   /** A character that stands for it in a list. */
@@ -353,6 +357,14 @@ export interface ComponentUse {
    * adding. The engine does not read it (docs/layers-plan.md).
    */
   readonly blend?: string;
+  /**
+   * Shown only where the layer beneath it is, or only where that is not: the
+   * nearest beneath it that is not clipped itself, which several may share. A
+   * filter (`ComponentKind.filter`) "inside" one is done to it alone.
+   */
+  readonly clip?: Clip;
+  /** Not shown itself: a shape for what is clipped to it. */
+  readonly mask?: true;
   /**
    * Events of its entity that strike it: a heard component plays a note at
    * each (a voice's pluck, web/audio/voices.ts). The engine does not read it.
@@ -422,6 +434,8 @@ export interface EntityDefinition {
    * front of those that are, one before its own parent behind it.
    */
   readonly order?: readonly string[];
+  /** How all of it, as one picture, meets what is beneath it (docs/layers-plan.md); its own property `opacity`, if it has one, fades it. */
+  readonly blend?: string;
   /** Blocks made many times, by name (`RepeatDefinition`): their copies come after `components`, in order. */
   readonly repeats?: Readonly<Record<string, RepeatDefinition>>;
   /**
@@ -943,25 +957,27 @@ export function withProperty(definition: EntityDefinition, name: string, propert
   return { ...definition, components };
 }
 
-/** How the component `name` blends, or a group's control does, as it is written; undefined where it is as its kind does. */
-export function blendOf(definition: EntityDefinition, name: string, registry: Registry): string | undefined {
+/** How the component `name` blends, is clipped or is a mask, or a group's control is, as it is written; undefined where it does not say. */
+export function layerLook<K extends keyof Looks>(definition: EntityDefinition, name: string, key: K, registry: Registry): Looks[K] {
   const use = definition.components?.[name];
   const root = use?.made === undefined ? undefined : definition.arrangements?.[use.made];
-  return root === undefined ? use?.blend : controlBlend(use!.made!, root, name, registry);
+  return root === undefined ? use?.[key] : controlLook(use!.made!, root, name, key, registry);
 }
 
-/** `definition` with the component `name`, or a group's control, blended as `blend` says; undefined, as its kind does. */
-export function withBlend(definition: EntityDefinition, name: string, blend: string | undefined, registry: Registry): EntityDefinition {
+/** `definition` with the component `name`, or a group's control, saying so; undefined, saying nothing of it. */
+export function withLayerLook<K extends keyof Looks>(definition: EntityDefinition, name: string, key: K, value: Looks[K], registry: Registry): EntityDefinition {
   const use = definition.components?.[name];
   if (use === undefined) return definition;
   const root = use.made === undefined ? undefined : definition.arrangements?.[use.made];
   if (root !== undefined) {
-    const changed = withControlBlend(use.made!, root, name, blend, registry);
+    const changed = withControlLook(use.made!, root, name, key, value, registry);
     return changed === undefined ? definition : { ...definition, arrangements: { ...definition.arrangements, [use.made!]: changed } };
   }
-  const { blend: _was, ...rest } = use;
-  return { ...definition, components: { ...definition.components, [name]: blend === undefined ? rest : { ...rest, blend } } };
+  const { [key]: _was, ...rest } = use;
+  return { ...definition, components: { ...definition.components, [name]: (value === undefined ? rest : { ...rest, [key]: value }) as ComponentUse } };
 }
+export const blendOf = (definition: EntityDefinition, name: string, registry: Registry): string | undefined => layerLook(definition, name, "blend", registry);
+export const withBlend = (definition: EntityDefinition, name: string, blend: string | undefined, registry: Registry): EntityDefinition => withLayerLook(definition, name, "blend", blend, registry);
 
 /** Refuses a component nested in itself, in one not before it, or anchored without a parent. */
 function checkNesting(definition: EntityDefinition): void {

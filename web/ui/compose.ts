@@ -440,8 +440,17 @@ export function heldLabel(name: string, made: Made): string {
 
 /** The library's entries in a group, by name, in the library's order. */
 export function entriesIn(registry: Registry, group: EntryGroup): [string, LibraryEntry][] {
-  return Object.entries(registry.entries ?? {}).filter(([, entry]) => entry.group === group);
+  return Object.entries(registry.entries ?? {}).filter(([, entry]) => entry.group === group && !isFilter(entry.makes, registry));
 }
+
+/** Whether something made draws nothing and changes what is beneath it (docs/layers-plan.md): a layer like a shape, and listed apart. */
+export function isFilter(made: LibraryEntry["makes"] | undefined, registry: Registry): boolean {
+  if (made === undefined) return false;
+  if ("use" in made) return isFilter(registry.entries?.[made.use]?.makes, registry);
+  return "kind" in made && registry.components?.[made.kind]?.filter === true;
+}
+/** The layers that change what is beneath them, by name. */
+export const filtersIn = (registry: Registry): [string, LibraryEntry][] => Object.entries(registry.entries ?? {}).filter(([, entry]) => isFilter(entry.makes, registry));
 
 /** A use's knob as a number, if it is one: given, else the entry's default; undefined when it is a formula. */
 export function knobNumber(entry: LibraryEntry, given: Readonly<Record<string, Formula>> | undefined, knob: string): number | undefined {

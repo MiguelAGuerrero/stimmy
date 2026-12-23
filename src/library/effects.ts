@@ -7,9 +7,19 @@
 // draws each kind, by its name, from these properties. Every kind has `mix`:
 // at 0 it is not drawn at all.
 
-import type { EffectKind } from "../scene/index.ts";
+import type { ComponentKind, EffectKind, LibraryEntry, PropertyKind } from "../scene/index.ts";
 
 export const EFFECTS: Readonly<Record<string, EffectKind>> = {
+  adjust: {
+    about: "the picture's contrast, brightness and colours changed",
+    properties: {
+      contrast: { type: "number", rest: 1, range: { min: 0, max: 4 }, about: "how far light and dark are apart: 1 as it was; black, white and middle grey stay" },
+      brightness: { type: "number", rest: 1, range: { min: 0, max: 3 }, about: "its light, multiplied: 1 as it was" },
+      saturation: { type: "number", rest: 1, range: { min: 0, max: 3 }, about: "how much colour: 1 as it was, 0 grey" },
+      hue: { type: "angle", rest: 0, about: "every colour turned round the wheel, in degrees" },
+      mix: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how much of it shows over the picture as it was: 0, none" },
+    },
+  },
   kaleidoscope: {
     about: "one wedge of the picture, mirrored and repeated all the way round its centre; what lies outside the wedge is not seen",
     properties: {
@@ -38,4 +48,35 @@ export const EFFECTS: Readonly<Record<string, EffectKind>> = {
       mix: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how much of it shows over the picture as it was: 0, none" },
     },
   },
+};
+
+/**
+ * The same as layers (docs/layers-plan.md): a component that draws nothing
+ * and changes what is beneath it, all of it or, clipped, one layer. Its
+ * opacity is its mix, and the kaleidoscope's centre, turn and zoom are its
+ * place, turn and scale.
+ */
+export const FILTERS: Readonly<Record<string, ComponentKind>> = Object.fromEntries(Object.entries(EFFECTS).map(([name, { about, properties }]) => {
+  const placed = "x" in properties;
+  const own = Object.entries(properties).filter(([key]) => key !== "mix" && !(placed && ["x", "y", "angle", "zoom"].includes(key)));
+  return [name, {
+    about,
+    properties: Object.fromEntries(own.map(([key, property]): [string, PropertyKind] => [key, { ...property, section: "appearance" }])),
+    unseen: true,
+    filter: true,
+    ...(placed || name === "trails" ? {} : { nowhere: true as const }),
+    glyph: "✦",
+  }];
+}));
+
+const layer = (kind: string, about: string, properties: Readonly<Record<string, number>> = {}, label?: string): LibraryEntry => ({ group: "shape", about, ...(label === undefined ? {} : { label }), makes: { kind, properties } });
+/** The layers to add: `adjust` by what it is for, then each other effect. */
+export const FILTER_ENTRIES: Readonly<Record<string, LibraryEntry>> = {
+  contrast: layer("adjust", "light and dark drawn apart", { contrast: 1.8 }),
+  brighten: layer("adjust", "more light", { brightness: 1.4 }),
+  vivid: layer("adjust", "more colour", { saturation: 1.8 }),
+  "hue shift": layer("adjust", "every colour turned round the wheel", { hue: 90 }),
+  "bloom light": layer("bloom", EFFECTS.bloom!.about, {}, "bloom"),
+  trails: layer("trails", EFFECTS.trails!.about),
+  kaleidoscope: layer("kaleidoscope", EFFECTS.kaleidoscope!.about),
 };

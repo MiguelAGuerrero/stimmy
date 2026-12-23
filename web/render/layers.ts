@@ -6,16 +6,20 @@
 //             laid on what is there, faded, by its blend. Covering and adding
 //             are the graphics chip's own; any other mode reads what is
 //             beneath, so that is copied first (a picture cannot be read and
-//             drawn on at once)
+//             drawn on at once). One clipped inside another is laid on that
+//             one's picture, only where it is; one cut by a mask has that
+//             drawn on a picture too
+//   a filter  what is there, copied, and laid down again changed (passes.ts)
 //
 // Every picture is as large as the one drawn onto, so a pixel is the same
 // pixel in all of them, and only the box a layer is in is drawn and copied.
 // One picture for each level of layers in layers, kept from frame to frame.
 
 import * as THREE from "three/webgpu";
-import { texture, uniform, vec4 } from "three/tsl";
-import { blended, MODES } from "./blends.ts";
-import { isLaid, reads, type Lit, type Op } from "./draw.ts";
+import { mix, texture, uniform, vec4 } from "three/tsl";
+import { blended, blendedInside, MODES, there } from "./blends.ts";
+import { isFiltered, isLaid, reads, type Filtered, type Lit, type Mask, type Op } from "./draw.ts";
+import { BRIGHTEST, createPasses, DRAWN, setPass, UNSEEN, type Pass } from "./passes.ts";
 
 type Vec4 = THREE.Node<"vec4">;
 
@@ -38,9 +42,22 @@ const shared = (a: Box, b: Box): Box | undefined => {
 };
 
 export interface Layers {
-  /** Do `ops`, whose meshes are on `stage`, onto `target`, within `box`; what else is on the stage goes over them. */
-  draw(stage: THREE.Scene, ops: readonly Op[], camera: THREE.OrthographicCamera, target: THREE.RenderTarget, box: Box): void;
+  /**
+   * Do `ops`, whose meshes are on `stage`, onto `target`, within `box`; what else is on the stage goes over them.
+   * `dt` seconds since the last, on a screen of `ratio` pixels a point; `still`, if nothing drawn has moved since.
+   */
+  draw(stage: THREE.Scene, ops: readonly Op[], camera: THREE.OrthographicCamera, target: THREE.RenderTarget, box: Box, dt?: number, ratio?: number, still?: boolean): void;
+  /** Whether what a filter remembers may still be seen going. */
+  readonly fading: boolean;
   dispose(): void;
+}
+
+/** What one filter remembers: the last picture and one to draw the next on, and how much of its light may be left. */
+interface Memory {
+  last: THREE.RenderTarget;
+  spare: THREE.RenderTarget;
+  left: number;
+  seen: boolean;
 }
 
 export const picture = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
@@ -56,6 +73,8 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
   const opacity = uniform(1);
   const covers = uniform(1);
   const mode = uniform(0);
+  const mask = texture(blank);
+  const outside = uniform(0);
 
   const quadOf = (output: Vec4, over: boolean) => {
     const material = new THREE.NodeMaterial();
@@ -73,9 +92,44 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
     return new THREE.QuadMesh(material);
   };
   const faded = source.mul(opacity);
-  const lays = quadOf(vec4(faded.rgb, faded.a.mul(covers)) as unknown as Vec4, true);
-  const blends = quadOf(blended(faded as unknown as Vec4, under as unknown as Vec4, mode as unknown as THREE.Node<"float">), false);
+  const its = mode as unknown as THREE.Node<"float">;
+  const laid = (it: Vec4) => quadOf(vec4(it.rgb, it.a.mul(covers)) as unknown as Vec4, true);
+  const lays = laid(faded as unknown as Vec4);
+  const blends = quadOf(blended(faded as unknown as Vec4, under as unknown as Vec4, its), false);
+  // The same, cut by a mask: by how much of it is there, or is not.
+  const cover = there(mask as unknown as Vec4).a;
+  const cut = mix(cover, cover.oneMinus(), outside);
+  const maskedLays = laid(faded.mul(cut) as unknown as Vec4);
+  const maskedBlends = quadOf(blended(faded.mul(cut) as unknown as Vec4, under as unknown as Vec4, its), false);
+  const insides = quadOf(blendedInside(faded as unknown as Vec4, under as unknown as Vec4, its), false);
   const copies = quadOf(copied as unknown as Vec4, false);
+
+  // Filters: a pass a kind, whole and cut, made when first met.
+  const passes = createPasses();
+  const filters = new Map<string, { readonly pass: Pass; readonly whole: THREE.QuadMesh; readonly masked: THREE.QuadMesh }>();
+  const memories = new Map<string, Memory>();
+  let pixelsAPoint = 1;
+  let still = false;
+  const filterOf = (kind: string) => {
+    let filter = filters.get(kind);
+    if (filter === undefined) {
+      const pass = passes.passOf(kind, beneath.texture);
+      filters.set(kind, (filter = { pass, whole: quadOf(pass.output, false), masked: quadOf(mix(under, pass.output, cut) as unknown as Vec4, false) }));
+    }
+    return filter;
+  };
+  const forget = (key: string) => {
+    const memory = memories.get(key);
+    memory?.last.dispose();
+    memory?.spare.dispose();
+    memories.delete(key);
+  };
+  const cleared = (like: THREE.RenderTarget) => {
+    const it = sized(picture(), like);
+    renderer.setRenderTarget(it);
+    void renderer.clear();
+    return it;
+  };
 
   const onto = (target: THREE.RenderTarget, [left, top, right, bottom]: Box) => {
     target.scissor.set(left, top, right - left, bottom - top);
@@ -97,7 +151,59 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
       it.visible = false;
       empty = false;
     };
+    const clear = () => {
+      if (!empty) return;
+      onto(target, box);
+      renderer.autoClear = true;
+      void renderer.clear();
+      empty = false;
+    };
+    const copy = (at: Box) => {
+      copied.value = target.texture;
+      onto(sized(beneath, target), at);
+      renderer.autoClear = false;
+      copies.render(renderer);
+    };
+    /** The mask on a picture of its own, at `depth`; what it reads where nothing is drawn of it is nothing. */
+    const cutBy = (by: Mask, at: Box, depth: number) => {
+      const drawn = sized((levels[depth] ??= picture()), target);
+      paint(stage, by.ops, camera, drawn, at, depth + 1);
+      mask.value = drawn.texture;
+      outside.value = by.outside ? 1 : 0;
+    };
+    const filter = (op: Filtered) => {
+      const at = shared(box, boxOn(camera, target.width, target.height, op.box));
+      if (at === undefined) return;
+      if (op.mask !== undefined) cutBy(op.mask, at, level);
+      clear();
+      // What reads other places than its own reads any.
+      copy(op.filter === "adjust" ? at : box);
+      const { pass, whole, masked } = filterOf(op.filter);
+      setPass(pass, op.values, op.at, pixelsAPoint);
+      pass.source.value = beneath.texture;
+      if (pass.remember !== undefined) {
+        let memory = memories.get(op.key);
+        if (memory === undefined) memories.set(op.key, (memory = { last: cleared(target), spare: cleared(target), left: 0, seen: true }));
+        const dt = passes.seconds.value;
+        memory.seen = true;
+        pass.keep.value = DRAWN[op.filter]!.kept!.keep(op.values, dt);
+        pass.last.value = memory.last.texture;
+        pass.now.value = memory.spare.texture;
+        onto(memory.spare, box);
+        pass.remember.render(renderer);
+        // Paused: shown, not remembered.
+        if (dt > 0) [memory.last, memory.spare] = [memory.spare, memory.last];
+        memory.left = still ? memory.left * pass.keep.value : BRIGHTEST;
+      }
+      onto(target, at);
+      renderer.autoClear = false;
+      (op.mask === undefined ? whole : masked).render(renderer);
+    };
     for (const op of ops) {
+      if (isFiltered(op)) {
+        filter(op);
+        continue;
+      }
       if (!isLaid(op)) {
         show(op);
         continue;
@@ -106,34 +212,37 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
       if (at === undefined) continue;
       const own = sized((levels[level] ??= picture()), target);
       paint(stage, op.ops, camera, own, at, level + 1);
-      if (empty) {
-        onto(target, box);
-        void renderer.clear();
-      }
-      renderer.autoClear = false;
+      if (op.mask !== undefined) cutBy(op.mask, at, level + 1);
       // Over nothing it is itself.
-      const plain = empty || !reads(op.blend);
-      if (!plain) {
-        copied.value = target.texture;
-        onto(sized(beneath, target), at);
-        copies.render(renderer);
-      }
+      const plain = op.inside !== true && (empty || !reads(op.blend));
+      clear();
+      if (!plain) copy(at);
+      renderer.autoClear = false;
       source.value = own.texture;
       opacity.value = op.opacity;
       covers.value = op.blend === "add" ? 0 : 1;
       mode.value = MODES.indexOf(op.blend);
       onto(target, at);
-      (plain ? lays : blends).render(renderer);
-      empty = false;
+      (op.inside === true ? insides : op.mask === undefined ? (plain ? lays : blends) : plain ? maskedLays : maskedBlends).render(renderer);
     }
-    if (empty) {
-      onto(target, box);
-      void renderer.clear();
-    }
+    clear();
   };
 
   return {
-    draw(stage, ops, camera, target, box) {
+    draw(stage, ops, camera, target, box, dt = 0, ratio = 1, nothingMoved = false) {
+      const { corner, size, seconds } = passes;
+      const [width, height] = [camera.right - camera.left, camera.top - camera.bottom];
+      // What is remembered is where it was on the screen: with the view changed, it is nowhere.
+      const moved = corner.value.x !== camera.left || corner.value.y !== camera.bottom || size.value.x !== width || size.value.y !== height;
+      for (const [key, memory] of [...memories]) {
+        if (moved || memory.last.width !== target.width || memory.last.height !== target.height) forget(key);
+        else memory.seen = false;
+      }
+      corner.value.set(camera.left, camera.bottom);
+      size.value.set(width, height);
+      seconds.value = dt;
+      pixelsAPoint = ratio;
+      still = nothingMoved;
       const alpha = renderer.getClearAlpha();
       const clears = renderer.autoClear;
       const over = stage.children.filter((child) => child.visible);
@@ -149,10 +258,20 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
       renderer.setClearAlpha(alpha);
       renderer.autoClear = clears;
       renderer.setRenderTarget(null);
+      for (const [key, memory] of [...memories]) if (!memory.seen) forget(key);
+    },
+    get fading() {
+      for (const memory of memories.values()) if (memory.left > UNSEEN) return true;
+      return false;
     },
     dispose() {
       for (const each of [...levels, beneath]) each.dispose();
-      for (const quad of [lays, blends, copies]) (quad.material as THREE.Material).dispose();
+      for (const key of [...memories.keys()]) forget(key);
+      for (const { pass, whole, masked } of filters.values()) {
+        for (const quad of [whole, masked, ...(pass.remember === undefined ? [] : [pass.remember])]) (quad.material as THREE.Material).dispose();
+        for (const node of pass.blooms) node.dispose();
+      }
+      for (const quad of [lays, blends, maskedLays, maskedBlends, insides, copies]) (quad.material as THREE.Material).dispose();
       blank.dispose();
     },
   };
