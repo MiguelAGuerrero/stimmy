@@ -3551,7 +3551,16 @@ On the owner's iPhone the bar showed Scene alone. Its icon stood at 213 of 393 p
 
 Checked: type check, tests, build; on an emulated phone, turned both ways, and with the bar made 852 px wide by hand. Not tried on a real phone.
 
-### Step LAYERSTEP: the scene's list and the layers, one list (the owner: "This hierarchy view is competing for functionality with the layers view"; "the layers should have a delete button next to it with the drag instead of it being located in the pill"; "the pills shouldn't have layering capability. That should be co-located with the layer panel")
+### Step 265: a phone on its side, the scene first (the owner: "the panels are taking up more space than the preview itself")
+
+On an iPhone on its side the panel took half the screen and the canvas was fitted with a workspace above and below it, where there is least room, while the switch and the view's tools stood on it.
+
+- **The panel is a third.** `--side` is `clamp(240px, 32vw, 300px)` and the safe area, from 44vw and 380: on a 956 px phone the scene has 532 px and the panel 362, where they had 452 and 442.
+- **The canvas is as tall as the screen allows.** `editScale` keeps 16 px above and below there, and 60 at each side (`SIDE_ROOM`), which is where what stands on the scene now is: the actions down the left, Alone and In scene stacked at the top right, the view's tools a column at the bottom right. Nothing stands on the canvas. Garden's is 412 by 339 where it was 343 by 283.
+
+Checked with an iPhone's landscape safe areas written into a copy of the build, since Chromium has none. The strip beside the notch stays empty: which side the notch is on cannot be told, and a control under it could not be reached.
+
+### Step 266: the scene's list and the layers, one list (the owner: "This hierarchy view is competing for functionality with the layers view"; "the layers should have a delete button next to it with the drag instead of it being located in the pill"; "the pills shouldn't have layering capability. That should be co-located with the layer panel")
 
 - **One list.** The Layers button and its panel are gone. Every level's list has what they had: an eye, a picture, the blend and opacity said under the name, a clip's mark, a mask as a row of its own, and a bin and a grip on each row (`web/ui/layers-panel.ts`). A row dragged onto a group goes in; onto the trail above, out.
 - **At a layer's own level** its blend, opacity, Clip, Mask and Group are one line under the trail, in the place of the strip of what is beside it, which is the list a step up.

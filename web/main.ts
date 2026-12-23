@@ -3782,6 +3782,9 @@ function editRoom(): { width: number; height: number } {
 }
 /** The workspace round the canvas in Edit, in CSS pixels each side at most: room for the handles of what reaches its edge, and for what is past it. */
 const WORKSPACE = 48;
+/** A phone on its side, and the room kept each side of the canvas there for the controls that stand on the scene. */
+const sideways = window.matchMedia("(max-height: 500px)");
+const SIDE_ROOM = 60;
 /**
  * How large a scene pixel is in Edit: all that Play shows fitted into the
  * view with the workspace round it (after Procreate's canvas in its
@@ -3790,9 +3793,11 @@ const WORKSPACE = 48;
 function editScale(): number {
   const { width, height, scale } = playedRoom();
   const room = editRoom();
-  // Less of it where the view is small (a phone on its side).
+  // Less of it where the view is small. On a phone on its side the height is what there is least of: little is kept
+  // above and below, and at the sides the room of what stands there (the actions, the switch and the view's tools).
   const edge = Math.min(WORKSPACE, 0.12 * Math.min(room.width, room.height));
-  const [w, h] = [room.width - 2 * edge, room.height - 2 * edge];
+  const [across, down] = sideways.matches && phone.matches ? [SIDE_ROOM, 16] : [edge, edge];
+  const [w, h] = [room.width - 2 * across, room.height - 2 * down];
   if (w <= 0 || h <= 0) return scale * viewZoom;
   return Math.min(scale, (w * scale) / width, (h * scale) / height) * viewZoom;
 }
