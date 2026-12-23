@@ -44,7 +44,9 @@ import { type Ui, addPanel, partName, applyStrip, propertyLabel, groupBody, knob
 import { switched } from "./compose.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
-import { valuesIn, valueTile, valueTrace } from "./value-tiles.ts";
+import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
+import { colourAreas } from "./colour-pad.ts";
+import { oklchToHex } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
 import { beforeGone, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt } from "./layer-edits.ts";
@@ -189,6 +191,40 @@ export interface FocusBar {
 
 export function attachFocus(hooks: FocusHooks): FocusBar {
   const element = el("section", "focus-bar sheet");
+  // A swipe to the right goes up a level, as ‹ does: across the drawer, not on what is itself dragged sideways (a slider, a row that scrolls back, a card's grip).
+  let swipe: { readonly id: number; readonly x: number; readonly y: number } | undefined;
+  /** The views a swipe went up from, the last first to go back to; anything else gone to empties it. */
+  let forward: Crumb[] = [];
+  let swiping = false;
+  element.addEventListener("touchstart", (event) => {
+    swipe = undefined;
+    const [touch] = event.touches;
+    if (event.touches.length !== 1 || touch === undefined || !(event.target instanceof Element)) return;
+    if (event.target.closest(".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, canvas, svg.strip") !== null) return;
+    const strip = event.target.closest<HTMLElement>(".scroll-x, .played-tiles");
+    if (strip !== null && strip.scrollLeft > 0) return;
+    swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+  }, { passive: true });
+  element.addEventListener("touchend", (event) => {
+    const from = swipe;
+    swipe = undefined;
+    const touch = [...event.changedTouches].find((t) => t.identifier === from?.id);
+    if (from === undefined || touch === undefined) return;
+    const [dx, dy] = [touch.clientX - from.x, touch.clientY - from.y];
+    if (Math.abs(dx) < 64 || Math.abs(dy) > Math.abs(dx) / 2) return;
+    const back = element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
+    const again = dx < 0 ? forward.at(-1) : undefined;
+    if (dx > 0 ? back === null : again === undefined) return;
+    swiping = true;
+    if (dx > 0) {
+      forward.push({ label: "", entity: hooks.scene.chosen(), to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) });
+      back!.click();
+    } else {
+      forward.pop();
+      visit(again!);
+    }
+    swiping = false;
+  });
   element.setAttribute("aria-label", "What is chosen, and what is on it");
   const head = el("div", "focus-head");
   const beside = el("div", "focus-beside scroll-x");
@@ -244,6 +280,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return b;
   };
   const go = (next: Focus, into?: string, value?: string) => {
+    if (!swiping) forward = [];
     choice = undefined;
     // What fills it or goes round it is picked on the canvas; the drawer stays on what it is for.
     if (next.at === "filling" || next.at === "wrapping") {
@@ -887,14 +924,73 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** A section by its values: a tile each, or the one gone into, by itself, with ‹ › to those beside it. */
   const byValue = (view: HTMLElement, name: string, trail: readonly Crumb[]) => {
-    const found = valuesIn(view);
+    const all = valuesIn(view);
     const { links } = hooks;
     const here = { ...trail.at(-1)!, to: focus, section: name };
-    const k = found.findIndex(({ key }) => key === valued);
-    const it = found[k];
+    // A colour's three numbers are one value, picked as a colour (the owner, step 257); each is still a value under it.
+    const colours = new Map<string, { readonly label: string; readonly rows: Record<"l" | "c" | "h", ValueRow> }>();
+    for (const row of all) {
+      const [, prefix, channel] = /^(.+)\.([lch])$/.exec(row.key) ?? [];
+      if (prefix === undefined || channel !== "l") continue;
+      const [c, h] = [all.find((r) => r.key === `${prefix}.c`), all.find((r) => r.key === `${prefix}.h`)];
+      const component = prefix.slice(0, prefix.indexOf("."));
+      if (c === undefined || h === undefined || hooks.definition().components?.[component] === undefined) continue;
+      colours.set(prefix, { label: row.label.replace(/\s*lightness$/, "") || "colour", rows: { l: row, c, h } });
+    }
+    const colourOf = (prefix: string) => {
+      const component = prefix.slice(0, prefix.indexOf("."));
+      const properties = componentProperties(hooks.definition().components![component]!, hooks.registry);
+      const rest = (channel: string) => properties[`${prefix.slice(component.length + 1)}.${channel}`]?.rest ?? 0;
+      return { l: rest("l"), c: rest("c"), h: rest("h") };
+    };
+    const inColour = (key: string) => colours.has(key.slice(0, -2)) && /\.[lch]$/.test(key);
+    const found = all.filter((row) => !inColour(row.key));
+    const tileOf = (row: ValueRow) => {
+      const known = links.has(row.key);
+      const armed = known ? links.armed(row.key) : undefined;
+      const tile = valueTile(row, {
+        movers: known ? links.tags(row.key) : [],
+        armed,
+        // A driver in hand goes on it at once.
+        open: () => (armed === undefined ? go(focus, name, row.key) : void (status.textContent = links.link(row.key) ?? "")),
+      });
+      following.set(row.key, tile.now);
+      return tile.element;
+    };
+    const picked = valued === undefined ? undefined : colours.get(valued);
+    if (picked !== undefined && valued !== undefined) {
+      const prefix = valued;
+      head.replaceChildren(crumbs([...trail.slice(0, -1), here, { label: picked.label }]));
+      const areas = colourAreas(colourOf(prefix), (colour, final) => {
+        if (!final) return;
+        let next = hooks.definition();
+        for (const channel of ["l", "c", "h"] as const) next = withProperty(next, `${prefix}.${channel}`, { rest: +colour[channel].toFixed(channel === "h" ? 1 : 3) }, hooks.registry);
+        edit(next);
+      });
+      const pad = el("div", "value-colour", areas.field, areas.strip);
+      pad.setAttribute("role", "group");
+      pad.setAttribute("aria-label", `${picked.label}: hue across, lightness down, how vivid below`);
+      body.replaceChildren(el("div", "value-alone", pad, el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf(picked.rows[channel])))));
+      return;
+    }
+    const k = all.findIndex(({ key }) => key === valued);
+    const it = all[k];
     if (it === undefined) {
       valued = undefined;
       head.replaceChildren(crumbs(trail));
+      for (const [prefix, { label, rows }] of colours) {
+        const tile = el("button", "value-tile colour", el("small", "", label), el("i", "value-swatch"));
+        tile.type = "button";
+        tile.dataset.value = prefix;
+        tile.setAttribute("aria-label", label);
+        tile.style.setProperty("--swatch", oklchToHex(colourOf(prefix)));
+        tile.addEventListener("click", () => go(focus, name, prefix));
+        for (let box = rows.l.element.parentElement!; box !== view; box = box.parentElement!) box.classList.add("value-through");
+        view.classList.add("value-tiles");
+        rows.l.element.replaceWith(tile);
+        rows.c.element.remove();
+        rows.h.element.remove();
+      }
       for (const row of found) {
         const known = links.has(row.key);
         const armed = known ? links.armed(row.key) : undefined;
@@ -912,10 +1008,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }
       return;
     }
-    head.replaceChildren(crumbs([...trail.slice(0, -1), here, { label: it.label }]));
-    if (found.length > 1) {
+    // One of a colour's numbers is under its colour.
+    const under = inColour(it.key) ? colours.get(it.key.slice(0, -2)) : undefined;
+    head.replaceChildren(crumbs([...trail.slice(0, -1), here, ...(under === undefined ? [] : [{ label: under.label, to: focus, section: name, value: it.key.slice(0, -2) }]), { label: it.label }]));
+    if (found.length > 1 && under === undefined) {
       head.append(...([[-1, "back"], [1, "chev"]] as const).map(([by, face]) => {
-        const to = found[(k + by + found.length) % found.length]!;
+        const to = found[(found.indexOf(it) + by + found.length) % found.length]!;
         const b = el("button", "focus-back", icon(face));
         b.type = "button";
         b.title = b.ariaLabel = to.label;
@@ -987,12 +1085,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return strip;
   };
   /** The look (or the sound) of a shape of the entity's own: its kind's properties, in order, the rare ones only under All. */
-  const looks = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement => {
+  const looks = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement[] => {
     const use = hooks.definition().components![component]!;
     const kind = componentKind(use, hooks.registry);
     const own = linkable(ui, component);
     const shown = Object.entries(componentProperties(use, hooks.registry)).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && (spec.advanced !== true || opened === ALL || wanted(`${component}.${key}`)));
-    return section(kind.heard === true ? "Sound" : "Look", ...shown.map(([key, spec]) => {
+    return (kind.heard === true ? (...rows: Node[]) => [section("Sound", ...rows)] : looked)(...shown.map(([key, spec]) => {
       const { min, max } = spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) });
       const label = propertyLabel(key, spec, kind.colourLabels ?? {});
       return own.row!(key, numberControl({
@@ -1007,6 +1105,29 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         set: (value) => edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value, ...(spec.range === undefined ? {} : { range: { min: Math.min(spec.range.min, value), max: Math.max(spec.range.max, value) } }) }, hooks.registry)),
       }));
     }), ...more);
+  };
+  /**
+   * What a shape is and how it shows, as two sections named as design tools
+   * name them (Shape and Appearance, beside Transform; the owner, step 257):
+   * each row goes by its property's own section, and what is no property stays
+   * with the shape.
+   */
+  const looked = (...content: Node[]): HTMLElement[] => {
+    const shows: HTMLElement[] = [];
+    const sectionOf = (property: string | undefined) => {
+      const dot = property?.indexOf(".") ?? -1;
+      const use = dot < 0 ? undefined : hooks.definition().components?.[property!.slice(0, dot)];
+      return use === undefined ? undefined : componentProperties(use, hooks.registry)[property!.slice(dot + 1)]?.section;
+    };
+    for (const node of content) {
+      if (!(node instanceof HTMLElement)) continue;
+      for (const row of node.matches(".linked-row") ? [node] : [...node.querySelectorAll<HTMLElement>(".linked-row[data-property]")]) {
+        if (sectionOf(row.dataset.property) === "appearance") shows.push(row);
+      }
+    }
+    for (const row of shows) row.remove();
+    const shape = content.filter((node) => !shows.includes(node as HTMLElement) && (!(node instanceof HTMLElement) || node.childElementCount > 0));
+    return [...(shape.length === 0 ? [] : [section("Shape", ...shape)]), ...(shows.length === 0 ? [] : [section("Appearance", ...shows)])];
   };
   /** How many copies: fixed, so it cannot be linked. */
   const countRow = (group: string, inner: readonly string[], level: Arrangement, ui: Ui): HTMLElement => {
@@ -1740,7 +1861,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
           // A component is changed where it is edited: here, only what it is used in.
           if (its !== undefined) body.append(...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []));
-          else body.append(section(shape === undefined ? "Layout" : "Look", knobs, ...along, ...(looksIt ? opacity : []), apply), el("div", "focus-tools", allLink(component)));
+          else body.append(...(shape === undefined ? [section("Layout", knobs, ...along, ...(looksIt ? opacity : []), apply)] : looked(knobs, ...along, ...(looksIt ? opacity : []), apply)), el("div", "focus-tools", allLink(component)));
           break;
         }
         const steps = level.steps ?? [];
@@ -1917,7 +2038,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           if (only !== undefined && found?.key === key && found.inner.join("/") === inner.join("/")) row.append(chip(`copy ${found.chain.join(".")}`, "This copy alone", () => go({ at: "part", component: only }), "ghost"));
           const shape = shapeBody(held, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`);
           if (its !== undefined) body.append(...transform(component, ui(group), opacity));
-          else body.append(...transform(component, ui(group), shape === undefined ? opacity : []), section(shape === undefined ? "Layout" : "Look", shape ?? madeBody(held as Made, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`), ...(shape === undefined ? [] : opacity)));
+          else body.append(...transform(component, ui(group), shape === undefined ? opacity : []), ...(shape === undefined ? [section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`))] : looked(shape, ...opacity)));
           body.append(el("div", "focus-tools", allLink(component)));
           break;
         }
@@ -2004,7 +2125,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // None for a composition: groups change a shape's properties.
         const heldGroups = groupBody(held, index!, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`);
         body.append(...transform(component, ui(group), heldGroups === undefined ? opacity : []));
-        if (heldGroups !== undefined) body.append(section("Look", heldGroups, ...opacity));
+        if (heldGroups !== undefined) body.append(section("Appearance", heldGroups, ...opacity));
         // What the group sets, made every copy's.
         if (Object.keys(chosen.set).length > 0) {
           const tools = el("div", "focus-tools");
@@ -2075,7 +2196,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             set: (value) => edit(withProperty(hooks.definition(), `${name}.${key}`, { rest: whole ? Math.round(value) : value, ...(spec.range === undefined ? {} : { range: spec.range }) })),
           })));
         }
-        body.append(section("Look", ...knobs));
+        body.append(section("Effect", ...knobs));
         break;
       }
       case "part": {
@@ -2115,7 +2236,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // A copy's properties are its group's to change (above); a shape of the entity's own has its rows here.
         if (use !== undefined && made === undefined) {
           const own: Ui = { registry: hooks.registry, live: true };
-          body.append(...transform(component, own), looks(component, own, opacityOf(component, own)));
+          body.append(...transform(component, own), ...looks(component, own, opacityOf(component, own)));
         }
         const tools = el("div", "focus-tools", allLink(component));
         // One of several copies is made by its group, so it is the group that goes: said in words, not a bin beside the copy's name.
@@ -2239,7 +2360,7 @@ const plainly = ({ fit: _fit, ...made }: Arrangement): Arrangement => made;
 /** The sections whose numbers are a tile each, and one at a time. */
 /** The view of every value a level has. */
 const ALL = "All";
-const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Look", "Sound", "Layout"]);
+const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout"]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */
 type Choice = (Focus & { at: "filling" | "wrapping" }) | "adjust" | "add" | "blend" | "save";

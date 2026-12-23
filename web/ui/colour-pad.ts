@@ -20,27 +20,12 @@ export interface ColourPad {
 
 const held = (v: number) => Math.min(1, Math.max(0, v));
 
-export function attachColourPad(): ColourPad {
+/** The field and the strip, as they are in the pad and in the drawer: `set` is told the colour as a finger goes, and once more as it lets go. */
+export function colourAreas(from: Oklch, set: (colour: Oklch, final: boolean) => void): { readonly field: HTMLElement; readonly strip: HTMLElement; show(colour: Oklch): void } {
   const field = Object.assign(el("canvas", "colour-field"), { width: 48, height: 20 });
   const strip = Object.assign(el("canvas", "colour-strip"), { width: 48, height: 1 });
   const [spot, notch] = [el("i", "colour-spot"), el("i", "colour-spot")];
-  const links = el("button", "colour-link", icon("link"));
-  links.type = "button";
-  links.title = links.ariaLabel = "Link the colour to something that moves it";
-  const pad = el("div", "colour-pad", el("div", "colour-area", field, spot), el("div", "colour-row", el("div", "colour-area", strip, notch), links));
-  pad.setAttribute("role", "group");
-  pad.setAttribute("aria-label", "Colour: hue across, lightness down, how vivid below");
-  pad.hidden = true;
-  document.body.append(pad);
-  let colour: Oklch = { l: 0.7, c: 0.1, h: 0 };
-  let set: (colour: Oklch, final: boolean) => void = () => {};
-
-  let link = () => {};
-  links.addEventListener("click", () => {
-    close();
-    link();
-  });
-
+  let colour = from;
   const paint = () => {
     const f = field.getContext("2d")!;
     for (let x = 0; x < field.width; x++) {
@@ -93,6 +78,32 @@ export function attachColourPad(): ColourPad {
   };
   follow(field, (x, y) => ({ ...colour, h: x * 360, l: LIGHTEST + (DARKEST - LIGHTEST) * y }));
   follow(strip, (x) => ({ ...colour, c: x * VIVID }), paint);
+  const show = (next: Oklch) => {
+    colour = next;
+    paint();
+    mark();
+  };
+  show(from);
+  return { field: el("div", "colour-area", field, spot), strip: el("div", "colour-area", strip, notch), show };
+}
+
+export function attachColourPad(): ColourPad {
+  let set: (colour: Oklch, final: boolean) => void = () => {};
+  const areas = colourAreas({ l: 0.7, c: 0.1, h: 0 }, (colour, final) => set(colour, final));
+  const links = el("button", "colour-link", icon("link"));
+  links.type = "button";
+  links.title = links.ariaLabel = "Link the colour to something that moves it";
+  const pad = el("div", "colour-pad", areas.field, el("div", "colour-row", areas.strip, links));
+  pad.setAttribute("role", "group");
+  pad.setAttribute("aria-label", "Colour: hue across, lightness down, how vivid below");
+  pad.hidden = true;
+  document.body.append(pad);
+
+  let link = () => {};
+  links.addEventListener("click", () => {
+    close();
+    link();
+  });
 
   const close = () => {
     pad.hidden = true;
@@ -109,12 +120,10 @@ export function attachColourPad(): ColourPad {
       return !pad.hidden;
     },
     show(x, under, from, to, then) {
-      colour = from;
       set = to;
       link = then;
       pad.hidden = false;
-      paint();
-      mark();
+      areas.show(from);
       const { offsetWidth: w, offsetHeight: h } = pad;
       pad.style.left = `${Math.max(8, Math.min(x - w / 2, window.innerWidth - w - 8))}px`;
       pad.style.top = `${Math.max(8, Math.min(under + 8, window.innerHeight - h - 8))}px`;

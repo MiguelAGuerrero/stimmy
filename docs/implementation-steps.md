@@ -3491,6 +3491,14 @@ Checked: type check, tests (each built-in scene copied, read back and played the
 
 Checked: type check, tests, build; on emulated phones upright and on their side (390 and 320 px wide): Scene, a part, All, Layers, Sounds, an open sound, Timeline, Graph and Play, and turned with a part chosen; a desktop. Not tried on a real phone, so not with a real notch.
 
+### Step 257: a colour picked as a colour, Shape and Appearance, and swipes through the trail (the owner: "for looks, it should just not have the LHC that we decided before, but an actual color picker"; "let's standardize look as a term into adjacent composition editing apps ... much like transform is in alignment"; "swiping to the right pushes me up the hierarchy", and to the left "puts you back to the previous view")
+
+- **A colour is one value**: a tile with its swatch, and gone into, a picker in the drawer (hue across, lightness down, how vivid under it; `colourAreas`, shared with the pad on the scene). Its lightness, chroma and hue are three tiles under the picker, each still opened, typed and linked.
+- **Look is now Shape and Appearance**, the names design tools use beside Transform and the ones the Inspector's lanes already had: each row goes by its property's own `section` (`looked`). An effect's knobs are under Effect.
+- **A swipe to the right in the drawer goes up a level**, as ‹ does; **to the left goes back** to the view the swipe came from, until something else is gone to. Not on a slider, a picker, or a row scrolled sideways.
+
+Checked: type check, tests, build; on an emulated phone the picker, the swipes both ways and each section. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
