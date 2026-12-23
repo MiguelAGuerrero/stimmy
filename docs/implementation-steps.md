@@ -3514,7 +3514,17 @@ Checked: type check, tests, build; on an emulated phone and a desktop: rename by
 
 The pill (Pan, zoom, reset, Fit) was covered on the Sounds tab while its drawer was taller than the Scene's; since step 256 every tab's drawer is one size, so it shows there. To hold that whatever drawer lies over the scene, `placeTray` hands the scene view how far the drawer covers it (`--lift`), and the pill and the column of actions keep clear of it by that much, as the tray already did. With a sound open the pill stays hidden: the strip there is a preview with nothing to move.
 
-### Step 260: stroke, corner radius and shadow (the owner, asked whether to add them: "Add")
+### Step 260: the larger things from the UI audit (the owner: "All. Align with how adjacent apps size, layout, and present")
+
+Five things the audit had set aside as larger, each settled by how adjacent apps do it.
+
+- **The site opens in Play.** A first visit is the thing itself, as the installed app already was; after that the page reopens in the mode it was left in (`stimmy.mode`, kept on the device). A link to a scene with a mode of its own still wins.
+- **Reduce Motion softens the scene, in Play.** After Apple's guidance (stop spinning and scaling, keep meaning by colour and brightness): with the system setting on, every angle holds at its rest, and lengths and scales go half as far from rest; colour, brightness and opacity move in full. It is done to the values as they are drawn (`web/render/calm.ts`: `stillsOf`, `calmed`; `drawing.calm`), so the engine, the sound and Edit are untouched. `test/calm.test.ts`.
+- **The sound editor's toolbar, a thumb wide.** On a phone its tools were 34 px; they are 44 (38 on a 320 px phone). To make room, Speed, Marker and Snap moved behind the title's ⋯, each pressing its own tool, Speed showing its rate and Snap a tick.
+- **Mix stands above the pad.** It covered the pad, so nothing could be played while a loop was muted or the XY pad held. Now it stands over the scene, which shows through it, and the pad stays in hand (GarageBand's Remix FX, Koala's Perform); beside the pad in landscape, above it on a desktop. The loop editor still takes the pad's place.
+- **One hierarchy on a desktop.** The focus bar, which stood under the canvas and squeezed it to a strip, sits at the head of the Scene panel where the tree was (`seatFocus` in `web/main.ts`), so the canvas has the whole height and the scene is walked one way on every screen. The tree's markup stays, unseen.
+
+### Step 261: stroke, corner radius and shadow (the owner, asked whether to add them: "Add")
 
 - **On every body** (disc, polygon, free polygon, form), in Appearance: `strokeWidth`, `shadowAmount`, and a colour, a place and a blur for them; `rounding`, the corner radius, on the two kinds with corners. Light (ring, line, glow) has none: it has no edge and casts none. Each is a property like any other: a tile, a link, a lane.
 - **The stroke is just inside the edge**, so a shape's size, its box and where it is touched stay. It is in the shape's own row, so it costs no more to draw.
