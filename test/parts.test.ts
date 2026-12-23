@@ -96,3 +96,45 @@ test("a colour set on a shape stays, whatever a layout spreads across its copies
   assert.deepEqual(hues(row), [200, 140, 320]);
   assert.deepEqual(hues({ ...row, each: { all: { use: parted.key } } }), [140, 140, 140]);
 });
+
+test("a path is played before it is filled; kept as a template, a use may do otherwise and go back", async () => {
+  const { DOES, hasSlots, movesOf, playing, toggled } = await import("../web/ui/reach.ts");
+  const { definitionOf, playedIn, withMotion } = await import("../web/parts.ts");
+  const { pruned, unmade } = await import("../web/ui/compose.ts");
+  const tap = { input: "hit", label: "tap", shape: "moment" } as const;
+  const blank = { nodes: {}, links: [], properties: {}, exposes: { properties: [], events: {}, parameters: {} }, components: {} } as unknown as EntityDefinition;
+  const empty = expandRepeats({ ...blank, arrangements: { row: emptyPath("row", LIBRARY) } } as EntityDefinition, LIBRARY);
+  assert.ok(hasSlots(empty, "row"));
+  const on = toggled(empty, [], "row", tap, "swell", LIBRARY);
+  const [rack] = on.racks;
+  assert.deepEqual((on.definition.racks![rack!] as unknown as { moves: { to: string }[] }).moves.map(({ to }) => to), ["row (held).scale"]);
+  assert.equal(pruned(on.definition, on.racks, LIBRARY).racks.length, 1, "an edit after keeps it");
+  assert.deepEqual(playing(on.definition, on.racks, "row", "hit", LIBRARY).map(({ does }) => does), ["swell"]);
+  // Kept, and used with a star in it.
+  const made = partFrom(unmade(on.definition), on.racks, ["row"], LIBRARY);
+  assert.deepEqual(made.own, [rack]);
+  const added = addPart("Trio plays", made.makes, made.racks);
+  assert.ok("key" in added);
+  const [slot] = slotsOfEntry(added.key, LIBRARY);
+  const use = { use: added.key, fill: { [slot!]: { use: "star" } } };
+  // The Graph shows only what is written in the entity itself.
+  const { entityGraph } = await import("../web/ui/entity-graph.ts");
+  for (const [arrangements, racks] of [[{ g: use }, {}], [{ row: emptyPath("row", LIBRARY) }, unmade(on.definition).racks]] as const) {
+    const world = createScene({ entities: { e: { definition: { ...blank, arrangements, racks } as unknown as EntityDefinition, racks: Object.keys(racks!), position: { x: 0, y: 0 } } } } as never, LIBRARY);
+    assert.ok(entityGraph(world.entities.e!, LIBRARY).cells.every(({ path }) => path[0] !== "racks"));
+  }
+  const moved = (it: object) => Object.values(expandRepeats({ ...blank, arrangements: { g: it } } as EntityDefinition, LIBRARY).within ?? {}).flatMap((one) => (one as unknown as { moves: { to: string }[] }).moves.map(({ to }) => to));
+  assert.deepEqual(moved(use), [`g › [${slot}] (each).scale`]);
+  const plays = playedIn(use, LIBRARY)!;
+  assert.deepEqual([plays.group, playing(plays.definition, plays.racks, "row", "hit", LIBRARY).map(({ does }) => does)], ["row", ["swell"]]);
+  // Here it jumps instead.
+  const off = toggled(plays.definition, plays.racks, "row", tap, "swell", LIBRARY);
+  const jumps = withMotion(use, toggled(off.definition, off.racks, "row", tap, "jump", LIBRARY), LIBRARY);
+  assert.deepEqual(moved(jumps), [`g › [${slot}] (each).y`]);
+  assert.deepEqual(playing(playedIn(jumps, LIBRARY)!.definition, playedIn(jumps, LIBRARY)!.racks, "row", "hit", LIBRARY).map(({ does }) => does), ["jump"]);
+  assert.deepEqual(moved(use), [`g › [${slot}] (each).scale`], "the component's own is as it was");
+  assert.deepEqual(moved(withMotion(use, off, LIBRARY)), [], "or nothing");
+  assert.equal(DOES.every((does) => movesOf(empty, "row", does, LIBRARY).length > 0), true);
+  assert.ok(Object.hasOwn(definitionOf(ownParts()[added.key]!, blank).definition.racks!, rack!));
+  assert.equal(deletePart(added.key, []), undefined);
+});

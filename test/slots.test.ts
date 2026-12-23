@@ -222,3 +222,71 @@ test("a composition is a template: as it was until a slot is filled, what fills 
   assert.equal(deep.length, 24);
   assert.ok(deep.every(({ h }) => h > 0 && h < 20));
 });
+
+// ---- motions that fill slots: a template's plays whatever is put in it
+
+const TEMPLATE: LibraryEntry = {
+  group: "component", label: "Line", about: "",
+  makes: { count: 1, each: { line: { ...line(3, { slot: { slot: "slot", fit: "fit" } }), reach: { tap: { order: "u", over: 1 } } } as Made } },
+  racks: { swell: { behaviour: "pulse", on: "@ › line (path)", in: { beat: "tap" }, moves: [{ to: "@ › line (held).scale", scale: 1 }, { to: "@ › line (held).fill.l", blend: "mix", toward: 1 }] } },
+};
+const played: Registry = { ...registry, entries: { ...registry.entries, template: TEMPLATE, eye: { ...registry.entries!.eye!, racks: {} }, winks: registry.entries!.eye! } };
+/** When each property named first moves, in hundredths of a second after a tap; -1 for never. */
+const moved = (root: ArrangementRoot, properties: string[], extra: Partial<EntityDefinition> = {}) => {
+  const definition = { ...entity({ g: root }), ...extra };
+  const world = createScene({ inputs: { tap: { label: "tap", shape: "moment" as const } }, entities: { e: { definition, racks: Object.keys(definition.racks ?? {}), position: { x: 0, y: 0 } } } }, played);
+  const read = (name: string) => world.entities.e!.state.values[name];
+  for (const name of properties) assert.notEqual(read(name), undefined, `${name} is not one of ${Object.keys(world.entities.e!.state.values).filter((key) => key.endsWith(name.slice(name.lastIndexOf(".")))).join()}`);
+  const was = properties.map((name) => read(name)!);
+  const at = properties.map(() => -1);
+  for (let k = 0; k < 200; k++) {
+    stepScene(world, k === 0 ? [{ input: "tap", value: 1 }] : [], 0.01);
+    properties.forEach((name, i) => { if (at[i]! < 0 && Math.abs(read(name)! - was[i]!) > 1e-3) at[i] = k; });
+  }
+  return at;
+};
+const inTurn = (at: readonly number[]) => assert.ok(at[0]! >= 0 && Math.abs(at[1]! - at[0]! - 50) <= 1 && Math.abs(at[2]! - at[0]! - 100) <= 1, at.join(" "));
+const racksOf = (root: ArrangementRoot) => expandRepeats(entity({ g: root }), played).within as Record<string, { moves: { to: string }[] }> | undefined;
+const targets = (root: ArrangementRoot) => Object.values(racksOf(root) ?? {}).flatMap(({ moves }) => moves.map(({ to }) => to));
+
+test("a template's motion plays whatever fills its slots, in the template's order", () => {
+  assert.deepEqual(targets({ use: "template" }), [], "nothing in it: nothing moves");
+  assert.deepEqual(targets({ use: "template", fill: { slot: { use: "circle" } } }), ["g › [slot] (each).scale", "g › [slot] (each).fill.l"]);
+  const names = Object.keys(createScene({ entities: { e: { definition: entity({ g: { use: "template", fill: { slot: { use: "circle" } } } }), racks: [], position: { x: 0, y: 0 } } } } as never, played).entities.e!.state.values).filter((key) => /^g .*\d.*\.scale$/.test(key));
+  assert.equal(names.length, 3, names.join());
+  inTurn(moved({ use: "template", fill: { slot: { use: "circle" } } }, names));
+});
+
+test("a thing of many is moved whole, its colour in every shape of it; one with a motion of its own does that", () => {
+  const eyes = targets({ use: "template", fill: { slot: { use: "eye" } } });
+  assert.ok(eyes.includes("g › [slot] (path).scale"), eyes.join());
+  assert.ok(eyes.filter((to) => to.endsWith("(each).fill.l")).length > 1, eyes.join());
+  const winks = racksOf({ use: "template", fill: { slot: { use: "winks" } } })!;
+  assert.deepEqual(winks["g › swell"]!.moves, []);
+  assert.ok(winks["g › [slot] › pulse"]!.moves.length > 0);
+});
+
+test("a use may say its own motion, and who and when; the template's again without it", () => {
+  const own = (over: object) => ({ use: "template", fill: { slot: { use: "circle" } }, motion: { racks: { jump: { behaviour: "pulse", on: "@ › line (path)", in: { beat: "tap" }, moves: [{ to: "@ › line (held).y", scale: -20 }] } }, ...over } }) as ArrangementRoot;
+  assert.deepEqual(targets(own({})), ["g › [slot] (each).y"]);
+  const names = (root: ArrangementRoot) => Object.keys(createScene({ entities: { e: { definition: entity({ g: root }), racks: [], position: { x: 0, y: 0 } } } } as never, played).entities.e!.state.values).filter((key) => /^g .*\d.*\.y$/.test(key));
+  const together = own({});
+  assert.equal(new Set(moved(together, names(together))).size, 1);
+  const turned = own({ reach: { line: { tap: { order: "u", over: 1 } } } });
+  inTurn(moved(turned, names(turned)));
+  assert.deepEqual(targets({ ...own({}), motion: { racks: {} } } as ArrangementRoot), []);
+  // The template changed since: what is gone from it is let go of.
+  const stale = { ...own({}), motion: { racks: { old: { behaviour: "pulse", on: "@ › gone (path)", in: { beat: "tap" }, moves: [{ to: "@ › gone (path).ring.radius", scale: 5 }] } } } } as ArrangementRoot;
+  assert.deepEqual(targets(stale), []);
+});
+
+test("templates in a template pass it on, and a group of the entity's own may be played before it is filled", () => {
+  const deep = targets({ use: "template", fill: { slot: { use: "template", fill: { slot: { use: "circle" } } } } });
+  assert.ok(deep.includes("g › [slot] › [slot] (each).scale"), deep.join());
+  const swell = { behaviour: "pulse", on: "g (path)", in: { beat: "tap" }, moves: [{ to: "g (held).scale", scale: 1 }] };
+  const own = (each: Record<string, Made>) => ({ ...entity({ g: line(3, each) }), racks: { swell } });
+  const at = (each: Record<string, Made>) => (expandRepeats(own(each), played).holding!.swell as unknown as { moves: { to: string }[] }).moves.map(({ to }) => to);
+  assert.deepEqual(at({}), []);
+  assert.deepEqual(at({ a: { use: "circle" }, b: { use: "eye" } }), ["g › a (each).scale", "g › b (path).scale"]);
+  assert.equal(expandRepeats(own({}), played).racks!.swell, swell, "written as it was");
+});

@@ -30,7 +30,7 @@
 // without breaking anything that listens.
 
 import { arrangeAll, ARRANGEMENT_BUDGET, controlBlend, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlBlend, type ArrangementRoot, type LibraryEntry } from "./arrange.ts";
-import { withComponents } from "./component.ts";
+import { heardIn, resolveHeld, withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, ownOf, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import { checkEvents, type EventRule } from "./events.ts";
@@ -453,6 +453,8 @@ export interface EntityDefinition {
   readonly reached?: ReachedParts;
   /** The motions of the components its groups use (component.ts), always on: made afresh each time it is expanded, never kept. */
   readonly within?: Readonly<Record<string, RackDefinition>>;
+  /** Made with the arrangements, never written: those of `racks` that move whatever a path holds, moving what it holds now (`resolveHeld`). */
+  readonly holding?: Readonly<Record<string, RackDefinition>>;
 }
 
 /**
@@ -977,7 +979,7 @@ function checkNesting(definition: EntityDefinition): void {
  */
 export function instantiate(written: EntityDefinition, assigned: readonly string[], registry: Registry): Entity {
   const definition = expandRepeats(written, registry);
-  const available = { ...definition.racks, ...definition.within };
+  const available = { ...definition.racks, ...definition.holding, ...definition.within };
   for (const name of assigned) {
     if (!Object.hasOwn(available, name)) throw new Error(`the entity has no rack "${name}"`);
   }
@@ -1128,8 +1130,12 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const nodes: Record<string, NodeDefinition> = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
   const links: Link[] = definition.links.filter((link) => !isMadeLink(link, definition));
   const placed = Object.fromEntries(Object.entries(definition.arrangements!).map(([name, root]) => [name, withComponents(name, root, registry)]));
-  const within: Record<string, RackDefinition> = Object.assign({}, ...Object.values(placed).map(({ racks }) => racks));
-  const offered = { ...definition.racks, ...within };
+  const brought: Record<string, RackDefinition> = Object.assign({}, ...Object.values(placed).map(({ racks }) => racks));
+  // Those that move whatever a path holds, moving what it does now.
+  const resolved = resolveHeld({ ...definition.racks, ...brought }, placed, registry);
+  const within = { ...brought, ...Object.fromEntries(Object.entries(resolved).filter(([rack]) => Object.hasOwn(brought, rack))) };
+  const holding = Object.fromEntries(Object.entries(resolved).filter(([rack]) => !Object.hasOwn(brought, rack)));
+  const offered = { ...definition.racks, ...holding, ...within };
   const driven = drivenBy({ ...definition, links, racks: offered });
   const controls: Record<string, ComponentUse> = {};
   const inputs: Reached[] = [];
@@ -1186,13 +1192,9 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${use.made}" makes the component "${part}", which the entity already has`);
     components[part] = use;
   }
-  const { reached: _reached, within: _within, ...written } = definition;
-  return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(inputs.length === 0 ? {} : { reached: { inputs, racks, properties, links: starts } }) };
+  const { reached: _reached, within: _within, holding: _holding, ...written } = definition;
+  return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(inputs.length === 0 ? {} : { reached: { inputs, racks, properties, links: starts } }) };
 }
-
-/** What a behaviour hears, by name: all that feeds its inputs. */
-const heardIn = (use: BehaviourUse): string[] =>
-  [...Object.values(use.in ?? {}), ...Object.values(use.adds ?? {}).flatMap((adds) => adds.map((add) => add.from))].filter((from): from is string => typeof from === "string");
 
 /** Every name the entity's links and racks mention, running or not: among them, each property something may drive. */
 function drivenBy(definition: EntityDefinition): ReadonlySet<string> {

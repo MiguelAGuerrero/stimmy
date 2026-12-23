@@ -6,7 +6,7 @@
 // (web/ui/links.ts): each tile is one made in a touch, found again by what
 // hears the input and what it moves, so it can be opened and changed as any.
 
-import { componentProperties, controlName, copyCentres, copyScope, entryOf, isArrangement, isBehaviour, isEntryUse, isShapeMade, pathName, REACH_OVER, stepKeys, waitsOf, type ArrangementRoot, type BehaviourMove, type BehaviourUse, type EntityDefinition, type EntryUse, type Made, type Reach, type Registry, type Scope } from "../../src/scene/index.ts";
+import { componentProperties, controlName, copyCentres, copyScope, entryOf, isArrangement, isBehaviour, isEntryUse, isHole, isShapeMade, pathName, REACH_OVER, stepKeys, waitsOf, type ArrangementRoot, type BehaviourMove, type BehaviourUse, type EntityDefinition, type EntryUse, type Made, type Reach, type Registry, type Scope } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { withArrangement } from "./compose.ts";
 import { freshRack, useOf } from "./links.ts";
@@ -55,13 +55,17 @@ export function picked(name: string, copies: readonly Scope[]): EntryUse | undef
 }
 
 /** What the group's copies hold: each one's component, whose properties are every copy's. */
-function heldBy(definition: EntityDefinition, group: string, registry: Registry): { readonly component: string; readonly shape: boolean }[] {
+function heldBy(definition: EntityDefinition, group: string, registry: Registry): string[] {
   const root = definition.arrangements?.[group];
   if (root === undefined || !isArrangement(root)) return [];
-  return Object.entries(root.each).map(([key, made]) => {
-    const shape = isShape(made, registry);
-    return { component: shape ? controlName.each(group, [], key) : controlName.path(group, [key]), shape };
-  }).filter(({ component }) => Object.hasOwn(definition.components ?? {}, component));
+  return Object.entries(root.each)
+    .map(([key, made]) => (isShape(made, registry) ? controlName.each(group, [], key) : controlName.path(group, [key])))
+    .filter((component) => Object.hasOwn(definition.components ?? {}, component));
+}
+/** Whether something the group's copies hold is still to be chosen: a motion put on it then plays whatever that is. */
+export function hasSlots(definition: EntityDefinition, group: string): boolean {
+  const root = definition.arrangements?.[group];
+  return root !== undefined && isArrangement(root) && (Object.keys(root.each).length === 0 || Object.values(root.each).some(isHole));
 }
 const isShape = (made: Made, registry: Registry): boolean => isShapeMade(made) || (isEntryUse(made) && entryOf(made.use, registry).group === "shape");
 
@@ -83,12 +87,15 @@ function apart(definition: EntityDefinition, group: string, registry: Registry):
   return undefined;
 }
 
-/** What `does` moves of what the group's copies hold; none if there is nothing there it could move. */
-export function movesOf(definition: EntityDefinition, group: string, does: Does, registry: Registry): BehaviourMove[] {
-  const held = heldBy(definition, group, registry);
-  const has = (component: string, property: string) => componentProperties(definition.components![component]!, registry)[property];
+/** The properties a tile moves of whatever is held, and their rests. */
+const HELD_RESTS: Readonly<Record<string, number>> = { scale: 1, y: 0, "fill.l": 0, "fill.c": 0, "fill.h": 0, alpha: 1 };
+
+/** What `does` moves of what the group's copies hold; none if there is nothing there it could move. With `any`, of whatever they hold, now or later. */
+export function movesOf(definition: EntityDefinition, group: string, does: Does, registry: Registry, any = hasSlots(definition, group)): BehaviourMove[] {
+  const held = any ? [controlName.held(group)] : heldBy(definition, group, registry);
+  const has = (component: string, property: string) => (any ? { rest: HELD_RESTS[property]! } : componentProperties(definition.components![component]!, registry)[property]);
   const each = (property: string, move: (rest: number) => Omit<BehaviourMove, "to">): BehaviourMove[] =>
-    held.flatMap(({ component }) => {
+    held.flatMap((component) => {
       const spec = has(component, property);
       return spec === undefined ? [] : [{ to: `${component}.${property}`, ...move(spec.rest) }];
     });
@@ -116,8 +123,8 @@ function playedBy({ input, shape }: Heard): Pick<BehaviourUse, "behaviour" | "in
 
 /** The expressions that hear `input` and move the group's copies, by name; `does`, the tile each is, if one. */
 export function playing(definition: EntityDefinition, racks: readonly string[], group: string, input: string, registry: Registry): { readonly rack: string; readonly use: BehaviourUse; readonly does?: Does }[] {
-  const mine = [`${pathName(group)}.`, `${group} › `];
-  const known = DOES.map((does) => [does, movesOf(definition, group, does, registry).map((move) => move.to).sort().join("\u0000")] as const).filter(([, to]) => to !== "");
+  const mine = [`${pathName(group)}.`, `${controlName.held(group)}.`, `${group} › `];
+  const known = [false, true].flatMap((any) => DOES.map((does) => [does, movesOf(definition, group, does, registry, any).map((move) => move.to).sort().join("\u0000")] as const)).filter(([, to]) => to !== "");
   return racks.flatMap((rack) => {
     const use = definition.racks?.[rack];
     if (use === undefined || !isBehaviour(use) || !Object.values(use.in ?? {}).includes(input)) return [];
@@ -167,8 +174,8 @@ export interface PlayedHooks {
   readonly choose: (input: string) => void;
   /** Keep an edit; a message if refused. */
   readonly change: (played: Played, said?: string) => string | undefined;
-  /** Open an expression's card. */
-  readonly open: (rack: string) => void;
+  /** Open an expression's card, where it has one. */
+  readonly open?: (rack: string) => void;
   /** The group is small enough to make afresh as a slider moves. */
   readonly live: boolean;
 }
@@ -221,12 +228,13 @@ export function playedSection(definition: EntityDefinition, group: string, hooks
   }
   const can = DOES.filter((does) => movesOf(definition, group, does, registry).length > 0);
   row("Does", ...can.map((does) => tiles.tile(does, on.some((one) => one.does === does), { does }, () => hooks.change(toggled(definition, hooks.racks, group, chosen, does, registry)))));
-  if (on.length > 0) {
+  const { open } = hooks;
+  if (on.length > 0 && open !== undefined) {
     // Each opens as any motion does, for its times, its amounts and what else it moves.
     section.append(el("div", "focus-chips", ...on.map(({ rack }) => {
       const b = el("button", "focus-chip small path", `${rack} ›`);
       b.type = "button";
-      b.addEventListener("click", () => hooks.open(rack));
+      b.addEventListener("click", () => open(rack));
       return b;
     })));
   }

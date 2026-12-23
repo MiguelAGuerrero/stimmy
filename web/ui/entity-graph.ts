@@ -271,6 +271,8 @@ export function entityGraph(live: LiveEntity, registry: Registry): EntityGraph {
         ownDrivers.push({ key: driver, kind: "node", node: driver });
       }
     } else {
+      // A component's motions are edited in it; what one plays of whatever a path holds, in the group's Played section.
+      if (!Object.hasOwn(offered, rack) || Object.hasOwn(definition.holding ?? {}, rack)) return;
       driver = rack;
       const k = counts.get(rack) ?? 0;
       counts.set(rack, k + 1);

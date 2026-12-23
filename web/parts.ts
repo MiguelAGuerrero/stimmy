@@ -5,7 +5,7 @@
 // label, which may change without touching what uses it.
 
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
-import { componentsIn, controlsOf, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, SELF, slotsOfEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type LibraryEntry, type Made, type RackDefinition, type Registry, type SceneDefinition } from "../src/scene/index.ts";
+import { answering, componentsIn, controlsOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, SELF, slotsLeft, slotsOfEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type LibraryEntry, type Made, type Motion, type RackDefinition, type Registry, type SceneDefinition } from "../src/scene/index.ts";
 import { blankScene, broughtForward } from "./scenes/mine.ts";
 import { madeListed } from "./scenes/listed.ts";
 import { rackBy } from "./ui/compose.ts";
@@ -109,7 +109,14 @@ export function partFrom(definition: EntityDefinition, on: readonly string[], gr
     const root = definition.arrangements![group]!;
     const { parent: _parent, ...made } = root;
     each[group] = withSlots(made as Made, registry, taken);
-    for (const { component } of controlsOf(group, root, registry)) names.set(component, component === group ? `${SELF} › ${group} (each)` : `${SELF} › ${component}`);
+    for (const { component } of controlsOf(group, root, registry)) {
+      names.set(component, component === group ? `${SELF} › ${group} (each)` : `${SELF} › ${component}`);
+      // And whatever a path holds.
+      if (component.endsWith(" (path)")) {
+        const held = component.replace(/ \(path\)$/, " (held)");
+        names.set(held, `${SELF} › ${held}`);
+      }
+    }
   }
   const has = new Set(names.keys());
   const to = (component: string) => names.get(component) ?? component;
@@ -202,3 +209,33 @@ export function partsFor(editing: string | undefined, registry: Registry): [stri
 }
 
 export const isPartUse = (made: Made, registry: Registry): boolean => isEntryUse(made) && registry.entries?.[made.use]?.group === "component";
+
+/** A use of a component as it plays: the entity its groups and motions are, as edited, and the group whose Played section says what it does. */
+export interface UsePlayed {
+  readonly definition: EntityDefinition;
+  readonly racks: readonly string[];
+  readonly group: string;
+}
+
+/** What plays in a use of a component: its own motion, or the component's. Undefined where it has no path of copies to play. */
+export function playedIn(use: EntryUse, registry: Registry): UsePlayed | undefined {
+  const entry = registry.entries?.[use.use];
+  if (entry?.group !== "component") return undefined;
+  const makes = answering(entry.makes as Arrangement, use.motion);
+  const paths = Object.entries(makes.each).filter((held): held is [string, Arrangement] => isArrangement(held[1]));
+  // What its slots are in, first: that is what a template plays.
+  const group = (paths.find(([, made]) => slotsLeft(made).length > 0) ?? paths[0])?.[0];
+  if (group === undefined) return undefined;
+  const part: Part = { label: "", makes, racks: use.motion?.racks ?? entry.racks ?? {} };
+  const { definition, racks } = definitionOf(part, blankScene().entities.canvas!.definition);
+  return { definition: expandRepeats(definition, registry), racks, group };
+}
+
+/** `use` playing as `played`, changed from `playedIn`: its own from then on. */
+export function withMotion(use: EntryUse, played: Pick<UsePlayed, "definition" | "racks">, registry: Registry): EntryUse {
+  const groups = Object.entries(played.definition.arrangements ?? {});
+  const { racks } = partFrom(played.definition, played.racks, groups.map(([group]) => group), registry);
+  const reach = Object.fromEntries(groups.flatMap(([group, root]) => (root.reach === undefined ? [] : [[group, root.reach]])));
+  const motion: Motion = { racks, ...(Object.keys(reach).length === 0 ? {} : { reach }) };
+  return { ...use, motion };
+}
