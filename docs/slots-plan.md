@@ -88,6 +88,8 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 
 **As built** (step 237: steps 1 to 5 but for motions as slots, one slot answering another, and room given and taken live). `src/scene/arrange.ts` holds `where`, `fit`, `share`, `align`, `grow`, `Hole` and `fill`; `src/scene/component.ts` puts components in place; `web/parts.ts` keeps one's own. The focus bar (`web/ui/focus.ts`) shows a path's slots as cards, its rule as chips, and how each thing sits in its slot in a Slot section.
 
+**As built** (step 249): a slot that nothing fills is gone into as anything else is, showing what the template draws there; replacing it is an action on the canvas. A number set there fills the slot with what was drawn, marked `template`, so it reads the template's numbers still.
+
 **As built** (step 243): motions fill slots. A template's motion plays whatever its slots hold (`(held)`), what fills one keeps its own motion for the same input, and a use may have a motion in place of the component's (`motion`), reset to go back. Room given and taken is built (step 245): `grow` is a property of what a row or a column holds, and Push in Played moves it, the one played taking room from its neighbours. One slot playing when another is, later, and contents resized with their rooms, are next.
 
 ### Layouts and relative sizes (the owner: "think CSS, where you can position its elements with a strategy")
