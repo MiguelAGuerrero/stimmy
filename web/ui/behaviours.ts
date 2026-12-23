@@ -26,6 +26,7 @@ import {
 import { defaultDepth, effectKnobs, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
 import { isLanding, markWords, wordOf } from "../vocabulary.ts";
+import { voiceLabel } from "./voices.ts";
 import { heardShape, outputFor, suits, swapped } from "./links.ts";
 import { amountOf, linkedRow, playedControl, type Picking, type RowLinks } from "./link-rows.ts";
 import { controlsOf, fedBy, playedBy, rackOf, setBase, tidied } from "./motion-links.ts";
@@ -212,7 +213,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const expression = registry.expressions?.[use.behaviour] as ExpressionDefinition | undefined;
   const sources = sourcesOf(live, registry);
   const targets = targetsOf(live, registry, use.on);
-  const labelOfRef = (ref: string) => sources.find((s) => s.ref === ref)?.label ?? rackOf(live.definition, ref) ?? wordOf(ref)?.label ?? ref;
+  const labelOfRef = (ref: string) => sources.find((s) => s.ref === ref)?.label ?? rackOf(live.definition, ref) ?? voiceLabel(ref) ?? wordOf(ref)?.label ?? ref;
   const running = live.racks.includes(name);
   const card = el("details", "behaviour");
   card.dataset.behaviour = name;
@@ -231,7 +232,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     const word = wordOf(from);
     const player = rackOf(live.definition, from);
     const played = player === undefined ? undefined : live.definition.racks![player]!;
-    return icon(sources.some((s) => s.ref === from && s.group === "property") ? propertyIcon(from) : played !== undefined && isBehaviour(played) ? expressionIcon(played.behaviour) : word !== undefined ? shapeIcon(word.shape) : "param");
+    return icon(sources.some((s) => s.ref === from && s.group === "property") ? propertyIcon(from) : played !== undefined && isBehaviour(played) ? expressionIcon(played.behaviour) : word !== undefined ? shapeIcon(word.shape) : voiceLabel(from) !== undefined ? "voice" : "param");
   };
   const title = expression?.label ?? use.behaviour;
   const moved = targets.filter((knob) => moves(use, knob));

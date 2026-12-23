@@ -270,6 +270,8 @@ function hearsOf(definition: EntityDefinition, feed: Patch | undefined, patch: P
   for (const name of feed === undefined ? [] : inputsRead(feed)) heard.add(name);
   // What a group's copies each hear for themselves (reach.ts) is given from the input itself.
   for (const { input } of definition.reached?.inputs ?? []) heard.add(input);
+  // Nor does the engine play a voice that is touched (web/audio/played.ts): it only needs to be told of.
+  for (const use of Object.values(definition.components ?? {})) for (const input of use.hears ?? []) heard.add(input);
   const own = [...patch.links.flatMap((link) => (typeof link.from === "string" ? [link.from] : [])), ...inputsRead(patch)];
   for (const name of own) {
     if (/^~|[.=]/.test(name) || [patch.nodes, patch.properties, definition.racks].some((names) => names !== undefined && Object.hasOwn(names, name))) continue;

@@ -7,6 +7,7 @@
 // take steps), a group repeated, a step moved, switched off or given a
 // selector. And taking a component or a group away with all that hangs on it.
 
+import { playedVoicesOf, voiceOf } from "./voices.ts";
 import { isState, playedBy, tidied } from "./motion-links.ts";
 import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
 import { unlisted } from "./stacking.ts";
@@ -53,6 +54,8 @@ export function goneWith(definition: EntityDefinition, name: string): { componen
   else if (Object.hasOwn(definition.arrangements ?? {}, name)) arrangements.add(name);
   for (let size = -1; size !== components.size + arrangements.size; ) {
     size = components.size + arrangements.size;
+    // A voice goes with what it is on.
+    for (const { name: voice, play: { on } } of playedVoicesOf(definition)) if (on !== undefined && (components.has(on) || arrangements.has(on))) components.add(voice);
     for (const [component, use] of Object.entries(all)) {
       if ((use.parent !== undefined && components.has(use.parent)) || (use.made !== undefined && arrangements.has(use.made))) components.add(component);
     }
@@ -111,6 +114,8 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
       if (isState(use) && stays !== undefined) return { ...use, on: gone.components.has(use.on) ? stays : use.on, moves };
       // What followed a property that went has nothing to follow.
       if (use.behaviour === "follows" && typeof use.in?.value === "string" && isGone(use.in.value) && !isRead(rack)) return undefined;
+      // Nor what was played by a voice that went.
+      if (Object.values(use.in ?? {}).some((from) => typeof from === "string" && gone.components.has(voiceOf(from)?.voice ?? "")) && !isRead(rack)) return undefined;
       if (moves.length === use.moves.length && !gone.components.has(use.on)) return use;
       if (moves.length > 0) {
         // Still moving another component: it is on that one now.

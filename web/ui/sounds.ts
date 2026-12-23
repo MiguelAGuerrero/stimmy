@@ -10,6 +10,7 @@
 // the page shows it as a generator on each word it marks.
 
 import { soundInput } from "./links.ts";
+import type { VoiceSound } from "../audio/played.ts";
 import { inMemory, type SoundRecord, type SoundStore } from "../audio/store.ts";
 import { monoSamples, peaksOf, trimmed, type Player, type Space, type Span } from "../audio/player.ts";
 import { echoColour } from "../sources/fx.ts";
@@ -213,6 +214,8 @@ export interface Sounds {
   waveOf(id: string): { readonly peaks: readonly number[]; readonly length: number } | undefined;
   /** Play slice `n` of a sound over what plays, with the marks in it. */
   playSlice(id: string, n: number, strength?: number, echo?: number): void;
+  /** A sound for a voice to play (web/audio/played.ts): its audio as it is heard, its part and its phases. `key` is another once it is changed; undefined for one that is gone. */
+  voice(id: string): { readonly key: object; readonly load: () => Promise<VoiceSound> } | undefined;
   stop(id: string): void;
   /** Fade out what plays of a sound, or of every sound, over `seconds`: Play was left. What starts after is not touched. */
   fadeOut(seconds: number, id?: string): void;
@@ -302,6 +305,21 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       if (id !== record.id && player.playing(id) === undefined) buffers.delete(id);
     }
     return buffer;
+  };
+  /**
+   * A sound's audio for a voice, read as the scene opens rather than in a
+   * touch: decoded away from the player, whose audio a browser lets start only
+   * in one. Kept as long as what plays it keeps its file.
+   */
+  const voiced = new WeakMap<Blob, { length: number; buffer: Promise<AudioBuffer> }>();
+  const voicedOf = (record: SoundRecord): Promise<AudioBuffer> => {
+    let it = voiced.get(record.bytes);
+    if (it?.length !== record.length) {
+      const buffer = record.bytes.arrayBuffer().then((bytes) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes)).then((decoded) => trimmed(decoded, record.length));
+      voiced.set(record.bytes, (it = { length: record.length, buffer }));
+      buffer.catch(() => voiced.delete(record.bytes));
+    }
+    return it!.buffer;
   };
   /** Each decoded sound's audio as heard, its loud parts tamed (Even out): kept while the audio and the dip are the same. */
   const tamedAudio = new WeakMap<AudioBuffer, { dip: readonly DipPoint[]; buffer: AudioBuffer }>();
@@ -1260,6 +1278,19 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     hit(id, strength = 1, echo = 0) {
       const record = sounds.find((sound) => sound.id === id);
       if (record !== undefined) void play(record, 0, undefined, false, true, false, undefined, strength, 1, echo > 0 ? echoColour(echo) : undefined);
+    },
+    voice(id) {
+      const record = sounds.find((sound) => sound.id === id);
+      if (record === undefined) return undefined;
+      return {
+        key: record,
+        load: async () => ({
+          buffer: heardOf(await voicedOf(record), record.dip),
+          part: partOf(record),
+          gain: amplitude(gainOf(record)),
+          ...(record.phases === undefined ? {} : { phases: record.phases }),
+        }),
+      };
     },
     stop(id) {
       player.stop(id);

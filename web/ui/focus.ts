@@ -61,6 +61,7 @@ import { playedIn, withMotion } from "../parts.ts";
 import { measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type Side } from "./measures.ts";
 import { counted, fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
+import { idleIn } from "./voices.ts";
 import type { StatesAt } from "./states.ts";
 import { PLAYED_MOTIONS, playedSection, playing, withPlayed, type Heard } from "./reach.ts";
 import { ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step } from "../../src/scene/index.ts";
@@ -117,6 +118,10 @@ export interface FocusHooks {
   /** Its states, as cards, or the one gone into with what it turns on (ui/states.ts); and what one is called, if there is one. */
   readonly states: (at: StatesAt) => HTMLElement;
   readonly stateName: (rack: string) => string | undefined;
+  /** The voice `voice`, or the one on `target` (a component or an arrangement; the whole entity without one): what it plays, or what to choose where there is none (ui/voice-view.ts). */
+  readonly voice: (target: string | undefined, voice: string | undefined) => HTMLElement;
+  /** Add a voice on `target`, playing `sound` or a tone: its name, or undefined where it was refused. */
+  readonly addVoice: (target: string | undefined, sound: string | undefined) => string | undefined;
   /** What moves `scope` (a component; the whole entity without one), a card each; with `open`, that one alone, opened on its settings. `pick` is called as one is opened or closed. */
   readonly motions: (scope: string | undefined, open: string | undefined, pick: (rack: string | undefined) => void) => HTMLElement;
   /** Whether the value at `key` is written otherwise than the entity started with. */
@@ -432,7 +437,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   // Under the trail, over the values they switch (the owner, step 281: "that shows that you're modifying your place in the hierarchy").
   head.after(views);
   /** Each view's icon, by its name: one with none is its name alone. */
-  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", Played: "play", History: "ago", Motions: "pulse", States: "state", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
+  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", Played: "play", History: "ago", Motions: "pulse", States: "state", Voice: "voice", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
   /** The views of the level, on the canvas, the one gone into pressed; what is added from is not a view of anything, and stays a row in the drawer. */
   const onCanvas = () => focus.at !== "adding";
   const showViews = (all: HTMLElement | null | undefined) => {
@@ -491,7 +496,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       drawLevel(definition);
       const names = sections.map(({ name }) => name);
       if (!(focus.at === "part" && focus.own === true) && !names.includes("Appearance") && laidOn(definition) !== undefined) names.push("Appearance");
-      if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) names.push(MOTIONS, "States");
+      if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) names.push(...(voiceAt(definition) === undefined ? [] : [VOICE]), MOTIONS, "States");
       if (body.querySelector("[data-all]") !== null) names.push(ALL, ...extras.map((it) => it.textContent ?? ""));
       return names;
     } catch {
@@ -1367,6 +1372,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const leaf = !listed && onCanvas() && focus.at !== "step" && sections.length > 0 && [...body.children].every((it) => own.has(it) || it === tools_);
     if (leaf && !sections.some(({ name }) => name === opened) && opened !== ALL) opened = (sections.find(({ name }) => name === "Transform") ?? sections[0]!).name;
     if (opened === ALL && leaf) return gatheredAll();
+    // Opened on by itself, a voice's view is made only now.
+    const said = opened === VOICE ? sections.find(({ name }) => name === VOICE)?.element : undefined;
+    const whose = said?.childElementCount === 0 ? voiceAt(hooks.definition()) : undefined;
+    if (whose !== undefined) said!.append(hooks.voice(whose.on, whose.voice));
     const open = sections.find(({ name }) => name === opened);
     if (open === undefined) opened = undefined;
     for (const { element: it } of sections) it.classList.toggle("folded", it !== open?.element);
@@ -1611,6 +1620,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     strips = choices.map(({ blend, canvas }) => ({ canvas, definition: () => withBlend(definition, component, blend, hooks.registry) }));
     return strip;
   };
+  /** Whose voice the level is about: a voice's own, that of a shape or a group, or the whole entity's; undefined where it has none (a copy, a hum that is not played). */
+  const voiceAt = (definition: EntityDefinition): { readonly on?: string; readonly voice?: string } | undefined => {
+    if (focus.at === "none") return {};
+    if (focus.at === "group") return (focus.inner ?? []).length > 0 ? undefined : { on: focus.group };
+    if (focus.at !== "part") return undefined;
+    const use = definition.components?.[focus.component];
+    if (use === undefined || use.made !== undefined || focus.own === true) return undefined;
+    if (use.plays !== undefined) return { voice: focus.component };
+    return kindOf(use).heard === true ? undefined : { on: focus.component };
+  };
   /** The look (or the sound) of a shape of the entity's own: its kind's properties, in order, the rare ones only under All. */
   const looks = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement[] => {
     const use = hooks.definition().components![component]!;
@@ -1619,7 +1638,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const properties = componentProperties(use, hooks.registry);
     // What only goes with another (a stroke's colour) shows once that one does something, or may.
     const idle = (other: string | undefined) => other !== undefined && !(properties[other]!.rest > 0) && !wanted(`${component}.${other}`);
-    const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
+    const still = idleIn(hooks.definition(), component);
+    const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && !still.has(key) && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
     const plain = shown.map(([key, spec]): MeasuredRow => ({
       key, label: propertyLabel(key, spec, kind.colourLabels ?? {}), base: spec.rest, rest: kind.properties[key]?.rest ?? spec.rest,
       range: spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) }),
@@ -1876,7 +1896,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const masks = at !== undefined && maskedBy(definition, at, hooks.registry) !== undefined;
     const component = at === undefined || masks ? undefined : componentOf(definition, at, hooks.registry);
     const use = component === undefined ? undefined : definition.components?.[component];
-    const shows = use !== undefined && componentProperties(use, hooks.registry).opacity !== undefined;
+    const shows = use !== undefined && kindOf(use).heard !== true && componentProperties(use, hooks.registry).opacity !== undefined;
     if (!entity && !shows) return undefined;
     // ---- its blend and its opacity
     const kind = use === undefined ? undefined : kindOf(use);
@@ -2324,6 +2344,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     hooks.thumbs(faces);
     // What it remembers, on every level of the entity but its choices; the scene's root has none.
     if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) {
+      const voice = voiceAt(definition);
+      if (voice !== undefined) {
+        body.append(folding(el("section", "level-section", ...(opened === VOICE ? [hooks.voice(voice.on, voice.voice)] : [])), VOICE));
+        // A voice's own level opens on what it plays.
+        if (voice.voice !== undefined) sections.unshift(sections.pop()!);
+      }
       // What it remembers (History) is for making expressions: not a view of a component, for now (the owner, step 281).
       // What moves it, each with its own settings a level in (the owner, step 305: the Inspector retired on a phone, docs/mockups/inspector-retired.html).
       const motion = opened === MOTIONS ? valued : undefined;
@@ -2455,6 +2481,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           change: (next) => edit(into === undefined ? next : { ...next, arrangements: Object.fromEntries(Object.entries(next.arrangements ?? {}).map(([name, root]) => [name, Object.hasOwn(definition.arrangements ?? {}, name) ? root : { ...root, parent: into }])) }),
           announce: hooks.announce,
           parts: hooks.parts.offered,
+          voice: () => {
+            const made = hooks.addVoice(into, undefined);
+            if (made !== undefined) go({ at: "part", component: made }, VOICE);
+          },
           // What is added is chosen: its steps next.
           reveal: (name) => (focus = { at: "group", group: name }),
         }));
@@ -3098,6 +3128,7 @@ const plainly = ({ fit: _fit, ...made }: Arrangement): Arrangement => made;
 const ALL = "All";
 const MOTIONS = "Motions";
 const STATES = "States";
+const VOICE = "Voice";
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout"]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */

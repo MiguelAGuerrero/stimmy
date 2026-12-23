@@ -144,7 +144,7 @@ export function drawn(seed: number): number {
 
 const PENTATONIC = [0, 3, 5, 7, 10, 12];
 /** Semitones to the nearest of a minor pentatonic scale, so chance is never sour. */
-function inScale(semitones: number): number {
+export function inScale(semitones: number): number {
   const octave = Math.floor(semitones / 12) * 12;
   return PENTATONIC.map((note) => octave + note).reduce((best, note) => (Math.abs(note - semitones) < Math.abs(best - semitones) ? note : best));
 }
@@ -152,18 +152,24 @@ function inScale(semitones: number): number {
 /** A lane's slope `u` of the way through its block, 0 to 1. */
 export const slopeAt = ({ from, to, bend }: Pick<Lane, "from" | "to" | "bend">, u: number): number => from + (to - from) * u ** (2 ** (bend * 2));
 
-/** What a block's lane is at step `i`: its slope, then what varies it. */
-export function valueAt(b: Block, name: LaneName, i: number): number {
+/**
+ * What a block's lane is at step `i`: its slope, then what varies it. A block
+ * that is held (web/sources/voice.ts) goes on past its last step: its slope
+ * stays where it ended, or starts over where `round`, and what varies it carries on.
+ */
+export function valueAt(b: Block, name: LaneName, i: number, round = false): number {
   const it = b.lanes[name];
   const { min, max, span } = LANE_KINDS[name];
-  let value = slopeAt(it, b.steps > 1 ? i / (b.steps - 1) : 0);
+  const j = round ? i % b.steps : i;
+  let value = slopeAt(it, b.steps > 1 ? Math.min(1, j / (b.steps - 1)) : 0);
   if (it.varies === "pattern") {
     const cell = it.cells[i % it.cells.length] ?? (span === undefined ? 1 : 0);
     value = span === undefined ? value * cell : value + cell;
   } else if (it.varies !== "none") {
-    const x = i / b.steps;
+    const x = j / b.steps;
+    const within = Math.min(1, x);
     const [r0, r1] = it.rate;
-    const swing = it.varies === "wave" ? Math.cos(2 * Math.PI * (r0 * x + ((r1 - r0) * x * x) / 2)) : drawn(b.seed * 997 + LANES.indexOf(name) * 131 + i * 7) * 2 - 1;
+    const swing = it.varies === "wave" ? Math.cos(2 * Math.PI * (r0 * within + ((r1 - r0) * within * within) / 2 + r1 * (x - within))) : drawn(b.seed * 997 + LANES.indexOf(name) * 131 + i * 7) * 2 - 1;
     if (span === undefined) value *= 1 - (it.depth * (1 - swing)) / 2;
     else {
       value += it.depth * span * swing;

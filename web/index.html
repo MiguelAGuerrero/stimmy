@@ -516,6 +516,32 @@
       .history-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c); }
       .history-bar.signed::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #4a5070; }
       /* Its states (ui/states.ts): a state diagram each, the node it is in lit. */
+      /* A voice (web/ui/voice-view.ts): what it plays, how a touch plays it, and a pad to play it here. */
+      .voice-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+      .voice-view .voice-row { display: flex; gap: 6px; }
+      .voice-view .voice-row > * { flex: none; }
+      .voice-view .focus-chip[aria-pressed="true"] { border-color: var(--accent); background: #1d2350; }
+      .voice-view .focus-chip:disabled { opacity: 0.35; }
+      .voice-view .voice-spots .focus-chip { color: var(--k); }
+      .voice-view .voice-spots .focus-chip[aria-pressed="true"] { color: #fff; border-color: var(--k); background: color-mix(in srgb, var(--k) 30%, #141623); }
+      .voice-card { display: flex; flex-direction: column; width: 86px; height: 52px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: inherit; font: inherit; font-size: 12px; text-align: left; }
+      .voice-card canvas { flex: 1; width: 100%; height: 0; }
+      .voice-card[aria-pressed="true"] { border-color: var(--accent); background: #1d2140; }
+      .voice-cards.parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .voice-cards.parts .voice-card { width: auto; }
+      .voice-slots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .voice-pad { position: relative; height: 46px; padding: 0; border: 1px solid var(--line2); border-radius: 12px; background: var(--well); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      .voice-pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .voice-pad > svg { position: absolute; top: 50%; left: 50%; width: 26px; height: 26px; margin: -13px; color: var(--dim); }
+      .voice-pad.played > svg { opacity: 0; }
+      .voice-pad:active { border-color: var(--accent); }
+      .voice-bends { display: grid; gap: 4px; }
+      .voice-bend { display: grid; grid-template-columns: 74px 104px minmax(0, 1fr) 40px; gap: 8px; align-items: center; min-height: 44px; }
+      .voice-bend span { color: var(--dim); font-size: 13px; }
+      .voice-bend select { width: 100%; height: 36px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); color: inherit; font: inherit; font-size: 14px; }
+      .voice-bend input { width: 100%; min-width: 0; height: 40px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+      .voice-bend .voice-more { height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); color: inherit; }
+      .voice-bend .voice-more:disabled { opacity: 0.25; }
       .states { display: grid; gap: 8px; justify-items: start; }
       .state-card { justify-self: stretch; padding: 6px 2px 6px 8px; border: 1px solid var(--line2); border-radius: var(--r2); background: #10121f; --c: #e58cff; }
       .state-diagram { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(84px, 104px) 40px; align-items: center; column-gap: 6px; }

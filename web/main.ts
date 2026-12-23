@@ -51,6 +51,10 @@ import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } fr
 import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
+import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
+import { voiceView } from "./ui/voice-view.ts";
+import { createVoiceTouch, voiceKey } from "./voice-touch.ts";
+import { createPlayedVoices } from "./audio/played.ts";
 import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
@@ -536,6 +540,7 @@ function signalsNow(peek = false): Signal[] {
       }
     }
   }
+  signals.push(...voiceTouch.signals());
   for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
   for (const values of soundsNow) for (const [input, value] of Object.entries(values)) signals.push({ input, value });
   return signals;
@@ -731,7 +736,8 @@ function advance(now: number): void {
       drawInset();
       drawBackdrop();
       voices.sync(world, heardInScene);
-      hearHint.hidden = !voices.waiting;
+      voiceTouch.sync();
+      hearHint.hidden = !voicesWait();
       picture.render(stage, camera, rootEffects(), drawing);
       markSelection();
       showData(0);
@@ -745,7 +751,7 @@ function advance(now: number): void {
   if (JSON.stringify(heard) !== JSON.stringify(inputs)) changed = true;
   inputs = heard;
   // A source that is on changes over time by itself, so never rest while one is.
-  if (sources.some((source) => source.state) || sounds?.active() || looper.active() || history_?.live() || GESTURES.some((input) => handNow[input]! > 0)) changed = true;
+  if (sources.some((source) => source.state) || voiceTouch.active || sounds?.active() || looper.active() || history_?.live() || GESTURES.some((input) => handNow[input]! > 0)) changed = true;
   if (!changed && (resting || isSceneSettled(world))) {
     resting = true;
     // Trails left by what has stopped go on fading; nothing else is done.
@@ -795,9 +801,10 @@ function advance(now: number): void {
   drawInset();
   drawBackdrop();
   voices.sync(world, heardInScene);
+  voiceTouch.sync();
   history_?.draw();
   states?.draw();
-  hearHint.hidden = !voices.waiting;
+  hearHint.hidden = !voicesWait();
   picture.render(stage, camera, rootEffects(), drawing, steps * STEP);
   markSelection();
   watchReach(now);
@@ -828,6 +835,7 @@ function stepOnce(behind: number): void {
   // larger lean wins.
   soundsNow = sounds?.frame(behind) ?? [];
   const signals = signalsNow();
+  voiceTouch.step(signals);
   history_?.step(heardNow(signals), dt);
   inputs = gather(world, signals);
   // The scene delivers each signal to the entities that listen and it reaches.
@@ -887,11 +895,15 @@ function rebuildSized(name: string, change: { definition: EntityDefinition; rack
 
 /** What an input is, for an expression that takes it: a sound's own is the word it gives, called by the sound. */
 function heardAs(input: string): { shape: Shape; label: string } | undefined {
+  const voice = voiceOf(input);
+  if (voice !== undefined) return { shape: VOICE_GIVES[voice.gives], label: soundInputLabel(input) };
   const word = wordOf(input) ?? (sounds?.list() ?? []).flatMap((s) => s.words.filter((w) => soundInput(s.id, w) === input).map(wordOf))[0];
   return word === undefined ? undefined : { shape: word.shape, label: wordOf(input)?.label ?? soundInputLabel(input) };
 }
 /** What an input is called: a sound's own by the sound, any other by its name. */
 function soundInputLabel(input: string): string {
+  const voice = voiceLabel(input);
+  if (voice !== undefined) return voice;
   const sound = (sounds?.list() ?? []).find((s) => s.words.some((word) => soundInput(s.id, word) === input));
   return sound?.name ?? wordOf(input)?.label ?? input;
 }
@@ -1174,7 +1186,86 @@ const heardInScene = (name: string) => shell.mode === "play" && !transport.pause
 // A scene with voices waits for a first touch to sound: browsers start audio only in one.
 // iOS starts it as a finger lifts, not as it lands.
 for (const type of ["touchend", "pointerup", "click", "keydown"]) {
-  document.addEventListener(type, () => voices.waiting && player.unlock(), { capture: true, passive: true });
+  document.addEventListener(type, () => voicesWait() && player.unlock(), { capture: true, passive: true });
+}
+
+
+// The voices played by touch, attached to a shape, a group or a whole entity
+// (docs/voices-plan.md): sounded by audio/played.ts, told who touches them by voice-touch.ts.
+const playedVoices = createPlayedVoices(() => player.current(), (id) => sounds?.voice(id), () => metronome.settings.period!.value);
+const voiceTouch = createVoiceTouch({
+  world,
+  registry: LIBRARY,
+  played: playedVoices,
+  touch: BINDINGS.touch,
+  playing: () => shell.mode === "play",
+  paused: () => transport.paused,
+  shown: shownInScene,
+});
+/** Whether something is to be heard once a first touch lets it. */
+const voicesWait = () => voices.waiting || (player.current()?.state !== "running" && shell.mode === "play" && !transport.paused && voiceTouch.any);
+/** The voice a sound is being brought in for (Import, from its view): it plays it once it is in. */
+let bringingFor: { readonly entity: string; readonly target: string | undefined; readonly voice: string | undefined; readonly had: readonly string[] } | undefined;
+/** An edit of the chosen entity's voices; whether it was taken. */
+function editVoices(edit: { readonly definition: EntityDefinition; readonly racks: readonly string[] }): boolean {
+  const refused = tryRebuild(selected, { definition: edit.definition, racks: [...edit.racks] });
+  if (refused !== undefined) say(refused);
+  return refused === undefined;
+}
+/** A voice added on `target` of the chosen entity, and what it is on moved by it: its name. */
+function addVoice(target: string | undefined, sound: string | undefined): string | undefined {
+  const live = world.entities[selected]!;
+  const { tap, hold, drag } = BINDINGS.touch;
+  const made = withVoice(live.definition, live.racks, target, sound, [tap, hold, ...(drag === undefined ? [] : givenBy(drag))]);
+  if (!editVoices(made)) return undefined;
+  say(`${made.name} added`);
+  return made.name;
+}
+/** Another sound for `voice` of the chosen entity, or a tone of its own. */
+function voiceSound(voice: string, sound: string | undefined): void {
+  const { definition, racks } = world.entities[selected]!;
+  const play = playOf(definition, voice);
+  if (play === undefined) return;
+  const { sound: _was, ...rest } = play;
+  editVoices({ definition: withPlay(definition, voice, sound === undefined ? rest : { ...rest, sound }), racks });
+}
+/** The view of a voice of the chosen entity: `named`, or the one on `target`, or what to choose where there is none. */
+function voiceOfChosen(target: string | undefined, named: string | undefined): HTMLElement {
+  const entity = selected;
+  const now = () => world.entities[entity]!;
+  const voice = named ?? voiceOn(now().definition, target);
+  const play = voice === undefined ? undefined : playOf(now().definition, voice);
+  const key = voiceKey(entity, voice ?? "");
+  const own = soundsOffered();
+  const all = sounds?.list() ?? [];
+  return voiceView({
+    key,
+    play,
+    // The scene's own first, then the rest of the library.
+    sounds: [...own, ...all.filter((sound) => !own.includes(sound) && !own.some(({ id }) => id === sound.id))],
+    choose: (sound) => void (voice === undefined ? addVoice(target, sound) : voiceSound(voice, sound)),
+    import: () => {
+      bringingFor = { entity, target, voice, had: own.map(({ id }) => id) };
+      shell.open("sounds");
+      sounds?.bring("import", true);
+    },
+    remove: () => {
+      const refused = voice === undefined ? undefined : removeComponent(entity, voice);
+      if (refused !== undefined) say(refused);
+    },
+    set: (next) => void (voice !== undefined && editVoices({ definition: withPlay(now().definition, voice, next), racks: now().racks })),
+    loaded: () => (play === undefined ? undefined : playedVoices.loaded(play.sound, exposedValues(now().entity, now().state)[`${voice}.wave`])),
+    period: () => metronome.settings.period!.value,
+    press: (touch) => {
+      if (touch !== undefined) {
+        player.unlock();
+        if (transport.paused) transport.setPaused(false);
+      }
+      voiceTouch.press(key, touch);
+      needsDraw = true;
+    },
+    trace: () => playedVoices.trace(key),
+  });
 }
 
 let tempoKept = 0;
@@ -1301,7 +1392,17 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     needsDraw = true;
     showSounds();
   },
-  toPlay: () => shell.setMode("play"),
+  toPlay: () => {
+    const wanted = bringingFor;
+    bringingFor = undefined;
+    if (wanted === undefined) return shell.setMode("play");
+    // Begun from a voice: back to it, playing what was brought.
+    shell.open(null);
+    const brought = soundsOffered().filter(({ id }) => !wanted.had.includes(id)).at(-1)?.id;
+    if (brought === undefined || wanted.entity !== selected) return;
+    if (wanted.voice === undefined) addVoice(wanted.target, brought);
+    else voiceSound(wanted.voice, brought);
+  },
   changed: showSounds,
   scenesWith: (sound) => scenesWith(sound).map((name) => SCENES[name]?.label ?? name),
 });
@@ -3061,6 +3162,8 @@ focusBar = attachFocus({
     return states!.render(at);
   },
   stateName: (rack) => statesIn(world.entities[selected]!.definition, LIBRARY).find((state) => state.rack === rack)?.name,
+  voice: voiceOfChosen,
+  addVoice,
   changed: (key) => PLACED[selected] !== undefined && changed(world.entities[selected]!.definition, PLACED[selected]!.definition, [key]),
   motions: (scope, open, pick) => {
     const name = selected;
@@ -3407,6 +3510,10 @@ function trayChips(): TrayChip[] {
     if (isLanding(input)) continue;
     const word = wordOf(input)!;
     chips.push({ key: `input:${input}`, label: word.label, icon: shapeIcon(word.shape), colour: SHAPE_COLOURS[word.shape], title: `${input}: ${word.meaning}`, driver: { kind: "input", input, shape: word.shape }, group: "input" });
+  }
+  for (const { name } of playedVoicesOf(live.definition)) for (const gives of Object.keys(VOICE_GIVES) as VoiceGives[]) {
+    const input = voiceInput(name, gives);
+    chips.push({ key: `voice:${input}`, label: soundInputLabel(input), icon: "voice", colour: "#ff8c9a", title: soundInputLabel(input), driver: { kind: "sound", input, shape: VOICE_GIVES[gives] }, group: "sound" });
   }
   for (const sound of soundsOffered()) {
     const heard = soundWord(sound.words);

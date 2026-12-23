@@ -26,6 +26,7 @@ import { componentProperties, expandRepeats, inputShape, isBehaviour, isMapping,
 import type { Knob } from "./entity-graph.ts";
 import { wordOf } from "../vocabulary.ts";
 import { remembers } from "./history.ts";
+import { VOICE_GIVES, voiceOf } from "./voices.ts";
 import { fedBy, givesOf, isState, playedBy, tidied } from "./motion-links.ts";
 
 /** What a tray chip gives. */
@@ -49,7 +50,10 @@ export const kindOf = (behaviour: string): string => behaviour.split("#")[0]!;
 export const soundInput = (id: string, word: string) => `${word} of sound ${id}`;
 
 /** The shape of an input a link hears: the scene's, or one a sound alone gives. */
-export const heardShape = (input: string): Shape | undefined => wordOf(input.split(" of sound ")[0]!)?.shape;
+export const heardShape = (input: string): Shape | undefined => {
+  const voice = voiceOf(input);
+  return voice === undefined ? wordOf(input.split(" of sound ")[0]!)?.shape : VOICE_GIVES[voice.gives];
+};
 
 /** The scene inputs a motion is played by when nothing was picked before it. */
 export interface Defaults {

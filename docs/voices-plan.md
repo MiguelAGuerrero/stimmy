@@ -1,6 +1,6 @@
 # A shape's voice, played by touch
 
-The owner's question: how expressions apply to sounds interactively, and if a voice is attached to a shape, what range of behaviours can shape it with the sequences (`docs/generators-research.md`, §5). Proposed, not built. Heard in `docs/mockups/voices.html`.
+The owner's question: how expressions apply to sounds interactively, and if a voice is attached to a shape, what range of behaviours can shape it with the sequences (`docs/generators-research.md`, §5). Built in step 312, except where **As built** says. Heard in `docs/mockups/voices.html`.
 
 ## The idea
 
@@ -49,4 +49,6 @@ The five things a touch bends are close to those of [expressive keyboards](https
 4. The bends as links in the Motions view.
 5. The same on the pad.
 
-Not decided: whether a shape's own steps can be turned off per property; whether a group's copies take a step each.
+**As built** (step 312): 1 to 3 and 5. A voice is a `voice` component with its play as data (`plays`), and a slot's block and the bends are in its own view rather than as expressions and links in Motions (4). What the shape does by the steps is an ordinary link from the voice's loudness or pitch, so it is turned off per property as any link is.
+
+Not decided: whether a group's copies take a step each.

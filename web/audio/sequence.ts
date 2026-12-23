@@ -13,9 +13,18 @@ export interface Source {
 }
 
 export function sourceOf(buffer: AudioBuffer): Source {
-  const backwards = new AudioBuffer({ length: buffer.length, numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
-  for (let c = 0; c < buffer.numberOfChannels; c++) backwards.copyToChannel(buffer.getChannelData(c).slice().reverse(), c);
-  return { forwards: buffer, backwards };
+  let backwards: AudioBuffer | undefined;
+  return {
+    forwards: buffer,
+    // As large again, so made only once something plays backwards.
+    get backwards() {
+      if (backwards === undefined) {
+        backwards = new AudioBuffer({ length: buffer.length, numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
+        for (let c = 0; c < buffer.numberOfChannels; c++) backwards.copyToChannel(buffer.getChannelData(c).slice().reverse(), c);
+      }
+      return backwards;
+    },
+  };
 }
 
 const FADE_IN = 0.0015;
@@ -25,8 +34,8 @@ const JOIN = 0.0001;
 /** Grains overlap, so each is a little quieter. */
 const GRAIN_GAIN = 0.55;
 
-/** Put one step on the audio clock at `at`. */
-export function playStep(ctx: BaseAudioContext, out: AudioNode, source: Source, step: Step, at: number): void {
+/** Put one step on the audio clock at `at`. What it returns is what plays, already started. */
+export function playStep(ctx: BaseAudioContext, out: AudioNode, source: Source, step: Step, at: number): AudioBufferSourceNode {
   const { lasts, rate, grain } = step;
   const node = ctx.createBufferSource();
   node.buffer = step.reversed ? source.backwards : source.forwards;
@@ -44,6 +53,7 @@ export function playStep(ctx: BaseAudioContext, out: AudioNode, source: Source, 
   node.start(at, Math.max(0, step.reversed ? source.forwards.duration - step.from - read : step.from));
   node.stop(at + lasts + 0.01);
   node.onended = () => gain.disconnect();
+  return node;
 }
 
 /** The steps baked into a clip `length` seconds long, offline, no louder than the ceiling. As a loop, what rings past its end is folded onto its start. */

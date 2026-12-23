@@ -70,9 +70,9 @@ export function heard(own: Readonly<Record<string, number>>): Heard {
   };
 }
 
-/** The voice components of a definition, by name. */
+/** The voice components of a definition that sound by themselves, by name: one played by touch is web/audio/played.ts's. */
 export function voicesOf(definition: EntityDefinition, scene: Scene): string[] {
-  return Object.entries(definition.components ?? {}).filter(([, use]) => componentKind(use, scene.registry).heard === true).map(([name]) => name);
+  return Object.entries(definition.components ?? {}).filter(([, use]) => componentKind(use, scene.registry).heard === true && use.plays === undefined).map(([name]) => name);
 }
 
 export interface SceneVoices {

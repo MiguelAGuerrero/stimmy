@@ -385,6 +385,14 @@ export interface ComponentUse {
    */
   readonly strikes?: readonly string[];
   /**
+   * What a heard component plays when its entity is touched: the audio
+   * renderer's own data (web/sources/voice.ts), kept with the component and
+   * not read by the engine. Without it, it sounds by itself.
+   */
+  readonly plays?: object;
+  /** The inputs it is played by, which its entity then listens to as if something in it read them. */
+  readonly hears?: readonly string[];
+  /**
    * The arrangement that made it (`EntityDefinition.arrangements`): it is
    * made again from the arrangement whenever the definition is expanded, so
    * it is changed through the arrangement, not by itself.

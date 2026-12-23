@@ -316,7 +316,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     about: "a sound that plays while its entity is in the scene: a tone (or noise) through a low-pass filter, silent at rest, and a note plucked at each event that strikes it; move its loudness, pitch and brightness as you would a disc's size",
     properties: {
       level: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "sound", label: "loudness", about: "how loud it is: 0 silent" },
-      note: { type: "number", rest: 57, range: { min: 24, max: 96 }, section: "sound", label: "pitch", about: "its pitch, as a MIDI note (60 is middle C, 69 is A4); between notes it glides" },
+      note: { type: "number", rest: 57, range: { min: 24, max: 96 }, section: "sound", label: "pitch", about: "its pitch, as a MIDI note (60 is middle C, 69 is A4); between notes it glides; a sound is as it was recorded at 57" },
       bright: { type: "number", rest: 1200, range: { min: 100, max: 12000 }, section: "sound", label: "brightness", about: "the filter's cutoff, in hertz: low is dark and soft, high is bright" },
       edge: { type: "number", rest: 1, range: { min: 0.5, max: 15 }, section: "sound", advanced: true, about: "the filter's resonance: a ring at the cutoff" },
       wobble: { type: "number", rest: 0, range: { min: 0, max: 2 }, section: "sound", advanced: true, about: "a wobble of the pitch, ± semitones: 0, none" },
@@ -324,6 +324,10 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       wave: { type: "number", rest: 1, range: { min: 0, max: 4 }, whole: true, section: "sound", advanced: true, about: "its tone: 0 sine, 1 triangle, 2 square, 3 sawtooth, 4 noise; rounded to a whole number" },
       strike: { type: "amount", rest: 0.8, range: { min: 0, max: 1 }, section: "sound", advanced: true, label: "pluck", about: "how loud a struck note is: the voice is struck by the events its use names (`strikes`), at its pitch and brightness" },
       ring: { type: "number", rest: 0.6, range: { min: 0.05, max: 4 }, section: "sound", advanced: true, about: "seconds a struck note takes to fade" },
+      // Read by one that is played by touch (`ComponentUse.plays`), as each of its steps is made.
+      place: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "sound", advanced: true, about: "how much further into its sound a touch plays from" },
+      tempo: { type: "number", rest: 1, range: { min: 0.25, max: 4 }, section: "sound", advanced: true, about: "how fast its steps come: 2, twice as fast" },
+      length: { type: "number", rest: 1, range: { min: 0.1, max: 4 }, section: "sound", advanced: true, about: "how long each of its steps sounds" },
     },
     heard: true,
     glyph: "♪",

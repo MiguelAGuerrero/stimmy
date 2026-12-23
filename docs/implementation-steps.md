@@ -3909,6 +3909,23 @@ Checked: type check, tests (6 new), build, bench (the step and the packing as be
 
 Not yet: the second list under the docked Scene panel on a larger screen shows the size and, as "width ×" and "height ×", what multiplies it.
 
+### Step 312: a voice on a shape, played by touch (the owner: "attach a voice to a shape"; "Build and ensure imported sounds work as fine"; "Ensure the component system allows adding and manipulation of voice")
+
+Steps 1 to 4 of `docs/voices-plan.md`, after its mockup.
+
+- **A voice is a component.** Added from a shape's or a group's **Voice** view (a sound chosen there is one added; None takes it away) or from Add, under Sounds, for the whole entity. It has a row in the list, a level of its own (Voice, Sound, Motions, States, All), a bin and undo, and is kept with the scene. It names what it is on (`plays.on`) and does not nest in it: that would make the shape a group. What it is on taken away, so is it.
+- **What it plays is data** (`web/sources/voice.ts`): a sound, or a tone of its own; a block of the sequence system (step 310) for each of Rest, Touch, Hold and Let go; and what time held, across, up, speed and strength bend, by how much. The sixteen behaviours are entries of that and no more. The engine carries it and does not read it: it knows only `hears`, the inputs that make its entity listen.
+- **Any sound the person has**, imported or made, by its phases, its trim, its gain from Even out and its tamed loud parts. Import in the view brings one in and gives it to the voice.
+- **Steps are made 50 ms ahead on the audio's clock** (`web/audio/played.ts`), in nodes of their own rather than the player's 24, at most 40 at once.
+- **Who plays it** (`web/voice-touch.ts`): in Play a finger, a pad zone or a loop plays the voice of the shape nearest where it lands, and stays with it; what says no place (a key, a sound's marks) plays them all. In Edit only the pad in its view does, and Rest is silent.
+- **The shape moves by it through links like any other.** A voice gives its entity its loudness and its pitch now, in the tray beside the sounds. A new one comes with one, `voice moves`, on the scale of what it is on: changed, switched off or removed in Motions.
+- **Its loudness, pitch, brightness, wobble, place, tempo and length** are properties, linked as any other.
+- A phone lets a page sound only as a finger lifts, so the first tap after a load was lost. It is played as soon as sound is allowed.
+
+Checked: type check, tests (14 new), build, bench. On an emulated iPhone 13 and a wide screen: all sixteen behaviours heard from an imported file (the level at the speakers read), two shapes each playing its own voice, the pad's zone, after a reload, on a first tap, linked, undone and removed. Not heard on a real phone.
+
+Not yet: the bends as links in Motions; behaviours of one's own kept in the library; a step for each of a group's copies; blocks' lanes edited on a voice as in the sequence editor.
+
 ## Not built yet, or open
 
 | Item | Status |

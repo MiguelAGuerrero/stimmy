@@ -38,6 +38,8 @@ export interface ComponentsContext {
   readonly reveal: (name: string) => void;
   /** The person's own components that may go here (web/parts.ts). */
   readonly parts?: () => readonly (readonly [string, LibraryEntry])[];
+  /** Add a voice, a sound played by touch (ui/voices.ts), where one can be. */
+  readonly voice?: () => void;
 }
 
 /** A component's name as a group's: without what names inside a group are read by. */
@@ -669,6 +671,7 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     return b;
   }));
   group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)))));
+  if (context.voice !== undefined) group("Sounds", [chip("voice", "A sound played by touch", "voice", context.voice)]);
   group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
   group("Compositions", entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
   return box;
