@@ -1,0 +1,334 @@
+// What the Layers panel does to an entity (docs/layers-plan.md), as data in
+// and data out: a layer added in front of another, clipped to the one beneath
+// it, given a mask, put in a group, moved among those beside it, into a group
+// or out of one.
+//
+// A layer is one of the entity's own (a component or a group, by name) or one
+// that the copies of a group hold (by the way down to it). A mask is a layer
+// of its own behind the one it cuts, which is clipped to it; it goes where
+// that goes, and the panel shows it on that one's row.
+
+import { baseAt, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layersOf, looksOf, pathName, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
+import { freshName, isFilter, madeAt, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
+import { stacked } from "./stacking.ts";
+
+/** Where layers are beside each other: the entity itself, or what a group's copies hold at `inner`. */
+export interface Place {
+  readonly group: string;
+  readonly inner: readonly string[];
+}
+export interface LayerAt {
+  /** Undefined for one of the entity's own. */
+  readonly in?: Place | undefined;
+  /** Its name there. */
+  readonly key: string;
+}
+
+const isShape = (made: Made, registry: Registry): boolean => isShapeMade(made) || (isEntryUse(made) && registry.entries?.[made.use]?.group === "shape");
+
+/** The component that stands for a layer: what its opacity, its blend and the rest are written on. */
+export function componentOf(definition: EntityDefinition, { in: place, key }: LayerAt, registry: Registry): string {
+  if (place === undefined) return Object.hasOwn(definition.components ?? {}, key) || !Object.hasOwn(definition.components ?? {}, pathName(key)) ? key : pathName(key);
+  const made = madeAt(definition.arrangements![place.group]!, [...place.inner, key]);
+  return made !== undefined && isShape(made, registry) ? controlName.each(place.group, place.inner, key) : controlName.path(place.group, [...place.inner, key]);
+}
+
+/** A layer among those beside it. */
+interface Beside {
+  /** Undefined for the drawing of what they are all nested in. */
+  readonly key: string | undefined;
+  readonly clip: boolean;
+  readonly mask: boolean;
+  readonly filter: boolean;
+}
+/** The layers beside `at`, itself among them, back to front. */
+function beside(definition: EntityDefinition, { in: place, key }: LayerAt, registry: Registry): Beside[] {
+  if (place !== undefined) {
+    const level = madeAt(definition.arrangements![place.group]!, place.inner);
+    if (level === undefined || !isArrangement(level) || ruleOf(level) !== "all") return [];
+    return Object.entries(level.each).map(([key, made]) => {
+      const looks = looksOf((isShapeMade(made) ? made : (made as EntryUse).path) ?? {});
+      return { key, clip: looks.clip !== undefined, mask: looks.mask === true, filter: isFilter(made as EntryUse, registry) };
+    });
+  }
+  const named = (layer: Layer) => (layer.use.made !== undefined && layer.component === pathName(layer.use.made) ? layer.use.made : layer.component);
+  const found = (layers: readonly (Layer | null)[]): readonly (Layer | null)[] | undefined => {
+    if (layers.some((layer) => layer !== null && named(layer) === key)) return layers;
+    for (const layer of layers) {
+      const within = layer === null || layer.use.made !== undefined ? undefined : found(layer.holds);
+      if (within !== undefined) return within;
+    }
+    return undefined;
+  };
+  return (found(layersOf(expandRepeats(definition, registry), registry)) ?? []).map((layer) => (layer === null
+    ? { key: undefined, clip: false, mask: false, filter: false }
+    : { key: named(layer), clip: layer.use.clip !== undefined, mask: layer.use.mask === true, filter: registry.components?.[layer.use.kind]?.filter === true }));
+}
+
+/** What it is cut by, if it has a mask. */
+export function maskOf(definition: EntityDefinition, at: LayerAt, registry: Registry): LayerAt | undefined {
+  const all = beside(definition, at, registry);
+  const k = all.findIndex((it) => it.key === at.key);
+  const under = all[k - 1];
+  return k >= 1 && all[k]!.clip && under?.mask === true ? { ...at, key: under.key! } : undefined;
+}
+/** What `at` is the mask of, if it is one. */
+export function maskedBy(definition: EntityDefinition, at: LayerAt, registry: Registry): LayerAt | undefined {
+  const all = beside(definition, at, registry);
+  const k = all.findIndex((it) => it.key === at.key);
+  const over = all[k + 1];
+  return k >= 0 && all[k]!.mask && over?.clip === true && over.key !== undefined ? { ...at, key: over.key } : undefined;
+}
+/** Whether it is clipped, or could be, to the one beneath it: there is one, that is no filter and has no mask of its own; and it has none itself. */
+export function clippable(definition: EntityDefinition, at: LayerAt, registry: Registry): boolean {
+  const all = beside(definition, at, registry);
+  const k = all.findIndex((it) => it.key === at.key);
+  if (k < 1 || all[k - 1]!.mask) return false;
+  const base = baseAt(all, k, (it) => it);
+  return base !== undefined && !base.mask && all[all.indexOf(base) - 1]?.mask !== true;
+}
+/** Whether it can have a mask: it is no other's edge, nor within one. */
+export function maskable(definition: EntityDefinition, at: LayerAt, registry: Registry): boolean {
+  const all = beside(definition, at, registry);
+  const k = all.findIndex((it) => it.key === at.key);
+  return k >= 0 && !all[k]!.clip && !all[k]!.mask && all[k + 1]?.clip !== true;
+}
+
+/** The names an entity's own layers go by, front first, masks and all. */
+const named = (definition: EntityDefinition, registry: Registry): string[] => stacked(expandRepeats(definition, registry), registry).flatMap((it) => (it.mask === undefined ? [it.name] : [it.name, it.mask]));
+
+/** What a layer added beside another starts with: the parent that one is nested in. */
+const parentOf = (definition: EntityDefinition, key: string): string | undefined => definition.arrangements?.[key]?.parent ?? (definition.arrangements?.[key] === undefined ? definition.components?.[key]?.parent : undefined);
+
+/** `made` put beside `at`, just in front of it or just behind; in front of everything where there is nothing chosen. */
+export function putBeside(definition: EntityDefinition, at: LayerAt | undefined, made: Made, called: string, registry: Registry, behind = false): { readonly definition: EntityDefinition; readonly at: LayerAt } {
+  const place = at?.in;
+  if (place !== undefined) {
+    const root = definition.arrangements![place.group]!;
+    const level = madeAt(root, place.inner) as Arrangement;
+    const key = fresh(Object.keys(level.each), called);
+    const each = Object.fromEntries(Object.entries(level.each).flatMap(([one, held]): [string, Made][] => (one !== at!.key ? [[one, held]] : behind ? [[key, made], [one, held]] : [[one, held], [key, made]])));
+    return { definition: withArrangement(definition, place.group, withPathAt(root, place.inner, { ...level, each })), at: { in: place, key } };
+  }
+  const key = freshName(definition, called);
+  const parent = at === undefined ? undefined : parentOf(definition, at.key);
+  const order = named(definition, registry);
+  const it = at === undefined ? undefined : stacked(expandRepeats(definition, registry), registry).find((one) => one.name === at.key);
+  const next = withArrangement(definition, key, { ...made, ...(parent === undefined ? {} : { parent }) } as ArrangementRoot);
+  if (it === undefined) return { definition: { ...next, order: [key, ...order].reverse() }, at: { key } };
+  const spots = it.whole.map((name) => order.indexOf(name));
+  order.splice(behind ? Math.max(...spots) + 1 : Math.min(...spots), 0, key);
+  return { definition: { ...next, order: order.reverse() }, at: { key } };
+}
+const fresh = (taken: readonly string[], base: string): string => {
+  if (!taken.includes(base)) return base;
+  for (let n = 2; ; n++) if (!taken.includes(`${base} ${n}`)) return `${base} ${n}`;
+};
+
+/** Clipped to the one beneath it, or no more. */
+export const withClip = (definition: EntityDefinition, at: LayerAt, clip: Clip | undefined, registry: Registry): EntityDefinition => {
+  // One just put there has its components only once expanded.
+  const now = expandRepeats(definition, registry);
+  return withLayerLook(now, componentOf(now, at, registry), "clip", clip, registry);
+};
+
+/** `at` given a mask, a disc where it is. */
+export function withMask(definition: EntityDefinition, at: LayerAt, registry: Registry): { readonly definition: EntityDefinition; readonly at: LayerAt } {
+  const made = madeHere(definition, at);
+  const place = made === undefined ? undefined : placeOf((made as EntryUse).path);
+  const mask: Made = { use: "circle", knobs: { size: 60 }, path: { ...place, mask: true } };
+  return putBeside(withClip(definition, at, "inside", registry), at, mask, "mask", registry, true);
+}
+/** `at` without its mask: whole again. */
+export function withoutMask(definition: EntityDefinition, at: LayerAt, registry: Registry): EntityDefinition {
+  const mask = maskOf(definition, at, registry);
+  return mask === undefined ? definition : without(withClip(definition, at, undefined, registry), mask);
+}
+function without(definition: EntityDefinition, { in: place, key }: LayerAt): EntityDefinition {
+  if (place === undefined) return withArrangement(definition, key, undefined);
+  const root = definition.arrangements![place.group]!;
+  const level = madeAt(root, place.inner) as Arrangement;
+  const { [key]: _gone, ...each } = level.each;
+  return withArrangement(definition, place.group, withPathAt(root, place.inner, { ...level, each }));
+}
+
+const madeHere = (definition: EntityDefinition, { in: place, key }: LayerAt): Made | undefined => {
+  const root = definition.arrangements?.[place?.group ?? key];
+  if (root === undefined) return undefined;
+  if (place !== undefined) return madeAt(root, [...place.inner, key]);
+  const { parent: _parent, reach: _reach, ...made } = root;
+  return made as Made;
+};
+const placeOf = ({ x, y, angle, scale }: PathSettings = {}): PathSettings => Object.fromEntries(Object.entries({ x, y, angle, scale }).filter(([, value]) => value !== undefined));
+/** Whether it can go from one place to another: a group's, and not a component of the entity's own. */
+export const movable = (definition: EntityDefinition, at: LayerAt): boolean => at.in !== undefined || Object.hasOwn(definition.arrangements ?? {}, at.key);
+/** Whether layers can be put in what is there: a path whose copies hold all of what is in it. */
+export const holdsLayers = (definition: EntityDefinition, place: Place): boolean => {
+  const root = definition.arrangements?.[place.group];
+  const level = root === undefined ? undefined : madeAt(root, place.inner);
+  return level !== undefined && isArrangement(level) && ruleOf(level) === "all" && level.fit === undefined;
+};
+
+interface Frame {
+  readonly x: number;
+  readonly y: number;
+  readonly angle: number;
+  readonly scale: number;
+}
+const HOME: Frame = { x: 0, y: 0, angle: 0, scale: 1 };
+const compose = (a: Frame, b: Frame): Frame => {
+  const t = (a.angle * Math.PI) / 180;
+  return { x: a.x + a.scale * (b.x * Math.cos(t) - b.y * Math.sin(t)), y: a.y + a.scale * (b.x * Math.sin(t) + b.y * Math.cos(t)), angle: a.angle + b.angle, scale: a.scale * b.scale };
+};
+const inverse = (a: Frame): Frame => {
+  const t = (-a.angle * Math.PI) / 180;
+  const s = 1 / (a.scale || 1);
+  return { x: -s * (a.x * Math.cos(t) - a.y * Math.sin(t)), y: -s * (a.x * Math.sin(t) + a.y * Math.cos(t)), angle: -a.angle, scale: s };
+};
+/** Where what is in `place` is laid out from, as far as it is one place: down through groups of one. */
+function frameIn(definition: EntityDefinition, place: Place | undefined): Frame {
+  if (place === undefined) return HOME;
+  const root = definition.arrangements![place.group]!;
+  let frame = HOME;
+  for (let k = 0; k <= place.inner.length; k++) {
+    const level = madeAt(root, place.inner.slice(0, k));
+    if (level === undefined || !isArrangement(level) || level.count !== 1 || (level.steps ?? []).length > 0) return HOME;
+    frame = compose(frame, { ...HOME, ...placeOf(k === 0 ? root.path : level.path) });
+  }
+  return frame;
+}
+const tidy = (n: number) => +n.toFixed(3) + 0;
+const movedTo = (made: Made, by: Frame): Made => {
+  if (by === HOME || isShapeMade(made)) return made;
+  const { x, y, angle, scale } = compose(by, { ...HOME, ...placeOf((made as EntryUse).path) });
+  const place = Object.fromEntries(Object.entries({ x: tidy(x), y: tidy(y), angle: tidy(angle), scale: tidy(scale) }).filter(([key, value]) => value !== HOME[key as keyof Frame]));
+  const { x: _x, y: _y, angle: _a, scale: _s, ...rest } = (made as EntryUse).path ?? {};
+  const { path: _path, ...bare } = made as EntryUse;
+  const path = { ...rest, ...place };
+  return { ...bare, ...(Object.keys(path).length === 0 ? {} : { path }) } as Made;
+};
+
+/** Motions and the rest that name a layer, or what is in it, by where it was, naming it where it is. */
+function renamed(definition: EntityDefinition, from: LayerAt, to: LayerAt, shape: boolean): EntityDefinition {
+  if (definition.racks === undefined) return definition;
+  const way = ({ in: place, key }: LayerAt) => (place === undefined ? [key] : [place.group, ...place.inner, key]).join(" › ");
+  const [was, now] = [way(from), way(to)];
+  const alone = (at: LayerAt, name: string) => (at.in === undefined ? name : `${name} (each)`);
+  const name = (component: string) => (shape && component === alone(from, was) ? alone(to, now) : component === was || component.startsWith(`${was} (`) || component.startsWith(`${was} › `) ? `${now}${component.slice(was.length)}` : component);
+  return { ...definition, racks: Object.fromEntries(Object.entries(definition.racks).map(([rack, does]) => [rack, rackBy(does, name)])) };
+}
+
+/** Clips that have nothing to be clipped to any more, dropped. */
+function settled(definition: EntityDefinition, near: LayerAt, registry: Registry): EntityDefinition {
+  const all = beside(definition, near, registry);
+  let next = definition;
+  all.forEach((it, k) => {
+    if (it.key === undefined || !it.clip || all[k - 1]?.mask === true) return;
+    const base = baseAt(all, k, (one) => one);
+    if (base === undefined || all[all.indexOf(base) - 1]?.mask === true || base.mask) next = withClip(next, { ...near, key: it.key }, undefined, registry);
+  });
+  return next;
+}
+
+/**
+ * `at` moved to `place` (undefined: the entity itself), so that `above` of the
+ * others there, masks not counted, are in front of it. It looks the same
+ * where it goes, as far as the group it leaves and the one it joins are one
+ * copy each; what moves it goes on moving it.
+ */
+export function movedLayer(definition: EntityDefinition, at: LayerAt, place: Place | undefined, above: number, registry: Registry): { readonly definition: EntityDefinition; readonly at: LayerAt } {
+  const same = JSON.stringify(at.in ?? null) === JSON.stringify(place ?? null);
+  const mask = maskOf(definition, at, registry);
+  const pair = (key: string) => {
+    const its = maskOf(definition, { in: place, key }, registry);
+    return its === undefined ? [key] : [key, its.key];
+  };
+  if (same && place === undefined) {
+    const list = stacked(expandRepeats(definition, registry), registry);
+    const it = list.find((one) => one.name === at.key)!;
+    // Among those it is beside: what is nested in them goes with them.
+    const around = beside(definition, at, registry).flatMap((one) => (one.key === undefined || one.mask || one.key === at.key ? [] : [one.key])).reverse();
+    const order = named(definition, registry).filter((name) => !it.whole.includes(name));
+    const next = around[above];
+    const spot = next !== undefined ? Math.min(...list.find((one) => one.name === next)!.whole.map((name) => order.indexOf(name))) : around.length === 0 ? 0 : Math.max(...list.find((one) => one.name === around.at(-1))!.whole.map((name) => order.indexOf(name))) + 1;
+    order.splice(spot, 0, ...it.whole);
+    return { definition: settled({ ...definition, order: order.reverse() }, at, registry), at };
+  }
+  const things = [at, ...(mask === undefined ? [] : [mask])];
+  const taken = things.map((one) => ({ from: one, made: madeHere(definition, one)! }));
+  let next = definition;
+  if (!same) for (const { from } of taken) next = without(next, from);
+  const by = same ? HOME : compose(inverse(frameIn(definition, place)), frameIn(definition, at.in));
+  let end = at;
+  if (place === undefined) {
+    const order = named(next, registry);
+    const list = stacked(expandRepeats(next, registry), registry).filter((it) => it.depth === 0);
+    const before = list[above];
+    const spot = before === undefined ? order.length : Math.min(...before.whole.map((name) => order.indexOf(name)));
+    const keys = taken.map(({ from, made }) => {
+      const key = freshName(next, from.key);
+      const { where: _w, fit: _f, share: _s, align: _a, grow: _g, ...bare } = movedTo(made, by);
+      next = renamed(withArrangement(next, key, bare as ArrangementRoot), from, { key }, isShape(made, registry));
+      return key;
+    });
+    order.splice(spot, 0, ...keys);
+    next = { ...next, order: order.reverse() };
+    end = { key: keys[0]! };
+  } else {
+    const root = next.arrangements![place.group]!;
+    const level = madeAt(root, place.inner) as Arrangement;
+    const others = Object.fromEntries(Object.entries(level.each).filter(([key]) => !same || !things.some((one) => one.key === key)));
+    const had = Object.keys(others);
+    const keys = taken.map(({ from }) => {
+      const key = same ? from.key : fresh(had, from.key);
+      had.push(key);
+      return key;
+    });
+    const shown = beside(definition, { in: place, key: "" }, registry).filter((it) => !it.mask && !(same && it.key === at.key)).map((it) => it.key!).reverse();
+    const front = [...shown.slice(0, above).flatMap(pair), ...keys, ...shown.slice(above).flatMap(pair)];
+    const held: Record<string, Made> = { ...others, ...Object.fromEntries(taken.map(({ made }, k) => [keys[k]!, movedTo(made, by)])) };
+    next = withArrangement(next, place.group, withPathAt(root, place.inner, { ...level, each: Object.fromEntries(front.reverse().map((key) => [key, held[key]!])) }));
+    if (!same) taken.forEach(({ from, made }, k) => (next = renamed(next, from, { in: place, key: keys[k]! }, isShape(made, registry))));
+    end = { in: place, key: keys[0]! };
+  }
+  // A clip meant something where it was, unless its mask came along.
+  if (!same && mask === undefined) next = withClip(next, end, undefined, registry);
+  return { definition: settled(next, end, registry), at: end };
+}
+
+/** `definition` ready for `at` to be taken away: its mask gone, and what was clipped to it whole. */
+export function beforeGone(definition: EntityDefinition, at: LayerAt, registry: Registry): EntityDefinition {
+  const all = beside(definition, at, registry);
+  const k = all.findIndex((it) => it.key === at.key);
+  let next = withoutMask(definition, at, registry);
+  if (k >= 0 && !all[k]!.clip) for (let j = k + 1; all[j]?.clip === true; j++) next = withClip(next, { ...at, key: all[j]!.key! }, undefined, registry);
+  return next;
+}
+
+/** `definition` with all of it as one picture this faint. */
+export function withEntityOpacity(definition: EntityDefinition, opacity: number): EntityDefinition {
+  const { exposes } = definition;
+  const own = definition.properties.opacity;
+  return { ...definition, properties: { ...definition.properties, opacity: { ...own, rest: opacity, range: { min: 0, max: 1 } } }, exposes: exposes.properties.includes("opacity") ? exposes : { ...exposes, properties: [...exposes.properties, "opacity"] } };
+}
+
+/** `at` put in a group of its own, in its place: one copy, laid out by nothing, to put others in. */
+export function grouped(definition: EntityDefinition, at: LayerAt, registry: Registry): { readonly definition: EntityDefinition; readonly at: LayerAt } {
+  const put = putBeside(definition, at, { count: 1, steps: [], each: {} }, "group", registry);
+  const place: Place = put.at.in === undefined ? { group: put.at.key, inner: [] } : { group: put.at.in.group, inner: [...put.at.in.inner, put.at.key] };
+  return { definition: movedLayer(put.definition, at, place, 0, registry).definition, at: put.at };
+}
+
+/** `definition` with every layer but `at`, what is in it and what it is nested in not drawn, and it as it is by itself: its picture in the panel. `mine` says which components are its own. */
+export function onlyLayer(expanded: EntityDefinition, mine: (component: string) => boolean): EntityDefinition {
+  const components = expanded.components ?? {};
+  const keep = new Set<string>();
+  for (const name of Object.keys(components)) if (mine(name)) for (let at: string | undefined = name; at !== undefined && !keep.has(at); at = components[at]?.parent) keep.add(at);
+  const nestedIn = (name: string) => components[name]?.parent !== undefined && mine(components[name]!.parent!);
+  const { blend: _whole, ...entity } = expanded;
+  return { ...entity, components: Object.fromEntries(Object.entries(components).map(([name, use]) => {
+    if (!keep.has(name)) return [name, { ...use, hidden: true as const }];
+    const { hidden: _h, clip, mask, blend, ...plain } = use;
+    return [name, nestedIn(name) ? { ...plain, ...looksOf({ clip, mask, blend, hidden: _h }) } : plain];
+  })) };
+}

@@ -186,6 +186,7 @@
       body[data-mode="play"] .tray { display: none; }
       /* What can be done to what is chosen, at the scene's edge, and the choices of one, where the tray is (ui/canvas-actions.ts). */
       .canvas-actions { position: absolute; left: var(--s2); top: var(--s2); bottom: 60px; z-index: 2; display: flex; flex-flow: column wrap; justify-content: flex-start; pointer-events: none; }
+      .canvas-actions:has(~ .canvas-choices:not([hidden])) { bottom: 88px; }
       .canvas-actions[hidden], .picking .canvas-actions, body[data-mode="play"] :is(.canvas-actions, .canvas-choices) { display: none; }
       .canvas-actions > * { pointer-events: auto; }
       .canvas-action { flex: 1 1 28px; display: grid; place-items: center; width: 44px; max-height: 40px; padding: 0; background: #1c1f30e6; color: var(--text); border: 1px solid var(--line2); border-width: 0 1px; }
@@ -193,6 +194,8 @@
       .canvas-actions > :last-child { border-bottom-width: 1px; border-radius: 0 0 22px 22px; }
       .canvas-actions > :only-child { border-radius: 22px; }
       .canvas-action.danger { color: #ff9a8a; }
+      .canvas-action[aria-pressed="true"] { background: var(--accent); color: #0b0c14; }
+      .canvas-action:disabled { color: #5d6380; }
       .canvas-action[aria-expanded="true"] { background: var(--accent); color: #0b0c14; }
       .canvas-choices { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 6px; min-height: 60px; padding: var(--s1) var(--s3); box-sizing: border-box; background: #0d0e16f2; border-top: 1px solid var(--line); }
       .canvas-choices[hidden] { display: none; }
@@ -207,9 +210,6 @@
       .canvas-choice-row .canvas-action { width: 40px; height: 40px; border-width: 1px; border-radius: 20px; }
       .canvas-choice-row .canvas-action:disabled { opacity: 0.3; }
       .canvas-choice-row .part-name { flex: 1 1 auto; min-width: 0; height: 40px; box-sizing: border-box; font-size: 16px; }
-      .order-face { display: grid; place-items: center; width: 44px; height: 44px; box-sizing: border-box; background: #0a0b12; border: 1px solid var(--line2); border-radius: 10px; }
-      .order-face svg { width: 32px; height: 32px; }
-      .order-face.on { border-color: #ffd27a; box-shadow: 0 0 0 1px #ffd27a; }
       /* The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): under the scene in Edit, only what is on what was touched. */
       .focus-bar { flex: none; box-sizing: border-box; height: min(224px, 45vh); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
       /* One size whatever is on it, so the scene over it never moves: three rows of values, or one with its motion, and the scene has the rest, more of it on a taller screen. */
@@ -234,6 +234,40 @@
       .focus-status { margin: 4px 0 0; color: #ff9a8a; font-size: 12px; }
       .focus-status:empty { display: none; }
       .focus-body { padding-top: 6px; }
+      /* The layers (ui/layers-panel.ts): how the one chosen is laid on, then each a row, front first. */
+      .layer-look { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2); align-items: center; }
+      .layer-mode { width: 112px; height: 40px; padding: 0 var(--s2); overflow: hidden; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); color: var(--text); font: inherit; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+      .layer-mode[aria-expanded="true"] { border-color: #ffd27a; color: #ffd27a; }
+      .layer-mode:disabled, .layer-look > [inert] { opacity: 0.4; }
+      .focus-bar .layer-look > .num { grid-template-columns: 0 minmax(0, 1fr) 56px 0; }
+      .focus-bar .layer-look .num-field { width: 56px; }
+      .focus-bar[data-at="layers"] .focus-body { padding-top: 2px; }
+      .layer-row { position: relative; display: flex; align-items: center; height: 44px; border-bottom: 1px solid var(--line); background: var(--panel); }
+      .layer-row.on { background: #26305f; }
+      .layer-row.dragged { z-index: 2; background: #313c78; box-shadow: 0 6px 20px #000; }
+      .layer-row.into { box-shadow: inset 0 0 0 2px #ffd27a; }
+      .layer-row:not(.dragged) { transition: transform 0.12s; }
+      .layer-row button { display: grid; place-items: center; flex: none; height: 44px; padding: 0; border: 0; background: none; color: var(--dim); font: inherit; }
+      .layer-row > .layer-eye { flex: none; width: 40px; }
+      .layer-row > .layer-fold { width: 28px; }
+      .layer-fold svg { width: 16px; height: 16px; }
+      .layer-fold.open svg { transform: rotate(90deg); }
+      .layer-pad { flex: none; }
+      .layer-clip { flex: none; width: 24px; color: #ffd27a; }
+      .layer-clip svg { width: 18px; height: 18px; }
+      .layer-clip.outside svg { transform: scaleY(-1); }
+      .layer-face { display: grid; place-items: center; box-sizing: border-box; width: 46px; height: 36px; overflow: hidden; border: 1px solid var(--line2); border-radius: 6px; background: #0a0b12; color: var(--dim); }
+      .layer-face canvas { width: 100%; height: 100%; }
+      .layer-row > .layer-mask { width: 50px; }
+      .layer-mask .layer-face { border-color: #ffd27a; }
+      .layer-row > .layer-name { display: flex; flex: 1; align-items: center; justify-content: flex-start; gap: var(--s2); min-width: 0; color: var(--text); text-align: left; }
+      .layer-words { min-width: 0; line-height: 1.2; }
+      .layer-words :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+      .layer-words b { font-size: 14px; }
+      .layer-words small { color: var(--dim); font-size: 12px; }
+      .layer-row.off :is(.layer-name, .layer-mask) { opacity: 0.4; }
+      .layer-row > :is(.layer-values, .layer-grip) { width: 40px; }
+      .layer-row > .layer-grip { touch-action: none; cursor: grab; }
       .focus-chips { display: flex; flex-wrap: wrap; gap: 6px; }
       .focus-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 18px; background: var(--raised); border: 1px solid var(--line2); color: inherit; font: inherit; font-size: 13px; white-space: nowrap; }
       .focus-chip.add { color: var(--accent); border-style: dashed; }
@@ -570,7 +604,10 @@
         background: linear-gradient(#0b0c1200, #0b0c12e6 24px); user-select: none; -webkit-user-select: none; }
       #looper[hidden], #looper [hidden] { display: none !important; }
       @media (max-height: 500px) { #looper { left: auto; top: 0; width: min(46vw, 420px); height: auto; padding-top: calc(60px + env(safe-area-inset-top)); background: linear-gradient(90deg, #0b0c1200, #0b0c12e6 24px); } }
-      .pad-empty { margin: auto; padding: 0 16px; text-align: center; font-size: 13px; color: #8a8fa8; }
+      .pad-empty { display: flex; flex-direction: column; justify-content: center; gap: 12px; width: min(100%, 320px); margin: auto; }
+      .pad-empty[hidden] { display: none; }
+      .pad-empty button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; border: 1px solid #262a3d; border-radius: 14px; background: #151724; color: #e4e6f0; font-size: 15px; font-weight: 600; }
+      .pad-empty button:first-child { background: #232850; border-color: var(--accent); }
       /* Room on the right for the scroll bar, so it never lies over the zones (the owner's report, step 151). */
       .pad-zones { display: grid; grid-template-columns: repeat(var(--zone-columns, 2), minmax(0, 1fr)); grid-auto-rows: minmax(64px, 1fr); gap: 8px; align-content: stretch; padding-right: 10px; scrollbar-gutter: stable; }
       /* What a zone is given (its roll, its echo), drawn on it to scale: each lit as it repeats. */
@@ -1455,12 +1492,11 @@
       .sounds { position: relative; }
       .sounds.dropping { outline: 2px dashed #8a9aff; outline-offset: -4px; }
       .sounds button { padding: 6px 12px; background: #1c1f30; border: 1px solid #4a5280; border-radius: 6px; }
-      /* The Sounds panel's toolbar, one row: the kit and ⋯ on the left; Even out, Make and Import on the
+      /* The Sounds panel's toolbar, one row: Even out, Make and Import on the
          right, one size and look, Make the main one; what it says on a row of its own under it. */
       .sounds-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; }
       .sounds .sounds-bar :is(.even, .make, .import) { order: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 10px; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); color: var(--text); font-size: var(--t-body); }
-      .sounds .sounds-bar .import { width: 32px; padding: 0; color: var(--dim); }
-      .sounds .sounds-bar .make { background: #232850; border-color: var(--accent); font-weight: 600; }
+      .sounds .sounds-bar .import { background: #232850; border-color: var(--accent); font-weight: 600; }
       .sounds .sounds-bar .even { margin-left: auto; }
       .sounds .sounds-bar .even[hidden] { display: none; }
       .sounds .sounds-bar .even[hidden] + .make { margin-left: auto; }
@@ -1475,9 +1511,9 @@
       .sounds .empty[hidden] { display: none; }
       .sounds .empty-art { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 16px; background: var(--raised); color: var(--accent); }
       .sounds .empty-art svg.icon { width: 32px; height: 32px; }
-      .sounds .empty-actions { display: flex; gap: var(--s2); }
+      .sounds .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
       .sounds .empty-actions button { display: inline-flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s4); }
-      .sounds .empty-actions .example { background: #232850; border-color: var(--accent); }
+      .sounds .empty-actions .import-too { background: #232850; border-color: var(--accent); }
       ul.sound-list .play, ul.sound-list .delete { display: inline-grid; place-items: center; }
       /* The status keeps a line of its own, so a message coming and going does not move the list (45.L4). */
       .sounds .status { flex: 1 1 0; min-width: 0; min-height: 32px; margin: 0; font-size: 12px; opacity: 0.85; }
@@ -1661,91 +1697,53 @@
       ul.sound-list .strip { display: block; width: 100%; height: 34px; border-radius: 4px; background: #0e0f18; }
       ul.sound-list .strip-words { opacity: 0.65; }
 
-      /* Kits (web/ui/kits.ts, docs/mockups/kits.html): the Sounds panel shows a kit, Your sounds or Presets;
-         a kit is a card with its pad in miniature, opened to change its scene, tempo and pad. */
-      ul.sound-list .kit-dots { grid-column: 3; grid-row: 2; display: flex; gap: 3px; justify-content: center; align-self: start; }
       ul.sound-list li[hidden] { display: none; }
-      /* A preset among the person's own sounds, in a kit: at the end of its name's line. */
-      ul.sound-list .kit-badge { grid-column: 2; grid-row: 1; justify-self: end; pointer-events: none; }
       ul.sound-list :is(.play, .name, .delete) { grid-row: 1; }
       ul.sound-list .play { grid-column: 1; }
       ul.sound-list .name { grid-column: 2; }
       ul.sound-list .delete { grid-column: 3; }
-      ul.sound-list .kit-badge[hidden] { display: none; }
-      ul.sound-list li:has(> .kit-badge:not([hidden])) .name { padding-right: 58px; }
-      /* The kit in the Sounds panel's toolbar (web/ui/kits.ts): its picker scopes the list and loads it. */
-      .sounds .sounds-bar .kit-bar { order: 0; display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 120px; max-width: 280px; }
-      .sounds .kit-bar .kit-select { flex: 1; min-width: 0; height: 32px; min-height: 0; padding: 0 var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); color: var(--text); font: inherit; font-weight: 600; }
-      .sounds .kit-bar .kit-menu-button { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); color: var(--dim); }
-      .sounds .kit-bar .kit-menu-button[data-said="Library"] { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 10px; color: var(--text); font-size: var(--t-body); }
-      @media (max-width: 799px) { .sounds .kit-bar .kit-menu-button[data-said="Library"] svg { display: none; } .sounds .kit-bar:has([data-said="Library"]) .kit-select { padding-right: 0; font-size: 14px; } }
-      .sounds .kit-bar .kit-menu-button[aria-expanded="true"] { background: #23263a; border-color: var(--accent); }
-      .sounds .kit-menu { margin: 0 0 var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); }
-      .sounds .kit-menu[hidden], .sounds .kit-tools[hidden] { display: none; }
-      .sounds .kit-menu :is(.kit-name, .kit-field select, .kit-field input) { box-sizing: border-box; padding: 0 var(--s2); border: 0; background: none; color: var(--text); font: inherit; text-align: right; }
-      .sounds .kit-menu .kit-name { flex: 1; min-width: 0; }
-      .sounds .kit-menu .kit-adding { max-height: 220px; overflow-y: auto; }
-      .sounds .kit-menu .kit-delete { background: none; border-color: #ff8c9a55; }
-      .sounds .kit-tools { display: flex; align-items: center; gap: var(--s1); margin: 0 0 var(--s1); padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r1); background: var(--well); }
-      .sounds .kit-tools .kit-tools-label { flex: 1; min-width: 0; padding: 0 var(--s2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; }
-      .sounds .kit-tools .kit-tool { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 0; height: 32px; padding: 0 var(--s2); font-size: 12px; }
-      .sounds .kit-tools .kit-tool[aria-pressed="true"] { background: #173d31; border-color: #7cf0c0; }
-      .sounds .kit-tools .kit-tool[hidden] { display: none; }
-      .sounds .kit-tools .kit-tool:disabled { opacity: 0.35; }
-      .kit-section { display: flex; align-items: center; gap: var(--s2); min-height: 32px; margin-top: var(--s2); color: var(--dim); font-size: var(--t-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-      .kit-section .kit-count { color: var(--faint); font-weight: 400; letter-spacing: 0; text-transform: none; }
-      .kit-section .kit-grow { flex: 1; }
-      .kit-card { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s2); padding: 0 var(--s3) 0 0; border: 1px solid var(--line); border-radius: var(--r2); background: var(--raised); color: var(--text); text-align: left; }
-      button.kit-card { width: 100%; padding: 0 var(--s3); min-height: 60px; font: inherit; }
-      .kit-card.on { border-color: #7cf0c0; box-shadow: inset 0 0 0 1px #7cf0c033; }
-      .kit-cover { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; flex: none; width: 40px; height: 40px; padding: 5px; box-sizing: border-box; border-radius: 8px; background: var(--well); }
-      .kit-cover i { border-radius: 3px; }
-      .kit-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-      .kit-meta b { font-size: var(--t-body); }
-      .kit-meta small { color: var(--dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .kit-badge { flex: none; padding: 2px 7px; border-radius: 8px; background: #173d31; color: #b8f5dc; font-size: 10.5px; }
-      .kit-badge.star { background: #1e2448; color: #c8d0ff; }
-      .kit-load, .kit-go { flex: none; min-height: 0; height: 32px; padding: 0 var(--s3); }
-      .kit-name { flex: 1; min-width: 0; height: 36px; font-size: var(--t-title); font-weight: 600; }
-      .kit-field { display: flex; align-items: center; gap: var(--s2); min-height: 40px; margin-bottom: var(--s2); padding: 0 var(--s3); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--well); }
-      .kit-field em { flex: 1; font-style: normal; color: var(--dim); font-size: 12px; }
-      .kit-field small { color: var(--faint); }
-      .kit-field select, .kit-field input { min-height: 32px; }
-      .kit-tempo { width: 72px; text-align: right; }
-      .kit-adding { margin-top: var(--s2); border-top: 1px solid var(--line); }
-      .kit-pick { display: flex; align-items: center; gap: var(--s2); min-height: 44px; border-bottom: 1px solid var(--line); }
-      .kit-pick label { display: flex; align-items: center; gap: var(--s2); flex: 1; min-width: 0; min-height: 44px; }
-      .kit-pick .kit-hear { display: grid; place-items: center; flex: none; width: 36px; min-height: 36px; padding: 0; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); }
-      .kit-pick span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .kit-pick input { width: 20px; height: 20px; margin: 0; }
-      .kit-foot { margin-top: var(--s4); }
-      .kit-delete { min-height: 0; height: 36px; background: none; color: #ff8c9a; border-color: #ff8c9a55; }
-      /* The pad's chip and the picker, in Play. */
-      .pad-kit { flex: 0 1 78px; min-width: 0; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 8px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; font-size: 12px; }
-      @media (max-width: 360px), (max-height: 500px) { .pad-mods { gap: 5px; } .pad-kit { flex-basis: 56px; padding: 0 5px; font-size: 11px; } .pad-mod { font-size: 12px; } }
+      .order-tools { display: flex; align-items: center; gap: var(--s1); margin: 0 0 var(--s1); padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r1); background: var(--well); }
+      .order-tools[hidden] { display: none; }
+      .order-tools .order-name { flex: 1; min-width: 0; padding: 0 var(--s2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; }
+      .order-tools button { flex: none; width: 40px; min-height: 0; height: 32px; padding: 0; }
+      .order-tools button:disabled { opacity: 0.35; }
+      /* Import (web/ui/sound-library.ts): in place of the scene's sounds, the library's folders, then one of them. */
+      .sounds[data-importing] > :not(.sounds-bar, .import-view) { display: none !important; }
+      .sounds[data-importing] .sounds-bar { padding: 0; }
+      .sounds[data-importing] .sounds-bar > :not(.status) { display: none !important; }
+      .import-view { max-width: 640px; }
+      .import-view[hidden] { display: none; }
+      .import-view button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; }
+      .import-head { display: flex; align-items: center; gap: var(--s2); min-height: 48px; }
+      .import-head b { flex: 1; font-size: var(--t-title); }
+      .import-head .import-back { width: 44px; padding: 0; background: none; border-color: transparent; }
+      .import-head .import-name { flex: 1; min-width: 0; height: 40px; padding: 0 var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--well); color: var(--text); font: inherit; font-size: 16px; font-weight: 600; }
+      .import-view :is(.import-file, .import-new) { width: 100%; margin: var(--s1) 0 var(--s2); }
+      .import-view .import-file { background: #232850; border-color: var(--accent); font-weight: 600; }
+      .import-view .import-new { background: none; border-style: dashed; color: var(--dim); }
+      .import-list { margin: 0; padding: 0; list-style: none; }
+      .import-row { display: flex; align-items: center; gap: var(--s2); min-height: 52px; border-bottom: 1px solid var(--line); }
+      .import-row .import-into { flex: 1; min-width: 0; justify-content: flex-start; padding: 0; background: none; border: 0; text-align: left; }
+      .import-row .import-into span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+      .import-row .import-into small { color: var(--dim); font-size: 12px; }
+      .import-row .import-into svg:last-child { margin-left: auto; color: var(--faint); }
+      .import-row .import-of { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .import-row .import-hear { flex: none; width: 44px; padding: 0; }
+      .import-view .import-delete { flex: none; width: 44px; padding: 0; background: none; border-color: transparent; color: var(--dim); }
+      .import-view :is(.import-one, .import-all) { flex: none; min-width: 72px; min-height: 36px; padding: 0 var(--s3); font-size: 13px; }
+      .import-row .import-in { display: grid; place-items: center; flex: none; width: 72px; color: #7cf0c0; }
+      .import-view button:disabled { opacity: 0.5; }
+      /* A sound brought in from the pad, in Play. An empty pad offers it itself. */
+      .pad-empty:not([hidden]) ~ .pad-mods .pad-bring { display: none; }
+      .pad-bring { flex: 0 1 64px; min-width: 0; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 4px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; font-size: 12px; }
+      @media (max-width: 360px), (max-height: 500px) { .pad-mods { gap: 5px; } .pad-bring { flex-basis: 48px; font-size: 11px; } .pad-mod { font-size: 12px; } }
       /* On a desktop the pad floats centred under the scene, as wide as its zones need, no taller than a hand of them. */
       @media (min-width: 800px) and (min-height: 501px) {
         #looper { left: 50%; right: auto; bottom: 16px; width: min(100vw - 32px, max(720px, var(--zone-columns-wide, 1) * 210px)); height: min(36vh, 300px); padding: 10px 12px 12px;
           transform: translateX(-50%); border: 1px solid var(--line); border-radius: 22px; background: #0b0c12d9; }
         #looper.folded { background: #0b0c12d9; }
         .pad-zones { grid-template-columns: repeat(var(--zone-columns-wide, 2), minmax(0, 1fr)); padding-right: 0; scrollbar-gutter: auto; }
-        .pad-kit { flex-basis: 128px; }
       }
-      .pad-kit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .pad-kit-more { color: var(--dim); font-size: 10px; }
-      body:not([data-mode="play"]) .kit-picker { display: none !important; }
-      .kit-picker { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; max-height: 66%; box-sizing: border-box; padding: 8px calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
-        background: #0d0e16f7; border-top: 1px solid #262a3d; border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px #000a; color: #e4e6f0; }
-      .kit-picker[hidden] { display: none; }
-      @media (min-width: 800px) and (min-height: 501px) { .kit-picker { left: 50%; right: auto; width: min(100vw, 520px); transform: translateX(-50%); } }
-      .kit-picker-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-      .kit-picker-close { width: 40px; min-height: 40px; padding: 0; background: none; border-color: transparent; }
-      .kit-warn { margin: 0 0 10px; padding: 8px 10px; border-radius: var(--r1); background: #2a1d0e; border: 1px solid #5a3d1a; color: #ffd8a8; font-size: 12px; }
-      .kit-warn[hidden] { display: none; }
-      .kit-toast { position: fixed; z-index: 6; left: 50%; bottom: calc(var(--tabbar) + 12px); transform: translateX(-50%); width: min(calc(100vw - 24px), 420px); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 4px 6px 4px 14px; border-radius: var(--r2); background: #1a1c2a; border: 1px solid var(--line2); color: var(--text); font-size: 13px; box-shadow: 0 10px 30px #000c; }
-      body[data-mode="play"] .kit-toast { bottom: calc(min(46vh, 440px) + 12px); }
-      .kit-toast[hidden] { display: none; }
-      .kit-undo { flex: none; min-height: 36px; background: none; border-color: transparent; color: var(--accent); font-weight: 600; }
       /* The clip editor (ui/clip-editor.ts). */
       /* The clip editor's toolbar, after a traditional editor's: groups of buttons
          split by rules, icon first, a pressed tool shown lit (step 53). */

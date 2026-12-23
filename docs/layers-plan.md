@@ -12,7 +12,12 @@ The owner: "we should have a robust layering system, so composition and blending
 - **Previews** (`web/render/previews.ts`) are the scene itself with the choice made, one tile a frame.
 - **In the editor**, an entity's components and groups, and what a group's copies all hold, are one column, front first, with a grip. The cards of things a rule deals out to different copies are not: none is over another.
 - **A component of one's own** keeps its groups in their order; the place, opacity and blend of a group saved as one stay with its use.
-- **Not built:** a blend or an opacity on a whole entity, which passes through; moving one entity in front of another by hand.
+- **The Layers panel** (step 250, mockup `docs/mockups/layers-panel.html`) opens from the first button of the column on the canvas, in the drawer: the chosen layer's blend and opacity, then a row a layer, front first, with an eye, its picture, its mask, a grip. A group is a folder, and a layer is dragged in and out of it. What is done to a layer (add, adjustment, clip, mask, group, remove) is in the column, as the owner's rule has it. Order and Blend left the column. The edits are plain functions in `web/ui/layer-edits.ts`.
+- **Looks** (step 250): beside `blend`, a component, a held shape and a path have `clip` (`"inside"` or `"outside"` the one beneath), `mask` (drawn only to cut) and `hidden`. What a layer is clipped to is the nearest unclipped one beneath it in its list, none with a filter between (`baseAt`).
+- **A mask** is a layer of its own just behind its owner, which is clipped to it; the panel shows the two as one row. So a mask is any shape or group, moves by any link, and needs nothing new in the engine.
+- **Filters are layers** (step 250): each effect kind is a component kind too (`FILTERS`), done to everything beneath it in the picture it is in: in a group with a blend or an opacity, that group's alone. `adjust` is one kind with presets (Contrast, Brighten, Vivid, Hue shift). Opacity is how much of it there is; clipped or masked, it is only there.
+- **A whole entity** has `EntityDefinition.blend` and, once set, a property `opacity` of its own, so it can be linked.
+- **Not built:** moving one entity in front of another by hand; painting a mask; a layer in an entity's own shapes dragged into another list.
 
 ## Today (before step 240)
 
@@ -96,7 +101,7 @@ So the five are listed again in the order they are drawn in today, where one lis
 2. **A thing as one picture**, with opacity. It is also what effects on part of a scene wait for. *Test: a group at full opacity is the same picture as without one.*
 3. **Blends**, the strip of previews, pass through. *Test: each mode against its formula on known colours.*
 4. **Copies in one call** where order does not matter; a limit elsewhere, set from a phone's measured time.
-5. **Later:** clip to the layer beneath, a mask, an effect in the list acting on all beneath it (an adjustment layer, where a plain **Contrast** or grade would live), a blend that changes with a state.
+5. **Built (step 250), but for the last.** Clip to the layer beneath, a mask, an effect in the list acting on all beneath it (an adjustment layer, where a plain **Contrast** or grade would live), a blend that changes with a state.
 
 ## Settled here unless the owner says otherwise
 

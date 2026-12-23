@@ -30,8 +30,7 @@ import { phraseMarks, shotMarks, type Made } from "../sources/phrase.ts";
 import { amplitude } from "../sources/loudness.ts";
 import { applyDip, checkDip, type DipPoint } from "../sources/tame.ts";
 import { createEvenOut, gainOf } from "./even-out.ts";
-import { createKits, type Kits, type KitsHooks } from "./kits.ts";
-import { colourOf, kitsWith } from "../sources/kits.ts";
+import { createSoundLibrary, type LibraryHooks } from "./sound-library.ts";
 import { bake, PRESETS, shotLength, shotNotes } from "../audio/synth.ts";
 
 /** The largest file taken, and the most of a sound used. */
@@ -170,8 +169,12 @@ export interface SoundsHooks {
   changed(): void;
   /** The project's beat, in seconds: a phrase made in the synthesizer keeps to it. */
   period(): number;
-  /** What kits need of the page (web/ui/kits.ts): the panel gives them the sounds, and makes the starters'. */
-  readonly kits: Omit<KitsHooks, "sounds" | "bake" | "hear" | "playing" | "strip" | "open">;
+  /** The scene's own sounds as kept, and how to keep them (web/scenes/sounds.ts). */
+  readonly own: LibraryHooks["own"];
+  /** The scene's sounds changed: the pad shows them. */
+  ownChanged(): void;
+  /** Import or Make, begun in Play, is done or was left: back to Play. */
+  toPlay(): void;
   /** The scenes with a sound among their own, by label: said as it is deleted. */
   scenesWith(sound: string): readonly string[];
 }
@@ -209,8 +212,12 @@ export interface Sounds {
   stop(id: string): void;
   /** Fade out what plays of a sound, or of every sound, over `seconds`: Play was left. What starts after is not touched. */
   fadeOut(seconds: number, id?: string): void;
-  /** The kits: the loaded one's sounds are the pad's (web/ui/kits.ts). */
-  readonly kits: Kits;
+  /** The scene's own sounds, in the pad's order. */
+  scene(): readonly string[];
+  /** Open Import, or the synthesizer. Begun in Play, it goes back there once done or left. */
+  bring(by: "import" | "make", fromPlay: boolean): void;
+  /** Play was entered: what was begun there is over. */
+  played(): void;
 }
 
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
@@ -218,7 +225,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     <div class="sounds-bar">
       <button type="button" class="even" title="Even out" aria-label="Even out" hidden><span class="label">Even out</span></button>
       <button type="button" class="make" title="Make a sound" aria-label="Make a sound"><span class="label">Make</span></button>
-      <button type="button" class="import icon-button" aria-label="Import a sound" title="Import a sound"></button>
+      <button type="button" class="import" title="Import"><span class="label">Import</span></button>
       <input type="file" accept="${ACCEPT}" hidden>
       <p class="status" role="status"></p>
     </div>
@@ -227,9 +234,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     <div class="empty" hidden>
       <div class="empty-art"></div>
       <div class="empty-actions">
-        <button type="button" class="import-too">Import</button>
-        <button type="button" class="make-too">Make one</button>
-        <button type="button" class="from-library" hidden>Library</button>
+        <button type="button" class="import-too">Import a sound</button>
+        <button type="button" class="make-too">Make your own</button>
         <button type="button" class="example">Wind-up</button>
       </div>
     </div>
@@ -243,16 +249,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     <div class="clip" hidden></div>`;
   const $ = <T extends Element>(selector: string) => container.querySelector<T>(selector)!;
   const importButton = $<HTMLButtonElement>(".import");
-  importButton.append(icon("import"));
+  importButton.prepend(icon("import"));
   $<HTMLElement>(".empty-art").append(icon("sound"));
   const importToo = $<HTMLButtonElement>(".import-too");
   importToo.prepend(icon("import"));
   $<HTMLButtonElement>(".example").prepend(icon("play"));
   importToo.addEventListener("click", () => importButton.click());
-  $<HTMLButtonElement>(".from-library").addEventListener("click", () => {
-    const menu = $<HTMLButtonElement>(".kit-menu-button");
-    if (menu.ariaExpanded !== "true") menu.click();
-  });
   // The empty state's Import follows the head's, which is off while the store opens.
   new MutationObserver(() => (importToo.disabled = importButton.disabled)).observe(importButton, { attributes: true, attributeFilter: ["disabled"] });
   const file = $<HTMLInputElement>("input[type=file]");
@@ -327,8 +329,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     // The same file twice: the one kept is chosen, unless a copy is asked for.
     const same = again ? undefined : sounds.find((sound) => sound.name === name && sound.bytes.size === bytes.size);
     if (same !== undefined) {
-      // With Presets loaded it is not in the list: Your sounds has it.
-      if (!kits.pad().includes(same.id) && kits.loaded() === undefined) kits.joined(same.id);
+      library.joined(same.id);
+      if (backToPlay()) return;
+      library.close();
       chosen = same.id;
       show();
       reveal();
@@ -398,7 +401,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     }
     buffers.set(record.id, Promise.resolve(buffer));
     sounds.push(record);
-    kits.joined(record.id);
+    library.joined(record.id);
+    hooks.changed();
+    if (fromPlay) say("");
+    if (backToPlay()) return;
+    library.close();
     chosen = record.id;
     open(true);
     say(`${name} kept${record.auto ? ", marked by the wand" : ""}${record.part === undefined ? "" : ", its silence trimmed"}.`);
@@ -407,11 +414,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     hooks.changed();
   };
 
-  importButton.addEventListener("click", () => {
-    // The audio is readied inside the tap, for iOS, before the file is read.
-    player.unlock();
-    file.click();
-  });
+  importButton.addEventListener("click", () => library.open());
   file.addEventListener("change", () => {
     const picked = file.files?.[0];
     file.value = "";
@@ -503,13 +506,16 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       sounds = sounds.map((sound) => (sound.id === record.id ? record : sound));
     } else sounds.push(record);
     buffers.set(record.id, Promise.resolve(buffer));
-    // A starter kit's sound (web/ui/kits.ts) is kept quietly: the kit says what it made.
+    // A preset's sound (web/ui/sound-library.ts) is kept quietly: Import says what it is making.
     if (quiet) {
       show();
       hooks.changed();
       return record.id;
     }
-    if (previous === undefined) kits.joined(record.id);
+    if (previous === undefined) library.joined(record.id);
+    hooks.changed();
+    // The synthesizer closes once it is kept, and goes back to Play then.
+    if (fromPlay) return record.id;
     chosen = record.id;
     open(true);
     say(`${name} ${previous === undefined ? "kept" : "changed"}, marked from its notes.`);
@@ -528,6 +534,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     period: hooks.period,
     keep: async (sound) => (await keepMade(sound)) !== undefined,
     closed: () => {
+      if (backToPlay()) return;
       if (chosen !== undefined && container.dataset.open !== undefined) $<HTMLButtonElement>(".remake").focus();
       else $<HTMLButtonElement>(".make").focus();
     },
@@ -674,18 +681,15 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         return;
       }
       sounds = [...sounds, record].sort((a, b) => a.added - b.added);
-      backInKits();
       chosen = record.id;
       say(`${record.name} is back.`);
       show();
       hooks.changed();
       list.querySelector<HTMLElement>(`li[data-id="${record.id}"] .name`)?.focus();
     };
-    // A scene keeps its place for it, so Undo has nothing to put back there (web/scenes/sounds.ts).
-    const inKits = [...hooks.scenesWith(record.id), ...kitsWith(kits.all(), record.id).filter((kit) => kit.starter === undefined).map((kit) => kit.name)];
-    // Out of the person's kits at once, and back in its place with Undo.
-    const backInKits = kits.forget(record.id);
-    const [undoButton] = say(`${record.name} deleted${inKits.length > 0 ? `, and taken out of ${inKits.join(", ")}` : ""}.`, {
+    // A scene and a folder keep its place for it, so Undo has nothing to put back there (web/scenes/sounds.ts).
+    const usedIn = [...hooks.scenesWith(record.id), ...library.foldersWith(record.id)];
+    const [undoButton] = say(`${record.name} deleted${usedIn.length > 0 ? `, and taken out of ${usedIn.join(", ")}` : ""}.`, {
       label: "Undo",
       act: () => {
         if (removed?.record === record) void bringBack();
@@ -767,7 +771,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   });
 
   /** Each sound's row, kept from one showing to the next so focus and touches survive (rows are updated, not rebuilt). */
-  const rows = new Map<string, { row: HTMLLIElement; play: HTMLButtonElement; name: HTMLButtonElement; about: HTMLElement; del: HTMLButtonElement; dots: HTMLElement; badge: HTMLElement }>();
+  const rows = new Map<string, { row: HTMLLIElement; play: HTMLButtonElement; name: HTMLButtonElement; about: HTMLElement; del: HTMLButtonElement; }>();
   const rowOf = (id: string) => {
     let found = rows.get(id);
     if (found !== undefined) return found;
@@ -794,9 +798,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     del.addEventListener("click", () => {
       const record = current();
       if (record === undefined) return;
-      if (!kits.own()) return void remove(record);
-      // Among the scene's own: out of the scene, and still in the library.
-      const back = kits.takeOut(id);
+      // Out of the scene, and still in the library.
+      player.stop(id);
+      const back = library.takeOut(id);
       const [undoButton] = say(`${record.name} taken out of this scene.`, {
         label: "Undo",
         act: () => {
@@ -806,18 +810,18 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       });
       undoButton!.focus();
     });
-    // The kits it is in, a dot each in the kit's colour (docs/mockups/kits.html).
-    const dots = Object.assign(document.createElement("span"), { className: "kit-dots" });
-    // In a kit, where the two are together, a preset says so.
-    const badge = Object.assign(document.createElement("span"), { className: "kit-badge star", textContent: "preset" });
-    row.append(play, name, badge, del, about, dots);
-    found = { row, play, name, about, del, dots, badge };
+    row.append(play, name, del, about);
+    found = { row, play, name, about, del };
     rows.set(id, found);
     return found;
   };
 
   const show = () => {
     kept();
+    const pad = library.scene();
+    const inView = new Set(pad);
+    // What is open is one of the scene's: another takes its place once it is taken out.
+    if (chosen === undefined || !inView.has(chosen)) chosen = pad.at(-1);
     if (chosen === undefined) open(false);
     $<HTMLElement>(".clip-title").textContent = sounds.find((sound) => sound.id === chosen)?.name ?? "";
     $<HTMLButtonElement>(".remake").hidden = sounds.find((sound) => sound.id === chosen)?.made === undefined;
@@ -828,36 +832,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       rows.delete(id);
     }
     const labels = labelled();
-    const allKits = kits.all();
-    const kit = kits.loaded();
-    const pad = kits.pad();
-    const inView = new Set(pad);
-    // Empty, or a kit with nothing in it yet: the ways to fill it, the library's own sounds among them (the kit's menu ticks them).
+    // Empty: the ways to fill it.
     $<HTMLElement>(".empty").hidden = inView.size > 0;
-    $<HTMLElement>(".from-library").hidden = sounds.length === 0 && !kits.own();
     $<HTMLElement>(".example").hidden = sounds.length > 0;
-    kits.choose(chosen);
-    // Rows in the kit's order, the rest after, hidden.
-    const order = [...pad, ...sounds.map((sound) => sound.id).filter((id) => !inView.has(id))];
-    const byOrder = order.map((id) => sounds.find((sound) => sound.id === id)!);
+    // Rows in the pad's order, the library's others after, hidden.
+    const byOrder = [...pad, ...sounds.map((sound) => sound.id).filter((id) => !inView.has(id))].map((id) => sounds.find((sound) => sound.id === id)!);
     byOrder.forEach((record, i) => {
-      const { row, play, name, about, del, dots, badge } = rowOf(record.id);
-      // Its kits, and whether the loaded kit has it.
-      const its = kitsWith(allKits, record.id);
-      const dotsSaid = its.map((kit) => kit.id).join();
-      if (dots.dataset.said !== dotsSaid) {
-        dots.dataset.said = dotsSaid;
-        dots.replaceChildren(...its.map((kit) => {
-          const dot = document.createElement("i");
-          dot.style.background = colourOf(kit.id);
-          dot.title = kit.name;
-          return dot;
-        }));
-        dots.setAttribute("aria-label", its.length === 0 ? "in no kit" : `in ${its.map((kit) => kit.name).join(", ")}`);
-      }
-      // The list is what is loaded: a kit's sounds in its pad's order, the person's own, or the presets.
+      const { row, play, name, about, del } = rowOf(record.id);
       row.hidden = !inView.has(record.id);
-      badge.hidden = (kit === undefined && !kits.own()) || !kits.preset(record.id);
       const label = labels.get(record.id) ?? record.name;
       row.className = record.id === chosen ? "chosen" : "";
       const on = player.playing(record.id) !== undefined;
@@ -891,16 +873,20 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         about.querySelector(".strip-words")!.textContent = `${length}${evened}${gives === "" ? "" : ` · ${gives}`}${drives}`;
         about.querySelector(".visually-hidden")!.textContent = said;
       }
-      del.setAttribute("aria-label", kits.own() ? `Take ${label} out of this scene` : `Delete ${label}`);
+      del.setAttribute("aria-label", `Take ${label} out of this scene`);
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
     });
     editor.show(sounds.find((sound) => sound.id === chosen));
-    // The kits name sounds: their view is drawn again when the names change, not at each play.
-    // While its library shows, at each play too: a row there says whether it plays.
-    const names = [...labels].flat().join("\u0001") + (kits.menu.hidden ? "" : sounds.filter((sound) => player.playing(sound.id) !== undefined).map((sound) => sound.id).join());
-    if (names !== kitsShown) {
-      kitsShown = names;
-      kits.show();
+    const at = chosen === undefined ? -1 : pad.indexOf(chosen);
+    order.hidden = pad.length < 2;
+    $<HTMLElement>(".order-name").textContent = labels.get(chosen ?? "") ?? "";
+    earlier.disabled = at <= 0;
+    later.disabled = at === pad.length - 1;
+    // Import names sounds, and says which play: drawn again when either changes.
+    const names = [...labels].flat().join("\u0001") + (!library.isOpen() ? "" : sounds.filter((sound) => player.playing(sound.id) !== undefined).map((sound) => sound.id).join());
+    if (names !== libraryShown) {
+      libraryShown = names;
+      library.show();
     }
     // A sound may be playing that was chosen again, or the panel shown again: the playhead follows.
     animate();
@@ -928,15 +914,24 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     heardBy: hooks.heardBy,
     period: hooks.period,
   });
-  // ---- Kits (web/ui/kits.ts) ---------------------------------------------
+  // ---- Import (web/ui/sound-library.ts) ------------------------------------
 
-  const kits = createKits({
-    ...hooks.kits,
+  /** Whether what is open was begun in Play, and goes back there once done or left. */
+  let fromPlay = false;
+  const backToPlay = () => {
+    if (!fromPlay) return false;
+    fromPlay = false;
+    library.close();
+    hooks.toPlay();
+    return true;
+  };
+  const library = createSoundLibrary({
+    own: hooks.own,
     sounds: () => {
       const labels = labelled();
       return sounds.map((sound) => ({ id: sound.id, name: labels.get(sound.id) ?? sound.name }));
     },
-    // A starter's sound: one of the synthesizer's presets, baked as the synthesizer bakes a shot, kept quietly.
+    // One of the synthesizer's presets, baked as the synthesizer bakes a shot, kept quietly.
     async bake(preset, tempo) {
       const recipe = PRESETS[preset];
       if (recipe === undefined) return undefined;
@@ -952,22 +947,42 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       if (record !== undefined) void toggle(record, false);
     },
     playing: (id) => player.playing(id) !== undefined,
+    file: () => {
+      // The audio is readied inside the tap, for iOS, before the file is read.
+      player.unlock();
+      file.click();
+    },
+    remove: (id) => {
+      const record = sounds.find((sound) => sound.id === id);
+      if (record !== undefined) void remove(record);
+    },
+    say,
+    opened: (on) => {
+      container.toggleAttribute("data-importing", on);
+      if (on) say("");
+      else backToPlay();
+    },
     changed: () => {
       show();
-      hooks.kits.changed();
+      hooks.ownChanged();
     },
   });
-  // Audio is readied inside the tap, for iOS: a preset heard from the library may be made first.
-  kits.menu.addEventListener("click", () => player.unlock(), true);
-  /** The names the kits were last drawn with. */
-  let kitsShown = "";
-  // The kit in the toolbar, first; its settings under the toolbar; the chosen sound's place in it over the list.
-  $<HTMLElement>(".sounds-bar").prepend(kits.bar);
-  $<HTMLElement>(".sounds-bar").after(kits.menu);
-  list.before(kits.tools);
-  /** The sounds Even out hears together: those the list shows. */
+  // Audio is readied inside the tap, for iOS: a preset heard may be made first.
+  library.view.addEventListener("click", () => player.unlock(), true);
+  /** The names Import was last drawn with. */
+  let libraryShown = "";
+  $<HTMLElement>(".sounds-bar").after(library.view);
+  // The chosen sound's place on the pad, over the list.
+  const order = Object.assign(document.createElement("div"), { className: "order-tools", hidden: true });
+  order.setAttribute("role", "toolbar");
+  order.innerHTML = `<span class="order-name"></span><button type="button" aria-label="Earlier on the pad" title="Earlier">↑</button><button type="button" aria-label="Later on the pad" title="Later">↓</button>`;
+  const [earlier, later] = order.querySelectorAll("button") as unknown as [HTMLButtonElement, HTMLButtonElement];
+  earlier.addEventListener("click", () => chosen !== undefined && library.move(chosen, -1));
+  later.addEventListener("click", () => chosen !== undefined && library.move(chosen, 1));
+  list.before(order);
+  /** The sounds Even out hears together: the scene's. */
   const evenSet = () => {
-    const shown = new Set(kits.pad());
+    const shown = new Set(library.scene());
     return sounds.filter((sound) => shown.has(sound.id));
   };
 
@@ -1064,7 +1079,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       importButton.disabled = false;
       show();
       hooks.changed();
-      await kits.ready(opened);
+      await library.ready(opened);
       show();
     },
   );
@@ -1218,7 +1233,17 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       show();
       hooks.changed();
     },
-    kits,
+    scene: () => library.scene(),
+    bring(by, played) {
+      fromPlay = played;
+      if (by === "import") return library.open();
+      player.unlock();
+      synth.open("shot");
+    },
+    played() {
+      fromPlay = false;
+      library.close();
+    },
   };
 }
 

@@ -3428,13 +3428,36 @@ A template's slot that nothing fills yet showed what the template draws there, a
 
 Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emulated iPhone 13: a rose's dot gone into and made larger, a mandala's spoke widened with its length kept, its heart gone into, the spoke changed for a petal.
 
-### Step 250: a workspace round the canvas (the owner: "the handles can sometimes get way too close to the border ... in apps like Procreate where you are working outside the bounded region, it offers an outline, and when you play back it just crops out the remainder")
+### Step 250: the Layers panel (the owner: "The current layering system doesn't feel like a traditional one. I expected something akin to photoshop and in the pill of the canvas"; mocked up first, and "In the drawer" chosen)
+
+- **The panel** opens from the first button of the column and fills the drawer, which keeps its size: blend and opacity of the layer chosen, then the rows, front first, dragged to reorder and in and out of groups (`web/ui/layers-panel.ts`, `web/ui/layer-edits.ts`). While it is open the canvas shows the whole scene. The column holds what is done to a layer: add, adjustment, clip, mask, group, remove; Order and Blend left it.
+- **Clip, masks, hidden layers** are looks of a layer (`clip`, `mask`, `hidden`); a mask is a shape of its own behind what it cuts.
+- **Filters are layers**: adjustments, bloom, trails and the kaleidoscope act on what is beneath them in their list, or only on the layer they are clipped to (`FILTERS` in `src/library/effects.ts`, `web/render/passes.ts`).
+- **A whole entity** blends and fades as one picture.
+- Mended: a shape added by itself ignored its blend and opacity since step 240; every edit failed in a scene whose repeat links from `@index` (Kaleidoscope).
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, bench as before; colours read back pixel by pixel in WebGL 2 and WebGPU; on an emulated iPhone 13, every action of the panel in a scene of one's own, and blend and opacity in Kaleidoscope, Garden and Circle. Not tried on a real phone.
+
+### Step 251: sounds are imported into a scene (the owner: "You have to import the sounds, whether from the library or from file. If you import from file, it enters the library. Presets are just named groups, so think folders, that you can import as a whole"; of an empty pad in Play, "It can start here. This should either be import a sound or make your own")
+
+- **The Sounds panel is the scene's sounds**, and so is the pad. The kit picker, with Your sounds and Presets as things to load, is gone (steps 144, 145, 205 and 239's This scene). A scene starts with none; one linked to sounds before it had any of its own has those.
+- **Import** opens in the panel's place, a level at a time (`web/ui/sound-library.ts`): From a file, which goes into the library and the scene; then the library's folders, Your sounds, the person's own, and the presets' (Soft, Drums, Synths), each imported whole or opened to hear and import one. What is in the scene already has a tick.
+- **Folders** (`web/sources/folders.ts`) are names on groups of sounds, no more. Folder from this scene makes one; it is renamed and deleted where it is open. Kits kept before are folders of their sounds; their scene, their tempo and which sounds started on their own are no longer used.
+- **Play**: an empty pad offers Import a sound and Make your own, and ＋ Sound is first in the row otherwise. Either goes back to Play once a sound is in, or with ‹.
+- A sound is deleted from the library in Import › Your sounds; ✕ in the scene's list only takes it out.
+- **A scene keeps its tempo**, which only kits did.
+
+Not yet: adding a sound to a folder that is made already; sounds that start as a scene opens.
+
+Checked: type check, tests, build. In Chromium on an emulated iPhone 13: from an empty pad, a folder imported whole, one preset, a file, one made in the synthesizer, each back to Play; reordered, taken out and undone; a folder made, renamed, deleted and undone; a sound deleted from the library and undone; a reload. The same start on a desktop. Not tried on a real phone.
+
+### Step 252: a workspace round the canvas (the owner: "the handles can sometimes get way too close to the border ... in apps like Procreate where you are working outside the bounded region, it offers an outline, and when you play back it just crops out the remainder")
 
 - In Edit the canvas is fitted with 48 px of workspace on every side (`WORKSPACE`, `editScale`): what reaches the canvas's edge keeps its handles in reach, and what is past the edge shows, dimmed, outside the outline. Play draws the canvas alone, so the rest is cropped there. The canvas keeps its size in pixels; only the view of it in Edit is smaller.
 
 Checked: type check, tests, build; on emulated phones 604 and 844 px tall, one on its side, and a desktop. Not tried on a real phone.
 
-### Step 251: the view's tools, a pill at the scene's foot (the owner: "allow panning as a tool ... So it differentiates between selecting a component and moving around the canvas"; "a view reset"; "its own special pill on the bottom of the canvas that hovers. That could be zoom, move, or any other positioning tool")
+### Step 253: the view's tools, a pill at the scene's foot (the owner: "allow panning as a tool ... So it differentiates between selecting a component and moving around the canvas"; "a view reset"; "its own special pill on the bottom of the canvas that hovers. That could be zoom, move, or any other positioning tool")
 
 - One pill at the foot of the scene (`#sceneTools`): Pan, zoom out, the zoom, zoom in, and Fit, which moved there. With Pan on, a drag moves the view, two fingers zoom it about where they are, and nothing is chosen or dragged; off, a touch chooses as before. The wheel zooms about the pointer. The zoom, pressed, is the view's reset: the whole canvas in its workspace again.
 - The view is the page's (`viewZoom`, `viewPan`), over the fitted canvas; from a part fitted, a zoom or a pan goes on from where the fit had it.
@@ -3446,8 +3469,8 @@ Checked: type check, tests, build; on an emulated phone a pan, a pinch, the butt
 | Item | Status |
 |---|---|
 | A span of drags; a span kept as a pattern of its own and used on other sounds | Not started (spans of taps, holds and build-ups are step 220) |
-| Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | The kaleidoscope on a whole scene built (step 182), and added to scenes of one's own (step 183). Trails and bloom (step 184). Not yet: effects on less than the scene |
-| Layers: clip to the one beneath, masks, an adjustment layer (contrast, a grade), a blend on a whole entity, copies blended in one call (docs/layers-plan.md) | Not started. The 64 reads a frame wait for a phone's measured time |
+| Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | The kaleidoscope on a whole scene built (step 182), and added to scenes of one's own (step 183). Trails and bloom (step 184). On less than the scene, as layers (step 250) |
+| Layers (docs/layers-plan.md): one entity moved in front of another by hand, painted masks, a blend that changes with a state, copies blended in one call | Clip, masks, adjustment layers and a whole entity's blend built (step 250). The 64 reads a frame wait for a phone's measured time |
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |

@@ -53,12 +53,12 @@ import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
-import { saveSceneSounds, sceneSounds, scenesWith } from "./scenes/sounds.ts";
+import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -69,7 +69,6 @@ import { attachLooper, type Thing } from "./ui/looper.ts";
 import { createPlayer } from "./audio/player.ts";
 import { createVoices, voicesOf } from "./audio/voices.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
-import { arrivingMode } from "./ui/kits.ts";
 
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
@@ -268,6 +267,8 @@ const drawing = drawScene(stage);
 const inset = createInset(stage);
 /** The scene in every blend mode, in small, while a Blend section is open. */
 const previews = createPreviews();
+/** Each layer by itself, in small, while the layers are listed. */
+const thumbs = createPreviews();
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
@@ -325,12 +326,10 @@ let sounds: Sounds | undefined;
 function soundGenerators(): { label: string; id: string; words: readonly string[]; playing: boolean }[] {
   return (sounds?.list() ?? []).map((sound) => ({ ...sound, label: sound.name }));
 }
-/** The sounds offered to link and to slice: the scene's own while it has them loaded, else all. */
+/** The sounds offered to link and to slice: the scene's own. */
 function soundsOffered(): ReturnType<Sounds["list"]> {
   const all = sounds?.list() ?? [];
-  if (sounds?.kits.own() !== true) return all;
-  const pad = sounds.kits.pad();
-  return pad.flatMap((id) => all.find((sound) => sound.id === id) ?? []);
+  return (sounds?.scene() ?? []).flatMap((id) => all.find((sound) => sound.id === id) ?? []);
 }
 /**
  * The device chain knows a sound's row by `sound:<id>:<word>`, never by its
@@ -396,24 +395,35 @@ function reachedCopies(live: LiveEntity): GuidePoint[] {
     return one.copies.map((copy) => ({ x: x + copy.x! * cos - copy.y! * sin, y: y + copy.x! * sin + copy.y! * cos }));
   });
 }
-/** Where the loaded kit's chip goes, first among the pad's modifiers: put in place once the Sounds panel makes it. */
-const kitChipSpot = document.createElement("span");
+/** Bring a sound in from Play: Import or the synthesizer, in the Sounds panel, and back to Play after. */
+function bringSound(by: "import" | "make"): void {
+  shell.setMode("edit");
+  shell.open("sounds");
+  sounds?.bring(by, true);
+}
+function bringButton(className: string, iconName: Parameters<typeof icon>[0], text: string, by: "import" | "make"): HTMLButtonElement {
+  const button = Object.assign(document.createElement("button"), { type: "button", className });
+  button.append(icon(iconName), Object.assign(document.createElement("span"), { textContent: text }));
+  button.addEventListener("click", () => bringSound(by));
+  return button;
+}
 /** The way back to Edit, last in the pad's row: in Play the top bar is gone and the pad is the toolbar. */
 const padEdit = Object.assign(document.createElement("button"), { type: "button", className: "pad-edit", textContent: "Edit" });
 padEdit.setAttribute("aria-label", "Edit: show the editor");
 padEdit.addEventListener("click", () => shell.setMode("edit"));
 const looper = attachLooper(looperElement, acts, {
-  // What the pad plays: the shapes, then the scene's own sounds or the loaded kit's in its order, or with neither, the person's own or the presets (web/sources/kits.ts).
+  // What the pad plays: the shapes, then the scene's own sounds in their order (web/scenes/sounds.ts).
   things: () => {
     const things = shapeThings();
     const listed = sounds?.list() ?? [];
-    for (const id of sounds?.kits.pad() ?? []) {
+    for (const id of sounds?.scene() ?? []) {
       const sound = listed.find((it) => it.id === id)!;
       things.push({ key: `sound:${sound.id}`, name: sound.name, sound: sound.id });
     }
     return things;
   },
-  lead: kitChipSpot,
+  lead: bringButton("pad-bring", "add", "Sound", "import"),
+  empty: [bringButton("", "import", "Import a sound", "import"), bringButton("", "add", "Make your own", "make")],
   trail: [padEdit],
   // The scene sits in what the pad leaves: folded, it takes the room back.
   folded: () => requestAnimationFrame(() => resize()),
@@ -575,6 +585,7 @@ function deleteScene(name = sceneName): void {
     if (!confirm(`Delete "${label}"? It cannot be brought back.`)) return;
     const refused = deletePart(name, Object.values(mineScenes()));
     if (refused !== undefined) return say(`${label} is ${refused}`);
+    forgetScene(name);
     return leavePart();
   }
   // Only where it could not be kept for Undo is it asked first.
@@ -610,9 +621,8 @@ function leavePart(): void {
   keepBack(back);
   setTimeout(() => pickScene(to, { mode: "edit" }), 20);
 }
-/** Run another scene, with its own sounds, or if it has none, what is loaded now: a kit of the person's keeps the scene (web/ui/kits.ts). */
-async function choose(name: string, fresh = false): Promise<void> {
-  await sounds?.kits.sceneChosen(name);
+/** Run another scene. */
+function choose(name: string, fresh = false): void {
   // The mode now carries over; a new scene opens in Edit with the library, to add to it.
   pickScene(name, fresh ? { mode: "edit", add: true } : { mode: shell.mode });
 }
@@ -646,6 +656,8 @@ function frame(now: number): void {
   const drawn = needsDraw;
   advance(now);
   previews.tick(renderer, world, notHidden, drawn || timing.frames !== before);
+  // Drawn once: a list of layers is for telling them apart, and costs nothing while it is read.
+  thumbs.tick(renderer, world, notHidden, false);
 }
 
 function advance(now: number): void {
@@ -1106,6 +1118,7 @@ for (const type of ["touchend", "pointerup", "click", "keydown"]) {
   document.addEventListener(type, () => voices.waiting && player.unlock(), { capture: true, passive: true });
 }
 
+let tempoKept = 0;
 /**
  * The tempo, as the metronome's period in seconds: set from the top bar and
  * from tap tempo in Play. On the setting's step, so the device chain's field
@@ -1117,12 +1130,17 @@ function setTempoPeriod(period: number): void {
   setting.value = +Math.min(Math.max(Math.round(period / setting.step) * setting.step, setting.min), setting.max).toFixed(4);
   const field = patchSection.querySelector<HTMLInputElement>('input[aria-label="metronome period"]');
   if (field !== null) field.value = String(setting.value);
-  // The loaded kit keeps its tempo (web/ui/kits.ts).
-  sounds?.kits.tempoChanged(60 / setting.value);
+  // The scene keeps its tempo, once it stops changing (a drag sets it many times).
+  window.clearTimeout(tempoKept);
+  tempoKept = window.setTimeout(() => saveSceneTempo(sceneName, 60 / setting.value), 300);
 }
 
 // The transport, in the top bar (ui/transport.ts).
 const metronome = sources.find((source) => source.name === "metronome")!;
+{
+  const kept = sceneTempo(sceneName);
+  if (kept !== undefined) setTempoPeriod(60 / kept);
+}
 const transport = attachTransport(document.querySelector("#topbar")!, {
   tempo: () => ({ period: metronome.settings.period!.value, on: metronome.state !== undefined }),
   setPeriod: setTempoPeriod,
@@ -1145,15 +1163,17 @@ document.addEventListener("contextmenu", (event) => {
   const target = event.target as Element | null;
   if (target?.closest?.("input, textarea, select, [contenteditable], #console, .selectable") == null) event.preventDefault();
 });
-// A kit loaded on another scene moved the page there: it opens in the mode it was loaded in.
 const sceneArrived = sceneArriving();
 /** The mode when last looked at: only a change of it leaves or enters Play. */
 let modeWas: "edit" | "play" | undefined;
-const shell = attachShell(document.body, arrivingMode() ?? sceneArrived?.mode ?? (installed ? "play" : "edit"), () => {
+const shell = attachShell(document.body, sceneArrived?.mode ?? (installed ? "play" : "edit"), () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode !== modeWas) {
-    if (shell.mode === "play") looper.enter();
+    if (shell.mode === "play") {
+      looper.enter();
+      sounds?.played();
+    }
     else looper.leave();
     modeWas = shell.mode;
   }
@@ -1190,6 +1210,10 @@ function showSounds(): void {
   soundsShown = now;
   showPanels();
 }
+/** The sounds a scene never given any is linked to, as scenes kept before step 239 may be: they are its own. */
+function soundsLinked(): { sound: string }[] {
+  return [...new Set([...JSON.stringify(SCENE).matchAll(/ of sound ([0-9a-f-]{36})/g)].map((found) => found[1]!))].map((sound) => ({ sound }));
+}
 sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), player, {
   heardBy: (words) =>
     Object.entries(world.entities)
@@ -1206,53 +1230,15 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     return { said: "The scene was paused: it plays again.", undo: () => transport.setPaused(true) };
   },
   period: () => metronome.settings.period!.value,
-  kits: {
-    scenes: Object.entries(SCENES).map(([name, entry]) => ({ name, label: entry.label })),
-    scene: sceneName,
-    ...(part === undefined ? { own: { read: () => sceneSounds(sceneName), keep: (pad) => saveSceneSounds(sceneName, pad) } } : {}),
-    hasOwn: (name) => sceneSounds(name) !== undefined,
-    shapes: () => shapeThings().map((thing) => thing.name),
-    tempo: () => 60 / metronome.settings.period!.value,
-    setTempo: (bpm) => {
-      setTempoPeriod(60 / bpm);
-      transport.showTempo();
-    },
-    loops: () => looper.loops(),
-    // Loading a kit on this scene: what plays stops, its tempo is set and its starting sounds play.
-    apply(kit) {
-      looper.clear();
-      for (const sound of sounds?.list() ?? []) if (sound.playing) sounds!.stop(sound.id);
-      if (kit !== undefined) {
-        setTempoPeriod(60 / kit.tempo);
-        transport.showTempo();
-        for (const entry of kit.pad) if (entry.starts) sounds?.restart(entry.sound);
-      }
-      needsDraw = true;
-    },
-    // Across a reload no touch has happened, and audio starts only in one: they start at the first.
-    start(ids) {
-      const go = () => {
-        for (const id of ids) sounds?.restart(id);
-      };
-      if ((navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive) return go();
-      const types = ["pointerup", "keydown"] as const;
-      const once = () => {
-        for (const type of types) document.removeEventListener(type, once, true);
-        go();
-      };
-      for (const type of types) document.addEventListener(type, once, true);
-    },
-    switchScene: (name: string) => pickScene(name, { mode: shell.mode }),
-    changed: () => {
-      needsDraw = true;
-      showSounds();
-    },
+  own: { read: () => sceneSounds(sceneName) ?? soundsLinked(), keep: (pad) => saveSceneSounds(sceneName, pad) },
+  ownChanged: () => {
+    needsDraw = true;
+    showSounds();
   },
+  toPlay: () => shell.setMode("play"),
   changed: showSounds,
   scenesWith: (sound) => scenesWith(sound).map((name) => SCENES[name]?.label ?? name),
 });
-
-kitChipSpot.replaceWith(sounds.kits.chip);
 
 /** Add a node's lines to the panel: its value, and for a group its phase. */
 function describeNode(lines: string[], entry: (typeof program.order)[number]): void {
@@ -2565,7 +2551,7 @@ function spots(): Spot[] {
     const copy = world.copies[name];
     const label = copy === undefined ? labelOf(name) : `${world.groups[copy.group]!.label ?? copy.group} · ${labelOf(name)}`;
     for (const [component, place] of Object.entries(layout(live.definition, exposedValues(live.entity, live.state), LIBRARY))) {
-      if (aloneView?.members?.has(component) === false) continue;
+      if (aloneView?.members?.has(component) === false || isHidden(live.definition, component)) continue;
       const on = { x: centre.x + (at.x + place.x) * scale, y: centre.y + (at.y + place.y) * scale, reach: place.reach * scale };
       const oval = ovalAt(live, component, place, { ...on, angle: place.angle, scale: place.scale * scale });
       out.push({ entity: name, component, label, kind: live.definition.components?.[component]?.kind ?? "", ...on, ...(oval === undefined ? {} : { oval }) });
@@ -2734,7 +2720,8 @@ focusBar = attachFocus({
     }
   },
   announce: (text) => say(text),
-  preview: (choices) => previewBlends(choices),
+  preview: (choices) => previews.show(...inSmall(choices, false)),
+  thumbs: (pictures) => thumbs.show(...inSmall(pictures, true)),
   blending: () => {
     if (inScene) return;
     inScene = true;
@@ -2752,7 +2739,7 @@ focusBar = attachFocus({
       return "refused" in made ? made : { ...made, own };
     },
   },
-  remove: (name) => removeComponent(selected, name),
+  remove: (name, from) => removeComponent(selected, name, from),
   chooseEntity: (name) => select(name),
   history: () => {
     history_!.refresh(selected);
@@ -3488,13 +3475,13 @@ function ask(text: string, answers: readonly { label: string; run: () => void }[
   toast.classList.add("asking");
 }
 /** Take the component or group `name` of `entity` away, with what is nested in it and the links on it, and say so with Undo; a message if refused. */
-function removeComponent(entity: string, name: string): string | undefined {
+function removeComponent(entity: string, name: string, from?: EntityDefinition): string | undefined {
   const live = world.entities[entity]!;
   const before = { definition: live.definition, racks: [...live.racks] };
   const what = live.definition.components?.[name]?.made ?? name;
   const nested = what === name && live.definition.arrangements?.[name] === undefined ? nestedCount(live.definition, name) : 0;
   try {
-    const { definition, racks } = withoutComponent(live.definition, live.racks, name, LIBRARY);
+    const { definition, racks } = withoutComponent(from ?? live.definition, live.racks, name, LIBRARY);
     rebuild(entity, { definition, racks: [...racks] });
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
@@ -3803,7 +3790,7 @@ function watchAlone(): boolean {
   const places = on ? layout(live.definition, exposedValues(live.entity, live.state), LIBRARY) : {};
   const now = on ? shownAlone(live, places) : aloneNow;
   // Another part: by itself again, but for what the page opens on.
-  if (now?.id !== aloneNow?.id) [inScene, fitted] = [!aloneSeen, false];
+  if (now?.id !== aloneNow?.id) [inScene, fitted] = [!aloneSeen || focusBar?.layering === true, false];
   aloneSeen ||= on;
   aloneNow = now;
   // A drag on the scene is measured in the view it began in.
@@ -4001,24 +3988,24 @@ function withoutPlace(definition: EntityDefinition, group: string): EntityDefini
   const { shape } = pathSplit(path);
   return { ...definition, arrangements: { ...definition.arrangements, [group]: { ...root, ...(shape === undefined ? {} : { path: shape }) } as ArrangementRoot } };
 }
-/** The Blend section's pictures: the chosen entity as each has it, each cut round what is chosen. */
-function previewBlends(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition }[]): void {
-  if (choices.length === 0) return previews.show([]);
+/** The scene with the chosen entity as each of these has it, in small: all of it, or cut round what is chosen. */
+function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition; readonly only?: ReadonlySet<string> }[], whole: boolean): Parameters<typeof previews.show> {
+  if (choices.length === 0) return [[]];
   const live = world.entities[selected]!;
   const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
-  const now = aloneOf(live.definition, focusBar?.focus ?? { at: "none" }, touchedChain, places, LIBRARY);
+  const now = whole ? undefined : aloneOf(live.definition, focusBar?.focus ?? { at: "none" }, touchedChain, places, LIBRARY);
   const boxes = now === undefined ? [] : filled(live, now, places);
   const at = world.placed[selected]!;
-  const box = boxes.length === 0 ? round(0, 0, 100) : boxes.reduce(joined);
+  const box = boxes.length === 0 ? round(0, 0, Math.max(reachNow(selected), 20)) : boxes.reduce(joined);
   // The tiles' proportions, with some of what is round it.
   const height = 1.25 * Math.max(box.bottom - box.top, ((box.right - box.left) * 100) / 128, 24);
   const width = (height * 128) / 100;
   const name = selected;
-  const ways = choices.map(({ canvas, definition }) => {
+  const ways = choices.map(({ canvas, definition, only }) => {
     let of: EntityDefinition | undefined;
-    return { canvas, scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= expandRepeats(definition(), LIBRARY)) } } }) };
+    return { canvas, ...(only === undefined ? {} : { only: { entity: name, components: only } }), scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= whole ? definition() : expandRepeats(definition(), LIBRARY)) } } }) };
   });
-  previews.show(ways, { left: at.x + (box.left + box.right - width) / 2, top: at.y + (box.top + box.bottom - height) / 2, width, height });
+  return [ways, { left: at.x + (box.left + box.right - width) / 2, top: at.y + (box.top + box.bottom - height) / 2, width, height }];
 }
 /** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
 function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {

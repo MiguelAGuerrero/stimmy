@@ -6,7 +6,7 @@
 
 import { LIBRARY } from "../../src/library/index.ts";
 import type { Arrangement, EntityDefinition, RackDefinition, Registry, SceneDefinition } from "../../src/scene/index.ts";
-import type { KitPad } from "../sources/kits.ts";
+import type { PadEntry } from "../sources/folders.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { sceneAsDrawn } from "./listed.ts";
 import { withoutPresets } from "./plain.ts";
@@ -19,7 +19,9 @@ export interface MineEntry {
   /** Kept since the list has been the order things are drawn in (listed.ts). */
   readonly listed?: true;
   /** Its own sounds (sounds.ts). Missing in scenes kept before step 239: never given any. */
-  readonly sounds?: readonly KitPad[];
+  readonly sounds?: readonly PadEntry[];
+  /** Its tempo, in beats a minute, once set. */
+  readonly tempo?: number;
 }
 
 const KEY = "stimmy.mine";
@@ -153,10 +155,17 @@ export function saveMine(name: string, scene: SceneDefinition): string | undefin
 }
 
 /** Keep the scene `name`'s own sounds (sounds.ts). Throws where storage is full or refused. */
-export function saveMineSounds(name: string, sounds: readonly KitPad[]): void {
+export function saveMineSounds(name: string, sounds: readonly PadEntry[]): void {
   const all = mineScenes();
   const was = all[name];
   if (was !== undefined) keep({ ...all, [name]: { ...was, sounds, changed: Date.now() } });
+}
+
+/** Keep the scene `name`'s tempo. Throws where storage is full or refused. */
+export function saveMineTempo(name: string, tempo: number): void {
+  const all = mineScenes();
+  const was = all[name];
+  if (was !== undefined) keep({ ...all, [name]: { ...was, tempo } });
 }
 
 /** Call the scene `name` `label`. */

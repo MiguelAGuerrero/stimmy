@@ -61,11 +61,11 @@ export const REFERENCE: Readonly<Record<string, (b: Rgb, s: Rgb) => Rgb>> = {
 
 // ---------------------------------------------------------------- the shader
 
-const encoded = (c: Vec3): Vec3 => {
+export const encoded = (c: Vec3): Vec3 => {
   const v = clamp(c, 0, 1);
   return mix(v.mul(12.92), pow(v, vec3(1 / 2.4)).mul(1.055).sub(0.055), step(0.0031308, v)) as unknown as Vec3;
 };
-const decoded = (c: Vec3): Vec3 => {
+export const decoded = (c: Vec3): Vec3 => {
   const v = clamp(c, 0, 1);
   return mix(v.div(12.92), pow(v.add(0.055).div(1.055), vec3(2.4)), step(0.04045, v)) as unknown as Vec3;
 };
@@ -112,7 +112,7 @@ const SHADED: Readonly<Record<string, (b: Vec3, s: Vec3) => Vec3>> = {
 };
 
 /** Light has no cover of its own: it is there by how bright it is. */
-const there = (c: Vec4): Vec4 => vec4(c.rgb, clamp(max(c.a, most(c.rgb as unknown as Vec3)), 0, 1)) as unknown as Vec4;
+export const there = (c: Vec4): Vec4 => vec4(c.rgb, clamp(max(c.a, most(c.rgb as unknown as Vec3)), 0, 1)) as unknown as Vec4;
 
 /**
  * The layer `source` (premultiplied, linear, already faded) blended with what is `beneath` it by the
@@ -134,4 +134,15 @@ export const blended = Fn(([source, beneath, mode]: [Vec4, Vec4, Num]) => {
   });
   const both = decoded(met as unknown as Vec3);
   return vec4(s.rgb.mul(b.a.oneMinus()).add(both.mul(s.a).mul(b.a)).add(b.rgb.mul(s.a.oneMinus())), s.a.add(b.a).sub(s.a.mul(b.a)));
+}) as unknown as (source: Vec4, beneath: Vec4, mode: Num) => Vec4;
+
+/**
+ * `source` laid on what is `beneath` it and nowhere else: a layer clipped
+ * inside another. What is beneath is taken as whole where it is, so the edge
+ * and the cover stay its own.
+ */
+export const blendedInside = Fn(([source, beneath, mode]: [Vec4, Vec4, Num]) => {
+  const cover = there(beneath).a.toVar();
+  const met = blended(source, vec4(beneath.rgb.div(max(cover, 1e-4)), 1) as unknown as Vec4, mode);
+  return vec4(met.rgb.mul(cover), beneath.a);
 }) as unknown as (source: Vec4, beneath: Vec4, mode: Num) => Vec4;

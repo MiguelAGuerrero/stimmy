@@ -5,6 +5,16 @@
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 import { el } from "./dom.ts";
 
+/** A tile of a strip: a picture of the scene in small, and what it is. */
+export function previewTile(label: string, on: boolean | undefined, run: () => void): { element: HTMLButtonElement; canvas: HTMLCanvasElement } {
+  const canvas = el("canvas", "");
+  const element = el("button", `played-tile${on === true ? " on" : ""}`, canvas, label);
+  element.type = "button";
+  if (on !== undefined) element.setAttribute("aria-pressed", String(on));
+  element.addEventListener("click", run);
+  return { element, canvas };
+}
+
 export interface BlendChoice {
   /** The mode, or undefined for what it is without one. */
   readonly blend: string | undefined;
@@ -22,12 +32,8 @@ export function blendStrip(now: string | undefined, plain: string, holds: boolea
     if (family !== undefined && family !== of) element.append(el("span", "focus-pattern-rule"));
     family = of;
     const on = (now ?? plain) === mode;
-    const canvas = el("canvas", "");
-    const button = el("button", `played-tile${on ? " on" : ""}`, canvas, label);
-    button.type = "button";
-    button.setAttribute("aria-pressed", String(on));
     const blend = mode === plain ? undefined : mode;
-    button.addEventListener("click", () => choose(blend));
+    const { element: button, canvas } = previewTile(label, on, () => choose(blend));
     choices.push({ blend, canvas });
     element.append(button);
   };

@@ -2,9 +2,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { movedAmong } from "../web/sources/kits.ts";
+import { movedAmong } from "../web/sources/folders.ts";
 import { blankScene, deleteMine, mineScenes, newMine, restoreMine, saveMine } from "../web/scenes/mine.ts";
-import { saveSceneSounds, sceneSounds, scenesWith } from "../web/scenes/sounds.ts";
+import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "../web/scenes/sounds.ts";
 
 const kept = new Map<string, string>();
 Object.assign(globalThis, {
@@ -56,4 +56,17 @@ test("a sound moves past those on this device; a deleted one keeps its place in 
   assert.deepEqual(movedAmong(pad, here, "b", -1).map((entry) => entry.sound), ["b", "a", "gone"]);
   assert.deepEqual(movedAmong(pad, here, "a", -1).map((entry) => entry.sound), ["a", "b", "gone"]);
   assert.deepEqual(movedAmong(pad, here, "gone", 1), pad);
+});
+
+test("a scene keeps its tempo, its own or by name; a deleted component's is not left to the next", () => {
+  kept.clear();
+  const name = newMine();
+  assert.equal(sceneTempo(name), undefined);
+  saveSceneTempo(name, 100.2);
+  saveSceneTempo("circle", 999);
+  saveSceneTempo("part-1", 80);
+  saveSceneSounds("part-1", [{ sound: "a" }]);
+  assert.deepEqual([name, "circle", "part-1"].map(sceneTempo), [100, 200, 80]);
+  forgetScene("part-1");
+  assert.deepEqual([sceneTempo("part-1"), sceneSounds("part-1"), sceneTempo("circle")], [undefined, undefined, 200]);
 });

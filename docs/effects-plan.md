@@ -112,7 +112,7 @@ Later: mirror, tile, swirl, lens, hue shift, grade, colour fringing, grain, half
 
 1. **Built (step 182).** **The root and the kaleidoscope.** `root` in a scene, effect kinds in the registry, properties exposed, one pass, one study scene: a hold turns it, a tap zooms it. *Test: with no effects, the picture is the same as today's; the knobs move by a link.*
 2. **Built (step 184).** **Trails and bloom, and a stack**: order, on and off, mix, trails kept awake until they fade. *Test: the two orders of trails and kaleidoscope differ; pausing keeps the trails.*
-3. **Effects inside the scene**: entity, group, component. *Test: a kaleidoscope on the petals leaves the circle clean.*
+3. **Built (step 250), as layers** (`docs/layers-plan.md`): an effect in the list acts on what is beneath it, clipped or masked on that alone. **Effects inside the scene**: entity, group, component. *Test: a kaleidoscope on the petals leaves the circle clean.*
 4. **Built for the whole scene (step 183).** **The editor**: chips, knobs, reorder, the eye.
 5. **Touching a reflection** acts on its source, for effects that only move pixels.
 

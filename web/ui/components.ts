@@ -20,7 +20,7 @@
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, parseFormula, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, looksOf, parseFormula, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
@@ -286,7 +286,7 @@ export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
         properties[key] = formula;
       }
     }
-    shape = { kind: makes.kind, properties, ...(makes.blend === undefined ? {} : { blend: makes.blend }) };
+    shape = { kind: makes.kind, properties, ...looksOf(makes) };
   } else if (isShapeMade(made)) shape = made;
   else return undefined;
   try {
