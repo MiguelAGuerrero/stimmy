@@ -76,8 +76,41 @@ export interface LayerScrub {
   readonly back: () => (() => void) | undefined;
   /** What goes aside between levels. */
   readonly slide: HTMLElement;
-  /** A level is gone to, `way` 1 into a row or -1 back out: what is drawn next arrives from the other side. */
-  readonly leaving: (way: 1 | -1) => void;
+  /** A level is gone to, `way` 1 into a row or -1 back out, let go of `from` px aside: what is drawn next arrives beside it, from the other side. */
+  readonly leaving: (way: 1 | -1, from: number) => void;
+}
+
+/** How long a level takes to go aside and the next to come in, in ms: one move, the two side by side. */
+export const HANDOVER = { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" } as const;
+
+/**
+ * What `slide` shows, kept as a picture of itself where the finger left it (`from` px aside) and sent the rest of the
+ * way off, while `slide` is drawn again as the next level and comes in beside it (`arrive`).
+ */
+export function carriedOff(slide: HTMLElement, from: number, way: 1 | -1): void {
+  const ghost = slide.cloneNode(true) as HTMLElement;
+  // A canvas is copied empty: its picture is drawn over.
+  const [drawn, blank] = [slide.querySelectorAll("canvas"), ghost.querySelectorAll("canvas")];
+  drawn.forEach((canvas, k) => {
+    try {
+      blank[k]?.getContext("2d")?.drawImage(canvas, 0, 0);
+    } catch {
+      // Left empty.
+    }
+  });
+  ghost.removeAttribute("id");
+  ghost.setAttribute("aria-hidden", "true");
+  Object.assign(ghost.style, { position: "absolute", left: `${slide.offsetLeft}px`, top: `${slide.offsetTop}px`, width: `${slide.offsetWidth}px`, height: `${slide.offsetHeight}px`, margin: "0", pointerEvents: "none", transition: "none", opacity: "", transform: "" });
+  slide.after(ghost);
+  const gone = ghost.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${-way * slide.offsetWidth}px)` }], { ...HANDOVER, fill: "forwards" });
+  const off = () => ghost.remove();
+  gone.addEventListener("finish", off);
+  gone.addEventListener("cancel", off);
+}
+
+/** The level just drawn in `slide` comes in from the side the last did not leave by, beside it. */
+export function arrive(slide: HTMLElement, from: number, way: 1 | -1): void {
+  slide.animate([{ transform: `translateX(${from + way * slide.offsetWidth}px)` }, { transform: "none" }], HANDOVER);
 }
 
 /** How far aside, in px, goes to another level once let go of. */
@@ -100,20 +133,20 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
     cells.forEach((cell, k) => cell.classList.toggle("pointed", k === now));
     scrub.point(rows[now]);
   };
+  let shift = 0;
   const aside = (x: number, smooth: boolean) => {
-    scrub.slide.style.transition = smooth ? "transform 0.18s ease-out, opacity 0.18s" : "none";
+    shift = x;
+    scrub.slide.style.transition = smooth ? "transform 0.18s ease-out" : "none";
     scrub.slide.style.transform = x === 0 ? "" : `translateX(${x}px)`;
-    scrub.slide.style.opacity = x === 0 ? "" : String(Math.max(0, 1 - Math.abs(x) / scrub.slide.clientWidth));
   };
-  /** To another level: this one goes off to the side, then the other is drawn. */
+  /** To another level, in one move: this one goes on off to the side from where it is, and the other, drawn at once, comes in beside it. */
   const leave = (way: 1 | -1, then: () => void) => {
     busy = true;
-    aside(-way * scrub.slide.clientWidth, true);
-    setTimeout(() => {
-      scrub.leaving(way);
-      aside(0, false);
-      then();
-    }, 180);
+    const from = shift;
+    carriedOff(scrub.slide, from, way);
+    scrub.leaving(way, from);
+    aside(0, false);
+    then();
   };
   const into = (k: number) => {
     pos = k;
@@ -163,8 +196,9 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
         }
         place(false);
       } else if (lock === "across") {
-        across = dx;
-        aside(can(-dx) ? dx : dx * 0.3, false);
+        // From where it began to go aside, so it does not jump as it starts.
+        across = dx - Math.sign(dx) * 8;
+        aside(can(-across) ? across : across * 0.3, false);
       }
     };
     const up = (e: PointerEvent) => {
@@ -179,7 +213,7 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
       } else if (lock === "across") {
         // To the left goes in, to the right back out, as pages are pushed and popped.
         const way = across < 0 ? 1 : -1;
-        if (e.type === "pointerup" && Math.abs(across) > GO && can(way)) {
+        if (e.type === "pointerup" && Math.abs(across) > GO - 8 && can(way)) {
           if (way > 0) leave(1, rows[pointed]!.go);
           else leave(-1, back!);
         } else aside(0, true);

@@ -3703,6 +3703,14 @@ Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emu
 - The dulled picture is the scene as drawn without the scene's own effects on it, and a light (a glow, which adds) is dulled less to the eye than a body.
 - Checked in a headless browser emulating a phone: Garden, the wheel's flower in the list (the sky dulled), Transform opened (alone), In scene (whole), a touch on the dulled sky (chosen). Not tried on a real phone.
 
+### Step 285: a level goes aside and the next comes in as one move (the owner: "the swipe navigation isn't smooth. It springs then transitions rather then it swiping")
+
+Between levels the drawer's body slid off for 180 ms, was drawn again, then slid in for 180 ms more, fading both ways: two moves with a stop between, and a jump of 8 px as the drag was told from a scroll.
+
+- **One move** (`carriedOff` and `arrive` in `web/ui/layers-panel.ts`): let go, the level is kept as a picture of itself where the finger left it and sent the rest of the way off, while the next, drawn at once, comes in beside it from the other side, the two edge to edge, in 220 ms. The list's drag (`leave`), a touch on a row and the bar's own swipe (`web/ui/focus.ts`) all go this way.
+- **Under the finger from where it began**: the 8 px that tell a drag across from a scroll are taken off, so the level does not jump as it starts; and it no longer fades as it goes.
+- **Checked** in a headless browser as a phone, on Garden: dragged 120 px to the left on the list and let go, the level left sits at -100 px with the next at 266 px, edge to edge, and both arrive together; back out to the right the same. Not tried on a real phone. What is next is not shown beside the level while it is still held: it is drawn only once let go.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -50,7 +50,7 @@ import { oklchToHex } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
 import { beforeGone, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
-import { layerList, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
+import { arrive, carriedOff, layerList, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
 import { stacked } from "./stacking.ts";
 import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
@@ -216,10 +216,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** Where a swipe can go from here: up a level, or back to the view left. */
   const ways = () => ({ back: element.querySelector<HTMLButtonElement>(".focus-where .focus-back"), again: forward.at(-1) });
   /** The level goes aside with the finger, as the list's does (ui/layers-panel.ts): less far where there is nowhere to go. */
+  let shift = 0;
   const aside = (x: number, smooth: boolean) => {
-    body.style.transition = smooth ? "transform 0.18s ease-out, opacity 0.18s" : "none";
+    shift = x;
+    body.style.transition = smooth ? "transform 0.18s ease-out" : "none";
     body.style.transform = x === 0 ? "" : `translateX(${x}px)`;
-    body.style.opacity = x === 0 ? "" : String(Math.max(0, 1 - Math.abs(x) / body.clientWidth));
   };
   let across = false;
   element.addEventListener("touchmove", (event) => {
@@ -230,7 +231,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (!across && (Math.abs(dx) < 8 || Math.abs(dy) > Math.abs(dx))) return;
     across = true;
     const { back, again } = ways();
-    aside((dx > 0 ? back !== null : again !== undefined) ? dx : dx * 0.3, false);
+    // From where it began to go aside, so it does not jump as it starts.
+    const by = dx - Math.sign(dx) * 8;
+    aside((dx > 0 ? back !== null : again !== undefined) ? by : by * 0.3, false);
   }, { passive: true });
   element.addEventListener("touchcancel", () => {
     swipe = undefined;
@@ -247,23 +250,23 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const [dx, dy] = [touch.clientX - from.x, touch.clientY - from.y];
     const { back, again } = ways();
     if (Math.abs(dx) < (followed ? 24 : 64) || Math.abs(dy) > Math.abs(dx) / 2 || (dx > 0 ? back === null : again === undefined)) return aside(0, true);
-    // It goes off the way it was dragged, and what is next comes in from the other side.
-    aside(Math.sign(dx) * body.clientWidth, true);
-    setTimeout(() => {
-      aside(0, false);
-      arriving = dx > 0 ? -1 : 1;
-      swiping = true;
-      if (dx > 0) {
-        forward.push({ label: "", entity: hooks.scene.chosen(), to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) });
-        back!.click();
-      } else {
-        forward.pop();
-        visit(again!);
-      }
-      swiping = false;
-      // Nothing drawn took it: the next level gone to is not this swipe's.
-      arriving = undefined;
-    }, 180);
+    // One move: it goes on off the way it was dragged, from where it was let go, and what is next comes in beside it.
+    const way = dx > 0 ? -1 : 1;
+    const at = shift;
+    carriedOff(body, at, way);
+    aside(0, false);
+    arriving = { way, from: at };
+    swiping = true;
+    if (dx > 0) {
+      forward.push({ label: "", entity: hooks.scene.chosen(), to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) });
+      back!.click();
+    } else {
+      forward.pop();
+      visit(again!);
+    }
+    swiping = false;
+    // Nothing drawn took it: the next level gone to is not this swipe's.
+    arriving = undefined;
   });
   element.setAttribute("aria-label", "What is chosen, and what is on it");
   const head = el("div", "focus-head");
@@ -334,7 +337,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** The row each level's list was last on, by level; whether a list was drawn this time; and the side the level drawn next arrives from. */
   const pointedAt = new Map<string, string>();
   let listed = false;
-  let arriving: 1 | -1 | undefined;
+  let arriving: { readonly way: 1 | -1; readonly from: number } | undefined;
   let faces: { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition; readonly only: ReadonlySet<string> }[] = [];
 
   const chip = (label: string | Node, title: string, then: () => void, className = "", colour?: string): HTMLButtonElement => {
@@ -1559,7 +1562,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         return back === null ? undefined : () => back.click();
       },
       slide: body,
-      leaving: (way) => (arriving = way),
+      leaving: (way, from) => (arriving = { way, from }),
     });
   };
   /** Out of the path at `inside`: just in front of it, in what holds it. */
@@ -1801,7 +1804,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     drawLevel(definition);
     // Gone to from the list: it comes in from the side the last one did not leave by.
     if (arriving !== undefined) {
-      body.animate([{ transform: `translateX(${arriving * 100}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 180, easing: "ease-out" });
+      arrive(body, arriving.from, arriving.way);
       arriving = undefined;
     }
     // A view of the level like its others, the first of them.
