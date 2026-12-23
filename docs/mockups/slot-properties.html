@@ -54,6 +54,11 @@
   th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--faint); }
   th { color: var(--ink); }
   .notes { flex: 1 1 260px; }
+  .chain { display: flex; align-items: center; gap: 6px; padding: 8px 0 2px; font-size: 13px; color: var(--faint); }
+  .pillc { border: 1px solid var(--line); border-radius: 10px; padding: 3px 9px; color: var(--ink); background: #1c1f31; }
+  .pillc.in { border-color: #ffd27a88; } .pillc.out { border-color: var(--accent); }
+  #lowRow > b { width: 12px; } #formula { font-size: 12px !important; }
+  #worked b { color: var(--ink); font-weight: 600; } #worked .u { color: #ffd27a; } #worked .h { color: var(--accent); }
   .try li b { color: var(--ink); }
 </style>
 </head>
@@ -99,14 +104,19 @@
 <div class="stage">
   <div class="phone">
     <div class="canvas"><svg id="bars" viewBox="0 0 330 236"></svg></div>
-    <div class="drawer" style="height:300px">
+    <div class="drawer" style="height:400px">
       <div class="trail"><span>Scene 1 › </span><span>row ×<i id="n" style="font-style:normal">12</i></span> › <b>all slots</b></div>
       <div class="tabs"><button aria-selected="false">Holds</button><button aria-selected="true">Slot</button><button aria-selected="false">Appearance</button></div>
+      <div class="value"><b>height</b><div class="seg" id="mode"></div></div>
+      <div id="worksBox">
+        <div class="chain"><span class="pillc in">slot's place <b>u</b></span><span>›</span><span class="pillc">formula</span><span>›</span><span class="pillc out">height</span></div>
+        <div class="value" id="lowRow"><b>=</b><input id="formula" spellcheck="false" autocapitalize="off" style="flex:1;min-width:0;background:#0a0b12;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:13px ui-monospace,Menlo,monospace"></div>
+        <svg id="plot" viewBox="0 0 300 92" style="width:100%;display:block;margin:8px 0 2px"></svg>
+        <div id="worked" style="font:12.5px/1.7 ui-monospace,Menlo,monospace;color:var(--faint);padding:4px 0 8px;border-bottom:1px solid var(--line)"></div>
+        <div class="value" id="curveRow"><b>presets</b><div class="seg" id="curve"></div></div>
+      </div>
       <div class="value"><b>how many</b><div class="seg" id="count"></div></div>
       <div class="value"><b>holds</b><div class="seg" id="holds"></div><span class="from">every slot</span></div>
-      <div class="value"><b>height</b><div class="seg" id="mode"></div></div>
-      <div class="value" id="curveRow"><b>presets</b><div class="seg" id="curve"></div></div>
-      <div class="value" id="lowRow"><b>= </b><input id="formula" spellcheck="false" autocapitalize="off" style="flex:1;min-width:0;background:#0a0b12;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:13px ui-monospace,Menlo,monospace"></div>
       <div class="value"><b>played</b><div class="seg" id="who"></div></div>
     </div>
   </div>
@@ -114,6 +124,7 @@
     <h2>Try it</h2>
     <ul class="try">
       <li><b>Fill once.</b> "holds" puts one shape in every slot. Change how many and the new slots have it too.</li>
+      <li><b>See it computed.</b> Tap a bar. The graph is the formula drawn across the row, one dot a slot, the tapped slot's dot lit. Under it is that slot's sum, a line at a time: its numbers put in, then worked out to its height.</li>
       <li><b>Height by position.</b> Switch height from "one value" to "by position". The value is then a formula over the slot's own numbers, and you can type in it: <b>u</b> is its place from 0 to 1, <b>i</b> its index, <b>n</b> how many, <b>room.h</b> the height of its room. Try <b>room.h * u ^ 2</b> or <b>room.h * (0.3 + 0.7 * abs(sin(u * 9)))</b>.</li>
       <li><b>Presets are only formulas.</b> ramp, arch, wave and scattered fill the field in. They are library entries, written in the same formulas, and one of your own could be saved beside them.</li>
       <li><b>Played.</b> Tap the bars. "random" lights a few others each time; "touched" only the one under the finger.</li>
@@ -269,7 +280,45 @@ function draw() {
 
 // Bars: a value by position.
 const CURVES = { ramp: "room.h * mix(0.2, 1, u)", arch: "room.h * mix(0.2, 1, sin(u * pi))", wave: "room.h * mix(0.2, 1, 0.5 - 0.5 * cos(u * 4 * pi))", scattered: "room.h * mix(0.2, 1, hash(i))" };
-const bar = { n: 12, holds: "bar", mode: "by position", curve: "arch", formula: CURVES.arch, who: "random", lit: [] };
+const bar = { n: 12, holds: "bar", mode: "by position", curve: "arch", formula: CURVES.arch, who: "random", lit: [], at: 3 };
+const fmt = (x) => String(Math.round(x * 100) / 100);
+/** A slot's sum, a line at a time: the names replaced by its numbers, then each innermost call or bracket worked out. */
+function workedOut(u, i, n) {
+  const lines = [];
+  let text = bar.formula.replace(/room\.h/g, "180").replace(/\bpi\b/g, fmt(Math.PI)).replace(/\btau\b/g, fmt(2 * Math.PI)).replace(/\bu\b/g, `<span class="u">${fmt(u)}</span>`).replace(/\bi\b/g, String(i)).replace(/\bn\b/g, String(n));
+  lines.push(text);
+  let plain = text.replace(/<[^>]+>/g, "");
+  for (let k = 0; k < 6; k++) {
+    const inner = /([a-z]+)?\(([^()]*)\)/.exec(plain);
+    if (inner === null) break;
+    let value;
+    try { value = Function(...Object.keys(NAMES), `"use strict"; return (${(inner[1] ?? "") + "(" + inner[2].replace(/\^/g, "**") + ")"});`)(...Object.values(NAMES)); } catch { break; }
+    if (!Number.isFinite(value)) break;
+    plain = plain.slice(0, inner.index) + fmt(value) + plain.slice(inner.index + inner[0].length);
+    lines.push(plain);
+  }
+  return lines;
+}
+function drawPlot() {
+  const NS = "http://www.w3.org/2000/svg", s = $("plot"); s.innerHTML = "";
+  const add = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; s.append(e); return e; };
+  const X = (u) => 24 + u * 268, Y = (h) => 74 - (Math.max(0, Math.min(180, h)) / 180) * 64;
+  add("path", { d: "M24 10V74H292", fill: "none", stroke: "#343753" });
+  add("text", { x: 2, y: 14, fill: "#8b8ea6", "font-size": 9 }, "room.h");
+  add("text", { x: 14, y: 78, fill: "#8b8ea6", "font-size": 9 }, "0");
+  add("text", { x: 24, y: 89, fill: "#ffd27a", "font-size": 9 }, "u = 0");
+  add("text", { x: 272, y: 89, fill: "#ffd27a", "font-size": 9 }, "u = 1");
+  let d = "";
+  for (let k = 0; k <= 100; k++) { const u = k / 100, h = heightOf(u, u * (bar.n - 1), bar.n); if (Number.isFinite(h)) d += `${d === "" ? "M" : "L"}${X(u).toFixed(1)} ${Y(h).toFixed(1)}`; }
+  add("path", { d, fill: "none", stroke: "#7f95ff", "stroke-width": 1.4, "stroke-opacity": 0.7 });
+  for (let i = 0; i < bar.n; i++) {
+    const u = bar.n === 1 ? 0.5 : i / (bar.n - 1), h = heightOf(u, i, bar.n);
+    if (!Number.isFinite(h)) continue;
+    const on = i === bar.at;
+    if (on) add("path", { d: `M${X(u)} 74V${Y(h)}H24`, fill: "none", stroke: "#ffd27a", "stroke-dasharray": "2 3" });
+    add("circle", { cx: X(u), cy: Y(h), r: on ? 4.5 : 2.6, fill: on ? "#ffd27a" : "#a8c8ff" });
+  }
+}
 // The mockup's own reading of a formula: the app's are parsed into data, never run as code.
 const NAMES = { sin: Math.sin, cos: Math.cos, abs: Math.abs, sqrt: Math.sqrt, min: Math.min, max: Math.max, pi: Math.PI, tau: 2 * Math.PI, mix: (a, b, t) => a + (b - a) * t, hash: (x) => ((Math.sin(x * 127.1 + 3) * 43758.5453) % 1 + 1) % 1 };
 function heightOf(u, i, n) {
@@ -292,8 +341,9 @@ function drawBars() {
     for (const [k, v] of Object.entries({ x, y: 28, width: w, height: 180, class: "room" })) room.setAttribute(k, v);
     const it = document.createElementNS(NS, bar.holds === "dot" ? "circle" : "rect");
     const look = bar.holds === "dot" ? { cx: x + w / 2, cy: 208 - h + Math.min(w, 20) / 2, r: Math.min(w, 20) / 2 - 1 } : { x: x + 2, y: 208 - h, width: w - 4, height: h, rx: 2 };
-    for (const [k, v] of Object.entries({ ...look, fill: lit ? "#ffd27a" : "#a8c8ff" })) it.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ ...look, fill: lit ? "#ffd27a" : "#a8c8ff", ...(i === bar.at && bar.mode === "by position" ? { stroke: "#ffd27a", "stroke-width": 2 } : {}) })) it.setAttribute(k, v);
     room.onclick = () => {
+      bar.at = i;
       bar.lit = bar.who === "touched" ? [i] : [...Array(bar.n).keys()].filter(() => Math.random() < 0.3);
       drawBars(); setTimeout(() => { bar.lit = []; drawBars(); }, 350);
     };
@@ -307,7 +357,11 @@ function drawBars() {
   if (document.activeElement !== field) field.value = bar.formula;
   field.style.borderColor = bar.mode === "by position" && !Number.isFinite(heightOf(0.5, 1, bar.n)) ? "#ff7a6b" : "";
   field.oninput = () => { bar.formula = field.value; drawBars(); };
-  $("curveRow").style.display = $("lowRow").style.display = bar.mode === "by position" ? "" : "none";
+  $("worksBox").style.display = bar.mode === "by position" ? "" : "none";
+  bar.at = Math.min(bar.at, bar.n - 1);
+  drawPlot();
+  const ua = bar.n === 1 ? 0.5 : bar.at / (bar.n - 1), lines = workedOut(ua, bar.at, bar.n), last = heightOf(ua, bar.at, bar.n);
+  $("worked").innerHTML = `<b>slot ${bar.at + 1}</b>: i = ${bar.at}, <span class="u">u = ${fmt(ua)}</span>, room.h = 180<br>` + lines.map((line) => `= ${line}`).join("<br>") + (Number.isFinite(last) ? `<br>= <b class="h">${fmt(last)}</b> high` : "");
 }
 drawBars();
 $("tool").onclick = () => { tool = !tool; if (!tool && picked.length > 1) picked = []; inShape = false; tab = "list"; draw(); };
