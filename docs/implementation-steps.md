@@ -3738,6 +3738,10 @@ What was still only in `docs/mockups/canvas-first.html`, built.
 
 Checked at phone size in a headless browser: the handles at each tab and mid-fade, the dial to 90, the pad, Multiply chosen. Not tried on a phone. Not built: a group's Layout and Played controls in the list, and the fill square on the scene.
 
+### Step 289: a thing emptied is gone from the list (the owner: "That circle is removed and yet I can navigate to it and I get nothing to target")
+
+The small circle is an entity the circle holds. Its disc removed, the entity stayed: a row in the circle's list, a level with an empty band, and nothing on the scene to touch. A scene's entities cannot be removed while it runs, so one held by another with no shape, no group and nothing under it is no longer listed (`holdsNothing`, `cardsUnder` in `web/main.ts`), and removing the last shape of one goes up to what holds it (`web/ui/focus.ts`). It is kept in the scene's data, so Undo brings it back, listed again at once. Checked at phone size in a headless browser on the Circle scene; not tried on a phone. Not built: removing an entity from the scene's data, and a bin on an entity's row.
+
 ## Not built yet, or open
 
 | Item | Status |

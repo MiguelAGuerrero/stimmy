@@ -2771,8 +2771,18 @@ function cardsUnder(parent: string | undefined): EntityCard[] {
   const copy = parent === undefined ? undefined : world.copies[parent];
   const parents: readonly (string | undefined)[] = copy === undefined ? [parent] : world.groups[copy.group]!.copies;
   return Object.entries(world.entities)
-    .filter(([name, live]) => name !== world.root && parents.includes(live.parent) && (world.copies[name]?.lane ?? 0) === 0)
+    .filter(([name, live]) => name !== world.root && parents.includes(live.parent) && (world.copies[name]?.lane ?? 0) === 0 && !holdsNothing(name))
     .map(([name]) => cardOf(name));
+}
+/**
+ * A thing held by another, with every shape of its own removed and nothing under it: there is nothing of it to see,
+ * touch or go into, so it is not listed. It is kept, so that undoing the removal brings it back.
+ */
+function holdsNothing(name: string): boolean {
+  const live = world.entities[name]!;
+  if (live.parent === undefined) return false;
+  const { components, arrangements } = live.definition;
+  return Object.keys(components ?? {}).length === 0 && Object.keys(arrangements ?? {}).length === 0 && !Object.values(world.entities).some((other) => other.parent === name);
 }
 /** The racks of the chosen entity that remember `event`, looking back a while; its states look back on taps. */
 const rememberingOn = (event: Remembered): [string, BehaviourUse][] =>
@@ -3705,6 +3715,8 @@ function undo(entity: string, before: { readonly definition: EntityDefinition; r
   if (world.entities[entity] === undefined) return;
   try {
     rebuild(entity, { definition: before.definition, racks: [...before.racks] });
+    // One emptied is listed again by what holds it, which may be what is open now.
+    if (entity !== selected) focusBar?.refresh();
   } catch (error) {
     say(error instanceof Error ? error.message : String(error));
   }

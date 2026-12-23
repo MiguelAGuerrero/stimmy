@@ -1658,8 +1658,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         ...(card.standing === true ? {} : { remove: () => {
           if (at.in !== undefined) return void takeOff(at);
           const refused = hooks.remove(at.key, beforeGone(hooks.definition(), at, hooks.registry));
-          if (refused !== undefined) status.textContent = refused;
-          else draw();
+          if (refused !== undefined) return void (status.textContent = refused);
+          // With its last shape gone, a thing held by another is gone from that one's list: up to it, not left in an empty level.
+          const left = hooks.definition();
+          const above = hooks.scene.down(hooks.scene.chosen()).at(-2);
+          if (above !== undefined && Object.keys(left.components ?? {}).length === 0 && Object.keys(left.arrangements ?? {}).length === 0 && hooks.scene.under(hooks.scene.chosen()).length === 0) return visit({ entity: above.name });
+          draw();
         } }),
         face: filter ? icon("adjust") : card.standing === true || use !== undefined && kindOf(use).heard === true ? card.face : pictureOf(id, mineOf(definition, at)),
         ...(level !== undefined && isLevel(madeAt(definition.arrangements![level.group]!, level.inner)) ? { holds: true, ...(holdsLayers(definition, level) ? { within: listOf(level) } : {}) } : to.at === "part" && contentsOf(chosen, to.component).length > 0 ? { holds: true } : {}),
