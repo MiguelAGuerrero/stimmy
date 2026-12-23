@@ -24,7 +24,7 @@ test("every property of a kind says its section; place is Transform, colour is A
       if (spec.heard === true) assert.equal(property.section, "sound", `${kind}.${key}`);
     }
   }
-  for (const property of Object.values(LIBRARY.place ?? {})) assert.equal(property.section, "transform");
+  for (const [key, property] of Object.entries(LIBRARY.place ?? {})) assert.equal(property.section, key === "opacity" ? "appearance" : "transform");
 });
 
 test("components become folders in the order they hang, their lanes in sections in the Inspector's order", () => {

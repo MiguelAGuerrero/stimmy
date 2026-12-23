@@ -50,6 +50,7 @@ Today every shape is one instance of one mesh, drawn in one call straight to the
 - **No effects: nothing changes.** The same one call, at no extra cost.
 - **Effects on the root:** the same call into a picture off screen, then one pass or more per effect, then the screen.
 - **Effects inside the scene:** the carrier's shapes are drawn into a picture of their own, clear where nothing is drawn, transformed, then placed as **one item** at the carrier's layer. Nothing outside can sit between its parts, as with a group in Photoshop or a filter in CSS. The shapes before and after it become separate calls.
+  - **As built (step 240):** components, groups and paths are drawn as pictures of their own where they are blended or faded (`docs/layers-plan.md`); effects on part of a scene can be done to those, and are not yet.
 
 Rules this needs:
 

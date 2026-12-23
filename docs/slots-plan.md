@@ -75,7 +75,7 @@ A layout that is not one path (something in the middle and others around it, a f
 
 Each becomes a template whose slots are filled, by default, with what it holds today: Sunflower's `seed`, Mandala's `spokes`, `petals`, `stars` and heart. Scenes that use one look the same, and its slots can now be swapped.
 
-**As built** (step 239): the slots are named for one of what they hold (`seed`, `spoke`, `petal`, `star`, `heart`, `ring`, `dot`, `tile`, a tunnel's `shape`). What fills one is fitted to the size of what was there; emptied, the slot draws its own shape again.
+**As built** (step 241): the slots are named for one of what they hold (`seed`, `spoke`, `petal`, `star`, `heart`, `ring`, `dot`, `tile`, a tunnel's `shape`). What fills one is fitted to the size of what was there; emptied, the slot draws its own shape again.
 
 ## Steps, least first
 

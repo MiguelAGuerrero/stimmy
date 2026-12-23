@@ -24,6 +24,7 @@ export const FOUNTAIN = {
     // A large faint ring so a tap anywhere near counts as a tap on the fountain.
     reach: { kind: "ring", properties: { radius: { rest: 220 }, alpha: { rest: 0.04 }, ...colour("fill", 0.6, 0.02, 260) } },
   },
+  order: ["reach", "nozzle"],
   properties: {},
   nodes: {
     // How many sparks a second: 3, plus 50 × the pour (held at 0 or more), plus 80 × the burst.

@@ -7,8 +7,6 @@
 //           its colour and four numbers of its own
 //   shade   its colour at a point, from that row, in the one shader every
 //           kind shares
-//   layer   where it is drawn among the others: higher is drawn later, over
-//           what is beneath. A component may set its own (`layer`)
 //
 // Every shape is a signed distance field in CSS pixels, on a square just large
 // enough for it. Colours are premultiplied: a body (a disc, a polygon) gives
@@ -28,7 +26,7 @@ import type { Node } from "three/webgpu";
  * The floats in one instance's row: where (x, y up, extent, kind), colour
  * (OKLCH l, c, h, and alpha: converted in the shader, colour-node.ts), four
  * of the kind's own, and its frame (its stretch, its turn's cosine and sine,
- * and one spare), which `packFrame` writes for every kind.
+ * and how it is laid down, `laidAs`), which `packFrame` writes for every kind.
  */
 export const ROW = 16;
 
@@ -50,8 +48,6 @@ export interface Corner {
 }
 
 export interface ShapeKind {
-  /** Where it is drawn among the others, unless its component says. */
-  readonly layer: number;
   /**
    * Write its row at `o` in `out`: x and y (scene pixels, y down: the row
    * holds y up), the extent of its square from its centre, colour and alpha,
@@ -84,8 +80,14 @@ export function packFrame(values: Values, out: Float32Array, o: number): void {
   out[o + 12] = stretch;
   out[o + 13] = Math.cos(turn);
   out[o + 14] = Math.sin(turn);
-  out[o + 15] = 0;
+  out[o + 15] = laidAs(0, 1);
 }
+
+/** How a shape meets what is beneath it: as its kind does, as light whatever it is, or covering, a light by how bright it is. */
+export type Cover = 0 | 1 | 2;
+export const [AS_IT_IS, ADDS, COVERS] = [0, 1, 2] as const;
+/** A row's last float: how it covers, and its opacity (0 to 1). */
+export const laidAs = (cover: Cover, opacity: number): number => cover * 2 + opacity;
 
 /**
  * An angle wrapped into one turn, [0, `turn`): angles that only grow (a
@@ -128,7 +130,6 @@ const apart = (off: Num, p: Node<"vec2">, stretch: Num, lean: Num = float(0)): N
 
 /** A filled circle with a soft edge. Own: radius. */
 const disc: ShapeKind = {
-  layer: 2,
   pack(values, x, y, out, o) {
     head(out, o, x, y, values.radius! + 2, values, 1);
     out[o + 8] = values.radius!;
@@ -146,7 +147,6 @@ const disc: ShapeKind = {
  * Own: radius, spread; its alpha is its strength.
  */
 const glow: ShapeKind = {
-  layer: 3,
   pack(values, x, y, out, o) {
     // It fades to nothing within about nine spreads of its radius.
     head(out, o, x, y, values.radius! + values.spread! * 9.3, values, Math.min(1, Math.max(0, values.strength!)));
@@ -164,7 +164,6 @@ const glow: ShapeKind = {
 
 /** A thin glowing outline: a 2 px line plus a soft glow, faded by alpha. Own: radius. */
 const ring: ShapeKind = {
-  layer: 1,
   pack(values, x, y, out, o) {
     head(out, o, x, y, values.radius! + 60, values, values.alpha!);
     out[o + 8] = values.radius!;
@@ -184,7 +183,6 @@ const ring: ShapeKind = {
  * which is all a soft 1 px edge needs. Own: radius, sides, star.
  */
 const polygon: ShapeKind = {
-  layer: 2,
   pack(values, x, y, out, o) {
     head(out, o, x, y, values.radius! + 2, values, values.alpha!);
     out[o + 8] = values.radius!;
@@ -232,7 +230,6 @@ const polygon: ShapeKind = {
  * centred on its middle, and reaches to where the glow is too faint to see. Own: length, width.
  */
 const line: ShapeKind = {
-  layer: 1,
   pack(values, x, y, out, o) {
     const turn = ((values.angle ?? 0) * Math.PI) / 180;
     const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
@@ -260,7 +257,6 @@ const line: ShapeKind = {
  * Own: radius over the peak, points, pinch, round.
  */
 const form: ShapeKind = {
-  layer: 2,
   pack(values, x, y, out, o) {
     const points = Math.min(24, Math.max(0, Math.round(values.points!)));
     const pinch = Math.max(0.2, values.pinch!);
@@ -316,7 +312,6 @@ function eased(kind: Num, t: Num): Num {
  * crossed and no nearer than that corner. Own: radius.
  */
 const free: ShapeKind = {
-  layer: 2,
   pack(values, x, y, out, o) {
     const count = cornerCount(values.corners!);
     const stretch = Math.max(0.01, values.stretch ?? 1);

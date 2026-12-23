@@ -4,8 +4,11 @@
 // built-in ones (scene.ts, scenes/*.ts), kept in localStorage under one key;
 // its name in the address and the scene menu is "mine-<n>".
 
-import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
+import { LIBRARY } from "../../src/library/index.ts";
+import type { Arrangement, EntityDefinition, RackDefinition, Registry, SceneDefinition } from "../../src/scene/index.ts";
+import type { KitPad } from "../sources/kits.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
+import { sceneAsDrawn } from "./listed.ts";
 import { withoutPresets } from "./plain.ts";
 
 export interface MineEntry {
@@ -13,6 +16,10 @@ export interface MineEntry {
   readonly scene: SceneDefinition;
   /** When it was last changed, in ms since 1970. */
   readonly changed: number;
+  /** Kept since the list has been the order things are drawn in (listed.ts). */
+  readonly listed?: true;
+  /** Its own sounds (sounds.ts). Missing in scenes kept before step 239: never given any. */
+  readonly sounds?: readonly KitPad[];
 }
 
 const KEY = "stimmy.mine";
@@ -29,6 +36,7 @@ export const isMine = (name: string): boolean => /^mine-\d+$/.test(name);
  *   energy, heat, build    built into every scene until step 212 (plain.ts)
  *   the hit called beat    called tap since step 212
  *   no drag among the inputs   the defaults since step 218
+ *   an entry not `listed`  drawn by kind until step 240, its order written out (listed.ts)
  *   a pulse's height fed by its own beat   the beat's strength is heard on its own since step 216
  */
 export function broughtForward<T>(value: T): T {
@@ -64,12 +72,19 @@ export function plainly(scene: SceneDefinition): SceneDefinition {
   return { ...scene, entities: Object.fromEntries(Object.entries(scene.entities).map(([name, placement]) => [name, withoutPresets(placement)])) };
 }
 
+/** The library with the components kept on this device, as they are written: what a scene made before layers may use. (web/parts.ts reads with this file, so not from there.) */
+function withParts(): Registry {
+  const parts = JSON.parse(localStorage.getItem("stimmy.components") ?? "{}") as Record<string, { readonly makes: Arrangement; readonly racks: Record<string, RackDefinition> }> | null;
+  return { ...LIBRARY, entries: { ...LIBRARY.entries, ...Object.fromEntries(Object.entries(parts ?? {}).map(([key, { makes, racks }]) => [key, { group: "component" as const, about: "", makes, racks }])) } };
+}
+
 /** The person's scenes, by name, oldest first; none if storage is refused or what it holds cannot be read. */
 export function mineScenes(): Record<string, MineEntry> {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return {};
-    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, scene: rooted(plainly(broughtForward(entry.scene))) }]));
+    const registry = withParts();
+    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, listed: true, scene: ((scene) => (entry.listed === true ? scene : sceneAsDrawn(scene, registry)))(rooted(plainly(broughtForward(entry.scene)))) }]));
   } catch {
     return {};
   }
@@ -121,7 +136,7 @@ export function newMine(): string {
   const labels = new Set(Object.values(all).map((entry) => entry.label));
   let k = 1;
   while (labels.has(`Scene ${k}`)) k++;
-  keep({ ...all, [`mine-${n}`]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now() } });
+  keep({ ...all, [`mine-${n}`]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now(), sounds: [], listed: true } });
   return `mine-${n}`;
 }
 
@@ -130,11 +145,18 @@ export function saveMine(name: string, scene: SceneDefinition): string | undefin
   const all = mineScenes();
   const was = all[name];
   try {
-    keep({ ...all, [name]: { label: was?.label ?? name, scene, changed: Date.now() } });
+    keep({ ...all, [name]: { ...was, label: was?.label ?? name, scene, changed: Date.now(), listed: true } });
     return undefined;
   } catch (error) {
     return `not saved: ${error instanceof Error ? error.message : String(error)}`;
   }
+}
+
+/** Keep the scene `name`'s own sounds (sounds.ts). Throws where storage is full or refused. */
+export function saveMineSounds(name: string, sounds: readonly KitPad[]): void {
+  const all = mineScenes();
+  const was = all[name];
+  if (was !== undefined) keep({ ...all, [name]: { ...was, sounds, changed: Date.now() } });
 }
 
 /** Call the scene `name` `label`. */

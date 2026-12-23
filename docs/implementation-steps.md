@@ -3327,7 +3327,31 @@ Checked: type check, tests, build. In Chromium on an emulated iPhone 13, by touc
 
 Still open: what is in a room keeps its size as the room is moved by a link, so the curtain's halves slide apart rather than bunch up; who answers a group nested in another is set before it is put there.
 
-### Step 239: compositions as templates (the owner: "Compositions were supposed to be templates to fill in with slots, but they're hard-coded preset geometries, which was not my intent")
+### Step 239: each scene's own sounds (the owner: "scenes define their own sound assets, so that way I can work with a set of sounds that I want to be a part of the experience, but I can just import from the library of sounds that I already have")
+
+- **This scene**, first in the kit picker, in the Sounds panel and on the pad: the sounds that are part of the scene, in the pad's order (`web/scenes/sounds.ts`). A scene that was given any opens with them. A new scene starts with none; a scene never given any keeps what was loaded, as before.
+- **Library**, beside it: every sound of the person's and all twelve presets, each to hear and to tick into the scene; a preset not made yet is made then, with its starter. A kit's settings list them the same way.
+- A sound imported or made while This scene is loaded joins it. ✕ there takes a sound out of the scene, with Undo, and leaves it in the library; ✕ in Your sounds deletes it, and says which scenes it goes from.
+- While This scene is loaded, the tray under the scene and the slices in Mix offer its sounds only. A link to another sound goes on working.
+- **By reference**, as a kit's: one sound can be in many scenes, and an edit to it is heard in all. A scene of one's own keeps its set with it, through Delete and Undo; a built-in one's is kept by its name.
+- A kit or a view of the library can still be loaded over a scene's sounds, and stays over a reload; picking the scene again brings its own back. A kit no longer follows to a scene with sounds of its own.
+
+Not yet: a scene's tempo, and sounds that start as it opens (kits have both); a component being edited has no sounds of its own.
+
+Checked: type check, 787 tests (four new), build. In Chromium on an emulated iPhone 13: a new scene filled from the library, with a preset made on the way, and by an import; reordered, taken out and undone, played; away and back; a kit and Your sounds loaded over it, a reload, a sound deleted; the same on Circle. A glance on a desktop. Not tried on a real phone.
+
+### Step 240: layers and blend modes (the owner: "we should have a robust layering system, so composition and blending techniques can be applied, like contrast, exclusion, like the stuff you would see like in digital drawing software"; "Build it, on any component")
+
+`docs/layers-plan.md`, steps 1 to 3.
+
+- **What is listed in front is in front.** Shapes were drawn by kind, lines behind bodies behind glows, whatever the list said. Now an entity's list is the order (`order`, `src/scene/layers.ts`), and a thing is drawn whole with what is nested in it. Its cards are one column, front first, each dragged by a grip or moved with the arrow keys (`web/ui/stacking.ts`). The built-in scenes were listed again to look as they did: drawn both ways, at most 0.6% of lit pixels differ, seven of eleven not at all. Scenes and components kept on the device are converted as they are read (`web/scenes/listed.ts`), once.
+- **Opacity**, on every shape, group and path, linked like any property. A group fades as one picture, so its copies do not show through each other.
+- **Blend**, 18 modes in photo editors' families (`src/library/blends.ts`), and Pass through for what holds others. Checked in a browser against each mode's formula, on WebGL and WebGPU: within 0.7 of 255.
+- **The Blend section**: the scene in each mode, live, in small, and opacity. Opening it shows the part in its scene.
+- **Nothing blended costs what it did:** one mesh in one call.
+- **A group saved as a component was moved by its own offset twice**; its place now stays with its use alone.
+
+### Step 241: compositions as templates (the owner: "Compositions were supposed to be templates to fill in with slots, but they're hard-coded preset geometries, which was not my intent")
 
 Each composition (sunflower, mandala, bloom, tunnel, constellation, rose, tiles) names what it holds as slots, drawn as before until they are filled: a mandala's spoke, petal, star and heart. What fills one, a shape, a layout, a component or another composition, is as large as what was there, and takes the colour it is handed unless it has its own. Emptied, a slot shows its own shape again. Put inside offers them too. A slot not yet filled is a dashed card with the shape it draws (`standsIn`).
 
@@ -3341,6 +3365,7 @@ Checked: every composition makes exactly what it made before, component by compo
 |---|---|
 | A span of drags; a span kept as a pattern of its own and used on other sounds | Not started (spans of taps, holds and build-ups are step 220) |
 | Picture effects: kaleidoscope, trails, bloom, on a component, a group, an entity or the scene (docs/effects-plan.md) | The kaleidoscope on a whole scene built (step 182), and added to scenes of one's own (step 183). Trails and bloom (step 184). Not yet: effects on less than the scene |
+| Layers: clip to the one beneath, masks, an adjustment layer (contrast, a grade), a blend on a whole entity, copies blended in one call (docs/layers-plan.md) | Not started. The 64 reads a frame wait for a phone's measured time |
 | Sampling module (streams, windows, features) | Not built. Inputs are raw slider and button values |
 | Events module | Built: rules over flags with carried values (`src/scene/events.ts`); routes that spawn template instances or give inputs on the next step (`src/scene/routes.ts`, step 29). Not yet: passed-through events from streams |
 | Instances and pools | Templates with pools, spawned by routes (step 29), placed under their spawner (step 30), drawn one shape each (step 31) |

@@ -14,6 +14,7 @@
 //   arrange.ts    arrangements: copies placed by formulas; library entries
 //   component.ts  components of one's own: put in place of their uses, with their motions
 //   reach.ts      which of a group's copies hear an input, and when
+//   layers.ts     an entity's components in the order they are drawn, each whole
 
 export * from "./rack.ts";
 export * from "./entity.ts";
@@ -28,4 +29,5 @@ export * from "./arrange.ts";
 export * from "./component.ts";
 export * from "./flex.ts";
 export * from "./reach.ts";
+export * from "./layers.ts";
 export type { Live, Val } from "./live.ts";

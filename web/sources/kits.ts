@@ -7,6 +7,9 @@
 // the synthesizer's preset names, and baked into sounds the first time one is
 // loaded; changing one saves a copy, and the starter stays as it came.
 //
+// A scene has sounds of its own too (step 239, web/scenes/sounds.ts): a pad as
+// a kit's is, filled from the library, which the scene opens with.
+//
 // Pure: no storage, no audio. The Sounds panel keeps kits (web/ui/kits.ts).
 
 /** One sound on a kit's pad. */
@@ -54,6 +57,8 @@ export const clampTempo = (bpm: number) => Math.round(Math.min(TEMPO.max, Math.m
 
 /** The person's own sounds, loaded in place of a kit. Not a kit's id: those are UUIDs. */
 export const MINE = "mine";
+/** The scene's own sounds, loaded in place of a kit. */
+export const SCENE = "scene";
 
 /**
  * The sounds that came with the app: those the starters were baked into. Any
@@ -76,6 +81,19 @@ export function padSounds(view: Kit | typeof MINE | undefined, sounds: readonly 
 
 /** The kits a sound is in, in the kits' order. */
 export const kitsWith = (kits: readonly Kit[], sound: string): Kit[] => kits.filter((kit) => kit.pad.some((entry) => entry.sound === sound));
+
+/**
+ * `pad` with `sound` moved `by` places among those on this device (`here`);
+ * the rest, deleted but perhaps brought back, are kept at its end.
+ */
+export function movedAmong(pad: readonly KitPad[], here: ReadonlySet<string>, sound: string, by: number): KitPad[] {
+  const shown = pad.filter((entry) => here.has(entry.sound));
+  const from = shown.findIndex((entry) => entry.sound === sound);
+  if (from < 0) return [...pad];
+  const [entry] = shown.splice(from, 1);
+  shown.splice(Math.min(shown.length, Math.max(0, from + by)), 0, entry!);
+  return [...shown, ...pad.filter((entry) => !here.has(entry.sound))];
+}
 
 /** `kit` with `sound` added at the end of its pad; the same kit if it is there already. */
 export function withSound(kit: Kit, sound: string): Kit {
@@ -132,19 +150,27 @@ export function listed(kits: readonly Kit[]): { yours: Kit[]; starters: (Kit | S
   return { yours, starters };
 }
 
-/** A kit read from storage, made safe: its fields typed and in range, its pad without repeats. */
-export function checkKit(stored: unknown): Kit | undefined {
-  if (typeof stored !== "object" || stored === null) return undefined;
-  const it = stored as Record<string, unknown>;
-  if (typeof it.id !== "string" || typeof it.name !== "string" || typeof it.scene !== "string" || !Array.isArray(it.pad)) return undefined;
+/** A pad read from storage, made safe: its fields typed, without repeats. Undefined if it is not one. */
+export function checkPad(stored: unknown): KitPad[] | undefined {
+  if (!Array.isArray(stored)) return undefined;
   const seen = new Set<string>();
   const pad: KitPad[] = [];
-  for (const entry of it.pad as unknown[]) {
+  for (const entry of stored as unknown[]) {
     const sound = (entry as { sound?: unknown } | null)?.sound;
     if (typeof sound !== "string" || seen.has(sound)) continue;
     seen.add(sound);
     pad.push((entry as { starts?: unknown }).starts === true ? { sound, starts: true } : { sound });
   }
+  return pad;
+}
+
+/** A kit read from storage, made safe: its fields typed and in range, its pad without repeats. */
+export function checkKit(stored: unknown): Kit | undefined {
+  if (typeof stored !== "object" || stored === null) return undefined;
+  const it = stored as Record<string, unknown>;
+  if (typeof it.id !== "string" || typeof it.name !== "string" || typeof it.scene !== "string") return undefined;
+  const pad = checkPad(it.pad);
+  if (pad === undefined) return undefined;
   return {
     id: it.id,
     name: it.name,

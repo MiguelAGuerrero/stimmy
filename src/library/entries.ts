@@ -409,7 +409,7 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
         spokes: {
           count: "petals * 2",
           steps: [{ use: "ring", knobs: { radius: "radius * 0.45" } }, { use: "face out", knobs: { offset: 0 } }, { set: { "fill.h": "hue + 230" } }],
-          each: { spoke: slot("spoke", { kind: "line", properties: { length: "radius * 1.7", width: 1.2, alpha: 0.5 }, layer: 1 }) },
+          each: { spoke: slot("spoke", { kind: "line", properties: { length: "radius * 1.7", width: 1.2, alpha: 0.5 } }) },
         },
         petals: {
           count: "petals",
