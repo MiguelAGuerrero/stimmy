@@ -70,7 +70,7 @@
   <div class="scene" id="scene"><svg class="stage" id="stage"></svg><div class="bubble" id="bubble" hidden></div><div class="tray" id="tray" role="toolbar" aria-label="Drivers" hidden></div></div>
   <div class="drawer" id="drawer">
     <div class="grab" id="grab"><i></i></div>
-    <div class="trail"><i>‹</i> Scene 1 <i>›</i> cells ×4 <i>›</i> <b>square 2</b></div>
+    <div class="trail" id="trail"></div>
     <div class="views" id="views" role="tablist" aria-label="Views"></div>
     <div class="body"><div class="tiles" id="tiles"></div></div>
   </div>
@@ -78,8 +78,16 @@
 </div>
 <script>
 // A shape, and the handles of one view at a time on it. The drawer is the trail and the tabs, until it is swiped up to its values.
-let S = { x: 0, y: -40, size: 120, turn: 0, scale: 1, round: 0, sides: 4, hue: 215, light: 0.8, opacity: 1, stroke: 0, shadow: 0 };
+const SHAPE = { x: 0, y: -40, size: 120, turn: 0, scale: 1, round: 0, sides: 4, hue: 215, light: 0.8, opacity: 1, stroke: 0, shadow: 0 };
+const GROUP = { x: 0, y: -10, turn: 0, scale: 1, columns: 2, rows: 2, gap: 12, cell: 64, ox: -40, oy: -40, reach: 0.6 };
+let S = SHAPE, level = "shape";
+const VIEWS = { shape: ["Transform", "Shape", "Appearance", "All"], group: ["Transform", "Layout", "Played", "States", "All"] };
+// Views with nothing to hold on the canvas open the drawer on their values.
+const NO_HANDLES = new Set(["States", "All"]);
 const ICON = {
+  Layout: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  Played: '<path d="M8 5l11 7-11 7z"/>',
+  States: '<circle cx="6" cy="12" r="3"/><circle cx="18" cy="12" r="3"/><path d="M9 12h6M13 10l2 2-2 2"/>',
   Transform: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
   Shape: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>',
   Appearance: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>',
@@ -97,7 +105,10 @@ const VALUES = {
   Shape: () => [["sides", S.sides], ["round", fmt(S.round)], ["size", fmt(S.size, 0)]],
   Appearance: () => [["fill", null], ["opacity", fmt(S.opacity)], ["stroke", fmt(S.stroke, 0)], ["shadow", fmt(S.shadow, 0)]],
 };
-VALUES.All = () => [...VALUES.Transform(), ...VALUES.Shape(), ...VALUES.Appearance()];
+VALUES.Layout = () => [["columns", Math.round(S.columns)], ["rows", Math.round(S.rows)], ["gap", fmt(S.gap, 0)]];
+VALUES.Played = () => [["who", "in reach"], ["order", "from here"], ["reach", fmt(S.reach)]];
+VALUES.States = () => [["calm", "on"], ["excited", "off"]];
+VALUES.All = () => VIEWS[level].filter((n) => n !== "All").flatMap((n) => VALUES[n]());
 
 /** The centre of the room the drawer leaves, in the stage's pixels. */
 function middle() {
@@ -116,8 +127,9 @@ const DRIVERS = {
   spins: { colour: "#7be0c3", at: (t) => (t / 4) % 1 },
   tap: { colour: "#ff7ad9", at: (t) => Math.exp(-(t - tapped) * 3) },
 };
-const RANGE = { across: 60, turn: 90, scale: 0.5, round: 0.6, size: 50, sides: 3, hue: 120, opacity: -0.7, stroke: 10, shadow: 18 };
-const links = {};
+const RANGE = { columns: 2, rows: 2, gap: 24, reach: 0.4,  across: 60, turn: 90, scale: 0.5, round: 0.6, size: 50, sides: 3, hue: 120, opacity: -0.7, stroke: 10, shadow: 18 };
+const LINKS = { shape: {}, group: {} };
+let links = LINKS.shape;
 let picked, choosing = false, dragging = false, tapped = -10;
 const key = (prop) => (prop === "across" ? "x" : prop);
 function effective() {
@@ -130,6 +142,10 @@ function effective() {
   return E;
 }
 /** A handle: dragged it changes its value, touched it is picked, and its link opens by it. */
+// The handle under a finger stays in the page while it is drawn again, or the browser loses the touch.
+let held;
+const keeper = document.body.appendChild(el("svg", { width: 0, height: 0, style: "position: absolute; visibility: hidden" }));
+function clear() { if (held !== undefined && held.parentNode !== keeper) keeper.append(held); stage.replaceChildren(); }
 function drag(target, move, prop) {
   if (prop !== undefined) target.dataset.prop = prop;
   target.addEventListener("pointerdown", (event) => {
@@ -138,11 +154,13 @@ function drag(target, move, prop) {
     try { stage.setPointerCapture(event.pointerId); } catch {}
     const from = { px: event.clientX, py: event.clientY, s: { ...S } };
     let moved = false;
+    held = target;
     dragging = true;
     const on = (e) => { if (!moved && Math.hypot(e.clientX - from.px, e.clientY - from.py) < 5) return; moved = true; move(e, from); draw(); };
     const up = () => {
       window.removeEventListener("pointermove", on); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
       dragging = false;
+      held = undefined; keeper.replaceChildren();
       if (!moved && prop !== undefined) { picked = picked === prop ? undefined : prop; choosing = false; bubble(); }
       draw();
     };
@@ -201,6 +219,73 @@ function place() {
   b.style.left = `${Math.max(6, Math.min(box.width - b.offsetWidth - 6, r.left - box.left + r.width / 2 - b.offsetWidth / 2))}px`;
   b.style.top = `${top < 6 ? r.bottom - box.top + 8 : top}px`;
 }
+function transformHandles(h, half, base, local) {
+  // Move by its body, size by a corner, turn by the knob over it.
+  const pad = half + 12;
+  h.append(el("rect", { class: "line", x: -pad, y: -pad, width: 2 * pad, height: 2 * pad }));
+  const grip = el("rect", { x: -pad, y: -pad, width: 2 * pad, height: 2 * pad, fill: "transparent", style: "cursor: move" });
+  drag(grip, (e, from) => { S.x = from.s.x + (e.clientX - from.px); S.y = from.s.y + (e.clientY - from.py); }, "across");
+  h.append(grip);
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const k = el("rect", { class: "knob", x: sx * pad - 7, y: sy * pad - 7, width: 14, height: 14, rx: 3 });
+    drag(k, (e) => { const p = local(e); S.scale = Math.max(0.3, Math.min(2.2, (Math.max(Math.abs(p.x), Math.abs(p.y)) - 12) / base)); }, "scale");
+    h.append(k);
+  }
+  h.append(el("path", { class: "line", d: `M0 ${-pad} V${-pad - 22}`, "stroke-dasharray": "3 3" }));
+  const turn = el("circle", { class: "pill", cx: 0, cy: -pad - 34, r: 14 });
+  drag(turn, (e) => { const p = local(e); S.turn = Math.round(((Math.atan2(p.py, p.px) * 180) / Math.PI + 90) / 5) * 5; }, "turn");
+  h.append(turn, el("path", { class: "glyph", d: `M-5 ${-pad - 36} a5 5 0 1 1 2 6 M-5 ${-pad - 40} v4 h4` }));
+}
+/** The group: its cells, and the handles of the view open. Layout: a pill on its side for columns, one at its foot for rows, a knob in a gap. Played: where it starts and how far it reaches. */
+function drawnGroup() {
+  const { cx, cy, box } = middle();
+  clear();
+  stage.append(el("rect", { x: 40, y: 14, width: box.width - 80, height: Math.max(40, 2 * cy - 20), fill: "#000", stroke: "#ffffff33" }));
+  const [cols, rows] = [Math.max(1, Math.min(4, Math.round(S.columns))), Math.max(1, Math.min(4, Math.round(S.rows)))];
+  const gap = Math.max(0, Math.min(40, S.gap));
+  // Kept in sight with its handles, however many it holds.
+  const k = Math.min(S.scale, (box.width - 110) / (cols * S.cell + (cols - 1) * gap), (2 * cy - 150) / (rows * S.cell + (rows - 1) * gap));
+  const [w, t] = [(cols * S.cell + (cols - 1) * gap) * k, (rows * S.cell + (rows - 1) * gap) * k];
+  const at = `translate(${cx + S.x} ${cy + S.y}) rotate(${S.turn})`;
+  const [g, h] = [el("g", { transform: at }), el("g", { transform: at })];
+  const far = Math.max(0.1, S.reach) * 220;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const [x, y] = [-w / 2 + c * (S.cell + gap) * k, -t / 2 + r * (S.cell + gap) * k];
+    const d = Math.hypot(x + (S.cell * k) / 2 - S.ox, y + (S.cell * k) / 2 - S.oy);
+    g.append(el("rect", { x, y, width: S.cell * k, height: S.cell * k, fill: "#a8c4f5", opacity: open === "Played" ? (d > far ? 0.2 : 1 - 0.6 * (d / far)) : 1 }));
+  }
+  stage.append(g, h);
+  const local = (e) => { const a = (-S.turn * Math.PI) / 180; const [px, py] = [e.clientX - box.left - cx - S.x, e.clientY - box.top - cy - S.y]; return { x: px * Math.cos(a) - py * Math.sin(a), y: px * Math.sin(a) + py * Math.cos(a), px, py }; };
+  const base = Math.max(w, t) / 2 / k;
+  if (open === "Transform") transformHandles(h, Math.max(w, t) / 2, base, local);
+  if (open === "Layout") {
+    h.append(el("rect", { class: "line", x: -w / 2 - 8, y: -t / 2 - 8, width: w + 16, height: t + 16, "stroke-dasharray": "4 4" }));
+    const side = el("rect", { class: "pill", x: w / 2 + 12, y: -22, width: 28, height: 44, rx: 14 });
+    drag(side, (e) => { const p = local(e); S.columns = Math.max(1, Math.min(4, Math.round(((p.x - 20) * 2 / k + gap) / (S.cell + gap)))); }, "columns");
+    const foot = el("rect", { class: "pill", x: -22, y: t / 2 + 12, width: 44, height: 28, rx: 14 });
+    drag(foot, (e) => { const p = local(e); S.rows = Math.max(1, Math.min(4, Math.round(((p.y - 20) * 2 / k + gap) / (S.cell + gap)))); }, "rows");
+    h.append(side, el("text", { class: "tag", x: w / 2 + 26, y: 4 }, String(cols)), foot, el("text", { class: "tag", x: 0, y: t / 2 + 30 }, String(rows)));
+    if (cols > 1) {
+      const x = -w / 2 + (S.cell + gap / 2) * k;
+      h.append(el("path", { class: "line", d: `M${x - (gap * k) / 2} ${-t / 2 - 20} H${x + (gap * k) / 2}` }));
+      const between = el("circle", { class: "knob", cx: x + (gap * k) / 2, cy: -t / 2 - 20, r: 9 });
+      drag(between, (e, from) => { S.gap = Math.max(0, Math.min(40, from.s.gap + (e.clientX - from.px) / k)); }, "gap");
+      h.append(between);
+    }
+  }
+  if (open === "Played") {
+    h.append(el("circle", { class: "line", cx: S.ox, cy: S.oy, r: far, "stroke-dasharray": "5 5" }), el("circle", { class: "line", cx: S.ox, cy: S.oy, r: far / 2, opacity: 0.4 }));
+    const from = el("circle", { class: "pill", cx: S.ox, cy: S.oy, r: 13 });
+    drag(from, (e) => { const p = local(e); S.ox = p.x; S.oy = p.y; });
+    const reach = el("circle", { class: "knob", cx: S.ox + far, cy: S.oy, r: 9 });
+    drag(reach, (e) => { const p = local(e); S.reach = Math.max(0.1, Math.min(1.2, Math.hypot(p.x - S.ox, p.y - S.oy) / 220)); }, "reach");
+    h.append(from, el("path", { class: "glyph", d: `M${S.ox - 4} ${S.oy - 5} l8 5 -8 5z` }), reach);
+  }
+  tiles();
+}
+function tiles() {
+  document.querySelector("#tiles").innerHTML = VALUES[open]().map(([n, v]) => { const l = links[n === "fill" ? "hue" : n]; return `<div class="tile"${l ? ` style="border-bottom-color:${DRIVERS[l.driver].colour}"` : ""}><small>${n}</small>${v === null ? `<i style="background:${colour()}"></i>` : `<b>${v}</b>`}${l ? `<em style="color:${DRIVERS[l.driver].colour}"><i style="background:currentColor"></i>${l.driver}</em>` : ""}</div>`; }).join("");
+}
 function draw() {
   const rest = S;
   S = effective();
@@ -208,8 +293,9 @@ function draw() {
   place();
 }
 function drawn() {
+  if (level === "group") return drawnGroup();
   const { cx, cy, box } = middle();
-  stage.replaceChildren();
+  clear();
   stage.append(el("rect", { x: 40, y: 14, width: box.width - 80, height: Math.max(40, 2 * cy - 20), fill: "#000", stroke: "#ffffff33" }));
   // The others, dulled.
   for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1]]) stage.append(el("rect", { class: "ghost", x: cx + dx * 70 - 50 + 70, y: cy + dy * 70 - 50 + 30, width: 100, height: 100 }));
@@ -224,24 +310,8 @@ function drawn() {
   const h = el("g", { transform: `translate(${cx + S.x} ${cy + S.y}) rotate(${S.turn})` });
   stage.append(h);
   const local = (e) => { const a = (-S.turn * Math.PI) / 180; const [px, py] = [e.clientX - box.left - cx - S.x, e.clientY - box.top - cy - S.y]; return { x: px * Math.cos(a) - py * Math.sin(a), y: px * Math.sin(a) + py * Math.cos(a), px, py }; };
-  if (open === "Transform" || open === "All") {
-    // Move by its body, size by a corner, turn by the knob over it.
-    const pad = half + 12;
-    h.append(el("rect", { class: "line", x: -pad, y: -pad, width: 2 * pad, height: 2 * pad }));
-    const grip = el("rect", { x: -pad, y: -pad, width: 2 * pad, height: 2 * pad, fill: "transparent", style: "cursor: move" });
-    drag(grip, (e, from) => { S.x = from.s.x + (e.clientX - from.px); S.y = from.s.y + (e.clientY - from.py); }, "across");
-    h.append(grip);
-    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const k = el("rect", { class: "knob", x: sx * pad - 7, y: sy * pad - 7, width: 14, height: 14, rx: 3 });
-      drag(k, (e) => { const p = local(e); S.scale = Math.max(0.3, Math.min(2.2, (Math.max(Math.abs(p.x), Math.abs(p.y)) - 12) / (S.size / 2))); }, "scale");
-      h.append(k);
-    }
-    h.append(el("path", { class: "line", d: `M0 ${-pad} V${-pad - 22}`, "stroke-dasharray": "3 3" }));
-    const turn = el("circle", { class: "pill", cx: 0, cy: -pad - 34, r: 14 });
-    drag(turn, (e) => { const p = local(e); S.turn = Math.round(((Math.atan2(p.py, p.px) * 180) / Math.PI + 90) / 5) * 5; }, "turn");
-    h.append(turn, el("path", { class: "glyph", d: `M-5 ${-pad - 36} a5 5 0 1 1 2 6 M-5 ${-pad - 40} v4 h4` }));
-  }
-  if (open === "Shape" || open === "All") {
+  if (open === "Transform") transformHandles(h, half, S.size / 2, local);
+  if (open === "Shape") {
     // How round, by a dot drawn in from a corner; how many sides, by a pill dragged along its foot; its size, by a side.
     if (S.sides === 4) {
       const at = half - S.round * half * 0.6 - 10;
@@ -260,7 +330,7 @@ function drawn() {
     drag(sides, (e) => { const p = local(e); S.sides = Math.max(3, Math.min(8, Math.round(3 + ((p.x + 60) / 120) * 5))); }, "sides");
     h.append(sides, el("text", { class: "tag", x: sx, y: y + 4 }, String(S.sides)));
   }
-  if (open === "Appearance" || open === "All") {
+  if (open === "Appearance") {
     // Its colour, round it: the hue by where the dot is on the ring, how light by how far out. Opacity, a bar under it. Its stroke, drawn out from its edge; its shadow, drawn out from under it.
     const ring = half * 1.42 + 26;
     if (open === "Appearance") {
@@ -283,15 +353,18 @@ function drawn() {
     drag(sd, (e) => { const p = local(e); S.shadow = Math.max(0, Math.min(30, Math.round(Math.max(p.x, p.y) - half - 6))); }, "shadow");
     h.append(sd);
   }
-  // The values, for when the drawer is up.
-  document.querySelector("#tiles").innerHTML = VALUES[open]().map(([n, v]) => { const l = links[n === "fill" ? "hue" : n]; return `<div class="tile"${l ? ` style="border-bottom-color:${DRIVERS[l.driver].colour}"` : ""}><small>${n}</small>${v === null ? `<i style="background:${colour()}"></i>` : `<b>${v}</b>`}${l ? `<em style="color:${DRIVERS[l.driver].colour}"><i style="background:currentColor"></i>${l.driver}</em>` : ""}</div>`; }).join("");
+  tiles();
 }
+function go(to) { level = to; S = to === "group" ? GROUP : SHAPE; links = LINKS[to]; open = "Transform"; picked = undefined; choosing = false; drawer.classList.remove("open"); tabs(); draw(); bubble(); }
 function tabs() {
-  document.querySelector("#views").replaceChildren(...Object.keys(ICON).map((name) => {
+  const trail = document.querySelector("#trail");
+  trail.innerHTML = level === "group" ? '<i>‹</i> Scene 1 <i>›</i> <b>cells ×4</b> <i>›</i> <span data-to="shape" style="opacity:.6">square 2</span>' : '<i>‹</i> Scene 1 <i>›</i> <span data-to="group">cells ×4</span> <i>›</i> <b>square 2</b>';
+  for (const it of trail.querySelectorAll("[data-to]")) it.addEventListener("click", () => go(it.dataset.to));
+  document.querySelector("#views").replaceChildren(...VIEWS[level].map((name) => {
     const b = document.createElement("button");
     b.innerHTML = `<svg viewBox="0 0 24 24">${ICON[name]}</svg><small>${name}</small>`;
     b.setAttribute("aria-pressed", String(open === name)); b.setAttribute("role", "tab");
-    b.addEventListener("click", () => { open = name; tabs(); draw(); bubble(); });
+    b.addEventListener("click", () => { open = name; drawer.classList.toggle("open", NO_HANDLES.has(name)); tabs(); draw(); bubble(); });
     return b;
   }));
 }
