@@ -3722,6 +3722,11 @@ Mocked first in `docs/mockups/canvas-first.html`, with handles on the canvas by 
 - **This changes a rule**: the drawer kept one size whatever was chosen. It still never changes by what is chosen, opened or added; it has three sizes the person picks between.
 - **Checked** in a headless browser as a phone: Garden's spoke and a new scene's square, dragged to high (rows, the scene 150 px), to low (118 px, the scene 442 px), stepped by a touch, kept over a reload. Not tried on a real phone. Not built from the mockup: handles by view on the canvas, linking from a handle, a dial and a pad for turn and place, blend as a row of choices. A copy in a group is not shown alone at the highest, as it is not at mid.
 
+### Step 287: the column of actions at the scene's edge retired (the owner: "We can retire the pill in the left of the canvas. It feels redundant now, or we can repurpose it"; asked, chose "Remove it and its actions")
+
+- The column at the scene's left edge (`web/ui/canvas-actions.ts`, step 244) is no longer put in the page (`web/main.ts`). With it go what it alone opened: Change shape, Put inside, Duplicate, Vary some copies, Save as component and a group's Fill. They are still made (`actions` in `web/ui/focus.ts`) and have no place until given one; an empty room is still filled by its plus, and a layer removed, hidden and reordered in the list.
+- Checked in a headless browser as a phone: no column on Garden or a new scene, the list, the tabs and the three heights as before.
+
 ## Not built yet, or open
 
 | Item | Status |

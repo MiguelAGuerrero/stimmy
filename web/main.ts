@@ -1820,7 +1820,7 @@ function drawGuides(): void {
   /** A handle never out of sight: held within the scene, clear of its edges and of the tray along its foot. */
   const view = sceneView.getBoundingClientRect();
   const over = bar?.getBoundingClientRect();
-  const column = focusBar?.actions.lastElementChild == null ? undefined : { right: focusBar.actions.getBoundingClientRect().right, bottom: focusBar.actions.lastElementChild.getBoundingClientRect().bottom, height: focusBar.actions.offsetHeight };
+  const column = focusBar === undefined || !focusBar.actions.isConnected || focusBar.actions.lastElementChild === null ? undefined : { right: focusBar.actions.getBoundingClientRect().right, bottom: focusBar.actions.lastElementChild.getBoundingClientRect().bottom, height: focusBar.actions.offsetHeight };
   // Nor under the bar at the foot: the view's tools, and the views over them.
   const tools = document.querySelector<HTMLElement>("#sceneTools");
   const footRoom = tools === null || tools.offsetHeight === 0 || sideways.matches ? 66 : tools.offsetHeight + 26;
@@ -2931,7 +2931,8 @@ const seatFocus = () => {
 };
 seatFocus();
 phone.addEventListener("change", seatFocus);
-sceneView.append(focusBar.actions, focusBar.choices);
+// The column of actions at the scene's edge is retired (the owner, step 287): it is made still, and not put in the page, until its actions have a place.
+sceneView.append(focusBar.choices);
 // The phone's Scene tab: from a drawer of its own (Sounds), back to where one was; there already, up to the scene.
 document.querySelector<HTMLElement>("[data-scene-tab]")!.addEventListener("click", () => {
   const away = shell.covering() !== undefined && !shell.showing("inspector") || shell.showing("graph");
