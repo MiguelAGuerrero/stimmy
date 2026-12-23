@@ -1192,6 +1192,15 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${use.made}" makes the component "${part}", which the entity already has`);
     components[part] = use;
   }
+  // A component keeps only the insides its motions move: one that moves nothing there (a state) is on the group it came with.
+  for (const [group, { racks: its }] of Object.entries(placed)) {
+    for (const rack of Object.keys(its)) {
+      const use = within[rack]!;
+      if (!isBehaviour(use) || Object.hasOwn(components, use.on)) continue;
+      const on = [...use.moves.map((move) => move.to.slice(0, move.to.indexOf("."))), pathName(group), group].find((name) => Object.hasOwn(components, name));
+      if (on !== undefined) within[rack] = { ...use, on };
+    }
+  }
   const { reached: _reached, within: _within, holding: _holding, ...written } = definition;
   return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(inputs.length === 0 ? {} : { reached: { inputs, racks, properties, links: starts } }) };
 }

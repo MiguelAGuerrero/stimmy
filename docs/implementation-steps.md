@@ -3397,6 +3397,10 @@ Checked: type check, tests, build. In Chromium on an emulated iPhone 13 and a de
 
 Checked: type check, tests, build, bench. In Chromium on an emulated iPhone 13: a row of a star, a petal and a circle, Push with who touched, each touched in Play. Not tried on a real phone. Not yet: what is in a room resized as the room grows; one slot playing when another is played, later.
 
+### Step 246: a component with a state, added (the owner: "A bug")
+
+Adding a saved component was refused where one of its motions moved nothing in it, as a state does: `the behaviour "Column › excited" is on "Column › column › constellation (path)", which is not one of its components`. A use keeps only the insides its motions move, so what such a motion was on was not there. It is now on the group it came with (`expandArrangements`). Checked: type check, tests, build; the owner's Column, added on an emulated iPhone 13.
+
 ## Not built yet, or open
 
 | Item | Status |
