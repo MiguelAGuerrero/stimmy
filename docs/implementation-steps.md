@@ -3863,6 +3863,26 @@ Checked: type check, 874 tests, build. On an emulated iPhone 13: Circle's motion
 
 A layout's count gone into, then its value, read row ×69 › Layout › how many › how many: the step's crumb and the value's had the same name. Where they do, the value adds no crumb (`same` in `byValue`, `web/ui/focus.ts`); ‹ goes to Layout. Checked at phone size in a headless browser on a row added to Circle.
 
+### Step 307: counts are whole numbers (the owner: "for discrete properties, such as the number of columns provided by a template, it provides decimals ... It should just be natural numbers")
+
+A count was rounded where it was used, but its control was any number's: columns, how many, sides and points showed decimals as they were dragged, and snapped after. A scale may now say it is a count (`whole`, `counted` in `web/ui/number.ts`): its field, thumb, ends and arrows go from one whole number to the next, a typed 7.6 is 8, and a phone gives digits alone. A library knob already said `whole`; a property's kind says it too now (`PropertyKind.whole`: a polygon's sides, a free shape's corners, a form's points, a voice's wave, a kaleidoscope's folds), and an expression's knob (a state's taps). Every panel that sets one reads it: the drawer, a template's knobs, the Inspector's lanes, the Graph and a mapping's ends.
+
+Checked: type check, 878 tests, build. On an emulated iPhone 13: a grid's columns and how many and a polygon's corners dragged, typed as 7.6 and moved by an arrow key, whole all the way; a grid's gap still takes decimals. Not tried on a real phone.
+
+Not counts, and left as they were: how far a motion moves a count (an amount), and a rose's petals, whose halves draw curves of their own.
+
+### Step 308: a state gone into, with what it turns on (the owner: "There's no way to inspect state ... if I was to click into that state, I should see the behaviors associated with it. Or the expressions that are active")
+
+- **Every state is listed.** States showed only those made with ＋ State. One inside another expression is there too: the circle's excited, in its swing (`statesIn`, `web/ui/states.ts`). An expression says which state it has inside (`state` on `ExpressionDefinition`: its node, the phase that is it, and what turns it in words), and one kept as the person's own still does.
+- **A state is a level** (circle › States › excited), opened by its node or by the line under its diagram, which says what it turns on. In it, the diagram, then **While excited**: a row for each property it moves, each motion it plays or changes with the amount (`turnedOnBy`), and what the scene does on its events (a ring appears, the small circle gets a tap). Rows are lit while the state is on. One switched off says so.
+- **A row opens its motion**, under the state in the trail, so ‹ comes back to it.
+- **Tap here** plays the entity from the drawer, as a touch on the scene chooses in Edit: the state can be seen to turn.
+- A state's name is changed in its level; in the list it is the way in. A motion on another component than the level's now opens too.
+
+Not yet: a state inside another expression is set in its motion, not on its arrows; what a state sends is read, not edited.
+
+Checked: type check, tests, build. On an emulated iPhone 13 and at 320 px: the circle's excited opened, turned on by steady taps and off by itself, its motion opened and back; a state added, renamed, linked to a scale, opened while on, removed. A state changing another motion is held by a test only. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

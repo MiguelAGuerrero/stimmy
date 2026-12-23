@@ -58,8 +58,9 @@ import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, icon, type IconName } from "./icons.ts";
 import { amountOf, linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { playedIn, withMotion } from "../parts.ts";
-import { fallbackScale, heldIn, numberControl } from "./number.ts";
+import { counted, fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
+import type { StatesAt } from "./states.ts";
 import { PLAYED_MOTIONS, playedSection, playing, withPlayed, type Heard } from "./reach.ts";
 import { ARRANGEMENT_BUDGET, blendOf, layerLook, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
@@ -112,8 +113,9 @@ export interface FocusHooks {
   readonly chooseEntity: (name: string) => void;
   /** What the chosen entity remembers, to link (ui/history.ts). */
   readonly history: () => HTMLElement;
-  /** Its states, as cards, and their names. */
-  readonly states: () => HTMLElement;
+  /** Its states, as cards, or the one gone into with what it turns on (ui/states.ts); and what one is called, if there is one. */
+  readonly states: (at: StatesAt) => HTMLElement;
+  readonly stateName: (rack: string) => string | undefined;
   /** What moves `scope` (a component; the whole entity without one), a card each; with `open`, that one alone, opened on its settings. `pick` is called as one is opened or closed. */
   readonly motions: (scope: string | undefined, open: string | undefined, pick: (rack: string | undefined) => void) => HTMLElement;
   /** Whether the value at `key` is written otherwise than the entity started with. */
@@ -406,6 +408,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   let lastCopy: string | undefined;
   /** The section gone into, the last of the trail; undefined for the level itself. A step is in its layout. */
   let opened: string | undefined;
+  /** The motion opened from a state, and that state. */
+  let via: { readonly state: string; readonly rack: string } | undefined;
   /** The value of it gone into, by its row's key. */
   let valued: string | undefined;
   /** What shows the value now beside its row: its tile, or its trace. */
@@ -582,6 +586,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (into !== opened || value !== valued) picked = undefined;
     opened = into;
     valued = value;
+    if (into !== MOTIONS || value !== via?.rack) via = undefined;
     if (levelKey(next) !== levelKey(focus)) {
       picked = undefined;
       asking = undefined;
@@ -1239,7 +1244,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         return;
       }
       // A motion gone into is a level of its own under its view.
+      // Opened from a state that turns it on, it is under that state: ‹ goes back there.
+      const from = open.name === MOTIONS && via !== undefined && via.rack === valued ? hooks.stateName(via.state) : undefined;
+      const states: Crumb = { label: STATES, to: focus, section: STATES };
+      if (from !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { ...states, label: from, value: via!.state }, { label: valued === from ? "settings" : valued! }]));
       if (open.name === MOTIONS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: MOTIONS, to: focus, section: MOTIONS }, { label: valued }]));
+      // And so is a state.
+      if (open.name === STATES && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { label: hooks.stateName(valued)! }]));
       valued = undefined;
       head.replaceChildren(crumbs(trail));
       return;
@@ -1473,7 +1484,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         label,
         value: spec.rest,
         // A wide range (a size up to 1000) narrowed to around the value.
-        scale: fallbackScale(spec.rest, min, max >= 500 ? Math.min(max, Math.max(60, Math.abs(spec.rest) * 4)) : max),
+        scale: counted(fallbackScale(spec.rest, min, max >= 500 ? Math.min(max, Math.max(60, Math.abs(spec.rest) * 4)) : max), spec.whole),
         home: kind.properties[key]?.rest ?? spec.rest,
         key: `level:${component}.${key}`,
         ...(spec.choices === undefined ? {} : { choices: spec.choices }),
@@ -1511,7 +1522,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return numberControl({
       label: "how many",
       value: count,
-      scale: fallbackScale(count, 1, Math.min(ARRANGEMENT_BUDGET, Math.max(64, count * 4))),
+      scale: counted(fallbackScale(count, 1, Math.min(ARRANGEMENT_BUDGET, Math.max(64, count * 4))), true),
       key: `focus-count:${group}/${inner.join("/")}`,
       head: [el("span", "knob-name", "how many")],
       set: (value, final) => (final || ui.live ? setLevel(group, inner, { ...level, count: Math.max(1, Math.round(value)) } as ArrangementRoot) : undefined),
@@ -2124,6 +2135,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (levelKey(focus) !== was || (drawnEntity !== undefined && entity !== drawnEntity)) [opened, choice] = [undefined, undefined];
     drawnEntity = entity;
     if (focus.at === "step") opened = "Layout";
+    // One removed, or an edit undone: back to the list of them.
+    if (opened === STATES && valued !== undefined && hooks.stateName(valued) === undefined) valued = undefined;
     // An edit draws the same level again: it stays where it was scrolled to.
     const level = `${levelKey(focus)} ${opened ?? ""} ${valued ?? ""}`;
     const again = level === drawnLevel;
@@ -2164,8 +2177,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       // What moves it, each with its own settings a level in (the owner, step 305: the Inspector retired on a phone, docs/mockups/inspector-retired.html).
       const motion = opened === MOTIONS ? valued : undefined;
       body.append(folding(el("section", "level-section motions-view", ...(opened === MOTIONS ? [hooks.motions(scope, motion, (rack) => go(focus, MOTIONS, rack))] : [])), MOTIONS));
-      const states = folding(el("section", "level-section", hooks.states()), "States");
-      body.append(states);
+      const state = opened === STATES ? valued : undefined;
+      const at: StatesAt = {
+        ...(state === undefined ? {} : { open: state }),
+        pick: (rack) => go(focus, STATES, rack),
+        motion: (rack) => {
+          via = state === undefined ? undefined : { state, rack };
+          go(focus, MOTIONS, rack);
+        },
+      };
+      body.append(folding(el("section", "level-section", ...(opened === STATES ? [hooks.states(at)] : [])), STATES));
     }
     gathered();
     // The views of the row that will be in the band, at once: never the level's own for a frame.
@@ -2683,16 +2704,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const linked = linkable(ui(name), name);
         for (const [key, spec] of Object.entries(effectProperties(use, hooks.registry))) {
           const label = spec.label ?? key;
-          // Only the folds are counted; the rest run on.
-          const whole = use.kind === "kaleidoscope" && key === "folds";
           knobs.push(linked.row!(key, numberControl({
             label,
             value: spec.rest,
-            scale: spec.range ?? (spec.type === "angle" ? { min: -180, max: 180 } : { min: Math.min(-200, spec.rest), max: Math.max(200, spec.rest) }),
+            scale: counted(spec.range ?? (spec.type === "angle" ? { min: -180, max: 180 } : { min: Math.min(-200, spec.rest), max: Math.max(200, spec.rest) }), spec.whole),
             home: hooks.registry.effects![use.kind]!.properties[key]!.rest,
             key: `focus-effect:${name}/${key}`,
             head: [el("span", "knob-name", label)],
-            set: (value) => edit(withProperty(hooks.definition(), `${name}.${key}`, { rest: whole ? Math.round(value) : value, ...(spec.range === undefined ? {} : { range: spec.range }) })),
+            set: (value) => edit(withProperty(hooks.definition(), `${name}.${key}`, { rest: value, ...(spec.range === undefined ? {} : { range: spec.range }) })),
           })));
         }
         body.append(section("Effect", ...knobs));
@@ -2925,6 +2944,7 @@ const plainly = ({ fit: _fit, ...made }: Arrangement): Arrangement => made;
 /** The view of every value a level has. */
 const ALL = "All";
 const MOTIONS = "Motions";
+const STATES = "States";
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout"]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */

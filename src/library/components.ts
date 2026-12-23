@@ -259,7 +259,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     properties: {
       radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to a corner" },
       stretch: STRETCH,
-      sides: { type: "number", rest: 6, range: { min: 3, max: 12 }, about: "how many sides (corners, for a star): rounded to a whole number" },
+      sides: { type: "number", rest: 6, range: { min: 3, max: 12 }, whole: true, about: "how many sides (corners, for a star): rounded to a whole number" },
       star: { type: "amount", rest: 0, range: { min: 0, max: 0.95 }, about: "how far between the corners are drawn in: 0 a polygon, toward 1 a sharp star" },
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
       ...colour("fill", 0.812, 0.086, 258.2),
@@ -276,7 +276,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     properties: {
       radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to a corner, when even: what its corners are moved in shares of" },
       stretch: STRETCH,
-      corners: { type: "number", rest: 5, range: { min: CORNERS_LEAST, max: CORNERS_MOST }, about: "how many corners: rounded to a whole number" },
+      corners: { type: "number", rest: 5, range: { min: CORNERS_LEAST, max: CORNERS_MOST }, whole: true, about: "how many corners: rounded to a whole number" },
       curve: { type: "number", rest: 0, range: { min: 0, max: SIDE_CURVES.length - 1 }, choices: SIDE_CURVES, about: "what every side follows from one corner to the next" },
       bend: { type: "number", rest: 0.5, range: { min: -1, max: 1 }, about: "how far a curved side leaves the straight one: 0 not at all, below 0 the other way" },
       ...moved,
@@ -296,7 +296,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     properties: {
       radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to its farthest point" },
       stretch: STRETCH,
-      points: { type: "number", rest: 6, range: { min: 0, max: 24 }, about: "how many lobes or corners: 0 a circle; rounded to a whole number" },
+      points: { type: "number", rest: 6, range: { min: 0, max: 24 }, whole: true, about: "how many lobes or corners: 0 a circle; rounded to a whole number" },
       pinch: { type: "number", rest: 1, range: { min: 0.2, max: 20 }, about: "low draws its points in sharp, high fills it out" },
       round: { type: "number", rest: 3, range: { min: 0.2, max: 20 }, about: "how round each lobe is: low pointed, high square" },
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
@@ -317,7 +317,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       edge: { type: "number", rest: 1, range: { min: 0.5, max: 15 }, section: "sound", advanced: true, about: "the filter's resonance: a ring at the cutoff" },
       wobble: { type: "number", rest: 0, range: { min: 0, max: 2 }, section: "sound", advanced: true, about: "a wobble of the pitch, ± semitones: 0, none" },
       rate: { type: "number", rest: 5, range: { min: 0.2, max: 24 }, section: "sound", advanced: true, label: "wobble speed", about: "the wobble's speed, in hertz" },
-      wave: { type: "number", rest: 1, range: { min: 0, max: 4 }, section: "sound", advanced: true, about: "its tone: 0 sine, 1 triangle, 2 square, 3 sawtooth, 4 noise; rounded to a whole number" },
+      wave: { type: "number", rest: 1, range: { min: 0, max: 4 }, whole: true, section: "sound", advanced: true, about: "its tone: 0 sine, 1 triangle, 2 square, 3 sawtooth, 4 noise; rounded to a whole number" },
       strike: { type: "amount", rest: 0.8, range: { min: 0, max: 1 }, section: "sound", advanced: true, label: "pluck", about: "how loud a struck note is: the voice is struck by the events its use names (`strikes`), at its pitch and brightness" },
       ring: { type: "number", rest: 0.6, range: { min: 0.05, max: 4 }, section: "sound", advanced: true, about: "seconds a struck note takes to fade" },
     },

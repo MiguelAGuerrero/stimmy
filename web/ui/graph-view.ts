@@ -25,7 +25,7 @@ import { cellsAt, editCell, entityGraph, expressionNamed, insideOf, useOfBehavio
 import { renderModulation, selectIn } from "./modulation-view.ts";
 import { renderResponses } from "./responses-view.ts";
 import { el } from "./dom.ts";
-import { fallbackScale, numberControl } from "./number.ts";
+import { counted, fallbackScale, numberControl } from "./number.ts";
 import { wordOf } from "../vocabulary.ts";
 
 /** A source as the scene level shows it: the input it gives, whether it runs, its settings. */
@@ -447,7 +447,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       for (const [key, knob] of knobs) {
         const value = use.knobs?.[key] ?? knob.default;
         const row = el("div", "port-row", el("span", "", key));
-        if (typeof value === "number") row.append(numberField(key, value, (v) => change(writeAt(entity.definition, [...path, "knobs", key], v), said), knob.min, knob.max));
+        if (typeof value === "number") row.append(numberField(key, value, (v) => change(writeAt(entity.definition, [...path, "knobs", key], v), said), knob.min, knob.max, knob.whole));
         else if (typeof value === "string" && Object.hasOwn(CURVES, value)) row.append(curveField(key, value, (v) => change(writeAt(entity.definition, [...path, "knobs", key], v), said)));
         else row.append(el("span", "wired", JSON.stringify(value)));
         settings.append(row);
@@ -482,11 +482,11 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
   // ---------------------------------------------------------------- the detail
 
   /** A number on a slider (ui/number.ts), between its min and max where it has them. */
-  function numberField(label: string, value: number, set: (value: number) => void, min?: number, max?: number) {
+  function numberField(label: string, value: number, set: (value: number) => void, min?: number, max?: number, whole?: boolean) {
     const control = numberControl({
       label,
       value,
-      scale: fallbackScale(value, min ?? Math.min(0, value), max),
+      scale: counted(fallbackScale(value, min ?? Math.min(0, value), max), whole),
       set: (v) => {
         if (min !== undefined && v < min) return `at least ${min}`;
         if (max !== undefined && v > max) return `at most ${max}`;

@@ -259,6 +259,8 @@ export interface PropertyKind extends Property {
   readonly with?: string;
   /** It goes round, as an angle does: a link may take it on and on. */
   readonly wraps?: boolean;
+  /** It is a count (a polygon's sides): drawn to the nearest whole number, and an editor sets it to whole numbers only. */
+  readonly whole?: boolean;
   /** It is one of a few things rather than an amount: what each whole number from 0 stands for. An editor shows them to pick from. */
   readonly choices?: readonly string[];
 }

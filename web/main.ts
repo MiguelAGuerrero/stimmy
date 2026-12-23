@@ -35,7 +35,7 @@ import { behaviourCard, behavioursOn } from "./ui/behaviours.ts";
 import { addMapping, learn, mappingCard, mappingsIn } from "./ui/mappings.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
-import { createStates, STATE_COLOUR, withoutState, withState, type States } from "./ui/states.ts";
+import { createStates, STATE_COLOUR, statesIn, withoutState, withState, type States } from "./ui/states.ts";
 import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
@@ -50,7 +50,7 @@ import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, preview
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
-import { allApart } from "./ui/layer-edits.ts";
+import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
@@ -2913,6 +2913,22 @@ function editStates(edit: { readonly definition: EntityDefinition; readonly rack
   return refused;
 }
 states = createStates({
+  registry: LIBRARY,
+  racks: () => world.entities[selected]!.racks,
+  nameOf: (property) => {
+    const live = world.entities[selected]!;
+    const knob = [...knobPages(live, LIBRARY, true).flatMap((page) => page.knobs), ...effectKnobs(live.definition, LIBRARY)].find((one) => (one.channels ?? [one.property]).includes(property));
+    return knob === undefined ? property : `${groupedRound(live.definition, knob.component) ?? partLabel(live.definition, knob.component)} ${knob.label}`;
+  },
+  // What the scene does on an event that the state announces: a thing appears, or another is played.
+  sends: (rack) => {
+    const { definition } = world.entities[selected]!;
+    const events = Object.entries(Object.assign({}, definition.exposes.events, ...Object.values(definition.racks ?? {}).map((use) => ("events" in use ? use.events : {}))) as Record<string, { readonly when: string }>);
+    const said = new Set(events.filter(([, { when }]) => when.startsWith(`${rack}.`)).map(([name]) => name));
+    return world.routes.filter((route) => route.from === selected && said.has(route.on)).map((route) => ("spawn" in route
+      ? { title: world.templates[route.spawn]?.label ?? route.spawn, says: `appears on “${route.on}”` }
+      : { title: labelOf(route.give.to), says: `gets a ${wordOf(route.give.input)?.label ?? route.give.input} on “${route.on}”` }));
+  },
   definition: () => world.entities[selected]!.definition,
   set: (rack, use) => {
     const { definition, racks } = world.entities[selected]!;
@@ -2920,7 +2936,7 @@ states = createStates({
   },
   add: () => {
     const { definition, racks } = world.entities[selected]!;
-    const made = withState(definition, racks, history_!.within("tap"), markWords());
+    const made = withState(definition, racks, history_!.within("tap"), markWords(), statesIn(definition, LIBRARY).map(({ name }) => name));
     if (made !== undefined) editStates(made);
   },
   remove: (rack) => {
@@ -2938,9 +2954,11 @@ states = createStates({
   },
   arm: (rack) => tray?.arm(`here:${rack}`),
   armed: (rack) => tray?.current?.chip.key === `here:${rack}`,
-  now: (rack) => {
-    const node = world.entities[selected]!.state.nodes[`${rack}.amount`];
-    return { amount: node?.output ?? 0, on: node?.group?.phase === "on" };
+  press: pressPad,
+  now: ({ node: id, phase, inside }) => {
+    const node = world.entities[selected]!.state.nodes[id];
+    const on = node?.group?.phase === phase;
+    return { amount: inside === undefined ? node?.output ?? 0 : on ? 1 : 0, on };
   },
 });
 /** The history's pad: a tap of the chosen entity at once, a hold in its place if it stays down, as a finger's (ui/gestures.ts). */
@@ -3039,16 +3057,17 @@ focusBar = attachFocus({
     requestAnimationFrame(() => history_!.draw());
     return history_!.element;
   },
-  states: () => {
+  states: (at) => {
     requestAnimationFrame(() => states!.draw());
-    return states!.render();
+    return states!.render(at);
   },
+  stateName: (rack) => statesIn(world.entities[selected]!.definition, LIBRARY).find((state) => state.rack === rack)?.name,
   changed: (key) => PLACED[selected] !== undefined && changed(world.entities[selected]!.definition, PLACED[selected]!.definition, [key]),
   motions: (scope, open, pick) => {
     const name = selected;
     const live = world.entities[name]!;
     const groups = modulations(name, live, LIBRARY).groups;
-    const all = Object.entries(live.definition.racks ?? {}).filter((it): it is [string, BehaviourUse] => isBehaviour(it[1]) && (scope === undefined || it[1].on === scope));
+    const all = Object.entries(live.definition.racks ?? {}).filter((it): it is [string, BehaviourUse] => isBehaviour(it[1]) && (scope === undefined || it[1].on === scope || it[0] === open));
     const cards = all.filter(([rack]) => open === undefined || rack === open).map(([rack, use]) => behaviourCard(rack, use, {
       live,
       registry: LIBRARY,
