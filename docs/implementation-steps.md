@@ -3570,6 +3570,12 @@ Checked with an iPhone's landscape safe areas written into a copy of the build, 
 
 Checked: type check, tests (one more, where a dragged row goes), build; on an emulated iPhone 13 every action of the list in a scene of one's own; blend and opacity in Kaleidoscope, Garden and Circle, Garden also 320 px wide and on a desktop. Not tried on a real phone.
 
+### Step 267: the picture cards in the Sounds panel too (the owner, of the Sounds panel with no sounds: "We lost the images")
+
+A scene with no sounds shows the same two cards in the Sounds panel as on the pad in Play (step 254), where it had an icon over two plain buttons. They are one thing now, `web/ui/bring-cards.ts`. Wind-up, the example, stays under them while the library is empty.
+
+Checked: type check, tests, build; on emulated phones upright and on their side, and a desktop: both cards open what they say from the panel and from Play. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -634,19 +634,19 @@
         background: linear-gradient(#0b0c1200, #0b0c12e6 24px); user-select: none; -webkit-user-select: none; }
       #looper[hidden], #looper [hidden] { display: none !important; }
       @media (max-height: 500px) { #looper { left: auto; top: 0; width: min(46vw, 420px); height: auto; padding-top: calc(60px + env(safe-area-inset-top)); background: linear-gradient(90deg, #0b0c1200, #0b0c12e6 24px); } }
-      /* Nothing on the pad yet: two cards in its middle, a way to fill it each (main.ts, bringCard). */
+      /* Nothing on the pad yet: two cards in its middle, a way to fill it each (ui/bring-cards.ts). */
       #looper > .pad-empty { flex: 1 1 0; }
       .pad-empty { min-height: 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 6px; }
       .pad-empty:not([hidden]) ~ .pad-zones { display: none; }
-      .bring-card { --c: 138 154 255; flex: 1 1 0; min-width: 0; max-width: 180px; height: min(100%, 148px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px 8px;
+      :is(.pad-empty, .empty-cards) > .bring-card { --c: 138 154 255; flex: 1 1 0; min-width: 0; max-width: 180px; height: min(100%, 148px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px 8px;
         border: 1px solid rgb(var(--c) / 0.35); border-radius: 22px; background: radial-gradient(120% 80% at 50% 0%, rgb(var(--c) / 0.22), rgb(var(--c) / 0.05) 70%), #11131e; color: #e4e6f0; text-align: center; }
-      .bring-card.make { --c: 255 172 107; }
-      .bring-card svg { flex: 0 1 44px; min-height: 0; width: 65px; margin-bottom: 10px; color: rgb(var(--c)); filter: drop-shadow(0 0 10px rgb(var(--c) / 0.45)); }
-      .bring-card .art-dots { fill: #11131e; }
-      .bring-card b { font-size: 15px; font-weight: 600; }
-      .bring-card small { color: #8f95b2; font-size: 12px; }
-      .bring-card:active { background-color: #1a1d2e; border-color: rgb(var(--c) / 0.8); }
-      @media (max-height: 500px) { .bring-card { height: min(100%, 128px); } .bring-card svg { margin-bottom: 4px; } }
+      :is(.pad-empty, .empty-cards) > .bring-card.make { --c: 255 172 107; }
+      :is(.pad-empty, .empty-cards) > .bring-card svg { flex: 0 1 44px; min-height: 0; width: 65px; margin-bottom: 10px; color: rgb(var(--c)); filter: drop-shadow(0 0 10px rgb(var(--c) / 0.45)); }
+      :is(.pad-empty, .empty-cards) > .bring-card .art-dots { fill: #11131e; }
+      :is(.pad-empty, .empty-cards) > .bring-card b { font-size: 15px; font-weight: 600; }
+      :is(.pad-empty, .empty-cards) > .bring-card small { color: #8f95b2; font-size: 12px; }
+      :is(.pad-empty, .empty-cards) > .bring-card:active { background-color: #1a1d2e; border-color: rgb(var(--c) / 0.8); }
+      @media (max-height: 500px) { .pad-empty > .bring-card { height: min(100%, 128px); } .pad-empty > .bring-card svg { margin-bottom: 4px; } }
       /* Room on the right for the scroll bar, so it never lies over the zones (the owner's report, step 151). */
       .pad-zones { display: grid; grid-template-columns: repeat(var(--zone-columns, 2), minmax(0, 1fr)); grid-auto-rows: minmax(64px, 1fr); gap: 8px; align-content: stretch; padding-right: 10px; scrollbar-gutter: stable; }
       /* What a zone is given (its roll, its echo), drawn on it to scale: each lit as it repeats. */
@@ -1556,13 +1556,18 @@
       .sounds .clip-top .remake { display: inline-grid; place-items: center; flex: none; width: 40px; min-height: 40px; padding: 0; }
       .sounds .clip-top .remake[hidden] { display: none; }
       .sounds:has(.empty:not([hidden])) .sounds-bar .import { display: none; }
-      .sounds .empty { display: grid; justify-items: center; gap: var(--s3); padding: var(--s6) 0; text-align: center; }
+      .sounds .empty { display: grid; justify-items: center; align-content: center; gap: var(--s2); padding: var(--s2) 0; text-align: center; }
       .sounds .empty[hidden] { display: none; }
-      .sounds .empty-art { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 16px; background: var(--raised); color: var(--accent); }
-      .sounds .empty-art svg.icon { width: 32px; height: 32px; }
-      .sounds .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
-      .sounds .empty-actions button { display: inline-flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s4); }
-      .sounds .empty-actions .import-too { background: #232850; border-color: var(--accent); }
+      .sounds .empty-cards { display: flex; justify-content: center; gap: 12px; width: 100%; }
+      .sounds .empty-cards > .bring-card { height: 122px; }
+      /* A phone on its side: the panel is narrow, so one over the other, the picture beside its name. */
+      @media (max-height: 500px) {
+        .sounds .empty-cards { flex-direction: column; align-items: stretch; gap: 8px; }
+        .sounds .empty-cards > .bring-card { flex: none; max-width: none; height: 64px; display: grid; grid-template-columns: 52px 1fr; column-gap: 12px; row-gap: 0; align-content: center; justify-items: start; text-align: left; padding: 0 14px; }
+        .sounds .empty-cards > .bring-card svg { grid-row: 1 / 3; align-self: center; width: 52px; height: 36px; margin: 0; }
+      }
+      .sounds .empty .example { display: inline-flex; align-items: center; gap: var(--s2); height: 36px; padding: 0 var(--s4); }
+      .sounds .empty .example[hidden] { display: none; }
       ul.sound-list .play, ul.sound-list .delete { display: inline-grid; place-items: center; }
       /* The status keeps a line of its own, so a message coming and going does not move the list (45.L4). */
       .sounds .status { flex: 1 1 0; min-width: 0; min-height: 32px; margin: 0; font-size: 12px; opacity: 0.85; }
