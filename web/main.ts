@@ -1422,6 +1422,32 @@ const selectionMark = Object.assign(document.createElement("div"), { className: 
 let pointed: { readonly entity?: string | undefined; readonly only?: ReadonlySet<string> | undefined } | undefined;
 const pointMark = Object.assign(document.createElement("div"), { className: "point-mark", hidden: true });
 let pointShown = "";
+/** The views of what is chosen go by it: under its box and handles, over them where there is no room under, and at the scene's foot when nothing in it is chosen or neither fits. */
+let viewsAt = "";
+function placeViews(): void {
+  const pill = focusBar?.views;
+  if (pill === undefined || pill.hidden || pill.offsetWidth === 0) return void (viewsAt = "");
+  const frame = sceneView.getBoundingClientRect();
+  let around: { left: number; right: number; top: number; bottom: number } | undefined;
+  for (const handle of sceneView.querySelectorAll("[data-box]")) {
+    const box = handle.getBoundingClientRect();
+    if (box.width === 0) continue;
+    around = { left: Math.min(around?.left ?? Infinity, box.left), right: Math.max(around?.right ?? -Infinity, box.right), top: Math.min(around?.top ?? Infinity, box.top), bottom: Math.max(around?.bottom ?? -Infinity, box.bottom) };
+  }
+  pill.style.maxWidth = `${frame.width - 12}px`;
+  const [w, h] = [pill.offsetWidth, pill.offsetHeight];
+  // The view's tools keep the foot of the scene.
+  const foot = frame.height - 56 - (Number.parseFloat(sceneView.style.getPropertyValue("--lift")) || 0);
+  const middle = around === undefined ? frame.width / 2 : (around.left + around.right) / 2 - frame.left;
+  const under = around === undefined ? undefined : around.bottom - frame.top + 8;
+  const over = around === undefined ? undefined : around.top - frame.top - 8 - h;
+  const y = under !== undefined && under + h <= foot ? under : over !== undefined && over >= 6 ? over : foot - h;
+  const x = Math.max(6, Math.min(frame.width - w - 6, middle - w / 2));
+  const key = `${Math.round(x)} ${Math.round(y)}`;
+  if (key === viewsAt) return;
+  viewsAt = key;
+  pill.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
 function markPointed(): void {
   const name = pointed?.entity ?? selected;
   const live = world.entities[name];
@@ -2625,6 +2651,7 @@ function markSelection(): void {
   placeTray();
   placeEdge();
   markPointed();
+  placeViews();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
   const component = phone.matches && shell.showing("inspector") ? focusBar?.scope : undefined;
   const on = shell.mode === "edit" && shell.showing("scene") && aloneView === undefined && selected !== world.root && shownInScene(selected) && (shapesCount() > 1 || component !== undefined);
@@ -2917,7 +2944,7 @@ const seatFocus = () => {
 };
 seatFocus();
 phone.addEventListener("change", seatFocus);
-sceneView.append(focusBar.actions, focusBar.choices);
+sceneView.append(focusBar.actions, focusBar.choices, focusBar.views);
 // The phone's Scene tab: from a drawer of its own (Sounds), back to where one was; there already, up to the scene.
 document.querySelector<HTMLElement>("[data-scene-tab]")!.addEventListener("click", () => {
   const away = shell.covering() !== undefined && !shell.showing("inspector") || shell.showing("graph");
@@ -4051,7 +4078,7 @@ const panTouches = new Map<number, { x: number; y: number }>();
 sceneView.addEventListener("pointerdown", (event) => {
   if (!panning || shell.mode !== "edit" || previewed()) return;
   // The controls over the scene are still pressed; the scene, and the handles on it, are not.
-  if (event.target instanceof Element && event.target.closest("#sceneTools, #sceneBare, #sceneScope, #sceneFit, #effectsShown, .canvas-actions, .canvas-choices, .tray") !== null) return;
+  if (event.target instanceof Element && event.target.closest(".canvas-views, #sceneTools, #sceneBare, #sceneScope, #sceneFit, #effectsShown, .canvas-actions, .canvas-choices, .tray") !== null) return;
   event.stopPropagation();
   event.preventDefault();
   panTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });

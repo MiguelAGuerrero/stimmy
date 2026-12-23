@@ -160,6 +160,8 @@ export interface FocusBar {
   /** The column of actions and the strip of their choices, for the page to put over the scene. */
   readonly actions: HTMLElement;
   readonly choices: HTMLElement;
+  /** The views of what is chosen (Transform, Shape, Appearance ...), a pill for the page to put by it in the scene (docs/mockups/views-on-canvas.html). */
+  readonly views: HTMLElement;
   /** Where on the screen the choices next opened were asked for (a touch on the scene), down from the top: they open by it. */
   choicesAt(y: number): void;
   readonly choosing: boolean;
@@ -253,6 +255,26 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** The action on the canvas whose choices are open: a place being filled or a thing put inside another, or one by name. */
   let choice: Choice | undefined;
   const canvas = canvasActions();
+  const views = el("div", "canvas-views scroll-x");
+  views.setAttribute("role", "toolbar");
+  views.setAttribute("aria-label", "Views");
+  /** Each view's icon, by its name: one with none is its name alone. */
+  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", Played: "play", History: "ago", States: "state", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
+  /** The views of the level, on the canvas, the one gone into pressed; what is added from is not a view of anything, and stays a row in the drawer. */
+  const onCanvas = () => focus.at !== "adding";
+  const showViews = (all: HTMLElement | null | undefined) => {
+    const buttons = onCanvas() ? [...sections.map(({ button }) => button), ...(all == null ? [] : [all])] : [];
+    for (const button of buttons) {
+      const name = button.textContent ?? "";
+      const face = VIEW_ICONS[name];
+      button.setAttribute("aria-pressed", String(opened === name));
+      if (face !== undefined && button.querySelector("svg") === null) button.replaceChildren(icon(face), el("small", "", name));
+    }
+    const along = views.scrollLeft;
+    views.replaceChildren(...buttons);
+    views.hidden = buttons.length === 0;
+    views.scrollLeft = along;
+  };
   let actions: CanvasAction[] = [];
   /** The sections of the level drawn, each gone into from its button in the level's row (`gathered`). */
   let sections: { readonly name: string; readonly element: HTMLElement; readonly button: HTMLButtonElement }[] = [];
@@ -574,6 +596,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     b.title = b.ariaLabel = whole ? "Inspector" : "All properties";
     b.addEventListener("click", () => {
       if (whole) return hooks.openAll();
+      if (opened === ALL) return go(focus);
       go(focus, ALL);
       hooks.inspect(component);
     });
@@ -816,7 +839,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const button = el("button", "focus-chip level-action", name);
     button.type = "button";
     it.setAttribute("aria-label", name);
-    button.addEventListener("click", () => go(focus, name));
+    // On the canvas it stays while its view is open: pressed again, back to the level.
+    button.addEventListener("click", () => go(focus, opened === name && onCanvas() ? undefined : name));
     // Which button is whose, for the look of one that a driver in hand can go into (web/index.html).
     it.dataset.section = button.dataset.section = String(sections.length);
     sections.push({ name, element: it, button });
@@ -828,6 +852,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       // Every value of the level in one grid, whichever section it is in.
       const view = el("section", "level-section", ...sections.filter(({ name }) => BY_VALUE.has(name)).flatMap(({ element: it }) => valuesIn(it).map((row) => row.element)));
       view.setAttribute("aria-label", "All properties");
+      showViews(body.querySelector<HTMLElement>("[data-all]"));
       body.replaceChildren(view);
       return byValue(view, ALL, [...shown.slice(0, -1), { ...shown.at(-1)!, to: focus }, { label: ALL }]);
     }
@@ -838,6 +863,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const above = shown.slice(0, -1);
       const here = shown.at(-1)!;
       const trail = focus.at === "step" ? shown : [...above, { ...here, to: focus }, { label: open.name }];
+      showViews(body.querySelector<HTMLElement>("[data-all]"));
       body.replaceChildren(open.element);
       if (BY_VALUE.has(open.name)) return byValue(open.element, open.name, trail);
       valued = undefined;
@@ -848,10 +874,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const all = body.querySelector<HTMLElement>("[data-all]");
     const tools = all?.parentElement;
     const first = sections[0]?.element ?? tools;
-    if (first === undefined || first === null) return;
-    const row = el("div", "level-actions scroll-x", ...sections.map(({ button }) => button), ...(all === null ? [] : [all]));
-    first.before(row);
-    row.after(...sections.map(({ element: it }) => it));
+    if (first === undefined || first === null) return showViews(undefined);
+    if (onCanvas()) {
+      showViews(all);
+      first.after(...sections.slice(1).map(({ element: it }) => it));
+    } else {
+      showViews(undefined);
+      const row = el("div", "level-actions scroll-x", ...sections.map(({ button }) => button), ...(all === null ? [] : [all]));
+      first.before(row);
+      row.after(...sections.map(({ element: it }) => it));
+    }
     if (tools?.childElementCount === 0) tools.remove();
   };
   /** A section by its values: a tile each, or the one gone into, by itself, with ‹ › to those beside it. */
@@ -1638,7 +1670,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     following.clear();
     listed = false;
     drawLevel(definition);
-    if (!listed) hooks.point(undefined);
     // Gone to from the list: it comes in from the side the last one did not leave by.
     if (arriving !== undefined) {
       body.animate([{ transform: `translateX(${-arriving * 100}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 180, easing: "ease-out" });
@@ -1661,6 +1692,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       body.append(remembered, states);
     }
     gathered();
+    // A view gone into has no list: nothing is pointed at.
+    if (!listed || body.querySelector(".layer-rows") === null) hooks.point(undefined);
     const open = choicesNow(definition, scope);
     if (open === undefined) choice = undefined;
     const chosen = JSON.stringify([levelKey(focus), choice]);
@@ -2187,6 +2220,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   return {
     element,
     actions: canvas.column,
+    views,
     choices: canvas.strip,
     choicesAt: (y) => canvas.at(y),
     get choosing() {
