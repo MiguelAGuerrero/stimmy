@@ -120,24 +120,28 @@ Heard side by side on one sound: `docs/mockups/sequences.html`. Sources were rea
 
 Finding the phases by itself is only a suggestion: in [one study](https://mural.maynoothuniversity.ie/4098/1/ASA2012.pdf) of 36 samples, attacks' starts were found 97% of the time, the release's start 31 to 39%. So Find phases, then edges a finger can move (`docs/mockups/phases.html`).
 
-### One model
+### One system, and presets
 
-Every sequence in the mockup is the same data, played by one function: **stages in a row, each a run of steps over one part of the asset.** Each step has a part, a time, a length, a strength, a pitch and a direction, and each of those follows the fills' rule (step 220): the same for every step, read off a curve across the run, or a pattern taken in turn.
+The owner: "ensure that these are just presets to an overall system that can produce these sequences"; playing them live comes after, as part of the pad. The mockup is an editor of this system, and its eleven presets are data loaded into it (`PRESETS`), with no code of their own (`made`).
 
-| Made | Part | What changes over the steps |
+- **A sequence** is up to three rows that play together. **A row** is blocks, one after another. **A block** plays one part of the asset (wind-up, attack, release, all) in a number of steps, over a number of beats or for as long as the part is.
+- **Six things are true of each step**, and each is a lane of the same shape: strength, pitch, place (where in the part it starts), gap (to the next), length (of its gap; above 1 it overlaps) and reverse (how likely).
+- **A lane is a slope and a variation.** The slope is its value at the first step, at the last, and how it bends between, as a fill's curve is (step 220). The variation is none, a **pattern** (values taken in turn), a **wave** (an oscillator, its rate from one number to another) or **chance** (by a kept seed, so it plays the same each time). It scales strength, gap and length, and moves pitch, place and reverse.
+
+| Preset | Part | Lanes that are not at rest |
 |---|---|---|
-| Riser | wind-up | read forward, quickening, pitch and strength climbing, into the attack |
-| Swell | release | backwards, into the attack |
-| Stutter | attack | shorter and shorter |
-| Arp | release | pitch, in a pattern |
-| Bounce | attack | gaps and strength shrinking |
-| Euclid | attack and wind-up | a rhythm each, together |
-| Shuffle | all, cut in eight | order by chance, some backwards |
-| Freeze | a point in the release | grains, where they read swaying on an oscillator |
-| Pulse | release | strength on an oscillator that speeds up |
-| Remix | each its own | riser, stutter, arp, then a fading repeat |
+| Riser | wind-up | strength, pitch and place climb; gap closes |
+| Swell | release | place runs backwards, reversed, steps overlapping |
+| Stutter | attack | gap closes, pitch bends up at the end |
+| Arp | release | pitch in a pattern, strength in a pattern |
+| Bounce | attack | gap and strength fall |
+| Euclid | attack over wind-up | strength in a pattern on each of two rows, 0 a rest |
+| Shuffle | all | place by chance, a third reversed |
+| Freeze | release | place still, on a slow wave, steps overlapping |
+| Pulse | release | strength on a wave that quickens |
+| Remix | all three | six blocks in a row |
 
-An **oscillator** is one more curve: it makes a sequence once something samples it, a step at a time.
+**Not yet:** pitch in a scale the person picks (chance keeps to a minor pentatonic); filter and echo as lanes; a block repeated while held, which is what playing live needs of it.
 
 **Other assets.** The steps carry over; only what a part and a pitch mean changes. For a group, a part is a copy and the pitch its size, distance or colour. A recorded loop's parts are its hits. The mockup's petals play the sound's own events. Nearest built: the wave from a finger (step 208).
 
@@ -151,8 +155,6 @@ An **oscillator** is one more curve: it makes a sequence once something samples 
 ### Recommended
 
 1. **Phases on a sound** (`docs/mockups/phases.html`), kept with it: every sequence reads them.
-2. **A sequence made into a new sound**, as the synthesizer's phrases are: rendered ahead, its recipe kept so it can be changed, its marks written from its own steps, so shapes follow it with nothing more to set. Rendering ahead also avoids the player's voices and late starts. Start with those the owner picks, with Steps, Pitch and Dice.
-3. **The same recipe over a group's copies.**
-4. **Live on the pad**: held for the riser, let go for the attack. Last, as it needs sounds started ahead on the audio clock (§3, step 4) and a player with more voices.
-
-Open: which of them are worth keeping, and whether making a new sound comes before playing live.
+2. **The system, not the presets**: one pure function from a sequence to its steps, in `web/sources/`, tested by the presets, and the editor in the sound editor. A sequence is made into a new sound, as the synthesizer's phrases are: rendered ahead, its settings kept so it can be changed, its marks written from its own steps, so shapes follow it with nothing more to set. Rendering ahead also avoids the player's voices and late starts.
+3. **The same sequence over a group's copies.**
+4. **Live, on the pad** (the owner wants this next, once the rest is right): the same sequence held, its lanes under the fingers. It needs sounds started ahead on the audio clock (§3, step 4) and a player with more voices.
