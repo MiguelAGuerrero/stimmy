@@ -55,7 +55,7 @@ import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
-import { voiceView } from "./ui/voice-view.ts";
+import { voiceView, type VoiceAt } from "./ui/voice-view.ts";
 import { createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
 import type { Slot, Touch } from "./sources/voice.ts";
 import { createPlayedVoices } from "./audio/played.ts";
@@ -1321,7 +1321,7 @@ function removeVoices(entity: string, names: readonly string[]): string | undefi
   return undefined;
 }
 /** The view of a voice of the chosen entity: `named`, or the one on `target`, or what to choose where there is none. */
-function voiceOfChosen(target: string | undefined, named: string | undefined): HTMLElement {
+function voiceOfChosen(target: string | undefined, named: string | undefined, at: VoiceAt): HTMLElement {
   const entity = selected;
   const now = () => world.entities[entity]!;
   const voice = named ?? voiceOn(now().definition, target);
@@ -1331,6 +1331,7 @@ function voiceOfChosen(target: string | undefined, named: string | undefined): H
   const all = sounds?.list() ?? [];
   return voiceView({
     key,
+    at,
     play,
     // The scene's own first, then the rest of the library.
     sounds: { scene: own, library: all.filter((sound) => !own.some(({ id }) => id === sound.id)) },

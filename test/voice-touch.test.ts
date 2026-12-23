@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createScene, expandRepeats, exposedValues, layout, type BehaviourUse, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { BEHAVIOURS, behaviourOf, bentBy, checkPlay, createPerformer, gestureAt, GESTURES, HOWS, PART_GESTURES, sketch, SKETCHED, slotAlone, SLOTS, UNBENT, voiceStep, type Behaviour, type Ground, type Pulls, type Shaped, type Touch, type VoiceStep } from "../web/sources/voice.ts";
+import { BEHAVIOURS, behaviourOf, bentBy, checkPlay, createPerformer, gestureAt, GESTURES, HOWS, PART_GESTURES, proposed, sketch, SKETCHED, slotAlone, SLOTS, UNBENT, voiceStep, type Behaviour, type Ground, type Pulls, type Shaped, type Touch, type VoiceStep } from "../web/sources/voice.ts";
 import { groundOf, toneSamples } from "../web/audio/played.ts";
 import { targetIn } from "../web/voice-touch.ts";
 import { byItself, pruned, rootFor, takenOffAt, withArrangement, withoutComponent } from "../web/ui/compose.ts";
@@ -260,4 +260,13 @@ test("each part of a behaviour can be heard alone, and a gesture lets go in the 
   }
   assert.equal(gestureAt(GESTURES.Across, 0)!.across, -1);
   assert.ok(Math.abs(gestureAt(GESTURES.Across, 0.9)!.across) < 1e-9);
+});
+
+test("a part of a touch is proposed every sequence, those that suit it first, on the stretch each is best on", () => {
+  for (const slot of SLOTS) assert.deepEqual(proposed(slot).map(({ how }) => how).sort(), Object.keys(HOWS).sort());
+  assert.deepEqual(proposed("hold")[0], { how: "Arp", spot: "release" });
+  assert.deepEqual(proposed("go")[0], { how: "Once", spot: "hit" });
+  // The stretch chosen by hand stays, whatever is chosen on it; one that was only proposed does not.
+  assert.ok(proposed("hold", { how: "Arp", spot: "all" }).every(({ spot }) => spot === "all"));
+  assert.equal(proposed("hold", { how: "Arp", spot: "release" }).find(({ how }) => how === "Roll")!.spot, "attack");
 });

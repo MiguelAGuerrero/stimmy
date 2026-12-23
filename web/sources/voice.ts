@@ -28,9 +28,10 @@ export const SPOTS = ["windup", "attack", "release", "hit", "all"] as const;
 export type Spot = (typeof SPOTS)[number];
 export const SPOT_LABELS: Readonly<Record<Spot, string>> = { windup: "Wind-up", attack: "Attack", release: "Release", hit: "Hit", all: "All" };
 
-/** How a slot plays: a block, and whether its slopes start over once held past its last step. */
+/** How a slot plays: a block, the stretch of a sound it is best on, and whether its slopes start over once held past its last step. */
 interface How {
   readonly block: Block;
+  readonly spot: Spot;
   readonly round?: boolean;
 }
 const still = (value: number) => ({ from: value, to: value });
@@ -41,20 +42,33 @@ const chance = (depth: number) => ({ varies: "chance" as const, depth });
 
 /** The ways a slot can play. A block's own phase is not read: the slot says which stretch. */
 export const HOWS: Readonly<Record<string, How>> = {
-  Once: { block: block("all") },
-  Roll: { block: block("all", 8, 2, { length: still(0.9), strength: pattern([1, 0.6, 0.8, 0.6]) }) },
-  Rise: { block: block("all", 20, 4, { strength: slope(0.35, 1), pitch: slope(-5, 12), place: slope(0, 0.85), gap: slope(1.6, 0.35), length: still(1.25) }) },
-  Fall: { block: block("all", 9, 3, { strength: slope(0.9, 0.06), gap: slope(1.5, 0.3), pitch: slope(0, -5), length: still(0.95) }) },
-  Echo: { block: block("all", 5, 3.5, { strength: slope(0.6, 0.08), length: still(1.6) }) },
-  Arp: { block: block("all", 16, 4, { pitch: pattern([0, 7, 12, 19, 24, 19, 12, 7]), length: still(1.7), strength: pattern([1, 0.6, 0.8, 0.6]) }) },
-  Skip: { block: block("all", 16, 4, { strength: pattern([1, 0, 0, 1, 0, 0, 1, 0]), length: still(2) }) },
-  Sparkle: { block: block("all", 16, 3, { pitch: { ...still(12), ...chance(1) }, strength: { ...still(0.9), ...chance(0.9) }, gap: chance(0.7), length: still(2) }) },
-  Freeze: { block: block("all", 96, 4, { place: { ...still(0.16), ...wave([2, 2], 0.2) }, length: still(3.5) }) },
-  Pulse: { block: block("all", 96, 5, { place: slope(0, 0.5), length: still(3), strength: wave([1, 9], 1) }) },
-  Rewind: { block: block("all", 64, 3, { place: slope(0.95, 0), reverse: still(1), length: still(3) }), round: true },
-  Beat: { block: block("all", 8, 2, { strength: pattern([1, 0.55, 0, 0, 0, 0, 0, 0]), length: still(3) }), round: true },
-  Breathe: { block: block("all", 96, 4, { place: { ...still(0.1), ...wave([1, 1], 0.2) }, strength: { ...still(0.5), ...wave([1, 1], 1) }, length: still(3.5) }), round: true },
+  Once: { spot: "hit", block: block("all") },
+  Roll: { spot: "attack", block: block("all", 8, 2, { length: still(0.9), strength: pattern([1, 0.6, 0.8, 0.6]) }) },
+  Rise: { spot: "windup", block: block("all", 20, 4, { strength: slope(0.35, 1), pitch: slope(-5, 12), place: slope(0, 0.85), gap: slope(1.6, 0.35), length: still(1.25) }) },
+  Fall: { spot: "attack", block: block("all", 9, 3, { strength: slope(0.9, 0.06), gap: slope(1.5, 0.3), pitch: slope(0, -5), length: still(0.95) }) },
+  Echo: { spot: "hit", block: block("all", 5, 3.5, { strength: slope(0.6, 0.08), length: still(1.6) }) },
+  Arp: { spot: "release", block: block("all", 16, 4, { pitch: pattern([0, 7, 12, 19, 24, 19, 12, 7]), length: still(1.7), strength: pattern([1, 0.6, 0.8, 0.6]) }) },
+  Skip: { spot: "hit", block: block("all", 16, 4, { strength: pattern([1, 0, 0, 1, 0, 0, 1, 0]), length: still(2) }) },
+  Sparkle: { spot: "release", block: block("all", 16, 3, { pitch: { ...still(12), ...chance(1) }, strength: { ...still(0.9), ...chance(0.9) }, gap: chance(0.7), length: still(2) }) },
+  Freeze: { spot: "release", block: block("all", 96, 4, { place: { ...still(0.16), ...wave([2, 2], 0.2) }, length: still(3.5) }) },
+  Pulse: { spot: "release", block: block("all", 96, 5, { place: slope(0, 0.5), length: still(3), strength: wave([1, 9], 1) }) },
+  Rewind: { spot: "all", block: block("all", 64, 3, { place: slope(0.95, 0), reverse: still(1), length: still(3) }), round: true },
+  Beat: { spot: "attack", block: block("all", 8, 2, { strength: pattern([1, 0.55, 0, 0, 0, 0, 0, 0]), length: still(3) }), round: true },
+  Breathe: { spot: "release", block: block("all", 96, 4, { place: { ...still(0.1), ...wave([1, 1], 0.2) }, strength: { ...still(0.5), ...wave([1, 1], 1) }, length: still(3.5) }), round: true },
 };
+/** What suits each part of a touch, best first. */
+const SUITS: Readonly<Record<Slot, readonly string[]>> = {
+  rest: ["Beat", "Breathe", "Roll"],
+  touch: ["Once", "Echo", "Roll", "Fall", "Rise"],
+  hold: ["Arp", "Roll", "Sparkle", "Freeze", "Pulse", "Rise", "Skip", "Rewind", "Beat"],
+  go: ["Once", "Echo", "Fall", "Rise", "Roll"],
+};
+/** What a slot could play instead: every way there is, those that suit it first, each on the stretch it is best on, or on the one chosen by hand. */
+export function proposed(slot: Slot, now?: Slotted): Slotted[] {
+  const all = [...SUITS[slot], ...Object.keys(HOWS).filter((how) => !SUITS[slot].includes(how))];
+  const byHand = now !== undefined && now.spot !== HOWS[now.how]?.spot;
+  return all.map((how) => ({ how, spot: now !== undefined && (byHand || now.how === how) ? now.spot : HOWS[how]!.spot }));
+}
 
 /** What of a touch bends the steps: time held, speed and strength from 0 to 1, across and up from -1 to 1. */
 export const BENDS = ["held", "across", "up", "speed", "strength"] as const;
@@ -414,21 +428,28 @@ export interface Gesture {
   readonly speed?: number;
   readonly across?: readonly [number, number];
   readonly up?: readonly [number, number];
+  readonly strength?: number;
+  /** Another after it, and how long after it lets go. */
+  readonly then?: Gesture & { readonly after: number };
 }
+/** One for each thing that bends a voice, made so that what it bends is heard: a tap is soft, then hard. */
 export const GESTURES = {
-  Tap: { lasts: 0.08 },
-  Hold: { lasts: 1.8 },
+  Tap: { lasts: 0.08, strength: 0.3, then: { after: 0.5, lasts: 0.08 } },
+  Hold: { lasts: 2.4 },
   Across: { lasts: 1.8, speed: 0.5, across: [-1, 1] },
   Up: { lasts: 1.8, speed: 0.5, up: [-1, 1] },
   Flick: { lasts: 0.18, speed: 1, across: [-0.6, 0.6] },
 } as const satisfies Readonly<Record<string, Gesture>>;
+export type GestureName = keyof typeof GESTURES;
+/** What each is the gesture of. */
+export const GESTURE_BENDS: Readonly<Record<GestureName, Bend>> = { Tap: "strength", Hold: "held", Across: "across", Up: "up", Flick: "speed" };
 /** The touch that makes each part of a voice heard, that part alone: at rest there is none, for as long. As fast as a sketch's, since a part may sound only by its speed. */
 export const PART_GESTURES: Readonly<Record<Slot, Gesture>> = { rest: { lasts: 2.4 }, touch: { lasts: 0.3, speed: 0.7 }, hold: { lasts: 1.8, speed: 0.7 }, go: { lasts: 0.08, speed: 0.7 } };
 /** Where a gesture's touch is `t` seconds in; undefined once it has let go. */
-export function gestureAt({ lasts, speed = 0, across, up }: Gesture, t: number): Touch | undefined {
+export function gestureAt({ lasts, speed = 0, across, up, strength = 1 }: Gesture, t: number): Touch | undefined {
   if (t >= lasts) return undefined;
   const on = (way: readonly [number, number] | undefined) => (way === undefined ? 0 : way[0] + (way[1] - way[0]) * clamp(t / lasts, 0, 1));
-  return { strength: 1, across: on(across), up: on(up), speed };
+  return { strength, across: on(across), up: on(up), speed };
 }
 /** `play` with `slot` alone. */
 export const slotAlone = <P extends Behaviour>(play: P, slot: Slot): P => ({ ...play, slots: play.slots[slot] === undefined ? {} : { [slot]: play.slots[slot] } });

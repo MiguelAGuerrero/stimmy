@@ -55,6 +55,6 @@ The five things a touch bends are close to those of [expressive keyboards](https
 
 **As built** (step 316): at most forty steps sound together, and the oldest makes room for a new one; a step cut off is stopped, not only turned down.
 
-**Proposed** (the owner: "make this view more compact and simplified"; mockup `docs/mockups/voice-simple.html`, playable, not built): at rest the Voice view is its sound, its behaviour, one picture of a touch in four phases, and five gestures. What is chosen from shows only for the part pressed, a level of the trail: a phase plays and proposes sequences that suit it, on the sound chosen, over the sound's wave to say which part it reads; a gesture plays and shows what it changes, so a try and a bend are one control. The shape in the scene is the pad.
+**As built** (step 325; the owner: "make this view more compact and simplified"; mockup `docs/mockups/voice-simple.html`): at rest the Voice view is its sound, its behaviour, one picture of a touch in four phases, and five gestures. What is chosen from shows only for the part pressed, a level of the trail: a phase plays and proposes sequences that suit it, on the sound chosen, over the sound's wave to say which part it reads; a gesture plays and shows what it changes, so a try and a bend are one control. The shape in the scene is the pad.
 
 Not decided: whether a group's copies take a step each.
