@@ -1822,7 +1822,8 @@ function drawGuides(): void {
     }
   }
   const bright = focus.at === "step";
-  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.rooms}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
+  const fillingNow = focusBar?.filling;
+  const key = `${JSON.stringify(fillingNow ?? "")}|${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.rooms}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
   // The bar along the top while a driver is in hand, or the switch in the corner: no handle goes under it.
   const bar = sceneView.querySelector<HTMLElement>(".pick-banner:not([hidden])") ?? (scopeSwitch.hidden ? undefined : scopeSwitch);
   const shownAs = `${key}|${bar?.className ?? ""}`;
@@ -1856,6 +1857,10 @@ function drawGuides(): void {
   /** The empty slots' touches, over everything: a slot is filled before anything at it is shaped. */
   const fills: Element[] = [];
   for (const { name, lines, inner, rooms, slots, marks, first, acted, knobs, count, nested, near } of drawn) {
+    // The slot being filled is ringed, whichever way it was asked for: the one named, or all where every copy holds the same.
+    const fillRoot = fillingNow?.group === name ? world.entities[selected]?.definition.arrangements?.[name] : undefined;
+    const fillEmpty = fillRoot === undefined ? [] : emptySlots(fillRoot, fillingNow!.inner, LIBRARY);
+    const filledNow = fillRoot === undefined ? undefined : fillingNow!.replace === undefined || fillEmpty.length !== slots.length ? "all" : fillEmpty.indexOf(fillingNow!.replace);
     const all = [...(first === undefined ? marks : [first, ...marks]), ...slots];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
     const hit = svg("path", { class: "guide-hit", d: lines + inner + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
@@ -1869,7 +1874,7 @@ function drawGuides(): void {
       const [x, y] = xy(spot);
       // Touched, it is filled: its choices open in the strip.
       const k = String(slots.indexOf(spot));
-      group.append(svg("circle", { class: "slot", cx: x, cy: y, r: "11" }), svg("path", { class: "slot-plus", d: `M${+x - 5} ${y}h10M${x} ${+y - 5}v10` }));
+      group.append(svg("circle", { class: `slot${filledNow !== undefined && (filledNow === "all" || filledNow === Number(k)) ? " on" : ""}`, cx: x, cy: y, r: "11" }), svg("path", { class: "slot-plus", d: `M${+x - 5} ${y}h10M${x} ${+y - 5}v10` }));
       // Over the box, whose middle would take the touch.
       const over = svg("g", { class: "guide" });
       over.append(svg("circle", { class: "slot-hit", cx: x, cy: y, r: "18", "data-arrangement": name, "data-handle": "slot", "data-slot": k }));
@@ -2419,7 +2424,8 @@ guideMark.addEventListener("pointerdown", (event) => {
     const empty = emptySlots(root, inner, LIBRARY);
     const shown = guideMark.querySelectorAll(`[data-handle="slot"][data-arrangement="${CSS.escape(name!)}"]`).length;
     const replace = empty.length === shown ? empty[Number(target.getAttribute("data-slot"))] : empty[0];
-    focusBar?.choicesAt(event.clientY);
+    const mark = target.getBoundingClientRect();
+    focusBar?.choicesAt(mark.top + mark.height / 2, mark.left + mark.width / 2);
     return void focusBar?.set({ at: "filling", group: name!, inner, ...(replace === undefined ? {} : { replace }) });
   }
   if (handle === "near") return dragNear(event, entity, name!);

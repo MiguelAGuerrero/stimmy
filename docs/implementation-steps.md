@@ -3646,6 +3646,15 @@ A library shape given a property it has no knob for (a square's colour) is writt
 
 Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emulated iPhone 13: cells 2×2 of squares, one's colour changed, all four as they were.
 
+### Step 277: what fills a slot, picked a kind at a time, where it was asked for (the owner: "a really long list that's not intuitive. At most, it should afford at least the basic options of shape, path, or layout"; of `docs/mockups/slot-picker.html`, "We can have both by the slot and picker in the drawer, depending on the user interaction"; "when clicking on the slot in the navigation drawer, the selected slot still appears on the canvas")
+
+- The long strip of everything is gone. What may fill a place is in kinds (Yours, Shapes, Layouts, Paths, Compositions, In the scene), one shown at a time: `picker` in `web/ui/focus.ts`, made from `fillChoices`' families.
+- A slot touched on the scene, or Fill pressed in the column: a card by it (`card` on `canvas.show`, `web/ui/canvas-actions.ts`), the kinds first, then that kind's as a grid with a way back. It opens under what was touched, or over it where there is more room, as tall as fits (`--room`), and never on it. The next slot opens on the kind last picked.
+- A slot's row or Fill pressed in the drawer (`canvas.asked` is `"drawer"`): the picker is in the drawer in place of the list, the kinds as tabs, a close beside them, the drawer its one size (224 px before, in and after on the phone). Nothing covers the scene.
+- The slot being filled is ringed on the scene either way (`FocusBar.filling`, `.slot.on` in `drawGuides`): the one named, or all where every copy holds the same.
+- Checked on an emulated iPhone 13: cells 2×2 and column ×3 filled from the scene and from the drawer's rows, a row put in a slot from the card.
+- Not yet: shapes and compositions are names in their tiles, without pictures (layouts and paths have theirs); the crumb does not name the slot.
+
 ## Not built yet, or open
 
 | Item | Status |

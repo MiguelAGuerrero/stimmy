@@ -163,7 +163,9 @@ export interface FocusBar {
   /** The views of what is chosen (Transform, Shape, Appearance ...), a pill for the page to put by it in the scene (docs/mockups/views-on-canvas.html). */
   readonly views: HTMLElement;
   /** Where on the screen the choices next opened were asked for (a touch on the scene), down from the top: they open by it. */
-  choicesAt(y: number): void;
+  choicesAt(y: number, x?: number): void;
+  /** The slot being filled, if one is: its group, the path in it, and which slot (all of them with none named). */
+  readonly filling: { readonly group: string; readonly inner: readonly string[]; readonly replace?: string } | undefined;
   readonly choosing: boolean;
   /** The section of it gone into, if any. */
   readonly section: string | undefined;
@@ -1527,7 +1529,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return strip;
   };
   /** The choices of the action open, for the strip: what the drawer would list, in one row. */
-  const choicesNow = (definition: EntityDefinition, component: string | undefined): { readonly label: string; readonly content: Node[] } | undefined => {
+  const choicesNow = (definition: EntityDefinition, component: string | undefined): { readonly label: string; readonly content: Node[]; readonly card?: boolean } | undefined => {
     if (choice === undefined) return undefined;
     if (choice === "blend") {
       if (wholeEntity()) return { label: "Blend", content: [...entityBlends(definition).childNodes] };
@@ -1537,7 +1539,51 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (choice === "save") return focus.at === "group" && (focus.inner ?? []).length === 0 ? { label: "Save as component", content: saver(focus.group) } : undefined;
     const still = valid(definition, choice);
     if (still.at !== "filling" && still.at !== "wrapping") return undefined;
-    return { label: still.at === "filling" ? "Fill" : "Put inside", content: still.at === "filling" ? fillChoices(definition, still) : insideChoices(definition, still) };
+    if (still.at === "wrapping") return { label: "Put inside", content: insideChoices(definition, still) };
+    // Asked for in the drawer, what may fill it is picked there; on the scene, in a card by what was touched.
+    return { label: "Fill", content: canvas.asked === "drawer" ? [] : [picker(fillChoices(definition, still), false)], card: true };
+  };
+  /** The kind of thing last picked to fill a place: the next place opens on it. */
+  let fillKind: string | undefined;
+  /** What may fill a place, a kind at a time (the owner, step 277): in the drawer the kinds are tabs over the one shown; in a card on the scene they are asked for first, then only that kind's. */
+  const picker = (choices: readonly HTMLElement[], tabs: boolean): HTMLElement => {
+    const kinds: { label: string; items: HTMLElement[] }[] = [];
+    for (const one of choices) {
+      if (one.classList.contains("canvas-family")) kinds.push({ label: one.textContent ?? "", items: [] });
+      else kinds.at(-1)?.items.push(one);
+    }
+    const shown = kinds.find((kind) => kind.label === fillKind) ?? (tabs ? kinds[0] : undefined);
+    const kindButton = (kind: { label: string; items: HTMLElement[] }, className: string) => {
+      const b = el("button", className, kind.label);
+      b.type = "button";
+      if (tabs) {
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", String(kind === shown));
+      } else b.prepend(kind.label === "Shapes" ? icon("polygon") : kind.label === "Compositions" ? icon("arrange") : kind.label === "Layouts" || kind.label === "Paths" ? (kind.items[0]?.querySelector("svg")?.cloneNode(true) as Element | undefined) ?? icon("arrange") : icon("entity"));
+      b.addEventListener("click", () => {
+        fillKind = kind.label;
+        draw();
+      });
+      return b;
+    };
+    const box = el("div", `fill-picker${tabs ? " tabbed" : ""}`);
+    if (tabs) {
+      const bar = el("div", "fill-kinds", ...kinds.map((kind) => kindButton(kind, "fill-tab")));
+      bar.setAttribute("role", "tablist");
+      box.append(bar);
+    } else if (shown === undefined) return Object.assign(box, { className: "fill-picker asking" }), box.append(...kinds.map((kind) => kindButton(kind, "fill-kind"))), box;
+    else {
+      const back = el("button", "fill-back", icon("back"), shown.label);
+      back.type = "button";
+      back.setAttribute("aria-label", `Back from ${shown.label}`);
+      back.addEventListener("click", () => {
+        fillKind = undefined;
+        draw();
+      });
+      box.append(back);
+    }
+    box.append(el("div", "fill-grid", ...(shown?.items ?? [])));
+    return box;
   };
   /** What may fill a place, or go on each copy beside what is there: the person's own, shapes, layouts, paths, compositions, groups of the scene. */
   const fillChoices = (definition: EntityDefinition, at: Focus & { at: "filling" }): HTMLElement[] => {
@@ -1696,8 +1742,22 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (!listed || body.querySelector(".layer-rows") === null) hooks.point(undefined);
     const open = choicesNow(definition, scope);
     if (open === undefined) choice = undefined;
+    // What fills a place, asked for in the drawer: picked there, in place of the level.
+    const filled = choice !== undefined && typeof choice === "object" && choice.at === "filling" && open?.content.length === 0 ? valid(definition, choice) : undefined;
+    if (filled?.at === "filling") {
+      const close = el("button", "fill-close", icon("x"));
+      close.type = "button";
+      close.title = close.ariaLabel = "Close";
+      close.addEventListener("click", () => {
+        choice = undefined;
+        draw();
+      });
+      const it = picker(fillChoices(definition, filled), true);
+      it.firstElementChild?.prepend(close);
+      body.replaceChildren(it);
+    }
     const chosen = JSON.stringify([levelKey(focus), choice]);
-    canvas.show(actions, open === undefined ? undefined : { ...open, keep: chosen === drawnChoice, close: () => {
+    canvas.show(actions, open === undefined || open.content.length === 0 ? undefined : { ...open, keep: chosen === drawnChoice, close: () => {
       choice = undefined;
       canvas.at(undefined);
       draw();
@@ -2222,7 +2282,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     actions: canvas.column,
     views,
     choices: canvas.strip,
-    choicesAt: (y) => canvas.at(y),
+    choicesAt: (y, x) => canvas.at(y, x),
+    get filling() {
+      return choice !== undefined && typeof choice === "object" && choice.at === "filling" ? { group: choice.group, inner: choice.inner ?? [], ...(choice.replace === undefined ? {} : { replace: choice.replace }) } : undefined;
+    },
     get choosing() {
       return canvas.choosing;
     },

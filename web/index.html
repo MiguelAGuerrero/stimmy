@@ -208,6 +208,26 @@
       .canvas-choices { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 6px; min-height: 60px; padding: var(--s1) var(--s3); box-sizing: border-box; background: #0d0e16f2; border-top: 1px solid var(--line); }
       .canvas-choices[hidden] { display: none; }
       .canvas-choices.beside { bottom: auto !important; border: 1px solid var(--line); border-width: 1px 0; }
+      /* What fills a place, a kind at a time: a card by what was touched, or the drawer's own view (ui/focus.ts, `picker`). */
+      .canvas-choices.card { right: auto; width: max-content; max-width: calc(100% - 12px); min-height: 0; padding: var(--s2); border: 1px solid var(--line); border-radius: 16px; background: #151726f7; box-shadow: 0 10px 30px #000a; align-items: flex-start; }
+      .canvas-choices.card:not(.beside) { left: 6px; bottom: 6px; }
+      .canvas-choices.card .canvas-close { display: none; }
+      .canvas-choices.card .canvas-choice-row { overflow: visible; display: block; }
+      .fill-picker.asking { display: flex; gap: 6px; }
+      .fill-kind { display: grid; justify-items: center; gap: 4px; width: 64px; padding: var(--s2) 0 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--chip, #1c1f31); color: inherit; font: inherit; font-size: var(--t-label); }
+      .fill-kind svg, .fill-grid .chip svg { width: 22px; height: 22px; flex: none; color: var(--b1, #ffc46b); }
+      .fill-back { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 var(--s1); border: 0; background: none; color: var(--faint); font: inherit; font-size: var(--t-label); }
+      .fill-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .canvas-choices.card .fill-grid { width: min(246px, calc(100vw - 40px)); max-height: min(190px, calc(var(--room, 240px) - 50px)); overflow-y: auto; overscroll-behavior: contain; }
+      .fill-grid .chip.lib { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 52px; padding: 6px 2px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip, #1c1f31); color: inherit; font-family: inherit; font-size: var(--t-label); text-align: center; overflow-wrap: anywhere; white-space: normal; }
+      .fill-picker.tabbed { padding: 0 var(--s3) var(--s3); }
+      .fill-picker.tabbed .fill-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .fill-kinds { display: flex; align-items: center; gap: 2px; margin-bottom: var(--s2); overflow-x: auto; scrollbar-width: none; }
+      .fill-tab { flex: none; min-height: 40px; padding: 0 var(--s2); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--faint); font: inherit; }
+      .fill-tab[aria-selected="true"] { color: var(--ink, #e9eaf2); border-color: var(--accent, #7f95ff); }
+      .fill-close { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%; background: none; color: inherit; margin-right: var(--s1); }
+      .guide-mark .slot.on { stroke: #7f95ff; stroke-opacity: 1; stroke-width: 2.2; }
+      .guide-mark .slot.on + .slot-plus { stroke: #7f95ff; }
       .canvas-choices.by-action { right: var(--s2); min-height: 44px; padding: 0 var(--s2); border-width: 1px; border-radius: 22px; }
       .canvas-close { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: var(--raised); color: var(--dim); border: 1px solid var(--line2); border-radius: 20px; }
       .canvas-choice-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; scrollbar-width: none; }

@@ -22,12 +22,14 @@ export interface CanvasAction {
 export interface CanvasActions {
   readonly column: HTMLElement;
   readonly strip: HTMLElement;
-  /** Where on the screen the choices next shown were asked for, down from the top: they open by it, until they close. */
-  at(y: number | undefined): void;
+  /** Where on the screen the choices next shown were asked for, down from the top (and across, for a card): they open by it, until they close. */
+  at(y: number | undefined, x?: number): void;
+  /** What asked for the choices open: an action of the column, a place on the scene, or the drawer. */
+  readonly asked: "action" | "scene" | "drawer";
   /** Whether an action's choices are open. */
   readonly choosing: boolean;
   /** Show these actions, and the choices of the one open, named `label`; `keep`, whether the strip stays where it was swiped to. */
-  show(actions: readonly CanvasAction[], choices?: { readonly label: string; readonly content: readonly Node[]; readonly keep: boolean; readonly close: () => void }): void;
+  show(actions: readonly CanvasAction[], choices?: { readonly label: string; readonly content: readonly Node[]; readonly keep: boolean; readonly close: () => void; readonly card?: boolean }): void;
 }
 
 export function canvasActions(): CanvasActions {
@@ -39,6 +41,7 @@ export function canvasActions(): CanvasActions {
   strip.setAttribute("role", "group");
   let choosing = false;
   let anchor: number | undefined;
+  let across: number | undefined;
   /** Whether what is open was asked for by an action of the column: its choices are beside it then, and not when the drawer asked. */
   let byAction = false;
   // Whatever is touched last says where: the column, or anywhere else (a choice in the strip changes nothing).
@@ -54,8 +57,12 @@ export function canvasActions(): CanvasActions {
     get choosing() {
       return choosing;
     },
-    at(y) {
+    at(y, x) {
       anchor = y;
+      across = x;
+    },
+    get asked() {
+      return byAction ? "action" : anchor !== undefined ? "scene" : "drawer";
     },
     show(actions, choices) {
       const focused = column.contains(document.activeElement) ? document.activeElement?.getAttribute("aria-label") : undefined;
@@ -86,12 +93,22 @@ export function canvasActions(): CanvasActions {
       // Beside what was pressed: the action in the column, or the place on the scene `anchor` names; along the foot otherwise.
       const pressed = byAction ? column.querySelector<HTMLElement>('[aria-expanded="true"]') : null;
       const view = strip.offsetParent?.getBoundingClientRect();
+      const card = choices.card === true;
+      strip.classList.toggle("card", card);
       const y = view === undefined ? undefined : pressed !== null ? pressed.getBoundingClientRect().top - view.top : anchor === undefined ? undefined : anchor - view.top + 26;
       strip.classList.toggle("beside", y !== undefined);
       strip.classList.toggle("by-action", pressed !== null);
-
-      strip.style.top = y === undefined || view === undefined ? "" : `${Math.max(0, Math.min(y, view.height - strip.offsetHeight))}px`;
-      strip.style.left = pressed === null || view === undefined ? "" : `${column.getBoundingClientRect().right - view.left + 6}px`;
+      strip.style.top = strip.style.left = "";
+      if (y === undefined || view === undefined) return;
+      // A card by a place on the scene is under it, or over it where there is more room: as tall as fits there, never on it.
+      const [under, over] = [view.height - y - 6, y - 58];
+      const above = card && pressed === null && under < 150 && over > under;
+      strip.style.setProperty("--room", `${Math.max(110, card && pressed === null ? (above ? over : under) : view.height - 12)}px`);
+      const [w, h] = [strip.offsetWidth, strip.offsetHeight];
+      const top = above ? y - 52 - h : y;
+      strip.style.top = `${Math.max(6, Math.min(top, view.height - h - 6))}px`;
+      if (pressed !== null) strip.style.left = `${column.getBoundingClientRect().right - view.left + 6}px`;
+      else if (card && across !== undefined) strip.style.left = `${Math.max(6, Math.min(across - view.left - w / 2, view.width - w - 6))}px`;
     },
   };
 }
