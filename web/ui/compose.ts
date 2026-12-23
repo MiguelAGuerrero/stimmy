@@ -267,6 +267,22 @@ export function rootFor(entryName: string, entry: LibraryEntry): ArrangementRoot
   return { count: 12, steps: [{ use: entryName }], each: {} };
 }
 
+/** The layouts offered to start from, each a layout's entry with a count: its rooms empty, a slot each where they are few. */
+export const STARTERS: readonly { readonly label: string; readonly use: string; readonly count: number; readonly columns?: number; readonly rule: Rule }[] = [
+  { label: "row ×2", use: "row", count: 2, rule: "one each" },
+  { label: "row ×3", use: "row", count: 3, rule: "one each" },
+  { label: "column ×2", use: "column", count: 2, rule: "one each" },
+  { label: "column ×3", use: "column", count: 3, rule: "one each" },
+  { label: "cells 2×2", use: "cells", count: 4, columns: 2, rule: "one each" },
+  { label: "cells 3×3", use: "cells", count: 9, columns: 3, rule: "all" },
+  { label: "stack ×2", use: "stack", count: 2, rule: "one each" },
+];
+
+/** One of them, as a group to add. */
+export function starterRoot({ use, count, columns, rule }: (typeof STARTERS)[number]): ArrangementRoot {
+  return withRule({ count, steps: [columns === undefined ? { use } : { use, knobs: { columns } }], each: {} }, rule);
+}
+
 /** A path to nest in another's slots: a layout's copies, holding nothing yet. */
 export function emptyPath(entryName: string, registry?: Registry): Arrangement {
   const entry = registry?.entries?.[entryName];

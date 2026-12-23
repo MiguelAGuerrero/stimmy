@@ -337,3 +337,15 @@ test("played, a room in a row grows and its neighbours give way; all played alik
   // Not in a ring: there is no length to share.
   assert.deepEqual((expandRepeats({ ...entity({ g: line(3, { a: { use: "circle" } }) }), racks: { push } }, played).holding!.push as unknown as { moves: unknown[] }).moves, []);
 });
+
+test("the layouts to start from: each a group of empty rooms, a slot each where they are few", async () => {
+  const { STARTERS, starterRoot, emptySlots } = await import("../web/ui/compose.ts");
+  for (const starter of STARTERS) {
+    const root = starterRoot(starter);
+    const rooms = slotsOf(root, LIBRARY);
+    assert.equal(rooms.slots.length, starter.count, starter.label);
+    assert.equal(rooms.rooms.length, starter.use === "stack" ? rooms.rooms.length : starter.count, starter.label);
+    assert.equal(emptySlots(root, [], LIBRARY).length, starter.rule === "one each" ? starter.count : 0, starter.label);
+    assert.doesNotThrow(() => expandRepeats(entity({ g: root }), LIBRARY));
+  }
+});

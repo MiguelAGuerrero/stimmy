@@ -3570,6 +3570,16 @@ Checked with an iPhone's landscape safe areas written into a copy of the build, 
 
 Checked: type check, tests (one more, where a dragged row goes), build; on an emulated iPhone 13 every action of the list in a scene of one's own; blend and opacity in Kaleidoscope, Garden and Circle, Garden also 320 px wide and on a desktop. Not tried on a real phone.
 
+### Step 267: layouts to start from, a plus in every empty room, and choices beside what was pressed (the owner: "I kind of expected some basic templates like grids, columns, and rows ... quickly add boxes in each of the slots"; "you click add, but the interaction is nowhere near where you clicked"; "you should be able to click the slot to add a component")
+
+The layouts were in Add, under fourteen shapes, each with the same icon; an empty room was drawn but could not be touched; and whatever was pressed, the choices opened along the foot of the scene.
+
+- **Layouts first, as pictures.** Add opens on Layouts: row ×2, row ×3, column ×2, column ×3, cells 2×2, cells 3×3, stack ×2, each chip a small picture of its rooms (`STARTERS`, `starterRoot` in `web/ui/compose.ts`; `addPanel`). They are the layouts' entries with a count, a slot each where the rooms are few.
+- **A plus in every empty room.** Each empty slot on the scene is a ring with a plus, touched to fill it: the choices open by it (shapes, layouts, one's own components), and once one is picked the next empty room is asked for, so a row of three boxes is four touches. A layout's knob that sits on an empty slot waits until it is filled.
+- **Choices beside what was pressed.** An action in the column opens its choices beside it, a slot's by the slot (`CanvasActions.at`, `FocusBar.choicesAt`); a card in the drawer still opens them along the scene's foot, which is beside the drawer.
+
+Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emulated iPhone 13: row ×3 and column ×3 filled from their rooms, cells 3×3 filled at once from the column's plus, Put inside opened beside its action.
+
 ## Not built yet, or open
 
 | Item | Status |
