@@ -3837,7 +3837,7 @@ Checked: type check, 874 tests, build. On an emulated iPhone 13 at the three hei
 
 A shape that holds others (the circle's disc, with its halo and glow) had no Add at its level: only the entity's and a layout's did. It has one now, beside the trail: what is added there is nested in the group (`into` on the focus bar's `adding`, the new arrangement's `parent`), listed with what the group holds, and opened. Checked at phone size in a headless browser on Circle: row ×2 added to disc, listed there, kept.
 
-### Step 303: what is chosen fills the room over the drawer at its highest, its handles light (the owner: "the preview doesn't scale well in this instance"; "the handles themselves are bigger than the actual content ... maybe just dots. Or using edges instead")
+### Step 304: what is chosen fills the room over the drawer at its highest, its handles light (the owner: "the preview doesn't scale well in this instance"; "the handles themselves are bigger than the actual content ... maybe just dots. Or using edges instead")
 
 A rectangle filling a row's slot was 27 px tall in the 150 px over the drawer at its highest, under handles larger than it.
 
