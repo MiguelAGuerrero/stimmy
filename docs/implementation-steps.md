@@ -3499,6 +3499,17 @@ Checked: type check, tests, build; on emulated phones upright and on their side 
 
 Checked: type check, tests, build; on an emulated phone the picker, the swipes both ways and each section. Not tried on a real phone.
 
+### Step 258: small things from the UI audit (the owner: "Proceed with rest of the audit")
+
+- A scene or component is renamed in a field along the scene's top, as the app asks everything else, not in the browser's own dialog (`askName` in `web/main.ts`); deleting one that cannot be brought back is asked there too.
+- The top bar no longer names what is selected beside the scene: the trail under the scene says it.
+- Roll and Echo are outlined as the zone in hand is, whose they are.
+- The pad's grip is 28 px tall to a touch, from 18; the sound editor's back arrow 40 px wide, from 16.
+
+Left as they are: the room at the pad's right is for its scroll bar (step 151), a slider is dragged by its whole rail, not its thumb, and the note that sounds may be cleared already shows only with sounds to lose, after the browser was asked to keep them. Kits, whose loading changed the scene, are gone (step 251). Not done, for the owner to choose: Reduce Motion in the scene, Mix beside the pads, one hierarchy on a desktop, the site opening in Play, larger buttons in the sound editor's toolbar.
+
+Checked: type check, tests, build; on an emulated phone and a desktop: rename by Enter and by OK, Cancel, delete with its Undo, the pad.
+
 ## Not built yet, or open
 
 | Item | Status |

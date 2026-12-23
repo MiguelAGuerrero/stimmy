@@ -599,8 +599,7 @@ scenePick.addEventListener("change", () => {
     return "refused" in made ? say(made.refused) : openPart(made.key, true);
   }
   if (asked === "~rename") {
-    const label = prompt(`Call this ${sceneKind}`, SCENES[sceneName]!.label)?.trim();
-    if (label) {
+    return askName(`Name of this ${sceneKind}`, SCENES[sceneName]!.label, (label) => {
       const refused = part === undefined ? void renameMine(sceneName, label) : renamePart(part, label);
       if (typeof refused === "string") return say(refused);
       SCENES[sceneName] = { ...SCENES[sceneName]!, label };
@@ -608,8 +607,7 @@ scenePick.addEventListener("change", () => {
       project.scenes(sceneName, scenesAll());
       // The focus bar's first crumb is the scene's name.
       focusBar?.refresh();
-    }
-    return;
+    });
   }
   if (asked === "~delete") return deleteScene();
   void choose(asked);
@@ -621,16 +619,20 @@ function deleteScene(name = sceneName): void {
     const label = ownParts()[name]?.label ?? SCENES[name]!.label;
     const users = partUsers(name, Object.values(mineScenes()));
     if (users.length > 0) return say(`${label} is used in ${users.join(", ")}`);
-    if (!confirm(`Delete "${label}"? It cannot be brought back.`)) return;
-    const refused = deletePart(name, Object.values(mineScenes()));
-    if (refused !== undefined) return say(`${label} is ${refused}`);
-    forgetScene(name);
-    return leavePart();
+    return ask(`Delete "${label}"? It cannot be brought back.`, [{ label: "Delete", run: () => {
+      const refused = deletePart(name, Object.values(mineScenes()));
+      if (refused !== undefined) return say(`${label} is ${refused}`);
+      forgetScene(name);
+      leavePart();
+    } }]);
   }
+  const gone = () => {
+    deleteMine(name);
+    void choose("circle");
+  };
   // Only where it could not be kept for Undo is it asked first.
-  if (!stashDeleted(name) && !confirm(`Delete "${SCENES[name]!.label}"? It cannot be brought back.`)) return;
-  deleteMine(name);
-  void choose("circle");
+  if (stashDeleted(name)) gone();
+  else ask(`Delete "${SCENES[name]!.label}"? It cannot be brought back.`, [{ label: "Delete", run: gone }]);
 }
 const docDelete = document.querySelector<HTMLButtonElement>("#docDelete")!;
 docDelete.hidden = !mine;
@@ -1238,7 +1240,6 @@ const shell = attachShell(document.body, sceneArrived?.mode ?? (installed ? "pla
   resize();
 });
 modeWas = shell.mode;
-document.querySelector("#selected")!.textContent = labelOf(selected);
 
 // Imported sounds, kept on this device; where IndexedDB cannot be used, for this visit.
 /** The sounds as last shown in the panels, so a change rebuilds them only when it shows there. */
@@ -3495,7 +3496,7 @@ function say(text: string, given: readonly { label: string; run: () => void }[] 
   // small pill that touches pass through and that soon goes, so the scene stays in view.
   const quiet = !document.querySelector<HTMLElement>("#docTools")!.hidden;
   const actions = quiet ? given.filter((action) => action.label !== "Undo") : given;
-  toast.classList.remove("asking");
+  toast.classList.remove("asking", "naming");
   toast.classList.toggle("quiet", quiet && actions.length === 0);
   toast.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }));
   for (const action of actions) {
@@ -3515,6 +3516,27 @@ function ask(text: string, answers: readonly { label: string; run: () => void }[
   say(text, [...answers, { label: "Cancel", run: () => {} }]);
   clearTimeout(toastTimer);
   toast.classList.add("asking");
+}
+/** A name asked for along the scene's top, as the app asks everything: a field with what it is called now, kept by OK or Enter. */
+function askName(label: string, now: string, then: (name: string) => void): void {
+  const field = Object.assign(document.createElement("input"), { type: "text", value: now, className: "toast-name", enterKeyHint: "done", autocomplete: "off" });
+  field.setAttribute("aria-label", label);
+  const keep = () => {
+    const name = field.value.trim();
+    toast.hidden = true;
+    if (name !== "" && name !== now) then(name);
+  };
+  say("", [{ label: "OK", run: keep }, { label: "Cancel", run: () => {} }]);
+  clearTimeout(toastTimer);
+  toast.classList.add("naming");
+  toast.querySelector("span")!.replaceWith(field);
+  field.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Enter") keep();
+    else if (event.key === "Escape") toast.hidden = true;
+  });
+  field.focus();
+  field.select();
 }
 /** Take the component or group `name` of `entity` away, with what is nested in it and the links on it, and say so with Undo; a message if refused. */
 function removeComponent(entity: string, name: string, from?: EntityDefinition): string | undefined {
@@ -4216,7 +4238,6 @@ function select(name: string): void {
   state = world.entities[name]!.state;
   program = compile(patch);
   shownNodes = named();
-  document.querySelector("#selected")!.textContent = labelOf(name);
   showPanels();
   showPatch();
   resize();

@@ -86,8 +86,7 @@
       #topbar .doc-button[hidden] { display: none; }
       #topbar .doc-button:disabled { opacity: 0.3; }
       #topbar .doc-button:not(:disabled):hover { border-color: var(--line2); background: var(--raised); }
-      body:has(#docTools:not([hidden])) #topbar .selected { visibility: hidden; }
-      #topbar .selected { margin-right: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; opacity: 0.6; }
+      #topbar .scene-menu:not(:has(~ #docTools:not([hidden]))) { margin-right: auto; }
       .transport { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
       .transport button { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); }
       .transport .tempo svg.icon { color: var(--dim); }
@@ -105,7 +104,7 @@
       /* Step once is only of use while paused: it leaves the bar while the scene runs, so a phone's bar fits. */
       .transport [data-transport="step"]:disabled { display: none; }
       /* A phone with a scene of one's own: its bin and history take the clock's place, and a long name shortens. */
-      @media (max-width: 480px) { body:has(#docTools:not([hidden])) :is(.transport .clock, #topbar .selected) { display: none; } #topbar .doc-tools { margin-right: auto; } }
+      @media (max-width: 480px) { body:has(#docTools:not([hidden])) .transport .clock { display: none; } #topbar .doc-tools { margin-right: auto; } }
       @media (max-width: 359px) { #topbar .scene-menu { max-width: 28vw; } #topbar { gap: 6px; } #mode { padding: 0 10px; } .transport .clock { display: none; } }
       #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #sceneView { position: relative; flex: 1; min-height: 0; overflow: clip; }
@@ -181,6 +180,7 @@
       .link-toast span { flex: 1; min-width: 0; }
       .link-toast button { flex: none; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r1); background: none; color: var(--accent); font-weight: 600; }
       /* A question (main.ts, ask): its answers under it, as chips. */
+      .link-toast .toast-name { flex: 1; min-width: 0; height: 36px; padding: 0 var(--s2); box-sizing: border-box; font: inherit; font-size: 16px; color: var(--text); background: var(--well); border: 1px solid var(--line2); border-radius: var(--r1); }
       .link-toast.asking { flex-wrap: wrap; padding: var(--s2); }
       .link-toast.asking span { flex: 1 0 100%; padding: 0 var(--s1); }
       .link-toast.asking button { min-height: 44px; border: 1px solid var(--line2); border-radius: 999px; }
@@ -704,11 +704,13 @@
       .pad-mod.loop.held i::before { border-radius: 3px; animation: catching 0.6s ease-in-out infinite alternate; }
       @keyframes catching { to { opacity: 0.4; } }
       .pad-mod.loop { flex: 1.2; border-color: #ff5c6c88; }
+      /* Roll and Echo are the zone's in hand: outlined as it is. */
+      .pad-mod:is(.roll, .echo):not(:disabled, .held) { border-color: #8f96ff; }
       .pad-mod.held { background: #343a80; border-color: #d0d4ff; box-shadow: 0 0 18px #8f96ff66; }
       .pad-mod.loop.held { background: #3a1219; border-color: #ff5c6c; box-shadow: 0 0 18px #ff5c6c66; }
       .pad-mix { flex: none; width: 42px; padding: 0; min-height: 50px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 18px; }
       /* The grip (ui/looper.ts): the zones fold away, the row of modifiers staying, and the scene takes the room. */
-      .pad-grip { flex: none; align-self: center; width: 72px; height: 18px; margin: -6px 0 -2px; padding: 0; background: none; border: 0; display: grid; place-items: center; }
+      .pad-grip { flex: none; align-self: center; width: 96px; height: 28px; margin: -11px 0 -7px; padding: 0; background: none; border: 0; display: grid; place-items: center; }
       .pad-grip::before { content: ""; width: 40px; height: 5px; border-radius: 3px; background: #8a90a8; opacity: 0.7; }
       #looper.folded { height: auto; top: auto; background: linear-gradient(#0b0c1200, #0b0c12cc 16px); }
       #looper.folded :is(.pad-zones, .pad-empty, .pad-set) { display: none !important; }
@@ -2023,7 +2025,7 @@
         body[data-sound-open] #dock { z-index: 25; }
         .sounds .clip-top .back { flex: none; white-space: nowrap; min-height: 40px; color: #8a9aff; background: none; border: 0; padding: 0 4px; font-size: 15px; }
         /* A narrow phone keeps the back chevron alone, so the sound's name has room beside the edit actions. */
-        @media (max-width: 429px) { .sounds .clip-top .back-word { display: none; } .sounds .clip-top .back { font-size: 22px; padding: 0 8px 0 0; } }
+        @media (max-width: 429px) { .sounds .clip-top .back-word { display: none; } .sounds .clip-top .back { font-size: 22px; min-width: 40px; padding: 0 8px 0 0; text-align: left; } }
         .clip-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .clip .lane-name { display: none; }
         .clip .clip-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto !important; }
@@ -2100,7 +2102,6 @@
       <label class="scene-menu" title="Switch scene"><span id="sceneLabel"></span><select id="scenePick" aria-label="Scene"></select></label>
       <button type="button" class="doc-button" id="docDelete" aria-label="Delete this scene" title="Delete this scene" hidden data-icon="trash"></button>
       <span class="doc-tools" id="docTools" hidden><button type="button" class="doc-button" id="docUndo" aria-label="Undo" title="Undo" disabled data-icon="undo"></button><button type="button" class="doc-button" id="docRedo" aria-label="Redo" title="Redo" disabled data-icon="redo"></button></span>
-      <span class="selected" id="selected"></span>
       <div class="transport" role="group" aria-label="Transport">
         <button type="button" data-transport="play" aria-pressed="false">❚❚</button>
         <button type="button" data-transport="step" aria-label="Step once" disabled data-icon="step"></button>
