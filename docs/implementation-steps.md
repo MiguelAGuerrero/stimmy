@@ -3576,7 +3576,7 @@ The layouts were in Add, under fourteen shapes, each with the same icon; an empt
 
 - **Layouts first, as pictures.** Add opens on Layouts: row ×2, row ×3, column ×2, column ×3, cells 2×2, cells 3×3, stack ×2, each chip a small picture of its rooms (`STARTERS`, `starterRoot` in `web/ui/compose.ts`; `addPanel`). They are the layouts' entries with a count, a slot each where the rooms are few.
 - **A plus in every empty room.** Each empty slot on the scene is a ring with a plus, touched to fill it: the choices open by it (shapes, layouts, one's own components), and once one is picked the next empty room is asked for, so a row of three boxes is four touches. A layout's knob that sits on an empty slot waits until it is filled.
-- **Choices beside what was pressed.** An action in the column opens its choices beside it, a slot's by the slot (`CanvasActions.at`, `FocusBar.choicesAt`); a card in the drawer still opens them along the scene's foot, which is beside the drawer.
+- **Choices beside what was pressed.** An action in the column opens its choices beside it, a slot's by the slot (`CanvasActions.at`, `FocusBar.choicesAt`); a card in the drawer still opens them along the scene's foot, which is beside the drawer. By what was touched last, not by which action is open: Fill pressed in the drawer opened its choices at the top, beside the column's Fill (the owner: "you have to add it on the top of the canvas, which is not intuitive"); now at the foot, by the drawer.
 
 Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emulated iPhone 13: row ×3 and column ×3 filled from their rooms, cells 3×3 filled at once from the column's plus, Put inside opened beside its action.
 

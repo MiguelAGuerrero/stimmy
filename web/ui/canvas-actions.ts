@@ -39,6 +39,14 @@ export function canvasActions(): CanvasActions {
   strip.setAttribute("role", "group");
   let choosing = false;
   let anchor: number | undefined;
+  /** Whether what is open was asked for by an action of the column: its choices are beside it then, and not when the drawer asked. */
+  let byAction = false;
+  // Whatever is touched last says where: the column, or anywhere else (a choice in the strip changes nothing).
+  document.addEventListener("pointerdown", (event) => {
+    if (!(event.target instanceof Node) || strip.contains(event.target)) return;
+    byAction = column.contains(event.target);
+    if (byAction) anchor = undefined;
+  }, true);
   column.hidden = strip.hidden = true;
   return {
     column,
@@ -76,12 +84,12 @@ export function canvasActions(): CanvasActions {
       strip.replaceChildren(close, row);
       row.scrollLeft = was;
       // Beside what was pressed: the action in the column, or the place on the scene `anchor` names; along the foot otherwise.
-      const pressed = column.querySelector<HTMLElement>('[aria-expanded="true"]');
+      const pressed = byAction ? column.querySelector<HTMLElement>('[aria-expanded="true"]') : null;
       const view = strip.offsetParent?.getBoundingClientRect();
       const y = view === undefined ? undefined : pressed !== null ? pressed.getBoundingClientRect().top - view.top : anchor === undefined ? undefined : anchor - view.top + 26;
       strip.classList.toggle("beside", y !== undefined);
       strip.classList.toggle("by-action", pressed !== null);
-      if (pressed !== null) anchor = undefined;
+
       strip.style.top = y === undefined || view === undefined ? "" : `${Math.max(0, Math.min(y, view.height - strip.offsetHeight))}px`;
       strip.style.left = pressed === null || view === undefined ? "" : `${column.getBoundingClientRect().right - view.left + 6}px`;
     },
