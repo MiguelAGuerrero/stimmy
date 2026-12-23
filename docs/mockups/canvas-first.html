@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Canvas first</title>
-<meta name="claude:search" content="An interactive phone mockup of a shape editor where the canvas is the editing surface. Tabs for Transform, Shape and Appearance each put their own handles on the shape, and a drawer swipes up to show the values as numbers. Dark interface, a blue square with handles, a colour ring and an opacity bar.">
+<meta name="claude:search" content="An interactive phone mockup of a shape editor where the canvas is the editing surface. Tabs for Transform, Shape and Appearance each put their own handles on the shape, and a drawer of three heights swipes up to show the values as numbers, then nearly full screen as a list of visual sliders and diagrams over a small preview. Dark interface, a blue square with handles, a colour ring and an opacity bar.">
 <style>
   :root { --bg: #0b0c14; --panel: #12131f; --line: #262a40; --line2: #343957; --text: #e9ebf7; --dim: #8d93b3; --accent: #8d9bff; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -14,7 +14,7 @@
   .top { height: 48px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 10px; border-bottom: 1px solid var(--line); }
   .top b { background: var(--accent); color: #0b0c14; padding: 6px 12px; border-radius: 8px; font-size: 13px; }
   .scene { position: relative; flex: 1; min-height: 0; background: #0d0d15; touch-action: none; }
-  .scene svg.stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .scene svg.stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
   .ghost { fill: #a8c4f5; opacity: 0.22; }
   .line { stroke: var(--accent); stroke-width: 1.5; fill: none; }
   .knob { fill: #fff; stroke: var(--accent); stroke-width: 2; cursor: grab; }
@@ -23,8 +23,7 @@
   .tag { fill: var(--text); font-size: 11px; font-weight: 600; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #0b0c14; stroke-width: 3px; }
   .track { stroke: #ffffff33; stroke-width: 6; stroke-linecap: round; fill: none; }
   .fillt { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; fill: none; }
-  .drawer { position: absolute; left: 0; right: 0; bottom: 56px; height: 300px; background: var(--panel); border-top: 1px solid var(--line2); border-radius: 18px 18px 0 0; display: flex; flex-direction: column; transform: translateY(196px); transition: transform 0.22s ease-out; z-index: 2; touch-action: none; }
-  .drawer.open { transform: none; }
+  .drawer { position: absolute; left: 0; right: 0; bottom: 56px; top: 198px; background: var(--panel); border-top: 1px solid var(--line2); border-radius: 18px 18px 0 0; display: flex; flex-direction: column; transition: transform 0.22s ease-out; z-index: 2; touch-action: none; }
   .drawer.dragging { transition: none; }
   .grab { flex: none; height: 16px; display: grid; place-items: center; }
   .grab i { width: 40px; height: 4px; border-radius: 2px; background: var(--line2); }
@@ -36,14 +35,21 @@
   .views button[aria-pressed="true"]::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); }
   .views small { font-size: 10px; line-height: 1; }
   .views svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  .drawer.above .views { order: -1; border-bottom: 0; }
-  .drawer.above .grab { order: -2; }
-  .drawer.above .trail { border-bottom: 1px solid var(--line); height: 40px; }
-  .drawer.above .views { height: 44px; }
-  .where { margin-left: auto; display: flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
-  .where button { border: 0; background: none; color: var(--dim); font: inherit; font-size: 12px; height: 30px; padding: 0 10px; }
-  .where button[aria-pressed="true"] { background: var(--line2); color: #fff; }
-  .body { flex: 1; min-height: 0; padding: 10px 12px; }
+  .body { flex: 1; min-height: 0; padding: 10px 12px; overflow-y: auto; touch-action: pan-y; }
+  .rows { display: none; flex-direction: column; }
+  .drawer.full .tiles { display: none; } .drawer.full .rows { display: flex; }
+  .rows h4 { margin: 10px 0 2px; font-size: 11px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; }
+  .row { display: grid; grid-template-columns: 64px 1fr 48px; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); }
+  .row > small { color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 5px; } .row > small i { width: 8px; height: 8px; border-radius: 50%; }
+  .row > b { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .track { position: relative; height: 28px; border-radius: 14px; background: #1c1f30; border: 1px solid var(--line2); touch-action: none; overflow: hidden; }
+  .track > i { position: absolute; left: 0; top: 0; bottom: 0; background: #8d9bff55; }
+  .track > u { position: absolute; top: 2px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); }
+  .picks { display: flex; gap: 4px; } .picks button { flex: 1; height: 36px; border-radius: 8px; border: 1px solid var(--line2); background: none; color: var(--dim); font: inherit; font-size: 12px; display: grid; place-items: center; padding: 0; }
+  .picks button[aria-pressed="true"] { border-color: var(--accent); color: #fff; background: #8d9bff22; }
+  .picks svg, .ctl svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+  .ctl svg { touch-action: none; display: block; }
+  .mini { display: grid; grid-template-columns: repeat(4, 22px); gap: 4px; padding: 6px 0; } .mini button { height: 22px; border-radius: 4px; border: 1px solid var(--line2); background: none; padding: 0; } .mini button.on { background: #a8c4f5; border-color: #a8c4f5; }
   .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .tile { border: 1px solid var(--line2); border-radius: 10px; padding: 6px 8px; border-bottom: 2px solid var(--accent); min-width: 0; }
   .tile small { color: var(--dim); display: block; font-size: 11px; } .tile b { font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -66,20 +72,20 @@
 </head>
 <body>
 <div class="phone">
-  <div class="top"><b>Play</b><span>Scene 1</span><div class="where" id="where" role="group" aria-label="Tabs"><button data-at="above">Tabs above</button><button data-at="below">Tabs below</button></div></div>
+  <div class="top"><b>Play</b><span>Scene 1</span></div>
   <div class="scene" id="scene"><svg class="stage" id="stage"></svg><div class="bubble" id="bubble" hidden></div><div class="tray" id="tray" role="toolbar" aria-label="Drivers" hidden></div></div>
   <div class="drawer" id="drawer">
     <div class="grab" id="grab"><i></i></div>
     <div class="trail" id="trail"></div>
     <div class="views" id="views" role="tablist" aria-label="Views"></div>
-    <div class="body"><div class="tiles" id="tiles"></div></div>
+    <div class="body"><div class="tiles" id="tiles"></div><div class="rows" id="rows"></div></div>
   </div>
   <div class="tabs"><span>Scene</span><span>Sounds</span></div>
 </div>
 <script>
 // A shape, and the handles of one view at a time on it. The drawer is the trail and the tabs, until it is swiped up to its values.
 const SHAPE = { x: 0, y: -40, size: 120, turn: 0, scale: 1, round: 0, sides: 4, hue: 215, light: 0.8, opacity: 1, stroke: 0, shadow: 0 };
-const GROUP = { x: 0, y: -10, turn: 0, scale: 1, columns: 2, rows: 2, gap: 12, cell: 64, ox: -40, oy: -40, reach: 0.6 };
+const GROUP = { order: "from here", x: 0, y: -10, turn: 0, scale: 1, columns: 2, rows: 2, gap: 12, cell: 64, ox: -40, oy: -40, reach: 0.6 };
 let S = SHAPE, level = "shape";
 const VIEWS = { shape: ["Transform", "Shape", "Appearance", "All"], group: ["Transform", "Layout", "Played", "States", "All"] };
 // Views with nothing to hold on the canvas open the drawer on their values.
@@ -106,16 +112,21 @@ const VALUES = {
   Appearance: () => [["fill", null], ["opacity", fmt(S.opacity)], ["stroke", fmt(S.stroke, 0)], ["shadow", fmt(S.shadow, 0)]],
 };
 VALUES.Layout = () => [["columns", Math.round(S.columns)], ["rows", Math.round(S.rows)], ["gap", fmt(S.gap, 0)]];
-VALUES.Played = () => [["who", "in reach"], ["order", "from here"], ["reach", fmt(S.reach)]];
+VALUES.Played = () => [["who", "in reach"], ["order", S.order], ["reach", fmt(S.reach)]];
 VALUES.States = () => [["calm", "on"], ["excited", "off"]];
 VALUES.All = () => VIEWS[level].filter((n) => n !== "All").flatMap((n) => VALUES[n]());
 
 /** The centre of the room the drawer leaves, in the stage's pixels. */
 function middle() {
-  const box = stage.getBoundingClientRect();
-  const room = box.height - 104 - 56;
-  return { cx: box.width / 2, cy: room / 2, box };
+  const width = stage.getBoundingClientRect().width;
+  return { cx: width / 2, cy: resting() / 2, box: { width } };
 }
+/** The room over the drawer at its lowest: the scene is drawn for it, and fitted into whatever room is left. */
+const resting = () => 150 + drawer.offsetHeight - 104;
+/** A touch, in the scene's own units, however small it is drawn. */
+const toV = (e) => new DOMPoint(e.clientX, e.clientY).matrixTransform(stage.getScreenCTM().inverse());
+const zoom = () => stage.getScreenCTM().a;
+let scope = { x: 0, y: 0, r: 100 };
 function outline(half, round, sides) {
   if (sides === 4) return el("rect", { x: -half, y: -half, width: 2 * half, height: 2 * half, rx: round * half });
   const points = Array.from({ length: sides }, (_, k) => { const a = (k / sides) * 2 * Math.PI - Math.PI / 2; return `${Math.cos(a) * half * 1.15},${Math.sin(a) * half * 1.15}`; });
@@ -161,6 +172,7 @@ function drag(target, move, prop) {
       window.removeEventListener("pointermove", on); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
       dragging = false;
       held = undefined; keeper.replaceChildren();
+      if (moved) rows();
       if (!moved && prop !== undefined) { picked = picked === prop ? undefined : prop; choosing = false; bubble(); }
       draw();
     };
@@ -224,7 +236,7 @@ function transformHandles(h, half, base, local) {
   const pad = half + 12;
   h.append(el("rect", { class: "line", x: -pad, y: -pad, width: 2 * pad, height: 2 * pad }));
   const grip = el("rect", { x: -pad, y: -pad, width: 2 * pad, height: 2 * pad, fill: "transparent", style: "cursor: move" });
-  drag(grip, (e, from) => { S.x = from.s.x + (e.clientX - from.px); S.y = from.s.y + (e.clientY - from.py); }, "across");
+  drag(grip, (e, from) => { S.x = from.s.x + (e.clientX - from.px) / zoom(); S.y = from.s.y + (e.clientY - from.py) / zoom(); }, "across");
   h.append(grip);
   for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const k = el("rect", { class: "knob", x: sx * pad - 7, y: sy * pad - 7, width: 14, height: 14, rx: 3 });
@@ -254,8 +266,9 @@ function drawnGroup() {
     const d = Math.hypot(x + (S.cell * k) / 2 - S.ox, y + (S.cell * k) / 2 - S.oy);
     g.append(el("rect", { x, y, width: S.cell * k, height: S.cell * k, fill: "#a8c4f5", opacity: open === "Played" ? (d > far ? 0.2 : 1 - 0.6 * (d / far)) : 1 }));
   }
+  scope = { x: cx + S.x, y: cy + S.y, r: Math.max(w, t) / 2 + 64 };
   stage.append(g, h);
-  const local = (e) => { const a = (-S.turn * Math.PI) / 180; const [px, py] = [e.clientX - box.left - cx - S.x, e.clientY - box.top - cy - S.y]; return { x: px * Math.cos(a) - py * Math.sin(a), y: px * Math.sin(a) + py * Math.cos(a), px, py }; };
+  const local = (e) => { const a = (-S.turn * Math.PI) / 180; const [px, py] = [toV(e).x - cx - S.x, toV(e).y - cy - S.y]; return { x: px * Math.cos(a) - py * Math.sin(a), y: px * Math.sin(a) + py * Math.cos(a), px, py }; };
   const base = Math.max(w, t) / 2 / k;
   if (open === "Transform") transformHandles(h, Math.max(w, t) / 2, base, local);
   if (open === "Layout") {
@@ -269,7 +282,7 @@ function drawnGroup() {
       const x = -w / 2 + (S.cell + gap / 2) * k;
       h.append(el("path", { class: "line", d: `M${x - (gap * k) / 2} ${-t / 2 - 20} H${x + (gap * k) / 2}` }));
       const between = el("circle", { class: "knob", cx: x + (gap * k) / 2, cy: -t / 2 - 20, r: 9 });
-      drag(between, (e, from) => { S.gap = Math.max(0, Math.min(40, from.s.gap + (e.clientX - from.px) / k)); }, "gap");
+      drag(between, (e, from) => { S.gap = Math.max(0, Math.min(40, from.s.gap + (e.clientX - from.px) / zoom() / k)); }, "gap");
       h.append(between);
     }
   }
@@ -290,6 +303,7 @@ function draw() {
   const rest = S;
   S = effective();
   try { drawn(); } finally { S = rest; }
+  view();
   place();
 }
 function drawn() {
@@ -300,6 +314,7 @@ function drawn() {
   // The others, dulled.
   for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1]]) stage.append(el("rect", { class: "ghost", x: cx + dx * 70 - 50 + 70, y: cy + dy * 70 - 50 + 30, width: 100, height: 100 }));
   const half = (S.size / 2) * S.scale;
+  scope = { x: cx + S.x, y: cy + S.y, r: half * 1.42 + (open === "Appearance" ? 64 : 56) };
   const g = el("g", { transform: `translate(${cx + S.x} ${cy + S.y}) rotate(${S.turn})` });
   if (S.shadow > 0) { const sh = outline(half, S.round, S.sides); sh.setAttribute("fill", "#000"); sh.setAttribute("opacity", "0.6"); sh.setAttribute("transform", `translate(${S.shadow} ${S.shadow})`); sh.setAttribute("filter", "blur(4px)"); g.append(sh); }
   const body = outline(half, S.round, S.sides);
@@ -309,7 +324,7 @@ function drawn() {
   stage.append(g);
   const h = el("g", { transform: `translate(${cx + S.x} ${cy + S.y}) rotate(${S.turn})` });
   stage.append(h);
-  const local = (e) => { const a = (-S.turn * Math.PI) / 180; const [px, py] = [e.clientX - box.left - cx - S.x, e.clientY - box.top - cy - S.y]; return { x: px * Math.cos(a) - py * Math.sin(a), y: px * Math.sin(a) + py * Math.cos(a), px, py }; };
+  const local = (e) => { const a = (-S.turn * Math.PI) / 180; const [px, py] = [toV(e).x - cx - S.x, toV(e).y - cy - S.y]; return { x: px * Math.cos(a) - py * Math.sin(a), y: px * Math.sin(a) + py * Math.cos(a), px, py }; };
   if (open === "Transform") transformHandles(h, half, S.size / 2, local);
   if (open === "Shape") {
     // How round, by a dot drawn in from a corner; how many sides, by a pill dragged along its foot; its size, by a side.
@@ -337,13 +352,13 @@ function drawn() {
       for (let k = 0; k < 36; k++) { const [a, b] = [(k / 36) * 2 * Math.PI, ((k + 1.05) / 36) * 2 * Math.PI]; stage.append(el("path", { d: `M${cx + S.x + Math.cos(a) * ring} ${cy + S.y + Math.sin(a) * ring} A${ring} ${ring} 0 0 1 ${cx + S.x + Math.cos(b) * ring} ${cy + S.y + Math.sin(b) * ring}`, stroke: `hsl(${k * 10} 80% 65%)`, "stroke-width": 10, fill: "none" })); }
       const a = (S.hue * Math.PI) / 180;
       const hue = el("circle", { cx: cx + S.x + Math.cos(a) * ring, cy: cy + S.y + Math.sin(a) * ring, r: 12, fill: colour(), stroke: "#fff", "stroke-width": 2.5, style: "cursor: grab" });
-      drag(hue, (e) => { const [px, py] = [e.clientX - box.left - cx - S.x, e.clientY - box.top - cy - S.y]; S.hue = Math.round(((Math.atan2(py, px) * 180) / Math.PI + 360) % 360); }, "hue");
+      drag(hue, (e) => { const [px, py] = [toV(e).x - cx - S.x, toV(e).y - cy - S.y]; S.hue = Math.round(((Math.atan2(py, px) * 180) / Math.PI + 360) % 360); }, "hue");
       stage.append(hue);
       const y = cy + S.y + ring + 30;
       const [x0, x1] = [cx + S.x - 70, cx + S.x + 70];
       stage.append(el("path", { class: "track", d: `M${x0} ${y} H${x1}` }), el("path", { class: "fillt", d: `M${x0} ${y} H${x0 + S.opacity * 140}` }));
       const op = el("circle", { class: "knob", cx: x0 + S.opacity * 140, cy: y, r: 10 });
-      drag(op, (e) => { S.opacity = Math.max(0.05, Math.min(1, (e.clientX - box.left - x0) / 140)); }, "opacity");
+      drag(op, (e) => { S.opacity = Math.max(0.05, Math.min(1, (toV(e).x - x0) / 140)); }, "opacity");
       stage.append(op, el("text", { class: "tag", x: cx + S.x, y: y + 24 }, `opacity ${fmt(S.opacity)}`));
     }
     const st = el("rect", { class: "knob", x: -12, y: -half - S.stroke - 5 - 8, width: 24, height: 10, rx: 5 });
@@ -355,7 +370,7 @@ function drawn() {
   }
   tiles();
 }
-function go(to) { level = to; S = to === "group" ? GROUP : SHAPE; links = LINKS[to]; open = "Transform"; picked = undefined; choosing = false; drawer.classList.remove("open"); tabs(); draw(); bubble(); }
+function go(to) { level = to; S = to === "group" ? GROUP : SHAPE; links = LINKS[to]; open = "Transform"; picked = undefined; choosing = false; tabs(); draw(); bubble(); }
 function tabs() {
   const trail = document.querySelector("#trail");
   trail.innerHTML = level === "group" ? '<i>‹</i> Scene 1 <i>›</i> <b>cells ×4</b> <i>›</i> <span data-to="shape" style="opacity:.6">square 2</span>' : '<i>‹</i> Scene 1 <i>›</i> <span data-to="group">cells ×4</span> <i>›</i> <b>square 2</b>';
@@ -364,38 +379,133 @@ function tabs() {
     const b = document.createElement("button");
     b.innerHTML = `<svg viewBox="0 0 24 24">${ICON[name]}</svg><small>${name}</small>`;
     b.setAttribute("aria-pressed", String(open === name)); b.setAttribute("role", "tab");
-    b.addEventListener("click", () => { open = name; drawer.classList.toggle("open", NO_HANDLES.has(name)); tabs(); draw(); bubble(); });
+    b.addEventListener("click", () => { open = name; tabs(); draw(); bubble(); });
     return b;
   }));
+  rows();
 }
-// Swiped up to its values, down to the trail and the tabs alone; a touch on its grip does the same.
-let from;
-drawer.addEventListener("pointerdown", (e) => { from = { y: e.clientY, open: drawer.classList.contains("open"), moved: false }; });
+// The drawer's three heights: the trail and the tabs; its values; and nearly all the screen, the part alone over a list of its controls. The scene is fitted to the room left, as the drawer moves.
+let snap = 0, sliding = false, from;
+const offsets = () => { const H = drawer.offsetHeight; return [H - 104, Math.max(0, H - 300), 0]; };
+function settle(offset) {
+  const o = offset ?? offsets()[snap];
+  drawer.style.transform = `translateY(${o}px)`;
+  stage.style.height = `${150 + o}px`;
+  document.querySelector("#tray").style.bottom = `${drawer.offsetHeight - o + 64}px`;
+  drawer.classList.toggle("full", snap === 2 && offset === undefined);
+  if (offset === undefined) rows();
+  draw();
+}
+/** All the canvas while there is room; at the drawer's highest, the part alone. */
+function view() {
+  const { cx, cy, box } = middle();
+  const whole = `0 0 ${box.width} ${2 * cy}`;
+  stage.setAttribute("viewBox", snap === 2 && !sliding ? `${scope.x - scope.r} ${scope.y - scope.r} ${2 * scope.r} ${2 * scope.r}` : whole);
+}
+drawer.addEventListener("pointerdown", (e) => { if (snap === 2 && e.target.closest(".body")) return; from = { y: e.clientY, o: offsets()[snap], moved: false }; });
 window.addEventListener("pointermove", (e) => {
   if (from === undefined) return;
   const dy = e.clientY - from.y;
   if (Math.abs(dy) < 6 && !from.moved) return;
-  from.moved = true;
+  from.moved = true; sliding = true;
   drawer.classList.add("dragging");
-  drawer.style.transform = `translateY(${Math.max(0, Math.min(196, (from.open ? 0 : 196) + dy))}px)`;
+  settle(Math.max(0, Math.min(offsets()[0], from.o + dy)));
 });
 window.addEventListener("pointerup", (e) => {
   if (from === undefined) return;
   const dy = e.clientY - from.y;
-  drawer.classList.remove("dragging"); drawer.style.transform = "";
-  if (from.moved) drawer.classList.toggle("open", from.open ? dy < 40 : dy < -40);
-  else if (e.target.closest?.("#grab")) drawer.classList.toggle("open");
+  drawer.classList.remove("dragging"); sliding = false;
+  if (from.moved) {
+    const o = Math.max(0, Math.min(offsets()[0], from.o + dy));
+    let near = offsets().reduce((best, at, k, all) => (Math.abs(at - o) < Math.abs(all[best] - o) ? k : best), 0);
+    if (near === snap && Math.abs(dy) > 30) near = Math.max(0, Math.min(2, snap + (dy < 0 ? 1 : -1)));
+    snap = near;
+  } else if (e.target.closest?.("#grab")) snap = (snap + 1) % 3;
   from = undefined;
+  settle();
 });
-// The mockup's own switch: the tabs over the trail, by the canvas, or under it, by the values.
-function where(at) { drawer.classList.toggle("above", at === "above"); for (const b of document.querySelectorAll("#where button")) b.setAttribute("aria-pressed", String(b.dataset.at === at)); }
-for (const b of document.querySelectorAll("#where button")) b.addEventListener("click", () => where(b.dataset.at));
-where("above");
-window.addEventListener("resize", draw);
+// The controls of a view, in a list: each a picture of what it changes.
+const html = (text) => { const t = document.createElement("template"); t.innerHTML = text.trim(); return t.content.firstChild; };
+function row(name, key, control, value) {
+  const it = html(`<div class="row"><small></small><div class="ctl"></div><b></b></div>`);
+  const l = links[key];
+  it.children[0].innerHTML = `${l ? `<i style="background:${DRIVERS[l.driver].colour}"></i>` : ""}${name}`;
+  it.children[1].append(control);
+  const say = () => { it.children[2].textContent = value(); };
+  say();
+  return [it, say];
+}
+function grabbed(target, move) {
+  target.addEventListener("pointerdown", (event) => {
+    event.preventDefault(); target.setPointerCapture(event.pointerId);
+    const on = (e) => { move(e, target.getBoundingClientRect()); draw(); };
+    const up = () => { target.removeEventListener("pointermove", on); target.removeEventListener("pointerup", up); target.removeEventListener("pointercancel", up); };
+    target.addEventListener("pointermove", on); target.addEventListener("pointerup", up); target.addEventListener("pointercancel", up);
+    on(event);
+  });
+}
+function slider(name, key, min, max, step, show, background) {
+  const track = html(`<div class="track"${background ? ` style="background:${background}"` : ""}>${background ? "" : "<i></i>"}<u></u></div>`);
+  const [it, say] = row(name, key, track, () => show(S[key]));
+  const put = () => { const at = (S[key] - min) / (max - min); track.querySelector("u").style.left = `calc(11px + ${at} * (100% - 22px))`; const f = track.querySelector("i"); if (f) f.style.width = `calc(11px + ${at} * (100% - 22px))`; say(); };
+  grabbed(track, (e, box) => { const at = Math.max(0, Math.min(1, (e.clientX - box.left - 11) / (box.width - 22))); S[key] = Math.round((min + at * (max - min)) / step) * step; put(); });
+  put();
+  return it;
+}
+function picks(name, key, options, face) {
+  const box = html(`<div class="picks"></div>`);
+  const [it, say] = row(name, key, box, () => String(S[key]));
+  const put = () => { for (const b of box.children) b.setAttribute("aria-pressed", String(String(S[key]) === b.dataset.v)); say(); };
+  for (const v of options) { const b = html(`<button data-v="${v}">${face(v)}</button>`); b.addEventListener("click", () => { S[key] = v; put(); draw(); }); box.append(b); }
+  put();
+  return it;
+}
+const poly = (n) => `<svg viewBox="-12 -12 24 24" width="22" height="22"><polygon points="${Array.from({ length: n }, (_, k) => { const a = (k / n) * 2 * Math.PI - Math.PI / 2; return `${Math.cos(a) * 9},${Math.sin(a) * 9}`; }).join(" ")}"/></svg>`;
+const CONTROLS = {
+  Transform: () => {
+    // Where it is, a dot in a small canvas; its turn, a dial.
+    const pad = html(`<svg viewBox="-60 -40 120 80" width="120" height="80"><rect x="-59" y="-39" width="118" height="78" rx="6" stroke="#343957"/><path d="M0 -39V39M-59 0H59" stroke="#262a40"/><circle r="7" fill="#fff" stroke="#8d9bff" stroke-width="2"/></svg>`);
+    const [place, sayPlace] = row("place", "across", pad, () => `${fmt(S.x, 0)}, ${fmt(S.y, 0)}`);
+    const putPad = () => { pad.querySelector("circle").setAttribute("cx", S.x / 2.5); pad.querySelector("circle").setAttribute("cy", S.y / 4); sayPlace(); };
+    grabbed(pad, (e, box) => { S.x = Math.round(Math.max(-140, Math.min(140, ((e.clientX - box.left) / box.width - 0.5) * 300))); S.y = Math.round(Math.max(-150, Math.min(150, ((e.clientY - box.top) / box.height - 0.5) * 320))); putPad(); });
+    putPad();
+    const dial = html(`<svg viewBox="-24 -24 48 48" width="48" height="48"><circle r="20" stroke="#343957"/><path d="M0 0V-20" stroke="#8d9bff" stroke-width="2.5" stroke-linecap="round"/><circle cy="-20" r="5" fill="#fff" stroke="#8d9bff" stroke-width="2"/></svg>`);
+    const [turn, sayTurn] = row("turn", "turn", dial, () => `${fmt(S.turn, 0)}°`);
+    const putDial = () => { for (const part of [dial.children[1], dial.children[2]]) part.setAttribute("transform", `rotate(${S.turn})`); sayTurn(); };
+    grabbed(dial, (e, box) => { S.turn = Math.round(((Math.atan2(e.clientY - box.top - box.height / 2, e.clientX - box.left - box.width / 2) * 180) / Math.PI + 90) / 5) * 5; putDial(); });
+    putDial();
+    return [place, turn, slider("scale", "scale", 0.3, 2.2, 0.01, (v) => fmt(v))];
+  },
+  Shape: () => [picks("sides", "sides", [3, 4, 5, 6, 7, 8], poly), slider("round", "round", 0, 1, 0.01, (v) => fmt(v)), slider("size", "size", 40, 220, 1, (v) => fmt(v, 0))],
+  Appearance: () => [
+    slider("fill", "hue", 0, 359, 1, (v) => `${fmt(v, 0)}°`, "linear-gradient(90deg, hsl(0 80% 65%), hsl(60 80% 65%), hsl(120 80% 65%), hsl(180 80% 65%), hsl(240 80% 65%), hsl(300 80% 65%), hsl(359 80% 65%))"),
+    slider("light", "light", 0.3, 0.95, 0.01, (v) => fmt(v), `linear-gradient(90deg, hsl(${S.hue} 80% 30%), hsl(${S.hue} 80% 95%))`),
+    slider("opacity", "opacity", 0.05, 1, 0.01, (v) => fmt(v), `linear-gradient(90deg, transparent, ${colour()}), repeating-conic-gradient(#333 0 25%, #1c1f30 0 50%) 0 0 / 14px 14px`),
+    slider("stroke", "stroke", 0, 16, 1, (v) => fmt(v, 0)), slider("shadow", "shadow", 0, 30, 1, (v) => fmt(v, 0)),
+  ],
+  Layout: () => {
+    // Columns and rows, a small grid: the corner touched is how many.
+    const mini = html(`<div class="mini"></div>`);
+    const [it, say] = row("cells", "columns", mini, () => `${Math.round(S.columns)}×${Math.round(S.rows)}`);
+    const put = () => { [...mini.children].forEach((b, k) => b.classList.toggle("on", k % 4 < S.columns && Math.floor(k / 4) < S.rows)); say(); };
+    for (let k = 0; k < 16; k++) { const b = html(`<button aria-label="${(k % 4) + 1} by ${Math.floor(k / 4) + 1}"></button>`); b.addEventListener("click", () => { S.columns = (k % 4) + 1; S.rows = Math.floor(k / 4) + 1; put(); draw(); }); mini.append(b); }
+    put();
+    return [it, slider("gap", "gap", 0, 40, 1, (v) => fmt(v, 0))];
+  },
+  Played: () => [slider("reach", "reach", 0.1, 1.2, 0.01, (v) => fmt(v)), picks("order", "order", ["from here", "at once", "in a row"], (v) => v)],
+  States: () => [row("states", "", html(`<svg viewBox="0 0 220 56" width="220" height="56"><rect x="2" y="12" width="76" height="32" rx="16" stroke="#8d9bff" fill="#8d9bff22"/><rect x="142" y="12" width="76" height="32" rx="16" stroke="#343957"/><path d="M80 22H138M132 17l6 5-6 5M140 36H82M88 31l-6 5 6 5" stroke="#8d93b3"/><text x="40" y="33" fill="#fff" stroke="none" font-size="12" text-anchor="middle">calm</text><text x="180" y="33" fill="#8d93b3" stroke="none" font-size="12" text-anchor="middle">excited</text></svg>`), () => "calm")[0]],
+};
+function rows() {
+  const list = document.querySelector("#rows");
+  if (snap !== 2) return list.replaceChildren();
+  const names = open === "All" ? VIEWS[level].filter((n) => n !== "All") : [open];
+  list.replaceChildren(...names.flatMap((n) => [...(open === "All" ? [html(`<h4>${n}</h4>`)] : []), ...CONTROLS[n]()]));
+}
+window.addEventListener("resize", () => settle());
 // A touch on the scene itself is a tap: what is linked to tap answers it.
 stage.addEventListener("pointerdown", () => { tapped = performance.now() / 1000; if (picked !== undefined) { picked = undefined; choosing = false; bubble(); } });
 (function tick() { if (Object.keys(links).length > 0 && !dragging) draw(); requestAnimationFrame(tick); })();
-tabs(); draw();
+tabs(); settle();
 </script>
 </body>
 </html>
