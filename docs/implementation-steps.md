@@ -3683,6 +3683,14 @@ Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emu
 - "we can get rid of the history because history only makes sense for making expressions": no History view, for now; `web/ui/history.ts` is unused by the focus bar. States stays. "if we're going to have an all view, at least delineate and divide between the categories": All is each view's values under its name (`gatheredAll`, `.tiles-head`).
 - Checked in a headless browser emulating a phone: a new scene, cells 2×2, a square in a slot, its tabs, All, back, Vary some copies; Garden. Not tried on a real phone.
 
+### Step 282: several slots changed together: a size step, and a step's copies picked by touch (the owner: "if I'm working within a layout and I want all the circles or whatever components to be roughly the same size ... a multi-selection, select all, and then apply the transform"; "build that")
+
+- A selection is a step with a selector, not an edit to each shape: it stays live, what is put in a slot later takes it, and what has its own value keeps it.
+- Size was not handed down (a room's fit overrode it). Two vary entries, as data, for layouts that give rooms (`src/library/entries.ts`): `size` (the share of its room each takes) and `same size` (one size for all, whatever their rooms). They set `slot.w` and `slot.h`, as `oval` does.
+- A copy touched on the scene while a step is open goes into or out of those it acts on (`stepTouched`, `web/ui/focus.ts`), kept as the step's `where` ("i == 0 or i == 3"); the first touch starts with that copy alone, the last one out and it acts on all again. The scene already rings the copies a step acts on.
+- Checked on an emulated iPhone 13: cells 2×2, `size` added, on all four; slots 1 and 4 touched, only they shrink; both touched again, all four.
+- Not yet: choosing several first and then what to do to them; a selection in a nested layout from the level above; a slot's own tiles showing what was handed down.
+
 ## Not built yet, or open
 
 | Item | Status |

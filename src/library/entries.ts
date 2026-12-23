@@ -149,6 +149,21 @@ const VARY: Readonly<Record<string, LibraryEntry>> = {
     about: "a layout's rooms cut down to an oval: the tallest or widest in the middle",
     makes: { set: { "slot.h": "slot.h * sqrt(max(1 - (2 * cell.x / box.w) ^ 2, 0))", "slot.w": "slot.w * sqrt(max(1 - (2 * cell.y / box.h) ^ 2, 0))" } },
   },
+  // How large what is in a layout's rooms comes out (step 282): a share of its own room, or one size for all, whatever their rooms.
+  size: {
+    group: "vary",
+    needs: "rooms",
+    about: "how much of its room each takes",
+    knobs: { share: { default: 0.7, min: 0.05, max: 1 } },
+    makes: { set: { "slot.w": "slot.w * share", "slot.h": "slot.h * share" } },
+  },
+  "same size": {
+    group: "vary",
+    needs: "rooms",
+    about: "all one size, whatever their rooms",
+    knobs: { size: { default: 60, min: 1, max: 1000 } },
+    makes: { set: { "slot.w": "size", "slot.h": "size" } },
+  },
   grow: {
     group: "vary",
     about: "sizes from small to large along the copies",
