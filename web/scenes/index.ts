@@ -38,6 +38,7 @@ import { LOCKET } from "./locket.ts";
 import { SEASONS } from "./seasons.ts";
 import { VIGIL } from "./vigil.ts";
 import { isMine, mineScenes, rooted } from "./mine.ts";
+import { coverAt, uncoverAt } from "../behind.ts";
 import { leaveFor } from "../opening.ts";
 import { ownParts, partScene } from "../parts.ts";
 
@@ -88,6 +89,11 @@ export const SCENES: Record<string, SceneEntry> = {
   ...Object.fromEntries(Object.entries(ownParts()).map(([name, part]) => [name, { label: part.label, about: "a component of your own: a change here is a change everywhere it is used", scene: partScene(part), mine: true }])),
 };
 
+/** The person's own as they are kept now: edited or made since the page loaded. */
+export function readMine(): void {
+  for (const [name, entry] of Object.entries(mineScenes())) SCENES[name] = { label: entry.label, about: "your own scene, kept on this device", scene: entry.scene, mine: true };
+}
+
 export { isMine, rooted };
 
 const KEPT = "stimmy.scene";
@@ -105,10 +111,11 @@ export function lastScene(): string | undefined {
   return kept !== null && Object.hasOwn(SCENES, kept) ? kept : undefined;
 }
 
-/** Back to the launcher: the page with no scene named. */
-export function goHome(): void {
+/** Back to the launcher, over the scene, which is held as it was (behind.ts). `gone`: the scene is deleted, so the page is loaded without it. */
+export function goHome(gone = false): void {
   const url = new URL(location.href);
   url.searchParams.delete("scene");
+  if (!gone && coverAt(url)) return;
   leaveFor(url, "Opening scenes");
 }
 
@@ -158,15 +165,16 @@ export function nowScene(name: string): void {
   window.history.replaceState(window.history.state, "", url);
 }
 
-/** Go to the scene `name`; `from`, the picture of it that was touched. */
+/** Go to the scene `name`; `from`, the picture of it that was touched. The one held behind the launcher goes on; another is another page. */
 export function pickScene(name: string, arriving?: SceneArriving, from?: Element): void {
   try { localStorage.setItem(KEPT, name); } catch { /* storage refused: the address carries it */ }
+  const there = new URL(location.href);
+  there.searchParams.set("scene", name);
+  if (arriving === undefined && uncoverAt(name, there)) return;
   try {
     if (arriving !== undefined) sessionStorage.setItem(ARRIVING, JSON.stringify(arriving));
   } catch { /* storage refused: the page opens as it would */ }
-  const url = new URL(location.href);
-  url.searchParams.set("scene", name);
   // One just made is not among those there were as the page loaded.
   const label = SCENES[name]?.label ?? mineScenes()[name]?.label ?? "";
-  leaveFor(url, `Opening ${label}`.trimEnd(), { name, mode: arriving?.mode ?? modeKept(), from });
+  leaveFor(there, `Opening ${label}`.trimEnd(), { name, mode: arriving?.mode ?? modeKept(), from });
 }

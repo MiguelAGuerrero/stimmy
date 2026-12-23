@@ -4152,6 +4152,23 @@ Each had two motions for a drag, one for each side of a place (`eases` of `dragA
 
 Checked: type check, tests, build; each dragged and let go on an emulated iPhone 13, with no page errors.
 
+### Step 332: back to the launcher without loading the page again
+
+The owner: "opening scenes when exiting out a scene always loads ... are we showing loading indicators for the merriment of it?" Profiled (built site, an emulated iPhone 13 with the processor slowed 4x and 100 ms to the server): going back took about 1.0 s, of which building the launcher was 50 ms; the rest was loading the page again and the indicator's own fade. The built-in scenes are 190 KB in all.
+
+Now (`web/behind.ts`) the launcher is laid over the scene, in the same page, with no indicator:
+
+- **The scene is held as it was:** nothing steps, draws or sounds, and what was pressed is let go of. Its card, or the browser's back, goes on from there, loops included. It is no longer a fresh start: a reload is.
+- **The address** says which shows, as when they were two pages.
+- **Presets' stills** are drawn once a page (`web/ui/launcher.ts`); one's own scenes are read and drawn again each time, as they may have been edited. A still's GPU context is now given back when done with (`web/render/stills.ts`).
+- **Still another page:** a different scene, a deleted one, and a scene opened from its launcher for the first time. A new version of the app arrives with the next of these, not on going back.
+
+By the same measure going back takes about 0.1 s and the same scene again about 0.07 s, to the second frame after the touch.
+
+Not yet: opening a different scene in the same page, which needs the editor to swap its scene.
+
+Checked: type check, tests, build. On an emulated iPhone 13: out of Hum and in again with its sound stopped and on again, the clock still while away, twenty times over with no GPU context left behind, the browser's back and forward, another scene, a new scene, one deleted and undone; no page errors. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

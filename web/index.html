@@ -82,8 +82,10 @@
       svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 
       /* The launcher (ui/launcher.ts), and nothing of the editor until it is known which of the two opens (start.ts). */
-      html:not([data-at="scene"]) body > :not(#launcher, #noStart, #opening) { display: none !important; }
-      #launcher { position: fixed; inset: 0; }
+      html:not([data-at="scene"], [data-at="over"]) body > :not(#launcher, #noStart, #opening) { display: none !important; }
+      /* Over a scene held behind it (behind.ts): the scene keeps its layout, so it is back at once. */
+      html[data-at="over"] body > :not(#launcher, #noStart, #opening) { visibility: hidden !important; }
+      #launcher { position: fixed; inset: 0; z-index: 80; background: #07070c; }
       #launcher .launch-page { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: calc(var(--s6) + env(safe-area-inset-top)) calc(var(--s4) + env(safe-area-inset-right)) calc(var(--s6) + env(safe-area-inset-bottom)) calc(var(--s4) + env(safe-area-inset-left)); }
       #launcher h1 { margin: 0 0 var(--s4); font-size: var(--t-head); }
       #launcher h2 { margin: var(--s6) 0 var(--s3); font-size: var(--t-body); font-weight: 600; color: var(--dim); }

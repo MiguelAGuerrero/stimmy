@@ -66,6 +66,7 @@ import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { askedScene, BUILT_IN, goHome, isMine, keepMode, modeKept, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
+import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace } from "./opening.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
@@ -680,7 +681,7 @@ function deleteScene(name = sceneName): void {
   }
   const gone = () => {
     deleteMine(name);
-    goHome();
+    goHome(true);
   };
   // Only where it could not be kept for Undo is it asked first.
   if (stashDeleted(name)) gone();
@@ -690,7 +691,7 @@ const docDelete = document.querySelector<HTMLButtonElement>("#docDelete")!;
 docDelete.hidden = !mine;
 docDelete.addEventListener("click", () => deleteScene());
 // The way back to the launcher, in the top bar in Edit and in the scene's corner in Play: once an edit just made is kept.
-for (const home of document.querySelectorAll("[data-home]")) home.addEventListener("click", () => setTimeout(goHome, 20));
+for (const home of document.querySelectorAll("[data-home]")) home.addEventListener("click", () => setTimeout(() => goHome(), 20));
 const EDITED_FROM = "stimmy.partFrom";
 /** Where to go back to from the component open: the scenes and components gone through to it. */
 function partsBack(): string[] {
@@ -761,8 +762,13 @@ let resting = false;
 /** Milliseconds spent in each part of the last active frame, and recent gaps between frames. */
 const timing = { step: 0, draw: 0, panel: 0, gaps: [] as number[], frames: 0, skipped: 0 };
 
+/** The launcher is over the scene, which is held as it was (behind.ts). */
+let held = false;
+/** The next frame asked for. */
+let nextFrame = 0;
+
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  nextFrame = requestAnimationFrame(frame);
   const before = timing.frames;
   const drawn = needsDraw;
   advance(now);
@@ -1413,7 +1419,7 @@ const transport = attachTransport(document.querySelector("#topbar")!, {
   changed: () => {
     needsDraw = true;
     // Pausing the scene pauses the sounds, so their marks stay in step with it.
-    player.hold(transport.paused);
+    player.hold(transport.paused || held);
   },
 });
 
@@ -5069,10 +5075,11 @@ window.addEventListener("keyup", (event) => {
   acts.hand.set(entity, input, `key ${key}`, false);
 });
 // A key released while the window is not focused is never reported: let go of everything.
-window.addEventListener("blur", () => {
+const letGo = () => {
   keysDown.clear();
   hand.releaseAll();
-});
+};
+window.addEventListener("blur", letGo);
 // Which drawing interface was chosen, for checking on real devices.
 const backend = renderer.backend as { isWebGPUBackend?: boolean };
 document.body.dataset.backend = backend.isWebGPUBackend ? "webgpu" : "webgl2";
@@ -5082,7 +5089,7 @@ const resizing = new ResizeObserver(() => resize());
 for (const element of [canvas, ...document.querySelectorAll<HTMLElement>(".panel")]) resizing.observe(element);
 showPanels();
 resize();
-requestAnimationFrame(frame);
+nextFrame = requestAnimationFrame(frame);
 
 // A new scene: the Scene panel open on its library, so the first thing to do is add to it.
 if (sceneArrived?.add === true && shell.mode === "edit") {
@@ -5098,5 +5105,24 @@ if (opened.refused !== undefined) {
 }
 // Where the scene is, for the picture that stands for the next one while it opens (opening.ts).
 keepSceneAt();
+keepBehind({
+  name: () => sceneName,
+  leave() {
+    keepSceneAt();
+    letGo();
+    held = true;
+    cancelAnimationFrame(nextFrame);
+    player.hold(true);
+  },
+  back() {
+    held = false;
+    player.hold(transport.paused);
+    // The time away is not the scene's: it goes on from where it was held.
+    lastFrame = undefined;
+    needsDraw = true;
+    resize();
+    nextFrame = requestAnimationFrame(frame);
+  },
+}, askedScene);
 // Started: from here an error is the Console's, not the "could not start" panel's (index.html).
 document.documentElement.dataset.started = "";

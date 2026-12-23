@@ -7,7 +7,7 @@
 import { LIBRARY } from "../library.ts";
 import { forgetStill, keepStill } from "../opening.ts";
 import { createStills } from "../render/stills.ts";
-import { BUILT_IN, lastScene, pickScene, rooted, SCENES } from "../scenes/index.ts";
+import { BUILT_IN, lastScene, pickScene, readMine, rooted, SCENES } from "../scenes/index.ts";
 import { mineScenes, newMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
@@ -17,13 +17,24 @@ export function mineByChanged(all: Readonly<Record<string, { readonly changed: n
   return Object.entries(all).sort(([, a], [, b]) => (b.changed || 0) - (a.changed || 0)).map(([name]) => name);
 }
 
-export function openLauncher(container: HTMLElement): void {
+/** The presets' stills drawn in this page: a preset does not change, so opened again the launcher has them at once. */
+const drawnStills = new Map<string, HTMLCanvasElement>();
+
+/** Show the launcher in `container`. Returns what puts it away. */
+export function openLauncher(container: HTMLElement): () => void {
+  readMine();
   /** The stills still to be drawn, by card. */
   const waiting = new Map<Element, string>();
   const still = (name: string) => {
     const canvas = el("canvas", "launch-still");
     canvas.setAttribute("aria-hidden", "true");
-    waiting.set(canvas, name);
+    const drawn = drawnStills.get(name);
+    if (drawn === undefined) waiting.set(canvas, name);
+    else {
+      [canvas.width, canvas.height] = [drawn.width, drawn.height];
+      canvas.getContext("2d")!.drawImage(drawn, 0, 0);
+      canvas.classList.add("drawn");
+    }
     return canvas;
   };
   const button = (className: string, run: () => void, ...children: (Node | string)[]) => {
@@ -72,15 +83,17 @@ export function openLauncher(container: HTMLElement): void {
   const deleted = takeDeleted();
   if (deleted !== undefined) say(`${deleted.entry.label} deleted`, button("", () => pickScene(restoreMine(deleted.name, deleted.entry)), "Undo"));
 
-  // Gone back to by the browser, which kept the page as it was left: the scenes may have changed since.
-  window.addEventListener("pageshow", (event) => {
-    if (event.persisted) location.reload();
-  });
-  void drawStills(waiting);
+  const away = new AbortController();
+  if (waiting.size > 0) void drawStills(waiting, away.signal);
+  return () => {
+    away.abort();
+    container.hidden = true;
+    container.replaceChildren();
+  };
 }
 
 /** Draw the stills as their cards come into view, one at a time, so the page answers a touch between them. */
-async function drawStills(waiting: Map<Element, string>): Promise<void> {
+async function drawStills(waiting: Map<Element, string>, away: AbortSignal): Promise<void> {
   let stills: Awaited<ReturnType<typeof createStills>>;
   try {
     stills = await createStills(LIBRARY);
@@ -88,13 +101,24 @@ async function drawStills(waiting: Map<Element, string>): Promise<void> {
     // The names are enough to open one by.
     return console.warn("no stills:", error);
   }
+  // Put away while the renderer was being made.
+  if (away.aborted) return stills.dispose();
   const seen: Element[] = [];
   let drawing = false;
+  let disposed = false;
+  /** All drawn, or put away: the renderer's GPU context is given back, once. */
+  const done = () => {
+    if (disposed) return;
+    disposed = true;
+    watch.disconnect();
+    stills.dispose();
+  };
   const next = () => {
+    if (away.aborted) return;
     const canvas = seen.shift();
     if (canvas === undefined) {
       drawing = false;
-      if (waiting.size === 0) stills.dispose();
+      if (waiting.size === 0) done();
       return;
     }
     drawing = true;
@@ -103,6 +127,7 @@ async function drawStills(waiting: Map<Element, string>): Promise<void> {
     try {
       stills.draw(rooted(SCENES[name]!.scene), canvas as HTMLCanvasElement);
       canvas.classList.add("drawn");
+      if (Object.hasOwn(BUILT_IN, name)) drawnStills.set(name, canvas as HTMLCanvasElement);
       keepStill(name, canvas as HTMLCanvasElement);
     } catch (error) {
       // Kept by an older version, or damaged: opened, it says why (main.ts).
@@ -118,5 +143,6 @@ async function drawStills(waiting: Map<Element, string>): Promise<void> {
     }
     if (!drawing) next();
   }, { rootMargin: "200px" });
+  away.addEventListener("abort", done, { once: true });
   for (const canvas of waiting.keys()) watch.observe(canvas);
 }
