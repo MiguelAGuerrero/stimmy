@@ -10,6 +10,10 @@
 // tells the mesh how many rows to draw. A component not shown (its entity
 // hidden, its instance not live) is left out, so the rows stay packed.
 //
+// A kind drawn from a list of corners has them in a second buffer, in the same
+// order; it and the shader that reads it are made only once a scene has such a
+// kind, so the others cost what they did.
+//
 // Draw order: by layer (the kind's, unless the component sets `layer`), then
 // in the scene's order (entities, then template instances), then in the
 // entity's order of components. One blend, premultiplied "over", draws bodies
@@ -24,7 +28,7 @@ import * as THREE from "three/webgpu";
 import { attribute, Fn, If, positionGeometry, varying, vec3, vec4 } from "three/tsl";
 import { componentKind, exposedInto, isLive, layout, type ComponentPlace, type Entity, type EntityDefinition, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
-import { KINDS, ROW, SHAPES, type ShapeKind } from "./shapes.ts";
+import { CORNER_ROW, KINDS, ROW, SHAPES, type ShapeKind } from "./shapes.ts";
 
 /** A box of the scene, y up. */
 export interface Lit {
@@ -126,7 +130,16 @@ function partValues(part: Part, values: Readonly<Record<string, number>>, place:
  * the instance buffer, moved and sized by its row in the vertex shader, and
  * coloured by its kind's shape in the fragment shader.
  */
-function batch(capacity: number): { mesh: THREE.Mesh; rows: Float32Array; buffer: THREE.InstancedInterleavedBuffer; geometry: THREE.InstancedBufferGeometry } {
+interface Batch {
+  readonly mesh: THREE.Mesh;
+  readonly rows: Float32Array;
+  readonly buffer: THREE.InstancedInterleavedBuffer;
+  readonly geometry: THREE.InstancedBufferGeometry;
+  /** Each row's corners, for a scene with a kind drawn from them. */
+  readonly corners?: { readonly rows: Float32Array; readonly buffer: THREE.InstancedInterleavedBuffer };
+}
+
+function batch(capacity: number, cornered: boolean): Batch {
   const square = new THREE.PlaneGeometry(1, 1);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.index = square.index;
@@ -137,22 +150,31 @@ function batch(capacity: number): { mesh: THREE.Mesh; rows: Float32Array; buffer
   geometry.setAttribute("shapePlace", new THREE.InterleavedBufferAttribute(buffer, 4, 0));
   geometry.setAttribute("shapeColour", new THREE.InterleavedBufferAttribute(buffer, 4, 4));
   geometry.setAttribute("shapeOwn", new THREE.InterleavedBufferAttribute(buffer, 4, 8));
+  let corners: Batch["corners"];
+  if (cornered) {
+    const at = new Float32Array(capacity * CORNER_ROW);
+    corners = { rows: at, buffer: new THREE.InstancedInterleavedBuffer(at, CORNER_ROW, 1) };
+    corners.buffer.setUsage(THREE.DynamicDrawUsage);
+    for (let k = 0; k < CORNER_ROW / 4; k++) geometry.setAttribute(`shapeCorners${k}`, new THREE.InterleavedBufferAttribute(corners.buffer, 4, k * 4));
+  }
   geometry.instanceCount = 0;
-  const mesh = new THREE.Mesh(geometry, material());
+  const mesh = new THREE.Mesh(geometry, material(cornered));
   mesh.frustumCulled = false;
-  return { mesh, rows, buffer, geometry };
+  return { mesh, rows, buffer, geometry, ...(corners === undefined ? {} : { corners }) };
 }
 
-let shared: THREE.MeshBasicNodeMaterial | undefined;
+const shared = new Map<boolean, THREE.MeshBasicNodeMaterial>();
 
-/** The shader every kind shares, made once: a row's square in the vertex stage, its kind's shape in the fragment stage. */
-function material(): THREE.MeshBasicNodeMaterial {
-  if (shared !== undefined) return shared;
+/** The shader every kind shares, made once, and once more with the kinds drawn from corners: a row's square in the vertex stage, its kind's shape in the fragment stage. */
+function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
+  const had = shared.get(cornered);
+  if (had !== undefined) return had;
   const where = attribute<"vec4">("shapePlace", "vec4");
   const lcha = attribute<"vec4">("shapeColour", "vec4");
   // OKLCH to linear RGB once a corner, in the vertex stage, not once a pixel.
   const colour = vec4(varying(oklchToLinearNode(lcha.xyz)), lcha.w);
   const own = attribute<"vec4">("shapeOwn", "vec4");
+  const corners = !cornered ? [] : Array.from({ length: CORNER_ROW / 4 }, (_, k) => attribute<"vec4">(`shapeCorners${k}`, "vec4")).flatMap((two) => [two.xy, two.zw]);
   // The square reaches `extent` each way from the row's centre.
   const offset = positionGeometry.xy.mul(where.z.mul(2));
   const p = varying(offset);
@@ -161,8 +183,9 @@ function material(): THREE.MeshBasicNodeMaterial {
     const kind = where.w;
     let chain: ReturnType<typeof If> | undefined;
     KINDS.forEach((name, i) => {
+      if (!cornered && SHAPES[name]!.corners !== undefined) return;
       const draw = () => {
-        out.assign(SHAPES[name]!.shade(p, colour, own));
+        out.assign(SHAPES[name]!.shade(p, colour, own, corners));
       };
       const is = kind.lessThan(i + 0.5);
       chain = chain === undefined ? If(is, draw) : chain.ElseIf(is, draw);
@@ -180,18 +203,20 @@ function material(): THREE.MeshBasicNodeMaterial {
   made.blendDst = THREE.OneMinusSrcAlphaFactor;
   made.blendSrcAlpha = THREE.OneFactor;
   made.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-  shared = made;
+  shared.set(cornered, made);
   return made;
 }
 
 export function drawScene(stage: THREE.Scene): SceneDrawing {
-  let drawing = batch(256);
+  let drawing = batch(256, false);
   stage.add(drawing.mesh);
   /** Everything drawn so far, by key: an entity's name, or a template's name and an instance's number. */
   const drawn = new Map<string, Drawn>();
   /** Every part of everything drawn, in draw order; made again when a part is added. */
   let order: { readonly drawn: Drawn; readonly part: Part }[] = [];
   let changed = false;
+  /** Whether anything drawn has corners of its own. */
+  let cornered = false;
   let frame = 0;
   let count = 0;
   const lit: Lit = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
@@ -229,6 +254,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     for (const seen of drawn.values()) for (const part of seen.parts) order.push({ drawn: seen, part });
     // By layer, then the scene's order; within one entity, its components' order (stable).
     order.sort((a, b) => a.part.layer - b.part.layer || a.drawn.seq - b.drawn.seq);
+    cornered = order.some(({ part }) => part.shape.corners !== undefined);
     changed = false;
   };
 
@@ -260,10 +286,12 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         for (const [key, seen] of drawn) if (seen.frame !== frame) drawn.delete(key);
         sort();
       }
-      if (order.length * ROW > drawing.rows.length) {
+      const full = order.length * ROW > drawing.rows.length;
+      if (full || cornered !== (drawing.corners !== undefined)) {
         stage.remove(drawing.mesh);
         drawing.geometry.dispose();
-        drawing = batch(Math.max(order.length, drawing.rows.length / ROW) * 2);
+        const had = drawing.rows.length / ROW;
+        drawing = batch(full ? Math.max(order.length, had) * 2 : had, cornered);
         stage.add(drawing.mesh);
       }
       const rows = drawing.rows;
@@ -274,7 +302,9 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         if (seen.frame !== frame || !seen.on || only?.has(part.component) === false) continue;
         const place = seen.places[part.component]!;
         const o = count * ROW;
-        part.shape.pack(partValues(part, seen.values, place), seen.at.x + place.x, seen.at.y + place.y, rows, o);
+        const own = partValues(part, seen.values, place);
+        part.shape.pack(own, seen.at.x + place.x, seen.at.y + place.y, rows, o);
+        if (drawing.corners !== undefined) part.shape.corners?.(own, drawing.corners.rows, count * CORNER_ROW);
         rows[o + 3] = part.kind;
         const [x, y, reach] = [rows[o]!, rows[o + 1]!, rows[o + 2]!];
         if (x - reach < lit.left) lit.left = x - reach;
@@ -288,6 +318,11 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       drawing.buffer.clearUpdateRanges();
       drawing.buffer.addUpdateRange(0, count * ROW);
       drawing.buffer.needsUpdate = true;
+      if (drawing.corners !== undefined) {
+        drawing.corners.buffer.clearUpdateRanges();
+        drawing.corners.buffer.addUpdateRange(0, count * CORNER_ROW);
+        drawing.corners.buffer.needsUpdate = true;
+      }
     },
   };
 }

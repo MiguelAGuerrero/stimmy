@@ -21,7 +21,7 @@
 // screen, as laid out (its parents' turns added).
 
 import { abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, PI, pow, sin, smoothstep, sqrt, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
-import { formPeak } from "../../src/library/index.ts";
+import { cornerAt, cornerCount, CORNERS_MOST, formPeak } from "../../src/library/index.ts";
 import type { Node } from "three/webgpu";
 
 /**
@@ -30,6 +30,9 @@ import type { Node } from "three/webgpu";
  * four of the kind's own.
  */
 export const ROW = 12;
+
+/** The floats a kind with `corners` has besides its row: x and y of each. */
+export const CORNER_ROW = CORNERS_MOST * 2;
 
 /** A component's values as `pack` reads them: its own names, lengths scaled, its reach as laid out, its `angle`. */
 export type Values = Readonly<Record<string, number>>;
@@ -45,8 +48,15 @@ export interface ShapeKind {
    * and its own four numbers. The kind's number (out[o + 3]) is draw.ts's.
    */
   pack(values: Values, x: number, y: number, out: Float32Array, o: number): void;
-  /** Its premultiplied colour at `p` (pixels from its centre, y up), from its colour (linear RGB and alpha) and own numbers. */
-  shade(p: Node<"vec2">, colour: Node<"vec4">, own: Node<"vec4">): Node<"vec4">;
+  /**
+   * For a kind whose shape is a list of corners, too many for its row: write
+   * them at `o` in `out`, in pixels from its centre, y up, as drawn (sized
+   * and turned). Those it does not use repeat its last. draw.ts keeps them in
+   * a buffer of their own, made only for a scene that has such a kind.
+   */
+  corners?(values: Values, out: Float32Array, o: number): void;
+  /** Its premultiplied colour at `p` (pixels from its centre, y up), from its colour (linear RGB and alpha), own numbers and, if it writes them, its corners. */
+  shade(p: Node<"vec2">, colour: Node<"vec4">, own: Node<"vec4">, corners: readonly Node<"vec2">[]): Node<"vec4">;
 }
 
 /**
@@ -177,7 +187,7 @@ const polygon: ShapeKind = {
  * A straight stroke from its place, `length` along its turn (0 points right,
  * clockwise on the screen), `width` thick with round ends, and a soft glow
  * about it; its light adds, so crossing lines mix like lights. Its square is
- * centred on its middle. Own: direction (x, y up), length, width.
+ * centred on its middle, and reaches to where the glow is too faint to see. Own: direction (x, y up), length, width.
  */
 const line: ShapeKind = {
   layer: 1,
@@ -185,7 +195,7 @@ const line: ShapeKind = {
     const turn = ((values.angle ?? 0) * Math.PI) / 180;
     const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
     const half = values.length! / 2;
-    head(out, o, x + dx * half, y + dy * half, half + values.width! * 2 + 40, values, values.alpha!);
+    head(out, o, x + dx * half, y + dy * half, half + values.width! / 2 + (values.width! * 2 + 4) * 6, values, values.alpha!);
     // The world's y points up.
     out[o + 8] = dx;
     out[o + 9] = -dy;
@@ -247,8 +257,60 @@ const form: ShapeKind = {
   },
 };
 
+/**
+ * A filled shape with corners of its own (src/library/corners.ts), any way
+ * round, dented or crossing itself: the distance to its nearest side, signed
+ * by how many sides a ray crosses (Inigo Quilez's polygon distance). A corner
+ * that repeats the one before makes a side of no length, which is never
+ * crossed and no nearer than that corner. Own: radius.
+ */
+const free: ShapeKind = {
+  layer: 2,
+  pack(values, x, y, out, o) {
+    const count = cornerCount(values.corners!);
+    let far = 0;
+    for (let n = 1; n <= count; n++) {
+      const at = cornerAt(count, n, values[`x${n}`]!, values[`y${n}`]!);
+      far = Math.max(far, Math.hypot(at.x, at.y));
+    }
+    head(out, o, x, y, values.radius! * far + 2, values, values.alpha!);
+    out[o + 8] = values.radius!;
+  },
+  corners(values, out, o) {
+    const count = cornerCount(values.corners!);
+    const turn = ((values.angle ?? 0) * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(turn) * values.radius!, Math.sin(turn) * values.radius!];
+    for (let k = 0; k < CORNERS_MOST; k++) {
+      const n = Math.min(k + 1, count);
+      const at = cornerAt(count, n, values[`x${n}`]!, values[`y${n}`]!);
+      out[o + k * 2] = at.x * cos - at.y * sin;
+      // The world's y points up.
+      out[o + k * 2 + 1] = -(at.x * sin + at.y * cos);
+    }
+  },
+  shade(p, colour, own, corners) {
+    const nearest = dot(p.sub(corners[0]!), p.sub(corners[0]!)).toVar();
+    const sign = float(1).toVar();
+    corners.forEach((from, k) => {
+      const to = corners[(k + corners.length - 1) % corners.length]!;
+      const side = to.sub(from);
+      const off = p.sub(from);
+      const away = off.sub(side.mul(clamp(dot(off, side).div(max(dot(side, side), 1e-9)), 0, 1)));
+      nearest.assign(min(nearest, dot(away, away)));
+      // Crossed when the ray meets it: all three hold, or none does.
+      const above = p.y.greaterThanEqual(from.y);
+      const below = p.y.lessThan(to.y);
+      const left = side.x.mul(off.y).greaterThan(side.y.mul(off.x));
+      const crossed = above.and(below).and(left).or(above.or(below).or(left).not());
+      sign.assign(crossed.select(sign.negate(), sign));
+    });
+    const cover = inside(sqrt(nearest).mul(sign)).mul(colour.a).mul(clamp(own.x, 0, 1));
+    return body(colour, cover);
+  },
+};
+
 /** How each component kind is drawn, by its name. */
-export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form };
+export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form, free };
 
 /** The kinds in the shader's order: a row's fourth number is a kind's place here. */
 export const KINDS: readonly string[] = Object.keys(SHAPES);

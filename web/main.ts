@@ -32,11 +32,12 @@ import { attachProject } from "./ui/project.ts";
 import { behavioursOn } from "./ui/behaviours.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
+import { createStates, STATE_COLOUR, statesOf, withoutState, withState, type States } from "./ui/states.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
-import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
+import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
-import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, looksBack, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
+import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, looksBack, renamed, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
@@ -427,6 +428,8 @@ let inputs: Record<string, Record<string, number>> = {};
 const handNow: Record<string, number> = {};
 /** What the chosen entity remembers of its taps and holds; made with the focus bar. */
 let history_: History | undefined;
+/** The cards of its states; made with the focus bar too. */
+let states: States | undefined;
 /** The entity the history's pad was pressed for. */
 let padOn = "";
 
@@ -651,6 +654,7 @@ function frame(now: number): void {
   drawing.sync(world, shownInScene, aloneView?.members);
   voices.sync(world, heardInScene);
   history_?.draw();
+  states?.draw();
   hearHint.hidden = !voices.waiting;
   picture.render(stage, camera, rootEffects(), drawing.lit, steps * STEP);
   markSelection();
@@ -2103,9 +2107,9 @@ function cardsUnder(parent: string | undefined): EntityCard[] {
     .filter(([name, live]) => name !== world.root && parents.includes(live.parent) && (world.copies[name]?.lane ?? 0) === 0)
     .map(([name]) => cardOf(name));
 }
-/** The racks of the chosen entity that remember `event`, looking back a while. */
+/** The racks of the chosen entity that remember `event`, looking back a while; its states look back on taps. */
 const rememberingOn = (event: Remembered): [string, BehaviourUse][] =>
-  Object.entries(world.entities[selected]!.definition.racks ?? {}).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && remembers(entry[1].behaviour) === event && looksBack(entry[1].behaviour));
+  Object.entries(world.entities[selected]!.definition.racks ?? {}).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && ((remembers(entry[1].behaviour) === event && looksBack(entry[1].behaviour)) || (event === "tap" && isState(entry[1]))));
 history_ = createHistory({
   registry: LIBRARY,
   within: (event) => {
@@ -2122,6 +2126,43 @@ history_ = createHistory({
   arm: (expression) => tray?.arm(`motion:${expression}`),
   armed: () => (tray?.current?.chip.key.startsWith("motion:") === true ? tray.current.chip.key.slice("motion:".length) : undefined),
   press: pressPad,
+});
+/** An edit of the chosen entity's states, with what it was before to go back to. */
+function editStates(edit: { readonly definition: EntityDefinition; readonly racks: readonly string[] }): string | undefined {
+  const refused = tryRebuild(selected, { definition: edit.definition, racks: [...edit.racks] });
+  if (refused !== undefined) say(refused);
+  return refused;
+}
+states = createStates({
+  definition: () => world.entities[selected]!.definition,
+  set: (rack, use) => {
+    const { definition, racks } = world.entities[selected]!;
+    editStates({ definition: { ...definition, racks: { ...definition.racks, [rack]: use } }, racks });
+  },
+  add: () => {
+    const { definition, racks } = world.entities[selected]!;
+    const made = withState(definition, racks, history_!.within("tap"), markWords());
+    if (made !== undefined) editStates(made);
+  },
+  remove: (rack) => {
+    const [entity, { definition, racks }] = [selected, world.entities[selected]!];
+    const before = { definition, racks: [...racks] };
+    if (editStates(withoutState(definition, racks, rack)) === undefined) say(`${rack} removed`, [{ label: "Undo", run: () => undo(entity, before) }]);
+  },
+  rename: (rack, name) => {
+    if (name === rack) return undefined;
+    const { definition, racks } = world.entities[selected]!;
+    const made = renamed(definition, racks, rack, name);
+    if (typeof made !== "string") return editStates(made);
+    say(made);
+    return made;
+  },
+  arm: (rack) => tray?.arm(`here:${rack}`),
+  armed: (rack) => tray?.current?.chip.key === `here:${rack}`,
+  now: (rack) => {
+    const node = world.entities[selected]!.state.nodes[`${rack}.amount`];
+    return { amount: node?.output ?? 0, on: node?.group?.phase === "on" };
+  },
 });
 /** The history's pad: a tap of the chosen entity at once, a hold in its place if it stays down, as a finger's (ui/gestures.ts). */
 let padTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2188,6 +2229,10 @@ focusBar = attachFocus({
     history_!.refresh(selected);
     requestAnimationFrame(() => history_!.draw());
     return history_!.element;
+  },
+  states: () => {
+    requestAnimationFrame(() => states!.draw());
+    return { element: states!.render(), line: statesOf(world.entities[selected]!.definition).map(([name]) => name).join(" · ") };
   },
   // Made below, with the tray.
   get links() {
@@ -2393,7 +2438,7 @@ function chooseTouched(hit: Touched): void {
 
 /** The colour of an expression's chip and tag: one that remembers as its event, any other by its place in the library, one of the person's own as what it was made from. */
 const EXPRESSION_COLOURS = ["#7fd3ff", "#b08cff", "#ffc46b", "#ff8c9a", "#6bdfb0", "#ff9f5a", "#7fb0ff", "#ff7a6b", "#c9e265", "#e58cff", "#5fd0c5", "#a8b0c8"];
-const expressionColour = (behaviour: string): string => MEMORY_COLOURS[remembers(behaviour)!] ?? EXPRESSION_COLOURS[Math.max(0, MOTIONS.indexOf(kindOf(behaviour))) % EXPRESSION_COLOURS.length]!;
+const expressionColour = (behaviour: string): string => MEMORY_COLOURS[remembers(behaviour)!] ?? (kindOf(behaviour) === "state" ? STATE_COLOUR : undefined) ?? EXPRESSION_COLOURS[Math.max(0, MOTIONS.indexOf(kindOf(behaviour))) % EXPRESSION_COLOURS.length]!;
 /** What an expression is called, and what a link made of it is named. */
 const expressionLabel = (behaviour: string): string => LIBRARY.expressions?.[behaviour]?.label ?? behaviour;
 /** The sound's word a link hears: its first beat, else its first hold, else a level. */
