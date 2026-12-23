@@ -3313,11 +3313,27 @@ Found while trying it: slots named by numbers alone came out of order (JavaScrip
 
 Checked: type check, 782 tests, build, bench (no scene slower). In Chromium on an emulated iPhone 13: a row filled with a ring, a circle and a star, saved, used, its slot filled with itself, edited with a swell and back, played; rules and layouts changed; a row's padding linked and played on the built site; undo; rename and delete. A glance on a desktop. Not tried on a real phone.
 
-### Step 238: each of a level's sections a view of its own (the owner: "It should just be part of the breadcrumbs. Think of the breadcrumbs as just pathing within the data model representing that component, and states are just one of them")
+### Step 238: a finished design put inside another, and what stopped three designs (the owner, agreeing to "fix wrapping and fixed colors first")
+
+A fresh tester made 13 designs in the slots mockup and failed at three: a parting curtain, a striped bee and a meadow with green stems. A second look found why.
+
+- **Put inside**, beside Save as component and in the Slot section: what is chosen, the whole group or a thing in it, goes into a row, any layout, a path or a component with a slot, where it is, and the next empty slot is offered (`wrappedIn`, `web/ui/compose.ts`). Its motions follow it, renamed by where it now is, and so does who answers it and in what order: any group nested in another may say (`withComponents`), as only a component's could.
+- **A set colour stays.** It did in the app already, inside a component too; a test holds it. A motion put on colour itself, `colour cycle`, still turns it.
+- **One shape fills a room of any size.** It was fitted by its scale, which stops at 10, so a tall panel came out half as high. It is now made that large itself, its scale left for what moves it.
+- **A stroke set to fill** lies along its room's longer side, as thick as the other.
+- **Oval**, a step for layouts: their rooms cut down to an oval, the tallest in the middle. A step that needs rooms is offered only where there are some.
+
+Checked: type check, tests, build. In Chromium on an emulated iPhone 13, by touch: the bee (a stack of a circle and a row cut to an oval), put inside a column; the curtain (a row of two rows, a swell on its gap), held; the meadow (a flower over a stem, put inside a row with hues); a ring rippling in turn, put inside a row, still rippling. Not tried on a real phone.
+
+Still open: what is in a room keeps its size as the room is moved by a link, so the curtain's halves slide apart rather than bunch up; who answers a group nested in another is set before it is put there.
+
+### Step 239: each of a level's sections a view of its own (the owner: "It should just be part of the breadcrumbs. Think of the breadcrumbs as just pathing within the data model representing that component, and states are just one of them")
 
 - **Gone into, not opened in place.** Transform, Look, Layout, Played, History, States and the rest are buttons on their level still, and each is now a level below it: `Scene 1 › ring › States`, with only that in it. ‹, the crumb above and a touch outside in the scene go back up to the level (`opened`, `out`, in `web/ui/focus.ts`).
 - **A step is in its layout**: `Scene 1 › ring › Layout › spiral`, and removing it, or leaving Apply, goes back to Layout.
 - **What goes to a property goes to its view**: a handle tapped, a driver put on it or a motion applied opens the section it is in. An edit keeps the view; another entity or level starts at its own top. All properties is as it was, the last of the trail.
+
+Checked: type check, 788 tests, build. In Chromium on an emulated iPhone 13 and a desktop: every section in and back, a step added to and removed, undo, a scale typed, a motion put on the turn, the turn handle, a sibling, and a touch outside. Not tried on a real phone.
 
 ## Not built yet, or open
 

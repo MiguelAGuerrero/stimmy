@@ -24,7 +24,7 @@ import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, e
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
-import { applyEntry, byItself, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, selected, switched, withArrangement } from "./compose.ts";
+import { givesRooms, applyEntry, byItself, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
   readonly definition: EntityDefinition;
@@ -468,6 +468,7 @@ export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: Arrangem
   for (const [group, label] of STEP_GROUPS) {
     const row = el("div", "apply-row", el("span", "apply-name", label));
     for (const [name, entry] of entriesIn(ui.registry, group)) {
+      if (entry.needs === "rooms" && !(isArrangement(root) && givesRooms(root, ui.registry))) continue;
       const chip = smallButton(name, `${label}: ${entry.about}`, () => void (instead(name) || apply(applyEntry(root, name, ui.registry))), "chip apply-chip");
       if (group === "place") {
         const preview = pathPreview(name, ui.registry);
