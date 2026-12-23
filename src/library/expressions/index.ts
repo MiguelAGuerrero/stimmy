@@ -10,6 +10,7 @@
 //   follows  what drives it, as it is: an input linked straight to a property
 //   tap count, pace, recent, strength, steady, across, up  the taps lately, each as something to link
 //   hold length, count, recent, strength  the holds lately, the same
+//   state  on from what is played lately, off by what comes after
 
 import type { ExpressionDefinition, NodeDefinition } from "../../scene/index.ts";
 
@@ -401,14 +402,15 @@ const LAST = 8;
  * The nodes that remember the last eight times `when` came, for `within`
  * seconds, called by `p`: how many (`p many`), how recent the last is
  * (`p recent`: 1 as it comes, falling to 0), how fast they come (`p pace`, in
- * ones a second) and whether the last four came evenly (`p steady`).
+ * ones a second) and whether the last four came evenly (`p steady`). Only
+ * what came less than `lately` seconds ago counts.
  */
-function recalled(p: string, when: string): Record<string, NodeDefinition> {
+function recalled(p: string, when: string, lately = "$within"): Record<string, NodeDefinition> {
   const nodes: Record<string, NodeDefinition> = { [p]: { op: "history", when, size: LAST } };
   // For each: how long ago (`ago i`), whether it is lately (`in i`), how many so far (`n i`) and, between it and the one after, how long (`gap i`).
   for (let i = 0; i < LAST; i++) {
     nodes[`${p} ago ${i}`] = { op: "recall", from: p, index: i, limit: "$within" as unknown as number };
-    nodes[`${p} in ${i}`] = { op: "compare", a: `${p} ago ${i}`, test: "<", b: "$within" };
+    nodes[`${p} in ${i}`] = { op: "compare", a: `${p} ago ${i}`, test: "<", b: lately };
     nodes[`${p} n ${i}`] = { op: "add", a: i === 0 ? 0 : `${p} n ${i - 1}`, b: `${p} in ${i}` };
     if (i === 0) continue;
     nodes[`${p} back ${i}`] = { op: "multiply", a: `${p} ago ${i - 1}`, b: -1 };
@@ -543,3 +545,93 @@ export const HOLD_MEMORY = {
   holdRecent: alone(HOLDS, "recent", "hold recent", "how recent the last hold is: full while held"),
   holdStrength: alone(HOLDS, "strength", "hold strength", "how strong the last hold was"),
 } as const;
+
+/**
+ * On, or off: turned on by what was played lately, and off by what comes, or
+ * does not, after. Each thing that turns it has a knob, at 0 not asked; on
+ * needs all that are, off any one. It starts afresh as it turns: what turned
+ * it off does not count toward turning it on. `amount` is how far on it is, to
+ * link as any other; `"<name>.amount=on"` is which it is.
+ */
+export const STATE = {
+  about: "on from what is played, off by what comes after",
+  label: "state",
+  takes: { tap: "moment", hold: "span" },
+  inputs: {
+    tap: { shape: "moment", default: 0, label: "tapped by", about: "the taps it counts" },
+    hold: { shape: "span", default: 0, label: "held by", about: "the holds it measures" },
+  },
+  outputs: { amount: "level" },
+  knobs: {
+    taps: { default: 0, min: 0, max: 8, about: "on: this many taps lately" },
+    pace: { default: 0, min: 0, max: FASTEST, about: "on: taps this fast, in ones a second" },
+    steady: { default: 1, min: 0, max: 1, about: "on: at 1, four taps at an even pace" },
+    held: { default: 0, min: 0, max: LONGEST, about: "on: a hold this long, in seconds" },
+    within: { default: 4, min: 0.5, max: 8, about: "seconds it looks back" },
+    quiet: { default: 3, min: 0, max: 8, about: "off: nothing played for this many seconds" },
+    again: { default: 0, min: 0, max: 1, about: "off: at 1, the next tap" },
+    holding: { default: 0, min: 0, max: LONGEST, about: "off: a hold this long, in seconds" },
+    ease: { default: 0.4, min: 0.001, max: 4, about: "seconds it takes to go on or off" },
+  },
+  nodes: {
+    landed: { preset: "gate", input: "tap" },
+    wasOn: { op: "previous", x: "amount=on" },
+    wasOff: { op: "compare", a: "wasOn", test: "==", b: 0 },
+    // How long it has been off, and on, less half a step: what turned it came as it turned, and only what came since counts.
+    offFor: { op: "age", reset: "wasOn", limit: 9 },
+    onFor: { op: "age", reset: "wasOff", limit: 9 },
+    sinceOff: { op: "add", a: "offFor", b: -0.004 },
+    sinceOn: { op: "add", a: "onFor", b: -0.004 },
+    lately: { op: "clamp", x: "sinceOff", min: 0, max: "$within" },
+    ...recalled("past", "landed.on", "lately"),
+    free: { op: "compare", a: "hold", test: "<=", b: 0 },
+    lasting: { op: "age", reset: "free", limit: 9 },
+    // What is asked to turn it on, and whether each is so (not 0): unasked, it does not stand in the way.
+    noTaps: { op: "compare", a: "$taps", test: "<=", b: 0 },
+    someTaps: { op: "compare", a: "past many", test: ">=", b: "$taps" },
+    noPace: { op: "compare", a: "$pace", test: "<=", b: 0 },
+    // As near as it is shown: a pace right on the line is over it.
+    quick: { op: "add", a: "past pace", b: 0.05 },
+    somePace: { op: "compare", a: "quick", test: ">=", b: "$pace" },
+    noSteady: { op: "compare", a: "$steady", test: "<", b: 0.5 },
+    fourth: { op: "multiply", a: "past steady", b: "past in 3" },
+    someSteady: { op: "add", a: "noSteady", b: "fourth" },
+    noHeld: { op: "compare", a: "$held", test: "<=", b: 0 },
+    heldLong: { op: "compare", a: "lasting", test: ">=", b: "$held" },
+    heldSince: { op: "compare", a: "lasting", test: "<", b: "sinceOff" },
+    heldNow: { op: "multiply", a: "heldLong", b: "heldSince" },
+    okTaps: { op: "add", a: "noTaps", b: "someTaps" },
+    okPace: { op: "add", a: "noPace", b: "somePace" },
+    okHeld: { op: "add", a: "noHeld", b: "heldNow" },
+    none1: { op: "multiply", a: "noTaps", b: "noPace" },
+    none2: { op: "multiply", a: "noSteady", b: "noHeld" },
+    none: { op: "multiply", a: "none1", b: "none2" },
+    asked: { op: "compare", a: "none", test: "==", b: 0 },
+    both1: { op: "multiply", a: "okTaps", b: "okPace" },
+    both2: { op: "multiply", a: "someSteady", b: "okHeld" },
+    all: { op: "multiply", a: "both1", b: "both2" },
+    turnsOn: { op: "multiply", a: "all", b: "asked" },
+    // Off: long enough with neither, or the next tap, or a hold.
+    played: { op: "add", a: "tap", b: "hold" },
+    alone: { op: "age", reset: "played", limit: 9 },
+    asksQuiet: { op: "compare", a: "$quiet", test: ">", b: 0 },
+    still: { op: "compare", a: "alone", test: ">=", b: "$quiet" },
+    quieted: { op: "multiply", a: "still", b: "asksQuiet" },
+    asksTap: { op: "compare", a: "$again", test: ">=", b: 0.5 },
+    tapped: { op: "multiply", a: "landed.on", b: "asksTap" },
+    asksHold: { op: "compare", a: "$holding", test: ">", b: 0 },
+    holdLong: { op: "compare", a: "lasting", test: ">=", b: "$holding" },
+    holdSince: { op: "compare", a: "lasting", test: "<", b: "sinceOn" },
+    holdNow: { op: "multiply", a: "holdLong", b: "holdSince" },
+    heldOff: { op: "multiply", a: "holdNow", b: "asksHold" },
+    either: { op: "add", a: "quieted", b: "tapped" },
+    turnsOff: { op: "add", a: "either", b: "heldOff" },
+    amount: {
+      initial: "off",
+      states: {
+        off: { phase: { phase: "ramp", to: 0, duration: "$ease", curve: "easeOut" }, on: { turnsOn: "on" } },
+        on: { phase: { phase: "ramp", to: 1, duration: "$ease", curve: "easeOut" }, on: { turnsOff: "off" } },
+      },
+    },
+  },
+} as const satisfies ExpressionDefinition;

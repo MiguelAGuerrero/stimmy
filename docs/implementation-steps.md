@@ -3156,7 +3156,7 @@ The first of three: what a thing remembers of its taps and holds, as drivers. Mo
 - `test/normalized.test.ts`: of the memories only strength goes half as far for half as strong a tap; the rest say how many, when, how long or where.
 - **Fixed on the way**: a tap that started and ended between two frames was lost, to the scene as well. The page looks at the hand once a frame to know whether anything changed, and that look cleared it before a step had read it (`read(..., peek)`, `web/ui/hand.ts`).
 
-Not yet: states switched by the history (next), and a link that reads a value of up to two seconds ago (after it). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
+Not yet: states switched by the history (step 227), and a link that reads a value of up to two seconds ago (after it). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
 
 Checked: type check, tests (`test/memory.test.ts`), build. In Chromium as an iPhone 13: taps and holds on the pad, in Play on the scene and on its zones; tap count linked to the disc's size from its row; the line dragged. Not tried on a real phone.
 
@@ -3179,7 +3179,20 @@ Dragging the corners on the canvas comes with the handles for every shape; until
 
 Checked: type check, tests, build, bench (no steady difference beyond its noise). In Chromium at an emulated iPhone 13: a polygon and a line added to a new scene, a ring filled with rectangles, nine free shapes even, turned, dented and crossed, in Edit and in Play. Not tried on a real phone.
 
-### Step 227: sides that follow a curve (the owner: "we can use our curve functions to find the path thing between any 2 points on the polygon", and a bend as "a nice quality of life")
+### Step 227: states (the owner: "Part of me wants to use state as a general reference"; "Our original model had something like the excited state, which triggers when a steady rhythm was detected and dissipates after 3 seconds")
+
+The second of three. An entity's state is on or off, has a name, and is linked as anything else.
+
+- **`state`**, an expression (`src/library/expressions/index.ts`), of the primitives there were: a machine of two states over the history of step 225. On: steady taps, a tap count, a pace, or a hold's length; off: quiet for a while, the next tap, or a hold's length. Each is a knob, 0 not asked; on needs every one asked, off any one. Its `amount` goes from 0 to 1 and back over `ease`. As it comes it is the original: four steady taps, then three quiet seconds.
+- **What turned it is spent**: only what came since it turned counts, so one tap on, one tap off is a switch, and a hold that turned it off does not turn it back on.
+- **States**, a section of the focus bar after History (`web/ui/states.ts`): a card each, lit while it is on, with its name (typed over to change it), what turns it on and off, a bin and a link button. How far back it looks is the line on the history's strip. A state is a rack, so its name is read anywhere: `"excited.amount"`, `"excited.amount=on"`. Linked to a motion's control or a link's amount (steps 201 and 207), it makes a thing answer differently while it is on.
+- A state stays when it moves nothing (`isState`), where another motion goes with its last link. `renamed` (`web/ui/links.ts`) gives a rack another name wherever it is read.
+
+The circle and Hum are as they were: their "excitement" is still a swing, which finds its own beat. Not yet: a state of the whole scene, read by several entities, and more than two states in one.
+
+Checked: type check, tests (`test/state.test.ts`), build. In Chromium as an iPhone 13: added, turned on by four steady taps and off after three seconds, set to a count and the next tap, renamed, linked to the disc's size, removed. Not tried on a real phone.
+
+### Step 228: sides that follow a curve (the owner: "we can use our curve functions to find the path thing between any 2 points on the polygon", and a bend as "a nice quality of life")
 
 - **`curve`** on the `free` kind says what every side follows from one corner to the next: straight, round (an arc), or a curve a value takes over a phase (ease in, ease out, ease in out, back out, elastic out; `CURVES` in `src/core/graph.ts`, no copies of them). **`bend`** says how much: a square with round sides at 0.41 is a circle, at 0 it is a square again, and it links as any property does. Each side may have a curve of its own and add to the bend (`curve1`, `bend1` ... under All properties, Shape, Advanced).
 - **How it is drawn** (`free` in `web/render/shapes.ts`): the piece between a side and its curve is turned inside out, which adds what is outside and takes away what is inside, so sides that cross still draw. A side is one float beside its corners, two more attributes in the buffer only such scenes have.
