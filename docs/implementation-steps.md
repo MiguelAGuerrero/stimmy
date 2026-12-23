@@ -3727,6 +3727,17 @@ Mocked first in `docs/mockups/canvas-first.html`, with handles on the canvas by 
 - The column at the scene's left edge (`web/ui/canvas-actions.ts`, step 244) is no longer put in the page (`web/main.ts`). With it go what it alone opened: Change shape, Put inside, Duplicate, Vary some copies, Save as component and a group's Fill. They are still made (`actions` in `web/ui/focus.ts`) and have no place until given one; an empty room is still filled by its plus, and a layer removed, hidden and reordered in the list.
 - Checked in a headless browser as a phone: no column on Garden or a new scene, the list, the tabs and the three heights as before.
 
+### Step 288: each view's handles on the scene, and a dial, a pad and the blends in the list (the owner: "Build them with the transitions between heights")
+
+What was still only in `docs/mockups/canvas-first.html`, built.
+
+- **Handles by view.** The box round what is chosen shows the handles of the view open and no others (`handlesNow` in `web/main.ts`, from `FocusBar.view`): Transform its ↻ and ✛, Shape the kind's sides, corners and points, Appearance the drop of its colour; a view with nothing to hold (All, States, Slot) the outline alone. With no view open, or a driver in hand from the tray, all of them, as before. A tap on one still links what it changes (step 232).
+- **They fade.** A change of view, or of the drawer to or from its highest, takes the handles there out in 100 ms and brings the next in over 160 ms, drawn frame by frame whether or not the scene runs: none appears or goes at once.
+- **A dial and a pad.** In the list at the drawer's highest a turn has a dial over its row and a place a pad over its two (`web/ui/visual-controls.ts`). Each moves the number's own control (`heldIn`, `web/ui/number.ts`), so the field, the slider and the link beside it are as they were, and the drawer is not made again under the finger (`grab`). The dial snaps to eighths of a turn as the scene's ↻ does; the pad moves the dot from where it is, never jumping to the finger.
+- **Blend as choices.** At the highest, Appearance shows the blend modes in a row, each in small, in place of the button that opened them over the scene.
+
+Checked at phone size in a headless browser: the handles at each tab and mid-fade, the dial to 90, the pad, Multiply chosen. Not tried on a phone. Not built: a group's Layout and Played controls in the list, and the fill square on the scene.
+
 ## Not built yet, or open
 
 | Item | Status |

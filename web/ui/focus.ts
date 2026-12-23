@@ -42,6 +42,7 @@
 import { addedAt, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
 import { type Ui, addPanel, partName, applyStrip, propertyLabel, groupBody, knobRows, madeBody, pathPreview, shapeBody, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
+import { dial, placePad } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
@@ -57,7 +58,7 @@ import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, icon, type IconName } from "./icons.ts";
 import { linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { playedIn, withMotion } from "../parts.ts";
-import { fallbackScale, numberControl } from "./number.ts";
+import { fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
 import { PLAYED_MOTIONS, playedSection, playing, withPlayed, type Heard } from "./reach.ts";
 import { ARRANGEMENT_BUDGET, blendOf, layerLook, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step } from "../../src/scene/index.ts";
@@ -190,6 +191,8 @@ export interface FocusBar {
   readonly viewing: boolean;
   /** Whether the drawer is at its highest, the scene left only a little room: what is chosen is shown as large as fits it. */
   readonly tall: boolean;
+  /** The view open on what is chosen (Transform, Shape, Appearance ...), if any: the scene shows its handles and no others. */
+  readonly view: string | undefined;
   /** Fill `into` with the trail and the siblings, as All properties shows them: `leave` is called as a crumb goes back to the bar. */
   trail(into: HTMLElement, leave: () => void): void;
   /** Up to the scene, the top of the hierarchy. */
@@ -1138,6 +1141,19 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         rows.c.element.remove();
         rows.h.element.remove();
       }
+      // A turn is a dial and a place a pad, over the numbers they move.
+      for (const row of found) {
+        const [, prefix, what] = /^(.+)\.(angle|x)$/.exec(row.key) ?? [];
+        const held = heldIn(row.element);
+        if (prefix === undefined || held === undefined) continue;
+        if (what === "angle") {
+          row.element.before(el("div", "value-visual", dial(row.label, held)));
+          continue;
+        }
+        const down = found.find((other) => other.key === `${prefix}.y`);
+        const heldDown = down === undefined ? undefined : heldIn(down.element);
+        if (heldDown !== undefined) row.element.before(el("div", "value-visual", placePad("place", held, heldDown)));
+      }
       return;
     }
     if (it === undefined) {
@@ -1534,7 +1550,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         return edit(entity ? withEntityOpacity(hooks.definition(), to) : withProperty(hooks.definition(), `${component}.opacity`, { rest: to, range: { min: 0, max: 1 } }, hooks.registry));
       },
     });
-    const look = el("section", "level-section", el("div", "layer-look", mode, opacity.element));
+    // At its highest the modes are there to choose from, each in small, with no button to open them.
+    const modes = rich && !mode.disabled ? (entity ? entityBlends(definition) : blendChoices(component!)) : undefined;
+    modes?.classList.add("blend-rows");
+    const look = el("section", "level-section", el("div", "layer-look", ...(modes === undefined ? [mode] : []), opacity.element), ...(modes === undefined ? [] : [el("div", "tiles-head", "Blend"), modes]));
     // ---- what is done to it
     if (at === undefined) return look;
     const name = saidOf(at.key);
@@ -2546,6 +2565,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get tall() {
       return rich && !element.hidden;
+    },
+    get view() {
+      return element.hidden || focus.at === "none" ? undefined : opened;
     },
     trail(into, leave) {
       const strip = into.querySelector<HTMLElement>(".focus-beside") ?? el("div", "focus-beside scroll-x");

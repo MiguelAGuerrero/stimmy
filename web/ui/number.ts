@@ -366,6 +366,21 @@ export function numberControl(options: NumberOptions): NumberControl {
     rail.addEventListener("pointerup", up);
     rail.addEventListener("pointercancel", up);
   });
+  HELD.set(root, {
+    get scale() {
+      return scale;
+    },
+    get value() {
+      return value;
+    },
+    drag: (next) => drag(rounded(Math.min(Math.max(next, scale.min), scale.max), scale)),
+    drop: () => {
+      if (frame !== 0) cancelAnimationFrame(frame);
+      frame = 0;
+      pending = undefined;
+      commit(value, true);
+    },
+  });
   thumb.addEventListener("keydown", (event) => {
     const step = event.shiftKey ? 0.1 : 0.01;
     const f = fraction(value);
@@ -405,6 +420,20 @@ export interface PairOptions {
   readonly scale: Scale;
   readonly head?: readonly (Node | string)[];
   readonly set: (from: number, at: number, final: boolean) => string | undefined;
+}
+
+/** A number's control held from elsewhere (a dial, a pad): moved as its slider is, a frame at a time, then let go. */
+export interface Held {
+  readonly scale: Scale;
+  readonly value: number;
+  drag(next: number): void;
+  drop(): void;
+}
+const HELD = new WeakMap<HTMLElement, Held>();
+/** The number in `row`, to move as its slider would. */
+export function heldIn(row: HTMLElement): Held | undefined {
+  const num = row.matches(".num") ? row : row.querySelector<HTMLElement>(".num");
+  return num === null ? undefined : HELD.get(num);
 }
 
 /** Two numbers on one range (a mapping's ends): a field each, and a thumb each on one rail. */

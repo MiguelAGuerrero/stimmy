@@ -2081,17 +2081,52 @@ function boxKey(boxed: Boxed): string {
   const { frame, sides, handles, control, shape } = boxed;
   const n = (v: number) => v.toFixed(1);
   const tint = shape?.colour === undefined ? "" : ["l", "c", "h"].map((k) => (shape.drawn[`${shape.colour}.${k}`] ?? 0).toFixed(2)).join();
-  return `|box ${control} ${n(frame.x)} ${n(frame.y)} ${n(frame.angle)} ${frame.scale.toFixed(3)} ${Object.values(sides).map(n).join()} ${handles.map((h) => `${n(h.x)},${n(h.y)}`).join()} ${tint}`;
+  const shown = handlesNow();
+  return `|box ${shown.set} ${shown.opacity.toFixed(2)} ${control} ${n(frame.x)} ${n(frame.y)} ${n(frame.angle)} ${frame.scale.toFixed(3)} ${Object.values(sides).map(n).join()} ${handles.map((h) => `${n(h.x)},${n(h.y)}`).join()} ${tint}`;
 }
 /** The colour of what is boxed, as it is drawn. */
 function boxColour(shape: NonNullable<Boxed["shape"]>): Oklch {
   const at = (k: string) => shape.drawn[`${shape.colour}.${k}`] ?? 0;
   return { l: at("l"), c: at("c"), h: ((at("h") % 360) + 360) % 360 };
 }
+/** Which of a box's handles show: all of them, or those of the view open in the focus bar. */
+type HandleSet = "all" | "place" | "shape" | "look" | "none";
+const HANDLES_OF: Readonly<Record<string, HandleSet>> = { Transform: "place", Shape: "shape", Appearance: "look" };
+let handles = { key: "all", set: "all" as HandleSet, opacity: 1, at: 0 };
+/**
+ * The handles to draw now. A change of view, or of the drawer to or from its highest (the scene then a different size),
+ * takes those there out by a fade and brings the next in: nothing appears or goes at once.
+ */
+let handlesFrame = 0;
+function handlesNow(): { readonly set: HandleSet; readonly opacity: number } {
+  const view = focusBar?.view;
+  // A driver in hand may go on any of them.
+  const set: HandleSet = view === undefined || tray?.current !== undefined ? "all" : HANDLES_OF[view] ?? "none";
+  const key = `${set}|${focusBar?.tall === true}`;
+  const now = performance.now();
+  const passed = Math.min(now - handles.at, 50);
+  if (key !== handles.key) {
+    const opacity = handles.opacity - passed / 100;
+    handles = opacity > 0 ? { ...handles, opacity, at: now } : { key, set, opacity: 0, at: now };
+  } else if (handles.opacity < 1) handles = { ...handles, opacity: Math.min(1, handles.opacity + passed / 160), at: now };
+  else handles.at = now;
+  // Drawn again until it is all there, whether or not the scene is running.
+  if ((key !== handles.key || handles.opacity < 1) && handlesFrame === 0) {
+    handlesFrame = requestAnimationFrame(() => {
+      handlesFrame = 0;
+      drawGuides();
+    });
+  }
+  return handles;
+}
 function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, string>) => Element, inSight: (x: number, y: number) => [number, number]): Element {
   const { sides, frame, handles, shape } = boxed;
   const { left, right, top, bottom } = sides;
   const group = svg("g", { class: "shape-box" });
+  // Only the handles of the view open (docs/mockups/canvas-first.html), coming and going by a fade.
+  const { set, opacity } = handlesNow();
+  const tools = svg("g", { class: "box-tools", ...(opacity < 1 ? { opacity: opacity.toFixed(2) } : {}) });
+  const shows = (what: "place" | "shape" | "look") => set === "all" || set === what;
   const corners = [[left, top], [right, top], [right, bottom], [left, bottom]] as const;
   // Flat (a line): no box to outline, but its ends.
   const flat = (right - left) * frame.scale < 0.5 || (bottom - top) * frame.scale < 0.5;
@@ -2125,21 +2160,21 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
   const at = { transform: put(turn) };
   const knob = svg("circle", { ...at, class: "handle turn", r: "14", "data-box": "turn" });
   if (tag !== undefined) knob.setAttribute("style", `stroke:${tag.colour}`);
-  group.append(arm(up, turn), knob, svg("path", { ...at, class: "handle-turn", d: "M5.500 -2.500A6 6 0 1 0 6 1.500M6.500 -6.500V-2.500H2.500" }));
-  if (shape?.colour !== undefined) {
+  if (shows("place")) tools.append(arm(up, turn), knob, svg("path", { ...at, class: "handle-turn", d: "M5.500 -2.500A6 6 0 1 0 6 1.500M6.500 -6.500V-2.500H2.500" }));
+  if (shape?.colour !== undefined && shows("look")) {
     const down = boxPoint(boxed, colourEnd);
     const swatch = past(colourEnd, beside ? -34 : 34);
     // A drop of its colour on a button, as ↻ is one: a dot of it alone looks like another shape.
     const spot = { transform: put(swatch) };
-    group.append(arm(down, swatch), svg("circle", { ...spot, class: "handle swatch", r: "14", "data-box": "colour" }), svg("path", { ...spot, class: "swatch-drop", d: "M0 -7.500C2.500 -4 5 -1.500 5 2A5 5 0 0 1 -5 2C-5 -1.500 -2.500 -4 0 -7.500Z", style: `fill:${oklchToHex(boxColour(shape))}` }));
+    tools.append(arm(down, swatch), svg("circle", { ...spot, class: "handle swatch", r: "14", "data-box": "colour" }), svg("path", { ...spot, class: "swatch-drop", d: "M0 -7.500C2.500 -4 5 -1.500 5 2A5 5 0 0 1 -5 2C-5 -1.500 -2.500 -4 0 -7.500Z", style: `fill:${oklchToHex(boxColour(shape))}` }));
   }
   const linked = (what: string): Record<string, string> => {
     const tint = handleProperties(boxed, what).flatMap((property) => rowLinks.tags(property))[0]?.colour;
     return tint === undefined ? {} : { style: `stroke:${tint}` };
   };
-  {
+  if (shows("place")) {
     const spot = { transform: put(shape === undefined ? frame : past(turnEnd, beside ? 34 : -34, -apart)) };
-    group.append(svg("circle", { ...spot, class: "handle move", r: shape === undefined ? "11" : "14", "data-box": "place", ...linked("place") }), svg("path", { ...spot, class: "handle-cross", d: shape === undefined ? "M-4 0h8M0 -4v8" : "M-7 0H7M0 -7V7M-5 -2L-7 0L-5 2M5 -2L7 0L5 2M-2 -5L0 -7L2 -5M-2 5L0 7L2 5" }));
+    tools.append(svg("circle", { ...spot, class: "handle move", r: shape === undefined ? "11" : "14", "data-box": "place", ...linked("place") }), svg("path", { ...spot, class: "handle-cross", d: shape === undefined ? "M-4 0h8M0 -4v8" : "M-7 0H7M0 -7V7M-5 -2L-7 0L-5 2M5 -2L7 0L5 2M-2 -5L0 -7L2 -5M-2 5L0 7L2 5" }));
   }
   // One out of sight is left out, not brought in where it means nothing; unless all are (a shape larger than the view).
   const within = (h: HandleAt) => {
@@ -2149,16 +2184,17 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
   };
   const none = !handles.some(within);
   handles.forEach((h, k) => {
-    if (!none && !within(h)) return;
+    if (!shows("shape") || (!none && !within(h))) return;
     const [side, level] = h.own === true ? [false, false] : [Math.abs(h.x - mx) > (right - left) * 0.499 && right > left, Math.abs(h.y - my) > (bottom - top) * 0.499 && bottom > top];
     const spot = { transform: `${put(boxPoint(boxed, h))} rotate(${frame.angle.toFixed(1)})` };
     // A corner square, a side a bar along it, a point of the shape's own round.
     const [w, high] = side && level ? [12, 12] : side ? [8, 20] : level ? [20, 8] : h.between === true ? [9, 9] : [14, 14];
-    group.append(
+    tools.append(
       svg("circle", { ...spot, class: "box-hit", r: "20", "data-box": String(k) }),
       svg("rect", { ...spot, ...linked(String(k)), class: "box-handle", x: String(-w / 2), y: String(-high / 2), width: String(w), height: String(high), rx: side !== level ? "4" : side ? "3" : "7" }),
     );
   });
+  group.append(tools);
   return group;
 }
 
