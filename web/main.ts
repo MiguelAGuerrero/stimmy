@@ -446,7 +446,7 @@ function reachedCopies(live: LiveEntity): GuidePoint[] {
 function bringSound(by: "import" | "make"): void {
   shell.setMode("edit");
   shell.open("sounds");
-  sounds?.bring(by, true);
+  sounds?.bring(by, "play");
 }
 function bringButton(className: string, iconName: Parameters<typeof icon>[0], text: string, by: "import" | "make"): HTMLButtonElement {
   const button = Object.assign(document.createElement("button"), { type: "button", className });
@@ -1320,7 +1320,7 @@ function voiceOfChosen(target: string | undefined, named: string | undefined): H
     import: () => {
       bringingFor = { entity, target, voice, had: own.map(({ id }) => id) };
       shell.open("sounds");
-      sounds?.bring("import", true);
+      sounds?.bring("import", "voice");
     },
     remove: () => {
       // All that is on it: none is left behind it, unseen.

@@ -185,6 +185,9 @@ export interface SoundsHooks {
 }
 
 /** The page's view of the sounds: what they give this frame, and each one as a generator. */
+/** Where bringing a sound was begun: on the pad in Play, or in a voice, which plays what is brought. */
+export type Begun = "play" | "voice";
+
 export interface Sounds {
   /** Each playing sound's inputs at one engine step, `behind` seconds before now, given to every entity that listens. Call once per step, in order. */
   frame(behind?: number): Record<string, number>[];
@@ -221,8 +224,8 @@ export interface Sounds {
   fadeOut(seconds: number, id?: string): void;
   /** The scene's own sounds, in the pad's order. */
   scene(): readonly string[];
-  /** Open Import, or the synthesizer. Begun in Play, it goes back there once done or left. */
-  bring(by: "import" | "make", fromPlay: boolean): void;
+  /** Open Import, or the synthesizer. Once a sound is brought it goes back to where it was begun; ‹ in Import goes to the scene's sounds. */
+  bring(by: "import" | "make", from: Begun): void;
   /** Play was entered: what was begun there is over. */
   played(): void;
 }
@@ -348,7 +351,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const same = again ? undefined : sounds.find((sound) => sound.name === name && sound.bytes.size === bytes.size);
     if (same !== undefined) {
       library.joined(same.id);
-      if (backToPlay()) return;
+      if (backToBegun()) return;
       library.close();
       chosen = same.id;
       show();
@@ -421,8 +424,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     sounds.push(record);
     library.joined(record.id);
     hooks.changed();
-    if (fromPlay) say("");
-    if (backToPlay()) return;
+    if (begun !== undefined) say("");
+    if (backToBegun()) return;
     library.close();
     chosen = record.id;
     open(true);
@@ -533,7 +536,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     if (previous === undefined) library.joined(record.id);
     hooks.changed();
     // The synthesizer closes once it is kept, and goes back to Play then.
-    if (fromPlay) return record.id;
+    if (begun !== undefined) return record.id;
     chosen = record.id;
     open(true);
     say(`${name} ${previous === undefined ? "kept" : "changed"}, marked from its ${made.kind === "sequence" ? "steps" : "notes"}.`);
@@ -552,7 +555,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     period: hooks.period,
     keep: async (sound) => (await keepMade(sound)) !== undefined,
     closed: () => {
-      if (backToPlay()) return;
+      if (backToBegun()) return;
       if (chosen !== undefined && container.dataset.open !== undefined) $<HTMLButtonElement>(".remake").focus();
       else $<HTMLButtonElement>(".make").focus();
     },
@@ -974,11 +977,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   });
   // ---- Import (web/ui/sound-library.ts) ------------------------------------
 
-  /** Whether what is open was begun in Play, and goes back there once done or left. */
-  let fromPlay = false;
-  const backToPlay = () => {
-    if (!fromPlay) return false;
-    fromPlay = false;
+  /** Where what is open was begun, and goes back to once a sound is brought. */
+  let begun: Begun | undefined;
+  const backToBegun = () => {
+    if (begun === undefined) return false;
+    begun = undefined;
     library.close();
     hooks.toPlay();
     return true;
@@ -1017,8 +1020,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     say,
     opened: (on) => {
       container.toggleAttribute("data-importing", on);
-      if (on) say("");
-      else backToPlay();
+      if (on) return say("");
+      // ‹ goes to the scene's sounds, wherever it was begun; a voice is waiting for what was brought.
+      if (begun === "voice") backToBegun();
+      begun = undefined;
     },
     changed: () => {
       show();
@@ -1305,14 +1310,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       hooks.changed();
     },
     scene: () => library.scene(),
-    bring(by, played) {
-      fromPlay = played;
+    bring(by, from) {
+      begun = from;
       if (by === "import") return library.open();
       player.unlock();
       synth.open("shot");
     },
     played() {
-      fromPlay = false;
+      begun = undefined;
       library.close();
     },
   };

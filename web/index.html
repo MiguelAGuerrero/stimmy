@@ -857,7 +857,7 @@
       /* The effects' part of the pad: Roll's row and Echo's, always there and of one size, so nothing moves as one comes on. */
       .pad-fx { flex: none; display: flex; flex-direction: column; gap: 6px; }
       .pad-fx-row { display: flex; gap: 8px; min-width: 0; }
-      .pad-fx-row > .pad-mod { flex: 0 0 60px; min-height: 44px; gap: 3px; }
+      .pad-fx-row > .pad-mod { flex: none; width: 60px; min-height: 44px; gap: 3px; }
       .pad-set-group { flex: 4; min-width: 0; display: flex; border: 1px solid #262a3d; border-radius: 12px; background: #0b0c12e6; overflow: hidden; }
       .pad-set-group + .pad-set-group { flex: 3; }
       .pad-set-chip { flex: 1; min-width: 0; height: 44px; padding: 13px 7px; background: none; border: 0; border-radius: 0; color: #8a8fa8; }
@@ -925,8 +925,10 @@
       #looper.folded :is(.pad-zones, .pad-empty, .pad-set-group) { display: none !important; }
       #looper.folded { flex-flow: row wrap; justify-content: center; }
       #looper.folded .pad-grip { margin-inline: calc(50% - 48px); }
-      #looper.folded .pad-fx { flex-direction: row; gap: 8px; }
-      #looper.folded .pad-fx-row > .pad-mod { flex-basis: 48px; min-height: 50px; }
+      /* Widths said outright: Safari sizes a row by its words, not by its buttons' flex-basis, and laid them over each other. */
+      #looper.folded .pad-fx { flex-direction: row; gap: 8px; width: 104px; }
+      #looper.folded .pad-fx-row { flex: none; width: 48px; }
+      #looper.folded .pad-fx-row > .pad-mod { flex: none; width: 48px; min-height: 50px; }
       #looper.folded .pad-mods { flex: 1 1 0; min-width: 0; }
       .pad-edit { flex: none; min-width: 44px; min-height: 50px; padding: 0 6px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 13px; }
       body[data-mode="play"] #topbar { display: none; }
@@ -2022,10 +2024,11 @@
       .sounds[data-importing] > :not(.sounds-bar, .import-view) { display: none !important; }
       .sounds[data-importing] .sounds-bar { padding: 0; }
       .sounds[data-importing] .sounds-bar > :not(.status) { display: none !important; }
-      .import-view { max-width: 640px; }
+      .import-view { position: relative; max-width: 640px; overflow-x: clip; }
       .import-view[hidden] { display: none; }
       .import-view button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; }
-      .import-head { display: flex; align-items: center; gap: var(--s2); min-height: 48px; }
+      /* Stays as what is under it scrolls. */
+      .import-head { position: sticky; z-index: 1; top: 0; background: var(--panel); box-shadow: 0 -6px var(--panel); display: flex; align-items: center; gap: var(--s2); min-height: 48px; }
       .import-head b { flex: 1; font-size: var(--t-title); }
       .import-head .import-back { width: 44px; padding: 0; background: none; border-color: transparent; }
       .import-head .import-name { flex: 1; min-width: 0; height: 40px; padding: 0 var(--s2); border: 1px solid var(--line2); border-radius: var(--r1); background: var(--well); color: var(--text); font: inherit; font-size: 16px; font-weight: 600; }

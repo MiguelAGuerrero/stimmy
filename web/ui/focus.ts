@@ -51,7 +51,8 @@ import { oklchToHex } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
 import { beforeGone, groupedRound, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
-import { arrive, carriedOff, layerList, NONE, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
+import { arrive, layerList, NONE, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
+import { swipes } from "./swipe.ts";
 import { stacked } from "./stacking.ts";
 import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
@@ -229,83 +230,28 @@ export interface FocusBar {
   tick(values: Readonly<Record<string, number>>): void;
 }
 
-/** Whether a touch on `target` is for something with a drag of its own (a place's pad, a turn's dial): it, or what it is in up to `within`, takes every way a finger goes. */
-function dragsItself(target: Element, within: Element): boolean {
-  for (let on: Element | null = target; on !== null && on !== within; on = on.parentElement) if (getComputedStyle(on).touchAction === "none") return true;
-  return false;
-}
-
 export function attachFocus(hooks: FocusHooks): FocusBar {
   const element = el("section", "focus-bar sheet");
   // A swipe to the right goes up a level, as ‹ does, and one to the left back to the view left (the list's own drag goes the same ways, ui/layers-panel.ts): across the drawer, not on what is itself dragged sideways (a slider, a pad or a dial, a row that scrolls back, a card's grip).
-  let swipe: { readonly id: number; readonly x: number; readonly y: number } | undefined;
   /** The views a swipe went up from, the last first to go back to; anything else gone to empties it. */
   let forward: Crumb[] = [];
   let swiping = false;
-  element.addEventListener("touchstart", (event) => {
-    swipe = undefined;
-    const [touch] = event.touches;
-    if (event.touches.length !== 1 || touch === undefined || !(event.target instanceof Element)) return;
-    if (event.target.closest(".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, canvas, svg.strip") !== null || dragsItself(event.target, element)) return;
-    const strip = event.target.closest<HTMLElement>(".scroll-x, .played-tiles");
-    if (strip !== null && strip.scrollLeft > 0) return;
-    swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
-  }, { passive: true });
-  /** Where a swipe can go from here: up a level, or back to the view left. */
-  const ways = () => ({ back: element.querySelector<HTMLButtonElement>(".focus-where .focus-back"), again: forward.at(-1) });
-  /** The level goes aside with the finger, as the list's does (ui/layers-panel.ts): not at all where there is nowhere to go. */
-  let shift = 0;
-  const aside = (x: number, smooth: boolean) => {
-    shift = x;
-    body.style.transition = smooth ? "transform 0.18s ease-out" : "none";
-    body.style.transform = x === 0 ? "" : `translateX(${x}px)`;
-  };
-  let across = false;
-  element.addEventListener("touchmove", (event) => {
-    const from = swipe;
-    const touch = [...event.changedTouches].find((t) => t.identifier === from?.id);
-    if (from === undefined || touch === undefined) return;
-    const [dx, dy] = [touch.clientX - from.x, touch.clientY - from.y];
-    if (!across && (Math.abs(dx) < 8 || Math.abs(dy) > Math.abs(dx))) return;
-    across = true;
-    const { back, again } = ways();
-    // From where it began to go aside, so it does not jump as it starts.
-    const by = dx - Math.sign(dx) * 8;
-    // Nowhere to go that way: it stays where it is (the owner: "lock the drag for only when there is something next").
-    aside((dx > 0 ? back !== null : again !== undefined) ? by : 0, false);
-  }, { passive: true });
-  element.addEventListener("touchcancel", () => {
-    swipe = undefined;
-    across = false;
-    aside(0, true);
-  });
-  element.addEventListener("touchend", (event) => {
-    const from = swipe;
-    swipe = undefined;
-    const followed = across;
-    across = false;
-    const touch = [...event.changedTouches].find((t) => t.identifier === from?.id);
-    if (from === undefined || touch === undefined) return aside(0, true);
-    const [dx, dy] = [touch.clientX - from.x, touch.clientY - from.y];
-    const { back, again } = ways();
-    if (Math.abs(dx) < (followed ? 24 : 64) || Math.abs(dy) > Math.abs(dx) / 2 || (dx > 0 ? back === null : again === undefined)) return aside(0, true);
-    // One move: it goes on off the way it was dragged, from where it was let go, and what is next comes in beside it.
-    const way = dx > 0 ? -1 : 1;
-    const at = shift;
-    carriedOff(body, at, way);
-    aside(0, false);
-    arriving = { way, from: at };
-    swiping = true;
-    if (dx > 0) {
-      forward.push({ label: "", entity: hooks.scene.chosen(), to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) });
-      back!.click();
-    } else {
-      forward.pop();
-      visit(again!);
-    }
-    swiping = false;
-    // Nothing drawn took it: the next level gone to is not this swipe's.
-    arriving = undefined;
+  const backButton = () => element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
+  swipes(element, {
+    slide: () => body,
+    not: ".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, canvas, svg.strip",
+    can: (way) => (way === -1 ? backButton() !== null : forward.length > 0),
+    go: (way, from) => {
+      arriving = { way, from };
+      swiping = true;
+      if (way === -1) {
+        forward.push({ label: "", entity: hooks.scene.chosen(), to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) });
+        backButton()!.click();
+      } else visit(forward.pop()!);
+      swiping = false;
+      // Nothing drawn took it: the next level gone to is not this swipe's.
+      arriving = undefined;
+    },
   });
   element.setAttribute("aria-label", "What is chosen, and what is on it");
   const head = el("div", "focus-head");

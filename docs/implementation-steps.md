@@ -4010,10 +4010,20 @@ The owner: the pad in Play should be divided to include the effects in use, "so 
 - The pad has three parts, each always in its place: the zones, the effects (a row for Roll and one for Echo: its button, then its settings), and the foot (Sound, Loop, Mix, Edit). Nothing appears, leaves or moves as an effect comes on or another zone is played (`.pad-fx`, `web/ui/looper.ts`).
 - The rows are those of the zone in hand. A setting is lit when it is on, underlined when it is what the effect would come on with. Touched while the effect is off, it turns it on, so set.
 - The pad's size is as it was, so the zones gave up the room: two rows of them show on a phone, and more than six things scroll. A row of zones is at least 48 px tall, from 64.
-- Folded, the pad is still one row of buttons, Roll and Echo among them.
+- Folded, the pad is still one row of buttons, Roll and Echo among them (at first they lay over each other in Safari, the owner's report: their widths are now said outright).
 - On a phone on its side, the room kept at the pad's top for the settings goes to the zones.
 
 Checked: type check, tests, build. In a headless browser, as an iPhone 13 upright and on its side and as a desktop: the pad's parts measured with nothing, Roll, and Roll and Echo on, the same each time; a setting, a tap and a hold on the effects. Four and eight zones by layout only. Not tried on a real phone.
+
+### 321. Import goes back to the scene's sounds
+
+The owner: back in Import "closes out the sound panel"; its name and ‹ should stay in view as it scrolls, and a swipe go back "the same way we navigate on the other drawers".
+
+- The cause: opened from the pad (`+ Sound`), ‹ went back to Play, so the panel closed. It now goes to the scene's sounds, wherever Import was begun. A file imported from the pad still goes straight back to Play. Begun in a voice, ‹ still goes back to the voice, since that is how it is given what was brought (`Begun`, `web/ui/sounds.ts`).
+- Import's name, ‹ and Import all stay at the top as the list scrolls.
+- A swipe to the right goes up a level and one to the left back to the folder left, the list going aside with the finger. It is the focus bar's own swipe, taken out of it into `web/ui/swipe.ts` and used by both.
+
+Checked: type check, tests, build. On an emulated iPhone 13: Import opened from the pad, scrolled, gone back by ‹ and by swipes both ways, a file imported from the pad, and the focus bar's own swipes. Not tried on a real phone.
 
 ## Not built yet, or open
 

@@ -11,12 +11,17 @@
 //                     the person's is renamed and deleted here, and a sound
 //                     of theirs deleted from the library in Your sounds
 //
+// Its name and ‹ stay at the top as it scrolls; a swipe to the right goes back
+// too, and one to the left to the folder left (./swipe.ts).
+//
 // This keeps the scene's sounds (web/scenes/sounds.ts) and the folders
 // (web/sources/folders.ts); the panel (sounds.ts) keeps the sounds themselves.
 
 import { checkFolder, foldersWith, movedAmong, PRESET_FOLDERS, presetSounds, withoutSound, withSounds, yourFolders, type Folder, type PadEntry, type Presets } from "../sources/folders.ts";
 import type { SoundStore } from "../audio/store.ts";
 import { icon } from "./icons.ts";
+import { arrive } from "./layers-panel.ts";
+import { swipes } from "./swipe.ts";
 
 export interface LibraryHooks {
   /** The library: each sound's id and name. */
@@ -177,9 +182,18 @@ export function createSoundLibrary(hooks: LibraryHooks): SoundLibrary {
   const view = el("section", "import-view");
   view.setAttribute("aria-label", "Import");
   view.hidden = true;
+  const head = el("div", "import-head");
+  /** All but its name and ‹: what a swipe takes aside. */
+  const body = el("div", "import-body");
+  view.append(head, body);
+  /** The folder a swipe went back from; gone to any other way, there is none. */
+  let left: Level | undefined;
+  /** Up from a level: to the folders, and from those to the scene's sounds. */
+  const above = (at: Level | undefined): Level | undefined => (at === "folders" ? undefined : "folders");
   const go = (to: Level | undefined) => {
     const was = level;
     level = to;
+    left = undefined;
     view.hidden = to === undefined;
     if ((was === undefined) !== (to === undefined)) hooks.opened(to !== undefined);
     show();
@@ -187,6 +201,20 @@ export function createSoundLibrary(hooks: LibraryHooks): SoundLibrary {
     if (scroller !== null) scroller.scrollTop = 0;
     view.querySelector<HTMLElement>(".import-back")?.focus({ preventScroll: true });
   };
+  swipes(view, {
+    slide: () => body,
+    not: "input",
+    can: (way) => way === -1 || left !== undefined,
+    go: (way, from) => {
+      // What left is as far down as it was, while what comes starts at its top.
+      const ghost = body.nextElementSibling as HTMLElement;
+      ghost.style.top = `${body.offsetTop - (view.closest(".sheet-scroll")?.scrollTop ?? 0)}px`;
+      const was = level;
+      go(way === -1 ? above(was) : left);
+      if (way === -1 && level !== undefined) left = was;
+      arrive(body, from, way);
+    },
+  });
 
   /** Import, or that it is in the scene already. */
   const importButton = (inScene: boolean, name: string, busy: boolean, act: () => void) => {
@@ -245,11 +273,10 @@ export function createSoundLibrary(hooks: LibraryHooks): SoundLibrary {
     return [list];
   };
   const draw = (at: Level) => {
-    const head = el("div", "import-head");
-    head.append(button("import-back", "back", "", at === "folders" ? "Back to the scene's sounds" : "Back to Import", () => go(at === "folders" ? undefined : "folders")));
+    head.replaceChildren(button("import-back", "back", "", at === "folders" ? "Back to the scene's sounds" : "Back to Import", () => go(above(at))));
     if (at === "folders") {
       head.append(el("b", "", "Import"));
-      return view.replaceChildren(head, ...drawFolders());
+      return body.replaceChildren(...drawFolders());
     }
     const folder = typeof at === "object" && "folder" in at ? folders.find((it) => it.id === at.folder) : undefined;
     if (folder !== undefined) {
@@ -286,11 +313,11 @@ export function createSoundLibrary(hooks: LibraryHooks): SoundLibrary {
       all.disabled = making !== undefined;
       head.append(all);
     }
-    view.replaceChildren(head, ...drawFolder(at));
+    body.replaceChildren(...drawFolder(at));
   };
   /** Drawn again with the focus it had, by what the control is called. */
   const show = () => {
-    if (level === undefined) return view.replaceChildren();
+    if (level === undefined) return body.replaceChildren();
     const label = view.contains(document.activeElement) ? document.activeElement!.getAttribute("aria-label") : null;
     draw(level);
     if (label !== null) [...view.querySelectorAll<HTMLElement>("[aria-label]")].find((it) => it.getAttribute("aria-label") === label)?.focus({ preventScroll: true });
